@@ -68,7 +68,8 @@ export async function resolveQueuedStructuredAgentSessionTarget(
     const mode = queuedPickPermissionMode(
       target.agent,
       target.permissionMode,
-      record.permissionMode
+      record,
+      context.deps.configuredPermissionMode
     )
     return await resolveHome(target.agent, record, mode)
   } catch (error) {

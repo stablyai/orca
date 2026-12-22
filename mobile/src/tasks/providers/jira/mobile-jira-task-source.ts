@@ -20,22 +20,38 @@ export const JIRA_TASK_LIMIT = 50
 
 const DETAIL_TIMEOUT_MS = 30_000
 
+// Everyone's finished issues; the host's `done` preset lists only yours. Older Jira Server lacks statusCategory.
+const DONE_JQL = [
+  'statusCategory = Done ORDER BY created DESC',
+  'resolution IS NOT EMPTY ORDER BY created DESC'
+] as const
+
 // A search replaces the selected preset, matching desktop.
 export async function fetchJiraTaskIssues(
   client: UnvalidatedRpcRequestPort,
   args: { query: string; filter: JiraIssueFilter; siteId: JiraSiteSelection | null }
 ): Promise<JiraInputSearchResult> {
   const query = args.query.trim()
+  const search = async (jql: string) => [
+    ...jiraIssueSearchRead.interpret(
+      await jiraIssueSearchRead.request(client, {
+        jql,
+        limit: JIRA_TASK_LIMIT,
+        siteId: args.siteId ?? undefined
+      })
+    )
+  ]
+  if (!query && args.filter === 'done') {
+    const issues = await search(DONE_JQL[0]).catch((error: unknown) => {
+      if (error instanceof Error && error.message.includes('statusCategory')) {
+        return search(DONE_JQL[1])
+      }
+      throw error
+    })
+    return { issues, jqlRejection: null }
+  }
   const { issues, jqlRejection } = query
-    ? await searchJiraIssuesByInput(query, async (jql) => [
-        ...jiraIssueSearchRead.interpret(
-          await jiraIssueSearchRead.request(client, {
-            jql,
-            limit: JIRA_TASK_LIMIT,
-            siteId: args.siteId ?? undefined
-          })
-        )
-      ])
+    ? await searchJiraIssuesByInput(query, search)
     : {
         issues: jiraIssueListRead.interpret(
           await jiraIssueListRead.request(client, {

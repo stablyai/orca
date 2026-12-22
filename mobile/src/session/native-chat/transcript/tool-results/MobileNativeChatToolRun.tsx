@@ -1,4 +1,4 @@
-import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Pressable,
   Platform,
@@ -152,7 +152,7 @@ function ToolRunMembers({
   )
 }
 
-export function ToolRun({
+export const ToolRun = memo(function ToolRun({
   blocks,
   disclosureId,
   asides,
@@ -310,7 +310,7 @@ export function ToolRun({
       ) : null}
     </View>
   )
-}
+})
 
 // Mount pairing only while open so collapsed runs avoid its work.
 function ToolRunMemberList({

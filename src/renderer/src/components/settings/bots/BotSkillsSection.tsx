@@ -355,9 +355,9 @@ export function BotSkillsSection({
           intlLocale
         )}
       />
-      <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+      <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card wrap-anywhere shadow-xs">
         {listsSkills ? (
-          <p className="flex gap-2 px-4 py-3 text-xs text-muted-foreground">
+          <p className="flex gap-2 px-4 py-3 text-xs wrap-anywhere text-muted-foreground">
             <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
             <span>
               <span className="font-medium text-foreground">

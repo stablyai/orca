@@ -43,6 +43,8 @@ export type GitHubWorkItem = {
   stateReason?: GitHubIssueStateReason | null
   url: string
   labels: string[]
+  /** 6-digit hex color per label name; absent on older hosts or uncolored labels. */
+  labelColors?: Record<string, string>
   updatedAt: string
   /** Cross-repo lists merge on it; older hosts omit it. */
   createdAt?: string
@@ -61,6 +63,8 @@ export type GitHubWorkItem = {
   changedFiles?: number
   /** Issue-only; older hosts omit it. */
   commentCount?: number
+  /** Issue-only; open blocking dependencies, omitted when none or the host lacks the summary. */
+  openBlockerCount?: number
   reviewDecision?: PRReviewDecision | null
   reviewRequests?: GitHubAssignableUser[]
   latestReviews?: GitHubPRReviewSummary[]
@@ -88,6 +92,8 @@ export type GitHubWorkItemDetails = {
   // Main lacks Orca Repo.id; renderer stamps it when storing details.
   item: Omit<GitHubWorkItem, 'repoId'>
   body: string
+  /** True when the description could not be read, so `body` is not known to be empty. */
+  bodyUnavailable?: boolean
   bodyImageUrls?: Record<string, string>
   comments: PRComment[]
   /** Issue-only provider activity such as assignment, references, project moves, and state changes. */

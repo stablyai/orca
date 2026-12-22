@@ -14,6 +14,7 @@ import { readForgottenJournalChats } from './journal-forgotten-chats'
 import { JOURNAL_LEGACY_SOURCE_RECEIPT } from './database/journal-legacy-source-receipt'
 import { JOURNAL_LEGACY_REVISIONS_KEPT } from './database/journal-legacy-reconcile'
 import { readMeta } from './database/journal-legacy-reconcile-marks'
+import { readAutomationQueueCards, readMessageChats } from './journal-message-chats'
 import { readDeletedChats } from './journal-deleted-chats'
 import {
   hasUnsentJournalConnectorReply,
@@ -111,7 +112,15 @@ function read(
           db,
           operation.sessionId,
           operation.conversation,
-          operation.turnStartedAt
+          operation.turnStartedAt,
+          operation.account !== undefined || operation.excludeDeliveryIds?.length
+            ? {
+                ...(operation.account === undefined ? {} : { account: operation.account }),
+                ...(operation.excludeDeliveryIds?.length
+                  ? { excludeDeliveryIds: operation.excludeDeliveryIds }
+                  : {})
+              }
+            : undefined
         )
       }
     case 'connector-replies-owed':
@@ -230,6 +239,8 @@ function read(
       return { kind: 'deleted-chats', chats: readDeletedChats(db) }
     case 'message-chats':
       return { kind: 'message-chats', sessionIds: readMessageChats(db, operation.messageId) }
+    case 'automation-queue-cards':
+      return { kind: 'automation-queue-cards', cards: readAutomationQueueCards(db, operation) }
     case 'chat-bytes':
       return { kind: 'chat-bytes', bytes: readJournalDomainChatBytes(db, operation.sessionIds) }
     case 'stored-output-prepare-oversized':
@@ -284,19 +295,6 @@ function readJournalDomainChatBytes(
     }
   }
   return [...totals]
-}
-
-/** Chats whose current history holds a message by this id, sent or queued. No index leads with it:
- *  callers read this once per run Orca lost track of, never per message. */
-function readMessageChats(db: Database.Database, messageId: string): string[] {
-  const current = 'JOIN journal_chat_state c ON c.session_id=r.session_id AND c.epoch=r.epoch'
-  return db
-    .prepare(
-      `SELECT r.session_id FROM journal_submission_attempts r ${current} WHERE r.message_id=?1 AND r.current=1
-      UNION SELECT r.session_id FROM journal_queue_cards r ${current} WHERE r.message_id=?1`
-    )
-    .all(messageId)
-    .map((row) => String(row.session_id))
 }
 
 /**

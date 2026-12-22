@@ -56,7 +56,7 @@ export function eligibleAccountSwitchCut(
       adapter
     )
   } else {
-    const launch = usageLimitCutLaunch(record.launchedAccount, cut.fence, cut.launchAccount)
+    const launch = usageLimitCutLaunch(record, cut.fence, cut.launchAccount)
     if (launch.home) {
       const sourceProof =
         launch.route === 'managed' && launch.accountId
@@ -97,7 +97,11 @@ export function eligibleAccountSwitchCut(
     cancelling(id, cut) ||
     !isUsageLimitChatOpen(store, id) ||
     cancelsCut(record.usageLimitContinueCancel, cut) ||
-    auto.isWorkspaceAsleep(record.location.workspaceId, record.location.executionHostId) ||
+    auto.isWorkspaceAsleep(
+      record.location.workspaceId,
+      record.location.executionHostId,
+      record.sleptAt === undefined
+    ) ||
     auto.isSupersededRun?.(id, cut.turnEndedAt) === true
   ) {
     return null

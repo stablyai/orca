@@ -41,6 +41,7 @@ export type NativeChatComposerInput = Pick<
   trackTextPosition?: (offset: number, onChange: (offset: number | null) => void) => () => void
   insertAgentReferences?: (references: OrchestrationAgentReference[]) => void
   contains?: (node: Node | null) => boolean
+  clearValueAndResetUndoHistory?: () => void
   insertText?: (text: string) => void
   insertSkill?: (from: number, to: number, token: string, path?: string) => void
   /** Replaces `from`..`to` with `lead`, a picked mention's token and a space, a bot's token as its

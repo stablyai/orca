@@ -179,6 +179,7 @@ export function ensureCowTemplateForRepo(
             entry.configFingerprint = await readEffectiveCheckoutConfigFingerprint(
               repoPath,
               entry.commonDir,
+              entry.gitDir,
               buildOptions
             )
             if (entry.configFingerprint === null) {

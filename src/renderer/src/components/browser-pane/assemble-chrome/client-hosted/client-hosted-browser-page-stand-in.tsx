@@ -5,25 +5,21 @@ import { useServerBrowserPageProfileId } from '../profile-routing/use-server-bro
 /** What a server's page shows in place of its guest: the unavailable notice or its new tab page. */
 export function ClientHostedBrowserPageStandIn({
   unavailable,
-  relocationProtected = false,
   showNewTab,
   runtimeEnvironmentId,
   worktreeId,
   browserPageId,
   reopenUrl,
   placementHostClientId,
-  onReopenHere,
   onOpenUrl
 }: {
   unavailable: boolean
-  relocationProtected?: boolean
   showNewTab: boolean
   runtimeEnvironmentId: string
   worktreeId: string
   browserPageId: string
   reopenUrl: string
   placementHostClientId: string | null
-  onReopenHere?: () => void
   onOpenUrl: (url: string) => void
 }): React.JSX.Element | null {
   const browserProfileId = useServerBrowserPageProfileId(browserPageId)
@@ -35,8 +31,6 @@ export function ClientHostedBrowserPageStandIn({
         worktreeId={worktreeId}
         reopenUrl={reopenUrl}
         placementHostClientId={placementHostClientId}
-        relocationProtected={relocationProtected}
-        onReopenHere={onReopenHere}
       />
     )
   }

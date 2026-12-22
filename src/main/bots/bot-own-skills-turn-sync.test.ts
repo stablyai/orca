@@ -5,7 +5,11 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const watchControl = vi.hoisted(
-  (): { failAttach: boolean; lastWatcher: FsModule.FSWatcher | null } => ({
+  (): {
+    failAttach: boolean
+    lastWatcher: FsModule.FSWatcher | null
+    notify?: FsModule.WatchListener<string>
+  } => ({
     failAttach: false,
     lastWatcher: null
   })
@@ -15,14 +19,21 @@ vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof FsModule>()
   return {
     ...actual,
-    watch: vi.fn((...args: Parameters<typeof actual.watch>) => {
+    watch(
+      dir: FsModule.PathLike,
+      options: FsModule.WatchOptionsWithStringEncoding,
+      listener: FsModule.WatchListener<string>
+    ) {
       if (watchControl.failAttach) {
         throw Object.assign(new Error('watch unavailable'), { code: 'EMFILE' })
       }
-      const watcher = actual.watch(...args)
+      // FSEvents can delay or coalesce edits. Feed the Windows test its edits directly on macOS.
+      const simulated = process.platform === 'darwin'
+      const watcher = actual.watch(dir, options, simulated ? undefined : listener)
+      watchControl.notify = simulated ? listener : undefined
       watchControl.lastWatcher = watcher
       return watcher
-    })
+    }
   }
 })
 
@@ -44,6 +55,7 @@ import { linkBotOwnSkills } from './bot-own-skills'
 import { suspendBotOwnSkillsSync } from './bot-own-skills-suspend'
 import { isWindowsAccessOnlyStat } from './bot-own-skills-watch'
 import { createBotSkillsWatchEntry } from './bot-own-skills-watch-store'
+import { readManagedSkillCopies } from './bot-skill-copy-manifest'
 import { recoverPendingSkillCopyBackups } from './bot-skill-copy-recovery'
 import { pruneOrphanedSkillCopies } from './bot-skill-copy-staging-guard'
 import { botStructuredSessionWiring } from './bot-structured-session-wiring'
@@ -92,6 +104,7 @@ describe('mid-chat own-skill copy sync on Windows Antigravity', () => {
     }
     watchControl.failAttach = false
     watchControl.lastWatcher = null
+    watchControl.notify = undefined
     setAppEnvironment(previousEnv)
     initDataPath()
     await rm(root, { recursive: true, force: true })
@@ -123,7 +136,8 @@ describe('mid-chat own-skill copy sync on Windows Antigravity', () => {
       bots: {
         endFirstRun: async () => {},
         memory: createBotMemoryRecord(localBotHomeFilesystem),
-        setHome: async () => bot
+        setHome: async () => bot,
+        homeCleared: async () => {}
       },
       chats: NO_BOT_CHAT_JOURNAL,
       work: { turnNote: async () => null, handedOver: noop, turnEnded: noop },
@@ -196,6 +210,10 @@ describe('mid-chat own-skill copy sync on Windows Antigravity', () => {
     await mkdir(join(s.home, 'skills/existing/references'), { recursive: true })
     await writeFile(join(s.home, 'skills/existing/references/guide.md'), 'nested v2\n', 'utf8')
     await rm(join(s.home, 'skills/doomed'), { recursive: true, force: true })
+    watchControl.notify?.('rename', 'created/SKILL.md')
+    watchControl.notify?.('change', 'existing/SKILL.md')
+    watchControl.notify?.('rename', 'existing/references/guide.md')
+    watchControl.notify?.('rename', 'doomed')
     s.reply('t1')
     await s.handOverTurn('m2', '/created', 2)
 
@@ -221,6 +239,7 @@ describe('mid-chat own-skill copy sync on Windows Antigravity', () => {
   it('refreshes copies from non-Antigravity side chats, handles deletion/recreation, and gates read-only/other hosts', async () => {
     const side = await setupSession('bot-side', { provider: 'claude' })
     await writeSkill(side.home, 'from-claude', '# shared')
+    watchControl.notify?.('rename', 'from-claude/SKILL.md')
     side.reply('t1')
     await vi.waitFor(async () => {
       expect((await side.statPath('.agents/skills'))?.isSymbolicLink()).toBe(false)
@@ -277,12 +296,21 @@ describe('mid-chat own-skill copy sync on Windows Antigravity', () => {
     watchControl.failAttach = true
     const s = await setupSession('bot-fallback', { initialSkills: { base: '# v1' } })
 
+    const realHome = await realpath(s.home)
+    const waitForCommittedCopy = (body: string) =>
+      vi.waitFor(async () => {
+        expect(await s.readCopy('base')).toContain(body)
+        // The directory swap makes the new file visible before the final manifest write.
+        const manifest = await readManagedSkillCopies(s.home, realHome)
+        const base = manifest.status === 'ok' ? manifest.entries.get('base') : undefined
+        expect(base).toBeDefined()
+        expect(base?.pendingBackup).toBeUndefined()
+      })
+
     // While fs.watch is unavailable, turnReplied still syncs edits in the background.
     await writeSkill(s.home, 'base', '# fallback-v2')
     s.reply('t1')
-    await vi.waitFor(async () => {
-      expect(await s.readCopy('base')).toContain('# fallback-v2')
-    })
+    await waitForCommittedCopy('# fallback-v2')
 
     // Re-attaches when fs.watch becomes available, then recovers if the live watcher emits an error.
     watchControl.failAttach = false
@@ -293,9 +321,7 @@ describe('mid-chat own-skill copy sync on Windows Antigravity', () => {
     watchControl.lastWatcher?.emit('error', new Error('simulated watch failure'))
     await writeSkill(s.home, 'base', '# after-watch-error')
     s.reply('t3')
-    await vi.waitFor(async () => {
-      expect(await s.readCopy('base')).toContain('# after-watch-error')
-    })
+    await waitForCommittedCopy('# after-watch-error')
 
     // A transient manifest failure keeps the bot dirty and retries on the next reply once repaired.
     const manifestPath = join(s.home, '.orca', 'bot-skill-copies.json')
@@ -304,6 +330,7 @@ describe('mid-chat own-skill copy sync on Windows Antigravity', () => {
     try {
       await writeFile(manifestPath, '{corrupt', 'utf8')
       await writeSkill(s.home, 'base', '# after-manifest-retry')
+      watchControl.notify?.('change', 'base/SKILL.md')
       s.reply('t4')
       await vi.waitFor(() => {
         expect(warnSpy).toHaveBeenCalledWith(
@@ -314,9 +341,7 @@ describe('mid-chat own-skill copy sync on Windows Antigravity', () => {
       expect(await s.readCopy('base')).toContain('# after-watch-error')
       await writeFile(manifestPath, savedManifest, 'utf8')
       s.reply('t5')
-      await vi.waitFor(async () => {
-        expect(await s.readCopy('base')).toContain('# after-manifest-retry')
-      })
+      await waitForCommittedCopy('# after-manifest-retry')
     } finally {
       warnSpy.mockRestore()
     }

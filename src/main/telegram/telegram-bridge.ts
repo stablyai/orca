@@ -37,6 +37,7 @@ import type { TelegramStateStore } from './telegram-state-store'
 import { asLocalBridge } from '../external-conversations/external-conversation-watch-audiences'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { sendTelegramFiles } from './telegram-outbound-files'
+import { telegramStatusText } from './telegram-turn-status'
 
 export type TelegramBridgeDeps = {
   seam: () => ExternalConversationSeam | null
@@ -45,6 +46,7 @@ export type TelegramBridgeDeps = {
   getClient: (id: string) => TelegramBotApiClient | null
   listConnectedBotIds: () => string[]
   getBotForTelegramId: (id: string) => Bot | null
+  getInstallationId?: (id: string) => string | undefined
   replyJournal?: () => ConnectorReplyJournal | null
   now?: () => number
   statusThrottleMs?: number
@@ -107,7 +109,7 @@ export class TelegramBridge {
     }
   }
 
-  async dispatchInbound(routed: TelegramRoutedMessage): Promise<void> {
+  async dispatchInbound(routed: TelegramRoutedMessage, signal?: AbortSignal): Promise<void> {
     const seam = this.deps.seam()
     const client = this.deps.getClient(routed.botRef.telegramBotId)
     if (!seam || !client) {
@@ -121,12 +123,12 @@ export class TelegramBridge {
       routed.target,
       [routed.text],
       () =>
-        this.deps.getClient(telegramBotId) === client
+        !signal?.aborted && this.deps.getClient(telegramBotId) === client
           ? this.deps.stateStore.claimMessage(telegramBotId, noticeKey, this.now())
           : Promise.resolve(false),
-      { agent: routed.bot.agent, ensureChat: () => this.deps.host().chat?.ensure() }
+      { agent: routed.bot.agent, ensureChat: () => this.deps.host().chat?.ensure(), signal }
     )
-    if (!text || this.deps.getClient(telegramBotId) !== client) {
+    if (signal?.aborted || !text || this.deps.getClient(telegramBotId) !== client) {
       return
     }
     this.startWatching()
@@ -300,7 +302,7 @@ export class TelegramBridge {
       return finishAdmittedTelegramTurns({ ...shared, botId: target.telegramBotId })
     }
     if (event.kind === 'activity' && client) {
-      await this.turnUi.handleActivity(externalId, event.text || 'Working on it…', event.turnId)
+      await this.turnUi.handleActivity(externalId, telegramStatusText(event), event.turnId)
     } else if (event.kind === 'turn-ended') {
       await settleTelegramTurnEnd({
         ...shared,
