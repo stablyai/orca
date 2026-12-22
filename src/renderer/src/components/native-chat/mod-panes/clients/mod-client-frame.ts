@@ -157,7 +157,7 @@ const floods = () => {
 }
 const relay = ({ type, id, tree, data, pointer, key, reason }) => {
   if (typeof id !== 'string' || id.length > MAX_ID) return
-  const text = { tree, post: data, fault: reason }[type]
+  const text = type === 'tree' ? tree : type === 'post' ? data : type === 'fault' ? reason : null
   if (typeof text !== 'string') return
   if (text.length > MAX_CHARS) return up({ type: 'fault', id, reason: 'it drew or sent too much' })
   if (type === 'tree') up({ type, id, tree, pointer: pointer === true, key: key === true })
@@ -172,7 +172,7 @@ const load = data => {
     if (floods()) return end('it sent too much')
     if (typeof data !== 'object' || data === null) return
     if (data.type !== 'ack') return relay(data)
-    waiting.delete(data.ack)
+    if (!waiting.delete(data.ack)) return
     watchFor(Math.max(0, ...waiting.values()))
   }
   down({ type: 'load', runtime, limits: data.limits }, START_MS)
