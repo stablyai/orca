@@ -25,7 +25,7 @@ Four lines in `src/main` keep "Quibo" where upstream says "Orca", because instal
 
 ## Untranslated messages
 
-Many messages in `src/shared` and `src/main` (host errors, refusals, notices) are plain English with no catalog entry. `display-text.ts` (with `main-display-phrases.json` for `src/main`) lists the exact phrases that say "Orca" and swaps the name when the app shows them, so a path, project or bot called Orca is never renamed.
+Many messages in `src/shared` and `src/main` (host errors, refusals, notices) are plain English with no catalog entry. `display-text.ts` (with `main-display-phrases*.ts` for `src/main`) lists the exact phrases that say "Orca" and swaps the name when the app shows them, so a path, project or bot called Orca is never renamed.
 
 - It runs in toasts, the shared IPC and host error readers, terminal notices, chat option descriptions, bot activity, and phone toasts and bot cards. Inline `translate` defaults go through `brandName`.
 - Never brand a message before it is shown: code compares the original text.

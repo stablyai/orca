@@ -1,5 +1,6 @@
 import { APP_NAME, brandName } from './branding'
-import mainPhrases from './main-display-phrases.json'
+import { MAIN_DISPLAY_PHRASES } from './main-display-phrases'
+import { ORCA_FIRST_MAIN_PHRASES } from './main-display-phrases-orca-first'
 
 // Fixed parts of Orca's untranslated messages that the apps show. Exact phrases, so a path, project or bot
 // that happens to be called Orca is never renamed.
@@ -68,7 +69,8 @@ export const ORCA_DISPLAY_PHRASES: readonly string[] = [
   'Orca has not checked it',
   'this plugin is not from Orca and Orca has not checked this repository',
   // Wordings many src/main messages share
-  ...mainPhrases
+  ...MAIN_DISPLAY_PHRASES,
+  ...ORCA_FIRST_MAIN_PHRASES
 ]
 
 const BRANDED = new Map<string, string>(ORCA_DISPLAY_PHRASES.map((p) => [p, brandName(p)]))
