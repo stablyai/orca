@@ -67,17 +67,22 @@ import { startCrashFuseResync } from '../ipc/filesystem/watchers/filesystem-watc
 import { getFileWatchCount } from '../ipc/filesystem/watchers/filesystem-file-watch-entry'
 import { watcherLifecycleState } from '../ipc/filesystem/watchers/filesystem-watcher-lifecycle-state'
 import { rewatchLocalRootAfterRemount } from '../ipc/filesystem/watchers/filesystem-watcher-local-subscription'
+import { syncWorktreeBaseDirectoryWatchers } from '../ipc/worktrees/creation/worktree-base-directory-watcher'
 import {
   closeTestStores,
   createStore,
   makeRepo,
   testState
 } from '../persistence/persistence-test-harness'
+import { AutomationService } from '../automations/automation-service'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { StatsCollector } from '../stats/collector'
 import { getWorktreeWatcherRemoval } from '../workspaces/removal/worktree-watcher-removal'
 import { registerBackendCatalogIpcHandlers } from './backend-catalog-ipc-registration'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
 import { registerBackendFilesystemIpcHandlers } from './backend-filesystem-ipc-registration'
+import { registerBackendIpcRows } from './backend-ipc-rows'
+import { BackendServiceLifetime } from './service-composition'
 
 const wrapPort = (port: MessagePort): BackendPort => ({
   postMessage: (msg) => port.postMessage(msg),
@@ -374,13 +379,15 @@ it('cleans up folder and file watches across reloads and terminates the helper a
     )
     // Helper termination must start before awaiting root unsubscribes so a stalled helper cannot hang shutdown.
     let helperTerminationStarted = false
+    let helperStartedBeforeUnsubscribe: boolean | undefined
     disposeWatcherProcessAndWaitMock.mockImplementationOnce(async () => {
       helperTerminationStarted = true
     })
     watches.at(-1)!.unsubscribe.mockImplementationOnce(async () => {
-      expect(helperTerminationStarted).toBe(true)
+      helperStartedBeforeUnsubscribe = helperTerminationStarted
     })
     await fixture.disposeFs()
+    expect(helperStartedBeforeUnsubscribe).toBe(true)
     expect(disposeWatcherProcessAndWaitMock).toHaveBeenCalledTimes(1)
     expect(watcherLifecycleState.watchedRoots.size).toBe(0)
     expect(getFileWatchCount()).toBe(0)
@@ -433,5 +440,83 @@ it('drives crash-fuse visibility from window:visibility and keeps windowless lau
     vi.useRealTimers()
   } finally {
     await fixture.close()
+  }
+})
+
+it('starts catalog and filesystem watcher cleanups together in registerBackendIpcRows', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'backend-ipc-rows-cleanup-'))
+  testState.dir = dir
+  const repoDir = join(dir, 'git-repo')
+  await mkdir(join(repoDir, '.git', 'worktrees'), { recursive: true })
+  await writeFile(join(repoDir, '.git', 'HEAD'), 'ref: refs/heads/main\n', 'utf8')
+  const store = createStore()
+  store.addRepo(makeRepo({ id: 'git-repo', path: repoDir }))
+  const runtime = new OrcaRuntimeService(store)
+  const coreIpcHost = createBackendCoreIpcHost({ sendToRenderer: () => {} })
+  const lifetime = new BackendServiceLifetime()
+  const services = {
+    stats: new StatsCollector(),
+    automations: new AutomationService(store),
+    getAdditionalCodexHomePaths: () => []
+  }
+
+  registerBackendIpcRows({
+    userDataPath: dir,
+    coreIpcHost,
+    runtime,
+    store,
+    services,
+    hostSend: async () => {},
+    callHost: async () => null,
+    notifyHost: async () => {},
+    registerCleanup: (cleanup) => lifetime.add(cleanup)
+  })
+
+  const catalogGate = Promise.withResolvers<void>()
+  const fsGate = Promise.withResolvers<void>()
+  let stopping: Promise<void> | undefined
+  try {
+    coreIpcHost.notify({
+      channel: 'window:visibility',
+      senderId: 0,
+      args: [{ live: true, visible: true, focused: true, battery: false, windows: [] }]
+    })
+    await syncWorktreeBaseDirectoryWatchers(store, null)
+    const catalogWatch = watches.find((w) => w.dir.includes('.git'))
+    expect(catalogWatch).toBeDefined()
+
+    expect(
+      await coreIpcHost.invoke(
+        { channel: 'fs:watchWorktree', args: [{ worktreePath: repoDir }], senderId: 401 },
+        new AbortController().signal
+      )
+    ).toBe('watching')
+
+    let catalogStarted = false
+    let fsStarted = false
+    catalogWatch!.unsubscribe.mockImplementationOnce(() => {
+      catalogStarted = true
+      return catalogGate.promise
+    })
+    disposeWatcherProcessAndWaitMock.mockImplementationOnce(() => {
+      fsStarted = true
+      return fsGate.promise
+    })
+
+    stopping = lifetime.stop()
+    await vi.waitFor(
+      () => {
+        expect(catalogStarted).toBe(true)
+        expect(fsStarted).toBe(true)
+      },
+      { timeout: 500 }
+    )
+  } finally {
+    catalogGate.resolve()
+    fsGate.resolve()
+    await (stopping ?? lifetime.stop())
+    coreIpcHost.dispose()
+    await closeTestStores()
+    await rm(dir, { recursive: true, force: true })
   }
 })

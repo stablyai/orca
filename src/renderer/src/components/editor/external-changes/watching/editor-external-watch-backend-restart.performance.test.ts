@@ -86,8 +86,8 @@ beforeEach(() => {
         unwatchFile: async (id: string) => {
           unwatchedFiles.push(id)
         },
-        pathsExist: async (args: { paths: string[] }) =>
-          args.paths.map((filePath) => ({ path: filePath, exists: true })),
+        pathsExist: async (args: { filePaths: string[] }) =>
+          args.filePaths.map(() => ({ exists: true })),
         readFile: async () => ({ content: 'before', isBinary: false, isImage: false }),
         findSymlinkBelowRoot: async () => null,
         resolveSymlinkedFiles: async (args: { filePaths: string[] }) =>
