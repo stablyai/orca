@@ -771,3 +771,36 @@ it('refuses to add an account whose agy login would land in another slot than th
     antigravityChatSignIn.set({ auth: 'unknown', flow: null })
   }
 })
+
+it('starts no sign-in for a client that left while agy’s current login was being saved', async () => {
+  const host = await accounts()
+  agy.set('host', host.service)
+  const start = eraseRpcMethods(ANTIGRAVITY_ACCOUNT_METHODS).find(
+    (method) => method.name === 'accounts.antigravityChatSignInStart'
+  )!
+  if ('stream' in start) {
+    throw new Error('sign-in start streams')
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sign-in host reads only settings from the runtime store before agy would start.
+  const runtime = {
+    requireStore: () => ({ getSettings: () => ({}) })
+  } as unknown as RpcContext['runtime']
+  const left = new AbortController()
+  const save = host.service.addCurrentAccount.bind(host.service)
+  vi.spyOn(host.service, 'addCurrentAccount').mockImplementation((options) => {
+    left.abort()
+    return save(options)
+  })
+  await vi.waitFor(() => expect(antigravitySignInHoldsNativeLogin()).toBe(false))
+  antigravityChatSignIn.set({ auth: 'unknown', flow: null })
+  try {
+    await expect(
+      start.handler({ intent: 'changeAccount' }, { ...context, runtime, signal: left.signal })
+    ).rejects.toThrow()
+    expect(antigravityChatSignIn.get().value.flow).toBeNull()
+    expect(antigravitySignInHoldsNativeLogin()).toBe(false)
+  } finally {
+    await vi.waitFor(() => expect(antigravitySignInHoldsNativeLogin()).toBe(false))
+    antigravityChatSignIn.set({ auth: 'unknown', flow: null })
+  }
+})

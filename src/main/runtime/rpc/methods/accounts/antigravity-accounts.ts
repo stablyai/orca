@@ -201,6 +201,8 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
         cur && held.activeAccountId && held.activeAccountId === held.selectedAccountId
           ? held.activeAccountId
           : null
+      // A client that left during the save (Ctrl+C) could never finish or cancel the flow.
+      ctx.signal?.throwIfAborted()
       const started = chatSignIn.startAntigravityChatSignIn(host, owner, intent)
       // A refused request throws above, and one that rejoins the running flow keeps its record.
       if (selectionSignedInOver?.flowId !== started.flowId) {
