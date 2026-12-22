@@ -3,9 +3,10 @@ import { quotePosixShell as quoteShellString } from '../../../shared/shell/launc
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
 import {
+  applyClaudePluginManifestContent,
   getClaudePluginMetadataPaths,
   resolveClaudeConfigDir,
-  resolveClaudePluginSkillSources,
+  resolveClaudePluginSkillInstalls,
   type ClaudePluginMetadata
 } from './claude-plugin-skill-sources'
 import type { SkillScanRoot } from './skill-discovery-sources'
@@ -83,6 +84,7 @@ export async function discoverClaudePluginSkillSourcesInWsl(args: {
   homeDir: string
   cwd: string
   providerRootOverrides?: SkillProviderRootOverrides
+  includeManifestNames?: boolean
 }): Promise<SkillScanRoot[]> {
   const paths = getClaudePluginMetadataPaths(
     resolveClaudeConfigDir(args.homeDir, args.providerRootOverrides?.claude, pathPosix),
@@ -100,5 +102,23 @@ export async function discoverClaudePluginSkillSourcesInWsl(args: {
     orderedPaths.length
   )
   const metadata: ClaudePluginMetadata = { installedPlugins, settings }
-  return resolveClaudePluginSkillSources({ metadata, cwd: args.cwd, pathApi: pathPosix })
+  const installs = resolveClaudePluginSkillInstalls({ metadata, cwd: args.cwd, pathApi: pathPosix })
+  if (args.includeManifestNames === false || installs.length === 0) {
+    return installs.map(({ root }) => root)
+  }
+  const manifestPaths = installs.map(({ installPath }) =>
+    pathPosix.join(installPath, '.claude-plugin', 'plugin.json')
+  )
+  try {
+    const manifestOutput = await executeWslMetadataRead(
+      args.distro,
+      buildWslClaudePluginMetadataCommand(manifestPaths)
+    )
+    const manifests = parseWslClaudePluginMetadataOutput(manifestOutput, manifestPaths.length)
+    return installs.map(({ root }, index) =>
+      applyClaudePluginManifestContent(root, manifests[index] ?? null)
+    )
+  } catch {
+    return installs.map(({ root }) => root)
+  }
 }

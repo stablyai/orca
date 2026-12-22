@@ -151,7 +151,7 @@ type ClaudePluginResolveArgs = {
   pathApi?: SkillDiscoveryPathApi
 }
 
-function resolveClaudePluginSkillInstalls(
+export function resolveClaudePluginSkillInstalls(
   args: ClaudePluginResolveArgs
 ): ClaudePluginSkillInstall[] {
   const pathApi = args.pathApi ?? defaultPathApi
@@ -220,6 +220,16 @@ export async function discoverClaudePluginSkillSources(
 }
 
 /** Claude namespaces plugin skills by the manifest `name`, which may differ from the plugin id. */
+export function applyClaudePluginManifestContent(
+  root: SkillScanRoot,
+  manifest: string | null
+): SkillScanRoot {
+  const manifestName = parseJsonObject(manifest)?.name
+  return typeof manifestName === 'string' && manifestName
+    ? { ...root, pluginName: manifestName }
+    : root
+}
+
 export async function applyClaudePluginManifestNames(
   installs: readonly ClaudePluginSkillInstall[],
   signal?: AbortSignal
@@ -230,10 +240,7 @@ export async function applyClaudePluginManifestNames(
         join(installPath, '.claude-plugin', 'plugin.json'),
         signal
       )
-      const manifestName = parseJsonObject(manifest)?.name
-      return typeof manifestName === 'string' && manifestName
-        ? { ...root, pluginName: manifestName }
-        : root
+      return applyClaudePluginManifestContent(root, manifest)
     })
   )
 }
