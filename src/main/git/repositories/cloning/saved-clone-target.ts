@@ -1,5 +1,9 @@
-import { dirname } from 'node:path'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { access } from 'node:fs/promises'
+import { dirname, resolve } from 'node:path'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { cloneKey } from '../../../../shared/git/remotes/git-remote-identity'
 import { isShowRefNoMatchError } from '../../../../shared/git/refs/git-show-ref-no-match'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
@@ -71,6 +75,25 @@ async function finishedOrigin(probe: GitProbe): Promise<string | null> {
   return url && !url.includes('\n') ? url : null
 }
 
+// Clone creates missing destination directories only after checking for saved projects.
+async function existingDestination(path: string): Promise<string> {
+  try {
+    await access(path)
+    return path
+  } catch (error) {
+    const parent = dirname(path)
+    if (
+      parent === path ||
+      !(error instanceof Error) ||
+      !('code' in error) ||
+      error.code !== 'ENOENT'
+    ) {
+      throw error
+    }
+    return existingDestination(parent)
+  }
+}
+
 /** Reuse finished saved clones, allow same-repo reclones, and reject mismatches; findSaved must match host and path. */
 export async function reuseSavedCloneTarget(
   findSaved: () => Repo | undefined,
@@ -84,9 +107,23 @@ export async function reuseSavedCloneTarget(
   }
   const probe = probeIn(saved.path, hostId, signal)
   const origin = await finishedOrigin(probe).catch(() => null)
-  // Git expands insteadOf without contacting the server. Saved origins already come from remote -v.
-  const resolve = origin ? probe : probeIn(dirname(saved.path), hostId, signal)
-  const requested = (await resolve(['ls-remote', '--get-url', '--', url]).catch(() => '')).trim()
+  const destination = dirname(saved.path)
+  // Git treats bare names like "origin" as remotes. Clone reads local paths from the destination.
+  let requested: string
+  if (cloneKey(url)) {
+    const cwd =
+      origin || hostId !== LOCAL_EXECUTION_HOST_ID
+        ? destination
+        : await existingDestination(destination)
+    // Expand insteadOf without contacting the server, using the same host Git as clone.
+    const result = await runGitProbeOnHost(['ls-remote', '--get-url', '--', url], cwd, hostId, {
+      signal,
+      hostGit: true
+    }).catch(() => null)
+    requested = result?.stdout.trim() ?? ''
+  } else {
+    requested = url.includes('://') ? url : resolve(destination, url)
+  }
   if (signal?.aborted) {
     throw new Error('Clone aborted')
   }

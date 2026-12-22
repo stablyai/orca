@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { reuseSavedCloneTarget } from './saved-clone-target'
@@ -117,6 +117,15 @@ describe('reuseSavedCloneTarget', () => {
     await expect(decide(project)).rejects.toThrow('"orca" is already an Orca project')
   })
 
+  it('treats a relative clone source named origin as a sibling directory', async () => {
+    const project = saved(checkout(url))
+    const sibling = join(dirname(project.path), 'origin')
+    git(project.path, 'init', '-q', sibling)
+    await expect(decide(project, 'origin')).rejects.toThrow('already an Orca project')
+    git(project.path, 'remote', 'set-url', 'origin', sibling)
+    await expect(decide(project, 'origin')).resolves.toBe(project)
+  })
+
   it('compares rewritten HTTP ports before and after the clone folder is deleted', async () => {
     const remoteUrl = 'https://git.example.com:8443/acme/orca.git'
     const otherPort = 'https://git.example.com:9443/acme/orca.git'
@@ -143,6 +152,10 @@ describe('reuseSavedCloneTarget', () => {
     await expect(decide(project, original)).resolves.toBeNull()
     await expect(decide(project, remoteUrl)).resolves.toBeNull()
     await expect(decide(project, otherPort)).rejects.toThrow('recorded as a different repository')
+
+    const missing = { ...project, path: join(path, 'deleted', 'orca') }
+    await expect(decide(missing, original)).resolves.toBeNull()
+    await expect(decide(missing, otherPort)).rejects.toThrow('recorded as a different repository')
   })
 
   it('says the recorded repository differs without disclosing its credential-bearing URL', async () => {
