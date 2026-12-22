@@ -30,6 +30,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
       throw new Error('Codex runtime home service is not initialized')
     }
     let mirrorHomes: CodexSettingsPromotionHomes | undefined
+    let syncResources: (() => void) | undefined
     let configComplete = false
     let configResult: { value: boolean } | { error: unknown } | undefined
     const configPreparation: CodexLaunchConfigPreparation = {
@@ -66,8 +67,9 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
         reusePreparedLaunch: launchContext?.reusePreparedLaunch,
         deferConfigSync: launchContext?.reusePreparedLaunch
           ? undefined
-          : (homes) => {
+          : (homes, resources) => {
               mirrorHomes = homes
+              syncResources = resources
             }
       })
       if (launchContext?.reusePreparedLaunch) {
@@ -135,6 +137,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
       }
       if (mirrorHomes && (!configResult || 'error' in configResult || !configResult.value)) {
         await assertCodexLaunchSource(mirrorHomes)
+        syncResources?.()
       }
       if (runtimeHomePath !== null && target?.runtime !== 'wsl') {
         await grantCodexSandboxReadOnManagedHome(runtimeHomePath, {

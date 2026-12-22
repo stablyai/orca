@@ -115,6 +115,19 @@ describe('shareCodexAccountHistory', () => {
     expect(lstatSync(join(account, 'archived_sessions')).isSymbolicLink()).toBe(false)
   })
 
+  it('detaches accessible history even when it cannot verify the prior store', async () => {
+    const { account, share, unshare, warnings } = fixture()
+    expect(await share()).toBe('shared')
+    const manifest = join(account, '.orca-history-cleanup.json')
+    rmSync(manifest)
+    mkdirSync(manifest)
+    expect(await unshare()).toBe(false)
+    expect(warnings.length).toBeGreaterThan(0)
+    expect(lstatSync(join(account, 'sessions')).isSymbolicLink()).toBe(false)
+    expect(lstatSync(join(account, 'archived_sessions')).isSymbolicLink()).toBe(false)
+    expect(readFileSync(join(account, 'config.toml'), 'utf8')).not.toContain('sqlite_home')
+  })
+
   it('links history into the store, keeps the store copy of a conflict and the login and memories private', async () => {
     const f = fixture()
     writeFileSync(join(f.store, 'sessions', DAY, ROLLOUT), 'store version\n')

@@ -62,7 +62,7 @@ export type GuardedFileOptions = {
   mode?: number
   credential?: boolean
   /** Journal the staged file and undo the journal before discarding an unpublished file. */
-  onStaged?: (temporaryPath: string) => () => void
+  onStaged?: (temporaryPath: string) => { commit(): void; rollback(): void }
 }
 
 export function writeFileAtomicallyIfUnchanged(
@@ -117,11 +117,9 @@ export function removeFileAtomicallyIfUnchanged(
     }
     throw error
   }
-  let matched = false
   let removed = false
   try {
-    matched = nodeFileContentsEqualSync(heldPath, expectedContents)
-    if (matched) {
+    if (nodeFileContentsEqualSync(heldPath, expectedContents)) {
       rmSync(heldPath, { force: true })
       removed = true
     }
@@ -132,7 +130,7 @@ export function removeFileAtomicallyIfUnchanged(
       restoreMovedFileWithoutOverwrite(heldPath, targetPath, true, keep)
     }
   }
-  return matched && !existsSync(targetPath)
+  return removed && !existsSync(targetPath)
 }
 
 export function recoverInterruptedGuardedFileOperation(
@@ -235,12 +233,13 @@ function attemptGuardedAtomicWrite(
   const tmpPath = `${targetPath}.${process.pid}.${randomUUID()}.tmp`
   const heldPath = getGuardedOperationHeldPath(targetPath)
   restoreMovedFileWithoutOverwrite(heldPath, targetPath, true, keep)
-  let abort: (() => void) | undefined
+  let journal: ReturnType<NonNullable<GuardedFileOptions['onStaged']>> | undefined
   // How the held file goes back once this attempt ends; null when nothing was held.
   let restoreHeld: boolean | null = null
   try {
     writeFileSync(tmpPath, contents, { encoding: 'utf-8', mode: options?.mode })
-    abort = options?.onStaged?.(tmpPath)
+    journal = options?.onStaged?.(tmpPath)
+    journal?.commit()
     if (expectedContents !== null) {
       try {
         assertHardLinkPublicationSupported(tmpPath, targetPath)
@@ -268,7 +267,7 @@ function attemptGuardedAtomicWrite(
       restoreHeld = expectedContents === null ? null : false
       return false
     }
-    abort = undefined
+    journal = undefined
     if (expectedContents !== null) {
       rmSync(heldPath, { force: true })
     }
@@ -282,7 +281,7 @@ function attemptGuardedAtomicWrite(
         restoreMovedFileWithoutOverwrite(heldPath, targetPath, restoreHeld, keep)
       }
     } finally {
-      abort?.()
+      journal?.rollback()
       rmSync(tmpPath, { force: true })
     }
   }

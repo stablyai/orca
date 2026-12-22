@@ -7,6 +7,7 @@ import { syncSystemConfigIntoManagedCodexHome } from './codex-config-mirror'
 import { snapshotCodexRuntimeSettingsBaseline } from './config-settings-promotion'
 
 const beforeWrite = vi.hoisted(() => vi.fn<(path: unknown) => void>())
+const beforeRemove = vi.hoisted(() => vi.fn<(path: unknown) => void>())
 const beforeMkdir = vi.hoisted(() => vi.fn<(path: unknown) => void>())
 
 vi.mock('node:fs', async (importOriginal) => {
@@ -16,6 +17,10 @@ vi.mock('node:fs', async (importOriginal) => {
     writeFileSync(...args: Parameters<typeof fs.writeFileSync>) {
       beforeWrite(args[0])
       return fs.writeFileSync(...args)
+    },
+    rmSync(...args: Parameters<typeof fs.rmSync>) {
+      beforeRemove(args[0])
+      return fs.rmSync(...args)
     },
     mkdirSync(...args: Parameters<typeof fs.mkdirSync>) {
       beforeMkdir(args[0])
@@ -165,6 +170,39 @@ it('keeps a concurrent save with the original source if the handoff rollback fai
     expect(readFileSync(join(second, 'config.toml'), 'utf8')).toBe('approval_policy = "never"\n')
   } finally {
     beforeWrite.mockReset()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('does not promote old approvals when the journal cleanup fails after publication', () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-codex-journal-'))
+  const runtimeHomePath = join(root, 'managed')
+  const first = join(root, 'first')
+  const second = join(root, 'second')
+  const sync = (systemHomePath: string) =>
+    syncSystemConfigIntoManagedCodexHome({ runtimeHomePath, systemHomePath })
+  try {
+    for (const dir of [runtimeHomePath, first, second]) {
+      mkdirSync(dir)
+    }
+    writeFileSync(join(first, 'config.toml'), 'approval_policy = "never"\n')
+    writeFileSync(join(second, 'config.toml'), 'approval_policy = "on-request"\n')
+    expect(sync(first)).toBe(true)
+    beforeRemove.mockImplementation((path) => {
+      if (String(path).endsWith('.orca-config-settings-baseline.json.orca-guarded')) {
+        beforeRemove.mockReset()
+        throw new Error('interrupted journal cleanup')
+      }
+    })
+    expect(sync(second)).toBe(false)
+    expect(readFileSync(join(runtimeHomePath, 'config.toml'), 'utf8')).toContain('"never"')
+    expect(sync(second)).toBe(true)
+    expect(readFileSync(join(second, 'config.toml'), 'utf8')).toBe(
+      'approval_policy = "on-request"\n'
+    )
+    expect(readFileSync(join(runtimeHomePath, 'config.toml'), 'utf8')).toContain('"on-request"')
+  } finally {
+    beforeRemove.mockReset()
     rmSync(root, { recursive: true, force: true })
   }
 })

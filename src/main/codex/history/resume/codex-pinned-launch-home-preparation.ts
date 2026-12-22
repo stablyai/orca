@@ -28,18 +28,14 @@ export async function prepareCodexPinnedLaunchHome(
   }
   const isSystemHome =
     normalizeRuntimePathForComparison(home) === normalizeRuntimePathForComparison(systemHomePath)
+  const homes = { runtimeHomePath: home, systemHomePath, syncResources: !isSystemHome }
   const isHooksEnabled = () => isAgentStatusHooksEnabledForAgent(deps.getSettings(), 'codex')
   const settings = deps.getSettings()
   const enabled = isAgentStatusHooksEnabledForAgent(settings, 'codex')
   try {
     if (isSystemHome) {
       await reconcileCodexHooksForLaunch()
-    } else if (enabled) {
-      await codexHookService.installForLaunchPrep(home, true, isHooksEnabled)
-    } else if (readAgentHookAdmissionPhase(settings) === null) {
-      await codexHookService.refreshRuntimeUserHooksForLaunchPrep(home)
     } else {
-      const homes = { runtimeHomePath: home, systemHomePath }
       let mirrored: boolean | undefined
       await codexHookService.prepareRuntimeHomeForLaunch(
         home,
@@ -57,14 +53,14 @@ export async function prepareCodexPinnedLaunchHome(
           run: () => (mirrored ??= syncSystemConfigIntoManagedCodexHome(homes)),
           complete: () => {}
         },
-        true
+        !enabled && readAgentHookAdmissionPhase(settings) !== null
       )
     }
   } catch (error) {
     console.warn('[codex-hook-service] failed to prepare automatic resume home:', error)
   }
   if (!isSystemHome) {
-    await assertCodexLaunchSource({ runtimeHomePath: home, systemHomePath })
+    await assertCodexLaunchSource(homes)
     await deps.getRuntimeHome()?.prepareAccountHistoryForPinnedHome(home)
     deps.ensureSocketGuard(home)
   }

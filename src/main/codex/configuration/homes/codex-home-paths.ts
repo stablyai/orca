@@ -14,7 +14,6 @@ import {
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import { digestFileContent } from '../../../filesystem/file-content-observation'
-import { readCodexSettingsBaseline } from '../settings/config-settings-baseline'
 import { codexHomeStateKey, codexRuntimeHomePath } from './codex-home-state'
 import { getSystemCodexHomePath } from './codex-home-override'
 import {
@@ -92,11 +91,14 @@ export function getOrcaUserDataPath(): string {
   return join(xdgConfigHome?.trim() ? xdgConfigHome : join(homedir(), '.config'), 'orca')
 }
 
-export function syncSystemCodexResourcesIntoManagedHome(managedHomePath?: string): void {
+export function syncSystemCodexResourcesIntoManagedHome(
+  managedHomePath?: string,
+  systemHomePath = getSystemCodexHomePath(),
+  previousSourceKey?: string
+): void {
   const targetHome = managedHomePath ?? getOrcaManagedCodexHomePath()
-  const systemHomePath = getSystemCodexHomePath()
   for (const entryName of CODEX_SYSTEM_RESOURCE_ENTRIES) {
-    linkSystemCodexResource(systemHomePath, targetHome, entryName)
+    linkSystemCodexResource(systemHomePath, targetHome, entryName, { previousSourceKey })
   }
   syncSystemCodexRulesIntoManagedHome(systemHomePath, targetHome)
 }
@@ -117,7 +119,10 @@ function linkSystemCodexResource(
   systemHomePath: string,
   managedHomePath: string,
   entryName: string,
-  { preferCopy = false }: { preferCopy?: boolean } = {}
+  {
+    preferCopy = false,
+    previousSourceKey
+  }: { preferCopy?: boolean; previousSourceKey?: string } = {}
 ): void {
   const sourcePath = join(systemHomePath, entryName)
   const targetPath = join(managedHomePath, entryName)
@@ -139,31 +144,31 @@ function linkSystemCodexResource(
     }
     const marker = readResourceMarker(managedHomePath, entryName)
     const owned = marker?.link && linkTargetsMatch(link.value, marker.sourcePath)
-    if (!current && !owned) {
-      // Before link markers, only the exact instructions path under the recorded source is known.
-      if (
-        marker ||
-        entryName !== CODEX_GLOBAL_INSTRUCTIONS_ENTRY ||
-        !isAbsolute(link.value) ||
-        basename(link.value) !== entryName
-      ) {
-        return
-      }
-      const prior = readCodexSettingsBaseline(managedHomePath)
-      if (!prior || (prior.sourceHomeKey ?? '') !== codexHomeStateKey(dirname(link.value))) {
-        return
-      }
+    const legacyOwned =
+      !marker &&
+      entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY &&
+      previousSourceKey !== undefined &&
+      isAbsolute(link.value) &&
+      basename(link.value) === entryName &&
+      codexHomeStateKey(dirname(link.value)) === previousSourceKey
+    if (!current && !owned && !legacyOwned) {
+      return
     }
     if (!removeSymlinkEntry(targetPath)) {
       throw new Error(`Cannot detach Codex resource ${entryName} from its previous home`)
     }
-    clearCopiedResourceMarker(managedHomePath, entryName)
   }
   if (
     sourceObservation.kind === 'absent' ||
     (entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY && !sourceObservation.value.isFile())
   ) {
-    removeCopiedResourceIfOwned(targetPath, managedHomePath, entryName, sourcePath)
+    if (link.kind !== 'present') {
+      if (!targetIsOwnedFallbackCopy(targetPath, managedHomePath, entryName, sourcePath)) {
+        return
+      }
+      rmSync(targetPath, { recursive: true, force: true })
+    }
+    clearCopiedResourceMarker(managedHomePath, entryName)
     return
   }
   // Unreadable targets must not enter the copier's removal path.
@@ -201,12 +206,15 @@ function linkSystemCodexResource(
     }
   }
 
+  clearCopiedResourceMarker(managedHomePath, entryName)
   mkdirSync(dirname(targetPath), { recursive: true })
   if (preferCopy) {
     copySystemCodexResourceAsOwnedFallback(sourcePath, targetPath, managedHomePath, entryName)
     return
   }
 
+  // Record ownership first so a marker failure cannot strand an unmarked link.
+  markCopiedResource(managedHomePath, entryName, sourcePath, { link: true })
   try {
     const sourceStat = lstatSync(sourcePath)
     symlinkSync(
@@ -215,17 +223,12 @@ function linkSystemCodexResource(
       sourceStat.isDirectory() && process.platform === 'win32' ? 'junction' : undefined
     )
   } catch (error) {
-    // Windows may reject file symlinks; mark fallback copies so sync never replaces user-owned resources.
-    copySystemCodexResourceAsOwnedFallback(
-      sourcePath,
-      targetPath,
-      managedHomePath,
-      entryName,
-      error
-    )
-    return
+    // Windows may reject file symlinks. Only a successful fallback copy can own the target.
+    clearCopiedResourceMarker(managedHomePath, entryName)
+    if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) {
+      copySystemCodexResourceAsOwnedFallback(sourcePath, targetPath, managedHomePath, entryName)
+    }
   }
-  markCopiedResource(managedHomePath, entryName, sourcePath, { link: true })
 }
 
 // `codex login` installs its regenerable skills/.system into a new home before Orca links the user's skills.
@@ -243,11 +246,9 @@ function copySystemCodexResourceAsOwnedFallback(
   sourcePath: string,
   targetPath: string,
   managedHomePath: string,
-  entryName: string,
-  symlinkError?: unknown
+  entryName: string
 ): void {
   try {
-    rmSync(targetPath, { recursive: true, force: true })
     cpSync(sourcePath, targetPath, {
       recursive: true,
       force: false,
@@ -261,6 +262,10 @@ function copySystemCodexResourceAsOwnedFallback(
         : undefined
     markCopiedResource(managedHomePath, entryName, sourcePath, proof)
   } catch (copyError) {
+    const code = copyError instanceof Error && 'code' in copyError ? copyError.code : undefined
+    if (code === 'EEXIST' || code === 'ERR_FS_CP_EEXIST') {
+      return
+    }
     // Roll back unmarked copies; later sync cannot safely refresh or remove them.
     try {
       rmSync(targetPath, { recursive: true, force: true })
@@ -271,11 +276,7 @@ function copySystemCodexResourceAsOwnedFallback(
         cleanupError
       )
     }
-    console.warn(
-      '[codex-home] Failed to mirror system Codex resource:',
-      entryName,
-      symlinkError ?? copyError
-    )
+    console.warn('[codex-home] Resource sync failed:', entryName, copyError)
   }
 }
 
@@ -303,19 +304,6 @@ function linkTargetsMatch(actualTarget: string, expectedTarget: string): boolean
 
 function normalizeWindowsLinkTarget(linkTarget: string): string {
   return linkTarget.replace(/^\\\\\?\\/, '').toLowerCase()
-}
-
-function removeCopiedResourceIfOwned(
-  targetPath: string,
-  managedHomePath: string,
-  entryName: string,
-  sourcePath: string
-): void {
-  if (!targetIsOwnedFallbackCopy(targetPath, managedHomePath, entryName, sourcePath)) {
-    return
-  }
-  rmSync(targetPath, { recursive: true, force: true })
-  clearCopiedResourceMarker(managedHomePath, entryName)
 }
 
 function removeSymlinkEntry(targetPath: string): boolean {

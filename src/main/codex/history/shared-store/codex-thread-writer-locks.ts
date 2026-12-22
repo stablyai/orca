@@ -274,9 +274,10 @@ export async function moveIdleThreadLockFolder(
     if (await hasThreadLockConflict(accountHome, storeHome)) {
       return 'busy'
     }
-    // Windows never renames a folder with a file open inside, the held coordination file
-    // included. Once it's let go, a Codex opening any file there fails the rename instead.
-    if (process.platform === 'win32' ? !(await hold.releaseFirst()) : !hold.stillHeld()) {
+    // Windows must release a real folder before rename. A junction leaves its target in place.
+    const renameFolder =
+      process.platform === 'win32' && !(await lstatIfPresent(accountLocks))?.isSymbolicLink()
+    if (renameFolder ? !(await hold.releaseFirst()) : !hold.stillHeld()) {
       return 'busy'
     }
     try {

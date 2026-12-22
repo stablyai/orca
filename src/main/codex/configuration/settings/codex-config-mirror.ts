@@ -5,14 +5,18 @@ import {
   recoverInterruptedGuardedFileOperation,
   writeFileAtomicallyIfUnchanged
 } from '../../../filesystem/atomic-file-publication'
-import { getOrcaManagedCodexHomePath, getSystemCodexHomePath } from '../homes/codex-home-paths'
+import {
+  getOrcaManagedCodexHomePath,
+  getSystemCodexHomePath,
+  syncSystemCodexResourcesIntoManagedHome
+} from '../homes/codex-home-paths'
 import {
   promoteCodexRuntimeSettingsToSystem,
   snapshotCodexRuntimeSettingsBaseline,
   type CodexSettingsPromotionHomes
 } from './config-settings-promotion'
 import {
-  stageSourceChange,
+  sourceChangeJournal,
   mirrorSnapshotOptions,
   type CodexConfigMirrorResult,
   type CodexSettingsPromotionPlan
@@ -91,16 +95,20 @@ function mirrorSystemConfigIntoManagedCodexHome(homes: CodexSettingsPromotionHom
   if (!homes.guestHome) {
     reportCodexConfigSyncOutcome(homes.runtimeHomePath, getCodexConfigSyncStatus(homes))
   }
-  if (result.status === 'skipped-missing-source') {
-    // Bootstrap seeded homes only; advancing an existing baseline would strand unmirrored changes.
-    const baseline = readCodexSettingsBaseline(homes.runtimeHomePath)
-    if (baseline && !baseline.pendingSourceChange) {
-      return { ran: true, complete: true }
-    }
+  // Bootstrap seeded homes only; advancing an existing baseline would strand unmirrored changes.
+  const existing =
+    result.status === 'skipped-missing-source' && readCodexSettingsBaseline(homes.runtimeHomePath)
+  const complete =
+    (existing && !existing.pendingSourceChange) ||
+    snapshotCodexRuntimeSettingsBaseline(homes.runtimeHomePath, mirrorSnapshotOptions(plan, result))
+  if (complete && homes.syncResources && !homes.guestHome) {
+    const previous = plan.previousSource
+    syncSystemCodexResourcesIntoManagedHome(
+      homes.runtimeHomePath,
+      homes.systemHomePath,
+      previous ? (previous.sourceHomeKey ?? '') : undefined
+    )
   }
-  // Advance the baseline only after mirroring so unpromoted changes remain eligible for retry.
-  const options = mirrorSnapshotOptions(plan, result)
-  const complete = snapshotCodexRuntimeSettingsBaseline(homes.runtimeHomePath, options)
   return { ran: true, complete }
 }
 
@@ -254,25 +262,15 @@ function syncSystemConfigIntoManagedCodexHomeUnsafe(
     preservedConflictKeys: ReadonlySet<string> = new Set()
   ): CodexConfigMirrorResult => {
     if (next !== current) {
-      const previous = plan.previousSource
-      const onStaged = previous
-        ? (path: string) => {
-            const staged = stageSourceChange(
-              path,
-              previous,
-              current,
-              next,
-              systemHomePath,
-              ownership
-            )
-            const expected = writeCodexSettingsBaseline(runtimeHomePath, staged, previous.observed)
-            plan.expectedBaseline = expected
-            plan.publishedConfig = next
-            return () => {
-              writeCodexSettingsBaseline(runtimeHomePath, previous, expected)
-            }
-          }
-        : undefined
+      const onStaged = sourceChangeJournal(
+        plan,
+        current,
+        next,
+        systemHomePath,
+        ownership,
+        (baseline, expected) => writeCodexSettingsBaseline(runtimeHomePath, baseline, expected),
+        () => readCodexSettingsBaseline(runtimeHomePath)
+      )
       if (
         !writeFileAtomicallyIfUnchanged(target, current, next, {
           ...RUNTIME_CONFIG_WRITE,

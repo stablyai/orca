@@ -178,6 +178,7 @@ describe('CodexRuntimeHomeService', () => {
     const first = getSystemCodexHomePath()
     const second = join(testState.fakeHomeDir, 'second')
     mkdirSync(second)
+    mkdirSync(join(home, '.orca-resource-copies', 'AGENTS.md.json'), { recursive: true })
     writeFileSync(join(first, 'AGENTS.md'), 'first')
     writeFileSync(join(second, 'AGENTS.md'), 'second')
     writeFileSync(join(first, 'config.toml'), 'approval_policy = "on-request"\n')
@@ -190,6 +191,7 @@ describe('CodexRuntimeHomeService', () => {
     writeFileSync(join(home, 'config.toml'), 'approval_policy = "never"\n')
     process.env.CODEX_HOME = second
     await expect(service.prepareForCodexLaunch()).rejects.toThrow(/CODEX_HOME/)
+    expect(readFileSync(join(home, 'AGENTS.md'), 'utf8')).toBe('first')
     expect(readFileSync(join(home, 'config.toml'), 'utf8')).toContain('"never"')
     process.env.CODEX_HOME = first
     await service.prepareForCodexLaunch()

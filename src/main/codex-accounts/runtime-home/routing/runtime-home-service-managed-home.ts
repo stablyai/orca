@@ -138,15 +138,15 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
     this.lastHostAccountUsedSelfContainedHome = true
     this.sharedAuthRefreshBlockedByManagedTransition = true
     this.markSharedRuntimeAuthManaged(account.id)
-    codexHomes.syncSystemCodexResourcesIntoManagedHome(perAccountHome)
-    const homes = {
-      runtimeHomePath: perAccountHome,
-      systemHomePath: codexHomes.getSystemCodexHomePath()
-    }
+    const systemHomePath = codexHomes.getSystemCodexHomePath()
+    const homes = { runtimeHomePath: perAccountHome, systemHomePath, syncResources: true }
+    const refresh = () =>
+      codexHomes.syncSystemCodexResourcesIntoManagedHome(perAccountHome, systemHomePath)
     if (deferConfigSync) {
-      deferConfigSync(homes)
+      await deferConfigSync(homes, refresh)
     } else if (!syncSystemConfigIntoManagedCodexHome(homes)) {
       await assertCodexLaunchSource(homes)
+      refresh()
     }
     return perAccountHome
   }

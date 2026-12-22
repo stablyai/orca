@@ -67,8 +67,48 @@ function baselineSettings(
   return settings
 }
 
+export function sourceChangeJournal(
+  plan: CodexSettingsPromotionPlan,
+  before: string | null,
+  after: string,
+  systemHomePath: string,
+  ownership: { names: ReadonlySet<string>; ownsRoot: boolean },
+  write: (baseline: CodexSettingsBaseline, expected?: string) => string,
+  read: () => CodexSettingsBaseline | null
+) {
+  const previous = plan.previousSource
+  if (!previous) {
+    return undefined
+  }
+  return (path: string) => {
+    const staged = stageSourceChange(path, previous, before, after, systemHomePath, ownership)
+    let published: string | undefined
+    return {
+      commit() {
+        published = write(staged, previous.observed)
+        plan.expectedBaseline = published
+        plan.publishedConfig = after
+      },
+      rollback() {
+        // A cleanup error may have interrupted commit after the journal was published.
+        if (!published) {
+          const current = read()
+          if (!current?.observed) {
+            throw new Error('Could not verify the Codex settings journal')
+          }
+          if (current.pendingSourceChange?.stagedFile !== basename(path)) {
+            return
+          }
+          published = current.observed
+        }
+        write(previous, published)
+      }
+    }
+  }
+}
+
 // Record both sides before replacing config.toml so either interrupted state can be identified.
-export function stageSourceChange(
+function stageSourceChange(
   temporaryPath: string,
   previous: CodexSettingsBaseline,
   before: string | null,

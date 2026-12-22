@@ -1,5 +1,6 @@
 import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
+import { assertCodexLaunchSource } from '../../../codex/configuration/settings/config-settings-baseline'
 import {
   codexAuthIdentityCurrent,
   codexReplayAuthEpochForHome
@@ -68,7 +69,12 @@ export async function prepareHostManagedAccountLaunch(deps: {
   ) => Promise<string | null>
 }): Promise<string | null> {
   const { options } = deps
-  const deferConfigSync = options?.reusePreparedLaunch ? () => {} : options?.deferConfigSync
+  const deferConfigSync: CodexHomeLaunchOptions['deferConfigSync'] = options?.reusePreparedLaunch
+    ? async (homes, syncResources) => {
+        await assertCodexLaunchSource(homes)
+        syncResources?.()
+      }
+    : options?.deferConfigSync
   if (options?.assertHome) {
     const account = deps.getSelfContainedAccount()
     const expectedAccount = deps.initialStableHome?.selfContained?.account ?? null

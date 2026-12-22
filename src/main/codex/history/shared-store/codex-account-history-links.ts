@@ -254,11 +254,17 @@ export async function shareCodexAccountHistory(
  * index. History already shared stays in the store. False when a link or migration stayed.
  */
 export async function unshareCodexAccountHistory(args: UnshareArgs): Promise<boolean> {
-  const previous = await previousHistoryStore(args.accountHome, args.storeHome)
-  if (previous && !(await detachFromStore({ ...args, storeHome: previous }))) {
-    return false
+  let complete = true
+  try {
+    const previous = await previousHistoryStore(args.accountHome, args.storeHome)
+    if (previous) {
+      complete = await detachFromStore({ ...args, storeHome: previous })
+    }
+  } catch (error) {
+    complete = false
+    args.onWarning(error)
   }
-  return detachFromStore(args)
+  return (await detachFromStore(args)) && complete
 }
 
 type UnshareArgs = {
