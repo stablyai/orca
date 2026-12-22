@@ -394,6 +394,11 @@
     }
   },
   "chat": {
+    "botContext": {
+      "soulUpdated": "Kişilik güncellendi",
+      "bothUpdated": "Kişilik ve hafıza güncellendi",
+      "memoryUpdated": "Hafıza güncellendi"
+    },
     "tidyUp": {
       "tidiedMemory": "Hafıza toparlandı",
       "changes_one": "{{count}} değişiklik",

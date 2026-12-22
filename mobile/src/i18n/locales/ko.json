@@ -394,6 +394,11 @@
     }
   },
   "chat": {
+    "botContext": {
+      "soulUpdated": "소울 업데이트됨",
+      "bothUpdated": "소울과 메모리 업데이트됨",
+      "memoryUpdated": "메모리 업데이트됨"
+    },
     "tidyUp": {
       "tidiedMemory": "메모리 정리됨",
       "changes_one": "변경 {{count}}개",

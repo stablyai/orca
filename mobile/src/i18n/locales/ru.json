@@ -408,6 +408,11 @@
     }
   },
   "chat": {
+    "botContext": {
+      "soulUpdated": "Душа обновлена",
+      "bothUpdated": "Душа и память обновлены",
+      "memoryUpdated": "Память обновлена"
+    },
     "tidyUp": {
       "tidiedMemory": "Память упорядочена",
       "changes_one": "{{count}} изменение",

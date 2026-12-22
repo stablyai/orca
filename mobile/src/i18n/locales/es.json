@@ -401,6 +401,11 @@
     }
   },
   "chat": {
+    "botContext": {
+      "soulUpdated": "Alma actualizada",
+      "bothUpdated": "Alma y memoria actualizadas",
+      "memoryUpdated": "Memoria actualizada"
+    },
     "tidyUp": {
       "tidiedMemory": "Memoria ordenada",
       "changes_one": "{{count}} cambio",

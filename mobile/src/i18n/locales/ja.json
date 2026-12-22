@@ -394,6 +394,11 @@
     }
   },
   "chat": {
+    "botContext": {
+      "soulUpdated": "ソウルを更新しました",
+      "bothUpdated": "ソウルとメモリーを更新しました",
+      "memoryUpdated": "メモリーを更新しました"
+    },
     "tidyUp": {
       "tidiedMemory": "メモリーを整理しました",
       "changes_one": "{{count}} 件の変更",
