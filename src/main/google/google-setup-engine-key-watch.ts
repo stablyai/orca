@@ -24,7 +24,7 @@ const fileIdentity = async (filePath: string): Promise<string | null> => {
 }
 
 export function watchGoogleSetupEngineDownloads(
-  deps: GoogleSetupKeyDownloadDeps,
+  deps: Omit<GoogleSetupKeyDownloadDeps, 'saved'>,
   host: { downloadsDir: () => string; workspaceOfPage: (browserPageId: string) => string | null },
   runsEvents: {
     onChange: (listener: (run: GoogleSetupRun) => void) => () => void
@@ -182,7 +182,7 @@ export function watchGoogleSetupEngineDownloads(
     }
     const live = (): boolean => !disposed && !stop.signal.aborted && isTargetLive(target)
     try {
-      if (await deps.importKey(result.text, live)) {
+      if (await deps.importKey(result.text, live, target)) {
         rememberHandled(beforeId)
         if ((await fileIdentity(result.filePath)) === beforeId) {
           await rm(result.filePath, { force: true }).catch((e: unknown) =>

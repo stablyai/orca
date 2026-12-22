@@ -41,18 +41,21 @@ export function installGoogleSetupHostWatch(
     return bot ? folderWorkspaceKey(bot.folderWorkspaceId) : null
   }
   const deps: GoogleSetupKeyDownloadDeps = {
-    runs: () => googleSetupRuns().list(),
+    runs: (view) => googleSetupRuns().list(view),
+    saved: (id) => googleSetupRuns().withSavedKeyRun(id, (run) => run),
     botWorkspace,
-    importKey: async (text, live) => {
+    importKey: async (text, live, run) => {
       const connect = await resolveGoogleConnect()
       if (!connect) {
         throw new Error("Google isn't available on this computer.")
       }
-      if (!live()) {
-        return false
-      }
-      await connect.importClient(text)
-      return true
+      return googleSetupRuns().withSavedKeyRun(run.botId, async (saved) => {
+        if (!saved || !live()) {
+          return false
+        }
+        await connect.importClient(text)
+        return true
+      })
     },
     keyArrived: async ({ botId, id }) => {
       const { answerGoogleSetupCard } = await import('../runtime/rpc/methods/bots-google-setup')
@@ -78,7 +81,7 @@ export function installGoogleSetupHostWatch(
       deps,
       { downloadsDir: browser.engineDownloadsDir, workspaceOfPage: workspaceOfPage! },
       {
-        onChange: (listener) => googleSetupRuns().onChange(listener),
+        onChange: (listener) => googleSetupRuns().onChange(listener, 'on-recovery'),
         onForget: (listener) => googleSetupRuns().onForget(listener)
       }
     )
@@ -86,7 +89,8 @@ export function installGoogleSetupHostWatch(
   setClientDownloadClaimant(googleSetupClientDownloadClaimant(deps))
   setOwnBrowserPageWorkspace(workspaceOfPage)
   // Keeps Google's OAuth client page out of click effects on in-process and out-of-process tabs.
-  setPageTextWithheld((page) => googleSetupWithholdsPageText(deps.runs, page, deps.botWorkspace))
+  const pageRuns = () => googleSetupRuns().list('with-pending')
+  setPageTextWithheld((page) => googleSetupWithholdsPageText(pageRuns, page, deps.botWorkspace))
   return () => {
     if (browser && 'setStandingDownloadClaim' in browser) {
       browser.setStandingDownloadClaim(null)
