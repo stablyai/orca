@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { View, PanResponder, Platform, type HostInstance } from 'react-native'
 import { useGlobalSearchParams, usePathname, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { takeBotCleanupWarning } from '../../src/bots/bot-cleanup-warning'
 import { useMobileTranslation } from '../../src/i18n/use-mobile-translation'
 import { TransientToast, useTransientToast } from '../../src/components/feedback/TransientToast'
 import { themedStyleSheet, useThemedStyles } from '../../src/theme/themed-styles'
@@ -41,13 +42,16 @@ function clampSidebarToWindow(width: number, windowWidth: number): number {
 
 // The session unmounts on deletion and the workspace list can be embedded or web-hosted.
 function BotCleanupWarning() {
-  const { googleSetupCleanup } = useGlobalSearchParams<{ googleSetupCleanup?: string }>()
+  const { hostId, googleSetupCleanup } = useGlobalSearchParams<{
+    hostId?: string
+    googleSetupCleanup?: string
+  }>()
   const { bottom } = useSafeAreaInsets()
   const router = useRouter()
   const t = useMobileTranslation()
   const { message, showToast } = useTransientToast()
   useEffect(() => {
-    if (googleSetupCleanup === 'unconfirmed') {
+    if (hostId && googleSetupCleanup && takeBotCleanupWarning(hostId, googleSetupCleanup)) {
       router.setParams({ googleSetupCleanup: '' })
       showToast(
         t(
@@ -56,7 +60,7 @@ function BotCleanupWarning() {
         )
       )
     }
-  }, [googleSetupCleanup, router, showToast, t])
+  }, [googleSetupCleanup, hostId, router, showToast, t])
   return <TransientToast message={message} bottomInset={bottom} />
 }
 
