@@ -147,7 +147,8 @@
       "noWorkspace": "Nothing is open",
       "fullPageView": "This page has no row in the sidebar",
       "archived": "Archived workspaces aren’t listed in the sidebar",
-      "botsOff": "Bots are turned off, so this bot isn’t listed",
+      "botsOff": "Bots aren’t shown in the sidebar, so this bot isn’t listed",
+      "projectsHidden": "Show Projects and workspaces to reveal this workspace",
       "botHidden": "This bot is paused and hidden by Bot options",
       "renameBotPage": "A bot’s or group’s page isn’t a worktree. To rename it, use Rename in its row’s menu.",
       "renameUnlisted": "This workspace isn’t listed in the sidebar right now, so it can’t be renamed there."
@@ -1132,6 +1133,28 @@
     "refreshingDetails": "Refreshing check details…"
   },
   "settings": {
+    "sidebarSections": {
+      "title": "Sidebar sections",
+      "hide": "Hide this section",
+      "customize": "Customize sidebar",
+      "open": "Sidebar settings",
+      "intro": {
+        "title": "Make the sidebar yours",
+        "body": "Show only the sections you use: Projects, Bots, or the new Threads view.",
+        "notNow": "Not now",
+        "preview": "Try it",
+        "previewTitle": "Choose your sections",
+        "previewBody": "The sidebar updates as you switch. Go back to undo your changes.",
+        "failed": "Could not save sidebar settings. Try again.",
+        "laterTitle": "Sidebar left as it was",
+        "laterDescription": "You can show or hide sections anytime in Settings › Appearance.",
+        "keptTitle": "Sidebar sections saved",
+        "keptDescription": "You can change them anytime in Settings › Appearance."
+      },
+      "description": "Keep at least one section visible.",
+      "projects": "Projects and workspaces",
+      "botsUnavailable": "Bots are turned off."
+    },
     "chat": {
       "permissionsAgentsLink": "Settings → Agents",
       "permissionsTitle": "Permissions for new chats",
@@ -3407,10 +3430,6 @@
           "bots": "bots",
           "items": "items"
         }
-      },
-      "threadsView": {
-        "title": "Threads view",
-        "description": "Show agent conversations across workspaces in the sidebar."
       }
     },
     "recoverServer": {
@@ -11464,7 +11483,9 @@
           "174f4a3c6d": "Control terminals and agents from your phone.",
           "682293cadf": "Show the Orca Mobile button at the top of the left sidebar.",
           "d4f2b65f30": "Show the Orca Mobile shortcut in the sidebar.",
-          "49089c92b3": "Show Orca Mobile button"
+          "49089c92b3": "Show Orca Mobile button",
+          "signInOutro": ", then sign in or pair below.",
+          "accountAccessNote": "Phones signed in to your account can open this computer."
         },
         "NotificationsPane": {
           "2772d2f257": "Skip notifications when the triggering worktree is already visible.",
@@ -19103,7 +19124,16 @@
           "defaultDeviceName": "A device",
           "tailnetBadge": "Tailnet",
           "pairedTailnetBody": "{{deviceName}} connected over Tailnet.",
-          "okay": "Okay"
+          "okay": "Okay",
+          "accountPhoneTitle": "Phone connected",
+          "accountPhoneBody": "{{deviceName}} connected using your Orca account."
+        },
+        "phoneRemoval": {
+          "title": "Remove {{deviceName}}?",
+          "description": "It will be signed out of Orca and can’t open your computers anymore.",
+          "remove": "Remove",
+          "removedHere": "Removed from this computer",
+          "stillSignedIn": "Orca couldn’t sign the phone out yet, so it can still open your other computers. Orca will keep trying."
         }
       },
       "gitlab": {
@@ -36065,7 +36095,9 @@
     "expand": "Expand threads",
     "collapse": "Collapse threads",
     "reopen": "Reopen thread",
-    "markDone": "Mark as done",
+    "moveToDone": "Move to Done",
+    "finished": "Agent finished",
+    "finishedUnread": "Agent finished · Unread",
     "delete": "Delete thread",
     "deleteTitle": "Delete thread “{{title}}”?",
     "deleteClosed": "This removes the thread from the sidebar. Saved sessions and workspace files are kept.",

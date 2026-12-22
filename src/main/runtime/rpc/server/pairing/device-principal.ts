@@ -70,7 +70,8 @@ export function botSharePrincipalOf(
 }
 
 /** The one place a share device's scope is stamped: who it acts for, and whether its Orca (by the
- *  capabilities its handshake sent) works in the agent's workspaces. */
+ *  capabilities its handshake sent) works in the agent's workspaces. A chat-only phone's saved mark
+ *  decides alone: nothing it claims is read. */
 export function botShareCallerScopeOf(
   device: BotShareDevice,
   clientCapabilities: readonly string[] | undefined
@@ -79,9 +80,11 @@ export function botShareCallerScopeOf(
     kind: 'bot-share',
     botId: device.botId,
     accountId: device.accountId,
-    ...(clientCapabilities?.includes(BOTS_SHARE_WORKSPACES_CAPABILITY)
-      ? { workspaceTier: true as const }
-      : {})
+    ...(device.chatOnly
+      ? { chatOnly: true as const }
+      : clientCapabilities?.includes(BOTS_SHARE_WORKSPACES_CAPABILITY)
+        ? { workspaceTier: true as const }
+        : {})
   }
 }
 

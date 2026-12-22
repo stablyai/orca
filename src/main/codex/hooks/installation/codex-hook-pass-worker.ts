@@ -33,7 +33,7 @@ export type CodexHookPassWorkerRequest = CodexHookPassRequest & {
   observation: CapturedFileObservation | null
 }
 
-export type TransportedError = { name: string; message: string; code?: string }
+export type TransportedError = { name: string; message: string; code?: string; path?: string }
 
 export type CodexHookPassWorkerResult = {
   config?: { value: boolean } | { error: TransportedError }
@@ -48,7 +48,8 @@ const PASS_ATTEMPTS = 3
 export function toTransportedError(error: unknown): TransportedError {
   const value = error instanceof Error ? error : new Error(String(error))
   const code = 'code' in value && typeof value.code === 'string' ? value.code : undefined
-  return { name: value.name, message: value.message, ...(code ? { code } : {}) }
+  const path = 'path' in value && typeof value.path === 'string' ? value.path : undefined
+  return { name: value.name, message: value.message, code, path }
 }
 
 function guardedPaths(request: CodexHookPassWorkerRequest): string[] {
