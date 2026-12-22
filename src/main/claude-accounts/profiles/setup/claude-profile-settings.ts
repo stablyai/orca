@@ -1,3 +1,5 @@
+import { writePluginFileAtomically } from '../../../plugins/installation/plugin-atomic-file-write'
+import { serializeProfileSettings, warnIfRestored } from './claude-profile-copied-address'
 import {
   getManagedScriptFileName,
   getStatusLineSlotState,
@@ -10,7 +12,7 @@ import {
 } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
 import type { HooksConfig } from '../../../agent-hooks/installation/configuration/hook-config-schema'
 import { createHash } from 'node:crypto'
-import { statSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
 import { CLAUDE_AUTH_ENV_VARS, isAuthLikeCustomHeaders } from '../../runtime-auth/environment'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
@@ -202,7 +204,11 @@ function syncStatusLine(
  * Apply each top-level key the default home changed since the last sync, and keep the rest of
  * the profile copy so settings Claude saves there itself, like `/model`, survive the next launch.
  */
-export async function syncClaudeProfileSettings(
+export function syncClaudeProfileSettings(...args: Parameters<typeof syncSettings>) {
+  return serializeProfileSettings(args[1], () => syncSettings(...args))
+}
+
+async function syncSettings(
   source: string,
   target: string,
   record: string,
@@ -229,6 +235,7 @@ export async function syncClaudeProfileSettings(
     env: legacyEnvDigests(personal.env),
     mcpServers: isPlainRecord(personal.mcpServers) ? digestValue(personal.mcpServers) : undefined
   }
+  const permissions = input.kind === 'present' ? (await stat(source)).mode & 0o777 : 0o600
   const lastSync = readClaudeProfileObject(record)
   const previous = lastSync.kind === 'present' ? lastSync.value : null
   const last = previous?.statusLine
@@ -244,27 +251,21 @@ export async function syncClaudeProfileSettings(
   // Write only once a fresh read matches the merge's input, so a save made meanwhile is merged too.
   for (let reads = 0; reads < 4 && !outcome; reads++) {
     const current = readClaudeProfileObject(target)
-    // Replace a copy that does not parse, but never one that could not be read.
-    if (
-      current.kind === 'unavailable' &&
-      (mode === 'resume' || !(current.error instanceof SyntaxError))
-    ) {
+    if (current.kind === 'unavailable') {
       throw new ClaudeProfileSurfaceError('unreadable', 'Profile Claude settings are unreadable')
     }
-    const read =
-      current.kind === 'present'
-        ? JSON.stringify(current.value)
-        : current.kind === 'absent'
-          ? ''
-          : `unparsed:${current.text}`
+    const read = current.kind === 'present' ? JSON.stringify(current.value) : ''
     if (planned?.read === read) {
       writeFileAtomically(target, `${JSON.stringify(planned.settings, null, 2)}\n`, {
-        mode: input.kind === 'present' ? statSync(source).mode & 0o777 : 0o600
+        mode: permissions
       })
       outcome = 'synced'
       continue
     }
     const account = current.kind === 'present' ? current.value : {}
+    if (!reads && basename(target) === 'settings.json') {
+      await warnIfRestored(dirname(target), account.env)
+    }
     const settings =
       mode === 'resume'
         ? { ...account }
@@ -295,7 +296,7 @@ export async function syncClaudeProfileSettings(
   }
   const serialized = JSON.stringify(next)
   if (serialized !== JSON.stringify(previous)) {
-    writeFileAtomically(record, `${serialized}\n`, { mode: 0o600 })
+    await writePluginFileAtomically(record, `${serialized}\n`, { mode: 0o600 })
   }
   return outcome
 }

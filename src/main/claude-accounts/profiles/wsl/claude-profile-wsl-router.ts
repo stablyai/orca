@@ -120,9 +120,13 @@ export class ClaudeWslProfileRouter {
       })
       return
     }
+    const needsSetup = profile && !(await hasAddressMarker(distro, profile))
+    if (profile && needsSetup) {
+      await this.setUp(distro, home, profile.accountId)
+    }
     await writePointer(distro, this.pointerIn(home), profile?.home ?? '')
     // Create missing or covered folders so the account can sign in separately.
-    if (selected) {
+    if (selected && !needsSetup) {
       this.setUpInBackground(distro, home, selected.accountId)
     }
   }
@@ -136,7 +140,10 @@ export class ClaudeWslProfileRouter {
   /** Wait for initial setup; later refreshes run in the background. */
   async prepareLaunch(distro: string): Promise<ClaudeRuntimeAuthPreparation> {
     const { home, selected, profile } = await this.resolve(distro)
-    if (profile && !(await hasMarker(distro, profile))) {
+    if (
+      profile &&
+      (!(await hasMarker(distro, profile)) || !(await hasAddressMarker(distro, profile)))
+    ) {
       await this.setUp(distro, home, profile.accountId).catch((error: unknown) => {
         console.warn('[claude-profile] WSL account setup failed:', error)
         throw claudeProfileSetupFailed()
@@ -251,6 +258,12 @@ function guestLogin(distro: string, stateFile: string): Promise<ClaudeFolderLogi
 // Read over the share to avoid spawning a guest process for stats.
 async function guestStat(distro: string, linuxPath: string) {
   return lstat(toWindowsWslPath(linuxPath, distro)).catch(() => null)
+}
+
+async function hasAddressMarker(distro: string, profile: ClaudeProfileDescriptor) {
+  return (
+    await guestStat(distro, posix.join(posix.dirname(profile.home), 'address-checked.json'))
+  )?.isFile()
 }
 
 async function hasMarker(distro: string, profile: ClaudeProfileDescriptor): Promise<boolean> {

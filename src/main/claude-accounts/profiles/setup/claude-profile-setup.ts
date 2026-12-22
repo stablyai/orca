@@ -1,3 +1,4 @@
+import { checkCopiedAddress, hasClaudeCredential } from './claude-profile-copied-address'
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { SETTINGS_FILES } from './claude-profile-sharing'
@@ -33,6 +34,8 @@ export async function provisionClaudeAccountProfile(args: {
   installHooks: ((target: { configDir: string }) => AgentHookInstallStatus) | null
   skipManagedHooks?: boolean
   resumeHooksOnly?: boolean
+  shellCredential?: boolean
+  addressOnly?: boolean
   platform?: NodeJS.Platform
 }): Promise<ClaudeProfileSetupReport> {
   const platform = args.platform ?? process.platform
@@ -60,6 +63,13 @@ export async function provisionClaudeAccountProfile(args: {
     return { outcome: 'refused', ...report }
   }
   const home = args.profile.home
+  if (!(await checkCopiedAddress(home, args.shellCredential ?? hasClaudeCredential(process.env)))) {
+    report.surfaces['settings.json'] = 'failed'
+    return { outcome: 'refused', ...report }
+  }
+  if (args.addressOnly) {
+    return { outcome: 'prepared', ...report }
+  }
   const shared = { profileHome: home, userHome: args.userHome, userConfigDir: args.userConfigDir }
   if (args.resumeHooksOnly) {
     const defaultHome = resolveClaudeDefaultHome(args.userHome, args.userConfigDir)

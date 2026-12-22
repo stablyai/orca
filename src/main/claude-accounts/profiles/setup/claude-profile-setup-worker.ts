@@ -14,6 +14,8 @@ export type ClaudeProfileSetupJob = {
   userHome: string
   userConfigDir: string | undefined
   hooks: boolean
+  shellCredential?: boolean
+  addressOnly?: boolean
   skipManagedHooks?: boolean
   resumeHooksOnly?: boolean
   claudeVersion: string | undefined

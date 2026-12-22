@@ -113,18 +113,14 @@ export class ClaudeRuntimeAuthService {
   async syncForCurrentSelection(target?: ClaudeAccountSelectionTarget): Promise<void> {
     await this.serializeMutation(async () => {
       const wsl = this.wslRouteFor(target)
-      if (wsl) {
-        await this.publishWsl(wsl.router, wsl.distro)
-      } else {
-        this.router.publish()
-      }
+      await (wsl ? this.publishWsl(wsl.router, wsl.distro) : this.router.publish())
     })
   }
 
   /** Startup and rollback must not boot stopped distros. */
   async publishAll(): Promise<void> {
     await this.serializeMutation(async () => {
-      this.router.publish()
+      await this.router.publish()
       const router = this.wslRouter
       if (router) {
         const distros = await router.runningDistros()

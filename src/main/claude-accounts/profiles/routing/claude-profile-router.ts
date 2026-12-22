@@ -1,3 +1,4 @@
+import { hasClaudeCredential } from '../setup/claude-profile-copied-address'
 import {
   claudeAccountUsagePreparation,
   claudeHostLaunchEnv,
@@ -87,11 +88,9 @@ export class ClaudeProfileRouter {
           this.env = env
           this.envResolved = true
           // Recompute routing using the resolved System default.
-          try {
-            this.writePointer()
-          } catch (error) {
+          void this.writePointer().catch((error: unknown) => {
             console.warn('[claude-profile] Could not update the Claude account pointer:', error)
-          }
+          })
         })
     this.setup = new profileLifecycle.ClaudeProfileSetup(args, this, this.envReady, this.homesCache)
   }
@@ -156,8 +155,8 @@ export class ClaudeProfileRouter {
   }
 
   /** Publish the pointer before starting background setup. */
-  publish(): void {
-    if (!this.writePointer()) {
+  async publish(): Promise<void> {
+    if (!(await this.writePointer())) {
       return
     }
     // Create missing or covered folders without a login so they can sign in separately.
@@ -167,7 +166,18 @@ export class ClaudeProfileRouter {
     }
   }
 
-  private writePointer(): boolean {
+  shellCredential(): boolean {
+    return hasClaudeCredential(this.env)
+  }
+
+  private async writePointer(): Promise<boolean> {
+    const routed = this.routedProfile()
+    if (routed) {
+      await this.setup.checkAddress(routed)
+      if (this.routedProfile()?.home !== routed.home) {
+        return this.writePointer()
+      }
+    }
     if (this.args.getSettings().claudeManagedAccounts.length === 0) {
       rmSync(this.pointerPath, { force: true })
       return false
@@ -189,7 +199,7 @@ export class ClaudeProfileRouter {
       await this.envReady
     }
     // Login changes since publication can change the route.
-    this.writePointer()
+    await this.writePointer()
     const profile = this.routedProfile()
     if (!profile) {
       return this.preparation()
@@ -269,12 +279,6 @@ export class ClaudeProfileRouter {
       return base
     }
     try {
-      this.writePointer()
-      // Refresh without delaying terminal creation.
-      const profile = this.routedProfile()
-      if (profile) {
-        this.setup.setUpInBackground(profile)
-      }
       return { ...base, ...this.launchEnv() }
     } catch {
       return base

@@ -1,3 +1,6 @@
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { lstat } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import {
   isHookStartupQuitting,
   pendingAgentHookBirthProof
@@ -86,6 +89,37 @@ export class ClaudeProfileSetup {
     private readonly homesCache: { invalidateAccountHomes: () => void }
   ) {}
 
+  async checkAddress(profile: ClaudeProfileDescriptor): Promise<void> {
+    const marker = join(dirname(profile.home), 'address-checked.json')
+    const checked = lstat(marker).then(
+      () => true,
+      () => false
+    )
+    if (await withTimeout(checked, 500, true)) {
+      return
+    }
+    await this.envReady
+    if (this.removalLock.wait(profile.accountId)) {
+      return
+    }
+    const run = this.args.runSetup ?? runClaudeProfileSetupInWorker
+    const job = { ...this.job(profile), hooks: false, claudeVersion: undefined, addressOnly: true }
+    const report = await withTimeout(run(job, undefined, 2000), 2100, null)
+    if (report?.outcome === 'refused' && report.surfaces['settings.json'] === 'failed') {
+      throw claudeProfileSetupFailed()
+    }
+  }
+
+  private job(profile: ClaudeProfileDescriptor) {
+    return {
+      dataRoot: this.args.dataRoot,
+      profile,
+      userHome: this.router.userHome,
+      userConfigDir: this.router.userConfigDir(),
+      shellCredential: this.router.shellCredential()
+    }
+  }
+
   removeAccount(accountId: string): Promise<void> {
     this.deferredHooks.delete(accountId)
     const pending = this.setups.get(accountId) ?? this.releases.get(accountId)
@@ -172,10 +206,7 @@ export class ClaudeProfileSetup {
     }
     try {
       const report = await (this.args.runSetup ?? runClaudeProfileSetupInWorker)({
-        dataRoot: this.args.dataRoot,
-        profile,
-        userHome: this.router.userHome,
-        userConfigDir: this.router.userConfigDir(),
+        ...this.job(profile),
         hooks,
         ...(resumeHooksOnly && { resumeHooksOnly }),
         ...(skipManagedHooks && { skipManagedHooks }),
