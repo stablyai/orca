@@ -1,0 +1,89 @@
+# Persistant ADE 隔离运行方案
+
+这套 ADE 和官方 Orca 共用代码能力，但使用独立的控制面、数据根、配对身份和 systemd 服务。官方 Orca 继续使用自己的 `~/.orca`、`~/.orca-remote` 和 6800 端口。ADE 默认使用以下边界。
+
+```text
+~/.persistant-ade/
+├── data/                 ADE 的数据库、配对密钥、hooks 和运行状态
+│   └── .orca-remote/     ADE 自己下载和激活的 orcad 运行时
+├── provider-home/        ADE 的 HOME、Codex HOME、Claude 配置目录
+└── (systemd user unit)   ~/.config/systemd/user/persistant-ade.service
+
+官方 Orca
+├── ~/.orca/
+├── ~/.orca-remote/
+└── 127.0.0.1:6800
+
+Persistant ADE
+└── 127.0.0.1:6810
+```
+
+## 已实现
+
+- `orca ade profile` 输出全部隔离路径和 AI Provider 环境
+- `orca ade doctor` 只检查 6810，不访问官方 6800
+- `orca ade service render` 只生成 systemd unit，不写文件
+- `orca ade service install` 显式安装并启动独立服务
+- 启动前拒绝官方 `.orca`、`.orca-remote` 目录和 6800 端口
+- 独立 `ORCA_INSTANCE_ID`，避免配对身份复用
+- 独立 `CODEX_HOME` 和 `CLAUDE_CONFIG_DIR`，避免会话数据库和锁文件相互污染
+- systemd 资源边界包含 `MemoryMax=8G`、`CPUQuota=400%`、`TasksMax=1024` 和 `NoNewPrivileges`
+
+## 只读验证
+
+在生成的 CLI 构建可用时，可以先执行下面两条命令。它们不会安装或启动任何服务。
+
+```bash
+orca ade profile --json
+orca ade service render --command /absolute/path/to/orca --json
+```
+
+看到 `data`、`provider-home` 和 `data/.orca-remote` 都位于 `.persistant-ade` 下，并且端口是 6810 后，才进入安装阶段。
+
+## 安装阶段
+
+安装前要确认 `--command` 是服务器上稳定的 Orca CLI 绝对路径。安装动作会写入当前用户的 systemd unit，并启动 ADE。没有运行这条命令前，仓库代码不会触碰服务器。
+
+```bash
+orca ade service install \
+  --command /absolute/path/to/orca \
+  --port 6810 \
+  --bind 127.0.0.1
+```
+
+安装后验证。
+
+```bash
+systemctl --user status persistant-ade.service
+orca ade service status --json
+orca ade doctor --json
+ss -ltnp | grep ':6810'
+```
+
+停止和移除 ADE 时只执行下面的命令。它不会停止官方 Orca。
+
+```bash
+orca ade service uninstall
+```
+
+## Provider 凭据原则
+
+ADE 不共享完整的 `~/.claude` 或 `~/.codex`。这些目录包含会话记录、SQLite、锁文件和运行状态。后续接入真实 AI 账号时，应把凭据复制到 `provider-home/.claude` 和 `provider-home/.codex`，或者在 ADE 的独立环境中重新登录。复制前需要先确认各工具的凭据文件格式和刷新策略。
+
+## 当前边界
+
+- 当前实现先完成独立服务和配置边界，尚未安装到服务器
+- 官方 Windows 和手机 Orca 不会自动发现 ADE。ADE 需要单独的配对入口或后续的网页/PWA 客户端
+- 真实 Claude、Codex 长流程和手机接入必须在隔离服务安装后单独验收
+- 资源限制是保护官方 Orca 的第一层边界，仍需结合服务器总内存和同事工作负载调整
+
+## 验收顺序
+
+1. 在本地构建和空上下文代码审查通过
+2. 在服务器只运行 `profile`、`render` 和静态隔离检查
+3. 记录官方 `.orca` 和 `.orca-remote` 的校验值
+4. 安装 ADE 服务并确认 6800 的官方服务仍在线
+5. 用独立客户端或 SSH 隧道配对 6810
+6. 并行跑短时 Codex、Claude 和 Persistant 编排测试
+7. 进行长时多会话、重启恢复和资源上限测试
+8. 最后再做桌面面板和手机入口

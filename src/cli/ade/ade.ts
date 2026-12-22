@@ -1,0 +1,105 @@
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import type { CommandHandler } from '../dispatch/dispatch'
+import { RuntimeClientError } from '../runtime/connection/types'
+import {
+  checkAdePort,
+  installAdeService,
+  readAdeServiceStatus,
+  renderAdeSystemdUnit,
+  uninstallAdeService
+} from './ade-service'
+import { buildAdeEnvironment, resolveAdeProfile } from './ade-profile'
+
+function optionalString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length > 0 ? value : undefined
+}
+
+function profileFromFlags(flags: ReadonlyMap<string, string | boolean>) {
+  const portValue = optionalString(flags.get('port'))
+  const port = portValue === undefined ? undefined : Number(portValue)
+  if (portValue !== undefined && !Number.isInteger(port)) {
+    throw new RuntimeClientError('invalid_argument', `Invalid ADE port: ${portValue}`)
+  }
+  return resolveAdeProfile({
+    homeDir: homedir(),
+    rootDir: optionalString(flags.get('root')),
+    dataDir: optionalString(flags.get('data-root')),
+    runtimeDir: optionalString(flags.get('runtime-root')),
+    providerHomeDir: optionalString(flags.get('provider-home')),
+    port,
+    bind: optionalString(flags.get('bind'))
+  })
+}
+
+function emit(result: Record<string, unknown>, json: boolean): void {
+  console.log(
+    json
+      ? JSON.stringify({ ok: true, result }, null, 2)
+      : Object.entries(result)
+          .map(([key, value]) => `${key}: ${String(value)}`)
+          .join('\n')
+  )
+}
+
+function renderFromFlags(flags: ReadonlyMap<string, string | boolean>) {
+  const profile = profileFromFlags(flags)
+  const command = optionalString(flags.get('command')) ?? 'orca'
+  const systemdUnitDir =
+    optionalString(flags.get('unit-dir')) ?? join(homedir(), '.config/systemd/user')
+  return renderAdeSystemdUnit({ ...profile, command, systemdUnitDir })
+}
+
+export const ADE_HANDLERS: Record<string, CommandHandler> = {
+  'ade profile': async ({ flags, json }) => {
+    const profile = profileFromFlags(flags)
+    emit({ ...profile, environment: buildAdeEnvironment(profile) }, json)
+  },
+  'ade doctor': async ({ flags, json }) => {
+    const profile = profileFromFlags(flags)
+    const endpoint = await checkAdePort(profile)
+    emit({ profile, endpoint, officialProfileUnaffected: true }, json)
+  },
+  'ade service render': async ({ flags, json }) => {
+    const rendered = renderFromFlags(flags)
+    emit(
+      {
+        unitPath: rendered.unitPath,
+        serviceName: rendered.profile.serviceName,
+        content: rendered.content
+      },
+      json
+    )
+  },
+  'ade service install': async ({ flags, json }) => {
+    if (flags.has('dry-run')) {
+      const rendered = renderFromFlags(flags)
+      emit(
+        {
+          installed: false,
+          unitPath: rendered.unitPath,
+          serviceName: rendered.profile.serviceName,
+          content: rendered.content
+        },
+        json
+      )
+      return
+    }
+    const rendered = renderFromFlags(flags)
+    const result = await installAdeService({
+      ...rendered.profile,
+      command: optionalString(flags.get('command')) ?? 'orca',
+      systemdUnitDir:
+        optionalString(flags.get('unit-dir')) ?? join(homedir(), '.config/systemd/user')
+    })
+    emit({ installed: true, ...result }, json)
+  },
+  'ade service status': async ({ flags, json }) => {
+    const unitDir = optionalString(flags.get('unit-dir')) ?? join(homedir(), '.config/systemd/user')
+    emit(await readAdeServiceStatus(unitDir), json)
+  },
+  'ade service uninstall': async ({ flags, json }) => {
+    const unitDir = optionalString(flags.get('unit-dir')) ?? join(homedir(), '.config/systemd/user')
+    emit(await uninstallAdeService(unitDir), json)
+  }
+}

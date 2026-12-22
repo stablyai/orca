@@ -7,6 +7,7 @@ export function ignoresRemoteSelection(
 ): boolean {
   return (
     commandPath[0] === 'account' ||
+    commandPath[0] === 'ade' ||
     commandPath[0] === 'auth' ||
     commandPath[0] === 'artifacts' ||
     commandPath[0] === 'environment' ||

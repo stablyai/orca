@@ -1,0 +1,23 @@
+import { describe, expect, it } from 'vitest'
+import { renderAdeSystemdUnit } from './ade-service'
+
+describe('Persistant ADE service unit', () => {
+  it('renders a separate supervised service with resource limits', () => {
+    const rendered = renderAdeSystemdUnit({
+      homeDir: '/home/alice',
+      systemdUnitDir: '/home/alice/.config/systemd/user',
+      command: '/opt/orca/orca',
+      port: 6810
+    })
+    expect(rendered.unitPath).toBe('/home/alice/.config/systemd/user/persistant-ade.service')
+    expect(rendered.content).toContain(
+      'ExecStart=/opt/orca/orca serve --supervise --no-pairing --port 6810 --bind 127.0.0.1 --refuse-public'
+    )
+    expect(rendered.content).toContain('ORCA_USER_DATA=/home/alice/.persistant-ade/data')
+    expect(rendered.content).toContain(
+      'CODEX_HOME=/home/alice/.persistant-ade/provider-home/.codex'
+    )
+    expect(rendered.content).toContain('MemoryMax=8G')
+    expect(rendered.content).toContain('TasksMax=1024')
+  })
+})
