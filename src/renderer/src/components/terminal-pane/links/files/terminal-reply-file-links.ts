@@ -143,6 +143,22 @@ function labelFragments(buffer: IBuffer, row: number): LabelFragment[] {
   return fragments
 }
 
+function screenRowKey(buffer: IBuffer, row: number, fragments: LabelFragment[]): string | null {
+  const line = buffer.getLine(row - 1)
+  if (!line) {
+    return null
+  }
+  const parts: string[] = []
+  let offset = 0
+  for (const { text, range } of fragments) {
+    const gap = line.translateToString(false, offset, range.start.x - 1)
+    parts.push(offset ? gap : gap.replace(/^\s*(?:•\s+){1,2}/, ''), text)
+    offset = range.end.x
+  }
+  parts.push(line.translateToString(true, offset))
+  return rowKey(parts)
+}
+
 function matchRow(
   buffer: IBuffer,
   row: number,
@@ -152,24 +168,20 @@ function matchRow(
   if (!rows || !fragments.length) {
     return fragments
   }
-  const line = buffer.getLine(row - 1)
-  if (line) {
-    const parts: string[] = []
-    let offset = 0
-    for (const { text, range } of fragments) {
-      const gap = line.translateToString(false, offset, range.start.x - 1)
-      parts.push(offset ? gap : gap.replace(/^\s*(?:•\s+){1,2}/, ''), text)
-      offset = range.end.x
-    }
-    parts.push(line.translateToString(true, offset))
-    const key = rowKey(parts)
-    const hrefs = rows.hrefs.get(key)
-    // A wrapped row can also show just the tail of a longer line.
-    if (hrefs && rows.text.indexOf(key) === rows.text.lastIndexOf(key)) {
-      return fragments.map((part, i) => ({ ...part, rowHref: hrefs[i] }))
+  const key = screenRowKey(buffer, row, fragments)
+  const hrefs = key === null ? undefined : rows.hrefs.get(key)
+  // A wrapped row can also show just the tail of a longer line.
+  if (key === null || !hrefs || rows.text.indexOf(key) !== rows.text.lastIndexOf(key)) {
+    return fragments
+  }
+  // An older reply still on screen can show the same row with other files.
+  for (let other = 1; other <= buffer.length; other++) {
+    const otherFragments = other === row ? [] : labelFragments(buffer, other)
+    if (otherFragments.length && screenRowKey(buffer, other, otherFragments) === key) {
+      return fragments
     }
   }
-  return fragments
+  return fragments.map((part, i) => ({ ...part, rowHref: hrefs[i] }))
 }
 
 function matchesWrappedLabel(label: string, parts: string[], hovered: number): boolean {
