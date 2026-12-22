@@ -2003,12 +2003,7 @@
     "jiraConnectPrompt": {
       "checkAgain": "再次檢查",
       "connectHint": "在 Orca 桌面版的「設定 → 整合」中新增 Jira 網站，然後再次檢查。",
-      "connectOnDesktop": "在電腦上連線至 Jira",
-      "credentialUnreadable": "Jira 憑證已儲存，但無法讀取：{{credentialError}}",
-      "connectTitle": "連線你的 Jira 帳戶",
-      "connectMessage": "直接在「任務」中瀏覽指派給你的 Jira 議題並開始工作。",
-      "connect": "連線 Jira",
-      "needsNewerOrca": "Jira 需要較新版本的 Orca。"
+      "credentialUnreadable": "Jira 憑證已儲存，但無法讀取：{{credentialError}}"
     },
     "markdownBlocks": {
       "copyCode": "複製程式碼",
@@ -5879,7 +5874,6 @@
       "view": "檢視",
       "showOnRows": "在列上顯示",
       "workspace": "工作區",
-      "layout": "版面配置",
       "groupBy": "分組依據",
       "orderBy": "排序依據",
       "title": "篩選與顯示",
@@ -5893,11 +5887,17 @@
       "backToFilter": "返回篩選",
       "which": "範圍",
       "show": "顯示",
-      "whichAfterSearch": "範圍（清除搜尋後即可變更）",
       "gitlabInbox": "收件匣來源",
       "gitlabInboxDefault": "預設簽出",
       "gitlabInboxScope": "所選帳戶的所有待辦事項",
-      "gitlabInboxUnavailable": "無法使用"
+      "gitlabInboxUnavailable": "無法使用",
+      "boards": "看板",
+      "connect": "連接來源",
+      "connectSources": "連接 {{sources}}",
+      "jiraSite": "Jira 網站",
+      "linearTeams": "Linear 團隊",
+      "linearWorkspace": "Linear 工作區",
+      "sources": "來源"
     },
     "itemComments": {
       "noComments": "尚無留言",
@@ -5936,11 +5936,14 @@
       "pullRequestsPlaceholder": "搜尋 PR",
       "issuesPlaceholder": "搜尋議題",
       "sourcePlaceholder": "搜尋 {{provider}}",
-      "filter": "篩選"
+      "filter": "篩選",
+      "yourTasksPlaceholder": "搜尋你的任務"
     },
     "row": {
       "draft": "草稿",
-      "approved": "已核准"
+      "approved": "已核准",
+      "needsYou": "需要你處理",
+      "workingIn": "正在 {{project}} 中工作"
     },
     "providerItemList": {
       "results": "結果",
@@ -5949,7 +5952,9 @@
       "yourPullRequests": "你的 PR",
       "needsYourReview": "待你審查",
       "openIssues": "尚未關閉的議題",
-      "todos": "待辦事項"
+      "closedIssues": "已關閉的議題",
+      "closedPullRequests": "已關閉的拉取請求",
+      "mergedPullRequests": "已合併的拉取請求"
     },
     "itemDetailPage": {
       "checkPassed": "通過",
@@ -6065,7 +6070,8 @@
       "updateGitLabItemFailed": "更新 GitLab 項目失敗",
       "updateLinearIssueFailed": "更新 Linear 議題失敗",
       "updateReviewThreadFailed": "更新審查討論串失敗",
-      "updateViewedStateFailed": "更新已檢視狀態失敗"
+      "updateViewedStateFailed": "更新已檢視狀態失敗",
+      "openWorkspace": "開啟工作區"
     },
     "itemDetailContent": {
       "checks": "檢查項目",
@@ -6136,65 +6142,33 @@
       "changeStatusFrom": "變更狀態（目前為 {{status}}）"
     },
     "listSurface": {
-      "connectLinearButton": "連線 Linear",
       "needsNewerOrca": "「任務」需要較新版本的 Orca。",
-      "connectLinearMessage": "直接從「任務」瀏覽並開始處理指派給你的 Linear 議題。",
-      "connectLinearTitle": "連線你的 Linear 帳戶",
       "jiraStatusFailed": "無法讀取 Jira 狀態"
     },
     "options": {
       "all": "全部",
-      "assignedToMe": "指派給我",
       "assignee": "負責人",
-      "board": "看板",
-      "boardDescription": "依群組分欄",
       "closedState": "已關閉",
       "completedState": "已完成",
       "createdState": "由我建立",
-      "githubAssignedIssuesDescription": "尚未關閉且指派給你的議題",
-      "githubDescription": "議題與 PR",
-      "githubIssuesDescription": "GitHub 議題",
-      "githubOpenIssuesDescription": "尚未關閉的 GitHub 議題",
-      "githubProjectsDescription": "GitHub Projects 檢視",
-      "githubPullRequestsDescription": "GitHub PR",
-      "gitlabAllDescription": "所有 GitLab 狀態",
-      "gitlabClosedDescription": "已關閉的議題與合併請求",
-      "gitlabDescription": "議題與合併請求",
-      "gitlabMergedDescription": "已合併的合併請求",
-      "gitlabOpenDescription": "開放的議題與合併請求",
       "identifier": "識別符號",
       "issues": "議題",
-      "jiraDescription": "已指派及已回報的議題",
       "labels": "標籤",
       "linearAllDescription": "已連線工作區中的開放議題",
       "linearAssignedDescription": "指派給你的議題",
       "linearCompletedDescription": "最近完成的議題",
       "linearCreatedDescription": "由你建立的議題",
-      "linearDescription": "已指派的議題與團隊議題",
-      "list": "清單",
-      "listDescription": "精簡的議題列",
       "mergedState": "已合併",
-      "mine": "我的",
       "myIssues": "我的議題",
-      "myPullRequestsDescription": "你建立的 PR",
-      "myTodos": "我的待辦事項",
-      "myTodosDescription": "待處理的 GitLab 待辦事項",
-      "needsReview": "待審查",
       "noGrouping": "沒有分組",
-      "openPullRequestsDescription": "尚未關閉的 PR",
       "openState": "開放",
       "priority": "優先等級",
-      "projectMergeRequests": "專案 MR",
-      "projectMergeRequestsDescription": "依存放庫顯示合併請求與議題",
-      "projects": "專案",
       "repository": "存放庫",
-      "repositorySortDescription": "依存放庫分組，再依活動時間由新到舊排序",
-      "pullRequestsKind": "PR",
-      "reviewRequestsDescription": "指派給你的審查請求",
       "status": "狀態",
       "team": "團隊",
       "updated": "更新時間",
-      "updatedSortDescription": "最新活動優先"
+      "newest": "最新",
+      "pullRequests": "拉取請求"
     },
     "pickerProjection": {
       "allRepos": "所有存放庫",
@@ -6210,7 +6184,6 @@
       "sources_one": "{{count}} 來源",
       "sources_other": "{{count}} 來源",
       "unsupportedLayout": "行動版不支援此版面配置",
-      "updatedSort": "更新時間",
       "usesFieldAscending": "依 {{field}} 遞增排序",
       "usesFieldDescending": "依 {{field}} 遞減排序",
       "usesGitHubRankOrder": "依 GitHub 中的項目順序排列",
@@ -6315,15 +6288,10 @@
       "originSource": "origin · {{slug}}"
     },
     "providerViewProjection": {
-      "all": "全部",
       "allSites": "所有網站",
       "allTeams": "所有團隊",
       "allWorkspaces": "所有工作區",
       "chooseProject": "選擇專案",
-      "default": "預設",
-      "issues": "議題",
-      "openState": "開放",
-      "projects": "專案",
       "pullRequests": "PR",
       "teams_one": "{{count}} 個團隊",
       "teams_other": "{{count}} 個團隊",
@@ -6334,9 +6302,6 @@
       "unassigned": "未指派"
     },
     "screenChrome": {
-      "newGitHubIssue": "新增 GitHub 議題",
-      "newLinearIssue": "新增 Linear 議題",
-      "more": "更多",
       "title": "任務"
     },
     "smartSourceModes": {
@@ -6353,14 +6318,13 @@
       "repoRelativeDirectoriesRequired": "使用相對於存放庫的目錄，而不是根目錄、絕對路徑或上層目錄路徑片段。"
     },
     "taskViewOptions": {
-      "allSubtitle": "所選網站中的未解決議題",
-      "assignedSubtitle": "指派給你的未解決議題",
-      "doneSubtitle": "指派給你且最近已解決的議題",
-      "noGitHubTasks": "沒有 GitHub 任務",
-      "noGitLabTasks": "沒有 GitLab 任務",
-      "noJiraTasks": "沒有 Jira 任務",
       "noLinearTasks": "沒有 Linear 任務",
-      "reportedSubtitle": "你回報的未解決議題"
+      "noClosedIssues": "沒有已關閉的議題",
+      "noClosedPullRequests": "沒有已關閉的拉取請求",
+      "noMergedPullRequests": "沒有已合併的拉取請求",
+      "noOpenIssues": "沒有開啟的議題",
+      "noOpenPullRequests": "沒有開啟的拉取請求",
+      "nothingForYou": "沒有指派給你的項目"
     },
     "tasksCreateDrawers": {
       "connect": "連線",
@@ -6378,7 +6342,8 @@
       "newIssue": "新增議題",
       "create": "建立",
       "fileInRow": "提交至",
-      "connectLinear": "連線 Linear"
+      "connectLinear": "連線 Linear",
+      "source": "建立於"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "空白終端機"
@@ -6486,8 +6451,7 @@
       "loadLinearContextFailed": "載入 Linear 資訊失敗",
       "loadMoreGitHubTasksFailed": "載入更多 GitHub 任務失敗",
       "loadTasksFailed": "載入任務失敗",
-      "updateIssueSourceFailed": "更新議題來源失敗",
-      "gitlabInboxSourceUnavailable": "所選的收件匣來源無法使用。"
+      "updateIssueSourceFailed": "更新議題來源失敗"
     },
     "projectBoard": {
       "addProjectFailed": "新增專案失敗。",
@@ -6538,9 +6502,6 @@
       "reopenIssueTitle": "重新開啟議題",
       "reopenIssueConfirm": "要重新開啟議題 #{{number}} 嗎？"
     },
-    "jiraFilters": {
-      "reported": "已回報"
-    },
     "repositories": {
       "count_one": "{{count}} 個存放庫",
       "count_other": "{{count}} 個存放庫",
@@ -6571,6 +6532,15 @@
         "okToMerge": "可以合併",
         "memberAccessRequested": "要求成員權限"
       }
+    },
+    "boards": {
+      "githubProjects": "GitHub Projects"
+    },
+    "connectSource": {
+      "gitlabHint": "在你的電腦上安裝 glab 並在那裡登入。"
+    },
+    "tabs": {
+      "forYou": "與你相關"
     }
   },
   "terminal": {

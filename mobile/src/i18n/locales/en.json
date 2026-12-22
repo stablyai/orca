@@ -1578,14 +1578,9 @@
       "dismissNotice": "Dismiss notice"
     },
     "jiraConnectPrompt": {
-      "connectOnDesktop": "Connect Jira on your desktop",
       "credentialUnreadable": "Jira is saved but unreadable: {{credentialError}}",
       "connectHint": "Add your Jira site in Orca desktop under Settings → Integrations, then check again.",
-      "checkAgain": "Check again",
-      "connectTitle": "Connect your Jira account",
-      "connectMessage": "Browse and start work on your assigned Jira issues directly from Tasks.",
-      "connect": "Connect Jira",
-      "needsNewerOrca": "Jira needs a newer version."
+      "checkAgain": "Check again"
     },
     "dictationSetupSheet": {
       "loadFailed": "Failed to load",
@@ -6026,14 +6021,13 @@
       "allStates": "All"
     },
     "taskViewOptions": {
-      "noGitHubTasks": "No GitHub tasks",
-      "noGitLabTasks": "No GitLab tasks",
       "noLinearTasks": "No Linear tasks",
-      "noJiraTasks": "No Jira tasks",
-      "assignedSubtitle": "Unresolved issues assigned to you",
-      "reportedSubtitle": "Unresolved issues you reported",
-      "allSubtitle": "Unresolved issues across the selected sites",
-      "doneSubtitle": "Your recently resolved issues"
+      "noClosedIssues": "No closed issues",
+      "noClosedPullRequests": "No closed pull requests",
+      "noMergedPullRequests": "No merged pull requests",
+      "noOpenIssues": "No open issues",
+      "noOpenPullRequests": "No open pull requests",
+      "nothingForYou": "Nothing assigned to you"
     },
     "tasksCreateDrawers": {
       "repository": "Repository",
@@ -6051,7 +6045,8 @@
       "newIssue": "New issue",
       "create": "Create",
       "fileInRow": "File in",
-      "connectLinear": "Connect Linear"
+      "connectLinear": "Connect Linear",
+      "source": "Create in"
     },
     "filterPickers": {
       "switchWorkspaceFailed": "Failed to switch workspace",
@@ -6144,7 +6139,8 @@
       "updateGitLabItemFailed": "Failed to update GitLab item",
       "updateLinearIssueFailed": "Failed to update Linear issue",
       "updateReviewThreadFailed": "Failed to update review thread",
-      "updateViewedStateFailed": "Failed to update viewed state"
+      "updateViewedStateFailed": "Failed to update viewed state",
+      "openWorkspace": "Open workspace"
     },
     "itemDetailContent": {
       "description": "Description",
@@ -6202,24 +6198,13 @@
     },
     "listSurface": {
       "jiraStatusFailed": "Failed to read Jira status",
-      "connectLinearTitle": "Connect your Linear account",
-      "connectLinearMessage": "Browse and start work on your assigned Linear issues directly from Tasks.",
-      "connectLinearButton": "Connect Linear",
       "needsNewerOrca": "Tasks needs a newer version."
     },
     "options": {
-      "githubDescription": "Issues and pull requests",
-      "gitlabDescription": "Issues and merge requests",
-      "linearDescription": "Assigned and team issues",
-      "jiraDescription": "Assigned and reported issues",
       "openState": "Open",
-      "gitlabOpenDescription": "Open issues and merge requests",
       "mergedState": "Merged",
-      "gitlabMergedDescription": "Merged merge requests",
       "closedState": "Closed",
-      "gitlabClosedDescription": "Closed issues and merge requests",
       "all": "All",
-      "gitlabAllDescription": "Any GitLab state",
       "linearAllDescription": "Open issues across connected workspaces",
       "myIssues": "My Issues",
       "linearAssignedDescription": "Issues assigned to you",
@@ -6227,10 +6212,6 @@
       "linearCreatedDescription": "Issues created by you",
       "completedState": "Completed",
       "linearCompletedDescription": "Recently completed issues",
-      "list": "List",
-      "listDescription": "Compact issue rows",
-      "board": "Board",
-      "boardDescription": "Grouped columns",
       "noGrouping": "No grouping",
       "status": "Status",
       "assignee": "Assignee",
@@ -6240,26 +6221,9 @@
       "identifier": "Identifier",
       "labels": "Labels",
       "issues": "Issues",
-      "githubIssuesDescription": "GitHub issues",
-      "githubPullRequestsDescription": "GitHub pull requests",
-      "projects": "Projects",
-      "githubProjectsDescription": "GitHub Projects views",
-      "githubOpenIssuesDescription": "Open GitHub issues",
-      "assignedToMe": "Assigned to me",
-      "githubAssignedIssuesDescription": "Open issues assigned to you",
-      "openPullRequestsDescription": "Open pull requests",
-      "mine": "Mine",
-      "myPullRequestsDescription": "Pull requests authored by you",
-      "needsReview": "Needs review",
-      "reviewRequestsDescription": "Review requests assigned to you",
-      "projectMergeRequests": "Project MRs",
-      "projectMergeRequestsDescription": "Merge requests and issues by repository",
-      "myTodos": "My Todos",
-      "myTodosDescription": "Pending GitLab todos",
-      "updatedSortDescription": "Newest activity first",
       "repository": "Repository",
-      "repositorySortDescription": "Group by repository, then newest activity",
-      "pullRequestsKind": "Pull requests"
+      "newest": "Newest",
+      "pullRequests": "Pull requests"
     },
     "projectComments": {
       "comments_one": "{{count}} comment",
@@ -6357,10 +6321,7 @@
       "issues": "Issues"
     },
     "screenChrome": {
-      "title": "Tasks",
-      "newGitHubIssue": "New GitHub issue",
-      "newLinearIssue": "New Linear issue",
-      "more": "More"
+      "title": "Tasks"
     },
     "workspaceCreateDrawer": {
       "repository": "Repository",
@@ -6435,7 +6396,6 @@
       "selectTarget": "Select target",
       "allSites": "All sites",
       "allRepos": "All repos",
-      "updatedSort": "Updated",
       "viewOrder": "View order",
       "selectedFields": "{{selected}}/{{total}} fields",
       "fields": "Fields",
@@ -6449,18 +6409,13 @@
       "unsupportedLayout": "Unsupported layout on mobile"
     },
     "providerViewProjection": {
-      "default": "Default",
-      "openState": "Open",
       "allSites": "All sites",
-      "all": "All",
       "allWorkspaces": "All workspaces",
       "workspace": "Workspace",
       "allTeams": "All teams",
       "teams_one": "{{count}} team",
       "teams_other": "{{count}} teams",
-      "projects": "Projects",
       "pullRequests": "PRs",
-      "issues": "Issues",
       "chooseProject": "Choose project"
     },
     "workspaceCreateProjection": {
@@ -6503,7 +6458,6 @@
       "view": "View",
       "showOnRows": "Show on rows",
       "workspace": "Workspace",
-      "layout": "Layout",
       "groupBy": "Group by",
       "orderBy": "Order by",
       "title": "Filter & display",
@@ -6521,7 +6475,13 @@
       "gitlabInboxUnavailable": "Unavailable",
       "which": "Which",
       "show": "Show",
-      "whichAfterSearch": "Which (clear the search to change)"
+      "boards": "Boards",
+      "connect": "Connect a source",
+      "connectSources": "Connect {{sources}}",
+      "jiraSite": "Jira site",
+      "linearTeams": "Linear teams",
+      "linearWorkspace": "Linear workspace",
+      "sources": "Sources"
     },
     "itemComments": {
       "noComments": "No comments yet",
@@ -6560,11 +6520,14 @@
       "pullRequestsPlaceholder": "Search pull requests",
       "issuesPlaceholder": "Search issues",
       "sourcePlaceholder": "Search {{provider}}",
-      "filter": "Filter"
+      "filter": "Filter",
+      "yourTasksPlaceholder": "Search your tasks"
     },
     "row": {
       "draft": "Draft",
-      "approved": "Approved"
+      "approved": "Approved",
+      "needsYou": "Needs you",
+      "workingIn": "Working in {{project}}"
     },
     "providerItemList": {
       "results": "Results",
@@ -6573,7 +6536,9 @@
       "yourPullRequests": "Your pull requests",
       "needsYourReview": "Needs your review",
       "openIssues": "Open issues",
-      "todos": "To-dos"
+      "closedIssues": "Closed issues",
+      "closedPullRequests": "Closed pull requests",
+      "mergedPullRequests": "Merged pull requests"
     },
     "itemDetailPage": {
       "checkPassed": "Passed",
@@ -6615,7 +6580,6 @@
       "createLinearIssueFailed": "Failed to create Linear issue",
       "createProviderIssueFailed": "Failed to create {{provider}} issue",
       "createTaskFailed": "Failed to create task",
-      "gitlabInboxSourceUnavailable": "Selected inbox source is unavailable.",
       "loadGitLabTasksFailed": "Failed to load GitLab tasks",
       "loadGitHubTasksFailed": "Failed to load GitHub tasks",
       "loadLinearContextFailed": "Failed to load Linear context",
@@ -6672,9 +6636,6 @@
       "reopenIssueTitle": "Reopen Issue",
       "reopenIssueConfirm": "Reopen Issue #{{number}}?"
     },
-    "jiraFilters": {
-      "reported": "Reported"
-    },
     "repositories": {
       "count_one": "{{count}} repository",
       "count_other": "{{count}} repositories",
@@ -6705,6 +6666,15 @@
         "okToMerge": "ok to merge",
         "memberAccessRequested": "member access requested"
       }
+    },
+    "boards": {
+      "githubProjects": "GitHub Projects"
+    },
+    "connectSource": {
+      "gitlabHint": "Install glab on your computer and sign in there."
+    },
+    "tabs": {
+      "forYou": "For you"
     }
   },
   "terminal": {
