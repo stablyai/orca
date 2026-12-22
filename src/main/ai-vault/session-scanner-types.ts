@@ -28,7 +28,7 @@ export type AiVaultScanOptions = {
   wslOpenCodeReaders?: readonly OpenCodeWslRuntime[]
   geminiSessionsDir?: string
   antigravityBrainDir?: string
-  antigravityProfileDirs?: readonly string[]
+  antigravityProfiles?: { dataDirectory: string; accountIds: readonly string[] }
   antigravityAppHome?: string
   /** Orca's managed Antigravity chat transcripts; resolved by the host process. */
   antigravityChatBrainDir?: string

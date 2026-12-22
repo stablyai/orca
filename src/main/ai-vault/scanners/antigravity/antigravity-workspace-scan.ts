@@ -1,8 +1,16 @@
+import {
+  antigravityProfileAppDataDir,
+  requireAntigravityProfile
+} from '../../../antigravity/profiles/antigravity-profile-paths'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { AiVaultScanIssue } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import type { SessionFileChoice, SessionFileDiscovery } from '../../session-scanner-types'
+import type {
+  AiVaultScanOptions,
+  SessionFileChoice,
+  SessionFileDiscovery
+} from '../../session-scanner-types'
 import { ANTIGRAVITY_WORKSPACE_INDEX_BUDGET_BYTES } from './antigravity-history-prompt'
 import {
   createAntigravityWorkspaceResolver,
@@ -148,7 +156,7 @@ export type AntigravityWorkspaceScanContext = {
 /** Share one scan-scoped Antigravity workspace resolver across transcript reads and consumers. */
 export async function withAntigravityWorkspaceScan<T>(
   args: {
-    profileDirs?: readonly string[]
+    profiles?: AiVaultScanOptions['antigravityProfiles']
     discoveries: readonly SessionFileDiscovery[]
     candidateIds?: (historyPath?: string) => ReadonlyMap<string, ReadonlySet<string>>
     titleCandidateIds?: (historyPath?: string) => ReadonlyMap<string, ReadonlySet<string>>
@@ -165,7 +173,18 @@ export async function withAntigravityWorkspaceScan<T>(
     onIssue: args.onIssue
   })
   const shared = join(homedir(), '.gemini', 'antigravity-cli', 'history.jsonl')
-  const profiles = args.profileDirs?.map((dir) => join(dir, 'history.jsonl')) ?? []
+  const profiles = args.profiles
+  const savedPaths = new Map<string, Promise<string | null>>()
+  const profilePath = (data: string, id: string) => {
+    let path = savedPaths.get(id)
+    if (!path) {
+      path = requireAntigravityProfile(data, id, homedir())
+        .then((dir) => join(antigravityProfileAppDataDir(dir), 'history.jsonl'))
+        .catch(() => null)
+      savedPaths.set(id, path)
+    }
+    return path
+  }
   const failedMetadataRoots = new Set<string>()
   const slotJournalCwds = collectAntigravitySlotJournalCwds(args.discoveries)
   let lazyCandidateIds: Map<string, Set<string>> | null = null
@@ -190,11 +209,11 @@ export async function withAntigravityWorkspaceScan<T>(
         summarySession.readWorkspaces,
         overrideIds ?? getCandidateIds
       )
+      const saved = new Set<string>()
       const primary = createAntigravityWorkspaceResolver(
         (path, onTransientError) =>
           readLocalAntigravityHistory(path, args.signal, onTransientError),
-        (db, id, resolved, path) =>
-          lookup(db, id, resolved, profiles.includes(path) ? shared : path),
+        (db, id, resolved, path) => lookup(db, id, resolved, saved.has(path) ? shared : path),
         {
           ...(args.indexCache && args.fingerprintMetadata
             ? { indexCache: args.indexCache, fingerprintMetadata: args.fingerprintMetadata }
@@ -217,7 +236,7 @@ export async function withAntigravityWorkspaceScan<T>(
             : {})
         }
       )
-      if (!profiles.length) {
+      if (!profiles) {
         return primary
       }
       return {
@@ -227,10 +246,16 @@ export async function withAntigravityWorkspaceScan<T>(
           if (result.cwd || path !== shared) {
             return result
           }
-          for (const profile of profiles) {
-            const saved = await primary.enrich(session, profile, options)
-            if (saved.cwd) {
-              return saved
+          for (const id of profiles.accountIds) {
+            args.signal?.throwIfAborted()
+            const profile = await profilePath(profiles.dataDirectory, id)
+            if (!profile) {
+              continue
+            }
+            saved.add(profile)
+            const row = await primary.enrich(session, profile, options)
+            if (row.cwd) {
+              return row
             }
           }
           return result
