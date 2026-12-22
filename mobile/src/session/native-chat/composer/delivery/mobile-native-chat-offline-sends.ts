@@ -31,6 +31,8 @@ export type MobileNativeChatOfflineSend = {
   /** Set once it may only go on a tap: its send didn't go through, Orca closed before it went, or it was typed
    *  while the chat's agent was gone, which may come back in another conversation. */
   readonly paused?: 'failed' | 'closed' | 'agent-gone'
+  /** A restart's history prompt, which the person chose for the agent it starts: a gone agent never pauses it. */
+  readonly restartHistory?: true
   /** On its way: it keeps its place until the send settles, but takes no new action. */
   readonly sending?: true
   readonly editKey?: string
@@ -94,7 +96,8 @@ export function holdMobileNativeChatSendFirst(scope: string, text: string): stri
       skillOrigin: null,
       id,
       // Below every finite seq, so saved messages restored later still line up behind it.
-      seq: Number.NEGATIVE_INFINITY
+      seq: Number.NEGATIVE_INFINITY,
+      restartHistory: true
     },
     ...current
   ])
@@ -285,9 +288,11 @@ export function dropMobileNativeChatOfflineSends(scope: string): void {
 /** The agent may come back in a new conversation, so what waits for it goes only when the person sends it there. */
 export function pauseMobileNativeChatOfflineSendsForGoneAgent(scope: string): void {
   write(scope, (current) =>
-    current.some((send) => !send.paused && !send.sending)
+    current.some((send) => !send.paused && !send.sending && !send.restartHistory)
       ? current.map((send) =>
-          send.paused || send.sending ? send : { ...send, paused: 'agent-gone' as const }
+          send.paused || send.sending || send.restartHistory
+            ? send
+            : { ...send, paused: 'agent-gone' as const }
         )
       : current
   )

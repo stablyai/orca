@@ -5,6 +5,7 @@ import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
 import type { MobileNativeChatInputLockReason } from '../../MobileNativeChatView'
 import { closeMobileNativeChatTabDraft } from '../drafts/mobile-native-chat-draft-store'
 import {
+  holdMobileNativeChatSendFirst,
   readMobileNativeChatOfflineSends,
   restoreMobileNativeChatOfflineSends,
   savedMobileNativeChatOfflineSends
@@ -94,10 +95,12 @@ describe('useMobileNativeChatOfflineQueue', () => {
     await act(async () => {
       await queue?.send('before exit')
     })
+    // A chat opened after Restart with history pauses the queue again; the prompt the person chose still goes.
+    holdMobileNativeChatSendFirst(SCOPE, 'history')
     await act(async () => renderer?.update(createElement(Harness, { lock: 'agent-exited', send })))
     await reconnect(send)
 
-    expect(send).not.toHaveBeenCalled()
+    expect(send.mock.calls.map(([text]) => text)).toEqual(['history'])
     expect(
       readMobileNativeChatOfflineSends(SCOPE).map(({ text, paused }) => ({ text, paused }))
     ).toEqual([{ text: 'before exit', paused: 'agent-gone' }])

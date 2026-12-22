@@ -110,12 +110,14 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       if (seedCapture.busy) {
         return refuse(manual ? 'history_unavailable' : 'busy')
       }
-      if (!(await stillCurrentLater(stillCurrent))) {
-        return refuse(manual ? 'foreground_unverified' : 'busy')
-      }
-      // A conversation started outside Orca holds no claim; it may have appeared during that await.
-      if (await liveElsewhere()) {
-        return refuse(manual ? 'shared_session' : 'busy')
+      // Asked together, so neither answer waits out the other's await; a conversation
+      // started outside Orca holds no claim and may have appeared since the first check.
+      const [wanted, elsewhere] = await Promise.all([
+        stillCurrentLater(stillCurrent),
+        liveElsewhere()
+      ])
+      if (!wanted || elsewhere) {
+        return refuse(manual ? (wanted ? 'shared_session' : 'foreground_unverified') : 'busy')
       }
       const checkBeforeStop = (): AgentPaneRestartRefusal | null => {
         if (isHostStoppingOrShuttingDown() || this.ptyController !== ptyController) {
