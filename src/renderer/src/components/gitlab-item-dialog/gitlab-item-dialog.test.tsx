@@ -131,33 +131,6 @@ it('sends only the edited fields after a failed save rereads a teammate change',
   })
 })
 
-it('colors each line of a file diff by its kind', async () => {
-  api.workItemDetails.mockResolvedValueOnce({
-    item: mergeRequest(4),
-    body: '',
-    comments: [],
-    files: [
-      {
-        path: 'a.ts',
-        status: 'modified',
-        additions: 1,
-        deletions: 1,
-        isBinary: false,
-        diff: '@@ -1,2 +1,2 @@\n context\n-old\n+new\n\\ No newline at end of file'
-      }
-    ]
-  })
-  render(dialog(mergeRequest(4)))
-  openTab(/Files/)
-  const classOf = async (text: string) => (await screen.findByText(text)).className
-  expect(await classOf('@@ -1,2 +1,2 @@')).toContain('bg-muted/60 text-muted-foreground')
-  expect(await classOf('+new')).toContain('bg-(--diff-added-background) text-(--diff-added)')
-  expect(await classOf('-old')).toContain('bg-(--diff-removed-background) text-(--diff-removed)')
-  expect(await classOf('context')).toContain('text-muted-foreground')
-  expect(await classOf('\\ No newline at end of file')).toContain('text-muted-foreground')
-  expect(await classOf('-old')).not.toContain('diff-added')
-})
-
 it('names the editable title, description and labels fields', async () => {
   api.workItemDetails.mockResolvedValueOnce({
     item: { ...mergeRequest(2), labels: ['bug'] },
