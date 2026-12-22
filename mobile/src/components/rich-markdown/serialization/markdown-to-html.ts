@@ -110,7 +110,7 @@ function resolveQuoteBlocks(
 // Inside a list item paragraphs read `<br>` tokens, the item writer's spelling of a typed line break.
 export function markdownToHtml(scope: RichMarkdownEditorScope, markdown: MarkdownSource): string {
   const insideListItem = typeof markdown !== 'string'
-  const { source, headingLengths, lines: initial } = readBlockLines(markdown)
+  const { source, headingLengths, quoteEnds, lines: initial } = readBlockLines(markdown)
   let lines = initial
   let sourceOffset = 0
   // The note's final newline ends its last line; a list item's trailing blank line is content, as in CommonMark.
@@ -274,7 +274,7 @@ export function markdownToHtml(scope: RichMarkdownEditorScope, markdown: Markdow
       continue
     }
     if (/^\s*(?:[-*+]|\d+[.)])[^\S\r\n\u2028\u2029]+/.test(line)) {
-      const list = parseListTree(lines, index)
+      const list = parseListTree(lines, index, (row) => quoteEnds.has(sourceOffset + row))
       // Empty marker produces no list item and no index progress; fall through as text instead of continuing forever.
       if (list.nextIndex > index) {
         index = list.nextIndex

@@ -80,6 +80,7 @@ export type MarkdownSource = string | ListBlockLine[]
 export function readBlockLines(raw: MarkdownSource): {
   lines: string[]
   headingLengths: ReadonlyMap<number, number>
+  quoteEnds: ReadonlySet<number>
   source: ReadonlyMap<number, string> | null
 } {
   // A lazy list continuation may look like an underline. Ignore it for block boundaries only.
@@ -90,8 +91,9 @@ export function readBlockLines(raw: MarkdownSource): {
   const lines = typeof raw === 'string' ? markdown.split('\n') : raw.map(listLineText)
   let source: Map<number, string> | null = null
   const headingLengths = new Map<number, number>()
-  if (!/^(?: {0,3}>| {0,3}(?:=+|-+)[ \t]*$)/m.test(markdown)) {
-    return { lines, headingLengths, source: null }
+  const quoteEnds = new Set<number>()
+  if (!/^(?:[ \t]*>| {0,3}(?:=+|-+)[ \t]*$)/m.test(markdown)) {
+    return { lines, headingLengths, quoteEnds, source: null }
   }
   let quoteDepth = 0
   let listDepth = 0
@@ -100,6 +102,10 @@ export function readBlockLines(raw: MarkdownSource): {
     // Items parse their own blocks after removing the marker's indentation.
     if (setext && !listDepth && token.map) {
       headingLengths.set(token.map[0], token.map[1] - token.map[0])
+    }
+    // Bare or closed quote blocks cannot absorb a following unindented paragraph.
+    if (listDepth && token.type === 'blockquote_open' && token.map) {
+      quoteEnds.add(token.map[1])
     }
     if (token.type === 'list_item_open') {
       listDepth += 1
@@ -163,5 +169,5 @@ export function readBlockLines(raw: MarkdownSource): {
       }
     }
   }
-  return { lines, headingLengths, source }
+  return { lines, headingLengths, quoteEnds, source }
 }
