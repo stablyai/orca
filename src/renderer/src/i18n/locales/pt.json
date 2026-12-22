@@ -29917,7 +29917,6 @@
     "openToObserve": "Abra Recursos para observar as sessões de terminal.",
     "ptys": "PTYs",
     "memory": "Memória",
-    "trackedMemoryOfCapacity": "{{tracked}} contabilizados de um total de {{capacity}} de RAM física",
     "memoryUnavailable": "Memória indisponível",
     "terminalsNotMeasured_one": "{{count}} terminal não medido",
     "terminalsNotMeasured_other": "{{count}} terminais não medidos",
@@ -29953,7 +29952,9 @@
     "cleanupLocalOnly": "Limpeza mostra apenas {{host}}",
     "showMachine": "Mostrar {{host}}",
     "killAllLocalSessionsMenu": "Encerrar todas as sessões locais…",
-    "unknownValue": "Desconhecido"
+    "unknownValue": "Desconhecido",
+    "hostMemoryUsed": "Memória usada no host",
+    "trackedMemory": "Monitorada pelo Orca"
   },
   "browserTab": {
     "agentDriving": "Um agente está usando esta página",

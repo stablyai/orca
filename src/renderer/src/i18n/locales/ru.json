@@ -30453,7 +30453,6 @@
     "resources": "Ресурсы",
     "ptys": "PTY",
     "memory": "Память",
-    "trackedMemoryOfCapacity": "Учтено {{tracked}} из {{capacity}} физической оперативной памяти",
     "countUnavailable": "число терминалов недоступно",
     "openToObserve": "Откройте «Ресурсы» для наблюдения за сессиями терминалов.",
     "refresh": "Обновить",
@@ -30509,7 +30508,9 @@
     "cleanupLocalOnly": "Очистка показывает только {{host}}",
     "showMachine": "Показать {{host}}",
     "killAllLocalSessionsMenu": "Завершить все локальные сессии…",
-    "unknownValue": "Неизвестно"
+    "unknownValue": "Неизвестно",
+    "hostMemoryUsed": "Используемая память хоста",
+    "trackedMemory": "Учитывается Orca"
   },
   "browserExtensions": {
     "install": {

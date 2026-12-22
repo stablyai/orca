@@ -29123,7 +29123,6 @@
     "resources": "Ressources",
     "ptys": "PTY",
     "memory": "Mémoire",
-    "trackedMemoryOfCapacity": "{{tracked}} comptabilisés sur {{capacity}} de RAM physique",
     "countUnavailable": "nombre de terminaux indisponible",
     "openToObserve": "Ouvrez Ressources pour observer les sessions de terminal.",
     "refresh": "Actualiser",
@@ -29176,7 +29175,9 @@
     "cleanupLocalOnly": "Nettoyage affiche uniquement {{host}}",
     "showMachine": "Afficher {{host}}",
     "killAllLocalSessionsMenu": "Forcer l’arrêt de toutes les sessions locales…",
-    "unknownValue": "Inconnu"
+    "unknownValue": "Inconnu",
+    "hostMemoryUsed": "Mémoire utilisée sur l’hôte",
+    "trackedMemory": "Suivie par Orca"
   },
   "csv": {
     "detectingDelimiter": "Détection du délimiteur…",

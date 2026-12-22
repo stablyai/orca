@@ -29245,7 +29245,6 @@
     "resources": "리소스",
     "ptys": "PTY",
     "memory": "메모리",
-    "trackedMemoryOfCapacity": "물리 RAM {{capacity}} 중 {{tracked}} 집계됨",
     "countUnavailable": "터미널 수를 사용할 수 없음",
     "openToObserve": "리소스를 열어 터미널 세션을 확인하세요.",
     "refresh": "새로고침",
@@ -29295,7 +29294,9 @@
     "cleanupLocalOnly": "정리는 {{host}}만 표시합니다",
     "showMachine": "{{host}} 표시",
     "killAllLocalSessionsMenu": "모든 로컬 세션 강제 종료…",
-    "unknownValue": "알 수 없음"
+    "unknownValue": "알 수 없음",
+    "hostMemoryUsed": "호스트 메모리 사용량",
+    "trackedMemory": "Orca가 추적한 메모리"
   },
   "workspaceSpace": {
     "table": {

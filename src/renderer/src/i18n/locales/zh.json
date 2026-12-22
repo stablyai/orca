@@ -29263,7 +29263,6 @@
     "resources": "资源",
     "ptys": "PTY",
     "memory": "内存",
-    "trackedMemoryOfCapacity": "已统计 {{tracked}}，物理内存总容量为 {{capacity}}",
     "countUnavailable": "终端数量不可用",
     "openToObserve": "打开“资源”以查看终端会话",
     "refresh": "刷新",
@@ -29313,7 +29312,9 @@
     "cleanupLocalOnly": "清理仅显示 {{host}}",
     "showMachine": "显示 {{host}}",
     "killAllLocalSessionsMenu": "终止所有本地会话…",
-    "unknownValue": "未知"
+    "unknownValue": "未知",
+    "hostMemoryUsed": "主机已用内存",
+    "trackedMemory": "Orca 跟踪的用量"
   },
   "browserExtensions": {
     "permission": {
