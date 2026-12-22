@@ -2426,6 +2426,7 @@
     "settings.mcpServers.signInAgain",
     "settings.mcpServers.status.commandFailed",
     "settings.mcpServers.status.needsSignIn",
+    "settings.mcpServers.status.notChecked",
     "settings.mcpServers.status.signedIn",
     "settings.mcpServers.status.startFailed",
     "settings.mcpServers.status.unreachable",

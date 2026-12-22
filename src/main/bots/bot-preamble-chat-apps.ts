@@ -15,6 +15,13 @@ function leaveThreadAppsPhrase(chatApps: readonly ChatAppSource[]): string | nul
     : `${labels.slice(0, -1).join(', ')} or ${labels.at(-1)}`
 }
 
+// Agents know Slack's tags already; these read like them, and the ids come beside each name.
+const TAG_LINES: Partial<Record<ChatAppSource, string>> = {
+  discord:
+    '- On Discord, writing `<@id>` notifies that person: use it only when they need to see it.',
+  lark: '- On Feishu / Lark, writing `<@ou_…>` notifies that person or bot in the chat: use it only when they need to see it.'
+}
+
 /** Short lines for connected non-Slack chat apps with an available entry point, built per bot outside the shared cache. */
 export function buildNonSlackChatAppLines(
   cli: string,
@@ -45,6 +52,10 @@ export function buildNonSlackChatAppLines(
       lines.push(
         `- ${app.label}: paired owner only via \`${cli} bot post --to owner\` when routed there.`
       )
+    }
+    const tagLine = TAG_LINES[source]
+    if (tagLine) {
+      lines.push(tagLine)
     }
   }
   if (availableCount >= 2) {
