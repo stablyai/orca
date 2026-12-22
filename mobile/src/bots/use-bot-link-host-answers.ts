@@ -7,6 +7,7 @@ import { loadHostCatalog } from '../host-catalog/host-store'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { HostProfile } from '../host-catalog/host-profile'
 import { useRpcClientContext } from '../transport/connection/client-context'
+import { hasSteadyRelayVerdict } from '../transport/connection/logical-client-connection-path'
 import { useAllHostClients } from '../transport/connection/use-all-host-clients'
 import type { BotLinkHostAnswer } from '../../../src/shared/bots/bot-link-resolution'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
@@ -92,18 +93,37 @@ export function useBotLinkHostAnswers(): BotLinkHostAnswers {
       discoveries.current.set(hostId, null)
       setAnswered((previous) => new Map(previous).set(hostId, answers))
     }
+    for (const [hostId, pending] of discoveries.current) {
+      if (
+        pending &&
+        context.getKnownState(hostId) === 'disconnected' &&
+        context.getClientId(hostId) === null
+      ) {
+        pending.controller.abort()
+        record(hostId, [unreachable(hostId)])
+      }
+    }
     for (const entry of clients) {
       const previous = discoveries.current.get(entry.hostId)
       if (deadlinePassed.current || previous === null) {
         continue
       }
-      if (entry.state === 'auth-failed') {
+      if (
+        entry.state === 'auth-failed' ||
+        (previous &&
+          entry.state !== 'connected' &&
+          (entry.pairingRejected || hasSteadyRelayVerdict(entry.relayHostReachability)))
+      ) {
         previous?.controller.abort()
         record(entry.hostId, [unreachable(entry.hostId)])
       } else if (entry.state === 'connected') {
         // A transport handoff can replace the connection while the first list is still in flight.
         const epoch = hostConnectionEpoch(entry.client)
-        if (previous?.client === entry.client && previous.epoch === epoch) {
+        if (
+          previous?.client === entry.client &&
+          previous.epoch === epoch &&
+          !previous.controller.signal.aborted
+        ) {
           continue
         }
         previous?.controller.abort()
@@ -115,15 +135,13 @@ export function useBotLinkHostAnswers(): BotLinkHostAnswers {
           if (controller.signal.aborted || hostConnectionEpoch(entry.client) !== epoch) {
             return
           }
-          // Closing a retiring client rejects its read before the replacement can answer.
+          // A retained client can recover before the deadline, even before a pending path is known.
           if (
             answers.length === 1 &&
             answers[0]?.answer.kind === 'unreachable' &&
-            entry.client.getState() === 'disconnected' &&
-            (context.getState(entry.hostId) !== 'disconnected' ||
-              context.getPendingPath(entry.hostId) !== null)
+            entry.client.getState() !== 'connected'
           ) {
-            discoveries.current.delete(entry.hostId)
+            controller.abort()
             return
           }
           record(entry.hostId, answers)
