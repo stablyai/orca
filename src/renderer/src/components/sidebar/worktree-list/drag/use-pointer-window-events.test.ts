@@ -249,13 +249,8 @@ describe('useWorktreePointerDragWindowEvents drop highlight lifetime', () => {
   })
 
   describe('board preview while the drag is outside', () => {
-    const css = readFileSync(join(process.cwd(), 'src/renderer/src/assets/main.css'), 'utf8')
-    const hidingRule = css
-      .match(/(\[data-worktree-drag-left-window\][^{]+)\{\s*opacity: 0;/)![1]
-      .trim()
-    const board = document.createElement('div')
-    board.className = 'workspace-kanban-sheet-content'
-    const hidden = (): boolean => board.matches(hidingRule)
+    const hidden = (): boolean =>
+      document.documentElement.hasAttribute('data-worktree-drag-left-window')
     const end = (type: string, x: number) => (): boolean =>
       window.dispatchEvent(new PointerEvent(type, { pointerId: 1, clientX: x, clientY: 100 }))
     const answers = (target: string | null) => async (): Promise<string | null> => target
@@ -263,8 +258,6 @@ describe('useWorktreePointerDragWindowEvents drop highlight lifetime', () => {
     function startDrag(dropTarget: () => Promise<string | null>) {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only dropTarget and windowKey are read
       window.api = { ownership: { windowKey: 'main', dropTarget } } as unknown as typeof window.api
-      board.dataset.workspaceBoardDragPreview = 'true'
-      document.body.replaceChildren(board)
       const { result, unmount } = renderHook(() => {
         const runtime = useWorktreeDragRuntime({
           worktreeDragSessionRef: useRef(null),
@@ -293,8 +286,15 @@ describe('useWorktreePointerDragWindowEvents drop highlight lifetime', () => {
         return hidden()
       })
       expect(seen).toEqual([false, false, true, true, false, false, true])
-      delete board.dataset.workspaceBoardDragPreview
-      expect(hidden()).toBe(false)
+
+      const css = readFileSync(join(process.cwd(), 'src/renderer/src/assets/main.css'), 'utf8')
+      const rule = css.match(/(\[data-worktree-drag-left-window\][^{]+)\{\s*opacity: 0;/)![1]!
+      const hides = (attributes: string): boolean => {
+        document.body.innerHTML = `<div class="workspace-kanban-sheet-content" ${attributes}></div>`
+        return document.body.firstElementChild!.matches(rule.trim())
+      }
+      expect(hides('data-workspace-board-drag-preview="true"')).toBe(true)
+      expect(hides('')).toBe(false)
       unmount()
     })
 
