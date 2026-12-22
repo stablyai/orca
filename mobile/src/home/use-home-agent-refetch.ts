@@ -1,10 +1,24 @@
 import { useCallback, type RefObject } from 'react'
 import { notifyManager, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import { homeWorktreeCountsKey, NO_HOST_LIST_INPUT } from '../host-screen/catalog/host-list-queries'
-import { hostQueryKey } from '../query/host-query-key'
+import { activityBotItemsQuery } from '../activity/activity-bot-items-query'
+import {
+  homeWorktreeCountsKey,
+  hostRepoCatalogQuery,
+  NO_HOST_LIST_INPUT
+} from '../host-screen/catalog/host-list-queries'
+import { hostQueryKey, hostScopeKey } from '../query/host-query-key'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { homeWslHostRowsQuery } from './home-wsl-host-queries'
+import { homeBotsQuery } from './bots/home-bots-query'
+import { homeWslHostRowsQuery, homeWslHostsQuery } from './home-wsl-host-queries'
+
+const HOME_REFRESH_FAMILIES = [
+  hostRepoCatalogQuery.family,
+  homeWslHostsQuery.family,
+  homeWslHostRowsQuery.family,
+  homeBotsQuery.family,
+  activityBotItemsQuery.family
+] as const
 
 /**
  * Re-reads one desktop's agents, or a host's it relays. A write's read is fresh, not one already out: that one
@@ -50,5 +64,31 @@ export function useHomeAgentRefetch(
         : refetchHostAgents(hostId),
     [refetch, refetchHostAgents]
   )
-  return { refetchHostAgents, refetchWrittenAgents }
+  const refreshAgents = useCallback(async (): Promise<void> => {
+    // Pull-to-refresh redials hosts that are down (restarting backoff), never one mid-dial.
+    for (const entry of clientsRef.current) {
+      const state = entry.client.getState()
+      if (state === 'disconnected' || state === 'reconnecting') {
+        entry.client.notifyForeground('app-resume')
+      }
+    }
+    await Promise.all(
+      clientsRef.current.map(async (entry) => {
+        if (entry.client.getState() !== 'connected') {
+          return
+        }
+        // Recover missed notifications and failed reads only for lists on screen.
+        await Promise.all([
+          refetchHostAgents(entry.hostId, false),
+          ...HOME_REFRESH_FAMILIES.map((family) =>
+            queryClient.refetchQueries(
+              { queryKey: [...hostScopeKey(entry.hostId), family], type: 'active' },
+              { cancelRefetch: false, throwOnError: false }
+            )
+          )
+        ])
+      })
+    )
+  }, [clientsRef, queryClient, refetchHostAgents])
+  return { refreshAgents, refetchWrittenAgents }
 }

@@ -8,6 +8,7 @@ import {
   getAntigravityAccountService,
   resolveWslAccountDistro
 } from '../../../../antigravity/native-account-host'
+import { antigravityLoginIsDead } from '../../../../antigravity/native-account-state'
 import * as chatBackend from './antigravity-chat-backend'
 import * as chatRoute from '../../../../antigravity/antigravity-chat-route'
 import { readyAntigravityHostAcpVersion } from '../../../../antigravity/antigravity-host-acp'
@@ -209,9 +210,7 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
       const accounts = await getAntigravityAccountService({ runtime: 'host' })
       let held = await accounts.listAccounts()
       const cur = held.currentAccount
-      // One Google won't name that expired with nothing to renew it can't sign in again.
-      const dead = cur && !cur.identityKnown && cur.cannotRefresh && cur.expiredAt !== undefined
-      if (cur && !dead) {
+      if (cur && !antigravityLoginIsDead(cur)) {
         held = await accounts.addCurrentAccount({ keepUnidentified: true })
       }
       const replacing =

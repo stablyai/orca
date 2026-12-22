@@ -1,5 +1,6 @@
 // Bot items as the wire shows them: a store's view rows joined with their links' workers and owners.
 import type { Bot } from '../../shared/bot-types'
+import { botItemDescriptionSnippet } from '../../shared/bots/bot-item-description-snippet'
 import { botItemEventId, type BotItem } from '../../shared/bots/bot-items'
 import { botItemQuestionView } from '../../shared/bots/bot-item-question-view'
 import type { BotItemLinkJoin } from './bot-items-link-join'
@@ -16,7 +17,8 @@ export async function botItemViewsFromRows(
   deps: BotItemViewDeps,
   items: readonly BotItemRecord[],
   rows: Awaited<ReturnType<BotItemsRemote['viewRows']>>,
-  summary: boolean
+  summary: boolean,
+  includeDescriptionSnippet = false
 ): Promise<BotItem[]> {
   const refs = Object.values(rows.links)
     .flat()
@@ -36,6 +38,10 @@ export async function botItemViewsFromRows(
     const waitText = typeof wait?.data.note === 'string' ? wait.data.note : null
     const { madeBy } = item
     const ownerName = nameOf(item.ownerBotId)
+    const descriptionSnippet =
+      summary && includeDescriptionSnippet && item.description
+        ? botItemDescriptionSnippet(item.description)
+        : ''
     return {
       uid: item.uid,
       number: item.number,
@@ -46,13 +52,20 @@ export async function botItemViewsFromRows(
           : { kind: 'bot', botId: item.ownerBotId, name: ownerName },
       title: item.title,
       description: summary ? null : item.description,
+      ...(descriptionSnippet ? { descriptionSnippet } : {}),
       doneMeans: summary ? null : item.doneMeans,
       status: item.status,
       chat: deps.owningChat(item),
       madeBy: madeBy
         ? { botId: madeBy.botId, name: nameOf(madeBy.botId), chatId: madeBy.chatId }
         : null,
-      question: question ? botItemQuestionView(botItemEventId(question.id), question.data) : null,
+      question: question
+        ? botItemQuestionView(
+            botItemEventId(question.id),
+            question.data,
+            Boolean(rows.partiallyAnsweredQuestions?.[item.uid])
+          )
+        : null,
       ...(rows.waitingAsks[item.uid] ? { waitingAsk: rows.waitingAsks[item.uid] } : {}),
       closeNote: summary ? null : item.closeNote,
       wait: wait && waitText !== null ? { text: waitText, at: wait.createdAt } : null,

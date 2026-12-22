@@ -5,6 +5,7 @@ import {
 } from '@/lib/workspace/ownership/resolve-owner'
 import { callLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-call'
 import { watchLayoutFrames } from '@/runtime/workspace-layout/frames/layout-frame-position'
+import { translateLocalGroupRatios } from './layout-apply-group-ratios'
 import { holdTabPaneTree } from '@/runtime/workspace-layout/intents/layout-owner-pane-tree-holds'
 import { holdDrawnTabs } from '@/runtime/workspace-layout/intents/layout-owner-drawn-tab-holds'
 import {
@@ -52,6 +53,7 @@ export type WindowLayoutCommand =
   | { type: 'renamePane'; tabId: string; leafId: string; title: string | null }
   | { type: 'equalizePanes'; tabId: string }
   | { type: 'movePane'; tabId: string; leafId: string; targetLeafId: string; side: PaneSide }
+  | Omit<CommandOf<'movePaneToTab'>, 'workspace'>
   | { type: 'setPaneRatios'; tabId: string; ratios: SplitRatioIntent[] }
   | { type: 'setChatPane'; tabId: string; leafId: string | null }
   | {
@@ -263,7 +265,7 @@ export function sendLayoutApply(
   callLayoutApply(
     target,
     worktreeId,
-    server?.command ?? command,
+    server?.command ?? translateLocalGroupRatios(worktreeId, command),
     answer,
     onReplied,
     server ? undefined : handlers.call,
