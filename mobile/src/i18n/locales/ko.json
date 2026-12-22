@@ -6920,7 +6920,16 @@
       "agentCommandMissing": "자동화 에이전트가 시작되지 않았습니다. 이 호스트에서 해당 명령({{missingCommandLine}})을 실행하지 못했습니다.",
       "agentNoResultWithin6h": "{{agent}}이(가) 6시간 이내에 결과를 보고하지 않았습니다. 다시 실행하기 전에 채팅을 열어 확인하세요.",
       "agentUnconfirmedAfterRestart": "Orca가 다시 시작된 후 {{agent}}이(가) 이번 실행을 확인하지 못했습니다. 다시 실행하기 전에 해당 워크스페이스를 열어 확인하세요.",
-      "agentStoppedReporting": "{{agent}}이(가) 이번 실행 결과 보고를 중단했습니다. 다시 실행하기 전에 채팅을 열어 확인하세요."
+      "agentStoppedReporting": "{{agent}}이(가) 이번 실행 결과 보고를 중단했습니다. 다시 실행하기 전에 채팅을 열어 확인하세요.",
+      "blocked": {
+        "trustWorkspace": "에이전트가 이 폴더를 신뢰하기를 기다리고 있습니다.",
+        "update": "에이전트가 업데이트 프롬프트에 응답하기를 기다리고 있습니다.",
+        "folder": "에이전트가 어느 폴더에서 작업할지 묻고 있습니다.",
+        "model": "에이전트가 모델을 선택해 달라고 요청하고 있습니다.",
+        "approval": "에이전트가 작업을 승인하기를 기다리고 있습니다.",
+        "signIn": "에이전트가 로그인하기를 기다리고 있습니다.",
+        "prompt": "에이전트가 응답이 필요한 프롬프트에서 멈췄습니다."
+      }
     },
     "botTarget": {
       "fieldLabel": "봇 또는 프로젝트",
