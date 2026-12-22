@@ -6,10 +6,12 @@ import {
   nativeChatPlainCommandInput,
   nativeChatToolInputText
 } from './native-chat-tool-input-text'
-import { MAX_TOOL_PREVIEW_LENGTH, unwrapPowerShellCommand } from './native-chat-tool-preview-prefix'
+import { unwrapPowerShellCommand } from './native-chat-tool-preview-prefix'
 
 /** More than the widest row shows; the row itself cuts the rest at its end. */
 const MAX_ROW_TEXT_LENGTH = 400
+/** What a narrow row still shows whole; a longer command must open. */
+const MAX_UNCUT_ROW_LENGTH = 40
 /** Enough to pass a long `cd` or variable without reading a script's whole body. */
 const MAX_TIDIED_LENGTH = 4000
 
@@ -52,6 +54,6 @@ export function nativeChatCommandRow(name: string, input: unknown): NativeChatCo
     text,
     described: false,
     command,
-    detail: text === command && text.length <= MAX_TOOL_PREVIEW_LENGTH ? null : detail
+    detail: text === command && text.length <= MAX_UNCUT_ROW_LENGTH ? null : detail
   }
 }

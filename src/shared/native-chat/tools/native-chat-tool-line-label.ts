@@ -328,7 +328,8 @@ export function nativeChatToolLineLabel(
     (category === 'read' || category === 'search' || category === 'listFiles') &&
     toolInputCommand(input) !== null
   ) {
-    commandLabel.commandDetail = nativeChatFullCommand(input)
+    commandLabel.fullCommand = nativeChatFullCommand(input)
+    commandLabel.commandDetail = commandLabel.fullCommand
   }
   return { verb, target, title, filePath, ...commandLabel }
 }

@@ -22,6 +22,8 @@ describe('nativeChatCommandRow', () => {
       detail: command
     })
     expect(nativeChatCommandRow('Bash', { command: 'git status' })?.detail).toBeNull()
+    const cutWhenNarrow = 'pnpm test --filter scheduling --reporter verbose'
+    expect(nativeChatCommandRow('Bash', { command: cutWhenNarrow })?.detail).toBe(cutWhenNarrow)
   })
 
   it('ignores a description that is empty, not text, or a command', () => {

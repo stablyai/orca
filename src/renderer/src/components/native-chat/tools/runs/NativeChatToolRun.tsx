@@ -190,7 +190,7 @@ export function NativeChatToolRun({
             className="group/tool-run flex min-h-6 min-w-0 flex-1 items-baseline gap-1.5 rounded-md py-0.5 text-left text-sm leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             aria-expanded={shown}
             // Hover text, which screen readers read after the row's words.
-            title={loneCommand?.detail ? truncateToolDetail(loneCommand.command) : undefined}
+            title={loneCommand ? truncateToolDetail(loneCommand.command) : undefined}
             aria-live="polite"
             data-native-chat-tool-run-state={live ? 'live' : 'settled'}
           >
@@ -229,7 +229,12 @@ export function NativeChatToolRun({
               </span>
             ) : null}
             {latestCallLabel ? (
-              <span className="min-w-0 truncate font-sans text-xs text-chat-foreground-faint">
+              <span
+                className={cn(
+                  'min-w-0 font-sans text-xs text-chat-foreground-faint',
+                  commandFind === 'words' ? 'break-words' : 'truncate'
+                )}
+              >
                 {latestCallLabel}
               </span>
             ) : null}

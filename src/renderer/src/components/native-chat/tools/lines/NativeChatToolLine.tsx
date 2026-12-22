@@ -129,7 +129,7 @@ export function NativeChatToolLine({
         )}
         aria-expanded={hasDetail ? expanded : undefined}
         // Hover text, which screen readers read after the row's words.
-        title={command !== null && fullCommand ? truncateToolDetail(command) : undefined}
+        title={command === null ? undefined : truncateToolDetail(command)}
       >
         {isCall ? (
           <NativeChatToolIcon
