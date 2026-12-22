@@ -46,6 +46,7 @@ function linkShape(current: BotLinearView): string | null {
 const linear = createConnectorHostState<BotLinearView>({
   loading: { status: 'loading' },
   ask: askLinear,
+  reuse: (view) => view.status === 'ready' || view.status === 'off',
   shape: linkShape,
   returnUrl: (view) =>
     view.status === 'ready' ? connectorReturnUrl('linear', view.linear.installUrl) : null

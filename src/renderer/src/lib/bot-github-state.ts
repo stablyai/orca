@@ -59,6 +59,7 @@ function linkShape(current: BotGitHubView): string | null {
 const github = createConnectorHostState<BotGitHubView>({
   loading: { status: 'loading' },
   ask: askGitHub,
+  reuse: (view) => view.status === 'ready' || view.status === 'off',
   shape: linkShape,
   returnUrl: (view) =>
     view.status === 'ready' ? connectorReturnUrl('github', view.github.installUrl) : null

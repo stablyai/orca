@@ -2,14 +2,13 @@
 // workspaces): read on demand, shared by every surface for that host, and followed while the owner is
 // away on the provider's page. Each connector supplies only how to read it and what a change is.
 import { useEffect, useSyncExternalStore } from 'react'
-import { useAppStore } from '@/store'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import { followProviderReturn } from './browser-return-watch'
 import { onBotsChanged } from './bots-changed-window-event'
-import { hostConnectorAccount, signedInOrcaAccount } from './signed-in-orca-account'
+import { connectorReads, type ConnectionReadStamp } from './connection-read-reuse'
 
 /** `unchanged`: the last wait ran out with nothing new from the provider. */
 export type ConnectorAwait = 'checking' | 'unchanged' | null
@@ -29,9 +28,11 @@ const SLOW_POLL_MS = 30_000
 type Host<View> = {
   view: View
   latestRequest: number
-  // The newest ask still out, and the account it asked as; a surface that mounts meanwhile under
-  // that account takes its answer instead of asking again.
-  inFlight: { asked: Promise<View>; account: string | null } | null
+  // The newest ask still out; a surface that mounts meanwhile takes its answer instead of asking
+  // again, unless something changed since.
+  inFlight: { asked: Promise<View>; stamp: ConnectionReadStamp } | null
+  // The shown answer's, when it is one to show again without asking.
+  reusable: ConnectionReadStamp | null
   awaiting: ConnectorWait | null
   unchanged: boolean
   // The running wait's teardown: its next tick and its return listeners.
@@ -43,7 +44,8 @@ export function createConnectorHostState<View>({
   ask,
   shape,
   returnUrl,
-  followBotsSettings
+  followBotsSettings,
+  reuse
 }: {
   /** Before any answer, and after this window's Orca account changes. */
   loading: View
@@ -55,6 +57,9 @@ export function createConnectorHostState<View>({
   returnUrl: (view: View) => string | null
   /** Re-read when the host broadcasts a bot settings change while this returns true. */
   followBotsSettings?: (view: View) => boolean
+  /** Whether an answer from Orca Cloud is one to show again without asking (`connectorReads`); absent
+   *  when the host answers by itself, so every show asks it. */
+  reuse?: (view: View) => boolean
 }) {
   const hosts = new Map<ExecutionHostId, Host<View>>()
   const listeners = new Set<() => void>()
@@ -68,6 +73,7 @@ export function createConnectorHostState<View>({
         view: loading,
         latestRequest: 0,
         inFlight: null,
+        reusable: null,
         awaiting: null,
         unchanged: false,
         endRunningWait: null
@@ -80,7 +86,7 @@ export function createConnectorHostState<View>({
 
   const read = (hostId: ExecutionHostId): View => hosts.get(hostId)?.view ?? loading
 
-  const askNow = async (hostId: ExecutionHostId): Promise<View> => {
+  const askNow = async (hostId: ExecutionHostId, stamp: ConnectionReadStamp): Promise<View> => {
     watchSignedInAccount()
     const host = hostOf(hostId)
     const request = ++host.latestRequest
@@ -91,6 +97,7 @@ export function createConnectorHostState<View>({
         host.unchanged = false
       }
       host.view = next
+      host.reusable = reuse?.(next) ? stamp : null
       notify()
     }
     return host.view
@@ -99,8 +106,9 @@ export function createConnectorHostState<View>({
   /** Asks the host's cloud again; an answer to an older ask never replaces a newer one. */
   const refresh = (hostId: ExecutionHostId): Promise<View> => {
     const host = hostOf(hostId)
-    const asked = askNow(hostId)
-    const current = { asked, account: hostConnectorAccount(hostId) }
+    const stamp = connectorReads.stamp(hostId)
+    const asked = askNow(hostId, stamp)
+    const current = { asked, stamp }
     host.inFlight = current
     void asked.finally(() => {
       if (host.inFlight === current) {
@@ -111,8 +119,15 @@ export function createConnectorHostState<View>({
   }
 
   const readOnShow = (hostId: ExecutionHostId): Promise<View> => {
-    const { inFlight } = hostOf(hostId)
-    return inFlight?.account === hostConnectorAccount(hostId) ? inFlight.asked : refresh(hostId)
+    const host = hostOf(hostId)
+    if (host.inFlight && connectorReads.isCurrent(host.inFlight.stamp)) {
+      return host.inFlight.asked
+    }
+    // While a wait runs, or ran out with nothing new, the provider may answer any moment.
+    const waited = host.awaiting !== null || host.unchanged
+    return !waited && connectorReads.reusableFor(host.reusable) > 0
+      ? Promise.resolve(host.view)
+      : refresh(hostId)
   }
 
   const subscribe = (listener: () => void): (() => void) => {
@@ -221,27 +236,21 @@ export function createConnectorHostState<View>({
   }
 
   let watching = false
-  let shownAccount: string | null = null
   // Another Orca account's state must never show as this window's own host's: it reads as loading and
-  // is asked again at once. Starts on first use, not import: importers may mock the store.
+  // is asked again at once.
   function watchSignedInAccount(): void {
     if (watching) {
       return
     }
     watching = true
-    shownAccount = signedInOrcaAccount()
-    useAppStore.subscribe(() => {
-      const account = signedInOrcaAccount()
-      if (account === shownAccount) {
-        return
-      }
-      shownAccount = account
+    connectorReads.onAccountChange(() => {
       const host = hosts.get(LOCAL_EXECUTION_HOST_ID)
       if (!host) {
         return
       }
       host.latestRequest++
       host.inFlight = null
+      host.reusable = null
       endWait(host)
       host.unchanged = false
       host.view = loading
@@ -286,7 +295,7 @@ export function createConnectorHostState<View>({
     awaitChange,
     /** The last state read, without asking the cloud again (a card on the same page asks). */
     useRead: (hostId: ExecutionHostId): View => useSyncExternalStore(subscribe, () => read(hostId)),
-    /** The host's state, read fresh when shown; `shown` false only subscribes. */
+    /** The host's state, asked for when shown unless `reuse` has it; `shown` false only subscribes. */
     useView: (hostId: ExecutionHostId, shown = true): View => {
       const current = useSyncExternalStore(subscribe, () => read(hostId))
       useEffect(() => {

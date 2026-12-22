@@ -30,7 +30,7 @@ export function useWebhookActions(
     setBusy(true)
     try {
       await call()
-      notifyWebhooksChanged()
+      notifyWebhooksChanged(target)
       toast.success(done)
     } catch (error) {
       toast.error(webhookErrorMessage(webhookErrorCode(error), botName, target))

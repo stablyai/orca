@@ -23,11 +23,30 @@ import {
   type BotsCloudClient
 } from '../../../connector-cloud/bots-cloud-client'
 import { botSlackApps } from '../../../../shared/bot-types'
+import type { ConnectorCloud } from '../../../connector-cloud/connector-cloud'
 import { connectorSessionMatches } from '../../../connector-cloud/connector-transport'
 import { UNREADABLE_ANSWER } from '../../../connector-cloud/connector-cloud-request'
 import { CONNECT_ACCOUNT_CHANGED } from '../../../../shared/connectors/connector-cloud-contract'
 import { defineMethod, type RpcContext } from '../core'
 import { recordSlack } from './bots-slack-record'
+
+/** Every window and phone hears of a change made through this host's cloud, not only who asked. */
+function tellingClients(
+  runtime: RpcContext['runtime'],
+  cloud: ConnectorCloud
+): Pick<ConnectorCloud, 'call'> {
+  return {
+    call: async (path, body, schema, options) => {
+      try {
+        return await cloud.call(path, body, schema, options)
+      } finally {
+        if (options?.method !== 'GET') {
+          runtime.notifyConnectorStatusChanged()
+        }
+      }
+    }
+  }
+}
 
 /** Runs `run` with this host's cloud client, as the host's own Orca account. */
 export function withHostCloudClient<T>(
@@ -35,7 +54,8 @@ export function withHostCloudClient<T>(
   run: (client: BotsCloudClient) => Promise<BotSlackResult<T>>
 ): Promise<BotSlackResult<T>> {
   context.runtime.bots.assertEnabled()
-  return withBotsCloudClient(context.runtime.getConnectorCloud(), run)
+  const cloud = context.runtime.getConnectorCloud()
+  return withBotsCloudClient(cloud && tellingClients(context.runtime, cloud), run)
 }
 
 async function setUpSlackApp(

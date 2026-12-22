@@ -537,7 +537,6 @@
 1 src/renderer/src/lib/browser/documents/file-preview.ts:wildcard
 1 src/renderer/src/lib/browser/navigation/browser-link-open.ts:wildcard
 1 src/renderer/src/lib/connector-connect-store.ts:wildcard
-1 src/renderer/src/lib/connector-host-state.ts:wildcard
 1 src/renderer/src/lib/editor/appearance/use-editor-typography.ts:wildcard
 1 src/renderer/src/lib/editor/monaco/monaco-json-schemas.ts:wildcard
 2 src/renderer/src/lib/focused-chat-workers.ts:wildcard

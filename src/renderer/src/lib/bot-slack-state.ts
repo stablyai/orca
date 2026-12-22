@@ -8,8 +8,10 @@ import {
 } from '../../../shared/connector-bot-slack-contract'
 import { hostConnectorAccount } from './signed-in-orca-account'
 import { followProviderReturn } from './browser-return-watch'
+import { connectorReads, type ConnectionReadStamp } from './connection-read-reuse'
 import { botSlackCalls } from './bot-connector-host-calls'
 import { botRefKey, type BotRef } from './bot-hosts'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 
 export type BotSlackView =
   | { status: 'loading' }
@@ -22,10 +24,19 @@ const awaitsInstall = (slack: ConnectorBotSlackState): boolean =>
   (slack.state === 'created' && slack.oauthFailure !== 'other_user') ||
   (slack.state === 'installed' && slack.postAsPending !== undefined)
 
+/** A setup under way or left halfway may finish in Slack any moment. */
+const unfinished = (slack: ConnectorBotSlackState): boolean =>
+  (slack.state !== 'not_created' && slack.state !== 'installed') || awaitsInstall(slack)
+
+const everyTeam = (slack: ConnectorBotSlackStateResponse): ConnectorBotSlackState[] => [
+  slack,
+  ...(slack.teams ?? [])
+]
+
 const LOADING: BotSlackView = { status: 'loading' }
 // How often a shown bot whose app waits for its install asks whether Slack finished it, and for how
 // long; after that, and for every other shown bot, a return to Orca's window reads again at most
-// every ON_FOCUS_MS.
+// every ON_FOCUS_MS, once its answer is no longer one to show again (`connectorReads`).
 const INSTALL_POLL_MS = 3_000
 const INSTALL_POLL_FOR_MS = 10 * 60_000
 const ON_FOCUS_MS = 60_000
@@ -35,13 +46,20 @@ const latestRequest = new Map<string, number>()
 const lastAsked = new Map<string, number>()
 const listeners = new Set<() => void>()
 
+// Per bot, the account its answer was read as, and its stamp when it is one to show again unasked.
+const readAs = new Map<string, string | null>()
+const reusable = new Map<string, ConnectionReadStamp>()
+
+/** The last answer read as the current account; another account's never shows. */
 export function readBotSlack(bot: BotRef): BotSlackView {
-  return views.get(botRefKey(bot)) ?? LOADING
+  const key = botRefKey(bot)
+  const view = views.get(key)
+  return view && readAs.get(key) === hostConnectorAccount(bot.hostId) ? view : LOADING
 }
 
-// Per bot, the newest ask still out and the account it asked as; a surface that mounts meanwhile
-// under that account takes its answer instead of asking again.
-const inFlight = new Map<string, { asked: Promise<BotSlackView>; account: string | null }>()
+// Per bot, the newest ask still out; a surface that mounts meanwhile takes its answer instead of
+// asking again, unless something changed since.
+const inFlight = new Map<string, { asked: Promise<BotSlackView>; stamp: ConnectionReadStamp }>()
 
 /**
  * Asks the cloud again; an answer to an older ask never replaces a newer one. `background` (a
@@ -51,9 +69,9 @@ const inFlight = new Map<string, { asked: Promise<BotSlackView>; account: string
 export function refreshBotSlack(bot: BotRef, background = false): Promise<BotSlackView> {
   const key = botRefKey(bot)
   lastAsked.set(key, Date.now())
-  const account = hostConnectorAccount(bot.hostId)
-  const asked = askBotSlack(bot, account, background)
-  const current = { asked, account }
+  const stamp = connectorReads.stamp(bot.hostId)
+  const asked = askBotSlack(bot, stamp, background)
+  const current = { asked, stamp }
   inFlight.set(key, current)
   void asked.finally(() => {
     if (inFlight.get(key) === current) {
@@ -63,29 +81,21 @@ export function refreshBotSlack(bot: BotRef, background = false): Promise<BotSla
   return asked
 }
 
-function readOnShow(bot: BotRef): Promise<BotSlackView> {
-  const current = inFlight.get(botRefKey(bot))
-  return current?.account === hostConnectorAccount(bot.hostId)
-    ? current.asked
-    : refreshBotSlack(bot, true)
-}
-
-// The account each bot's shown answer was read as.
-const readAs = new Map<string, string | null>()
-
-/** Reuse a ready snapshot for display only if it was read as the current account. */
-export function readCachedBotSlack(bot: BotRef): BotSlackView {
-  const key = botRefKey(bot)
-  return readAs.get(key) === hostConnectorAccount(bot.hostId) ? readBotSlack(bot) : LOADING
-}
-
+/** The answer still out or still good, else a new ask. */
 export function readBotSlackOnDemand(bot: BotRef): Promise<BotSlackView> {
-  return readOnShow(bot)
+  const key = botRefKey(bot)
+  const current = inFlight.get(key)
+  if (current && connectorReads.isCurrent(current.stamp)) {
+    return current.asked
+  }
+  return connectorReads.reusableFor(reusable.get(key)) > 0
+    ? Promise.resolve(readBotSlack(bot))
+    : refreshBotSlack(bot, true)
 }
 
 async function askBotSlack(
   bot: BotRef,
-  account: string | null,
+  stamp: ConnectionReadStamp,
   background: boolean
 ): Promise<BotSlackView> {
   const key = botRefKey(bot)
@@ -109,11 +119,18 @@ async function askBotSlack(
     view.status === 'failed' &&
     view.error !== BOT_SLACK_DESKTOP_ERRORS.signedOut &&
     views.get(key)?.status === 'ready' &&
-    readAs.get(key) === account
-  if (latestRequest.get(key) === request && !kept) {
-    views.set(key, view)
-    readAs.set(key, account)
-    listeners.forEach((listener) => listener())
+    readAs.get(key) === stamp.account
+  if (latestRequest.get(key) === request) {
+    if (view.status === 'ready' && !everyTeam(view.slack).some(unfinished)) {
+      reusable.set(key, stamp)
+    } else {
+      reusable.delete(key)
+    }
+    if (!kept) {
+      views.set(key, view)
+      readAs.set(key, stamp.account)
+      listeners.forEach((listener) => listener())
+    }
   }
   return readBotSlack(bot)
 }
@@ -200,11 +217,11 @@ export function slackReturnUrl(authorizeUrl: string): string | null {
 
 function readOnFocus(bot: BotRef): void {
   if (Date.now() - (lastAsked.get(botRefKey(bot)) ?? 0) >= ON_FOCUS_MS) {
-    void refreshBotSlack(bot, true)
+    void readBotSlackOnDemand(bot)
   }
 }
 
-/** The bot's Slack state, read fresh when shown and on returns to Orca, never followed: for names. */
+/** The bot's Slack state, asked for when shown and on returns to Orca, never followed: for names. */
 export function useBotSlackSnapshot(bot: BotRef | null): BotSlackView {
   return useShownBotSlack(useStableBotRefOrNull(bot))
 }
@@ -215,10 +232,19 @@ function useShownBotSlack(ref: BotRef | null): BotSlackView {
     if (!ref) {
       return
     }
-    void readOnShow(ref)
+    void readBotSlackOnDemand(ref)
     const onFocus = (): void => readOnFocus(ref)
     window.addEventListener('focus', onFocus)
-    return () => window.removeEventListener('focus', onFocus)
+    const stopAccount = connectorReads.onAccountChange(() => {
+      listeners.forEach((listener) => listener())
+      if (ref.hostId === LOCAL_EXECUTION_HOST_ID) {
+        void readBotSlackOnDemand(ref)
+      }
+    })
+    return () => {
+      window.removeEventListener('focus', onFocus)
+      stopAccount()
+    }
   }, [ref])
   return view
 }
@@ -231,7 +257,7 @@ function useStableBotRefOrNull(bot: BotRef | null): BotRef | null {
 }
 
 /**
- * The bot's Slack state, read fresh when shown and on returns to Orca, and followed for a while
+ * The bot's Slack state, asked for when shown and on returns to Orca, and followed for a while
  * when its app waits for an install, or while the caller waits on one it started (a first install
  * or an update's reinstall), through failed reads too.
  */
@@ -244,7 +270,7 @@ export function useBotSlack(
   const view = useShownBotSlack(ref)
   const following =
     (typeof awaitInstall === 'function' ? awaitInstall(view) : awaitInstall) ||
-    (view.status === 'ready' && [view.slack, ...(view.slack.teams ?? [])].some(awaitsInstall))
+    (view.status === 'ready' && everyTeam(view.slack).some(awaitsInstall))
   useEffect(
     () => (ref && following ? follow(ref, returnUrl) : undefined),
     [ref, following, returnUrl]

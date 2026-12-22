@@ -70,6 +70,7 @@ function linkShape(current: BotDiscordView): string | null {
 const discord = createConnectorHostState<BotDiscordView>({
   loading: { status: 'loading' },
   ask: askDiscord,
+  reuse: (view) => view.status === 'ready' || view.status === 'off',
   shape: linkShape,
   followBotsSettings: () => true,
   returnUrl: () => lastCallbackOriginUrl

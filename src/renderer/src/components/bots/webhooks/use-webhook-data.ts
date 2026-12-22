@@ -1,16 +1,20 @@
 // Hook state read from the execution host while shown and Orca is visible; after an owner action, or
-// the host's botsChanged (a call's run started or ended), every reader reads again.
+// the host's botsChanged (a call's run started or ended), that host's readers read again. An answer
+// with nothing under way is shown for a while without asking (createConnectionReadReuse).
 import { useCallback, useSyncExternalStore } from 'react'
-import { BOTS_CHANGED_EVENT } from '@/lib/bots-changed-window-event'
+import { createConnectionReadReuse, type ConnectionReadStamp } from '@/lib/connection-read-reuse'
+import { hostConnectorAccount } from '@/lib/signed-in-orca-account'
 import { installWindowVisibilityTimeoutPoller } from '@/lib/window-activity/window-visibility-timeout-poller'
+import { executionHostIdForStructuredTarget } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type {
   WebhookCallRow,
   WebhookSummary
 } from '../../../../../shared/rpc-contract/webhooks-params'
 import { callWebhookHost, webhookErrorCode, type WebhookErrorCode } from './webhook-host-client'
 
-// The fallback for a change botsChanged doesn't cover, such as a call the cloud is still holding.
+// While something is under way, such as a new hook or a call the cloud is still holding.
 const REFRESH_MS = 30_000
 // A host or cloud without webhooks won't gain them soon; ask far less often until it does.
 const UNSUPPORTED_REFRESH_MS = 5 * 60_000
@@ -27,9 +31,16 @@ export type WebhookRead<T> =
 
 const LOADING: WebhookRead<never> = { status: 'loading' }
 
-// One read per key, shared by every card and row showing it, polled only while Orca is visible.
-type Entry<T> = {
+type LastRead<T> = {
   read: WebhookRead<T>
+  /** The answer's, when it is one to show again without asking. */
+  reusable: ConnectionReadStamp | null
+}
+
+// One read per key, shared by every card and row showing it, polled only while Orca is visible.
+type Entry<T> = LastRead<T> & {
+  hostId: ExecutionHostId
+  account: string | null
   load: () => Promise<T>
   listeners: Set<() => void>
   // A host or cloud without webhooks is asked far less often.
@@ -40,11 +51,15 @@ type Entry<T> = {
   poller: (() => void) & { refresh: () => void }
 }
 
-const readStores = new Set<{ changed: () => void }>()
+const readStores = new Set<{ changed: (hostId: ExecutionHostId) => void }>()
+
+const webhookReads = createConnectionReadReuse(['automations', 'settings', 'bot'], (hostId) =>
+  readStores.forEach((store) => store.changed(hostId))
+)
 
 /** After a rotate, secret change, pause, sample or delete: every shown card and row reads again. */
-export function notifyWebhooksChanged(): void {
-  readStores.forEach((store) => store.changed())
+export function notifyWebhooksChanged(target: RuntimeClientTarget): void {
+  webhookReads.changed(executionHostIdForStructuredTarget(target))
 }
 
 function nextRead<T>(previous: WebhookRead<T>, error: WebhookErrorCode): WebhookRead<T> {
@@ -55,26 +70,42 @@ function nextRead<T>(previous: WebhookRead<T>, error: WebhookErrorCode): Webhook
 }
 
 /** A keyed store of one kind of host read; a key's inputs alone decide what it reads. With
- *  `pollWhile`, a key polls only while its answer needs it; owner actions and botsChanged still read. */
-function hostReads<T>(
+ *  `pollWhile`, a key polls only while its answer needs it; owner actions and botsChanged still read.
+ *  `settled`: an answer with nothing under way, shown again without asking (`webhookReads`). */
+function hostReads<T>({
+  pollWhile,
+  settled
+}: {
   pollWhile?: (value: T) => boolean
-): (key: string, read: () => Promise<T>) => WebhookRead<T> {
+  settled?: (value: T) => boolean
+} = {}): (target: RuntimeClientTarget, key: string, read: () => Promise<T>) => WebhookRead<T> {
   const entries = new Map<string, Entry<T>>()
+  // Answers nothing shows any more, still good for the next surface that does.
+  const left = new Map<string, LastRead<T>>()
 
   async function refresh(key: string, entry: Entry<T>): Promise<void> {
     entry.loading = true
+    const stamp = webhookReads.stamp(entry.hostId)
+    // Read as an account since signed out: another's never shows.
+    const ours = (): boolean => stamp.account === hostConnectorAccount(entry.hostId)
     try {
       const value = await entry.load()
-      entry.read = { status: 'ready', value, refreshError: null }
-      entry.unsupported = false
+      if (ours()) {
+        entry.read = { status: 'ready', value, refreshError: null }
+        entry.reusable = settled?.(value) ? stamp : null
+        entry.unsupported = false
+      }
     } catch (error) {
-      const code = webhookErrorCode(error)
-      entry.read = nextRead(entry.read, code)
-      entry.unsupported = code === 'host_needs_update' || code === 'webhooks_unavailable'
+      if (ours()) {
+        const code = webhookErrorCode(error)
+        entry.read = nextRead(entry.read, code)
+        entry.unsupported = code === 'host_needs_update' || code === 'webhooks_unavailable'
+      }
     } finally {
       entry.loading = false
     }
     if (entries.get(key) !== entry) {
+      leave(key, entry)
       return
     }
     entry.listeners.forEach((listener) => listener())
@@ -84,11 +115,35 @@ function hostReads<T>(
     }
   }
 
-  function subscribe(key: string, load: () => Promise<T>, listener: () => void): () => void {
+  function leave(key: string, { read, reusable }: LastRead<T>): void {
+    for (const other of left.keys()) {
+      if (!shownAgain(other)) {
+        left.delete(other)
+      }
+    }
+    if (!entries.has(key)) {
+      left.set(key, { read, reusable })
+    }
+  }
+
+  /** An answer still good after its last reader left. */
+  function shownAgain(key: string): LastRead<T> | null {
+    const last = left.get(key)
+    return last && webhookReads.reusableFor(last.reusable) > 0 ? last : null
+  }
+
+  function subscribe(
+    hostId: ExecutionHostId,
+    key: string,
+    load: () => Promise<T>,
+    listener: () => void
+  ): () => void {
     let entry = entries.get(key)
     if (!entry) {
       const created: Entry<T> = {
-        read: LOADING,
+        ...(shownAgain(key) ?? { read: LOADING, reusable: null }),
+        hostId,
+        account: hostConnectorAccount(hostId),
         load,
         listeners: new Set(),
         unsupported: false,
@@ -96,19 +151,21 @@ function hostReads<T>(
         again: false,
         poller: Object.assign(() => {}, { refresh: () => {} })
       }
-      if (entries.size === 0) {
-        window.addEventListener(BOTS_CHANGED_EVENT, changed)
-      }
       entries.set(key, created)
       created.poller = installWindowVisibilityTimeoutPoller({
-        run: () => refresh(key, created),
+        run: ({ trigger }) =>
+          trigger !== 'refresh' && webhookReads.reusableFor(created.reusable) > 0
+            ? undefined
+            : refresh(key, created),
         getDelayMs: () => {
           if (pollWhile && created.read.status !== 'loading') {
             if (created.read.status === 'failed' || !pollWhile(created.read.value)) {
               return null
             }
           }
-          return created.unsupported ? UNSUPPORTED_REFRESH_MS : REFRESH_MS
+          return created.unsupported
+            ? UNSUPPORTED_REFRESH_MS
+            : webhookReads.reusableFor(created.reusable) || REFRESH_MS
         },
         cooldownMs: REREAD_COOLDOWN_MS
       })
@@ -121,31 +178,57 @@ function hostReads<T>(
       if (subscribed.listeners.size === 0) {
         subscribed.poller()
         entries.delete(key)
-        if (entries.size === 0) {
-          window.removeEventListener(BOTS_CHANGED_EVENT, changed)
-        }
+        leave(key, subscribed)
       }
     }
   }
 
-  const changed = (): void =>
-    entries.forEach((entry) => (entry.loading ? (entry.again = true) : entry.poller.refresh()))
+  const changed = (hostId: ExecutionHostId): void =>
+    entries.forEach((entry) => {
+      if (entry.hostId !== hostId) {
+        return
+      }
+      const account = hostConnectorAccount(hostId)
+      if (entry.account !== account) {
+        entry.account = account
+        entry.read = LOADING
+        entry.reusable = null
+        entry.listeners.forEach((listener) => listener())
+      }
+      if (entry.loading) {
+        entry.again = true
+      } else {
+        entry.poller.refresh()
+      }
+    })
   readStores.add({ changed })
 
-  return function useHostRead(key, read) {
+  return function useHostRead(target, key, read) {
     return useSyncExternalStore(
-      // oxlint-disable-next-line react-hooks/exhaustive-deps -- SAFETY: the key names everything `read` reads, so a new key alone resubscribes.
-      useCallback((listener: () => void) => subscribe(key, read, listener), [key]),
-      () => entries.get(key)?.read ?? LOADING
+      useCallback(
+        (listener: () => void) =>
+          subscribe(executionHostIdForStructuredTarget(target), key, read, listener),
+        // oxlint-disable-next-line react-hooks/exhaustive-deps -- SAFETY: the key names the target and everything `read` reads, so a new key alone resubscribes.
+        [key]
+      ),
+      () => entries.get(key)?.read ?? shownAgain(key)?.read ?? LOADING
     )
   }
 }
 
-const useSummaryRead = hostReads<WebhookSummary>()
-const useHooksRead = hostReads<WebhookSummary[]>()
+/** Orca Cloud has the hook, and holds no call of it. */
+const hookSettled = (hook: WebhookSummary): boolean =>
+  hook.state !== 'pending' && hook.pendingCalls === 0
+
+const useSummaryRead = hostReads<WebhookSummary>({ settled: hookSettled })
+const useHooksRead = hostReads<WebhookSummary[]>({ settled: (hooks) => hooks.every(hookSettled) })
+// Open to watch calls come in, so it always follows them.
 const useCallsRead = hostReads<WebhookCallRow[]>()
 // The saved-automation card needs a hook only until it's live, so it stops polling then.
-const usePendingSummaryRead = hostReads<WebhookSummary>((summary) => summary.state === 'pending')
+const usePendingSummaryRead = hostReads<WebhookSummary>({
+  pollWhile: (summary) => summary.state === 'pending',
+  settled: hookSettled
+})
 
 function targetKey(target: RuntimeClientTarget): string {
   return target.kind === 'local' ? 'local' : `env:${target.environmentId}`
@@ -156,7 +239,7 @@ export function useWebhookSummary(
   target: RuntimeClientTarget,
   hookId: string
 ): WebhookRead<WebhookSummary> {
-  return useSummaryRead(`${targetKey(target)}|card|${hookId}`, () =>
+  return useSummaryRead(target, `${targetKey(target)}|card|${hookId}`, () =>
     callWebhookHost(target, 'webhooks.card', { hookId })
   )
 }
@@ -167,7 +250,7 @@ export function usePendingWebhookSummary(
   target: RuntimeClientTarget,
   hookId: string
 ): WebhookRead<WebhookSummary> {
-  return usePendingSummaryRead(`${targetKey(target)}|pending|${hookId}`, () =>
+  return usePendingSummaryRead(target, `${targetKey(target)}|pending|${hookId}`, () =>
     callWebhookHost(target, 'webhooks.card', { hookId })
   )
 }
@@ -177,7 +260,7 @@ export function useBotWebhooks(
   target: RuntimeClientTarget,
   botId: string
 ): WebhookRead<WebhookSummary[]> {
-  return useHooksRead(`${targetKey(target)}|list|${botId}`, () =>
+  return useHooksRead(target, `${targetKey(target)}|list|${botId}`, () =>
     callWebhookHost(target, 'webhooks.list', { botId }).then((result) => result.hooks)
   )
 }
@@ -187,7 +270,7 @@ export function useWebhookCalls(
   target: RuntimeClientTarget,
   hookId: string
 ): WebhookRead<WebhookCallRow[]> {
-  return useCallsRead(`${targetKey(target)}|calls|${hookId}`, () =>
+  return useCallsRead(target, `${targetKey(target)}|calls|${hookId}`, () =>
     callWebhookHost(target, 'webhooks.calls', { hookId }).then((result) => result.calls)
   )
 }
