@@ -13,7 +13,10 @@ import { isWorktreeMetaOwnedByRepo } from '../../workspaces/catalog/worktree-met
 import { synthesizeDisconnectedSshCleanupCandidates } from './workspace-cleanup-disconnected-ssh'
 import { listWorkspaceCleanupFolderWorkspaces } from './workspace-cleanup-folder-workspaces'
 import { shouldScanBroadWorkspaceCleanupWorktree } from './workspace-cleanup-scan-eligibility'
-import type { WorkspaceCleanupScanRepoProgress } from './workspace-cleanup-progress-emitter'
+import type {
+  WorkspaceCleanupCatalogCheck,
+  WorkspaceCleanupScanRepoProgress
+} from './workspace-cleanup-progress-emitter'
 import type {
   WorkspaceCleanupScanError,
   WorkspaceCleanupScanResult
@@ -50,7 +53,7 @@ export async function listCleanupGitWorktrees(
   repo: Repo,
   repoIsFolder: boolean,
   signal?: AbortSignal,
-  verifyCatalog = true
+  catalogCheck: WorkspaceCleanupCatalogCheck = 'verify'
 ): Promise<{
   route: WorkspaceCleanupGitRoute
   gitWorktrees: GitWorktreeInfo[]
@@ -71,7 +74,7 @@ export async function listCleanupGitWorktrees(
     localGitOptions,
     gitWorktrees: await withWorkspaceCleanupTimeout(
       async (signal) =>
-        (await readSharedLocalCatalog(store, repo, localGitOptions, verifyCatalog)) ??
+        (await readSharedLocalCatalog(store, repo, localGitOptions, catalogCheck)) ??
         (await listRepoWorktreeGraph(repo, { ...localGitOptions, signal })),
       WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
       'Timed out listing worktrees.',
@@ -85,7 +88,7 @@ async function readSharedLocalCatalog(
   store: RuntimeStore,
   repo: Repo,
   gitOptions: { wslDistro?: string },
-  verifyCatalog: boolean
+  catalogCheck: WorkspaceCleanupCatalogCheck
 ): Promise<GitWorktreeInfo[] | null> {
   // A WSL listing must not boot a stopped distro (E9); keep the existing listing there.
   if (
@@ -94,6 +97,7 @@ async function readSharedLocalCatalog(
   ) {
     return null
   }
+  const requiredSince = catalogCheck === 'fresh' ? Date.now() : 0
   const { observation, superseded } = await readDesktopWorktreeCatalog(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as in the runtime catalog reader, the hygiene plan reads only settings, worktree meta and roots.
     store as unknown as Store,
@@ -101,10 +105,15 @@ async function readSharedLocalCatalog(
     resolveWorktreeScanRuntime(store, repo).runtimeKey,
     gitOptions,
     false,
-    verifyCatalog
+    catalogCheck !== 'reuse'
   )
-  // Superseded or failed owner reads fall back to this listing's own Git read.
-  if (!observation || superseded || observation.outcome.kind === 'failed') {
+  // A stale or timed-out probe cannot protect other members of a folder from removal.
+  if (
+    !observation ||
+    superseded ||
+    observation.outcome.kind === 'failed' ||
+    observation.confirmedAt < requiredSince
+  ) {
     return null
   }
   return observation.outcome.kind === 'rows' ? observation.outcome.worktrees : []
@@ -150,7 +159,7 @@ export async function discoverWorkspaceCleanupRepo(
     scannedAt: number
     targetWorktreeIds?: ReadonlySet<string>
     includeAllWorkspaces: boolean
-    verifyCatalog: boolean
+    catalogCheck: WorkspaceCleanupCatalogCheck
     signal?: AbortSignal
   } & WorkspaceCleanupScanRepoProgress
 ): Promise<DiscoveredLocalCleanupRepo | { result: WorkspaceCleanupScanResult }> {
@@ -163,7 +172,7 @@ export async function discoverWorkspaceCleanupRepo(
       repo,
       repoIsFolder,
       args.signal,
-      args.verifyCatalog
+      args.catalogCheck
     )
   } catch (error) {
     if (error instanceof WorkspaceCleanupScanCancelledError) {

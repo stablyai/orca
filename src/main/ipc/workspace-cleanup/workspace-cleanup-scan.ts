@@ -126,9 +126,9 @@ export async function scanWorkspaceCleanup(
           repoOwnerCount: repoOwnerCountById.get(repo.id) ?? 1,
           scannedAt,
           targetWorktreeIds: targetWorktreeIdsByRepo.get(repo.id),
-          verifyCatalog:
-            !options.reuseRecentCatalog?.(repo.id) &&
-            (!scopedTargetWorktreeIds || refreshTargetActivity),
+          catalogCheck:
+            options.catalogCheck?.(repo.id) ??
+            (!scopedTargetWorktreeIds || refreshTargetActivity ? 'verify' : 'reuse'),
           includeAllWorkspaces,
           signal: options.signal,
           onWorktreesDiscovered: progress.addDiscovered,
