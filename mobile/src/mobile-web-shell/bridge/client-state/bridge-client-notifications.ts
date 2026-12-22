@@ -51,7 +51,7 @@ export type BridgeClientNotifications = {
   notifyNavigate: (href: string, replace?: boolean) => boolean
   notifyNavigateBack: () => boolean
   notifyExternalLink: (url: string) => boolean
-  notifyStorageWrite: (key: string, value: string | null) => boolean
+  notifyStorageWrite: (key: string, value: string | null, writeId?: number) => boolean
   notifyHaptics: (kind: BridgeHapticsKind) => boolean
   notifyLivenessProbe: () => void
   notifyPageFault: (error: unknown, componentStack?: string | null) => boolean
@@ -127,9 +127,9 @@ export function createBridgeClientNotifications(
       })
     },
     // Use native app storage: Android disables page localStorage and iOS scopes it to the session, so page-local pins would vanish on remount.
-    notifyStorageWrite: (key, value) =>
+    notifyStorageWrite: (key, value, writeId) =>
       deps.hasGrant('storage') &&
-      post({ v: BRIDGE_PROTOCOL_VERSION, type: 'notify', name: 'storage', key, value }),
+      post({ v: BRIDGE_PROTOCOL_VERSION, type: 'notify', name: 'storage', key, value, writeId }),
     // Return haptic refusal without logging per-row warnings.
     notifyHaptics: (kind) =>
       deps.hasGrant(BRIDGE_HAPTICS_GRANT) &&
