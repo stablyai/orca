@@ -2,7 +2,7 @@ import { resolveHistoryDependencies } from './codex-history-dependencies'
 import { codexHistoryAddresses } from './codex-history-addresses'
 import { savedTurnFacts, retainedSize } from './codex-history-workspace'
 import { constrainSavedHistoryItem } from './codex-history-saved-constraints'
-import { historySourceItem } from './codex-history-item-values'
+import { capHistoryToolOutput, historySourceItem } from './codex-history-item-values'
 import {
   agentJournalItemKey,
   agentJournalSubmissionKey
@@ -63,7 +63,7 @@ export function createCodexHistoryObservations(input: {
       group = null
       bytes = 0
     },
-    restore(turn: Record<string, unknown>) {
+    async restore(turn: Record<string, unknown>) {
       input.check()
       const turnId = turn.id
       if (typeof turnId !== 'string' || !turnId) {
@@ -170,7 +170,7 @@ export function createCodexHistoryObservations(input: {
         if (!parsed) {
           continue
         }
-        const observed = historySourceItem(parsed)
+        let observed = historySourceItem(parsed)
         if (!observed) {
           refusedInvocations.add(parsed.id)
           continue
@@ -221,6 +221,10 @@ export function createCodexHistoryObservations(input: {
         }
         if (!validTurn && chosen.saved && !previous && !historyItemFinality(observed)) {
           continue
+        }
+        const capped = capHistoryToolOutput(observed, chosen.saved, input.check, previous?.item)
+        if (capped) {
+          observed = await capped
         }
         const constrained = native ? observed : constrainSavedHistoryItem(chosen.saved, observed)
         const anchorOnly: CodexThreadItem = {

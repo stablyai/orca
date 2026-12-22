@@ -342,6 +342,6 @@ export function nativeChatRowRunsPullRequestCreate(message: NativeChatMessage): 
   })
 }
 
-function isPullRequestCreateScript(script: string): boolean {
+export function isPullRequestCreateScript(script: string): boolean {
   return CREATE_COMMANDS.some(({ command }) => command.test(script))
 }

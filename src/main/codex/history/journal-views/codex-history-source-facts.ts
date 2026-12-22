@@ -2,6 +2,7 @@ import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isDeepStrictEqual } from 'node:util'
 import type { CodexThreadItem } from '../../structured/items/codex-thread-item-identity'
+import { conflictingCodexOutputDigests } from '../../structured/items/codex-item-result-readers'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 
 const TURN_TERMINAL = new Set(['completed', 'failed', 'interrupted'])
@@ -175,7 +176,10 @@ export function reconcileHistoryItem(
       delete oldResults.receiverThreadIds
       delete nextResults.receiverThreadIds
     }
-    if (previous.final && !fillsKnown(oldResults, nextResults)) {
+    if (
+      previous.final &&
+      (conflictingCodexOutputDigests(old, item) || !fillsKnown(oldResults, nextResults))
+    ) {
       return null
     }
     const merged: CodexThreadItem = { ...old, ...item, id: old.id }

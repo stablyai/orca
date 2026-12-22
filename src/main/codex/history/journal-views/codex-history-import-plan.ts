@@ -272,7 +272,7 @@ export function createCodexHistoryImportPlan(input: {
     restore: async (turn: Record<string, unknown>) => {
       journal.adopt(await input.reads.historyItems(codexHistoryItemKeys(input, turn)))
       input.check()
-      observations.restore(turn)
+      await observations.restore(turn)
     },
     completeTurn: () => {
       completeTurn()

@@ -1,5 +1,7 @@
-import { expect, it } from 'vitest'
+import { assert, expect, it } from 'vitest'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { readTestJournalItems } from '../../../native-chat/agent-session-journal/journal-observation.test-support'
+import { chat, turn } from '../../structured/threads/codex-thread-catch-up-contract-test-fixture'
 import { journalPayload } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import {
   capJournalToolOutput,
@@ -131,4 +133,29 @@ it('keeps the saved cut copy of any tool rebuilt whole, so an unchanged row is n
   // A different output is still a change.
   const other = codexItemBody(helpers(`${whole}!`))
   expect(other && withSavedCutOutput(other, saved)).not.toEqual(saved.body)
+})
+
+it('keeps the conversation and whole output identity across a large tool result and reopen', async () => {
+  const c = await chat({ now: 1_700_000_000_000 })
+  const first = turn(0)
+  assert(Array.isArray(first.items))
+  const [user, reply] = first.items
+  const output = `${'a'.repeat(256 * 1024 - 1)}🌊${'b'.repeat(16 * 1024 * 1024)}end`
+  await c.open([{ ...first, items: [user, observed(output), reply] }, turn(1)])
+  await c.reopen()
+  expect(await c.texts()).toEqual([
+    'user:ask 0',
+    'assistant:answer 0',
+    'user:ask 1',
+    'assistant:answer 1'
+  ])
+  const tool = (await readTestJournalItems(c.journal)).find(({ body }) => body.kind === 'tool-call')
+  expect(tool?.revision).toBe(1)
+  expect(tool?.body).toMatchObject({
+    output: {
+      truncated: true,
+      byteLength: 17_039_366,
+      digest: '047b861892ce2bef672ed29507de8b25423c6ffd75ea54029a914f4ed420fa78'
+    }
+  })
 })

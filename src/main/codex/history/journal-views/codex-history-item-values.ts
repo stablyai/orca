@@ -1,9 +1,20 @@
+import { createHash } from 'node:crypto'
+import { setImmediate } from 'node:timers/promises'
+import { runsGitPush } from '../../../github/pr-watch/git-push-update-lines'
+import { isPullRequestCreateScript } from '../../../../shared/native-chat/tools/native-chat-opened-pull-requests'
+import { nativeChatToolCallScript } from '../../../../shared/native-chat/tools/native-chat-tool-call-script'
+import { CODEX_RESTORE_MAX_BYTES } from '../../structured/journal/codex-structured-journal-translation-restore'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import { isUtf8ByteLengthWithinLimit } from '../../../../shared/text/utf8-byte-limits'
+import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { codexItemRunState } from '../../structured/items/codex-item-run-state'
 import { toolExecutionMetadata } from '../../../../shared/native-chat/tools/native-chat-tool-identity'
 import {
   attachCodexCappedOutputMeta,
   codexCommandOutput,
   codexDynamicToolOutput,
   codexReasoningText,
+  qualifiedToolCallName,
   toolCallArguments,
   mcpToolOutput
 } from '../../structured/items/codex-item-result-readers'
@@ -15,7 +26,11 @@ import {
 } from '../../structured/items/codex-collab-agent-tool-call'
 import { imagePath, generatedImageUrl } from '../../structured/items/codex-image-item-translation'
 import { readRecord, readString, readTextContent } from '../../app-server/codex-item-field-readers'
-import { capToolOutputPayload } from '../../../native-chat/agent-session-journal/journal-tool-output-cap'
+import {
+  capToolOutputPayload,
+  capJournalToolOutputEdges,
+  JOURNAL_TOOL_OUTPUT_CAP_BYTES
+} from '../../../native-chat/agent-session-journal/journal-tool-output-cap'
 import { HISTORY_ASSOCIATION, HISTORY_ITEM_TIMINGS } from './codex-history-source-facts'
 
 function copyKnown(
@@ -187,5 +202,88 @@ export function historySourceItem(item: CodexThreadItem): CodexThreadItem | null
     ...copyKnown(item, [...HISTORY_ASSOCIATION, 'threadId', 'turnId', 'status']),
     ...times,
     ...payload
+  }
+}
+
+/** Keep the save-time cut copy before a finished tool can overflow the import workspace. */
+export function capHistoryToolOutput(
+  item: CodexThreadItem,
+  saved: AgentJournalRenderItem | null,
+  check: () => void,
+  previous?: CodexThreadItem
+): Promise<CodexThreadItem> | null {
+  if (item.type !== 'commandExecution' && item.type !== 'mcpToolCall') {
+    return null
+  }
+  if (codexItemRunState(item) === 'running' && !item.error) {
+    return null
+  }
+  const text = item.type === 'commandExecution' ? codexCommandOutput(item) : mcpToolOutput(item)
+  if (text === null || isUtf8ByteLengthWithinLimit(text, JOURNAL_TOOL_OUTPUT_CAP_BYTES)) {
+    return null
+  }
+  // Earlier releases could save an output whole. Never shorten it on reopen.
+  const body = saved?.body
+  if (
+    body?.kind === 'tool-call' &&
+    body.output &&
+    !body.output.truncated &&
+    (body.state !== 'running' || body.output.head === text)
+  ) {
+    return null
+  }
+  // The writer needs the middle of PR and push results. Anything already over the budget
+  // in code units could never reach it whole, even with one byte per character.
+  if (text.length < CODEX_RESTORE_MAX_BYTES) {
+    const command = item.command ?? previous?.command
+    const args = item.arguments ?? previous?.arguments
+    const previousInput = body?.kind === 'tool-call' ? body.input : undefined
+    const script =
+      item.type === 'commandExecution'
+        ? nativeChatToolCallScript('shell', command == null ? previousInput : { command })
+        : nativeChatToolCallScript(
+            qualifiedToolCallName(item, 'server', 'mcp'),
+            args == null ? previousInput : toolCallArguments(args)
+          )
+    if (
+      script &&
+      (isPullRequestCreateScript(script) || (/push|\\\n/u.test(script) && runsGitPush(script)))
+    ) {
+      return null
+    }
+  }
+  return cutHistoryToolOutput(item, text, check)
+}
+
+async function cutHistoryToolOutput(
+  item: CodexThreadItem,
+  text: string,
+  check: () => void
+): Promise<CodexThreadItem> {
+  const hash = createHash('sha256')
+  let byteLength = 0
+  for (let offset = 0; offset < text.length;) {
+    if (offset) {
+      await setImmediate()
+      check()
+    }
+    const part = sliceAtCodeUnitLimit(text.slice(offset), 256 * 1024)
+    const bytes = Buffer.from(part, 'utf8')
+    hash.update(bytes)
+    byteLength += bytes.byteLength
+    offset += part.length
+  }
+  // V8 slices can retain the whole reply. Copy just the edges, preserving UTF-16 code units.
+  const cut = capJournalToolOutputEdges(text, text, byteLength)
+  const head = Buffer.from(cut, 'utf16le').toString('utf16le')
+  const payload =
+    item.type === 'commandExecution'
+      ? { aggregatedOutput: head }
+      : item.error
+        ? { error: { message: head } }
+        : { result: { content: [{ type: 'text', text: head }] } }
+  return {
+    ...item,
+    ...attachCodexCappedOutputMeta(payload, { head, byteLength, digest: hash.digest('hex') })
   }
 }

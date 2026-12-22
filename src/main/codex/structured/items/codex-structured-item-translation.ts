@@ -78,6 +78,11 @@ export type CodexJournalItem = {
   handled: boolean
 }
 
+function toolOutput(item: CodexThreadItem, text: string) {
+  const capped = readCodexCappedOutputMeta(item, text)
+  return capped ? { ...capped, truncated: true } : journalPayload(text)
+}
+
 function commandItem(item: CodexThreadItem): CodexJournalItem {
   const output = codexCommandOutput(item)
   const parsed = commandActionFacts(item)
@@ -90,7 +95,7 @@ function commandItem(item: CodexThreadItem): CodexJournalItem {
       input: { command: item.command ?? null, cwd: item.cwd ?? null, ...parsed?.fields },
       state: codexItemRunState(item),
       ...toolExecutionMetadata(item),
-      ...(output === null ? {} : { output: journalPayload(output) })
+      ...(output === null ? {} : { output: toolOutput(item, output) })
     },
     handled: true
   }
@@ -148,7 +153,7 @@ function mcpToolCallItem(item: CodexThreadItem): CodexJournalItem {
       ...(server && tool ? { mcpIdentity: { server, tool } } : {}),
       input: toolCallArguments(item.arguments),
       state: failure === null ? codexItemRunState(item) : 'failed',
-      ...(text === null ? {} : { output: journalPayload(text) })
+      ...(text === null ? {} : { output: toolOutput(item, text) })
     },
     handled: true
   }
@@ -156,13 +161,6 @@ function mcpToolCallItem(item: CodexThreadItem): CodexJournalItem {
 
 function dynamicToolCallItem(item: CodexThreadItem): CodexJournalItem {
   const text = codexDynamicToolOutput(item)
-  const capped = text === null ? null : readCodexCappedOutputMeta(item, text)
-  const output =
-    text === null
-      ? undefined
-      : capped
-        ? { head: text, byteLength: capped.byteLength, digest: capped.digest, truncated: true }
-        : journalPayload(text)
   return {
     body: {
       kind: 'tool-call',
@@ -171,7 +169,7 @@ function dynamicToolCallItem(item: CodexThreadItem): CodexJournalItem {
       input: toolCallArguments(item.arguments),
       state: codexItemRunState(item),
       ...toolExecutionMetadata(item),
-      ...(output === undefined ? {} : { output })
+      ...(text === null ? {} : { output: toolOutput(item, text) })
     },
     handled: true
   }
