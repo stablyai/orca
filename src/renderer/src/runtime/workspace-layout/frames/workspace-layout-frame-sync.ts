@@ -6,8 +6,10 @@ import {
   type FramePatchSelectionsTaken
 } from '@/store/slices/tabs/moved-tab-selection'
 import { useAppStore } from '@/store/index'
+import { createDraftOverlay } from '@/store/status-transaction/draft-overlay'
 import type { AppState } from '@/store/types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { createFrameClosedTerminalTabs } from '@/store/workspace-layout/frames/frame-closed-terminal-tabs'
 import { MutableWorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
 
 import {
@@ -103,6 +105,7 @@ export function openWorkspaceLayoutFrameSync(
   let flushQueued = false
   let streamOpen = true
   const isLocalSource = source.target.kind === 'local' && !source.subscribeParams?.environmentId
+  const closedTabs = isLocalSource ? createFrameClosedTerminalTabs() : null
   const localRetirements = isLocalSource ? createLocalPaneRetirementTracker() : null
   // Workspaces needing pane trees after a build or skipped held-tab update.
   let paneTreeKeys = new Set<string>()
@@ -110,7 +113,8 @@ export function openWorkspaceLayoutFrameSync(
 
   let selectionsTaken: FramePatchSelectionsTaken[] = []
   const show = (patch: LayoutFrameBuildPatch, keys: readonly string[], before: AppState): void => {
-    selectionsTaken.push(showFramePatch(store, patch, keys, before))
+    const closes = closedTabs?.take(before, cacheStore.current)
+    selectionsTaken.push(showFramePatch(store, { ...patch, ...closes }, keys, before))
   }
   const resetDrawn = (clear = localRetirements?.reset): void => {
     shown.clear()
@@ -133,13 +137,8 @@ export function openWorkspaceLayoutFrameSync(
     const rowFieldsTaken = new Map<string, Partial<TerminalTab>>()
     const holds = layoutFrameSourceHolds(source, rowFieldsTaken)
     localRetirements?.pruneUndrawn(pending.keys(), drawn)
-    const { changed, fullBuilt, workspaceBuilt, rebound } = classifyFlushWorkspaces(
-      cache,
-      shown,
-      unshown,
-      pending,
-      drawn
-    )
+    const flushed = classifyFlushWorkspaces(cache, shown, unshown, pending, drawn)
+    const { changed, fullBuilt, workspaceBuilt, rebound } = flushed
     removed.takeInto(cache, (source.owns ?? source.draws)(state), workspaceBuilt)
     // One update: a move's or rename's content rekeys with the frame that shows it.
     const rekeyed = shownContentRekeyPatch(state, cache)
@@ -171,7 +170,7 @@ export function openWorkspaceLayoutFrameSync(
     // Pane trees fold into the same store write when the stream is open.
     const trees = streamOpen
       ? framePaneTreesPatch(
-          hasPatchKeys(patch) ? { ...base, ...patch } : base,
+          hasPatchKeys(patch) ? createDraftOverlay(base, patch) : base,
           cache,
           paneTreeKeys,
           drawn
@@ -240,6 +239,7 @@ export function openWorkspaceLayoutFrameSync(
   const receive = (frame: WorkspaceLayoutChangeFrame): void => {
     const previous = cacheStore.apply(frame)
     const after = cacheStore.current
+    closedTabs?.noteFrame(frame, previous, after)
     localRetirements?.noteFrame(frame)
     cacheOracle?.verify(after, frame)
     removed.noteFrame(previous, after, shown)

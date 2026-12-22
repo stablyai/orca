@@ -1,19 +1,21 @@
 // Durable host-side drain coordinator for item_slack_intents: per-item serialization, bounded
 // parallelism, startup recovery, unlink retirement, and clean cancellation on profile/account switch.
-import { CONNECTOR_ITEM_ASK_CARD_FEATURE } from '../../shared/connector-cloud-features'
+import {
+  CONNECTOR_ITEM_ASK_CARD_FEATURE,
+  CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE
+} from '../../shared/connector-cloud-features'
 import { BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED } from './bot-item-question-origin-card'
 import {
   cycleKey,
   reconcileUnlinkedOpenIntents,
-  revKey,
   type BotItemSlackDrainDeps,
   type DrainPassCtx,
   type DrainRuntime,
   type SlackDrainUnlinkedBinding,
   type TimerHandle
 } from './bot-item-slack-drain-confirm'
-import { executeOpenIntent, executeTerminalIntent } from './bot-item-slack-drain-step'
-import type { BotItemSlackIntentRecord } from './bot-item-slack-origin'
+import { runRefreshPass, SLACK_ITEM_ASK_REFRESH_INTERVAL_MS } from './bot-item-slack-drain-refresh'
+import { drainDirtyPages } from './bot-item-slack-drain-step'
 
 export type {
   BotItemSlackDrainDeps,
@@ -33,8 +35,10 @@ export class BotItemSlackDrain {
   private abort = new AbortController()
   private loop: Promise<void> | null = null
   private rerun = false
+  private refreshNeeded = false
   private readonly active = new Set<string>()
   private backoff: { timer: TimerHandle; at: number } | null = null
+  private refreshTimer: TimerHandle | null = null
   private readonly rt: DrainRuntime
 
   constructor(private readonly deps: BotItemSlackDrainDeps) {
@@ -66,7 +70,16 @@ export class BotItemSlackDrain {
       this.rt.settleGen += 1
       this.backoff?.timer.cancel()
       this.backoff = null
+      this.armRefresh()
+      this.refreshNeeded = true
       this.nudge()
+    }
+  }
+
+  refreshOpenCards = (): void => {
+    if (!this.disposed) {
+      this.refreshNeeded = true
+      this.startLoop()
     }
   }
 
@@ -87,19 +100,30 @@ export class BotItemSlackDrain {
   }
 
   nudge(): void {
-    if (this.disposed) {
-      return
+    if (!this.disposed) {
+      this.rerun = true
+      this.startLoop()
     }
-    this.rerun = true
+  }
+
+  private startLoop(): void {
     this.loop ??= (async () => {
-      while (this.rerun && !this.disposed) {
-        this.rerun = false
-        await this.guarded((ep, sig) => this.drainPass(ep, sig))
+      while ((this.rerun || this.refreshNeeded) && !this.disposed) {
+        if (this.rerun) {
+          this.rerun = false
+          await this.guarded((ep, sig) => this.drainPass(ep, sig))
+        } else if (this.refreshNeeded && !this.disposed) {
+          this.refreshNeeded = false
+          const canRefresh = () => this.cloudSupportsRefresh() && this.isEnabled()
+          if (canRefresh()) {
+            await this.guarded((ep, sig) => runRefreshPass(this.rt, ep, sig, canRefresh))
+          }
+        }
       }
     })().finally(() => {
       this.loop = null
-      if (this.rerun && !this.disposed) {
-        this.nudge()
+      if ((this.rerun || this.refreshNeeded) && !this.disposed) {
+        this.startLoop()
       }
     })
   }
@@ -129,6 +153,39 @@ export class BotItemSlackDrain {
 
   private isEnabled(): boolean {
     return this.deps.enabled ? this.deps.enabled() : BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED
+  }
+
+  private cloudSupportsRefresh(): boolean {
+    const features = this.deps.cloudFeatures()
+    return (
+      Boolean(this.deps.accountId()) &&
+      features?.has(CONNECTOR_ITEM_ASK_CARD_FEATURE) === true &&
+      features.has(CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE)
+    )
+  }
+
+  private armRefresh(): void {
+    this.refreshTimer?.cancel()
+    this.refreshTimer = null
+    if (this.disposed || !this.cloudSupportsRefresh()) {
+      return
+    }
+    const ep = this.epoch
+    this.refreshTimer = this.rt.setTimer(() => {
+      this.refreshTimer = null
+      if (
+        this.disposed ||
+        this.epoch !== ep ||
+        !this.cloudSupportsRefresh() ||
+        this.deps.hasActiveHello?.() === false
+      ) {
+        return
+      }
+      if (this.isEnabled()) {
+        this.refreshOpenCards()
+      }
+      this.armRefresh()
+    }, SLACK_ITEM_ASK_REFRESH_INTERVAL_MS)
   }
 
   onUnlinked = (b: SlackDrainUnlinkedBinding): Promise<void> =>
@@ -195,6 +252,8 @@ export class BotItemSlackDrain {
     }
     this.backoff?.timer.cancel()
     this.backoff = null
+    this.refreshTimer?.cancel()
+    this.refreshTimer = null
     this.rt.confirmTimers.forEach((h) => h.cancel())
     ;[
       this.rt.confirmTimers,
@@ -204,6 +263,7 @@ export class BotItemSlackDrain {
       this.rt.noted,
       this.rt.deferred
     ].forEach((c) => c.clear())
+    this.refreshNeeded = false
     this.rerun = false
   }
 
@@ -218,67 +278,7 @@ export class BotItemSlackDrain {
       return
     }
     const ctx: DrainPassCtx = { rt: this.rt, store, accountId, epoch, signal }
-    const seen = new Set<string>()
-    const openExternalIds = new Set<string>()
-    for (let afterUid = '', afterCycle = 0; ;) {
-      const page = await store.slackIntentsDirtyPage(accountId, hostId, afterUid, afterCycle, 100)
-      if (page.length === 0 || this.rt.stale(epoch, signal)) {
-        break
-      }
-      const byItem = new Map<string, BotItemSlackIntentRecord[]>()
-      for (const r of page) {
-        seen.add(revKey(r.itemUid, r.cycle, r.revision))
-        if (r.state === 'open') {
-          openExternalIds.add(r.externalId)
-        }
-        const list = byItem.get(r.itemUid) ?? []
-        list.push(r)
-        byItem.set(r.itemUid, list)
-      }
-      const queue = [...byItem.entries()].filter(([uid]) => !this.active.has(uid))
-      let cursor = 0
-      const count = Math.min(Math.max(1, this.deps.maxConcurrency ?? 4), queue.length)
-      await Promise.all(
-        Array.from({ length: count }, async () => {
-          while (cursor < queue.length && !this.rt.stale(epoch, signal)) {
-            const [uid, intents] = queue[cursor++]!
-            if (this.active.has(uid)) {
-              continue
-            }
-            this.active.add(uid)
-            try {
-              for (const i of intents) {
-                if (this.rt.stale(epoch, signal) || this.deps.accountId() !== accountId) {
-                  break
-                }
-                const rKey = revKey(i.itemUid, i.cycle, i.revision)
-                const prefix = `${cycleKey(i.itemUid, i.cycle)}:`
-                for (const k of this.rt.retries.keys()) {
-                  if (k.startsWith(prefix) && k !== rKey) {
-                    this.rt.retries.delete(k)
-                  }
-                }
-                if (i.state === 'open' && this.rt.deferred.has(i.externalId)) {
-                  break
-                }
-                const retry = this.rt.retries.get(rKey)
-                const blocked = retry && (retry.exhausted || retry.nextAt > this.rt.now())
-                const fn = i.state === 'terminal' ? executeTerminalIntent : executeOpenIntent
-                if (blocked || !(await fn(ctx, i))) {
-                  break
-                }
-              }
-            } finally {
-              this.active.delete(uid)
-            }
-          }
-        })
-      )
-      if (page.length < 100 || this.rt.stale(epoch, signal)) {
-        break
-      }
-      ;({ itemUid: afterUid, cycle: afterCycle } = page.at(-1)!)
-    }
+    const { seen, openExternalIds } = await drainDirtyPages(ctx, hostId, this.active)
     if (this.rt.stale(epoch, signal)) {
       return
     }

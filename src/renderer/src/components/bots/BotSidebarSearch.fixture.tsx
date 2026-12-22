@@ -188,7 +188,7 @@ export const noChildren = defineFixture({
   render: () => <Sidebar />
 })
 
-/** The field just opened: the list shows as it was, with no drag handles. */
+/** An empty search keeps the normal list draggable. */
 export const openEmpty = defineFixture({ width: 300, ...searching('') })
 
 function localizedSearch(locale: SupportedUiLocale, width = 252) {
