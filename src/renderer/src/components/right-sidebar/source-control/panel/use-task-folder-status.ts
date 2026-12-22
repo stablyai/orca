@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import type { MultiRepoWorkspaceStatusSnapshot } from '../../../../../../shared/project/source-control/multi-repo-source-control-types'
 import type { TaskFolderMemberCheckout } from '../../../../../../shared/project/task-folder/task-folder-types'
 import {
@@ -67,6 +67,18 @@ export function useTaskFolderStatus(
   // The user's Refresh or Retry: it may start members' stopped WSL distros (E9).
   const refreshStatus = useCallback(() => refresh.current?.(true), [])
 
+  // Paired host facts can arrive mid-read. Only event matching depends on them.
+  const scope = useMemo(() => {
+    const checkout = taskPathKey(member.checkoutPath, platform)
+    const taskRoot = taskPathKey(taskFolderRoot, platform)
+    const intersectsCheckout = (path: string): boolean => {
+      const key = taskPathKey(path, platform)
+      return containsPath(checkout, key) || containsPath(key, checkout)
+    }
+    return { checkout, taskRoot, intersectsCheckout, platform, isAnchor }
+  }, [member.checkoutPath, taskFolderRoot, platform, isAnchor])
+  const eventScope = useEffectEvent(() => scope)
+
   useEffect(() => {
     if (!enabled) {
       setStale(true)
@@ -79,12 +91,6 @@ export function useTaskFolderStatus(
     let burstDeadline = 0
     let timer: ReturnType<typeof setTimeout> | undefined
     let commandPending = false
-    const checkout = taskPathKey(member.checkoutPath, platform)
-    const taskRoot = taskPathKey(taskFolderRoot, platform)
-    const intersectsCheckout = (path: string): boolean => {
-      const key = taskPathKey(path, platform)
-      return containsPath(checkout, key) || containsPath(key, checkout)
-    }
     const environment = route.target.kind === 'environment' ? route.target.environmentId : null
     // One in-flight scan plus one trailing read even during sustained agent writes.
     async function read(reason: 'event' | 'load' | 'wake'): Promise<void> {
@@ -166,6 +172,7 @@ export function useTaskFolderStatus(
       if (environment !== runtimeEnvironmentId || aggregateHost || !isWindowVisible()) {
         return
       }
+      const { checkout, taskRoot, platform, intersectsCheckout } = eventScope()
       const root = taskPathKey(payload.worktreePath, platform)
       if (root !== checkout && root !== taskRoot) {
         return
@@ -190,6 +197,7 @@ export function useTaskFolderStatus(
       }
       const { fileId }: EditorFileSavedDetail = event.detail
       const file = useAppStore.getState().openFiles.find((entry) => entry.id === fileId)
+      const { checkout, platform } = eventScope()
       if (
         file?.worktreeId === route.worktreeId &&
         (file.runtimeEnvironmentId ?? null) === environment &&
@@ -207,6 +215,7 @@ export function useTaskFolderStatus(
         return
       }
       // Only the anchor's ordinary observer receives the task shell signal.
+      const { isAnchor } = eventScope()
       commandPending = isAnchor
       if (!isAnchor || timer !== undefined) {
         schedule()
@@ -248,7 +257,7 @@ export function useTaskFolderStatus(
       window.removeEventListener(ORCA_EDITOR_FILE_SAVED_EVENT, save)
       window.removeEventListener(ORCA_TERMINAL_COMMAND_FINISHED_EVENT, command)
     }
-  }, [enabled, route, taskFolderRoot, member, loadStatus, isAnchor, platform])
+  }, [enabled, route, taskFolderRoot, member, loadStatus])
 
   return {
     onStatusChange,
