@@ -14,8 +14,10 @@ import type {
   BotRequestCard,
   BotRequestCardReading
 } from '../../../../../../src/shared/bots/bot-request-card'
+import type { PhoneBot } from '../../../../bots/host-bots-operations'
 import { mobileBotAvatarSource } from '../../../../bots/host-bot-row-facts'
-import { useHostBotsEntry, useHostBotStatus } from '../../../../bots/host-bot-store'
+import { useHostBotStatus } from '../../../../bots/host-bot-store'
+import { useHostBotOnHost } from '../../../../bots/use-host-bot-on-host'
 import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { typography } from '../../../../theme/mobile-theme'
@@ -294,6 +296,18 @@ export function MobileBotRequestCard(props: RequestRowProps): React.JSX.Element 
   )
 }
 
+function sameRequestBot(a: PhoneBot, b: PhoneBot): boolean {
+  return (
+    a.name === b.name &&
+    a.folderWorkspaceId === b.folderWorkspaceId &&
+    a.avatar === b.avatar &&
+    a.avatarColor === b.avatarColor &&
+    a.avatarOutfit === b.avatarOutfit &&
+    a.paused === b.paused &&
+    a.chatSessionId === b.chatSessionId
+  )
+}
+
 function HostBotRequestRow({
   card,
   cardId,
@@ -304,9 +318,9 @@ function HostBotRequestRow({
   const t = useMobileTranslation()
   const host = useMobileBotCardHost()
   // This chat's own host only: another computer can list a bot under the same id.
-  const listed = useHostBotsEntry(host?.hostKey ?? null)?.bots
-  const bot = listed?.find((candidate) => candidate.id === card.toBotId) ?? null
-  const status = useHostBotStatus(card.toBotId)
+  const hostKey = host?.hostKey ?? null
+  const bot = useHostBotOnHost(hostKey, card.toBotId, sameRequestBot)
+  const status = useHostBotStatus(hostKey, card.toBotId)
   const reading = useRequestReading(
     host?.client ?? null,
     card.messageId,
