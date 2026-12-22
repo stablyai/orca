@@ -30,10 +30,13 @@ function dialog(rows: string[]): Input | null {
       ? 'empty'
       : 'unknown'
   }
-  if (!/esc to cancel/i.test(footer) || selected === -1) {
+  if (selected === -1) {
     return null
   }
   const start = rows.findLastIndex((row) => COMPOSER_FRAME_LINE.test(row))
+  if (selected < start) {
+    return null
+  }
   const body = rows.slice(start + 1)
   if (body.some((row) => CLAUDE_QUESTION.test(row))) {
     // A partly answered multi-question form has a progress header or completed tabs.
