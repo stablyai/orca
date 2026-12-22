@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { getIndexedRepoMap, getIndexedWorktreeRepo } from '@/store/repos/repository-catalog-index'
 import { useAppStore } from '@/store'
 import {
   selectSidebarFilterState,
@@ -133,7 +134,7 @@ export function useSidebarWorktreeFilters() {
 
   const revealWorkspaceFilters = useCallback((worktree: Worktree) => {
     const state = useAppStore.getState()
-    const repo = state.repos.find((candidate) => candidate.id === worktree.repoId)
+    const repo = getIndexedWorktreeRepo(getIndexedRepoMap(state.repos), worktree)
     const context = {
       state,
       statuses: readRuntimeStatuses(),

@@ -11,10 +11,7 @@ import {
   isPaletteSearchableWorktree,
   searchWorktreeDocuments
 } from '@/lib/workspace/search/worktrees/worktree-palette-search'
-import {
-  buildPaletteWorktreeIndex,
-  resolvePaletteWorktree
-} from '@/lib/workspace/search/palette-repo-resolution'
+import * as palette from '@/lib/workspace/search/palette-repo-resolution'
 import {
   EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
   getPairedDeviceIdsByEnvironment
@@ -116,6 +113,8 @@ export function useWorktreeJumpPaletteWorktrees({
       },
       buildDesktopWorkspaceRowFactReader({
         repoMap,
+        reviewRepoOf: (worktree) =>
+          palette.resolvePaletteRepoForWorktree(worktree, repoMap, repoByHostIdentity),
         hiddenProjects,
         defaultHostId,
         pairedDeviceIdsByEnvironment,
@@ -143,6 +142,7 @@ export function useWorktreeJumpPaletteWorktrees({
     pairedDeviceIdsByEnvironment,
     ptyIdsByTabId,
     repoMap,
+    repoByHostIdentity,
     hiddenProjects,
     defaultHostId,
     showSleepingWorkspaces,
@@ -215,13 +215,13 @@ export function useWorktreeJumpPaletteWorktrees({
     [hasQuery, browserSortedWorktrees, searchScopeWorktrees, hiddenProjects]
   )
   const paletteWorktreeIndex = useMemo(
-    () => buildPaletteWorktreeIndex(browserSortedWorktrees),
+    () => palette.buildPaletteWorktreeIndex(browserSortedWorktrees),
     [browserSortedWorktrees]
   )
   const resolveWorktree = useMemo(
     () =>
       (worktreeId: string, hostId: Worktree['hostId'] | undefined): Worktree | undefined =>
-        resolvePaletteWorktree(paletteWorktreeIndex, worktreeId, hostId),
+        palette.resolvePaletteWorktree(paletteWorktreeIndex, worktreeId, hostId),
     [paletteWorktreeIndex]
   )
   const { worktreeMap, worktreeOrder } = useMemo(

@@ -23,6 +23,7 @@ import {
   readWorkspaceReviewFact,
   type PRCacheView
 } from '../../../../../../shared/sidebar-list/feed-facts/workspace-review-facts'
+import { getIndexedWorktreeRepo } from '@/store/repos/repository-catalog-index'
 import { isInactiveWorkspace } from '@/lib/workspace/activity/worktree-activity-state'
 
 export type DesktopWorkspaceRowFactInputs = {
@@ -39,6 +40,7 @@ export type DesktopWorkspaceRowFactInputs = {
   worktreeIdsWithStructuredChat?: ReadonlySet<string>
   /** Rows in a PTY-rebind grace window; read as unverifiable, never as asleep (#15996). */
   sleepingSweepExemptWorktreeIds?: ReadonlySet<string>
+  reviewRepoOf?: (worktree: Worktree) => Repo | undefined
   prCache?: PRCacheView | null
 }
 
@@ -77,7 +79,13 @@ export function buildDesktopWorkspaceRowFactReader(
     isMerged: (worktree) =>
       inputs.prCache != null &&
       isMergedReviewFact(
-        readWorkspaceReviewFact(worktree, inputs.repoMap.get(worktree.repoId), inputs.prCache)
+        readWorkspaceReviewFact(
+          worktree,
+          inputs.reviewRepoOf
+            ? inputs.reviewRepoOf(worktree)
+            : getIndexedWorktreeRepo(inputs.repoMap, worktree),
+          inputs.prCache
+        )
       )
   }
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { withoutHiddenVmWorktrees } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { getGitHubPRCacheKeyCandidates } from '../../../../../../shared/github/cache/github-cache-key'
@@ -91,6 +92,26 @@ function fullExpectedVisible(
 }
 
 describe('advanceIncrementalVisibleWorktrees', () => {
+  it('keeps the local row when only the same branch on another host merged', () => {
+    const repo = makeRepo('r1', 'Repo One')
+    const remote = { ...repo, executionHostId: 'runtime:other' } satisfies Repo
+    const localRow = makeWorktree({ id: 'local', repoId: repo.id })
+    const remoteRow = makeWorktree({
+      id: 'remote',
+      repoId: repo.id,
+      hostId: remote.executionHostId
+    })
+    const [key] = getGitHubPRCacheKeyCandidates(remote, 'feat')
+    const options = makeVisibleOptions(getIndexedRepoMap([repo, remote]), {
+      hideMergedWorkspaces: true,
+      sortedByHostIdentity: false,
+      prCache: { [key]: { data: { state: 'merged' } } }
+    })
+    expect(
+      computeVisibleWorktrees({ r1: [localRow, remoteRow] }, ['local', 'remote'], options)
+    ).toEqual([localRow])
+  })
+
   it('recomputes merged visibility as cached reviews and workspace branches change', () => {
     const repo = makeRepo('r1', 'Repo One')
     const reviewed = makeWorktree({

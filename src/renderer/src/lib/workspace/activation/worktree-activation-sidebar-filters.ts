@@ -11,7 +11,7 @@ import {
   readWorkspaceReviewFact
 } from '../../../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import { revealRepoInProjectFilter } from '@/components/sidebar/worktree-list/controls/project-filter-reveal'
-import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
+import { getIndexedRepoMap, getIndexedWorktreeRepo } from '@/store/repos/repository-catalog-index'
 import { buildVisibleWorktreeOptionsFromState } from '@/components/sidebar/worktree-list/listing/visible-worktree-options-from-state'
 
 /** Hiding is no filter: opening such a workspace leaves the sidebar's filters and the project hidden. */
@@ -45,7 +45,11 @@ export function liftSidebarFiltersHidingWorktree(wt: Worktree): void {
   if (
     state.hideMergedWorkspaces &&
     isMergedReviewFact(
-      readWorkspaceReviewFact(wt, getIndexedRepoMap(state.repos).get(wt.repoId), state.prCache)
+      readWorkspaceReviewFact(
+        wt,
+        getIndexedWorktreeRepo(getIndexedRepoMap(state.repos), wt),
+        state.prCache
+      )
     )
   ) {
     state.setHideMergedWorkspaces(false)
