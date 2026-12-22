@@ -21,6 +21,7 @@ import { createKeyedTrailingEdgeCoalescer } from '../runtime/client/events/keyed
 import { observeStructuredSend } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
 import type { BackgroundRunPower } from './bot-background-run'
 import { createBackgroundWait, resolveRunBackgroundWork } from './bot-run-background-work'
+import { followCarriedSend } from './bot-run-send-follow'
 import { chatClosedOnItsOwnTurn, watchChatClosingOnItsOwnTurn } from './bot-run-chat-own-close'
 
 /** Why a run has no result of its own (result_unavailable). */
@@ -63,7 +64,7 @@ export type BotRunSend = {
 }
 
 export type BotTurnWatch = {
-  /** The end of the turn this send started; the watch ends with it. */
+  /** Follows the prompt to its turn's end, updating send in place if the queue moves to a new Home. */
   next(send: BotRunSend): Promise<BotTurnEnd>
   dispose(): void
 }
@@ -206,17 +207,20 @@ function batchChangesTurnEvidence(
   )
 }
 
+type WatchOptions = {
+  waitForBackgroundWork?: boolean
+  power?: Pick<BackgroundRunPower, 'awakeNow'>
+  backgroundWaitLimitMs?: number
+}
+
 /** Started before the prompt is sent, so a turn that ends before its session id is known still
  *  counts. The run re-reads its turn at each turn end and journal change in its session: in a busy
  *  Chat other turns end first, and a turn end is announced only once no queued send is owed. */
-export function watchBotTurnEnds(
-  host: BotTurnHost,
-  options?: {
-    waitForBackgroundWork?: boolean
-    power?: Pick<BackgroundRunPower, 'awakeNow'>
-    backgroundWaitLimitMs?: number
-  }
-): BotTurnWatch {
+export function watchBotTurnEnds(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
+  return followCarriedSend(host, () => watchSession(host, options))
+}
+
+function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
   const waitForBackground = options?.waitForBackgroundWork === true
   const bgLimitMs = options?.backgroundWaitLimitMs ?? 30 * 60 * 1000
   const turnEnds = new Map<string, number>()

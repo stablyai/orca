@@ -1,3 +1,12 @@
+import { vi } from 'vitest'
+import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
+import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
+import { TerminalUsageLimit } from './terminal-usage-limit'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import type { AutomaticTerminalRuntime } from '../../session-lifecycle/projection/automatic-terminal-adapters'
@@ -82,3 +91,141 @@ export const makeMockRuntime = (
     forgetAgyInvocation: () => {},
     ...overrides
   }) as unknown as AutomaticTerminalRuntime
+
+const coldCases = [
+  ['no file', 'ordinary'],
+  ['cold empty', 'ordinary'],
+  ['cold assigned', 'continued'],
+  ['opens empty', 'ordinary'],
+  ['opens assigned', 'untouched'],
+  ['open fails', 'ordinary']
+] as const
+
+export const restartCases = [
+  ...coldCases,
+  ['moved tab', 'continued'],
+  ['query fails', 'ordinary'],
+  ['query fails after capture', 'untouched'],
+  ['stop', 'untouched'],
+  ['missing session', 'untouched'],
+  ['reassignment', 'untouched'],
+  ['failed create', 'failed'],
+  ['success', 'continued'],
+  ['codex', 'continued'],
+  ['deadline before stop', 'untouched'],
+  ['deadline during stop', 'continued'],
+  ['deadline after stop', 'continued'],
+  ['deadline during spawn', 'continued'],
+  ['deadline awaiting bind', 'continued'],
+  ['failed stop after exit', 'failed'],
+  ['settled during switch', 'untouched'],
+  ['reassigned while warming', 'untouched'],
+  ['settled', 'untouched', 'hidden'],
+  ['reassigned', 'untouched', 'hidden'],
+  ['settled', 'untouched', 'reattach'],
+  ['reassigned', 'untouched', 'reattach'],
+  ['settled', 'untouched', 'late'],
+  ['reassigned', 'untouched', 'late'],
+  ['reused id', 'failed'],
+  ['account changed during spawn', 'failed']
+] as const
+
+export function restartMover(
+  runtime: OrcaRuntimeService,
+  scenario: (typeof restartCases)[number][0],
+  db: OrchestrationDb,
+  directories: string[]
+) {
+  const failRead = () => {
+    throw new Error('database is locked')
+  }
+  if (scenario === 'query fails') {
+    vi.spyOn(db, 'getActiveDispatchForPane').mockImplementationOnce(failRead)
+    vi.spyOn(db, 'findActiveRemoteAttachmentForPane').mockImplementationOnce(failRead)
+  }
+  if (scenario === 'query fails' || scenario === 'query fails after capture') {
+    vi.spyOn(db, 'getActiveDispatchForTerminal').mockImplementationOnce(failRead)
+  }
+  if (coldCases.some(([name]) => name === scenario)) {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-limit-'))
+    directories.push(dir)
+    const file = join(dir, 'orchestration.db')
+    if (scenario === 'cold empty' || scenario === 'cold assigned') {
+      db.db.prepare('VACUUM INTO ?').run(file)
+    }
+    runtime['_orchestrationDb'] = null
+    runtime['orchestrationDbServicesStarted'] = false
+    db.onClose(() => {
+      const opened = runtime['_orchestrationDb']
+      if (opened && opened !== db) {
+        void runtime['orchestrationCheckpoints']?.stop()
+        opened.close()
+      }
+    })
+    runtime['orchestrationDbPath'] = () => file
+    if (scenario === 'open fails') {
+      runtime.getExistingOrchestrationDbForReceipts = () => {
+        throw new Error('database is locked')
+      }
+    }
+  }
+  return new AutomaticPaneMover({
+    paneRestartDispatchId: (key) => runtime.paneRestartDispatchId(key),
+    capturePaneRestartWorker: (p) => runtime.capturePaneRestartWorker(p),
+    isSwitchingEnabled: () => true,
+    continuesAfterUsageLimit: () => true,
+    phaseOf: () => 'done',
+    restartRefusalBeforeStop: () => null,
+    restartAgentPaneInPlace: (...args) => runtime.restartAgentPaneInPlace(...args)
+  })
+}
+
+export function observeTerminalLimit(
+  adapter: AutomaticSwitchAdapter,
+  mover: AutomaticPaneMover,
+  paneKey: string,
+  timing: 'hidden' | 'late' | 'reattach' | undefined,
+  changeAssignment: () => void
+) {
+  const row = makeRow({ paneKey, agentType: adapter.provider })
+  const trigger = new TerminalUsageLimit({
+    isSwitchingEnabled: () => true,
+    adapters: () => new Map([[adapter.provider, adapter]]),
+    paneMover: () => mover,
+    hostLaunchHome: async () => ({
+      variable: adapter.provider === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR',
+      path: '/tmp/a'
+    }),
+    readHookRow: () => row,
+    phaseOf: () => 'done',
+    readCooldowns: () => undefined,
+    now: Date.now
+  })
+  const terminal = adapter.terminal!
+  const paneForKey = terminal.paneForKey!
+  let hidden = timing === 'hidden' || timing === 'reattach'
+  terminal.paneForKey = (key) => (hidden ? null : paneForKey(key))
+  if (timing === 'reattach') {
+    trigger.reconcileHydratedPane(paneKey)
+    void trigger.awaitLimitSwitch(paneKey, row.stateStartedAt)!.then(() => {
+      changeAssignment()
+      hidden = false
+      trigger.reconcileHydratedPane(paneKey)
+    })
+  } else {
+    if (timing) {
+      const warm = Promise.withResolvers<boolean>()
+      terminal.warm = () => warm.promise
+      setTimeout(
+        () => {
+          changeAssignment()
+          hidden = false
+          warm.resolve(true)
+        },
+        timing === 'late' ? 91_000 : 1
+      )
+    }
+    trigger.observe(movedToDone({ paneKey }))
+  }
+  return () => trigger.awaitLimitSwitch(paneKey, row.stateStartedAt)
+}

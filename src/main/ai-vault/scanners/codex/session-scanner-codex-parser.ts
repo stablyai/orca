@@ -66,17 +66,21 @@ export async function parseCodexSessionFile(
     stream: input,
     extraStream: raw,
     signal,
-    read: (lines) =>
-      parseCodexSessionLines({
-        file,
+    read: async (lines) => {
+      const state = createCodexParseState(file, messages)
+      await consumeStreamingSessionLines({
         lines,
-        platform,
-        codexHome,
-        executionHostId,
-        messages,
-        signal,
-        titleReader
+        onLine: (line) => consumeCodexRecordLine(state, line),
+        shouldStop: () => state.nonUserOrigin !== null || messages?.shouldStop?.() === true,
+        signal
       })
+      return finalizeCodexParseState(state, platform, {
+        codexHome,
+        titleReader,
+        signal,
+        executionHostId
+      })
+    }
   })
 }
 export type CodexSessionParseState = {
@@ -85,6 +89,7 @@ export type CodexSessionParseState = {
   // Non-user origin excludes worker and internal transcripts stored alongside user sessions.
   nonUserOrigin: CodexNonUserOrigin | null
   sawSessionMeta: boolean
+  inInitialContext: boolean
   historyMode: string | null
   // Metadata titles outrank raw prompts; the name index wins at finalization.
   titleSource: 'meta' | 'user' | null
@@ -103,6 +108,7 @@ export function createCodexParseState(
     previousTotals: null,
     nonUserOrigin: null,
     sawSessionMeta: false,
+    inInitialContext: false,
     historyMode: null,
     titleSource: null
   }
@@ -133,6 +139,7 @@ function consumeCodexRecordLine(state: CodexSessionParseState, line: string): vo
       return
     }
     state.sawSessionMeta = true
+    state.inInitialContext = true
     state.historyMode = extractString(payload.history_mode)
     const sessionId = extractString(payload.id)
     if (sessionId) {
@@ -149,6 +156,7 @@ function consumeCodexRecordLine(state: CodexSessionParseState, line: string): vo
   }
 
   if (record.type === 'turn_context' && payload) {
+    state.inInitialContext = false
     accumulator.cwd = extractString(payload.cwd) ?? accumulator.cwd
     const model = extractModel(payload)
     if (model) {
@@ -165,13 +173,22 @@ function consumeCodexRecordLine(state: CodexSessionParseState, line: string): vo
     if (state.historyMode === 'paginated') {
       return
     }
-    if (consumeCodexResponseMessage(accumulator, payload, record.timestamp)) {
+    const initialCwd = state.inInitialContext ? accumulator.cwd : null
+    if (consumeCodexResponseMessage(accumulator, payload, record.timestamp, initialCwd)) {
       state.titleSource = 'user'
     }
     return
   }
 
   if (record.type !== 'event_msg') {
+    return
+  }
+
+  if (payload.type === 'thread_settings_applied') {
+    // A resume can change folders before the next turn. Forks may carry their parent's settings.
+    if (payload.thread_id == null || payload.thread_id === accumulator.sessionId) {
+      accumulator.cwd = extractString(asRecord(payload.thread_settings)?.cwd) ?? accumulator.cwd
+    }
     return
   }
 
@@ -183,6 +200,7 @@ function consumeCodexRecordLine(state: CodexSessionParseState, line: string): vo
   }
 
   if (payload.type === 'user_message' || payload.type === 'agent_message') {
+    state.inInitialContext = false
     if (consumeCodexLegacyEventMessage(accumulator, payload, record.timestamp)) {
       state.titleSource = 'user'
     }
@@ -283,34 +301,4 @@ export function codexResumeStateFromParseState(
     finalize: (platform, options?: ResumableParseFinalizeOptions) =>
       finalizeCodexParseState(state, platform, { codexHome, titleReader, ...options })
   }
-}
-
-async function parseCodexSessionLines(args: {
-  file: FileWithMtime
-  lines: AsyncIterable<string> | Iterable<string>
-  platform: NodeJS.Platform
-  codexHome: string | null
-  executionHostId?: ExecutionHostId
-  executionHostPlatform?: NodeJS.Platform | null
-  titleReader?: (sessionId: string) => Promise<string | null>
-  messages?: TranscriptMessageSink
-  signal?: AbortSignal
-}): Promise<AiVaultSession | null> {
-  const state = createCodexParseState(args.file, args.messages)
-  await consumeStreamingSessionLines({
-    lines: args.lines,
-    onLine: (line) => consumeCodexRecordLine(state, line),
-    shouldStop: () => state.nonUserOrigin !== null || args.messages?.shouldStop?.() === true,
-    signal: args.signal
-  })
-  if (state.nonUserOrigin) {
-    return null
-  }
-  return finalizeCodexParseState(state, args.platform, {
-    codexHome: args.codexHome,
-    titleReader: args.titleReader,
-    signal: args.signal,
-    executionHostId: args.executionHostId,
-    executionHostPlatform: args.executionHostPlatform
-  })
 }

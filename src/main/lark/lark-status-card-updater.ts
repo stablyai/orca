@@ -12,6 +12,7 @@ import {
 } from './lark-bridge-delivery'
 import { buildNoteCard, buildSettledStatusCard, type LarkCard2 } from './lark-cards'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
+import { larkMentionText } from './lark-mentions'
 import type { LarkReplyDrainer } from './lark-reply-drainer'
 import type { LarkRestClient } from './lark-rest-client'
 import { isLarkSendPermissionError, type LarkSendOutcome } from './lark-send-permission'
@@ -29,7 +30,6 @@ import {
 import { recordLarkSentReply } from './lark-topic-history'
 import {
   buildDirectLarkTurnReply,
-  doneLarkTurnStepFields,
   resolveLarkAnswerFooter,
   resolveLarkSettledStatusKind,
   resolveLarkSettledTurnFields
@@ -80,18 +80,22 @@ export async function deliverLarkTurnReply(params: {
   const updater = (folded = false) =>
     buildLarkStatusCardUpdater(client, stateStore, appId, patchId, claimed, folded)
   if (outcome === 'cancelled' || outcome === 'withdrawn') {
-    const stoppedCard = buildSettledStatusCard({
-      kind: 'stopped',
-      ...resolveLarkSettledTurnFields(fill, claimed),
-      footerText: `${markdown} · ${target.botName}`
-    })
-    await deliverLarkCard(client, target, stoppedCard, {
-      ...replyOpts,
-      statusCardMessageId: claimed?.messageId,
-      updateStatusCard: updater()
-    })
+    const settled = resolveLarkSettledTurnFields(fill, claimed)
+    const update = updater()
+    if (update && (await update(buildSettledStatusCard({ kind: 'stopped', ...settled })))) {
+      return
+    }
+    await deliverLarkCard(
+      client,
+      target,
+      buildSettledStatusCard({ kind: 'stopped', ...settled, footerText: target.botName }),
+      replyOpts
+    )
     return
   }
+  // Before the fold, so the answer follows it at once.
+  const answer =
+    outcome === 'no_answer' ? undefined : await larkMentionText(client, target, markdown)
   let folded = false
   if (claimed && !claimed.alreadyPatched) {
     folded = await updater(true)!(
@@ -104,7 +108,7 @@ export async function deliverLarkTurnReply(params: {
   const legacyInPlace = claimed?.alreadyPatched
     ? { statusCardMessageId: claimed.messageId, updateStatusCard: updater() }
     : undefined
-  if (outcome === 'no_answer') {
+  if (!answer) {
     await deliverLarkCard(client, target, buildNoteCard(markdown), {
       ...replyOpts,
       ...legacyInPlace
@@ -112,11 +116,16 @@ export async function deliverLarkTurnReply(params: {
     return
   }
   const footerText = resolveLarkAnswerFooter(target.botName, fill, folded)
-  const sentId = await deliverLarkAnswer(client, target, markdown, footerText, {
-    ...replyOpts,
-    ...legacyInPlace
-  })
-  recordLarkSentReply(sentId, markdown)
+  const sentId = await deliverLarkAnswer(
+    client,
+    target,
+    { ...answer, footerText },
+    {
+      ...replyOpts,
+      ...legacyInPlace
+    }
+  )
+  recordLarkSentReply(sentId, answer.plain)
 }
 
 /** Handles a direct (non-stateOnly) turn-ended event through the same outcome/delivery path as the outbox. */
@@ -166,7 +175,6 @@ export async function deliverDirectLarkTurnEnd(params: {
           messageId: cardId,
           alreadyPatched: false,
           createdAt: ended.startedAt,
-          ...doneLarkTurnStepFields(ended),
           release: acquireStatusCardUpdate(stateStore, ended.appId, cardId)
         }
       : undefined
