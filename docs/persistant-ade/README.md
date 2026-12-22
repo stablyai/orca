@@ -107,6 +107,14 @@ orca account add --agent claude
 orca account add --agent codex
 ```
 
+更方便的方式是直接使用 ADE 前缀命令，它会自动加载同一套隔离环境。
+
+```bash
+orca ade account list
+orca ade account add --agent claude
+orca ade account add --agent codex
+```
+
 这些命令会把账号写入 `~/.persistant-ade/provider-home` 和 ADE 数据根。官方 Orca 使用的
 `~/.claude`、`~/.codex` 和 `~/.orca` 不会被读取或修改。关闭当前 shell 后环境变量也会消失。
 

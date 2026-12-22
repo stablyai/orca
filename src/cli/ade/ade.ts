@@ -67,12 +67,7 @@ async function delegatePairing(
 ): Promise<void> {
   const profile = profileFromFlags(ctx.flags)
   const environment = buildAdeEnvironment(profile)
-  const previous = new Map<string, string | undefined>()
-  for (const [name, value] of Object.entries(environment)) {
-    previous.set(name, process.env[name])
-    process.env[name] = value
-  }
-  try {
+  await withAdeEnvironment(environment, async () => {
     const { PAIR_HANDLERS } = await import('../server/pair.js')
     await PAIR_HANDLERS[key]({
       flags: ctx.flags,
@@ -81,6 +76,31 @@ async function delegatePairing(
       json: ctx.json,
       rawArgs: ctx.rawArgs
     })
+  })
+}
+
+async function delegateAccount(
+  key: 'account add' | 'account list' | 'account select' | 'account rm',
+  ctx: Parameters<CommandHandler>[0]
+): Promise<void> {
+  const profile = profileFromFlags(ctx.flags)
+  await withAdeEnvironment(buildAdeEnvironment(profile), async () => {
+    const { ACCOUNT_HANDLERS } = await import('../accounts/account.js')
+    await ACCOUNT_HANDLERS[key](ctx)
+  })
+}
+
+async function withAdeEnvironment(
+  environment: Record<string, string>,
+  action: () => Promise<void>
+): Promise<void> {
+  const previous = new Map<string, string | undefined>()
+  for (const [name, value] of Object.entries(environment)) {
+    previous.set(name, process.env[name])
+    process.env[name] = value
+  }
+  try {
+    await action()
   } finally {
     for (const [name, value] of previous) {
       if (value === undefined) {
@@ -93,6 +113,10 @@ async function delegatePairing(
 }
 
 export const ADE_HANDLERS: Record<string, CommandHandler> = {
+  'ade account add': (ctx) => delegateAccount('account add', ctx),
+  'ade account list': (ctx) => delegateAccount('account list', ctx),
+  'ade account select': (ctx) => delegateAccount('account select', ctx),
+  'ade account rm': (ctx) => delegateAccount('account rm', ctx),
   'ade env': async ({ flags, json }) => {
     const shell = flags.get('shell')
     if (json && shell !== undefined) {

@@ -21,10 +21,48 @@ const ADE_FLAGS = [
   'device-id',
   'shell',
   'pairing',
-  'pairing-address'
+  'pairing-address',
+  'agent',
+  'label',
+  'integration',
+  'method',
+  'answer',
+  'account'
 ]
 
 export const ADE_COMMAND_SPECS: CommandSpec[] = [
+  {
+    path: ['ade', 'account', 'add'],
+    summary: 'Add an AI provider account inside the isolated Persistant ADE profile',
+    usage:
+      'orca ade account add [--agent claude|codex|opencode|devin] [--label <name>] [--integration <id>] [--method <id>] [--answer <key=value>]... [--json]',
+    allowedFlags: ADE_FLAGS,
+    repeatableFlags: ['answer'],
+    notes: [
+      'The login and saved credentials use ADE provider-home and never use the official Orca account directories.'
+    ]
+  },
+  {
+    path: ['ade', 'account', 'list'],
+    summary: 'List AI provider accounts saved inside Persistant ADE',
+    usage: 'orca ade account list [--agent claude|codex|opencode|devin|antigravity] [--json]',
+    allowedFlags: ADE_FLAGS
+  },
+  {
+    path: ['ade', 'account', 'select'],
+    summary: 'Select the default AI provider account inside Persistant ADE',
+    usage:
+      'orca ade account select --agent claude|codex|opencode|devin|antigravity --account <id|email|label|system> [--json]',
+    allowedFlags: ADE_FLAGS
+  },
+  {
+    path: ['ade', 'account', 'rm'],
+    summary: 'Remove an AI provider account from Persistant ADE',
+    usage:
+      'orca ade account rm --agent claude|codex|opencode|devin|antigravity --account <id|email|label> [--json]',
+    allowedFlags: ADE_FLAGS,
+    destructive: true
+  },
   {
     path: ['ade', 'env'],
     summary: 'Print the isolated Persistant ADE provider environment',
