@@ -7,7 +7,6 @@ import {
   queuedAgentSwitch,
   queuedMessageCardSteers
 } from './structured-agent-session-queued-cards'
-import { queuePauseHoldsMessage } from './queue-pause-holds-message'
 import { queuedMessageCardSendNowAction } from './queued-message-send-now-action'
 
 function message(
@@ -263,19 +262,4 @@ it('keeps a waiting automation run out of the tray and shows it, as its automati
     expect(queuedMessageCardOffersSend(card!, true)).toBe(false)
     expect(headSendableQueuedMessageCard([card!], true, true)).toBeNull()
   }
-})
-
-it('holds only the messages the host says its pause holds, and all of them on an older host', () => {
-  const pause = { reason: 'restarted' } as const
-  const messages = [
-    message('before', 0, undefined, { queuePaused: true }),
-    message('after', 1, undefined, { queuePaused: false }),
-    message('older-host', 2)
-  ]
-  expect(
-    ['before', 'after', 'older-host', 'gone'].map((id) =>
-      queuePauseHoldsMessage(messages, pause, id)
-    )
-  ).toEqual([true, false, true, false])
-  expect(queuePauseHoldsMessage(messages, null, 'before')).toBe(false)
 })

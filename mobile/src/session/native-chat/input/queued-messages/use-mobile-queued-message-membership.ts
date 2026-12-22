@@ -1,15 +1,15 @@
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import type {
   AgentSessionQueuedMessage,
   AgentSessionQueuePause
 } from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
-import { queuePauseHoldsMessage } from '../../../../../../src/shared/agent-session/view/queue-pause-holds-message'
+import { queuePausedIds } from '../../../../../../src/shared/agent-session/view/queue-paused-ids'
 
 export type MobileQueuedMessageMembership = {
   /** The host still holds this message as a card. */
   holds: (messageId: string) => boolean
-  /** The queue's pause holds it; false for one that will still run by itself. */
-  pauseHolds: (messageId: string) => boolean
+  /** Those the queue's pause stops; the rest still run by themselves. */
+  pausedIds: ReadonlySet<string>
 }
 
 export function useMobileQueuedMessageMembership(
@@ -21,9 +21,6 @@ export function useMobileQueuedMessageMembership(
     (messageId: string) => cards.some((card) => card.messageId === messageId),
     [cards]
   )
-  const pauseHolds = useCallback(
-    (messageId: string) => queuePauseHoldsMessage(messages, pause, messageId),
-    [messages, pause]
-  )
-  return { holds, pauseHolds }
+  const pausedIds = useMemo(() => queuePausedIds(cards, messages, pause), [cards, messages, pause])
+  return { holds, pausedIds }
 }

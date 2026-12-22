@@ -43,9 +43,8 @@ import { MobileNativeChatComposer } from '../session/native-chat/composer/Mobile
 import { MobileNativeChatComposerMenuHost } from '../session/native-chat/composer/menus/MobileNativeChatComposerMenuHost'
 import { structuredAgentSessionHostSupport } from '../session/native-chat/agent-session/mobile-structured-agent-session-host-support'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { MobileNativeChatSendErrorBanner } from '../session/native-chat/status/MobileNativeChatSendErrorBanner'
 import { useMobileBotGroupDraft } from './use-mobile-bot-group-draft'
-import { MobileNativeChatInputLockStatus } from '../session/native-chat/composer/field/MobileNativeChatInputLockStatus'
+import { MobileBotGroupComposerTop } from './MobileBotGroupComposerTop'
 import type { MobileNativeChatHostOutage } from '../session/native-chat/status/mobile-native-chat-host-outage'
 import {
   MobileBotGroupDictationScope,
@@ -261,12 +260,11 @@ export function MobileBotGroupRoom({
         {group ? (
           <MobileBotGroupApprovalDock {...{ group, bots, sessions }} composer={dockComposer} />
         ) : null}
-        <MobileNativeChatInputLockStatus
-          lockReason="disconnected"
-          waitingText=""
-          hostOutage={outage}
+        <MobileBotGroupComposerTop
+          key={roomId}
+          {...{ outage, error, group, sessions }}
+          onDismissError={() => setError(null)}
         />
-        <MobileNativeChatSendErrorBanner message={error} onDismiss={() => setError(null)} />
         <MobileBotGroupDictationScope dictation={dictation} client={client}>
           <MobileNativeChatComposer
             {...dictation.mic}

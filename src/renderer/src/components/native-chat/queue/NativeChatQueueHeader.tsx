@@ -12,28 +12,30 @@ import {
 
 export function NativeChatQueueHeader({
   foldRef,
-  count,
-  attentionCaption,
+  count = 0,
+  attentionCaption = null,
   pause,
   queuePending,
-  clearCapable,
-  expanded,
+  clearCapable = false,
+  expanded = true,
   listId,
   onToggle,
   onClearAll,
   onResume,
   sendAll
 }: {
-  foldRef: Ref<HTMLButtonElement>
-  count: number
-  attentionCaption: string | null
-  pause: { reason: string } | null
+  foldRef?: Ref<HTMLButtonElement>
+  /** Listed cards; with none there is nothing to fold. */
+  count?: number
+  attentionCaption?: string | null
+  pause: { reason: string } | true | null
   queuePending: QueuedMessagesPendingAction | null
-  clearCapable: boolean
-  expanded: boolean
-  listId: string
-  onToggle: () => void
-  onClearAll: () => void
+  clearCapable?: boolean
+  expanded?: boolean
+  listId?: string
+  onToggle?: () => void
+  /** Omitted where the queue's messages are removed elsewhere. */
+  onClearAll?: () => void
   onResume: () => void
   sendAll?: { block: AgentSessionQueueBatchBlock | undefined; onPress: () => void }
 }): React.JSX.Element {
@@ -111,18 +113,20 @@ export function NativeChatQueueHeader({
         {pause ? (
           <>
             {/* Each greys during the other: a Resume would send the cards a Clear is deleting. */}
-            <Button
-              type="button"
-              variant="chat-tool"
-              size="xs"
-              disabled={!clearCapable || queuePending !== null}
-              onClick={onClearAll}
-            >
-              <NativeChatPendingIcon pending={queuePending === 'clear'} className="size-3">
-                <Trash2 className="size-3" />
-              </NativeChatPendingIcon>
-              {t('components.native-chat.queuedMessages.clearAll', 'Clear all')}
-            </Button>
+            {onClearAll ? (
+              <Button
+                type="button"
+                variant="chat-tool"
+                size="xs"
+                disabled={!clearCapable || queuePending !== null}
+                onClick={onClearAll}
+              >
+                <NativeChatPendingIcon pending={queuePending === 'clear'} className="size-3">
+                  <Trash2 className="size-3" />
+                </NativeChatPendingIcon>
+                {t('components.native-chat.queuedMessages.clearAll', 'Clear all')}
+              </Button>
+            ) : null}
             <Button
               type="button"
               variant="default"

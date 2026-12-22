@@ -50,7 +50,7 @@ function queueController(
     cards,
     queueCapable: true,
     holds: () => false,
-    pauseHolds: () => false,
+    pausedIds: new Set<string>(),
     agentMail: [],
     agentMailEditable: () => false,
     mailLeads: false,

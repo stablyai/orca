@@ -37,9 +37,6 @@ export const groupStylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.control
   },
   turnNotice: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
-  turnControls: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
-  resume: { minHeight: 24, flexDirection: 'row', alignItems: 'center', gap: spacing.xxs },
-  resumeLabel: { color: colors.textPrimary, fontSize: typography.metaSize, fontWeight: '600' },
   metaPressed: { backgroundColor: colors.bgRaised },
   transcript: { paddingVertical: spacing.md },
   label: { color: colors.textSecondary, fontSize: typography.metaSize },

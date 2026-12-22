@@ -149,8 +149,7 @@ function renderTurn(
     visible?: boolean
     session?: {
       groupTurnItems: MobileBotGroupSession['groupTurnItems']
-      queued: Pick<MobileBotGroupSession['queued'], 'holds' | 'pauseHolds'>
-      resume: MobileBotGroupSession['resume']
+      queued: Pick<MobileBotGroupSession['queued'], 'holds' | 'pausedIds'>
     }
   } = {}
 ): ReactTestRenderer {
@@ -179,12 +178,10 @@ function renderTurn(
 
 function makeSessionWithItems(items: AgentJournalRenderItem[]): {
   groupTurnItems: MobileBotGroupSession['groupTurnItems']
-  queued: Pick<MobileBotGroupSession['queued'], 'holds' | 'pauseHolds'>
-  resume: MobileBotGroupSession['resume']
+  queued: Pick<MobileBotGroupSession['queued'], 'holds' | 'pausedIds'>
 } {
   return {
-    queued: { holds: () => false, pauseHolds: () => false },
-    resume: { pending: false, press: () => {} },
+    queued: { holds: () => false, pausedIds: new Set() },
     groupTurnItems: () => items
   }
 }

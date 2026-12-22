@@ -1,5 +1,4 @@
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { type MobileBotGroupResume, useMobileBotGroupResume } from './use-mobile-bot-group-resume'
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { folderWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
@@ -8,8 +7,7 @@ import { MobileNativeChatVisualContext } from '../session/native-chat/visual/mob
 import { MobileNativeChatItemSourceContext } from '../session/native-chat/transcript/projection/mobile-native-chat-item-read'
 import { useMobileNativeChatMessageDetail } from '../session/native-chat/transcript/projection/use-mobile-native-chat-message-detail'
 import { MobileNativeChatRowOverlaysHost } from '../session/native-chat/transcript/message-actions/MobileNativeChatRowOverlaysHost'
-import { Reply } from 'lucide-react-native'
-import { MobileBotGroupTurnControls } from './MobileBotGroupTurnControls'
+import { Reply, Square } from 'lucide-react-native'
 import { foldMobileNativeChatMessages } from '../session/native-chat/transcript/projection/mobile-native-chat-render-data'
 import {
   botGroupOperationAdmitted,
@@ -61,7 +59,6 @@ import { useThemedStyles } from '../theme/themed-styles'
 
 export type MobileBotGroupSession = StructuredMobileSession & {
   groupTurnItems: BotGroupLiveReader
-  resume: MobileBotGroupResume
 }
 
 export function useMobileBotGroupSessions() {
@@ -147,11 +144,7 @@ export const MobileBotGroupReader = memo(function Reader({
     groupTurnItems,
     session.journal
   ])
-  const resume = useMobileBotGroupResume(session.queued.resume)
-  const view = useMemo(
-    () => ({ ...session, groupTurnItems, resume }),
-    [session, groupTurnItems, resume]
-  )
+  const view = useMemo(() => ({ ...session, groupTurnItems }), [session, groupTurnItems])
   useEffect(() => {
     report(turn.sessionId, view)
   }, [turn.sessionId, view, report])
@@ -185,8 +178,7 @@ export function MobileBotGroupTurn({
   folderId?: string
   session?: {
     groupTurnItems: MobileBotGroupSession['groupTurnItems']
-    queued: Pick<MobileBotGroupSession['queued'], 'holds' | 'pauseHolds'>
-    resume: MobileBotGroupResume
+    queued: Pick<MobileBotGroupSession['queued'], 'holds' | 'pausedIds'>
   }
   fontScale: number
   onStop: () => void
@@ -328,11 +320,23 @@ export function MobileBotGroupTurn({
                 onToggleExpanded={canExpand ? toggleExpanded : undefined}
                 trailing={
                   !settled && !turn.revoked && !turn.error ? (
-                    <MobileBotGroupTurnControls
-                      botName={turn.botName}
-                      resume={header.resumable ? session?.resume : undefined}
-                      onStop={onStop}
-                    />
+                    // The chat's Stop glyph, in the time line's 24pt box.
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={t('bots.groups.stopValue', 'Stop {{value0}}', {
+                        value0: turn.botName
+                      })}
+                      hitSlop={10}
+                      onPress={onStop}
+                      style={({ pressed }) => [styles.metaButton, pressed && styles.metaPressed]}
+                    >
+                      <Square
+                        size={13}
+                        color={colors.textSecondary}
+                        fill={colors.textSecondary}
+                        strokeWidth={2.4}
+                      />
+                    </Pressable>
                   ) : undefined
                 }
               />

@@ -163,13 +163,13 @@ export function deriveMobileBotGroupTurnHeader({
   const waiting = !finished && !clock && !turn.error
   const membershipEnded = turn.revoked && !finished && clock?.state !== 'completed'
   const queued = queue?.holds(turn.operationId) ?? false
-  const resumable =
-    waiting && !turn.revoked && queued && queue?.pauseHolds(turn.operationId) === true
+  const paused =
+    waiting && !turn.revoked && queued && queue?.pausedIds.has(turn.operationId) === true
   const pendingLabel = membershipEnded
     ? t('bots.groups.memberRemoved', 'Member removed')
     : waiting
       ? queued
-        ? resumable
+        ? paused
           ? t('chat.queuedMessages.pausedState', 'Paused')
           : t('chat.queuedMessages.queuedState', 'Queued')
         : t('bots.groups.starting', 'Starting…')
@@ -196,7 +196,6 @@ export function deriveMobileBotGroupTurnHeader({
   return {
     finished,
     working,
-    resumable,
     settled: finished || (clock !== null && !working),
     hasSavedStatus: savedStatus !== null,
     pendingLabel,

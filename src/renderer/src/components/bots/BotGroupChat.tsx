@@ -44,6 +44,7 @@ import { BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-t
 import { nativeChatFindQuery } from '../native-chat/viewport/find/native-chat-find-query'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { BotGroupApprovalDock } from './BotGroupApprovalDock'
+import { BotGroupPausedQueue } from './BotGroupPausedQueue'
 import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '../native-chat/drafts/native-chat-draft-scope'
 import {
   readNativeChatDraftCache,
@@ -355,6 +356,7 @@ export function BotGroupChat({
               onError={setError}
             />
           ) : null}
+          {group ? <BotGroupPausedQueue members={group.members} sessions={sessions} /> : null}
           <GroupComposer
             ref={composerRef}
             terminalTabId={tabId}
