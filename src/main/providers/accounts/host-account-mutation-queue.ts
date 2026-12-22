@@ -10,7 +10,10 @@ import { startSpan } from '../../observability/tracer'
 
 type FloorSettings = Pick<
   AutomaticAccountSwitchSettings,
-  'automaticAccountSwitchFloors' | 'accountCooldowns' | 'accountFallbackCooldowns'
+  | 'automaticAccountSwitchFloors'
+  | 'accountCooldowns'
+  | 'accountFallbackCooldowns'
+  | 'automaticAccountSwitchHandledCuts'
 >
 type HostSelectionSettings = Partial<
   Pick<
@@ -83,7 +86,8 @@ export class HostAccountMutationQueue {
           this.trace(before, picked, 'person')
           this.store.updateSettings({
             ...dismissAutomaticAccountSwitchCuts(settings, [this.provider]),
-            ...this.pickedAccountMarkCleared(settings, picked)
+            ...this.pickedAccountMarkCleared(settings, picked),
+            ...this.pickedAccountAuthorityCleared(settings)
           })
         }
       }
@@ -115,6 +119,18 @@ export class HostAccountMutationQueue {
       console.warn('[accounts] Could not clear the picked account limit mark:', error)
       return null
     }
+  }
+
+  private pickedAccountAuthorityCleared(
+    settings: FloorSettings
+  ): Pick<FloorSettings, 'automaticAccountSwitchHandledCuts'> | null {
+    const handled = settings.automaticAccountSwitchHandledCuts
+    if (!handled?.[this.provider]?.length) {
+      return null
+    }
+    const next = { ...handled }
+    delete next[this.provider]
+    return { automaticAccountSwitchHandledCuts: next }
   }
 
   /** The automatic switch's select: skipped while a change is queued, and it leaves earlier stops

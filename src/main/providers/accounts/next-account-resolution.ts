@@ -128,6 +128,8 @@ export async function resolveNextHostAccount(input: {
   activeAccount: { id: string | null; home: string; coveredBySystemDefault?: boolean }
   affectedChats: readonly RecoveryHistorySubject[]
   skipHistoryCheck?: boolean
+  /** Recovery returns may count paid overage carrying turns as room; forward failover stays conservative. */
+  allowOverage?: boolean
   now: number
   assertCurrent?: () => void
 }): Promise<NextHostAccountResolution> {
@@ -250,7 +252,13 @@ export async function resolveNextHostAccount(input: {
     const latest = latestAccountReading(observations, login.covered ? null : account.id)
     const idP = codec.hostCooldownPayer(provider, account.id)
     const payers = login.covered ? [codec.hostCooldownPayer(provider, null, true), idP] : [idP]
-    const opts = { payers, cd: cooldownIndex, auth: account, staleMs: STALE_THRESHOLD_MS }
+    const opts = {
+      payers,
+      cd: cooldownIndex,
+      auth: account,
+      staleMs: STALE_THRESHOLD_MS,
+      allowOverage: input.allowOverage === true
+    }
     const { status: usage } = order.evaluatePayerDemand(demand, latest, now, opts)
     if (usage === 'spent') {
       skip(account, 'coolingDown')

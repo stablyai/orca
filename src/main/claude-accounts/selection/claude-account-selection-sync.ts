@@ -10,7 +10,7 @@ type ClaudeSelectionPointer = Pick<
 
 /** What a selection change left: `moved` (it reached new launches), `unchanged`, or `unknown` (it
  *  failed and the earlier selection could not be restored and republished either). */
-export type ClaudeSelectionOutcome = 'moved' | 'unchanged' | 'unknown'
+export type ClaudeSelectionOutcome = 'moved' | 'unchanged' | 'unknown' | 'preserved'
 
 /** Saves and publishes `next` as one step: if either fails, restores `previous` and its publication,
  *  then rethrows, so no selection stands that new launches do not follow. Before the original error
@@ -56,14 +56,18 @@ export function claudeSelectionApplier(
   return (
     previous: ClaudeSelectionPointer,
     target: ClaudeAccountSelectionTarget | undefined,
-    next: ClaudeSelectionPointer
+    next: ClaudeSelectionPointer,
+    options?: { preserveExistingChats?: boolean }
   ): Promise<void> =>
     applyClaudeSelectionOrRestore(
       runtimeAuth(),
       saveSettings,
       { previous, next },
       target,
-      restoreSettled
+      (outcome) =>
+        restoreSettled(
+          options?.preserveExistingChats === true && outcome === 'moved' ? 'preserved' : outcome
+        )
     )
 }
 
