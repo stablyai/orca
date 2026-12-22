@@ -16,14 +16,21 @@ async function deleteMergedBranch(args: {
   worktree: Pick<Worktree, 'id' | 'path'>
   connectionId: string | undefined
   localBranch: string
+  upstreamName: string
   baseBranch: string | undefined
+  reviewHeadSha: string | undefined
 }): Promise<boolean> {
-  const { worktree, connectionId, localBranch, baseBranch } = args
+  const { worktree, connectionId, localBranch, upstreamName, baseBranch, reviewHeadSha } = args
   try {
     const runtimeTarget = resolveGitOperationTarget(useAppStore.getState(), worktree.id)
     const result = await deleteRuntimeGitUpstreamBranch(
       { target: runtimeTarget, worktreeId: worktree.id, worktreePath: worktree.path, connectionId },
-      { localBranch, ...(baseBranch ? { baseBranch } : {}) }
+      {
+        localBranch,
+        upstreamName,
+        ...(baseBranch ? { baseBranch } : {}),
+        ...(reviewHeadSha ? { reviewHeadSha } : {})
+      }
     )
     const branch = `${result.remoteName}/${result.branchName}`
     toast.success(
@@ -64,11 +71,13 @@ async function deleteMergedBranch(args: {
 export function useDeleteMergedBranch({
   connectionId,
   worktree,
-  baseBranch
+  baseBranch,
+  reviewHeadSha
 }: {
   connectionId: string | null | undefined
   worktree: Pick<Worktree, 'id' | 'path' | 'branch'>
   baseBranch?: string
+  reviewHeadSha?: string
 }): { deletingBranch: boolean; branchDeleted: boolean; handleDeleteBranch: () => Promise<void> } {
   const confirm = useConfirmationDialog()
   const [deletingBranch, setDeletingBranch] = useState(false)
@@ -89,6 +98,23 @@ export function useDeleteMergedBranch({
     if (deletingBranch || !localBranch) {
       return
     }
+    // Why: the prompt must name the branch that is deleted, which can differ from the local name.
+    const confirmedUpstream =
+      upstreamName ??
+      (
+        await useAppStore
+          .getState()
+          .fetchUpstreamStatus(worktree.id, worktree.path, connectionId ?? undefined)
+      )?.upstreamName
+    if (!confirmedUpstream) {
+      toast.error(
+        translate(
+          'auto.components.right.sidebar.HostedReviewActions.deleteBranchFailed',
+          'Failed to delete the remote branch'
+        )
+      )
+      return
+    }
     const confirmed = await confirm({
       title: translate(
         'auto.components.right.sidebar.HostedReviewActions.deleteBranchConfirmTitle',
@@ -97,7 +123,7 @@ export function useDeleteMergedBranch({
       description: translate(
         'auto.components.right.sidebar.HostedReviewActions.deleteBranchConfirmDescription',
         'This deletes {{branch}} on the remote. Your local branch and files do not change.',
-        { branch: upstreamName ?? localBranch }
+        { branch: confirmedUpstream }
       ),
       confirmLabel: translate(
         'auto.components.right.sidebar.HostedReviewActions.deleteBranch',
@@ -113,13 +139,24 @@ export function useDeleteMergedBranch({
       worktree,
       connectionId: connectionId ?? undefined,
       localBranch,
-      baseBranch
+      upstreamName: confirmedUpstream,
+      baseBranch,
+      reviewHeadSha
     })
     setDeletingBranch(false)
     if (deleted) {
       setDeletedBranch({ worktreeId: worktree.id, branch: localBranch })
     }
-  }, [baseBranch, confirm, connectionId, deletingBranch, localBranch, upstreamName, worktree])
+  }, [
+    baseBranch,
+    confirm,
+    connectionId,
+    deletingBranch,
+    localBranch,
+    reviewHeadSha,
+    upstreamName,
+    worktree
+  ])
 
   return { deletingBranch, branchDeleted, handleDeleteBranch }
 }

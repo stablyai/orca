@@ -190,7 +190,8 @@ export default function HostedReviewActions({
   const { deletingBranch, branchDeleted, handleDeleteBranch } = useDeleteMergedBranch({
     connectionId: repo.connectionId,
     worktree,
-    baseBranch: mergedBranchDeleteBase(review, githubPR)
+    baseBranch: mergedBranchDeleteBase(review, githubPR),
+    reviewHeadSha: review.headSha
   })
   // Unknown status still offers the action; a known missing upstream leaves nothing to delete.
   const upstreamMissing = useAppStoreKey(

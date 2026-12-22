@@ -151,6 +151,8 @@ export const GitPush = lazyZodSchema(() =>
 export const GitDeleteUpstreamBranch = lazyZodSchema(() =>
   WorktreeSelector.extend({
     localBranch: z.string().min(1, 'Missing local branch'),
+    upstreamName: z.string().min(1, 'Missing upstream branch'),
+    reviewHeadSha: z.string().optional(),
     baseBranch: z.string().optional()
   })
 )

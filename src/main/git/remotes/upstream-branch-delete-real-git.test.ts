@@ -3,7 +3,13 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { gitDeleteUpstreamBranch } from './upstream-branch-delete'
+import type { GitDeleteUpstreamBranchRequest } from '../../../shared/git/remotes/git-upstream-branch-delete'
+import { gitDeleteUpstreamBranch as deleteUpstreamBranch } from './upstream-branch-delete'
+
+const gitDeleteUpstreamBranch = (
+  repoPath: string,
+  request: Omit<GitDeleteUpstreamBranchRequest, 'upstreamName'> & { upstreamName?: string }
+) => deleteUpstreamBranch(repoPath, { upstreamName: 'origin/feature', ...request })
 
 describe('gitDeleteUpstreamBranch (real Git)', () => {
   const tempPaths: string[] = []
@@ -62,9 +68,9 @@ describe('gitDeleteUpstreamBranch (real Git)', () => {
     const { repoPath, git, originHeads } = createRepoWithOrigin()
     git('switch', '-q', '-c', 'feature')
     git('push', '-q', '-u', 'origin', 'feature:release')
-    await expect(gitDeleteUpstreamBranch(repoPath, { localBranch: 'feature' })).rejects.toThrow(
-      'review target'
-    )
+    await expect(
+      gitDeleteUpstreamBranch(repoPath, { localBranch: 'feature', upstreamName: 'origin/release' })
+    ).rejects.toThrow('review target')
     expect(originHeads()).toContain('refs/heads/release')
   })
 
@@ -73,7 +79,11 @@ describe('gitDeleteUpstreamBranch (real Git)', () => {
     git('switch', '-q', '-c', 'feature', '--track', 'origin/main')
 
     await expect(
-      gitDeleteUpstreamBranch(repoPath, { localBranch: 'feature', baseBranch: 'main' })
+      gitDeleteUpstreamBranch(repoPath, {
+        localBranch: 'feature',
+        upstreamName: 'origin/main',
+        baseBranch: 'main'
+      })
     ).rejects.toThrow('base branch')
     expect(originHeads()).toBe('refs/heads/main\n')
   })
@@ -86,7 +96,11 @@ describe('gitDeleteUpstreamBranch (real Git)', () => {
     git('switch', '-q', '-c', 'feature', '--track', 'origin/develop')
 
     await expect(
-      gitDeleteUpstreamBranch(repoPath, { localBranch: 'feature', baseBranch: 'release' })
+      gitDeleteUpstreamBranch(repoPath, {
+        localBranch: 'feature',
+        upstreamName: 'origin/develop',
+        baseBranch: 'release'
+      })
     ).rejects.toThrow('base branch')
     expect(originHeads()).toBe('refs/heads/develop\nrefs/heads/main\n')
   })
@@ -117,6 +131,37 @@ describe('gitDeleteUpstreamBranch (real Git)', () => {
       branchName: 'feature'
     })
     expect(originHeads()).toBe('refs/heads/main\n')
+  })
+
+  it('refuses when the upstream is not the one the user confirmed', async () => {
+    const { repoPath, git, originHeads } = createRepoWithOrigin()
+    git('switch', '-q', '-c', 'feature')
+    git('push', '-q', '-u', 'origin', 'feature:team/review')
+
+    await expect(
+      gitDeleteUpstreamBranch(repoPath, { localBranch: 'feature', baseBranch: 'main' })
+    ).rejects.toThrow('upstream branch changed')
+    expect(originHeads()).toBe('refs/heads/main\nrefs/heads/team/review\n')
+  })
+
+  it('keeps a remote branch that moved past the merged review', async () => {
+    const { repoPath, git, originHeads } = createRepoWithOrigin()
+    git('switch', '-q', '-c', 'feature')
+    git('push', '-q', '-u', 'origin', 'feature')
+    const reviewHeadSha = git('rev-parse', 'HEAD').trim()
+    git('commit', '-q', '--allow-empty', '-m', 'late work')
+    git('push', '-q', 'origin', 'feature')
+    const request = { localBranch: 'feature', baseBranch: 'main' }
+
+    await expect(gitDeleteUpstreamBranch(repoPath, { ...request, reviewHeadSha })).rejects.toThrow(
+      'changed after the review'
+    )
+    expect(originHeads()).toBe('refs/heads/feature\nrefs/heads/main\n')
+
+    const newHead = git('rev-parse', '--short=12', 'HEAD').trim()
+    await expect(
+      gitDeleteUpstreamBranch(repoPath, { ...request, reviewHeadSha: newHead })
+    ).resolves.toMatchObject({ status: 'deleted' })
   })
 
   it('refuses a remote that pushes to more than one URL', async () => {

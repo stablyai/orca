@@ -90,7 +90,12 @@ export function registerGitRemoteBranchMutationHandlers(
       )
       return gitDeleteUpstreamBranch(
         worktreePath,
-        { localBranch: args.localBranch, baseBranch: args.baseBranch },
+        {
+          localBranch: args.localBranch,
+          upstreamName: args.upstreamName,
+          reviewHeadSha: args.reviewHeadSha,
+          baseBranch: args.baseBranch
+        },
         { ...gitOptions, admissionTier: 'interactive' }
       )
     }

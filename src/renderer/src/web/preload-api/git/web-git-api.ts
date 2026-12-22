@@ -168,8 +168,8 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
     },
     push: ({ worktreePath, publish, forceWithLease, pushTarget }) =>
       callGitWriteRpc('git.push', worktreePath, { publish, forceWithLease, pushTarget }),
-    deleteUpstreamBranch: ({ worktreePath, localBranch, baseBranch }) =>
-      callGitWriteRpc('git.deleteUpstreamBranch', worktreePath, { localBranch, baseBranch }),
+    deleteUpstreamBranch: ({ worktreePath, connectionId: _connectionId, ...request }) =>
+      callGitWriteRpc('git.deleteUpstreamBranch', worktreePath, request),
     pull: ({ worktreePath, pushTarget, afterFetch }) =>
       callGitWriteRpc('git.pull', worktreePath, { pushTarget, afterFetch }),
     fastForward: ({ worktreePath, pushTarget }) =>

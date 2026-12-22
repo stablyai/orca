@@ -21,6 +21,8 @@ export const GIT_BRANCH_METHODS = [
     handler: async (params, { runtime }) =>
       runtime.deleteRuntimeGitUpstreamBranch(params.worktree, {
         localBranch: params.localBranch,
+        upstreamName: params.upstreamName,
+        reviewHeadSha: params.reviewHeadSha,
         baseBranch: params.baseBranch
       })
   })
