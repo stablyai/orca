@@ -106,6 +106,7 @@ async function readAcpLaunchInvocation(
       const asyncOptions = { ...options, resolveCommand: undefined }
       const launch = await commands.resolveAcpLaunchCommandAsync(spec, resolved.env, asyncOptions)
       await pinAgyAcpWorker(resolved.env, launch, deps.dataDirectory)
+      resolved.envToDelete.push('ORCA_AGY_LAUNCHER', 'ORCA_CLI_COMMAND')
       invocation = launch
     } else {
       invocation = commands.resolveAcpLaunchCommand(spec, resolved.env, options)
