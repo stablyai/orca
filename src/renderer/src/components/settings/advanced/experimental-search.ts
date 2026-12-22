@@ -14,6 +14,11 @@ export function sharedCodexServersSettingAvailable(): boolean {
   return !isWebClientLocation()
 }
 
+/** Desktop-only: web clients lack the native preload runtime bridge. */
+export function bunAotRuntimeSettingAvailable(): boolean {
+  return !isWebClientLocation()
+}
+
 export const getExperimentalSearchEntry = createLocalizedCatalog(
   () =>
     ({
@@ -65,7 +70,7 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
         ),
         description: translate(
           'auto.components.settings.experimental.search.agentDashboard.description',
-          'Kanban board for monitoring agents across worktrees, in-window or as a pop-out.'
+          'Track agents across worktrees on a board or in a separate window.'
         ),
         keywords: [
           ...translateSearchKeyword(
@@ -109,7 +114,7 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
         ),
         description: translate(
           'auto.components.settings.experimental.search.sharedCodexServers.description',
-          'Codex chats with the same setup share one background process instead of starting one per chat.'
+          'Run Codex chats with matching settings in one process.'
         ),
         keywords: [
           ...translateSearchKeyword(
@@ -129,11 +134,11 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
       agentHibernation: {
         title: translate(
           'auto.components.settings.experimental.search.agentHibernation.title',
-          'Agent sleep'
+          'Put idle agents to sleep'
         ),
         description: translate(
           'auto.components.settings.experimental.search.agentHibernation.description',
-          'Stops idle background agent terminals after the configured idle window and resumes supported sessions when opened again. Agent sleep preserves launch options for agents started by Orca; manually started agents may resume with current Orca defaults.'
+          'Stop idle background agent terminals. Supported sessions resume when reopened. Manually started agents may use current defaults.'
         ),
         keywords: [
           ...translateSearchKeyword(
@@ -164,7 +169,53 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
       },
       appRail: getAppRailSearchEntry(),
       activityCenter: getActivityCenterSearchEntry(),
-      ephemeralVms: getEphemeralVmsSearchEntry()
+      ephemeralVms: getEphemeralVmsSearchEntry(),
+      bunAotRuntime: {
+        title: translate('settings.experimental.bunAotRuntime.title', 'Bun AOT runtime'),
+        description: translate(
+          'settings.experimental.bunAotRuntime.description',
+          'Download a native runtime for faster startup and lower memory use.'
+        ),
+        keywords: [
+          ...translateSearchKeyword(
+            'auto.components.settings.experimental.search.0d24759f14',
+            'experimental'
+          ),
+          ...translateSearchKeyword('settings.experimental.bunAotRuntime.kw.bun', 'bun'),
+          ...translateSearchKeyword('settings.experimental.bunAotRuntime.kw.aot', 'aot'),
+          ...translateSearchKeyword('settings.experimental.bunAotRuntime.kw.runtime', 'runtime'),
+          ...translateSearchKeyword('settings.experimental.bunAotRuntime.kw.memory', 'memory'),
+          ...translateSearchKeyword(
+            'settings.experimental.bunAotRuntime.kw.performance',
+            'performance'
+          ),
+          ...translateSearchKeyword('settings.experimental.bunAotRuntime.kw.startup', 'startup')
+        ]
+      },
+      slackQuestionCards: {
+        title: translate(
+          'settings.experimental.slackQuestionCards.title',
+          'Slack question cards for Bots'
+        ),
+        description: translate(
+          'settings.experimental.slackQuestionCards.description',
+          'Bots ask in Slack with a card when an item needs your answer.'
+        ),
+        keywords: [
+          ...translateSearchKeyword(
+            'auto.components.settings.experimental.search.0d24759f14',
+            'experimental'
+          ),
+          ...translateSearchKeyword('settings.experimental.slackQuestionCards.kw.slack', 'slack'),
+          ...translateSearchKeyword(
+            'settings.experimental.slackQuestionCards.kw.question',
+            'question'
+          ),
+          ...translateSearchKeyword('settings.experimental.slackQuestionCards.kw.cards', 'cards'),
+          ...translateSearchKeyword('settings.experimental.slackQuestionCards.kw.bots', 'bots'),
+          ...translateSearchKeyword('settings.experimental.slackQuestionCards.kw.items', 'items')
+        ]
+      }
     }) satisfies Record<string, SettingsSearchEntry>
 )
 
@@ -199,7 +250,9 @@ function isOptInOnlyExperimentKey(key: string): key is OptInOnlyExperimentKey {
 const getAvailableExperimentalSearchEntries = createLocalizedCatalog(
   (): [string, SettingsSearchEntry][] =>
     Object.entries(getExperimentalSearchEntry()).filter(
-      ([key]) => key !== 'sharedCodexServers' || sharedCodexServersSettingAvailable()
+      ([key]) =>
+        (key !== 'sharedCodexServers' || sharedCodexServersSettingAvailable()) &&
+        (key !== 'bunAotRuntime' || bunAotRuntimeSettingAvailable())
     )
 )
 

@@ -6,13 +6,22 @@ import { formatAgentTypeLabel } from './agent-type-label'
 import { isJcodeIdentityTerminalTitle } from '../title/providers/jcode-terminal-title'
 import { SYNTHETIC_AGENT_TITLE_PROFILES } from '../title/synthetic-agent-title'
 import type { TerminalTab } from '../../workspace-layout/terminal-tab-types'
-import { resolveTabNameSource } from '../../workspace-layout/tab-groups/tab-title-resolution'
+import {
+  piTerminalTabLabel,
+  resolveTabNameSource
+} from '../../workspace-layout/tab-groups/tab-title-resolution'
 import { aiVaultTitleOfSession } from '../../ai-vault/contracts/ai-vault-session-title'
 
 export type ConversationNameTab = Pick<
   TerminalTab,
-  'customTitle' | 'quickCommandLabel' | 'aiVaultTitle' | 'generatedTitle' | 'title' | 'defaultTitle'
->
+  | 'customTitle'
+  | 'quickCommandLabel'
+  | 'aiVaultTitle'
+  | 'generatedTitle'
+  | 'title'
+  | 'defaultTitle'
+  | 'startupCwd'
+> & { worktreeId?: string }
 
 // Synthetic status labels describe state rather than a conversation name.
 const SYNTHETIC_STATUS_TITLES_LOWER: ReadonlySet<string> = new Set(
@@ -127,6 +136,10 @@ export function getAgentRowConversationName(
   }
   if (!liveTitle) {
     return null
+  }
+  const piTitle = piTerminalTabLabel(tab, agentType, liveTitle)
+  if (piTitle) {
+    return piTitle.folderOnly ? null : piTitle.label
   }
   return conversationNameFromLiveTitle(
     liveTitle,

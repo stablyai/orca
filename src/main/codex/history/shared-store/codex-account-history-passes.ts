@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { basename, dirname, join } from 'node:path'
 import { withSpan } from '../../../observability/tracer'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison as normalizeHome } from '../../../../shared/file-access/cross-platform-path'
 import {
   getOrcaUserDataPath,
   getSystemCodexHomePath
@@ -66,7 +66,7 @@ export class CodexAccountHistoryPasses {
     // A launch's own pass runs before its census refreshes the listing.
     currentHomes: () => {
       const homes = this.homes.sharedHomes()
-      this.censusHomes = (homes ?? []).map((home) => normalizeRuntimePathForComparison(home))
+      this.censusHomes = (homes ?? []).map((home) => normalizeHome(home))
       return homes && this.censusHomes
     },
     markerPath: () => join(getOrcaUserDataPath(), 'codex-account-history', 'move-status-sent.json')
@@ -77,11 +77,8 @@ export class CodexAccountHistoryPasses {
    * and the account may both have changed since it was found busy, or while the retry was queued.
    */
   private isStillShared(accountHome: string): boolean {
-    const key = normalizeRuntimePathForComparison(accountHome)
-    return (
-      this.homes.sharedHomes()?.some((home) => normalizeRuntimePathForComparison(home) === key) ??
-      false
-    )
+    const key = normalizeHome(accountHome)
+    return this.homes.sharedHomes()?.some((home) => normalizeHome(home) === key) ?? false
   }
 
   private readonly requests = new CodexHistoryPassRequests()
@@ -96,43 +93,45 @@ export class CodexAccountHistoryPasses {
 
   private loadImports(): Promise<CodexHistoryImportRunner> {
     if (!this.importsPromise) {
-      const pending = import('../import/codex-history-import-runner').then(
-        ({ CodexHistoryImportRunner }) =>
-          new CodexHistoryImportRunner({
-            indexPendingDir: INDEX_PENDING_DIR,
-            // Only publishing pauses the index heal: a frozen import folder must not hold it.
-            publish: (job) =>
-              this.requests.enqueue('host', async () => {
-                this.activePasses += 1
-                this.startedPasses += 1
-                try {
-                  return await job()
-                } finally {
-                  this.activePasses -= 1
-                }
-              }),
-            waitForLaunches: () => this.requests.whenNoLaunchWaiting('host'),
-            requestIndexHeal: () =>
-              requestHostCodexIndexHeal(
-                INDEX_PENDING_DIR(),
-                getSystemCodexHomePath(),
-                this.passProgress
-              ),
-            imported: () => {
-              requestHostCodexIndexHeal(
-                INDEX_PENDING_DIR(),
-                getSystemCodexHomePath(),
-                this.passProgress
-              )
-            }
-          })
-      )
-      this.importsPromise = pending.catch((error) => {
-        if (this.importsPromise === pending) {
-          this.importsPromise = null
-        }
-        throw error
-      })
+      const pending = import('../import/codex-history-import-runner')
+        .then(
+          ({ CodexHistoryImportRunner }) =>
+            new CodexHistoryImportRunner({
+              indexPendingDir: INDEX_PENDING_DIR,
+              // Only publishing pauses the index heal: a frozen import folder must not hold it.
+              publish: (job) =>
+                this.requests.enqueue('host', async () => {
+                  this.activePasses += 1
+                  this.startedPasses += 1
+                  try {
+                    return await job()
+                  } finally {
+                    this.activePasses -= 1
+                  }
+                }),
+              waitForLaunches: () => this.requests.whenNoLaunchWaiting('host'),
+              requestIndexHeal: () =>
+                requestHostCodexIndexHeal(
+                  INDEX_PENDING_DIR(),
+                  getSystemCodexHomePath(),
+                  this.passProgress
+                ),
+              imported: () => {
+                requestHostCodexIndexHeal(
+                  INDEX_PENDING_DIR(),
+                  getSystemCodexHomePath(),
+                  this.passProgress
+                )
+              }
+            })
+        )
+        .catch((error) => {
+          if (this.importsPromise === pending) {
+            this.importsPromise = null
+          }
+          throw error
+        })
+      this.importsPromise = pending
     }
     return this.importsPromise
   }
@@ -149,13 +148,18 @@ export class CodexAccountHistoryPasses {
     started: (): number => this.startedPasses
   }
 
+  isPreparedForLaunch(accountHome: string, shared: boolean): boolean {
+    const key = normalizeHome(accountHome)
+    return this.settledThisRun.get(key) === shared && !this.requests.has(key)
+  }
+
   /** `forLaunch`: a launch waits on it, so it goes ahead of queued background passes. */
   run(
     accountHome: string,
     shared: boolean,
     options: { forLaunch?: boolean; stillWanted?: () => boolean } = {}
   ): Promise<void> {
-    const key = normalizeRuntimePathForComparison(accountHome)
+    const key = normalizeHome(accountHome)
     if (shared && this.busyRetries.has(key) && !this.requests.has(key)) {
       // Found busy and nothing queued for it: its retry looks again within five minutes. A launch
       // doesn't pay for a probe (a PowerShell start on Windows) meanwhile.
@@ -199,9 +203,7 @@ export class CodexAccountHistoryPasses {
   /** Every home's pass in the background; once all settle, the move report from this listing. */
   runAll(accountHomes: string[], shared: boolean): void {
     // An unshare since leaves nothing to report.
-    this.censusHomes = shared
-      ? accountHomes.map((home) => normalizeRuntimePathForComparison(home))
-      : []
+    this.censusHomes = shared ? accountHomes.map((home) => normalizeHome(home)) : []
     this.listedSharedHomes = shared ? accountHomes : []
     // One census waits at a time and reports the newest shared listing: a pass that never
     // settles must not gather one per launch.
@@ -230,6 +232,11 @@ export class CodexAccountHistoryPasses {
     getSettings: () => CodexHistoryImportSettings,
     options: { settingChanged?: boolean } = {}
   ): Promise<void> {
+    // Let settings changes clear staging caches even if the source was just removed.
+    const coldStart = !this.importsPromise && !options.settingChanged
+    if (coldStart && !getSettings().codexSessionSourceHome?.host) {
+      return
+    }
     const imports = await this.loadImports()
     return imports.importHistory(getSettings, options)
   }
@@ -321,7 +328,7 @@ export class CodexAccountHistoryPasses {
   // Moved: this run's pass shared it and no pass is due. Turning sharing off or changing the
   // account queues a pass, and a pass stops the cleanup before it runs; no listing is reread.
   private moveOutcomeNow(accountHome: string): CodexHistoryMoveOutcome | null {
-    const key = normalizeRuntimePathForComparison(accountHome)
+    const key = normalizeHome(accountHome)
     return this.settledThisRun.get(key) === true && !this.requests.has(key) ? 'moved' : null
   }
 

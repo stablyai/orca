@@ -140,6 +140,73 @@ describe('WorkspaceLifecycleQueue', () => {
     expect(log).toEqual(['start delete', 'end delete'])
   })
 
+  it('refuses a duplicate caller-first delete instead of coalescing away its callback', async () => {
+    const queue = new WorkspaceLifecycleQueue()
+    const runtime = { workspaceLifecycle: queue, listTerminals: async () => [] }
+    const target = { id: 'repo-1::/wt', repoId: 'repo-1', path: '/wt' }
+    const gate = deferred<string>()
+
+    const first = queueWorkspaceDelete(
+      runtime,
+      `id:${target.id}`,
+      'local',
+      { replyBeforeCallerStop: true },
+      async () => target,
+      () => gate.promise
+    )
+    const second = queueWorkspaceDelete(
+      runtime,
+      `id:${target.id}`,
+      'local',
+      { replyBeforeCallerStop: true },
+      async () => target,
+      async () => 'second'
+    )
+
+    await expect(second).rejects.toThrow('Worktree deletion already in progress: repo-1::/wt')
+    gate.resolve('first')
+    await expect(first).resolves.toBe('first')
+  })
+
+  it('does not let a second forced caller-first delete cancel an already-queued forced delete', async () => {
+    const queue = new WorkspaceLifecycleQueue()
+    const runtime = { workspaceLifecycle: queue, listTerminals: async () => [] }
+    const target = { id: 'repo-1::/wt', repoId: 'repo-1', path: '/wt' }
+    const log: string[] = []
+    const sleep = gated(log, 'sleep', 'sleep', 'slept')
+    const sleeping = queue.submit(KEY, sleep.command)
+    await flush()
+
+    const first = queueWorkspaceDelete(
+      runtime,
+      `id:${target.id}`,
+      'local',
+      { allowUnverifiedPtyStop: true, replyBeforeCallerStop: true },
+      async () => target,
+      async () => {
+        log.push('first-delete')
+        return 'first'
+      }
+    )
+    const second = queueWorkspaceDelete(
+      runtime,
+      `id:${target.id}`,
+      'local',
+      { allowUnverifiedPtyStop: true, replyBeforeCallerStop: true },
+      async () => target,
+      async () => {
+        log.push('second-delete')
+        return 'second'
+      }
+    )
+
+    await expect(second).rejects.toThrow('Worktree deletion already in progress: repo-1::/wt')
+    sleep.release()
+    await expect(sleeping).resolves.toBe('slept')
+    await expect(first).resolves.toBe('first')
+    expect(log).toEqual(['start sleep', 'end sleep', 'first-delete'])
+  })
+
   it('pauses on an unconfirmed outcome; re-observes when the owner answers, never replaying it', async () => {
     const { queue, retry } = manualRetryQueue()
     const log: string[] = []

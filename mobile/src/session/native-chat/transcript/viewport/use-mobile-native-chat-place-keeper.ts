@@ -12,7 +12,13 @@ import {
 import type { MobileNativeChatScrollRoots } from './mobile-native-chat-scroll-roots'
 import { MAX_CACHED_TRANSCRIPTS } from '../persistence/mobile-native-chat-transcript-cache'
 
-export type MeasuredRowHeight = { height: number; item: unknown; state: number }
+export type MeasuredRowHeight = {
+  height: number
+  item: unknown
+  state: number
+  resolvedWithId?: number
+  resolvedIndex?: number
+}
 
 export type MobileNativeChatDrawn = {
   scope: string
@@ -72,7 +78,7 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
   onEndDistance: (fromEnd: number, byReader: boolean) => void
   onPlaceRestored: (scope: string) => void
 }): {
-  notePlace: (scroller: S) => void
+  notePlace: (scroller: S, rowBox?: ReturnType<MobileNativeChatScrollNode['querySelector']>) => void
   keepPlace: (scroller: S, force?: boolean) => boolean
   forgetPlace: () => void
 } {
@@ -85,43 +91,46 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
 
   // Keep one reading anchor so whole-pixel corrections cannot accumulate rounding drift.
   const notePlace = useCallback(
-    (s: S) => {
+    (s: S, rowBox?: ReturnType<MobileNativeChatScrollNode['querySelector']>) => {
       const { rowKeys, layoutKey, keys, indexOf, first, n, last = n, heights } = latest.current
       if (placedScope.current !== rowKeys.scope) {
         return
       }
-      place.current = isFollowing() ? null : mobileNativeChatReadingPlace(s, rowKeys)
-      placedLayout.current = layoutKey
-      if (place.current) {
-        // A return draws a bounded window around the place, not every row drawn while scrolling.
-        const head = mobileNativeChatRowAbove(s, DRAW_AHEAD_SCREENS * s.clientHeight)
-        const from = Math.max(first, indexOf.get(head ?? '') ?? first)
-        const tailKey = last < n ? { lastKey: keys[last - 1] ?? null } : {}
-        // Share the height map reference (O(1) per scroll event) tagged with layoutKey so stale layouts ignore it.
-        const savedHeights = last < n && heights && heights.size > 0 ? { layoutKey, heights } : {}
-        const saved: SavedPlace = {
-          firstKey: keys[from] ?? null,
-          count: n - from,
-          ...tailKey,
-          ...savedHeights,
-          place: place.current
-        }
-        setBoundedScopeCacheEntry(savedPlaces, rowKeys.scope, saved, MAX_CACHED_TRANSCRIPTS)
-        const drawnFrom = keys[first]
-        if (drawnFrom !== undefined) {
-          // Anchor a sliding window to its first drawn row so arriving rows extend below a parked reader.
-          setDrawn((was) => {
-            const anchored =
-              was.scope === rowKeys.scope &&
-              was.firstKey !== null &&
-              (indexOf.has(was.firstKey) || indexOf.has(rowKeys.current(was.firstKey) ?? ''))
-            return anchored
-              ? was
-              : { scope: rowKeys.scope, firstKey: drawnFrom, count: n - first, ...tailKey }
-          })
-        }
-      } else {
+      if (isFollowing()) {
+        place.current = null
+        placedLayout.current = layoutKey
         savedPlaces.delete(rowKeys.scope)
+        return
+      }
+      const view = s.getBoundingClientRect()
+      place.current = mobileNativeChatReadingPlace(s, rowKeys, rowBox, view)
+      placedLayout.current = layoutKey
+      // A return draws a bounded window around the place, not every row drawn while scrolling.
+      const head = mobileNativeChatRowAbove(s, DRAW_AHEAD_SCREENS * s.clientHeight, rowBox, view)
+      const from = Math.max(first, indexOf.get(head ?? '') ?? first)
+      const tailKey = last < n ? { lastKey: keys[last - 1] ?? null } : {}
+      // Share the height map reference (O(1) per scroll event) tagged with layoutKey so stale layouts ignore it.
+      const savedHeights = last < n && heights && heights.size > 0 ? { layoutKey, heights } : {}
+      const saved: SavedPlace = {
+        firstKey: keys[from] ?? null,
+        count: n - from,
+        ...tailKey,
+        ...savedHeights,
+        place: place.current
+      }
+      setBoundedScopeCacheEntry(savedPlaces, rowKeys.scope, saved, MAX_CACHED_TRANSCRIPTS)
+      const drawnFrom = keys[first]
+      if (drawnFrom !== undefined) {
+        // Anchor a sliding window to its first drawn row so arriving rows extend below a parked reader.
+        setDrawn((was) => {
+          const anchored =
+            was.scope === rowKeys.scope &&
+            was.firstKey !== null &&
+            (indexOf.has(was.firstKey) || indexOf.has(rowKeys.current(was.firstKey) ?? ''))
+          return anchored
+            ? was
+            : { scope: rowKeys.scope, firstKey: drawnFrom, count: n - first, ...tailKey }
+        })
       }
     },
     [isFollowing, latest, setDrawn]

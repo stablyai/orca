@@ -1,5 +1,6 @@
 import { findOptionOccurrence } from '../../../cli/command-option-occurrence'
 import type { AgentType } from '../../../agent-status/contracts/agent-status-types'
+import { optionCatalogAgent } from '../option-catalog-agent'
 
 // Required values consume dash-leading text; boolean and optional-valued options are excluded.
 // Codex (clap) and OpenCode (yargs) never take a dash-leading value, so they have no entry.
@@ -34,6 +35,7 @@ const AGENT_REQUIRED_VALUE_OPTIONS: Partial<Record<AgentType, readonly string[]>
     '--permission-prompt-tool',
     '--plugin-dir',
     '--plugin-url',
+    '--prefill',
     '--remote-control-session-name-prefix',
     '--session-id',
     '--setting-sources',
@@ -129,11 +131,24 @@ const AGENT_REQUIRED_VALUE_OPTIONS: Partial<Record<AgentType, readonly string[]>
   ]
 }
 
-export function agentArgTerminatorIndex(agent: AgentType, tokens: readonly string[]): number {
+export function agentArgTerminatorIndex(
+  agent: AgentType,
+  tokens: readonly string[],
+  startIndex = 0
+): number {
   return (
-    findOptionOccurrence(tokens, ['--'], false, agentRequiredValueOptions(agent))?.index ??
-    tokens.length
+    findOptionOccurrence(tokens, ['--'], false, agentRequiredValueOptions(agent), startIndex)
+      ?.index ?? tokens.length
   )
+}
+
+export function insertBeforeAgentArgTerminator(
+  agent: AgentType,
+  tokens: readonly string[],
+  inserted: readonly string[]
+): string[] {
+  const terminator = agentArgTerminatorIndex(agent, tokens)
+  return [...tokens.slice(0, terminator), ...inserted, ...tokens.slice(terminator)]
 }
 
 export function agentArgOptionTokens(tokens: readonly string[]): readonly string[] {
@@ -172,7 +187,7 @@ export function removeAgentArgOption(
 export function agentRequiredValueOptions(agent: string): readonly string[] {
   const value: unknown = Object.getOwnPropertyDescriptor(
     AGENT_REQUIRED_VALUE_OPTIONS,
-    agent === 'claude-agent-teams' ? 'claude' : agent
+    optionCatalogAgent(agent)
   )?.value
   return Array.isArray(value) && value.every((item): item is string => typeof item === 'string')
     ? value

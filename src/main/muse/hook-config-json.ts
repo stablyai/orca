@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
+import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
+import { editJsoncPath } from '../../shared/json/jsonc-edit'
+import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
+import {
+  readCrashNulFilledHookConfigBackup,
+  toHookConfigSource
+} from '../agent-hooks/installation/configuration/crash-nul-filled-hook-config-backup'
 
 // Muse strips nonstandard environment variables from managed hooks unless allowlisted.
 export const MUSE_MANAGED_HOOK_ENV_VARS = [
@@ -32,10 +38,10 @@ export type MuseSettingsSource = {
 
 export function parseMuseSettingsText(
   text: string,
-  diagnosticName: string
+  diagnosticName: string,
+  errors: ParseError[] = []
 ): Record<string, unknown> | null {
-  const errors: ParseError[] = []
-  const parsed = parseJsonc(text, errors)
+  const parsed = parseJsonc(withoutByteOrderMark(text), errors)
   if (errors.length > 0) {
     console.warn(
       `Could not parse ${diagnosticName}: ${errors.map((e) => `offset ${e.offset} length ${e.length}`).join(', ')}`
@@ -48,15 +54,21 @@ export function parseMuseSettingsText(
   return isPlainObject(parsed) ? parsed : null
 }
 
-export function readMuseSettingsSource(configPath: string): MuseSettingsSource | null {
+export function readMuseSettingsSource(
+  configPath: string,
+  errors?: ParseError[]
+): MuseSettingsSource | null {
   let text: string
   try {
     text = readFileSync(configPath, 'utf-8')
   } catch (error) {
     return isDefinitiveAbsence(error) ? { text: null, config: {} } : null
   }
-  const config = parseMuseSettingsText(text, 'Muse settings.json')
-  return config === null ? null : { text, config }
+  return (
+    readCrashNulFilledHookConfigBackup(configPath, text, (backupText) =>
+      parseMuseSettingsText(backupText, 'Muse settings.json.bak')
+    ) ?? toHookConfigSource(text, parseMuseSettingsText(text, 'Muse settings.json', errors))
+  )
 }
 
 export function serializeMuseSettings(
@@ -75,19 +87,11 @@ export function serializeMuseSettings(
   let text = originalText
   const parsed = parseMuseSettingsText(originalText, 'Muse settings.json')
   if (parsed?.schema_version === undefined) {
-    text = applyEdits(
-      text,
-      modify(text, ['schema_version'], 1, { formattingOptions: { insertSpaces: true, tabSize: 2 } })
-    )
+    text = editJsoncPath(text, ['schema_version'], 1)
   }
   const current = parseMuseSettingsText(text, 'Muse settings.json')
   if (current?.managed_hooks_path !== managedHooksPath) {
-    text = applyEdits(
-      text,
-      modify(text, ['managed_hooks_path'], managedHooksPath, {
-        formattingOptions: { insertSpaces: true, tabSize: 2 }
-      })
-    )
+    text = editJsoncPath(text, ['managed_hooks_path'], managedHooksPath)
   }
   const existing = current?.managed_hooks_env_vars
   const listed = Array.isArray(existing) ? existing : []
@@ -107,12 +111,7 @@ export function serializeMuseSettings(
     (managedHooksPath !== undefined || Array.isArray(existing)) &&
     JSON.stringify(existing) !== JSON.stringify(nextValue)
   ) {
-    text = applyEdits(
-      text,
-      modify(text, ['managed_hooks_env_vars'], nextValue, {
-        formattingOptions: { insertSpaces: true, tabSize: 2 }
-      })
-    )
+    text = editJsoncPath(text, ['managed_hooks_env_vars'], nextValue)
   }
   return text
 }

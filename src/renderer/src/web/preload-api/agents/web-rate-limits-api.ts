@@ -182,6 +182,10 @@ async function readRateLimits(
 }
 
 let pendingRefresh: Promise<RateLimitState> | null = null
+let pendingClaudeRefresh: {
+  environmentId: string | undefined
+  promise: Promise<RateLimitState>
+} | null = null
 
 // Share forced refresh slots; Accounts fires concurrent requests that wait for server provider fetches.
 function refreshRateLimits(
@@ -196,9 +200,23 @@ function refreshRateLimits(
   return pendingRefresh
 }
 
+function refreshClaudeRateLimits(): Promise<RateLimitState> {
+  const environmentId = requireActiveEnvironmentOrNull()?.id
+  if (pendingClaudeRefresh && pendingClaudeRefresh.environmentId === environmentId) {
+    return pendingClaudeRefresh.promise
+  }
+  const promise = readRateLimits(true, 'claude', ['claude']).finally(() => {
+    if (pendingClaudeRefresh?.promise === promise) {
+      pendingClaudeRefresh = null
+    }
+  })
+  pendingClaudeRefresh = { environmentId, promise }
+  return promise
+}
+
 export function createRateLimitsApi(): NonNullable<Partial<PreloadApi>['rateLimits']> {
   const refresh = refreshRateLimits
-  // Why: accounts.list({refreshUsage}) also refreshes inactive accounts on the server.
+  // Why: accounts.list({refreshUsage}) also refreshes inactive Codex accounts on the server.
   const refreshInactive = async (): Promise<void> => {
     await refresh()
   }
@@ -217,9 +235,14 @@ export function createRateLimitsApi(): NonNullable<Partial<PreloadApi>['rateLimi
       outcome: 'ineligible',
       state: await readRateLimits(false)
     }),
-    refreshClaudeForTarget: () => refresh(['claude']),
-    fetchInactiveClaudeAccounts: refreshInactive,
+    refreshClaudeForTarget: refreshClaudeRateLimits,
+    claudeTargetRefreshIncludesInactive: true,
+    fetchInactiveClaudeAccounts: async (): Promise<void> => {
+      await refreshClaudeRateLimits()
+    },
     fetchInactiveCodexAccounts: refreshInactive,
+    // Why: the server's antigravity refresh runs the inactive pass; a menu open must not force a refresh.
+    fetchInactiveAntigravityAccounts: async () => {},
     refreshGrok: () => readRateLimits(true, 'grok'),
     refreshKimi: () => readRateLimits(true, 'kimi'),
     refreshCursor: () => readRateLimits(true, 'cursor'),
@@ -227,7 +250,7 @@ export function createRateLimitsApi(): NonNullable<Partial<PreloadApi>['rateLimi
     refreshOpenCodeGo: () => readRateLimits(true, 'opencode-go'),
     refreshZcode: () => readRateLimits(true, 'zcode'),
     refreshDeepSeek: () => readRateLimits(true, 'deepseek'),
-    refreshAntigravity: () => readRateLimits(true),
+    refreshAntigravity: () => readRateLimits(true, 'antigravity'),
     // Why: the server's snapshot is its own fetch target, never a WSL distro's, so fail closed (#42644).
     readUsageForRuntimeTarget: async () => null,
     readAntigravityUsageForTarget: async () => null,

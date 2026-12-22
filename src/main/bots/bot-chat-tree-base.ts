@@ -12,11 +12,11 @@ import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import type { BotChatOrigin, BotChatTreeChat } from '../../shared/bots/bot-chat-tree'
 import { HOME_CHAT_TITLE } from '../../shared/bots/bot-chat-tree-model'
 import { botHomeRoots, botHomes, type BotHomeOf } from '../../shared/bots/bot-home-of'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import {
-  isOrcaSessionId,
-  type OrcaSessionId
-} from '../../shared/agent-session/identity/orca-session-address'
+  CONNECTOR_SOURCE_NAMES,
+  type ExternalConversationLink
+} from '../../shared/connectors/external-conversation-link'
+import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { createCanonicalOrcaSessionResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {
@@ -25,7 +25,7 @@ import {
   type LineageRunningSession
 } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import {
-  addressableSessionParty,
+  localSessionParty,
   structuredSessionMailReachWith
 } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
@@ -113,6 +113,7 @@ export type BotChatBaseChat = Pick<
   paneKey: string
   /** A side chat nobody has written in yet; it lists only while its tab is open. */
   empty: boolean
+  worker?: boolean
 }
 
 export type BotChatBaseContext = { db: OrchestrationDb; backgroundRuns: BotBackgroundRuns }
@@ -148,7 +149,7 @@ function botChatBaseRow(
     : null
 }
 
-/** The chat a record is, or null for none of the bot's. */
+/** Workers belong under their parent dispatch. Other non-chat records can still start dispatches. */
 export function botChatBaseChat(
   ctx: BotChatBaseContext,
   store: AgentSessionRecordReader,
@@ -157,16 +158,11 @@ export function botChatBaseChat(
   build: BotChatBasePartial
 ): BotChatBaseChat | null {
   const row = botChatBaseRow(ctx, bot, record, build)
-  return row
-    ? botChatBaseChatOfRow(
-        ctx.db,
-        store,
-        record,
-        row,
-        resolveLineageRunningSession(store, row.id),
-        build
-      )
-    : null
+  if (!row) {
+    return null
+  }
+  const running = resolveLineageRunningSession(store, row.id)
+  return botChatBaseChatOfRow(ctx.db, store, record, row, running, build)
 }
 
 function botChatBaseChatOfRow(
@@ -178,12 +174,14 @@ function botChatBaseChatOfRow(
   running: LineageRunningSession,
   build: BotChatBasePartial
 ): BotChatBaseChat {
+  const party = localSessionParty(running, parties, store)
+  const worker = party !== undefined && party?.terminalHandle !== null
   const live = running.kind === 'unverifiable' ? null : running.record
   // Only a chat that truly ended is closed: one on another host or behind an unverifiable /clear is not.
   const root = store.getRecord(row.id)
   const reach = {
     running: () => running,
-    addressable: (id: OrcaSessionId) => Boolean(addressableSessionParty(id, parties))
+    addressable: () => Boolean(party)
   }
   const closed = root ? structuredSessionMailReachWith(reach, store, root).kind === 'ended' : false
   // Only the owner's Home is the Home row here; a teammate's lists by its own name until a viewer's
@@ -194,6 +192,7 @@ function botChatBaseChatOfRow(
   return {
     chatId: row.id,
     home: ownerHome,
+    ...(worker ? { worker } : {}),
     ...(row.homeOf ? { whoseHome: row.homeOf } : {}),
     title: ownerHome
       ? HOME_CHAT_TITLE
@@ -208,7 +207,8 @@ function botChatBaseChatOfRow(
     paneKey: chatPaneKey(live?.sessionId ?? row.id),
     ...(live && live.sessionId !== row.id ? { liveSessionId: live.sessionId } : {}),
     closed,
-    empty: !origin && !row.homeOf && record.sessionId === row.id && botChatRecordEmpty(record)
+    empty:
+      !worker && !origin && !row.homeOf && record.sessionId === row.id && botChatRecordEmpty(record)
   }
 }
 
@@ -226,6 +226,7 @@ export function buildBotChatBase(
     string,
     { origin: BotChatOrigin; label?: string; title?: string }
   >()
+  const terminalChats = new Set<string>()
   for (const run of inputs.runs) {
     const automation = inputs.automationById.get(run.automationId)
     if (run.chatSessionId && automation) {
@@ -234,13 +235,13 @@ export function buildBotChatBase(
         label: automation.name,
         title: automation.name
       })
+    } else if (automation) {
+      terminalChats.add(terminalRunChatId(run.id))
     }
   }
   for (const link of inputs.links) {
-    // Discord has no mark of its own; its threads show as side chats.
-    const origin: BotChatOrigin = link.source === 'discord' ? 'side' : link.source
     originBySessionId.set(rootOf(link.sessionId), {
-      origin,
+      origin: Object.hasOwn(CONNECTOR_SOURCE_NAMES, link.source) ? link.source : 'side',
       ...(link.place ? { label: link.place } : {}),
       ...(link.title ? { title: link.title } : {})
     })
@@ -270,16 +271,10 @@ export function buildBotChatBase(
       sessionOfChat.set(chat.chatId, record.sessionId)
     }
   }
-  const terminalChats = new Set(
-    inputs.runs.flatMap((run) =>
-      !run.chatSessionId && inputs.automationById.has(run.automationId)
-        ? [terminalRunChatId(run.id)]
-        : []
-    )
-  )
   const chatOfSession = (sessionId: string): string | null => {
     const id = rootOf(sessionId)
-    return chats.has(id) || terminalChats.has(id) ? id : null
+    const chat = chats.get(id)
+    return (chat && !chat.worker) || terminalChats.has(id) ? id : null
   }
   const sessionIds = [
     ...new Set([
@@ -288,9 +283,9 @@ export function buildBotChatBase(
       ...inputs.links.map((link) => link.sessionId)
     ])
   ]
-  const sessionByPaneKey = new Map(
-    sessionIds.map((sessionId) => [chatPaneKey(sessionId), sessionId])
-  )
+  // Walk a worker only through its parent dispatch so nested work retains the originating chat.
+  const creators = sessionIds.filter((id) => !chats.get(rootOf(id))?.worker)
+  const sessionByPaneKey = new Map(creators.map((sessionId) => [chatPaneKey(sessionId), sessionId]))
   // A terminal run's workers go under its own row.
   const runByPaneKey = new Map(
     inputs.runs.flatMap((run) =>
@@ -302,14 +297,13 @@ export function buildBotChatBase(
   const chatOfPaneKey = (paneKey: string): string | null => {
     const sessionId = sessionByPaneKey.get(paneKey)
     const runChat = runByPaneKey.get(paneKey)
-    return sessionId
-      ? chatOfSession(sessionId)
-      : runChat && terminalChats.has(runChat)
-        ? runChat
-        : null
+    if (sessionId) {
+      return chatOfSession(sessionId)
+    }
+    return runChat && terminalChats.has(runChat) ? runChat : null
   }
   const placement = new BotDispatchPlacement(chatOfSession, chatOfPaneKey, {
-    orcaSessionIds: sessionIds,
+    orcaSessionIds: creators,
     paneKeys: [
       ...sessionByPaneKey.keys(),
       ...inputs.runs.flatMap((run) => (run.terminalPaneKey ? [run.terminalPaneKey] : []))

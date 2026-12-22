@@ -5,6 +5,7 @@ import { Button } from '../../../ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { emulatorMessageText } from '@/lib/simulator/launch/emulator-error-copy'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 type CodedMessage = { message?: string; messageCode?: unknown; messageParams?: unknown }
 
@@ -47,11 +48,11 @@ function ToolchainStatusRow({
       <ToolchainStatusIcon ok={ok} />
       <div className="min-w-0 flex-1 space-y-1">
         <div className="text-sm font-medium text-foreground">{title}</div>
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="min-w-0 flex-1 break-words text-xs text-muted-foreground">{detail}</div>
-          {actions ? (
-            <div className="flex shrink-0 flex-wrap justify-end gap-1">{actions}</div>
-          ) : null}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+          <div className="min-w-0 grow basis-44 wrap-anywhere text-xs text-muted-foreground">
+            {detail}
+          </div>
+          {actions ? <div className="flex max-w-full flex-wrap gap-1">{actions}</div> : null}
         </div>
       </div>
     </div>
@@ -83,12 +84,11 @@ export function MobileEmulatorAvailabilityDetails({
       }
     } catch (error) {
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.settings.MobileEmulatorSdkStatus.63fe73a1ea',
-              'Could not update Android SDK folder.'
-            )
+        readIpcErrorDetail(error) ??
+          t(
+            'auto.components.settings.MobileEmulatorSdkStatus.63fe73a1ea',
+            'Could not update Android SDK folder.'
+          )
       )
     }
   }
@@ -98,12 +98,11 @@ export function MobileEmulatorAvailabilityDetails({
       await onSetAndroidSdkPath(null)
     } catch (error) {
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.settings.MobileEmulatorSdkStatus.63fe73a1ea',
-              'Could not update Android SDK folder.'
-            )
+        readIpcErrorDetail(error) ??
+          t(
+            'auto.components.settings.MobileEmulatorSdkStatus.63fe73a1ea',
+            'Could not update Android SDK folder.'
+          )
       )
     }
   }

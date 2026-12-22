@@ -1,4 +1,4 @@
-import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import React, { Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
@@ -65,8 +65,9 @@ export function WorktreeTitleInlineRename({
 }: WorktreeTitleInlineRenameProps): React.JSX.Element {
   const t = useTranslate()
   const editingRef = useRef(false)
-  // Set while editing and kept only for an Enter/Escape close; cleared once the title remounts.
+  // Set while editing for an Enter/Escape close; kept after the title remounts only while the title holds focus.
   const focusBeforeEditingRef = useRef<Element | null>(null)
+  const titleNodeRef = useRef<HTMLSpanElement | null>(null)
   const titleResizeObserverRef = useRef<ResizeObserver | null>(null)
   const removeTitleResizeListenerRef = useRef<(() => void) | null>(null)
   const [editing, setEditing] = useState(false)
@@ -80,12 +81,23 @@ export function WorktreeTitleInlineRename({
   const handleRootRef = useCallback(
     (node: HTMLSpanElement | null): void => {
       const previousFocus = focusBeforeEditingRef.current
-      if (node && previousFocus) {
+      if (
+        !node &&
+        previousFocus === titleNodeRef.current &&
+        document.activeElement !== previousFocus
+      ) {
         focusBeforeEditingRef.current = null
+      }
+      titleNodeRef.current = node
+      if (node && previousFocus) {
+        // Double-click focuses the title the editor replaces, so focus the title mounted in its place.
+        const target = previousFocus === node || !previousFocus.isConnected ? node : previousFocus
         // Skip when focus already moved on, e.g. a click during an async save.
-        if (previousFocus instanceof HTMLElement && document.activeElement === document.body) {
-          previousFocus.focus({ preventScroll: true })
+        if (target instanceof HTMLElement && document.activeElement === document.body) {
+          target.focus({ preventScroll: true })
         }
+        // Measuring below can re-wrap a focused title in the tooltip trigger, remounting it.
+        focusBeforeEditingRef.current = document.activeElement === node ? node : null
       }
       titleResizeObserverRef.current?.disconnect()
       titleResizeObserverRef.current = null
@@ -133,6 +145,10 @@ export function WorktreeTitleInlineRename({
     },
     [measureTitleTruncated, onEditingChange]
   )
+
+  // Why: a card can remount its title mid-rename (an auto-name error coming or going) and would stay stuck renaming.
+  const endEditingOnUnmount = useEffectEvent(() => setEditingMode(false))
+  useEffect(() => () => endEditingOnUnmount(), [])
 
   const openRenameEditor = useCallback(() => {
     focusBeforeEditingRef.current = document.activeElement

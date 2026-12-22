@@ -7,6 +7,7 @@ import {
   generatedTitleReplacesExisting,
   generatedTitleSourceText
 } from './agent-generated-tab-title-rules'
+import { parsePiCompatibleTitleLabel } from '../title/providers/pi-compatible-synthetic-title'
 import { conversationNameFromLiveTitle } from './agent-row-conversation-name'
 import {
   getAgentPromptLabel,
@@ -16,7 +17,8 @@ import {
 import {
   deriveGeneratedTabTitle,
   GENERATED_TAB_TITLE_MAX_LENGTH,
-  GENERATED_TAB_TITLE_SOURCE_SCAN_LIMIT
+  GENERATED_TAB_TITLE_SOURCE_SCAN_LIMIT,
+  LEADING_CLAUSE_PUNCT_RE
 } from './agent-tab-title'
 import { formatAgentTypeLabel } from './agent-type-label'
 import {
@@ -72,7 +74,6 @@ const FALLBACK_TITLE = 'Terminal'
 const WINDOWS_SHELL_EXT_RE = /\.(?:exe|cmd|bat|ps1)$/i
 const PROMPT_CLAUSE_SPLIT_RE =
   /(?:[.!?;](?:\s|$)|[\u3002\uFF61\uFF01\uFF1F\uFF1B\n\r\u2028\u2029])/u
-const LEADING_CLAUSE_PUNCT_RE = /^[\s.!?;,\u3002\uFF61\uFF01\uFF1F\uFF1B\n\r\u2028\u2029]+/u
 
 function extractShellDisplayName(value: string): string {
   const unquoted = value.trim().replace(/^["']|["']$/g, '')
@@ -179,7 +180,14 @@ export function resolvePaneHeaderTitle(sources: PaneHeaderTitleSources): PaneHea
     }
 
     const agentLabel = formatAgentTypeLabel(effectiveAgentType)
-    if (paneOscTitle.trim()) {
+    const piTitle =
+      effectiveAgentType === 'pi' || effectiveAgentType === 'omp'
+        ? parsePiCompatibleTitleLabel(paneOscTitle, folderName)
+        : null
+    if (piTitle && !piTitle.folderOnly) {
+      return makeResult(piTitle.label, 'conversation')
+    }
+    if (!piTitle && paneOscTitle.trim()) {
       // OpenCode flips its leading glyph between braille spinner and U+25A3 (▣) on working→idle.
       const normalizedOscTitle =
         effectiveAgentType === 'opencode' || effectiveAgentType === 'opencode2'
@@ -207,9 +215,13 @@ export function resolvePaneHeaderTitle(sources: PaneHeaderTitleSources): PaneHea
     // 4. Title made from this pane's own prompt
     if (status) {
       const promptTitle = resolvePromptTitle(status, sources.autoGenerateTitle === true)
-      if (promptTitle) {
+      if (promptTitle && !(piTitle?.folderOnly && promptTitle === agentLabel)) {
         return makeResult(promptTitle, 'prompt')
       }
+    }
+
+    if (piTitle?.folderOnly) {
+      return makeResult(piTitle.label, 'folder')
     }
 
     // 5. Agent name

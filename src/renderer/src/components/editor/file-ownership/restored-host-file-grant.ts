@@ -3,9 +3,14 @@ import {
   hostSavesGrantedFiles,
   renewTerminalArtifactGrant
 } from '@/runtime/files/grants/runtime-terminal-artifact-grant'
+import { translate } from '@/i18n/i18n'
 
-export const REMOTE_EXTERNAL_FILE_UNAVAILABLE_MESSAGE =
-  'External local files are not available for remote workspaces.'
+function getRemoteExternalFileUnavailableMessage(): string {
+  return translate(
+    'auto.components.editor.fileOwnership.remoteExternalFileUnavailable',
+    'External local files are not available for remote workspaces.'
+  )
+}
 
 /** Grants are never persisted, so a restored host file outside every workspace asks its host again. */
 export async function grantRestoredHostFile(
@@ -15,7 +20,7 @@ export async function grantRestoredHostFile(
   expectedEnvironmentPairingRevision?: number
 ): Promise<{ grantId: string; readOnly: boolean; byteLength?: number; binary?: true }> {
   if (target.kind !== 'environment' || !worktreeId) {
-    throw new Error(REMOTE_EXTERNAL_FILE_UNAVAILABLE_MESSAGE)
+    throw new Error(getRemoteExternalFileUnavailableMessage())
   }
   const renewed = await renewTerminalArtifactGrant({
     target,
@@ -24,7 +29,7 @@ export async function grantRestoredHostFile(
     expectedEnvironmentPairingRevision
   })
   if (!renewed) {
-    throw new Error(REMOTE_EXTERNAL_FILE_UNAVAILABLE_MESSAGE)
+    throw new Error(getRemoteExternalFileUnavailableMessage())
   }
   return {
     grantId: renewed.grantId,

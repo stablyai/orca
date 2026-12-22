@@ -116,11 +116,11 @@ export class BotTidyUpRunner {
         .forEach((bot) => this.change(bot.id, (state) => tidyUpOfferedNow(bot, state, now)))
       // Never in a dark wake, where the host sleeps again within seconds. Read every tick while
       // a bot tidies, so the awake clock keeps sampling and sees a sleep without power events.
-      const settled = bots.some((bot) => botTidyUp(bot).on) && this.deps.power.settled()
-      const due = () => bots.filter((bot) => this.scheduledMayStart(bot, now))
+      const due = (list: readonly Bot[]) => list.filter((bot) => this.scheduledMayStart(bot, now))
+      const owed = bots.some((b) => botTidyUp(b).on) && this.deps.power.settled() ? due(bots) : []
       // Read only when a run is due: on a Mac it asks the system whether this is a full wake.
-      if (settled && due().length > 0 && (await this.deps.power.checkFullWake())) {
-        due().forEach((bot) => void this.run(bot, 'scheduled'))
+      if (owed.length > 0 && (await this.deps.power.checkFullWake())) {
+        due(owed).forEach((bot) => void this.run(bot, 'scheduled'))
       }
     } finally {
       this.ticking = false
@@ -163,17 +163,13 @@ export class BotTidyUpRunner {
     let before: BotTidyUpState | undefined
     let start: RunStart | undefined
     const waiting = { now: by === 'now' }
+    const owesRun = (entry: Bot) => this.scheduledMayStart(entry, this.deps.now(), sessionId)
     const gate = runGate(this.deps.power, {
       get scheduled() {
         return !waiting.now
       },
       // At its opening message and delivery, the bot as it is now still owes the run.
-      mayStart: () =>
-        this.deps
-          .bots()
-          .some(
-            (now) => now.id === bot.id && this.scheduledMayStart(now, this.deps.now(), sessionId)
-          )
+      mayStart: () => this.deps.bots().some((entry) => entry.id === bot.id && owesRun(entry))
     })
     let applied: TidyUpApplied | null = null
     let historyRows: BotMemoryHistoryRow[] = []
@@ -186,7 +182,9 @@ export class BotTidyUpRunner {
     let applying: Applying | undefined
     /** Ends a run that began but could not go on, saying why. */
     const stop = (error: string): void => {
-      this.change(bot.id, (state) => beginTidyUp(state, sessionId, startedAt))
+      this.change(bot.id, (state) =>
+        beginTidyUp(state, sessionId, startedAt, waiting.now ? null : bot)
+      )
       begun = true
       ended = { error, alerted: false }
     }
@@ -204,12 +202,9 @@ export class BotTidyUpRunner {
           return null
         })
       let chats = await readChats()
-      // Unread chats are never skipped: the watermark stays, and a scheduled run tries again on a
-      // later tick. Tidy now says why it stopped.
+      // Unread chats are never skipped: the watermark stays and the failed run takes the night's slot.
       if (chats === null) {
-        if (by === 'now') {
-          stop(TIDY_UP_FAILURES.unreadChats)
-        }
+        stop(TIDY_UP_FAILURES.unreadChats)
         return
       }
       if (chats.length === 0 && by === 'scheduled') {
@@ -235,11 +230,7 @@ export class BotTidyUpRunner {
       }
       const isCurrent = (): Bot | null => {
         const entry = this.deps.bots().find((candidate) => candidate.id === bot.id)
-        return entry &&
-          !isHostShuttingDown() &&
-          (waiting.now
-            ? this.idle(entry)
-            : this.scheduledMayStart(entry, this.deps.now(), sessionId))
+        return entry && !isHostShuttingDown() && (waiting.now ? this.idle(entry) : owesRun(entry))
           ? entry
           : null
       }
@@ -271,7 +262,9 @@ export class BotTidyUpRunner {
       }
       startedAt = this.deps.now()
       // Recorded before the session exists, so its launch already knows it gets no tools.
-      this.change(bot.id, (state) => beginTidyUp((before = state), sessionId, startedAt))
+      this.change(bot.id, (state) =>
+        beginTidyUp((before = state), sessionId, startedAt, waiting.now ? null : current)
+      )
       begun = true
       watch = watchBackgroundRun(this.deps.power, sessionId)
       start = startTidyUpTurn(watch, this.deps, gate, current, sessionId, format.prompt)
@@ -339,9 +332,10 @@ export class BotTidyUpRunner {
         this.slots.drop(bot.id)
       }
       this.ownSessions.delete(sessionId)
-    }
-    if (!applying && !gate.deferred() && 'error' in ended) {
-      await turnOffFailedTidyUp(this.deps, bot.id, ended.error)
+      // In finally so stop()+return paths also reach the failure limit.
+      if (begun && !applying && !deferred && 'error' in ended) {
+        await turnOffFailedTidyUp(this.deps, bot.id, ended.error)
+      }
     }
   }
 }

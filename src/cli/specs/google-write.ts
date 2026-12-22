@@ -15,7 +15,7 @@ export const GOOGLE_WRITE_COMMAND_SPECS: CommandSpec[] = [
     path: ['gmail', 'draft'],
     summary: 'Save a mail draft: new, a reply, a forward, or a revision of one',
     usage:
-      'orca gmail draft --to <email> --subject <text> (--body <text> | --body-file <path|->) [--reply-to <gmail:msg:…> [--reply-all]] [--forward <gmail:msg:…>] [--draft <gmail:draft:…>] [--cc <email>] [--bcc <email>] [--attach <path>] [--account <email>] [--json]',
+      'orca gmail draft [--to <email>] --subject <text> (--body <text> | --body-file <path|->) [--reply-to <gmail:msg:…> [--reply-all]] [--forward <gmail:msg:…>] [--draft <gmail:draft:…>] [--cc <email>] [--bcc <email>] [--attach <path>] [--account <email>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'to',
@@ -37,7 +37,7 @@ export const GOOGLE_WRITE_COMMAND_SPECS: CommandSpec[] = [
       AS_OWNER,
       'Only saves: nothing is sent until `orca gmail send <draft>`. When the person asked you to send it, send it; otherwise the draft waits for your owner in Gmail.',
       'A reply goes to the sender (everyone on it with --reply-all), stays in its thread and keeps the "Re:" subject; --to and --cc add people. --forward includes the message and its attachments.',
-      `--draft revises a saved draft after feedback, keeping what you don’t pass; a new --body replaces all its text, a reply’s quote included. --to, --cc and --bcc repeat or take commas. --attach repeats, up to ${Math.floor(GMAIL_DRAFT_ATTACH_MAX_BYTES / 1024)} KB in all: share a Drive link for bigger files.`,
+      `--draft revises a saved draft after feedback, keeping what you don’t pass; a new --body replaces all its text, a reply’s quote included. --to, --cc and --bcc repeat or take commas; a new draft or a forward needs at least one of them. --attach repeats, up to ${Math.floor(GMAIL_DRAFT_ATTACH_MAX_BYTES / 1024)} KB in all: share a Drive link for bigger files.`,
       ASKED_BY
     ],
     examples: [

@@ -1,8 +1,8 @@
-import { resolve } from 'node:path'
 import type { Store } from '../../persistence/loading-store/store'
 import { isLinkedIssueNumber } from '../../../shared/source-control/ai/recipes/source-control-ai-action-variables'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
+import { comparableLocalPath } from '../worktrees/paths/comparable-local-path'
 
 export type LinkedIssueLookupArgs = {
   worktreeId?: string
@@ -13,11 +13,6 @@ export type LinkedIssueLookupArgs = {
 
 function trimTrailingSeparators(value: string): string {
   return value.replace(/[\\/]+$/g, '')
-}
-
-function comparableLocalPath(value: string): string {
-  const normalized = resolve(value)
-  return process.platform === 'win32' ? normalized.toLowerCase() : normalized
 }
 
 function matchesRequestPath(

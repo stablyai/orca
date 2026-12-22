@@ -9,7 +9,7 @@ import {
 } from '../../../window/activation/foreground-activation-policy'
 import { markNativeBrowserPopupWindow } from '../../guest-lifecycle/popups/presentation/native-browser-popup-windows'
 import { emitBrowserExtensionEvent } from '../api-runtime/browser-extension-api-host'
-import { watchBrowserMainWindowReadiness } from '../../guest-lifecycle/browser-main-window-readiness'
+import { syncBrowserExtensionActiveTabs } from '../api-runtime/browser-extension-contexts'
 import { recordBrowserSessionInput } from '../../guest-lifecycle/input/browser-guest-input-gesture'
 
 /** chrome.windows constants. */
@@ -86,14 +86,15 @@ function watchWindowEvents(
 
 /**
  * Called when Orca creates its main window; tabs.* and windows.* answer relative to it. Tracked
- * even with extensions off, since turning them on later does not recreate the window.
+ * on late enable too, since switching extensions on does not recreate the window.
  */
 export function trackBrowserExtensionMainWindow(window: BrowserWindow): void {
   mainWindow = window
-  watchBrowserMainWindowReadiness(window)
+  syncBrowserExtensionActiveTabs()
   watchWindowEvents(window, undefined, () => {
     if (mainWindow === window) {
       mainWindow = null
+      syncBrowserExtensionActiveTabs()
     }
   })
 }
@@ -244,10 +245,12 @@ export function createBrowserExtensionPopout(
     }
   })
   popoutsByWindowId.set(window.id, { window, session: sess, type: options.type })
+  syncBrowserExtensionActiveTabs(sess)
   markNativeBrowserPopupWindow(window)
   const windowId = window.id
   watchWindowEvents(window, sess, () => {
     popoutsByWindowId.delete(windowId)
+    syncBrowserExtensionActiveTabs(sess)
     emitBrowserExtensionEvent({ session: sess }, 'windows', 'onRemoved', [windowId])
   })
   recordBrowserSessionInput(window.webContents)

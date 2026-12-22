@@ -41,6 +41,3 @@ const read = () => live ?? globalThis._REANIMATED_IS_REDUCED_MOTION === true
 export function useReduceMotion(): boolean {
   return useSyncExternalStore(subscribe, read, read)
 }
-
-/** @deprecated Use `useReduceMotion`; it never reports "unknown". */
-export const useReducedMotionEnabled: () => boolean | null = useReduceMotion

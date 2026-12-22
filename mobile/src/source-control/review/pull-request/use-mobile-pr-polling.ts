@@ -13,8 +13,10 @@ import {
   sourceControlSettingsQuery
 } from '../../settings/mobile-source-control-settings'
 import {
+  gitlabMrChecksQuery,
   NO_BRANCH,
   NO_CHECKS,
+  NO_GITLAB_MR,
   NO_PR,
   prBranchReviewQuery,
   prChecksQuery,
@@ -51,6 +53,8 @@ const REVALIDATION_RETRY_FLOOR_MS = 10_000
 const NO_HOST = { hostId: '', client: null }
 const NO_TARGET = { exec: 'local' as const }
 const noPendingWrites = () => false
+const selectPrAutoRefresh = (settings: { prAutoRefresh?: PRAutoRefreshCadence }) =>
+  settings.prAutoRefresh ?? 'default'
 
 function freshCadence(resource: string | null): Cadence {
   return {
@@ -137,7 +141,11 @@ export function useMobilePrPolling({
   const target = queries?.target ?? NO_TARGET
 
   // Each PR incarnation starts its own cadence, so a read for the last one cannot steer this one's.
-  const resource = pr ? prSidebarResourceKey(pr) : null
+  const isGitLab = state.kind === 'ready' && state.data.provider === 'gitlab'
+  const resource =
+    state.kind === 'ready'
+      ? prSidebarResourceKey(state.data.pr, state.data.provider, state.data.gitlabProject)
+      : null
   const [cadence, setCadence] = useState(() => freshCadence(resource))
   const current = cadence.resource === resource ? cadence : freshCadence(resource)
   const prState = pr?.state
@@ -147,9 +155,9 @@ export function useMobilePrPolling({
     host,
     { exec: target.exec },
     NO_SOURCE_CONTROL_SETTINGS_INPUT,
-    { enabled: running }
+    { enabled: running, select: selectPrAutoRefresh }
   )
-  const hostCadence = hostSettings.data?.prAutoRefresh ?? 'default'
+  const hostCadence = hostSettings.data ?? 'default'
   const delay = useMemo(
     () => (running && prState ? pollDelayMs(current, prState, checksStatus, hostCadence) : null),
     [running, current, prState, checksStatus, hostCadence]
@@ -157,6 +165,7 @@ export function useMobilePrPolling({
   const refetchInterval = delay ?? false
   useHostQuery(prBranchReviewQuery, host, target, queries?.branchInput ?? NO_BRANCH, {
     enabled: running && queries?.branchInput != null,
+    notifyOnChangeProps: [],
     // A host still revalidating the shown answer asks to be read again soon; "off" asks nothing.
     refetchInterval: (review) =>
       running && hostCadence !== 'off' && review?.retryAfterMs !== undefined
@@ -164,12 +173,28 @@ export function useMobilePrPolling({
         : refetchInterval
   })
   const checksRead = useHostQuery(prChecksQuery, host, target, queries?.checksInput ?? NO_CHECKS, {
-    enabled: running && queries?.checksInput != null,
+    enabled: running && !isGitLab && queries?.checksInput != null,
     refetchInterval
   })
-  const showComments = running && live === 'details' && queries?.detailsInput != null
+  // Poll GitLab's lightweight checks query (skips diffs/approvals/reviewers); pause while the superset details query is fetching.
+  const gitlabChecksRead = useHostQuery(
+    gitlabMrChecksQuery,
+    host,
+    target,
+    queries?.gitlabDetailsInput ?? NO_GITLAB_MR,
+    {
+      enabled:
+        running &&
+        isGitLab &&
+        queries?.gitlabDetailsInput != null &&
+        !queries.gitlabDetailsFetching,
+      refetchInterval
+    }
+  )
+  const showComments = running && !isGitLab && live === 'details' && queries?.detailsInput != null
   useHostQuery(prDetailsQuery, host, target, queries?.detailsInput ?? NO_PR, {
-    enabled: showComments
+    enabled: showComments,
+    notifyOnChangeProps: []
   })
   // Thread resolution and comment edits can leave the PR's updatedAt alone.
   usePrCommentPolling(
@@ -180,9 +205,9 @@ export function useMobilePrPolling({
     hasPendingCommentWrites
   )
   const next = stepCadence(current, {
-    data: checksRead.data,
-    dataAt: checksRead.dataUpdatedAt,
-    errorAt: checksRead.errorUpdatedAt
+    data: isGitLab ? gitlabChecksRead.data?.checks : checksRead.data,
+    dataAt: isGitLab ? gitlabChecksRead.dataUpdatedAt : checksRead.dataUpdatedAt,
+    errorAt: isGitLab ? gitlabChecksRead.errorUpdatedAt : checksRead.errorUpdatedAt
   })
   if (next !== cadence) {
     setCadence(next)

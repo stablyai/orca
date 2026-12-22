@@ -1,4 +1,5 @@
-import type { AgentPickerEntry } from './agent-launch-picker'
+import { modelPickerSections } from '../../agent-session/options/model-catalog/legacy-agent-models'
+import type { AgentPickerEntry, AgentPickerModel } from './agent-launch-picker'
 import { agentMenuRowReady } from './agent-launch-picker-rows'
 
 type Scored = { score: number }
@@ -53,4 +54,46 @@ export function shareAgentPickerMatches<T extends Scored>(
     }
   }
   return perEntry.flatMap((kept, at) => kept.slice(0, taken[at])).sort((a, b) => b.score - a.score)
+}
+
+/** Places current models before legacy models in search results through modelPickerSections. */
+export function orderSearchedAgentPickerSetups<
+  T extends { model: Pick<AgentPickerModel, 'id' | 'isLegacy'> }
+>(setups: readonly T[], query: string): T[] {
+  return modelPickerSections({
+    models: setups.map((setup) => ({ id: setup.model.id, isLegacy: setup.model.isLegacy, setup })),
+    query
+  }).rows.map(({ setup }) => setup)
+}
+
+/** Orders one named agent's allocated search slice (current before legacy) via modelPickerSections. */
+export function orderNamedAgentPickerSlice(
+  entry: AgentPickerEntry,
+  models: readonly AgentPickerModel[],
+  count: number,
+  query: string
+) {
+  return modelPickerSections({ models: models.slice(0, count), query }).rows.map((model) => ({
+    entry,
+    model,
+    choices: { model: model.id },
+    label: model.label
+  }))
+}
+
+/** Named agent's searchable models capped to `limit`, omitting hidden aliases. */
+export function listedSearchedAgentModels(
+  models: readonly AgentPickerModel[],
+  limit: number
+): AgentPickerModel[] {
+  const listed: AgentPickerModel[] = []
+  for (const model of models) {
+    if (listed.length >= limit) {
+      break
+    }
+    if (!model.hidden) {
+      listed.push(model)
+    }
+  }
+  return listed
 }

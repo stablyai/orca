@@ -68,6 +68,9 @@ export function installActivePanePtyBinding(session: ConnectPanePtySession): voi
     }
     session.windowsPtyModel.apply()
     session.setPanePtyFitBinding(ptyId)
+    if (session.handledExitPtyId === ptyId) {
+      session.handledExitPtyId = null
+    }
     session.activePanePtyBinding = ptyId
     session.reportPanePtyVisibility(ptyId, session.deps.isVisibleRef.current)
     // Why: record bind time on the spawn/attach chokepoint so the reconcile

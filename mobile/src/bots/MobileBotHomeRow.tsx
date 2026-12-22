@@ -7,7 +7,7 @@ import type { Worktree, WorktreeRowView } from '../worktree/workspace-list/works
 import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
 import {
   mobileBotGroupLine,
-  mobileBotRowLimitText,
+  mobileBotRowLimitAndPane,
   mobileBotRowLine,
   mobileBotRowLineText,
   mobileBotRowNeedsYou
@@ -50,7 +50,7 @@ export function MobileBotHomeRow({
   isReadOnly: boolean
   /** The paired computer, whose status feed says which of its sessions stopped on a usage limit. */
   pairedHostId: string | null
-  onPress: () => void
+  onPress: (previewPaneKey?: string) => void
   onLongPress?: () => void
   onToggle?: () => void
 }) {
@@ -71,13 +71,14 @@ export function MobileBotHomeRow({
   // A server's sessions aren't on its paired computer's feed; a search's purpose line keeps its place.
   const feedHost = down || bot.host || bot.searchPurpose ? null : pairedHostId
   const stop = useMobileBotUsageLimitStop(feedHost, bot.workspaceIds, now)
-  const limitText = mobileBotRowLimitText(
+  const { limitText, previewPaneKey } = mobileBotRowLimitAndPane(
     stop,
     line,
     { ...bot.line, dot: bot.dot },
     now,
     t,
-    intlLocale
+    intlLocale,
+    { down, homeWorktreeId: item.worktreeId }
   )
   const lineText =
     limitText ??
@@ -138,7 +139,7 @@ export function MobileBotHomeRow({
       dimmed={view.dimmed}
       divider={view.botDivider === true}
       disabled={isReadOnly}
-      onPress={onPress}
+      onPress={() => onPress(previewPaneKey)}
       onLongPress={onLongPress}
       // The chevron sits inside the row's button, which VoiceOver reads as one element.
       accessibilityAction={
@@ -197,11 +198,7 @@ export function MobileBotGroupRow({
 }) {
   const t = useMobileTranslation()
   const now = useSharedNow(30_000)
-  const line = mobileBotGroupLine(
-    facts.group,
-    facts.members.length + (facts.group.remoteMembers?.length ?? 0),
-    t
-  )
+  const line = mobileBotGroupLine(facts.group, facts.members.length, t)
   const down = facts.host?.word !== undefined
   return (
     <MobileBotRowView
@@ -245,6 +242,7 @@ export function MobileBotGroupRow({
 /** The Bots list's row, a bot's or a group's: picture, name, then its newest line and how long ago. */
 export function MobileBotRowView({
   avatar,
+  avatarDimmed = false,
   title,
   unread,
   preview,
@@ -264,6 +262,8 @@ export function MobileBotRowView({
   accessibilityAction
 }: {
   avatar: React.ReactNode
+  /** Offline on Home: only the picture fades, so the text keeps its contrast. */
+  avatarDimmed?: boolean
   title: string
   unread: boolean
   preview: string
@@ -334,7 +334,7 @@ export function MobileBotRowView({
           ]}
         >
           {divider ? <View style={styles.divider} /> : null}
-          <View style={styles.avatar}>{avatar}</View>
+          <View style={[styles.avatar, avatarDimmed && styles.avatarDimmed]}>{avatar}</View>
           <View style={styles.main}>
             <View style={styles.titleRow}>
               <Text
@@ -387,6 +387,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     minHeight: 64
   },
   avatar: { position: 'relative', flexShrink: 0 },
+  avatarDimmed: { opacity: 0.5 },
   divider: {
     position: 'absolute',
     top: 0,

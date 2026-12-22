@@ -1,22 +1,10 @@
-import {
-  endsBreak,
-  escapeTrailBs,
-  oddTrailBs,
-  hasRawUnder,
-  trimEdges
-} from './html-emphasis-delimiter'
-import {
-  LINE_BREAK_TAG,
-  codeMarkdown,
-  encodeStarRun,
-  anchorMd,
-  imgMd,
-  markTag,
-  oneLine,
-  textContent,
-  type InlineLineBreaks
-} from './html-inline-elements'
+import * as delim from './html-emphasis-delimiter'
+import * as inline from './html-inline-elements'
+import type { InlineLineBreaks } from './html-inline-elements'
 import { finalizeMarks } from './html-mark-boundaries'
+import { protectCodeBackticks } from './markdown-code-span-boundaries'
+import { encodeInlineText } from './markdown-escaping'
+import { createFollowingBacktickRuns, hasMarkContent } from './markdown-following-backticks'
 import { UNDERSCORE_DELIMITER_ATTRIBUTE } from './markdown-inline-render'
 
 const PART_PLAIN = 0
@@ -24,12 +12,21 @@ const PART_OTHER = 1
 const PART_OPEN_DELIM = 2
 const PART_CLOSE_DELIM = 3
 const PART_BREAK = 4
+const PART_CODE = 5
 const M_STRONG = 1
 const M_PRESERVED = 2
 const M_BLOCKED = 4
 
-// Single-pass closure serializer: keeps all state in lexical locals (zero per-call state object).
-export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks): string {
+// `flags`: bit 1 = emphasis, bit 2 = brackets/backticks, bit 4 = all unmatched plain backticks, bit 8 = inside link.
+export function runInline(
+  nodes: Iterable<Node>,
+  breaks: InlineLineBreaks,
+  flags = 0,
+  extraRuns: ReadonlySet<number> | null = null,
+  sharedProbe: ((node: Node) => ReadonlySet<number> | null) | null = null
+): string {
+  const encodeAll = (flags & 4) !== 0
+  const checkPlain = encodeAll || breaks !== 'newline' || Boolean(extraRuns?.size)
   const parts: string[] = []
   const kinds: number[] = []
   let marks: number[] | null = null
@@ -38,6 +35,8 @@ export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks): stri
     text = '',
     ws = ''
   let hasPreservedUnder = false,
+    hasPlainBacktick = false,
+    hasBoundary = false,
     emitted = false,
     prevBlock = false,
     prevBreak = false,
@@ -48,6 +47,9 @@ export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks): stri
     bsIdx = 0,
     firstIdx = -1,
     lastIdx = -1
+  let runsProbe = sharedProbe
+  const getProbe = () =>
+    (runsProbe ??= createFollowingBacktickRuns(extraRuns, nodes, breaks === 'item'))
 
   const pushChunk = (chunk: string, kind: number) => {
     if (!chunk) {
@@ -67,12 +69,14 @@ export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks): stri
   const emitChunk = (md: string, block: boolean, endsBreak: boolean, kind: number) => {
     if (block || prevBlock) {
       if (emitted && !prevBreak) {
-        pushChunk(LINE_BREAK_TAG, PART_BREAK)
+        pushChunk(inline.LINE_BREAK_TAG, PART_BREAK)
       }
     } else if (ws) {
       pushChunk(ws, PART_PLAIN)
     }
     ws = ''
+    hasPlainBacktick ||= kind === PART_PLAIN && md.includes('`')
+    hasBoundary ||= kind === PART_CODE || kind === PART_OTHER
     pushChunk(md, kind)
     emitted = true
     prevBlock = block
@@ -81,7 +85,7 @@ export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks): stri
 
   const hasOddBs = (): boolean => {
     if (parts.length !== bsIdx) {
-      bsOdd = oddTrailBs(parts, bsIdx, bsOdd)
+      bsOdd = delim.oddTrailBs(parts, bsIdx, bsOdd)
       bsIdx = parts.length
     }
     return bsOdd
@@ -94,15 +98,17 @@ export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks): stri
     const raw = text.replace(/\u00a0/g, ' ')
     text = ''
     if (breaks === 'item' && /^[ \t\r\n]*$/.test(raw)) {
-      ws += oneLine(raw)
+      ws += inline.oneLine(raw)
       return
     }
-    let value = breaks === 'newline' ? raw : oneLine(raw)
-    if (underDepth > 0 && value.includes('_') && hasRawUnder(value)) {
+    // Before oneLine: the `&lt;br>` it writes is markup, not text to encode.
+    const literal = encodeInlineText(raw, flags)
+    let value = breaks === 'newline' ? literal : inline.oneLine(literal)
+    if (underDepth > 0 && value.includes('_') && delim.hasRawUnder(value)) {
       hasUnder = true
     }
     if (starDepth > 0 && value.includes('*')) {
-      value = encodeStarRun(
+      value = inline.encodeStarRun(
         value,
         parts.at(-1) ?? '',
         kinds.at(-1) ?? PART_OTHER,
@@ -115,9 +121,9 @@ export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks): stri
 
   const flushCode = () => {
     if (code) {
-      const md = codeMarkdown(code)
+      const md = inline.codeMarkdown(code)
       code = ''
-      emitChunk(md, false, false, PART_OTHER)
+      emitChunk(md, false, false, PART_CODE)
     }
   }
   const flushPending = () => {
@@ -126,6 +132,9 @@ export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks): stri
   }
 
   const emitMark = (kind: 'strong' | 'em' | 'strike', el: Element) => {
+    if (code && !hasMarkContent(el, breaks === 'item')) {
+      return
+    }
     flushPending()
     const sPrevBlock = prevBlock
     const sEmitted = emitted
@@ -139,8 +148,8 @@ export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks): stri
     const expUnder = kind === 'strike' ? null : strong ? '__' : '_'
     const preserved =
       expUnder !== null && el.getAttribute(UNDERSCORE_DELIMITER_ATTRIBUTE) === expUnder
-    const oddBs =
-      !outerWs && !(sPrevBlock && sEmitted && !sPrevBreak) && kind !== 'strike' && hasOddBs()
+    const blockSep = sPrevBlock && sEmitted && !sPrevBreak ? inline.LINE_BREAK_TAG : ''
+    const oddBs = !outerWs && !blockSep && kind !== 'strike' && hasOddBs()
     // Save parity cache after `hasOddBs()` so discarded empty marks retain the scanned prefix parity.
     const sBsIdx = bsIdx
     const sBsOdd = bsOdd
@@ -154,33 +163,29 @@ export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks): stri
     prevBlock = hasUnder = false
     firstIdx = lastIdx = -1
     markKind = kind
-    const stepDepth = (delta: 1 | -1) => {
-      if (preserved) {
-        underDepth += delta
-      } else if (kind !== 'strike') {
-        starDepth += delta
-      }
-    }
-    stepDepth(1)
+    const dUnder = preserved ? 1 : 0
+    const dStar = !preserved && kind !== 'strike' ? 1 : 0
+    underDepth += dUnder
+    starDepth += dStar
     visit(el.childNodes)
     flushPending()
-    if (ws) {
-      pushChunk(ws, PART_PLAIN)
-      ws = ''
-    }
-    stepDepth(-1)
+    pushChunk(ws, PART_PLAIN)
+    ws = ''
+    underDepth -= dUnder
+    starDepth -= dStar
     const innerUnder = hasUnder
     const innerFirst = firstIdx
     const innerLast = lastIdx
     hasUnder = sUnder || innerUnder
     markKind = sMark
 
-    const [lead, trail, fBody, lBody] = trimEdges(
+    const [lead, trail, fBody, lBody] = delim.trimEdges(
       parts,
       openIdx + 1,
       parts.length,
-      breaks === 'newline' ? null : LINE_BREAK_TAG
+      breaks === 'newline' ? null : inline.LINE_BREAK_TAG
     )
+    const hasBreak = (s: string) => s.includes('\n') || s.includes(inline.LINE_BREAK_TAG)
     if (fBody === -1) {
       if (!lead) {
         parts.length = kinds.length = preIdx
@@ -192,7 +197,8 @@ export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks): stri
         bsOdd = sBsOdd
         return
       }
-      parts[preIdx] = (sPrevBlock && sEmitted && !sPrevBreak ? LINE_BREAK_TAG : outerWs) + lead
+      parts[preIdx] = (blockSep || outerWs) + lead
+      kinds[preIdx] = hasBreak(parts[preIdx]!) ? PART_BREAK : PART_PLAIN
       parts.length = kinds.length = preIdx + 1
       bsIdx = Math.min(sBsIdx, preIdx)
       bsOdd = sBsOdd
@@ -200,39 +206,40 @@ export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks): stri
       lastIdx = preIdx
       emitted = true
       prevBlock = false
-      prevBreak = breaks === 'item' && endsBreak(el)
+      prevBreak = breaks === 'item' && delim.endsBreak(el)
       return
     }
 
-    const delim = kind === 'strike' ? '~~' : preserved ? expUnder : strong ? '**' : '*'
-    const blockSep = sPrevBlock && sEmitted && !sPrevBreak ? LINE_BREAK_TAG : ''
+    const markDelim = kind === 'strike' ? '~~' : preserved ? expUnder : strong ? '**' : '*'
     const needsBs = !blockSep && !outerWs && !lead && oddBs
     parts[preIdx] = blockSep && !lead ? blockSep : needsBs ? '\\' : `${blockSep || outerWs}${lead}`
-    kinds[preIdx] = blockSep && !lead ? PART_BREAK : needsBs ? PART_OPEN_DELIM : PART_PLAIN
-    parts[openIdx] = delim
+    kinds[preIdx] = hasBreak(parts[preIdx]!) ? PART_BREAK : needsBs ? PART_OPEN_DELIM : PART_PLAIN
+    parts[openIdx] = markDelim
     bsIdx = Math.min(bsIdx, preIdx)
     if (kind !== 'strike') {
-      escapeTrailBs(parts, fBody, lBody)
+      delim.escapeTrailBs(parts, fBody, lBody)
     }
 
     const closeIdx = parts.length
-    pushChunk(delim, PART_CLOSE_DELIM)
-    if (trail) {
-      pushChunk(trail, PART_PLAIN)
-    }
+    pushChunk(markDelim, PART_CLOSE_DELIM)
+    pushChunk(trail, hasBreak(trail) ? PART_BREAK : PART_PLAIN)
     const fIdx = innerFirst !== -1 && parts[innerFirst] ? innerFirst : fBody
     const lIdx = innerLast !== -1 && parts[innerLast] ? innerLast : lBody
     firstIdx = sFirst !== -1 ? sFirst : fIdx
     lastIdx = trail ? parts.length - 1 : lIdx
     hasPreservedUnder ||= preserved
-    const flags =
+    ;(marks ??= []).push(
+      openIdx,
+      closeIdx,
       (strong ? M_STRONG : 0) |
-      (preserved ? M_PRESERVED : 0) |
-      (preserved && innerUnder ? M_BLOCKED : 0)
-    ;(marks ??= []).push(openIdx, closeIdx, flags, fIdx, lIdx)
+        (preserved ? M_PRESERVED : 0) |
+        (preserved && innerUnder ? M_BLOCKED : 0),
+      fIdx,
+      lIdx
+    )
     emitted = true
     prevBlock = false
-    prevBreak = breaks === 'item' && endsBreak(el)
+    prevBreak = breaks === 'item' && delim.endsBreak(el)
   }
 
   const visit = (list: Iterable<Node>) => {
@@ -240,7 +247,7 @@ export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks): stri
       if (child.nodeType === Node.TEXT_NODE) {
         if (child.textContent) {
           flushCode()
-          text += child.textContent
+          text += inline.textAfterBareUrl(child, parts)
         }
         continue
       }
@@ -248,48 +255,45 @@ export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks): stri
         continue
       }
       const tag = child.tagName.toLowerCase()
-      if (
-        tag === 'code' &&
-        child.parentElement &&
-        child.parentElement.tagName.toLowerCase() !== 'pre'
-      ) {
+      if (tag === 'code' && child.parentElement && !/^pre$/i.test(child.parentElement.tagName)) {
         flushText()
-        code += textContent(child).replace(/\n/g, ' ')
-      } else if (tag === 'label') {
-        continue
+        code += inline.textContent(child).replace(/\r\n?|\n/g, ' ')
       } else if (tag === 'br') {
         flushPending()
+        const wrap = breaks === 'item' && delim.isWrapBreak(child)
         emitChunk(
-          breaks === 'newline' ? '\n' : LINE_BREAK_TAG,
+          breaks === 'newline' || wrap ? '\n' : inline.LINE_BREAK_TAG,
           false,
-          breaks === 'item',
+          breaks === 'item' && !wrap,
           PART_BREAK
         )
       } else if (tag === 'img') {
         flushPending()
-        emitChunk(imgMd(child), false, false, PART_OTHER)
+        emitChunk(inline.imgMd(child, (flags & 2) !== 0), false, false, PART_OTHER)
       } else if (tag === 'a') {
         flushPending()
-        const [md, resetBsAt] = anchorMd(
+        const [md, resetBsAt] = inline.anchorMd(
           child,
-          runInline(child.childNodes, breaks),
+          (labelFlags, runs) => runInline(child.childNodes, breaks, labelFlags | 8, runs),
+          breaks !== 'newline',
+          () => getProbe()(child),
           parts,
           kinds,
           !ws && !(prevBlock && emitted && !prevBreak),
           hasOddBs
         )
-        if (resetBsAt !== -1) {
-          bsIdx = Math.min(bsIdx, resetBsAt)
-        }
+        bsIdx = resetBsAt === -1 ? bsIdx : Math.min(bsIdx, resetBsAt)
         emitChunk(md, false, false, PART_OTHER)
       } else if (breaks === 'item' && (tag === 'p' || tag === 'div')) {
-        const md = runInline(child.childNodes, breaks).trim()
+        const probe = encodeAll ? null : getProbe()
+        const runs = probe ? probe(child) : extraRuns
+        const md = runInline(child.childNodes, breaks, flags, runs, probe).trim()
         if (md) {
           flushPending()
-          emitChunk(md, true, endsBreak(child), PART_OTHER)
+          emitChunk(md, true, delim.endsBreak(child), PART_OTHER)
         }
-      } else {
-        const mk = markTag(tag)
+      } else if (tag !== 'label') {
+        const mk = inline.markTag(tag)
         if (mk) {
           emitMark(mk, child)
         } else {
@@ -301,11 +305,10 @@ export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks): stri
 
   visit(nodes)
   flushPending()
-  if (ws && !prevBlock) {
-    pushChunk(ws, PART_PLAIN)
-  }
-  if (marks) {
-    finalizeMarks(parts, kinds, marks, hasPreservedUnder)
+  pushChunk(prevBlock ? '' : ws, PART_PLAIN)
+  finalizeMarks(parts, kinds, marks, hasPreservedUnder)
+  if (hasPlainBacktick && (checkPlain || marks !== null || hasBoundary)) {
+    protectCodeBackticks(parts, kinds, extraRuns, flags, breaks !== 'newline')
   }
   return parts.join('')
 }
