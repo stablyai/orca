@@ -34,6 +34,7 @@ export function useSourceControlCommitAction({
   head,
   branchName,
   entries,
+  displayedUpstream,
   unresolvedConflictCount,
   updateCommitDraft,
   worktreePath
@@ -50,6 +51,7 @@ export function useSourceControlCommitAction({
   head: string | null
   branchName: string
   entries: SourceControlWorktreeContext['entries']
+  displayedUpstream: SourceControlWorktreeContext['remoteStatus']
   unresolvedConflictCount: number
   updateCommitDraft: SourceControlWorktreeOperationState['updateCommitDraft']
   worktreePath: string | null
@@ -101,7 +103,14 @@ export function useSourceControlCommitAction({
               memberReview?.memberRootPath === target.worktreePath ? memberReview : null
             const proof = options?.memberProof ?? member?.capture?.()
             if (member && proof && !options?.target) {
-              await verifyMemberProof(proof, target, head, branchName, entries)
+              await verifyMemberProof(
+                proof,
+                target,
+                head,
+                branchName,
+                entries,
+                options?.memberProof ? { upstream: displayedUpstream } : undefined
+              )
             }
             const commitResult = member
               ? await member.commit(message, proof)
@@ -177,6 +186,7 @@ export function useSourceControlCommitAction({
       head,
       branchName,
       entries,
+      displayedUpstream,
       updateCommitDraft,
       unresolvedConflictCount,
       worktreePath

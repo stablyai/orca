@@ -20,7 +20,7 @@ describe('StatusPorcelainParser', () => {
         path: 'dir/file name.ts',
         status: 'modified',
         area: 'staged',
-        indexExecutable: true,
+        indexMode: '100755',
         indexOid: 'bbbb'
       },
       { path: 'dir/file name.ts', status: 'modified', area: 'unstaged', indexOid: 'bbbb' }

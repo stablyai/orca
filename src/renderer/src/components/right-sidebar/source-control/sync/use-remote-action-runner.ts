@@ -1,4 +1,4 @@
-import { verifyMemberProof } from '../panel/verify-member-proof'
+import { reviewedPushLease, verifyMemberProof } from '../panel/verify-member-proof'
 import { useTaskFolderMemberReview, type MemberProof } from '../panel/task-folder-member-review'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store'
@@ -7,8 +7,7 @@ import { sourceControlConnectionId, useSourceControlScope } from '../panel/workt
 import { isSyncPushStageError } from '@/lib/source-control/remote/source-control-remote-error'
 import {
   captureSourceControlRecoveryEntrySnapshot,
-  type SourceControlActionError,
-  type SourceControlRecoveryStatusEntry
+  type SourceControlActionError
 } from './action-error'
 import type { SourceControlOperationTarget } from '../listing/operation-target'
 import type { SourceControlFileListing } from '../listing/use-file-listing'
@@ -43,7 +42,7 @@ export function useSourceControlRemoteActionRunner({
   activeWorktree,
   activeWorktreeId,
   head,
-  entries,
+  displayedUpstream,
   branchName,
   effectiveBaseRef,
   fastForwardBranch,
@@ -63,7 +62,7 @@ export function useSourceControlRemoteActionRunner({
   activeWorktree: SourceControlWorktreeContext['activeWorktree']
   activeWorktreeId: string | null
   head: string | null
-  entries: SourceControlWorktreeContext['entries']
+  displayedUpstream: SourceControlWorktreeContext['remoteStatus']
   branchName: string
   effectiveBaseRef: string | null
   fastForwardBranch: SourceControlStoreActions['fastForwardBranch']
@@ -116,15 +115,10 @@ export function useSourceControlRemoteActionRunner({
       const sequence = operationStore.getState().remoteActionSequence + 1
       operationStore.setState({ remoteActionSequence: sequence, remoteActionError: null })
       const targetIsActiveWorktree = target.worktreeId === activeWorktreeId
-      const recoveryEntrySnapshot = captureSourceControlRecoveryEntrySnapshot(
-        targetIsActiveWorktree
-          ? ([
-              ...grouped.staged,
-              ...grouped.unstaged,
-              ...grouped.untracked
-            ] satisfies SourceControlRecoveryStatusEntry[])
-          : []
-      )
+      const entries = targetIsActiveWorktree
+        ? [...grouped.staged, ...grouped.unstaged, ...grouped.untracked]
+        : []
+      const recoveryEntrySnapshot = captureSourceControlRecoveryEntrySnapshot(entries)
       const failureBranchName = targetIsActiveWorktree ? branchName || null : null
       // A push or pull that lands reconciles with the remote, so the post-rebase Pull hiding retires.
       // A rejected one leaves the divergence the rebase made, so the marker stays.
@@ -142,12 +136,15 @@ export function useSourceControlRemoteActionRunner({
                 await runWithFinally(async () => {
                   const proof = options?.memberProof ?? memberReview.capture?.()
                   if (proof && !options?.target && !options?.memberProof) {
-                    await verifyMemberProof(proof, target, head, branchName, entries)
+                    await verifyMemberProof(proof, target, head, branchName, entries, {
+                      upstream: displayedUpstream
+                    })
                   }
                   await memberReview.push(
                     {
                       pushTarget: target.pushTarget,
-                      forceWithLease: kind === 'force_push',
+                      forceWithLease:
+                        kind === 'force_push' ? reviewedPushLease(displayedUpstream) : false,
                       setUpstream: kind === 'publish'
                     },
                     proof
@@ -284,7 +281,7 @@ export function useSourceControlRemoteActionRunner({
       activeWorktree?.pushTarget,
       activeWorktreeId,
       head,
-      entries,
+      displayedUpstream,
       branchName,
       fetchBranch,
       fastForwardBranch,

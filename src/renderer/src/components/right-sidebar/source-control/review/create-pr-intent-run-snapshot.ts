@@ -1,4 +1,4 @@
-import { unchangedIndex, unchangedReview } from '../panel/verify-member-proof'
+import { unchangedIndex, unchangedReview, unchangedUpstream } from '../panel/verify-member-proof'
 import { bulkStageRuntimeGitPaths } from '@/runtime/source-control/git/runtime-git-working-tree-client'
 import { operationGitContext } from '../listing/operation-target'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
@@ -70,6 +70,7 @@ export function createCreatePrIntentRunSnapshot({
     // Capture before the strict read so later edits cannot replace the run's proof.
     if (memberProof && (firstReview?.needsRefresh || needsProofAfterUpdate)) {
       memberProof.token = await memberProof.refresh()
+      memberProof.refreshed = true
       memberProof.needsRefresh = false
     }
     const refreshed = await refreshGitStatusForCreatePrIntent(token)
@@ -88,6 +89,7 @@ export function createCreatePrIntentRunSnapshot({
       firstReview &&
       (!initialHead ||
         initialHead !== refreshed.status.head ||
+        !unchangedUpstream(initialUpstreamStatus, refreshed.upstreamStatus) ||
         !unchangedReview(initialEntries, refreshed.status.entries))
     ) {
       throw new Error('Repository changed during review preparation')

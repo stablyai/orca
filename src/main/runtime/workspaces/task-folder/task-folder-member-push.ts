@@ -1,7 +1,7 @@
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { prepareWorktreePushTarget } from '../../../ipc/worktrees/worktree-remote'
 import { readOperationInProgress } from '../../../git/source-control/mutations/git-conflict-operation'
-import type { GitPushTarget } from '../../../../shared/worktree/types'
+import type { GitPushLease, GitPushTarget } from '../../../../shared/worktree/types'
 import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
 import { validateGitPushTarget } from '../../../git/remotes/push-target-validation'
 import { getGitCurrentBranchNameStrict } from '../../../../shared/git/refs/git-current-branch'
@@ -68,7 +68,7 @@ export async function pushFoundCompanionMember(
   member: TaskFolderMemberCheckout,
   expectedStatus: string | undefined,
   pushTarget?: GitPushTarget,
-  forceWithLease?: boolean,
+  forceWithLease?: boolean | GitPushLease,
   setUpstream?: boolean
 ): Promise<{ branch: string; remote: string; compareUrl: string | null }> {
   await assertMemberIdentity(member)
@@ -135,7 +135,17 @@ export async function pushFoundCompanionMember(
   if (setUpstream && !pushFlags.includes('-u')) {
     pushFlags.push('-u')
   }
-  if (forceWithLease && !pushFlags.some((flag) => flag.startsWith('--force-with-lease'))) {
+  if (forceWithLease && typeof forceWithLease === 'object') {
+    const { upstreamName, upstreamOid } = forceWithLease
+    if (
+      upstreamName !== `${effectiveRemote}/${destinationBranch}` ||
+      !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(upstreamOid) ||
+      pushFlags.some((flag) => flag.startsWith('--force-with-lease'))
+    ) {
+      throw new Error('The push destination changed. Refresh and review the remote branch.')
+    }
+    pushFlags.push(`--force-with-lease=refs/heads/${destinationBranch}:${upstreamOid}`)
+  } else if (forceWithLease && !pushFlags.some((flag) => flag.startsWith('--force-with-lease'))) {
     pushFlags.push('--force-with-lease')
   }
   await reviewedStatus(member, expectedStatus)

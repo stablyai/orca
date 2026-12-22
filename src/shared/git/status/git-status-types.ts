@@ -88,8 +88,8 @@ export type GitUncommittedEntry = {
   oldPath?: string
   // Porcelain v2 hI: an index rewrite can keep the status letters, so open diffs compare this to reload. Older hosts omit it.
   indexOid?: string
-  // Changing only the executable bit leaves the blob ID unchanged.
-  indexExecutable?: true
+  // Executables and symlinks can share a regular file's blob. Omit the default 100644 mode.
+  indexMode?: string
   conflictKind?: GitConflictKind
   conflictStatus?: GitConflictResolutionStatus
   conflictStatusSource?: GitConflictStatusSource

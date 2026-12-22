@@ -90,7 +90,7 @@ export async function runCreatePrIntentBranchPrep({
   const pending = member && snapshot.entries.filter(isStageableStatusEntry)
   if (member && pending?.length) {
     const staged = snapshot.entries.some((entry) => entry.area === 'staged')
-    if (updating || staged || !operationStore.getState().draft.trim()) {
+    if (member.refreshed || updating || staged || !operationStore.getState().draft.trim()) {
       // Bulk stage returns no proof of which blobs were added. Let the user review the resulting index.
       if (await stageLatestIntentPaths()) {
         setCreatePrIntentNotice({

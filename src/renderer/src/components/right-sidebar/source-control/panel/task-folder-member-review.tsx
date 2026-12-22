@@ -16,6 +16,7 @@ import { useTranslate } from '@/i18n/use-translate'
 export type MemberProof = {
   selectedPaths?: string[]
   needsRefresh?: boolean
+  refreshed?: boolean
   token: string | undefined
   refresh: () => Promise<string>
 }

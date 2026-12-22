@@ -241,3 +241,30 @@ it.each([
 
   expect(result.compareUrl).toBe(expected)
 })
+
+it('refuses to replace a teammate’s commit fetched after the task reviewed its lease', async () => {
+  const parent = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-task-lease-')))
+  tempDirs.push(parent)
+  const remote = path.join(parent, 'remote.git')
+  const root = path.join(parent, 'web')
+  git(parent, 'init', '-q', '--bare', remote)
+  git(parent, 'init', '-q', '-b', 'topic', root)
+  git(root, 'remote', 'add', 'origin', remote)
+  git(root, 'commit', '-q', '--allow-empty', '-m', 'reviewed')
+  const upstreamOid = git(root, 'rev-parse', 'HEAD').trim()
+  git(root, 'commit', '-q', '--allow-empty', '-m', 'teammate')
+  git(root, 'push', '-qu', 'origin', 'topic')
+  git(root, 'reset', '--hard', upstreamOid)
+  git(root, 'commit', '-q', '--allow-empty', '-m', 'local')
+
+  await expect(
+    pushCompanionMember({
+      store: companionStore(root),
+      worktreeId: 'task-ws',
+      memberRootPath: root,
+      expectedStatus: await readStatusToken(root),
+      forceWithLease: { upstreamName: 'origin/topic', upstreamOid }
+    })
+  ).rejects.toThrow()
+  expect(git(remote, 'log', '-1', '--format=%s', 'topic').trim()).toBe('teammate')
+})

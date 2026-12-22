@@ -193,7 +193,7 @@ class CachedDiffReader {
       path: field,
       status: parseStatusChar(code),
       area: 'staged',
-      ...(indexMode === '100755' ? { indexExecutable: true as const } : {}),
+      ...(indexMode !== '100644' ? { indexMode } : {}),
       indexOid,
       // Porcelain v2 gives a staged gitlink with a clean checkout `S...`.
       ...(gitlink ? { submodule: parseSubmoduleStatus('S...', code) } : {})

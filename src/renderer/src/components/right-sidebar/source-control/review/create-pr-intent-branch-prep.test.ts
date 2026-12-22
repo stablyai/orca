@@ -12,7 +12,7 @@ it('rejects a replaced staged blob across a task fast-forward before auto-stagin
       { area: 'staged', status: 'modified', path: 'a', indexOid: 'a1' },
       { area: 'untracked', status: 'untracked', path: 'c' }
     ],
-    initialUpstreamStatus: undefined,
+    initialUpstreamStatus: { hasUpstream: true, ahead: 0, behind: 1 },
     operationTarget: { worktreeId: 'wt', worktreePath: '/repo', target: { kind: 'local' } },
     memberProof: { token: 'reviewed', refresh: async () => 'new' },
     runIsCurrent: () => true,

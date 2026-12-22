@@ -1,3 +1,5 @@
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { shouldForcePushWithLeaseForUpstream } from '../../../../../../shared/git/remotes/git-upstream-status'
 import { useCallback, useEffect, useRef } from 'react'
 import { useTaskFolderMemberReview } from '../panel/task-folder-member-review'
@@ -85,11 +87,13 @@ export function useSourceControlCommitFlows(foundation: SourceControlPanelFounda
             entry.path !== old.path ||
             entry.oldPath !== old.oldPath ||
             entry.indexOid !== old.indexOid ||
-            entry.indexExecutable !== old.indexExecutable ||
+            entry.indexMode !== old.indexMode ||
             entry.status !== old.status
           )
         }))
     const upstreamChanged =
+      last.remoteStatus?.hasUpstream !== remoteStatus?.hasUpstream ||
+      last.remoteStatus?.upstreamOid !== remoteStatus?.upstreamOid ||
       last.remoteStatus?.upstreamName !== remoteStatus?.upstreamName ||
       last.remoteStatus?.ahead !== remoteStatus?.ahead ||
       last.remoteStatus?.behind !== remoteStatus?.behind
@@ -120,6 +124,7 @@ export function useSourceControlCommitFlows(foundation: SourceControlPanelFounda
     head,
     branchName,
     entries: foundation.entries,
+    displayedUpstream: remoteStatusForActions ?? remoteStatus,
     unresolvedConflictCount: unresolvedConflicts.length,
     updateCommitDraft,
     worktreePath
@@ -154,7 +159,7 @@ export function useSourceControlCommitFlows(foundation: SourceControlPanelFounda
     operationStore
   })
   const { runRemoteAction } = useSourceControlRemoteActionRunner({
-    entries: foundation.entries,
+    displayedUpstream: remoteStatusForActions ?? remoteStatus,
     head,
     activeRepoTarget,
     activeWorktree,
@@ -183,15 +188,18 @@ export function useSourceControlCommitFlows(foundation: SourceControlPanelFounda
       if (!ok) {
         return
       }
-      // Commit & Force Push retains remoteKind push; select the explicit lease-force path.
-      if (
+      const force =
         remoteKind === 'push' &&
         shouldForcePushWithLeaseForUpstream(remoteStatusForActions ?? remoteStatus)
-      ) {
-        await runRemoteAction('force_push', { memberProof })
-        return
+      const result = await runRemoteAction(force ? 'force_push' : remoteKind, { memberProof })
+      if (memberProof && result.status === 'skipped') {
+        toast.info(
+          translate(
+            'auto.components.right.sidebar.SourceControl.memberPushSkipped',
+            'Committed locally. Another operation is running. Push when it finishes.'
+          )
+        )
       }
-      await runRemoteAction(remoteKind, { memberProof })
     },
     [handleCommit, remoteStatus, remoteStatusForActions, runRemoteAction, review, worktreePath]
   )

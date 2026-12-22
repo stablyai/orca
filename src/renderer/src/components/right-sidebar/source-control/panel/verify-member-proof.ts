@@ -1,5 +1,10 @@
 import { isStageableStatusEntry } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type {
+  GitStatusEntry,
+  GitUpstreamStatus
+} from '../../../../../../shared/git/status/git-status-types'
+import { getRuntimeGitUpstreamStatus } from '@/runtime/source-control/git/runtime-git-sync-client'
+import { SyncRequiresReviewError } from '@/lib/source-control/remote/source-control-remote-error'
 import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
 import { operationGitContext, type SourceControlOperationTarget } from '../listing/operation-target'
 import type { MemberProof } from './task-folder-member-review'
@@ -15,12 +20,14 @@ export function unchangedIndex(before: GitStatusEntry[], after: GitStatusEntry[]
     if (entry.area !== 'staged') {
       continue
     }
+    if (!entry.indexOid) {
+      throw new SyncRequiresReviewError('Update the workspace host to verify the staged files.')
+    }
     const old = previous.get(entry.path)
     if (
       !old ||
-      !entry.indexOid ||
       old.indexOid !== entry.indexOid ||
-      old.indexExecutable !== entry.indexExecutable ||
+      old.indexMode !== entry.indexMode ||
       old.status !== entry.status ||
       old.oldPath !== entry.oldPath
     ) {
@@ -46,19 +53,42 @@ export function unchangedReview(before: GitStatusEntry[], after: GitStatusEntry[
   )
 }
 
+export function unchangedUpstream(
+  displayed: GitUpstreamStatus | undefined,
+  current: GitUpstreamStatus
+): boolean {
+  return (
+    !!displayed &&
+    displayed.hasUpstream === current.hasUpstream &&
+    displayed.upstreamName === current.upstreamName &&
+    displayed.ahead === current.ahead &&
+    displayed.behind === current.behind &&
+    (!displayed.upstreamOid || displayed.upstreamOid === current.upstreamOid)
+  )
+}
+
+export function reviewedPushLease(upstream: GitUpstreamStatus | undefined) {
+  if (!upstream?.hasUpstream || !upstream.upstreamName || !upstream.upstreamOid) {
+    throw new SyncRequiresReviewError('Refresh and review the remote branch before force pushing.')
+  }
+  return { upstreamName: upstream.upstreamName, upstreamOid: upstream.upstreamOid }
+}
+
 // Pin the proof before reading the index. A later edit must fail the host's token check.
 export async function verifyMemberProof(
   proof: MemberProof,
   target: SourceControlOperationTarget,
   head: string | null,
   branchName: string,
-  entries: GitStatusEntry[]
+  entries: GitStatusEntry[],
+  push?: { upstream: GitUpstreamStatus | undefined }
 ): Promise<void> {
   if (proof.needsRefresh) {
     proof.token = await proof.refresh()
     proof.needsRefresh = false
   }
-  const status = await getRuntimeGitStatus(operationGitContext(target), {
+  const context = operationGitContext(target)
+  const status = await getRuntimeGitStatus(context, {
     admissionTier: 'interactive',
     wakeWslDistro: true,
     includeLineStats: false,
@@ -66,11 +96,18 @@ export async function verifyMemberProof(
   })
   if (
     status.readError ||
-    !head ||
-    status.head !== head ||
-    status.branch !== `refs/heads/${branchName}` ||
-    !unchangedReview(entries, status.entries)
+    (status.head ?? null) !== head ||
+    status.branch !== (branchName ? `refs/heads/${branchName}` : undefined) ||
+    !unchangedReview(entries, status.entries) ||
+    (push &&
+      (!branchName ||
+        !unchangedUpstream(
+          push.upstream,
+          await getRuntimeGitUpstreamStatus(context, target.pushTarget)
+        )))
   ) {
-    throw new Error('Repository changed. Refresh and review the changes before retrying.')
+    throw new SyncRequiresReviewError(
+      'Repository changed. Refresh and review the changes before retrying.'
+    )
   }
 }
