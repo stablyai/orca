@@ -253,11 +253,11 @@ export async function submitFolderWorkspaceCreate({
       value: ReturnType<typeof activateAndRevealFolderWorkspace>
     } = { value: false }
     const revealWorkspace = (): boolean => {
+      const startTerminal = !launchFailed && !structuredLaunch && !hostStartsTerminal
       activationHolder.value = activateAndRevealFolderWorkspace(workspace.id, {
+        clearSidebarFilters: true,
         agent: launchFailed ? null : quickAgent,
-        ...(!launchFailed && !structuredLaunch && !hostStartsTerminal && startup
-          ? { startup }
-          : {}),
+        ...(startTerminal && startup ? { startup } : {}),
         ...(result.setup ? { setup: result.setup } : {}),
         backendStartupTerminalSpawned: result.startupTerminal?.spawned === true,
         ...(!launchFailed && structuredLaunch ? { providesInitialSurface: true } : {}),

@@ -4,6 +4,9 @@ import { useAppStore } from '@/store/index'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { getVisibleWorktreeShortcutTargets } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
 import { worktreePassesSidebarFilters } from '@/components/sidebar/worktree-list/listing/worktree-filter-visibility'
+import { projectFilterForFolderReveal } from '@/components/sidebar/worktree-list/controls/project-filter-reveal'
+import { findFolderWorkspaceOwner } from '../ownership/folder-workspace-runtime-owner'
+import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
 import { sidebarHasActiveFilters } from '@/components/sidebar/worktree-list/controls/sidebar-filter-actions'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
@@ -14,6 +17,21 @@ import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-reco
 
 function wasHiddenBySidebarFilters(worktreeId: string, executionHostId?: ExecutionHostId): boolean {
   const state = useAppStore.getState()
+  const scope = parseWorkspaceKey(worktreeId)
+  if (scope?.type === 'folder') {
+    if (!state.filterRepoIds?.length) {
+      return false
+    }
+    const folder = findFolderWorkspaceOwner(state, scope.folderWorkspaceId, executionHostId)
+    return (
+      !!folder &&
+      projectFilterForFolderReveal(
+        state,
+        folder.projectGroupId,
+        executionHostId ?? getFolderWorkspaceHostId(folder, state.projectGroups)
+      ) !== null
+    )
+  }
   // Some lightweight callers/tests provide only the activation slice of state.
   if (!selectWorktreesByRepo(state) || !sidebarHasActiveFilters(state)) {
     return false
@@ -50,10 +68,7 @@ export function jumpToWorktreeFromSidebar(
   worktreeId: string,
   options?: { executionHostId?: ExecutionHostId }
 ): boolean {
-  // Folder workspaces aren't in the worktree filter pipeline; only git worktrees can be filter-hidden.
-  const hiddenBeforeActivation =
-    parseWorkspaceKey(worktreeId)?.type !== 'folder' &&
-    wasHiddenBySidebarFilters(worktreeId, options?.executionHostId)
+  const hiddenBeforeActivation = wasHiddenBySidebarFilters(worktreeId, options?.executionHostId)
 
   // Workspace dispatch owns folder/worktree routing and folder path-status guards.
   const activated = activateAndRevealWorkspace(worktreeId, {

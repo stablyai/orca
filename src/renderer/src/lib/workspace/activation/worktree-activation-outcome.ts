@@ -31,10 +31,7 @@ export type WorkspaceRevealOptions = WorktreeActivationSurfaceSelection & {
   fromOwnerRouting?: boolean
 }
 
-export type FolderWorkspaceActivationOptions = Omit<
-  WorkspaceRevealOptions,
-  'clearSidebarFilters'
-> & {
+export type FolderWorkspaceActivationOptions = WorkspaceRevealOptions & {
   setup?: WorktreeSetupLaunch
   backendStartupTerminalSpawned?: boolean
   startup?: WorktreeStartupPayload
