@@ -31,6 +31,7 @@ import type { ForeignDirectMailboxRoutingMethods } from './messages/foreign-dire
 import type { MailboxPointerEnterStateMethods } from './messages/mailbox-pointer-enter-state'
 import type { MessageInboxMethods } from './messages/message-inbox'
 import type { BotRequestStoreMethods } from './bot-requests/bot-request-store'
+import type { CaseMailStoreMethods } from './case-mail/case-mail-store'
 import type { BotConversationActsForMethods } from './bot-requests/bot-conversation-acts-for-store'
 import type { BotRunResendMethods } from './bot-requests/bot-run-resend-store'
 import type { BotRequestOutcomeMethods } from './bot-requests/bot-request-outcomes'
@@ -73,6 +74,7 @@ import type { WorkerTerminalTransferMethods } from './worker-terminal/worker-ter
 export type OrchestrationDbMethods = AttemptObservationStoreMethods &
   BotGroupStoreDbMethods &
   BotRequestStoreMethods &
+  CaseMailStoreMethods &
   BotConversationActsForMethods &
   BotRunResendMethods &
   MailWakeAttemptStoreMethods &

@@ -49,6 +49,7 @@ import {
 } from './legacy-attachment-recipient-refusal'
 import { supersededReplyWarning } from './superseded-reply-warning'
 import { withDeliveryHoldWarning } from './send-delivery-hold'
+import { assertPeerMailNotHome } from './case-mail-home'
 
 export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   name: 'orchestration.reply',
@@ -77,6 +78,9 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   ) => {
     const db = runtime.getOrchestrationDb()
     const { original } = access
+    // A paired Orca coordinating here may not answer into a Home Chat; local owners and workers may.
+    const peerCaller = orchestrationCaller?.kind === 'peer'
+    assertPeerMailNotHome(runtime, original.to_handle, peerCaller, db)
     const answerWithHold = <T>(
       receipt: T,
       question: { message_id: string; dispatch_id: string },
@@ -195,6 +199,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         terminalRecipient
       })
     )
+    assertPeerMailNotHome(runtime, recipient.to, peerCaller, db)
     const replyFrom = params.from ?? original.to_handle
     const answerTurn = await groupAnswerTurn(
       runtime,

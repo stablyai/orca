@@ -9,6 +9,7 @@ import type { OrchestrationDb } from '../../../../orchestration/db/orchestration
 import { pairedLabelComputer } from '../../../../../../shared/orchestration/mailbox/paired-sender-name'
 import { readPeerMailAskers } from './peer-mail-askers'
 import { agentMessageSenderName } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
+import { assertPeerMailNotHome } from '../messaging/case-mail-home'
 
 // Deliveries being admitted on this Orca, by message id.
 const admitting = new Set<string>()
@@ -36,6 +37,15 @@ export async function deliverPeerMailToBot(
     orcaSessionId: null
   }
   const named = params.chat !== undefined || params.item !== undefined
+  // `--chat new` opens a non-Home chat; an item's own chat (and its Home fallback) is chosen by routing.
+  // Mail already stored is a replay, not a new delivery.
+  if (!db.getMessageById(params.messageId)) {
+    if (params.chat === undefined && params.item === undefined) {
+      assertPeerMailNotHome(runtime, params.to, true)
+    } else if (params.chat !== undefined && params.chat !== 'new') {
+      assertPeerMailNotHome(runtime, params.chat, true)
+    }
+  }
   // A reply carries no type and is stored as a local reply is, never as a new request.
   const reply = params.type === undefined && !named
   const reach = (): boolean =>

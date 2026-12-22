@@ -19,6 +19,8 @@ import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { resolveReplyRecipient } from './recipient-routing'
 import type { TerminalAgentRecipient } from './session-recipient'
 import { creatorSession } from './bot-recipient'
+import { botRequestRecord } from './bot-request-record'
+import { createChatOrcaSessionIdResolver } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { partyReadsRoleMailbox } from '../../../../orchestration/addressing/role-mailbox-reader'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { StructuredMailFollowUp } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
@@ -78,8 +80,15 @@ export function refusedReplyFollowUp(
   const senderBot = senderSession ? botOfSession(runtime.bots, senderSession) : null
   if (request) {
     const replierBot = replier.sessionId ? botOfSession(runtime.bots, replier.sessionId) : null
-    if (replierBot?.id === request.to_bot_id) {
-      return null
+    if (replierBot?.id === request.to_bot_id && replier.sessionId) {
+      const caseId = botRequestRecord(db, original.id)?.caseId
+      if (
+        !caseId ||
+        db.getCaseChat(caseId, replierBot.id) ===
+          createChatOrcaSessionIdResolver()(replier.sessionId)
+      ) {
+        return null
+      }
     }
   } else if (senderBot) {
     const creator = creatorSession(db, replier.identity).sessionId

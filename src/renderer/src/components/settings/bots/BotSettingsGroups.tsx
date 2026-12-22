@@ -38,6 +38,7 @@ import { wakeRelayedWslHost } from '@/runtime/hosts/relayed-wsl-hosts/relayed-ws
 import { SettingsSubsectionHeader, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { BotSettingsAccount, BotSettingsComputer } from './bot-settings-computers'
 import { useServerBotsEnabled } from './use-server-bots-enabled'
+import { BotCaseMailSetting } from './BotCaseMailSetting'
 import { connectorSummary, discordConnectorSummary } from './bot-settings-connector-summary'
 import { useBotSettingsServerDetail } from './bot-settings-server-detail'
 import { PairedServerAgentAccessSection } from './PairedServerAgentAccessSwitch'
@@ -293,6 +294,7 @@ function LiveServerGroup({ computer }: { computer: BotSettingsComputer }): React
         </p>
       ) : null}
       <ServerEnableRow hostId={computer.hostId} host={host} />
+      <BotCaseMailSetting hostId={computer.hostId} />
       <ComputerBots computer={computer} />
       <PairedHostServerAccessSwitches hostId={computer.hostId} />
       <ComputerConnectors computer={computer} />
@@ -377,6 +379,7 @@ function LocalGroup({ computer }: { computer: BotSettingsComputer }): React.JSX.
     <BotHostGroup icon={Laptop} title={computer.name} detail={email}>
       <ComputerBots computer={computer} />
       <LocalPairedServers />
+      <BotCaseMailSetting hostId={computer.hostId} />
       <ComputerConnectors computer={computer} />
       <GoogleAccountSettings target={botHostTarget(computer.hostId)} />
       <ComposioKeySection computer={computer} />

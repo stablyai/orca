@@ -39,6 +39,7 @@ import { recordWorkerStatusNoteIfOwnCoordinator } from './worker-status-note'
 import { sentSessionRequestRouting } from './sent-session-request-journal'
 import { prepareGroupMailBinding } from '../../../../../bots/bot-group-peer-mail-binding'
 import { withRecipientWarnings, type SendRecipientWarning } from './send-recipient-warning'
+import { guardPeerHome } from './case-mail-home'
 
 export const ORCHESTRATION_SEND_METHODS = [
   defineOrchestrationMethod({
@@ -144,13 +145,8 @@ export const ORCHESTRATION_SEND_METHODS = [
 
       const sendWarnings: SendRecipientWarning[] = []
       let messageRunId = routing.run?.id
-      const { capture, planFollowUp } = sentSessionRequestRouting(
-        runtime,
-        to,
-        orchestrationCaller,
-        params
-      )
-      const sentSessionRequest = capture && (await capture)
+      const journal = sentSessionRequestRouting(runtime, to, orchestrationCaller, params)
+      const sentSessionRequest = journal.capture && (await journal.capture)
       if (!isGroupAddress(to) && !to.startsWith('run:') && !to.startsWith('dispatch:')) {
         const recipient = resolveBareOrchestrationRecipient({
           runtime,
@@ -206,7 +202,7 @@ export const ORCHESTRATION_SEND_METHODS = [
             from,
             params,
             forItem,
-            planFollowUp: params.delivery === 'immediate' ? () => undefined : planFollowUp
+            planFollowUp: params.delivery === 'immediate' ? () => undefined : journal.planFollowUp
           }
           if (targetArgs.forItem !== undefined) {
             targetArgs.forItem = await dropWorkingWorkerSameItem(targetArgs)
@@ -269,6 +265,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         if (admit instanceof Promise && addressedDispatchId) {
           assertDispatchMailboxDeliverable(runtime, db, addressedDispatchId)
         }
+        guardPeerHome(runtime, db, sender, to, orchestrationCaller?.kind === 'peer')
         const sent = sendPointToPointMessage({
           params,
           runtime,

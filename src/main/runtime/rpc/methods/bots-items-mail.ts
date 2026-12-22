@@ -7,6 +7,8 @@ import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../shared/bots/bot-item-note-r
 import { nativeChatBotNoteAskedItems } from '../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../shared/bots/bot-item-mail-sender'
 import { botMailSession, botMailSessionStillCurrent } from '../../../bots/bot-mail-chat'
+import { botChatTakingMail, botChatTakingMailNow } from './bots-chats'
+import { isCaseMailHome } from './orchestration/messaging/case-mail-home'
 import { ownerCommentAttachmentBody } from '../../../bots/bot-item-comment-attachment-body'
 import { takeAdmittedCommentClaim } from '../../../bots/bot-item-comment-admitted-claims'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -167,8 +169,31 @@ export async function sendBotItemMail(
       console.warn('[bots] could not settle an answered chat question', error)
     }
   }
-  let sessionId = await botMailSession(runtime, bot, owed.chatId)
-  if (!selfEcho) {
+  const decision = owed.changes.find(
+    ({ event }) =>
+      event.kind === 'commented' &&
+      event.actor.kind === 'owner' &&
+      typeof event.data.answers === 'string'
+  )
+  const caseChatId = decision && db.getCaseChat(decision.item.uid, bot.id)
+  const chooseSession = async (current: Bot) =>
+    caseChatId
+      ? (await botChatTakingMail(runtime, current, caseChatId))?.sessionId
+      : botMailSession(runtime, current, owed.chatId)
+  let sessionId = await chooseSession(bot)
+  if (!sessionId) {
+    return false
+  }
+  const peerChanges = owed.changes.every(
+    ({ event }) => event.actor.kind === 'bot' && event.actor.botId !== bot.id
+  )
+  const passive =
+    selfEcho ||
+    (peerChanges &&
+      db.isCaseMailStrict() &&
+      (owed.changes.every(({ event }) => event.kind === 'commented') ||
+        isCaseMailHome(runtime, `orca_session_id:${sessionId}`, db)))
+  if (!passive) {
     const expired = new Set<string>()
     const comment = owed.changes.find(
       ({ event }) => ownerCommentAttachmentBody(event) !== null
@@ -193,7 +218,11 @@ export async function sendBotItemMail(
           ) {
             await claimItemMailUploads(claim, store.rootDir, sessionId, attachment, expired)
           }
-          if (botMailSessionStillCurrent(runtime, bot.id, owed.chatId, sessionId)) {
+          if (
+            caseChatId
+              ? botChatTakingMailNow(runtime, bot, caseChatId)?.sessionId === sessionId
+              : botMailSessionStillCurrent(runtime, bot.id, owed.chatId, sessionId)
+          ) {
             break
           }
           const current = runtime.bots.list().find((entry) => entry.id === bot.id)
@@ -203,7 +232,11 @@ export async function sendBotItemMail(
           if (attempt === 1) {
             return false
           }
-          sessionId = await botMailSession(runtime, current, owed.chatId)
+          const nextSession = await chooseSession(current)
+          if (!nextSession) {
+            return false
+          }
+          sessionId = nextSession
         }
       }
     }
@@ -261,12 +294,12 @@ export async function sendBotItemMail(
     const note = botItemNote(`m${owed.id}`, by, owed.changes, owner)
     if (note && nativeChatBotNoteAskedItems(note).length > 0) {
       const noted = await appendBotItemNote(sessionId, note)
-      if (!noted && selfEcho) {
+      if (!noted && passive) {
         return false
       }
     }
   }
-  if (selfEcho) {
+  if (passive) {
     let seen = notedSelfEchoes.get(db)
     if (!seen) {
       seen = new Set()

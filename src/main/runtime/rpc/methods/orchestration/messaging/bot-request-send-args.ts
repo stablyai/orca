@@ -4,10 +4,19 @@ import type { OrchestrationDb } from '../../../../orchestration/db/orchestration
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { ActingMail, ActingSender, ReceivingBot } from './bot-recipient'
 import type { SendParams } from './send-params'
+import type { CaseMail } from './case-mail'
 
 export type SendParamsInput = Pick<
   z.infer<typeof SendParams>,
-  'subject' | 'body' | 'type' | 'priority' | 'threadId' | 'item'
+  | 'subject'
+  | 'body'
+  | 'type'
+  | 'priority'
+  | 'threadId'
+  | 'item'
+  | 'caseId'
+  | 'actionId'
+  | 'caseApproval'
 >
 
 export type SendBotRequestArgs = ActingMail & {
@@ -34,4 +43,5 @@ export type SendBotRequestArgs = ActingMail & {
   chatPicked?: boolean
   /** Fall back to Home Chat at admission if the addressed chat is confirmed closed. */
   homeOnceClosed?: true
+  caseMail?: CaseMail
 }

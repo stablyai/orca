@@ -18,6 +18,7 @@ import { assertWorkerCanReport } from '../../../../orchestration/workers/reports
 import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
 import { finishedWorkerDispatch, refuseFinishedRemoteWorker } from './finished-worker-mail'
 import { isDispatchAssignee } from '../../../../orchestration/db/dispatch-context/dispatch-lookup'
+import { assertPeerMailNotHome, isPeerMailSender } from './case-mail-home'
 import {
   askedQuestionReceipt,
   waitForQuestionAnswer
@@ -176,6 +177,19 @@ export const ORCHESTRATION_ASK_METHODS = [
         }
         // An explicit Run or coordinator target still reaches the Run; otherwise the asker's creator.
         const to = params.to && params.to !== reportTo ? `run:${run.id}` : reportTo
+        if (db.isCaseMailStrict()) {
+          const sender = {
+            address: from,
+            paneKey: paneKey ?? null,
+            orcaSessionId: orchestrationCaller?.orcaSessionId ?? null
+          }
+          assertPeerMailNotHome(
+            runtime,
+            to,
+            isPeerMailSender(runtime, db, sender, to, orchestrationCaller?.kind === 'peer'),
+            db
+          )
+        }
         const created = db.createQuestion({
           runId: run.id,
           dispatchId: askingDispatch.id,

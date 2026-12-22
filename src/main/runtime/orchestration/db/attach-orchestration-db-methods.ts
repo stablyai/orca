@@ -2,6 +2,7 @@ import { attachCrewMutationNotifications } from '../crew/crew-mutation-notificat
 import { attachAttemptObservationStore } from './attempt-observation-store'
 import { attachBotGroupStoreDb } from './bot-groups/bot-group-store-db'
 import { attachBotRequestStore } from './bot-requests/bot-request-store'
+import { attachCaseMailStore } from './case-mail/case-mail-store'
 import { attachBotConversationActsForStore } from './bot-requests/bot-conversation-acts-for-store'
 import { attachBotRunResendStore } from './bot-requests/bot-run-resend-store'
 import { attachBotRequestOutcomes } from './bot-requests/bot-request-outcomes'
@@ -75,6 +76,7 @@ export function attachOrchestrationDbMethods(ctor: { prototype: object }): void 
   attachAttemptObservationStore(ctor)
   attachBotGroupStoreDb(ctor)
   attachBotRequestStore(ctor)
+  attachCaseMailStore(ctor)
   attachBotConversationActsForStore(ctor)
   attachBotRunResendStore(ctor)
   attachMailWakeAttemptStore(ctor)

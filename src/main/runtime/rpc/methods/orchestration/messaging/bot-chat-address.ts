@@ -24,6 +24,7 @@ import { sendToBot } from './bot-request-send'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { assertNoStatusFiles, recordedStatusSender } from './bot-status-note'
 import { itemMailFilesBody, withItemMailFiles } from './bot-item-mail-files'
+import { isPeerMailSender } from './case-mail-home'
 
 /** `--chat new`: the receiving bot starts a new chat for a handoff or question. */
 export const BOT_NEW_CHAT = 'new'
@@ -57,10 +58,21 @@ export async function routeBotMail(
     callerSessionId
   )
   assertNoStatusFiles(statusSender, input.params.files)
-  const rawChat = await chatForItem(context.runtime, input.to, input.params, statusSender)
-  const chat = input.homeOnceClosed
-    ? await chatUnlessClosed(context.runtime, input.to, rawChat)
-    : rawChat
+  const db = context.runtime.getOrchestrationDb()
+  const strictPeer =
+    db.isCaseMailStrict() &&
+    isPeerMailSender(context.runtime, db, input.sender, input.to, Boolean(input.pairedSender))
+  const rawChat = await chatForItem(
+    context.runtime,
+    input.to,
+    input.params,
+    statusSender,
+    strictPeer
+  )
+  const chat =
+    input.homeOnceClosed && !strictPeer
+      ? await chatUnlessClosed(context.runtime, input.to, rawChat)
+      : rawChat
   const mail = await withItemMailFiles(context.runtime, input, chat)
   const newChat = chat === BOT_NEW_CHAT
   let to = mail.to
@@ -116,7 +128,8 @@ async function chatForItem(
   to: string,
   { chat, item }: { chat?: string; item?: string },
   /** A recorded status may name its sender's own item: it lands on that item, not in a chat. */
-  statusSender: Bot | null = null
+  statusSender: Bot | null,
+  strictPeer: boolean
 ): Promise<string | undefined> {
   if (item === undefined) {
     return chat
@@ -138,7 +151,17 @@ async function chatForItem(
       `Item ${record.number} is not ${bot.name}'s, so pick one that \`orca bot item list --bot ${quotePosixDoubleQuotedUnlessPlain(bot.name)}\` lists.`
     )
   }
-  return (await botChatTakingMail(runtime, bot, record.chatId)) ? record.chatId : undefined
+  if (await botChatTakingMail(runtime, bot, record.chatId)) {
+    return record.chatId
+  }
+  if (strictPeer) {
+    throw new OrchestrationError(
+      'bot_case_chat_unavailable',
+      `Item #${record.number}'s chat ${record.chatId} is closed or cannot be verified. Reconcile the item before retrying; nothing was sent to Home.`,
+      { effectsApplied: false, itemUid: record.uid, sessionId: record.chatId }
+    )
+  }
+  return undefined
 }
 
 function addressedBot(runtime: OrcaRuntimeService, to: string, flag: string, item?: string): Bot {
