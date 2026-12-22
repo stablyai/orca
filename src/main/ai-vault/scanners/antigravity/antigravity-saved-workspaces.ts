@@ -15,7 +15,7 @@ async function savedIndexes(signal?: AbortSignal) {
     await import('../../../antigravity/profiles/antigravity-profile-accounts')
   const data = getProfileUserDataPath()
   const state = await profileAccounts(data).load()
-  const indexes = []
+  const indexes: { db: string; byId: Map<string, string | null> }[] = []
   for (const account of state?.accounts ?? []) {
     signal?.throwIfAborted()
     if (account.retiring || account.pending) {
@@ -56,7 +56,7 @@ export function withSavedAgyWorkspaces(
     })
     const result = new Map(primary)
     for (const { db: source, byId } of await indexes) {
-      const missing = []
+      const missing: string[] = []
       for (const id of ids) {
         if (result.has(id)) {
           continue
