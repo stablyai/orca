@@ -1,11 +1,10 @@
-const defaults = {
-  showProjectsSection: true,
-  showBotsSection: true,
-  showThreadsSection: false
-}
+const sections = [
+  ['showProjectsSection', true],
+  ['showBotsSection', true],
+  ['showThreadsSection', false]
+] as const
 
-type SectionKey = keyof typeof defaults
-const sectionKeys = Object.keys(defaults) as SectionKey[]
+type SectionKey = (typeof sections)[number][0]
 type Sections = Partial<Record<SectionKey, boolean>>
 export type SidebarSectionsIntro =
   | 'new'
@@ -36,7 +35,7 @@ export function applySidebarIntroUpdate(current: Settings, patch: Settings): voi
   const active = sidebarPreviewActive(saved)
   const command = patch.sidebarSectionsIntro
   if (command !== 'preview' && command !== 'restore') {
-    if (command !== undefined || !sectionKeys.some((key) => key in patch)) {
+    if (command !== undefined || !sections.some(([key]) => key in patch)) {
       return
     }
     if (!active) {
@@ -48,9 +47,9 @@ export function applySidebarIntroUpdate(current: Settings, patch: Settings): voi
     }
   }
   const undo: Sections = {}
-  for (const key of sectionKeys) {
+  for (const [key, defaultValue] of sections) {
     const previous = active ? saved.undo[key] : undefined
-    const value = current[key] ?? defaults[key]
+    const value = current[key] ?? defaultValue
     if (command === 'restore') {
       if (typeof previous === 'boolean' && previous !== value) {
         patch[key] = previous
