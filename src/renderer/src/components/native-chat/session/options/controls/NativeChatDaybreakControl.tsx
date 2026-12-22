@@ -1,5 +1,5 @@
 import { DaybreakIcon } from '@/components/agent/icons/DaybreakIcon'
-import { Toggle } from '@/components/ui/toggle'
+import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
@@ -31,21 +31,21 @@ export function NativeChatDaybreakControl({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Toggle
+        <Button
+          type="button"
           aria-label={program.label}
           aria-disabled={disabled || undefined}
-          pressed={enabled}
-          size="icon-toolbar-compact"
-          variant="segmented"
-          className="aria-disabled:opacity-50 aria-pressed:bg-foreground/12 aria-pressed:text-foreground"
-          onPressedChange={(on) => {
+          aria-pressed={enabled}
+          size="icon-xs"
+          variant="muted-field-icon"
+          onClick={() => {
             if (!disabled) {
-              onSet(program, on ? 'daybreakBlue' : 'standard')
+              onSet(program, enabled ? 'standard' : 'daybreakBlue')
             }
           }}
         >
-          <DaybreakIcon aria-hidden />
-        </Toggle>
+          <DaybreakIcon className="size-4" aria-hidden />
+        </Button>
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={4}>
         {hint}

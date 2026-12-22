@@ -229,14 +229,14 @@ function SessionOptionPopover(props: {
         }}
       />
       <PopoverContent
-        tone={program ? 'menu' : 'default'}
+        tone={program ? 'picker' : 'default'}
         // Why end: the pill's label changes under an open picker; only its right edge stays put.
         align="end"
         side="top"
         collisionPadding={8}
         className={
           harnessSwitch || program
-            ? 'flex w-[min(26rem,var(--radix-popover-content-available-width))] max-w-(--radix-popover-content-available-width) flex-col p-0'
+            ? 'flex w-[min(26rem,var(--radix-popover-content-available-width))] max-w-(--radix-popover-content-available-width) flex-col'
             : 'flex w-96 max-w-(--radix-popover-content-available-width) flex-col'
         }
         onOpenAutoFocus={(event) => {
