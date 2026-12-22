@@ -380,6 +380,17 @@ describe('redactLocalPaths', () => {
     expect(redactLocalPaths(text)).toBe(text)
   })
 
+  it('keeps API routes named like a local root, but no private path', () => {
+    const text =
+      '`GET /users/octocat/repos`, | DELETE | `/users/octocat` |, /users/{id}/x, /users/42.'
+    expect(redactLocalPaths(text)).toBe(text)
+    expect(
+      redactLocalPaths(
+        'DELETE /Users/ada, DELETE /home/ada, GET /home/ada/x, GET /users/ada/x.ts, -v /users:/home/ada/y'
+      )
+    ).toBe('DELETE ~, DELETE ~, GET x, GET x.ts, -v y')
+  })
+
   it('is stable when applied again', () => {
     const once = redactLocalPaths(
       '![a](/Users/ada/a.png) [b](~/b.md) <file:///tmp/c.txt> /home/ada/d.log `C:\\Users\\ada\\e.csv`'
