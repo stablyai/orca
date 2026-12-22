@@ -20,6 +20,12 @@ import {
   isUsageUrgent
 } from './usage/StatusBarProviderSegment'
 import { UsageOverflowChip } from './usage/usage-overflow-chip'
+import { useResetExpiryClock } from './usage/useResetCountdownClock'
+import { sortUsageRosterProviders } from './usage/usage-headline-sections'
+import {
+  usageResetTimes,
+  usageSummaryWithoutResetWindows
+} from '../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { getUsageChipDescription } from './usage/UsageErrorAlert'
 import {
   USAGE_ROW_LEVELS,
@@ -29,6 +35,7 @@ import {
 } from './composition/status-bar-usage-collapse'
 import { useUsageRowWidths } from './composition/use-usage-row-widths'
 import { UsageUnitLabel, usageChipShowsPercentage } from './usage/usage-unit-label'
+import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { useStatusBarController } from './composition/use-status-bar-controller'
 
 type StatusBarController = NonNullable<ReturnType<typeof useStatusBarController>>
@@ -59,7 +66,7 @@ export function StatusBarUsageArea({
     isEmptyUsageState,
     isRefreshing,
     remoteOwner,
-    rosterProviders,
+    rosterProviders: observedProviders,
     showEmptyUsageCta,
     statusBarUsageMode,
     usageSurface,
@@ -67,6 +74,13 @@ export function StatusBarUsageArea({
     usageMenuOpen,
     usagePercentageDisplay
   } = controller
+  const now = useResetExpiryClock(observedProviders.flatMap(usageResetTimes))
+  // Match the Usage popover's order so non-readings clip first.
+  const rosterProviders = sortUsageRosterProviders(
+    observedProviders.map((p) => usageSummaryWithoutResetWindows(p, now))
+  )
+  // The projection keeps an unchanged reading's identity.
+  const hasResetWindows = (p: ProviderRateLimits) => !observedProviders.includes(p)
   const levelMode = (level: number) =>
     USAGE_ROW_LEVELS[level]?.tightestOnly ? 'compact' : statusBarUsageMode
   const chipFacts: UsageChipFacts[] = rosterProviders.map((p) => ({
@@ -151,6 +165,7 @@ export function StatusBarUsageArea({
                     <ClippedRowProviderSegment
                       key={p.provider}
                       p={p}
+                      hasResetWindows={hasResetWindows(p)}
                       compact={usageCompact}
                       display={usagePercentageDisplay}
                       mode={usageMode}
@@ -271,6 +286,7 @@ export function StatusBarUsageArea({
               >
                 <ProviderSegment
                   p={p}
+                  hasResetWindows={hasResetWindows(p)}
                   compact={level.compact}
                   display={usagePercentageDisplay}
                   mode={levelMode(index)}

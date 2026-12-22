@@ -74,9 +74,12 @@ function providerRosterSortRank(p: ProviderRateLimits): number {
 
 /** Shared worst-first order for both the bottom bar and the Usage popover; non-readings trail at the end. */
 export function sortUsageRosterProviders(
-  providers: readonly ProviderRateLimits[]
+  providers: readonly ProviderRateLimits[],
+  summarize: (provider: ProviderRateLimits) => ProviderRateLimits = (provider) => provider
 ): ProviderRateLimits[] {
-  const ranks = new Map(providers.map((provider) => [provider, providerRosterSortRank(provider)]))
+  const ranks = new Map(
+    providers.map((provider) => [provider, providerRosterSortRank(summarize(provider))])
+  )
   return [...providers].sort((a, b) => (ranks.get(b) ?? -3) - (ranks.get(a) ?? -3))
 }
 

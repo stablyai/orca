@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ProviderRateLimits, RateLimitBucket, RateLimitWindow } from './rate-limit-types'
-import { withoutResetWindows } from './without-reset-windows'
+import { usageSummaryWithoutResetWindows, withoutResetWindows } from './without-reset-windows'
 
 const RESET = 1_800_000_000_000
 const HOUR = 60 * 60_000
@@ -84,5 +84,43 @@ describe('withoutResetWindows', () => {
       status: 'ok'
     }
     expect(withoutResetWindows(resetless, RESET + DAY)).toBe(resetless)
+  })
+})
+
+describe('usageSummaryWithoutResetWindows', () => {
+  const antigravity = (buckets: RateLimitBucket[]): ProviderRateLimits => ({
+    provider: 'antigravity',
+    session: win(100, RESET),
+    weekly: win(80, RESET, 10_080),
+    buckets,
+    updatedAt: RESET - 60_000,
+    error: null,
+    status: 'ok'
+  })
+  const gemini = bucket('Gemini', 100, RESET, { id: 'gemini-5h', group: 'Gemini Models' })
+  const other = bucket('Claude', 20, RESET + HOUR, { id: '3p-5h', group: 'Claude and GPT models' })
+
+  it('never promotes the other pool once every Gemini window has reset, while details keep it', () => {
+    const mixed = antigravity([gemini, other])
+
+    expect(usageSummaryWithoutResetWindows(mixed, RESET - 1)).toBe(mixed)
+    expect(withoutResetWindows(mixed, RESET).buckets).toEqual([other])
+    expect(usageSummaryWithoutResetWindows(mixed, RESET)).toMatchObject({
+      session: null,
+      weekly: null,
+      buckets: []
+    })
+  })
+
+  it('keeps an account that only ever had the other pool, and a Gemini window that is still live', () => {
+    const expired = bucket('Claude week', 90, RESET, { id: '3p-weekly', group: other.group })
+    const live = bucket('Gemini week', 35, RESET + DAY, { id: 'gemini-weekly' })
+
+    expect(usageSummaryWithoutResetWindows(antigravity([expired, other]), RESET).buckets).toEqual([
+      other
+    ])
+    expect(
+      usageSummaryWithoutResetWindows(antigravity([gemini, live, other]), RESET).buckets
+    ).toEqual([live, other])
   })
 })

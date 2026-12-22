@@ -31,7 +31,6 @@ import {
 import { useProviderUsageRefresh } from '../usage/UsageRefreshButton'
 import { useUsageMachine } from '../usage/use-usage-host-options'
 import { usageAreaSurface } from '../../../../../shared/agent-usage/display/usage-machine'
-import { sortUsageRosterProviders } from '../usage/usage-headline-sections'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 
@@ -163,25 +162,23 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const showGitBlame = statusBarItems.includes('git-blame')
   const showFloatingTerminalToggle =
     floatingTerminalEnabled && floatingTerminalTriggerLocation === 'status-bar'
-  // Respect per-item visibility and match the Usage popover's order so non-readings clip first.
-  const rosterProviders = sortUsageRosterProviders(
-    [
-      showClaude ? visibleClaude : null,
-      showCodex ? visibleCodex : null,
-      showGemini ? visibleGemini : null,
-      showAntigravity ? visibleAntigravity : null,
-      credentialUsage('opencode-go', rateLimits.opencodeGo),
-      showKimi ? visibleKimi : null,
-      credentialUsage('minimax', rateLimits.minimax),
-      showGrok ? visibleGrok : null,
-      credentialUsage('cursor', rateLimits.cursor),
-      credentialUsage('copilot', rateLimits.copilot),
-      showZcode ? visibleZcode : null,
-      showMuse ? visibleMuse : null,
-      credentialUsage('deepseek', rateLimits.deepseek),
-      credentialUsage('mistral-vibe', rateLimits.mistralVibe)
-    ].filter((p): p is ProviderRateLimits => p !== null)
-  )
+  // Raw readings: the chips and the popover each drop reset windows, then sort.
+  const rosterProviders = [
+    showClaude ? visibleClaude : null,
+    showCodex ? visibleCodex : null,
+    showGemini ? visibleGemini : null,
+    showAntigravity ? visibleAntigravity : null,
+    credentialUsage('opencode-go', rateLimits.opencodeGo),
+    showKimi ? visibleKimi : null,
+    credentialUsage('minimax', rateLimits.minimax),
+    showGrok ? visibleGrok : null,
+    credentialUsage('cursor', rateLimits.cursor),
+    credentialUsage('copilot', rateLimits.copilot),
+    showZcode ? visibleZcode : null,
+    showMuse ? visibleMuse : null,
+    credentialUsage('deepseek', rateLimits.deepseek),
+    credentialUsage('mistral-vibe', rateLimits.mistralVibe)
+  ].filter((p): p is ProviderRateLimits => p !== null)
   const hasVisibleUsageMeters = rosterProviders.length > 0
   const usageSurface = usageAreaSurface({
     pickedMachine: usageMachine.pickedHostId,

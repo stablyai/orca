@@ -217,6 +217,8 @@ function CustomUsageText({
 
 type ProviderSegmentProps = {
   p: ProviderRateLimits | null
+  /** `p` had windows dropped because they reset; if none is left the chip shows "--". */
+  hasResetWindows?: boolean
   /** Narrow bar: one percentage per window, no mini bar or status text. */
   compact?: boolean
   display: UsagePercentageDisplay
@@ -242,6 +244,7 @@ export function ClippedRowProviderSegment(props: ProviderSegmentProps): React.JS
 
 export function ProviderSegment({
   p,
+  hasResetWindows = false,
   compact = false,
   display,
   mode = 'verbose',
@@ -389,7 +392,9 @@ export function ProviderSegment({
       {!template && mode === 'verbose' && tightest && !compact ? (
         <MiniBar usedPct={clampUsedPercent(tightest.window.usedPercent)} display={display} />
       ) : null}
-      {template ? (
+      {hasResetWindows && sections.length === 0 && !balanceLabel ? (
+        <span className="text-muted-foreground">--</span>
+      ) : template ? (
         <CustomUsageText template={template} limits={p} display={display} now={activeNow} />
       ) : showGroupedPools ? (
         <GroupedPoolUsage

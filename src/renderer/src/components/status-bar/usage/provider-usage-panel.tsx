@@ -3,6 +3,10 @@ import type {
   ProviderRateLimits,
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  usageResetTimes,
+  withoutResetWindows
+} from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { formatCursorUsageBucketLabel } from '../../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
 import {
   formatResetCreditsAvailableLabel,
@@ -97,7 +101,7 @@ function ProviderRateLimitWindowSection({
 }
 
 export function ProviderPanel({
-  p,
+  p: observed,
   inverted = false,
   className,
   showResetCredits = true,
@@ -120,10 +124,11 @@ export function ProviderPanel({
   usageSignInHint?: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const now = useResetCountdownClock(observed ? usageResetTimes(observed) : [])
+  const p = observed && withoutResetWindows(observed, now)
   const signInRequired = p?.status === 'error' && isCodexUsageSignInRequired(p)
   const windowSections = p && !signInRequired ? getWindowSections(p, t) : []
   const blocked = p ? getBlockedUsageWindows(p) : null
-  const now = useResetCountdownClock(windowSections.map((section) => section.window?.resetsAt))
   const textClass = inverted ? 'text-background' : 'text-foreground'
   const mutedClass = inverted ? 'text-background/60' : 'text-muted-foreground'
   const faintClass = inverted ? 'text-background/50' : 'text-muted-foreground/80'

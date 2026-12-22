@@ -3,6 +3,8 @@ import { getResetCountdownNextTickDelay } from '../../../../../shared/agent-usag
 
 // Schedule one wake just after the next label boundary, then reschedule; badge/popover stay live without per-second ticks.
 
+const MAX_TIMEOUT_MS = 2_147_483_647
+
 function resetTimesKey(resetTimes: readonly (number | null | undefined)[]): string {
   return resetTimes
     .filter((resetAt): resetAt is number => resetAt != null && Number.isFinite(resetAt))
@@ -14,10 +16,15 @@ function parseResetTimesKey(key: string): number[] {
   return key.length === 0 ? [] : key.split('|').map((value) => Number(value))
 }
 
-/** Advance now at the soonest resetsAt label boundary; pauses while disabled or document is hidden. */
-export function useResetCountdownClock(
+function getNextResetDelay(now: number, resetTimes: readonly number[]): number | null {
+  const next = resetTimes.find((resetAt) => resetAt > now)
+  return next === undefined ? null : Math.min(next - now, MAX_TIMEOUT_MS)
+}
+
+function useResetClock(
   resetTimes: readonly (number | null | undefined)[],
-  enabled = true
+  enabled: boolean,
+  getDelay: (now: number, resetTimes: readonly number[]) => number | null
 ): number {
   const [scheduledNow, setScheduledNow] = useState(() => Date.now())
   const key = useMemo(() => resetTimesKey(resetTimes), [resetTimes])
@@ -46,7 +53,7 @@ export function useResetCountdownClock(
       if (isHidden()) {
         return
       }
-      const delayMs = getResetCountdownNextTickDelay(now, times)
+      const delayMs = getDelay(now, times)
       if (delayMs !== null) {
         timeout = window.setTimeout(() => setScheduledNow(Date.now()), delayMs)
       }
@@ -72,7 +79,20 @@ export function useResetCountdownClock(
       }
       doc?.removeEventListener('visibilitychange', onVisibilityChange)
     }
-  }, [enabled, scheduledNow, times])
+  }, [enabled, getDelay, scheduledNow, times])
 
   return scheduledNow
+}
+
+/** Advance now at the soonest resetsAt label boundary; pauses while disabled or document is hidden. */
+export function useResetCountdownClock(
+  resetTimes: readonly (number | null | undefined)[],
+  enabled = true
+): number {
+  return useResetClock(resetTimes, enabled, getResetCountdownNextTickDelay)
+}
+
+/** Advance now only when a reset passes, for surfaces that show no countdown. */
+export function useResetExpiryClock(resetTimes: readonly (number | null | undefined)[]): number {
+  return useResetClock(resetTimes, true, getNextResetDelay)
 }

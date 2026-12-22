@@ -5,15 +5,17 @@ import { cn } from '@/lib/class-names'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  usageResetTimes,
+  usageSummaryWithoutResetWindows,
+  withoutResetWindows
+} from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { ProviderIcon } from './provider-usage-labels'
 import { UsageRefreshButton } from './UsageRefreshButton'
 import { UsageProviderRefreshContext } from './ProviderDetailsMenu'
 import { needsUsageRefresh } from './usage-row-actions'
-import {
-  getUsageWindowSections,
-  hasUsageData
-} from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { createPoolGroupLabelIndex } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { formatPlanLabel } from './usage-roster-formatting'
 import { getUsageRowProviderName } from './usage-chip-title'
@@ -254,9 +256,7 @@ export function UsageRosterPanel({
   // Why: one boundary-scheduled clock keeps every open row current without per-provider timers.
   const now = useResetCountdownClock(
     providers.flatMap((provider) => {
-      const resets = getUsageWindowSections(provider).flatMap((section) =>
-        section.window ? [section.window.resetsAt] : []
-      )
+      const resets = usageResetTimes(provider)
       const retryAtMs = provider.status === 'error' ? provider.usageMetadata?.retryAtMs : undefined
       return typeof retryAtMs === 'number' && Number.isFinite(retryAtMs)
         ? [...resets, retryAtMs]
@@ -264,7 +264,9 @@ export function UsageRosterPanel({
     })
   )
   // Why primary-only: a spent Fable/MCP window must not push a healthy provider to the top.
-  const sorted = sortUsageRosterProviders(providers)
+  const sorted = sortUsageRosterProviders(providers, (provider) =>
+    usageSummaryWithoutResetWindows(provider, now)
+  )
 
   const refreshContext = React.useMemo(
     () =>
@@ -305,7 +307,11 @@ export function UsageRosterPanel({
         </div>
       </div>
       <div className="border-t border-border/70" />
-      {sorted.map((p) => {
+      {sorted.map((observed) => {
+        const p =
+          statusBarUsageMode === 'compact'
+            ? usageSummaryWithoutResetWindows(observed, now)
+            : withoutResetWindows(observed, now)
         const hasAnyWindow = hasUsageData(p)
         const state = getUsageRosterRowState(p, hasAnyWindow, t, statusBarUsageMode)
         const showSignInAction =
@@ -316,7 +322,7 @@ export function UsageRosterPanel({
           actionsAvailable &&
           !showSignInAction &&
           Boolean(onRefreshProvider) &&
-          needsUsageRefresh(p, now)
+          needsUsageRefresh(observed, now)
         const buildRow = (action?: React.ReactNode): React.ReactNode => (
           <UsageRow
             noteId={noteId}
@@ -343,7 +349,7 @@ export function UsageRosterPanel({
             </DropdownMenuItem>
           )
         }
-        const custom = actionsAvailable ? renderRow?.(p, rowNode, buildRow) : null
+        const custom = actionsAvailable ? renderRow?.(observed, rowNode, buildRow) : null
         if (custom) {
           return (
             <UsageProviderRefreshContext.Provider key={p.provider} value={refreshContext}>
