@@ -1,12 +1,17 @@
+import { parsePullRequestBotPost } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-pull-request-bot-post'
 import * as Chat from '../../../../../../src/shared/native-chat/native-chat-types'
 import { CODEX_BROWSER_COMPLETION_PRESENTATION } from '../../../../../../src/shared/agent-session/journal/codex-browser-completion'
-import { PULL_REQUEST_EVENT_PRESENTATION } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-pull-request-event'
+import {
+  PULL_REQUEST_BOT_POST_PRESENTATION,
+  PULL_REQUEST_EVENT_PRESENTATION
+} from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import {
   PI_GOAL_EVENT_PRESENTATION,
   readPiGoalEventFrame
 } from '../../../../../../src/shared/native-chat/transcript/notices/pi-goal-event'
 import { MobileNativeChatNoticeRow } from '../notices/MobileNativeChatNoticeRow'
 import { MobileNativeChatPiGoalEventRow } from '../notices/MobileNativeChatPiGoalEventRow'
+import { MobileNativeChatPullRequestBotPostLine } from './MobileNativeChatPullRequestBotPostLine'
 import { MobileNativeChatPullRequestEventLine } from './MobileNativeChatPullRequestEventLine'
 import { MobileNativeChatBrowserCompletionRow } from './MobileNativeChatBrowserCompletionRow'
 
@@ -38,6 +43,19 @@ export function MobileNativeChatSystemLead({
         onLongPress={onLongPress}
       />
     )
+  }
+  if (first?.type === 'text' && first.presentation === PULL_REQUEST_BOT_POST_PRESENTATION) {
+    const post = parsePullRequestBotPost(first.text, message.id)
+    if (post) {
+      return (
+        <MobileNativeChatPullRequestBotPostLine
+          post={post}
+          timestamp={message.timestamp}
+          fontScale={fontScale}
+          onLongPress={onLongPress}
+        />
+      )
+    }
   }
   if (first?.type === 'text' && first.presentation === CODEX_BROWSER_COMPLETION_PRESENTATION) {
     return (

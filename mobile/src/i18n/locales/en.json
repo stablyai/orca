@@ -4435,6 +4435,11 @@
       "failed": "Couldn't continue this chat. Try again, or send a message.",
       "explanation": "Continue, and the agent first checks whether its last step finished."
     },
+    "prBotPost": {
+      "comment": "New comment by {{author}} on {{pr}}",
+      "inlineComment": "New inline comment by {{author}} on {{pr}}",
+      "review": "New review by {{author}} on {{pr}}"
+    },
     "restartNote": {
       "continued": "Orca asked the agent to continue after the restart.",
       "refused": "Orca couldn't continue this chat after the restart. Send a message to continue it.",
