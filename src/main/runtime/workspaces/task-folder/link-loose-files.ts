@@ -17,6 +17,15 @@ async function linkRegularFile(source: string, target: string): Promise<void> {
   await linkLooseFile(source, target)
 }
 
+export function excludesLooseFiles(entries: readonly { name: string }[]): boolean {
+  const names = new Set(entries.map((entry) => entry.name.toLowerCase()))
+  return (
+    names.has('.git') ||
+    names.has('.orca-task-folder.json') ||
+    (names.has('head') && names.has('refs') && names.has('objects'))
+  )
+}
+
 // Collect before linking so a large dependency tree is skipped as a unit.
 async function looseFiles(root: string, taskRoot: string): Promise<string[]> {
   if (isCanonicalPathContained(taskRoot, root) || isCanonicalPathContained(root, taskRoot)) {
@@ -34,12 +43,7 @@ async function looseFiles(root: string, taskRoot: string): Promise<string[]> {
     if (remaining < 0) {
       return []
     }
-    const names = new Set(entries.map((entry) => entry.name.toLowerCase()))
-    if (
-      names.has('.git') ||
-      names.has('.orca-task-folder.json') ||
-      (names.has('head') && names.has('refs') && names.has('objects'))
-    ) {
+    if (excludesLooseFiles(entries)) {
       continue
     }
     for (const entry of entries) {
