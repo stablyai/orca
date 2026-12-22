@@ -26,7 +26,14 @@ export const EMULATOR_FAILURE_COPY = {
   avdBootTimeout: 'AVD "{{avdName}}" did not finish booting in time.',
   avdExitedBeforeBoot: 'AVD "{{avdName}}" stopped before it finished booting: {{detail}}',
   scrcpyDownloadFailed: 'Could not download scrcpy server: {{detail}}',
-  scrcpyServerInvalid: 'Downloaded scrcpy server was invalid or truncated.'
+  scrcpyServerInvalid: 'Downloaded scrcpy server was invalid or truncated.',
+  foldersUnsupported: 'Folders cannot be added to a device.',
+  uninstallableFile: '{{extension}} files cannot be installed here.',
+  androidAppOnIos: 'Android apps cannot run on an iOS Simulator.',
+  iosAppOnAndroid: 'iOS apps cannot run on an Android emulator.',
+  droppedFileMissing: 'File not found.',
+  noFilesStorage: 'This simulator has no Files storage.',
+  mediaScanFailed: 'Saved {{name}}, but Photos may not show it: the media scan failed.'
 } as const
 
 export type EmulatorFailureCode = keyof typeof EMULATOR_FAILURE_COPY
@@ -61,7 +68,13 @@ const COPY_CODES_BY_ERROR_CODE: Readonly<Record<string, readonly EmulatorFailure
     'scrcpyServerInvalid'
   ],
   emulator_input_blocked: ['deviceHubInputBlocked'],
-  emulator_error: ['androidSdkMissing']
+  emulator_error: ['androidSdkMissing', 'droppedFileMissing', 'noFilesStorage', 'mediaScanFailed'],
+  emulator_unsupported: [
+    'foldersUnsupported',
+    'uninstallableFile',
+    'androidAppOnIos',
+    'iosAppOnAndroid'
+  ]
 }
 
 const SLOT_PATTERN = /\{\{(\w+)\}\}/g

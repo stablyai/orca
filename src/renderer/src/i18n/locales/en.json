@@ -27098,6 +27098,22 @@
       "web": {
         "pairFromTerminal": "To pair a phone with this server, open a terminal and run `orca pair --mobile`."
       }
+    },
+    "emulatorPane": {
+      "drop": {
+        "installed": "Installed {{name}}",
+        "addedToPhotos": "Added {{name}} to Photos",
+        "savedToDownloads": "Saved {{name}} to Downloads",
+        "adding": "Adding to {{device}}…",
+        "addingFile": "Adding {{name}}…",
+        "unknownSource": "Drag these files from the file explorer to add them.",
+        "serverCannotReceive": "Couldn't copy files to the computer running this device. Workspaces on an SSH host aren't supported.",
+        "otherComputer": "These files are on another computer than this device, so they can't be added.",
+        "addedCount": "Added {{count}} files",
+        "addedCount_one": "Added {{count}} file",
+        "moreFailures": "…and {{count}} more",
+        "addedCount_other": "Added {{count}} files"
+      }
     }
   },
   "dashboardPopout": {
@@ -30926,7 +30942,14 @@
       "avdBootTimeout": "AVD \"{{avdName}}\" did not finish booting in time.",
       "avdExitedBeforeBoot": "AVD \"{{avdName}}\" stopped before it finished booting: {{detail}}",
       "scrcpyDownloadFailed": "Could not download scrcpy server: {{detail}}",
-      "scrcpyServerInvalid": "Downloaded scrcpy server was invalid or truncated."
+      "scrcpyServerInvalid": "Downloaded scrcpy server was invalid or truncated.",
+      "foldersUnsupported": "Folders cannot be added to a device.",
+      "uninstallableFile": "{{extension}} files cannot be installed here.",
+      "androidAppOnIos": "Android apps cannot run on an iOS Simulator.",
+      "iosAppOnAndroid": "iOS apps cannot run on an Android emulator.",
+      "droppedFileMissing": "File not found.",
+      "noFilesStorage": "This simulator has no Files storage.",
+      "mediaScanFailed": "Saved {{name}}, but Photos may not show it: the media scan failed."
     },
     "pane": {
       "listDevicesFailed": "Could not list emulator devices.",

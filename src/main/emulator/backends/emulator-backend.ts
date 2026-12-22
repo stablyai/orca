@@ -1,3 +1,4 @@
+import type { EmulatorAddedFile } from '../../../shared/emulator/emulator-added-file'
 import type { EmulatorGesturePoint } from '../emulator-gesture-sender'
 import type {
   EmulatorBackendKind,
@@ -73,6 +74,8 @@ export type EmulatorBackend = {
   gesture(deviceId: string, points: EmulatorGesturePoint[], wsUrl: string | null): Promise<void>
   // iOS pastes text a key press cannot make, or all of it with `paste`, through the helper's socket.
   type(deviceId: string, text: string, paste?: boolean): Promise<void>
+  /** Installs an app, or saves the file to the device's photo library or downloads. */
+  addFile(deviceId: string, filePath: string): Promise<EmulatorAddedFile>
   /** Points the device's hardware keyboard at the host's layout; true when physical keys now match it. */
   syncHardwareKeyboardLayout?(deviceId: string): Promise<boolean>
   restoreHardwareKeyboardLayout?(deviceId: string): Promise<void>

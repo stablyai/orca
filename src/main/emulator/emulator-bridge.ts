@@ -292,7 +292,7 @@ export class EmulatorBridge {
     this.sessionRegistry.clear()
   }
 
-  private async resolveTarget(
+  async resolveTarget(
     opts?: EmulatorTargetOpts
   ): Promise<{ backend: EmulatorBackend; device: string }> {
     const explicit = opts?.device ?? opts?.emulator

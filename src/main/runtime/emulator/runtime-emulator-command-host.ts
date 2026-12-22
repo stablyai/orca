@@ -1,5 +1,5 @@
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { EmulatorBridge } from '../../emulator/emulator-bridge'
+import type { EmulatorBridge, EmulatorEndedSession } from '../../emulator/emulator-bridge'
 import type { EmulatorSessionInfo } from '../../emulator/emulator-types'
 import type { RuntimeNotifier } from '../client/events/runtime-notifier-contract'
 import { getRuntimeDesktopSurface } from '../construction/runtime-desktop-surface'
@@ -122,4 +122,21 @@ export function sendEmulatorRendererFallback(
   try {
     getRuntimeDesktopSurface().sendToWindow(host.getAuthoritativeWindowId(), channel, payload)
   } catch {}
+}
+
+// A pane hears only its own Shut down; a CLI shutdown or kill must tell it too.
+export function notifyRendererEmulatorSessionEnded(
+  host: RuntimeEmulatorCommandHost,
+  { deviceUdid, worktreeIds }: EmulatorEndedSession,
+  deviceStopped: boolean
+): void {
+  for (const worktreeId of worktreeIds) {
+    if (!host.notifyEmulatorSessionEnded?.(worktreeId, deviceUdid, deviceStopped)) {
+      sendEmulatorRendererFallback(host, 'emulator:session-ended', {
+        worktreeId,
+        deviceUdid,
+        deviceStopped
+      })
+    }
+  }
 }

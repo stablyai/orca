@@ -1,4 +1,5 @@
-import type { EmulatorBridge, EmulatorEndedSession } from '../../emulator/emulator-bridge'
+import type { EmulatorBridge } from '../../emulator/emulator-bridge'
+import type { EmulatorAddedFile } from '../../../shared/emulator/emulator-added-file'
 import { EmulatorError } from '../../emulator/emulator-errors'
 import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
 import type { EmulatorAvailability } from '../../emulator/emulator-availability'
@@ -16,6 +17,7 @@ import type { SimulatorDevice } from '../../emulator/simctl-simulator-devices'
 import type { EmulatorDevice } from '../../emulator/backends/emulator-backend'
 import {
   isNonOwnerManagedEmulatorShutdown,
+  notifyRendererEmulatorSessionEnded,
   sendEmulatorRendererFallback,
   type RuntimeEmulatorCommandHost
 } from './runtime-emulator-command-host'
@@ -186,6 +188,17 @@ export class RuntimeEmulatorCommands {
     return worktree ? await this.host.resolveEmulatorCleanupWorkspaceId(worktree) : undefined
   }
 
+  async emulatorAddFile(
+    params: EmulatorTargetParams & { path: string }
+  ): Promise<EmulatorAddedFile> {
+    const worktreeId = await this.resolveWorktreeId(params.worktree)
+    const { backend, device } = await this.requireEmulatorBridge().resolveTarget({
+      device: params.device ?? params.emulator,
+      worktreeId
+    })
+    return backend.addFile(device, params.path)
+  }
+
   async emulatorInstall(
     params: EmulatorTargetParams & { path: string; reinstall?: boolean }
   ): Promise<{ ok: true }> {
@@ -254,7 +267,7 @@ export class RuntimeEmulatorCommands {
     const bridge = this.requireEmulatorBridge()
     const worktreeId = await this.resolveCleanupWorktreeId(params.worktree)
     const ended = await bridge.kill(params.device ?? params.emulator, worktreeId)
-    this.notifyRendererEmulatorSessionEnded(ended, false)
+    notifyRendererEmulatorSessionEnded(this.host, ended, false)
     return { ok: true, deviceUdid: ended.deviceUdid }
   }
 
@@ -282,24 +295,8 @@ export class RuntimeEmulatorCommands {
       return { ok: true, deviceUdid: shutdownUdid ?? undefined }
     }
     const ended = await bridge.shutdown(params.device ?? params.emulator, worktreeId)
-    this.notifyRendererEmulatorSessionEnded(ended, true)
+    notifyRendererEmulatorSessionEnded(this.host, ended, true)
     return { ok: true, deviceUdid: ended.deviceUdid }
-  }
-
-  // A pane hears only its own Shut down; a CLI shutdown or kill must tell it too.
-  private notifyRendererEmulatorSessionEnded(
-    { deviceUdid, worktreeIds }: EmulatorEndedSession,
-    deviceStopped: boolean
-  ): void {
-    for (const worktreeId of worktreeIds) {
-      if (!this.host.notifyEmulatorSessionEnded?.(worktreeId, deviceUdid, deviceStopped)) {
-        sendEmulatorRendererFallback(this.host, 'emulator:session-ended', {
-          worktreeId,
-          deviceUdid,
-          deviceStopped
-        })
-      }
-    }
   }
 
   // Match browser pane focus: never navigate to a different workspace.

@@ -150,6 +150,13 @@ export const EMULATOR_METHODS = [
     handler: async (params, { runtime }) => runtime.emulatorListDevices(params)
   }),
   defineMethod({
+    name: 'emulator.addFile',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: InstallParams,
+    handler: async (params, { runtime }) => runtime.emulatorAddFile(params)
+  }),
+  defineMethod({
     name: 'emulator.install',
     permission: 'workspace',
     share: 'not-shared',

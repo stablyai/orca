@@ -7,6 +7,7 @@ import {
   resolveSimulatorUdid,
   type SimulatorDevice
 } from '../simctl-simulator-devices'
+import { toEmulatorDevice } from './ios-emulator-device'
 import { SimulatorBootOwnership } from '../simulator-boot-ownership'
 import {
   execServeSimCommand,
@@ -21,6 +22,8 @@ import {
   killServeSimHelperProcessesForDevice,
   listServeSimHelperProcessesForDevice
 } from '../serve-sim-helper-processes'
+import type { EmulatorAddedFile } from '../../../shared/emulator/emulator-added-file'
+import { addFileToSimulator } from '../simulator-file-add'
 import type { EmulatorBridgeOptions } from '../emulator-bridge-types'
 import { sendEmulatorGestureSequence, type EmulatorGesturePoint } from '../emulator-gesture-sender'
 import { parseServeSimDetachedSession } from '../serve-sim-detached-session'
@@ -169,6 +172,10 @@ export class IosEmulatorBackend implements EmulatorBackend {
       typeKeys: () => this.execServeSim(['type', '-d', udid, '--', text]),
       pasteKeyCode: () => this.hardwareKeyboardSync.pasteKeyCode(udid)
     })
+  }
+
+  async addFile(deviceId: string, filePath: string): Promise<EmulatorAddedFile> {
+    return addFileToSimulator(await this.resolveDeviceId(deviceId), filePath)
   }
 
   restoreHardwareKeyboardLayout = (deviceId: string): Promise<void> =>
@@ -324,18 +331,4 @@ function isMissingFramebufferError(error: unknown): error is EmulatorError {
     error.code === 'emulator_error' &&
     MISSING_FRAMEBUFFER_RE.test(error.message)
   )
-}
-
-function toEmulatorDevice(device: SimulatorDevice): EmulatorDevice {
-  return {
-    backend: 'ios',
-    id: device.udid,
-    name: device.name,
-    state:
-      device.state === 'Booted' ? 'booted' : device.state === 'Booting' ? 'booting' : 'shutdown',
-    detail: device.runtime,
-    lastUsedAt: device.lastUsedAt,
-    availabilityError: device.availabilityError,
-    isAvailable: device.isAvailable !== false
-  }
 }

@@ -6,6 +6,7 @@ import { MobileEmulatorAgentSetupGuideLayer } from './agent-setup/MobileEmulator
 import { useEmulatorPaneSession } from './session/use-emulator-pane-session'
 import { scrcpyDeviceIdFromStreamUrl } from './streaming/emulator-scrcpy-stream-url'
 import { useEmulatorInputCheck } from './input/use-emulator-input-check'
+import { useEmulatorFileDrop } from './drop/use-emulator-file-drop'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { useEffect, useMemo } from 'react'
@@ -53,7 +54,13 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     isLive ? (previewUrl ?? null) : null,
     streamKey
   )
-  const visibleError = error ?? inputError
+  const fileDrop = useEmulatorFileDrop({
+    worktreeId,
+    deviceId: isLive ? deviceId : null,
+    deviceName: displayName,
+    isActive
+  })
+  const visibleError = [error ?? inputError, fileDrop.error].filter(Boolean).join('\n')
   const serverLabel = useMemo(() => emulatorServerLabel(worktreeId), [worktreeId])
   // A server workspace's stream forward closed (the server disconnected): offer Connect again.
   useEffect(() => {
@@ -69,6 +76,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
   return (
     <div
       data-emulator-pane
+      {...fileDrop.rootProps}
       className="flex h-full min-h-0 flex-col bg-background text-sm text-foreground"
     >
       <EmulatorPaneToolbar
@@ -96,7 +104,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
       {visibleError ? (
         <div
           data-emulator-error=""
-          className="wrap-anywhere border-b border-border bg-destructive/10 px-3 py-2 text-xs text-destructive"
+          className="scrollbar-sleek max-h-32 shrink-0 overflow-y-auto wrap-anywhere whitespace-pre-line border-b border-border bg-destructive/10 px-3 py-2 text-xs text-destructive"
         >
           {visibleError}
         </div>
@@ -104,7 +112,10 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
 
       <div
         className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-muted px-3 py-6"
-        onPointerDownCapture={checkOnInteraction}
+        onPointerDownCapture={() => {
+          fileDrop.dismissError()
+          checkOnInteraction()
+        }}
         onWheelCapture={checkOnInteraction}
         onKeyDownCapture={checkOnInteraction}
         onPasteCapture={checkOnInteraction}
