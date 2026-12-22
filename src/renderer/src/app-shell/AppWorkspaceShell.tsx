@@ -21,6 +21,7 @@ import {
 } from './AppWorkspaceShellLazyHosts'
 import { TitlebarLeftControls } from './chrome/TitlebarLeftControls'
 import { AppShellLeftColumn } from './chrome/AppShellLeftColumn'
+import { hasCustomTitleBar, shortcutPlatform } from './chrome/app-window-chrome'
 import { useRailPageFocusRecovery } from './chrome/use-rail-page-focus-recovery'
 import { RightSidebarToggle } from './chrome/RightSidebarToggle'
 import { TitlebarMainStrip } from './chrome/TitlebarMainStrip'
@@ -167,6 +168,9 @@ export function AppWorkspaceShell(props: {
   // With a docked rail and collapsed sidebar, keep the top 36px on the frame so traffic lights and left controls
   // never cross the card edge; the rounded card starts cleanly below the header row.
   const cardBelowHeader = layout.appRailWidth > 0 && layout.leftTitlebarChromeLayout.isFloating
+  const sidebarSeamMode = layout.appRailWidth > 0 ? 'docked' : ''
+  const connectSidebarSeams =
+    shortcutPlatform === 'win32' && hasCustomTitleBar && layout.showSidebar && layout.sidebarOpen
   // Keep the workspace panel flush against the open right sidebar's 1px seam instead of separating them.
   const connectedToRightSidebar = layout.showRightSidebarControls && layout.rightSidebarOpen
   // Defer fetching RightSidebar until opened, then retain it when closed so plugin panels survive toggles.
@@ -194,6 +198,15 @@ export function AppWorkspaceShell(props: {
       <div
         className="app-shell-frame flex flex-row flex-1 min-h-0 overflow-hidden"
         data-shell-card=""
+        data-connected-sidebar-seams={connectSidebarSeams ? sidebarSeamMode : undefined}
+        data-align-right-sidebar-seam={
+          connectSidebarSeams &&
+          connectedToRightSidebar &&
+          layout.terminalWorkbenchVisible &&
+          !cardBelowHeader
+            ? ''
+            : undefined
+        }
         data-shell-card-no-status-bar={layout.statusBarShown === false ? '' : undefined}
         data-workspace-window={layout.workspaceWindowMode ? '' : undefined}
         data-bot-window={layout.botWindowMode ? '' : undefined}

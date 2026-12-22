@@ -2012,6 +2012,70 @@ body[data-modal-overlay-open]
   margin-bottom: var(--shell-card-inset);
 }
 
+/* Resolve the dark divider on the shell frame so it stays the same color over every pane. */
+[data-connected-sidebar-seams] {
+  --connected-sidebar-divider: light-dark(
+    var(--worktree-sidebar-section-divider),
+    color-mix(
+      in srgb,
+      var(--shell-frame),
+      rgb(from var(--worktree-sidebar-section-divider) r g b / 1) 14%
+    )
+  );
+}
+
+[data-connected-sidebar-seams] [data-sidebar-content-shell] {
+  border-block: 1px solid var(--connected-sidebar-divider);
+}
+
+/* The sidebar owns the shared edge when the rail is docked, so all three strokes round together. */
+[data-connected-sidebar-seams='docked'] [data-sidebar-content-shell] {
+  border-left: 1px solid var(--connected-sidebar-divider);
+  border-top-left-radius: var(--shell-card-radius);
+  border-bottom-left-radius: var(--shell-card-radius);
+}
+
+[data-connected-sidebar-seams='docked'] [data-app-rail-divider]::after {
+  content: none;
+}
+
+[data-connected-sidebar-seams] [data-workspace-shell-content]:not([data-shell-card-settings]) {
+  border-left-color: var(--connected-sidebar-divider);
+  border-bottom-left-radius: 0;
+}
+
+[data-connected-sidebar-seams] [data-workspace-shell-content]:not([data-shell-card-page]) {
+  border-top-left-radius: 0;
+}
+
+[data-connected-sidebar-seams] [data-shell-top-strip],
+[data-align-right-sidebar-seam] [data-right-sidebar-open] .right-sidebar-header-drag {
+  border-bottom-color: transparent;
+}
+
+/* Paint at the sidebar's top edge, above pane surfaces that clip the tab strip. */
+[data-connected-sidebar-seams]
+  [data-workspace-shell-content]:not([data-shell-card-below-header], [data-shell-card-page])::after,
+[data-align-right-sidebar-seam] [data-right-sidebar-open]::after {
+  content: '';
+  position: absolute;
+  inset: var(--app-header-height) 0 auto;
+  z-index: 15;
+  border-top: 1px solid var(--connected-sidebar-divider);
+  pointer-events: none;
+}
+
+[data-connected-sidebar-seams]:not([data-shell-card-no-status-bar])
+  [data-workspace-shell-content]:not([data-shell-card-settings]) {
+  border-bottom-color: var(--connected-sidebar-divider);
+}
+
+[data-align-right-sidebar-seam]:not([data-shell-card-no-status-bar])
+  [data-right-sidebar-open]::after {
+  bottom: 0;
+  border-bottom: 1px solid var(--connected-sidebar-divider);
+}
+
 /* Restore hit testing on client-hosted browser overlays inside their pointer-events-none isolation layer; utility overrides still win. */
 @layer components {
   [data-client-hosted-browser-overlays] > * {
@@ -2474,7 +2538,7 @@ html.native-shell body > .status-bar-change-notice-card {
 /* The open right sidebar draws a 1px seam on its panel column's left edge (the container's first child). It uses the
    section-divider color: --sidebar-border (7% white in dark) disappears against the frame. */
 [data-shell-card] [data-right-sidebar-open] > :first-child {
-  border-left: 1px solid var(--worktree-sidebar-section-divider);
+  border-left: 1px solid var(--connected-sidebar-divider, var(--worktree-sidebar-section-divider));
 }
 
 /* The right sidebar handle sits on that 1px left border; center the band on the line. */
