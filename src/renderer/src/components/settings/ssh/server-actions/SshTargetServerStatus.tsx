@@ -48,17 +48,23 @@ export function SshTargetServerStatusLine({
   }
   return (
     <div className="mt-0.5 flex flex-wrap items-center gap-2">
-      <p
-        className={cn(
-          'text-xs',
-          line.tone === 'muted' && 'text-muted-foreground',
-          line.tone === 'warning' && 'text-status-warning-text',
-          line.tone === 'destructive' && 'text-destructive'
-        )}
-      >
-        {line.text}
-      </p>
-      {line.hint ? <p className="px-1 text-xs text-muted-foreground">{line.hint}</p> : null}
+      {line.hint ? (
+        <details className="text-xs text-muted-foreground">
+          <summary className="cursor-pointer hover:text-foreground">{line.text}</summary>
+          <p className="mt-1">{line.hint}</p>
+        </details>
+      ) : (
+        <p
+          className={cn(
+            'text-xs',
+            line.tone === 'muted' && 'text-muted-foreground',
+            line.tone === 'warning' && 'text-status-warning-text',
+            line.tone === 'destructive' && 'text-destructive'
+          )}
+        >
+          {line.text}
+        </p>
+      )}
       {/* Keep failure recovery inline rather than buried in the menu. */}
       <SshHostNodeMirrorAction targetId={target.id} status={state?.managedServer} />
       {onOpenDialog && canMoveSshHostAnyway(state?.managedServer) ? (
