@@ -217,6 +217,33 @@ describe('STA-4737 promotion must not rebuild a system config it could not read'
 })
 
 describe('STA-4737 the resource sync must not delete a mirror whose source it could not read', () => {
+  it('retains unreadable rules but refuses to finish a home switch until the new rules are readable', () => {
+    const next = join(fakeHomeDir, 'next')
+    const rule = (home: string) => join(home, 'rules', 'policy.rules')
+    const copy = join(runtimeHome(), 'rules', '_orca-global-policy.rules')
+    const sync = (systemHomePath: string) =>
+      syncSystemConfigIntoManagedCodexHome({
+        runtimeHomePath: runtimeHome(),
+        systemHomePath,
+        syncResources: true
+      })
+    for (const home of [systemHome(), next]) {
+      realFs.mkdirSync(join(home, 'rules'), { recursive: true })
+      realFs.writeFileSync(join(home, 'config.toml'), 'model = "test"\n')
+    }
+    realFs.writeFileSync(rule(systemHome()), 'first')
+    realFs.writeFileSync(rule(next), 'second')
+    expect(sync(systemHome())).toBe(true)
+    denials.denyReads(rule(systemHome()))
+    expect(sync(systemHome())).toBe(true)
+    denials.denyReads(rule(next))
+    expect(sync(next)).toBe(false)
+    expect(realFs.readFileSync(copy, 'utf8')).toBe('first')
+    denials.reset()
+    expect(sync(next)).toBe(true)
+    expect(realFs.readFileSync(copy, 'utf8')).toBe('second')
+  })
+
   const AGENTS_ENTRY = 'AGENTS.md'
   const MIRRORED = '# instructions Orca copied for the distro\n'
 

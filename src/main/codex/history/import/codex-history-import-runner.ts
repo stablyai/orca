@@ -47,8 +47,8 @@ export class CodexHistoryImportRunner {
   private readonly importedAt = new Map<string, number>()
   private importing: Promise<void> | null = null
   private importAgain = false
-  private publishHealTimer: ReturnType<typeof setTimeout> | undefined
-  private publishHealAt = -Infinity
+  private readonly publishHealTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  private readonly publishHealAt = new Map<string, number>()
 
   constructor(private readonly host: CodexHistoryImportHost) {}
 
@@ -104,7 +104,7 @@ export class CodexHistoryImportRunner {
           waitForLaunches: this.host.waitForLaunches,
           publish: async (job) => {
             const published = await this.host.publish(job)
-            this.healAfterPublishes(heal)
+            this.healAfterPublishes(indexPendingDir, heal)
             return published
           }
         })
@@ -121,15 +121,15 @@ export class CodexHistoryImportRunner {
 
   // Indexes what was published once publishing pauses, so a later copy stuck on a frozen import
   // folder can't leave earlier conversations out of the index.
-  private healAfterPublishes(heal: () => void): void {
-    clearTimeout(this.publishHealTimer)
-    const wait = Math.max(
-      PUBLISH_HEAL_DELAY_MS,
-      this.publishHealAt + PUBLISH_HEAL_INTERVAL_MS - Date.now()
-    )
-    this.publishHealTimer = setTimeout(() => {
-      this.publishHealAt = Date.now()
+  private healAfterPublishes(indexPendingDir: string, heal: () => void): void {
+    clearTimeout(this.publishHealTimers.get(indexPendingDir))
+    const lastHeal = this.publishHealAt.get(indexPendingDir) ?? -Infinity
+    const wait = Math.max(PUBLISH_HEAL_DELAY_MS, lastHeal + PUBLISH_HEAL_INTERVAL_MS - Date.now())
+    const timer = setTimeout(() => {
+      this.publishHealTimers.delete(indexPendingDir)
+      this.publishHealAt.set(indexPendingDir, Date.now())
       heal()
     }, wait)
+    this.publishHealTimers.set(indexPendingDir, timer)
   }
 }

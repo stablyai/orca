@@ -1,10 +1,17 @@
 import { digestFileContent } from '../../../filesystem/file-content-observation'
-import { lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  type BigIntStats,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { parseWslUncPath, toLinuxPath } from '../../../../shared/file-access/wsl-paths'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { observe, observeResolvedPathEntry } from '../codex-path-observation'
+import { observeResolvedPathEntry } from '../codex-path-observation'
 import { codexHomeStateKey } from './codex-home-state'
 
 // A recorded link must still point at its original source. A copied instruction must still match its digest.
@@ -12,21 +19,32 @@ function getResourceCopyMarkerPath(managedHomePath: string, entryName: string): 
   return join(managedHomePath, '.orca-resource-copies', `${entryName}.json`)
 }
 
+function copyIdentity(stat: BigIntStats): string {
+  if (!stat.ino) {
+    throw new Error('Cannot identify the staged Codex resource')
+  }
+  return `${stat.dev}:${stat.ino}:${stat.birthtimeNs}`
+}
+
 export function markCopiedResource(
   managedHomePath: string,
   entryName: string,
   sourcePath: string,
-  ownership?: { link: true } | { digest: string } | { bundledCache: true }
-): void {
+  ownership?: { link: true } | { digest: string } | { stage: string }
+): BigIntStats | undefined {
+  const stage =
+    ownership && 'stage' in ownership ? lstatSync(ownership.stage, { bigint: true }) : undefined
+  const proof = stage ? { copyId: copyIdentity(stage) } : ownership
   const markerPath = getResourceCopyMarkerPath(managedHomePath, entryName)
   mkdirSync(dirname(markerPath), { recursive: true })
-  writeFileSync(markerPath, `${JSON.stringify({ sourcePath, ...ownership }, null, 2)}\n`, {
+  writeFileSync(markerPath, `${JSON.stringify({ sourcePath, ...proof }, null, 2)}\n`, {
     encoding: 'utf-8',
     mode: 0o600
   })
+  return stage
 }
 
-type Marker = { sourcePath: string; link: boolean; digest?: string; bundledCache?: boolean }
+type Marker = { sourcePath: string; link: boolean; digest?: string; copyId?: string }
 type ResourceMarker = Marker | null | 'indeterminate'
 export type CodexResourceCopyPaths = {
   sourcePath: string
@@ -84,7 +102,8 @@ function parseMarker(text: string): Marker | null {
       ? {
           sourcePath,
           link: 'link' in parsed && parsed.link === true,
-          bundledCache: 'bundledCache' in parsed && parsed.bundledCache === true,
+          copyId:
+            'copyId' in parsed && typeof parsed.copyId === 'string' ? parsed.copyId : undefined,
           digest:
             'digest' in parsed && typeof parsed.digest === 'string' ? parsed.digest : undefined
         }
@@ -125,6 +144,7 @@ export function clearCopiedResourceMarker(managedHomePath: string, entryName: st
 export function targetIsOwnedFallbackCopy(
   paths: CodexResourceCopyPaths,
   recorded: ResourceMarker,
+  target: BigIntStats,
   previousSourceKey?: string
 ): CodexResourceCopyOwnership {
   const { targetPath, entryName, sourcePath } = paths
@@ -135,13 +155,9 @@ export function targetIsOwnedFallbackCopy(
   if (!recorded || recorded.link) {
     return marketplace ? null : false
   }
-  const target = observe(() => lstatSync(targetPath))
-  if (target.kind !== 'present') {
-    return target.kind === 'absent' ? false : null
-  }
   try {
     if (entryName === 'AGENTS.md') {
-      if (!target.value.isFile()) {
+      if (!target.isFile()) {
         return false
       }
       const sameSource = isSameCopySource(recorded.sourcePath, sourcePath)
@@ -162,17 +178,13 @@ export function targetIsOwnedFallbackCopy(
       }
       return digest === originalDigest ? { digest } : null
     }
-    if (target.value.isSymbolicLink()) {
+    // A crash before publication can leave a marker beside a subsequently restored directory.
+    if (recorded.copyId !== copyIdentity(target)) {
       return null
     }
-    if (isSameCopySource(recorded.sourcePath, sourcePath)) {
-      return true
-    }
     if (
-      marketplace &&
-      target.value.isDirectory() &&
-      (recorded.bundledCache ||
-        legacyResourceLinkMatches(recorded.sourcePath, entryName, previousSourceKey))
+      isSameCopySource(recorded.sourcePath, sourcePath) ||
+      (marketplace && target.isDirectory())
     ) {
       return true
     }

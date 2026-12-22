@@ -3,7 +3,9 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync
@@ -17,11 +19,21 @@ import { codexHomeStateKey } from '../homes/codex-home-state'
 import { syncSystemConfigIntoManagedCodexHome } from './codex-config-mirror'
 import { assertCodexLaunchSource, readCodexSettingsBaseline } from './config-settings-baseline'
 
-const deniedSymlink = vi.hoisted(() => ({ target: '' }))
+const deniedSymlink = vi.hoisted(() => ({ target: '', race: false }))
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFs>()
   return {
     ...actual,
+    cpSync(...args: Parameters<typeof actual.cpSync>) {
+      actual.cpSync(...args)
+      if (deniedSymlink.race && String(args[1]).startsWith(`${deniedSymlink.target}.orca-`)) {
+        if (actual.statSync(args[0]).isDirectory()) {
+          actual.mkdirSync(deniedSymlink.target)
+        } else {
+          actual.writeFileSync(deniedSymlink.target, 'private')
+        }
+      }
+    },
     symlinkSync(...args: Parameters<typeof actual.symlinkSync>) {
       if (args[1] === deniedSymlink.target) {
         throw Object.assign(new Error('File symlink privilege unavailable'), { code: 'EPERM' })
@@ -57,6 +69,7 @@ beforeEach(() => {
 
 afterEach(() => {
   deniedSymlink.target = ''
+  deniedSymlink.race = false
   rmSync(root, { recursive: true, force: true })
 })
 
@@ -262,4 +275,37 @@ it('replaces an intermediate marketplace copy after a later resource blocks the 
   writeFileSync(join(first, 'AGENTS.md'), 'instructions A')
   expect(sync(third)).toBe(true)
   expect(readFileSync(join(runtime, entry, 'source'), 'utf8')).toBe(third)
+})
+
+it.each(['file', 'directory'])('preserves a concurrent %s during fallback publication', (kind) => {
+  expect(sync(first)).toBe(true)
+  const target = join(runtime, 'plugins')
+  const source = join(second, 'plugins')
+  if (kind === 'file') {
+    writeFileSync(source, 'B')
+  } else {
+    mkdirSync(source)
+    writeFileSync(join(source, 'plugin'), 'B')
+  }
+  deniedSymlink.target = target
+  deniedSymlink.race = true
+  expect(sync(second)).toBe(false)
+  if (kind === 'file') {
+    expect(readFileSync(target, 'utf8')).toBe('private')
+  } else {
+    expect(readdirSync(target)).toEqual([])
+  }
+})
+
+it('does not claim a restored marketplace directory using another copy’s marker', () => {
+  const entry = join('.tmp', 'bundled-marketplaces')
+  const target = join(runtime, entry)
+  mkdirSync(join(first, entry), { recursive: true })
+  deniedSymlink.target = target
+  expect(sync(first)).toBe(true)
+  renameSync(target, join(root, 'unpublished'))
+  mkdirSync(target)
+  writeFileSync(join(target, 'private'), 'mine')
+  expect(sync(second)).toBe(false)
+  expect(readFileSync(join(target, 'private'), 'utf8')).toBe('mine')
 })
