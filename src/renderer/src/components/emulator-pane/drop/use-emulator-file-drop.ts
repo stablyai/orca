@@ -4,7 +4,8 @@ import { translate } from '@/i18n/i18n'
 import { getNativeFileDropRejectionMessage } from '@/lib/files/drop/native-file-drop-rejection-message'
 import {
   createOsFileDropSequence,
-  useOsFileDropOwner
+  useOsFileDropOwner,
+  type OsFileDropSequence
 } from '@/lib/files/drop/use-os-file-drop-owner'
 import {
   getWorkspaceFileDragRejectionMessage,
@@ -49,6 +50,11 @@ function explorerDragRefusal(worktreeId: string, dataTransfer: DataTransfer): st
   }
 }
 
+/** Runs after earlier drops. Outside the hook: the React compiler rejects changing state in place. */
+function enqueueDrop(sequence: OsFileDropSequence, run: () => Promise<void>): void {
+  sequence.deliveryTail = sequence.deliveryTail.then(run)
+}
+
 export function useEmulatorFileDrop({
   worktreeId,
   deviceId,
@@ -60,8 +66,8 @@ export function useEmulatorFileDrop({
   // Tied to its device, so switching devices drops a stale message.
   const [failed, setFailed] = useState<{ device: string; lines: string[] } | null>(null)
 
-  // A message about another device is stale, also after switching back to it.
-  if (failed && failed.device !== deviceId) {
+  // Stale once another device shows; a lost stream has no device until it reconnects.
+  if (failed && deviceId && failed.device !== deviceId) {
     setFailed(null)
   }
 
@@ -146,7 +152,7 @@ export function useEmulatorFileDrop({
       report(deviceId, [refusal])
       return
     }
-    sequence.deliveryTail = sequence.deliveryTail.then(() => add(dragged.paths, false, deviceId))
+    enqueueDrop(sequence, () => add(dragged.paths, false, deviceId))
   }
 
   const error = failed ? boundedLines(failed.lines) : null

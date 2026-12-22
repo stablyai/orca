@@ -87,11 +87,15 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         selectedUdid={selectedUdid}
         serverLabel={serverLabel}
         onSelectDevice={(udid) => {
+          fileDrop.dismissError()
           setSelectedUdid(udid)
           void attach(udid)
         }}
         onAttach={() => void attach(selectedUdid ?? undefined)}
-        onShutdown={() => void shutdown(selectedUdid ?? undefined)}
+        onShutdown={() => {
+          fileDrop.dismissError()
+          void shutdown(selectedUdid ?? undefined)
+        }}
         onHome={() => void sendButton('home')}
         onRotate={() => void sendRotate()}
       />

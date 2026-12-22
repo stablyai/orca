@@ -1,7 +1,7 @@
 import type { EmulatorAddedFile } from '../../shared/emulator/emulator-added-file'
 import { runProcess } from '@orca/process-host'
-import { constants } from 'node:fs'
-import { copyFile, mkdir, readdir, rm } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { copyFile, link, mkdir, readdir, rm } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { emulatorFailureText } from '../../shared/emulator/emulator-failure-copy'
 import { freeFileName, readDroppedFileType } from './emulator-dropped-file'
@@ -57,14 +57,15 @@ export async function addFileToSimulator(
   }
   const downloads = await simulatorDownloadsDir(udid)
   await mkdir(downloads, { recursive: true })
-  const name = await freeFileName(basename(filePath), await readdir(downloads))
-  const saved = join(downloads, name)
-  await copyFile(filePath, saved, constants.COPYFILE_EXCL).catch(async (error: unknown) => {
-    // A half-written file would keep the name; an existing one is not ours to remove.
-    if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) {
-      await rm(saved, { force: true })
-    }
-    throw error
-  })
-  return { kind: 'files', name }
+  // Linking a finished copy into place never replaces a file, nor leaves half of one under the name.
+  const partial = join(downloads, `.${randomUUID()}.partial`)
+  try {
+    await copyFile(filePath, partial)
+    // Named after the copy, so an overlapping drop of the same file is already listed.
+    const name = await freeFileName(basename(filePath), await readdir(downloads))
+    await link(partial, join(downloads, name))
+    return { kind: 'files', name }
+  } finally {
+    await rm(partial, { force: true }).catch(() => {})
+  }
 }
