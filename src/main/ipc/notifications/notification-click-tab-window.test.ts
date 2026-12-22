@@ -81,7 +81,11 @@ describe('a notification click for a terminal tab in its own window', () => {
     crashed.add('tab-1')
     await click(`tab-T:${leaf}`)
     expect(revealed).toEqual(['main'])
-    expect(sentChannels('main')).toEqual(['ui:activateWorktree', 'ui:focusTerminal'])
+    expect(sentChannels('main')).toEqual([
+      'ui:activateWorktree',
+      'ui:dismissWorkspaceOverlays',
+      'ui:focusTerminal'
+    ])
     expect(sentChannels('tab-1')).toEqual([])
   })
 
@@ -91,7 +95,11 @@ describe('a notification click for a terminal tab in its own window', () => {
     await click(`tab-M:${leaf}`)
     expect(revealed).toEqual(['main'])
     expect(ownerOfTab).toHaveBeenLastCalledWith(worktreeId, 'tab-M')
-    expect(sentChannels('main')).toEqual(['ui:activateWorktree', 'ui:focusTerminal'])
+    expect(sentChannels('main')).toEqual([
+      'ui:activateWorktree',
+      'ui:dismissWorkspaceOverlays',
+      'ui:focusTerminal'
+    ])
     expect(activatePayload('main')).toEqual({ repoId: 'repo-1', worktreeId })
     expect(windows.main.webContents.send).toHaveBeenLastCalledWith(
       'ui:focusTerminal',
@@ -104,6 +112,6 @@ describe('a notification click for a terminal tab in its own window', () => {
     await click(undefined)
     expect(revealed).toEqual(['main'])
     expect(ownerOfTab).toHaveBeenLastCalledWith(worktreeId, undefined)
-    expect(sentChannels('main')).toEqual(['ui:activateWorktree'])
+    expect(sentChannels('main')).toEqual(['ui:activateWorktree', 'ui:dismissWorkspaceOverlays'])
   })
 })

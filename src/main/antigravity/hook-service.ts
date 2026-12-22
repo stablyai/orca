@@ -62,6 +62,13 @@ const MAX_INSTALL_CAS_ATTEMPTS = 3
 
 const PARSE_ERROR = 'Could not parse Antigravity hooks.json'
 
+function concurrentEditStatus(
+  configPath: string,
+  error: ConcurrentFileEditError
+): AgentHookInstallStatus {
+  return { ...hooksJsonErrorStatus('antigravity', configPath, error.message), failureKind: 'race' }
+}
+
 export class AntigravityHookService {
   private getWindowsRuntimePath = (): Promise<string> => Promise.resolve(process.execPath)
 
@@ -265,7 +272,7 @@ export class AntigravityHookService {
           throw error
         }
         if (attempt + 1 >= MAX_INSTALL_CAS_ATTEMPTS) {
-          return hooksJsonErrorStatus('antigravity', configPath, error.message)
+          return concurrentEditStatus(configPath, error)
         }
       }
     }
@@ -295,7 +302,7 @@ export class AntigravityHookService {
             if (attempt + 1 < MAX_INSTALL_CAS_ATTEMPTS) {
               continue
             }
-            return hooksJsonErrorStatus('antigravity', configPath, error.message)
+            return concurrentEditStatus(configPath, error)
           }
           throw error
         }
