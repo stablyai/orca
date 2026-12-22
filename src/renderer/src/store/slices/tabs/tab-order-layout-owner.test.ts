@@ -1,7 +1,6 @@
 import type * as RuntimeRpcCallModule from '@/runtime/rpc/calls/runtime-rpc-call'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../../../shared/repository/repo-types'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { isDrawnTabHeld } from '@/runtime/workspace-layout/intents/layout-owner-drawn-tab-holds'
 import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture'
 import { makeWorktree } from '../worktrees/worktree.test-fixture'
@@ -108,7 +107,7 @@ async function localWorkspaceWithTabs(tabIds: readonly string[]) {
   main = await drawTabsFromMain(store)
 }
 
-describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('reorderUnifiedTabs main-first', () => {
+describe('reorderUnifiedTabs main-first', () => {
   it('waits for main’s frame with no hold, draws on ok, and stays unchanged on refusal', async () => {
     await localWorkspaceWithTabs(['t1', 't2', 't3'])
     layoutApplyTestTransport.answerWith('pending')

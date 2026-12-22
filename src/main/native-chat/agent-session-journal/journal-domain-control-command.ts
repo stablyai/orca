@@ -17,7 +17,8 @@ import type { JournalStopEvent } from './durable-rows/journal-row-schema'
 import {
   foldJournalQueuePauseMark,
   journalManualStop,
-  type JournalQueuePauseMarks
+  type JournalQueuePauseMarks,
+  type JournalReopenFloor
 } from './queued-messages/queued-message-pause-marks'
 import { journalRowBase } from './writing/journal-row-builders'
 import { assertJournalFence } from './writing/journal-write-guards'
@@ -35,6 +36,7 @@ import {
 import { appendJournalSqlEvent } from './journal-sql-event-tail'
 import { restoreJournalSqlFailure } from './journal-sql-failure'
 import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
+import { queueWaitingPersonalSteers } from './journal-domain-stop-steers'
 import { readJournalDomainVisibleItem } from './journal-domain-visible-item'
 import {
   journalDomainEditLeaseDeadline,
@@ -70,7 +72,7 @@ export type JournalDomainControlCommit = Omit<
 > & { coordinates: JournalWriterCoordinate[] }
 
 // Host-held sends prove non-delivery.
-const STOP_WITHDRAWAL = agentSessionFailureWords(
+export const STOP_WITHDRAWAL = agentSessionFailureWords(
   agentSessionFailureFact('cancelled', { neverReachedAgent: true }),
   { surface: 'rejection' }
 )
@@ -80,7 +82,7 @@ export function applyJournalDomainControlCommand(
   db: Database.Database,
   target: Target,
   operation: JournalDomainControlOperation,
-  facts: { stopSettle?: JournalStopSettleFact; reopenFloor?: AgentJournalCursor | null },
+  facts: { stopSettle?: JournalStopSettleFact; reopenFloor?: JournalReopenFloor | null },
   savedAt: number
 ): JournalDomainControlCommit {
   if (!db.isTransaction) {
@@ -103,20 +105,12 @@ export function applyJournalDomainControlCommand(
     cards: [],
     inputChanged: false
   }
-  switch (operation.kind) {
-    case 'shutdown-cut':
-      return appendShutdownCut(db, target, operation.input, facts, savedAt, result)
-    case 'queue-reopen-mark':
-      // Nothing awaits reopening: no mark, event or receipt row.
-      if (!journalDomainQueueAwaitsReopen(db, target)) {
-        return result
-      }
-      break
-    case 'stop':
-    case 'stop-accept':
-    case 'queue-resume':
-    case 'queue-reopen':
-      break
+  if (operation.kind === 'shutdown-cut') {
+    return appendShutdownCut(db, target, operation.input, facts, savedAt, result)
+  }
+  // Nothing awaits reopening: no mark, event or receipt row.
+  if (operation.kind === 'queue-reopen-mark' && !journalDomainQueueAwaitsReopen(db, target)) {
+    return result
   }
   assertJournalFence(operation.fence, Number(head.highest_fence))
   switch (operation.kind) {
@@ -135,17 +129,20 @@ export function applyJournalDomainControlCommand(
         }
       }
       result.value = writeMark(db, target, operation.fence, savedAt, result, (sequence) => {
-        db.prepare(`UPDATE journal_chat_state SET queue_resumed_sequence=?
+        const mark = operation.onlyRestarted
+          ? 'queue_restart_released_sequence'
+          : 'queue_resumed_sequence'
+        db.prepare(`UPDATE journal_chat_state SET ${mark}=?
           WHERE session_id=? AND epoch=?`).run(sequence, target.sessionId, target.epoch)
       })
       return result
     case 'queue-reopen':
     case 'queue-reopen-mark': {
+      const { since, cause } = operation
       const cursor = writeMark(db, target, operation.fence, savedAt, result, (sequence) =>
-        writeJournalDomainQueueReopenMark(db, target, sequence, operation.since ?? sequence)
+        writeJournalDomainQueueReopenMark(db, target, sequence, since ?? sequence, cause)
       )
-      result.value =
-        operation.kind === 'queue-reopen' ? cursor : (operation.since ?? cursor.sequence)
+      result.value = operation.kind === 'queue-reopen' ? cursor : (since ?? cursor.sequence)
       return result
     }
   }
@@ -184,6 +181,7 @@ function acceptStop(
     const cards = withdrawStopTakenBackReplies(db, target, withdrawn, savedAt, {
       covers: operation.coversConnectorFollowUps === true
     })
+    cards.push(...queueWaitingPersonalSteers(db, target))
     const ids = cards.map((card) => card.messageId)
     // A card the Stop's own withdrawal returned is published once, as the Stop left it.
     result.cards = [...result.cards.filter((card) => !ids.includes(card.messageId)), ...cards]

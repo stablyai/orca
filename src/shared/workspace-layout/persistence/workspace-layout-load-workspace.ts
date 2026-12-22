@@ -1,4 +1,3 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import { checkRunDetailsOwnerScope } from '../../source-control/checks/check-run-details-owner-scope'
 import type { Tab } from '../tab-groups/tab-types'
 import { normalizeLegacyChatGroupReferences } from './legacy-chat-tab-group-references'
@@ -65,14 +64,15 @@ function loadPanes(
 ): LayoutTerminalTab {
   const stored = session.terminalLayoutsByTabId?.[tab.entityId] ?? legacyLayout(row, args)
   // Match window restore: one pane per terminal; discard lone-pane titles that repeat the tab name.
-  const layout = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? sanitizeTerminalLayoutPaneTitles(normalizeTerminalLayoutPtyOwnership(stored).snapshot, {
-        ...row,
-        // The tab-bar label is live; it also fills a missing quick-command label.
-        title: entry?.label ?? row.title,
-        quickCommandLabel: row.quickCommandLabel?.trim() || entry?.quickCommandLabel?.trim()
-      })
-    : stored
+  const layout = sanitizeTerminalLayoutPaneTitles(
+    normalizeTerminalLayoutPtyOwnership(stored).snapshot,
+    {
+      ...row,
+      // The tab-bar label is live; it also fills a missing quick-command label.
+      title: entry?.label ?? row.title,
+      quickCommandLabel: row.quickCommandLabel?.trim() || entry?.quickCommandLabel?.trim()
+    }
+  )
   args.layouts.set(tab.entityId, layout)
   return { ...tab, panes: { root: layout.root, ...pickStoredFields(layout, ['chatLeafId']) } }
 }
@@ -84,6 +84,9 @@ function loadTabs(args: WorkspaceReadArgs): {
 } {
   const { session, key } = args
   const resolved = resolveStoredWorkspaceTabs(session, key, takeRows(args), args.context)
+  if (resolved.prunedTransientTabs) {
+    args.onTransientTabPruned?.()
+  }
   const tabs: LayoutTab[] = []
   const candidates: OrderCandidate[] = []
   const tabIds = new Set<string>()
@@ -225,7 +228,7 @@ export function loadWorkspace(
     }
     workspace.editorViews = editorViews
   }
-  const heldEmpty = ORCA_LAYOUT_OWNER_IS_MAIN ? args.context.emptyGroupsOf?.(key) : undefined
+  const heldEmpty = args.context.emptyGroupsOf?.(key)
   return placeHeldEmptyGroups(workspace, heldEmpty).workspace
 }
 

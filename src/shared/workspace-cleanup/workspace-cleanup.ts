@@ -1,5 +1,3 @@
-// Type-only, so the cycle back through workspace-cleanup-filter-model erases at build.
-import type { WorkspaceCleanupBrowseState } from './workspace-cleanup-browse-state'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { HostedReviewProvider } from '../source-control/hosted-review/hosted-review-contracts'
 import { getWorkspaceCleanupCandidateHostId } from './workspace-cleanup-host-identity'
@@ -53,6 +51,7 @@ export type WorkspaceCleanupInactivityInput = {
 
 export type WorkspaceCleanupBlocker =
   | 'main-worktree'
+  | 'locked-by-git'
   | 'folder-repo'
   | 'pinned'
   | 'active-workspace'
@@ -66,6 +65,8 @@ export type WorkspaceCleanupBlocker =
   | 'bot-storage-unverified'
   | 'open-pr'
   | 'ssh-disconnected'
+  /** A refused repo's last-known row: its distro is stopped, so its Git state is unverified (E9). */
+  | 'wsl-stopped'
   | 'git-status-error'
   | 'dirty-files'
   | 'ignored-files'
@@ -84,8 +85,6 @@ export type WorkspaceCleanupDismissal = {
 
 export type WorkspaceCleanupUIState = {
   dismissals: Record<string, WorkspaceCleanupDismissal>
-  // Optional for older hosts that publish dismissals only.
-  browse?: WorkspaceCleanupBrowseState
 }
 
 export type WorkspaceCleanupCandidate = {
@@ -190,8 +189,10 @@ export type WorkspaceCleanupDismissArgs = {
 
 const WORKSPACE_CLEANUP_QUEUE_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
   'main-worktree',
+  'locked-by-git',
   'folder-repo',
-  'ssh-disconnected'
+  'ssh-disconnected',
+  'wsl-stopped'
 ])
 
 export const WORKSPACE_CLEANUP_FORCE_REMOVE_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> =
@@ -223,7 +224,9 @@ export function needsWorkspaceCleanupRemovalApproval(
   candidate: Pick<WorkspaceCleanupCandidate, 'blockers' | 'git'>
 ): boolean {
   return (
-    shouldForceWorkspaceCleanupRemoval(candidate) || candidate.blockers.includes('ignored-files')
+    shouldForceWorkspaceCleanupRemoval(candidate) ||
+    candidate.blockers.includes('ignored-files') ||
+    candidate.blockers.includes('dirty-editor-buffer')
   )
 }
 

@@ -14,6 +14,7 @@ export type CdpCookie = {
   session?: boolean
   expires?: number
   sameSite?: string
+  priority?: string
   partitionKey?: CdpCookiePartitionKey | null
   partitionKeyOpaque?: boolean
 }

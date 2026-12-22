@@ -1,14 +1,5 @@
 import React from 'react'
-import {
-  Ellipsis,
-  FilePlus,
-  FolderPlus,
-  ListCollapse,
-  Loader2,
-  RefreshCw,
-  Search,
-  type LucideIcon
-} from 'lucide-react'
+import { Ellipsis, ListCollapse, Loader2, RefreshCw, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -24,6 +15,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { cn } from '@/lib/class-names'
+import { FileExplorerCreateButtons } from './FileExplorerCreateButtons'
 
 type FileExplorerToolbarProps = {
   repoName: string
@@ -40,14 +32,14 @@ type FileExplorerToolbarProps = {
     showRefreshSpinner: boolean
     handleRefresh: () => void
   }
-  canRefresh: boolean
-  canCreate: boolean
-  onStartNew: (type: 'file' | 'folder') => void
+  create: React.ComponentProps<typeof FileExplorerCreateButtons>
   canCollapseAll: boolean
   onCollapseAll: () => void
   showGitIgnoredFilesToggle: boolean
   showGitIgnoredFiles: boolean
   onToggleGitIgnoredFiles: () => void
+  compactFolders: boolean
+  onCompactFoldersChange: (checked: boolean) => void
   showDotfiles: boolean
   onToggleDotfiles: () => void
   searchOpen: boolean
@@ -67,58 +59,6 @@ function formatOpenInAppLabel(appName: string): string {
   )
 }
 
-function CreateButton({
-  icon: Icon,
-  labelKey,
-  label,
-  enabled,
-  onClick
-}: {
-  icon: LucideIcon
-  labelKey: string
-  label: string
-  enabled: boolean
-  onClick: () => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          className={cn(
-            'text-muted-foreground hover:text-foreground',
-            !enabled && 'cursor-not-allowed'
-          )}
-          aria-label={t(labelKey, label)}
-          aria-disabled={!enabled}
-          // Native disabled buttons suppress Radix tooltip triggers in Chromium.
-          // Block mousedown focus so a disabled click doesn't blur the inline input.
-          onMouseDown={(event) => {
-            if (!enabled) {
-              event.preventDefault()
-            }
-          }}
-          onClick={(event) => {
-            if (!enabled) {
-              event.preventDefault()
-              return
-            }
-            onClick()
-          }}
-        >
-          <Icon className="size-3" />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="bottom" sideOffset={4}>
-        {t(labelKey, label)}
-      </TooltipContent>
-    </Tooltip>
-  )
-}
-
 export function FileExplorerToolbar({
   repoName,
   worktreePath,
@@ -128,14 +68,14 @@ export function FileExplorerToolbar({
   ownerUnresolved,
   workspaceId,
   refresh,
-  canRefresh,
-  canCreate,
-  onStartNew,
+  create,
   canCollapseAll,
   onCollapseAll,
   showGitIgnoredFilesToggle,
   showGitIgnoredFiles,
   onToggleGitIgnoredFiles,
+  compactFolders,
+  onCompactFoldersChange,
   showDotfiles,
   onToggleDotfiles,
   searchOpen,
@@ -186,20 +126,7 @@ export function FileExplorerToolbar({
             : searchLabel}
         </TooltipContent>
       </Tooltip>
-      <CreateButton
-        icon={FilePlus}
-        labelKey="auto.components.right.sidebar.FileExplorerBackgroundMenu.21fe46ed36"
-        label="New File"
-        enabled={canCreate}
-        onClick={() => onStartNew('file')}
-      />
-      <CreateButton
-        icon={FolderPlus}
-        labelKey="auto.components.right.sidebar.FileExplorerBackgroundMenu.3b5e2dcb8d"
-        label="New Folder"
-        enabled={canCreate}
-        onClick={() => onStartNew('folder')}
-      />
+      <FileExplorerCreateButtons {...create} />
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
@@ -237,23 +164,13 @@ export function FileExplorerToolbar({
             type="button"
             variant="ghost"
             size="icon-xs"
-            className={cn(
-              'text-muted-foreground hover:text-foreground',
-              !canRefresh && 'cursor-not-allowed opacity-50'
-            )}
+            className="text-muted-foreground hover:text-foreground"
             aria-label={t(
               'auto.components.right.sidebar.FileExplorerToolbar.d95e30fe28',
               'Refresh Explorer'
             )}
-            aria-disabled={!canRefresh || refresh.isRefreshing}
             disabled={refresh.isRefreshing}
-            onClick={(event) => {
-              if (!canRefresh) {
-                event.preventDefault()
-                return
-              }
-              refresh.handleRefresh()
-            }}
+            onClick={refresh.handleRefresh}
           >
             {refresh.showRefreshSpinner ? (
               <Loader2 className="size-3 animate-spin" />
@@ -292,6 +209,15 @@ export function FileExplorerToolbar({
           </TooltipContent>
         </Tooltip>
         <DropdownMenuContent align="end" className="min-w-[12rem]">
+          <DropdownMenuCheckboxItem
+            checked={compactFolders}
+            onCheckedChange={onCompactFoldersChange}
+          >
+            {t(
+              'auto.components.right.sidebar.FileExplorerToolbar.compactFolders',
+              'Compact Folders'
+            )}
+          </DropdownMenuCheckboxItem>
           <DropdownMenuCheckboxItem checked={showDotfiles} onCheckedChange={onToggleDotfiles}>
             {t('auto.components.right.sidebar.FileExplorerToolbar.78f133232c', 'Show Dotfiles')}
             {toggleDotfilesShortcut ? (

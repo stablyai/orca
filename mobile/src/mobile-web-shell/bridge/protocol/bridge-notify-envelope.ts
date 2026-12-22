@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { BridgeErrorCaptureSchema } from './bridge-error-capture'
+import { pageFaultStackSchema } from './bridge-page-fault-stacks'
 import { BRIDGE_HAPTICS_NOTIFY_FIELDS } from '../native-capabilities/bridge-haptics-notify'
 import { BRIDGE_LIVENESS_PROBE_NOTIFY_FIELDS } from '../native-capabilities/bridge-liveness-probe-notify'
 import { BRIDGE_BACK_CLAIM_NOTIFY } from '../page-lifecycle/bridge-page-back'
@@ -86,7 +87,10 @@ export const BridgeNotifySchema = z.discriminatedUnion('name', [
     type: z.literal('notify'),
     name: z.literal(BRIDGE_FAULT_GRANT),
     // Share error capture bounds in both directions; this fault report owes no reply.
-    error: BridgeErrorCaptureSchema
+    error: BridgeErrorCaptureSchema,
+    // For the crash report the shell offers; shells from before it drop these keys, and a bad one costs only itself.
+    stack: pageFaultStackSchema,
+    componentStack: pageFaultStackSchema
   }),
   z.object({ v: versionSchema, ...BRIDGE_HAPTICS_NOTIFY_FIELDS }),
   z.object({ v: versionSchema, ...BRIDGE_LIVENESS_PROBE_NOTIFY_FIELDS }),

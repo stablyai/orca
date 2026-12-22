@@ -1,8 +1,15 @@
 // Prepare daemon copies in the background so a disappearing FUSE mount cannot sever them.
 import { existsSync } from 'node:fs'
-import { lstat, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join } from 'node:path'
-import { resolveAppImageRuntimeIdentity } from '../../updater/linux-package/appimage-runtime-identity'
+import {
+  openAppImageDescriptor,
+  type AppImageDescriptor
+} from '../../updater/linux-package/appimage-descriptor'
+import {
+  openAppImageRuntimeIdentity,
+  resolveAppImageRuntimeIdentity
+} from '../../updater/linux-package/appimage-runtime-identity'
 import {
   isAppImageExtractionComplete,
   resolveAppImageCacheRootPath,
@@ -35,26 +42,52 @@ export type AppImageCopyPreExtractionOptions = {
 
 let currentCopy: Promise<boolean> | null = null
 
-const runAppImageExtractInBackground: AppImageExtractRunner = (appImagePath, cwd, timeoutMs) =>
-  runAppImageExtract(appImagePath, cwd, timeoutMs, NICE_PROGRAM_PATHS.find(existsSync))
+const runAppImageExtractInBackground: AppImageExtractRunner = (
+  appImagePath,
+  cwd,
+  timeoutMs,
+  appImageFd,
+  signal
+) =>
+  runAppImageExtract(
+    appImagePath,
+    cwd,
+    timeoutMs,
+    NICE_PROGRAM_PATHS.find(existsSync),
+    appImageFd,
+    signal
+  )
 
 /** At launch: unpack this AppImage's copy when there is none yet. Null when nothing needs doing. */
 export function startAppImageCopyPreExtraction(
   options: AppImageCopyPreExtractionOptions = {}
 ): Promise<boolean> | null {
-  const appImagePath = options.appImagePath ?? resolveAppImageRuntimeIdentity()?.appImagePath
-  if (!appImagePath || currentCopy) {
+  if (currentCopy) {
     return currentCopy
   }
-  const root = resolveAppImageExtractedRoot({ ...options, appImagePath })
-  if (!root) {
+  const runtimeIdentity = options.appImagePath ? null : openAppImageRuntimeIdentity()
+  const appImagePath = options.appImagePath ?? runtimeIdentity?.appImagePath
+  if (!appImagePath) {
+    runtimeIdentity?.descriptor.close()
     return null
   }
-  if (isAppImageExtractionComplete(root)) {
+  const descriptor = runtimeIdentity?.descriptor ?? openAppImageDescriptor(appImagePath)
+  if (!descriptor) {
+    runtimeIdentity?.descriptor.close()
+    return null
+  }
+  const boundOptions = { ...options, appImagePath, appImageDescriptor: descriptor }
+  const root = resolveAppImageExtractedRoot(boundOptions)
+  if (!root) {
+    descriptor.close()
+    return null
+  }
+  if (isAppImageExtractionComplete(root) && descriptor.matchesCurrentStats()) {
+    descriptor.close()
     void pruneIdleGenerations(root.rootPath, { ...options, appImagePath })
     return null
   }
-  currentCopy = preExtract({ ...options, appImagePath }, 'this AppImage')
+  currentCopy = preExtract(boundOptions, 'this AppImage').finally(() => descriptor.close())
   // A daemon waiting on the copy must not also wait for pruning.
   void currentCopy.then(async (ready) => {
     if (ready) {
@@ -95,25 +128,37 @@ export async function preExtractDownloadedAppImageUpdate(
     return false
   }
   const log = options.log ?? ((line: string) => console.log(line))
+  const downloadDescriptor = openAppImageDescriptor(downloadedFile)
+  if (!downloadDescriptor) {
+    return false
+  }
   try {
     // Extraction executes the file; accept only electron-updater's verified download.
-    const download = await lstat(downloadedFile)
-    if (!download.isFile() || !(await isUpdateDownload(downloadedFile))) {
+    if (!(await isUpdateDownload(downloadedFile)) || !downloadDescriptor.matchesCurrentStats()) {
       return false
     }
     const installedAppImagePath = predictInstalledAppImagePath(appImagePath, downloadedFile)
     // Why: the updater's `mv` keeps the file identity that keys the copy only within one filesystem.
-    if (download.dev !== (await stat(dirname(installedAppImagePath))).dev) {
+    if (
+      downloadDescriptor.snapshot.dev !== BigInt((await stat(dirname(installedAppImagePath))).dev)
+    ) {
       log('[appimage-copy] Not unpacking the update: it installs onto another filesystem')
       return false
     }
     return await preExtract(
-      { ...options, appImagePath: downloadedFile, installedAppImagePath },
+      {
+        ...options,
+        appImagePath: downloadedFile,
+        appImageDescriptor: downloadDescriptor,
+        installedAppImagePath
+      },
       `the update ${basename(downloadedFile)}`
     )
   } catch (error) {
     log(`[appimage-copy] Not unpacking the update: ${describe(error)}`)
     return false
+  } finally {
+    downloadDescriptor.close()
   }
 }
 
@@ -127,6 +172,7 @@ export function predictInstalledAppImagePath(appImagePath: string, downloadedFil
 async function preExtract(
   options: AppImageCopyPreExtractionOptions & {
     appImagePath: string
+    appImageDescriptor?: AppImageDescriptor
     installedAppImagePath?: string
   },
   subject: string
@@ -134,10 +180,9 @@ async function preExtract(
   const log = options.log ?? ((line: string) => console.log(line))
   const cacheRootPath = resolveAppImageCacheRootPath(options)
   try {
-    const refusal = await (options.probeCache ?? probeAppImageCache)(
-      cacheRootPath,
-      options.appImagePath
-    )
+    const refusal = options.probeCache
+      ? await options.probeCache(cacheRootPath, options.appImagePath)
+      : await probeAppImageCache(cacheRootPath, options.appImagePath, options.appImageDescriptor)
     if (refusal) {
       log(`[appimage-copy] Not unpacking ${subject}: ${refusal}`)
       return false

@@ -3,7 +3,10 @@ import { editLinesFromUnifiedPatch, editLinesFromWholeFile } from './native-chat
 
 const BEGIN = '*** Begin Patch'
 const END = '*** End Patch'
+// Only a marker at column zero ends the envelope. Diff rows can quote it after their prefix.
+const END_LINE = `\n${END}`
 const FILE_HEADER = /^\*\*\* (Add|Update|Delete) File: (.+)$/
+const FIRST_FILE_HEADER = new RegExp(FILE_HEADER.source, 'm')
 const MOVE_HEADER = /^\*\*\* Move to: (.+)$/
 /** Envelope structure that carries no file content of its own. */
 const CONTROL_LINE = /^\*\*\* (?:End of File|Environment ID:)/
@@ -42,12 +45,12 @@ function appliedEnvelope(words: readonly string[], requireApplyCommand: boolean)
     if (start === -1) {
       continue
     }
-    const end = word.indexOf(END, start)
+    const end = word.indexOf(END_LINE, start)
     if (end === -1) {
       // Require the end marker so trailing shell syntax cannot become fictitious file content.
       return null
     }
-    const after = end + END.length
+    const after = end + END_LINE.length
     const applies =
       !requireApplyCommand ||
       APPLY_COMMAND.test(word.slice(0, start)) ||
@@ -91,6 +94,17 @@ function envelopeArgument(
     }
   }
   return null
+}
+
+/** The first file named by a string that is itself a whole `*** Begin Patch` envelope (Copilot's
+ * apply_patch input); heredocs and prose quoting a patch are not envelopes. */
+export function beginPatchFirstPath(input: string): string | null {
+  const envelope = input.trimStart()
+  if (!envelope.startsWith(BEGIN)) {
+    return null
+  }
+  const end = envelope.indexOf(END_LINE)
+  return end === -1 ? null : FIRST_FILE_HEADER.exec(envelope.slice(0, end))?.[2]?.trim() || null
 }
 
 /** Splits a `*** Begin Patch` envelope into one entry per file it touches. */

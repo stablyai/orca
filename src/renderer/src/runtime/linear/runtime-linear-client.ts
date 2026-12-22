@@ -21,10 +21,16 @@ import {
   isEmptyLinearIssueAttributeFilter
 } from '../../../../shared/linear/issue-attribute-filter'
 import { LINEAR_ISSUE_ATTRIBUTE_FILTER_RUNTIME_CAPABILITY } from '../../../../shared/work-items/task-source-runtime-capabilities'
+import { translate } from '@/i18n/i18n'
 
 // Stores swallow ordinary read failures; rethrow typed mixed-version refusal so UI offers upgrade instead of falsely empty filtered results.
 export class LinearIssueAttributeFilterUnsupportedError extends Error {
-  constructor(message = 'This remote runtime must be updated to filter Linear issues.') {
+  constructor(
+    message = translate(
+      'auto.runtime.errors.linearFilterUpdateRequired',
+      'This remote runtime must be updated to filter Linear issues.'
+    )
+  ) {
     super(message)
     this.name = 'LinearIssueAttributeFilterUnsupportedError'
   }

@@ -25,6 +25,7 @@ import {
 } from '../../provider-relay/provider-relay-route'
 import type {
   CodexAppServerConnection,
+  CodexAppServerRequestOptions,
   CodexAppServerConnectionHandlers,
   CodexAppServerExit
 } from './codex-app-server-connection-types'
@@ -53,10 +54,7 @@ async function connectCodexAppServer(
     ? await openRelayedCodexAppServer(launch, relayAs, () => requestFloor)
     : null
   const direct = () =>
-    spawnManagedProviderProcess(launch, {
-      spawnImpl,
-      site: 'codex-app-server-teardown'
-    })
+    spawnManagedProviderProcess(launch, { spawnImpl, site: 'codex-app-server-teardown' })
   const admit = directProviderSpawnAdmission()
   const managed =
     relayed?.managed ?? (admit ? await spawnWithProviderAdmission(admit, direct) : direct())
@@ -113,7 +111,7 @@ async function connectCodexAppServer(
     withLostProviderOutcome(terminalError, child)
     if (managed.rootVerdict === 'exited' && closesInFlight === 0 && !exitReported) {
       exitReported = true
-      handlers.onExit?.(terminalError, codexAppServerExitFacts(child, closing, endedBy))
+      handlers.onExit?.(terminalError, codexAppServerExitFacts(managed, closing, endedBy))
     }
   }
 
@@ -169,7 +167,7 @@ async function connectCodexAppServer(
   function request(
     method: string,
     params?: Record<string, unknown>,
-    options: { timeoutMs?: number | null; onReply?: (result?: unknown) => void } = {}
+    options: CodexAppServerRequestOptions = {}
   ): Promise<unknown> {
     if (closing) {
       return Promise.reject(new Error(`codex app-server connection is closed (${method})`))
@@ -184,6 +182,7 @@ async function connectCodexAppServer(
       return Promise.resolve(keptInitialize)
     }
     const id = nextRequestId++
+    options.onRequestId?.(id)
     const timeoutMs =
       options.timeoutMs === undefined ? DEFAULT_CODEX_REQUEST_TIMEOUT_MS : options.timeoutMs
     return new Promise<unknown>((resolve, reject) => {
@@ -213,19 +212,16 @@ async function connectCodexAppServer(
     })
   }
 
-  function writeResponse(payload: Record<string, unknown>): void {
-    if (
-      managed.rootVerdict === 'exited' ||
-      terminalError ||
-      child.stdin.destroyed ||
-      !child.stdin.writable
-    ) {
-      return
-    }
+  /** False when the turn that asked is already gone with the child. */
+  function writeResponse(payload: Record<string, unknown>): boolean {
+    const open = managed.rootVerdict !== 'exited' && !terminalError && child.stdin.writable
     try {
-      sendLine(payload)
+      if (open) {
+        sendLine(payload)
+      }
+      return open
     } catch {
-      // The turn that asked is already gone with the child.
+      return false
     }
   }
 
@@ -240,7 +236,7 @@ async function connectCodexAppServer(
       .then((result) => {
         if (result.root === 'exited' && !exitReported) {
           exitReported = true
-          const exit = codexAppServerExitFacts(child, closing, endedBy)
+          const exit = codexAppServerExitFacts(managed, closing, endedBy)
           handlers.onExit?.(terminalError ?? buildExitError(), exit)
         }
         dispatcher.failPending(new Error('codex app-server connection closed'))
@@ -286,10 +282,13 @@ async function connectCodexAppServer(
 
   let handshaking = false
   try {
-    // A spawn that failed has no pid; its error is already recorded.
     await awaitProviderChildSpawn(child)
     if (child.pid !== undefined) {
       await handlers.onSpawned?.(child.pid)
+    } else if (process.platform === 'win32' && !child.ready) {
+      // Windows skips the POSIX supervisor. Node reports a raw spawn failure on nextTick.
+      await new Promise<void>((resolve) => process.nextTick(resolve))
+      throw terminalError ?? buildExitError()
     } else if (terminalError) {
       throw terminalError
     }
@@ -324,8 +323,8 @@ export function spawnCodexAppServerConnection(
 export function spawnRelayedCodexAppServerConnection(
   relayAs: CodexAppServerRelayAs
 ): typeof spawnCodexAppServerConnection {
-  return (launch, handlers = {}) =>
-    connectCodexAppServer(launch, handlers, spawnProcess, false, relayAs)
+  return (launch, handlers = {}, spawnImpl = spawnProcess) =>
+    connectCodexAppServer(launch, handlers, spawnImpl, false, relayAs)
 }
 
 export function openCodexAppServerConnection(

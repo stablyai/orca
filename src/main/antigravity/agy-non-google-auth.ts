@@ -302,7 +302,8 @@ const ENV_FINGERPRINT_KEYS = [
   'AGY_LLM_GATEWAY_HEADERS',
   'GOOGLE_APPLICATION_CREDENTIALS',
   'GEMINI_API_KEY',
-  'GOOGLE_GEMINI_BASE_URL'
+  'GOOGLE_GEMINI_BASE_URL',
+  'AGY_UNIFIED_LOGIN'
 ] as const
 
 /** Secret-free digest of the env vars that can authenticate or route agy on its own home. */

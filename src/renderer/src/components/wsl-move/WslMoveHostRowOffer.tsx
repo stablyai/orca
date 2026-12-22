@@ -2,15 +2,16 @@ import React from 'react'
 import { FolderInput } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
-import { openWslMoveDialogFor, useWslMoveCandidateCount } from './wsl-move-entry'
+import { openWslMoveDialogFor, useWslMoveMovableCount } from './wsl-move-entry'
 
 /**
- * A visible Move on a WSL host row while projects still open the distro's files from Windows.
+ * A visible Move on a WSL host row while a move would still take projects that open the distro's
+ * files from Windows; projects the move leaves behind don't count.
  * Reads only the renderer catalog; the dialog it opens is the user's action.
  */
 export function WslMoveHostRowOffer({ distro }: { distro: string }): React.JSX.Element | null {
   const t = useTranslate()
-  const count = useWslMoveCandidateCount(distro)
+  const count = useWslMoveMovableCount(distro)
   if (count === 0) {
     return null
   }
