@@ -2,6 +2,7 @@ import { ListGroup, ListRow } from '../../components/list/ListGroup'
 import { SettingsNote } from '../../settings/settings-screen-frame'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import { PROVIDER_LABELS } from '../task-list/mobile-task-view-options'
 import { connectableTaskSources } from './mobile-tasks-filter-sources'
 
 /** The sources not connected yet: Linear and Jira sign in here, GitLab on the computer. */
@@ -56,12 +57,12 @@ export function ConnectSourcePage({ model }: { model: ConnectionPresentationMode
     <>
       <ListGroup>
         {sources.includes('linear') ? (
-          <ListRow key="linear" title="Linear" navigates onPress={connectLinear} />
+          <ListRow key="linear" title={PROVIDER_LABELS.linear} navigates onPress={connectLinear} />
         ) : null}
         {sources.includes('jira') ? (
           <ListRow
             key="jira"
-            title="Jira"
+            title={PROVIDER_LABELS.jira}
             value={
               jiraOnPhone ? undefined : t('components.jiraConnectPrompt.checkAgain', 'Check again')
             }
@@ -72,7 +73,7 @@ export function ConnectSourcePage({ model }: { model: ConnectionPresentationMode
         {sources.includes('gitlab') ? (
           <ListRow
             key="gitlab"
-            title="GitLab"
+            title={PROVIDER_LABELS.gitlab}
             subtitle={t(
               'tasks.connectSource.gitlabHint',
               'Install glab on your computer and sign in there.'

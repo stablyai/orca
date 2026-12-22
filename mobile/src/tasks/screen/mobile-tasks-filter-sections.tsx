@@ -1,12 +1,11 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
-import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { OptionPagerControls } from '../../components/bottom-drawer/BottomDrawer'
+import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import type { PickerOption } from '../../components/sheets/PickerModal'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { formatList } from '../../i18n/list-format'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
-import { useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import {
