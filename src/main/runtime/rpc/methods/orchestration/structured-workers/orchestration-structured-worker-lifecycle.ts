@@ -306,7 +306,7 @@ function pageMessages(input: {
 }): OrchestrationWorkerReadTranscriptResult {
   const { end, ...page } = transcript.pageWorkerTranscriptMessages(input)
   const clipping = [...input.clipping, ...page.clipping]
-  if (input.alreadyBounded && input.warnings.includes(transcript.TEXT_CLIPPED_WARNING)) {
+  if (input.alreadyBounded && input.warnings.some((w) => transcript.PAYLOAD_WARNINGS.has(w))) {
     clipping.push('transcript_payload')
   }
   // Stamp the prefix through end so later revisions below it invalidate the next cursor.

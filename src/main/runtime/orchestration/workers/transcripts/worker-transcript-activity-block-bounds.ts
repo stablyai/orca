@@ -17,7 +17,7 @@ export type WorkerTranscriptActivityBlockBounders = {
   clipMetadata: (value: string) => string
   clipText: (value: string) => string
   boundEntryId: (value: string) => string
-  markClipped: (warning: string) => void
+  markClipped: (reason: 'subagents' | 'taskOutput') => void
 }
 
 const MAX_WORKER_TRANSCRIPT_SUBAGENTS = 64
@@ -29,7 +29,7 @@ export function boundWorkerTranscriptActivityBlock(
   if (block.type === 'subagent-group') {
     const agents = block.agents.slice(0, MAX_WORKER_TRANSCRIPT_SUBAGENTS)
     if (agents.length < block.agents.length) {
-      bounders.markClipped('Some subagents were omitted from oversized spawn groups.')
+      bounders.markClipped('subagents')
     }
     return {
       ...block,
@@ -55,7 +55,7 @@ export function boundWorkerTranscriptActivityBlock(
   }
   const { outputFile, ...carried } = block
   if (outputFile) {
-    bounders.markClipped('Background task output paths were omitted from transcript output.')
+    bounders.markClipped('taskOutput')
   }
   return {
     ...carried,
