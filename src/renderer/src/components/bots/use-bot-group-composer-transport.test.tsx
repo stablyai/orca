@@ -502,4 +502,64 @@ describe('useBotGroupComposerTransport host outage', () => {
     rerender()
     expect(result.current.transport.sendBlockedReason).toBeUndefined()
   })
+
+  it('reports a plain-text submission once it is admitted, before the send settles', async () => {
+    const onSent = vi.fn()
+    const onSubmitted = vi.fn()
+    let resolveSend: ((value: unknown) => void) | null = null
+    callBotRpcMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveSend = resolve
+        })
+    )
+    const { result } = renderHook(() =>
+      useBotGroupComposerTransport({
+        roomId: remoteGroup.id,
+        threadId: undefined,
+        group: remoteGroup,
+        bots: [],
+        chosen: undefined,
+        onSent,
+        onError: vi.fn(),
+        onSubmitted
+      })
+    )
+
+    let sendPromise!: Promise<boolean | 'queued'>
+    act(() => {
+      sendPromise = Promise.resolve(result.current.transport.send('plain text', [], undefined))
+    })
+    expect(onSubmitted).toHaveBeenCalledTimes(1)
+    expect(onSent).not.toHaveBeenCalled()
+
+    await act(async () => {
+      resolveSend?.({ message: makeServerMessage('sent-1', 'plain text', []) })
+      await sendPromise
+    })
+    expect(await sendPromise).toBe(true)
+    expect(onSubmitted).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not report a submission the transport rejects before sending', async () => {
+    const onSubmitted = vi.fn()
+    const { result } = renderHook(() =>
+      useBotGroupComposerTransport({
+        roomId: remoteGroup.id,
+        threadId: undefined,
+        group: undefined,
+        bots: [],
+        chosen: undefined,
+        onSent: vi.fn(),
+        onError: vi.fn(),
+        onSubmitted
+      })
+    )
+    let ok: boolean | 'queued' = true
+    await act(async () => {
+      ok = await result.current.transport.send('plain text', [], undefined)
+    })
+    expect(ok).toBe(false)
+    expect(onSubmitted).not.toHaveBeenCalled()
+  })
 })

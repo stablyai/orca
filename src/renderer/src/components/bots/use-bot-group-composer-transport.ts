@@ -207,6 +207,7 @@ export function useBotGroupComposerTransport(props: {
       if (!prepareAttachments) {
         activeRef.current = { id: messageId, decide: null }
         setPendingPost({ id: messageId, text, images })
+        onSubmitted?.()
         const ok = await postToGroup(group, threadId, messageId, text, images)
         clearPending(messageId)
         if (!ok) {

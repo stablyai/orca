@@ -154,6 +154,13 @@
   }
 }
 
+/* A group chat's column has no inset of its own, so it keeps the same clearance for the rail. */
+@container native-chat-scroll (width >= 512px) {
+  [data-bot-group-rail-clearance] {
+    padding-right: calc(var(--spacing) * 9);
+  }
+}
+
 /* Registered so find reads the fade as px. */
 @property --native-chat-dock-fade {
   syntax: '<length>';

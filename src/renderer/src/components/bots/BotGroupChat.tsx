@@ -19,6 +19,7 @@ import {
   findBotGroupRoom,
   type BotGroupMessage
 } from '../../../../shared/bots/bot-group'
+import type { BotGroupPostedReply } from '../../../../shared/bots/bot-group-schema'
 import { NativeChatComposer } from '../native-chat/composer/NativeChatComposer'
 import { NativeChatPaneFileDropSurface } from '../native-chat/attachments/intake/NativeChatPaneFileDropSurface'
 import { useBotGroupComposerRoom, useBotGroupRoomNotices } from './use-bot-group-composer-room'
@@ -38,7 +39,12 @@ import { useBotGroupLinkContextFor, type BotGroupRoomLinks } from './use-bot-gro
 import { MessageRow } from '../native-chat/messages/rows/NativeChatMessageRow'
 import { BotGroupSessionReader, useBotGroupSessions } from './BotGroupSessionReader'
 import { useBotGroupReaders } from './use-bot-group-readers'
-import { BotGroupMessageList } from './BotGroupMessageList'
+import { BotGroupMessageList, type BotGroupMessageListHandle } from './BotGroupMessageList'
+import {
+  BotGroupMessageRail,
+  useBotGroupSendJumpGuard,
+  type BotGroupMessageRailHandle
+} from './BotGroupMessageRail'
 import { botErrorText } from './bot-presentation'
 import { BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-transcript-rows'
 import { nativeChatFindQuery } from '../native-chat/viewport/find/native-chat-find-query'
@@ -54,6 +60,7 @@ import type { NativeChatComposerHandle } from '../native-chat/composer/native-ch
 
 const GroupComposer = memo(NativeChatComposer)
 const EMPTY_MESSAGES: BotGroupMessage[] = []
+const EMPTY_REPLIES: BotGroupPostedReply[] = []
 
 export function BotGroupChat({
   roomId,
@@ -116,6 +123,9 @@ export function BotGroupChat({
   const working =
     group?.members.some((member) => sessions.get(member.sessionId)?.isWorking) ?? false
   const [rows] = useState(() => new BotGroupTranscriptRows())
+  const messageListRef = useRef<BotGroupMessageListHandle>(null)
+  const messageRailRef = useRef<BotGroupMessageRailHandle>(null)
+  const [railJumpPending, setRailJumpPending] = useState(false)
   const ownerRows = useMemo(
     () =>
       new Map(
@@ -218,12 +228,13 @@ export function BotGroupChat({
   )
 
   const { jumpToLatest, scrollMessageToTop } = follow
+  const sendJump = useBotGroupSendJumpGuard(messageRailRef, jumpToLatest)
   const onSent = useCallback(
     (message: BotGroupMessage) => {
       apply({ kind: 'sent', message })
-      jumpToLatest()
+      sendJump.onSent()
     },
-    [apply, jumpToLatest]
+    [apply, sendJump]
   )
   const { transport, pendingPost, retryPendingPost, discardPendingPost } =
     useBotGroupComposerTransport({
@@ -234,7 +245,7 @@ export function BotGroupChat({
       chosen,
       onSent,
       onError: setError,
-      onSubmitted: jumpToLatest
+      onSubmitted: sendJump.onSubmitted
     })
   const pendingRow = pendingPost && !ownerRows.has(pendingPost.id) ? pendingPost : null
   return (
@@ -262,11 +273,37 @@ export function BotGroupChat({
               scrollerProps={follow.scrollerProps}
               toolRunScroll={follow.toolRunScroll}
               forwardedGesture={follow.forwardedGesture}
-              showJump={follow.showJump}
-              onJump={follow.jumpToLatest}
+              // While an older-history jump pages in, Jump to latest stays as its cancel control,
+              // even when the transcript is still at the live end.
+              showJump={follow.showJump || railJumpPending}
+              onJump={() => {
+                // Going back to the live discussion ends an older-history rail jump still paging.
+                messageRailRef.current?.cancelJump()
+                follow.jumpToLatest()
+              }}
               deferToolRunMount
               memoryKey={`bot-group:${roomId}`}
-              overlays={<NativeChatSurfaceFindBar surface={surface} isVisible={isVisible} />}
+              overlays={
+                <>
+                  <NativeChatSurfaceFindBar surface={surface} isVisible={isVisible} />
+                  <BotGroupMessageRail
+                    ref={messageRailRef}
+                    roomId={roomId}
+                    group={data?.group}
+                    threadId={threadId}
+                    messages={messages}
+                    ownerRows={ownerRows}
+                    loaded={loaded}
+                    replies={data?.replies ?? EMPTY_REPLIES}
+                    onPendingChange={setRailJumpPending}
+                    hasEarlier={data?.hasEarlier === true}
+                    loadEarlier={loadEarlier}
+                    isVisible={isVisible}
+                    scrollRef={follow.scrollRef}
+                    listRef={messageListRef}
+                  />
+                </>
+              }
             >
               <BotGroupTranscriptOwner
                 context={roomContext}
@@ -277,6 +314,7 @@ export function BotGroupChat({
                 <NativeChatTranscriptColumn
                   ref={follow.contentRef}
                   className={BOT_GROUP_TRANSCRIPT_COLUMN_CLASS}
+                  botGroupRailClearance
                 >
                   {data?.hasEarlier ? (
                     <Button variant="ghost" size="sm" onClick={loadEarlier}>
@@ -297,6 +335,7 @@ export function BotGroupChat({
                     />
                   ) : (
                     <BotGroupMessageList
+                      ref={messageListRef}
                       messages={messages}
                       hostId={data.group.hostId}
                       groupId={data.group.id}
