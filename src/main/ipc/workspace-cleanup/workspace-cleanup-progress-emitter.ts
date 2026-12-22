@@ -12,6 +12,8 @@ import type { WorkspaceCleanupBotHoldsRuntime } from './workspace-cleanup-scan-b
 const WORKSPACE_CLEANUP_PROGRESS_EMIT_INTERVAL_MS = 100
 
 export type WorkspaceCleanupScanOptions = {
+  /** A per-removal recheck must not re-probe the entire repo once per checkout. */
+  reuseRecentCatalog?: (repoId: string) => boolean
   onProgress?: (progress: WorkspaceCleanupScanProgress) => void
   signal?: AbortSignal
   /** The scanning host's orchestration database, so released workers' workspaces can be classified. */

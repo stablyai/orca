@@ -11,6 +11,7 @@ import {
   getDefaultWorkspaceCleanupRules,
   type ResolvedWorkspaceCleanupPolicy
 } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import { canQueueWorkspaceCleanupCandidate } from '../../../shared/workspace-cleanup/workspace-cleanup'
 import { evaluateWorkspaceCleanup } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
@@ -105,6 +106,42 @@ afterEach(async () => {
   await removeTree(scratchDir)
 })
 
+it('protects a checkout locked after review and releases it on unlock', async () => {
+  const repo = makeRepo(join(scratchDir, 'repo'))
+  const path = join(scratchDir, 'topic')
+  await initRepo(repo.path)
+  await addWt(repo.path, path, 'topic')
+  const store = createScanStore(repo)
+  const { candidates } = await scanWorkspaceCleanup(store, { includeAllWorkspaces: true })
+  const topic = candidates.find((row) => areWorktreePathsEqual(row.path, path))!
+  expect(canQueueWorkspaceCleanupCandidate(topic)).toBe(true)
+
+  const policy: ResolvedWorkspaceCleanupPolicy = {
+    source: 'global',
+    inactiveActionSupported: true,
+    rules: {
+      ...getDefaultWorkspaceCleanupRules(),
+      inactive: { enabled: true, afterDays: 30, action: 'delete' }
+    }
+  }
+  const recheck = async () => {
+    const scan = await scanWorkspaceCleanup(store, {
+      worktreeIds: [topic.worktreeId],
+      refreshActivity: true
+    })
+    const row = scan.candidates[0]
+    const afterInactivity = scan.scannedAt + 45 * 86_400_000
+    return [
+      canQueueWorkspaceCleanupCandidate(row),
+      evaluateWorkspaceCleanup(row, policy, afterInactivity).action
+    ]
+  }
+  await git(['worktree', 'lock', path], repo.path)
+  expect(await recheck()).toEqual([false, 'keep'])
+  await git(['worktree', 'unlock', path], repo.path)
+  expect(await recheck()).toEqual([true, 'delete'])
+})
+
 describe('workspace cleanup scan and guarded unregistration for missing prunable worktrees', () => {
   it('classifies absent unlocked prunable checkouts from repo.path while protecting locked, replaced, and unreadable paths', async () => {
     const repoPath = join(scratchDir, 'repo')
@@ -179,11 +216,8 @@ describe('workspace cleanup scan and guarded unregistration for missing prunable
 
     const locked = candidateForPath(lockedWt)
     const replaced = candidateForPath(replacedWt)
-    for (const c of [
-      locked,
-      replaced,
-      ...(canTestEacces ? [candidateForPath(unreadableWt)] : [])
-    ]) {
+    expect(locked.blockers).toContain('locked-by-git')
+    for (const c of [replaced, ...(canTestEacces ? [candidateForPath(unreadableWt)] : [])]) {
       expect([c.git.missingCheckout, c.git.clean]).toEqual([undefined, null])
       expect(c.blockers).toContain('git-status-error')
     }
@@ -214,7 +248,7 @@ describe('workspace cleanup scan and guarded unregistration for missing prunable
       { action: 'keep', cause: 'pinned' },
       { action: 'keep', cause: 'active-workspace', reason: 'merged' },
       { action: 'keep', cause: 'unpushed-commits', reason: 'inactive' },
-      { action: 'keep', cause: 'git-unknown', reason: 'inactive' },
+      { action: 'keep', cause: 'locked-by-git' },
       { action: 'keep', cause: 'git-unknown', reason: 'inactive' }
     ])
     expect(

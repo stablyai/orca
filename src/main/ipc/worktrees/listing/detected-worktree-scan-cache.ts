@@ -166,7 +166,8 @@ export function readDesktopWorktreeCatalog(
   repo: Repo,
   runtimeKey: string,
   gitOptions: { wslDistro?: string },
-  claimsHygiene: boolean
+  claimsHygiene: boolean,
+  verifyNow = false
 ): Promise<WorktreeCatalogRead> {
   const known = peekWorktreeCatalog(repo, runtimeKey)
   // WSL execution cannot be described by local admin reads; elsewhere unchanged repos skip `git worktree list`.
@@ -184,7 +185,9 @@ export function readDesktopWorktreeCatalog(
     runtimeKey,
     {
       kind: 'desktop',
-      maxAgeMs,
+      // Keep the adaptive TTL when there is no fingerprint to verify, especially for large repos.
+      maxAgeMs: verifyNow && known?.observation.adminFingerprint ? 0 : maxAgeMs,
+      failureMaxAgeMs: maxAgeMs,
       ...(verifier ? { verifier } : {}),
       ...(claimsHygiene ? { needsHygieneClaim: needsWorktreeCatalogHygieneClaim(repo) } : {})
     },

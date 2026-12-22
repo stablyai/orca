@@ -22,7 +22,7 @@ import {
 import { withRefusedRepoRowsKept } from './workspace-cleanup-refused-repo-rows'
 
 const SNAPSHOT_FILE_NAME = 'orca-workspace-cleanup-scan.json'
-const SNAPSHOT_VERSION = 3
+const SNAPSHOT_VERSION = 4
 
 export type WorkspaceCleanupScanSnapshotPruneTarget = WorkspaceSnapshotPruneTarget
 

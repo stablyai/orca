@@ -16,6 +16,7 @@ export const WORKSPACE_CLEANUP_RULE_REASON_LABELS: Record<WorkspaceCleanupRuleRe
 
 /** Plain-words names for why the runner left a workspace alone. */
 export const WORKSPACE_CLEANUP_KEEP_CAUSE_LABELS: Record<WorkspaceCleanupKeepCause, string> = {
+  'locked-by-git': 'locked by Git',
   'not-removable': 'main workspace or folder project',
   'project-off': 'cleanup off for this project',
   'rules-off': 'no rule on',

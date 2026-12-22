@@ -49,7 +49,8 @@ export async function listCleanupGitWorktrees(
   store: RuntimeStore,
   repo: Repo,
   repoIsFolder: boolean,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  verifyCatalog = true
 ): Promise<{
   route: WorkspaceCleanupGitRoute
   gitWorktrees: GitWorktreeInfo[]
@@ -70,7 +71,7 @@ export async function listCleanupGitWorktrees(
     localGitOptions,
     gitWorktrees: await withWorkspaceCleanupTimeout(
       async (signal) =>
-        (await readSharedLocalCatalog(store, repo, localGitOptions)) ??
+        (await readSharedLocalCatalog(store, repo, localGitOptions, verifyCatalog)) ??
         (await listRepoWorktreeGraph(repo, { ...localGitOptions, signal })),
       WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
       'Timed out listing worktrees.',
@@ -83,7 +84,8 @@ export async function listCleanupGitWorktrees(
 async function readSharedLocalCatalog(
   store: RuntimeStore,
   repo: Repo,
-  gitOptions: { wslDistro?: string }
+  gitOptions: { wslDistro?: string },
+  verifyCatalog: boolean
 ): Promise<GitWorktreeInfo[] | null> {
   // A WSL listing must not boot a stopped distro (E9); keep the existing listing there.
   if (
@@ -98,7 +100,8 @@ async function readSharedLocalCatalog(
     repo,
     resolveWorktreeScanRuntime(store, repo).runtimeKey,
     gitOptions,
-    false
+    false,
+    verifyCatalog
   )
   // Superseded or failed owner reads fall back to this listing's own Git read.
   if (!observation || superseded || observation.outcome.kind === 'failed') {
@@ -147,6 +150,7 @@ export async function discoverWorkspaceCleanupRepo(
     scannedAt: number
     targetWorktreeIds?: ReadonlySet<string>
     includeAllWorkspaces: boolean
+    verifyCatalog: boolean
     signal?: AbortSignal
   } & WorkspaceCleanupScanRepoProgress
 ): Promise<DiscoveredLocalCleanupRepo | { result: WorkspaceCleanupScanResult }> {
@@ -154,7 +158,13 @@ export async function discoverWorkspaceCleanupRepo(
   const repoIsFolder = isFolderRepo(repo)
   let discovered: Awaited<ReturnType<typeof listCleanupGitWorktrees>>
   try {
-    discovered = await listCleanupGitWorktrees(store, repo, repoIsFolder, args.signal)
+    discovered = await listCleanupGitWorktrees(
+      store,
+      repo,
+      repoIsFolder,
+      args.signal,
+      args.verifyCatalog
+    )
   } catch (error) {
     if (error instanceof WorkspaceCleanupScanCancelledError) {
       throw error

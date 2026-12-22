@@ -52,6 +52,7 @@ export type WorkspaceCleanupInactivityInput = {
 export type WorkspaceCleanupBlocker =
   | 'main-worktree'
   | 'folder-repo'
+  | 'locked-by-git'
   | 'pinned'
   | 'active-workspace'
   | 'running-terminal'
@@ -189,6 +190,7 @@ export type WorkspaceCleanupDismissArgs = {
 const WORKSPACE_CLEANUP_QUEUE_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
   'main-worktree',
   'folder-repo',
+  'locked-by-git',
   'ssh-disconnected',
   'wsl-stopped'
 ])

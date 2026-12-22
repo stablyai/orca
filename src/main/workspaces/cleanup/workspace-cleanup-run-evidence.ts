@@ -82,9 +82,11 @@ async function scanTargets(
   worktreeIds: string[],
   signal: AbortSignal | undefined,
   readAutomationIndex: () => BotAutomationIndex,
-  gitEvidenceReuse: WorkspaceCleanupGitEvidencePass | undefined
+  gitEvidenceReuse: WorkspaceCleanupGitEvidencePass | undefined,
+  isRecheck: boolean
 ): Promise<Map<string, WorkspaceCleanupCandidate>> {
   const candidates = new Map<string, WorkspaceCleanupCandidate>()
+  const verifiedRepos = new Set<string>()
   for (let start = 0; start < worktreeIds.length; start += WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT) {
     const batch = worktreeIds.slice(start, start + WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT)
     // Re-stat activity: a time rule must not fire on a stale persisted stamp.
@@ -99,12 +101,14 @@ async function scanTargets(
           const runRead = readAutomationIndex().readRun(runId)
           return runRead.status === 'ok' ? runRead.run : undefined
         },
-        gitEvidenceReuse
+        gitEvidenceReuse,
+        reuseRecentCatalog: (repoId) => isRecheck || verifiedRepos.has(repoId)
       }
     )
     for (const candidate of result.candidates) {
       // A same-id repo row on another host scans too; only this host's checkout is evidence here.
       if (normalizeExecutionHostId(candidate.executionHostId) === LOCAL_EXECUTION_HOST_ID) {
+        verifiedRepos.add(candidate.repoId)
         candidates.set(candidate.worktreeId, candidate)
       }
     }
@@ -245,7 +249,8 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       gitTargets,
       signal,
       readAutomationIndex,
-      args.gitEvidenceReuse
+      args.gitEvidenceReuse,
+      isRecheck
     )
     // Fresh scan reads Git directly, so catch branch switches or HEAD detachments inside getWorktreePs's short cache window.
     const freshSummaries = summaries.map((summary) => {

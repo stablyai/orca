@@ -49,6 +49,7 @@ const KEEP_CAUSE_ICONS: Partial<Record<WorkspaceCleanupKeepCause, LucideIcon>> =
   'uncommitted-changes': FileDiff,
   'unpushed-commits': ArrowUpFromLine,
   'ignored-files': FileLock,
+  'locked-by-git': FileLock,
   'git-unknown': CircleHelp,
   'archive-unavailable': Archive,
   'archive-script': Archive,

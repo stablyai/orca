@@ -128,6 +128,9 @@ export function getWorkspaceCleanupGitUnavailableFailure(
 export function getWorkspaceCleanupBlockerReasonCode(
   blockers: readonly WorkspaceCleanupCandidate['blockers'][number][]
 ): WorkspaceCleanupFailure['reasonCode'] {
+  if (blockers.includes('locked-by-git')) {
+    return 'locked-by-git'
+  }
   if (blockers.includes('live-agent')) {
     return 'agent-running'
   }
@@ -152,7 +155,10 @@ export function getWorkspaceCleanupPreflightFailure(
     displayName: candidate.displayName,
     ...(candidate.branch ? { branch: candidate.branch } : {}),
     ...(reasonCode ? { reasonCode } : {}),
-    message
+    message:
+      reasonCode === 'locked-by-git'
+        ? translate('workspaceCleanup.removal.toast.reason.lockedByGit', 'Locked by Git')
+        : message
   }
 }
 

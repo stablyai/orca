@@ -90,6 +90,8 @@ export function formatCleanupKeepCause(
       return t('components.settings.workspaceCleanup.keep.unpushedCommits', 'Unpushed commits')
     case 'ignored-files':
       return t('components.settings.workspaceCleanup.keep.ignoredFiles', 'Ignored files')
+    case 'locked-by-git':
+      return t('workspaceCleanup.removal.toast.reason.lockedByGit', 'Locked by Git')
     case 'git-unknown':
       return t('components.settings.workspaceCleanup.keep.gitUnknown', "Couldn't read Git status")
     case 'archive-unavailable':

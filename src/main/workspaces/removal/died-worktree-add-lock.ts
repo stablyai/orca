@@ -8,7 +8,7 @@ import type { WorktreeRemovalHomeAuthority } from './worktree-removal-home-guard
 import { findRegisteredDeletableWorktree } from './worktree-removal-safety'
 
 // `git worktree add` holds this lock only while it runs, and creates the checkout right after taking it.
-const GIT_WORKTREE_ADD_LOCK_REASON = 'initializing'
+export const GIT_WORKTREE_ADD_LOCK_REASON = 'initializing'
 
 /** Like findRegisteredDeletableWorktree, but first runs `git worktree unlock` on a died add whose checkout is gone: Git never marks a locked row prunable (#17654). */
 export async function findRegisteredWorktreeReleasingDiedAddLock(
