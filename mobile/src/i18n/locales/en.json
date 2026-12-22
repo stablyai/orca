@@ -2773,6 +2773,7 @@
       "emptyState": "No files found",
       "loading": "Loading files…",
       "searching": "Searching…",
+      "contentSearchIncomplete": "Some matches inside files may be missing.",
       "searchPlaceholder": "Search files",
       "inFiles": "In files",
       "newEntry": "New",
