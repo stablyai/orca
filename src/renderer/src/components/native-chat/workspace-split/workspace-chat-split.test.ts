@@ -12,8 +12,8 @@ import {
 const split: WorkspaceChatSplit = {
   layout: 'horizontal',
   panes: [
-    { worktreeId: 'first', tabId: 'chat-a', owner: 'local' },
-    { worktreeId: 'folder:second', tabId: 'chat-b', owner: 'local' }
+    { worktreeId: 'first', tabId: 'chat-a', groupId: 'group-chat-a', owner: 'local' },
+    { worktreeId: 'folder:second', tabId: 'chat-b', groupId: 'group-chat-b', owner: 'local' }
   ]
 }
 
@@ -22,7 +22,7 @@ function makeState(panes = split.panes): AppState {
     id: pane.tabId,
     entityId: `session-${pane.tabId}`,
     worktreeId: pane.worktreeId,
-    groupId: `group-${pane.tabId}`,
+    groupId: pane.groupId,
     executionHostId: pane.owner,
     contentType: 'agent-session',
     agentSessionAgent: 'codex',
@@ -104,6 +104,19 @@ describe('workspace chat split ownership', () => {
         unifiedTabsByWorktree: { ...state.unifiedTabsByWorktree, 'folder:second': [] }
       })
     ).toBeNull()
+  })
+
+  it('does not restore a split after a pinned tab moves to another active group', () => {
+    const state = makeState()
+    const id = 'folder:second'
+    const pane = selectedWorkspaceChat(state, id)!
+    const select = createWorkspaceChatSplitSelector({ ...split, panes: [split.panes[0]!, pane] })
+    expect(select(state)).toHaveLength(2)
+    expect(select({ ...state, activeWorktreeId: 'unrelated' })).toBeNull()
+
+    const moved = makeState([split.panes[0]!, { ...pane, groupId: 'destination' }])
+    expect(selectedWorkspaceChat(moved, id)?.tabId).toBe(pane.tabId)
+    expect(select(moved)).toBeNull()
   })
 
   it('keeps the two conversation identities while focus moves to a folder workspace', () => {

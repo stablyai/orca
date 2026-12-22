@@ -42,6 +42,7 @@ type SplitState = Pick<AppState, (typeof workspaceChatSplitFields)[number]>
 export type WorkspaceChatSplitPane = {
   worktreeId: string
   tabId: string
+  groupId: string
   owner: ExecutionHostId
 }
 
@@ -82,7 +83,7 @@ export function selectedWorkspaceChat(
   return owner &&
     canSplitChat(worktreeId, owner) &&
     isTabOwnedByThisWindow(worktreeId, tab.id, owner, ownership)
-    ? { worktreeId, tabId: tab.id, owner }
+    ? { worktreeId, tabId: tab.id, groupId: tab.groupId, owner }
     : null
 }
 
@@ -132,6 +133,7 @@ export function createWorkspaceChatSplitSelector(
       if (
         tab?.id !== pane.tabId ||
         tab.worktreeId !== pane.worktreeId ||
+        tab.groupId !== pane.groupId ||
         tab.groupId !== state.activeGroupIdByWorktree[pane.worktreeId] ||
         tab.contentType !== 'agent-session' ||
         !tab.agentSessionAgent ||

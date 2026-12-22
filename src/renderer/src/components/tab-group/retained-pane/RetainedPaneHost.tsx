@@ -202,6 +202,7 @@ export function RetainedPaneHost({
       tabIndex={onInteractionCapture ? -1 : undefined}
       onPointerDownCapture={onInteractionCapture}
       onClickCapture={onInteractionCapture}
+      onDropCapture={onInteractionCapture}
       onContextMenuCapture={onInteractionCapture}
       onKeyDownCapture={onInteractionCapture}
       onBeforeInputCapture={onInteractionCapture}
