@@ -80,7 +80,9 @@ async function callUnlock(
     if (/^array \[ object path "(?:\/[a-zA-Z0-9_]+)+" \] object path "\/"$/.test(body)) {
       return 'unlocked'
     }
-    return body.startsWith('array [ ] object path "/org/freedesktop/secrets/prompt/')
+    return /^array \[ \] object path "\/org\/freedesktop\/secrets\/prompt(?:\/[a-zA-Z0-9_]+)+"$/.test(
+      body
+    )
       ? 'locked'
       : 'unavailable'
   }
@@ -88,7 +90,9 @@ async function callUnlock(
   if (/^\(\[objectpath '(?:\/[a-zA-Z0-9_]+)+'\], objectpath '\/'\)$/.test(reply)) {
     return 'unlocked'
   }
-  return reply.startsWith("(@ao [], objectpath '/org/freedesktop/secrets/prompt/")
+  return /^\(@ao \[\], objectpath '\/org\/freedesktop\/secrets\/prompt(?:\/[a-zA-Z0-9_]+)+'\)$/.test(
+    reply
+  )
     ? 'locked'
     : 'unavailable'
 }
