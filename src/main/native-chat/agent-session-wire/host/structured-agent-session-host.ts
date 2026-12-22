@@ -340,6 +340,8 @@ export class StructuredAgentSessionHost {
   subscribeTurnCompletions = this.clientDelivery.subscribeTurnCompletions
   private readonly idleCompaction = usageLimit.startIdleCompaction(this.mutationContext, this)
   readStatusSummary = this.clientDelivery.readStatusSummary
+  hydrateStatus = (id: string): Promise<void> =>
+    Promise.resolve(this.clientDelivery.publishStatus(id))
   /** The usage-limit continue as the journal stands now, ahead of the next status publish. */
   readUsageLimitContinue = async (id: string) =>
     this.usageLimitContinue.readState(id, await this.clientDelivery.readUsageLimitCut(id, true))

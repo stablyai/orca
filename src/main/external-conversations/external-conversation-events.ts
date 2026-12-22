@@ -84,7 +84,9 @@ export class ConversationEvents {
         this.syncAsync(change.paneKey)
       })
       const releaseChats = this.deps.onChatNews((news) => this.answered.tell(news))
+      const cancelHydrate = this.deps.hydrateAsyncQuestions?.((paneKey) => this.syncAsync(paneKey))
       this.release = () => {
+        cancelHydrate?.()
         unsubscribe()
         releaseChats()
       }

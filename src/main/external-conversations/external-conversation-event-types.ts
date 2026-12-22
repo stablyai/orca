@@ -142,6 +142,8 @@ export type ConversationEventsDeps = {
   turnOpener: (sessionId: string) => AgentJournalRenderItem | null
   /** The turn-opening message behind an open async question, kept once its turn ends. */
   asyncQuestionOpener?: (sessionId: string) => AgentJournalRenderItem | null
+  /** Hydrates at-rest linked chats that still hold an open async question after restart. */
+  hydrateAsyncQuestions?: (onHydrated: (paneKey: string) => void) => () => void
   turnPlan?: ConstructorParameters<typeof ConversationTurnActivity>[0]['turnPlan']
   turnStartedAt?: (sessionId: string) => number | null
   resolvedPrompt?: (

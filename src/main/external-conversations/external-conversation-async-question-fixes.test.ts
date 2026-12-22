@@ -652,4 +652,156 @@ describe('PR #71684 review-note regression tests', () => {
     expect(outcomes).toContainEqual({ outcome: 'accepted' })
     expect(outcomes).toContainEqual({ outcome: 'refused', reason: 'prompt_not_pending' })
   })
+
+  it('hydrates an at-rest linked chat with an open async question on watch start and cold answer', async () => {
+    const db = new OrchestrationDb(':memory:')
+    const link: ExternalConversationLink = {
+      source: 'telegram',
+      externalId: 'telegram:bot-9:chat-9',
+      paneKey: PANE_KEY,
+      sessionId: SESSION_ID,
+      agent: 'codex',
+      place: 'Demo DM',
+      createdAt: 1_000,
+      bot: { kind: 'bot', botId: 'bot-fix-1' }
+    }
+    const folder = { id: FOLDER_ID, externalConversations: [link] }
+    const store: ExternalConversationLinkStore = {
+      getWorktreeMeta: () => undefined,
+      setWorktreeMeta: () => {},
+      getRepos: () => [],
+      getAllWorktreeMeta: () => ({}),
+      getFolderWorkspaces: () => [folder],
+      getFolderWorkspace: (id) => (id === FOLDER_ID ? folder : undefined),
+      updateFolderWorkspace: () => {}
+    }
+    const sent: string[] = []
+    let hydrated = false
+    const opener: AgentJournalRenderItem = {
+      itemId: 'user-open-1',
+      revision: 0,
+      sequence: 1,
+      observedAt: 1_010,
+      body: {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: 'Ask me a shape' }],
+        origin: 'connector',
+        connectorDelivery: {
+          account: 'telegram:bot-9',
+          conversation: { source: 'telegram', externalId: link.externalId },
+          deliveryId: 'd-open'
+        }
+      }
+    }
+    const openQuestion = {
+      itemId: 'ask-restart-1',
+      text: 'Second shape?',
+      singlePick: true,
+      options: [{ label: 'Triangle' }, { label: 'Star' }]
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal test stub implementing the ConversationChat methods exercised by restart hydration and cold answer.
+    const chat = {
+      deps: {
+        store: {
+          getConversation: () => ({ currentFence: 2, provider: 'codex' }),
+          getRecord: () => ({ provider: 'codex' })
+        }
+      },
+      publishedWork: () =>
+        hydrated
+          ? {
+              actionablePrompts: [],
+              activeTurnOpener: null,
+              asyncQuestionOpener: opener,
+              promptStandings: { cursor: { epoch: 'e1', sequence: 2 }, items: {} }
+            }
+          : undefined,
+      readStatusSummary: () =>
+        hydrated
+          ? {
+              sessionId: SESSION_ID,
+              status: 'idle',
+              awaitsAnswer: true,
+              awaitsQuestion: openQuestion
+            }
+          : undefined,
+      currentWork: async () => null,
+      subscribeTurnCompletions: () => () => {},
+      journalReads: async () => ({
+        statusState: async () => ({ summary: { openAsyncQuestion: openQuestion } })
+      }),
+      conversation: async () => {
+        hydrated = true
+        return { journal: { queuedMessages: { returned: async () => [] } } }
+      },
+      hydrateStatus: async () => {},
+      send: async (
+        _scope: unknown,
+        params: { body: { blocks: { type: string; text?: string }[] }; beforeRun?: () => void }
+      ) => {
+        params.beforeRun?.()
+        sent.push(params.body.blocks.map((b) => b.text ?? '').join(''))
+        hydrated = false
+        return {
+          ok: true as const,
+          replayed: false,
+          fence: 2,
+          cursor: { epoch: 'e1', sequence: 3 },
+          value: {
+            clientMessageId: 'cm-restart-1',
+            submission: { clientMessageId: 'cm-restart-1', dispatchState: 'accepted' }
+          }
+        }
+      }
+    } as unknown as ConversationChat
+    const host: ExternalConversationHost = {
+      chat: { current: () => chat, ensure: async () => chat, onChanged: () => () => {} },
+      bots: {
+        refusal: () => null,
+        open: async () => ({
+          worktreeId: SCOPE.workspaceId,
+          sessionId: SESSION_ID,
+          agent: 'codex'
+        }),
+        workLinks: async () => []
+      }
+    }
+    const seam = new ExternalConversationSeam({
+      store,
+      receipts: new DeliveryReceipts(() => db),
+      onWorkspaceRemoved: () => () => {},
+      readHookRow: () => null,
+      onAgentPaneChange: () => () => {},
+      promptsAudience: () => true
+    })
+    try {
+      const seen: ConversationEvent[] = []
+      const unwatch = seam.watch(asLocalBridge(host), (event) => {
+        if (event.kind !== 'snapshot') {
+          seen.push(event)
+        }
+      })
+      await vi.waitFor(() =>
+        expect(seen.some((e) => e.kind === 'prompt' && e.prompt.promptId === 'ask-restart-1')).toBe(
+          true
+        )
+      )
+      unwatch()
+
+      // Simulate cold answer before watch hydration (at-rest chat): hydrates and delivers.
+      hydrated = false
+      const res = await seam.answer(
+        host,
+        { source: 'telegram', externalId: link.externalId },
+        'ask-restart-1',
+        '1'
+      )
+      expect(res).toEqual({ outcome: 'accepted' })
+      expect(sent).toEqual(['> Second shape?\n\nTriangle'])
+    } finally {
+      seam.dispose('connectors_disabled')
+      db.close()
+    }
+  })
 })

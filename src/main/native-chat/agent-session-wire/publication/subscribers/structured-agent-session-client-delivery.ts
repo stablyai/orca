@@ -158,7 +158,7 @@ export class StructuredAgentSessionClientDelivery {
   drainChildWork = (id?: string): Promise<void> => this.statusFeed.drainChildWork(id)
   publishSavedStatusGroup: StructuredAgentSessionStatusFeed['publishSavedGroup'] = (visit) =>
     this.statusFeed.publishSavedGroup(visit)
-  publishStatus = (id: string): void => this.statusFeed.publish(id)
+  publishStatus = (id: string): void | Promise<void> => this.statusFeed.publish(id)
   publishConversationName = (id: string): void => this.statusFeed.publishConversationName(id)
   publishRecordNotes = (id: string): void => this.statusFeed.publishRecordNotes(id)
 

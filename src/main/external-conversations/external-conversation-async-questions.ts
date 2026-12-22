@@ -1,7 +1,9 @@
 // Non-blocking agent questions bridged through the connector prompt slot with byReply + outlivesTurn.
+import type { AgentSessionAwaitedQuestion } from '../../shared/agent-session/agent-session-awaited-wire'
 import type { PendingPrompt } from '../../shared/agent-status/contracts/agent-pending-prompt'
 import type { ConnectorAnswer } from '../../shared/connectors/connector-cloud-contract'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import { structuredAgentSessionAwaitsAnswer } from '../../shared/agent-session/view/structured-agent-session-async-questions'
 import { formatAskAnswer } from '../../shared/native-chat/input/questions/native-chat-ask-answer'
 import { refusalOf } from './external-conversation-chain'
 import type { ConversationChat } from './external-conversation-chat'
@@ -50,6 +52,56 @@ export function pendingAsyncQuestionPrompt(
     : null
 }
 
+/** Opens an at-rest linked chat only when its journal still holds an open single-pick question. */
+export async function hydrateOpenAsyncQuestion(
+  chat: ConversationChat,
+  sessionId: string,
+  signal?: AbortSignal
+): Promise<boolean> {
+  if (
+    signal?.aborted ||
+    chat.publishedWork?.(sessionId) ||
+    openAsyncQuestion(chat, sessionId) ||
+    !chat.conversation
+  ) {
+    return false
+  }
+  const conv = chat.deps?.store?.getConversation(sessionId)
+  if (!conv) {
+    return false
+  }
+  const db = chat.deps?.journalDatabase
+  let status: { summary: { openAsyncQuestion?: AgentSessionAwaitedQuestion } } | null = null
+  if (db && !db.isClosed) {
+    const point = await db.readers
+      .point(
+        { sessionId, operation: { kind: 'status-state', currentFence: conv.currentFence } },
+        { signal }
+      )
+      .catch(() => null)
+    status = point?.kind === 'status-state' ? point.status : null
+  } else if (chat.journalReads) {
+    const reads = await chat.journalReads(sessionId).catch(() => null)
+    status = reads ? await reads.statusState(conv.currentFence).catch(() => null) : null
+  }
+  if (signal?.aborted || !status) {
+    return false
+  }
+  const q = status.summary.openAsyncQuestion
+  if (
+    !structuredAgentSessionAwaitsAnswer(q, conv.asyncQuestionsSkippedThrough) ||
+    !q?.singlePick ||
+    !q.options?.length
+  ) {
+    return false
+  }
+  await chat.conversation(sessionId).catch(() => null)
+  if (!signal?.aborted) {
+    await chat.hydrateStatus?.(sessionId).catch(() => undefined)
+  }
+  return Boolean(openAsyncQuestion(chat, sessionId))
+}
+
 export async function answerAsyncQuestion(
   chat: ConversationChat,
   link: ExternalConversationLink,
@@ -57,6 +109,9 @@ export async function answerAsyncQuestion(
   taking?: (promptId: string) => void,
   deliverMessage?: (text: string, questionId: string) => Promise<Delivery>
 ): Promise<Delivery> {
+  if (!openAsyncQuestion(chat, link.sessionId) && !chat.publishedWork?.(link.sessionId)) {
+    await hydrateOpenAsyncQuestion(chat, link.sessionId, answer.signal)
+  }
   const q = openAsyncQuestion(chat, link.sessionId)
   if (!q || (q.itemId !== answer.promptId && connectorWireId(q.itemId) !== answer.promptId)) {
     return refused('prompt_not_pending')
