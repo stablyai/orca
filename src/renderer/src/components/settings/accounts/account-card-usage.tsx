@@ -192,7 +192,7 @@ export function AccountUsageSummary({
       </span>
     )
   }
-  const windows = accountUsageWindows(limits, headline, observed, now)
+  const windows = accountUsageWindows(limits, headline, observed, now, t)
   const blocked = getBlockedUsageWindows(limits)
   return (
     <span
@@ -213,9 +213,9 @@ export function AccountUsageSummary({
         ) : (
           <span
             key={section.label}
-            className="col-span-3 flex justify-between text-muted-foreground"
+            className="col-span-3 flex justify-between gap-x-1.5 text-muted-foreground"
           >
-            <span>{section.label}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">{section.label}</span>
             {section.reset ? (
               <span className="text-right text-foreground">
                 {formatResetAtCaption(section.reset, now, intlLocale, t)}

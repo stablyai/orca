@@ -1,4 +1,4 @@
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -6,8 +6,10 @@ import { normalizeUsagePercentageDisplay } from '../../../../../../shared/agent-
 import { WEEKLY_WINDOW_MINUTES } from '../../../../../../shared/agent-usage/display/usage-provider-windows'
 import type {
   ProviderRateLimits,
+  RateLimitBucket,
   RateLimitWindow
 } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { validResetAt } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import { selectAntigravitySummaryBuckets } from '../../../../../../shared/agent-usage/rate-limits/antigravity-usage-buckets'
 import {
   shortUsageLabel,
@@ -20,6 +22,9 @@ import { formatUsagePercentageLabel } from '../../../status-bar/usage/usage-perc
 import { formatSummaryPoolGroupLabel } from '../../../status-bar/usage/usage-pool-label'
 import { formatResetAtCaption } from '../../../status-bar/usage/usage-reset-caption'
 import { formatWindowLabel } from '../../../status-bar/usage/rate-limit-window-localized-label'
+
+/** A period with no live limit: the one that reset there, or nothing. */
+type ResetSlot = { label: string; window: null; reset?: RateLimitWindow }
 
 export function useUsageDisplay(): ReturnType<typeof normalizeUsagePercentageDisplay> {
   return normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
@@ -48,12 +53,41 @@ export function LastResetUsage({
   )
 }
 
+/** The latest limit of this length to reset, named after its own pool. */
+function lastResetSlot(
+  observed: ProviderRateLimits | null,
+  minutes: number,
+  now: number,
+  t: Translate | undefined
+): ResetSlot | null {
+  let last: { bucket: RateLimitBucket; at: number } | null = null
+  for (const bucket of selectAntigravitySummaryBuckets(observed?.buckets ?? [])) {
+    const at = validResetAt(bucket.resetsAt)
+    if (bucket.windowMinutes === minutes && at !== null && at <= now && at > (last?.at ?? 0)) {
+      last = { bucket, at }
+    }
+  }
+  return observed && last
+    ? {
+        window: null,
+        label: shortUsageLabel(
+          observed,
+          { label: last.bucket.name, window: last.bucket },
+          false,
+          t
+        ),
+        reset: last.bucket
+      }
+    : null
+}
+
 export function accountUsageWindows(
   limits: ProviderRateLimits,
   headline: UsageSection,
   observed: ProviderRateLimits | null,
-  now: number
-): (UsageSection | { label: string; window: null; reset?: RateLimitWindow })[] {
+  now: number,
+  t?: Translate
+): (UsageSection | ResetSlot)[] {
   if (limits.provider === 'antigravity' && limits.buckets?.length) {
     // Keep each period in place even when agy omits one. Account details show all pools.
     const periods = [300, WEEKLY_WINDOW_MINUTES]
@@ -69,13 +103,10 @@ export function accountUsageWindows(
       const window = pools.find((bucket) => bucket.windowMinutes === minutes)
       return window
         ? { window, label: window.name }
-        : {
+        : (lastResetSlot(observed, minutes, now, t) ?? {
             window: null,
-            label: `${group ?? ''} ${formatWindowLabel(minutes)}`.trim(),
-            reset: selectAntigravitySummaryBuckets(observed?.buckets ?? []).find(
-              (bucket) => bucket.windowMinutes === minutes && (bucket.resetsAt ?? Infinity) <= now
-            )
-          }
+            label: `${group ?? ''} ${formatWindowLabel(minutes)}`.trim()
+          })
     })
   }
   return limits.weekly && limits.session
