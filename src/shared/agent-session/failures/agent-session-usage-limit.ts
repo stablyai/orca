@@ -115,6 +115,11 @@ export function usageLimitFromBlockers(
   }
 }
 
+// Older Codex bucket durations can drift by 1 minute (e.g. 10079 for 7d), and calendar-month
+// windows span 28–31 days (down to 40260m across a spring-forward DST transition).
+const CODEX_WEEKLY_WINDOW_MIN_MINUTES = 10080 - 1
+const CODEX_MONTHLY_WINDOW_MIN_MINUTES = 28 * 24 * 60 - 60
+
 function legacyBlockerWindow(
   blocker: AgentSessionUsageLimitBlocker
 ): AgentSessionUsageLimitWindow | undefined {
@@ -122,7 +127,10 @@ function legacyBlockerWindow(
     return CLAUDE_LEGACY_WINDOWS[blocker.scope]
   }
   if ('minutes' in blocker) {
-    return blocker.minutes >= 43200 ? undefined : blocker.minutes >= 10080 ? 'weekly' : 'session'
+    if (blocker.minutes >= CODEX_MONTHLY_WINDOW_MIN_MINUTES) {
+      return undefined
+    }
+    return blocker.minutes >= CODEX_WEEKLY_WINDOW_MIN_MINUTES ? 'weekly' : 'session'
   }
   return 'credits'
 }

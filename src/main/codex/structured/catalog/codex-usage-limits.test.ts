@@ -94,6 +94,22 @@ it.each(['free', 'go'])('keeps exact monthly and missing duration fallback on %s
   expect(usageLimitOf(limits)).toEqual({})
 })
 
+it('classifies 1-minute drifted weekly and short calendar-month Codex windows accurately', () => {
+  const limits = new CodexUsageLimits(() => NOW, false)
+  report(limits, { primary: { usedPercent: 100, windowDurationMins: 10079 } })
+  expect(usageLimitOf(limits)).toEqual({
+    blockers: [{ provider: 'codex', scope: 'window', minutes: 10079 }],
+    window: 'weekly'
+  })
+
+  for (const windowDurationMins of [40320, 41760, 43199]) {
+    report(limits, { planType: 'free', primary: { usedPercent: 100, windowDurationMins } })
+    expect(usageLimitOf(limits)).toEqual({
+      blockers: [{ provider: 'codex', scope: 'window', minutes: windowDurationMins }]
+    })
+  }
+})
+
 it('skips a spent window that already reset', () => {
   const weekly = new Date(2026, 10, 25, 9, 0).getTime()
   const limitAfter = (sessionResetsAt: number, weeklyPercent: number) => {
