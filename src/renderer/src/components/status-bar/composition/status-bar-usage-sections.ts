@@ -77,7 +77,9 @@ function getBlockingWindow(
     if (
       stillBlocks &&
       clampUsedPercent(window.usedPercent) >= 100 &&
-      (!blocking || !lapsesBy(window, blocking))
+      (!blocking ||
+        !lapsesBy(window, blocking) ||
+        (lapsesBy(blocking, window) && window.windowMinutes > blocking.windowMinutes))
     ) {
       blocking = window
     }
