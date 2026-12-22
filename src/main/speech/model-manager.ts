@@ -30,6 +30,7 @@ export class ModelManager extends SpeechModelDownloadTransport {
   private migrationSourceDir: string | null
   private migrationReady: Promise<void>
   private activeDownloads = new Map<string, DownloadHandle>()
+  private deletions = new Map<string, Promise<void>>()
   private modelStates = new Map<string, SpeechModelState>()
   private progressCallbacks = new Set<ProgressCallback>()
 
@@ -138,6 +139,9 @@ export class ModelManager extends SpeechModelDownloadTransport {
   }
 
   async downloadModel(modelId: string): Promise<void> {
+    if (this.deletions.has(modelId)) {
+      throw new Error(`Model deletion in progress: ${modelId}`)
+    }
     if (this.activeDownloads.has(modelId)) {
       return
     }
@@ -165,17 +169,24 @@ export class ModelManager extends SpeechModelDownloadTransport {
     const abortController = new AbortController()
     const { signal } = abortController
     const settled = Promise.withResolvers<void>()
+    const cancelMigrationWait = this.migrationSourceDir ? Promise.withResolvers<void>() : null
 
     // Reserve before the first await so immediate cancellation and deletion see the download.
     this.activeDownloads.set(modelId, {
-      abort: () => abortController.abort(),
+      abort: () => {
+        abortController.abort()
+        cancelMigrationWait?.resolve()
+      },
       settled: settled.promise
     })
 
     try {
       this.updateState(modelId, 'downloading', 0)
       // Migration can copy stale partials. Never resume them.
-      await this.migrationReady
+      if (cancelMigrationWait) {
+        await Promise.race([this.migrationReady, cancelMigrationWait.promise])
+        signal.throwIfAborted()
+      }
       await clearStaging()
       signal.throwIfAborted()
       await rm(join(this.modelsDir, `${modelId}.tar.bz2`), { force: true }).catch(() => {})
@@ -183,7 +194,7 @@ export class ModelManager extends SpeechModelDownloadTransport {
       await mkdir(stagingDir)
       ownsStaging = true
       signal.throwIfAborted()
-      await this.downloadModelFiles(manifest, stagingDir, modelId, () => signal.aborted, signal)
+      await this.downloadModelFiles(manifest, stagingDir, modelId, signal)
       signal.throwIfAborted()
 
       await swapInSpeechModelDir(stagingDir, modelDir)
@@ -217,13 +228,23 @@ export class ModelManager extends SpeechModelDownloadTransport {
     await download?.settled
   }
 
-  async deleteModel(modelId: string): Promise<void> {
+  deleteModel(modelId: string): Promise<void> {
+    const pending = this.deletions.get(modelId)
+    if (pending) {
+      return pending
+    }
+    const deletion = this.removeFiles(modelId).finally(() => this.deletions.delete(modelId))
+    this.deletions.set(modelId, deletion)
+    return deletion
+  }
+
+  private async removeFiles(modelId: string): Promise<void> {
     await this.migrationReady
-    if (!getCatalogModel(modelId)) {
+    const manifest = getCatalogModel(modelId)
+    if (!manifest) {
       throw new Error(`Unknown model: ${modelId}`)
     }
-    const manifest = getCatalogModel(modelId)
-    if (!manifest || !isLocalSpeechModel(manifest)) {
+    if (!isLocalSpeechModel(manifest)) {
       throw new Error(`Model does not support deletion: ${modelId}`)
     }
     await this.cancelDownload(modelId)
@@ -274,7 +295,6 @@ export class ModelManager extends SpeechModelDownloadTransport {
     manifest: SpeechModelDownload,
     stagingDir: string,
     modelId: string,
-    isAborted: () => boolean,
     signal: AbortSignal
   ): Promise<void> {
     if (!manifest.downloadFiles?.length || !manifest.sizeBytes) {
@@ -298,14 +318,12 @@ export class ModelManager extends SpeechModelDownloadTransport {
         filePath,
         file.sizeBytes,
         modelId,
-        isAborted,
+        () => signal.aborted,
         signal,
         completedBytes,
         manifest.sizeBytes
       )
-      if (isAborted()) {
-        return
-      }
+      signal.throwIfAborted()
       await this.verifyFileSha256(filePath, file.sha256, signal)
       completedBytes += file.sizeBytes
     }
