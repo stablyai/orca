@@ -31,6 +31,23 @@ function showLaterToast(): void {
   })
 }
 
+type IntroPatch = Parameters<typeof appStoreActions.updateSettings>[0]
+
+async function persistIntro(patch: IntroPatch, done?: () => void): Promise<void> {
+  try {
+    await appStoreActions.updateSettingsOrThrow({ ...patch, sidebarSectionsIntro: 'dismissed' })
+  } catch {
+    toast.error(
+      translate(
+        'settings.sidebarSections.intro.failed',
+        'Could not save sidebar settings. Try again.'
+      )
+    )
+    return
+  }
+  done?.()
+}
+
 /** One-time sidebar sections announcement and its live preview; mounted once in the main window. */
 export function SidebarSectionsIntroHost(): React.JSX.Element | null {
   const t = useTranslate()
@@ -54,26 +71,13 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
       s.worktreeCardsIntroChoice !== null ||
       s.worktreeCardsMinimalDisplayIntroOpen
   )
-  async function save(
-    patch: Parameters<typeof appStoreActions.updateSettings>[0],
-    done?: () => void
-  ) {
-    if (saving) {
-      return
-    }
-    setSaving(true)
-    try {
-      await appStoreActions.updateSettingsOrThrow({ ...patch, sidebarSectionsIntro: 'dismissed' })
-      done?.()
-    } catch {
-      toast.error(
-        t('settings.sidebarSections.intro.failed', 'Could not save sidebar settings. Try again.')
-      )
-    } finally {
-      setSaving(false)
+  function save(patch: IntroPatch, done?: () => void): void {
+    if (!saving) {
+      setSaving(true)
+      void persistIntro(patch, done).finally(() => setSaving(false))
     }
   }
-  const controls = useSidebarSectionControls(settings, (patch) => void save(patch))
+  const controls = useSidebarSectionControls(settings, save)
   const offered =
     settings?.sidebarSectionsIntro === 'ready' &&
     settings.showProjectsSection === undefined &&
@@ -97,16 +101,16 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
         stage={preview ? 'preview' : 'intro'}
         rows={rows}
         saving={saving}
-        onDismiss={() => void save({}, showLaterToast)}
+        onDismiss={() => save({}, showLaterToast)}
         onPreview={() => {
-          void save({}, () => {
+          save({}, () => {
             setPreview(true)
             appStoreActions.setSidebarBody('workspaces')
             appStoreActions.setSidebarOpen(true)
           })
         }}
         onGoBack={() => {
-          void save(
+          save(
             {
               showProjectsSection: true,
               showBotsSection: true,
