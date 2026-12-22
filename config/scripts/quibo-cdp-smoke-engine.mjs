@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Fake org engine with synthetic tickets, and a throwaway profile pointing at it, for the CDP smoke.
-// Usage: node config/scripts/quibo-cdp-smoke-engine.mjs --profile <dir> [--port 47811]
+// Usage: node config/scripts/quibo-cdp-smoke-engine.mjs --profile <dir> [--port 47811] [--machines 2]
+// --machines 2 also starts a second fake paired computer and saves its pairing in the profile.
 // It prints the command that starts the dev build against that profile.
 import { chmodSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -8,6 +9,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
+import { startSmokeComputer } from './quibo-cdp-smoke-computer.mjs'
 
 export const SMOKE_ENGINE_TOKEN = 'smoke-token'
 
@@ -147,7 +149,7 @@ export function smokeLaunchEnv(profileDir) {
 export const SMOKE_LAUNCH_COMMAND =
   'pnpm dev:background -- -- --use-mock-keychain --password-store=basic'
 
-export function writeSmokeProfile(profileDir, port) {
+export function writeSmokeProfile(profileDir, port, environments = []) {
   const tokenFile = join(profileDir, 'smoke-engine.token')
   mkdirSync(profileDir, { recursive: true })
   writeFileSync(tokenFile, SMOKE_ENGINE_TOKEN, { mode: 0o600 })
@@ -168,18 +170,37 @@ export function writeSmokeProfile(profileDir, port) {
       2
     )
   )
+  // Always written: a reused profile must not keep a pairing from an earlier --machines 2 run.
+  writeFileSync(
+    join(profileDir, 'orca-environments.json'),
+    JSON.stringify({ version: 1, environments }, null, 2),
+    { mode: 0o600 }
+  )
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { values } = parseArgs({
-    options: { profile: { type: 'string' }, port: { type: 'string', default: '47811' } }
+    options: {
+      profile: { type: 'string' },
+      port: { type: 'string', default: '47811' },
+      machines: { type: 'string', default: '1' }
+    }
   })
   if (!values.profile) {
     console.error('quibo-cdp-smoke-engine: --profile <dir> is required')
     process.exit(2)
   }
+  if (!['1', '2'].includes(values.machines)) {
+    console.error(`quibo-cdp-smoke-engine: --machines must be 1 or 2, got "${values.machines}"`)
+    process.exit(2)
+  }
   const port = Number(values.port)
-  writeSmokeProfile(values.profile, port)
+  const computers = values.machines === '2' ? [await startSmokeComputer()] : []
+  writeSmokeProfile(
+    values.profile,
+    port,
+    computers.map((computer) => computer.environment)
+  )
   await startSmokeEngine(port)
   console.log(`smoke engine on http://127.0.0.1:${port}, profile ${values.profile}`)
   const env = Object.entries(smokeLaunchEnv(values.profile)).map(

@@ -15,6 +15,9 @@ export function displayHostname<T extends string | null>(name: T): T | string {
   return smoke && name ? SMOKE_DISPLAY_HOSTNAME : name
 }
 
+/** Only fake computers carry this prefix; they keep their name so a run with two can tell them apart. */
+const SYNTHETIC_HOSTNAME = /^smoke-/
+
 export function displayPath(path: string): string {
   return smokeDisplayPath(path, smoke)
 }
@@ -27,7 +30,9 @@ export function displayMachineHealth(health: QuiboMachineHealth): QuiboMachineHe
   return smoke
     ? {
         ...health,
-        hostname: SMOKE_DISPLAY_HOSTNAME,
+        hostname: SYNTHETIC_HOSTNAME.test(health.hostname)
+          ? health.hostname
+          : SMOKE_DISPLAY_HOSTNAME,
         topProcesses: health.topProcesses?.map((process, index) => ({
           ...process,
           command: `process-${index + 1}`

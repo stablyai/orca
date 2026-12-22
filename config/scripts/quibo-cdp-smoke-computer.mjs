@@ -1,0 +1,258 @@
+// A second fake paired computer for the CDP smoke: a WebSocket runtime with its own org, tickets,
+// approval and health. Synthetic names only.
+import { createServer } from 'node:http'
+import nacl from 'tweetnacl'
+import { WebSocketServer } from 'ws'
+
+const DEVICE_TOKEN = 'smoke-device-token'
+const COMPUTER_NAME = 'smoke-mini'
+const ORG_NAME = 'Globex Labs'
+const RUNTIME_ID = 'smoke-mini-runtime'
+
+function buildSnapshot(state, now = Date.now()) {
+  const ago = (min) => new Date(now - min * 60_000).toISOString()
+  const ticket = (number, title, status, minutesAgo, reason = null) => ({
+    id: `g${number}`,
+    number,
+    cardId: `T-${number}`,
+    title,
+    body: `Synthetic smoke ticket ${number}.`,
+    status,
+    reason,
+    workflowName: 'build',
+    updatedAt: ago(minutesAgo),
+    ...state.tickets.get(`g${number}`)
+  })
+  const tickets = [
+    ticket(201, 'Cache the search index', 'running', 4),
+    ticket(202, 'Approve the invoice template', 'needs-approval', 8, 'PR ready for review'),
+    ticket(203, 'Trim the nightly report', 'open', 25),
+    ticket(204, 'Archive old exports', 'done', 120)
+  ]
+  const approvals = [
+    {
+      id: 'ga1',
+      ticketId: 'g202',
+      cardId: 'T-202',
+      ticketTitle: 'Approve the invoice template',
+      kind: 'merge',
+      summary: 'Merge PR #77 into main',
+      createdAt: ago(8),
+      status: 'pending',
+      canDecide: true
+    }
+  ].filter((approval) => !state.decisions.has(approval.id))
+  const count = (...statuses) => tickets.filter((t) => statuses.includes(t.status)).length
+  return {
+    org: {
+      id: 'globex-labs',
+      name: ORG_NAME,
+      initials: 'GL',
+      engineUrl: 'http://127.0.0.1:2',
+      online: true,
+      needsYouCount: count('needs-approval', 'needs-owner'),
+      openTasksCount: tickets.length - count('done'),
+      runningAgentsCount: count('running'),
+      error: null
+    },
+    online: true,
+    error: null,
+    actorKind: 'person',
+    notionConnected: false,
+    notionDataSourceName: null,
+    tickets,
+    approvals,
+    claims: [
+      {
+        ticketId: 'g201',
+        cardId: 'T-201',
+        ticketTitle: 'Cache the search index',
+        machineId: 'gm1',
+        machineName: COMPUTER_NAME,
+        role: 'Builder',
+        claimedAt: ago(4),
+        expiresAt: ago(-20),
+        status: 'running'
+      }
+    ],
+    machines: [
+      { id: 'gm1', name: COMPUTER_NAME, runAgents: true, lastSeenAt: ago(0), online: true }
+    ],
+    projects: [{ id: 'gp1', name: 'globex-site', branch: 'main', liveSessions: 1 }],
+    syncedAt: ago(0)
+  }
+}
+
+const HEALTH = {
+  hostname: COMPUTER_NAME,
+  address: '192.0.2.20',
+  cpuPercent: 37,
+  memoryUsedGb: 12,
+  memoryTotalGb: 32,
+  memoryFreeGb: 20,
+  memoryFreePercent: 63,
+  workerSlotsActive: 1,
+  workerSlotsMax: 3,
+  engineOnline: true,
+  notionConnected: false
+}
+
+const METHODS = {
+  // No optional capabilities, so the app does not open streams this fake cannot serve.
+  'status.get': () => ({
+    runtimeId: RUNTIME_ID,
+    rendererGraphEpoch: 0,
+    graphStatus: 'ready',
+    authoritativeWindowId: null,
+    liveTabCount: 0,
+    liveLeafCount: 0,
+    runtimeProtocolVersion: 3,
+    minCompatibleRuntimeClientVersion: 2,
+    capabilities: [],
+    machineName: COMPUTER_NAME,
+    hostPlatform: 'darwin',
+    headlessServer: true
+  }),
+  'quibo.listOrgs': (state) => [buildSnapshot(state).org],
+  'quibo.getMachineHealth': () => HEALTH,
+  'quibo.getOrgSnapshot': (state, { orgName }) => {
+    if (orgName !== ORG_NAME) {
+      throw new Error(`Unknown organisation: ${orgName}`)
+    }
+    return buildSnapshot(state)
+  },
+  'quibo.decideApproval': (state, { orgName, approvalId, decision }) => {
+    if (orgName !== ORG_NAME || approvalId !== 'ga1') {
+      return { ok: false, error: 'Unknown approval' }
+    }
+    state.received.push({ orgName, approvalId, decision })
+    state.decisions.set(approvalId, decision)
+    state.tickets.set(
+      'g202',
+      decision === 'approved'
+        ? { status: 'open', reason: null }
+        : { status: 'needs-owner', reason: 'merge was rejected' }
+    )
+    return { ok: true }
+  },
+  'quibo.launchTicket': (state, { ticketId }) => {
+    state.tickets.set(ticketId, { status: 'running', reason: null })
+    return { ok: true }
+  },
+  // The rest is an empty host: the app reads these from every paired computer and logs a failed read.
+  'repo.list': () => ({ repos: [] }),
+  'project.list': () => ({ projects: [] }),
+  'projectGroup.list': () => ({ groups: [] }),
+  'projectHostSetup.list': () => ({ setups: [] }),
+  'folderWorkspace.list': () => ({ folderWorkspaces: [] }),
+  'worktree.lineageList': () => ({ lineage: {}, workspaceLineage: {} }),
+  'settings.get': () => ({ settings: {} }),
+  'ui.get': () => ({ ui: {} }),
+  'automation.list': () => ({ automations: [] }),
+  'accounts.list': () => ({ rateLimits: null })
+}
+
+function answer(state, { id, method, params }) {
+  const _meta = { runtimeId: RUNTIME_ID }
+  const fail = (code, message) => ({ id, ok: false, error: { code, message }, _meta })
+  if (!Object.hasOwn(METHODS, method)) {
+    return fail('method_not_found', `Unknown method: ${method}`)
+  }
+  try {
+    return { id, ok: true, result: METHODS[method](state, params ?? {}), _meta }
+  } catch (error) {
+    return fail('runtime_error', error.message)
+  }
+}
+
+function seal(value, key) {
+  const nonce = nacl.randomBytes(nacl.box.nonceLength)
+  const box = nacl.box.after(new TextEncoder().encode(JSON.stringify(value)), nonce, key)
+  return Buffer.concat([nonce, box]).toString('base64')
+}
+
+function open(frame, key) {
+  const raw = new Uint8Array(Buffer.from(String(frame), 'base64'))
+  const plain = nacl.box.open.after(
+    raw.subarray(nacl.box.nonceLength),
+    raw.subarray(0, nacl.box.nonceLength),
+    key
+  )
+  return plain ? JSON.parse(new TextDecoder().decode(plain)) : null
+}
+
+function serveConnection(socket, secretKey, state) {
+  let key = null
+  let authenticated = false
+  socket.on('message', (data) => {
+    try {
+      if (!key) {
+        const hello = JSON.parse(String(data))
+        // 4001 is how hosts without E2EE v2 refuse it; the app then redials with the legacy hello.
+        if (hello.type !== 'e2ee_hello' || hello.v !== undefined) {
+          return socket.close(4001, 'Invalid e2ee_hello')
+        }
+        key = nacl.box.before(new Uint8Array(Buffer.from(hello.publicKeyB64, 'base64')), secretKey)
+        return socket.send(JSON.stringify({ type: 'e2ee_ready' }))
+      }
+      const message = open(data, key)
+      if (!authenticated) {
+        if (message?.type !== 'e2ee_auth' || message.deviceToken !== DEVICE_TOKEN) {
+          return socket.close(4001, 'Unauthorized')
+        }
+        authenticated = true
+        return socket.send(seal({ type: 'e2ee_authenticated' }, key))
+      }
+      socket.send(seal(answer(state, message), key))
+    } catch {
+      socket.close(4001, 'Invalid message')
+    }
+  })
+}
+
+/** Starts the computer; `environment` is its saved pairing for the profile's orca-environments.json. */
+export async function startSmokeComputer(port = 0) {
+  const { publicKey, secretKey } = nacl.box.keyPair()
+  const state = { tickets: new Map(), decisions: new Map(), received: [] }
+  // Plain HTTP is for the smoke, not the app: GET lists the decisions received, DELETE reseeds.
+  const server = createServer((req, res) => {
+    if (req.method === 'DELETE') {
+      state.tickets.clear()
+      state.decisions.clear()
+      state.received.length = 0
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify(state.received))
+  })
+  const sockets = new WebSocketServer({ server })
+  await new Promise((resolve, reject) =>
+    server.once('error', reject).listen(port, '127.0.0.1', resolve)
+  )
+  sockets.on('connection', (socket) => serveConnection(socket, secretKey, state))
+  const now = Date.now()
+  return {
+    environment: {
+      id: 'smoke-mini',
+      name: COMPUTER_NAME,
+      createdAt: now,
+      updatedAt: now,
+      lastUsedAt: null,
+      runtimeId: null,
+      endpoints: [
+        {
+          id: 'smoke-mini-ws',
+          kind: 'websocket',
+          label: 'WebSocket',
+          endpoint: `ws://127.0.0.1:${server.address().port}`,
+          deviceToken: DEVICE_TOKEN,
+          publicKeyB64: Buffer.from(publicKey).toString('base64')
+        }
+      ],
+      preferredEndpointId: 'smoke-mini-ws'
+    },
+    close: () => {
+      sockets.clients.forEach((client) => client.terminate())
+      return new Promise((resolve) => server.close(resolve))
+    }
+  }
+}

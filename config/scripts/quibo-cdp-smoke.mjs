@@ -3,7 +3,8 @@
 // console error, or on a screen that does not become selected. Each Layout B step waits for its data
 // (up to --ready-timeout-ms); --settle-ms is only extra time to catch late errors.
 // Usage: node config/scripts/quibo-cdp-smoke.mjs [--port 9229] [--out-dir <dir>] [--settle-ms 800]
-//   [--ready-timeout-ms 30000] [--theme dark|light|both]
+//   [--ready-timeout-ms 30000] [--theme dark|light|both] [--machines 2]
+// --machines 2 adds the All Machines steps; the seeded engine must be started with it too.
 // --out-dir needs the app started with QUIBO_SMOKE_DISPLAY=1, so screenshots show a fixed machine.
 // Seeded data: node config/scripts/quibo-cdp-smoke-engine.mjs --profile <dir>, then run the launch
 // command it prints (hidden window, disposable HOME, mock keychain and QUIBO_SMOKE_DISPLAY=1).
@@ -13,6 +14,15 @@ import { homedir, hostname } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
+import {
+  ALL_MACHINES_STEP,
+  APPROVE_STEP,
+  buildApproveExpression,
+  buildSelectComputerExpression,
+  checkReceived,
+  COMPUTER_SWITCHER,
+  THIS_COMPUTER_STEP
+} from './quibo-cdp-smoke-machine-steps.mjs'
 
 export const FACTORY_TABS = [
   'Needs you',
@@ -56,6 +66,20 @@ export const LAYOUT_B_STEPS = [
   ...SETTINGS_STEPS
 ]
 
+export function layoutBSteps(machines) {
+  if (machines < 2) {
+    return LAYOUT_B_STEPS
+  }
+  return [
+    ...LAYOUT_B_STEPS.filter((step) => step.kind !== 'settings'),
+    ALL_MACHINES_STEP,
+    APPROVE_STEP,
+    // Back before Settings and the next theme pass, or both would use the second computer.
+    THIS_COMPUTER_STEP,
+    ...SETTINGS_STEPS
+  ]
+}
+
 // Null until either shell has mounted, so a cold start is not mistaken for the legacy layout.
 export const DETECT_LAYOUT_EXPRESSION = `(() => {
   if (document.querySelector('[data-quibo-shell]')) return 'b'
@@ -85,7 +109,8 @@ export function parseSmokeArgs(argv) {
       'out-dir': { type: 'string' },
       'settle-ms': { type: 'string', default: '800' },
       'ready-timeout-ms': { type: 'string', default: '30000' },
-      theme: { type: 'string' }
+      theme: { type: 'string' },
+      machines: { type: 'string', default: '1' }
     }
   })
   const port = Number(values.port)
@@ -105,7 +130,17 @@ export function parseSmokeArgs(argv) {
   if (values.theme !== undefined && ![...THEMES, 'both'].includes(values.theme)) {
     throw new Error(`--theme must be dark, light or both, got "${values.theme}"`)
   }
-  return { port, outDir: values['out-dir'], settleMs, readyTimeoutMs, theme: values.theme }
+  if (!['1', '2'].includes(values.machines)) {
+    throw new Error(`--machines must be 1 or 2, got "${values.machines}"`)
+  }
+  return {
+    port,
+    outDir: values['out-dir'],
+    settleMs,
+    readyTimeoutMs,
+    theme: values.theme,
+    machines: Number(values.machines)
+  }
 }
 
 export async function listTargets(port, fetchImpl = fetch) {
@@ -206,9 +241,17 @@ export function findMachineDataLeaks(text, machineStrings) {
 }
 
 function layoutBTargetSelector(step) {
+  if (step.kind === 'machine') {
+    return COMPUTER_SWITCHER
+  }
   return step.kind === 'org'
     ? '[data-testid^="quibo-org-tile-"]'
     : `[data-testid="quibo-nav-${step.id}"]`
+}
+
+const PENDING_TARGET = {
+  org: 'no org tile rendered',
+  machine: 'computer switcher not found'
 }
 
 const settingsRow = (step) => `document.querySelector('[data-testid="settings-page-${step.id}"]')`
@@ -226,7 +269,7 @@ export function buildTargetPendingExpression(step) {
     if (document.querySelector('[data-quibo-org-rail][aria-busy="true"]')) return 'orgs still loading'
     return document.querySelector(${JSON.stringify(layoutBTargetSelector(step))})
       ? null
-      : ${JSON.stringify(step.kind === 'org' ? 'no org tile rendered' : `${step.name} nav item not found`)}
+      : ${JSON.stringify(PENDING_TARGET[step.kind] ?? `${step.name} nav item not found`)}
   })()`
 }
 
@@ -249,7 +292,15 @@ export function buildScreenPendingExpression(step) {
     const shown = (node) => node.checkVisibility()
     if (viewSelector && ![...main.querySelectorAll(viewSelector)].some(shown)) return 'view not rendered'
     const busy = [...main.querySelectorAll('[aria-busy="true"]')].find(shown)
-    if (!busy) return null
+    if (!busy) {
+      const text = '\\n' + main.innerText.replace(/\\s*\\n\\s*/g, '\\n') + '\\n'
+      const missing =
+        ${JSON.stringify(step.lines ?? [])}.find((line) => !text.includes('\\n' + line + '\\n')) ??
+        ${JSON.stringify(step.texts ?? [])}.find((want) => !text.includes(want))
+      if (missing) return 'not on screen: ' + missing.replace('\\n', ' ')
+      const left = ${JSON.stringify(step.gone ?? [])}.find((line) => text.includes(line))
+      return left ? 'still on screen: ' + left : null
+    }
     return 'still loading: ' + (busy.getAttribute('aria-label') || busy.dataset.testid || busy.tagName.toLowerCase())
   })()`
 }
@@ -266,6 +317,12 @@ export function buildClickExpression(step) {
       ${settingsRow(step)}.click()
       return true
     })()`
+  }
+  if (step.kind === 'machine') {
+    return buildSelectComputerExpression(step)
+  }
+  if (step.kind === 'approve') {
+    return buildApproveExpression(step)
   }
   if (step.kind === 'org' || step.kind === 'nav') {
     return `(() => {
@@ -299,7 +356,10 @@ export function buildSelectedExpression(step) {
   if (step.kind === 'settings') {
     return `${settingsRow(step)}?.getAttribute('aria-current') === 'page'`
   }
-  if (step.kind === 'org' || step.kind === 'nav') {
+  if (step.kind === 'machine') {
+    return `document.querySelector(${JSON.stringify(COMPUTER_SWITCHER)})?.textContent.endsWith(${JSON.stringify(`· ${step.subtitle}`)})`
+  }
+  if (['org', 'nav', 'approve'].includes(step.kind)) {
     const want = step.kind === 'org' ? 'true' : 'page'
     return `document.querySelector(${JSON.stringify(layoutBTargetSelector(step))})?.getAttribute('aria-current') === ${JSON.stringify(want)}`
   }
@@ -430,7 +490,13 @@ async function runLayoutBStep(session, step, readyTimeoutMs) {
   if ((await evaluate(session, buildClickExpression(step))) !== true) {
     return 'not found'
   }
-  return waitUntilReady(() => evaluate(session, buildScreenPendingExpression(step)), readyTimeoutMs)
+  const pending = await waitUntilReady(
+    () => evaluate(session, buildScreenPendingExpression(step)),
+    readyTimeoutMs
+  )
+  return step.kind === 'approve'
+    ? checkReceived((expression) => evaluate(session, expression), step, pending)
+    : pending
 }
 
 async function runFactoryStep(session, step, settleMs) {
@@ -448,6 +514,7 @@ export async function runSmoke({
   settleMs,
   readyTimeoutMs,
   theme,
+  machines = 1,
   log = console.log,
   fetchImpl = fetch,
   connect = openCdpSession,
@@ -491,7 +558,7 @@ export async function runSmoke({
       }
       mkdirSync(outDir, { recursive: true })
     }
-    const smokeSteps = layout === 'b' ? LAYOUT_B_STEPS : SMOKE_STEPS
+    const smokeSteps = layout === 'b' ? layoutBSteps(machines) : SMOKE_STEPS
     log(`Layout: ${layout === 'b' ? 'Layout B' : 'Factory'}`)
     for (const pass of themesFor(theme)) {
       if (pass) {
