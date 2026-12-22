@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { useBackClaim } from '../../navigation/use-back-claim'
 import { useMobileFileTapHandlers } from './use-mobile-file-tap-handlers'
 import { resolveMobileNativeChatSessionId } from '../../session/native-chat/conversation/mobile-native-chat-eligibility'
 import { useProvideSessionScreenHandlers } from '../../session/session-screen-handlers'
@@ -29,6 +31,25 @@ export function useMobileSessionFileActions(scope: MobileSessionTerminalInputMod
     handleTerminalTap,
     handleTerminalInput
   } = scope
+  // A file opened as a workspace tab has no preview route to pop.
+  const [chatFile, setChatFile] = useState<{ fileId: string; chatId: string } | null>(null)
+  const chat =
+    chatFile && chatFile.fileId === activeSessionTab?.id
+      ? scope.sessionTabs.find((tab) => tab.id === chatFile.chatId)
+      : null
+  if (chatFile && !chat) {
+    setChatFile(null)
+  }
+  useBackClaim(
+    chat
+      ? () => {
+          switchSessionTabRef.current?.(chat)
+          return true
+        }
+      : null,
+    'default-pop'
+  )
+
   const { handleFileTap, handleNativeChatFileTap } = useMobileFileTapHandlers<MobileSessionTab>({
     client,
     hostId,
@@ -42,7 +63,12 @@ export function useMobileSessionFileActions(scope: MobileSessionTerminalInputMod
     getSessionTabs: () => sessionTabsRef.current,
     getActiveSessionTabId: () => activeSessionTabIdRef.current,
     getActiveSessionTabType: () => activeSessionTabTypeRef.current,
-    switchSessionTab: (tab) => switchSessionTabRef.current?.(tab),
+    switchSessionTab: (tab, fromChatId) => {
+      switchSessionTabRef.current?.(tab)
+      if (fromChatId) {
+        setChatFile({ fileId: tab.id, chatId: fromChatId })
+      }
+    },
     scheduleDelayedAction,
     reportChatTapFailure: nativeChatSendError.show,
     getSendCompletionGeneration,
