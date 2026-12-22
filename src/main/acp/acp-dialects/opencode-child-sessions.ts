@@ -125,7 +125,10 @@ export function openCodeChildUpdate(
 }
 
 /** The child whose stored facts may have changed: it moved on, or started a tool. */
-export function openCodeChildToDescribe(method: string, params: unknown): string | undefined {
+export function openCodeChildToDescribe(
+  method: string,
+  params: unknown
+): { rootSessionId: string; childSessionId: string } | undefined {
   if (method.replace(/^_/, '') !== CHILD_UPDATE_METHOD) {
     return undefined
   }
@@ -137,5 +140,6 @@ export function openCodeChildToDescribe(method: string, params: unknown): string
     report.type === 'status'
       ? report.status !== 'created' && CHILD_STATES.has(report.status)
       : report.update.sessionUpdate === 'tool_call'
-  return changed ? report.childSessionId : undefined
+  const { rootSessionId, childSessionId } = report
+  return changed ? { rootSessionId, childSessionId } : undefined
 }

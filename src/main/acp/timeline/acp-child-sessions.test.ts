@@ -4,6 +4,7 @@ import { createAgentChildWorkAdmission } from '../../../shared/agent-status/chil
 import { reconcileAgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-reconciliation'
 import { makeStructuredAgentStatusSubject } from '../../../shared/agent-status/contracts/agent-status-subject'
 import { createAgentStatusStore } from '../../../shared/agent-status/store/agent-status-store'
+import { openCodeChildToDescribe } from '../acp-dialects/opencode-child-sessions'
 import { OPENCODE_ACP_DIALECT } from '../acp-dialects/opencode-dialect'
 import { AcpTimelineTranslator } from './acp-timeline-translator'
 
@@ -190,11 +191,38 @@ describe('OpenCode child sessions', () => {
     expect(facts('child', 10, 4)).toMatchObject([
       { membership: 'live', model: 'model-a', effort: 'high', totalTokens: 10 }
     ])
+    send(
+      'opencode/session/child_update',
+      {
+        ...child,
+        type: 'update',
+        update: {
+          sessionUpdate: 'agent_message_chunk',
+          messageId: 'msg-1',
+          content: { type: 'text', text: 'done' }
+        }
+      },
+      4
+    )
     const [ended] = status('child', 'completed', 5)
+    expect(ended.lastMessage).toBe('done')
     const [updated] = facts('child', 100_000, 6)
     expect(updated).toEqual({ ...ended, totalTokens: 100_000, revision: updated.revision })
     // Cumulative: a late, lower report never shrinks the total.
     expect(facts('child', 99_999, 7)[0].totalTokens).toBe(100_000)
+    // Nothing new commits nothing, whether repeated or partial.
+    expect(facts('child', 100_000, 7)[0].revision).toBe(updated.revision)
+    const partial = send(
+      'orca/opencode/child_facts',
+      { rootSessionId: 'root', childSessionId: 'child' },
+      7
+    )
+    expect(partial[0]).toEqual(facts('child', 1, 7)[0])
+    expect(partial[0]).toMatchObject({
+      model: 'model-a',
+      effort: 'high',
+      revision: updated.revision
+    })
 
     const stopped = status('other', 'running', 8)[1]
     reconcile([
@@ -212,5 +240,25 @@ describe('OpenCode child sessions', () => {
       settledAt: 9,
       totalTokens: 7
     })
+  })
+})
+
+describe('OpenCode child read triggers', () => {
+  const trigger = (params: Record<string, unknown>) =>
+    openCodeChildToDescribe('_opencode/session/child_update', { ...child, ...params })
+  const asked = { rootSessionId: 'root', childSessionId: 'child' }
+
+  it.each(['running', 'completed', 'failed', 'interrupted'])('reads on %s', (status) => {
+    expect(trigger({ type: 'status', status })).toEqual(asked)
+  })
+
+  it('reads on a new tool call only, and never on a replay', () => {
+    const update = (sessionUpdate: string) => ({ type: 'update', update: { sessionUpdate } })
+    expect(trigger(update('tool_call'))).toEqual(asked)
+    expect(trigger(update('tool_call_update'))).toBeUndefined()
+    expect(trigger(update('agent_message_chunk'))).toBeUndefined()
+    expect(trigger({ type: 'status', status: 'created' })).toBeUndefined()
+    expect(trigger({ type: 'status', status: 'unheard-of' })).toBeUndefined()
+    expect(trigger({ ...update('tool_call'), _meta: { isReplay: true } })).toBeUndefined()
   })
 })

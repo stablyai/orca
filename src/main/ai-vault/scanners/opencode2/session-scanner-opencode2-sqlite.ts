@@ -122,7 +122,7 @@ function buildSessionQuery(db: SyncDatabase): string {
 }
 
 // Model refs may be a bare ID or JSON containing id/providerID, depending on the writer version.
-function extractModelId(modelText: string | null): string | null {
+export function extractModelId(modelText: string | null): string | null {
   if (!modelText) {
     return null
   }

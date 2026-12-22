@@ -83,7 +83,9 @@ class OpenCodeAcpConnection extends AcpAgentConnection {
   private providerSessionId: string | undefined
   private lastRecoveredInput: string | undefined
   private prompting = false
-  private readonly childrenToDescribe = new Set<string>()
+  /** Child session id to the root session that reported it. */
+  private readonly childrenToDescribe = new Map<string, string>()
+  private readonly retriedChildren = new Set<string>()
   private describingChildren = false
 
   constructor(
@@ -99,16 +101,29 @@ class OpenCodeAcpConnection extends AcpAgentConnection {
     const dbPath = selected === null ? null : resolve(launch.cwd ?? process.cwd(), selected)
     super(launch, options, spawnImpl)
     this.dbPath = dbPath
+    // A Stop can be answered with no child frame, and the child still needs its final totals.
+    const closeSession = this.closeSession
+    this.closeSession = async (sessionId, timeoutMs) => {
+      const reply = await closeSession(sessionId, timeoutMs)
+      if (this.providerSessionId) {
+        this.queueChild(sessionId, this.providerSessionId)
+      }
+      return reply
+    }
   }
 
+  // Not `observeChildSessions`: that seam is fed `session/update` only, and these are extensions.
   protected override handleNotification(method: string, params: unknown): void {
     super.handleNotification(method, params)
     // The base constructor can bind this before the fields below exist; only a child frame reaches them.
-    const childSessionId = openCodeChildToDescribe(method, params)
-    if (childSessionId === undefined) {
-      return
+    const child = openCodeChildToDescribe(method, params)
+    if (child) {
+      this.queueChild(child.childSessionId, child.rootSessionId)
     }
-    this.childrenToDescribe.add(childSessionId)
+  }
+
+  private queueChild(childSessionId: string, rootSessionId: string): void {
+    this.childrenToDescribe.set(childSessionId, rootSessionId)
     if (!this.describingChildren) {
       void this.describeChildren()
     }
@@ -119,26 +134,37 @@ class OpenCodeAcpConnection extends AcpAgentConnection {
     this.describingChildren = true
     try {
       while (this.childrenToDescribe.size > 0) {
-        const sessionIds = [...this.childrenToDescribe]
+        const batch = new Map(this.childrenToDescribe)
         this.childrenToDescribe.clear()
-        const rootSessionId = this.providerSessionId
-        if (!this.dbPath || !rootSessionId || this.closed) {
+        if (!this.dbPath || this.closed) {
           return
         }
         try {
-          const found = await this.readChildFacts({ dbPath: this.dbPath, sessionIds })
+          const found = await this.readChildFacts({
+            dbPath: this.dbPath,
+            sessionIds: [...batch.keys()]
+          })
           if (this.closed) {
             return
           }
+          for (const childSessionId of batch.keys()) {
+            this.retriedChildren.delete(childSessionId)
+          }
           for (const { sessionId, ...facts } of found) {
             super.handleNotification(OPENCODE_CHILD_FACTS_METHOD, {
-              rootSessionId,
+              rootSessionId: batch.get(sessionId),
               childSessionId: sessionId,
               ...facts
             })
           }
         } catch {
-          // Native history is best effort; the row keeps what OpenCode reported.
+          // Best effort, but a finished child sends no frame to ask again: retry each child once.
+          for (const [childSessionId, rootSessionId] of batch) {
+            if (!this.retriedChildren.delete(childSessionId)) {
+              this.retriedChildren.add(childSessionId)
+              this.childrenToDescribe.set(childSessionId, rootSessionId)
+            }
+          }
         }
       }
     } finally {

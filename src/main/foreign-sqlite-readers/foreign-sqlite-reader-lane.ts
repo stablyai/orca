@@ -13,7 +13,8 @@ export const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
   cursorProfile: 10_000,
   openCodeBinderSessions: 60_000,
   openCodePromptFailure: 2_000,
-  openCodeChildFacts: 2_000,
+  // Same WAL-rebuild margin as Cursor; no prompt waits on this read.
+  openCodeChildFacts: 10_000,
   // Same WAL-rebuild margin as Cursor; the usage poll waits on this read.
   openCodeGoCredential: 10_000,
   codexStateThreadInfo: 10_000,

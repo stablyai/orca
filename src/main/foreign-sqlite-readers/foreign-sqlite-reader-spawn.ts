@@ -10,7 +10,8 @@ import type {
 } from './browser-history-result'
 import type { CursorDesktopProfileReadResult } from './cursor-profile-result'
 import { ForeignSqliteReaderClient } from './foreign-sqlite-reader-client'
-import { ForeignSqliteReaderLane } from './foreign-sqlite-reader-lane'
+import { ForeignSqliteReaderLane, whenAbsent } from './foreign-sqlite-reader-lane'
+import * as presence from './foreign-sqlite-presence'
 import {
   parseOpenCodeChildFacts,
   type OpenCodeChildFacts,
@@ -67,11 +68,19 @@ export function readOpenCodePromptFailure(
   return sharedClient.readOpenCodePromptFailure(query)
 }
 
-export function readOpenCodeChildFactsFromWorker(
+/** Rejects when the store was not read, unlike an absent database, which holds nothing. */
+export async function readOpenCodeChildFactsFromWorker(
   query: OpenCodeChildFactsQuery
 ): Promise<OpenCodeChildFacts[]> {
-  const key = JSON.stringify([query.dbPath, query.sessionIds])
-  return childFactsLane.read(key, (id) => ({ id, kind: 'openCodeChildFacts', ...query }))
+  const { ok, value } = await childFactsLane.readWithStatus(
+    JSON.stringify([query.dbPath, query.sessionIds]),
+    (id) => ({ id, kind: 'openCodeChildFacts', ...query }),
+    whenAbsent<OpenCodeChildFacts[]>(() => presence.sqliteDatabaseAbsent(query.dbPath), [])
+  )
+  if (!ok) {
+    throw new Error('OpenCode subagent facts were not read')
+  }
+  return value
 }
 
 export function readCodexStateThreadInfoFromWorker(

@@ -39,7 +39,7 @@ const SESSION_METADATA_COLUMNS: Record<string, string> = {
 }
 
 // The AI Vault session list sums these too, so its totals match Stats & Usage.
-const SESSION_TOKEN_COLUMNS = [
+export const SESSION_TOKEN_COLUMNS = [
   'tokens_input',
   'tokens_output',
   'tokens_reasoning',

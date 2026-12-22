@@ -49,3 +49,41 @@ it('answers nothing for a database without OpenCode 2 sessions', () => {
   db.close()
   expect(readOpenCodeChildFacts({ dbPath: older, sessionIds: ['explicit'] })).toEqual([])
 })
+
+it('reads every model form OpenCode 2 writers use, and the newest reply that names one', () => {
+  const db = new SyncDatabase(dbPath)
+  db.exec(`
+    INSERT INTO session_v2 VALUES
+      ('bare', 'model-c', 0, 0, 0, 0, 0),
+      ('modelId', '{"providerID":"p","modelID":"model-d"}', 0, 0, 0, 0, 0),
+      ('empty', '', 0, 0, 0, 0, 0),
+      ('aborted', NULL, 0, 0, 0, 0, 0);
+    INSERT INTO session_message VALUES
+      ('empty', 1, 'assistant', '{"model":{"id":"model-e"}}'),
+      ('aborted', 1, 'assistant', '{"model":{"id":"model-f"}}'),
+      ('aborted', 2, 'assistant', '{}');
+  `)
+  db.close()
+  const sessionIds = ['bare', 'modelId', 'empty', 'aborted']
+  expect(
+    Object.fromEntries(
+      readOpenCodeChildFacts({ dbPath, sessionIds }).map((facts) => [facts.sessionId, facts.model])
+    )
+  ).toEqual({ bare: 'model-c', modelId: 'model-d', empty: 'model-e', aborted: 'model-f' })
+})
+
+it('keeps the model on a session table that has no token totals', () => {
+  const unmetered = join(directory, 'unmetered.db')
+  const db = new SyncDatabase(unmetered)
+  db.exec(`CREATE TABLE session_v2 (id TEXT PRIMARY KEY, model TEXT);
+    INSERT INTO session_v2 VALUES ('child', '{"id":"model-a"}');`)
+  db.close()
+  expect(readOpenCodeChildFacts({ dbPath: unmetered, sessionIds: ['child'] })).toEqual([
+    { sessionId: 'child', model: 'model-a' }
+  ])
+})
+
+it('fails, rather than answering nothing, for a database that is not there', () => {
+  const absent = join(directory, 'absent.db')
+  expect(() => readOpenCodeChildFacts({ dbPath: absent, sessionIds: ['child'] })).toThrow()
+})
