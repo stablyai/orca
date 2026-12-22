@@ -79,11 +79,9 @@ export function SourceControlOperationRow({
         actions={{
           state: model.baseRebaseState,
           isAbortingRebase: model.isAbortingOperation,
-          isContinuingRebase: model.isContinuingRebase,
           isRetryingRebaseInspect: model.isRetryingRebaseInspect,
           hasGitOwner: !!model.activeRepoTarget,
           onAbortRebase: () => void model.handleAbortRebase(abortOptions),
-          onContinueRebase: () => void model.handleContinueRebase(),
           onRetryRebaseInspect: model.handleRetryRebaseInspect
         }}
       />
