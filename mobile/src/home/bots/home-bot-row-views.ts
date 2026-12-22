@@ -71,6 +71,8 @@ export type HomeBotRow =
       line: BotRowLine | null
       /** `preview` lists what waits on the owner. */
       asking: boolean
+      /** What its line says without that list, for a list that says the asks in words instead. */
+      lineText?: string
       /** Its items in Needs you, as its computer counts them; absent on a kept row. */
       itemsNeedingYou?: number
       /** The people asking it for access; absent on a kept row. */
@@ -206,6 +208,7 @@ export function botRow(
   const needsYou = mobileBotRowNeedsYou(facts.line, rows, now)
   // One question says itself; a count of several, or one the line can't name, says what makes it up.
   const asking = line?.kind !== 'paused' && (needsYou > 1 || line?.kind === 'needYouElsewhere')
+  const lineText = line ? mobileBotRowLineText(line, now, t) : ''
   return {
     kind: 'bot',
     key: `${place.placeKey}\nbot:${bot.id}`,
@@ -235,9 +238,8 @@ export function botRow(
           },
           t
         )
-      : line
-        ? mobileBotRowLineText(line, now, t)
-        : '',
+      : lineText,
+    ...(asking ? { lineText } : {}),
     age: lineAt === null ? null : formatTimeAgo(lineAt, now, t),
     unread: agents.some((entry) => listedAgentVerdict(entry.agent)?.unread === true),
     needsYou,

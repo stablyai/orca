@@ -3115,10 +3115,6 @@
       "pairComputer": "Botları burada görmek için bir bilgisayarı eşleştirin.",
       "needsNewerOrca": "Botlar için daha yeni bir sürüm gerekiyor.",
       "search": "Botlarda ara",
-      "filterNeedsYou": "Yalnızca sizi bekleyenler",
-      "filterPaused": "Duraklatılanlar",
-      "filterPausedLabel": "Duraklatılmış botları göster",
-      "clearSearchAndFilters": "Aramayı ve filtreleri temizle",
       "newGroupOn": "Yeni grubun bilgisayarı",
       "new": "Yeni bot veya grup",
       "loading": "Botlar yükleniyor…",
@@ -3128,7 +3124,9 @@
       "pairTitle": "Telefonunuzda botlar",
       "firstBody": "Bir şablon seçin veya botunuzun ne yapmasını istediğinizi açıklayın.",
       "discoveryFailed": "{{host}} üzerindeki sunucular yüklenemedi.",
-      "readFailed": "{{host}} üzerindeki botlar yüklenemedi."
+      "readFailed": "{{host}} üzerindeki botlar yüklenemedi.",
+      "otherBots": "Diğer botlar",
+      "invites": "Davetler"
     },
     "computers": {
       "pairComputer": "Bir bilgisayar eşleştir"

@@ -1,12 +1,9 @@
 import { ChevronRight } from 'lucide-react-native'
 import { memo, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { accessRequestPerson } from '../../../src/shared/bots/bot-access-request'
-import { botItemPaneKey } from '../../../src/shared/bots/bot-notification-pane-keys'
 import { rowNeedsYou, type AgentListRow } from '../agents/agent-list-rows'
 import { MobileAgentListRow, type AgentListRowHandlers } from '../agents/MobileAgentListRows'
 import type { FeedLine } from '../agents/MobileAgentSimpleRowContent'
-import { useOpenBotHome } from '../bots/use-open-bot-home'
 import { LIST_LEADING_SLOT } from '../components/list/ListRow'
 import type { HostProfile } from '../host-catalog/host-profile'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -15,13 +12,14 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
 import { MobileHomeFeedAskRow } from './MobileHomeFeedAskRow'
-import { feedAskRows, type FeedAskRow } from './feed-ask-rows'
+import { feedAskRows, feedAskText, type FeedAskRow } from './feed-ask-rows'
 import type { HomeBotRow } from './bots/home-bot-row-views'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { MobileBotAvatar } from '../bots/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import { MobileHomeSectionHeading } from './MobileHomeSectionHeading'
 import type { FeedAsk } from './use-feed-asks'
+import { useOpenFeedAsk } from './use-open-feed-ask'
 
 // Enough to see what's running without pushing Computers off the first screen; Sessions has the rest.
 export const FEED_WORKING_SHOWN = 3
@@ -54,7 +52,6 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
-  const openBotHome = useOpenBotHome({ standalone: true })
   const { asks } = props
   const working = props.rows.filter((row) => !rowNeedsYou(row))
   const hostById = new Map(props.hosts.map((host) => [host.id, host]))
@@ -74,28 +71,8 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
       feedLine={feedLine}
     />
   )
-  // What a waiting thing says, in one line: an item's question, a request, a chat's ask.
-  const askText = (ask: FeedAsk) =>
-    ask.kind === 'agent'
-      ? ask.ask
-      : ask.kind === 'item'
-        ? ask.question
-        : t('activity.access.title', '{{person}} wants to ask {{bot}}', {
-            person: accessRequestPerson(ask.request),
-            bot: ask.bot.title
-          })
-  const openAsk = (ask: FeedAsk) =>
-    ask.kind === 'agent'
-      ? props.handlers.onOpen(ask.row)
-      : ask.kind === 'item'
-        ? openBotHome(ask.bot, ask.bot.bot, {
-            paneKey: botItemPaneKey(ask.item.uid),
-            itemOnly: true
-          })
-        : openBotHome(ask.bot, ask.bot.bot, {
-            accessRequestId: ask.request.requestId,
-            itemOnly: true
-          })
+  const askText = (ask: FeedAsk) => feedAskText(ask, t)
+  const { openAsk, openBotLine } = useOpenFeedAsk(props.handlers.onOpen)
   const askRow = (line: FeedAskRow) => {
     const age = formatTimeAgo(line.at, props.now, t)
     if (line.kind === 'agent') {
@@ -137,7 +114,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
         age={age}
         accessibilityLabel={[bot.title, text, note, age].filter(Boolean).join(', ')}
         // Several asks: the bot's Items list, where all of them are; one: straight to it.
-        onPress={() => (more > 0 ? openBotHome(bot, bot.bot, { itemsList: true }) : openAsk(first))}
+        onPress={() => openBotLine(line)}
       />
     )
   }

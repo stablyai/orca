@@ -1,4 +1,6 @@
+import { accessRequestPerson } from '../../../src/shared/bots/bot-access-request'
 import type { ActivityBotRow } from '../activity/activity-entries'
+import type { Translate } from '../i18n/mobile-i18n'
 import type { HomeBotRow } from './bots/home-bot-row-views'
 import type { FeedAsk } from './use-feed-asks'
 
@@ -47,4 +49,16 @@ export function feedAskRows(asks: readonly FeedAsk[], bots: readonly HomeBotRow[
     rows.push(row)
   }
   return rows
+}
+
+/** What a waiting thing says, in one line: an item's question, a person's request, a chat's ask. */
+export function feedAskText(ask: FeedAsk, t: Translate): string {
+  return ask.kind === 'agent'
+    ? ask.ask
+    : ask.kind === 'item'
+      ? ask.question
+      : t('activity.access.title', '{{person}} wants to ask {{bot}}', {
+          person: accessRequestPerson(ask.request),
+          bot: ask.bot.title
+        })
 }

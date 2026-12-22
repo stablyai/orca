@@ -1,0 +1,114 @@
+import { Users } from 'lucide-react-native'
+import { memo } from 'react'
+import { Pressable, Text, View } from 'react-native'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { spacing, type } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import type { HomeBotRow } from './home-bot-rows'
+import { MobileHomeBotFace, type BotFaceState } from './MobileHomeBotFace'
+import { useHomeBotRowLimit } from './MobileHomeBotRow'
+
+/** What a bot asks, as Feed's Needs you says it, and how many more asks it has. */
+export type HomeBotAskLine = { text: string; more: number; onPress: () => void }
+
+/**
+ * A bot or room in the Bots tab, shaped like the Sessions rows: its face with the Feed strip's state,
+ * the name, and one muted line (what it asks, else what it last did) with the time on the right.
+ */
+export const MobileHomeBotListRow = memo(function MobileHomeBotListRow(props: {
+  row: HomeBotRow
+  state: BotFaceState
+  ask?: HomeBotAskLine
+  /** Another row has the same name on another computer, so its line names its own. */
+  nameComputer?: boolean
+  onOpen: (row: HomeBotRow, paneKey?: string) => void
+}) {
+  const t = useMobileTranslation()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const { row, state, ask } = props
+  const { limitText, previewPaneKey } = useHomeBotRowLimit(row)
+  // Asks it can't word stay off this list's lines: it says what it last did, not a count.
+  const said =
+    limitText ?? (row.kind === 'bot' && row.lineText !== undefined ? row.lineText : row.preview)
+  // A shared agent runs on its owner's computer, so its line names none.
+  const line =
+    ask?.text ??
+    ((props.nameComputer || row.offline) && row.kind !== 'shared'
+      ? [row.hostLabel, said].filter(Boolean).join(' · ')
+      : said)
+  const more = ask && ask.more > 0 ? `+${ask.more}` : null
+  const asleep = state === 'asleep'
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={[
+        row.title,
+        line,
+        more,
+        row.age,
+        state === 'new' ? t('bots.chats.unread', 'Unread') : null
+      ]
+        .filter(Boolean)
+        .join(', ')}
+      onPress={ask ? ask.onPress : () => props.onOpen(row, previewPaneKey)}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+    >
+      <MobileHomeBotFace row={row} state={state} size="row" stopped={limitText !== null} />
+      <View style={styles.text}>
+        <View style={styles.titleLine}>
+          <Text
+            numberOfLines={1}
+            style={[
+              styles.title,
+              (state === 'ask' || state === 'new') && styles.strong,
+              asleep && styles.titleAsleep
+            ]}
+          >
+            {row.title}
+          </Text>
+          {row.kind === 'shared' ? (
+            <Users size={14} color={colors.textMuted} accessibilityLabel={row.preview} />
+          ) : null}
+        </View>
+        <View style={styles.subLine}>
+          <Text numberOfLines={1} style={styles.sub}>
+            {line}
+          </Text>
+          {more ? <Text style={styles.more}>{more}</Text> : null}
+          <View style={styles.fill} />
+          {row.age ? <Text style={styles.age}>{row.age}</Text> : null}
+        </View>
+      </View>
+    </Pressable>
+  )
+})
+
+const stylesSheet = themedStyleSheet((colors) => ({
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    minHeight: 62
+  },
+  pressed: { backgroundColor: colors.translucentFill },
+  text: { flex: 1, minWidth: 0 },
+  titleLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  // 400 at rest, 500 when it asks or finished unread, as the Sessions rows.
+  title: { ...type.rowTitle, flexShrink: 1, fontWeight: '400', color: colors.textPrimary },
+  strong: { fontWeight: '500' },
+  titleAsleep: { color: colors.textSecondary },
+  subLine: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: spacing.sm,
+    marginTop: spacing.xxs
+  },
+  sub: { ...type.rowSubtitle, flexShrink: 1, maxWidth: '70%', color: colors.textMuted },
+  more: { ...type.rowSubtitle, flexShrink: 0, color: colors.textMuted },
+  fill: { flex: 1 },
+  age: { ...type.meta, flexShrink: 0, color: colors.textMuted, fontVariant: ['tabular-nums'] }
+}))
