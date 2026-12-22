@@ -168,7 +168,7 @@ export async function assertRegisteredLocalWorktreePreflight(
     if (markerOptions.forbidAnyMarker) {
       // A dead markerless worktree's admin directory can still hold initialized submodule repositories.
       if (
-        !discardSubmoduleWork &&
+        !(force && discardSubmoduleWork) &&
         (await hasLinkedWorktreeSubmoduleStore(repoPath, canonicalWorktreePath, localOptions))
       ) {
         throw new Error(SUBMODULE_REMOVAL_REFUSAL)
