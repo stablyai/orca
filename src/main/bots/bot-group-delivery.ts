@@ -197,7 +197,10 @@ export async function deliverTurn(
         operationId: turn.operationId,
         expectedRuntimeFence: host.deps.store.requireWritableRecord(turn.sessionId).lease
           .runtimeFence,
-        ...(!run && isBotGroupPersonPost(message) ? { personsMessage: true } : {}),
+        // A person's card waits for Resume after a restart or failure, which no room offers.
+        ...(!run && !message.command && isBotGroupPersonPost(message)
+          ? { personsMessage: true }
+          : {}),
         beforeRun,
         admitting: beforeRun,
         ...botRunAdmission(run, beforeRun, turn.sessionId, turn.operationId, body)

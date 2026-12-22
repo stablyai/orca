@@ -157,16 +157,27 @@ it.each([
   }
 })
 
+it('runs after the work before it fails', async () => {
+  const { rig, post, turnOf, waiting, compactions, said } = await compactRoom()
+  const work = await post('@Scout Book a table.')
+  await eventually(() => expect(said()).toHaveLength(1))
+  const command = await post('@Scout /compact')
+  await waiting(command.id)
+  await rig.settleRejected(turnOf(work.id).operationId, 'Overloaded')
+  await compactions(1)
+})
+
 it('runs once after a restart while it waits', async () => {
   const { groups, rig, post, waiting, compactions, said } = await compactRoom()
   await post('@Scout Book a table.')
   await eventually(() => expect(said()).toHaveLength(1))
   const command = await post('@Scout /compact')
   await waiting(command.id)
+  // The rig leaves the crashed host running; the process it stands for is gone.
+  rig.host.stopDelivery()
   await rig.crashRestartHostFromDisk()
   groups.resumePending(() => true)
   await rig.host.history({ sessionId: SESSION, direction: 'tail' })
-  await rig.resume()
   await compactions(1)
 })
 
