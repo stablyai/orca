@@ -386,6 +386,7 @@ const NOT_LAYOUT_WRITES = new Set([
   'browser.tabAnnotations',
   'browser.tabProfileShow',
   'terminal.list',
+  'terminal.codeBlockRunStarted',
   'terminal.read',
   'terminal.show',
   'terminal.wait',
