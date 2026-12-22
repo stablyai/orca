@@ -2,6 +2,7 @@ import {
   revokeDeletedBotShareDevices,
   type BotShareDevices
 } from '../bots/team-share/bot-share-access'
+import type { PhoneAccountAccess } from '../phone-account-access/phone-account-access'
 import type { BotInviteCloudCall } from '../bots/team-share/bot-invite-email'
 import { OrcaRuntimeWithLinearCommands } from './integrations/linear/linear-commands'
 
@@ -10,6 +11,8 @@ import { OrcaRuntimeWithLinearCommands } from './integrations/linear/linear-comm
 export abstract class OrcaRuntimeWithBotTeamShare extends OrcaRuntimeWithLinearCommands {
   /** The RPC server's teammate devices of shared bots, set as it is made; null without one. */
   botShareDevices: BotShareDevices | null = null
+  /** Checks a newer pass of a phone opened by sign-in; null on a host without Orca Cloud. */
+  phoneAccess: Pick<PhoneAccountAccess, 'renew'> | null = null
 
   private readonly shareHostKeyListeners = new Set<() => void>()
 

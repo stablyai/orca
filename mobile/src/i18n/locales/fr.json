@@ -471,7 +471,9 @@
     "diffCard": {
       "copyDiff": "Copier la différence",
       "diffGap": "Lignes non affichées",
-      "diffTruncated": "Diff tronqué"
+      "diffTruncated": "Diff tronqué",
+      "linesAdded": "Lignes ajoutées",
+      "linesRemoved": "Lignes supprimées"
     },
     "hostStatus": {
       "continuedOutside": "Poursuivi en dehors de ce chat.",
