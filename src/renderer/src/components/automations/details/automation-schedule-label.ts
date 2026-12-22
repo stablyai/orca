@@ -66,7 +66,51 @@ export function formatUiAutomationSchedule(
 
 /** A schedule that runs in another zone says which, so a foreign time never reads as local. */
 export function withScheduleZone(label: string, timeZone: string | undefined): string {
-  return timeZone && timeZone !== Intl.DateTimeFormat().resolvedOptions().timeZone
+  return timeZone && !sameAutomationTimeZone(timeZone, viewerTimeZone())
     ? `${label} · ${timeZone}`
     : label
+}
+
+/** This machine's clock, as the stored identifiers are compared against. */
+export function viewerTimeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone
+}
+
+/**
+ * Two identifiers mean one zone when they render the same wall clock across the year, so a
+ * saved `Etc/UTC` reads as the viewer's own clock rather than a foreign zone. Identifier
+ * canonicalization is engine-dependent (`resolvedOptions()` keeps `Etc/UTC` under bun while
+ * Node folds it to `UTC`), so the zones themselves are compared, at a winter and a summer
+ * instant to catch offset and DST differences. An identifier the platform cannot resolve
+ * equals nothing but itself.
+ */
+export function sameAutomationTimeZone(a: string, b: string): boolean {
+  if (a === b) {
+    return true
+  }
+  for (const month of [0, 6]) {
+    const wallA = wallClockInZone(a, Date.UTC(2026, month, 15, 12, 0, 0))
+    const wallB = wallClockInZone(b, Date.UTC(2026, month, 15, 12, 0, 0))
+    if (wallA === null || wallB === null || wallA !== wallB) {
+      return false
+    }
+  }
+  return true
+}
+
+/** The zone's wall clock for an instant, or null when the platform does not know the identifier. */
+function wallClockInZone(timeZone: string, stamp: number): string | null {
+  try {
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hour12: false,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit'
+    }).format(stamp)
+  } catch {
+    return null
+  }
 }
