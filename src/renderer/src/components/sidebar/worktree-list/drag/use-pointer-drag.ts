@@ -57,6 +57,7 @@ export function useWorktreePointerDrag(args: {
     shouldShowWorkspaceBoardDropIndicator
   } = args
   const {
+    dropHighlight,
     worktreePointerDragRef,
     suppressWorktreeClickUntilRef,
     setWorktreeDragState,
@@ -77,10 +78,12 @@ export function useWorktreePointerDrag(args: {
       shouldShowWorkspaceBoardDropIndicator,
       setWorktreeDragState,
       setDragOverStatus,
-      setPinDragOver
+      setPinDragOver,
+      onPlaced: dropHighlight.nestingChanged
     })
   }, [
     ctx,
+    dropHighlight,
     onWorkspaceBoardDragPreviewStart,
     setDragOverStatus,
     setPinDragOver,
@@ -110,13 +113,15 @@ export function useWorktreePointerDrag(args: {
 
   const beginWorktreePointerDrag = useCallback(
     (drag: WorktreePointerDrag) => {
-      const { preview, offsetX, offsetY, height } = createSidebarDragPreview({
+      const lifted = createSidebarDragPreview({
         sourceRow: drag.sourceRow,
         pointerX: drag.currentX,
         pointerY: drag.currentY,
         draggedCount: drag.draggedIds.length
       })
+      const { preview, offsetX, offsetY, height } = lifted
       drag.active = true
+      drag.lifted = lifted
       drag.preview = preview
       drag.previewOffsetX = offsetX
       drag.previewOffsetY = offsetY

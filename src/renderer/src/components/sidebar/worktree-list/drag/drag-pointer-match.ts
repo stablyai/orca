@@ -68,6 +68,21 @@ export function trackIndependentPenContacts(
   }
 }
 
+/** Losing capture while the pressed row is still there can mean the release was lost; if not, the next move shows the row again. */
+export function watchLostDragCapture(
+  getSession: () => (DragPointerSession & { handleEl: HTMLElement }) | null,
+  onLost: () => void
+): () => void {
+  const onLostCapture = (event: PointerEvent): void => {
+    const session = getSession()
+    if (session?.handleEl === event.target && matchesDragPointerEnd(session, event)) {
+      onLost()
+    }
+  }
+  window.addEventListener('lostpointercapture', onLostCapture, true)
+  return () => window.removeEventListener('lostpointercapture', onLostCapture, true)
+}
+
 export function attachDragPointerWindowListeners<TSession extends DragPointerSession>(args: {
   getSession: () => TSession | null
   onMove: (session: TSession, event: PointerEvent) => void

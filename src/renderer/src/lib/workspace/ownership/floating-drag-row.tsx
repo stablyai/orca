@@ -2,15 +2,13 @@ import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { WindowDropPill } from '@/app-shell/chrome/WindowDropHighlightOverlay'
 import { translate } from '@/i18n/i18n'
-import { FLOATING_DRAG_ROW_FRAME_NAME } from '../../../../../shared/window-ownership/floating-drag-row-contract'
-
-export type FloatingDragRowPreview = {
-  readonly element: HTMLElement
-  /** Where the pointer holds the row. */
-  readonly offsetX: number
-  readonly offsetY: number
-  readonly list: Element | null
-}
+import {
+  SIDEBAR_DRAG_PREVIEW_SCALE,
+  sidebarDragPreviewGrab,
+  type SidebarDragPreview
+} from '@/components/sidebar/worktree-list/drag/worktree-sidebar-pointer-drag-dom'
+import { floatingDragRowFrameName } from '../../../../../shared/window-ownership/floating-drag-row-contract'
+import type { WindowOwnershipApi } from '../../../../../preload/api/window-ui/ownership-api'
 
 type RowPointerEvent = Pick<
   PointerEvent,
@@ -32,6 +30,10 @@ const REFUSED_OFFSET_X = 16
 const REFUSED_OFFSET_Y = 18
 /** A reorder drifts less than this, so it never opens a window; a row this far left of its list is leaving. */
 const LIST_EXIT_DRIFT_PX = 40
+/** The gap between a row and its list's edge, for a drag that never measures the list. */
+const LIST_INSET_PX = 8
+/** How far the count badge sticks out above the row. */
+const BADGE_RISE_PX = 6
 const COUNT_BADGE_SELECTOR = '[data-worktree-sidebar-drag-count]'
 
 function copyPageStyles(target: Document): Promise<unknown> {
@@ -70,13 +72,13 @@ function copyPageStyles(target: Document): Promise<unknown> {
 }
 
 /** Null when the copy can't be made: the drag goes on with the page's own row. */
-function openRowCopy(preview: FloatingDragRowPreview): RowCopy | null {
-  const copyWindow = window.open('about:blank', FLOATING_DRAG_ROW_FRAME_NAME)
+function openRowCopy(lifted: SidebarDragPreview, drag: number): RowCopy | null {
+  const copyWindow = window.open('about:blank', floatingDragRowFrameName(drag))
   if (!copyWindow) {
     return null
   }
   try {
-    return fillRowCopy(copyWindow, preview)
+    return fillRowCopy(copyWindow, lifted)
   } catch (error) {
     console.warn('[floating-row] could not copy the dragged row:', error)
     copyWindow.close()
@@ -84,13 +86,13 @@ function openRowCopy(preview: FloatingDragRowPreview): RowCopy | null {
   }
 }
 
-function fillRowCopy(copyWindow: Window, preview: FloatingDragRowPreview): RowCopy {
+function fillRowCopy(copyWindow: Window, lifted: SidebarDragPreview): RowCopy {
   const target = copyWindow.document
   const stylesLoaded = copyPageStyles(target)
   target.body.inert = true
   target.body.setAttribute('aria-hidden', 'true')
 
-  const element = target.importNode(preview.element, true)
+  const element = target.importNode(lifted.preview, true)
   for (const embedded of element.querySelectorAll('script, iframe, webview, object, embed')) {
     embedded.remove()
   }
@@ -99,18 +101,17 @@ function fillRowCopy(copyWindow: Window, preview: FloatingDragRowPreview): RowCo
       named.removeAttribute(attribute)
     }
   }
-  const rowScale = preview.element.getBoundingClientRect().width / preview.element.offsetWidth
   Object.assign(element.style, {
     visibility: '',
     // A promoted layer keeps the scale it first painted at and blurs on another monitor.
     willChange: 'auto',
-    transform: `translate(${EDGE_ROOM_PX}px, ${EDGE_ROOM_PX}px) scale(${rowScale})`
+    transform: `translate(${EDGE_ROOM_PX}px, ${EDGE_ROOM_PX}px) scale(${SIDEBAR_DRAG_PREVIEW_SCALE})`
   })
   const pill = target.createElement('div')
   Object.assign(pill.style, {
     position: 'fixed',
-    left: `${EDGE_ROOM_PX + preview.offsetX + REFUSED_OFFSET_X}px`,
-    top: `${EDGE_ROOM_PX + preview.offsetY + REFUSED_OFFSET_Y}px`,
+    left: `${EDGE_ROOM_PX + lifted.offsetX + REFUSED_OFFSET_X}px`,
+    top: `${EDGE_ROOM_PX + lifted.offsetY + REFUSED_OFFSET_Y}px`,
     whiteSpace: 'nowrap',
     visibility: 'hidden'
   })
@@ -127,13 +128,13 @@ function fillRowCopy(copyWindow: Window, preview: FloatingDragRowPreview): RowCo
 
   const paint = async (): Promise<{ width: number; height: number }> => {
     await stylesLoaded
-    const row = element.getBoundingClientRect()
-    const refused = pill.getBoundingClientRect()
     await target.fonts.ready
     await Promise.all(Array.from(element.querySelectorAll('img'), (image) => image.decode()))
     await new Promise((resolve) =>
       copyWindow.requestAnimationFrame(() => copyWindow.requestAnimationFrame(resolve))
     )
+    const row = element.getBoundingClientRect()
+    const refused = pill.getBoundingClientRect()
     return {
       width: Math.max(row.right, refused.right) + EDGE_ROOM_PX,
       height: Math.max(row.bottom, refused.bottom) + EDGE_ROOM_PX
@@ -154,172 +155,182 @@ function fillRowCopy(copyWindow: Window, preview: FloatingDragRowPreview): RowCo
   }
 }
 
-type DragSize = { readonly width: number; readonly height: number }
-
-function overhang(
-  event: RowPointerEvent,
-  { offsetX, offsetY }: FloatingDragRowPreview,
-  row: DragSize
-): number {
-  const left = event.clientX - offsetX
-  const top = event.clientY - offsetY
-  return Math.max(
-    -left,
-    -top,
-    left + row.width - window.innerWidth,
-    top + row.height - window.innerHeight
+/** Uses only what the drag already measured: this runs on every move of an ordinary reorder. */
+export function isLeavingList(event: RowPointerEvent, lifted: SidebarDragPreview): boolean {
+  const { clientX: x, clientY: y } = event
+  const { listRect } = lifted
+  const left = listRect?.left ?? lifted.left - LIST_INSET_PX
+  const right = listRect?.right ?? lifted.left + lifted.width + LIST_INSET_PX
+  const top = listRect?.top ?? 0
+  const bottom = listRect?.bottom ?? window.innerHeight
+  return (
+    x < left ||
+    x >= right ||
+    y < top ||
+    y >= bottom ||
+    left - (x - lifted.offsetX) > LIST_EXIT_DRIFT_PX
   )
 }
 
-const isInside = (event: RowPointerEvent, rect: DOMRect): boolean =>
-  event.clientX >= rect.left &&
-  event.clientX < rect.right &&
-  event.clientY >= rect.top &&
-  event.clientY < rect.bottom
-
 export type FloatingDragRow = {
-  update: (event: RowPointerEvent, preview: FloatingDragRowPreview) => void
-  clear: () => void
+  move: (event: RowPointerEvent) => void
+  nestingChanged: () => void
+  close: () => void
 }
 
-/** Carries the dragged row past this window's edge; until its copy is ready the page's own row stays. */
-export function createFloatingDragRow(): FloatingDragRow {
-  let drag: {
-    preview: FloatingDragRowPreview
-    event: RowPointerEvent
-    /** Measured once: reading layout on every move would slow an ordinary reorder. */
-    readonly listRect: DOMRect | undefined
-    readonly rowSize: DragSize
-    opened: boolean
-    copy: RowCopy | null
-    copySize: DragSize | null
-    /** 'asked': main was told to show it; 'shown': main has, so the page's own row is hidden. */
-    phase: 'hidden' | 'asked' | 'shown'
-    stopEvents: (() => void) | null
-  } | null = null
+/**
+ * Which of the two rows is on screen:
+ * - painting: the page's; the window is still being filled
+ * - local: the page's; the window is hidden
+ * - asked: the page's; main has been told to show the window
+ * - floating: the window's
+ * - returning: both, at the same spot, until the page's row has surely painted
+ * - lost: the page's, for the rest of this drag
+ */
+type Stage = 'painting' | 'local' | 'asked' | 'floating' | 'returning' | 'lost'
 
-  const place = (): void => {
-    const api = window.api?.ownership?.floatingRow
-    if (!drag?.copy || !drag.copySize || !api) {
-      return
-    }
-    const { copy, copySize, event, preview, rowSize } = drag
-    if (copy.isClosed()) {
-      preview.element.style.visibility = ''
-      drag.copySize = null
-      return
-    }
-    const badge = preview.element.querySelector<HTMLElement>(COUNT_BADGE_SELECTOR)
-    const copiedBadge = copy.element.querySelector<HTMLElement>(COUNT_BADGE_SELECTOR)
-    if (badge && copiedBadge) {
-      copiedBadge.style.display = badge.style.display
-    }
-    if (overhang(event, preview, rowSize) <= 0) {
-      if (drag.phase !== 'hidden') {
-        drag.phase = 'hidden'
-        preview.element.style.visibility = ''
-        const current = drag
-        // The page's row has to be on screen again before the copy leaves.
-        window.requestAnimationFrame(() =>
-          window.requestAnimationFrame(() => {
-            if (drag === current && current.phase === 'hidden') {
-              api.send({ type: 'hide' })
-            }
-          })
-        )
-      }
-      return
-    }
-    if (drag.phase === 'hidden') {
-      drag.phase = 'asked'
-    }
-    api.send({
-      type: 'place',
-      pointer: { x: event.screenX, y: event.screenY },
-      grabX: EDGE_ROOM_PX + preview.offsetX,
-      grabY: EDGE_ROOM_PX + preview.offsetY,
-      ...copySize
+let lastDrag = 0
+
+/** Carries the dragged row past this window's edge, for the rest of one drag. */
+export function openFloatingDragRow(
+  first: RowPointerEvent,
+  lifted: SidebarDragPreview,
+  api: NonNullable<WindowOwnershipApi['floatingRow']>
+): FloatingDragRow {
+  const drag = ++lastDrag
+  const pageRow = lifted.preview
+  const badge = pageRow.querySelector<HTMLElement>(COUNT_BADGE_SELECTOR)
+  let stage: Stage = 'painting'
+  let event = first
+  let size = { width: 0, height: 0 }
+  let grab = sidebarDragPreviewGrab(lifted)
+  let frame = 0
+
+  const enter = (next: Stage): void => {
+    window.cancelAnimationFrame(frame)
+    stage = next
+  }
+  const showPageRow = (shown: boolean): void => {
+    pageRow.style.visibility = shown ? '' : 'hidden'
+  }
+  const afterFrames = (count: number, action: () => void): void => {
+    frame = window.requestAnimationFrame(() =>
+      count > 1 ? afterFrames(count - 1, action) : action()
+    )
+  }
+  const lose = (): void => {
+    enter('lost')
+    showPageRow(true)
+  }
+  const goBack = (): void => {
+    enter('returning')
+    showPageRow(true)
+    afterFrames(2, () => {
+      enter('local')
+      api.send({ type: 'hide', drag })
     })
   }
-
-  const open = (): void => {
-    const api = window.api?.ownership?.floatingRow
-    const current = drag
-    if (!current || !api) {
-      return
-    }
-    current.opened = true
-    current.stopEvents = api.onEvent((message) => {
-      if (drag !== current) {
-        return
-      }
-      if (message.type === 'ping') {
-        api.send({ type: 'alive' })
-      } else if (message.type === 'refused') {
-        current.copy?.setRefused(message.refused)
-      } else if (current.phase === 'asked') {
-        current.phase = 'shown'
-        window.requestAnimationFrame(() => {
-          if (drag === current && current.phase === 'shown') {
-            current.preview.element.style.visibility = 'hidden'
-          }
-        })
-      }
-    })
-    current.copy = openRowCopy(current.preview)
-    current.copy?.painted.then(
-      (size) => {
-        if (drag === current) {
-          current.copySize = size
-          place()
-        }
-      },
-      () => current.copy?.close()
+  const crossesEdge = (): boolean => {
+    const left = event.clientX - grab.offsetX
+    const top = event.clientY - grab.offsetY
+    const rise = badge && badge.style.display !== 'none' ? BADGE_RISE_PX : 0
+    return (
+      left < 0 ||
+      top - rise * SIDEBAR_DRAG_PREVIEW_SCALE < 0 ||
+      left + lifted.width * SIDEBAR_DRAG_PREVIEW_SCALE > window.innerWidth ||
+      top + lifted.height * SIDEBAR_DRAG_PREVIEW_SCALE > window.innerHeight
     )
   }
 
-  return {
-    update: (event, preview) => {
-      if (event.pointerType === 'touch' || !window.api?.ownership?.floatingRow) {
+  const stopEvents = api.onEvent((message) => {
+    if (message.drag !== drag) {
+      return
+    }
+    if (message.type === 'ping') {
+      api.send({ type: 'alive', drag })
+    } else if (message.type === 'refused') {
+      copy?.setRefused(message.refused)
+    } else if (message.type === 'closed') {
+      lose()
+    } else if (stage === 'asked') {
+      if (crossesEdge()) {
+        enter('floating')
+        afterFrames(1, () => showPageRow(false))
+      } else {
+        goBack()
+      }
+    }
+  })
+  const copy = openRowCopy(lifted, drag)
+  const copiedBadge = copy?.element.querySelector<HTMLElement>(COUNT_BADGE_SELECTOR)
+
+  const follow = (): void => {
+    if (stage === 'painting' || stage === 'lost') {
+      return
+    }
+    if (!copy || copy.isClosed()) {
+      lose()
+      return
+    }
+    grab = sidebarDragPreviewGrab(lifted)
+    if (badge && copiedBadge) {
+      copiedBadge.style.display = badge.style.display
+    }
+    const crossing = crossesEdge()
+    if (stage === 'local') {
+      if (!crossing) {
         return
       }
-      if (drag) {
-        drag.event = event
-        drag.preview = preview
-      } else {
-        drag = {
-          event,
-          preview,
-          listRect: preview.list?.getBoundingClientRect(),
-          rowSize: {
-            width: preview.element.offsetWidth,
-            height: preview.element.offsetHeight
-          },
-          opened: false,
-          copy: null,
-          copySize: null,
-          phase: 'hidden',
-          stopEvents: null
+      enter('asked')
+    } else if (stage === 'floating' && !crossing) {
+      goBack()
+    } else if (stage === 'returning' && crossing) {
+      // The window never left the screen, so main has nothing to confirm.
+      enter('floating')
+      showPageRow(false)
+    }
+    api.send({
+      type: 'place',
+      drag,
+      pointer: { x: event.screenX, y: event.screenY },
+      grabX: EDGE_ROOM_PX + grab.offsetX,
+      grabY: EDGE_ROOM_PX + grab.offsetY,
+      ...size
+    })
+  }
+
+  if (copy) {
+    copy.painted.then(
+      (paintedSize) => {
+        if (stage === 'painting') {
+          size = paintedSize
+          enter('local')
+          follow()
         }
+      },
+      () => {
+        lose()
+        copy.close()
       }
-      if (drag.opened) {
-        place()
-      } else if (
-        !drag.listRect ||
-        !isInside(event, drag.listRect) ||
-        drag.listRect.left - (event.clientX - preview.offsetX) > LIST_EXIT_DRIFT_PX
-      ) {
-        open()
+    )
+  } else {
+    lose()
+  }
+
+  return {
+    move: (next) => {
+      event = next
+      follow()
+    },
+    nestingChanged: () => {
+      if (sidebarDragPreviewGrab(lifted) !== grab) {
+        follow()
       }
     },
-    clear: () => {
-      const ended = drag
-      drag = null
-      if (ended) {
-        ended.stopEvents?.()
-        ended.copy?.close()
-        ended.preview.element.style.visibility = ''
-      }
+    close: () => {
+      stopEvents()
+      lose()
+      copy?.close()
     }
   }
 }

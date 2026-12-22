@@ -1,7 +1,16 @@
 /** Off on Windows until checked on a real machine with mixed scaling. Linux keeps the outline and label. */
 export const FLOATING_DRAG_ROW_PLATFORMS: readonly string[] = ['darwin']
 
-export const FLOATING_DRAG_ROW_FRAME_NAME = 'orca-floating-drag-row'
+const FRAME_NAME_PREFIX = 'orca-floating-drag-row-'
+
+/** The window's name says which drag it belongs to, so a late message can't act on the next one. */
+export const floatingDragRowFrameName = (drag: number): string => `${FRAME_NAME_PREFIX}${drag}`
+
+export function dragOfFloatingRowFrame(frameName: string): number | null {
+  const id = frameName.startsWith(FRAME_NAME_PREFIX) && frameName.slice(FRAME_NAME_PREFIX.length)
+  return id && /^\d{1,9}$/.test(id) ? Number(id) : null
+}
+
 export const OWNERSHIP_FLOATING_ROW_CHANNEL = 'ownership:floatingRow'
 export const OWNERSHIP_FLOATING_ROW_EVENT_CHANNEL = 'ownership:floatingRowEvent'
 
@@ -16,15 +25,20 @@ export type FloatingRowPlacement = {
   readonly height: number
 }
 
-export type FloatingRowMessage =
+export type FloatingRowMessage = { readonly drag: number } & (
   | ({ readonly type: 'place' } & FloatingRowPlacement)
   | { readonly type: 'hide' }
   | { readonly type: 'alive' }
+)
 
-export type FloatingRowEvent =
+export type FloatingRowNotice =
   | { readonly type: 'shown' }
   | { readonly type: 'ping' }
   | { readonly type: 'refused'; readonly refused: boolean }
+  /** The window is gone, whatever the reason; the page shows its own row again. */
+  | { readonly type: 'closed' }
+
+export type FloatingRowEvent = { readonly drag: number } & FloatingRowNotice
 
 export function floatingRowBounds(
   pointer: { readonly x: number; readonly y: number },

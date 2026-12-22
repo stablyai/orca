@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserWindow, WebContents } from 'electron'
 import {
-  FLOATING_DRAG_ROW_FRAME_NAME,
+  floatingDragRowFrameName,
   OWNERSHIP_FLOATING_ROW_CHANNEL
 } from '../../../shared/window-ownership/floating-drag-row-contract'
 import {
@@ -15,13 +15,14 @@ import { installPrivilegedWindowNavigationPolicy } from '../security/privileged-
 import {
   adoptFloatingDragRow,
   floatingDragRowOpenResponse,
-  floatingDragRowView,
-  registerFloatingDragRowIpc
+  installFloatingDragRow
 } from './floating-drag-row-window'
 
-const { ipc, cursor } = vi.hoisted(() => ({
+const { ipc, cursor, power, screen } = await vi.hoisted(async () => ({
   ipc: { handlers: new Map<string, (event: unknown, raw: unknown) => void>() },
-  cursor: { x: 1500, y: -700 }
+  cursor: { x: 1500, y: -700 },
+  power: new (await import('node:events')).EventEmitter(),
+  screen: new (await import('node:events')).EventEmitter()
 }))
 
 vi.mock('electron', () => ({
@@ -31,7 +32,8 @@ vi.mock('electron', () => ({
       ipc.handlers.set(channel, handler),
     removeListener: (channel: string) => ipc.handlers.delete(channel)
   },
-  screen: { getCursorScreenPoint: () => cursor },
+  powerMonitor: power,
+  screen: Object.assign(screen, { getCursorScreenPoint: () => cursor }),
   shell: { openExternal: async () => {} }
 }))
 
@@ -106,8 +108,10 @@ function rowWindow() {
   return { window: window as unknown as BrowserWindow, state }
 }
 
+const FRAME = floatingDragRowFrameName(7)
 const PLACE = {
   type: 'place',
+  drag: 7,
   pointer: { x: 0, y: 0 },
   grabX: 100,
   grabY: 60,
@@ -118,7 +122,7 @@ const say = (sender: WebContents, message: unknown): void =>
   ipc.handlers.get(OWNERSHIP_FLOATING_ROW_CHANNEL)?.({ sender }, message)
 
 describe('floating drag row window', () => {
-  let dispose = (): void => {}
+  let row: ReturnType<typeof installFloatingDragRow> = null
 
   beforeEach(() => {
     vi.useFakeTimers()
@@ -126,70 +130,102 @@ describe('floating drag row window', () => {
       vi.stubEnv(name, '')
     }
     resetAppWindowRegistryForTests()
-    dispose = registerFloatingDragRowIpc()
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    row = installFloatingDragRow()
   })
 
   afterEach(() => {
-    dispose()
+    row?.dispose()
     resetAppWindowRegistryForTests()
     vi.unstubAllEnvs()
+    vi.restoreAllMocks()
     vi.useRealTimers()
   })
 
   it('opens only the exact blank row window, from a full window, where it is supported', () => {
     const main = appWindow('main').contents
-    const row = { url: 'about:blank', frameName: FLOATING_DRAG_ROW_FRAME_NAME, features: '' }
-    expect(floatingDragRowOpenResponse(main, row, 'darwin')).toMatchObject({ action: 'allow' })
+    const open = { url: 'about:blank', frameName: FRAME, features: '' }
+    expect(floatingDragRowOpenResponse(main, open)).toMatchObject({ action: 'allow' })
     for (const other of [
-      { ...row, url: 'https://example.com' },
-      { ...row, frameName: '' },
-      { ...row, frameName: '_blank' },
-      { ...row, features: 'width=100,nodeIntegration=yes' }
+      { ...open, url: 'https://example.com' },
+      { ...open, frameName: '' },
+      { ...open, frameName: '_blank' },
+      { ...open, frameName: `${FRAME}x` },
+      { ...open, features: 'width=100,nodeIntegration=yes' }
     ]) {
-      expect(floatingDragRowOpenResponse(main, other, 'darwin')).toBeNull()
+      expect(floatingDragRowOpenResponse(main, other)).toBeNull()
     }
-    expect(floatingDragRowOpenResponse(main, row, 'win32')).toBeNull()
-    expect(floatingDragRowOpenResponse(main, row, 'linux')).toBeNull()
-    expect(floatingDragRowOpenResponse(appWindow('dashboard').contents, row, 'darwin')).toBeNull()
+    expect(floatingDragRowOpenResponse(appWindow('dashboard').contents, open)).toBeNull()
   })
 
   it('places at the real cursor, listens only to its own window, and hides on request', () => {
     const source = appWindow('main')
     const other = appWindow('workspace')
     const { window, state } = rowWindow()
-    adoptFloatingDragRow(source.contents, window)
+    adoptFloatingDragRow(source.contents, window, FRAME)
     say(other.contents, PLACE)
     expect(state).toEqual({ destroyed: false, visible: false, bounds: null })
 
     say(source.contents, PLACE)
     expect(state.visible).toBe(true)
     expect(state.bounds).toEqual({ x: 1400, y: -760, width: 336, height: 166 })
-    expect(source.sent).toEqual([{ type: 'shown' }])
-    expect(floatingDragRowView.isShownFor(source.id)).toBe(true)
+    expect(source.sent).toEqual([{ type: 'shown', drag: 7 }])
+    expect(row?.view.isShownFor(source.id)).toBe(true)
 
-    say(source.contents, { type: 'hide' })
+    say(source.contents, { type: 'hide', drag: 7 })
     expect(state.visible).toBe(false)
-    expect(floatingDragRowView.isShownFor(source.id)).toBe(false)
+    expect(row?.view.isShownFor(source.id)).toBe(false)
   })
 
-  it('never outlives its page: crash, close, reload, a newer row, or silence', () => {
+  it('never outlives its page: crash, close, reload, a newer row, silence, sleep, lock, or a display change', () => {
     const endings: ((source: ReturnType<typeof appWindow>) => void)[] = [
       (source) => source.emitter.emit('render-process-gone'),
       (source) => source.close(),
       (source) =>
         source.emitter.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false }),
-      (source) => adoptFloatingDragRow(source.contents, rowWindow().window),
-      () => vi.advanceTimersByTime(5000)
+      (source) => adoptFloatingDragRow(source.contents, rowWindow().window, FRAME),
+      () => vi.advanceTimersByTime(5000),
+      () => power.emit('suspend'),
+      () => power.emit('lock-screen'),
+      () => screen.emit('display-added'),
+      () => screen.emit('display-removed')
     ]
     for (const end of endings) {
       const source = appWindow('main')
       const { window, state } = rowWindow()
-      adoptFloatingDragRow(source.contents, window)
+      adoptFloatingDragRow(source.contents, window, FRAME)
       say(source.contents, PLACE)
       end(source)
       expect(state.destroyed).toBe(true)
-      expect(floatingDragRowView.isShownFor(source.id)).toBe(false)
+      expect(row?.view.isShownFor(source.id)).toBe(false)
     }
+  })
+
+  it('tells the page when its window is gone, and ignores what an earlier drag still says', () => {
+    const source = appWindow('main')
+    const first = rowWindow()
+    adoptFloatingDragRow(source.contents, first.window, FRAME)
+    say(source.contents, PLACE)
+    power.emit('suspend')
+    expect(source.sent.at(-1)).toEqual({ type: 'closed', drag: 7 })
+
+    const next = rowWindow()
+    adoptFloatingDragRow(source.contents, next.window, floatingDragRowFrameName(8))
+    say(source.contents, PLACE)
+    expect(next.state).toEqual({ destroyed: false, visible: false, bounds: null })
+  })
+
+  it('sets up nothing where it is off', () => {
+    row?.dispose()
+    ipc.handlers.clear()
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    const main = appWindow('main')
+    installPrivilegedWindowNavigationPolicy(main.contents)
+    expect(installFloatingDragRow()).toBeNull()
+    expect(ipc.handlers.size).toBe(0)
+    expect(main.emitter.listenerCount('did-create-window')).toBe(0)
+    const open = { url: 'about:blank', frameName: FRAME, features: '' }
+    expect(floatingDragRowOpenResponse(main.contents, open)).toBeNull()
   })
 
   it('survives being told twice about the same new window', () => {
@@ -198,7 +234,7 @@ describe('floating drag row window', () => {
     installPrivilegedWindowNavigationPolicy(source.contents)
     installPrivilegedWindowNavigationPolicy(source.contents)
     const { window, state } = rowWindow()
-    source.emitter.emit('did-create-window', window)
+    source.emitter.emit('did-create-window', window, { frameName: FRAME })
     say(source.contents, PLACE)
     expect(state).toMatchObject({ destroyed: false, visible: true })
   })
@@ -214,11 +250,11 @@ describe('floating drag row window', () => {
       const { window, state } = rowWindow()
       Object.assign(window, { [method]: fail })
       logged.mockClear()
-      adoptFloatingDragRow(source.contents, window)
+      adoptFloatingDragRow(source.contents, window, FRAME)
       say(source.contents, PLACE)
       expect(logged, method).toHaveBeenCalledOnce()
       expect(state.destroyed, method).toBe(true)
-      expect(floatingDragRowView.isShownFor(source.id)).toBe(false)
+      expect(row?.view.isShownFor(source.id)).toBe(false)
     }
 
     for (const bad of [
@@ -226,38 +262,38 @@ describe('floating drag row window', () => {
       { ...PLACE, height: 100_000 },
       { ...PLACE, grabX: Number.NaN },
       { ...PLACE, pointer: null },
-      { type: 'close' },
+      { type: 'close', drag: 7 },
       null
     ]) {
       const source = appWindow('main')
       const { window, state } = rowWindow()
-      adoptFloatingDragRow(source.contents, window)
+      adoptFloatingDragRow(source.contents, window, FRAME)
       say(source.contents, bad)
       expect(state).toEqual({ destroyed: true, visible: false, bounds: null })
     }
 
     const source = appWindow('main')
-    adoptFloatingDragRow(source.contents, rowWindow().window)
+    adoptFloatingDragRow(source.contents, rowWindow().window, FRAME)
     say(source.contents, PLACE)
     Object.assign(source.emitter, { send: fail })
     vi.advanceTimersByTime(1000)
-    expect(floatingDragRowView.isShownFor(source.id)).toBe(false)
+    expect(row?.view.isShownFor(source.id)).toBe(false)
 
     const gone = rowWindow()
     gone.window.destroy()
-    adoptFloatingDragRow(source.contents, gone.window)
+    adoptFloatingDragRow(source.contents, gone.window, FRAME)
     vi.restoreAllMocks()
   })
 
   it('stays for a pointer held still, as long as the page answers', () => {
     const source = appWindow('main')
     const { window, state } = rowWindow()
-    adoptFloatingDragRow(source.contents, window)
+    adoptFloatingDragRow(source.contents, window, FRAME)
     say(source.contents, PLACE)
     for (let second = 0; second < 60; second += 1) {
       vi.advanceTimersByTime(1000)
-      expect(source.sent.at(-1)).toEqual({ type: 'ping' })
-      say(source.contents, { type: 'alive' })
+      expect(source.sent.at(-1)).toEqual({ type: 'ping', drag: 7 })
+      say(source.contents, { type: 'alive', drag: 7 })
     }
     expect(state.destroyed).toBe(false)
   })

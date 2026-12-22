@@ -20,8 +20,9 @@ import {
 } from './project-group-header-drag-contract'
 import { createProjectGroupHeaderDragSession } from './project-group-header-drag-start'
 import { getWorktreeSidebarDragAutoscroll } from './worktree-sidebar-drag-autoscroll'
+import { keepListRect } from './worktree-sidebar-pointer-drag-dom'
 import { hasPointerBeenReleased } from './header-drag-pointer-release'
-import { attachDragPointerWindowListeners } from './drag-pointer-match'
+import { attachDragPointerWindowListeners, watchLostDragCapture } from './drag-pointer-match'
 import { swallowNextClickOnDragHandle } from './header-drag-click-swallow'
 import { shiftHeaderDrop } from './project-group-header-drag-preview'
 import { useWindowDropHighlightTracker } from '@/lib/workspace/ownership/window-drop'
@@ -38,7 +39,8 @@ export function useProjectGroupHeaderDrag({
   getScrollContainer,
   onWindowDrop,
   getWindowDropSource,
-  floatingPreview = false
+  floatingPreview = false,
+  getLiftedRow
 }: UseProjectGroupHeaderDragArgs): ProjectGroupHeaderDragController {
   const [state, setState] = useState<ProjectGroupDragState>(INITIAL_PROJECT_GROUP_DRAG_STATE)
   const [sessionArmed, setSessionArmed] = useState(false)
@@ -97,6 +99,7 @@ export function useProjectGroupHeaderDrag({
         return null
       }
       const containerRect = container.getBoundingClientRect()
+      keepListRect(getLiftedRow?.(), containerRect)
       return computeProjectGroupHeaderDropPreview({
         pointerY,
         containerTop: containerRect.top,
@@ -106,7 +109,7 @@ export function useProjectGroupHeaderDrag({
         contentBottom: container.scrollHeight
       })
     },
-    []
+    [getLiftedRow]
   )
 
   const applyDrop = useCallback(
@@ -147,9 +150,7 @@ export function useProjectGroupHeaderDrag({
       }
       try {
         session.handleEl.releasePointerCapture(session.pointerId)
-      } catch {
-        // Pointer cancellation or unmount may already have released capture.
-      }
+      } catch {} // Cancellation or unmount may already have released capture.
       if (session.promoted) {
         clickSwallowTimeoutRef.current = swallowNextClickOnDragHandle(session.handleEl)
       }
@@ -251,7 +252,7 @@ export function useProjectGroupHeaderDrag({
         }
         const source = getWindowDropSourceRef.current?.(session.groupId)
         if (source) {
-          dropHighlight.update(event, source)
+          dropHighlight.update(event, source, getLiftedRow?.())
         }
         refreshHeaderRects()
         applyDrop(session.groupId, computeDrop(event.clientY))
@@ -264,8 +265,13 @@ export function useProjectGroupHeaderDrag({
       },
       onCancel: () => endDrag(false)
     })
+    const stopWatchingCapture = watchLostDragCapture(
+      () => dragSessionRef.current,
+      dropHighlight.clear
+    )
     return () => {
       detachListeners()
+      stopWatchingCapture()
       cancelAutoscroll()
       if (clickSwallowTimeoutRef.current !== null) {
         clearTimeout(clickSwallowTimeoutRef.current)
@@ -279,6 +285,7 @@ export function useProjectGroupHeaderDrag({
     dropHighlight,
     endDrag,
     ensureAutoscroll,
+    getLiftedRow,
     refreshHeaderRects,
     sessionArmed
   ])

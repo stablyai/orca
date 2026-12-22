@@ -1,5 +1,6 @@
 import {
   ipcMain,
+  powerMonitor,
   screen,
   type BrowserWindow,
   type HandlerDetails,
@@ -9,12 +10,12 @@ import {
 } from 'electron'
 import { z } from 'zod'
 import {
-  FLOATING_DRAG_ROW_FRAME_NAME,
+  dragOfFloatingRowFrame,
   FLOATING_DRAG_ROW_PLATFORMS,
   floatingRowBounds,
   OWNERSHIP_FLOATING_ROW_CHANNEL,
   OWNERSHIP_FLOATING_ROW_EVENT_CHANNEL,
-  type FloatingRowEvent,
+  type FloatingRowNotice,
   type FloatingRowMessage,
   type FloatingRowPlacement
 } from '../../../shared/window-ownership/floating-drag-row-contract'
@@ -28,22 +29,25 @@ const SILENCE_LIMIT_MS = 3500
 
 const messageSchema = lazyZodSchema((): z.ZodType<FloatingRowMessage> => {
   const side = z.number().min(1).max(4096)
+  const drag = z.number()
   return z.discriminatedUnion('type', [
     z.object({
       type: z.literal('place'),
+      drag,
       pointer: z.object({ x: z.number(), y: z.number() }),
       grabX: z.number(),
       grabY: z.number(),
       width: side,
       height: side
     }),
-    z.object({ type: z.literal('hide') }),
-    z.object({ type: z.literal('alive') })
+    z.object({ type: z.literal('hide'), drag }),
+    z.object({ type: z.literal('alive'), drag })
   ])
 })
 
 type FloatingRow = {
   readonly window: BrowserWindow
+  readonly drag: number
   readonly source: WebContents
   /** Kept because a destroyed page can no longer be asked for its id. */
   readonly sourceId: number
@@ -69,9 +73,9 @@ function safely<T>(step: string, action: () => T): T | undefined {
   }
 }
 
-function send(target: WebContents, event: FloatingRowEvent): void {
-  if (!target.isDestroyed()) {
-    target.send(OWNERSHIP_FLOATING_ROW_EVENT_CHANNEL, event)
+function send({ source, drag }: FloatingRow, notice: FloatingRowNotice): void {
+  if (!source.isDestroyed()) {
+    source.send(OWNERSHIP_FLOATING_ROW_EVENT_CHANNEL, { ...notice, drag })
   }
 }
 
@@ -98,7 +102,7 @@ function checkPage(): void {
   if (Date.now() - row.heardAt > SILENCE_LIMIT_MS) {
     closeRow()
   } else {
-    send(row.source, { type: 'ping' })
+    send(row, { type: 'ping' })
   }
 }
 
@@ -115,27 +119,30 @@ function closeRow(): void {
       current.window.destroy()
     }
   })
+  safely('telling the page', () => send(current, { type: 'closed' }))
   safely('restoring the outline', () => setShown(current, false))
 }
+
+export const floatingDragRowSupported = (): boolean =>
+  FLOATING_DRAG_ROW_PLATFORMS.includes(process.platform)
 
 /** Allows only the page's own blank row window; null leaves the caller's policy in charge. */
 export function floatingDragRowOpenResponse(
   opener: WebContents,
-  details: Pick<HandlerDetails, 'url' | 'frameName' | 'features'>,
-  platform: string = process.platform
+  details: Pick<HandlerDetails, 'url' | 'frameName' | 'features'>
 ): WindowOpenHandlerResponse | null {
   if (
     details.url !== 'about:blank' ||
-    details.frameName !== FLOATING_DRAG_ROW_FRAME_NAME ||
+    dragOfFloatingRowFrame(details.frameName) === null ||
     details.features !== '' ||
-    !FLOATING_DRAG_ROW_PLATFORMS.includes(platform)
+    !floatingDragRowSupported()
   ) {
     return null
   }
-  return safely('opening', () => openResponse(opener, platform)) ?? null
+  return safely('opening', () => openResponse(opener)) ?? null
 }
 
-function openResponse(opener: WebContents, platform: string): WindowOpenHandlerResponse | null {
+function openResponse(opener: WebContents): WindowOpenHandlerResponse | null {
   const source = windowOfSender(opener)
   if (source?.trust !== 'full') {
     return null
@@ -162,13 +169,18 @@ function openResponse(opener: WebContents, platform: string): WindowOpenHandlerR
       // Without this macOS pushes the window below the menu bar.
       enableLargerThanScreen: true,
       // A panel already joins every space; setVisibleOnAllWorkspaces would also hide Orca's Dock icon.
-      ...(platform === 'darwin' ? { type: 'panel', hiddenInMissionControl: true } : {}),
+      type: 'panel',
+      hiddenInMissionControl: true,
       webPreferences: { preload: undefined, webviewTag: false, zoomMode: 'isolated' }
     }
   }
 }
 
-export function adoptFloatingDragRow(source: WebContents, window: BrowserWindow): void {
+export function adoptFloatingDragRow(
+  source: WebContents,
+  window: BrowserWindow,
+  frameName: string
+): void {
   // Closing "the previous row" must never close the one being adopted.
   if (row?.window === window) {
     return
@@ -188,6 +200,7 @@ export function adoptFloatingDragRow(source: WebContents, window: BrowserWindow)
   // Owned before it is set up, so a failure on the way still closes it.
   row = {
     window,
+    drag: dragOfFloatingRowFrame(frameName) ?? -1,
     source,
     sourceId: source.id,
     shown: false,
@@ -198,6 +211,10 @@ export function adoptFloatingDragRow(source: WebContents, window: BrowserWindow)
       source.off('render-process-gone', onGone)
       source.off('destroyed', onGone)
       window.off('closed', onGone)
+      powerMonitor.off('suspend', onGone)
+      powerMonitor.off('lock-screen', onGone)
+      screen.off('display-added', onGone)
+      screen.off('display-removed', onGone)
     }
   }
   safely('setting up', () => {
@@ -205,6 +222,11 @@ export function adoptFloatingDragRow(source: WebContents, window: BrowserWindow)
     source.once('render-process-gone', onGone)
     source.once('destroyed', onGone)
     window.once('closed', onGone)
+    // The release can be lost in any of these, and nothing else would take the row off the screen.
+    powerMonitor.on('suspend', onGone)
+    powerMonitor.on('lock-screen', onGone)
+    screen.on('display-added', onGone)
+    screen.on('display-removed', onGone)
     const contents = window.webContents
     markHiddenHelperContents(contents)
     contents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -226,7 +248,7 @@ function placeRow(current: FloatingRow, placement: FloatingRowPlacement): void {
     current.window.showInactive()
   }
   setShown(current, true)
-  send(current.source, { type: 'shown' })
+  send(current, { type: 'shown' })
 }
 
 export type FloatingDragRowView = {
@@ -235,13 +257,13 @@ export type FloatingDragRowView = {
   onShownChanged: (listener: () => void) => () => void
 }
 
-export const floatingDragRowView: FloatingDragRowView = {
+const view: FloatingDragRowView = {
   isShownFor: (id) => row?.shown === true && row.sourceId === id,
   setRefused: (id, refused) => {
     safely('changing the label', () => {
       if (row?.sourceId === id && row.refused !== refused) {
         row.refused = refused
-        send(row.source, { type: 'refused', refused })
+        send(row, { type: 'refused', refused })
       }
     })
   },
@@ -256,6 +278,9 @@ function receive(event: IpcMainEvent, raw: unknown): void {
     return
   }
   const message = messageSchema.parse(raw)
+  if (message.drag !== row.drag) {
+    return
+  }
   row.heardAt = Date.now()
   if (message.type === 'place') {
     placeRow(row, message)
@@ -265,12 +290,22 @@ function receive(event: IpcMainEvent, raw: unknown): void {
   }
 }
 
-export function registerFloatingDragRowIpc(): () => void {
+/** Null where the row is off: then nothing is registered at all. */
+export function installFloatingDragRow(): {
+  view: FloatingDragRowView
+  dispose: () => void
+} | null {
+  if (!floatingDragRowSupported()) {
+    return null
+  }
   const onMessage = (event: IpcMainEvent, raw: unknown): void =>
     safely('a page message', () => receive(event, raw))
   ipcMain.on(OWNERSHIP_FLOATING_ROW_CHANNEL, onMessage)
-  return () => {
-    ipcMain.removeListener(OWNERSHIP_FLOATING_ROW_CHANNEL, onMessage)
-    closeRow()
+  return {
+    view,
+    dispose: () => {
+      ipcMain.removeListener(OWNERSHIP_FLOATING_ROW_CHANNEL, onMessage)
+      closeRow()
+    }
   }
 }

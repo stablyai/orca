@@ -461,7 +461,12 @@ describe('window-drop-highlight', () => {
       expect(ws.payloads.at(-1)).toEqual({ state: 'allowed', label })
 
       shown = true
-      coordinator.update(main.entry, { x: 900, y: 200, items: [{ claim: BOT_A }], label })
+      coordinator.update(main.entry, {
+        x: 900,
+        y: 200,
+        items: [{ claim: BOT_A, availability: { available: false } }],
+        label
+      })
       expect(ws.payloads.at(-1)).toEqual({ state: 'refused', rowShown: true })
       expect(refusals.at(-1)).toBe(true)
       coordinator.update(main.entry, { x: 5000, y: 200 })

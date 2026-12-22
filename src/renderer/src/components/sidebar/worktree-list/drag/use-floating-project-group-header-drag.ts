@@ -42,29 +42,11 @@ function positionPreview(floating: FloatingDrag) {
 
 /** A header drag that carries a floating copy of its row, as workspace rows do, with the others sliding open. */
 export function useFloatingProjectGroupHeaderDrag(
-  args: Omit<UseProjectGroupHeaderDragArgs, 'floatingPreview'>
+  args: Omit<UseProjectGroupHeaderDragArgs, 'floatingPreview' | 'getLiftedRow'>
 ) {
   const floatingRef = useRef<FloatingDrag | null>(null)
-  const { getWindowDropSource, getScrollContainer } = args
-  const drag = useProjectGroupHeaderDrag({
-    ...args,
-    getWindowDropSource: (groupId) => {
-      const source = getWindowDropSource?.(groupId)
-      const shown = floatingRef.current?.shown
-      return source && shown
-        ? {
-            ...source,
-            preview: {
-              element: shown.preview,
-              offsetX: shown.offsetX,
-              offsetY: shown.offsetY,
-              list: getScrollContainer()
-            }
-          }
-        : (source ?? null)
-    },
-    floatingPreview: true
-  })
+  const getLiftedRow = useCallback(() => floatingRef.current?.shown ?? undefined, [])
+  const drag = useProjectGroupHeaderDrag({ ...args, floatingPreview: true, getLiftedRow })
   const { onHandlePointerDown } = drag
   const draggingGroupId = drag.state.draggingGroupId
   useEffect(() => {

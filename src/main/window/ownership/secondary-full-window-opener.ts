@@ -35,7 +35,6 @@ import { seedMovedBotsFoldState } from './bot-fold-carryover-sync'
 import { installSecondaryWindowQuitCloseLifecycle } from './secondary-window-quit-close'
 import { watchBrowserWindowReadiness } from '../../browser/guest-lifecycle/browser-main-window-readiness'
 import { mainProcessState } from '../../startup/main-process-state'
-import { isHiddenHelperContents } from '../../browser/hidden-helper-window'
 import { closingWindowQuitsApp } from '../../startup/quit/window-all-closed-quit-policy'
 
 function countOtherOpenBrowserWindows(window: BrowserWindow): number | null {
@@ -44,11 +43,7 @@ function countOtherOpenBrowserWindows(window: BrowserWindow): number | null {
   }
   let count = 0
   for (const candidate of BrowserWindow.getAllWindows()) {
-    if (
-      candidate !== window &&
-      !candidate.isDestroyed() &&
-      !isHiddenHelperContents(candidate.webContents)
-    ) {
+    if (candidate !== window && !candidate.isDestroyed()) {
       count += 1
     }
   }
