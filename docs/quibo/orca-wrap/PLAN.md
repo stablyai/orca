@@ -23,7 +23,7 @@ flowchart LR
 | Q-402 | Cloud-relay spike: verify running Orca Bots & `orcad` over Tailscale without Orca cloud | `docs/quibo/orca-wrap/CLOUD-RELAY-SPIKE.md` | Written findings with code paths and Slack Socket Mode vs `connector-cloud` options (**done**) | 0.5 d | — |
 | Q-403 (done, PR #398) | Create thin RPC adapter + org-to-profile registry + least-privilege RBAC guard in `quibo-engine` | `src/packages/quibo-engine/src/orca-adapter/` | Typed adapter covers bots, automations, workspaces, agent-launch, accounts, orchestration; default-deny RBAC enforced | 1.5 d | Q-402 |
 | Q-404 (done, PR #398) | Add contract & isolation tests (Org A cannot see/act on Org B's bots or automations; RBAC blocks unprivileged callers) | `src/packages/quibo-engine/src/orca-adapter/*.test.ts` | `pnpm test` passes in CI and guards `upstream/main` syncs | 0.5 d | Q-403 |
-| Q-405 | Run `orcad` headless as a `launchd` service per profile on the Mac mini pinned to Tailscale | `src/main/orcad/host-runtime/orcad-runtime-rpc.ts`, `docs/quibo/ENGINE-SETUP.md` | WebSocket RPC answers on `100.110.82.11` with no Electron open; 0 Orca core edits | 1 d | Q-400, Q-403 |
+| Q-405 (launchd templates + runtime profiles done, PR #429) | Run `orcad` headless as a `launchd` service per profile on the Mac mini pinned to Tailscale | `src/main/orcad/host-runtime/orcad-runtime-rpc.ts`, `docs/quibo/ENGINE-SETUP.md` | WebSocket RPC answers on `100.110.82.11` with no Electron open; 0 Orca core edits | 1 d | Q-400, Q-403 |
 | Q-406 | Wire `quibo-engine` dispatcher/runner + `agent-hooks` to execute tickets via the adapter | `src/packages/quibo-engine/src/dispatcher/`, `src/packages/quibo-engine/src/runner/` | Canary `ET-99xx` creates worktree, runs agent via `orcad`, updates state via `agent-hooks` in < 2 s | 1.5 d | Q-405 |
 
 ## Phase 2: Per-org profiles, usage limits, Notion trigger, browser & AI Vault (shrunk)
@@ -43,7 +43,7 @@ flowchart LR
 
 | ID (proposed) | Goal | Paths | Acceptance check | Estimate | Depends on |
 |---|---|---|---|---|---|
-| Q-411 | Package Home (Command Deck), Needs you, Tasks, Fleet Tree and Accounts as a bundled Orca plugin | `src/packages/quibo/src/panels/`, `src/main/plugins/` | `Quibo.app` loads Quibo UI from the plugin with 0 Orca core edits; org rail always visible | 2.5 d | Q-408 |
+| Q-411 (UI components done, PR #431) | Package Home (Command Deck), Needs you, Tasks, Fleet Tree and Accounts as a bundled Orca plugin | `src/packages/quibo/src/panels/`, `src/main/plugins/` | `Quibo.app` loads Quibo UI from the plugin with 0 Orca core edits; org rail always visible | 2.5 d | Q-408 |
 | Q-412 (code done behind flag, PR #425) | Implement `quibo-engine` Slack Socket Mode ingress (see `SLACK-SOCKET-MODE.md`) mirroring Needs-you gates to `#lh-factory-alerts` with deny-by-default RBAC | `src/packages/quibo-engine/src/slack/`, `src/packages/quibo-engine/src/approvals/` | New gate reaches Slack in < 5 s over Socket Mode (zero Orca Cloud); approving requires Omar's signed RBAC check | 1.5 d | Q-411 |
 | Q-413 | Full E2E flow test with 3 LH canaries (`feature`, `bugfix`, `chore`) via LH Lead Bot in `lh-prod` | `docs/quibo/VALIDATION-E2E.md` | All 3 types reach merge gate unaided; mini <= 5 workers, free RAM > 30% | 1 d | Q-412 |
 
@@ -51,7 +51,7 @@ flowchart LR
 
 | ID (proposed) | Goal | Paths | Acceptance check | Estimate | Depends on |
 |---|---|---|---|---|---|
-| Q-414 | Pair the MacBook as a second Tailscale host with a 2-worker cap | `src/main/managed-server/`, `src/packages/quibo-engine/src/machines/` | All Machines shows Mac mini + MacBook and opens remote sessions over Tailscale | 1.5 d | Q-413 |
+| Q-414 (flag-gated groundwork done, PR #432) | Pair the MacBook as a second Tailscale host with a 2-worker cap | `src/main/managed-server/`, `src/packages/quibo-engine/src/machines/` | All Machines shows Mac mini + MacBook and opens remote sessions over Tailscale | 1.5 d | Q-413 |
 | Q-415 | Enable mobile direct Tailscale WS (no off-Tailscale Orca Cloud relay) to approve Needs you from the phone | `mobile/` | Phone connects over Tailscale directly to `quibo-engine` / `orcad` and approves a gate | 2 d | Q-413 |
 
 ## Phase 5: Goal-based agents (later — not for building now)

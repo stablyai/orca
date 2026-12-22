@@ -32,3 +32,4 @@ This folder holds the plan for making Quibo the outer layer that wraps Orca. Orc
 | 3 | Quibo UI as Orca plugin + Needs-you Slack routing + E2E | Proposed |
 | 4 | Multi-machine and mobile | Proposed |
 | 5 | Goal-based agents (later) | Proposed (after Phases 1–3) |
+- [`MACBOOK-RUNNER.md`](./MACBOOK-RUNNER.md) — Phase 4 feature-flagged MacBook remote runner design (Tailscale-only, default OFF).
