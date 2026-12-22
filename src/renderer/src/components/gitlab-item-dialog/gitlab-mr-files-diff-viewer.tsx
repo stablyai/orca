@@ -315,7 +315,7 @@ function GitLabMRFilesDiffSections({
 
   const renderSection = useCallback(
     (section: DiffSection, index: number): React.ReactNode =>
-      section.error && !section.loading ? (
+      section.error && !section.loading && !section.collapsed ? (
         <GitLabFileDiffFallback
           section={section}
           diff={fileByPath.get(section.path)?.diff}
