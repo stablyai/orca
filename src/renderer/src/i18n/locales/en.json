@@ -35746,7 +35746,9 @@
     "groupLabelUnread_other": "{{label}}, {{count}} unread",
     "unreadCount_one": "{{count}} unread",
     "unreadCount_other": "{{count}} unread",
-    "groupByBot": "Group by bot"
+    "groupByBot": "Group by bot",
+    "groupLabelUnread": "{{label}}, {{count}} unread",
+    "unreadCount": "{{count}} unread"
   },
   "orchestration": {
     "progressNote": {
