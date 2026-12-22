@@ -17,6 +17,7 @@ import {
   sendGuestCdpCommand,
   viewerOwnsViewport
 } from '../../../cdp/debugger/guest-cdp-command'
+import { guestMetricsToken } from '../../../cdp/debugger/guest-cdp-input-scale'
 import { touchEmulationParams } from '../../../cdp/input/guest-touch-emulation'
 import { BrowserManagerAgentViewport } from './browser-manager-agent-viewport'
 
@@ -37,17 +38,21 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
     const guest = webContents.fromId(guestWebContentsId)
     if (size === null) {
       const restoreGen = guest && this.screencastHostViewportGen.get(guest)
+      let delivered = false
       if (renderer && !renderer.isDestroyed()) {
         try {
           renderer.send(BROWSER_SCREENCAST_VIEWPORT_CHANNEL, { browserPageId, size: null })
+          delivered = true
         } catch {
           // Disposed frames throw; desktop restore continues.
         }
       }
       if (options?.restorePreset && guest) {
+        const token = guestMetricsToken(guest)
         const current = (epoch: number): boolean =>
           this.screencastHostViewportGen.get(guest) === restoreGen &&
-          readGuestDeviceMetricsEpoch(guest) === epoch
+          (readGuestDeviceMetricsEpoch(guest) === epoch ||
+            (token !== undefined && guestMetricsToken(guest) === token))
         const queuedEpoch = readGuestDeviceMetricsEpoch(guest)
         await this.enqueueViewportOp(browserPageId, async () => {
           // A replacement stream or later CDP write supersedes the queued restore.
@@ -68,7 +73,7 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
           return (await first) || (current(epoch) && restore())
         }).catch(() => false)
       }
-      return true
+      return delivered
     }
     if (!guest) {
       return false

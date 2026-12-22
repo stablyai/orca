@@ -56,10 +56,10 @@ const UNAPPLIED_VIEWPORT: BrowserScreencastViewport = {
 const SCREENCAST_HOST_RELEASE_TIMEOUT_MS = 2_000
 
 function sameHostViewportSize(
-  a: { width: number; height: number } | null,
-  b: { width: number; height: number } | null
+  a: BrowserScreencastGuestViewSize | null | undefined,
+  b: BrowserScreencastGuestViewSize | null
 ): boolean {
-  return a?.width === b?.width && a?.height === b?.height
+  return a !== undefined && a?.width === b?.width && a?.height === b?.height
 }
 
 /** The page's one emulated viewport, which every lane of its stream shows. */
@@ -89,7 +89,8 @@ export function createBrowserScreencastEmulatedViewport(deps: {
   // Seed rollback from initialViewport until the first confirmed apply so a rejected resize never clears initial metrics.
   let rollbackViewport: BrowserScreencastViewport = { ...initialViewport }
   let guestViewSize: BrowserScreencastGuestViewSize | null = null
-  let lastHostViewportSize: { width: number; height: number } | null = null
+  // Undefined means delivery failed, including a failed clear of the previous size.
+  let lastHostViewportSize: BrowserScreencastGuestViewSize | null | undefined = null
   let failedHostViewportSize: { width: number; height: number } | null = null
   let resizingHostViewportCount = 0
   let pendingHostRollback = false
@@ -128,7 +129,7 @@ export function createBrowserScreencastEmulatedViewport(deps: {
       .catch(() => false)
       .then((delivered) => {
         if (delivered === false && lastHostViewportSize === nextSize) {
-          lastHostViewportSize = null
+          lastHostViewportSize = undefined
         }
       })
   }
