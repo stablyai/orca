@@ -315,7 +315,7 @@ export default function AiVaultPanel({
     sessionLimit
   })
 
-  const { filteredSessions, counts, groups } = useAiVaultPanelSessions(sessions, listMode, group, {
+  const { filteredSessions, counts, groups, loadedSessions } = useAiVaultPanelSessions(sessions, listMode, group, {
     query,
     agents: effectiveAgents,
     scope,
@@ -450,7 +450,7 @@ export default function AiVaultPanel({
               loading={searching ? search.loading : loading}
               scopePending={!searching && scopePending}
               scanProgressShown={stripProgress !== null}
-              sessionsCount={searching ? filteredSessions.length : sessions.length}
+              sessionsCount={searching ? filteredSessions.length : loadedSessions.length}
               filteredSessionsCount={filteredSessions.length}
               noAgentsSelected={effectiveAgents.length === 0}
               error={error}
