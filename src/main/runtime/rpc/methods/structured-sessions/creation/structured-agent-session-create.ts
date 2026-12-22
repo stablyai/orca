@@ -38,6 +38,7 @@ import type { StructuredAgentId } from '../../../../../../shared/agent-session/l
 import { resolveUncommittedStructuredCreate } from './structured-agent-session-precommit-refusal'
 import { structuredAgentSessionClosedBeforeCreate } from './structured-agent-session-close-before-create'
 import type { ChatTabPlacement } from '../../../../session-tabs/chat/agent-session-tab-layout'
+import { captureDesktopBrowserBridgeSessionCreatePin } from '../../../../desktop-browser-bridge/desktop-browser-bridge-requester'
 
 export type PreparedStructuredAgentSessionCreate = {
   host: StructuredAgentSessionHost
@@ -196,44 +197,48 @@ export async function commitStructuredAgentSessionCreate(args: {
     ...(args.placedByWindow ? { placedByWindow: true } : {}),
     ...(args.tabPlacement ? { placement: args.tabPlacement } : {})
   }
-  if (prepared.atRest) {
-    return prepared.host.create(args.caller, prepared.attachParams, {
-      ...prepared.atRest,
-      ...(prepared.catalogModels ? { catalogModels: prepared.catalogModels } : {}),
-      ...(prepared.hostLaunchDirectory
-        ? { hostLaunchDirectory: prepared.hostLaunchDirectory }
-        : {}),
-      ...(tab
-        ? {
-            // A chat closed while it was being made gets no tab to show before main closes it.
-            publishTab: () => {
-              const sessionId = prepared.attachParams.envelope.sessionId
-              const tableId =
-                prepared.attachParams.surfaceTabId ?? structuredAgentSessionTabId(sessionId)
-              args.capture?.({ tableId, presentation: { raw: null, saved: [] } })
-              if (structuredAgentSessionClosedBeforeCreate(sessionId)) {
-                return Promise.resolve()
-              }
-              return args.runtime.publishStructuredAgentSessionTab({
-                person: tab.person,
-                workspaceId: tab.workspaceId,
-                sessionId,
-                agent: tab.agent,
-                activate: args.activate,
-                ...tabPlace,
-                ...(prepared.attachParams.surfaceTabId
-                  ? { tabId: prepared.attachParams.surfaceTabId }
-                  : {})
-              })
-            }
-          }
-        : {})
-    })
-  }
-  const result = await prepared.host.attach(args.caller, prepared.attachParams, {
+  const pin = captureDesktopBrowserBridgeSessionCreatePin(
+    args.runtime,
+    prepared.attachParams.envelope.sessionId
+  )
+  const hostOptions = {
     ...(prepared.hostLaunchDirectory ? { hostLaunchDirectory: prepared.hostLaunchDirectory } : {}),
     ...(prepared.catalogModels ? { catalogModels: prepared.catalogModels } : {})
-  })
+  }
+  if (prepared.atRest) {
+    return pin(
+      prepared.host.create(args.caller, prepared.attachParams, {
+        ...prepared.atRest,
+        ...hostOptions,
+        ...(tab
+          ? {
+              // A chat closed while it was being made gets no tab to show before main closes it.
+              publishTab: () => {
+                const sessionId = prepared.attachParams.envelope.sessionId
+                const tableId =
+                  prepared.attachParams.surfaceTabId ?? structuredAgentSessionTabId(sessionId)
+                args.capture?.({ tableId, presentation: { raw: null, saved: [] } })
+                if (structuredAgentSessionClosedBeforeCreate(sessionId)) {
+                  return Promise.resolve()
+                }
+                return args.runtime.publishStructuredAgentSessionTab({
+                  person: tab.person,
+                  workspaceId: tab.workspaceId,
+                  sessionId,
+                  agent: tab.agent,
+                  activate: args.activate,
+                  ...tabPlace,
+                  ...(prepared.attachParams.surfaceTabId
+                    ? { tabId: prepared.attachParams.surfaceTabId }
+                    : {})
+                })
+              }
+            }
+          : {})
+      })
+    )
+  }
+  const result = await pin(prepared.host.attach(args.caller, prepared.attachParams, hostOptions))
   if (!result.ok || !prepared.tab) {
     return result
   }
