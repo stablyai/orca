@@ -14,7 +14,8 @@ it('keeps undo within the new draft after a held answer', ({ onTestFinished }) =
     scopeKey: undefined,
     adopted: { current: undefined },
     applyPosition: () => {},
-    textPositions: createPromptTextPositionTracking()
+    textPositions: createPromptTextPositionTracking(),
+    hasUserCaret: () => false
   })
   editor.commands.insertContent('first answer')
   editor.view.dispatch(closeHistory(editor.state.tr))

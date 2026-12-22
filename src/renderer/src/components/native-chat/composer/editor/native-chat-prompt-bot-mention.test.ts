@@ -71,7 +71,8 @@ describe('a bot picked under @ right after a CJK word', () => {
       scopeKey: undefined,
       adopted: { current: undefined },
       applyPosition: () => {},
-      textPositions: createPromptTextPositionTracking()
+      textPositions: createPromptTextPositionTracking(),
+      hasUserCaret: () => false
     })
     const picked = applyNativeChatMention(input, typed, typed.length, '', '[Bot: Local](bot:b1)')
     input.value = picked.draft

@@ -24,7 +24,8 @@ it('maps once per pending point per step and does no work after a text-only menu
     textPositions,
     applyPosition: () => {},
     scopeKey: undefined,
-    adopted: { current: undefined }
+    adopted: { current: undefined },
+    hasUserCaret: () => false
   })
   const counts = () => {
     const tr = editor.state.tr.insertText('a').insertText('b')

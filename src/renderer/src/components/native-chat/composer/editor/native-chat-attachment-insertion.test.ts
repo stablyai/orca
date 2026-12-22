@@ -23,7 +23,8 @@ it('keeps concurrent attachments ordered through typing and deletion without red
     textPositions,
     applyPosition: () => {},
     scopeKey: undefined,
-    adopted: { current: undefined }
+    adopted: { current: undefined },
+    hasUserCaret: () => false
   })
   editor.commands.setTextSelection(3)
   const first = input.captureInsertion!()!
