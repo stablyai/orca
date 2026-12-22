@@ -1,5 +1,5 @@
 import { memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { ScrollView, StyleSheet } from 'react-native'
+import { Platform, ScrollView, StyleSheet, type ScrollViewInstance } from 'react-native'
 import type { AgentChildRowModel } from '../../../../../../src/shared/agent-status/presentation/agent-child-row-model'
 import {
   backgroundTaskRowStopId,
@@ -20,6 +20,8 @@ import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { spacing } from '../../../../theme/mobile-theme'
 import { mobileAgentChildRowText } from '../../../../worktree/agent-lineage/mobile-agent-child-row-text'
+import { COMPOSER_INSET_TOP } from '../../composer/field/mobile-native-chat-composer-styles'
+import { MobileNativeChatQueueAbovePromptContext } from '../../lower-region/mobile-native-chat-lower-region-context'
 import {
   nativeChatFontScale,
   useNativeChatTextSettings
@@ -126,11 +128,13 @@ function Rail({
   const fontScale = nativeChatFontScale(useNativeChatTextSettings().size)
   const openSender = useContext(MobileAgentMessageOpenContext)
   const shared = useContext(MobileNativeChatLiveSheetContext)
+  const abovePrompt = useContext(MobileNativeChatQueueAbovePromptContext)
   const [localOpen, setLocalOpen] = useState(false)
   const open = shared?.open ?? localOpen
   const setOpen = shared?.setOpen ?? setLocalOpen
   // A worker opens once the sheet is gone.
   const afterClose = useRef<(() => void) | null>(null)
+  const scrollRef = useRef<ScrollViewInstance>(null)
   const workers = useMemo(
     () => withApprovals(workerDock, workerApprovals),
     [workerDock, workerApprovals]
@@ -154,13 +158,22 @@ function Rail({
     }
   }, [open, empty, setOpen])
   const planStep = taskList ? currentStep(taskList) : null
+  const lone = pills.length === 1 && pills[0].lone
+  // Reset any horizontal offset left from a scrolled multi-pill row before locking scroll.
+  useEffect(() => {
+    if (lone) {
+      scrollRef.current?.scrollTo({ x: 0, animated: false })
+    }
+  }, [lone])
   const rail = pills.length ? (
     // Scrolls sideways when the pills outgrow the row; a page's tab swipe yields to a row that scrolls.
     <ScrollView
+      ref={scrollRef}
       horizontal
+      scrollEnabled={Platform.OS === 'web' || !lone}
       showsHorizontalScrollIndicator={false}
-      style={styles.rail}
-      contentContainerStyle={styles.railContent}
+      style={[styles.rail, abovePrompt && styles.railAbovePrompt]}
+      contentContainerStyle={[styles.railContent, lone && styles.railContentLone]}
       testID="live-rail"
     >
       {pills.map((pill) => {
@@ -298,7 +311,11 @@ const styles = StyleSheet.create({
   rail: {
     flexGrow: 0,
     marginTop: spacing.xs,
-    marginBottom: 2
+    marginBottom: spacing.sm - COMPOSER_INSET_TOP
+  },
+  // Prompt cards carry no top inset of their own, so give the rail the full 8 pt gap above them.
+  railAbovePrompt: {
+    marginBottom: spacing.sm
   },
   // Starts and ends on the composer's 16 pt edges; a lone pill grows to fill the row.
   railContent: {
@@ -306,5 +323,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: spacing.sm,
     paddingHorizontal: spacing.lg
+  },
+  // Gives the horizontal ScrollView's content view a definite width so a lone pill truncates instead of widening the row.
+  railContentLone: {
+    width: '100%'
   }
 })

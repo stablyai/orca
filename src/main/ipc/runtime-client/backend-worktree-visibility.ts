@@ -1,5 +1,5 @@
 import { powerMonitor, type BrowserWindow, type WebContents } from 'electron'
-import { BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD } from '../../../shared/backend/backend-runtime-contract'
+import { BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD } from '../../../shared/backend/backend-control-lane'
 import type {
   BackendWindowTableRow,
   BackendWindowVisibilityState
@@ -86,7 +86,7 @@ export function installBackendWorktreeVisibility(backend: BackendRuntimeControlC
     }
     lastSerialized = serialized
     void backend
-      .callRuntimeControl(BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD, {
+      .callRuntimeControl(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
         channel: 'window:visibility',
         senderId: 0,
         args: [state]

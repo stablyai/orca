@@ -19,12 +19,12 @@ const DEFAULT_MARKETING_REPO = path.join(
 const MARKETING_REPO = process.env.ORCA_MARKETING_REPO || DEFAULT_MARKETING_REPO
 const DEST_ROOT = path.join(ROOT, 'resources', 'onboarding', 'feature-wall')
 
+// tile-11 is a still kept in this repo, so it has no recording to vendor.
 const TILES = [
   {
     id: 'tile-01',
-    sourceRoot: ROOT,
-    gifRelativePath: 'docs/site/public/docs/tab-split.gif',
-    posterRelativePath: 'docs/site/public/docs/posters/tab-split.jpg'
+    gifRelativePath: 'public/whats-new/tab-split.gif',
+    posterRelativePath: 'public/whats-new/posters/tab-split.jpg'
   },
   {
     id: 'tile-02',
@@ -72,24 +72,15 @@ const TILES = [
     posterRelativePath: 'public/whats-new/posters/keyboard-native.jpg'
   },
   {
-    id: 'tile-11',
-    gifRelativePath: 'public/whats-new/codex-account-switcher.gif',
-    posterRelativePath: 'public/whats-new/posters/codex-account-switcher.jpg'
-  },
-  {
     id: 'tile-12',
     gifRelativePath: 'public/whats-new/orca-markdown-editor.gif',
     posterRelativePath: 'public/whats-new/posters/orca-markdown-editor.jpg'
   }
 ]
 
-function sourceRootForTile(tile) {
-  return tile.sourceRoot ?? MARKETING_REPO
-}
-
-function gitRecordedAtSeconds(tile, relativePath) {
+function gitRecordedAtSeconds(relativePath) {
   const result = spawnSync('git', ['log', '--format=%at', '-1', '--', relativePath], {
-    cwd: sourceRootForTile(tile),
+    cwd: MARKETING_REPO,
     encoding: 'utf8'
   })
   if (result.status !== 0) {
@@ -108,16 +99,15 @@ const originals = new Map()
 const stagingRoot = await mkdtemp(path.join(tmpdir(), 'orca-feature-wall-media-'))
 try {
   for (const tile of TILES) {
-    const sourceRoot = sourceRootForTile(tile)
-    const sourceGif = path.join(sourceRoot, ...tile.gifRelativePath.split('/'))
-    const sourcePoster = path.join(sourceRoot, ...tile.posterRelativePath.split('/'))
+    const sourceGif = path.join(MARKETING_REPO, ...tile.gifRelativePath.split('/'))
+    const sourcePoster = path.join(MARKETING_REPO, ...tile.posterRelativePath.split('/'))
     const media = FEATURE_WALL_TILES.find((item) => item.id === tile.id)
     if (!media || media.kind !== 'media') {
       throw new Error(`Unknown media tile: ${tile.id}`)
     }
     const destAnimation = path.join(stagingRoot, media.gifPath)
     const destPoster = path.join(stagingRoot, `${tile.id}.poster.jpg`)
-    const recordedAtSeconds = gitRecordedAtSeconds(tile, tile.gifRelativePath)
+    const recordedAtSeconds = gitRecordedAtSeconds(tile.gifRelativePath)
 
     originals.set(tile.id, await readFile(sourceGif))
     if (media.gifPath.endsWith('.gif')) {

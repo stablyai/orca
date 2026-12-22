@@ -28,22 +28,12 @@ describe('internal addresses with paths or query params', () => {
     )
   })
 
-  it('keeps numeric fractions as search queries instead of IPv4 single-label hosts', () => {
-    expect(looksLikeSearchQuery('24/7')).toBe(true)
-    expect(looksLikeSearchQuery('9/11')).toBe(true)
-    expect(looksLikeSearchQuery('3/4')).toBe(true)
-    expect(normalizeBrowserNavigationUrl('24/7', 'google')).toBe(
-      'https://www.google.com/search?q=24%2F7'
-    )
-    expect(normalizeBrowserNavigationUrl('9/11', 'google')).toBe(
-      'https://www.google.com/search?q=9%2F11'
-    )
-    expect(normalizeBrowserNavigationUrl('3/4', 'google')).toBe(
-      'https://www.google.com/search?q=3%2F4'
-    )
-  })
-
   it.each([
+    ['24/7', 'https://www.google.com/search?q=24%2F7'],
+    ['10/2.5', 'https://www.google.com/search?q=10%2F2.5'],
+    ['2.5/10', 'https://www.google.com/search?q=2.5%2F10'],
+    ['1./2.', 'https://www.google.com/search?q=1.%2F2.'],
+    ['127.1/24', 'http://127.0.0.1/24'],
     ['2.5', 'https://www.google.com/search?q=2.5'],
     ['3.14', 'https://www.google.com/search?q=3.14'],
     ['10.5', 'https://www.google.com/search?q=10.5'],
@@ -58,6 +48,8 @@ describe('internal addresses with paths or query params', () => {
     ['1.2.3/x', 'https://1.2.0.3/x'],
     ['example.com', 'https://example.com/'],
     ['localhost', 'http://localhost/'],
+    ['localhost:443/login', 'https://localhost/login'],
+    ['192.168.1.20/Team Docs', 'http://192.168.1.20/Team%20Docs'],
     ['http://2.5', 'http://2.0.0.5/']
   ])('resolves %s from the address bar', (input, url) => {
     expect(normalizeBrowserNavigationUrl(input, 'google')).toBe(url)
@@ -116,5 +108,33 @@ describe('internal addresses with paths or query params', () => {
     ['http://[2001:db8::1]:3000', 'http://[2001:db8::1]:3000/']
   ])('opens %s at %s', (input, url) => {
     expect(normalizeBrowserNavigationUrl(input, 'google')).toBe(url)
+  })
+
+  it('navigates single-label host:port addresses over HTTP instead of rejecting them', () => {
+    expect(normalizeBrowserNavigationUrl('devbox:3000', 'google')).toBe('http://devbox:3000/')
+    expect(normalizeBrowserNavigationUrl('my-nas:5000', 'google')).toBe('http://my-nas:5000/')
+    expect(normalizeBrowserNavigationUrl('RaspberryPi:8080/admin?tab=1#top', 'google')).toBe(
+      'http://raspberrypi:8080/admin?tab=1#top'
+    )
+    // The parser rewrites this to public IPv4 8.8.8.8, which must not lose HTTPS.
+    expect(normalizeBrowserNavigationUrl('0x08080808:8080', 'google')).toBe('https://8.8.8.8:8080/')
+    // Absolute trailing-dot names keep HTTPS.
+    expect(normalizeBrowserNavigationUrl('devbox.:3000', 'google')).toBe('https://devbox.:3000/')
+    // Guest navigation guards pass no search engine; a custom scheme there stays an app launch.
+    expect(normalizeBrowserNavigationUrl('devbox:3000')).toBe(null)
+  })
+
+  it('keeps malformed or scheme-like word:number text off the single-label host path', () => {
+    for (const input of [
+      'tel:911',
+      'sms:12345',
+      'javascript:1',
+      'about:1',
+      'c:80',
+      'devbox:99999'
+    ]) {
+      expect(normalizeBrowserNavigationUrl(input, 'google')).toBe(null)
+    }
+    expect(normalizeBrowserNavigationUrl('user:pass@devbox:3000', 'google')).toBe(null)
   })
 })
