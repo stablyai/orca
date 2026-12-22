@@ -14,6 +14,7 @@ import {
   Pencil,
   RotateCcw,
   SquareTerminal,
+  TextCursorInput,
   TextSelect,
   X
 } from 'lucide-react'
@@ -57,6 +58,8 @@ type TerminalContextMenuProps = {
   addToChat: { worktreeId: string; quote: string } | null
   onSelectAll: () => void
   onPaste: () => void
+  /** Absent in the chat view, which has no terminal prompt to insert into. */
+  onInsertAgentShellCommand?: () => void
   onSplitRight: () => void
   onSplitDown: () => void
   keybindings: KeybindingOverrides
@@ -164,6 +167,7 @@ function TerminalContextMenuItems({
   addToChat,
   onSelectAll,
   onPaste,
+  onInsertAgentShellCommand,
   onSplitRight,
   onSplitDown,
   keybindings,
@@ -211,6 +215,10 @@ function TerminalContextMenuItems({
       setTitle: formatPrimaryShortcutLabel('terminal.setTitle', keybindings),
       clearPaneTitle: formatPrimaryShortcutLabel('terminal.clearPaneTitle', keybindings),
       copySessionId: formatOptionalPrimaryShortcutLabel('terminal.copySessionId', keybindings),
+      insertAgentShellCommand: formatOptionalPrimaryShortcutLabel(
+        'terminal.insertAgentShellCommand',
+        keybindings
+      ),
       close: formatPrimaryShortcutLabel('terminal.closePane', keybindings),
       nativeChat: formatOptionalPrimaryShortcutLabel('terminal.toggleNativeChat', keybindings)
     }),
@@ -244,6 +252,18 @@ function TerminalContextMenuItems({
         {t('auto.components.terminal.pane.TerminalContextMenu.0a917b591a', 'Paste')}
         <DropdownMenuShortcut>{shortcuts.paste}</DropdownMenuShortcut>
       </DropdownMenuItem>
+      {onInsertAgentShellCommand ? (
+        <DropdownMenuItem onSelect={onInsertAgentShellCommand}>
+          <TextCursorInput />
+          {t(
+            'components.terminalPane.TerminalContextMenu.insertAgentShellCommand',
+            'Insert Agent ! Command'
+          )}
+          {shortcuts.insertAgentShellCommand ? (
+            <DropdownMenuShortcut>{shortcuts.insertAgentShellCommand}</DropdownMenuShortcut>
+          ) : null}
+        </DropdownMenuItem>
+      ) : null}
       <TerminalQuickCommandsSubmenu
         hosts={quickCommandHosts}
         hostLoadFailed={quickCommandHostLoadFailed}
