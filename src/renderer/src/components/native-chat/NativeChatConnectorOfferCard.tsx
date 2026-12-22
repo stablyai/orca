@@ -19,6 +19,7 @@ import {
   type ConnectorOfferSource,
   type LinkedOfferSource
 } from '../../../../shared/bots/bot-connector-offer'
+import { serverSignInCommand } from '../../../../shared/bots/paired-web-sign-in-copy'
 import { orcaCloudNeedsSignIn } from '../../../../shared/bots/host-orca-sign-in'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import {
@@ -254,7 +255,7 @@ export function NativeChatConnectorOfferCard({
   fallback: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const server = usePairedWebServerLabel()
+  const pairedServer = usePairedWebServerLabel()
   const localNeedsSignIn = useOrcaCloudNeedsSignIn()
   // The bot on the host this chat runs on: ids are random per host, so another host's may match.
   const { bot } = useCardBot(offer.botId)
@@ -262,6 +263,8 @@ export function NativeChatConnectorOfferCard({
   if (!bot) {
     return <p className="text-sm text-chat-foreground-faint">{fallback}</p>
   }
+  // The paired server's name and sign-in command only fit the bots on that server.
+  const server = bot.hostId === LOCAL_EXECUTION_HOST_ID ? pairedServer : null
   // Paired web reads the server's bots.list state; desktop still reads this computer's sign-in state.
   const needsSignIn = server ? orcaCloudNeedsSignIn(hostConnectorStatus) : localNeedsSignIn
   if (server && needsSignIn && (offer.signIn || offer.source === 'webhook')) {
@@ -270,13 +273,18 @@ export function NativeChatConnectorOfferCard({
         {offer.source === 'webhook'
           ? t(
               'bots.cloudSignIn.webhooksPairedWebChat',
-              'Webhooks need Orca sign-in. On {{host}}, run `orca auth login`, then tell {{bot}}.',
-              { host: server, bot: bot.name }
+              'Webhooks need Orca sign-in. On {{host}}, run `{{command}}`, then tell {{bot}}.',
+              { host: server, command: serverSignInCommand(hostConnectorStatus), bot: bot.name }
             )
           : t(
               'bots.cloudSignIn.eventsPairedWebChat',
-              '{{source}} events need Orca sign-in. On {{host}}, run `orca auth login`, then tell {{bot}}.',
-              { source: CONNECTOR_OFFER_NAMES[offer.source], host: server, bot: bot.name }
+              '{{source}} events need Orca sign-in. On {{host}}, run `{{command}}`, then tell {{bot}}.',
+              {
+                source: CONNECTOR_OFFER_NAMES[offer.source],
+                host: server,
+                command: serverSignInCommand(hostConnectorStatus),
+                bot: bot.name
+              }
             )}
       </p>
     )

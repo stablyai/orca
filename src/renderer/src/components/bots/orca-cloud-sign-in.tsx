@@ -11,7 +11,7 @@ import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { pairedWebServerSignInLine } from '../../../../shared/bots/paired-web-sign-in-copy'
-import { usePairedWebServerLabel } from './use-bot-host-label'
+import { usePairedWebServerLabel, usePairedWebSignInCommand } from './use-bot-host-label'
 import { useOrcaCloudSignedOut } from './orca-cloud-signed-out'
 import { appStoreActions } from '@/store/actions'
 
@@ -129,6 +129,7 @@ export function OrcaCloudSignInDialogBody({
   const t = useTranslate()
   const { start, busy } = useSignInThen(onSignedIn, onSignInStart)
   const server = usePairedWebServerLabel()
+  const command = usePairedWebSignInCommand()
   const [continuing, setContinuing] = useState(false)
   const continueAfterServerSignIn = (): void => {
     if (!onSignedIn) {
@@ -149,9 +150,14 @@ export function OrcaCloudSignInDialogBody({
         )}
         <DialogDescription>
           {server
-            ? t('bots.host.signIn.pairedWeb', pairedWebServerSignInLine('{{host}}'), {
-                host: server
-              })
+            ? t(
+                'bots.host.signIn.pairedWeb',
+                pairedWebServerSignInLine('{{host}}', '{{command}}'),
+                {
+                  host: server,
+                  command
+                }
+              )
             : reason}
         </DialogDescription>
       </DialogHeader>

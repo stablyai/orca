@@ -22,7 +22,10 @@ import { BOTS_CONNECTORS_RUNTIME_CAPABILITY } from '../../../../shared/bot-runti
 import { botHasConnector, type Bot } from '../../../../shared/bot-types'
 import { botLinkOwners } from '../../../../shared/bot-link-owners'
 import { orcaCloudNeedsSignIn } from '../../../../shared/bots/host-orca-sign-in'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import type { OrcaAccountServerStatus } from '../../../../shared/orca-account-server-sign-in'
 import { joinSentences } from '../../../../shared/text/sentence-joining'
 import { pairedWebSignedOutNotice } from '../../../../shared/bots/paired-web-sign-in-copy'
@@ -410,7 +413,8 @@ function ServerNotice({
 export function BotConnectorsHostNotice({ bot }: { bot: Bot }): React.JSX.Element | null {
   const listed = useBotHostLabel(bot.hostId)
   const server = usePairedWebServerLabel()
-  const host = listed ?? server
+  // The server's name is only this window's own host; an unlisted other host stays unnamed.
+  const host = listed ?? (bot.hostId === LOCAL_EXECUTION_HOST_ID ? server : null)
   return host ? (
     <ServerNotice hostId={bot.hostId} host={host} bot={bot} pairedWeb={listed === null} />
   ) : null

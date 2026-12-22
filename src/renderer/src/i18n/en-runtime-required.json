@@ -1984,7 +1984,7 @@
         "pairedWebSignedOut": "{{host}} is signed out of Orca. On {{host}}, run `orca auth login`."
       },
       "signIn": {
-        "pairedWeb": "On {{host}}, run `orca auth login`."
+        "pairedWeb": "On {{host}}, run `{{command}}`."
       }
     },
     "hover": {
