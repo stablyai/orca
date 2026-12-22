@@ -86,7 +86,6 @@ type Deps = {
   ) => Promise<{ activeAccountId: string | null } | undefined> | undefined
   now: () => number
 }
-const superseded = new Error('Automatic account switch superseded')
 
 export const automaticSwitchCutIdentity = (
   id: string,
@@ -108,7 +107,6 @@ export async function switchAccountAfterLimit(
     return
   }
   const deadlineAt = now + SWITCH_LOCAL_OP_TIMEOUT_MS
-  const bound = <T>(p: Promise<T>) => boundedSwitchAwait(p, deadlineAt, deps.now, superseded)
   const timed = <T>(p: Promise<T>) => withTimeoutResult(p, Math.max(1, deadlineAt - deps.now()))
   let accounts = deps.lane.accounts(settings) ?? []
   const skipHome =
@@ -195,6 +193,9 @@ export async function switchAccountAfterLimit(
   if (otherReason) {
     return reasonResult(otherReason)
   }
+  // A module-level Error retains the backend bundle's startup stack and bytecode.
+  const superseded = new Error('Automatic account switch superseded')
+  const bound = <T>(p: Promise<T>) => boundedSwitchAwait(p, deadlineAt, deps.now, superseded)
   const router = provider === 'claude' ? getClaudeProfileRouter() : undefined
   const current = () =>
     sameAutomaticSwitchSettings(provider, settings, deps.settings(), deps.lane) &&

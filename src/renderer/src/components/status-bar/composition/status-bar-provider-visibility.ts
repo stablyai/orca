@@ -44,6 +44,7 @@ type UsageProviderSnapshots = {
   zcode?: ProviderRateLimits | null
   muse?: ProviderRateLimits | null
   deepseek?: ProviderRateLimits | null
+  mistralVibe?: ProviderRateLimits | null
 }
 
 type UsageProviderId = ProviderRateLimits['provider']
@@ -58,6 +59,14 @@ export function isProviderConfigured(
 ): provider is ProviderRateLimits {
   // Older main processes may omit newer provider keys during HMR.
   if (provider == null) {
+    return false
+  }
+  // A failed keyring probe alone doesn't establish a Vibe account.
+  if (
+    provider.provider === 'mistral-vibe' &&
+    provider.usageMetadata?.failureKind === 'keychain-unavailable' &&
+    !provider.usageMetadata.credentialSource
+  ) {
     return false
   }
   // An API-key login with tracking on has today's spend to show in place of plan windows; chats
@@ -262,7 +271,8 @@ export function isUsageEmptyState(
       isProviderSnapshotPending(providers.antigravity)) ||
     (providers.zcode !== undefined && isProviderSnapshotPending(providers.zcode)) ||
     (providers.muse !== undefined && isProviderSnapshotPending(providers.muse)) ||
-    (providers.deepseek !== undefined && isProviderSnapshotPending(providers.deepseek))
+    (providers.deepseek !== undefined && isProviderSnapshotPending(providers.deepseek)) ||
+    (providers.mistralVibe !== undefined && isProviderSnapshotPending(providers.mistralVibe))
   ) {
     return false
   }
@@ -280,7 +290,8 @@ export function isUsageEmptyState(
     !isProviderConfigured(providers.copilot) &&
     !isProviderConfigured(providers.zcode) &&
     !isProviderConfigured(providers.muse) &&
-    !isProviderConfigured(providers.deepseek)
+    !isProviderConfigured(providers.deepseek) &&
+    !isProviderConfigured(providers.mistralVibe)
   )
 }
 
@@ -297,6 +308,7 @@ export function isAnyUsageProviderFetching(providers: UsageProviderSnapshots): b
     providers.copilot,
     providers.zcode,
     providers.muse,
-    providers.deepseek
+    providers.deepseek,
+    providers.mistralVibe
   ].some((provider) => provider?.status === 'fetching')
 }

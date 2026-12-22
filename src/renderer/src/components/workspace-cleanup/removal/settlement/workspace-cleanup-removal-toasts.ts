@@ -9,6 +9,7 @@ import { translate } from '@/i18n/i18n'
 import { stripAnsiEscapeSequences } from '../../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
 import {
   classifyWorktreeForceDeleteReason,
+  worktreeRemovalDiagnostic,
   isLockedWorktreeRemovalError
 } from '../../../../../../shared/worktree/removal/removal'
 import { isNestedWorktreeRemovalError } from '../../../../../../shared/worktree/removal/nested-removal'
@@ -95,8 +96,9 @@ function middleTruncateName(value: string, maxColumns = SINGLE_TITLE_NAME_MAX_CO
 
 function classifyFailureReasonCode(
   failure: WorkspaceCleanupFailure,
-  cleanedRaw: string
+  message: string
 ): WorkspaceCleanupFailureReasonCode {
+  const cleanedRaw = worktreeRemovalDiagnostic(message)
   if (failure.reasonCode) {
     return failure.reasonCode
   }

@@ -5,10 +5,14 @@ import type {
 } from '../../../shared/terminal-themes/terminal-custom-themes'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { PerfNoticeId } from '../../../shared/perf-notices/perf-notice-settings'
+import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type {
   TerminalConfigImportPreview,
   TerminalConfigImportSource
 } from '../../../shared/terminal/appearance/terminal-config-import-preview'
+
+/** present is null for agents whose plugin loads at launch, so the saved choice is the state. */
+export type AgentHookRowState = { agent: string; present: boolean | null }
 
 export type SettingsApi = {
   get: () => Promise<GlobalSettings>
@@ -18,6 +22,15 @@ export type SettingsApi = {
   setPerfNoticeOff: (args: { id: PerfNoticeId; off: boolean }) => Promise<void>
   /** Changes one project's Claude account against the host's current map. */
   setClaudeProjectAccount: (args: { projectId: string; account: string | null }) => Promise<void>
+  /** Desktop only: one row of the Agent status hooks list. */
+  setAgentHookEnabled?: (args: {
+    agent: string
+    enabled: boolean
+    retry?: boolean
+  }) => Promise<AgentHookInstallStatus[]>
+  getAgentHookRows?: (agents: string[]) => Promise<AgentHookRowState[]>
+  /** A hook write settled, from any window, the CLI or startup; read the rows again. */
+  onAgentHooksChanged?: (callback: () => void) => () => void
   setActiveRuntimeEnvironmentPreference: (args: {
     environmentId: string | null
   }) => Promise<GlobalSettings>

@@ -1,14 +1,21 @@
+import { EventEmitter } from 'node:events'
 import type {
   AgentHookInstallStatus,
   AgentHookTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { isAgentStatusHooksEnabled } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import {
+  isAgentStatusHooksEnabled,
+  isAgentStatusHooksEnabledForAgent
+} from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { normalizeDisabledTuiAgents } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 
 type HookReportSettings = Partial<
-  Pick<GlobalSettings, 'agentStatusHooksEnabled' | 'disabledTuiAgents'>
+  Pick<GlobalSettings, 'agentStatusHooksEnabled' | 'disabledTuiAgents' | 'agentHookAdmission'>
 > | null
+
+/** Emits a data-free 'changed' once any managed hook write settles; listeners re-read the disk. */
+export const managedAgentHookEvents = new EventEmitter()
 
 const lastInstallOutcomes = new Map<AgentHookTarget, AgentHookInstallStatus>()
 
@@ -33,23 +40,29 @@ export function mergeManagedAgentHookReport(
   live: readonly AgentHookInstallStatus[],
   settings: HookReportSettings = null
 ): AgentHookInstallStatus[] {
-  const hooksEnabled = isAgentStatusHooksEnabled(settings)
+  const admitted = settings?.agentHookAdmission?.version === 3
   const disabled = new Set(normalizeDisabledTuiAgents(settings?.disabledTuiAgents))
   return live.map((status) => {
     if (status.state !== 'not_installed') {
       return status
     }
-    if (!hooksEnabled) {
+    const agentDisabled = disabled.has(status.agent)
+    const hooksDisabled = admitted
+      ? !agentDisabled && !isAgentStatusHooksEnabledForAgent(settings, status.agent)
+      : !isAgentStatusHooksEnabled(settings)
+    if (hooksDisabled) {
       return {
         ...status,
+        failureKind: undefined,
         state: 'skipped',
         skipReason: 'hooks_disabled',
         detail: 'Agent status hooks are disabled in Settings.'
       }
     }
-    if (disabled.has(status.agent)) {
+    if (agentDisabled) {
       return {
         ...status,
+        failureKind: undefined,
         state: 'skipped',
         skipReason: 'agent_disabled',
         detail: 'Agent is disabled in Settings.'
@@ -62,6 +75,7 @@ export function mergeManagedAgentHookReport(
     ) {
       return {
         ...status,
+        failureKind: undefined,
         state: 'skipped',
         skipReason: recorded.skipReason,
         detail: recorded.detail
@@ -69,4 +83,29 @@ export function mergeManagedAgentHookReport(
     }
     return status
   })
+}
+
+export function errorStatus(agent: AgentHookTarget, error: unknown): AgentHookInstallStatus {
+  return {
+    agent,
+    state: 'error',
+    configPath: '',
+    managedHooksPresent: false,
+    detail: error instanceof Error ? error.message : String(error)
+  }
+}
+
+export function skippedStatus(
+  agent: AgentHookTarget,
+  skipReason: NonNullable<AgentHookInstallStatus['skipReason']>,
+  detail: string
+): AgentHookInstallStatus {
+  return {
+    agent,
+    state: 'skipped',
+    configPath: '',
+    managedHooksPresent: false,
+    detail,
+    skipReason
+  }
 }

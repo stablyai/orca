@@ -176,7 +176,7 @@ export function BotSharingPage({ bot }: { bot: Bot }): React.JSX.Element {
 }
 
 const INSET_LIST_HAIRLINES =
-  "[&>li+li]:relative [&>li+li]:before:pointer-events-none [&>li+li]:before:absolute [&>li+li]:before:top-0 [&>li+li]:before:right-0 [&>li+li]:before:left-14 [&>li+li]:before:border-t [&>li+li]:before:border-border [&>li+li]:before:content-['']"
+  "[&>li:not(:first-child)]:relative [&>li:not(:first-child)]:before:pointer-events-none [&>li:not(:first-child)]:before:absolute [&>li:not(:first-child)]:before:top-0 [&>li:not(:first-child)]:before:right-0 [&>li:not(:first-child)]:before:left-14 [&>li:not(:first-child)]:before:border-t [&>li:not(:first-child)]:before:border-border [&>li:not(:first-child)]:before:content-['']"
 
 function BotTeammatesGroup({ bot }: { bot: Bot }): React.JSX.Element {
   const t = useTranslate()

@@ -49,9 +49,12 @@ import type { Worktree } from '../../../../../shared/worktree/types'
 import { useActivityThreadActionBindings } from '../../activity/thread-list/use-activity-thread-action-bindings'
 import { createThreadOwnerChangeCheck, startThread } from './start-thread'
 
-import { sidebarThreads } from './sidebar-threads'
+import { placeUntitledChat, sidebarThreads } from './sidebar-threads'
 
 const loadReopener = () => import('./reopen-thread')
+
+// An owner move can outlive the sidebar while Settings is open.
+const moves = new Map<string, { forget: () => void }>()
 
 const noBulkThreads: AgentPaneThread[] = []
 const FOLD_KEY = 'threads-section'
@@ -268,7 +271,10 @@ export default function SidebarThreads({
           })
         return
       }
-      selectThread(thread)
+      const host = selectThread(thread)
+      if (thread.untitledChat && host) {
+        placeUntitledChat(thread, host, moves)
+      }
       if (thread.unread) {
         markThreadRead(thread)
       }
@@ -319,7 +325,7 @@ export default function SidebarThreads({
             const done = Boolean(record?.done || record?.archived)
             const action = done
               ? t('threads.reopen', 'Reopen thread')
-              : t('threads.markDone', 'Mark as done')
+              : t('threads.moveToDone', 'Move to Done')
             const editable = record && history.canEdit(record.key) && deleting !== record.key
             const canToggle =
               editable && !record.pendingClose && thread.paneKey !== `launch-${thread.tab.id}`
@@ -341,7 +347,8 @@ export default function SidebarThreads({
                   canToggle ? (
                     <ThreadDoneButton
                       done={done}
-                      label={[action, thread.paneTitle].join(' ')}
+                      label={action}
+                      title={thread.paneTitle.trim()}
                       onClick={(event) => {
                         if (event.detail === 0 && document.activeElement === event.currentTarget) {
                           focusAfterMove.current = event.currentTarget

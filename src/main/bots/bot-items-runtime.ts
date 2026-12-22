@@ -301,14 +301,15 @@ export class BotItemsHost {
     withWaitingAsks = false,
     /** Whose unseen marks `othersLastEventId` carries (`botItemAuthorViewer`): the owner's by default. */
     viewer?: string,
-    includeLinks = true
+    includeLinks = true,
+    includeDescriptionSnippet = false
   ): Promise<BotItem[]> {
     if (items.length === 0) {
       return []
     }
     const uids = items.map((item) => item.uid)
     const rows = await this.store().viewRows(uids, withWaitingAsks, viewer, includeLinks)
-    return botItemViewsFromRows(this.viewDeps(), items, rows, summary)
+    return botItemViewsFromRows(this.viewDeps(), items, rows, summary, includeDescriptionSnippet)
   }
 
   async showView(

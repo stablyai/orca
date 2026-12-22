@@ -300,7 +300,10 @@
     },
     "waitingForHost": "Waiting for host…",
     "connectingToHost": "Connecting to host…",
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "listSeparator": ", ",
+    "listAnd": "{{head}} and {{last}}",
+    "listOr": "{{head}} or {{last}}"
   },
   "host": {
     "edit": {
@@ -1477,6 +1480,10 @@
       "reopen": "Reopen to update",
       "reopenDetail": "This host lists workspaces in a way this page does not know yet.",
       "loading": "Loading workspaces…"
+    },
+    "serverHostHealth": {
+      "startOnComputer": "Start on computer",
+      "openOnComputer": "Open on computer"
     },
     "desktopWslHostNotice": {
       "yourComputer": "your computer",
@@ -3848,7 +3855,8 @@
     },
     "nativeChatView": {
       "loading": "Loading conversation…",
-      "linkedMessageMissing": "Couldn’t find that message."
+      "linkedMessageMissing": "Couldn’t find that message.",
+      "sendInRoom": "Send messages in the group chat."
     },
     "contentState": {
       "connectingTo": "Connecting to {{host}}…",
@@ -3952,7 +3960,8 @@
       "tryAgain": "Try again.",
       "unavailable": "{{agent}} chats aren't available on this computer.",
       "uncheckable": "Orca couldn't check what's running in this terminal. Try again.",
-      "unconfirmed": "Orca couldn't confirm the chat opened. Check your tabs before trying again."
+      "unconfirmed": "Orca couldn't confirm the chat opened. Check your tabs before trying again.",
+      "workerTaskOpen": "This terminal still has an open worker task. Try again after that task ends."
     },
     "textSizeSheet": {
       "chatTitle": "Chat text",
@@ -4053,7 +4062,8 @@
       "removeImage": "Remove image",
       "uploadingFile": "Uploading {{name}}",
       "removeFile": "Remove {{name}}",
-      "uploadingImage": "Uploading image"
+      "uploadingImage": "Uploading image",
+      "imageNumber": "Image #{{number}}"
     },
     "useImageUpload": {
       "imageCountLimit": "Up to {{max}} images per message. Remove other images or split the screenshot.",
@@ -4139,7 +4149,9 @@
       "waitingFor": "Sends when {{host}} is back",
       "waiting": "Sends when the desktop is back",
       "behind": "Waiting — a message ahead needs attention",
-      "closed": "Not sent before Orca closed"
+      "closed": "Not sent before Orca closed",
+      "member": "Send this message in the group chat.",
+      "unsent": "Unsent"
     },
     "sessionOptionPickers": {
       "workingAnnouncement": "Agent is working. Model settings unlock when this turn finishes.",
@@ -4558,7 +4570,9 @@
     "diffCard": {
       "diffTruncated": "Diff truncated",
       "diffGap": "Lines not shown",
-      "copyDiff": "Copy diff"
+      "copyDiff": "Copy diff",
+      "linesAdded": "Lines added",
+      "linesRemoved": "Lines removed"
     },
     "receipt": {
       "emptyAnswer": "Empty answer",
@@ -6360,6 +6374,7 @@
       "creating": "Creating...",
       "runSetupAndCreate": "Run setup and create",
       "skipSetupAndCreate": "Create without setup",
+      "loadApprovalsFailed": "Could not load current orca.yaml approvals.",
       "trustFailed": "Failed to trust setup script."
     },
     "sparsePresetDraft": {
@@ -9725,6 +9740,12 @@
               "expired": {
                 "apiKey": "DeepSeek API key was rejected. Replace it in Settings."
               }
+            },
+            "mistralVibe": {
+              "refresh": {
+                "label": "Run Vibe to refresh",
+                "message": "Run vibe in a terminal on the computer running Orca and wait for it to start, then retry usage."
+              }
             }
           },
           "StatusBar": {
@@ -9933,7 +9954,7 @@
       "offlineSeenJustNow": "Offline · seen just now",
       "seenAgo": "Seen {{ago}} ago",
       "seenJustNow": "Seen just now",
-      "clear": "Clear",
+      "clearAll": "Clear all",
       "idle": "Idle",
       "results": "Results",
       "needYouCount_one": "{{count}} needs you",
@@ -10313,7 +10334,14 @@
     "filteredTitle": "No workspaces match these filters",
     "clearFilters": "Clear filters",
     "emptyBody": "Create a workspace and it shows up here.",
-    "search": "Search workspaces"
+    "search": "Search workspaces",
+    "simple": {
+      "children_one": "{{count}} child workspace",
+      "children_other": "{{count}} child workspaces",
+      "more": "{{count}} more",
+      "pullRequest": "Pull request {{state}}",
+      "showFewer": "Show fewer"
+    }
   },
   "crashReport": {
     "sent": "Crash report sent.",
@@ -10333,6 +10361,63 @@
       "screen": "Break this screen",
       "app": "Crash the app",
       "native": "Crash native code"
+    }
+  },
+  "account": {
+    "title": "Account",
+    "signIn": {
+      "title": "Sign in to Orca",
+      "apple": "Continue with Apple",
+      "google": "Continue with Google",
+      "github": "Continue with GitHub",
+      "email": "Continue with email",
+      "company": "Sign in with company SSO",
+      "companyRequired": "Your company only allows signing in with SSO.",
+      "unreachable": "Can’t reach Orca. Check your internet connection.",
+      "failed": "Couldn’t sign in. Please try again."
+    },
+    "delete": {
+      "confirmEmail": "Type your email to confirm",
+      "title": "Delete your Orca account?",
+      "message": "This permanently deletes {{email}} and its cloud data. Projects and files on your computers stay.",
+      "action": "Delete account",
+      "manualTitle": "We can’t delete this account automatically",
+      "manualMessage": "Email help@stably.ai and we’ll delete it.",
+      "unnamedTeam": "a team",
+      "ownerTitle": "You own {{name}}",
+      "ownerMessage": "Make someone else the owner and ask them to remove you, or delete the team.",
+      "memberTitle": "You’re in {{name}}",
+      "memberMessage": "Ask a team admin to remove you from the team, then delete your account.",
+      "startedTitle": "Deletion started, but hit a problem",
+      "startedMessage": "Email help@stably.ai if you need help.",
+      "unsureTitle": "Couldn’t confirm deletion",
+      "unsureMessage": "Email help@stably.ai before you try again.",
+      "failedTitle": "Couldn’t delete your account",
+      "failedMessage": "Nothing was changed. Try again, or email help@stably.ai.",
+      "failed": "Couldn’t delete your account. Nothing was changed. Try again, or email help@stably.ai."
+    },
+    "noComputer": {
+      "message": "Sign in there as {{email}} and it shows up here.",
+      "title": "Open Orca on\nyour computer",
+      "scan": "Scan QR code instead",
+      "waiting": "Waiting for your computer"
+    },
+    "signOut": {
+      "title": "Sign out of Orca?",
+      "message": "Computers you paired with a QR code stay on this phone.",
+      "action": "Sign out"
+    },
+    "signedInAs": "Signed in as",
+    "start": {
+      "scan": "Scan QR code",
+      "or": "or",
+      "title": "Your agents,\non your phone",
+      "message": "Scan the code in Orca on your computer, or sign in."
+    },
+    "workEmail": {
+      "placeholder": "Email",
+      "title": "Enter your work email",
+      "unknownCompany": "This email isn’t set up for company sign-in."
     }
   }
 }

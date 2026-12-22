@@ -141,6 +141,8 @@ export function normalizeProfileProjectState(parsed: Partial<PersistedState>): P
     showPluginsButton: _showPluginsButton,
     // Same for card v2: the loader keeps an existing profile on its saved style without a choice.
     experimentalWorktreeCardV2: _experimentalWorktreeCardV2,
+    // Same for bot workspace cleanup: the loader keeps it off for an existing profile without a choice.
+    workspaceCleanupPolicy: _workspaceCleanupPolicy,
     ...settingsDefaults
   } = defaults.settings
   // Whole-root provenance: only a never-loaded secondary profile is new.
