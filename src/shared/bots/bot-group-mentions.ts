@@ -223,7 +223,7 @@ export function botGroupReplyDraft(
   bots: readonly Named[]
 ): string {
   const name = botGroupReplyName(botId, group, bots)
-  return name ? `${botGroupMentionToken(name, roomNamed(group, bots))} ${draft}` : draft
+  return name ? botGroupMentionToken(name) + draft : draft
 }
 
 /** A quoted reply to `botId`'s message: an explicit mention wins, an unaddressed draft gets the

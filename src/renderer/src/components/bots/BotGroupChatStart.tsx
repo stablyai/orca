@@ -58,11 +58,8 @@ export function BotGroupStart({
                 size="xs"
                 className="h-auto min-h-8 max-w-full whitespace-normal"
                 onClick={() => {
-                  if (room && !readNativeChatDraftCache(scope)) {
-                    writeNativeChatDraftCache(
-                      scope,
-                      `${botGroupMentionToken(name, room.mentions)} `
-                    )
+                  if (!readNativeChatDraftCache(scope)) {
+                    writeNativeChatDraftCache(scope, botGroupMentionToken(name))
                   }
                   focus()
                 }}

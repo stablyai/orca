@@ -99,7 +99,7 @@ it('keeps the chosen recipient when the draft completes a longer room name', () 
       { environmentId: 'host', botId: 'comma', name: 'Alice, Review' }
     ]
   }
-  const draft = botGroupReplyDraft('bot-alice', 'review this with @Bob', room, bots)
+  const draft = botGroupReplyDraft('bot-alice', 'review this with @Bob', group, bots)
   expect(botGroupDraftAudience(draft, room, bots)).toEqual({
     addressed: true,
     ids: ['bot-alice', 'bot-bob']

@@ -234,7 +234,7 @@ export function useMobileNativeChatComposerMenu(input: {
     if (row.kind === 'file' || row.kind === 'member') {
       const file = row.kind === 'file'
       const name = file ? row.path : row.name
-      const token = file ? input.fileReference?.(name) : botGroupMentionToken(name, roomMentions)
+      const token = file ? input.fileReference?.(name) : botGroupMentionToken(name)
       const next = applyMentionSuggestion(value, cursor, name, token)
       setDraft(next.draft)
       placeCaret(next.caret)

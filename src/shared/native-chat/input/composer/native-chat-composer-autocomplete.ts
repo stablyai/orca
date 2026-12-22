@@ -302,6 +302,10 @@ export function mentionLead(draft: string, from: number): string {
   return from > 0 && !/\s/.test(draft[from - 1]) ? ' ' : ''
 }
 
+export function spacedMention(token: string): string {
+  return token.endsWith('\t') ? token : `${token} `
+}
+
 /** Puts a picked reference over `draft[from, to)`, after its `mentionLead`. */
 export function replaceMentionRange(
   draft: string,
@@ -309,7 +313,7 @@ export function replaceMentionRange(
   to: number,
   token: string
 ): { draft: string; caret: number } {
-  const before = `${draft.slice(0, from)}${mentionLead(draft, from)}${token} `
+  const before = `${draft.slice(0, from)}${mentionLead(draft, from)}${spacedMention(token)}`
   return { draft: before + draft.slice(to).replace(/^ /, ''), caret: before.length }
 }
 

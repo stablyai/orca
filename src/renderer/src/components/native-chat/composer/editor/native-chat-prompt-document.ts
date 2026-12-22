@@ -1,3 +1,4 @@
+import { spacedMention } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import { botMentionSpec } from '../../../../../../shared/native-chat/input/composer/dom/bot-mention'
 import { createPromptTextMapping } from '../../../../../../shared/native-chat/input/composer/dom/prompt-text'
 import type { OrchestrationAgentReference } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
@@ -107,7 +108,7 @@ export function insertPromptMention(
   }
   const { doc } = editor.state
   const range = { from: promptTextPosition(doc, from), to: promptTextPosition(doc, to) }
-  const [line] = promptTextContent(`${lead}${token} `).content ?? []
+  const [line] = promptTextContent(lead + spacedMention(token)).content ?? []
   const content = agent
     ? [
         ...(lead ? [{ type: 'text', text: lead }] : []),
