@@ -1,14 +1,17 @@
 import { getWorktreeExecutionHostId, type ExecutionHostId } from '../execution-host/execution-host'
 import { getFolderWorkspaceHostId } from '../folder-workspaces/folder-workspace-host-id'
 import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-types'
+import { getFolderWorkspaceHostIdentity } from '../folder-workspaces/folder-workspace-worktree'
 import type { ProjectGroup } from '../project/groups/project-group-types'
 import { workspaceIdentityOf } from '../window-ownership/window-claims'
 import { filterFolderWorkspacesFromOtherDevices } from '../workspace-view/workspace-creator-visibility'
 import { folderWorkspaceKey } from '../workspace/identity/workspace-scope'
 import type { Worktree } from '../worktree/types'
+import { composeWorktreeHostIdentity } from '../worktree/host-qualified-identity'
 import {
   filterFolderWorkspacesForVisibleHosts,
-  filterProjectGroupsForVisibleHosts
+  filterProjectGroupsForVisibleHosts,
+  getFolderWorkspaceExecutionHostIdForRows
 } from './hosts/host-filtering'
 import type { ProjectWindowScope } from './project-window-scope'
 import type { RepoOfWorktree } from './row-types'
@@ -71,9 +74,13 @@ export function resolveFeedFolderScope(args: {
   readonly defaultHostId: ExecutionHostId
   readonly hideWorkspacesFromOtherDevices: boolean
   readonly pairedDeviceIdsByEnvironment: ReadonlyMap<string, string>
+  /** Host identities listed despite the host and device filters, as for worktrees. */
+  readonly forcedVisibleIdentities?: readonly string[]
 }): {
   readonly visibleFolderWorkspaces: readonly FolderWorkspace[]
   readonly visibleProjectGroups: readonly ProjectGroup[]
+  /** Forced folder identities only the filters hid. */
+  readonly filterHiddenIdentities: ReadonlySet<string>
 } {
   const isTabScope = args.projectWindowScope?.kind === 'tab'
   const scoped = scopeFolderWorkspacesForProjectWindow({
@@ -95,18 +102,52 @@ export function resolveFeedFolderScope(args: {
         args.visibleHostIdSet,
         args.defaultHostId
       )
+  const visible = new Set(
+    !isTabScope && args.hideWorkspacesFromOtherDevices
+      ? filterFolderWorkspacesFromOtherDevices(hostVisible, args.pairedDeviceIdsByEnvironment)
+      : hostVisible
+  )
+  const visibleProjectGroups = args.projectWindowScope
+    ? scoped.scopedProjectGroups
+    : filterProjectGroupsForVisibleHosts(
+        args.projectGroups,
+        args.visibleHostIdSet,
+        args.defaultHostId
+      )
+  const forced = new Set(args.forcedVisibleIdentities)
+  const filterHiddenIdentities = new Set<string>()
+  const forcedGroupIds = new Set<string>()
+  const visibleFolderWorkspaces = filteredFolders.filter((folder) => {
+    if (visible.has(folder) || forced.size === 0) {
+      return visible.has(folder)
+    }
+    // The folder's own host, or its project group's, as rows and the active workspace spell it.
+    const group = args.projectGroups.find((entry) => entry.id === folder.projectGroupId)
+    const hostId = getFolderWorkspaceExecutionHostIdForRows({
+      folderWorkspace: folder,
+      projectGroup: group,
+      defaultHostId: args.defaultHostId
+    })
+    const identities = [
+      getFolderWorkspaceHostIdentity(folder),
+      composeWorktreeHostIdentity(hostId, folderWorkspaceKey(folder.id))
+    ]
+    if (!identities.some((identity) => forced.has(identity))) {
+      return false
+    }
+    identities.forEach((identity) => filterHiddenIdentities.add(identity))
+    forcedGroupIds.add(folder.projectGroupId)
+    return true
+  })
   return {
-    visibleFolderWorkspaces:
-      !isTabScope && args.hideWorkspacesFromOtherDevices
-        ? filterFolderWorkspacesFromOtherDevices(hostVisible, args.pairedDeviceIdsByEnvironment)
-        : hostVisible,
-    visibleProjectGroups: args.projectWindowScope
-      ? scoped.scopedProjectGroups
-      : filterProjectGroupsForVisibleHosts(
-          args.projectGroups,
-          args.visibleHostIdSet,
-          args.defaultHostId
-        )
+    visibleFolderWorkspaces,
+    visibleProjectGroups:
+      forcedGroupIds.size === 0
+        ? visibleProjectGroups
+        : args.projectGroups.filter(
+            (group) => visibleProjectGroups.includes(group) || forcedGroupIds.has(group.id)
+          ),
+    filterHiddenIdentities
   }
 }
 

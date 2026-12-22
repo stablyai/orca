@@ -148,6 +148,8 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
     }
   }
   const push = (section: Section) => sections.push(section)
+  const hiddenTag = (identity: string) =>
+    sources.filterHiddenIdentities?.has(identity) ? { filterHidden: true as const } : {}
   const current = (): Section => {
     const last = sections.at(-1)
     if (last) {
@@ -215,9 +217,7 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
             lineageChildCount: row.lineageChildCount,
             lineageCollapsed: row.lineageCollapsed === true,
             isLastLineageChild: row.isLastLineageChild,
-            ...(sources.filterHiddenIdentities?.has(getWorktreeHostIdentity(row.worktree))
-              ? { filterHidden: true as const }
-              : {}),
+            ...hiddenTag(getWorktreeHostIdentity(row.worktree)),
             ...(row.lineageGroupKey ? { lineageGroupKey: row.lineageGroupKey } : {}),
             showProjectName: row.showProjectName === true,
             // The desktop's mixed-host rule names the host; a health word alone still shows.
@@ -257,6 +257,7 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
             ...(row.projectGroup.createdFrom === 'folder-scan' ? { inFolderScanGroup: true } : {}),
             lineageChildCount: row.lineageChildCount ?? 0,
             lineageCollapsed: row.lineageCollapsed === true,
+            ...hiddenTag(composeWorktreeHostIdentity(hostId, worktree.id)),
             ...(row.lineageGroupKey ? { lineageGroupKey: row.lineageGroupKey } : {})
           }
         })
