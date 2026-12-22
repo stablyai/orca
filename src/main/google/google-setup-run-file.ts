@@ -66,8 +66,9 @@ function* encodeRuns(runs: Runs): Generator<string> {
 export class GoogleSetupRunFile {
   private runs: Runs | null = null
   private loading: Promise<void> | null = null
-  // Replay the saved runs once an unreadable profile is repaired.
-  retryListeners?: Set<(run: GoogleSetupRun) => void>
+  private skipSyncRead = false
+  // Listeners waiting for the first successful load (cold start or recovery after a transient read failure).
+  readonly initialListeners = new Set<(run: GoogleSetupRun) => void>()
   private readonly removals = new Set<string>()
   private readonly changed = new Set<string>()
   private readonly deliveries = new Set<Promise<void>>()
@@ -84,26 +85,33 @@ export class GoogleSetupRunFile {
     private readonly notify: (run: GoogleSetupRun) => void
   ) {}
 
+  readonly isLoaded = (): boolean => this.runs !== null
+
+  private replayInitialListeners(): void {
+    const saved = this.initialListeners.size ? this.list() : []
+    for (const notify of this.initialListeners) {
+      this.initialListeners.delete(notify)
+      saved.forEach((run) => this.announce(run, notify))
+    }
+  }
+
   private handleReadError(error: unknown): void {
     if (!isDefinitiveAbsence(error)) {
-      const reason =
-        error instanceof SyntaxError || error instanceof z.ZodError
-          ? 'invalid data'
-          : errnoCodeOrUnknown(error)
-      console.warn('[bots] could not read Google setup runs', reason)
-      this.retryListeners ??= new Set()
+      console.warn('[bots] could not read Google setup runs', errnoCodeOrUnknown(error))
+      this.skipSyncRead = true
       return
     }
-    this.retryListeners = undefined
+    this.initialListeners.clear()
     this.runs ??= {}
   }
 
   all(view?: 'saved'): Runs {
     // An unreadable profile must stay retryable and never be overwritten as empty.
-    if (!this.runs && !this.retryListeners) {
+    if (!this.runs && !this.skipSyncRead) {
       try {
         this.runs = FileSchema.parse(JSON.parse(this.readSync())).runs
         this.pruneRemoved()
+        this.replayInitialListeners()
       } catch (error) {
         this.handleReadError(error)
       }
@@ -142,9 +150,7 @@ export class GoogleSetupRunFile {
         (runs) => {
           this.runs ??= runs
           this.pruneRemoved()
-          const listeners = this.retryListeners
-          this.retryListeners = undefined
-          listeners?.forEach((notify) => this.list().forEach((run) => this.announce(run, notify)))
+          this.replayInitialListeners()
         },
         (error: unknown) => {
           this.handleReadError(error)
