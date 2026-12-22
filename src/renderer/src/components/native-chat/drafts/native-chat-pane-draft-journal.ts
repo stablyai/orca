@@ -180,11 +180,16 @@ export function replayPaneTransfer(
   }
   let pending = false
   const write = (scope: string, next: Draft | null) => {
+    // One write can contain edits from several windows' pending transfers.
+    const ids = replayedPaneEdits.get(scope)?.ids ?? []
+    if (!ids.includes(id)) {
+      ids.push(id)
+    }
     replayedPaneEdits.set(scope, {
       before: null,
       at: next?.savedAt ?? at,
       cleared: !next,
-      id
+      ids
     })
     if (!next) {
       removedAt.set(scope, at)

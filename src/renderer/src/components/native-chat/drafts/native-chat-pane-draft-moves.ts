@@ -30,7 +30,7 @@ type Recovery = {
 type Recoveries = ReverseIndexedMap<string, Recovery, string>
 const moves = new Map<string, string>()
 const checkpoints = new Map<string, string[]>()
-export const previousPaneDrafts = new Map<string, Recovery>()
+export const previousPaneDrafts = new Map<string, Partial<Recovery>>()
 let startup: Recoveries | undefined
 const onLoaded = new Set<() => void>()
 
@@ -70,11 +70,17 @@ export function noteSavedPaneDraft(
   owner: NativeChatComposerDraftOwner | undefined,
   savedAt: number
 ): void {
-  if (!owner || !isPaneScope(scope)) {
+  if (!isPaneScope(scope)) {
     return
   }
   const candidates = pendingPaneDraftRecoveries()
   const checkpoint = candidates.get(scope)
+  if (!owner) {
+    if (!checkpoint) {
+      previousPaneDrafts.set(scope, { sourceAt: savedAt })
+    }
+    return
+  }
   // Another process can save to the old address after an interrupted move.
   const matches =
     checkpoint?.worktreeId === owner.workspaceId &&
@@ -179,7 +185,7 @@ export function pendingPaneDraftRecoveries(): Recoveries {
 export function reservePreviousPaneDraft(from: string): boolean {
   const candidate = startup?.get(from)
   const draft = records.get(from)
-  if (!candidate?.executionHostId || !draft) {
+  if (!candidate || !draft) {
     return false
   }
   previousPaneDrafts.set(from, { ...candidate, sourceAt: draft.savedAt })
@@ -202,16 +208,10 @@ export function preparePaneDraftMove(
   try {
     const draft = records.get(from)
     const owner = draft?.owner ?? resolveNativeChatComposerDraftOwner(from)
+    const sourceAt = draft?.savedAt ?? Date.now()
     localStorage.setItem(
       key,
-      JSON.stringify([
-        from,
-        worktreeId,
-        ptyId,
-        other,
-        draft?.savedAt ?? Date.now(),
-        owner?.executionHostId
-      ])
+      JSON.stringify([from, worktreeId, ptyId, other, sourceAt, owner?.executionHostId])
     )
     if (!other) {
       return (outcome) =>
@@ -289,10 +289,10 @@ export function confirmDraftRemovals(
         continue
       }
       dirtyScopes.delete(source)
-      const replayId = replayedPaneEdits.get(source)?.id
+      const replayIds = replayedPaneEdits.get(source)?.ids
       replayedPaneEdits.delete(source)
       refusedScopes.delete(source)
-      pruneNativeChatComposerDraftJournal(source, retired.sourceAt, replayId)
+      pruneNativeChatComposerDraftJournal(source, retired.sourceAt, replayIds)
       forgetPaneDraftMove(source)
       channel?.postMessage({ scopeKey: source })
     } else {

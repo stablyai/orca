@@ -28,7 +28,7 @@ import {
 it('keeps a draft with the same live pane across two frames and a failed first read', async () => {
   const storage = createMemoryNativeChatComposerDraftStorage()
   const read = Promise.withResolvers<void>()
-  const load = storage.loadAll
+  const load = storage.loadAll.bind(storage)
   vi.useFakeTimers()
   storage.loadAll = async () => {
     await read.promise
@@ -67,9 +67,12 @@ it('keeps a draft with the same live pane across two frames and a failed first r
   })
 })
 
-it.each(['live', undefined])(
-  'recovers a disconnected draft only for the same host, workspace, leaf and any known process (%s)',
-  async (panePtyId) => {
+it.each([
+  ['live', 'tab-1'],
+  [undefined, 'old']
+] as const)(
+  'automatically moves a disconnected draft only for the same host, workspace, leaf and known process (%s)',
+  async (panePtyId, expectedTab) => {
     const storage = createMemoryNativeChatComposerDraftStorage()
     const owner = {
       workspaceId: WT,
@@ -96,13 +99,15 @@ it.each(['live', undefined])(
     await init()
     await hydrateNativeChatComposerDrafts()
     await nativeChatComposerDraftWritesSettled()
-    expect([...storage.drafts.keys()].sort()).toEqual([
-      `foreign:${LEAF_A}`,
-      `old:${LEAF_B}`,
-      `tab-1:${LEAF_A}`,
-      `unrelated:${LEAF_A}`
-    ])
-    expect(storage.drafts.get(`tab-1:${LEAF_A}`)?.text).toBe('Unsent')
+    expect([...storage.drafts.keys()].sort()).toEqual(
+      [
+        `foreign:${LEAF_A}`,
+        `old:${LEAF_B}`,
+        `${expectedTab}:${LEAF_A}`,
+        `unrelated:${LEAF_A}`
+      ].sort()
+    )
+    expect(storage.drafts.get(`${expectedTab}:${LEAF_A}`)?.text).toBe('Unsent')
   }
 )
 

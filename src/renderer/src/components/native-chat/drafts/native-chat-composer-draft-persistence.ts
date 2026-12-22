@@ -46,7 +46,11 @@ export {
   unavailableNativeChatComposerDraftImage
 } from './native-chat-composer-draft-saved-form'
 
-function confirm(scopeKey: string, change: UnconfirmedDraftChange, replayId?: string): void {
+function confirm(
+  scopeKey: string,
+  change: UnconfirmedDraftChange,
+  replayIds?: readonly string[]
+): void {
   if (unconfirmed.get(scopeKey) === change) {
     unconfirmed.delete(scopeKey)
     replayedPaneEdits.delete(scopeKey)
@@ -54,7 +58,8 @@ function confirm(scopeKey: string, change: UnconfirmedDraftChange, replayId?: st
       notifyScope(scopeKey)
     }
   }
-  pruneNativeChatComposerDraftJournal(scopeKey, change.at, replayId ?? change.transfer?.id)
+  const ids = change.transfer ? [...(replayIds ?? []), change.transfer.id] : replayIds
+  pruneNativeChatComposerDraftJournal(scopeKey, change.at, ids)
   channel?.postMessage({ scopeKey })
   if (paneDrafts.confirmDraftRemovals(scopeKey, change, channel)) {
     flushNativeChatComposerDrafts()
@@ -105,7 +110,7 @@ function persist(scopeKey: string): void {
         : storage.remove([scopeKey])
   const written = write.then(
     () => {
-      confirm(scopeKey, change, replay?.id)
+      confirm(scopeKey, change, replay?.ids)
       return true
     },
     (error: unknown) => {

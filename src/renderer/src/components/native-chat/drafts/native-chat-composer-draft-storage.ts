@@ -82,7 +82,7 @@ export type NativeChatComposerDraftStorage = {
       committed?: boolean
     ) => StoredNativeChatComposerDraft | null | undefined,
     retire?: Iterable<string>,
-    receipt?: string
+    receipts?: readonly string[]
   ): Promise<void>
 }
 
@@ -129,7 +129,7 @@ export function createMemoryNativeChatComposerDraftStorage(): NativeChatComposer
         committed?: boolean
       ) => StoredNativeChatComposerDraft | null | undefined,
       retire?: Iterable<string>,
-      receipt?: string
+      receipts: readonly string[] = []
     ) => {
       if (storage.refuseWrites) {
         return Promise.reject(new DOMException('refused', 'QuotaExceededError'))
@@ -141,13 +141,14 @@ export function createMemoryNativeChatComposerDraftStorage(): NativeChatComposer
       const next = apply(
         drafts.get(scopeKey),
         sources,
-        receipt ? committed.has(receipt) || committed.has(receipt.split(':', 1)[0]!) : false
+        receipts.length > 0 &&
+          receipts.every((id) => committed.has(id) || committed.has(id.split(':', 1)[0]!))
       )
       if (next === undefined) {
         return Promise.resolve()
       }
-      if (receipt) {
-        committed.set(receipt, Date.now())
+      for (const id of receipts) {
+        committed.set(id, Date.now())
       }
       for (const key of sources.keys()) {
         drafts.delete(key)

@@ -143,7 +143,7 @@ export function replayNativeChatComposerDraftJournal(
     const { scopeKey: scope, transfer, draft } = entry
     if (transfer) {
       if (!replayPaneTransfer(entry, transfer, drafts, changed, removedAt, receipts)) {
-        pruneNativeChatComposerDraftJournal(scope, entry.at, transfer.id)
+        pruneNativeChatComposerDraftJournal(scope, entry.at, [transfer.id])
       }
       continue
     }
@@ -209,31 +209,38 @@ export function journalNativeChatComposerDraftChanges(
     return
   }
   const held = allEntries()
-  const kept = held.filter((entry) => {
-    if (entry.run === THIS_RUN && entry.at <= (submitted.get(entry.scopeKey) ?? -Infinity)) {
-      return false
+  const kept = held.filter(
+    (entry) => entry.run !== THIS_RUN || entry.at > (submitted.get(entry.scopeKey) ?? -Infinity)
+  )
+  const replaceable = (entry: JournalEntry) =>
+    !isAddition(entry) &&
+    (!entry.transfer || entry.run === THIS_RUN) &&
+    entry.at <= (edits.get(entry.scopeKey)?.at ?? -Infinity)
+  // Credit an old checkpoint's space only when its replacement fits.
+  const space = new Map<string, number>()
+  let used = 2
+  for (const entry of kept) {
+    if (isAddition(entry) || (entry.transfer && !entry.draft)) {
+      continue
     }
-    return (
-      isAddition(entry) ||
-      (entry.transfer && entry.run !== THIS_RUN) ||
-      entry.at > (edits.get(entry.scopeKey)?.at ?? -Infinity)
-    )
-  })
-  let used = JSON.stringify(
-    kept.filter((entry) => !isAddition(entry) && (entry.draft || !entry.transfer))
-  ).length
-  const added: JournalEntry[] = []
+    const size = JSON.stringify(entry).length + 1
+    used += size
+    if (replaceable(entry)) {
+      space.set(entry.scopeKey, (space.get(entry.scopeKey) ?? 0) + size)
+    }
+  }
+  const added = new Map<string, DraftEntry>()
   const transferred = new Map<string, DraftEntry>()
   const bySize = [...edits.values()]
     .map((entry) => ({ entry, size: JSON.stringify(entry).length + 1 }))
     .sort((left, right) => left.size - right.size)
   for (const { entry, size } of bySize) {
-    if (used + size <= MAX_JOURNAL_CHARS) {
-      used += size
-    } else if (entry.draft) {
+    const remaining = used - (space.get(entry.scopeKey) ?? 0)
+    if (entry.draft && remaining + size > MAX_JOURNAL_CHARS) {
       continue
     }
-    added.push(entry)
+    used = remaining + (entry.transfer && !entry.draft ? 0 : size)
+    added.set(entry.scopeKey, entry)
     if (entry.transfer) {
       for (const scope of [entry.scopeKey, ...entry.transfer.from]) {
         if ((transferred.get(scope)?.at ?? -Infinity) < entry.at) {
@@ -242,8 +249,9 @@ export function journalNativeChatComposerDraftChanges(
       }
     }
   }
-  if (added.length > 0 || (!edits.size && held.length !== kept.length)) {
-    const entries = [...kept, ...added].filter((entry) => {
+  if (added.size || (!edits.size && held.length !== kept.length)) {
+    const earlier = kept.filter((entry) => !added.has(entry.scopeKey) || !replaceable(entry))
+    const entries = [...earlier, ...added.values()].filter((entry) => {
       // An earlier hide may have journaled this input at an intermediate address.
       const moved = transferred.get(entry.scopeKey)
       return !(entry.run === THIS_RUN && moved && moved !== entry && entry.at <= moved.at)
@@ -251,13 +259,10 @@ export function journalNativeChatComposerDraftChanges(
     const transfers = entries.filter((entry) => !isAddition(entry) && entry.transfer)
     const ordinary = entries.filter((entry) => isAddition(entry) || !entry.transfer)
     if (!writeEntries(PANE_JOURNAL_KEY, transfers)) {
-      // Keep earlier source checkpoints until the replacement is durable.
-      const sources = new Set(
-        transfers.flatMap((entry) => (isAddition(entry) ? [] : (entry.transfer?.from ?? [])))
-      )
+      // A round trip can replace an ordinary checkpoint at the destination too.
       for (const entry of held) {
         if (
-          sources.has(entry.scopeKey) &&
+          transferred.has(entry.scopeKey) &&
           !ordinary.includes(entry) &&
           (isAddition(entry) || !entry.transfer)
         ) {
@@ -287,14 +292,15 @@ export function journalNativeChatComposerDraftAddition(
 export function pruneNativeChatComposerDraftJournal(
   scopeKey: string,
   confirmedAt: number,
-  transferId?: string
+  transferIds?: readonly string[]
 ): void {
   for (const key of [JOURNAL_KEY, PANE_JOURNAL_KEY]) {
     const entries = readEntries(key)
     const kept = entries.filter((entry) => {
       if (!isAddition(entry) && entry.transfer) {
-        if (transferId && entry.transfer.id === transferId) {
-          return [...replayedPaneEdits.values()].some((edit) => edit.id === transferId)
+        const { id } = entry.transfer
+        if (transferIds?.includes(id)) {
+          return [...replayedPaneEdits.values()].some((edit) => edit.ids.includes(id))
         }
         if (entry.run !== THIS_RUN) {
           return true

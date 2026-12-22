@@ -4,6 +4,7 @@ import {
   capturedPaneEdits,
   hasPendingPaneEdit,
   paneWrites,
+  replayedPaneEdits,
   rememberPaneEdit,
   type PendingPaneEdit,
   type ReplayedPaneEdit
@@ -102,7 +103,13 @@ export async function writeMovedPaneDraft(
     await Promise.all(earlier)
   }
   let result = input
-  const transferId = change.transfer?.id ?? replay?.id
+  const transferId = change.transfer?.id ?? replay?.ids.at(-1)
+  const receipts = change.transfer ? [change.transfer.id] : []
+  for (const key of [scope, ...(retire?.keys() ?? [])]) {
+    for (const id of replayedPaneEdits.get(key)?.ids ?? []) {
+      receipts.push(`${id}:${key}`)
+    }
+  }
   const keys = new Set<WriteKey>(replay ? [replay] : [])
   for (const copy of retire?.values() ?? []) {
     keys.add(copy.origin)
@@ -129,7 +136,8 @@ export async function writeMovedPaneDraft(
           const before =
             previous && previous.at === current?.savedAt ? previous.input : replay.before
           result =
-            (committed || current?.paneTransferId === replay.id) && change.at === replay.at
+            (committed || (replay.ids.length === 1 && current?.paneTransferId === transferId)) &&
+            change.at === replay.at
               ? current
               : rebasePaneDraft(before, input, current)
         }
@@ -147,7 +155,7 @@ export async function writeMovedPaneDraft(
         return result && transferId ? { ...result, paneTransferId: transferId } : result
       },
       retire?.keys(),
-      change.transfer?.id ?? (replay && `${replay.id}:${scope}`)
+      receipts
     )
     if (superseded) {
       return

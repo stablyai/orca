@@ -70,19 +70,12 @@ export function recoverFramePaneDrafts(
         source &&
         target &&
         source.tabId !== target.tabId &&
-        ptyId &&
         target.ptyId !== ptyId &&
         reservePreviousPaneDraft(from)
       ) {
         continue
       }
-      // An older draft lacks a process ID. Its unique leaf can move while siblings keep the tab open.
-      if (
-        source &&
-        target &&
-        source.tabId !== target.tabId &&
-        (ptyId ? target.ptyId === ptyId : executionHostId === target.host)
-      ) {
+      if (source && target && source.tabId !== target.tabId && target.ptyId === ptyId) {
         const move = {
           worktreeId,
           sourceTabId: source.tabId,

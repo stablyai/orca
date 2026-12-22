@@ -83,7 +83,7 @@ export function createIndexedDbNativeChatComposerDraftStorage(
           drafts.delete(scopeKey)
         }
       }),
-    update: async (scopeKey, apply, retire, receipt) => {
+    update: async (scopeKey, apply, retire, receipts = []) => {
       const transaction = (await database()).transaction(DRAFTS, 'readwrite')
       const done = committedTransaction(transaction)
       const drafts = transaction.objectStore(DRAFTS)
@@ -94,10 +94,12 @@ export function createIndexedDbNativeChatComposerDraftStorage(
         source.onsuccess = () => sources.set(key, source.result)
       }
       // Another renderer can finish the same recovery between loadAll and this transaction.
-      const prior =
-        receipt && !retire
-          ? [drafts.get([RECEIPT, receipt]), drafts.get([RECEIPT, receipt.split(':', 1)[0]!])]
-          : []
+      const prior = retire
+        ? []
+        : receipts.map((id) => [
+            drafts.get([RECEIPT, id]),
+            drafts.get([RECEIPT, id.split(':', 1)[0]!])
+          ])
       const read = drafts.get(scopeKey)
       let failure: { error: unknown } | undefined
       // Why inside the read's callback: the write must land in the same transaction as the read.
@@ -106,13 +108,14 @@ export function createIndexedDbNativeChatComposerDraftStorage(
           const next = apply(
             read.result,
             sources,
-            prior.some((request) => request.result != null)
+            prior.length > 0 &&
+              prior.every((pair) => pair.some((request) => request.result != null))
           )
           if (next === undefined) {
             return
           }
-          if (receipt) {
-            drafts.put(Date.now(), [RECEIPT, receipt])
+          for (const id of receipts) {
+            drafts.put(Date.now(), [RECEIPT, id])
           }
           if (next) {
             drafts.put(next, scopeKey)

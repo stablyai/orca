@@ -161,11 +161,11 @@ it.each(['before', 'during'])(
   }
 )
 
-it('retries only the unfinished half of an interrupted two-address clear', async () => {
+it('retries the unfinished half of a clear even when another transfer also edits it', async () => {
   const storage = createMemoryNativeChatComposerDraftStorage()
   const draft = { text: 'Sent', images: [], savedAt: 1 }
   storage.drafts.set(from, draft)
-  storage.drafts.set(to, draft)
+  storage.drafts.set(to, { ...draft, text: 'SentMore', savedAt: 2 })
   localStorage.setItem(
     'orca:nativeChatPaneDraftJournal:v1',
     JSON.stringify([
@@ -178,6 +178,16 @@ it('retries only the unfinished half of an interrupted two-address clear', async
           from: [from],
           shown: draft,
           cleared: { [from]: 1, [to]: 1 }
+        }
+      },
+      {
+        scopeKey: `third:${LEAF_A}`,
+        at: 3,
+        draft: { ...draft, text: 'More!', savedAt: 3 },
+        transfer: {
+          id: 'bbbb2222-0000-4000-8000-000000000002',
+          from: [to],
+          shown: { ...draft, text: 'More', savedAt: 2 }
         }
       }
     ])
@@ -195,13 +205,16 @@ it('retries only the unfinished half of an interrupted two-address clear', async
   expect([...storage.drafts.keys()]).toEqual([to])
   clearNativeChatComposerDraftsForTests()
   storage.update = update
-  storage.drafts.set(from, { ...draft, text: 'Sent again', savedAt: 3 })
+  storage.drafts.set(from, { ...draft, text: 'Sent again', savedAt: 4 })
   setNativeChatComposerDraftStorageForTests(storage)
   await hydrateNativeChatComposerDrafts()
   await nativeChatComposerDraftWritesSettled()
-  expect([...storage.drafts].map(([scope, saved]) => [scope, saved.text])).toEqual([
-    [from, 'Sent again']
-  ])
+  expect(
+    Object.fromEntries([...storage.drafts].map(([scope, saved]) => [scope, saved.text]))
+  ).toEqual({
+    [from]: 'Sent again',
+    [to]: 'More!'
+  })
 })
 
 it('clears only the original text after an interrupted move of a large draft', async () => {

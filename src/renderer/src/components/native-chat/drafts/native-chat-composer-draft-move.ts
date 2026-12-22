@@ -69,33 +69,36 @@ function previousPaneDraft(to: string) {
   if (!pane || !owner?.panePtyId) {
     return
   }
-  let found: { move: TerminalLeafMoveRequest; draft: NativeChatComposerDraft } | undefined
+  let found:
+    | {
+        move: TerminalLeafMoveRequest
+        draft: NativeChatComposerDraft
+        copyOnly: boolean
+      }
+    | undefined
   for (const [from, saved] of previousPaneDrafts) {
     const source = parsePaneKey(from)
-    if (
-      source?.leafId !== pane.leafId ||
-      source.tabId === pane.tabId ||
-      saved.worktreeId !== owner.workspaceId ||
-      saved.executionHostId !== owner.executionHostId
-    ) {
+    if (source?.leafId !== pane.leafId || source.tabId === pane.tabId) {
       continue
     }
     const draft = records.get(from)
+    const live = resolveNativeChatComposerDraftOwner(from)
     if (
       !draft ||
       draft.savedAt !== saved.sourceAt ||
       hasLocalChange(from) ||
-      (draft.owner &&
-        (draft.owner.workspaceId !== owner.workspaceId ||
-          draft.owner.executionHostId !== owner.executionHostId))
+      (saved.worktreeId && saved.worktreeId !== owner.workspaceId) ||
+      (saved.executionHostId && saved.executionHostId !== owner.executionHostId) ||
+      [draft.owner, live].some(
+        (route) =>
+          route &&
+          (route.workspaceId !== owner.workspaceId ||
+            route.executionHostId !== owner.executionHostId)
+      )
     ) {
       continue
     }
-    if (
-      found ||
-      resolveNativeChatComposerDraftOwner(from)?.panePtyId ||
-      saved.ptyId === owner.panePtyId
-    ) {
+    if (found || live?.panePtyId) {
       return
     }
     const move = {
@@ -105,24 +108,54 @@ function previousPaneDraft(to: string) {
       leafId: pane.leafId,
       ptyId: owner.panePtyId
     }
-    found = { move, draft }
+    found = { move, draft, copyOnly: !saved.worktreeId || !saved.executionHostId }
   }
   return found
 }
 
-/** Consult saved drafts only while the pane menu is open. Recheck both owners on selection. */
-export function restorePreviousPaneDraft(to: string): (() => boolean) | undefined {
+/** The user can copy unassigned input locally, but it must never bind to a host or a process. */
+export function previousPaneDraftAction(to: string) {
   const held = previousPaneDraft(to)
   if (!held) {
     return
   }
-  return () => {
+  const current = () => {
     const next = previousPaneDraft(to)
-    if (next?.draft !== held.draft || next.move.ptyId !== held.move.ptyId) {
-      return false
+    return (
+      next?.draft === held.draft &&
+      next.move.ptyId === held.move.ptyId &&
+      next.copyOnly === held.copyOnly &&
+      next.move.worktreeId === held.move.worktreeId
+    )
+  }
+  if (held.copyOnly) {
+    const { text, images, pastedTextFiles } = held.draft
+    if (!text && !images.length) {
+      return
     }
-    moveNativeChatPaneDraft(next.move)
-    return true
+    return {
+      kind: 'copy' as const,
+      read: () =>
+        current()
+          ? [
+              text,
+              ...images.map((image) => image.path || image.unavailableName),
+              ...Object.values(pastedTextFiles ?? {})
+            ]
+              .filter(Boolean)
+              .join('\n')
+          : undefined
+    }
+  }
+  return {
+    kind: 'restore' as const,
+    restore: () => {
+      if (!current()) {
+        return false
+      }
+      moveNativeChatPaneDraft(held.move)
+      return true
+    }
   }
 }
 

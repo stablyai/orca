@@ -15,7 +15,7 @@ export type PendingPaneEdit = {
   draft: Draft
   submitted?: UnconfirmedDraftChange
 }
-export type ReplayedPaneEdit = { before: Draft | null; at: number; id: string; cleared: boolean }
+export type ReplayedPaneEdit = { before: Draft | null; at: number; ids: string[]; cleared: boolean }
 export const replayedPaneEdits = new Map<string, ReplayedPaneEdit>()
 export const failedPaneWrites = new WeakSet<UnconfirmedDraftChange>()
 export const paneWrites = new WeakMap<UnconfirmedDraftChange, Promise<boolean>>()

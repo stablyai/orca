@@ -25899,7 +25899,10 @@
       },
       "draftRestored": "Unsent draft restored in chat",
       "draftChanged": "The pane or draft changed. Reopen the menu to try again.",
-      "restoreDraft": "Restore Previous Chat Draft"
+      "restoreDraft": "Restore Previous Chat Draft",
+      "draftCopied": "Copied draft text and any file references",
+      "draftCopyFailed": "Couldn't copy the draft",
+      "copyPreviousDraft": "Copy Previous Chat Draft"
     },
     "settings": {
       "TerminalRendering": {
