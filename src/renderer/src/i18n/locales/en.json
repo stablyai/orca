@@ -29853,6 +29853,10 @@
         "hostRestarted": "The host restarted during the attachment upload.",
         "overLimit": "'{{fileName}}' is {{fileSize}}, over the {{limit}} chat attachment limit"
       }
+    },
+    "approval": {
+      "antigravityAutoReviewUnavailable": "Antigravity automatic review result and escalation reason are unavailable.",
+      "antigravityAutoReviewSummary": "Antigravity automatic review: {{decision}} ({{mode}})."
     }
   },
   "quitAndStopAllSessions": {

@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { AlertTriangle } from 'lucide-react-native'
+import { approvalDecisionReason } from '../../../../../../src/shared/agent-session/requests/prompts/approval-auto-review'
 import { approvalDetailPreview } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-detail-preview'
 import { readShellApprovalDetail } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
 import {
@@ -38,10 +39,11 @@ export function MobileNativeChatPermissionContext({
   const t = useMobileTranslation()
   const largeText = useLargeSystemText()
   const [reasonOpen, setReasonOpen] = useState(false)
+  const reason = approvalDecisionReason(permission, t)
   const neededPath = permission.blockedPath?.trim() || null
   if (
     !permission.description &&
-    !permission.decisionReason &&
+    !reason &&
     !neededPath &&
     !permission.subject &&
     !permission.detail &&
@@ -50,7 +52,6 @@ export function MobileNativeChatPermissionContext({
   ) {
     return null
   }
-  const reason = permission.decisionReason
   const reasonLong = reason ? exceedsLines(reason, 2, largeText ? 30 : 40) : false
   return (
     <View testID="native-chat-approval-content" style={styles.content}>

@@ -275,9 +275,10 @@ export class AcpTimelineTranslator {
     return events
   }
 
-  request(method: string, params: unknown, id: string | number) {
+  request(method: string, params: unknown, id: string | number, expectsAutoReview?: boolean) {
     const { sessionId } = this.options
-    const options = { sessionId, dialect: this.dialect, tools: this.ownership.tools }
+    const { tools } = this.ownership
+    const options = { sessionId, dialect: this.dialect, tools, expectsAutoReview }
     const translated = translateAcpRequest(method, params, id, options)
     // A card the session's own agent opens live, never on load, before the card joins a turn.
     const read = this.beforeRequest && acpSteerReadRequest(method, params, translated, options)

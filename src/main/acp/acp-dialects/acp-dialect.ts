@@ -1,17 +1,11 @@
 import type { AgentSessionHostStatusPresentation } from '../../../shared/agent-session/view/agent-session-host-status-rows'
 import type { AgentSessionAccountKind } from '../../../shared/agent-session/failures/agent-session-availability'
-import type {
-  AgentSessionContextUsage,
-  AgentSessionContextUsed
-} from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import type * as usage from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { AgentSessionProviderRetry } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionInteractionMode } from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import type { AgentJournalPlanApprovalSubject } from '../../../shared/agent-session/journal/agent-session-journal-approval-subject'
-import type {
-  AgentJournalThreadGoal,
-  AgentJournalToolCallItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type * as journal from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionPromptResponse } from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import type {
   NativeChatBackgroundTaskBlock,
@@ -22,10 +16,7 @@ import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpHiddenCommands } from './acp-context-report-dialect'
 import type { AcpSessionSteering } from './acp-steering-dialect'
 import type { AcpAgentTaskKill, AcpBackgroundTaskStop } from './acp-background-task-kill-dialect'
-import type {
-  StructuredAgentListedSelection,
-  StructuredAgentSwitchedEffort
-} from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
+import type * as structuredAgent from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import type {
   AvailableCommand,
@@ -152,7 +143,7 @@ export type AcpChildSessionReport = {
 export type AcpThreadGoalReport = {
   goal:
     | ({ id: string } & Pick<
-        AgentJournalThreadGoal,
+        journal.AgentJournalThreadGoal,
         'objective' | 'status' | 'tokenBudget' | 'tokensUsed' | 'timeUsedSeconds'
       >)
     | null
@@ -175,12 +166,12 @@ export type AcpDialectNotification =
       /** A held provisional failure fails the turn only when the prompt fails; any other end
        *  flushes it as text. */
       commitOnlyOnFailure?: true
-      usage?: AgentSessionContextUsage
+      usage?: usage.AgentSessionContextUsage
       /** A model response completed; see `usageAwaitsResponse`. */
       responded?: true
       /** Used count from a completed response's billing; applies only while the session has never
        *  reported `usage.used`. */
-      billedUsed?: AgentSessionContextUsed
+      billedUsed?: usage.AgentSessionContextUsed
       backgroundTasks?: AcpBackgroundTaskUpdate[]
       subagents?: AcpSubagentUpdate[]
       child?: AcpChildSessionReport
@@ -296,23 +287,30 @@ export type AcpDialect = AcpHiddenCommands & {
   /** A diff with no old text is a file the call created; others also omit it for edits. */
   diffNullOldTextIsNewFile?: true
   /** The call's own input already shows its edits, so its `diffCount` diff items would show each file twice. */
-  diffRepeatsCall?(call: AgentJournalToolCallItem, diffCount: number): boolean
+  diffRepeatsCall?(call: journal.AgentJournalToolCallItem, diffCount: number): boolean
+  permissionReview?(
+    params: unknown,
+    context?: { expectsAutoReview?: boolean }
+  ): Pick<journal.AgentJournalApprovalItem, 'decisionReason' | 'automaticReview'> | undefined
   toolName?(update: ToolCallUpdate): string | undefined
   /** The plan a permission request asks to approve; its card shows the plan instead of a tool call. */
   planApproval?(toolCall: ToolCallUpdate): AgentJournalPlanApprovalSubject | undefined
   toolBackgroundTasks?(
     update: ToolCallUpdate,
-    tool: AgentJournalToolCallItem,
+    tool: journal.AgentJournalToolCallItem,
     at?: number
   ): AcpBackgroundTaskUpdate[]
   /** A completed receipt that still runs in the background: its background id (and optional pid), or false. */
   toolReceiptRunning?(update: ToolCallUpdate): { taskId: string; pid?: number } | false
   agentTaskKill?: AcpAgentTaskKill
-  toolSubagents?(update: ToolCallUpdate, tool: AgentJournalToolCallItem): AcpSubagentUpdate[]
+  toolSubagents?(
+    update: ToolCallUpdate,
+    tool: journal.AgentJournalToolCallItem
+  ): AcpSubagentUpdate[]
   /** Background work whose completion may go unreported after a turn ends (gates idle stop only). */
   toolIdleWork?(
     update: ToolCallUpdate,
-    tool?: AgentJournalToolCallItem
+    tool?: journal.AgentJournalToolCallItem
   ): AcpIdleWorkChange | undefined
   /** Whether a tool update belongs to a running or settled async background job rather than
    *  blocking foreground work. */
@@ -338,8 +336,8 @@ export type AcpDialect = AcpHiddenCommands & {
   /** Flat per-effort model ids on the ACP model select that collapse into a model family + effort. */
   modelVariantFamilies?: AcpModelVariantFamilies
   /** A saved model id the chat lists as another row and effort, e.g. a family's level id. */
-  listedSelection?: StructuredAgentListedSelection
-  switchedEffort?: StructuredAgentSwitchedEffort
+  listedSelection?: structuredAgent.StructuredAgentListedSelection
+  switchedEffort?: structuredAgent.StructuredAgentSwitchedEffort
   /** Native thinking choices remain valid across models; the agent clamps unsupported levels. */
   clampsUnlistedEffort?: true
   /** Opt-in because advertising forms changes agent behaviour; requests use the generic handlers. */
@@ -390,7 +388,7 @@ export type AcpDialect = AcpHiddenCommands & {
   keepStricterAdoptedMode?: true
   hookBlock?(meta: unknown): AcpHookBlock | undefined
   /** Context the agent reports in the prompt result's `_meta`. */
-  promptUsage?(meta: unknown, at: number): AgentSessionContextUsage | undefined
+  promptUsage?(meta: unknown, at: number): usage.AgentSessionContextUsage | undefined
   failedTurnText?(stopReason: string): string
   compactionReply?(text: string): AcpCompactionReply | undefined
   /** Context tokens before and after a compaction, as its reply states them. */
