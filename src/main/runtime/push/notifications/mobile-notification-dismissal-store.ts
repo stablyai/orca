@@ -17,10 +17,12 @@ import {
   readDismissalEntries,
   readDismissalEntry,
   retainDismissalEntries,
+  toDeliveredNotificationRecord,
   type DeliveredNotificationRecord,
   type DismissalEvent,
   type DismissalRecordEntry
 } from './mobile-notification-dismissal-entries'
+import { MobileNotificationQuestionIndex } from './mobile-notification-question-index'
 
 export type { DeliveredNotificationRecord } from './mobile-notification-dismissal-entries'
 
@@ -38,6 +40,7 @@ type PendingEvent = DismissalEvent & { notificationId: string; at: number }
  */
 export class MobileNotificationDismissalStore {
   private entries: DismissalRecordEntry[] = []
+  private readonly questionIndex = new MobileNotificationQuestionIndex()
   private hasDistinctKeys: boolean | undefined
   private historyKnown = false
   private pending: PendingEvent[] = []
@@ -61,7 +64,7 @@ export class MobileNotificationDismissalStore {
     const unread = this.hydrate()
     if (unread) {
       // Show what an older build's file says while the stored history stays unread.
-      this.entries = unread.legacy ?? []
+      this.setEntries(unread.legacy ?? [])
       this.scheduleRetry()
     }
   }
@@ -79,6 +82,7 @@ export class MobileNotificationDismissalStore {
     const previous = this.entries
     const next = applyDismissalEvent(previous, { ...event, notificationId }, now)
     this.entries = next
+    this.questionIndex.onRecord(event, notificationId, previous, next)
     if (event.type === 'notification' && next.at(-1)?.notificationId !== notificationId) {
       return
     }
@@ -153,27 +157,17 @@ export class MobileNotificationDismissalStore {
     const now = Date.now()
     return this.entries
       .filter((entry) => isLiveDismissalEntry(entry, now))
-      .map(
-        ({
-          notificationId,
-          notificationEpoch,
-          notificationSeq,
-          structuredOrigin,
-          workspaceExecutionHostId,
-          worktreeId,
-          paneKey,
-          executionHost
-        }) => ({
-          notificationId,
-          notificationEpoch,
-          notificationSeq,
-          ...(structuredOrigin ? { structuredOrigin } : {}),
-          ...(worktreeId ? { worktreeId } : {}),
-          ...(paneKey ? { paneKey } : {}),
-          ...(workspaceExecutionHostId !== undefined ? { workspaceExecutionHostId } : {}),
-          ...(executionHost ? { executionHost } : {})
-        })
-      )
+      .map(toDeliveredNotificationRecord)
+  }
+
+  liveQuestionDeliveriesForSession(sessionId: string): readonly DeliveredNotificationRecord[] {
+    return this.questionIndex.liveForSession(this.entries, sessionId)
+  }
+
+  liveQuestionDeliveriesBySession(
+    sessionIds?: ReadonlySet<string>
+  ): Map<string, DeliveredNotificationRecord[]> {
+    return this.questionIndex.liveBySession(this.entries, sessionIds)
   }
 
   reconcile(delivered: readonly DeliveredNotificationIdentity[]): DeliveredNotificationIdentity[] {
@@ -245,9 +239,14 @@ export class MobileNotificationDismissalStore {
     this.dirtyKeys = this.dirty ? 'full' : null
     this.reinsertedKeys.clear()
     this.pending.length = 0
-    this.entries = entries
+    this.setEntries(entries)
     this.historyKnown = true
     return undefined
+  }
+
+  private setEntries(entries: DismissalRecordEntry[]): void {
+    this.entries = entries
+    this.questionIndex.reset(entries)
   }
 
   private persist(changedEntries: readonly DismissalRecordEntry[] = this.entries): boolean {
