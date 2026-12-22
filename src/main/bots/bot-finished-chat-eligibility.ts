@@ -14,6 +14,7 @@ import {
   folderWorkspaceKey,
   parseWorkspaceKey
 } from '../../shared/workspace/identity/workspace-scope'
+import { journalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   closeStructuredAgentSessionChild,
@@ -45,6 +46,8 @@ export type BotChatCloseGuards = {
   owesNothing: (fromIds: readonly OrcaSessionId[], matchIds: ReadonlySet<string>) => boolean
 }
 
+/** Reads an unloaded chat through the reader pool so it stays unloaded: loaded after a restart, it
+ *  carries the replaced runtime's fence, and the close's admission never calls it idle. */
 export async function hasQueuedRecoverableSubmission(
   host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
   sessionId: OrcaSessionId
@@ -53,8 +56,10 @@ export async function hasQueuedRecoverableSubmission(
     return false
   }
   try {
-    const reads = await host.journalReads(sessionId)
-    const { submissions } = await reads.input({ kind: 'recoverable-submissions' })
+    const { submissions } = await journalSqlReads(
+      host.deps.journalDatabase.readers,
+      sessionId
+    ).input({ kind: 'recoverable-submissions' })
     return submissions.some(isQueuedAgentJournalSubmission)
   } catch {
     return true

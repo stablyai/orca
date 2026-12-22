@@ -180,7 +180,9 @@ export function RemoteServerAboutRow({
             label={
               failed
                 ? t('auto.components.settings.RemoteServerUpdateDialog.retry', 'Retry')
-                : t('settings.about.action.update', 'Update')
+                : entry.updateAnyway
+                  ? t('auto.components.settings.managedServers.row.updateAnyway', 'Update anyway')
+                  : t('settings.about.action.update', 'Update')
             }
             armedLabel={t('settings.about.servers.restartOne', 'Restart?')}
             question={getServerRestartQuestion([entry], t)}
@@ -191,7 +193,10 @@ export function RemoteServerAboutRow({
             restingName={
               failed
                 ? t('settings.about.servers.retryOne', 'Retry {{name}}', { name: entry.name })
-                : t('settings.about.servers.updateOne', 'Update {{name}}', { name: entry.name })
+                : entry.updateAnyway
+                  ? // The visible label plus the server, so every language keeps the label in the name.
+                    `${t('auto.components.settings.managedServers.row.updateAnyway', 'Update anyway')} ${entry.name}`
+                  : t('settings.about.servers.updateOne', 'Update {{name}}', { name: entry.name })
             }
             describedBy={failed && help ? errorId : undefined}
             onArm={onArm}

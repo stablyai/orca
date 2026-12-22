@@ -1,4 +1,4 @@
-import { constants } from 'node:fs'
+import { constants, type BigIntStats } from 'node:fs'
 import { chmod, link, open, rename, rm, type FileHandle } from 'node:fs/promises'
 import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
 import { bestEffortFsyncDirectory } from '../../shared/secure-storage/secure-file-async-write'
@@ -34,6 +34,10 @@ const POSIX_READ_FLAGS =
   constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)
 const POSIX_CREATE_PRIVATE_FLAGS =
   constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0)
+
+function isPrivateEmptyFile(stats: BigIntStats | null): boolean {
+  return !!stats?.isFile() && stats.size === 0n && (stats.mode & 0o077n) === 0n
+}
 
 async function restoreAfterPublishError(
   heldPath: string,
@@ -100,7 +104,7 @@ export async function publishPosixCredentialFile(
   expected: string | null,
   readRaw: (file: string) => Promise<string | null>,
   parseCredential: (raw: string) => AntigravityNativeCredential,
-  beforeWrite?: () => void
+  beforeWrite?: () => void | Promise<void>
 ): Promise<void> {
   const paths = credentialStagePaths(path)
   await ensurePrivateStageDir(paths.stageDir)
@@ -128,9 +132,9 @@ export async function publishPosixCredentialFile(
       if (isCompromised()) {
         throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
       }
-      if (expected === null) {
-        beforeWrite?.()
-        if (!(await linkFileWithoutOverwrite(temp, path))) {
+      if (expected === null && !isPrivateEmptyFile(await lstatBigIntOrNull(path))) {
+        await beforeWrite?.()
+        if (isCompromised() || !(await linkFileWithoutOverwrite(temp, path))) {
           throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
         }
         published = true
@@ -183,7 +187,7 @@ export async function publishPosixCredentialFile(
           }
           metaBefore = await heldHandle.stat({ bigint: true })
           const bytes = await readPrivateHandleBounded(heldHandle, Number(metaBefore.size))
-          heldMatches = decodeUtf8CredentialBytes(bytes) === expected
+          heldMatches = decodeUtf8CredentialBytes(bytes) === (expected ?? '')
         }
       } catch {
         heldMatches = false
@@ -204,16 +208,14 @@ export async function publishPosixCredentialFile(
         throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
       }
       const hasDisplacedMutation = async (): Promise<boolean> => {
-        if (metaBefore === undefined || !heldHandle) {
-          return false
-        }
-        const metaAfter = await heldHandle.stat({ bigint: true })
-        return metaAfter.size !== metaBefore.size || metaAfter.mtimeNs !== metaBefore.mtimeNs
+        const after = await heldHandle?.stat({ bigint: true })
+        return after?.size !== metaBefore?.size || after?.mtimeNs !== metaBefore?.mtimeNs
       }
       if (await lstatOrNull(path)) {
-        if (await readValidLiveCredential(path, readRaw, parseCredential)) {
+        const validLive = await readValidLiveCredential(path, readRaw, parseCredential)
+        const displacedMutated = await hasDisplacedMutation()
+        if (validLive || (expected === null && !displacedMutated)) {
           await bestEffortFsyncDirectory(paths.dir)
-          const displacedMutated = await hasDisplacedMutation()
           await releaseHeldHandle(true)
           if (!isCompromised()) {
             await (displacedMutated
@@ -230,14 +232,12 @@ export async function publishPosixCredentialFile(
         if (isCompromised()) {
           throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
         }
-        if (beforeWrite) {
-          beforeWrite()
-          if (!(await linkFileWithoutOverwrite(temp, path))) {
+        if (beforeWrite || expected === null) {
+          await beforeWrite?.()
+          if (isCompromised() || !(await linkFileWithoutOverwrite(temp, path))) {
             throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
           }
           published = true
-          await rm(temp, { force: true }).catch(() => {})
-          tempConsumed = true
         } else {
           // Single atomic rename publishes B and deletes `<id>.tmp` together (Node lacks RENAME_NOREPLACE; lstat above guards the normal race).
           await rename(temp, path)
@@ -259,7 +259,6 @@ export async function publishPosixCredentialFile(
       }
       try {
         await bestEffortFsyncDirectory(paths.dir)
-        await bestEffortFsyncDirectory(paths.stageDir)
         if (await hasDisplacedMutation()) {
           await releaseHeldHandle(true)
           if (!isCompromised()) {
@@ -268,10 +267,17 @@ export async function publishPosixCredentialFile(
           }
           throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
         }
+        if (!tempConsumed) {
+          await rm(temp, { force: true }).catch(() => rm(temp, { force: true }))
+          tempConsumed = true
+        }
+        await bestEffortFsyncDirectory(paths.stageDir)
         if (!isCompromised()) {
           await heldHandle!.close()
           heldHandle = undefined
-          await rm(held, { force: true })
+          await rm(held, { force: true }).catch((error) => {
+            throw Object.assign(markPublishedError(error), { cleanupOnly: true })
+          })
         } else {
           await releaseHeldHandle(true)
         }

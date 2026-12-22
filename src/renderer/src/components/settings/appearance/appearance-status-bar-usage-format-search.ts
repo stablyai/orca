@@ -11,7 +11,7 @@ export const getStatusBarUsageFormatEntry = createLocalizedCatalog((): SettingsS
   ),
   description: translate(
     'auto.components.settings.appearance.search.statusBarUsageFormat.description',
-    'Customize how each provider’s usage is written in the status bar with placeholders.'
+    'Use placeholders to format each provider’s usage in the status bar.'
   ),
   keywords: [
     ...translateSearchKeyword('auto.components.settings.appearance.search.00a028f25f', 'usage'),

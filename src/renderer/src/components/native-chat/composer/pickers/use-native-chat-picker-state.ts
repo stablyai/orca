@@ -31,6 +31,11 @@ import type {
 } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import { nativeChatPickerCommands } from '../../../../../../shared/native-chat/input/commands/native-chat-skill-visibility'
+import { setNativeChatComposerDraftSkillOrigin } from '../../drafts/native-chat-composer-draft-store'
+import {
+  isLiveNativeChatSkillOrigin,
+  resolveNativeChatSkillOrigin
+} from './native-chat-picked-skill-origin'
 import { useNativeChatSkills } from './use-native-chat-skills'
 import { useNativeChatSendClassification } from './use-native-chat-send-classification'
 import { useNativeChatPreferredSuggestion } from './use-native-chat-preferred-suggestion'
@@ -82,6 +87,8 @@ export function useNativeChatPickerState(args: {
   onPickerOpened?: () => void
   onPickerDemand?: (open: boolean) => void
   skillsChecking?: boolean
+  /** False in queued-message edit sessions so edits never write into a persisted draft's skill origin. */
+  persistSkillOrigin?: boolean
   textareaRef: RefObject<NativeChatComposerInput | null>
   setDraft: (value: string) => void
   setCaret: Dispatch<SetStateAction<number>>
@@ -104,6 +111,7 @@ export function useNativeChatPickerState(args: {
     onPickerOpened,
     onPickerDemand,
     skillsChecking = false,
+    persistSkillOrigin = true,
     textareaRef,
     setDraft,
     setCaret,
@@ -201,6 +209,15 @@ export function useNativeChatPickerState(args: {
     return () => onPickerDemand?.(false)
   }, [dismissalContext, menuOpen, onPickerDemand])
 
+  const onSkillOriginChange = useCallback(
+    (origin: string | null) => {
+      if (persistSkillOrigin) {
+        setNativeChatComposerDraftSkillOrigin(draftScopeKey, origin ?? undefined)
+      }
+    },
+    [draftScopeKey, persistSkillOrigin]
+  )
+
   const { completeItem, completeMention } = useNativeChatPickerCompletion({
     agent,
     terminalTabId,
@@ -209,6 +226,7 @@ export function useNativeChatPickerState(args: {
     autocomplete,
     disabledRef,
     skillOriginRef,
+    onSkillOriginChange,
     textareaRef,
     isComposing,
     mentionNameMatches,
@@ -220,8 +238,10 @@ export function useNativeChatPickerState(args: {
 
   const handleDraftOrCaretChange = useCallback(
     (value: string, nextCaret: number) => {
-      const firstToken = value.split(/\s/, 1)[0] ?? ''
-      if (skillOriginRef.current && firstToken !== skillOriginRef.current) {
+      if (
+        skillOriginRef.current &&
+        !isLiveNativeChatSkillOrigin(draftScopeKey, value, skillOriginRef.current)
+      ) {
         skillOriginRef.current = null
       }
       if (!dismissed || dismissed.context !== dismissalContext) {
@@ -258,6 +278,7 @@ export function useNativeChatPickerState(args: {
       dismissalContext,
       dismissed,
       draft,
+      draftScopeKey,
       handleMentionChange,
       mentionNameMatches,
       pickerCommands,
@@ -266,17 +287,23 @@ export function useNativeChatPickerState(args: {
     ]
   )
 
+  const readSkillOrigin = useCallback(
+    (value: string): string | null =>
+      resolveNativeChatSkillOrigin(draftScopeKey, value, skillOriginRef.current),
+    [draftScopeKey]
+  )
   const { classifySend, peekSendClassification } = useNativeChatSendClassification(
     agentCommands,
-    skillOriginRef,
+    readSkillOrigin,
     profile?.skillPrefix ?? null
   )
   const clearSkillOrigin = useCallback(() => {
     skillOriginRef.current = null
-  }, [])
+    onSkillOriginChange(null)
+  }, [onSkillOriginChange])
   const isPickedSkill = useCallback(
-    (value: string) => skillOriginRef.current === (value.split(/\s/, 1)[0] ?? ''),
-    []
+    (value: string) => readSkillOrigin(value) !== null,
+    [readSkillOrigin]
   )
   const slashMenu =
     pickerCommands.length > 0 || profile !== null || (sessionSkills?.length ?? 0) > 0

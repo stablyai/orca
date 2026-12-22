@@ -1,21 +1,9 @@
 import Database, { type SqliteStatement } from '../../../sqlite/sync-database'
-import type { SqliteBindings, SqliteRow } from '../../../sqlite/sqlite-statement'
+import { bindingBytes, type SqliteBindings, type SqliteRow } from '../../../sqlite/sqlite-statement'
 import type { JournalSqlWriteVolume } from '../journal-sql-protocol'
 
 const DIRECT_MUTATION = /^\s*(?:INSERT|UPDATE|DELETE|REPLACE)\b/i
 const RETURNING = /\bRETURNING\b/i
-
-function bindingBytes(parameters: SqliteBindings): number {
-  let bytes = 0
-  for (const value of parameters) {
-    if (typeof value === 'string') {
-      bytes += Buffer.byteLength(value)
-    } else if (ArrayBuffer.isView(value)) {
-      bytes += value.byteLength
-    }
-  }
-  return bytes
-}
 
 /** Used only by a traced journal writer. Ordinary SQLite connections use the original statement path. */
 export class JournalSqlWriteVolumeDatabase extends Database {
