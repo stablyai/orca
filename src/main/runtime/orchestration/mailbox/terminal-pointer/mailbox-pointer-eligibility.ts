@@ -50,6 +50,7 @@ type PointerSelection = {
   newestFirst?: boolean
   /** Only these types, by the typed inbox index. */
   types?: MessageType[]
+  urgentOnly?: boolean
 }
 
 function pointerExclusions(input: PointerSelection, excludeIds?: readonly string[]) {
@@ -108,6 +109,7 @@ export function selectOrchestrationPointerBatch(
     messages: input.db.getUndeliveredUnreadMessages(input.mailboxHandle, input.types, {
       ...pointerExclusions(input, held?.messageIds),
       newestFirst: input.newestFirst,
+      urgentOnly: input.urgentOnly,
       limit: ORCHESTRATION_DELIVERY_BATCH_LIMIT
     }),
     heldDeliveryId: held?.id

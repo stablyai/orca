@@ -99,7 +99,7 @@ export function selectJournalEligibleQueueCard(
   allowSteer: boolean,
   resolved?: Omit<ReturnType<typeof journalDomainInputEligibility>, 'work'>,
   childAcceptsInput = true,
-  mailJoinsTurn = true,
+  mailJoinsTurn: boolean | 'urgent' = true,
   picks?: JournalQueuePicks,
   takesSendNow = false,
   queueBoundary?: 'drain' | 'hold'

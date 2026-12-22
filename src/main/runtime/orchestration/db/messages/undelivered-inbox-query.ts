@@ -6,6 +6,8 @@ export type UndeliveredInboxOptions = {
   excludeTypes?: readonly string[]
   excludeIds?: readonly string[]
   excludeRunOwnedDirect?: boolean
+  /** Only mail that goes in while the agent writes its answer. */
+  urgentOnly?: boolean
   newestFirst?: boolean
   limit?: number
 }
@@ -31,6 +33,9 @@ export function undeliveredInboxQuery(
   if (types?.length) {
     conditions.push(`type IN (${types.map(() => '?').join(',')})`)
     params.push(...types)
+  }
+  if (options?.urgentOnly) {
+    conditions.push("(type IN ('escalation', 'question') OR priority = 'urgent')")
   }
   if (options?.excludeTypes?.length) {
     conditions.push(`type NOT IN (${options.excludeTypes.map(() => '?').join(',')})`)

@@ -18,10 +18,10 @@ let rig: QueuedMessageTestRig
 
 afterEach(() => rig.dispose())
 
-const MAIL: AgentMessageSource = {
-  kind: 'agent',
-  senders: [],
-  orchestration: { message: 'mail-notice', mailbox: 'term_b', dispatchId: null, messages: [] }
+const mail = (urgent?: true): AgentMessageSource => {
+  const messages = urgent ? [{ messageId: 'm1', runId: 'r1', from: 'term_a', urgent }] : []
+  const notice = { message: 'mail-notice' as const, mailbox: 'term_b', dispatchId: null, messages }
+  return { kind: 'agent', senders: [], orchestration: notice }
 }
 
 /** A running turn, with the live child writing its answer until the case says not. */
@@ -58,8 +58,9 @@ async function answering(options?: { agent: 'claude' }) {
 }
 
 /** Another agent's reply; how many times the provider was handed its words is `handed`. */
-async function reply(text: string): Promise<void> {
-  const sent = await rig.send(text, 'queue-if-active', { internal: true, from: MAIL }).result
+async function reply(text: string, urgent?: true): Promise<void> {
+  const from = mail(urgent)
+  const sent = await rig.send(text, 'queue-if-active', { internal: true, from }).result
   expect(sent).toMatchObject({ ok: true })
 }
 
@@ -87,6 +88,15 @@ describe("another agent's mail while Codex writes its answer", () => {
     await reply('reply one')
     await rig.send('use the other file').result
     await eventually(() => expect(handed('use the other file')).toBe(1))
+    expect(handed('reply one')).toBe(0)
+  })
+
+  it('lets a question past the waiting reply at once', async () => {
+    await answering()
+    await reply('reply one')
+    await reply('which file?', true)
+    await eventually(() => expect(handed('which file?')).toBe(1))
+    expect(rig.host.reads.writingAnswer(SESSION)).toBe(true)
     expect(handed('reply one')).toBe(0)
   })
 
