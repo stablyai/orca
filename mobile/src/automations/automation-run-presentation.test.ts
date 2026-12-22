@@ -1,7 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { automationRunFailure } from '../../../src/shared/automations/history/automation-run-failure-copy'
-import { automationRunErrorText } from './automation-run-presentation'
+import {
+  automationRunErrorText,
+  automationRunPrecheckSkipText
+} from './automation-run-presentation'
 import type { Translate } from '../i18n/mobile-i18n'
 
 // Echoes the key and params, so a test sees which copy was chosen.
@@ -63,5 +66,26 @@ describe('automationRunErrorText', () => {
         zhHant
       )
     ).toBe(stored)
+  })
+})
+
+describe('automationRunPrecheckSkipText', () => {
+  const precheck = (stderr: string, exitCode?: number | null) => ({
+    status: 'skipped_precheck',
+    precheckResult: { stdout: '', stderr, command: 'check', exitCode }
+  })
+
+  it('adds nothing to an ordinary skip with empty stderr', () => {
+    expect(automationRunPrecheckSkipText(precheck('', 1), t)).toBeNull()
+  })
+
+  it("shows the exit code and stderr's last line", () => {
+    expect(automationRunPrecheckSkipText(precheck('first\nValueError: bad\n', 1), t)).toBe(
+      'automations.runFailures.precheckExitLine {"exitCode":1,"line":"ValueError: bad"}'
+    )
+  })
+
+  it('shows only the line when an older host sent no exit code', () => {
+    expect(automationRunPrecheckSkipText(precheck('boom'), t)).toBe('boom')
   })
 })

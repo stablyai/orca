@@ -93,7 +93,12 @@ export const runSchema = z.looseObject({
     .object({ content: z.string(), capturedAt: z.number(), truncated: z.boolean() })
     .nullable(),
   precheckResult: z
-    .object({ stdout: z.string(), stderr: z.string(), command: z.string() })
+    .object({
+      stdout: z.string(),
+      stderr: z.string(),
+      command: z.string(),
+      exitCode: z.number().nullish()
+    })
     .nullable(),
   usage: z.object({ unavailableMessage: z.string().nullish() }).nullable(),
   // Only their sources are read, so a malformed event still lists the run. Older hosts omit triggeredBy.

@@ -21,7 +21,11 @@ import { spacing } from '../theme/mobile-theme'
 import type { MobileAutomationRow, MobileAutomationRun } from './automation-reply-schema'
 import type { AutomationRunObservation, AutomationRunScope } from './use-automation-runs'
 import { toAutomationOwnerPrecondition } from '../../../src/shared/automations/ownership/automation-owner-precondition'
-import { automationRunStatusLabel, runMatchesOutcome } from './automation-run-presentation'
+import {
+  automationRunPrecheckSkipText,
+  automationRunStatusLabel,
+  runMatchesOutcome
+} from './automation-run-presentation'
 
 // On an automation's page its name would repeat on every row, so the status leads there.
 function AutomationRunRow(props: {
@@ -41,11 +45,13 @@ function AutomationRunRow(props: {
       : run.trigger === 'event'
         ? sayAutomationRunEnglish(automationRunEventSourceKey(run))
         : t('automations.mobile.scheduled', 'Scheduled')
+  const summary = props.ownPage ? trigger : `${status} · ${trigger}`
+  const precheck = automationRunPrecheckSkipText(run, t)
   return (
     <ListRow
       title={props.ownPage ? status : run.title}
-      subtitle={props.ownPage ? trigger : `${status} · ${trigger}`}
-      subtitleLines={1}
+      subtitle={precheck ? `${summary}\n${precheck}` : summary}
+      subtitleLines={precheck ? 2 : 1}
       value={time}
       navigates
       accessibilityLabel={t('automations.mobile.runSummary', '{{title}}, {{status}}, {{date}}', {

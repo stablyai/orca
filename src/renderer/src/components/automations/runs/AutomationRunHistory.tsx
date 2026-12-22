@@ -15,6 +15,7 @@ import {
   AutomationRunWorkspaceCell
 } from './AutomationRunTableCells'
 import { isAutomationRunFolded } from './automation-run-occurrences'
+import { getAutomationPrecheckSkipDetail } from '../../../../../shared/automations/launch/automation-precheck'
 import { getAutomationRunWorkspaceDisplay } from './automation-run-workspace-display'
 import { useRevealAutomationRun } from './use-reveal-automation-run'
 import { AutomationOwnerConflictNotice } from '../hosts/AutomationOwnerConflictNotice'
@@ -298,7 +299,10 @@ export function AutomationRunHistory({
                     }}
                   >
                     <AutomationRunIdentityCell run={run} />
-                    <AutomationRunResultCell status={run.status} />
+                    <AutomationRunResultCell
+                      status={run.status}
+                      precheckSkipDetail={getAutomationPrecheckSkipDetail(run)}
+                    />
                     <AutomationRunWorkspaceCell display={workspaceLabel} />
                     <AutomationRunSpendCell
                       estimatedCostUsd={run.usage?.estimatedCostUsd}
