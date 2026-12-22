@@ -1,9 +1,10 @@
-import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { digestFileContent } from '../../../filesystem/file-content-observation'
+import { lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { parseWslUncPath, toLinuxPath } from '../../../../shared/file-access/wsl-paths'
 
-// Mark fallback copies so sync can refresh/remove them without touching user-created resources.
+// A recorded link must still point at its original source. A copied instruction must still match its digest.
 function getResourceCopyMarkerPath(managedHomePath: string, entryName: string): string {
   return join(managedHomePath, '.orca-resource-copies', `${entryName}.json`)
 }
@@ -11,34 +12,42 @@ function getResourceCopyMarkerPath(managedHomePath: string, entryName: string): 
 export function markCopiedResource(
   managedHomePath: string,
   entryName: string,
-  sourcePath: string
+  sourcePath: string,
+  ownership?: { link: true } | { digest: string }
 ): void {
   const markerPath = getResourceCopyMarkerPath(managedHomePath, entryName)
   mkdirSync(dirname(markerPath), { recursive: true })
-  writeFileSync(markerPath, `${JSON.stringify({ sourcePath }, null, 2)}\n`, {
+  writeFileSync(markerPath, `${JSON.stringify({ sourcePath, ...ownership }, null, 2)}\n`, {
     encoding: 'utf-8',
     mode: 0o600
   })
 }
 
-function parseCopiedResourceSourcePath(text: string): string | null {
+type Marker = { sourcePath: string; link: boolean; digest?: string }
+
+function parseMarker(text: string): Marker | null {
   try {
     const parsed: unknown = JSON.parse(text)
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return null
     }
     const sourcePath = 'sourcePath' in parsed ? parsed.sourcePath : null
-    return typeof sourcePath === 'string' ? sourcePath : null
+    return typeof sourcePath === 'string'
+      ? {
+          sourcePath,
+          link: 'link' in parsed && parsed.link === true,
+          digest:
+            'digest' in parsed && typeof parsed.digest === 'string' ? parsed.digest : undefined
+        }
+      : null
   } catch {
     return null
   }
 }
 
-function readCopiedResourceSourcePath(managedHomePath: string, entryName: string): string | null {
+export function readResourceMarker(managedHomePath: string, entryName: string): Marker | null {
   try {
-    return parseCopiedResourceSourcePath(
-      readFileSync(getResourceCopyMarkerPath(managedHomePath, entryName), 'utf-8')
-    )
+    return parseMarker(readFileSync(getResourceCopyMarkerPath(managedHomePath, entryName), 'utf-8'))
   } catch {
     return null
   }
@@ -52,7 +61,8 @@ export async function readCopiedResourceSource(
   const text = await readFile(getResourceCopyMarkerPath(managedHomePath, entryName), 'utf-8').catch(
     () => null
   )
-  return text === null ? null : parseCopiedResourceSourcePath(text)
+  const marker = text === null ? null : parseMarker(text)
+  return marker && !marker.link ? marker.sourcePath : null
 }
 
 export function clearCopiedResourceMarker(managedHomePath: string, entryName: string): void {
@@ -69,12 +79,16 @@ export function targetIsOwnedFallbackCopy(
   entryName: string,
   sourcePath: string
 ): boolean {
-  const recorded = readCopiedResourceSourcePath(managedHomePath, entryName)
-  if (recorded === null || !isSameCopySource(recorded, sourcePath)) {
+  const recorded = readResourceMarker(managedHomePath, entryName)
+  if (!recorded || recorded.link) {
     return false
   }
   try {
-    return existsSync(targetPath) && !lstatSync(targetPath).isSymbolicLink()
+    const stat = lstatSync(targetPath)
+    if (recorded.digest && entryName === 'AGENTS.md') {
+      return stat.isFile() && digestFileContent(readFileSync(targetPath)) === recorded.digest
+    }
+    return !stat.isSymbolicLink() && isSameCopySource(recorded.sourcePath, sourcePath)
   } catch {
     return false
   }

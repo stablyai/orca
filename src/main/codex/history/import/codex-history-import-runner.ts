@@ -1,16 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { realpath } from 'node:fs/promises'
-import { homedir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { resolveHistoryStoreState } from '../shared-store/codex-history-store-state'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { isCodexHistorySharedAcrossAccounts } from '../../../codex-accounts/runtime-home/routing/codex-history-sharing'
-import {
-  getOrcaUserDataPath,
-  getSystemCodexHomePath
-} from '../../configuration/homes/codex-home-paths'
-import { codexHomeStateFile, codexHomeStateKey } from '../../configuration/homes/codex-home-state'
+import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import { resolveHostCodexSessionSourceHome } from '../rollouts/codex-session-source-home'
 import { isCodexAccountHistoryWorkStopping } from '../shared-store/codex-account-history-index'
 import { importCodexHistory } from './codex-history-import'
@@ -25,32 +18,6 @@ const PUBLISH_HEAL_INTERVAL_MS = 60_000
 // Names this run's staged copies, so a sweep never removes one still to be published.
 const IMPORT_RUN_ID = randomUUID().replaceAll('-', '').slice(0, 12)
 
-// A first import may create the store under a symlinked parent.
-async function resolveStorePath(path: string): Promise<string> {
-  try {
-    return await realpath(path)
-  } catch (error) {
-    const parent = dirname(path)
-    if (!isDefinitiveAbsence(error) || parent === path) {
-      throw error
-    }
-    return join(await resolveStorePath(parent), basename(path))
-  }
-}
-
-async function importLedgerPath(storeHome: string): Promise<string> {
-  const fallback = join(homedir(), '.codex')
-  const store = await resolveStorePath(storeHome)
-  const isDefault =
-    storeHome === fallback ||
-    codexHomeStateKey(store) === codexHomeStateKey(await resolveStorePath(fallback))
-  return join(
-    getOrcaUserDataPath(),
-    'codex-account-history',
-    codexHomeStateFile(isDefault ? fallback : store, 'import-ledger')
-  )
-}
-
 export type CodexHistoryImportSettings = Pick<
   GlobalSettings,
   'codexSessionSourceHome' | 'codexShareHistoryAcrossAccounts'
@@ -63,11 +30,10 @@ function resolveImportHome(settings: CodexHistoryImportSettings): string | null 
 }
 
 export type CodexHistoryImportHost = {
-  indexPendingDir: (storeHome: string) => string
   /** Runs a publish job in the history queue as a pass, so the index heal waits for it. */
   publish: <T>(job: () => Promise<T>) => Promise<T>
   waitForLaunches: () => Promise<void>
-  requestIndexHeal: (storeHome: string) => void
+  requestIndexHeal: (storeHome: string, indexPendingDir: string) => void
 }
 
 /**
@@ -117,40 +83,44 @@ export class CodexHistoryImportRunner {
     }
     const storeHome = getSystemCodexHomePath()
     try {
-      const ledgerPath = await importLedgerPath(storeHome)
+      const { ledgerPath, indexPendingDir } = await resolveHistoryStoreState(storeHome)
+      const heal = () => this.host.requestIndexHeal(storeHome, indexPendingDir)
       const key = JSON.stringify([ledgerPath, normalizeRuntimePathForComparison(importHome)])
       if (Date.now() - (this.importedAt.get(key) ?? -Infinity) < IMPORT_INTERVAL_MS) {
         return
       }
-      const copied = await importCodexHistory({
-        importHome,
-        storeHome,
-        ledgerPath,
-        indexPendingDir: this.host.indexPendingDir(storeHome),
-        runId: IMPORT_RUN_ID,
-        isCurrent: () =>
-          !isCodexAccountHistoryWorkStopping() &&
-          getSystemCodexHomePath() === storeHome &&
-          resolveImportHome(getSettings()) === importHome,
-        waitForLaunches: this.host.waitForLaunches,
-        publish: async (job) => {
-          const published = await this.host.publish(job)
-          this.healAfterPublishes(storeHome)
-          return published
+      try {
+        const copied = await importCodexHistory({
+          importHome,
+          storeHome,
+          ledgerPath,
+          indexPendingDir,
+          runId: IMPORT_RUN_ID,
+          isCurrent: () =>
+            !isCodexAccountHistoryWorkStopping() &&
+            getSystemCodexHomePath() === storeHome &&
+            resolveImportHome(getSettings()) === importHome,
+          waitForLaunches: this.host.waitForLaunches,
+          publish: async (job) => {
+            const published = await this.host.publish(job)
+            this.healAfterPublishes(heal)
+            return published
+          }
+        })
+        if (copied !== null) {
+          this.importedAt.set(key, Date.now())
         }
-      })
-      if (copied !== null) {
-        this.importedAt.set(key, Date.now())
+      } finally {
+        heal()
       }
     } catch (error) {
       console.warn('[codex-history-import] Importing Codex conversations failed:', error)
     }
-    this.host.requestIndexHeal(storeHome)
   }
 
   // Indexes what was published once publishing pauses, so a later copy stuck on a frozen import
   // folder can't leave earlier conversations out of the index.
-  private healAfterPublishes(storeHome: string): void {
+  private healAfterPublishes(heal: () => void): void {
     clearTimeout(this.publishHealTimer)
     const wait = Math.max(
       PUBLISH_HEAL_DELAY_MS,
@@ -158,7 +128,7 @@ export class CodexHistoryImportRunner {
     )
     this.publishHealTimer = setTimeout(() => {
       this.publishHealAt = Date.now()
-      this.host.requestIndexHeal(storeHome)
+      heal()
     }, wait)
   }
 }

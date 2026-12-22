@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { join } from 'node:path'
 import type { Store } from '../../../persistence/loading-store/store'
 import { codexHomeStateFile } from '../../../codex/configuration/homes/codex-home-state'
@@ -148,6 +156,55 @@ describe('CodexRuntimeHomeService', () => {
       expect(readFileSync(nextConfig, 'utf8')).not.toContain('approval_policy')
     }
     expect(readFileSync(config, 'utf8')).toBe('approval_policy = "on-request"\n')
+  })
+
+  it('blocks a managed launch while edits belong to another home and refreshes owned instructions on switch', async () => {
+    const home = createManagedAuth(
+      testState.userDataDir,
+      'a',
+      createCodexAuthJson('a@example.com', 'a', 'token')
+    )
+    const store = asStore(
+      createStore(
+        createSettings({
+          codexManagedAccounts: [createCodexAccountRecord('a', 'a@example.com', 'a', home)],
+          activeCodexManagedAccountId: 'a',
+          activeCodexManagedAccountIdsByRuntime: { host: 'a', wsl: {} }
+        })
+      )
+    )
+    const { CodexRuntimeHomeService } = await import('../../runtime-home-service')
+    const service = new CodexRuntimeHomeService(store)
+    const first = getSystemCodexHomePath()
+    const second = join(testState.fakeHomeDir, 'second')
+    mkdirSync(second)
+    writeFileSync(join(first, 'AGENTS.md'), 'first')
+    writeFileSync(join(second, 'AGENTS.md'), 'second')
+    writeFileSync(join(first, 'config.toml'), 'approval_policy = "on-request"\n')
+    expect(await service.prepareForCodexLaunch()).toBe(home)
+    expect(readFileSync(join(home, 'AGENTS.md'), 'utf8')).toBe('first')
+    if (lstatSync(join(home, 'AGENTS.md')).isSymbolicLink()) {
+      // Simulate an installation that predates per-link markers.
+      rmSync(join(home, '.orca-resource-copies', 'AGENTS.md.json'))
+    }
+    writeFileSync(join(home, 'config.toml'), 'approval_policy = "never"\n')
+    process.env.CODEX_HOME = second
+    await expect(service.prepareForCodexLaunch()).rejects.toThrow(/CODEX_HOME/)
+    expect(readFileSync(join(home, 'config.toml'), 'utf8')).toContain('"never"')
+    process.env.CODEX_HOME = first
+    await service.prepareForCodexLaunch()
+    process.env.CODEX_HOME = second
+    expect(await service.prepareForCodexLaunch()).toBe(home)
+    expect(readFileSync(join(home, 'AGENTS.md'), 'utf8')).toBe('second')
+    expect(readFileSync(join(home, 'config.toml'), 'utf8')).not.toContain('"never"')
+    rmSync(join(first, 'AGENTS.md'))
+    process.env.CODEX_HOME = first
+    await service.prepareForCodexLaunch()
+    expect(existsSync(join(home, 'AGENTS.md'))).toBe(false)
+    writeFileSync(join(home, 'AGENTS.md'), 'private')
+    process.env.CODEX_HOME = second
+    await service.prepareForCodexLaunch()
+    expect(readFileSync(join(home, 'AGENTS.md'), 'utf8')).toBe('private')
   })
 
   it('keeps a runtime logout with its home when two homes have identical logins', async () => {

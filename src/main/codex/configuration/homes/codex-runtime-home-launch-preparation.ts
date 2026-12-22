@@ -12,6 +12,8 @@ import { reconcileCodexHooksForLaunch } from '../../hooks/reconciliation/codex-h
 import { grantCodexSandboxReadOnManagedHome } from './codex-windows-sandbox-read-grant'
 import type { CodexLaunchConfigPreparation } from '../../hooks/installation/codex-hook-launch-preparation'
 import type { CodexSettingsPromotionHomes } from '../settings/config-settings-promotion'
+import { getSystemCodexHomePath } from './codex-home-paths'
+import { assertCodexLaunchSource } from '../settings/config-settings-baseline'
 import { syncSystemConfigIntoManagedCodexHome } from '../settings/codex-config-mirror'
 
 export function createCodexRuntimeHomeLaunchPreparation(deps: {
@@ -70,6 +72,12 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
       })
       if (launchContext?.reusePreparedLaunch) {
         configComplete = true
+        if (runtimeHomePath && target?.runtime !== 'wsl') {
+          await assertCodexLaunchSource({
+            runtimeHomePath,
+            systemHomePath: getSystemCodexHomePath()
+          })
+        }
         return runtimeHomePath
       }
       const launchesCodex = launchContext?.launchesCodex === true
@@ -124,6 +132,9 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
       }
       if (!configComplete) {
         configPreparation.run()
+      }
+      if (mirrorHomes && (!configResult || 'error' in configResult || !configResult.value)) {
+        await assertCodexLaunchSource(mirrorHomes)
       }
       if (runtimeHomePath !== null && target?.runtime !== 'wsl') {
         await grantCodexSandboxReadOnManagedHome(runtimeHomePath, {

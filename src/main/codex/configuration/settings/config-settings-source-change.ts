@@ -1,3 +1,5 @@
+import type { CodexSettingsBaselineSnapshotOptions } from './config-settings-promotion'
+import { basename } from 'node:path'
 import { digestFileContent } from '../../../filesystem/file-content-observation'
 import { isDeepStrictEqual } from 'node:util'
 import { codexHomeStateKey } from '../homes/codex-home-state'
@@ -8,12 +10,15 @@ import {
 import { readCodexRegistrationBaseline } from './config-plugin-registration-promotion'
 import {
   isGuestCarryForwardEmpty,
+  readStoredRegistrations,
   type CodexSettingsBaseline,
   type CodexSettingsConflict
 } from './config-settings-baseline'
 
 export type CodexSettingsPromotionPlan = {
   previousSource?: CodexSettingsBaseline
+  expectedBaseline?: string
+  publishedConfig?: string
   conflicts: ReadonlyMap<string, CodexSettingsConflict>
   runtimeValuesToPreserve: ReadonlyMap<string, string | null>
   /** MCP names the previous mirror copied from the canonical source. */
@@ -27,7 +32,26 @@ export type CodexSettingsPromotionPlan = {
   observedRuntimeConfig?: string | null
 }
 
-export function baselineSettings(
+export function snapshotSettings(
+  runtimeConfig: string,
+  source: string,
+  options: CodexSettingsBaselineSnapshotOptions
+): CodexSettingsBaseline {
+  const conflicts = options.conflicts ?? new Map<string, CodexSettingsConflict>()
+  return {
+    settings: baselineSettings(runtimeConfig, conflicts),
+    conflicts,
+    registrations: options.mirroredRegistrations
+      ? readCodexRegistrationBaseline(runtimeConfig)
+      : new Map(),
+    mcpServers: options.mirroredMcpServers ?? new Set(),
+    mcpServerRoot: options.mirroredMcpServerRoot ?? false,
+    sourceHomeKey: codexHomeStateKey(source),
+    nativeSource: options.nativeSource
+  }
+}
+
+function baselineSettings(
   runtimeConfig: string,
   conflicts: ReadonlyMap<string, CodexSettingsConflict>
 ) {
@@ -45,6 +69,7 @@ export function baselineSettings(
 
 // Record both sides before replacing config.toml so either interrupted state can be identified.
 export function stageSourceChange(
+  temporaryPath: string,
   previous: CodexSettingsBaseline,
   before: string | null,
   after: string,
@@ -54,6 +79,14 @@ export function stageSourceChange(
   return {
     ...previous,
     pendingSourceChange: {
+      stagedFile: basename(temporaryPath),
+      settings: Object.fromEntries(baselineSettings(after, new Map())),
+      registrations: Object.fromEntries(
+        [...readCodexRegistrationBaseline(after)].map(([name, fields]) => [
+          name,
+          Object.fromEntries(fields)
+        ])
+      ),
       before: before === null ? null : digestFileContent(before),
       after: digestFileContent(after),
       sourceHomeKey: codexHomeStateKey(systemHomePath),
@@ -65,21 +98,42 @@ export function stageSourceChange(
 
 export function recoverSourceChange(
   baseline: CodexSettingsBaseline,
-  config: string | null
+  config: string | null,
+  stagedFileExists: (file: string) => boolean
 ): CodexSettingsBaseline {
   const pending = baseline.pendingSourceChange
   if (!pending) {
     return baseline
   }
   const hash = config === null ? null : digestFileContent(config)
+  if (pending.stagedFile && pending.settings && pending.registrations) {
+    if (!/^config\.toml\.\d+\.[a-f0-9-]+\.tmp$/.test(pending.stagedFile)) {
+      throw new Error('Invalid Codex settings handoff file')
+    }
+    // The writer removes the staged file only on success or after a guarded rollback.
+    if (hash !== pending.after && stagedFileExists(pending.stagedFile)) {
+      return { ...baseline, pendingSourceChange: undefined }
+    }
+    return {
+      observed: baseline.observed,
+      settings: new Map(Object.entries(pending.settings)),
+      conflicts: new Map(),
+      registrations: readStoredRegistrations(pending.registrations),
+      tracksRegistrations: true,
+      sourceHomeKey: pending.sourceHomeKey,
+      mcpServers: new Set(pending.mcpServers),
+      mcpServerRoot: pending.mcpServerRoot
+    }
+  }
   if (hash === pending.before) {
-    return baseline
+    return { ...baseline, pendingSourceChange: undefined }
   }
   if (config === null || hash !== pending.after) {
     throw new Error('Codex config changed during an interrupted CODEX_HOME switch.')
   }
   const conflicts = new Map<string, CodexSettingsConflict>()
   return {
+    observed: baseline.observed,
     settings: baselineSettings(config, conflicts),
     conflicts,
     registrations: readCodexRegistrationBaseline(config),
@@ -120,8 +174,38 @@ export function planCodexSourceChange(
   return {
     ...emptyPromotionPlan(),
     previousSource: baseline,
+    expectedBaseline: baseline.observed,
     observedRuntimeConfig: runtimeConfig,
     mirroredMcpServers: baseline.mcpServers,
     mirroredMcpServerRoot: baseline.mcpServerRoot
   }
+}
+
+export type CodexConfigMirrorResult =
+  | { status: 'skipped-missing-source' }
+  | { status: 'superseded' }
+  | { status: 'refused-indeterminate'; error: unknown }
+  | {
+      status: 'mirrored'
+      preservedConflictKeys: ReadonlySet<string>
+      mirroredMcpServerNames: ReadonlySet<string>
+      mirroredMcpServerRoot: boolean
+    }
+
+export function mirrorSnapshotOptions(
+  plan: CodexSettingsPromotionPlan,
+  result: Extract<CodexConfigMirrorResult, { status: 'mirrored' | 'skipped-missing-source' }>
+): CodexSettingsBaselineSnapshotOptions {
+  return result.status === 'skipped-missing-source'
+    ? plan
+    : {
+        ...plan,
+        conflicts: new Map(
+          [...plan.conflicts].filter(([key]) => result.preservedConflictKeys.has(key))
+        ),
+        // Missing marketplace/plugin tables in later source configs now count as removals.
+        mirroredRegistrations: true,
+        mirroredMcpServers: result.mirroredMcpServerNames,
+        mirroredMcpServerRoot: result.mirroredMcpServerRoot
+      }
 }

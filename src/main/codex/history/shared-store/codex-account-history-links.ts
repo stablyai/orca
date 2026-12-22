@@ -18,6 +18,7 @@ import {
 } from './codex-thread-writer-locks'
 import { writeSharedSqliteHome } from './codex-account-sqlite-home-config'
 import {
+  readManifest,
   PRE_SHARE_DATABASES_DIR,
   SET_ASIDE_ROLLOUTS_DIR,
   recordCodexHistoryLeftBehind
@@ -73,6 +74,22 @@ export type CodexAccountHistoryShareArgs = {
   indexPendingDir: string
   platform: NodeJS.Platform
   onWarning: (error: unknown) => void
+}
+
+async function previousHistoryStore(
+  accountHome: string,
+  storeHome: string
+): Promise<string | null> {
+  const manifest = await readManifest(accountHome)
+  if (
+    !manifest ||
+    manifest === 'newer' ||
+    manifest.storeHome === storeHome ||
+    (await isSameDirectory(manifest.storeHome, storeHome))
+  ) {
+    return null
+  }
+  return manifest.storeHome
 }
 
 /** Both history folders: Codex archives by moving a rollout between them. */
@@ -169,9 +186,20 @@ export async function shareCodexAccountHistory(
   if (!(await isLinkedDirectory(accountLocks, storeLocks))) {
     try {
       // A held lock file moves by hard link, so its inode keeps guarding the thread.
-      const moved = await moveIdleThreadLockFolder(args.accountHome, args.storeHome, () =>
-        link(WRITER_LOCKS)
-      )
+      const previous = await previousHistoryStore(args.accountHome, args.storeHome)
+      const oldLocks = previous && join(previous, WRITER_LOCKS)
+      const moved = await moveIdleThreadLockFolder(args.accountHome, args.storeHome, async () => {
+        // Only detach links proven by the prior sharing manifest, while both lock folders are idle.
+        if (previous && oldLocks && (await isLinkedDirectory(accountLocks, oldLocks))) {
+          if (!(await detachFromStore({ ...args, storeHome: previous }))) {
+            throw new Error('Could not detach the previous Codex history store')
+          }
+          if (await isLinkedDirectory(accountLocks, oldLocks)) {
+            await removeDirectoryLink(accountLocks)
+          }
+        }
+        await link(WRITER_LOCKS)
+      })
       if (moved !== 'moved') {
         const shared =
           moved === 'held' && (await isCodexAccountHistoryLinked(args.accountHome, args.storeHome))
@@ -225,12 +253,22 @@ export async function shareCodexAccountHistory(
  * databases (they list files that now live in the store) move aside so Codex starts a private
  * index. History already shared stays in the store. False when a link or migration stayed.
  */
-export async function unshareCodexAccountHistory(args: {
+export async function unshareCodexAccountHistory(args: UnshareArgs): Promise<boolean> {
+  const previous = await previousHistoryStore(args.accountHome, args.storeHome)
+  if (previous && !(await detachFromStore({ ...args, storeHome: previous }))) {
+    return false
+  }
+  return detachFromStore(args)
+}
+
+type UnshareArgs = {
   accountHome: string
   storeHome: string
   platform?: NodeJS.Platform
   onWarning: (error: unknown) => void
-}): Promise<boolean> {
+}
+
+async function detachFromStore(args: UnshareArgs): Promise<boolean> {
   let memoriesMigrated = true
   if (!(await isSameDirectory(args.accountHome, args.storeHome))) {
     memoriesMigrated = await migrateStaleMemoriesLinks({

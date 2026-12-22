@@ -2,6 +2,7 @@ import { statSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import * as codexHomes from '../../../codex/configuration/homes/codex-home-paths'
+import { assertCodexLaunchSource } from '../../../codex/configuration/settings/config-settings-baseline'
 import { syncSystemConfigIntoManagedCodexHome } from '../../../codex/configuration/settings/codex-config-mirror'
 import { CodexAccountHistoryPasses } from '../../../codex/history/shared-store/codex-account-history-passes'
 import { isCodexHistorySharedAcrossAccounts } from './codex-history-sharing'
@@ -49,10 +50,7 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
       settings.codexManagedAccounts,
       normalizeCodexRuntimeSelection(settings).host
     )
-    if (!account || this.getWslManagedHomePath(account)) {
-      return null
-    }
-    return account
+    return account && !this.getWslManagedHomePath(account) ? account : null
   }
 
   protected getManagedAccountHomesForSessionDiscovery(): string[] {
@@ -141,10 +139,15 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
     this.sharedAuthRefreshBlockedByManagedTransition = true
     this.markSharedRuntimeAuthManaged(account.id)
     codexHomes.syncSystemCodexResourcesIntoManagedHome(perAccountHome)
-    ;(deferConfigSync ?? syncSystemConfigIntoManagedCodexHome)({
+    const homes = {
       runtimeHomePath: perAccountHome,
       systemHomePath: codexHomes.getSystemCodexHomePath()
-    })
+    }
+    if (deferConfigSync) {
+      deferConfigSync(homes)
+    } else if (!syncSystemConfigIntoManagedCodexHome(homes)) {
+      await assertCodexLaunchSource(homes)
+    }
     return perAccountHome
   }
 

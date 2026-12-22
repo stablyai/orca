@@ -1,0 +1,37 @@
+import { realpath } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { basename, dirname, join } from 'node:path'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { getOrcaUserDataPath } from '../../configuration/homes/codex-home-paths'
+import { codexHomeStateKey } from '../../configuration/homes/codex-home-state'
+
+// A first import may create the store under a symlinked parent.
+async function resolveStorePath(path: string): Promise<string> {
+  try {
+    return await realpath(path)
+  } catch (error) {
+    const parent = dirname(path)
+    if (!isDefinitiveAbsence(error) || parent === path) {
+      throw error
+    }
+    return join(await resolveStorePath(parent), basename(path))
+  }
+}
+
+export async function resolveHistoryStoreState(storeHome: string) {
+  const fallback = join(homedir(), '.codex')
+  let key = storeHome === fallback ? '' : codexHomeStateKey(await resolveStorePath(storeHome))
+  if (key) {
+    // The default home may be inaccessible even though the selected store works.
+    const defaultPath = await resolveStorePath(fallback).catch(() => null)
+    if (defaultPath && key === codexHomeStateKey(defaultPath)) {
+      key = ''
+    }
+  }
+  const dir = join(getOrcaUserDataPath(), 'codex-account-history')
+  const suffix = key ? `-${key}` : ''
+  return {
+    ledgerPath: join(dir, `import-ledger${suffix}.json`),
+    indexPendingDir: join(dir, `index-pending${suffix}`)
+  }
+}

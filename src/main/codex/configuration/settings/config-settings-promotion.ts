@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { codexHomeStateKey } from '../homes/codex-home-state'
 import {
-  baselineSettings,
+  snapshotSettings,
   emptyPromotionPlan,
   planCodexSourceChange,
   recoverSourceChange,
@@ -28,8 +28,7 @@ import { collectPromotionChanges } from './config-settings-promotion-changes'
 import { extractOrdinaryCodexSettings } from '../toml/config-toml-runtime-owned-sections'
 import {
   applyCodexRegistrationPromotions,
-  planCodexRegistrationPromotion,
-  readCodexRegistrationBaseline
+  planCodexRegistrationPromotion
 } from './config-plugin-registration-promotion'
 import { hasCodexRegistrationEntries } from '../toml/config-toml-plugin-registration-tables'
 import {
@@ -39,6 +38,8 @@ import {
 import { migrateGuestCarryForward } from './codex-config-guest-carry-forward'
 
 export type CodexSettingsBaselineSnapshotOptions = {
+  expectedBaseline?: string
+  publishedConfig?: string
   conflicts?: ReadonlyMap<string, CodexSettingsConflict>
   /** False for bootstrap baselines, which cannot establish canonical registration ownership. */
   mirroredRegistrations?: boolean
@@ -63,19 +64,11 @@ export function snapshotCodexRuntimeSettingsBaseline(
     if (observation.kind === 'indeterminate') {
       throw observation.error
     }
-    const runtimeConfig = observation.kind === 'present' ? observation.value : ''
-    const conflicts = options.conflicts ?? new Map<string, CodexSettingsConflict>()
-    writeCodexSettingsBaseline(runtimeHomePath, {
-      settings: baselineSettings(runtimeConfig, conflicts),
-      conflicts,
-      registrations: options.mirroredRegistrations
-        ? readCodexRegistrationBaseline(runtimeConfig)
-        : new Map(),
-      mcpServers: options.mirroredMcpServers ?? new Set(),
-      mcpServerRoot: options.mirroredMcpServerRoot ?? false,
-      sourceHomeKey: codexHomeStateKey(options.systemHomePath ?? getSystemCodexHomePath()),
-      nativeSource: options.nativeSource
-    })
+    const runtimeConfig =
+      options.publishedConfig ?? (observation.kind === 'present' ? observation.value : '')
+    const source = options.systemHomePath ?? getSystemCodexHomePath()
+    const baseline = snapshotSettings(runtimeConfig, source, options)
+    writeCodexSettingsBaseline(runtimeHomePath, baseline, options.expectedBaseline)
     if (options.confirmNativeSource) {
       startCodexNativeSourceCheck(runtimeHomePath, options.confirmNativeSource)
     }
@@ -132,7 +125,8 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
   if (resolve(runtimeTomlPath) === resolve(systemTomlPath)) {
     return emptyPromotionPlan()
   }
-  const runtimeTomlObservation = observeAgentStateFile(runtimeTomlPath)
+  const readRuntime = () => observeAgentStateFile(runtimeTomlPath)
+  const runtimeTomlObservation = readRuntime()
   if (runtimeTomlObservation.kind === 'indeterminate') {
     // Throw to stall the mirror rather than overwrite unreadable runtime changes.
     throw runtimeTomlObservation.error
@@ -148,7 +142,14 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
     baselineObservation.kind === 'present'
       ? recoverSourceChange(
           baselineObservation.baseline,
-          runtimeTomlObservation.kind === 'present' ? runtimeTomlObservation.value : null
+          runtimeTomlObservation.kind === 'present' ? runtimeTomlObservation.value : null,
+          (file) => {
+            const staged = observeAgentStateFile(join(runtimeHomePath, file))
+            if (staged.kind === 'indeterminate') {
+              throw staged.error
+            }
+            return staged.kind === 'present'
+          }
         )
       : null
   const changedSource =
@@ -175,6 +176,7 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
     const absentPlan = {
       ...emptyPromotionPlan(),
       observedRuntimeConfig: null,
+      expectedBaseline: baseline?.observed,
       previousSource: changedSource ? baseline : undefined
     }
     return hostSource
@@ -235,6 +237,7 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
   const clean = nothingToWrite && conflicts.size === 0 && runtimeValuesToPreserve.size === 0
   const pending = {
     conflicts,
+    expectedBaseline: baseline?.observed,
     runtimeValuesToPreserve,
     mirroredMcpServers,
     mirroredMcpServerRoot,
@@ -299,7 +302,7 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
       !current.guest &&
       'path' in current.writeTarget &&
       current.writeTarget.path === writeTarget.path
-    const currentRuntime = sameTarget ? observeAgentStateFile(runtimeTomlPath) : null
+    const currentRuntime = sameTarget ? readRuntime() : null
     return (
       currentRuntime?.kind === 'present' && currentRuntime.value === runtimeTomlObservation.value
     )

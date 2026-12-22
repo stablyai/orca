@@ -1,4 +1,4 @@
-import { codexHomeStateKey } from '../../configuration/homes/codex-home-state'
+import { resolveHistoryStoreState } from './codex-history-store-state'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { basename, dirname, join } from 'node:path'
 import { withSpan } from '../../../observability/tracer'
@@ -38,15 +38,6 @@ const MOVE_OUTCOMES: Record<string, CodexHistoryMoveOutcome> = {
   private: 'refused',
   incomplete: 'incomplete',
   failed: 'failed'
-}
-
-function indexPendingDir(storeHome: string): string {
-  const key = codexHomeStateKey(storeHome)
-  return join(
-    getOrcaUserDataPath(),
-    'codex-account-history',
-    key ? `index-pending-${key}` : 'index-pending'
-  )
 }
 
 /**
@@ -104,7 +95,6 @@ export class CodexAccountHistoryPasses {
         .then(
           ({ CodexHistoryImportRunner }) =>
             new CodexHistoryImportRunner({
-              indexPendingDir,
               // Only publishing pauses the index heal: a frozen import folder must not hold it.
               publish: (job) =>
                 this.requests.enqueue('host', async () => {
@@ -117,8 +107,8 @@ export class CodexAccountHistoryPasses {
                   }
                 }),
               waitForLaunches: () => this.requests.whenNoLaunchWaiting('host'),
-              requestIndexHeal: (storeHome) =>
-                requestHostCodexIndexHeal(indexPendingDir(storeHome), storeHome, this.passProgress)
+              requestIndexHeal: (storeHome, indexPendingDir) =>
+                requestHostCodexIndexHeal(indexPendingDir, storeHome, this.passProgress)
             })
         )
         .catch((error) => {
@@ -173,22 +163,30 @@ export class CodexAccountHistoryPasses {
         if (shared && failedAt !== undefined && Date.now() - failedAt < BUSY_RETRY_MS) {
           return
         }
+        const state = await resolveHistoryStoreState(storeHome).catch((error) => {
+          console.warn('[codex-account-history] Could not resolve the history store', error)
+          return null
+        })
+        const indexPendingDir = state?.indexPendingDir
         if (this.settledThisRun.get(key) === shared) {
           // Moves are done; only index work a stopped or failed heal left behind is retried.
-          if (hasIncompleteHostCodexIndexHeal(indexPendingDir(storeHome))) {
-            requestHostCodexIndexHeal(indexPendingDir(storeHome), storeHome, this.passProgress)
+          if (indexPendingDir && hasIncompleteHostCodexIndexHeal(indexPendingDir)) {
+            requestHostCodexIndexHeal(indexPendingDir, storeHome, this.passProgress)
           }
           return
         }
         this.activePasses += 1
         this.startedPasses += 1
         try {
-          await this.runPass(key, accountHome, storeHome, shared, options.forLaunch === true)
+          const forLaunch = options.forLaunch === true
+          await this.runPass(key, accountHome, storeHome, indexPendingDir, shared, forLaunch)
         } finally {
           this.activePasses -= 1
         }
         // Index once no pass is moving files.
-        requestHostCodexIndexHeal(indexPendingDir(storeHome), storeHome, this.passProgress)
+        if (indexPendingDir) {
+          requestHostCodexIndexHeal(indexPendingDir, storeHome, this.passProgress)
+        }
       }
     )
   }
@@ -238,6 +236,7 @@ export class CodexAccountHistoryPasses {
     key: string,
     accountHome: string,
     storeHome: string,
+    indexPendingDir: string | undefined,
     shared: boolean,
     forLaunch: boolean
   ): Promise<void> {
@@ -247,7 +246,7 @@ export class CodexAccountHistoryPasses {
     // Recorded in the trace log, so a home that never moves shows why.
     const outcome = await withSpan('codex-account-history.pass', async (span) => {
       span.setAttribute('account', basename(dirname(accountHome)))
-      const result = await this.passOutcome(key, accountHome, storeHome, shared)
+      const result = await this.passOutcome(key, accountHome, storeHome, indexPendingDir, shared)
       span.setAttribute('outcome', result)
       return result
     })
@@ -275,6 +274,7 @@ export class CodexAccountHistoryPasses {
     key: string,
     accountHome: string,
     storeHome: string,
+    indexPendingDir: string | undefined,
     shared: boolean
   ): Promise<string> {
     const onWarning = (error: unknown): void => {
@@ -293,12 +293,15 @@ export class CodexAccountHistoryPasses {
         }
         return 'incomplete'
       }
+      if (!indexPendingDir) {
+        return 'failed'
+      }
       const result = await shareCodexAccountHistory({
         accountHome,
         storeHome,
         // A user's own CODEX_SQLITE_HOME already points every home's databases at the store.
         sqliteHome: process.env.CODEX_SQLITE_HOME?.trim() ? null : storeHome,
-        indexPendingDir: indexPendingDir(storeHome),
+        indexPendingDir,
         platform: process.platform,
         onWarning
       })

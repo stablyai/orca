@@ -18,7 +18,10 @@ export function readAgentStateFileSync(filePath: string): string {
 }
 
 export function readAgentStateJsonFileSync(filePath: string): unknown {
-  const content = readAgentStateFileSync(filePath)
+  return parseAgentStateJson(readAgentStateFileSync(filePath))
+}
+
+export function parseAgentStateJson(content: string): unknown {
   assertJsonTextStructureWithinLimits(content, {
     structuralTokens: MAX_AGENT_STATE_JSON_STRUCTURAL_TOKENS,
     nestingDepth: MAX_AGENT_STATE_JSON_NESTING_DEPTH

@@ -5,6 +5,7 @@ import { normalizeRuntimePathForComparison } from '../../../../shared/file-acces
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { CodexRuntimeHomeService } from '../../../codex-accounts/runtime-home-service'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import { assertCodexLaunchSource } from '../../configuration/settings/config-settings-baseline'
 import { syncSystemConfigIntoManagedCodexHome } from '../../configuration/settings/codex-config-mirror'
 import { codexHookService } from '../../hooks/installation/hook-service'
 import { reconcileCodexHooksForLaunch } from '../../hooks/reconciliation/codex-hook-reconcile'
@@ -63,6 +64,7 @@ export async function prepareCodexPinnedLaunchHome(
     console.warn('[codex-hook-service] failed to prepare automatic resume home:', error)
   }
   if (!isSystemHome) {
+    await assertCodexLaunchSource({ runtimeHomePath: home, systemHomePath })
     await deps.getRuntimeHome()?.prepareAccountHistoryForPinnedHome(home)
     deps.ensureSocketGuard(home)
   }

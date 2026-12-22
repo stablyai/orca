@@ -90,6 +90,31 @@ afterEach(() => {
 })
 
 describe('shareCodexAccountHistory', () => {
+  it('detaches the recorded store on switch and on unshare without moving its conversations', async () => {
+    const { account, store, pending, share, unshare } = fixture()
+    const next = `${store}-next`
+    writeFileSync(join(store, 'sessions', DAY, ROLLOUT), 'original')
+    expect(await share()).toBe('shared')
+    expect(
+      await shareCodexAccountHistory({
+        accountHome: account,
+        storeHome: next,
+        sqliteHome: next,
+        indexPendingDir: pending,
+        platform: process.platform,
+        onWarning: (error) => {
+          throw error
+        }
+      })
+    ).toBe('shared')
+    expect(realpathSync(join(account, 'sessions'))).toBe(join(next, 'sessions'))
+    expect(existsSync(join(next, 'sessions', DAY, ROLLOUT))).toBe(false)
+    expect(readFileSync(join(store, 'sessions', DAY, ROLLOUT), 'utf8')).toBe('original')
+    expect(await unshare()).toBe(true)
+    expect(lstatSync(join(account, 'sessions')).isSymbolicLink()).toBe(false)
+    expect(lstatSync(join(account, 'archived_sessions')).isSymbolicLink()).toBe(false)
+  })
+
   it('links history into the store, keeps the store copy of a conflict and the login and memories private', async () => {
     const f = fixture()
     writeFileSync(join(f.store, 'sessions', DAY, ROLLOUT), 'store version\n')

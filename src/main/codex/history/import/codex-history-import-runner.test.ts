@@ -11,6 +11,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
+import { resolveHistoryStoreState } from '../shared-store/codex-history-store-state'
 import { CodexHistoryImportRunner } from './codex-history-import-runner'
 
 it('imports into each home once and preserves deletions when returning to a home', async () => {
@@ -25,7 +26,6 @@ it('imports into each home once and preserves deletions when returning to a home
     mkdirSync(join(source, 'archived_sessions'), { recursive: true })
     writeFileSync(file(source), 'history\n')
     const runner = new CodexHistoryImportRunner({
-      indexPendingDir: () => join(root, 'pending'),
       publish: (job) => job(),
       waitForLaunches: async () => {},
       requestIndexHeal: () => {}
@@ -43,6 +43,7 @@ it('imports into each home once and preserves deletions when returning to a home
     utimesSync(join(source, 'archived_sessions'), 1, 1)
     const alias = join(root, 'alias')
     symlinkSync(first, alias, process.platform === 'win32' ? 'junction' : 'dir')
+    expect(await resolveHistoryStoreState(alias)).toEqual(await resolveHistoryStoreState(first))
     await run(alias, true)
     expect(existsSync(file(first))).toBe(false)
     await run(first, true)

@@ -115,7 +115,12 @@ it.each(['first', 'second'])(
       beforeWrite.mockReset()
       expect(readFileSync(runtime, 'utf8')).toContain('approval_policy = "never"')
       if (retry === 'second') {
+        writeFileSync(runtime, 'approval_policy = "untrusted"\n')
+        expect(sync(first)).toBe(false)
         expect(sync(second)).toBe(true)
+        expect(readFileSync(join(second, 'config.toml'), 'utf8')).toBe(
+          'approval_policy = "untrusted"\n'
+        )
       }
       expect(sync(first)).toBe(true)
       expect(readFileSync(join(first, 'config.toml'), 'utf8')).toBe(
@@ -128,3 +133,38 @@ it.each(['first', 'second'])(
     }
   }
 )
+
+it('keeps a concurrent save with the original source if the handoff rollback fails', () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-codex-abort-'))
+  const runtimeHomePath = join(root, 'managed')
+  const runtime = join(runtimeHomePath, 'config.toml')
+  const first = join(root, 'first')
+  const second = join(root, 'second')
+  const sync = (systemHomePath: string) =>
+    syncSystemConfigIntoManagedCodexHome({ runtimeHomePath, systemHomePath })
+  try {
+    for (const dir of [runtimeHomePath, first, second]) {
+      mkdirSync(dir)
+    }
+    writeFileSync(join(first, 'config.toml'), 'approval_policy = "on-request"\n')
+    writeFileSync(join(second, 'config.toml'), 'approval_policy = "never"\n')
+    expect(sync(first)).toBe(true)
+    beforeWrite.mockImplementation((path) => {
+      if (String(path).includes('.orca-config-settings-baseline.json')) {
+        if (readFileSync(runtime, 'utf8').includes('"untrusted"')) {
+          throw new Error('interrupted rollback')
+        }
+        writeFileSync(runtime, 'approval_policy = "untrusted"\n')
+      }
+    })
+    expect(sync(second)).toBe(false)
+    beforeWrite.mockReset()
+    expect(sync(second)).toBe(false)
+    expect(sync(first)).toBe(true)
+    expect(readFileSync(join(first, 'config.toml'), 'utf8')).toBe('approval_policy = "untrusted"\n')
+    expect(readFileSync(join(second, 'config.toml'), 'utf8')).toBe('approval_policy = "never"\n')
+  } finally {
+    beforeWrite.mockReset()
+    rmSync(root, { recursive: true, force: true })
+  }
+})

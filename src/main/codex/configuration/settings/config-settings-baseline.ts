@@ -1,12 +1,17 @@
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { JsonTextStructureCapacityError } from '../../../../shared/json-stream/json-text-structure-limit'
-import { NodeFileReadTooLargeError } from '../../../../shared/file-content/node-bounded-file-reader'
-import { join } from 'node:path'
-import { readAgentStateFileSync, readAgentStateJsonFileSync } from '../agent-state-file-reader'
+import { codexHomeStateKey } from '../homes/codex-home-state'
 import {
-  writeFileAtomically,
-  writeFileAtomicallyIfUnchanged
-} from '../../../filesystem/atomic-file-publication'
+  NodeFileReadTooLargeError,
+  readNodeFileWithinLimit
+} from '../../../../shared/file-content/node-bounded-file-reader'
+import { join } from 'node:path'
+import {
+  MAX_AGENT_STATE_FILE_BYTES,
+  readAgentStateFileSync,
+  parseAgentStateJson
+} from '../agent-state-file-reader'
+import { writeFileAtomicallyIfUnchanged } from '../../../filesystem/atomic-file-publication'
 import type { CodexRegistrationPromotion } from './config-plugin-registration-promotion'
 
 /**
@@ -43,6 +48,9 @@ export type CodexSettingsConflict = {
 }
 
 type PendingSourceChange = {
+  stagedFile?: string
+  settings?: Record<string, string | null>
+  registrations?: Record<string, Record<string, string>>
   before: string | null
   after: string
   sourceHomeKey: string
@@ -51,6 +59,8 @@ type PendingSourceChange = {
 }
 
 export type CodexSettingsBaseline = {
+  /** Exact bytes observed on disk for guarded handoffs. */
+  observed?: string
   settings: ReadonlyMap<string, string | null>
   conflicts: ReadonlyMap<string, CodexSettingsConflict>
   /** Absent registrations were never mirrored, so runtime-only tables count as additions. */
@@ -113,7 +123,8 @@ function readParsedCodexSettingsBaseline(
   baselinePath: string
 ): CodexSettingsBaseline | null | 'unreadable' {
   try {
-    const parsed: unknown = readAgentStateJsonFileSync(baselinePath)
+    const observed = readAgentStateFileSync(baselinePath)
+    const parsed = parseAgentStateJson(observed)
     if (!isStoredSettingsBaseline(parsed)) {
       return null
     }
@@ -133,6 +144,7 @@ function readParsedCodexSettingsBaseline(
       }
     }
     return {
+      observed,
       settings,
       conflicts,
       registrations: readStoredRegistrations(parsed.registrations),
@@ -197,7 +209,7 @@ function readStoredMcpServers(stored: string[] | undefined): ReadonlySet<string>
   return new Set((stored ?? []).filter((name): name is string => typeof name === 'string'))
 }
 
-function readStoredRegistrations(
+export function readStoredRegistrations(
   stored: Record<string, Record<string, string>> | undefined
 ): Map<string, ReadonlyMap<string, string>> {
   const registrations = new Map<string, ReadonlyMap<string, string>>()
@@ -228,8 +240,9 @@ function isRebuildableBaselineError(error: unknown): boolean {
 
 export function writeCodexSettingsBaseline(
   runtimeHomePath: string,
-  baseline: CodexSettingsBaseline
-): void {
+  baseline: CodexSettingsBaseline,
+  expected?: string
+): string {
   const file: StoredSettingsBaseline = {
     version: 3,
     sourceHomeKey: baseline.sourceHomeKey,
@@ -255,7 +268,7 @@ export function writeCodexSettingsBaseline(
   const serialized = `${JSON.stringify(file, null, 2)}\n`
   let existing: string | null = null
   try {
-    existing = readAgentStateFileSync(baselinePath)
+    existing = expected ?? readAgentStateFileSync(baselinePath)
   } catch (error) {
     // Preserve state that could not be read; only absent or invalid state can be replaced.
     if (!isDefinitiveAbsence(error) && !isRebuildableBaselineError(error)) {
@@ -263,11 +276,13 @@ export function writeCodexSettingsBaseline(
     }
   }
   // Avoid disk metadata churn during repeated launch preparation.
-  if (existing === serialized) {
-    return
+  if (
+    existing !== serialized &&
+    !writeFileAtomicallyIfUnchanged(baselinePath, existing, serialized, { mode: 0o600 })
+  ) {
+    throw new Error('Codex settings baseline changed during publication')
   }
-  // Atomic: a cut-off write must leave the previous file whole.
-  writeFileAtomically(baselinePath, serialized, { mode: 0o600 })
+  return serialized
 }
 
 /**
@@ -304,4 +319,32 @@ function isStoredSettingsBaseline(value: unknown): value is StoredSettingsBaseli
     typeof candidate.settings === 'object' &&
     !Array.isArray(candidate.settings)
   )
+}
+
+/** A failed refresh may reuse the same source, never a different home's policy. */
+export async function assertCodexLaunchSource(homes: {
+  runtimeHomePath: string
+  systemHomePath: string
+}): Promise<void> {
+  try {
+    const { buffer } = await readNodeFileWithinLimit(
+      getCodexSettingsBaselinePath(homes.runtimeHomePath),
+      MAX_AGENT_STATE_FILE_BYTES,
+      { regularFileOnly: true }
+    )
+    const parsed = parseAgentStateJson(buffer.toString('utf8'))
+    if (
+      !isStoredSettingsBaseline(parsed) ||
+      parsed.pendingSourceChange ||
+      (parsed.sourceHomeKey ?? '') !== codexHomeStateKey(homes.systemHomePath)
+    ) {
+      throw new Error(
+        'Codex launch paused. Sync pending settings with the previous CODEX_HOME before switching.'
+      )
+    }
+  } catch (error) {
+    if (!isDefinitiveAbsence(error)) {
+      throw error
+    }
+  }
 }

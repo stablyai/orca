@@ -11,7 +11,12 @@ import {
   snapshotCodexRuntimeSettingsBaseline,
   type CodexSettingsPromotionHomes
 } from './config-settings-promotion'
-import { stageSourceChange, type CodexSettingsPromotionPlan } from './config-settings-source-change'
+import {
+  stageSourceChange,
+  mirrorSnapshotOptions,
+  type CodexConfigMirrorResult,
+  type CodexSettingsPromotionPlan
+} from './config-settings-source-change'
 import {
   observeCodexSettingsBaseline,
   readCodexSettingsBaseline,
@@ -94,19 +99,7 @@ function mirrorSystemConfigIntoManagedCodexHome(homes: CodexSettingsPromotionHom
     }
   }
   // Advance the baseline only after mirroring so unpromoted changes remain eligible for retry.
-  const options =
-    result.status === 'skipped-missing-source'
-      ? plan
-      : {
-          ...plan,
-          conflicts: new Map(
-            [...plan.conflicts].filter(([key]) => result.preservedConflictKeys.has(key))
-          ),
-          // Missing marketplace/plugin tables in later source configs now count as removals.
-          mirroredRegistrations: true,
-          mirroredMcpServers: result.mirroredMcpServerNames,
-          mirroredMcpServerRoot: result.mirroredMcpServerRoot
-        }
+  const options = mirrorSnapshotOptions(plan, result)
   const complete = snapshotCodexRuntimeSettingsBaseline(homes.runtimeHomePath, options)
   return { ran: true, complete }
 }
@@ -215,17 +208,6 @@ function readLegacySharedHomeMcpOwnership(
     : [new Set(), true]
 }
 
-type CodexConfigMirrorResult =
-  | { status: 'skipped-missing-source' }
-  | { status: 'superseded' }
-  | { status: 'refused-indeterminate'; error: unknown }
-  | {
-      status: 'mirrored'
-      preservedConflictKeys: ReadonlySet<string>
-      mirroredMcpServerNames: ReadonlySet<string>
-      mirroredMcpServerRoot: boolean
-    }
-
 function syncSystemConfigIntoManagedCodexHomeUnsafe(
   homes: CodexSettingsPromotionHomes,
   plan: CodexSettingsPromotionPlan
@@ -273,15 +255,30 @@ function syncSystemConfigIntoManagedCodexHomeUnsafe(
   ): CodexConfigMirrorResult => {
     if (next !== current) {
       const previous = plan.previousSource
-      if (previous) {
-        const staged = stageSourceChange(previous, current, next, systemHomePath, ownership)
-        writeCodexSettingsBaseline(runtimeHomePath, staged)
-      }
-      // A concurrent trust write wins and the next pass merges again.
-      if (!writeFileAtomicallyIfUnchanged(target, current, next, RUNTIME_CONFIG_WRITE)) {
-        if (previous) {
-          writeCodexSettingsBaseline(runtimeHomePath, previous)
-        }
+      const onStaged = previous
+        ? (path: string) => {
+            const staged = stageSourceChange(
+              path,
+              previous,
+              current,
+              next,
+              systemHomePath,
+              ownership
+            )
+            const expected = writeCodexSettingsBaseline(runtimeHomePath, staged, previous.observed)
+            plan.expectedBaseline = expected
+            plan.publishedConfig = next
+            return () => {
+              writeCodexSettingsBaseline(runtimeHomePath, previous, expected)
+            }
+          }
+        : undefined
+      if (
+        !writeFileAtomicallyIfUnchanged(target, current, next, {
+          ...RUNTIME_CONFIG_WRITE,
+          onStaged
+        })
+      ) {
         return { status: 'superseded' }
       }
     }
