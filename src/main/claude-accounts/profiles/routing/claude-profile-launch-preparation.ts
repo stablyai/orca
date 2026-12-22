@@ -10,17 +10,12 @@ import { isWindowsClaudeHookHelperBlocked } from '../../../claude/hooks/windows-
 import { resolveClaudeCommandAsync } from '../../../codex-cli/command'
 import { runClaudeProfileSetupInWorker } from '../setup/claude-profile-setup-worker'
 import type { ClaudeProfileRouter, ClaudeProfileRouterSettings } from './claude-profile-router'
-import { access, lstat } from 'node:fs/promises'
+import { access } from 'node:fs/promises'
+import { isClaudeProfileHomeDirectory } from '../claude-profile-homes'
 import { removeClaudeAccountFolder } from '../../sign-in/claude-account-folder'
 import { claudeProfileMarkerPath, type ClaudeProfileDescriptor } from '../claude-profile-paths'
 import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
 import { claudeProfileSetupFailed } from './claude-profile-launch-errors'
-
-/** Whether `home` is a real folder, read off the main thread's event loop. */
-export async function isClaudeProfileHomeDirectory(home: string): Promise<boolean> {
-  const stats = await lstat(home).catch(() => null)
-  return stats?.isDirectory() ?? false
-}
 
 async function isPreparedClaudeProfile(profile: ClaudeProfileDescriptor): Promise<boolean> {
   if (!(await isClaudeProfileHomeDirectory(profile.home))) {

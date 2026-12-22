@@ -13,6 +13,12 @@ export function isDirectory(path: string): boolean {
   }
 }
 
+/** Whether `home` is a real folder, read off the main thread's event loop. */
+export async function isClaudeProfileHomeDirectory(home: string): Promise<boolean> {
+  const stats = await lstat(home).catch(() => null)
+  return stats?.isDirectory() ?? false
+}
+
 export function listClaudeProfileHomes(dataRoot: string): string[] {
   const root = join(dataRoot, 'claude-profiles')
   let ids: string[]

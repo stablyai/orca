@@ -5,7 +5,7 @@ import type { ClaudeRuntimeAuthPreparation } from '../../runtime-auth/runtime-au
 import type { ClaudeProfileDescriptor } from '../claude-profile-paths'
 import type { ClaudeProfileRouter } from './claude-profile-router'
 import { claudeBotAccountUnavailable, claudeProfileMissing } from './claude-profile-launch-errors'
-import { isClaudeProfileHomeDirectory } from './claude-profile-launch-preparation'
+import { isClaudeProfileHomeDirectory } from '../claude-profile-homes'
 
 type PinRouter = Pick<
   ClaudeProfileRouter,
