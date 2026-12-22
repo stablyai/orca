@@ -20,6 +20,7 @@ import {
 import { OrchestrationBridgeOperations } from './orchestration-bridge-operations'
 import {
   readOrchestrationBridgePolicy,
+  realPathOf,
   rulesFor,
   type OrchestrationBridgePolicy
 } from './orchestration-bridge-policy'
@@ -71,10 +72,14 @@ export class OrchestrationBridge implements CodexOrchestrationBridge {
   }
 
   async serverFor(record: AgentSessionRecord, workspacePath: string): Promise<BotToolServer> {
+    const realPath = realPathOf(workspacePath)
+    if (realPath === null) {
+      throw new Error('The workspace folder is gone')
+    }
     await this.server.listen()
     const { grant, token } = this.grants.mint({
       sessionId: record.sessionId,
-      workspacePath,
+      workspacePath: realPath,
       launchFence: record.lease.runtimeFence
     })
     return {

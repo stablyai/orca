@@ -1,9 +1,19 @@
-import { chmodSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { request } from 'node:http'
 import type * as Os from 'node:os'
+import { dirname, join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { dispatchApproved } from './orchestration-bridge-dispatch'
 import {
   ADA_CHAT,
   CHAT,
@@ -68,6 +78,12 @@ const nextQuestion = async (count = 1) => {
   await vi.waitFor(() => expect(f.asked).toHaveLength(count))
   return f.asked[count - 1]!
 }
+const outcomes = () =>
+  f
+    .audit()
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line).outcome)
 const address = (sessionId: string) => `orca_session_id:${sessionId}`
 
 describe('what the model may send', () => {
@@ -84,7 +100,13 @@ describe('what the model may send', () => {
     ['a subject of two lines', { subject: 'a\nb' }],
     ['a NUL in the body', { body: 'a\u0000b' }],
     ['text that reorders the dialog', { body: 'a\u202eb' }],
-    ['a body over 16 KiB in UTF-8', { body: '漢'.repeat(6_000) }],
+    ['a body longer than the dialog shows', { body: 'a'.repeat(1_201) }],
+    ['a body of more lines than the dialog shows', { body: 'a\n'.repeat(41) }],
+    ['a wide body that wraps past the dialog', { body: '漢'.repeat(801) }],
+    ['instructions in invisible tags', { body: 'Hi\u{E0049}\u{E0067}' }],
+    ['zero-width characters in the subject', { subject: 'Sp\u200bawn' }],
+    ['a right-to-left mark', { body: 'שלום\u200f' }],
+    ['blank braille', { body: 'a\u2800b' }],
     ['no request id', { requestId: undefined }]
   ])('refuses %s without asking anyone', async (_what, over) => {
     const { call } = await open()
@@ -92,6 +114,16 @@ describe('what the model may send', () => {
     expect(f.asked).toHaveLength(0)
     expect(f.rows()).toHaveLength(0)
   })
+})
+
+it('shows the person every character of the longest body it accepts', async () => {
+  const { call } = await open()
+  const body = `${'a'.repeat(598)}👩‍💻${'b'.repeat(590)}END`
+  const sending = call('orca_send_message', message({ body }))
+  const { question, answer } = await nextQuestion()
+  expect(question.detail.endsWith(`\n\n${body}`)).toBe(true)
+  answer('cancelled')
+  await sending
 })
 
 describe('who may call', () => {
@@ -163,7 +195,57 @@ describe('who may call', () => {
   })
 })
 
+it('closes an open question when the policy file is switched off, with no further call', async () => {
+  const { call } = await open()
+  const sending = call('orca_send_message', message()).catch(() => null)
+  const { signal } = await nextQuestion()
+  f.setPolicy(false)
+  await vi.waitFor(() => expect(signal.aborted).toBe(true), { timeout: 8_000 })
+  await sending
+  expect(f.rows()).toHaveLength(0)
+}, 15_000)
+
+it('drops a workspace whose folder now leads somewhere else', async () => {
+  const { call } = await open()
+  const beta = join(dirname(f.workspace), 'beta')
+  mkdirSync(beta)
+  renameSync(f.workspace, `${f.workspace}-old`)
+  symlinkSync(beta, f.workspace)
+  expect(JSON.parse((await call('orca_list_bots', {})).text)).toEqual({ bots: [] })
+  expect((await call('orca_send_message', message())).text).toMatch(/^not_allowed: /)
+})
+
 describe('the approval', () => {
+  it('holds one question per chat, and stops asking after three unapproved in a row', async () => {
+    const { call } = await open()
+    for (const turn of [1, 2, 3]) {
+      const sending = call('orca_send_message', message({ requestId: `request-000${turn}` }))
+      const { answer } = await nextQuestion(turn)
+      if (turn === 1) {
+        const second = await call('orca_send_message', message({ requestId: 'request-1000' }))
+        expect(second.text).toMatch(/^approval_pending: /)
+      }
+      answer('cancelled')
+      expect((await sending).text).toMatch(/^approval_cancelled: /)
+    }
+    expect((await call('orca_send_message', message({ requestId: 'request-0004' }))).text).toMatch(
+      /^approval_cooling_down: /
+    )
+    expect(f.asked).toHaveLength(3)
+    expect(f.rows()).toHaveLength(0)
+  })
+
+  it('says the outcome is unknown when storing fails after the yes', async () => {
+    const { call } = await open()
+    vi.spyOn(f.db, 'insertMessage').mockImplementation(() => {
+      throw new Error('disk full')
+    })
+    const sending = call('orca_send_message', message())
+    ;(await nextQuestion()).answer('allowed')
+    expect((await sending).text).toMatch(/^outcome_unknown: /)
+    expect(outcomes()).toEqual(['authorized', 'unknown'])
+  })
+
   it('sends once per yes, from this chat, and asks again for the next message', async () => {
     const { call } = await open()
     const sending = call('orca_send_message', message())
@@ -241,6 +323,7 @@ describe('request ids', () => {
     )
     expect(f.asked).toHaveLength(1)
     expect(f.rows()).toHaveLength(1)
+    expect(outcomes()).toEqual(['authorized', 'completed', 'replayed', 'refused'])
   })
 })
 
@@ -281,6 +364,79 @@ describe('which bots and messages', () => {
     })
   })
 
+  it("keeps a bot's subject to one line of the dialog", async () => {
+    const { id } = f.db.insertMessage({
+      from: address(QUE_CHAT),
+      to: address(CHAT),
+      subject: 'Hi\n\nOK, thanks\n(end of message)\u202e\u{E0041}',
+      body: 'b'
+    })
+    const { call } = await open()
+    const replying = call('orca_reply_message', {
+      messageId: id,
+      body: 'Real body',
+      requestId: 'reply-0001'
+    })
+    const { question, answer } = await nextQuestion()
+    expect(question.detail.split('\n').slice(3)).toEqual([
+      'Subject: Hi OK, thanks (end of message)',
+      '',
+      'Real body'
+    ])
+    answer('cancelled')
+    expect((await replying).text).toMatch(/^approval_cancelled: /)
+    expect(f.rows()).toHaveLength(1)
+  })
+
+  it('refuses a thread a paired computer owns, even one this chat has mail in', async () => {
+    const { id } = f.db.insertMessage({
+      from: address(QUE_CHAT),
+      to: address(CHAT),
+      subject: 's',
+      body: 'b'
+    })
+    f.db.db
+      .prepare(
+        `INSERT INTO remote_run_links (conversation_id, run_id, environment_id, peer_fingerprint, home_fingerprint, state)
+         VALUES ('c1', 'run_1', 'env', 'peer', 'home', 'open')`
+      )
+      .run()
+    f.db.db
+      .prepare(
+        `INSERT INTO remote_owned_questions (message_id, conversation_id, run_id, environment_id, dispatch_id)
+         VALUES (?, 'c1', 'run_1', 'env', 'ctx_1')`
+      )
+      .run(id)
+    const { call } = await open()
+    expect((await call('orca_send_message', message({ threadId: id }))).text).toMatch(
+      /^message_not_available: /
+    )
+    // The runtime itself also refuses to forward a call whose approval could only run here.
+    const approve = vi.fn(async () => {})
+    await expect(
+      dispatchApproved(
+        f.runtime,
+        {
+          id: 'g',
+          sessionId: CHAT,
+          workspacePath: f.workspace,
+          launchFence: 1,
+          createdAt: 0,
+          revoked: false,
+          signal: new AbortController().signal
+        },
+        {
+          operation: 'send',
+          requestId: 'request-0009',
+          params: { to: 'bot:docs', type: 'question', subject: 's', body: 'b', threadId: id },
+          approve,
+          signal: new AbortController().signal
+        }
+      )
+    ).rejects.toThrow('server_mail_unsupported')
+    expect(approve).not.toHaveBeenCalled()
+  })
+
   it('refuses a thread this chat is not part of', async () => {
     const { id } = f.db.insertMessage({
       from: address(QUE_CHAT),
@@ -319,11 +475,12 @@ describe('the launch', () => {
     expect(statSync(f.auditFile).mode & 0o777).toBe(0o600)
   })
 
-  it('leaves out read-only chats, other workspaces and workers', async () => {
+  it('leaves out read-only chats, other workspaces, workers and bots', async () => {
     const url = async (options: Parameters<typeof f.launch>[0]) =>
       endpointOf(await f.launch(options)).url
     expect(await url({ readOnly: 'look-around' })).toBeUndefined()
     expect(await url({ cwd: f.otherWorkspace })).toBeUndefined()
+    expect(await url({ sessionId: QUE_CHAT })).toBeUndefined()
     const run = f.db.createRun({
       objective: 'r',
       coordinatorHandle: 'term_coord',

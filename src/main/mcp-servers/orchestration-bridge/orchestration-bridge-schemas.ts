@@ -2,8 +2,12 @@
 // or server the model names is refused rather than dropped.
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
+import { stripHiddenPromptCharacters } from '../../../shared/text/prompt-hidden-characters'
 
-export const MAX_MESSAGE_BYTES = 16 * 1024
+// What the approval dialog shows in full; a longer message is refused, never shown in part.
+const MAX_BODY_CHARACTERS = 1_200
+const MAX_BODY_ROWS = 40
+const COLUMNS_PER_ROW = 40
 
 export type BridgeErrorCode =
   | 'invalid_argument'
@@ -15,9 +19,11 @@ export type BridgeErrorCode =
   | 'approval_timeout'
   | 'approval_unavailable'
   | 'approval_pending'
+  | 'approval_cooling_down'
   | 'client_disconnected'
   | 'audit_unavailable'
   | 'send_failed'
+  | 'outcome_unknown'
 
 export class BridgeRefusal extends Error {
   constructor(
@@ -28,28 +34,47 @@ export class BridgeRefusal extends Error {
   }
 }
 
-// Bidi controls could make the approval dialog show the person other text than is sent.
-const BIDI_CONTROLS = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u
-const plainText = (value: string): boolean => value.isWellFormed() && !BIDI_CONTROLS.test(value)
+// Separators and blanks a dialog draws as nothing or as an ordinary space.
+const ODD_BLANK = /[\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u2800]/u
+const BIDI_MARK = /[\u061c\u200e\u200f]/u
+
+/** Whether the person approving the text sees all of what the bot will read. */
+const plainText = (value: string): boolean =>
+  value.isWellFormed() &&
+  !ODD_BLANK.test(value) &&
+  !BIDI_MARK.test(value) &&
+  stripHiddenPromptCharacters(value).removed === null
+
+// Wide characters take two columns; anything past ASCII counts as wide, so the estimate errs high.
+const rowsOf = (value: string): number =>
+  value.split(/\r\n|\r|\n/).reduce((rows, line) => {
+    const columns = Array.from(line).reduce(
+      (sum, character) => sum + (character === '\t' ? 8 : character <= '~' ? 1 : 2),
+      0
+    )
+    return rows + Math.max(1, Math.ceil(columns / COLUMNS_PER_ROW))
+  }, 0)
 
 const Subject = z
   .string()
   .min(1)
   .max(200)
   .refine((value) => plainText(value) && !/[\p{Cc}\u2028\u2029]/u.test(value), {
-    error: 'subject must be one line without control characters'
+    error: 'subject must be one line without control or invisible characters'
   })
   .refine((value) => value.trim().length > 0, { error: 'subject must not be blank' })
 
 const Body = z
   .string()
   .min(1)
-  .max(16_384)
-  .refine((value) => plainText(value) && !/(?![\t\n\r])\p{Cc}/u.test(value), {
-    error: 'body must not contain control characters'
+  .max(MAX_BODY_CHARACTERS, {
+    error: `body must be at most ${MAX_BODY_CHARACTERS} characters, so the person can read all of it`
   })
-  .refine((value) => Buffer.byteLength(value, 'utf8') <= MAX_MESSAGE_BYTES, {
-    error: 'body must be at most 16 KiB of UTF-8'
+  .refine((value) => plainText(value) && !/(?![\t\n\r])\p{Cc}/u.test(value), {
+    error: 'body must not contain control or invisible characters'
+  })
+  .refine((value) => rowsOf(value) <= MAX_BODY_ROWS, {
+    error: `body must fit ${MAX_BODY_ROWS} lines of ${COLUMNS_PER_ROW} columns, so the person can read all of it`
   })
   .refine((value) => value.trim().length > 0, { error: 'body must not be blank' })
 
@@ -78,6 +103,8 @@ export type ReplyMessage = z.infer<typeof ReplyMessageInput>
 const REQUEST_ID_RULE =
   'requestId identifies this one message: repeat it only to retry the same message, and use a new one for new text.'
 
+const BODY_RULE = `Keep body within ${MAX_BODY_CHARACTERS} characters and ${MAX_BODY_ROWS} short lines; longer text is refused.`
+
 export const ORCHESTRATION_BRIDGE_TOOLS = [
   {
     name: 'orca_list_bots',
@@ -87,13 +114,13 @@ export const ORCHESTRATION_BRIDGE_TOOLS = [
   },
   {
     name: 'orca_send_message',
-    description: `Sends one message to an Orca bot from this chat. The person at the computer must approve every message in Orca, so call it only when they want it sent, and wait. ${REQUEST_ID_RULE}`,
+    description: `Sends one message to an Orca bot from this chat. The person at the computer must approve every message in Orca, so call it only when they want it sent, and wait. ${BODY_RULE} ${REQUEST_ID_RULE}`,
     inputSchema: z.toJSONSchema(SendMessageInput),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
   },
   {
     name: 'orca_reply_message',
-    description: `Replies to a message an allowed Orca bot sent to this chat. The person at the computer must approve every reply in Orca. ${REQUEST_ID_RULE}`,
+    description: `Replies to a message an allowed Orca bot sent to this chat. The person at the computer must approve every reply in Orca. ${BODY_RULE} ${REQUEST_ID_RULE}`,
     inputSchema: z.toJSONSchema(ReplyMessageInput),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
   }

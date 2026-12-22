@@ -41,7 +41,8 @@ export type RpcDispatchStreamingOptions = Pick<
    *  refuses the call (a plugin revoked while its call waited). */
   beforeInvoke?: () => void
   /** In-process callers: awaited once the request's receipt is held, before a unary handler runs. A
-   *  throw leaves no effect and no receipt; a replayed receipt skips it. */
+   *  throw leaves no effect and no receipt; a replayed receipt skips it. A call another computer or
+   *  route would answer instead is refused, since the hook can't run there. */
   beforeEffect?: () => Promise<void>
   /** In-process callers: sees a unary handler's own throw before it becomes an error answer. */
   onHandlerError?: (error: unknown) => void

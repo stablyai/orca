@@ -19,7 +19,16 @@ export type OrchestrationBridgeAuditEvent = {
   approvalOutcome?: ApprovalOutcome
   approvalDurationMs?: number
   /** `authorized` is written before the effect, so no send goes out that the log can't hold. */
-  outcome: 'authorized' | 'completed' | 'refused'
+  outcome:
+    | 'authorized'
+    | 'completed'
+    /** The receipt of an earlier call answered this one; nothing was sent now. */
+    | 'replayed'
+    /** The bot already had this same request, so no second message was stored. */
+    | 'duplicate'
+    /** It failed after the yes, so the message may or may not have gone out. */
+    | 'unknown'
+    | 'refused'
   errorCode?: string
 }
 

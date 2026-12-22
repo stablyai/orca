@@ -5,8 +5,13 @@ import { parseOrcaSessionAddress } from '../../../shared/agent-session/identity/
 import { botOfSession } from '../../bots/bot-session-tabs'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
+import { getRemoteOwnedQuestion } from '../../runtime/orchestration/db/remote-owned/remote-dispatch-records'
 import type { OrchestrationBridgeGrant } from './orchestration-bridge-grants'
-import { allowingRule, type OrchestrationBridgePolicy } from './orchestration-bridge-policy'
+import {
+  allowingRule,
+  realPathOf,
+  type OrchestrationBridgePolicy
+} from './orchestration-bridge-policy'
 import { BridgeRefusal } from './orchestration-bridge-schemas'
 
 export type BridgeTarget = { bot: Bot; ruleId: string }
@@ -21,6 +26,9 @@ export class OrchestrationBridgeTargets {
   ) {}
 
   ruleFor(grant: OrchestrationBridgeGrant, botName: string): string | null {
+    if (realPathOf(grant.workspacePath) !== grant.workspacePath) {
+      return null
+    }
     return allowingRule(
       this.deps.policy(),
       { workspacePath: grant.workspacePath, workspacesRoot: this.deps.workspacesRoot() },
@@ -57,10 +65,14 @@ export class OrchestrationBridgeTargets {
     return this.allowedBot(grant, bot)
   }
 
+  /** A thread a paired computer owns is never this chat's: its mail is sent from there. */
   isInThread(grant: OrchestrationBridgeGrant, threadId: string): boolean {
-    const rows = this.deps.runtime
-      .getOrchestrationDb()
-      .db.prepare('SELECT from_handle, to_handle FROM messages WHERE id = ? OR thread_id = ?')
+    const db = this.deps.runtime.getOrchestrationDb()
+    if (getRemoteOwnedQuestion(db, threadId)) {
+      return false
+    }
+    const rows = db.db
+      .prepare('SELECT from_handle, to_handle FROM messages WHERE id = ? OR thread_id = ?')
       .all(threadId, threadId)
     return z
       .array(z.object({ from_handle: z.string(), to_handle: z.string() }))

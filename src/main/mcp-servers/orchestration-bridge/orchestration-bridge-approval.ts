@@ -1,6 +1,8 @@
 // The person's own yes to one message, asked by Orca and not by Codex: Codex's full access never asks
 // and its auto review answers for the person, so neither counts here.
 export const APPROVAL_TTL_MS = 120_000
+const UNANSWERED_LIMIT = 3
+export const COOLDOWN_MS = 5 * 60_000
 
 export type SendOnceQuestion = { message: string; detail: string }
 
@@ -17,6 +19,7 @@ export type ApprovalOutcome =
   | 'disconnected'
   | 'unavailable'
   | 'pending_other'
+  | 'cooling_down'
 
 export type ApprovalResult = {
   outcome: ApprovalOutcome
@@ -27,6 +30,8 @@ export type ApprovalResult = {
 
 export class OrchestrationBridgeApprovals {
   private readonly asking = new Set<string>()
+  /** Questions in a row one chat got no yes to, and until when it may not ask again. */
+  private readonly unapproved = new Map<string, { count: number; until: number }>()
 
   constructor(private readonly ask: AskSendOnce) {}
 
@@ -37,6 +42,10 @@ export class OrchestrationBridgeApprovals {
     // One question per chat, so an agent can't stack dialogs until one is clicked through.
     if (this.asking.has(of.sessionId)) {
       return { outcome: 'pending_other', durationMs: 0, consume: () => false }
+    }
+    const past = this.unapproved.get(of.sessionId)
+    if (past && Date.now() < past.until) {
+      return { outcome: 'cooling_down', durationMs: 0, consume: () => false }
     }
     this.asking.add(of.sessionId)
     const startedAt = Date.now()
@@ -56,6 +65,7 @@ export class OrchestrationBridgeApprovals {
           ])
       // A click that lands after the question ended is not an answer to it.
       const outcome = ended() ?? (answer === 'allowed' ? 'sent_once' : answer)
+      this.note(of.sessionId, outcome)
       let unused = outcome === 'sent_once'
       return {
         outcome,
@@ -69,6 +79,19 @@ export class OrchestrationBridgeApprovals {
     } finally {
       clearTimeout(timer)
       this.asking.delete(of.sessionId)
+    }
+  }
+
+  private note(sessionId: string, outcome: ApprovalOutcome): void {
+    if (outcome === 'sent_once') {
+      this.unapproved.delete(sessionId)
+    } else if (outcome !== 'unavailable') {
+      const past = this.unapproved.get(sessionId)
+      const count = (past?.until === 0 ? past.count : 0) + 1
+      this.unapproved.set(sessionId, {
+        count,
+        until: count >= UNANSWERED_LIMIT ? Date.now() + COOLDOWN_MS : 0
+      })
     }
   }
 }

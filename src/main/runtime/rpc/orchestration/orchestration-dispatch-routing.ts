@@ -53,7 +53,8 @@ export class OrchestrationDispatchRouting {
     method: RpcMethod,
     request: RpcRequest,
     params: unknown,
-    context: RpcContext
+    context: RpcContext,
+    mustRunHere = false
   ): Promise<RemoteOwnedRouteResult> {
     const access = method.orchestrationAccess
     if (!access || access.kind === 'localOnly' || context.orchestrationCaller?.kind === 'peer') {
@@ -63,10 +64,17 @@ export class OrchestrationDispatchRouting {
       import('../../orchestration/federation/remote-owned/remote-owned-route'),
       orchestrationDbClassLoading()
     ])
-    return routeRemoteOwnedCall(this.runtime, method, request, params, {
-      ...context,
-      orchestrationCompatibilityEvidence: request.orchestrationCompatibilityEvidence
-    })
+    return routeRemoteOwnedCall(
+      this.runtime,
+      method,
+      request,
+      params,
+      {
+        ...context,
+        orchestrationCompatibilityEvidence: request.orchestrationCompatibilityEvidence
+      },
+      mustRunHere
+    )
   }
 
   async runWithMutationReceipt(

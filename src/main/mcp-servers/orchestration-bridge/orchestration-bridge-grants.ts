@@ -5,6 +5,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 export type OrchestrationBridgeGrant = {
   readonly id: string
   readonly sessionId: string
+  /** Its real path at launch; the chat keeps no rule once that path leads elsewhere. */
   readonly workspacePath: string
   readonly launchFence: number
   readonly createdAt: number

@@ -35,6 +35,7 @@ import {
   stringField
 } from './remote-owned-answers'
 import { remoteWorkerShow, remoteServerName } from './remote-owned-reads'
+import { refuseServerCall, SERVER_CALLS } from './remote-owned-server-calls'
 import { refuseRemoteItemMail } from './remote-owned-item-mail'
 import { OrchestrationError } from '../../orchestration-error'
 import { nameRefusingComputer } from '../../../rpc/methods/orchestration/worker/start/launch/worker-agent-host-preflight'
@@ -55,12 +56,6 @@ const LOCAL: Routed = { handled: false }
 const FORWARD_TIMEOUT_MS = 180_000
 // A read gives up soon on a sleeping server, whose socket stays open.
 const READ_TIMEOUT_MS = 5_000
-// What `--on <server>` sends there; send and reply --on stay peer mail.
-const SERVER_CALLS: ReadonlySet<string> = new Set([
-  'orchestration.workerStart',
-  'orchestration.workerList',
-  'orchestration.requestShow'
-])
 
 type Values = Record<string, unknown>
 
@@ -75,7 +70,8 @@ export async function routeRemoteOwnedCall(
   method: RpcMethod,
   request: RpcRequest,
   params: unknown,
-  ctx: RpcContext
+  ctx: RpcContext,
+  mustRunHere = false
 ): Promise<Routed> {
   const access = method.orchestrationAccess
   if (!access || access.kind === 'localOnly' || ctx.orchestrationCaller?.kind === 'peer') {
@@ -86,8 +82,11 @@ export async function routeRemoteOwnedCall(
   // A start goes to a server only by --on; a remote Dispatch it names (--retry-of) stays this Orca's claim to check.
   const subject =
     request.method === 'orchestration.workerStart' ? undefined : remoteSubject(db, access, values)
+  const on = subject ? undefined : access.server && stringField(values, access.server)
+  if (mustRunHere && (subject || on !== undefined)) {
+    refuseServerCall(request.method, subject !== undefined)
+  }
   if (!subject) {
-    const on = access.server && stringField(values, access.server)
     return on === undefined ? LOCAL : routeServerCall(runtime, request, access, values, ctx, on)
   }
   checkDeclaredOrchestrationAccess(access, params, ctx)

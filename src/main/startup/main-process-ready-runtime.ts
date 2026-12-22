@@ -1,3 +1,4 @@
+import { startOrchestrationBridge } from '../mcp-servers/orchestration-bridge/start-orchestration-bridge'
 import { app, nativeTheme, powerMonitor, shell } from 'electron'
 import { performance } from 'node:perf_hooks'
 import { initializeSharedCodexServerRollout } from '../codex/app-server/shared-servers/codex-shared-server-rollout'
@@ -264,21 +265,15 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
     awaitLocalPtyProviderStartup: () => state.localPtyProviderStartupReady,
     registerCleanup: (cleanup) => app.once('will-quit', cleanup)
   })
-  // Off by default. A headless serve has no window for the person's approval, so it never gets one.
-  if (process.env.ORCA_CODEX_ORCHESTRATION_BRIDGE === '1' && !state.isServeMode) {
-    const { runtime } = state.core
-    if (runtime) {
-      const { installOrchestrationBridge } =
-        await import('../mcp-servers/orchestration-bridge/install-orchestration-bridge')
-      app.once(
-        'will-quit',
-        installOrchestrationBridge({
-          runtime,
-          userDataPath: app.getPath('userData'),
-          workspacesRoot: () => store.getSettings().workspaceDir
-        })
-      )
-    }
+  const stopBridge = await startOrchestrationBridge({
+    flag: process.env.ORCA_CODEX_ORCHESTRATION_BRIDGE,
+    isServeMode: state.isServeMode,
+    runtime: state.core.runtime,
+    userDataPath: app.getPath('userData'),
+    workspacesRoot: () => store.getSettings().workspaceDir
+  })
+  if (stopBridge) {
+    app.once('will-quit', stopBridge)
   }
   // Start Bun AOT boot telemetry, pruning, update pre-staging, and self-heal on both desktop and serve.
   await startBunAotRuntimeLifecycle(store)

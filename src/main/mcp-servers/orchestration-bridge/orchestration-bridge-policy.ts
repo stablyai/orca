@@ -37,7 +37,7 @@ export function readOrchestrationBridgePolicy(file: string): OrchestrationBridge
   }
 }
 
-function realPathOf(path: string): string | null {
+export function realPathOf(path: string): string | null {
   try {
     return realpathSync.native(path)
   } catch {

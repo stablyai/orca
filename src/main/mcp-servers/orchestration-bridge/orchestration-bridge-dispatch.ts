@@ -57,6 +57,6 @@ export async function dispatchApproved(
   // Only the code: the runtime's own text can name bots and paths this workspace may not see.
   throw new BridgeRefusal(
     'send_failed',
-    `Orca did not accept the message (${response.error.code}).`
+    `Orca did not confirm the message (${response.error.code}). To try again, repeat the same requestId.`
   )
 }

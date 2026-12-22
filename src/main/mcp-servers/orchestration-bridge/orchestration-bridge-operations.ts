@@ -41,6 +41,10 @@ const REFUSED_APPROVALS: Record<
     'approval_unavailable',
     'Orca has no visible window to ask for approval in, so nothing was sent.'
   ],
+  cooling_down: [
+    'approval_cooling_down',
+    'The last messages from this chat were not approved, so it may not ask again for a few minutes. Nothing was sent.'
+  ],
   pending_other: [
     'approval_pending',
     'Another message from this chat is waiting for approval, so this one was not sent.'
@@ -190,6 +194,7 @@ export class OrchestrationBridgeOperations {
     }
     const digestFor = ({ bot }: BridgeTarget): string =>
       approvalDigest({ sessionId: grant.sessionId, resolvedTo: `bot:${bot.name}`, ...of })
+    let authorized = false
     try {
       this.deps.assertMayAct(grant)
       const target = of.target()
@@ -219,6 +224,7 @@ export class OrchestrationBridgeOperations {
           )
         }
         this.record({ ...event, outcome: 'authorized' })
+        authorized = true
       }
       const receipt = Receipt.parse(
         await dispatchApproved(this.deps.runtime, grant, {
@@ -230,7 +236,10 @@ export class OrchestrationBridgeOperations {
         })
       )
       event.messageId = receipt.message?.id
-      this.recordAfterEffect({ ...event, outcome: 'completed' })
+      this.recordAfterEffect({
+        ...event,
+        outcome: receipt.duplicate ? 'duplicate' : authorized ? 'completed' : 'replayed'
+      })
       return {
         messageId: receipt.message?.id ?? null,
         threadId: receipt.message?.thread_id ?? null,
@@ -238,11 +247,19 @@ export class OrchestrationBridgeOperations {
         ...(receipt.duplicate ? { duplicate: true } : {})
       }
     } catch (error) {
-      const refusal =
-        error instanceof BridgeRefusal
+      const refusal = authorized
+        ? new BridgeRefusal(
+            'outcome_unknown',
+            'Orca failed after the person approved, so the message may have been sent. Repeat the same requestId to find out; a new one could send it twice.'
+          )
+        : error instanceof BridgeRefusal
           ? error
           : new BridgeRefusal('send_failed', 'Orca could not send the message.')
-      this.recordAfterEffect({ ...event, outcome: 'refused', errorCode: refusal.code })
+      this.recordAfterEffect({
+        ...event,
+        outcome: authorized ? 'unknown' : 'refused',
+        errorCode: refusal.code
+      })
       throw refusal
     }
   }

@@ -239,6 +239,9 @@ export class RpcDispatcher {
       context.signal
     )
     if (compatibility.handled) {
+      if (options?.beforeEffect) {
+        throw new Error('This call was answered without its beforeEffect check')
+      }
       return compatibility.result
     }
     const effectiveParams = compatibility.params ?? params
@@ -247,7 +250,8 @@ export class RpcDispatcher {
       method,
       request,
       effectiveParams,
-      context
+      context,
+      options?.beforeEffect !== undefined
     )
     if (remote.handled) {
       const { result } = remote
