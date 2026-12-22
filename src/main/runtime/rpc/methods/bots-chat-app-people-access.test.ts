@@ -13,7 +13,7 @@ const PEOPLE_CALLS: [method: string, params: unknown][] = [
   ['bots.lark.people', { appId: 'cli_00000000000000aa', query: '' }],
   ['bots.imessage.setup', { action: 'state' }]
 ]
-const card = { botId: 'bot-1', status: 'connected' }
+const card = { botId: 'bot-1', status: 'connected', address: 'maya@example.com', generation: 'g' }
 const host = { card: vi.fn(async () => card), manage: vi.fn(), setup: vi.fn() }
 
 let dispatcher: RpcDispatcher
@@ -66,7 +66,10 @@ it('refuses a phone everything about iMessage but its state', async () => {
   }
   expect(host.setup).not.toHaveBeenCalled()
   expect(host.manage).not.toHaveBeenCalled()
-  expect(await setup({ action: 'state' })).toEqual({ ok: true, value: card })
+  expect(await setup({ action: 'state' })).toEqual({
+    ok: true,
+    value: { botId: 'bot-1', status: 'connected' }
+  })
 })
 
 it('still refuses a teammate the people of the owner’s chat apps', async () => {

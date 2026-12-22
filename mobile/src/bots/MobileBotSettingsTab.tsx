@@ -128,7 +128,9 @@ export function MobileBotSettingsTab(props: {
   }
   const connectors = useMobileBotConnectorSettings(props, offlineBanner, {
     accessBot,
+    locked,
     save,
+    setSaving,
     initialPage: typeof props.initialPage === 'object' ? props.initialPage : undefined
   })
   const knows = useBotSoulMemorySkills(props, offlineBanner, page, showPage, backToSettings, save)

@@ -58,6 +58,9 @@ type ConnectorsActions = {
   accessBot: Parameters<typeof MobileBotSlackPage>[0]['accessBot']
   /** Settings' own save: a connector's page stops one person asking, turns it on or removes it. */
   save: (updates: BotUpdateParams['updates']) => Promise<boolean>
+  /** Settings' own save state, so a pending save locks the people page too. */
+  locked: boolean
+  setSaving: (saving: boolean) => void
   /** The page Connectors opens on, from outside Settings; read as it mounts. */
   initialPage?: ConnectorPage
 }
@@ -111,7 +114,6 @@ function ConnectorsPage(
   const t = useMobileTranslation()
   const { bot, reads, hostKey } = props.routeBot
   const [page, setPage] = useState<Page>(props.initialPage ?? { kind: 'list' })
-  const [saving, setSaving] = useState(false)
   const chatApps = useRouteCapability(BOTS_CHAT_APP_PEOPLE_RUNTIME_CAPABILITY)
   const iMessage = usePhoneIMessage(props.client, hostKey, chatApps, reads)
   const list = () => setPage({ kind: 'list' })
@@ -224,14 +226,14 @@ function ConnectorsPage(
           client={props.client}
           access={props.accessRequests}
           online={props.online}
-          locked={saving || !props.online}
+          locked={props.locked}
           banner={props.banner}
           hostName={props.hostName}
           only={page.key}
           routeBot={props.routeBot}
           onBack={{ label: t('settings.bots.connectors', 'Connectors'), onPress: list }}
           save={props.save}
-          setSaving={setSaving}
+          setSaving={props.setSaving}
           showToast={props.showToast}
         />
       )
