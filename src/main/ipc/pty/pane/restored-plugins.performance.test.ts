@@ -15,6 +15,7 @@ import {
   waitingPlugins
 } from '../../../agent-hooks/installation/managed-agent-hook-status-report'
 import { createNodeServiceEnvironment } from '../../../backend/node-service-environment'
+import { piTitlebarExtensionService as pi } from '../../../pi/managed-extensions/titlebar-extension-service'
 import type { Store } from '../../../persistence/loading-store/store'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import { completePaneAdoption } from './complete-pane-adoption'
@@ -34,9 +35,10 @@ it.each([30, 300])(
     const home = root.path
     vi.stubEnv('HOME', home).stubEnv('USERPROFILE', home).stubEnv('SHELL', '/bin/sh')
     vi.stubEnv('XDG_CONFIG_HOME', home).stubEnv('OPENCODE_CONFIG_DIR', undefined)
+    let userData = home
     setAppEnvironment(
       createNodeServiceEnvironment({
-        getPath: () => home,
+        getPath: () => userData,
         getAppPath: () => home,
         getVersion: () => '0',
         isPackaged: () => false
@@ -135,15 +137,35 @@ it.each([30, 300])(
           agentStatusHooksEnabled: false,
           agentHookAdmission: { version: 3, phase: 'waiting' }
         }
+        userData = dir
+        const ompHome = join(dir, 'omp-home')
+        mkdirSync(ompHome, { recursive: true })
+        vi.stubEnv('ORCA_OMP_SOURCE_AGENT_DIR', ompHome)
+        const beforeQuit = (cliOnPath: boolean) =>
+          pi.buildPtyEnv(order + Number(cliOnPath), ompHome, 'omp', { waiting: true, cliOnPath })
+            .ORCA_OMP_STATUS_EXTENSION
+        const fallback = beforeQuit(false)
+        const extension = beforeQuit(true)
+        expect(extension).toBe(join(ompHome, 'extensions', 'orca-agent-status.ts'))
+        expect(fallback).not.toBe(extension)
+        waitingPlugins.clear()
         const probe = Promise.withResolvers<void>()
         search.mockReturnValueOnce(
           probe.promise.then(() => ({
+            omp: { state: 'found', executablePath: process.execPath },
             opencode: { state: 'found', executablePath: process.execPath }
           }))
         )
         const choose = async () => {
-          settings = selected
-          await controls.installManagedAgentHooks(settings, { agents: ['opencode'] })
+          settings = {
+            ...selected,
+            agentHookAdmission: {
+              version: 3,
+              phase: 'settled',
+              selectedHookIds: ['opencode', 'omp']
+            }
+          }
+          await controls.installManagedAgentHooks(settings, { agents: ['opencode', 'omp'] })
         }
         await Promise.all(Array.from({ length: count }, (_, i) => adopt(order + i)))
         await vi.advanceTimersByTimeAsync(201)
@@ -151,12 +173,17 @@ it.each([30, 300])(
           await choose()
         }
         expect(existsSync(plugin(dir))).toBe(false)
+        expect.soft(existsSync(fallback), order).toBe(order === 'choice-first')
+        expect(existsSync(extension)).toBe(false)
         probe.resolve()
         await vi.runAllTimersAsync()
         if (order === 'search-first') {
           expect(existsSync(plugin(dir))).toBe(false)
+          expect(existsSync(fallback) || existsSync(extension)).toBe(false)
           await choose()
         }
+        expect.soft(existsSync(fallback), order).toBe(true)
+        expect.soft(existsSync(extension), order).toBe(true)
         expect.soft(existsSync(plugin(dir)), order).toBe(true)
       }
       expect(search).toHaveBeenCalledTimes(2)

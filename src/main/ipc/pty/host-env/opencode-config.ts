@@ -133,26 +133,35 @@ export function applyOpenCodeStatusPluginEnv(
 export async function restorePluginFolders(
   id: string,
   settings: GlobalSettings,
-  launchAgent: BuildPtyHostEnvOptions['launchAgent']
+  launchAgent: BuildPtyHostEnvOptions['launchAgent'],
+  catchUp: (files: hooks.PluginFiles) => Promise<void>
 ) {
   if (hooks.waitingPlugins.has(id)) {
     return
   }
-  const files: hooks.PluginFiles = {}
+  const enabled = (a: 'opencode' | 'opencode2' | 'pi' | 'omp') =>
+    isTuiAgentEnabled(a, settings.disabledTuiAgents)
+  const omp = enabled('omp') && (!launchAgent || launchAgent === 'omp')
+  const search = bareShellPluginPresence(settings).agents
+  const files: hooks.PluginFiles = { probing: search }
   hooks.waitingPlugins.set(id, files)
+  // A kept shell may still name the fallback even if this search finds an OMP home.
+  if (omp) {
+    pi.rememberOmpFallback(id)
+    void catchUp(files).catch(() => {})
+  }
   const env = process.env
   const { HOME, SHELL, XDG_CONFIG_HOME } = env
   const keys = ['XDG_CONFIG_HOME', 'OPENCODE_CONFIG_DIR', 'PI_CODING_AGENT_DIR'] as const
   const [agents, shell, login] = await Promise.all([
-    bareShellPluginPresence(settings).agents,
+    search,
     readShellStartupEnvVarsAsync(keys, HOME, SHELL, XDG_CONFIG_HOME),
     resolveLoginShellEnvironment({ shellOverride: SHELL, cachedOnly: true })
   ])
   if (hooks.waitingPlugins.get(id) !== files) {
     return
   }
-  const enabled = (a: 'opencode' | 'opencode2' | 'pi' | 'omp') =>
-    isTuiAgentEnabled(a, settings.disabledTuiAgents)
+  delete files.probing
   const agent = selectOpenCodeHookAgent(launchAgent, undefined, enabled, (a) => agents.has(a))
   if (agent) {
     const service = agent === 'opencode2' ? openCode2HookService : openCodeHookService
@@ -167,12 +176,19 @@ export async function restorePluginFolders(
   if (enabled('pi')) {
     pi.buildPtyEnv(id, piDir, 'pi', { waiting: true, cliOnPath: agents.has('pi') })
   }
-  if (enabled('omp') && (!launchAgent || launchAgent === 'omp')) {
+  if (omp && agents.has('omp')) {
+    const fallback = files.omp
     pi.buildPtyEnv(id, env.ORCA_OMP_SOURCE_AGENT_DIR, 'omp', {
       waiting: true,
-      cliOnPath: agents.has('omp'),
+      cliOnPath: true,
       configDirName: env.PI_CONFIG_DIR ?? login.PI_CONFIG_DIR
     })
+    if (fallback && files.omp && files.omp.path !== fallback.path) {
+      files.omp.fallback = fallback
+    }
   }
-  return files
+  if (!Object.keys(files).length) {
+    hooks.waitingPlugins.delete(id)
+  }
+  return catchUp(files)
 }
