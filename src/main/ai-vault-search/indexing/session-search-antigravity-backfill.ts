@@ -1,77 +1,84 @@
-import { antigravitySessionOrigin } from '../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { throwIfAiVaultScanCancelled } from '../../ai-vault/scan-lifecycle/ai-vault-scan-cancellation'
-import type { AntigravityWorkspaceResolver } from '../../ai-vault/scanners/antigravity/session-scanner-antigravity-history'
 import { antigravitySummariesDbPath } from '../../ai-vault/scanners/antigravity/session-scanner-antigravity-metadata'
 import type { SessionFileChoice } from '../../ai-vault/session-scanner-types'
 import type {
+  AntigravityColumnUpdate,
   SessionSearchFileRow,
   SessionSearchIndexStore
 } from '../storage/session-search-store-types'
 import {
   commitBackfillPass,
-  comparePostCompleteCursor,
   createBackfillChunkCursor,
-  historyFingerprintFromWorkspaceFingerprint,
   initRootBackfillState,
   recordMissingBackfillRoot,
   selectNextBackfillChunk,
-  type BackfillItem
+  type BackfillItem,
+  type RootBackfillState
 } from './session-search-antigravity-backfill-cursor'
 import {
-  ACP_ALL_MISSING_FINGERPRINT,
-  ALL_MISSING_FINGERPRINT,
-  antigravityAcpWorkspaceFingerprint,
-  antigravityWorkspaceFingerprint,
-  collectMissingCwdItems,
-  type AntigravityWorkspaceSearchCache
+  collectBackfillItems,
+  isAllMissingFingerprint,
+  type AntigravityBackfillProgress
 } from './session-search-antigravity-workspace-cache'
 import { invalidateRootsWithReadFailures } from './session-search-antigravity-prefetch'
 
-export {
-  AntigravityWorkspaceSearchCache,
-  antigravityMetadataFingerprint,
-  antigravityWorkspaceFingerprint
-} from './session-search-antigravity-workspace-cache'
-
-const CWD_UPDATE_BATCH_SIZE = 500
+const UPDATE_BATCH_SIZE = 500
 const BACKFILL_CHUNK_SIZE = 512
 
-export type AntigravityCwdBackfillStore = Pick<
+export type AntigravityBackfillStore = Pick<
   SessionSearchIndexStore,
-  'acceptingReads' | 'retentionCutoff' | 'updateSessionCwds'
+  'acceptingReads' | 'retentionCutoff' | 'updateAntigravitySessions'
 >
 
-export async function backfillAntigravitySessionCwds(args: {
-  store: AntigravityCwdBackfillStore
+export type AntigravityBackfillCandidateIds = () => ReadonlyMap<string, ReadonlySet<string>>
+
+export type AntigravityBackfillPass = {
+  store: AntigravityBackfillStore
   candidates: readonly SessionFileChoice[]
   rows: ReadonlyMap<string, SessionSearchFileRow>
   readPaths: ReadonlySet<string>
   retiredPaths: ReadonlySet<string>
-  createResolver: (
-    candidateIds?:
-      | ReadonlyMap<string, ReadonlySet<string>>
-      | (() => ReadonlyMap<string, ReadonlySet<string>>)
-  ) => AntigravityWorkspaceResolver
   sawTransientFailure: (historyPath: string, dbPath: string) => boolean
   /** Optional DB-specific failure signal; when omitted, falls back to sawTransientFailure. */
   sawSummaryFailure?: (dbPath: string) => boolean
   full: boolean
-  cache?: AntigravityWorkspaceSearchCache
+  cache?: AntigravityBackfillProgress
   overdue?: () => boolean
   signal?: AbortSignal
-}): Promise<{ outOfTime: boolean }> {
+}
+
+/** What one backfill rereads: which rows it owns, what invalidates a root, and the column it writes. */
+export type AntigravityBackfillColumn = {
+  column: AntigravityColumnUpdate['column']
+  includeRow: (row: SessionSearchFileRow) => boolean
+  openRoot: (
+    historyPath: string,
+    items: readonly BackfillItem[],
+    candidateIds: AntigravityBackfillCandidateIds
+  ) => {
+    fingerprint: () => Promise<string | null>
+    /** The value to write, or null when the row needs no update. */
+    read: (item: BackfillItem, state: RootBackfillState) => Promise<string | null>
+  }
+}
+
+/** Reread one column of indexed Antigravity rows whose metadata changed without a transcript write. */
+export async function backfillAntigravityRows(
+  args: AntigravityBackfillPass & AntigravityBackfillColumn
+): Promise<{ outOfTime: boolean }> {
   const acceptsReads = () => args.store.acceptingReads !== false
   if (!acceptsReads()) {
     return { outOfTime: false }
   }
   args.cache?.syncRetentionCutoff(args.store.retentionCutoff)
   invalidateRootsWithReadFailures(args)
-  const byHistoryPath = collectMissingCwdItems({
+  const byHistoryPath = collectBackfillItems({
     retentionCutoff: args.store.retentionCutoff,
     candidates: args.candidates,
     rows: args.rows,
     readPaths: args.readPaths,
-    retiredPaths: args.retiredPaths
+    retiredPaths: args.retiredPaths,
+    includeRow: args.includeRow
   })
   if (byHistoryPath.size === 0) {
     return { outOfTime: false }
@@ -93,14 +100,9 @@ export async function backfillAntigravitySessionCwds(args: {
       outOfTime = true
       break
     }
-    const isAcpRoot = items.some(
-      (item) => antigravitySessionOrigin(item.path) === 'antigravity-acp'
-    )
-    const fingerprintRoot = (): Promise<string | null> =>
-      isAcpRoot
-        ? antigravityAcpWorkspaceFingerprint(historyPath, args.signal)
-        : antigravityWorkspaceFingerprint(historyPath, args.signal)
-    const beforeFingerprint = await fingerprintRoot()
+    let currentChunkMap = new Map<string, ReadonlySet<string>>()
+    const root = args.openRoot(historyPath, items, () => currentChunkMap)
+    const beforeFingerprint = await root.fingerprint()
     if (beforeFingerprint === null) {
       // Count failed fingerprint probes toward deadline admission and rotate past failing roots.
       processed += 1
@@ -109,18 +111,12 @@ export async function backfillAntigravitySessionCwds(args: {
     }
 
     const state = initRootBackfillState(args.cache?.getBackfill(historyPath), beforeFingerprint)
-    const beforeHistoryFp = historyFingerprintFromWorkspaceFingerprint(beforeFingerprint)
-    if (
-      beforeFingerprint === ALL_MISSING_FINGERPRINT ||
-      (isAcpRoot && beforeFingerprint === ACP_ALL_MISSING_FINGERPRINT)
-    ) {
+    if (isAllMissingFingerprint(beforeFingerprint)) {
       recordMissingBackfillRoot(state, items, args.full)
       args.cache?.setBackfill(historyPath, state)
       continue
     }
 
-    let currentChunkMap = new Map<string, ReadonlySet<string>>()
-    const resolver = args.createResolver(() => currentChunkMap)
     const summariesDbPath = antigravitySummariesDbPath(historyPath)
     let committedFullCursor = state.fullCursor
     let committedMaxCursor = state.fullMaxCursor
@@ -141,7 +137,10 @@ export async function backfillAntigravitySessionCwds(args: {
       }
       const batch = updates
       updates = []
-      const ok = await args.store.updateSessionCwds(batch)
+      const ok = await args.store.updateAntigravitySessions({
+        column: args.column,
+        values: batch
+      })
       if (!ok) {
         writeFailed = true
         return false
@@ -212,27 +211,10 @@ export async function backfillAntigravitySessionCwds(args: {
         // Count every admitted attempt (including failures) so slow failing roots cannot bypass the deadline.
         processed += 1
         try {
-          const allowOpeningPromptRead =
-            !isAcpRoot &&
-            !(
-              state.promptCheckedHistoryFingerprint === beforeHistoryFp &&
-              state.promptCheckedMaxCursor !== null &&
-              state.promptCheckedMaxCursor !== undefined &&
-              comparePostCompleteCursor(item, state.promptCheckedMaxCursor) <= 0
-            )
-          const enriched = await resolver.enrich(
-            {
-              agent: 'antigravity',
-              sessionId: item.sessionId,
-              filePath: item.path,
-              cwd: null
-            },
-            historyPath,
-            allowOpeningPromptRead ? { allowOpeningPromptRead: true } : undefined
-          )
-          if (enriched.cwd) {
-            updates.push([item.path, enriched.cwd])
-            if (updates.length >= CWD_UPDATE_BATCH_SIZE && !(await flushUpdates())) {
+          const value = await root.read(item, state)
+          if (value) {
+            updates.push([item.path, value])
+            if (updates.length >= UPDATE_BATCH_SIZE && !(await flushUpdates())) {
               incomplete = true
               break
             }
@@ -245,7 +227,7 @@ export async function backfillAntigravitySessionCwds(args: {
             : args.sawTransientFailure(historyPath, summariesDbPath)
           if (summaryFailed) {
             incomplete = true
-            if (!enriched.cwd) {
+            if (!value) {
               break
             }
             continue
@@ -256,7 +238,7 @@ export async function backfillAntigravitySessionCwds(args: {
           } else if (args.full) {
             pendingFullCursor = item.path
           }
-          if (!enriched.cwd) {
+          if (!value) {
             if (!args.full && !metadataFailed) {
               checkedRecent.push(item.path)
             }
@@ -292,7 +274,7 @@ export async function backfillAntigravitySessionCwds(args: {
       !writeFailed &&
       !rootSummaryFailed
     ) {
-      const afterFingerprint = await fingerprintRoot()
+      const afterFingerprint = await root.fingerprint()
       if (afterFingerprint !== null) {
         commitBackfillPass(state, items, {
           beforeFingerprint,

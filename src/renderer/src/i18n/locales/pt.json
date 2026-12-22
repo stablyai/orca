@@ -36751,6 +36751,11 @@
     "failedDiskFull": "Seu disco está cheio.",
     "failedNotFound": "O Orca não conseguiu encontrar o {{agent}} neste computador.",
     "failedVersion": "Esta versão do {{agent}} não oferece suporte ao status ao vivo.",
-    "failedSave": "O Orca não conseguiu salvar suas configurações."
+    "failedSave": "O Orca não conseguiu salvar suas configurações.",
+    "noticeTitle": "O status ao vivo dos agentes está ativado",
+    "noticeBody": "O Orca configurou hooks de CLI para que você veja quando os agentes estão trabalhando, aguardando sua resposta ou já terminaram.",
+    "noticeSettingsLink": "Configurações › Agentes",
+    "turnOff": "Desativar",
+    "gotIt": "Entendi"
   }
 }
