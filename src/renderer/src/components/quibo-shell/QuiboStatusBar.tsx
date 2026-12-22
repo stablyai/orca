@@ -11,6 +11,8 @@ import type { QuiboClaudeLimits, QuiboComputerOption, QuiboSectionId } from './q
 type QuiboStatusBarProps = {
   activeComputer: QuiboComputerOption
   health: QuiboMachineHealth | null
+  /** Of the selected organisation; an older computer reports one state for all of them. */
+  notionConnected?: boolean
   healthChecking: boolean
   claudeLimits: QuiboClaudeLimits
   runningAgentsCount: number
@@ -23,6 +25,7 @@ type QuiboStatusBarProps = {
 export function QuiboStatusBar({
   activeComputer,
   health,
+  notionConnected,
   healthChecking,
   claudeLimits,
   runningAgentsCount,
@@ -138,7 +141,7 @@ export function QuiboStatusBar({
           title={t('quibo.shell.statusBar.openTasks', 'Open Tasks board')}
           className={btnCls}
         >
-          {health?.notionConnected
+          {(notionConnected ?? health?.notionConnected)
             ? t('quibo.shell.statusBar.notionSynced', 'Notion synced')
             : healthChecking
               ? t('quibo.shell.statusBar.notionChecking', 'Checking Notion…')

@@ -1,4 +1,5 @@
 import type { NotionStatusBucket } from './notion-task-source'
+import type { NotionOrganisationArgs } from './notion-types'
 
 /** Notion allows 100 rich text parts of 2000 characters in one comment. */
 export const NOTION_COMMENT_PART_LENGTH = 2000
@@ -16,7 +17,7 @@ export type NotionTaskStatusControl = {
   options: NotionTaskStatusChoice[]
 }
 
-export type NotionUpdateTaskStatusArgs = {
+export type NotionUpdateTaskStatusArgs = NotionOrganisationArgs & {
   repoId: string | null
   pageId: string
   optionId: string
@@ -27,7 +28,11 @@ export type NotionUpdateTaskStatusResult =
   | { ok: false; error: string }
 
 /** Clients that predate read-only mode omit repoId; the workspace default then applies. */
-export type NotionAddTaskCommentArgs = { repoId?: string | null; pageId: string; body: string }
+export type NotionAddTaskCommentArgs = NotionOrganisationArgs & {
+  repoId?: string | null
+  pageId: string
+  body: string
+}
 
 export const NOTION_READ_ONLY_ERROR =
   'This Notion database is read-only in Quibo. Change it in Settings.'

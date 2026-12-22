@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { notionGetTask, notionListTasks } from '@/runtime/notion/runtime-notion-client'
+import {
+  notionGetTask,
+  notionListTasks,
+  subscribeNotionConnectionChanged
+} from '@/runtime/notion/runtime-notion-client'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   NotionGetTaskResult,
@@ -31,19 +35,35 @@ const EMPTY: NotionTaskListState = {
   unmapped: false
 }
 
+const IDLE: NotionTaskListState = { ...EMPTY, loading: false }
+
 function failed(error: unknown): { ok: false; error: string } {
   return { ok: false, error: error instanceof Error ? error.message : 'Could not reach Notion.' }
+}
+
+type NotionTaskListOptions = {
+  organisationId?: string
+  /** False reads nothing and returns an empty list. */
+  enabled?: boolean
 }
 
 export function useNotionTaskList(
   target: RuntimeClientTarget,
   repoId: string | null,
-  query: string
+  query: string,
+  { organisationId, enabled = true }: NotionTaskListOptions = {}
 ): NotionTaskListState & { loadMore: () => void; reload: () => void } {
-  const [state, setState] = useState(EMPTY)
+  const [held, setHeld] = useState({ target, organisationId, list: EMPTY })
+  // Never shows one organisation's tasks under the next while its own are loading.
+  const state = !enabled
+    ? IDLE
+    : held.target === target && held.organisationId === organisationId
+      ? held.list
+      : EMPTY
   const [reloadCount, setReloadCount] = useState(0)
   const [search, setSearch] = useState(query)
-  // Drops answers that arrive after a newer search or reload.
+  useEffect(() => subscribeNotionConnectionChanged(() => setReloadCount((count) => count + 1)), [])
+  // Drops answers that arrive after a newer search, reload or organisation.
   const generation = useRef(0)
 
   useEffect(() => {
@@ -54,6 +74,14 @@ export function useNotionTaskList(
   const fetchPage = useCallback(
     async (cursor: string | null) => {
       const current = cursor ? generation.current : ++generation.current
+      const setState = (next: (previous: NotionTaskListState) => NotionTaskListState): void =>
+        setHeld((last) => ({
+          target,
+          organisationId,
+          list: next(
+            last.target === target && last.organisationId === organisationId ? last.list : EMPTY
+          )
+        }))
       setState((previous) =>
         cursor
           ? { ...previous, loadingMore: true, error: null }
@@ -61,6 +89,7 @@ export function useNotionTaskList(
       )
       const result: NotionListTasksResult = await notionListTasks(target, {
         repoId,
+        organisationId,
         ...(search ? { query: search } : {}),
         ...(cursor ? { cursor } : {})
       }).catch(failed)
@@ -86,12 +115,17 @@ export function useNotionTaskList(
         }
       })
     },
-    [target, repoId, search]
+    [target, repoId, organisationId, search]
   )
 
   useEffect(() => {
-    void fetchPage(null)
-  }, [fetchPage, reloadCount])
+    if (enabled) {
+      void fetchPage(null)
+    }
+    return () => {
+      generation.current += 1
+    }
+  }, [enabled, fetchPage, reloadCount])
 
   return {
     ...state,
@@ -107,7 +141,8 @@ export function useNotionTaskList(
 export function useNotionTaskDetail(
   target: RuntimeClientTarget,
   repoId: string | null,
-  pageId: string | null
+  pageId: string | null,
+  organisationId?: string
 ): {
   result: NotionGetTaskResult | null
   reload: () => void
@@ -123,7 +158,7 @@ export function useNotionTaskDetail(
     }
     let stale = false
     setResult(null)
-    void notionGetTask(target, { repoId, pageId })
+    void notionGetTask(target, { organisationId, repoId, pageId })
       .catch(failed)
       .then((next) => {
         if (!stale) {
@@ -133,7 +168,7 @@ export function useNotionTaskDetail(
     return () => {
       stale = true
     }
-  }, [target, repoId, pageId, reloadCount])
+  }, [target, organisationId, repoId, pageId, reloadCount])
 
   return {
     result,

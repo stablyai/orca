@@ -1,9 +1,11 @@
 import type {
+  NotionAssignConnectionResult,
   NotionConnectionStatus,
   NotionConnectResult
 } from '../../../../shared/notion/notion-types'
 import type {
   NotionDataSourceSchemaResult,
+  NotionGetDataSourceSchemaArgs,
   NotionListDataSourcesResult,
   NotionSetTaskMappingArgs,
   NotionSetTaskMappingResult,
@@ -42,87 +44,148 @@ function notifyNotionConnectionChanged(): void {
   }
 }
 
-export function notionStatus(target: RuntimeClientTarget): Promise<NotionConnectionStatus> {
-  return target.kind === 'environment'
-    ? callRuntimeRpc(target, 'notion.status', undefined, TIMEOUT)
+/** The desktop bridge takes no organisation; the RPC does, here and on a paired computer. */
+function usesRpc(target: RuntimeClientTarget, organisationId: string | undefined): boolean {
+  return target.kind === 'environment' || organisationId !== undefined
+}
+
+/** A host that ignored the organisation answers from its one shared connection, so drop that answer. */
+function answerFor<T extends { ok: boolean; organisationId?: string }>(
+  organisationId: string | undefined,
+  result: T
+): T {
+  if (organisationId !== undefined && result.ok && result.organisationId !== organisationId) {
+    throw new Error('Update Quibo on that computer to see the Notion tasks of this organisation.')
+  }
+  return result
+}
+
+export function notionStatus(
+  target: RuntimeClientTarget,
+  organisationId?: string
+): Promise<NotionConnectionStatus> {
+  return usesRpc(target, organisationId)
+    ? callRuntimeRpc(target, 'notion.status', { organisationId }, TIMEOUT)
     : window.api.notion.status()
 }
 
 export async function notionConnect(
   target: RuntimeClientTarget,
-  token: string
+  token: string,
+  organisationId?: string
 ): Promise<NotionConnectResult> {
-  const result =
-    target.kind === 'environment'
-      ? await callRuntimeRpc<NotionConnectResult>(target, 'notion.connect', { token }, TIMEOUT)
-      : await window.api.notion.connect({ token })
+  const result = usesRpc(target, organisationId)
+    ? await callRuntimeRpc<NotionConnectResult>(
+        target,
+        'notion.connect',
+        { token, organisationId },
+        TIMEOUT
+      )
+    : await window.api.notion.connect({ token })
   notifyNotionConnectionChanged()
   return result
 }
 
-export async function notionDisconnect(target: RuntimeClientTarget): Promise<void> {
-  await (target.kind === 'environment'
-    ? callRuntimeRpc(target, 'notion.disconnect', undefined, TIMEOUT)
+export async function notionDisconnect(
+  target: RuntimeClientTarget,
+  organisationId?: string
+): Promise<void> {
+  await (usesRpc(target, organisationId)
+    ? callRuntimeRpc(target, 'notion.disconnect', { organisationId }, TIMEOUT)
     : window.api.notion.disconnect())
   notifyNotionConnectionChanged()
 }
 
+/** Gives the shared connection to one organisation. */
+export async function notionAssignConnection(
+  target: RuntimeClientTarget,
+  organisationId: string
+): Promise<NotionAssignConnectionResult> {
+  const result = await callRuntimeRpc<NotionAssignConnectionResult>(
+    target,
+    'notion.assignConnection',
+    { organisationId },
+    TIMEOUT
+  )
+  notifyNotionConnectionChanged()
+  return result
+}
+
 export function notionListDataSources(
-  target: RuntimeClientTarget
+  target: RuntimeClientTarget,
+  organisationId?: string
 ): Promise<NotionListDataSourcesResult> {
-  return target.kind === 'environment'
-    ? callRuntimeRpc(target, 'notion.listDataSources', undefined, TIMEOUT)
+  return usesRpc(target, organisationId)
+    ? callRuntimeRpc(target, 'notion.listDataSources', { organisationId }, TIMEOUT)
     : window.api.notion.listDataSources()
 }
 
 export function notionGetDataSourceSchema(
   target: RuntimeClientTarget,
-  dataSourceId: string
+  args: NotionGetDataSourceSchemaArgs
 ): Promise<NotionDataSourceSchemaResult> {
-  return target.kind === 'environment'
-    ? callRuntimeRpc(target, 'notion.getDataSourceSchema', { dataSourceId }, TIMEOUT)
-    : window.api.notion.getDataSourceSchema({ dataSourceId })
+  return usesRpc(target, args.organisationId)
+    ? callRuntimeRpc(target, 'notion.getDataSourceSchema', args, TIMEOUT)
+    : window.api.notion.getDataSourceSchema(args)
 }
 
-export function notionGetTaskMappings(target: RuntimeClientTarget): Promise<NotionTaskMappings> {
-  return target.kind === 'environment'
-    ? callRuntimeRpc(target, 'notion.getTaskMappings', undefined, TIMEOUT)
+export function notionGetTaskMappings(
+  target: RuntimeClientTarget,
+  organisationId?: string
+): Promise<NotionTaskMappings> {
+  return usesRpc(target, organisationId)
+    ? callRuntimeRpc(target, 'notion.getTaskMappings', { organisationId }, TIMEOUT)
     : window.api.notion.getTaskMappings()
 }
 
-export function notionSetTaskMapping(
+export async function notionSetTaskMapping(
   target: RuntimeClientTarget,
   args: NotionSetTaskMappingArgs
 ): Promise<NotionSetTaskMappingResult> {
-  return target.kind === 'environment'
-    ? callRuntimeRpc(target, 'notion.setTaskMapping', args, TIMEOUT)
-    : window.api.notion.setTaskMapping(args)
+  const result = usesRpc(target, args.organisationId)
+    ? await callRuntimeRpc<NotionSetTaskMappingResult>(
+        target,
+        'notion.setTaskMapping',
+        args,
+        TIMEOUT
+      )
+    : await window.api.notion.setTaskMapping(args)
+  notifyNotionConnectionChanged()
+  return result
 }
 
-export function notionListTasks(
+export async function notionListTasks(
   target: RuntimeClientTarget,
   args: NotionListTasksArgs
 ): Promise<NotionListTasksResult> {
-  return target.kind === 'environment'
-    ? callRuntimeRpc(target, 'notion.listTasks', args, TIMEOUT)
-    : window.api.notion.listTasks(args)
+  return answerFor(
+    args.organisationId,
+    usesRpc(target, args.organisationId)
+      ? await callRuntimeRpc<NotionListTasksResult>(target, 'notion.listTasks', args, TIMEOUT)
+      : await window.api.notion.listTasks(args)
+  )
 }
 
-export function notionGetTask(
+export async function notionGetTask(
   target: RuntimeClientTarget,
   args: NotionGetTaskArgs
 ): Promise<NotionGetTaskResult> {
-  return target.kind === 'environment'
-    ? // Nested blocks take several Notion requests.
-      callRuntimeRpc(target, 'notion.getTask', args, { timeoutMs: 90_000 })
-    : window.api.notion.getTask(args)
+  return answerFor(
+    args.organisationId,
+    usesRpc(target, args.organisationId)
+      ? // Nested blocks take several Notion requests.
+        await callRuntimeRpc<NotionGetTaskResult>(target, 'notion.getTask', args, {
+          timeoutMs: 90_000
+        })
+      : await window.api.notion.getTask(args)
+  )
 }
 
 export function notionUpdateTaskStatus(
   target: RuntimeClientTarget,
   args: NotionUpdateTaskStatusArgs
 ): Promise<NotionUpdateTaskStatusResult> {
-  return target.kind === 'environment'
+  return usesRpc(target, args.organisationId)
     ? callRuntimeRpc(target, 'notion.updateTaskStatus', args, TIMEOUT)
     : window.api.notion.updateTaskStatus(args)
 }
@@ -131,7 +194,7 @@ export function notionAddTaskComment(
   target: RuntimeClientTarget,
   args: NotionAddTaskCommentArgs
 ): Promise<NotionAddTaskCommentResult> {
-  return target.kind === 'environment'
+  return usesRpc(target, args.organisationId)
     ? callRuntimeRpc(target, 'notion.addTaskComment', args, TIMEOUT)
     : window.api.notion.addTaskComment(args)
 }

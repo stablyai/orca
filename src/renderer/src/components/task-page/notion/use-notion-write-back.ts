@@ -16,7 +16,9 @@ export function useNotionWriteBack(
   target: RuntimeClientTarget,
   repoId: string | null,
   pageId: string,
-  onStatusSaved: (status: NotionTaskStatusChoice) => void
+  onStatusSaved: (status: NotionTaskStatusChoice) => void,
+  /** Of the task, never the one selected now. */
+  organisationId?: string
 ): {
   statusPending: boolean
   updateStatus: (optionId: string) => Promise<void>
@@ -34,9 +36,12 @@ export function useNotionWriteBack(
       }
       inFlight.current = true
       setStatusPending(true)
-      const result = await notionUpdateTaskStatus(target, { repoId, pageId, optionId }).catch(
-        failed
-      )
+      const result = await notionUpdateTaskStatus(target, {
+        organisationId,
+        repoId,
+        pageId,
+        optionId
+      }).catch(failed)
       inFlight.current = false
       setStatusPending(false)
       if (result.ok) {
@@ -46,7 +51,12 @@ export function useNotionWriteBack(
       }
     },
     addComment: async (body) => {
-      const result = await notionAddTaskComment(target, { repoId, pageId, body }).catch(failed)
+      const result = await notionAddTaskComment(target, {
+        organisationId,
+        repoId,
+        pageId,
+        body
+      }).catch(failed)
       if (result.ok) {
         toast.success(t('auto.components.TaskPage.notionCommentAdded', 'Comment added to Notion.'))
       } else {

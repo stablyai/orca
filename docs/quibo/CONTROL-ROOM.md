@@ -50,7 +50,8 @@ All tickets of the organisation, with a preview on the right.
 
 Filter with the tabs and status buttons, or press `/` to search by title or number (`T-101`). Use `j`
 and `k` to move. This screen is for reading: it has no buttons to create or launch a ticket. Tickets
-come from the engine. Only the Learning Heroes organisation also shows Notion tasks.
+come from the engine. An organisation with its own Notion connection also shows its Notion
+tasks ([set up](NOTION-TASKS.md#one-connection-per-organisation)).
 
 ### Agents
 
@@ -206,7 +207,7 @@ computer: the first remote one, or this one if there is none.
 | **40% 5h · 20% 7d**                                     | Claude limits used. Hidden when unknown.  | AI Provider Accounts |
 | Computer name and address                               | The selected computer                     | Home                 |
 | **Engine**, **Checking…**, **Engine offline**           | See below                                 | Home, and refreshes  |
-| **Notion synced**, **Checking Notion…**, **Notion off** | Whether Notion is connected               | Tasks                |
+| **Notion synced**, **Checking Notion…**, **Notion off** | Whether this organisation has Notion      | Tasks                |
 | **2 agents**                                            | Same live count as Workers / Agents badge | Agents               |
 
 ### Health card

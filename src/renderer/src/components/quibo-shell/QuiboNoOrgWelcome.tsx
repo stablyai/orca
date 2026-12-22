@@ -103,8 +103,14 @@ export function QuiboNoOrgWelcome({
             onStart={connectComputer}
           />
         </ul>
+        <p className="mt-5 text-xs text-muted-foreground">
+          {t(
+            'quibo.shell.welcome.notionNext',
+            'Each organisation has its own Notion connection. You can add it once the organisation is connected.'
+          )}
+        </p>
         {!computer.isLocal && !computer.isAllMachines ? (
-          <p className="mt-5 text-xs text-muted-foreground">
+          <p className="mt-2 text-xs text-muted-foreground">
             {t(
               'quibo.shell.welcome.remoteHint',
               'To add an organisation to {{computer}}, open Quibo on that computer.',

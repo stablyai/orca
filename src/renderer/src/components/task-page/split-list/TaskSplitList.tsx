@@ -42,7 +42,8 @@ export function TaskSplitList({
   onClosePreview,
   onReloadPreview,
   onOpenExternal,
-  onStartWorkspace
+  onStartWorkspace,
+  toolbarAction
 }: {
   title: string
   sourceLabel: string
@@ -65,6 +66,7 @@ export function TaskSplitList({
   onReloadPreview?: () => void
   onOpenExternal: (url: string) => void
   onStartWorkspace?: (task: NormalizedTaskItem) => void
+  toolbarAction?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const [activeTab, setActiveTab] = useState<TaskViewTab>('all')
@@ -262,6 +264,7 @@ export function TaskSplitList({
         onToggleCompact={() => setCompact((c) => !c)}
         loading={loading}
         onReload={onReload}
+        action={toolbarAction}
       />
 
       {error ? (

@@ -23,10 +23,12 @@ const errorText = (error: unknown): string =>
 /** Edits the mapping of one repo, or the workspace default when `repoId` is null. */
 export function NotionMappingEditor({
   target,
+  organisationId,
   repoId,
   emptyLabel
 }: {
   target: RuntimeClientTarget
+  organisationId?: string
   repoId: string | null
   emptyLabel: string
 }): React.JSX.Element {
@@ -46,7 +48,10 @@ export function NotionMappingEditor({
     let cancelled = false
     setBusy(true)
     setError(null)
-    void Promise.all([notionGetTaskMappings(target), notionListDataSources(target)])
+    void Promise.all([
+      notionGetTaskMappings(target, organisationId),
+      notionListDataSources(target, organisationId)
+    ])
       .then(([mappings, list]) => {
         if (cancelled) {
           return
@@ -64,7 +69,7 @@ export function NotionMappingEditor({
     return () => {
       cancelled = true
     }
-  }, [target, repoId])
+  }, [target, organisationId, repoId])
 
   const dataSourceId = value?.dataSourceId ?? null
   const schema = loadedSchema?.id === dataSourceId ? loadedSchema.schema : null
@@ -74,7 +79,7 @@ export function NotionMappingEditor({
       return
     }
     let cancelled = false
-    void notionGetDataSourceSchema(target, dataSourceId)
+    void notionGetDataSourceSchema(target, { organisationId, dataSourceId })
       .then((result) => {
         if (cancelled) {
           return
@@ -89,10 +94,14 @@ export function NotionMappingEditor({
     return () => {
       cancelled = true
     }
-  }, [target, dataSourceId, loadedSchema])
+  }, [target, organisationId, dataSourceId, loadedSchema])
 
   const save = async (next: NotionTaskSource | null): Promise<void> => {
-    const result = await notionSetTaskMapping(target, { repoId, mapping: next })
+    const result = await notionSetTaskMapping(target, {
+      organisationId,
+      repoId,
+      mapping: next
+    })
     if (!result.ok) {
       throw new Error(result.error)
     }
@@ -112,7 +121,10 @@ export function NotionMappingEditor({
       if (!dataSource) {
         return save(null)
       }
-      const result = await notionGetDataSourceSchema(target, dataSource.id)
+      const result = await notionGetDataSourceSchema(target, {
+        organisationId,
+        dataSourceId: dataSource.id
+      })
       if (!result.ok) {
         throw new Error(result.error)
       }

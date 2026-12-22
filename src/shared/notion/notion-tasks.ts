@@ -1,7 +1,10 @@
+import type { NotionOrganisationArgs } from './notion-types'
 import type { NotionStatusBucket } from './notion-task-source'
 import type { NotionTaskStatusControl } from './notion-write-back'
 
 export type NotionTask = {
+  /** The organisation it was read for; write-back must use this one. */
+  organisationId?: string
   id: string
   title: string
   url: string
@@ -12,7 +15,7 @@ export type NotionTask = {
   lastEditedTime: string | null
 }
 
-export type NotionListTasksArgs = {
+export type NotionListTasksArgs = NotionOrganisationArgs & {
   /** Null reads the workspace default mapping. */
   repoId: string | null
   query?: string
@@ -20,10 +23,20 @@ export type NotionListTasksArgs = {
 }
 
 export type NotionListTasksResult =
-  | { ok: true; dataSourceName: string; tasks: NotionTask[]; nextCursor: string | null }
+  | {
+      ok: true
+      dataSourceName: string
+      tasks: NotionTask[]
+      nextCursor: string | null
+      /** The organisation these tasks belong to, as asked for. */
+      organisationId?: string
+    }
   | { ok: false; error: string; unmapped?: boolean }
 
-export type NotionGetTaskArgs = { repoId: string | null; pageId: string }
+export type NotionGetTaskArgs = NotionOrganisationArgs & {
+  repoId: string | null
+  pageId: string
+}
 
 export type NotionGetTaskResult =
   | {
@@ -34,5 +47,6 @@ export type NotionGetTaskResult =
       /** Absent from hosts that predate write-back. */
       statusControl?: NotionTaskStatusControl | null
       readOnly?: boolean
+      organisationId?: string
     }
   | { ok: false; error: string }

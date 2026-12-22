@@ -2,12 +2,14 @@ import { notShared, defineMethod } from '../../../core'
 import { assertIntegrationCredentialCaller } from '../../../callers/integration-credential-caller'
 import { normalizeNotionTaskSource } from '../../../../../../shared/notion/notion-task-source'
 import {
+  AssignConnection,
   Connect,
   GetDataSourceSchema,
   GetTask,
   UpdateTaskStatus,
   AddTaskComment,
   ListTasks,
+  NotionOrganisation,
   SetTaskMapping
 } from '../../../../../../shared/rpc-contract/notion/notion-params'
 
@@ -21,48 +23,58 @@ export const NOTION_METHODS = [
     params: Connect,
     handler: async (params, context) => {
       assertIntegrationCredentialCaller(context, NOTION_ACCESS_CHANGE_REFUSAL)
-      return context.runtime.notionConnect({ token: params.token })
+      return context.runtime.notionConnect(params)
     }
   }),
   defineMethod({
     name: 'notion.disconnect',
     ...notShared('accounts-admin'),
-    params: null,
-    handler: async (_params, context) => {
+    params: NotionOrganisation,
+    handler: async (params, context) => {
       assertIntegrationCredentialCaller(context, NOTION_ACCESS_CHANGE_REFUSAL)
-      return context.runtime.notionDisconnect()
+      return context.runtime.notionDisconnect(params)
+    }
+  }),
+  defineMethod({
+    name: 'notion.assignConnection',
+    ...notShared('accounts-admin'),
+    params: AssignConnection,
+    handler: async (params, context) => {
+      assertIntegrationCredentialCaller(context, NOTION_ACCESS_CHANGE_REFUSAL)
+      const { assignSharedConnection } =
+        await import('../../../../../notion/organisation-connections')
+      return assignSharedConnection(params.organisationId)
     }
   }),
   defineMethod({
     name: 'notion.status',
     ...notShared('workspace'),
-    params: null,
-    handler: async (_params, { runtime }) => runtime.notionStatus()
+    params: NotionOrganisation,
+    handler: async (params, { runtime }) => runtime.notionStatus(params)
   }),
   defineMethod({
     name: 'notion.readStatus',
     ...notShared('workspace'),
-    params: null,
-    handler: async (_params, { runtime }) => runtime.notionReadStatus()
+    params: NotionOrganisation,
+    handler: async (params, { runtime }) => runtime.notionReadStatus(params)
   }),
   defineMethod({
     name: 'notion.testConnection',
     ...notShared('workspace'),
-    params: null,
-    handler: async (_params, { runtime }) => runtime.notionTestConnection()
+    params: NotionOrganisation,
+    handler: async (params, { runtime }) => runtime.notionTestConnection(params)
   }),
   defineMethod({
     name: 'notion.listDataSources',
     ...notShared('workspace'),
-    params: null,
-    handler: async (_params, { runtime }) => runtime.notionListDataSources()
+    params: NotionOrganisation,
+    handler: async (params, { runtime }) => runtime.notionListDataSources(params)
   }),
   defineMethod({
     name: 'notion.getDataSourceSchema',
     ...notShared('workspace'),
     params: GetDataSourceSchema,
-    handler: async (params, { runtime }) =>
-      runtime.notionGetDataSourceSchema({ dataSourceId: params.dataSourceId })
+    handler: async (params, { runtime }) => runtime.notionGetDataSourceSchema(params)
   }),
   defineMethod({
     name: 'notion.listTasks',
@@ -73,14 +85,14 @@ export const NOTION_METHODS = [
   defineMethod({
     name: 'notion.listBoardTickets',
     ...notShared('workspace'),
-    params: null,
-    handler: async (_params, { runtime }) => runtime.notionListBoardTickets()
+    params: NotionOrganisation,
+    handler: async (params, { runtime }) => runtime.notionListBoardTickets(params)
   }),
   defineMethod({
     name: 'notion.syncBoardTickets',
     ...notShared('workspace'),
-    params: null,
-    handler: async (_params, { runtime }) => runtime.notionSyncBoardTickets()
+    params: NotionOrganisation,
+    handler: async (params, { runtime }) => runtime.notionSyncBoardTickets(params)
   }),
   defineMethod({
     name: 'notion.updateTaskStatus',
@@ -103,8 +115,8 @@ export const NOTION_METHODS = [
   defineMethod({
     name: 'notion.getTaskMappings',
     ...notShared('workspace'),
-    params: null,
-    handler: async (_params, { runtime }) => runtime.notionGetTaskMappings()
+    params: NotionOrganisation,
+    handler: async (params, { runtime }) => runtime.notionGetTaskMappings(params)
   }),
   defineMethod({
     name: 'notion.setTaskMapping',
@@ -115,7 +127,11 @@ export const NOTION_METHODS = [
       if (mapping === undefined) {
         return { ok: false, error: 'That Notion database mapping is not valid.' }
       }
-      return runtime.notionSetTaskMapping({ repoId: params.repoId, mapping })
+      return runtime.notionSetTaskMapping({
+        organisationId: params.organisationId,
+        repoId: params.repoId,
+        mapping
+      })
     }
   })
 ]

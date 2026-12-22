@@ -16,16 +16,21 @@ import type {
   TaskPreviewData
 } from '../task-page/split-list/types'
 import { Workflow } from 'lucide-react'
+import { NotionIcon } from '@/components/icons/NotionIcon'
 import { Button } from '@/components/ui/button'
 import { checkedHttpsUrl } from './quibo-https-url'
 import { QuiboTicketDetail } from './QuiboTicketDetail'
 import { taskLaunchTicket, type QuiboWorkItems } from './quibo-work-items'
 import { QuiboLaunchTicketButton } from './QuiboLaunchTicketButton'
+import { QuiboNotionBar } from './QuiboNotionBars'
+import { QuiboNotionSetupDialog } from './QuiboNotionSetup'
+import type { QuiboOrgNotion } from './quibo-org-notion'
 import { NO_TASK_SELECTION, resolveTaskSelection } from './quibo-task-selection'
 
 type QuiboTasksViewProps = {
   target: RuntimeClientTarget
   activeOrg: QuiboOrgSummary | null
+  notion: QuiboOrgNotion
   snapshot: QuiboOrgSnapshot | null
   workItems: QuiboWorkItems
   busyActionId: string | null
@@ -82,6 +87,7 @@ function engineTicketToNormalized(ticket: QuiboEngineTicket): NormalizedTaskItem
 export function QuiboTasksView({
   target,
   activeOrg,
+  notion,
   snapshot,
   workItems,
   busyActionId,
@@ -95,12 +101,16 @@ export function QuiboTasksView({
   const [selection, setSelection] = useState(NO_TASK_SELECTION)
   const selectedId = selection.id
 
-  const isLearningHeroes = Boolean(activeOrg?.name.toLowerCase().includes('learning heroes'))
+  const { organisationId } = notion
 
   // Fetch Notion tasks directly from the selected computer's runtime RPC.
-  const notionList = useNotionTaskList(target, null, query)
+  const notionList = useNotionTaskList(target, null, query, {
+    organisationId,
+    enabled: notion.showsTasks
+  })
   const { loadMore: loadMoreNotion } = notionList
-  const useNotionSource = isLearningHeroes && !notionList.unmapped && !notionList.error
+  const useNotionSource = notion.showsTasks && !notionList.unmapped && !notionList.error
+  const [settingUp, setSettingUp] = useState(false)
 
   // Auto-fetch page 2 when browsing the full board so ~87 tickets load immediately.
   useEffect(() => {
@@ -160,7 +170,7 @@ export function QuiboTasksView({
 
   const notionPageId =
     useNotionSource && selectedId && !selectedId.startsWith('engine:') ? selectedId : null
-  const notionDetail = useNotionTaskDetail(target, null, notionPageId)
+  const notionDetail = useNotionTaskDetail(target, null, notionPageId, organisationId)
 
   const selectedItem = useMemo(
     () => items.find((item) => item.id === selectedId) ?? null,
@@ -232,8 +242,12 @@ export function QuiboTasksView({
 
   const listLoading = useNotionSource ? notionList.loading : !snapshot
 
+  // An organisation's own connection that fails must not look like an empty Notion board.
+  const notionError =
+    notion.status?.scope === 'own' && !notionList.unmapped ? notionList.error : null
   const friendlyError =
-    !useNotionSource && items.length === 0 && snapshot?.error ? snapshot.error : null
+    notionError ??
+    (!useNotionSource && items.length === 0 && snapshot?.error ? snapshot.error : null)
 
   if (openTicket) {
     return (
@@ -262,10 +276,30 @@ export function QuiboTasksView({
           {actionNotice}
         </div>
       ) : null}
+      <QuiboNotionBar
+        target={target}
+        organisationName={activeOrg?.name ?? ''}
+        notion={notion}
+        unmapped={notionList.unmapped}
+        onSetUp={() => setSettingUp(true)}
+      />
       <TaskSplitList
         title={t('quibo.shell.nav.tasks', 'Tasks')}
         sourceLabel={sourceLabel}
         items={items}
+        toolbarAction={
+          organisationId && notion.status ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs"
+              onClick={() => setSettingUp(true)}
+            >
+              <NotionIcon className="size-3.5" />
+              {t('quibo.shell.notion.open', 'Notion')}
+            </Button>
+          ) : null
+        }
         loading={listLoading}
         loadingMore={useNotionSource ? notionList.loadingMore : false}
         hasMore={useNotionSource ? Boolean(notionList.nextCursor) : false}
@@ -275,7 +309,7 @@ export function QuiboTasksView({
         selectedId={selectedId}
         onSelect={(id) => setSelection({ id, picked: true })}
         onReload={() => {
-          if (useNotionSource) {
+          if (notion.showsTasks) {
             notionList.reload()
           }
           onRefreshEngine()
@@ -309,6 +343,15 @@ export function QuiboTasksView({
         onReloadPreview={useNotionSource ? notionDetail.reload : onRefreshEngine}
         onOpenExternal={onOpenExternal}
       />
+      {settingUp && activeOrg && organisationId && notion.status ? (
+        <QuiboNotionSetupDialog
+          target={target}
+          organisationId={organisationId}
+          organisationName={activeOrg.name}
+          status={notion.status}
+          onClose={() => setSettingUp(false)}
+        />
+      ) : null}
     </div>
   )
 }

@@ -4,7 +4,10 @@ import type {
   NotionUpdateTaskStatusArgs
 } from '../../../../shared/notion/notion-write-back'
 import type { NotionGetTaskArgs, NotionListTasksArgs } from '../../../../shared/notion/notion-tasks'
-import type { NotionConnectArgs } from '../../../../shared/notion/notion-types'
+import type {
+  NotionConnectArgs,
+  NotionOrganisationArgs
+} from '../../../../shared/notion/notion-types'
 import type {
   NotionGetDataSourceSchemaArgs,
   NotionSetTaskMappingArgs,
@@ -12,6 +15,7 @@ import type {
 } from '../../../../shared/notion/notion-task-source'
 import { connect, disconnect, getStatus, testConnection } from '../../../notion/client'
 import { getDataSourceSchema, listDataSources } from '../../../notion/data-sources'
+import { resolveNotionSlot } from '../../../notion/organisation-connections'
 import { getTask, listTasks } from '../../../notion/tasks'
 import { listBoardTickets, syncBoardTickets } from '../../../notion/board-sync'
 import { readNotionTaskMappings, setNotionTaskMapping } from '../../../notion/task-mapping-store'
@@ -21,43 +25,43 @@ export class RuntimeNotionCommands {
     return connect(args)
   }
 
-  async notionDisconnect(): Promise<{ ok: true }> {
-    await disconnect()
+  async notionDisconnect(args?: NotionOrganisationArgs): Promise<{ ok: true }> {
+    await disconnect(args?.organisationId)
     return { ok: true }
   }
 
-  async notionStatus(): Promise<ReturnType<typeof getStatus>> {
-    return getStatus()
+  async notionStatus(args?: NotionOrganisationArgs): Promise<ReturnType<typeof getStatus>> {
+    return getStatus(args?.organisationId)
   }
 
-  async notionReadStatus(): Promise<ReturnType<typeof getStatus>> {
-    return getStatus()
+  async notionReadStatus(args?: NotionOrganisationArgs): Promise<ReturnType<typeof getStatus>> {
+    return getStatus(args?.organisationId)
   }
 
-  async notionTestConnection(): ReturnType<typeof testConnection> {
-    return testConnection()
+  async notionTestConnection(args?: NotionOrganisationArgs): ReturnType<typeof testConnection> {
+    return testConnection(args?.organisationId)
   }
 
-  async notionListDataSources(): ReturnType<typeof listDataSources> {
-    return listDataSources()
+  async notionListDataSources(args?: NotionOrganisationArgs): ReturnType<typeof listDataSources> {
+    return listDataSources(args?.organisationId)
   }
 
   async notionGetDataSourceSchema(
     args: NotionGetDataSourceSchemaArgs
   ): ReturnType<typeof getDataSourceSchema> {
-    return getDataSourceSchema(args.dataSourceId)
+    return getDataSourceSchema(args.dataSourceId, args.organisationId)
   }
 
   async notionListTasks(args: NotionListTasksArgs): ReturnType<typeof listTasks> {
     return listTasks(args)
   }
 
-  async notionListBoardTickets(): ReturnType<typeof listBoardTickets> {
-    return listBoardTickets()
+  async notionListBoardTickets(args?: NotionOrganisationArgs): ReturnType<typeof listBoardTickets> {
+    return listBoardTickets(args?.organisationId)
   }
 
-  async notionSyncBoardTickets(): ReturnType<typeof syncBoardTickets> {
-    return syncBoardTickets()
+  async notionSyncBoardTickets(args?: NotionOrganisationArgs): ReturnType<typeof syncBoardTickets> {
+    return syncBoardTickets(args?.organisationId)
   }
 
   async notionUpdateTaskStatus(
@@ -74,13 +78,13 @@ export class RuntimeNotionCommands {
     return getTask(args)
   }
 
-  async notionGetTaskMappings(): Promise<NotionTaskMappings> {
-    return readNotionTaskMappings()
+  async notionGetTaskMappings(args?: NotionOrganisationArgs): Promise<NotionTaskMappings> {
+    return readNotionTaskMappings(await resolveNotionSlot(args?.organisationId))
   }
 
   async notionSetTaskMapping(
     args: NotionSetTaskMappingArgs
   ): ReturnType<typeof setNotionTaskMapping> {
-    return setNotionTaskMapping(args)
+    return setNotionTaskMapping(args, await resolveNotionSlot(args.organisationId))
   }
 }

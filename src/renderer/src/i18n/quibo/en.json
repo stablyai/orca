@@ -4210,13 +4210,13 @@
   },
   "agentCliUpdate": {
     "offHelp": "Quibo won’t check for CLI updates",
+    "defaultOnBody": "Quibo installs agent updates where it can, or reminds you.",
     "failedDescription": "Quibo ran <code>{{command}}</code> on <strong>{{host}}</strong> to update your {{product}} from <strong>{{installedVersion}}</strong> to <strong>{{latestVersion}}</strong>, and it failed.",
     "failedDescriptionNoCommand": "Quibo couldn't update your {{product}} on <strong>{{host}}</strong>.",
     "unreadAfterUpdate": "Quibo could not read the version of {{location}} after the update.",
     "readsVersion": "Quibo reads {{agent}} {{version}} from {{location}}.",
     "readsBehindLatest": "Quibo reads {{agent}} {{version}} from {{location}}; the latest release is {{latest}}.",
-    "unwritableInstall": "Quibo can't update {{agent}}: it's installed in {{directory}}, which this account can't write to. Update it with the tool that installed it.",
-    "defaultOnBody": "Quibo installs agent updates where it can, or reminds you."
+    "unwritableInstall": "Quibo can't update {{agent}}: it's installed in {{directory}}, which this account can't write to. Update it with the tool that installed it."
   },
   "perfNotices": {
     "orcaChatHistory": {
@@ -4329,6 +4329,15 @@
   },
   "projectSetup": {
     "folderLinkUpdateRequired": "Update Quibo on this host to link folder projects."
+  },
+  "agentHooks": {
+    "failedPermission": "Quibo doesn’t have permission to change the <file>{{agent}} settings file</file>.",
+    "failedPermissionMany": "Quibo doesn’t have permission to change their <file>settings files</file>.",
+    "failedRead": "Quibo couldn’t read the <file>{{agent}} settings file</file>.",
+    "failedReadMany": "Quibo couldn’t read their <file>settings files</file>.",
+    "failedNotFound": "Quibo couldn’t find {{agent}} on this computer.",
+    "failedSave": "Quibo couldn’t save your settings.",
+    "noticeBody": "Quibo set up CLI hooks so you can see when agents are working, waiting for your input, or done."
   },
   "quibo": {
     "factoryLayout": {
@@ -4670,7 +4679,11 @@
         "computerTitle": "Connect another computer",
         "computerDescription": "Pair a computer that already runs Quibo and use its organisations. You need its access link.",
         "computerAction": "Connect computer",
-        "remoteHint": "To add an organisation to {{computer}}, open Quibo on that computer."
+        "remoteHint": "To add an organisation to {{computer}}, open Quibo on that computer.",
+        "notionNext": "Each organisation has its own Notion connection. You can add it once the organisation is connected.",
+        "notionTitle": "{{organisation}} is connected",
+        "notionIntro": "Connect Notion to see its tasks in Quibo. You can also do this later in Tasks.",
+        "notionSkip": "Skip for now"
       },
       "costs": {
         "thisWeek": "This week",
@@ -4858,6 +4871,27 @@
         "adviceOlderEngine": "The {{organisation}} engine used by {{computer}} cannot report repeated failures yet. Update it to see them.",
         "adviceOlderFailures": "Quibo on that computer cannot report repeated failures yet. Update it to see them.",
         "failuresUnread": "Could not read repeated failures from {{computer}}"
+      },
+      "notion": {
+        "dismiss": "Dismiss",
+        "ownerTitle": "Which organisation uses this Notion connection?",
+        "ownerDescriptionNamed": "Workspace: {{workspace}}. The other organisations can then connect their own.",
+        "ownerDescription": "The other organisations can then connect their own.",
+        "ownerPlaceholder": "Choose organisation",
+        "ownerSave": "Save",
+        "databaseTitle": "Choose a Notion database",
+        "connectTitle": "Connect Notion",
+        "databaseDescription": "Notion is connected. Pick the database that holds the tasks of {{organisation}}.",
+        "connectDescription": "Show the Notion tasks of {{organisation}} here.",
+        "databaseAction": "Choose database",
+        "useShared": "Use it for {{organisation}} only",
+        "connectedTo": "Connected to {{workspace}}.",
+        "sharedDescription": "This computer has one Notion connection that belongs to no organisation yet. Use it for {{organisation}}, or paste the token of another one.",
+        "mappingDescription": "The database that holds the tasks of {{organisation}}.",
+        "setupTitle": "Notion for {{organisation}}",
+        "setupDescription": "Other organisations keep their own connection. The token is stored encrypted on the computer that runs this organisation.",
+        "done": "Done",
+        "open": "Notion"
       }
     },
     "ticket": {
@@ -4902,14 +4936,5 @@
         "noPullRequest": "This ticket has no pull request on GitHub, so there is nowhere to post the diagrams."
       }
     }
-  },
-  "agentHooks": {
-    "failedPermission": "Quibo doesn’t have permission to change the <file>{{agent}} settings file</file>.",
-    "failedPermissionMany": "Quibo doesn’t have permission to change their <file>settings files</file>.",
-    "failedRead": "Quibo couldn’t read the <file>{{agent}} settings file</file>.",
-    "failedReadMany": "Quibo couldn’t read their <file>settings files</file>.",
-    "failedNotFound": "Quibo couldn’t find {{agent}} on this computer.",
-    "failedSave": "Quibo couldn’t save your settings.",
-    "noticeBody": "Quibo set up CLI hooks so you can see when agents are working, waiting for your input, or done."
   }
 }

@@ -9,17 +9,24 @@ import { useTranslate } from '@/i18n/use-translate'
 // Outside the component because React Compiler rejects try/finally and throw handling there.
 async function requestNotionConnect(
   target: RuntimeClientTarget,
-  token: string
+  token: string,
+  organisationId: string | undefined
 ): Promise<string | null> {
   try {
-    const result = await notionConnect(target, token)
+    const result = await notionConnect(target, token, organisationId)
     return result.ok ? null : result.error
   } catch (caught) {
     return caught instanceof Error ? caught.message : String(caught)
   }
 }
 
-export function NotionConnectForm({ target }: { target: RuntimeClientTarget }): React.JSX.Element {
+export function NotionConnectForm({
+  target,
+  organisationId
+}: {
+  target: RuntimeClientTarget
+  organisationId?: string
+}): React.JSX.Element {
   const t = useTranslate()
   const [token, setToken] = useState('')
   const [connecting, setConnecting] = useState(false)
@@ -29,7 +36,7 @@ export function NotionConnectForm({ target }: { target: RuntimeClientTarget }): 
   const connect = async (): Promise<void> => {
     setConnecting(true)
     setError(null)
-    setError(await requestNotionConnect(target, token.trim()))
+    setError(await requestNotionConnect(target, token.trim(), organisationId))
     setConnecting(false)
   }
 

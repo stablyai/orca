@@ -18,6 +18,7 @@ import { notionErrorMessage } from './client'
 import { readNotionToken } from './credential-store'
 import { NotionApiError } from './notion-api-error'
 import { notionRequest } from './notion-request'
+import { resolveNotionSlot } from './organisation-connections'
 import { readNotionTaskMappings } from './task-mapping-store'
 import { readStatusControl } from './write-back'
 
@@ -56,7 +57,11 @@ function text(value: unknown): string | null {
   return typeof value === 'string' && value ? value : null
 }
 
-function toTask(page: NotionPage, source: NotionTaskSource): NotionTask | null {
+function toTask(
+  page: NotionPage,
+  source: NotionTaskSource,
+  organisationId: string | undefined
+): NotionTask | null {
   if (typeof page.id !== 'string') {
     return null
   }
@@ -72,6 +77,7 @@ function toTask(page: NotionPage, source: NotionTaskSource): NotionTask | null {
   const statusId = text(status?.id)
   const priority = byId(source.priorityPropertyId)
   return {
+    ...(organisationId ? { organisationId } : {}),
     id: page.id,
     title: title || 'Untitled',
     url: text(page.url) ?? '',
@@ -85,14 +91,19 @@ function toTask(page: NotionPage, source: NotionTaskSource): NotionTask | null {
   }
 }
 
-async function resolveAccess(
-  repoId: string | null
-): Promise<{ token: string; source: NotionTaskSource | null }> {
-  const token = await readNotionToken()
+async function resolveAccess({
+  repoId,
+  organisationId
+}: Pick<NotionListTasksArgs, 'repoId' | 'organisationId'>): Promise<{
+  token: string
+  source: NotionTaskSource | null
+}> {
+  const slot = await resolveNotionSlot(organisationId)
+  const token = await readNotionToken(slot)
   if (!token) {
     throw new NotionApiError('Notion is not connected.')
   }
-  return { token, source: resolveNotionTaskSource(await readNotionTaskMappings(), repoId) }
+  return { token, source: resolveNotionTaskSource(await readNotionTaskMappings(slot), repoId) }
 }
 
 const UNMAPPED = 'No Notion database is mapped. Choose one in Settings.'
@@ -123,7 +134,7 @@ export function notionTaskFilter(
 
 export async function listTasks(args: NotionListTasksArgs): Promise<NotionListTasksResult> {
   try {
-    const { token, source } = await resolveAccess(args.repoId)
+    const { token, source } = await resolveAccess(args)
     if (!source) {
       return { ok: false, error: UNMAPPED, unmapped: true }
     }
@@ -145,8 +156,11 @@ export async function listTasks(args: NotionListTasksArgs): Promise<NotionListTa
     return {
       ok: true,
       dataSourceName: source.dataSourceName,
-      tasks: (response.results ?? []).flatMap((page) => toTask(page, source) ?? []),
-      nextCursor: response.has_more ? (response.next_cursor ?? null) : null
+      tasks: (response.results ?? []).flatMap(
+        (page) => toTask(page, source, args.organisationId) ?? []
+      ),
+      nextCursor: response.has_more ? (response.next_cursor ?? null) : null,
+      ...(args.organisationId ? { organisationId: args.organisationId } : {})
     }
   } catch (error) {
     return { ok: false, error: notionErrorMessage(error, 'Could not load Notion tasks.') }
@@ -205,12 +219,12 @@ export async function getTask(args: NotionGetTaskArgs): Promise<NotionGetTaskRes
     return { ok: false, error: 'That is not a Notion page id.' }
   }
   try {
-    const { token, source } = await resolveAccess(args.repoId)
+    const { token, source } = await resolveAccess(args)
     if (!source) {
       return { ok: false, error: UNMAPPED }
     }
     const page = await notionRequest<NotionPage>(token, `/v1/pages/${args.pageId}`)
-    const task = toTask(page, source)
+    const task = toTask(page, source, args.organisationId)
     if (!task) {
       return { ok: false, error: 'Could not load this Notion task.' }
     }
@@ -222,7 +236,8 @@ export async function getTask(args: NotionGetTaskArgs): Promise<NotionGetTaskRes
       markdown: notionBlocksToMarkdown(blocks),
       statusControl: source.readOnly ? null : await readStatusControl(token, page, source),
       ...(source.readOnly ? { readOnly: true } : {}),
-      truncated: budget.truncated
+      truncated: budget.truncated,
+      ...(args.organisationId ? { organisationId: args.organisationId } : {})
     }
   } catch (error) {
     return { ok: false, error: notionErrorMessage(error, 'Could not load this Notion task.') }

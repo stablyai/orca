@@ -21,10 +21,12 @@ import { readNotionToken } from './credential-store'
 import { parseNotionDataSourceSchema } from './data-sources'
 import { NotionApiError } from './notion-api-error'
 import { notionRequest } from './notion-request'
+import type { NotionSlot } from './notion-slot'
+import { resolveNotionSlot } from './organisation-connections'
 import { readNotionTaskMappings } from './task-mapping-store'
 
-async function requireToken(): Promise<string> {
-  const token = await readNotionToken()
+async function requireToken(slot: NotionSlot): Promise<string> {
+  const token = await readNotionToken(slot)
   if (!token) {
     throw new NotionApiError('Notion is not connected.')
   }
@@ -97,8 +99,9 @@ export async function updateTaskStatus(
     return { ok: false, error: 'That is not a Notion page id.' }
   }
   try {
-    const token = await requireToken()
-    const source = resolveNotionTaskSource(await readNotionTaskMappings(), args.repoId)
+    const slot = await resolveNotionSlot(args.organisationId)
+    const token = await requireToken(slot)
+    const source = resolveNotionTaskSource(await readNotionTaskMappings(slot), args.repoId)
     if (isNotionTaskSourceReadOnly(source)) {
       return { ok: false, error: NOTION_READ_ONLY_ERROR }
     }
@@ -155,11 +158,12 @@ export async function addTaskComment(
     return { ok: false, error: 'That comment is too long for Notion.' }
   }
   try {
-    const mappings = await readNotionTaskMappings()
+    const slot = await resolveNotionSlot(args.organisationId)
+    const mappings = await readNotionTaskMappings(slot)
     if (isNotionTaskSourceReadOnly(resolveNotionTaskSource(mappings, args.repoId ?? null))) {
       return { ok: false, error: NOTION_READ_ONLY_ERROR }
     }
-    await notionRequest(await requireToken(), '/v1/comments', {
+    await notionRequest(await requireToken(slot), '/v1/comments', {
       method: 'POST',
       body: {
         parent: { page_id: args.pageId },

@@ -231,10 +231,16 @@ function OpenNotionTask({
   onStatusSaved: () => void
 }): React.JSX.Element {
   const { result, reload, applyStatus } = useNotionTaskDetail(target, repoId, pageId)
-  const writeBack = useNotionWriteBack(target, repoId, pageId, (status) => {
-    applyStatus(status)
-    onStatusSaved()
-  })
+  const writeBack = useNotionWriteBack(
+    target,
+    repoId,
+    pageId,
+    (status) => {
+      applyStatus(status)
+      onStatusSaved()
+    },
+    result?.ok ? result.task.organisationId : undefined
+  )
   return (
     <NotionTaskDetail
       result={result}

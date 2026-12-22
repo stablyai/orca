@@ -1,5 +1,5 @@
 import { Layers, RefreshCw, Rows3, Search } from 'lucide-react'
-import type { RefObject } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import type { TaskStatusChip, TaskViewTab } from './types'
 import { statusDotClass } from './TaskPreviewPane'
 import { Button } from '@/components/ui/button'
@@ -30,7 +30,8 @@ export function TaskSplitListToolbar({
   compact,
   onToggleCompact,
   loading,
-  onReload
+  onReload,
+  action
 }: {
   title: string
   activeTab: TaskViewTab
@@ -48,6 +49,7 @@ export function TaskSplitListToolbar({
   onToggleCompact: () => void
   loading: boolean
   onReload: () => void
+  action?: ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -134,6 +136,7 @@ export function TaskSplitListToolbar({
           >
             <RefreshCw className={cn('size-3.5', loading && 'animate-spin')} />
           </Button>
+          {action}
         </div>
       </div>
 

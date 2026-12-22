@@ -1,11 +1,14 @@
 import type React from 'react'
+import { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { QuiboControlRoomHome } from './QuiboControlRoomHome'
 import { QuiboNeedsYouView } from './QuiboNeedsYouView'
 import { QuiboNoOrgWelcome } from './QuiboNoOrgWelcome'
+import { QuiboWelcomeNotionStep } from './QuiboNotionSetup'
 import { QuiboTasksView } from './QuiboTasksView'
 import { busyTaskId, launchTaskById } from './quibo-work-items'
+import type { useQuiboOrgNotion } from './use-quibo-org-notion'
 import type { QuiboSectionId } from './quibo-shell-types'
 import type { QuiboAddActions } from './use-quibo-add-organisation'
 import type { QuiboShellState } from './use-quibo-shell-state'
@@ -15,6 +18,7 @@ type HomeProps = React.ComponentProps<typeof QuiboControlRoomHome>
 type QuiboShellContentProps = {
   state: QuiboShellState
   addActions: QuiboAddActions
+  notion: ReturnType<typeof useQuiboOrgNotion>
   sprintCounts: HomeProps['sprintCounts']
   runningSessions: HomeProps['runningSessions']
   liveAgentCount: HomeProps['liveAgentCount']
@@ -41,6 +45,7 @@ const openExternal = (url: string): void => {
 export function QuiboShellContent({
   state,
   addActions,
+  notion,
   sprintCounts,
   runningSessions,
   liveAgentCount,
@@ -50,6 +55,14 @@ export function QuiboShellContent({
   settingsSlot
 }: QuiboShellContentProps): React.JSX.Element | null {
   const t = useTranslate()
+  const showsWelcome = state.noOrganisation && ORGANISATION_SECTIONS.has(state.section)
+  // The welcome screen ends with Notion, for an organisation connected from it.
+  const [welcome, setWelcome] = useState<'none' | 'shown' | 'notion'>('none')
+  if (showsWelcome && welcome !== 'shown') {
+    setWelcome('shown')
+  } else if (welcome === 'shown' && !showsWelcome && state.activeOrg && !notion.checking) {
+    setWelcome(notion.needsConnection ? 'notion' : 'none')
+  }
   return state.orgsError ? (
     <div
       data-quibo-orgs-error=""
@@ -69,8 +82,21 @@ export function QuiboShellContent({
         {t('quibo.shell.retry', 'Retry')}
       </button>
     </div>
-  ) : state.noOrganisation && ORGANISATION_SECTIONS.has(state.section) ? (
+  ) : showsWelcome ? (
     <QuiboNoOrgWelcome computer={state.activeComputer} actions={addActions} />
+  ) : welcome === 'notion' &&
+    state.section === 'home' &&
+    state.activeOrg &&
+    notion.organisationId &&
+    notion.status ? (
+    <QuiboWelcomeNotionStep
+      key={notion.organisationId}
+      target={state.target}
+      organisationId={notion.organisationId}
+      organisationName={state.activeOrg.name}
+      status={notion.status}
+      onClose={() => setWelcome('none')}
+    />
   ) : state.section === 'home' ? (
     <QuiboControlRoomHome
       activeComputer={state.activeComputer}
@@ -106,7 +132,10 @@ export function QuiboShellContent({
       onRefresh={() => void state.refreshAll()}
     />
   ) : state.section === 'tasks' ? (
+    // Remounted per organisation, so no selection, search or late answer carries over.
     <QuiboTasksView
+      key={`${state.activeComputer.id}:${state.activeOrg?.name}`}
+      notion={notion}
       target={state.target}
       activeOrg={state.activeOrg}
       snapshot={state.snapshot}

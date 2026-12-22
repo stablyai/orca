@@ -19,11 +19,12 @@ import { QuiboShellContent } from './QuiboShellContent'
 import { QuiboSidebar, type QuiboSidebarProject } from './QuiboSidebar'
 import { QuiboStatusBar } from './QuiboStatusBar'
 import { waitingTicketSlugs } from './quibo-waiting-agents'
-import { useLhSprintCounts } from './use-lh-sprint-counts'
+import { useNotionSprintCounts } from './use-notion-sprint-counts'
 import { QUIBO_SHELL_THEME_VARS, type QuiboComputerOption } from './quibo-shell-types'
 import { QuiboTopBar } from './QuiboTopBar'
 import { useQuiboAddOrganisation } from './use-quibo-add-organisation'
 import { useQuiboCloudSessions } from './use-quibo-cloud-sessions'
+import { useQuiboOrgNotion } from './use-quibo-org-notion'
 import { useQuiboSettingsReturn } from './use-quibo-settings-return'
 import { useQuiboShellState } from './use-quibo-shell-state'
 import { useQuiboSidebarCollapsed } from './use-quibo-sidebar-collapsed'
@@ -258,12 +259,13 @@ export function QuiboShell({
     waitingSessionsCount
   )
 
-  const lhSprintCounts = useLhSprintCounts(
+  const orgNotion = useQuiboOrgNotion(
     state.target,
-    state.activeOrg?.name,
-    Boolean(state.health?.notionConnected),
+    state.activeOrg,
+    state.snapshot,
     state.lastSyncedAt
   )
+  const sprintCounts = useNotionSprintCounts(state.target, orgNotion, state.lastSyncedAt)
 
   return (
     <div
@@ -325,7 +327,8 @@ export function QuiboShell({
           <QuiboShellContent
             state={state}
             addActions={addOrganisation.actions}
-            sprintCounts={lhSprintCounts}
+            notion={orgNotion}
+            sprintCounts={sprintCounts}
             runningSessions={runningSessionsForHome}
             liveAgentCount={runningAgentsCount}
             waitingAgentCount={waitingAgentsCount}
@@ -371,6 +374,9 @@ export function QuiboShell({
       <QuiboStatusBar
         activeComputer={state.activeComputer}
         health={state.health}
+        notionConnected={
+          orgNotion.organisationId ? Boolean(orgNotion.status?.connected) : undefined
+        }
         healthChecking={state.healthChecking}
         claudeLimits={state.claudeLimits}
         runningAgentsCount={runningAgentsCount}

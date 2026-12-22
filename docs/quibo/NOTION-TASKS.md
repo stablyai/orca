@@ -15,8 +15,34 @@ Unverified: this has not been tried against a live Notion workspace. Its tests u
 5. Under **Choose a task database**, pick your database.
 6. Turn on **Show Notion in Tasks**.
 
-Only internal integration tokens work, and one Notion workspace at a time. The token is stored
-encrypted in `~/.orca/notion-token.enc`.
+Only internal integration tokens work.
+
+## One connection per organisation
+
+Each organisation in Quibo can have its own Notion token and task database. In Quibo, open **Tasks**
+for the organisation and choose **Connect Notion**, paste its token and pick its database. The
+welcome screen offers the same steps after you add your first organisation. The **Notion** button in
+Tasks changes or removes the connection later. Another organisation's connection is not affected.
+
+**If you connected Notion before organisations had their own connection**, nothing changes until you
+decide. With two or more organisations, Tasks asks **Which organisation uses this Notion
+connection?** After you choose, only that organisation uses it and the others show **Connect
+Notion**. The choice is made once; to use the same workspace in another organisation, connect it
+there with the token.
+
+**Settings > Tasks** and the Orca **Tasks** page belong to no organisation. They keep using the
+first connection, also after the choice.
+
+| File in `~/.orca`                   | Holds                                                         |
+| ----------------------------------- | ------------------------------------------------------------- |
+| `notion-token.enc`, `notion-*.json` | The first connection. Kept after the choice, for old builds   |
+| `quibo-notion/<organisation id>/`   | The same files for one organisation, token encrypted          |
+| `quibo-notion/connections.json`     | Which organisations read their own folder                     |
+| `quibo-organisation-ids.json`       | The id of each organisation. It stays the same after a rename |
+
+An organisation keeps its id when its name, engine address or token file changes, one at a time. If
+two of them change at once, Quibo treats it as a new organisation and asks you to connect Notion
+again.
 
 ## Field mapping
 

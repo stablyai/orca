@@ -12,7 +12,15 @@ import {
   saveNotionConnection
 } from './credential-store'
 import { NotionApiError } from './notion-api-error'
+import {
+  disconnectOrganisation,
+  readOrganisationScope,
+  requireOrganisation,
+  resolveNotionSlot,
+  saveOwnConnection
+} from './organisation-connections'
 import { normalizeNotionToken, notionRequest } from './notion-request'
+import type { NotionSlot } from './notion-slot'
 
 type NotionBotUser = {
   id?: unknown
@@ -42,28 +50,45 @@ export function notionErrorMessage(error: unknown, fallback = 'Notion connection
 }
 
 export async function connect(args: NotionConnectArgs): Promise<NotionConnectResult> {
+  const { organisationId } = args
   try {
+    if (organisationId !== undefined) {
+      await requireOrganisation(organisationId)
+    }
     const token = normalizeNotionToken(args.token)
     const workspace = await checkWorkspace(token)
-    await saveNotionConnection(workspace, token)
+    await (organisationId === undefined
+      ? saveNotionConnection(workspace, token)
+      : saveOwnConnection(organisationId, (slot) => saveNotionConnection(workspace, token, slot)))
     return { ok: true, workspace }
   } catch (error) {
     return { ok: false, error: notionErrorMessage(error) }
   }
 }
 
-export async function disconnect(): Promise<void> {
-  await deleteNotionConnection()
+export async function disconnect(organisationId?: string): Promise<void> {
+  await (organisationId === undefined
+    ? deleteNotionConnection()
+    : disconnectOrganisation(organisationId))
 }
 
-export async function getStatus(): Promise<NotionConnectionStatus> {
-  const connection = await readNotionConnection()
+async function slotStatus(slot?: NotionSlot): Promise<NotionConnectionStatus> {
+  const connection = await readNotionConnection(slot)
   return connection ? { connected: true, ...connection } : { connected: false, workspace: null }
 }
 
-export async function testConnection(): Promise<NotionConnectResult> {
+/** Throws for an organisation this computer does not have, so its state is never guessed. */
+export async function getStatus(organisationId?: string): Promise<NotionConnectionStatus> {
+  if (organisationId === undefined) {
+    return slotStatus()
+  }
+  const { slot, ...scope } = await readOrganisationScope(organisationId)
+  return { ...(await slotStatus(slot)), ...scope }
+}
+
+export async function testConnection(organisationId?: string): Promise<NotionConnectResult> {
   try {
-    const token = await readNotionToken()
+    const token = await readNotionToken(await resolveNotionSlot(organisationId))
     if (!token) {
       return { ok: false, error: 'Notion is not connected.' }
     }

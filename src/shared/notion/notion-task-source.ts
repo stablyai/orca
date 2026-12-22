@@ -1,3 +1,5 @@
+import type { NotionOrganisationArgs } from './notion-types'
+
 /** How Notion databases (data sources) map onto Quibo tasks, per workspace and per repo. */
 
 export const NOTION_STATUS_BUCKETS = ['todo', 'in_progress', 'done'] as const
@@ -52,10 +54,13 @@ export type NotionDataSourceSchemaResult =
   | { ok: true; schema: NotionDataSourceSchema }
   | { ok: false; error: string }
 
-export type NotionGetDataSourceSchemaArgs = { dataSourceId: string }
+export type NotionGetDataSourceSchemaArgs = NotionOrganisationArgs & { dataSourceId: string }
 
 /** A null repo id addresses the workspace default; a null mapping clears the entry. */
-export type NotionSetTaskMappingArgs = { repoId: string | null; mapping: NotionTaskSource | null }
+export type NotionSetTaskMappingArgs = NotionOrganisationArgs & {
+  repoId: string | null
+  mapping: NotionTaskSource | null
+}
 
 export type NotionSetTaskMappingResult =
   | { ok: true; mappings: NotionTaskMappings }

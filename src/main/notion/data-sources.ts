@@ -9,6 +9,7 @@ import { notionErrorMessage } from './client'
 import { readNotionToken } from './credential-store'
 import { NotionApiError } from './notion-api-error'
 import { collectNotionPages, notionRequest } from './notion-request'
+import { resolveNotionSlot } from './organisation-connections'
 
 type NotionDataSourceResult = { id?: unknown; title?: { plain_text?: unknown }[] }
 
@@ -75,8 +76,8 @@ export function parseNotionDataSourceSchema(
   return schema
 }
 
-async function requireToken(): Promise<string> {
-  const token = await readNotionToken()
+async function requireToken(organisationId: string | undefined): Promise<string> {
+  const token = await readNotionToken(await resolveNotionSlot(organisationId))
   if (!token) {
     throw new NotionApiError('Notion is not connected.')
   }
@@ -88,10 +89,12 @@ function failure(error: unknown): { ok: false; error: string } {
 }
 
 /** Only databases shared with the integration are returned by Notion. */
-export async function listDataSources(): Promise<NotionListDataSourcesResult> {
+export async function listDataSources(
+  organisationId?: string
+): Promise<NotionListDataSourcesResult> {
   try {
     const { results, truncated } = await collectNotionPages<NotionDataSourceResult>(
-      await requireToken(),
+      await requireToken(organisationId),
       '/v1/search',
       { method: 'POST', body: { filter: { property: 'object', value: 'data_source' } } }
     )
@@ -112,7 +115,8 @@ export async function listDataSources(): Promise<NotionListDataSourcesResult> {
 }
 
 export async function getDataSourceSchema(
-  dataSourceId: string
+  dataSourceId: string,
+  organisationId?: string
 ): Promise<NotionDataSourceSchemaResult> {
   if (!isNotionObjectId(dataSourceId)) {
     return { ok: false, error: 'That is not a Notion database id.' }
@@ -120,7 +124,7 @@ export async function getDataSourceSchema(
   try {
     const dataSource = await notionRequest<{
       properties?: Record<string, NotionPropertySchema>
-    }>(await requireToken(), `/v1/data_sources/${dataSourceId}`)
+    }>(await requireToken(organisationId), `/v1/data_sources/${dataSourceId}`)
     return { ok: true, schema: parseNotionDataSourceSchema(dataSource.properties ?? {}) }
   } catch (error) {
     return failure(error)

@@ -4,6 +4,8 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 export const QuiboOrgSummarySchema = lazyZodSchema(() =>
   z.object({
     id: z.string(),
+    // Survives a rename, unlike `id`. Null when it cannot be read; older hosts do not send it.
+    stableId: z.string().nullish(),
     name: z.string(),
     initials: z.string(),
     engineUrl: z.string(),

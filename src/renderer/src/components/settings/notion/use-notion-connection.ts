@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { NotionConnectionStatus } from '../../../../../shared/notion/notion-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
@@ -8,30 +8,44 @@ import {
 
 const DISCONNECTED: NotionConnectionStatus = { connected: false, workspace: null }
 
-export function useNotionConnection(target: RuntimeClientTarget): {
+export function useNotionConnection(
+  target: RuntimeClientTarget,
+  organisationId?: string
+): {
   checking: boolean
+  /** The computer did not answer, so `status` is only a fallback. */
+  failed: boolean
   status: NotionConnectionStatus
+  reload: () => void
 } {
   const [loaded, setLoaded] = useState<{
     target: RuntimeClientTarget
-    status: NotionConnectionStatus
+    organisationId: string | undefined
+    status: NotionConnectionStatus | null
   } | null>(null)
   const [revision, setRevision] = useState(0)
-  useEffect(() => subscribeNotionConnectionChanged(() => setRevision((value) => value + 1)), [])
+  const reload = useCallback(() => setRevision((value) => value + 1), [])
+  useEffect(() => subscribeNotionConnectionChanged(reload), [reload])
   useEffect(() => {
     let cancelled = false
-    void notionStatus(target)
+    void notionStatus(target, organisationId)
       // An older or unreachable server reads as disconnected.
-      .catch(() => DISCONNECTED)
+      .catch(() => null)
       .then((status) => {
         if (!cancelled) {
-          setLoaded({ target, status })
+          setLoaded({ target, organisationId, status })
         }
       })
     return () => {
       cancelled = true
     }
-  }, [target, revision])
-  const current = loaded?.target === target ? loaded.status : null
-  return { checking: current === null, status: current ?? DISCONNECTED }
+  }, [target, organisationId, revision])
+  const current =
+    loaded?.target === target && loaded.organisationId === organisationId ? loaded : null
+  return {
+    checking: current === null,
+    failed: current !== null && current.status === null,
+    status: current?.status ?? DISCONNECTED,
+    reload
+  }
 }

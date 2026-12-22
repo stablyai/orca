@@ -184,9 +184,12 @@ async function readTopProcesses(): Promise<QuiboTopProcess[]> {
   }
 }
 
-export async function readNotionConnected(runtime: OrcaRuntimeService): Promise<boolean> {
+export async function readNotionConnected(
+  runtime: OrcaRuntimeService,
+  organisationId?: string
+): Promise<boolean> {
   try {
-    const status = await runtime.notionReadStatus()
+    const status = await runtime.notionReadStatus({ organisationId })
     return Boolean(status?.connected)
   } catch {
     return false

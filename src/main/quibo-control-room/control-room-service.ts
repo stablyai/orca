@@ -17,6 +17,7 @@ import {
 } from './engine-records'
 import { buildMachineHealth, readNotionConnected } from './machine-health'
 import { needsYouMarker } from './needs-you-marker'
+import { readOrganisationIds } from './org-stable-ids'
 import { listConfiguredOrgs, readOrgEngineToken, type ConfiguredQuiboOrg } from './org-registry'
 import { mapOnlineSnapshot, offlineSnapshot } from './snapshot-mapper'
 import { readOrgWorkerCap, totalWorkerCap } from './worker-cap'
@@ -86,9 +87,28 @@ async function probeOrgSummary(org: ConfiguredQuiboOrg): Promise<QuiboOrgSummary
   }
 }
 
+// Null rather than a failed list: the organisation still works, but its Notion connection is unknown.
+async function readStableIds(orgs: readonly ConfiguredQuiboOrg[]): Promise<(string | null)[]> {
+  return readOrganisationIds(orgs).catch(() => orgs.map(() => null))
+}
+
+async function readOrgNotionConnected(
+  org: ConfiguredQuiboOrg | null,
+  runtime: OrcaRuntimeService,
+  userDataPath?: string
+): Promise<boolean> {
+  const orgs = await listConfiguredOrgs(userDataPath)
+  const id = (await readStableIds(orgs))[orgs.findIndex((entry) => entry.name === org?.name)]
+  return id ? readNotionConnected(runtime, id) : false
+}
+
 export async function listQuiboOrgs(userDataPath?: string): Promise<QuiboOrgSummary[]> {
   const orgs = await listConfiguredOrgs(userDataPath)
-  return Promise.all(orgs.map((org) => probeOrgSummary(org)))
+  const [ids, summaries] = await Promise.all([
+    readStableIds(orgs),
+    Promise.all(orgs.map((org) => probeOrgSummary(org)))
+  ])
+  return summaries.map((summary, index) => ({ ...summary, stableId: ids[index] }))
 }
 
 export async function resolveOrg(
@@ -113,7 +133,7 @@ export async function getQuiboOrgSnapshot(
 ): Promise<QuiboOrgSnapshot> {
   const org = await resolveOrg(orgName, userDataPath)
   const syncedAt = new Date().toISOString()
-  const notionConnected = await readNotionConnected(runtime)
+  const notionConnected = await readOrgNotionConnected(org, runtime, userDataPath)
   if (!org) {
     return offlineSnapshot(
       {

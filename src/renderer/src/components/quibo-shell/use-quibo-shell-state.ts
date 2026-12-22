@@ -79,6 +79,12 @@ export function useQuiboShellState() {
   useEffect(() => {
     targetRef.current = target
   }, [target])
+  // Why: a slow reply for the previous organisation must not replace the one selected now.
+  const selectedOrgRef = useRef(selectedOrgName)
+  const chooseOrg = useCallback((orgName: string | null) => {
+    selectedOrgRef.current = orgName
+    setSelectedOrgName(orgName)
+  }, [])
   const computersRef = useRef(computers)
   useEffect(() => {
     computersRef.current = computers
@@ -121,13 +127,17 @@ export function useQuiboShellState() {
       // Why: not awaited, so a slow health check never holds back the orgs or the snapshot.
       refreshMachineDetails()
 
+      // An organisation selected meanwhile has its own refresh.
+      if (selectedOrgRef.current !== selectedOrgName) {
+        return
+      }
       const chosenOrg = pickDefaultOrg(nextOrgs, selectedOrgName)
       if (chosenOrg !== selectedOrgName) {
-        setSelectedOrgName(chosenOrg)
+        chooseOrg(chosenOrg)
       }
       if (chosenOrg) {
         const snap = await getQuiboOrgSnapshotRpc(target, chosenOrg).catch(() => null)
-        if (snap && isCurrent()) {
+        if (snap && isCurrent() && selectedOrgRef.current === chosenOrg) {
           setLoaded({ snapshot: snap, computerId: targetComputerId(target) })
         }
       } else {
@@ -142,7 +152,7 @@ export function useQuiboShellState() {
       // Why: an unreachable computer never gets a health request, so end its check here.
       markHealthChecked()
     }
-  }, [target, selectedHostId, selectedOrgName, refreshMachineDetails, markHealthChecked])
+  }, [target, selectedHostId, selectedOrgName, chooseOrg, refreshMachineDetails, markHealthChecked])
 
   useEffect(() => {
     setOrgsLoading(true)
@@ -186,28 +196,29 @@ export function useQuiboShellState() {
   const selectComputer = useCallback(
     (hostId: string) => {
       setSelectedHostId(hostId)
-      setSelectedOrgName(null)
+      chooseOrg(null)
       setLoaded(null)
       setOrgs([])
       setOrgsAnsweredBy(null)
       setOrgsFailed(false)
       resetMachineDetails()
     },
-    [resetMachineDetails]
+    [chooseOrg, resetMachineDetails]
   )
 
   const selectOrg = useCallback(
     (orgName: string) => {
-      setSelectedOrgName(orgName)
+      chooseOrg(orgName)
+      setLoaded((prev) => (prev?.snapshot.org.name === orgName ? prev : null))
       void getQuiboOrgSnapshotRpc(target, orgName)
         .then((snap) => {
-          if (targetRef.current === target) {
+          if (targetRef.current === target && selectedOrgRef.current === orgName) {
             setLoaded({ snapshot: snap, computerId: targetComputerId(target) })
           }
         })
         .catch(() => {})
     },
-    [target]
+    [target, chooseOrg]
   )
 
   const refreshItem = useQuiboItemRefresh({

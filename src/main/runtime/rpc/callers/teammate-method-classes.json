@@ -1122,6 +1122,7 @@
     "notifications.unregisterPush",
     "notifications.unsubscribe",
     "notion.addTaskComment",
+    "notion.assignConnection",
     "notion.connect",
     "notion.disconnect",
     "notion.getDataSourceSchema",

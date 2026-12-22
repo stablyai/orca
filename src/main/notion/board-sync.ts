@@ -1,26 +1,30 @@
-import { homedir } from 'node:os'
-import { join } from 'node:path'
 import { BoardTicketStore, type BoardTicket } from '../../packages/quibo/src/tickets/board-tickets'
 import { syncNotionToBoard } from '../../packages/quibo/src/tickets/notion-sync'
 import type { NotionBoardResult } from '../../shared/notion/notion-board'
+import { boardTicketsPath } from './notion-slot'
+import { resolveNotionSlot } from './organisation-connections'
 import { listTasks } from './tasks'
 
-function boardStore(): BoardTicketStore {
-  return new BoardTicketStore(join(homedir(), '.orca', 'quibo-board-tickets.json'))
+async function boardStore(organisationId: string | undefined): Promise<BoardTicketStore> {
+  return new BoardTicketStore(boardTicketsPath(await resolveNotionSlot(organisationId)))
 }
 
-export async function listBoardTickets(): Promise<BoardTicket[]> {
-  return boardStore().list()
+export async function listBoardTickets(organisationId?: string): Promise<BoardTicket[]> {
+  return (await boardStore(organisationId)).list()
 }
 
-export async function syncBoardTickets(): Promise<NotionBoardResult> {
-  const store = boardStore()
+export async function syncBoardTickets(organisationId?: string): Promise<NotionBoardResult> {
+  const store = await boardStore(organisationId)
   let failure: { error: string; unmapped?: boolean } | null = null
   try {
     const { added, updated } = await syncNotionToBoard(
       {
         listTasks: async (cursor) => {
-          const result = await listTasks({ repoId: null, cursor: cursor ?? undefined })
+          const result = await listTasks({
+            repoId: null,
+            cursor: cursor ?? undefined,
+            organisationId
+          })
           if (!result.ok) {
             failure = { error: result.error, unmapped: result.unmapped }
             throw new Error(result.error)
