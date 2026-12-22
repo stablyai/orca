@@ -75,6 +75,14 @@ function leadsLaterWritableRanks(
   return true
 }
 
+function ranksDescend(
+  ids: readonly string[],
+  rankByWorktreeId: ReadonlyMap<string, number> | undefined
+): boolean {
+  const ranks = ids.map((id) => currentRank(rankByWorktreeId, id))
+  return ranks.every((rank, index) => rank !== null && (index === 0 || rank < ranks[index - 1]!))
+}
+
 /** Keep fallback ranks comparable with rows this drop does not rewrite. */
 export function rankUpdatesForStatusDrop(args: {
   orderedIds: readonly string[]
@@ -88,19 +96,22 @@ export function rankUpdatesForStatusDrop(args: {
     return new Map()
   }
   const dragged = new Set(args.draggedIds)
-  const writable = new Set(args.draggedIds)
-  for (const id of args.targetGroupIds) {
-    writable.add(id)
-  }
+  const lane = new Set([...args.draggedIds, ...args.targetGroupIds])
+  // Settled destination cards keep their ranks; other lanes are left out so they cannot skew the bounds.
+  const settled = ranksDescend(
+    args.targetGroupIds.filter((id) => !dragged.has(id)),
+    args.rankByWorktreeId
+  )
+  const writable = settled ? dragged : lane
   const orderedIds: string[] = []
   const seen = new Set<string>()
   for (const id of args.orderedIds) {
-    if (!seen.has(id)) {
+    if (!seen.has(id) && (!settled || lane.has(id))) {
       seen.add(id)
       orderedIds.push(id)
     }
   }
-  for (const id of writable) {
+  for (const id of lane) {
     if (!seen.has(id)) {
       seen.add(id)
       orderedIds.push(id)
