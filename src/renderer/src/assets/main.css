@@ -2684,6 +2684,12 @@ html.native-shell body > .status-bar-change-notice-card {
   -webkit-app-region: no-drag;
 }
 
+/* Quibo shell replaces the upstream .titlebar; keep the same drag contract. */
+[data-quibo-topbar] {
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
 /* Reserve the same 36px header height for macOS traffic lights and sidebar chrome. */
 .titlebar-left {
   height: var(--app-header-height);
@@ -2797,7 +2803,8 @@ html.native-shell body > .status-bar-change-notice-card {
     .titlebar,
     .titlebar-left,
     .right-sidebar-header-drag,
-    [data-terminal-focus-release-surface='true']
+    [data-terminal-focus-release-surface='true'],
+    [data-quibo-topbar]
   ) {
   -webkit-app-region: no-drag;
 }

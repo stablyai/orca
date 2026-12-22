@@ -59,12 +59,12 @@ export function QuiboTopBar({
   return (
     <header
       data-quibo-topbar=""
-      className="[-webkit-app-region:drag] flex h-10 shrink-0 items-center justify-between border-b border-[#232327] bg-[#101012] pl-[78px] pr-3.5 text-[#ececef] select-none"
+      className="flex h-10 shrink-0 items-center border-b border-[#232327] bg-[#101012] pl-[78px] pr-3.5 text-[#ececef] select-none"
     >
-      <div className="titlebar-no-drag flex items-center gap-2.5">
-        <span className="text-[13px] font-semibold tracking-[-0.01em] text-[#ececef]">
-          {t('quibo.shell.topBar.brand', 'Quibo')}
-        </span>
+      <span className="text-[13px] font-semibold tracking-[-0.01em] text-[#ececef]">
+        {t('quibo.shell.topBar.brand', 'Quibo')}
+      </span>
+      <div className="titlebar-no-drag ml-2.5 flex items-center gap-2.5">
         <button
           type="button"
           onClick={onToggleSidebar}
@@ -129,9 +129,17 @@ export function QuiboTopBar({
         </DropdownMenu>
       </div>
 
+      {/* Real flex child: empty justify-between gaps are unreliable Electron drag hit targets. */}
+      <div
+        data-quibo-topbar-drag=""
+        className="min-h-full min-w-2 flex-1 self-stretch"
+        aria-hidden
+      />
+
       <div className="titlebar-no-drag flex items-center gap-3">
         <button
           type="button"
+          data-testid="quibo-topbar-search"
           onClick={onOpenSearch}
           className="flex w-44 items-center gap-2 rounded-md border border-[#232327] bg-[#141417] px-2.5 py-1 text-[12px] text-[#6e6e77] transition-colors hover:border-[#2f2f36] hover:text-[#a1a1aa]"
         >
