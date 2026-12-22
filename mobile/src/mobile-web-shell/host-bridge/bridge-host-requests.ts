@@ -160,15 +160,15 @@ export class BridgeHostRequests {
     void answer.then(
       (payload) => {
         this.inFlight -= 1
+        // A closed page loses its reply, but the host still needs the cleanup warning.
+        if (
+          message.method === 'bots.delete' &&
+          payload.ok &&
+          botDeleteReply.safeParse(payload.result).data?.googleSetupCleanupUnconfirmed
+        ) {
+          rememberBotCleanupWarning(this.deps.hostId)
+        }
         if (this.settle(id, record)) {
-          // The return route can leave this web document for the native host screen.
-          if (
-            message.method === 'bots.delete' &&
-            payload.ok &&
-            botDeleteReply.safeParse(payload.result).data?.googleSetupCleanupUnconfirmed
-          ) {
-            rememberBotCleanupWarning(this.deps.hostId, payload.id)
-          }
           this.deps.sendReply(id, payload)
         }
       },

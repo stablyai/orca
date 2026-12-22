@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { View, PanResponder, Platform, type HostInstance } from 'react-native'
-import { useGlobalSearchParams, usePathname, useRouter } from 'expo-router'
+import { useGlobalSearchParams, usePathname } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { takeBotCleanupWarning } from '../../src/bots/bot-cleanup-warning'
+import { watchBotCleanupWarnings } from '../../src/bots/bot-cleanup-warning'
 import { useAppActive } from '../../src/hooks/use-now'
 import { useMobileTranslation } from '../../src/i18n/use-mobile-translation'
 import { TransientToast, useTransientToast } from '../../src/components/feedback/TransientToast'
@@ -43,31 +43,24 @@ function clampSidebarToWindow(width: number, windowWidth: number): number {
 
 // The session unmounts on deletion and the workspace list can be embedded or web-hosted.
 function BotCleanupWarning({ indexShown }: { indexShown: boolean }) {
-  const { hostId, googleSetupCleanup } = useGlobalSearchParams<{
-    hostId?: string
-    googleSetupCleanup?: string
-  }>()
+  const { hostId } = useGlobalSearchParams<{ hostId?: string }>()
   const ready = useAppActive() && indexShown
   const { bottom } = useSafeAreaInsets()
-  const router = useRouter()
   const t = useMobileTranslation()
   const { message, showToast } = useTransientToast()
   useEffect(() => {
-    if (
-      ready &&
-      hostId &&
-      googleSetupCleanup &&
-      takeBotCleanupWarning(hostId, googleSetupCleanup)
-    ) {
-      router.setParams({ googleSetupCleanup: '' })
+    if (!ready || !hostId) {
+      return
+    }
+    return watchBotCleanupWarnings(hostId, () => {
       showToast(
         t(
           'bots.google.cleanupUnconfirmed',
           'Bot deleted. Some Google setup details may still be saved on the host.'
         )
       )
-    }
-  }, [googleSetupCleanup, hostId, ready, router, showToast, t])
+    })
+  }, [hostId, ready, showToast, t])
   return <TransientToast message={message} bottomInset={bottom} />
 }
 
@@ -220,7 +213,9 @@ export default function HostGroupLayout() {
             </HostAreaServingContext.Provider>
           </View>
         </View>
-        <BotCleanupWarning key={hostId} indexShown={routeShown && !detailHasContent} />
+        {Platform.OS !== 'web' && (
+          <BotCleanupWarning key={hostId} indexShown={routeShown && !detailHasContent} />
+        )}
         <MobileDictationPillLayer />
       </MobileDictationHostProvider>
     </HostProtocolGate>

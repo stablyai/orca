@@ -21,7 +21,6 @@ import { openBotItemFile, type OpenBotItemFileOptions } from '../bots/items/bot-
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
 import { useRouteHandoff } from '../navigation/route-handoff'
-import { rememberBotCleanupWarning } from '../bots/bot-cleanup-warning'
 import { hostStackHostRoute } from '../navigation/host-stack-navigation'
 import { WorkspaceServerContext } from '../worktree/execution-hosts/workspace-server-context'
 import type { MobileSessionController } from './use-mobile-session-controller'
@@ -121,6 +120,13 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
     pageKey
   }
   const actionsRef = useRef(latest)
+  const livePage = useRef<string | null>(pageKey)
+  useEffect(() => {
+    livePage.current = pageKey
+    return () => {
+      livePage.current = null
+    }
+  }, [pageKey])
   useEffect(() => {
     actionsRef.current = latest
   })
@@ -226,25 +232,15 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
     []
   )
   // Its home workspace went with it, so the host's list is next, as after any removed workspace.
-  const leaveDeletedBot = useCallback(
-    (warningReplyId?: string) => {
-      const cur = actionsRef.current
-      if (cur.pageKey !== pageKey) {
-        return
-      }
-      leaveBotItemsPage(cur.pageKey)
-      if (cur.hostId) {
-        const href = hostStackHostRoute(cur.hostId)
-        if (warningReplyId) {
-          rememberBotCleanupWarning(cur.hostId, warningReplyId)
-        }
-        cur.hostRouter.replace(
-          warningReplyId ? `${href}?googleSetupCleanup=${encodeURIComponent(warningReplyId)}` : href
-        )
-      }
-    },
-    [pageKey]
-  )
+  const leaveDeletedBot = useCallback(() => {
+    if (livePage.current !== pageKey) {
+      return
+    }
+    leaveBotItemsPage(pageKey)
+    if (hostId) {
+      actionsRef.current.hostRouter.replace(hostStackHostRoute(hostId))
+    }
+  }, [hostId, pageKey])
   const home = useMemo(
     () => ({ folderPath: worktreePath, onDeleted: leaveDeletedBot }),
     [worktreePath, leaveDeletedBot]

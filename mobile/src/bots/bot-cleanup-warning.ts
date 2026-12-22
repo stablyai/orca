@@ -5,14 +5,27 @@ export const botDeleteReply = z.looseObject({
   googleSetupCleanupUnconfirmed: z.boolean().optional()
 })
 
-// Only the page or native shell that received this host's actual reply may show its warning.
-const pending = new Map<string, string>()
+// A deletion can outlive the session or WebView that sent it. Only an actual reply sets a warning.
+const pending = new Set<string>()
+const visible = new Map<string, () => void>()
 
-export function rememberBotCleanupWarning(hostId: string, replyId: string): void {
-  // A suspended session may return much later. Keep only the latest warning per host.
-  pending.set(hostId, replyId)
+export function rememberBotCleanupWarning(hostId: string): void {
+  const show = visible.get(hostId)
+  if (show) {
+    show()
+  } else {
+    pending.add(hostId)
+  }
 }
 
-export function takeBotCleanupWarning(hostId: string, replyId: string): boolean {
-  return pending.get(hostId) === replyId && pending.delete(hostId)
+export function watchBotCleanupWarnings(hostId: string, show: () => void): () => void {
+  visible.set(hostId, show)
+  if (pending.delete(hostId)) {
+    show()
+  }
+  return () => {
+    if (visible.get(hostId) === show) {
+      visible.delete(hostId)
+    }
+  }
 }
