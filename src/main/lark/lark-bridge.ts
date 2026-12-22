@@ -49,6 +49,7 @@ export type LarkBridgeDeps = {
   resolveLocalBotName?: (appId: string) => string | undefined
   resolveActorName?: (appId: string, openId: string) => string
   getRouter: () => LarkRouter
+  getInstallationId?: (appId: string) => string | undefined
   replyJournal?: () => ConnectorReplyJournal | null
   onSendOutcome?: (appId: string, outcome: LarkSendOutcome) => void
   now?: () => number
@@ -62,7 +63,7 @@ export class LarkBridge {
   private readonly now: () => number
   private readonly patchThrottleMs: number
   private readonly turnUi: LarkTurnUi
-  private readonly replyInThreadDisabled = new Set<string>()
+  readonly replyInThreadDisabled = new Set<string>()
   private readonly ackReactions: ConnectorAckReactions<string>
   private readonly drainer: LarkReplyDrainer
   private unwatch: (() => void) | null = null
