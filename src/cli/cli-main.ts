@@ -223,14 +223,15 @@ export async function runCliMain(
     const repoSelector = parsed.flags.get('repo')
     const terminal = parsed.flags.get('terminal')
     const hostFlag = parsed.flags.get('host')
+    const serverFlag = followUpServerFlag(parsed.flags)
     reportCliError(error, json, {
       commandPath: parsed.commandPath,
-      ...(typeof worktreeSelector === 'string' ? { worktreeSelector } : {}),
+      ...(typeof worktreeSelector === 'string'
+        ? { worktreeSelector, worktreeServerFlag: serverFlag }
+        : {}),
       ...(typeof repoSelector === 'string' ? { repoSelector } : {}),
       terminalSelector:
-        typeof terminal === 'string'
-          ? { value: terminal, serverFlag: followUpServerFlag(parsed.flags), environmentId }
-          : undefined,
+        typeof terminal === 'string' ? { value: terminal, serverFlag, environmentId } : undefined,
       remoteServerSelected:
         !isLocalEnvironmentSelector(parsed.flags.get('environment')) &&
         (parsed.flags.has('environment') ||
