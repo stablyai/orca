@@ -5,6 +5,25 @@ import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesy
 import { getOrcaUserDataPath } from '../../configuration/homes/codex-home-paths'
 import { codexHomeStateKey } from '../../configuration/homes/codex-home-state'
 
+export type HistoryPassTarget = {
+  accountHome: string
+  storeHome: string
+  shared: boolean
+  indexPendingDir?: string
+}
+
+export async function resolveHistoryPassTarget(
+  accountHome: string,
+  storeHome: string,
+  shared: boolean
+): Promise<HistoryPassTarget> {
+  const state = await resolveHistoryStoreState(storeHome).catch((error) => {
+    console.warn('[codex-account-history] Could not resolve the history store', error)
+    return null
+  })
+  return { accountHome, storeHome, shared, indexPendingDir: state?.indexPendingDir }
+}
+
 // A first import may create the store under a symlinked parent.
 async function resolveStorePath(path: string): Promise<string> {
   try {

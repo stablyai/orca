@@ -54,6 +54,50 @@ type CodexHistoryPassOwner = {
   successor?: CodexHistoryPassOwner
 }
 
+type PassCheck = () => Promise<void>
+
+// An ordinary waiter needs no account check. Each named start verifies itself again after the pass.
+class HistoryPassWaiters {
+  private readonly checks: (PassCheck | undefined)[] = []
+  private readonly failures = new Map<PassCheck, unknown>()
+  private closed = false
+
+  async result(pass: Promise<void>, check: PassCheck): Promise<void> {
+    await pass.catch((error: unknown) => {
+      throw this.failures.get(check) ?? error
+    })
+    if (this.failures.has(check)) {
+      throw this.failures.get(check)
+    }
+  }
+
+  join(check?: PassCheck): boolean {
+    if (this.closed) {
+      return false
+    }
+    this.checks.push(check)
+    return true
+  }
+
+  readonly beforePass = async (): Promise<void> => {
+    for (const [index, check] of this.checks.entries()) {
+      if (!check) {
+        return
+      }
+      try {
+        await check()
+        return
+      } catch (error) {
+        this.failures.set(check, error)
+        if (index === this.checks.length - 1) {
+          this.closed = true
+          throw error
+        }
+      }
+    }
+  }
+}
+
 /**
  * One pass per home at a time, queued per store: a request joins the pass already queued for that
  * home in that mode, unless a launch needs it and that one would wait behind others. The newest
@@ -63,7 +107,7 @@ type CodexHistoryPassOwner = {
 export class CodexHistoryPassRequests {
   private readonly latest = new Map<
     string,
-    { shared: boolean; forLaunch: boolean; pass: Promise<void> }
+    { shared: boolean; forLaunch: boolean; pass: Promise<void>; waiters?: HistoryPassWaiters }
   >()
   private readonly queues = new Map<string, CodexHistoryPassQueue>()
   private readonly newest = new Map<string, CodexHistoryPassOwner>()
@@ -87,12 +131,18 @@ export class CodexHistoryPassRequests {
 
   request(
     target: { queue: string; home: string; shared: boolean; forLaunch: boolean },
-    work: (forLaunch: boolean) => Promise<void>
+    work: (forLaunch: boolean, check?: PassCheck) => Promise<void>,
+    check?: PassCheck
   ): Promise<void> {
     const { home, shared } = target
     const previous = this.latest.get(home)
     if (previous?.shared === shared && (previous.forLaunch || !target.forLaunch)) {
-      return previous.pass
+      if (!previous.waiters) {
+        return previous.pass
+      }
+      if (previous.waiters.join(check)) {
+        return check ? previous.waiters.result(previous.pass, check) : previous.pass
+      }
     }
     // A launch waiting on the pass this one replaces keeps its priority.
     const forLaunch = target.forLaunch || previous?.forLaunch === true
@@ -106,12 +156,14 @@ export class CodexHistoryPassRequests {
     // Set before queueing: an idle queue starts the job at once.
     this.newest.set(home, owner)
     const isNewest = (): boolean => this.newest.get(home) === owner
+    const waiters = check ? new HistoryPassWaiters() : undefined
+    waiters?.join(check)
     const ran = queue.add(
       async () => {
         if (!isNewest()) {
           return false
         }
-        await work(forLaunch)
+        await work(forLaunch, waiters?.beforePass)
         return true
       },
       { forLaunch }
@@ -119,7 +171,7 @@ export class CodexHistoryPassRequests {
     // Chained outside the queue: a skipped pass waiting inside it would block the newer one.
     const pass = ran.then((done) => (done ? undefined : owner.successor?.pass))
     owner.pass = pass
-    this.latest.set(home, { shared, forLaunch, pass })
+    this.latest.set(home, { shared, forLaunch, pass, waiters })
     void pass
       .finally(() => {
         if (this.latest.get(home)?.pass === pass) {
@@ -130,6 +182,6 @@ export class CodexHistoryPassRequests {
         }
       })
       .catch(() => {})
-    return pass
+    return waiters && check ? waiters.result(pass, check) : pass
   }
 }

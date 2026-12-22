@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { parseCodexSourceCacheJson } from './codex-source-cache-json'
+import { parseBatchedSourceCacheJson } from './batched-source-cache-json'
 
 it('keeps complete ownership records exactly once when a nested path interrupts batching', async () => {
   const ref = { schemaVersion: 7, worktreeFingerprint: null }
@@ -13,7 +13,7 @@ it('keeps complete ownership records exactly once when a nested path interrupts 
     yield last
     yield `"}]}${footer}`
   }
-  expect(await parseCodexSourceCacheJson(document(']}'), ref)).toStrictEqual({
+  expect(await parseBatchedSourceCacheJson(document(']}'), ref)).toStrictEqual({
     schemaVersion: 7,
     worktreeFingerprint: null,
     sources: [
@@ -21,5 +21,5 @@ it('keeps complete ownership records exactly once when a nested path interrupts 
       { path: 'b', ownedEventKeys: [middle], extra: [{}, { path: 'nested', text: last }] }
     ]
   })
-  await expect(parseCodexSourceCacheJson(document(']'), ref)).rejects.toThrow()
+  await expect(parseBatchedSourceCacheJson(document(']'), ref)).rejects.toThrow()
 })

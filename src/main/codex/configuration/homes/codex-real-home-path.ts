@@ -99,7 +99,7 @@ function findOwnEnvKey(
   return Object.keys(launchEnv).find((candidate) => candidate.toUpperCase() === upper)
 }
 
-function getLaunchEnvValue(
+export function getLaunchEnvValue(
   launchEnv: NodeJS.ProcessEnv | undefined,
   key: LaunchEnvKey,
   platform: NodeJS.Platform
