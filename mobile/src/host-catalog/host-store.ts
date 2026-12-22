@@ -4,7 +4,11 @@ import type { HostCatalogEntry, HostProfile, StoredHostProfile } from './host-pr
 
 import { getNextHostNameFromHosts } from './host-names'
 import { mergeHostNameIdentity, withPersonalName } from './host-name-identity'
-import { noteHostEndpointReplaced } from '../host-descriptors/direct-pairing-installations'
+import {
+  isHostPairingRefused,
+  noteHostEndpointReplaced,
+  setHostPairingRefused
+} from '../host-descriptors/direct-pairing-installations'
 import * as hostListLoads from './host-list-load-sharing'
 import { loadHostListSnapshotData } from './host-list-snapshot-loader'
 import { writeHostDeviceToken } from '../host-credentials/host-device-token-store'
@@ -222,6 +226,11 @@ export async function savePairedHost(
     // Clear old routing when direct-only re-pairing reuses the host id.
     await removeMobileRelayHostRoutings(overlayRemovalIds)
     hostListLoads.dropSharedHostListLoad()
+  }
+  // Recovery can finish without a new descriptor. Drop the old identity before clearing its refusal.
+  if (isHostPairingRefused(stored.id)) {
+    noteHostEndpointReplaced(stored.id)
+    setHostPairingRefused(stored.id, false)
   }
   for (const duplicateHostId of duplicateHostIds) {
     try {
