@@ -3,6 +3,7 @@ import {
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type Ref
@@ -38,7 +39,11 @@ function widePane(scrollRef: React.RefObject<HTMLDivElement | null>): boolean {
 }
 
 /** Lets the room cancel an older-history jump, e.g. when the reader jumps to latest. */
-export type BotGroupMessageRailHandle = { cancelJump: () => void }
+export type BotGroupMessageRailHandle = {
+  cancelJump: () => void
+  /** Counts rail picks and cancellations, so a send can tell a pick made after it was submitted. */
+  jumpSerial: () => number
+}
 
 const BOT_GROUP_RAIL_COMMIT_WAIT_MS = 1000
 
@@ -137,6 +142,7 @@ export function BotGroupMessageRail({
   const committedRef = useRef<CommittedRoom>({ messages, hasEarlier, loadEarlier })
   const waitersRef = useRef(new Set<() => void>())
   const jumpRef = useRef<AbortController | null>(null)
+  const jumpSerialRef = useRef(0)
 
   useLayoutEffect(() => {
     activateRef.current = loadedRail.onActivate
@@ -172,11 +178,14 @@ export function BotGroupMessageRail({
   )
 
   const cancelJump = useCallback(() => {
+    jumpSerialRef.current += 1
     jumpRef.current?.abort()
     jumpRef.current = null
     setPendingId(null)
   }, [])
-  useImperativeHandle(ref, () => ({ cancelJump }), [cancelJump])
+  useImperativeHandle(ref, () => ({ cancelJump, jumpSerial: () => jumpSerialRef.current }), [
+    cancelJump
+  ])
 
   const loadUntilLoaded = useCallback(async (id: string, signal: AbortSignal): Promise<boolean> => {
     let stalls = 0
@@ -213,6 +222,7 @@ export function BotGroupMessageRail({
 
   const onSelect = useCallback(
     (item: NativeChatRailItem) => {
+      jumpSerialRef.current += 1
       jumpRef.current?.abort()
       jumpRef.current = null
       if (item.slotIndex !== null) {
@@ -245,4 +255,31 @@ export function BotGroupMessageRail({
       listEnabled={isVisible}
     />
   )
+}
+
+/** Submitting a send returns the room to the latest message and cancels the older-history jump
+ *  active then. A rail pick the reader makes after submitting is newer navigation, so the send
+ *  finishing leaves it alone instead of cancelling it and jumping back to latest. */
+export function useBotGroupSendJumpGuard(
+  railRef: React.RefObject<BotGroupMessageRailHandle | null>,
+  jumpToLatest: () => void
+): { onSubmitted: () => void; onSent: () => void } {
+  // The rail's serial right after the send in flight was submitted.
+  const submittedSerialRef = useRef<number | null>(null)
+  const onSubmitted = useCallback(() => {
+    railRef.current?.cancelJump()
+    submittedSerialRef.current = railRef.current?.jumpSerial() ?? null
+    jumpToLatest()
+  }, [jumpToLatest, railRef])
+  const onSent = useCallback(() => {
+    const rail = railRef.current
+    const submitted = submittedSerialRef.current
+    submittedSerialRef.current = null
+    if (rail && submitted !== null && rail.jumpSerial() !== submitted) {
+      return
+    }
+    rail?.cancelJump()
+    jumpToLatest()
+  }, [jumpToLatest, railRef])
+  return useMemo(() => ({ onSubmitted, onSent }), [onSubmitted, onSent])
 }

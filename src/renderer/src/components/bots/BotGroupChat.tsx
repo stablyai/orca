@@ -40,7 +40,11 @@ import { MessageRow } from '../native-chat/messages/rows/NativeChatMessageRow'
 import { BotGroupSessionReader, useBotGroupSessions } from './BotGroupSessionReader'
 import { useBotGroupReaders } from './use-bot-group-readers'
 import { BotGroupMessageList, type BotGroupMessageListHandle } from './BotGroupMessageList'
-import { BotGroupMessageRail, type BotGroupMessageRailHandle } from './BotGroupMessageRail'
+import {
+  BotGroupMessageRail,
+  useBotGroupSendJumpGuard,
+  type BotGroupMessageRailHandle
+} from './BotGroupMessageRail'
 import { botErrorText } from './bot-presentation'
 import { BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-transcript-rows'
 import { nativeChatFindQuery } from '../native-chat/viewport/find/native-chat-find-query'
@@ -224,13 +228,13 @@ export function BotGroupChat({
   )
 
   const { jumpToLatest, scrollMessageToTop } = follow
+  const sendJump = useBotGroupSendJumpGuard(messageRailRef, jumpToLatest)
   const onSent = useCallback(
     (message: BotGroupMessage) => {
       apply({ kind: 'sent', message })
-      messageRailRef.current?.cancelJump()
-      jumpToLatest()
+      sendJump.onSent()
     },
-    [apply, jumpToLatest]
+    [apply, sendJump]
   )
   const { transport, pendingPost, retryPendingPost, discardPendingPost } =
     useBotGroupComposerTransport({
@@ -241,10 +245,7 @@ export function BotGroupChat({
       chosen,
       onSent,
       onError: setError,
-      onSubmitted: () => {
-        messageRailRef.current?.cancelJump()
-        jumpToLatest()
-      }
+      onSubmitted: sendJump.onSubmitted
     })
   const pendingRow = pendingPost && !ownerRows.has(pendingPost.id) ? pendingPost : null
   return (
