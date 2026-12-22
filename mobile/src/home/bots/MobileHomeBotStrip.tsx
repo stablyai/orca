@@ -4,7 +4,8 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { HomeBotRow } from './home-bot-row-views'
-import { botFaceState, MobileHomeBotFace, type BotFaceState } from './MobileHomeBotFace'
+import { botFaceState, MobileHomeBotFace } from './MobileHomeBotFace'
+import type { BotFaceState } from '../../bots/BotFace'
 
 const AVATAR = 54
 const RING = 64

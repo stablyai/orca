@@ -5,18 +5,14 @@ import { mobileBotRowLimitAndPane } from '../../bots/mobile-bot-row-line'
 import { useMobileBotUsageLimitStop } from '../../bots/use-mobile-bot-usage-limit-stop'
 import { useSharedNowSnapshot } from '../../hooks/use-now'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
-import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
-import { MobileBotFaceStack } from '../../bots/MobileBotFaceStack'
-import { MobileBotRowView } from '../../bots/MobileBotHomeRow'
-import {
-  MobileBotNeedsYouCount,
-  MobileBotRowAvatar,
-  MobileBotRowStatus
-} from '../../bots/MobileBotRowBadges'
+import { MobileBotRowView } from '../../bots/MobileBotRowView'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { HomeBotRow } from './home-bot-rows'
+import { botFaceState, MobileHomeBotFace } from './MobileHomeBotFace'
+
+const NO_ASKS: ReadonlySet<string> = new Set()
 
 const keepNow = (now: number): number => now
 const noClock = (): number => 0
@@ -63,37 +59,32 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
   const { row } = props
   const surface = props.grouped ? colors.sheetGroup : undefined
   const { limitText, previewPaneKey } = useHomeBotRowLimit(row)
+  const state = botFaceState(row, NO_ASKS, row.needsYou > 0)
+  // Counted asks stay off the line, as in the Bots tab: the ring says it asks.
+  const said =
+    limitText ?? (row.kind === 'bot' && row.lineText !== undefined ? row.lineText : row.preview)
   return (
     <MobileBotRowView
       avatar={
-        row.kind === 'shared' ? (
-          <MobileBotRowAvatar avatar={row.avatar} dot={row.dot} surface={surface} />
-        ) : row.kind === 'bot' ? (
-          <MobileBotRowAvatar
-            avatar={mobileBotAvatarSource(row.bot, row.computerKey)}
-            dot={row.dot}
-            stopped={limitText !== null}
-            surface={surface}
-          />
-        ) : (
-          <>
-            <MobileBotFaceStack faces={row.faces} ringColor={surface} />
-            <MobileBotRowStatus dot={row.dot} surface={surface} />
-          </>
-        )
+        <MobileHomeBotFace
+          row={row}
+          state={state}
+          size="row"
+          stopped={limitText !== null}
+          surface={surface}
+        />
       }
-      avatarDimmed={row.offline}
       title={row.title}
+      strong={state === 'ask' || row.unread}
       unread={row.unread}
       preview={
         // A shared agent's row names no computer: it runs on its owner's.
         (props.nameComputer || row.offline) && row.kind !== 'shared'
-          ? [row.hostLabel, limitText ?? row.preview].filter(Boolean).join(' · ')
-          : (limitText ?? row.preview)
+          ? [row.hostLabel, said].filter(Boolean).join(' · ')
+          : said
       }
-      asking={limitText === null && row.kind === 'bot' && row.asking}
       age={row.age}
-      dimmed={row.kind === 'bot' && row.bot.paused}
+      dimmed={state === 'asleep'}
       divider={props.divider}
       onPress={() => props.onOpen(row, previewPaneKey)}
       titleMark={
@@ -101,7 +92,6 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
           <Users size={14} color={colors.textSecondary} accessibilityLabel={row.preview} />
         ) : null
       }
-      titleTrailing={row.needsYou > 0 ? <MobileBotNeedsYouCount count={row.needsYou} /> : null}
     />
   )
 })

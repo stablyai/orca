@@ -67,11 +67,22 @@ export function mobileBotRowNeedsYou(
   now: number,
   othersWork?: BotOthersWork
 ): number {
-  const asking = readersRows(rows, othersWork).filter((row) => {
-    const dot = agentDotState(row, now)
-    return dot === 'blocked' || dot === 'waiting'
-  }).length
+  const asking = waitingRows(rows, othersWork, now).length
   return botNeedsYouCount(asking + (line.workers?.permission ?? 0), line.itemsNeedingYou ?? 0)
+}
+
+/** The bot's own chats and runs still asking its reader, newest first. */
+export function waitingRows(
+  rows: readonly RuntimeWorktreeAgentRow[],
+  othersWork: BotOthersWork | undefined,
+  now: number
+): RuntimeWorktreeAgentRow[] {
+  return readersRows(rows, othersWork)
+    .filter((row) => {
+      const dot = agentDotState(row, now)
+      return dot === 'blocked' || dot === 'waiting'
+    })
+    .sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
 /** The Home's agent rows its reader's status counts: other people's chats and workers left out. */

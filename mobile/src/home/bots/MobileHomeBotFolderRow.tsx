@@ -84,7 +84,8 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { LineageRail } from '../list-style/LineageRail'
 import type { HomeBotFolder } from './home-bot-folders'
 import type { HomeBotRow } from './home-bot-rows'
-import { BOT_LANE, BOT_RAIL_CENTER } from './MobileHomeBotListRow'
+import { BOT_LANE } from '../../bots/BotFace'
+import { BOT_RAIL_CENTER } from './MobileHomeBotListRow'
 
 /** Desktop's folder icons, by the name it stores; project icons cover the rest. */
 const FOLDER_ICONS: Record<string, LucideIcon> = {

@@ -7,12 +7,12 @@ import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { HomeBotRow } from './home-bot-rows'
-import { MobileHomeBotFace, type BotFaceState } from './MobileHomeBotFace'
+import { MobileHomeBotFace } from './MobileHomeBotFace'
+import { BOT_LANE, type BotFaceState } from '../../bots/BotFace'
 import { useHomeBotRowLimit } from './MobileHomeBotRow'
 import { LineageRail } from '../list-style/LineageRail'
 
-/** A bot's face lane, and where a folder's line runs down its tile's middle. */
-export const BOT_LANE = 40
+/** Where a folder's line runs down its tile's middle. */
 export const BOT_RAIL_CENTER = spacing.lg + BOT_LANE / 2
 // A folder's bot starts where the folder's name does.
 const NESTED_INSET = spacing.lg + BOT_LANE + spacing.md
