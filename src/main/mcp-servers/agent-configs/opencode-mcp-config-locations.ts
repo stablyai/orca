@@ -14,6 +14,8 @@ const envValue = (context: AgentMcpConfigContext, name: string): string | undefi
   readEnv(context, name)?.trim() || undefined
 const resolveLaunchPath = (value: string, projectPath?: string): string =>
   projectPath ? resolve(projectPath, value) : value
+const configPathKey = (path: string, platform: NodeJS.Platform): string =>
+  platform === 'win32' ? resolve(path).toLowerCase() : resolve(path)
 const xdgConfigHome = (context: AgentMcpConfigContext): string =>
   envValue(context, 'XDG_CONFIG_HOME') ?? join(context.homeDir, '.config')
 const openCodeProjectConfigDisabled = (context: AgentMcpConfigContext, release: 1 | 2): boolean => {
@@ -57,10 +59,9 @@ function dedupeExtraDirs(
   entries: readonly { dir: string; scope: AgentMcpConfigLocation['scope'] }[],
   platform: NodeJS.Platform
 ): AgentMcpConfigLocation[] {
-  const keyOf = (dir: string) => (platform === 'win32' ? resolve(dir).toLowerCase() : resolve(dir))
   const seen = new Set<string>()
   return entries.flatMap(({ dir, scope }) => {
-    const key = keyOf(dir)
+    const key = configPathKey(dir, platform)
     if (seen.has(key)) {
       return []
     }
@@ -100,23 +101,29 @@ function openCodeInlineLocation(context: AgentMcpConfigContext): AgentMcpConfigL
     : []
 }
 
-export function openCodeUserConfigLocations(
+export function openCodeDiscoveryConfigLocations(
   context: AgentMcpConfigContext,
-  projectPath?: string
+  projectPath: string | undefined,
+  project: AgentMcpConfigLocation[]
 ): AgentMcpConfigLocation[] {
   const custom = envValue(context, 'OPENCODE_CONFIG_DIR')
   const explicit = envValue(context, 'OPENCODE_CONFIG')
   const override = (value: string, kind: 'file' | 'directory'): AgentMcpConfigLocation[] => {
     const path = resolveLaunchPath(value, projectPath)
-    const files = asLocations('user', kind === 'file' ? [path] : configFiles(path))
-    return projectPath && !isAbsolute(value)
-      ? files.map((file) => ({ ...file, projectRelative: true }))
-      : files
+    const scope = projectPath && !isAbsolute(value) ? 'project' : 'user'
+    return asLocations(scope, kind === 'file' ? [path] : configFiles(path))
   }
   const directory = custom
     ? override(custom, 'directory')
     : asLocations('user', configFiles(join(xdgConfigHome(context), 'opencode')))
-  return explicit ? [...directory, ...override(explicit, 'file')] : directory
+  const locations = explicit ? [...directory, ...override(explicit, 'file')] : directory
+  if (!projectPath) {
+    return locations
+  }
+  // A project file must never also appear as an editable user override.
+  const key = (file: AgentMcpConfigLocation) => configPathKey(file.path, context.platform)
+  const projectKeys = new Set(project.map(key))
+  return [...locations.filter((file) => !projectKeys.has(key(file))), ...project]
 }
 
 /** OpenCode config locations in the merge order `launch.openCodeRelease` loads them. */
@@ -159,8 +166,7 @@ export async function openCodeLaunchConfigLocations(
 
   // OpenCode 1.18+ traverses project `.opencode` leaf-to-root, `~/.opencode`, and `OPENCODE_CONFIG_DIR`.
   // When `OPENCODE_CONFIG_DIR` equals `global`, it reloads first in this pass (before project `.opencode`).
-  const keyOf = (dir: string) =>
-    context.platform === 'win32' ? resolve(dir).toLowerCase() : resolve(dir)
+  const keyOf = (dir: string) => configPathKey(dir, context.platform)
   const extraDirs = [
     ...(resolvedCustom && keyOf(resolvedCustom) === keyOf(global)
       ? [{ dir: global, scope: 'user' as const }]

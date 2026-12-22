@@ -3,7 +3,11 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { agentMcpServerMergeKey } from '../../../shared/mcp/agent-mcp-config-entry'
-import { agentMcpConfigServersIn, discoverAgentMcpServers } from './agent-mcp-config-read'
+import {
+  agentMcpConfigServersIn,
+  discoverAgentMcpServers,
+  readAgentMcpServers
+} from './agent-mcp-config-read'
 import { AgentMcpConfigEditError, removeAgentMcpServerEntries } from './agent-mcp-config-removal'
 import {
   listAgentMcpServers,
@@ -89,6 +93,18 @@ afterEach(() => {
 })
 
 describe('agent MCP config discovery and move', () => {
+  it('never exposes a project OpenCode file as a movable user source via a relative Windows override', async () => {
+    write('project/opencode.json', '{"mcp":{"local":{"type":"local","command":["echo"]}}}')
+    const servers = await readAgentMcpServers(
+      'opencode',
+      { homeDir: home, platform: 'win32', env: { OpenCode_Config: './opencode.json' } },
+      { projectPath: join(home, 'project') }
+    )
+    expect(
+      servers.filter((row) => row.configName === 'local').map((row) => row.source.scope)
+    ).toEqual(['project'])
+  })
+
   it('lists every agent’s own servers, merged by name and URL, without Orca’s own entries', async () => {
     const found = await discoverAgentMcpServers(context(), (path) => path.startsWith('/orca-data/'))
     expect(

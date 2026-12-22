@@ -8,7 +8,7 @@ import { readUserClaudeConfigDir } from '../../claude-accounts/profiles/claude-p
 import { hasCustomCodexHomeOverride } from '../../codex/configuration/homes/codex-real-home-path'
 import {
   openCodeLaunchConfigLocations,
-  openCodeUserConfigLocations
+  openCodeDiscoveryConfigLocations
 } from './opencode-mcp-config-locations'
 
 /** The agents whose own MCP config Orca reads, in the order merged rows name them. */
@@ -35,8 +35,6 @@ export type AgentMcpConfigLocation = {
   scope: 'user' | 'project'
   /** In-memory config text read from env (e.g. `OPENCODE_CONFIG_CONTENT`) instead of disk. */
   inlineText?: string
-  /** A session-relative override is never a writable settings file. */
-  projectRelative?: boolean
 }
 
 export type AgentMcpConfigContext = {
@@ -182,16 +180,20 @@ export async function agentMcpConfigLocations(
   if (agent === 'opencode' && launch) {
     return openCodeLaunchConfigLocations(context, launch, projectPath)
   }
-  const user =
-    agent === 'opencode'
-      ? openCodeUserConfigLocations(context, projectPath)
-      : (await userFiles(agent, context)).map((path) => ({
-          agent,
-          path,
-          format: formatOf(agent),
-          scope: 'user' as const
-        }))
-  return projectPath ? [...user, ...agentMcpProjectConfigLocations(agent, projectPath)] : user
+  const project = projectPath ? agentMcpProjectConfigLocations(agent, projectPath) : []
+  if (agent === 'opencode') {
+    return openCodeDiscoveryConfigLocations(context, projectPath, project)
+  }
+  const format = formatOf(agent)
+  return [
+    ...(await userFiles(agent, context)).map((path) => ({
+      agent,
+      path,
+      format,
+      scope: 'user' as const
+    })),
+    ...project
+  ]
 }
 
 export type AgentMcpServerBlock = {
