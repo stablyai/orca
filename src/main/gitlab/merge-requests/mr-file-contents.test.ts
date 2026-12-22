@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { getMRFileContents } from './mr-file-contents'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
+import { acquire, release } from '../requests/glab-request-admission'
 import type { GitLabMRFile } from '../../../shared/gitlab/gitlab-types'
 
 vi.mock('../../git/command-runner/hosted-cli/glab-exec-file', () => ({
@@ -88,4 +89,30 @@ it('marks binary content and content past the read limit instead of showing it',
 
 it('fails rather than showing a missing file as empty', async () => {
   await expect(read({ path: 'src/missing.ts', status: 'modified' })).rejects.toThrow('HTTP 404')
+})
+
+it('holds the GitLab slot until both sides settle when one side fails first', async () => {
+  const pendingHeads: (() => void)[] = []
+  vi.mocked(glabExecFileAsync).mockImplementation((args) => {
+    if ((args.at(-1) ?? '').endsWith(`ref=${baseSha}`)) {
+      return Promise.reject(new Error('glab: HTTP 404'))
+    }
+    return new Promise((resolve) => {
+      pendingHeads.push(() => resolve({ stdout: 'head text\n', stderr: '' }))
+    })
+  })
+  const reads = Array.from({ length: 4 }, (_, i) =>
+    read({ path: `src/file-${i}.ts`, status: 'modified' })
+  )
+  const settled = Promise.allSettled(reads)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+
+  await expect(acquire(50)).rejects.toThrow('Timed out waiting for a GitLab operation slot.')
+  pendingHeads.forEach((resolveHead) => resolveHead())
+  const results = await settled
+  expect(results.map((result) => result.status === 'rejected' && String(result.reason))).toEqual(
+    Array(4).fill('Error: glab: HTTP 404')
+  )
+  await expect(acquire()).resolves.toBeUndefined()
+  release()
 })
