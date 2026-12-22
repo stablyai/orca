@@ -19,11 +19,6 @@ import { RuntimeClientSettingsController } from '../../runtime/client/settings/r
 import { clearHostQuitPending, markHostQuitPending } from '../../startup/quit/host-shutdown-state'
 import { quitTeardownStartGate } from '../../startup/quit/quit-teardown-start-gate'
 import {
-  AGENT_HOME_PROBE_DONE_MARKER,
-  adoptLoginShellAgentHomesForBirthProof,
-  parseLoginShellAgentHomeProbeResult
-} from './agent-home-login-shell'
-import {
   readLocalAgentHookFootprint,
   type LocalAgentHookFootprint,
   type LocalAgentHookFootprintOptions
@@ -279,13 +274,7 @@ it.each(noWaitCases)('keeps %s on the default route without waiting or reading',
 const failClosedCases: readonly (readonly [string, ProveInput])[] = [
   ['an unreadable agent config', { readFootprint: () => Promise.resolve('unknown') }],
   ['a failed read', { readFootprint: () => Promise.reject(new Error('read failed')) }],
-  ['a read that never finishes', { readFootprint: () => new Promise(() => {}) }],
-  ['a failed login-shell adoption', { adoptLoginShellHomes: () => Promise.resolve(false) }],
-  [
-    'a login-shell adoption rejection',
-    { adoptLoginShellHomes: () => Promise.reject(new Error('shell failed')) }
-  ],
-  ['a login-shell adoption timeout', { adoptLoginShellHomes: () => new Promise(() => {}) }]
+  ['a read that never finishes', { readFootprint: () => new Promise(() => {}) }]
 ]
 
 it.each(failClosedCases)('records nothing after %s', async (_name, input) => {
@@ -508,75 +497,6 @@ it('repairs a queued durable Hermes home change after the held repair dispatched
   expect(hookDispatches.map((entry) => entry.hermesHome)).toEqual([join(dir, 'B'), value])
 })
 
-it('parses login-shell printenv results and requires the completion marker while rejecting stderr, CR, errors, or truncation', () => {
-  const m = AGENT_HOME_PROBE_DONE_MARKER
-  type ProbeOverrides = Partial<Parameters<typeof parseLoginShellAgentHomeProbeResult>[0]>
-  const parse = (o: ProbeOverrides) =>
-    parseLoginShellAgentHomeProbeResult({
-      code: 0,
-      signal: null,
-      stdout: '',
-      stderr: '',
-      timedOut: false,
-      outputTruncated: false,
-      ...o
-    })
-  expect(parse({ code: 1, stdout: m })).toEqual({ status: 'unset' })
-  expect(parse({ stdout: `/custom/grok/\n${m}` })).toEqual({ status: 'set', value: '/custom/grok' })
-  expect(parse({ stdout: `\n${m}` })).toEqual({ status: 'unset' })
-  const invalid: ProbeOverrides[] = [
-    { stdout: '/custom/grok\n' },
-    { stdout: `/custom/grok\n${m}`, stderr: 'profile error\n' },
-    { stdout: `/custom/grok${m}` },
-    { stdout: `/custom/grok\r\n${m}` },
-    { code: 1, stdout: `motd\n${m}` },
-    { code: 2, stdout: m },
-    { stdout: `/custom/grok\n${m}`, outputTruncated: true },
-    { code: null, signal: 'SIGTERM', stdout: m },
-    { stdout: `/custom/grok\n${m}`, timedOut: true }
-  ]
-  for (const bad of invalid) {
-    expect(parse(bad)).toEqual({ status: 'unknown' })
-  }
-})
-
-it.skipIf(process.platform === 'win32')(
-  'executes printenv under a pipefail login shell, rejects failed startup, preserves explicit homes, and never mutates env after timeout',
-  async () => {
-    const dir = makeTempDir('orca-birth-shell-')
-    const shell = join(dir, 'shell')
-    const stubShell = (body: string) => {
-      writeFileSync(shell, body, { mode: 0o755 })
-      vi.stubEnv('SHELL', shell)
-    }
-
-    stubShell(
-      '#!/usr/bin/env bash\nset -euo pipefail\nexport GROK_HOME="/from/login/grok"\nunset KIRO_HOME\neval "$2"\n'
-    )
-    const adoptedEnv: NodeJS.ProcessEnv = { KIRO_HOME: '/explicit/kiro' }
-    expect(await adoptLoginShellAgentHomesForBirthProof(adoptedEnv, { timeoutMs: 500 })).toBe(true)
-    expect(adoptedEnv).toEqual({ GROK_HOME: '/from/login/grok', KIRO_HOME: '/explicit/kiro' })
-    const bothEnv: NodeJS.ProcessEnv = {}
-    expect(await adoptLoginShellAgentHomesForBirthProof(bothEnv, { timeoutMs: 500 })).toBe(true)
-    expect(bothEnv).toEqual({ GROK_HOME: '/from/login/grok' })
-
-    stubShell('#!/usr/bin/env bash\nset -e\nfalse\neval "$2"\n')
-    expect(await adoptLoginShellAgentHomesForBirthProof({}, { timeoutMs: 500 })).toBe(false)
-
-    stubShell('#!/bin/sh\nsleep 2\necho /should-not-be-adopted\n')
-    const timedOutEnv: NodeJS.ProcessEnv = {}
-    const { proof, store, footprintReads } = prove({
-      waitMs: 40,
-      adoptLoginShellHomes: (options) =>
-        adoptLoginShellAgentHomesForBirthProof(timedOutEnv, options)
-    })
-    await proof
-    expect(timedOutEnv.GROK_HOME).toBeUndefined()
-    expect(footprintReads()).toBe(1)
-    expect(store.getSettings().agentHookAdmission).toBeUndefined()
-  }
-)
-
 it('treats every Orca data root, inherited custom root, SQLite-only entry, and saved-profile marker as a trace', () => {
   const base = makeTempDir('orca-root-traces-')
   const traceFiles = [
@@ -669,6 +589,7 @@ it('rechecks Later during the waiting flush and releases the unchanged CLI choic
 })
 
 it('holds a restarted waiting profile through a rejected decision and rolls the master back', async () => {
+  vi.useFakeTimers()
   const gate = gateFirstWrite()
   const store = createAsyncTestStore(makeTempDir('orca-birth-restart-'), '{}', gate.writeDomains)
   store.updateSettings({
@@ -716,30 +637,8 @@ it.each(['availability', 'combined'])(
   }
 )
 
-it.skipIf(process.platform === 'win32')(
-  'keeps login-only homes private when a hook is found there',
-  async () => {
-    const dir = makeTempDir('orca-birth-existing-')
-    vi.stubEnv('HOME', dir)
-    vi.stubEnv('XDG_CONFIG_HOME', dir)
-    const shell = join(dir, 'shell')
-    mkdirSync(join(dir, 'hooks'))
-    writeFileSync(join(dir, 'hooks', 'orca-status.json'), '{}')
-    writeFileSync(shell, `#!/bin/sh\nexport GROK_HOME="${dir}" KIRO_HOME="${dir}"\neval "$2"\n`, {
-      mode: 0o755
-    })
-    vi.stubEnv('SHELL', shell)
-    vi.stubEnv('GROK_HOME', undefined)
-    vi.stubEnv('KIRO_HOME', undefined)
-    const store = createAsyncTestStore(dir)
-    await startAgentHookBirthProof(store, { rootTrace: 'absent' })
-    expect(store.getSettings().agentHookAdmission).toBeUndefined()
-    expect([process.env.GROK_HOME, process.env.KIRO_HOME]).toEqual([undefined, undefined])
-  }
-)
-
 it.each(['terminal', 'chat'] as const)(
-  'honors %s submitted three seconds into an eight-second check',
+  'honors %s submitted while the file check is running',
   async (agentDefaultSurface) => {
     const store = createAsyncTestStore(makeTempDir('orca-birth-slow-'))
     const footprint = Promise.withResolvers<LocalAgentHookFootprint>()
@@ -748,11 +647,11 @@ it.each(['terminal', 'chat'] as const)(
       rootTrace: 'absent',
       readFootprint: () => footprint.promise
     })
-    await vi.advanceTimersByTimeAsync(3000)
+    await vi.advanceTimersByTimeAsync(500)
     store.updateSettings({ agentDefaultSurface })
     store.updateOnboarding({ closedAt: 1 })
     expect(advanceAgentHookAdmission(store)).toBeNull()
-    await vi.advanceTimersByTimeAsync(5000)
+    await vi.advanceTimersByTimeAsync(1000)
     footprint.resolve('absent')
     await proof
     expect(readAgentHookAdmissionPhase(store.getSettings())).toBe(
@@ -761,3 +660,33 @@ it.each(['terminal', 'chat'] as const)(
     expect(store.getSettings().agentStatusHooksEnabled).toBe(agentDefaultSurface === 'terminal')
   }
 )
+
+it('retries a failed final choice while waiting and stops after a newer decision', async () => {
+  vi.useFakeTimers()
+  for (const superseded of [false, true]) {
+    let failed = false
+    const store = createAsyncTestStore(makeTempDir('orca-birth-retry-'), '{}', async () => {
+      if (!failed) {
+        failed = true
+        throw new Error('temporary failure')
+      }
+    })
+    store.updateSettings({
+      agentDefaultSurface: 'terminal',
+      agentStatusHooksEnabled: false,
+      agentHookAdmission: { version: 3, phase: 'waiting', autoOff: true }
+    })
+    store.updateOnboarding({ closedAt: 1 })
+    await advanceAgentHookAdmission(store)
+    expect(readAgentHookAdmissionPhase(store.getSettings())).toBe('waiting')
+    if (superseded) {
+      store.updateSettings({ agentHookAdmission: { version: 3, phase: 'settled' } })
+    }
+    await vi.advanceTimersByTimeAsync(1000)
+    await pendingAgentHookBirthProof()
+    expect(readAgentHookAdmissionPhase(store.getSettings())).toBe(
+      superseded ? 'settled' : 'awaiting_launch'
+    )
+    expect(store.getSettings().agentStatusHooksEnabled).toBe(!superseded)
+  }
+})

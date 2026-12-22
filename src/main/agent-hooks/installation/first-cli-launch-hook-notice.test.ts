@@ -1,3 +1,7 @@
+import { commitRuntimePtySpawn } from '../../ipc/pty/runtime/spawn-commit'
+import { createRuntimePtySpawnState } from '../../ipc/pty/runtime/spawn-state'
+import { makeRuntimePtySpawnTestDeps } from '../../ipc/pty/runtime/spawn-preflight-test-deps-fixture'
+import { clearProviderPtyState } from '../../ipc/pty/provider/state-cleanup'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { readAgentHookAdmission } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHookNotice } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
@@ -364,15 +368,30 @@ it('backs off a failing first launch save instead of retrying it on every hook',
   vi.restoreAllMocks()
 })
 
-it('reserves the notice for a fresh pane after a reattach', async () => {
+it('keeps a fresh terminal eligible through reattachment but excludes restored terminals', async () => {
   const store = profile(awaiting())
   await startServer(store.settings)
-  rememberPaneKeyForPty('restored', FRESH_PANE, true)
-  firstLocalCliHookListener(store.settings)?.(FRESH_PANE)
-  await new Promise<void>((resolve) => setImmediate(resolve))
-  expect(store.calls.writes).toBe(0)
-  await postHookEvent(server, sessionStart(PANE))
-  await vi.waitFor(() => expect(notices).toEqual([{ ptyId: 'pty-local', notice: { kind: 'on' } }]))
+  const publish = async (paneKey: string, isReattach: boolean) => {
+    const state = createRuntimePtySpawnState(makeRuntimePtySpawnTestDeps(), { cols: 80, rows: 24 })
+    state.result = { id: 'local-run', isReattach }
+    state.env = { ORCA_PANE_KEY: paneKey }
+    await commitRuntimePtySpawn(state)
+    if (isReattach) {
+      firstLocalCliHookListener(store.settings)?.(paneKey)
+      await new Promise<void>((resolve) => setImmediate(resolve))
+    }
+  }
+  try {
+    await publish(PANE, false)
+    await publish(FRESH_PANE, true)
+    expect(notices).toEqual([{ ptyId: 'local-run', notice: { kind: 'on' } }])
+    clearProviderPtyState('local-run', { exitProven: true })
+    store.settings = awaiting()
+    await publish(PANE, true)
+    expect(store.calls.writes).toBe(1)
+  } finally {
+    clearProviderPtyState('local-run', { exitProven: true })
+  }
 })
 
 it.each(['terminal', 'chat'] as const)(

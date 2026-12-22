@@ -74,7 +74,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
       }
       const launchesCodex = launchContext?.launchesCodex === true
       const birthProof = target?.runtime !== 'wsl' && pendingAgentHookBirthProof()
-      if (birthProof) {
+      if (launchesCodex && birthProof) {
         await birthProof
       }
       if (runtimeHomePath === null && target?.runtime !== 'wsl') {
@@ -104,7 +104,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
           isHooksEnabled,
           launchesCodex,
           mirrorHomes ? configPreparation : undefined,
-          !hooksEnabled && readAgentHookAdmissionPhase(settings) !== null
+          !hooksEnabled && (!!birthProof || readAgentHookAdmissionPhase(settings) !== null)
         )
         if (status.state === 'error') {
           console.warn(

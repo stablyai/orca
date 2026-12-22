@@ -505,10 +505,8 @@ describe('readLocalAgentHookFootprint', () => {
       } else {
         writeFile(claudeSettings, stopCmd(CLAUDE_CMD))
       }
-      writeFile(
-        join(home, '.cursor', 'hooks.json'),
-        stopCmd('/bin/sh ~/.orca/agent-hooks/cursor-hook.sh')
-      )
+      // A second managed marker would legitimately finish the concurrent scan before the deadline.
+      writeFile(join(home, '.cursor', 'hooks.json'), '{"hooks":{}}')
       writeFile(join(home, '.kiro', 'agents', 'a1.json'), '{"hooks":{}}\n')
       const [hit, gate, done] = [deferred(), deferred(), deferred()]
       state.stall = {

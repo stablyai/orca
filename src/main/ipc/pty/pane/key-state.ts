@@ -51,9 +51,9 @@ export function rememberPaneKeyForPty(
       paneKeyPtyId.delete(previousPaneKey)
     }
   }
-  if (isReattach) {
+  if (isReattach && !previousPaneKey) {
     reattachedPtys.add(ptyId)
-  } else {
+  } else if (!isReattach) {
     reattachedPtys.delete(ptyId)
   }
   ptyPaneKey.set(ptyId, normalizedPaneKey)

@@ -13,9 +13,10 @@ import type {
 } from './local-agent-hook-footprint'
 import { orcaRootTraceAtEntry, type OrcaRootTrace } from './orca-root-trace'
 
-const FOOTPRINT_WAIT_MS = 10_000
+const FOOTPRINT_WAIT_MS = 2_000
 
 let pendingProof: Promise<void> | null = null
+let decisionRetry: ReturnType<typeof setTimeout> | undefined
 
 export const pendingAgentHookBirthProof = (): Promise<void> | null => pendingProof
 
@@ -89,13 +90,9 @@ const waiting: AdmissionPatch = {
   agentHookAdmission: { ...AGENT_HOOK_BIRTH_ADMISSION, autoOff: true }
 }
 
-async function commitAdmission(
-  store: BirthProofStore,
-  birthEnv?: NodeJS.ProcessEnv
-): Promise<void> {
+async function commitAdmission(store: BirthProofStore, birth = false, attempt = 1): Promise<void> {
   const patch = { ...waiting }
   const barrier = pendingProof
-  let admitted = false
   let decided = false
   try {
     await store.updateSettingsAndFlush(patch, {
@@ -103,7 +100,7 @@ async function commitAdmission(
       shouldUpdate: (current) => {
         if (
           isHookStartupQuitting(store) ||
-          (birthEnv
+          (birth
             ? current.agentHookAdmission !== undefined
             : readAgentHookAdmissionPhase(current) !== 'waiting')
         ) {
@@ -117,16 +114,10 @@ async function commitAdmission(
             ? { version: 3, phase: 'awaiting_launch' }
             : { version: 3, phase: 'settled', autoOff: true }
         }
-        admitted = !!birthEnv || decided
-        return admitted
+        return birth || decided
       },
       // Listeners must see the committed decision without the tentative-write hold.
       onCommitted: () => {
-        for (const name of ['GROK_HOME', 'KIRO_HOME'] as const) {
-          if (admitted && birthEnv?.[name] && !process.env[name]) {
-            process.env[name] = birthEnv[name]
-          }
-        }
         if (pendingProof === barrier) {
           pendingProof = null
         }
@@ -134,60 +125,81 @@ async function commitAdmission(
     })
   } catch (error) {
     // A failed first write must not expose the legacy default to startup owners.
-    if (birthEnv && !store.getSettings?.().agentHookAdmission && !isHookStartupQuitting(store)) {
+    if (birth && !store.getSettings?.().agentHookAdmission && !isHookStartupQuitting(store)) {
       store.updateSettings?.(waiting)
+    }
+    if (attempt < 5 && canAdvance(store)) {
+      decisionRetry = setTimeout(
+        () => {
+          decisionRetry = undefined
+          void advanceAgentHookAdmission(store, attempt + 1)
+        },
+        1000 * 2 ** (attempt - 1)
+      )
+      decisionRetry.unref()
     }
     throw error
   }
-  if (birthEnv && !decided && setupClosed(store)) {
+  if (birth && !decided && setupClosed(store)) {
     await advanceAgentHookAdmission(store)
   }
 }
 
-export function advanceAgentHookAdmission(store: BirthProofStore): Promise<void> | null {
-  if (
-    pendingProof ||
-    readAgentHookAdmissionPhase(store.getSettings?.()) !== 'waiting' ||
-    !setupClosed(store) ||
-    isHookStartupQuitting(store)
-  ) {
-    return null
-  }
-  return trackAgentHookBirthProof(Promise.resolve().then(() => commitAdmission(store)))
+function canAdvance(store: BirthProofStore): boolean {
+  return (
+    readAgentHookAdmissionPhase(store.getSettings?.()) === 'waiting' &&
+    setupClosed(store) &&
+    !isHookStartupQuitting(store)
+  )
 }
 
-export type BirthProofAdoptOptions = { signal: AbortSignal; timeoutMs: number }
+export function advanceAgentHookAdmission(
+  store: BirthProofStore,
+  attempt = 1
+): Promise<void> | null {
+  if (pendingProof || !canAdvance(store)) {
+    return null
+  }
+  clearTimeout(decisionRetry)
+  decisionRetry = undefined
+  return trackAgentHookBirthProof(
+    Promise.resolve().then(() => commitAdmission(store, false, attempt))
+  )
+}
 
 export type BirthProofOptions = {
   active?: boolean
   isServeMode?: boolean
   rootTrace?: OrcaRootTrace
   waitMs?: number
-  adoptLoginShellHomes?: (options: BirthProofAdoptOptions) => Promise<boolean>
   readFootprint?: (options: LocalAgentHookFootprintOptions) => Promise<LocalAgentHookFootprint>
 }
 
-function withinWait(
-  run: (signal: AbortSignal, deadline: number) => Promise<LocalAgentHookFootprint>,
-  waitMs: number
-): Promise<LocalAgentHookFootprint> {
-  const deadline = performance.now() + waitMs
+async function checkFootprint({
+  readFootprint,
+  waitMs = FOOTPRINT_WAIT_MS
+}: BirthProofOptions): Promise<LocalAgentHookFootprint> {
   if (waitMs <= 0) {
-    return Promise.resolve('unknown')
+    return 'unknown'
   }
-  return new Promise((resolve) => {
-    const controller = new AbortController()
-    const timer = setTimeout(() => {
-      controller.abort()
-      resolve('unknown')
-    }, waitMs)
-    void run(controller.signal, deadline)
-      .catch((): LocalAgentHookFootprint => 'unknown')
-      .then((footprint) => {
-        clearTimeout(timer)
-        resolve(controller.signal.aborted || performance.now() >= deadline ? 'unknown' : footprint)
-      })
+  const deadline = performance.now() + waitMs
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<'unknown'>((resolve) => {
+    timer = setTimeout(() => resolve('unknown'), waitMs)
   })
+  const scan = async () => {
+    const read =
+      readFootprint ?? (await import('./local-agent-hook-footprint')).readLocalAgentHookFootprint
+    return read({ timeoutMs: deadline - performance.now() })
+  }
+  try {
+    const result = await Promise.race([scan(), timeout])
+    return performance.now() >= deadline ? 'unknown' : result
+  } catch {
+    return 'unknown'
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 export function startAgentHookBirthProof(
@@ -205,43 +217,11 @@ export function startAgentHookBirthProof(
   ) {
     return null
   }
-  const env = { ...process.env }
-  const waitMs = options.waitMs ?? FOOTPRINT_WAIT_MS
-  const readFootprint =
-    options.readFootprint ??
-    (async (input: LocalAgentHookFootprintOptions) =>
-      (await import('./local-agent-hook-footprint')).readLocalAgentHookFootprint(input))
   return trackAgentHookBirthProof(
-    withinWait(async (signal, deadline) => {
-      const adoptHomes =
-        options.adoptLoginShellHomes ??
-        (options.readFootprint
-          ? undefined
-          : (await import('./agent-home-login-shell')).adoptLoginShellAgentHomesForBirthProof.bind(
-              null,
-              env
-            ))
-      const initial = { ...env }
-      const timeoutMs = deadline - performance.now()
-      const [adopted, footprint] = await Promise.all([
-        adoptHomes?.({ signal, timeoutMs }) ?? true,
-        readFootprint({ env: initial, timeoutMs })
-      ])
-      if (!adopted || signal.aborted) {
-        return 'unknown'
-      }
-      // Defaults were checked in parallel. Only login-only overrides can add paths.
-      if (
-        footprint === 'absent' &&
-        (initial.GROK_HOME !== env.GROK_HOME || initial.KIRO_HOME !== env.KIRO_HOME)
-      ) {
-        return readFootprint({ env, timeoutMs: deadline - performance.now() })
-      }
-      return footprint
-    }, waitMs).then(async (footprint) => {
+    checkFootprint(options).then(async (footprint) => {
       console.log(`[agent-hooks] new-profile check: existing hooks ${footprint}`)
       if (footprint === 'absent' && !isHookStartupQuitting(store)) {
-        await commitAdmission(store, env)
+        await commitAdmission(store, true)
       }
     })
   )

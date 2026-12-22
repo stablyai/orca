@@ -1,4 +1,9 @@
 import {
+  startAgentHookBirthProof,
+  pendingAgentHookBirthProof
+} from '../../../agent-hooks/installation/agent-hook-birth-proof'
+import { createCodexRuntimeHomeLaunchPreparation } from '../../../codex/configuration/homes/codex-runtime-home-launch-preparation'
+import {
   applyAgentStatusHooksEnabled,
   installManagedAgentHooks,
   removeManagedAgentHooks
@@ -511,20 +516,8 @@ describe('local plugin selection', () => {
     expect(existsSync(plugin(assertInsideRoot(env.ORCA_OPENCODE_CONFIG_DIR)))).toBe(true)
   })
 
-  it('places files at the waiting daemon and in-process terminal paths after Terminal', async () => {
-    class FixtureProvider extends LocalPtyProvider {
-      build?: LocalPtyProviderOptions['buildSpawnEnv']
-      override configure(options: LocalPtyProviderOptions) {
-        this.build = options.buildSpawnEnv
-      }
-    }
-    const provider = new FixtureProvider()
-    const previous = getLocalPtyProvider()
-    const settings = waitingSettings()
-    mkdirSync(piDir)
-    const source = join(root, 'custom')
-    mkdirSync(source)
-    const baseSpawnArgs = {
+  function plainShellArgs(provider: LocalPtyProvider, settings: GlobalSettings, source: string) {
+    return {
       launchAgent: undefined,
       command: undefined,
       resumeProviderSession: undefined,
@@ -543,7 +536,56 @@ describe('local plugin selection', () => {
       provider,
       deps: { ...makeRuntimePtySpawnTestDeps(), getSettings: () => settings }
     }
+  }
 
+  it('prepares a plain shell with hook locations while the profile check is pending', async () => {
+    const settings = getDefaultSettings(tempHome)
+    const args = plainShellArgs(new LocalPtyProvider(), settings, join(root, 'custom'))
+    const footprint = Promise.withResolvers<'unknown'>()
+    const proof = startAgentHookBirthProof(
+      { profileBornThisLoad: true, updateSettingsAndFlush: async () => {} },
+      { rootTrace: 'absent', readFootprint: () => footprint.promise }
+    )
+    await agentHookServer.start({
+      ...hookServerSettings(settings, () => null),
+      userDataPath: userData
+    })
+    try {
+      const getSelectedCodexHomePath = createCodexRuntimeHomeLaunchPreparation({
+        getSettings: () => settings,
+        getRuntimeHome: () => ({ prepareForCodexLaunchAsync: async () => null })
+      })
+      const { env } = await resolvePtySpawnHostEnv({
+        ...args,
+        sessionId: 'pending-shell',
+        deps: { ...args.deps, getSelectedCodexHomePath }
+      })
+      expect(pendingAgentHookBirthProof()).toBe(proof)
+      expect(env?.ORCA_AGENT_HOOK_ENDPOINT).toBe(agentHookServer.endpointFilePath)
+      expect(env?.ORCA_AGENT_HOOK_TOKEN).toBeTruthy()
+      expect(env?.ORCA_AGENT_HOOK_PORT).toBeTruthy()
+      expect(env?.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBeTruthy()
+    } finally {
+      footprint.resolve('unknown')
+      await proof
+      agentHookServer.stop()
+    }
+  })
+
+  it('places files at the waiting daemon and in-process terminal paths after Terminal', async () => {
+    class FixtureProvider extends LocalPtyProvider {
+      build?: LocalPtyProviderOptions['buildSpawnEnv']
+      override configure(options: LocalPtyProviderOptions) {
+        this.build = options.buildSpawnEnv
+      }
+    }
+    const provider = new FixtureProvider()
+    const previous = getLocalPtyProvider()
+    const settings = waitingSettings()
+    mkdirSync(piDir)
+    const source = join(root, 'custom')
+    mkdirSync(source)
+    const baseSpawnArgs = plainShellArgs(provider, settings, source)
     setLocalPtyProvider(provider)
     try {
       configureLocalPtyProvider({
