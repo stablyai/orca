@@ -42,7 +42,9 @@ export function readHooksJsonWithRaw(configPath: string): HooksJsonSnapshot {
   try {
     raw = readFileSync(configPath, 'utf-8')
   } catch (error) {
-    return isDefinitiveAbsence(error) ? { raw: null, config: {} } : { raw: null, config: null }
+    return isDefinitiveAbsence(error)
+      ? { raw: null, config: {} }
+      : { raw: null, config: null, unparsable: false }
   }
   // raw stays the blank bytes on disk, so the write that follows replaces them.
   const backup = readCrashNulFilledHookConfigBackup(configPath, raw, parseHooksJsonText)?.config
@@ -57,7 +59,7 @@ export function hooksJsonErrorStatus(
   agent: AgentHookTarget,
   configPath: string,
   detail: string,
-  unparsable = false
+  unparsable?: boolean
 ): AgentHookInstallStatus {
   return {
     agent,
@@ -65,6 +67,7 @@ export function hooksJsonErrorStatus(
     configPath,
     managedHooksPresent: false,
     detail,
-    ...(unparsable ? { failureKind: 'parse' } : {})
+    // Undefined when the failure is not about reading this file.
+    ...(unparsable === undefined ? {} : { failureKind: unparsable ? 'parse' : 'read' })
   }
 }
