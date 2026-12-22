@@ -34814,15 +34814,11 @@
     "workspaces": {
       "showMore": "Mostrar mais {{count}}",
       "showFewer": "Mostrar menos",
-      "moreAgents_one": "{{count}} agente a mais",
-      "moreAgents_other": "{{count}} agentes a mais",
-      "moreAgents_many": "{{count}} agentes a mais",
       "hideBotWorkspaces": "Ocultar espaços de trabalho do bot",
       "hideBotWorkspacesAria": "Listar os espaços de trabalho de um bot, criados ou assumidos por ele, apenas sob o bot, e não no projeto deles",
       "madeBy": "Criado por {{name}}",
       "botHeader": "Bot",
       "moveToProject": "Mover para o projeto",
-      "moreAgents": "{{count}} agentes a mais",
       "heading": "Espaços de trabalho · {{total}}"
     },
     "paused": {

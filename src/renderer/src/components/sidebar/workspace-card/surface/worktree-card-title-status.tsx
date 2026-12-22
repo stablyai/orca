@@ -307,8 +307,8 @@ export function WorktreeCardTitleStatusProvider({
   for (const childStatus of collapsedChildStatuses.values()) {
     if (childStatus === 'permission') {
       childAttention = 'needs'
-    } else if (childStatus === 'failed') {
-      childAttention ??= 'failed'
+    } else if (childStatus === 'failed' && childAttention === null) {
+      childAttention = 'failed'
     } else if (childStatus === 'working') {
       childWorking = true
     }

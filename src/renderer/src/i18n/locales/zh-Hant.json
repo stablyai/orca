@@ -31050,15 +31050,12 @@
     "workspaces": {
       "showMore": "再顯示 {{count}} 個",
       "showFewer": "顯示較少",
-      "moreAgents_other": "另有 {{count}} 個代理程式",
       "hideBotWorkspaces": "隱藏 bot 的工作區",
       "hideBotWorkspacesAria": "bot 建立或接手的工作區只列在該 bot 底下，不列在其專案中",
       "madeBy": "由 {{name}} 建立",
       "botHeader": "Bot",
       "moveToProject": "移至專案",
-      "moreAgents": "另有 {{count}} 個代理程式",
-      "heading": "工作區 · {{total}}",
-      "moreAgents_one": "另有 {{count}} 個代理程式"
+      "heading": "工作區 · {{total}}"
     },
     "connectorSetup": {
       "pill": {

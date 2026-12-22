@@ -2136,11 +2136,6 @@
     "windowMenu": {
       "openCountInNewWindow_one": "Open {{count}} Bot in New Window",
       "openCountInNewWindow_other": "Open {{count}} Bots in New Window"
-    },
-    "workspaces": {
-      "moreAgents": "{{count}} more agents",
-      "moreAgents_one": "{{count}} more agent",
-      "moreAgents_other": "{{count}} more agents"
     }
   },
   "browser": {
