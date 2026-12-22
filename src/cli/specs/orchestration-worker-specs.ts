@@ -84,6 +84,8 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
       'The default auto source uses an exact hook-reported transcript when available and otherwise returns labeled terminal output.',
       'A Dispatch created by orchestration dispatch reads from its adopted terminal with worker status unsupervised.',
       'Output stays readable after the terminal is released, including an automatic release after worker_done.',
+      'Structured transcripts start at the newest messages (40 by default, at most 50). --cursor follows new messages only. It cannot recover omitted history or clipped text.',
+      '--full does not raise read limits. Check contentComplete and clipping in --json for omissions and truncation.',
       'A returned cursor is pinned to the exact source; start a fresh read if Orca reports source_changed.'
     ]
   },

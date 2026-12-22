@@ -82,6 +82,65 @@ afterEach(() => {
 })
 
 describe('structured worker journal tailing and cursor continuation', () => {
+  it('reports missing history, message limits and clipped text independently across reads', async () => {
+    const capability = `dcap_${'A'.repeat(43)}`
+    const state = {
+      items: Array.from({ length: 59 }, (_, index) => journalMessage(index)),
+      hasOlder: true
+    }
+    state.items.push(journalMessage(59, `${capability} ${'x'.repeat(1_500)}`))
+    installJournalHost(state)
+    const read = (cursor?: string) =>
+      readStructuredWorkerJournal({
+        identity: IDENTITY,
+        dispatchId: DISPATCH_ID,
+        workerState: 'ready',
+        liveness: 'live',
+        agent: 'antigravity',
+        limit: 5_000,
+        ...(cursor ? { cursor } : {})
+      })
+
+    const tail = await read()
+    expect(tail.transcript.returnedMessageCount).toBe(50)
+    expect(messageTexts(tail.transcript.messages).at(-1)).toContain('… (truncated)')
+    expect(JSON.stringify(tail)).not.toContain(capability)
+    expect(tail.contentComplete).toBe(false)
+    expect(tail.clipping).toEqual(['journal_window', 'message_limit', 'transcript_payload'])
+
+    const idle = await read(tail.cursor)
+    expect(idle.transcript.messages).toEqual([])
+    expect(idle.transcript.limited).toBe(true)
+    expect(idle.contentComplete).toBe(false)
+    expect(idle.clipping).toEqual(['journal_window'])
+
+    state.items.push(journalMessage(60, capability))
+    const redacted = await read(idle.cursor)
+    expect(messageTexts(redacted.transcript.messages)).toEqual(['[dispatch capability redacted]'])
+    expect(redacted.clipping).toEqual(['journal_window'])
+  })
+
+  it('reports clipped text without claiming that a message was skipped', async () => {
+    const state = { items: [journalMessage(0)] }
+    installJournalHost(state)
+    const args = {
+      identity: IDENTITY,
+      dispatchId: DISPATCH_ID,
+      workerState: 'ready',
+      liveness: 'live',
+      agent: 'antigravity'
+    } as const
+    const start = await readStructuredWorkerJournal(args)
+    state.items.push(journalMessage(1, 'x'.repeat(1_500)))
+    const next = await readStructuredWorkerJournal({ ...args, cursor: start.cursor })
+    expect(next.transcript.returnedMessageCount).toBe(1)
+    expect(next.contentComplete).toBe(false)
+    expect(next.clipping).toEqual(['transcript_payload'])
+    const idle = await readStructuredWorkerJournal({ ...args, cursor: next.cursor })
+    expect(idle.transcript.messages).toEqual([])
+    expect(idle.contentComplete).toBe(true)
+  })
+
   it('returns the newest limit messages on a cursorless read and tails only new items on continuation', async () => {
     const state = { items: Array.from({ length: 85 }, (_, index) => journalMessage(index)) }
     installJournalHost(state)
@@ -98,6 +157,8 @@ describe('structured worker journal tailing and cursor continuation', () => {
       Array.from({ length: 40 }, (_, offset) => `step-${45 + offset}`)
     )
     expect(initial.transcript.limited).toBe(true)
+    expect(initial.contentComplete).toBe(false)
+    expect(initial.clipping).toEqual(['message_limit'])
     expect(decodeWorkerOutputCursor(initial.cursor, DISPATCH_ID)).toMatchObject({
       source: 'transcript',
       position: 85
@@ -113,6 +174,8 @@ describe('structured worker journal tailing and cursor continuation', () => {
     })
     expect(idle.transcript.messages).toEqual([])
     expect(idle.transcript.limited).toBe(false)
+    expect(idle.contentComplete).toBe(true)
+    expect(idle.clipping).toBeUndefined()
 
     state.items.push(journalMessage(85), journalMessage(86), journalMessage(87))
     const followUp = await readStructuredWorkerJournal({
@@ -164,6 +227,7 @@ describe('structured worker journal tailing and cursor continuation', () => {
     expect(messageTexts(initial.transcript.messages).at(-1)).toBe('LATEST_RECOVERY')
     expect(initial.transcript.limited).toBe(true)
     expect(initial.warnings).toContain('Transcript response was clipped to the wire-size limit.')
+    expect(initial.clipping).toEqual(['message_limit', 'transcript_payload'])
     expect(decodeWorkerOutputCursor(initial.cursor, DISPATCH_ID)).toMatchObject({ position: 45 })
 
     state.items.push(journalMessage(45, 'AFTER_RECOVERY'))
@@ -207,6 +271,7 @@ describe('structured worker journal tailing and cursor continuation', () => {
     })
     expect(messageTexts(resumed.transcript.messages)).toEqual(['step-0', 'step-1'])
     expect(resumed.transcript.limited).toBe(true)
+    expect(resumed.clipping).toEqual(['message_limit'])
 
     const rest = await readStructuredWorkerJournal({
       identity: IDENTITY,
@@ -248,6 +313,30 @@ describe('structured worker journal tailing and cursor continuation', () => {
     ).rejects.toMatchObject({ code: 'source_changed' })
   })
 
+  it('keeps a saved archive limit visible after the reader reaches its end', () => {
+    const args = {
+      dispatchId: DISPATCH_ID,
+      workerState: 'settled',
+      resourceId: 'res-1',
+      createdAt: '2026-12-04T00:00:00Z',
+      releaseState: 'released',
+      archive: {
+        version: 1,
+        agent: 'antigravity',
+        processIncarnation: IDENTITY.processIncarnation,
+        messages: [nativeMessage(0), nativeMessage(1)],
+        limited: true,
+        warnings: []
+      }
+    } satisfies Parameters<typeof readArchivedStructuredJournal>[0]
+    const tail = readArchivedStructuredJournal({ ...args, limit: 1 })
+    expect(tail.clipping).toEqual(['archive_message_limit', 'message_limit'])
+    const idle = readArchivedStructuredJournal({ ...args, cursor: tail.cursor })
+    expect(idle.transcript.messages).toEqual([])
+    expect(idle.contentComplete).toBe(false)
+    expect(idle.clipping).toEqual(['archive_message_limit'])
+  })
+
   it('tails archived structured journals and frozen transcript snapshots on cursorless reads', async () => {
     const messages = Array.from({ length: 60 }, (_, index) => nativeMessage(index))
 
@@ -272,6 +361,8 @@ describe('structured worker journal tailing and cursor continuation', () => {
       Array.from({ length: 10 }, (_, offset) => `step-${50 + offset}`)
     )
     expect(structuredArchive.transcript.limited).toBe(true)
+    expect(structuredArchive.contentComplete).toBe(false)
+    expect(structuredArchive.clipping).toEqual(['message_limit'])
     expect(decodeWorkerOutputCursor(structuredArchive.cursor, DISPATCH_ID)).toMatchObject({
       position: 60
     })

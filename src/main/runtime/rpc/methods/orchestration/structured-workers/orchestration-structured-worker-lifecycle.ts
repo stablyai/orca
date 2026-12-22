@@ -198,7 +198,7 @@ export async function readStructuredWorkerJournal(args: {
     messages,
     alreadyBounded: false,
     warnings: page.hasOlder ? ['Older journal items were omitted from this page.'] : [],
-    limited: page.hasOlder,
+    clipping: page.hasOlder ? ['journal_window'] : [],
     dispatchId: args.dispatchId,
     workerState: args.workerState,
     agent: args.agent,
@@ -274,7 +274,7 @@ export function readArchivedStructuredJournal(args: {
     messages: args.archive.messages,
     alreadyBounded: true,
     warnings: args.archive.warnings,
-    limited: args.archive.limited,
+    clipping: args.archive.limited ? ['archive_message_limit'] : [],
     dispatchId: args.dispatchId,
     workerState: args.workerState,
     agent: args.archive.agent,
@@ -293,7 +293,7 @@ function pageMessages(input: {
   alreadyBounded: boolean
   /** Source-level omissions, independent of this page. */
   warnings: string[]
-  limited: boolean
+  clipping: string[]
   dispatchId: string
   workerState: string
   agent: AgentType
@@ -305,6 +305,7 @@ function pageMessages(input: {
   liveness: StructuredWorkerObservation['status']
 }): OrchestrationWorkerReadTranscriptResult {
   const page = pageWorkerTranscriptMessages(input)
+  const clipping = [...input.clipping, ...page.clipping]
   const end = page.end
   // Stamp the prefix through end so later revisions below it invalidate the next cursor.
   const sourceIdentity = input.identityAt(end)
@@ -317,7 +318,7 @@ function pageMessages(input: {
     transcript: {
       messages: page.messages,
       nextCursor,
-      limited: input.limited || page.limited,
+      limited: clipping.length > 0,
       returnedMessageCount: page.messages.length
     },
     cursor: nextCursor,
@@ -327,6 +328,8 @@ function pageMessages(input: {
       liveness: input.liveness
     },
     fallbackReason: null,
+    contentComplete: clipping.length === 0,
+    ...(clipping.length > 0 ? { clipping } : {}),
     warnings: [...page.warnings, ...input.warnings],
     ...(input.archived ? { archived: true } : {})
   }

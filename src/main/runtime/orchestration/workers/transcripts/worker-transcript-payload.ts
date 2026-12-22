@@ -32,14 +32,16 @@ export function clampWorkerTranscriptLimit(limit: number | undefined): number {
   return Math.min(Math.floor(limit!), MAX_WORKER_TRANSCRIPT_MESSAGE_LIMIT)
 }
 
-export function boundWorkerTranscriptMessages(
-  messages: readonly NativeChatMessage[],
-  transcriptPath?: string
-): {
+type BoundedTranscript = {
   messages: NativeChatMessage[]
   limited: boolean
   warnings: string[]
-} {
+}
+
+export function boundWorkerTranscriptMessages(
+  messages: readonly NativeChatMessage[],
+  transcriptPath?: string
+): BoundedTranscript {
   const state: TranscriptBoundState = { warnings: new Set<string>(), clipped: false }
   const bounded: NativeChatMessage[] = []
   let bytes = 2
@@ -64,31 +66,26 @@ export function pageWorkerTranscriptMessages(args: {
   limit: number | undefined
   /** Archives were bounded when saved; bounding again would re-clip their markers. */
   alreadyBounded?: boolean
-}): { messages: NativeChatMessage[]; end: number; limited: boolean; warnings: string[] } {
+}): BoundedTranscript & { end: number; clipping: string[] } {
   const limit = clampWorkerTranscriptLimit(args.limit)
-  if (args.start === undefined) {
-    const sliceStart = Math.max(0, args.messages.length - limit)
-    const selected = args.messages.slice(sliceStart)
-    const page = args.alreadyBounded
-      ? { messages: selected, limited: false, warnings: [] }
-      : boundWorkerTranscriptNewest(selected)
-    return {
-      messages: page.messages,
-      end: args.messages.length,
-      limited: page.limited || sliceStart > 0,
-      warnings: page.warnings
-    }
-  }
-  const start = Math.min(args.start, args.messages.length)
-  const selected = args.messages.slice(start, start + limit)
+  const { messages, start: offset } = args
+  const tail = offset === undefined
+  const start = tail ? Math.max(0, messages.length - limit) : Math.min(offset, messages.length)
+  const selected = messages.slice(start, start + limit)
+  const messageLimited = tail ? start > 0 : start + selected.length < messages.length
+  const bound = tail ? boundWorkerTranscriptNewest : boundWorkerTranscriptMessages
   const page = args.alreadyBounded
     ? { messages: selected, limited: false, warnings: [] }
-    : boundWorkerTranscriptMessages(selected)
-  const end = start + page.messages.length
+    : bound(selected)
+  const clipping = [
+    ...(messageLimited ? ['message_limit'] : []),
+    ...(page.limited ? ['transcript_payload'] : [])
+  ]
   return {
     messages: page.messages,
-    end,
-    limited: page.limited || end < args.messages.length,
+    end: tail ? messages.length : start + page.messages.length,
+    limited: clipping.length > 0,
+    clipping,
     warnings: page.warnings
   }
 }
@@ -97,7 +94,7 @@ export function pageWorkerTranscriptMessages(args: {
 export function boundWorkerTranscriptTail(
   messages: readonly NativeChatMessage[],
   maxBytes: number
-): { messages: NativeChatMessage[]; limited: boolean; warnings: string[] } {
+): BoundedTranscript {
   const tail = boundNewestFirst(messages, maxBytes, undefined)
   return { messages: tail.messages, limited: tail.cut, warnings: tail.warnings }
 }
@@ -106,7 +103,7 @@ export function boundWorkerTranscriptTail(
 export function boundWorkerTranscriptNewest(
   messages: readonly NativeChatMessage[],
   transcriptPath?: string
-): { messages: NativeChatMessage[]; limited: boolean; warnings: string[] } {
+): BoundedTranscript {
   const tail = boundNewestFirst(messages, MAX_WORKER_TRANSCRIPT_RESPONSE_BYTES, transcriptPath)
   return {
     messages: tail.messages,
