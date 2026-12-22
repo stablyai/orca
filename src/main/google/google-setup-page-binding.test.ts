@@ -365,13 +365,25 @@ describe('Google setup page-text withholding', () => {
     const root = mkdtempSync(join(tmpdir(), 'orca-google-withhold-'))
     cleanups.push(() => rmSync(root, { recursive: true, force: true }))
 
-    // Absent runs file (ENOENT) resolves as loaded-and-empty: Clients page is not withheld.
+    // Absent runs file (ENOENT) resolves as loaded-and-empty: Clients and no-URL pages stay open.
     const missingRuns = new GoogleSetupRuns(() => join(root, 'missing-runs.json'))
+    const missingOptions = {
+      botWorkspace,
+      isLoaded: () => missingRuns.isLoaded(),
+      activeRuns: () => missingRuns.activeRuns()
+    }
     expect(
       googleSetupWithholdsPageText(
         () => missingRuns.list('with-pending'),
         { browserPageId: 'page-wt-1', workspaceId: 'wt-1', url: clientsUrl },
-        { botWorkspace, isLoaded: () => missingRuns.isLoaded() }
+        missingOptions
+      )
+    ).toBe(false)
+    expect(
+      googleSetupWithholdsPageText(
+        () => missingRuns.list('with-pending'),
+        { browserPageId: 'page-a-1', workspaceId: FOLDER_A },
+        missingOptions
       )
     ).toBe(false)
     expect(missingRuns.isLoaded()).toBe(true)
@@ -383,7 +395,8 @@ describe('Google setup page-text withholding', () => {
     const blockedCheck = (page: { browserPageId: string; workspaceId?: string; url?: string }) =>
       googleSetupWithholdsPageText(() => blockedRuns.list('with-pending'), page, {
         botWorkspace,
-        isLoaded: () => blockedRuns.isLoaded()
+        isLoaded: () => blockedRuns.isLoaded(),
+        activeRuns: () => blockedRuns.activeRuns()
       })
     expect(blockedCheck({ browserPageId: 'page-wt-1', workspaceId: 'wt-1', url: otherUrl })).toBe(
       false
@@ -418,6 +431,48 @@ describe('Google setup page-text withholding', () => {
       ).toBe(false)
     } finally {
       await pendingRuns.settled()
+    }
+  })
+
+  it('tracks active-run index across pending start, in-flight cancel, settle, and Clients URL', async () => {
+    const clientsUrl = 'https://console.cloud.google.com/auth/clients?project=demo'
+    const botWorkspace = (id: string) => (id === BOT_A.id ? FOLDER_A : null)
+    const root = mkdtempSync(join(tmpdir(), 'orca-google-active-index-'))
+    cleanups.push(() => rmSync(root, { recursive: true, force: true }))
+
+    // Pending start withholds immediately; pending stop stays withheld until settled, then clears
+    // for no-URL checks while Clients URL still withholds the finished run.
+    const runs = new GoogleSetupRuns(() => join(root, 'lifecycle-runs.json'))
+    const check = (page: { browserPageId: string; workspaceId?: string; url?: string }) =>
+      googleSetupWithholdsPageText(() => runs.list('with-pending'), page, {
+        botWorkspace,
+        isLoaded: () => runs.isLoaded(),
+        activeRuns: () => runs.activeRuns()
+      })
+    try {
+      await runs.load()
+      expect(check({ browserPageId: 'page-a-1', workspaceId: FOLDER_A })).toBe(false)
+
+      runs.apply(BOT_A.id, 'owner', {
+        action: 'start',
+        mode: 'do-it-for-me',
+        browserPageId: 'page-a-1'
+      })
+      expect(check({ browserPageId: 'page-a-1', workspaceId: FOLDER_A })).toBe(true)
+      expect(check({ browserPageId: 'page-b-1', workspaceId: FOLDER_B })).toBe(false)
+      await runs.settled()
+      expect(check({ browserPageId: 'page-a-1', workspaceId: FOLDER_A })).toBe(true)
+
+      runs.apply(BOT_A.id, 'owner', { action: 'cancel' })
+      // In-flight cancel keeps the durable active run withheld until disk write lands.
+      expect(check({ browserPageId: 'page-a-1', workspaceId: FOLDER_A })).toBe(true)
+      await runs.settled()
+      expect(check({ browserPageId: 'page-a-1', workspaceId: FOLDER_A })).toBe(false)
+      expect(check({ browserPageId: 'page-a-1', workspaceId: FOLDER_A, url: clientsUrl })).toBe(
+        true
+      )
+    } finally {
+      await runs.settled()
     }
   })
 })

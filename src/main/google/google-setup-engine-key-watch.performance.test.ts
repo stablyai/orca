@@ -105,8 +105,16 @@ async function freshInstallGoogleSetupHostWatch() {
   const { initDataPath } = await import('../persistence/loading-store/user-data-path')
   initDataPath()
   const { markImmutableBotSnapshot } = await import('../../shared/bots/bot-lookup-index')
+  const { stripWithheldActionEffectsPage } =
+    await import('../browser/agent-browser/agent-browser-withheld-page-text')
+  const { googleSetupRuns } = await import('./google-setup-runs')
   const { installGoogleSetupHostWatch } = await import('./google-setup-host-watch')
-  return { installGoogleSetupHostWatch, markImmutableBotSnapshot }
+  return {
+    installGoogleSetupHostWatch,
+    markImmutableBotSnapshot,
+    googleSetupRuns,
+    stripWithheldActionEffectsPage
+  }
 }
 
 describe('STA-32220: Google setup engine watch startup I/O and bot lookup', () => {
@@ -236,6 +244,126 @@ describe('STA-32220: Google setup engine watch startup I/O and bot lookup', () =
       } finally {
         stop()
       }
+    }
+  })
+})
+
+// Perf contract for STA-32222 (#76711): remote agent-browser replies without a fresh URL
+// (same-document clicks) must check the indexed active-run set in O(1) without calling
+// googleSetupRuns().list() or scanning saved done/cancelled runs, while preserving active-run
+// withholding.
+describe('STA-32222: remote agent-browser no-URL withholding skips inactive run scans', () => {
+  it('never calls list() or does I/O for no-URL actions when 0 runs are active at N=50 and N=500', async () => {
+    const io = countIo()
+    cleanups.push(() => io.restore())
+
+    await expectIoAtScale(
+      async (size) => {
+        const env = makeTempEnv()
+        const {
+          installGoogleSetupHostWatch: install,
+          markImmutableBotSnapshot,
+          googleSetupRuns,
+          stripWithheldActionEffectsPage
+        } = await freshInstallGoogleSetupHostWatch()
+        const bots = markImmutableBotSnapshot(Array.from({ length: size }, (_, i) => makeBot(i)))
+        const runs = Object.fromEntries(
+          Array.from({ length: size }, (_, i) => [
+            `bot-${i}`,
+            makeRun(i, i % 2 === 0 ? 'done' : 'cancelled')
+          ])
+        )
+        writeFileSync(env.runsFile, JSON.stringify({ runs }))
+        const stop = install(
+          fakeRuntime(() => bots),
+          {
+            getWorktreeIdForTab: () => undefined,
+            engineDownloadsDir: () => env.downloads
+          }
+        )
+        const store = googleSetupRuns()
+        await store.load()
+        await io.settled()
+        return { size, stop, store, stripWithheldActionEffectsPage }
+      },
+      async ({ size, store, stripWithheldActionEffectsPage }) => {
+        const listSpy = vi.spyOn(store, 'list')
+        const fx = { ok: true, effects: { settled: true, page: 'same-document click text' } }
+        const cachedEmpty = store.activeRuns()
+
+        for (let i = 0; i < 100; i++) {
+          expect(
+            stripWithheldActionEffectsPage(fx, {
+              browserPageId: `page-${i % size}`,
+              workspaceId: folderWorkspaceKey(`folder-${i % size}`)
+            })
+          ).toEqual(fx)
+        }
+
+        expect(listSpy).toHaveBeenCalledTimes(0)
+        expect(store.activeRuns()).toBe(cachedEmpty)
+        expect(cachedEmpty).toHaveLength(0)
+      },
+      {
+        n: 50,
+        ceiling: { fs: 0, rpc: 0, sql: 0 },
+        io,
+        cleanup: ({ stop }) => stop()
+      }
+    )
+  })
+
+  it('withholds an active run alongside 500 inactive runs without calling list()', async () => {
+    const io = countIo()
+    cleanups.push(() => io.restore())
+    const env = makeTempEnv()
+    const {
+      installGoogleSetupHostWatch: install,
+      markImmutableBotSnapshot,
+      googleSetupRuns,
+      stripWithheldActionEffectsPage
+    } = await freshInstallGoogleSetupHostWatch()
+    const bots = markImmutableBotSnapshot(Array.from({ length: 500 }, (_, i) => makeBot(i)))
+    const runs = Object.fromEntries(
+      Array.from({ length: 500 }, (_, i) => [
+        `bot-${i}`,
+        makeRun(i, i === 0 ? 'running' : i % 2 === 0 ? 'done' : 'cancelled')
+      ])
+    )
+    writeFileSync(env.runsFile, JSON.stringify({ runs }))
+    const stop = install(
+      fakeRuntime(() => bots),
+      {
+        getWorktreeIdForTab: (id) => (id === 'page-0' ? folderWorkspaceKey('folder-0') : undefined),
+        engineDownloadsDir: () => env.downloads
+      }
+    )
+    try {
+      const store = googleSetupRuns()
+      await store.load()
+      await io.settled()
+      const listSpy = vi.spyOn(store, 'list')
+      const ioBefore = io.read()
+      const fx = { ok: true, effects: { settled: true, page: 'GOCSPX-secret' } }
+
+      expect(
+        stripWithheldActionEffectsPage(fx, {
+          browserPageId: 'page-0',
+          workspaceId: folderWorkspaceKey('folder-0')
+        })
+      ).toEqual({ ok: true, effects: { settled: true } })
+      expect(
+        stripWithheldActionEffectsPage(fx, {
+          browserPageId: 'page-1',
+          workspaceId: folderWorkspaceKey('folder-1')
+        })
+      ).toEqual(fx)
+
+      expect(listSpy).toHaveBeenCalledTimes(0)
+      expect(store.activeRuns()).toHaveLength(1)
+      expect(io.delta(ioBefore)).toEqual({ fs: 0, rpc: 0, sql: 0 })
+    } finally {
+      stop()
     }
   })
 })

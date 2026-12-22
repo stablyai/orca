@@ -43,6 +43,8 @@ export type GoogleSetupWithheldPageOptions = {
   isLoaded?: () => boolean
   /** True when this desktop is running a browser action for a remote host whose runs live there. */
   isRemoteHostedPage?: (browserPageId?: string) => boolean
+  /** Indexed active-run lookup so no-URL checks skip listing and scanning all saved runs. */
+  activeRuns?: () => readonly GoogleSetupRun[]
 }
 
 /** Whether a click's effects must leave out this page's text: Google Cloud's client page in a setup's
@@ -59,15 +61,15 @@ export function googleSetupWithholdsPageText(
   if (page.url && options?.isRemoteHostedPage?.(page.browserPageId)) {
     return true
   }
-  const list = runs()
+  // Without a fresh URL from an out-of-process reply, fail closed while a setup run is active
+  // (regardless of step status), and stop once the setup ends so later browsing is unaffected.
+  const list = !page.url && options?.activeRuns ? options.activeRuns() : runs()
   // If the runs file could not be read, fail closed rather than assuming no setup owns this page.
   if (options?.isLoaded && !options.isLoaded()) {
     return true
   }
-  // Without a fresh URL from an out-of-process reply, fail closed while a setup run is active
-  // (regardless of step status), and stop once the setup ends so later browsing is unaffected.
-  const candidates = page.url ? list : list.filter(googleSetupRunActive)
-  if (candidates.length === 0) {
+  const hasCandidate = page.url ? list.length > 0 : list.some(googleSetupRunActive)
+  if (!hasCandidate) {
     return false
   }
   const workspaceId =
@@ -82,6 +84,9 @@ export function googleSetupWithholdsPageText(
   }
   const pageWorkspace = workspaceId ? physicalWorkspaceOf(workspaceId) : undefined
   const matchesRun = (run: GoogleSetupRun): boolean => {
+    if (!page.url && !googleSetupRunActive(run)) {
+      return false
+    }
     if (!run.browserPageId && !pageWorkspace) {
       return false
     }
@@ -96,7 +101,7 @@ export function googleSetupWithholdsPageText(
     }
     return true
   }
-  return candidates.some(matchesRun)
+  return list.some(matchesRun)
 }
 
 /** A download as it starts: which page, in which workspace, from which document. */

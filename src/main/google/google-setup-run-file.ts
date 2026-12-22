@@ -1,10 +1,8 @@
 import { mkdir, readFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { setImmediate as yieldToHost } from 'node:timers/promises'
 import { z } from 'zod'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { GoogleSetupRunSchema, type GoogleSetupRun } from '../../shared/google/google-setup-run'
+import type { GoogleSetupRun } from '../../shared/google/google-setup-run'
 import { CoalescingFileWriter } from '../filesystem/coalescing-file-writer'
 import {
   durableWriteTempPath,
@@ -13,54 +11,16 @@ import {
 } from '../filesystem/durable-file-write'
 import { isPermissionError } from '../filesystem/permission-errors'
 import { grantDirAclAsync } from '../windows/windows-directory-acl'
+import { GoogleSetupActiveRuns } from './google-setup-active-runs'
+import {
+  encodeGoogleSetupRuns,
+  parseGoogleSetupRuns,
+  readLargeGoogleSetupRuns,
+  type GoogleSetupRunMap as Runs
+} from './google-setup-run-codec'
 
-const FileSchema = lazyZodSchema(() =>
-  z.object({ runs: z.record(z.string(), GoogleSetupRunSchema).default({}) })
-)
-
-type Runs = Record<string, GoogleSetupRun>
 type Decision = { saved?: boolean; batch: { rejected?: boolean } }
 type Snapshot = { runs: Runs; decisions: Map<string, Decision> }
-
-// Large profiles are parsed and validated one bot at a time, yielding between token batches.
-async function readLargeGoogleSetupRuns(text: string): Promise<Runs> {
-  const { FlexAssembler, objectRule } = await import('stream-json/core/utils/flex-assembler.js')
-  const { createJsonTokenReader } = await import('../../shared/json-stream/json-token-reader')
-  const runs: Runs = Object.create(null)
-  const assembler = new FlexAssembler<{ runs?: unknown }>({
-    objectRules: [
-      objectRule<Runs>({
-        filter: (path) => path.length === 1 && path[0] === 'runs',
-        create: () => runs,
-        add: (target, id, value) => {
-          target[id] = GoogleSetupRunSchema.parse(value)
-        }
-      })
-    ]
-  })
-  const reader = createJsonTokenReader((token) => assembler.consume(token))
-  const chunk = 8 * 1024
-  for (let offset = 0; offset < text.length; offset += chunk) {
-    reader.write(text.slice(offset, offset + chunk))
-    await yieldToHost()
-  }
-  reader.end()
-  return assembler.current?.runs === runs ? runs : FileSchema.parse(assembler.current).runs
-}
-
-function* encodeRuns(runs: Runs): Generator<string> {
-  let chunk = '{"runs":{'
-  let comma = ''
-  for (const botId of Object.keys(runs)) {
-    chunk += `${comma}${JSON.stringify(botId)}:${JSON.stringify(runs[botId])}`
-    comma = ','
-    if (chunk.length >= 64 * 1024) {
-      yield chunk
-      chunk = ''
-    }
-  }
-  yield `${chunk}}}\n`
-}
 
 export class GoogleSetupRunFile {
   private runs: Runs | null = null
@@ -75,6 +35,7 @@ export class GoogleSetupRunFile {
   private pending: Runs | undefined
   private durable: Runs | undefined
   private writing: Runs | undefined
+  private readonly active = new GoogleSetupActiveRuns()
   private readonly decisions = new Map<string, Decision>()
   private readonly writer = new CoalescingFileWriter<Snapshot>((snapshot) => this.commit(snapshot))
 
@@ -106,17 +67,21 @@ export class GoogleSetupRunFile {
     this.runs ??= {}
   }
 
-  all(view?: 'saved'): Runs {
+  private ensureLoaded(): void {
     // An unreadable profile must stay retryable and never be overwritten as empty.
     if (!this.runs && !this.readFailed) {
       try {
-        this.runs = FileSchema.parse(JSON.parse(this.readSync())).runs
+        this.runs = parseGoogleSetupRuns(JSON.parse(this.readSync()))
         this.pruneRemoved()
         this.replayInitialListeners()
       } catch (error) {
         this.handleReadError(error)
       }
     }
+  }
+
+  all(view?: 'saved'): Runs {
+    this.ensureLoaded()
     return (view === 'saved' ? this.durable : null) ?? this.runs ?? {}
   }
 
@@ -134,6 +99,12 @@ export class GoogleSetupRunFile {
       : runs.filter((run) => current[run.botId])
   }
 
+  /** Indexed active runs (including pending/in-flight writes); O(1) with zero allocations once cached. */
+  activeRuns(): readonly GoogleSetupRun[] {
+    this.ensureLoaded()
+    return this.active.list(this.runs, this.durable, this.writing)
+  }
+
   readonly hasDecision = (botId: string) => this.decisions.has(botId)
 
   /** Wait only for this bot's decisions. Receipt retries must not block setup reads. */
@@ -145,7 +116,7 @@ export class GoogleSetupRunFile {
       .then((text) =>
         text.length > 64 * 1024
           ? readLargeGoogleSetupRuns(text)
-          : FileSchema.parse(JSON.parse(text)).runs
+          : parseGoogleSetupRuns(JSON.parse(text))
       )
       .then(
         (runs) => {
@@ -317,7 +288,12 @@ export class GoogleSetupRunFile {
     await (this.staleTempsSwept ??= removeStaleDurableWriteTempFiles(target))
     const write = async () => {
       await mkdir(dir, { recursive: true })
-      await writeFileDurable(durableWriteTempPath(target), target, encodeRuns(runs), 0o600)
+      await writeFileDurable(
+        durableWriteTempPath(target),
+        target,
+        encodeGoogleSetupRuns(runs),
+        0o600
+      )
     }
     try {
       await write().catch(async (error: unknown) => {

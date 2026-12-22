@@ -110,13 +110,15 @@ export function installGoogleSetupHostWatch(
   setOwnBrowserPageWorkspace(workspaceOfPage)
   // Keeps Google's OAuth client page out of click effects on in-process and out-of-process tabs.
   const pageRuns = () => googleSetupRuns().list('with-pending')
+  const activePageRuns = () => googleSetupRuns().activeRuns()
   const isRemoteHostedPage =
     browser && 'isRemoteHostedPage' in browser ? browser.isRemoteHostedPage : undefined
   const withheldOptions = {
     botWorkspace: deps.botWorkspace,
     workspaceOfPage: workspaceOfPage ?? undefined,
     isLoaded: () => googleSetupRuns().isLoaded(),
-    isRemoteHostedPage
+    isRemoteHostedPage,
+    activeRuns: activePageRuns
   }
   setPageTextWithheld((page) => googleSetupWithholdsPageText(pageRuns, page, withheldOptions))
   return () => {
