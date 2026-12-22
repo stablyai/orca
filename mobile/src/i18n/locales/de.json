@@ -6919,7 +6919,16 @@
       "agentCommandMissing": "Der Automatisierungs-Agent wurde nicht gestartet; dieser Host konnte seinen Befehl nicht ausführen ({{missingCommandLine}}).",
       "agentNoResultWithin6h": "{{agent}} hat innerhalb von 6 Stunden kein Ergebnis gemeldet. Öffne den Chat, bevor du die Ausführung erneut startest.",
       "agentUnconfirmedAfterRestart": "{{agent}} konnte diese Ausführung nach dem Neustart von Orca nicht bestätigen. Öffne den zugehörigen Arbeitsbereich, bevor du sie erneut startest.",
-      "agentStoppedReporting": "{{agent}} hat aufgehört, das Ergebnis dieser Ausführung zu melden. Öffne den Chat, bevor du die Ausführung erneut startest."
+      "agentStoppedReporting": "{{agent}} hat aufgehört, das Ergebnis dieser Ausführung zu melden. Öffne den Chat, bevor du die Ausführung erneut startest.",
+      "blocked": {
+        "trustWorkspace": "Der Agent wartet darauf, dass du diesem Ordner vertraust.",
+        "update": "Der Agent wartet darauf, dass du eine Update-Abfrage beantwortest.",
+        "folder": "Der Agent fragt, in welchem Ordner er arbeiten soll.",
+        "model": "Der Agent bittet dich, ein Modell auszuwählen.",
+        "approval": "Der Agent wartet darauf, dass du eine Aktion genehmigst.",
+        "signIn": "Der Agent wartet darauf, dass du dich anmeldest.",
+        "prompt": "Der Agent wurde an einer Abfrage angehalten, die deine Antwort braucht."
+      }
     },
     "botTarget": {
       "fieldLabel": "Bot oder Projekt",

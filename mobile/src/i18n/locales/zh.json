@@ -6915,7 +6915,16 @@
       "agentCommandMissing": "自动化智能体未能启动；此主机无法运行其命令（{{missingCommandLine}}）。",
       "agentNoResultWithin6h": "{{agent}} 在 6 小时内未报告结果。请先打开聊天再重新运行。",
       "agentUnconfirmedAfterRestart": "Orca 重启后，{{agent}} 无法确认本次运行。请先打开其工作区再重新运行。",
-      "agentStoppedReporting": "{{agent}} 已停止报告本次运行的结果。请先打开聊天再重新运行。"
+      "agentStoppedReporting": "{{agent}} 已停止报告本次运行的结果。请先打开聊天再重新运行。",
+      "blocked": {
+        "trustWorkspace": "智能体正在等待你信任此文件夹",
+        "update": "智能体正在等待你回应更新提示",
+        "folder": "智能体在询问要在哪个文件夹中工作",
+        "model": "智能体在请你选择模型",
+        "approval": "智能体正在等待你批准一项操作",
+        "signIn": "智能体正在等待你登录",
+        "prompt": "智能体停在了一个需要你回答的提示处"
+      }
     },
     "botTarget": {
       "fieldLabel": "Bot 或项目",

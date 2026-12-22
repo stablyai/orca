@@ -1,5 +1,5 @@
 import { useFocusEffect } from 'expo-router'
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Alert, BackHandler, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
@@ -35,12 +35,12 @@ import { useMobileHomeData } from './use-mobile-home-data'
 import { useHomeSparePage } from './use-home-spare-page'
 import { HOME_TABS, type HomeTabId } from './tabs/home-tabs'
 import { MobileHomeActivityTab } from './tabs/MobileHomeActivityTab'
+import { useHomeActivityHost } from './tabs/use-home-activity-host'
 import { MobileHomeAgentsTab } from './tabs/MobileHomeAgentsTab'
 import { useHomeSessionsSegment } from './tabs/use-home-sessions-segment'
 import { MobileHomeAutomationsTab } from './tabs/MobileHomeAutomationsTab'
 import { MobileHomeBotsTab } from './tabs/MobileHomeBotsTab'
 import { HomeNewBotSheet } from './bots/HomeNewBotSheet'
-import { offlineBotMessage } from './bots/home-bots-notice'
 import { homeNewBotComputers, type HomeBotRow } from './bots/home-bot-rows'
 import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import { useOpenBotHome } from '../bots/use-open-bot-home'
@@ -120,10 +120,10 @@ export function MobileHomeScreen() {
   )
 
   // Stable handlers keep the memoized Feed sections and desktop rows from redrawing on every Home update.
-  const { router, setHostCatalog, bots, allClients, onDemandHosts } = data
+  const { router, setHostCatalog, bots, allClients, offlineMessage } = data
   const sessionsTab = useHomeSessionsSegment(useCallback(() => selectTab('agents'), [selectTab]))
   const seeAllBots = useCallback(() => selectTab('bots'), [selectTab])
-  const seeAllAsks = useCallback(() => selectTab('activity'), [selectTab])
+  const activityTab = useHomeActivityHost(useCallback(() => selectTab('activity'), [selectTab]))
   const openHost = useCallback(
     (host: HostCatalogEntry) => {
       if (host.credentialStatus === 'missing') {
@@ -186,10 +186,6 @@ export function MobileHomeScreen() {
     [router]
   )
   const openSettings = useCallback(() => router.push('/settings'), [router])
-  const onDemandRef = useRef(onDemandHosts)
-  useLayoutEffect(() => {
-    onDemandRef.current = onDemandHosts
-  }, [onDemandHosts])
   const openBot = useCallback(
     (row: HomeBotRow, paneKey?: string) =>
       // A shared agent opens while its owner's computer is away: its page says so.
@@ -198,13 +194,11 @@ export function MobileHomeScreen() {
             `/h/${encodeURIComponent(row.pairedHostId)}/shared/${encodeURIComponent(row.environmentId)}`
           )
         : row.offline
-          ? Alert.alert(
-              offlineBotMessage(t, row.hostLabel, onDemandRef.current.get(row.pairedHostId))
-            )
+          ? Alert.alert(offlineMessage(row.pairedHostId, row.hostLabel))
           : row.kind === 'bot'
             ? openBotHome(row, row.bot, paneKey ? { paneKey } : undefined)
             : router.push(botGroupRouteHref(row.pairedHostId, row.group.id, row.executionHost)),
-    [openBotHome, router, t]
+    [offlineMessage, openBotHome, router]
   )
   // + shows only when a connected computer takes a new bot; the tab's lines say why not.
   const canCreateBot = useMemo(
@@ -247,7 +241,7 @@ export function MobileHomeScreen() {
                     onSeeAllAgents={sessionsTab.seeAllAgents}
                     onOpenBot={openBot}
                     onSeeAllBots={seeAllBots}
-                    onSeeAllAsks={seeAllAsks}
+                    onSeeAllAsks={activityTab.seeAllAsks}
                     onOpenHost={openHost}
                     onOpenHostActions={openHostActions}
                     onRemoveHost={setConfirmRemove}
@@ -301,6 +295,8 @@ export function MobileHomeScreen() {
                     data={data}
                     agentHandlers={agentActions.handlers}
                     active={focused && id === tab}
+                    pickedHost={activityTab.hostId}
+                    onPickHost={activityTab.setHostId}
                   />
                 ) : (
                   <MobileHomeAutomationsTab

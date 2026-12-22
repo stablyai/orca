@@ -6919,7 +6919,16 @@
       "agentCommandMissing": "Otomasyon ajanı başlamadı; bu ana makine komutunu çalıştıramadı ({{missingCommandLine}}).",
       "agentNoResultWithin6h": "{{agent}} 6 saat içinde bir sonuç bildirmedi. Tekrar çalıştırmadan önce sohbeti açın.",
       "agentUnconfirmedAfterRestart": "{{agent}} Orca yeniden başlatıldıktan sonra bu çalıştırmayı doğrulayamadı. Tekrar çalıştırmadan önce çalışma alanını açın.",
-      "agentStoppedReporting": "{{agent}} bu çalıştırmanın sonucunu bildirmeyi durdurdu. Tekrar çalıştırmadan önce sohbeti açın."
+      "agentStoppedReporting": "{{agent}} bu çalıştırmanın sonucunu bildirmeyi durdurdu. Tekrar çalıştırmadan önce sohbeti açın.",
+      "blocked": {
+        "trustWorkspace": "Ajan bu klasöre güvendiğinizi onaylamanızı bekliyor.",
+        "update": "Ajan güncelleme sorusunu yanıtlamanızı bekliyor.",
+        "folder": "Ajan hangi klasörde çalışacağını soruyor.",
+        "model": "Ajan bir model seçmenizi istiyor.",
+        "approval": "Ajan bir işlemi onaylamanızı bekliyor.",
+        "signIn": "Ajan oturum açmanızı bekliyor.",
+        "prompt": "Ajan, yanıtınızı gerektiren bir soruda durdu."
+      }
     },
     "eventsWontFire": "Yalnızca zamanlamasına göre çalışır: {{connectors}} bağlayıcısı gerekiyor",
     "wontFire": "Çalışmayacak: {{connectors}} bağlayıcısı gerekiyor",

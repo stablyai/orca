@@ -9,10 +9,12 @@ import { mobileBotAvatarSource, type MobileBotAvatarSource } from '../../bots/ho
 import type { PhoneBot } from '../../bots/host-bots-operations'
 import { MobileBotAvatar } from '../../bots/MobileBotAvatar'
 import { MobileBotFaceStack } from '../../bots/MobileBotFaceStack'
+import { MiddleEllipsisText } from '../../components/text/MiddleEllipsisText'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { duplicateHomeBotTitles, normalizeHomeBotTitle } from './home-bot-duplicate-names'
 import { sameAvatarSource, sameGroupFaces, type HomeBotGroupFace } from './home-bot-row-stability'
 import type { HomeBotRow } from './home-bot-row-views'
 import { botFaceState } from './MobileHomeBotFace'
@@ -38,6 +40,8 @@ type BotTileItem = {
   kind: 'bot'
   key: string
   title: string
+  /** Computer (or owner, for a shared agent) shown only when another place has the same name. */
+  hostLabel: string | null
   state: BotFaceState
   offline: boolean
   face: BotTileFace
@@ -54,7 +58,13 @@ type PlaceholderTileItem = {
 
 type StripItem = BotTileItem | PlaceholderTileItem
 
+type StripState = {
+  items: readonly StripItem[]
+  hasHostLabel: boolean
+}
+
 const EMPTY_STRIP_ITEMS: readonly StripItem[] = []
+const EMPTY_STRIP_STATE: StripState = { items: EMPTY_STRIP_ITEMS, hasHostLabel: false }
 const SEPARATOR_STYLE = { width: TILE_GAP } as const
 
 function TileSeparator() {
@@ -90,7 +100,11 @@ function sameTileFace(prev: BotTileItem, row: HomeBotRow): BotTileFace | null {
     : null
 }
 
-function makeBotTileItem(row: HomeBotRow, state: BotFaceState): BotTileItem {
+function makeBotTileItem(
+  row: HomeBotRow,
+  state: BotFaceState,
+  hostLabel: string | null
+): BotTileItem {
   const face: BotTileFace =
     row.kind === 'group'
       ? { kind: 'group', faces: row.faces }
@@ -102,6 +116,7 @@ function makeBotTileItem(row: HomeBotRow, state: BotFaceState): BotTileItem {
     kind: 'bot',
     key: row.key,
     title: row.title,
+    hostLabel,
     state,
     offline: Boolean(row.offline),
     face,
@@ -111,39 +126,49 @@ function makeBotTileItem(row: HomeBotRow, state: BotFaceState): BotTileItem {
 
 /** Projects rows into strip items, keeping unchanged tile and list references across ticks. */
 function reconcileStripItems(
-  previous: readonly StripItem[],
+  previous: StripState,
   rows: readonly HomeBotRow[],
   askingBotIds: ReadonlySet<string>,
   placeholders: number,
   placeholdersHidden: boolean
-): readonly StripItem[] {
+): StripState {
   const placeholderCount = Math.max(0, Math.min(placeholders, PLACEHOLDER_KEYS.length))
   const total = rows.length + placeholderCount
   if (total === 0) {
-    return EMPTY_STRIP_ITEMS
+    return EMPTY_STRIP_STATE
   }
   const previousByKey = new Map<string, StripItem>()
-  for (const item of previous) {
+  for (const item of previous.items) {
     previousByKey.set(item.key, item)
   }
-  let allSameOrder = previous.length === total
+  const duplicates = duplicateHomeBotTitles(rows)
+  let allSameOrder = previous.items.length === total
+  let hasHostLabel = false
   const next: StripItem[] = []
   for (let i = 0; i < rows.length; i += 1) {
     const row = rows[i]!
     const state = botFaceState(row, askingBotIds)
     const offline = Boolean(row.offline)
+    const hostLabel =
+      duplicates !== null && duplicates.has(normalizeHomeBotTitle(row.title))
+        ? row.hostLabel.trim() || null
+        : null
+    if (hostLabel !== null) {
+      hasHostLabel = true
+    }
     const prior = previousByKey.get(row.key)
     const item =
       prior &&
       prior.kind === 'bot' &&
       prior.title === row.title &&
+      prior.hostLabel === hostLabel &&
       prior.state === state &&
       prior.offline === offline &&
       sameTileFace(prior, row) !== null
         ? prior
-        : makeBotTileItem(row, state)
+        : makeBotTileItem(row, state, hostLabel)
     next.push(item)
-    if (allSameOrder && item !== previous[i]) {
+    if (allSameOrder && item !== previous.items[i]) {
       allSameOrder = false
     }
   }
@@ -156,11 +181,11 @@ function reconcileStripItems(
         : { kind: 'placeholder', key, hidden: placeholdersHidden }
     const at = rows.length + i
     next.push(item)
-    if (allSameOrder && item !== previous[at]) {
+    if (allSameOrder && item !== previous.items[at]) {
       allSameOrder = false
     }
   }
-  return allSameOrder ? previous : next
+  return allSameOrder ? previous : { items: next, hasHostLabel }
 }
 
 /** Feed's top strip: every bot and room, asks first as Home sorts them, each with its state on its avatar. */
@@ -176,14 +201,14 @@ export const MobileHomeBotStrip = memo(function MobileHomeBotStrip(props: {
 }) {
   const styles = useThemedStyles(stylesSheet)
   const visibility = useAgentListViewability(Platform.OS !== 'web')
-  const prevItemsRef = useRef<readonly StripItem[]>(EMPTY_STRIP_ITEMS)
+  const prevStateRef = useRef<StripState>(EMPTY_STRIP_STATE)
   const rowsByKeyRef = useRef<ReadonlyMap<string, HomeBotRow>>(new Map())
   const onOpenRef = useRef(props.onOpen)
 
-  const stripItems = useMemo(
+  const strip = useMemo(
     () =>
       reconcileStripItems(
-        prevItemsRef.current,
+        prevStateRef.current,
         props.rows,
         props.askingBotIds,
         props.placeholders,
@@ -193,8 +218,8 @@ export const MobileHomeBotStrip = memo(function MobileHomeBotStrip(props: {
   )
 
   useLayoutEffect(() => {
-    prevItemsRef.current = stripItems
-  }, [stripItems])
+    prevStateRef.current = strip
+  }, [strip])
 
   useLayoutEffect(() => {
     const map = new Map<string, HomeBotRow>()
@@ -225,28 +250,49 @@ export const MobileHomeBotStrip = memo(function MobileHomeBotStrip(props: {
     [openByKey]
   )
 
-  if (stripItems.length === 0) {
+  if (strip.items.length === 0) {
     return null
   }
 
   return (
     <AgentRowVisibilityContext value={visibility.store}>
-      <FlatList
-        horizontal
-        data={stripItems}
-        keyExtractor={keyOfStripItem}
-        renderItem={renderItem}
-        ItemSeparatorComponent={TileSeparator}
-        getItemLayout={getTileLayout}
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.strip}
-        initialNumToRender={INITIAL_TILES_TO_RENDER}
-        maxToRenderPerBatch={TILES_PER_BATCH}
-        windowSize={STRIP_WINDOW_SIZE}
-        // Avoid Android blanking clipped subviews inside a display:none tab pane on re-show.
-        removeClippedSubviews={false}
-        {...visibility.listProps}
-      />
+      <View>
+        {strip.hasHostLabel ? (
+          // Reserve two-line height strip-wide so late-mounted duplicate tiles don't jump FeedSection while scrolling.
+          <View
+            pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            aria-hidden
+            style={[styles.strip, styles.heightReserve]}
+          >
+            <View style={styles.slot} />
+            <Text style={[styles.name, styles.nameStrong]} numberOfLines={1}>
+              {'\u00A0'}
+            </Text>
+            <Text style={styles.host} numberOfLines={1}>
+              {'\u00A0'}
+            </Text>
+          </View>
+        ) : null}
+        <FlatList
+          horizontal
+          data={strip.items}
+          keyExtractor={keyOfStripItem}
+          renderItem={renderItem}
+          ItemSeparatorComponent={TileSeparator}
+          getItemLayout={getTileLayout}
+          showsHorizontalScrollIndicator={false}
+          style={strip.hasHostLabel ? styles.overlayList : undefined}
+          contentContainerStyle={styles.strip}
+          initialNumToRender={INITIAL_TILES_TO_RENDER}
+          maxToRenderPerBatch={TILES_PER_BATCH}
+          windowSize={STRIP_WINDOW_SIZE}
+          // Avoid Android blanking clipped subviews inside a display:none tab pane on re-show.
+          removeClippedSubviews={false}
+          {...visibility.listProps}
+        />
+      </View>
     </AgentRowVisibilityContext>
   )
 })
@@ -283,7 +329,7 @@ const BotTile = memo(function BotTile(props: {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={[item.title, stateWord].filter(Boolean).join(', ')}
+      accessibilityLabel={[item.title, item.hostLabel, stateWord].filter(Boolean).join(', ')}
       onPress={handlePress}
       style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
     >
@@ -306,6 +352,7 @@ const BotTile = memo(function BotTile(props: {
       >
         {item.title}
       </Text>
+      {item.hostLabel ? <MiddleEllipsisText text={item.hostLabel} style={styles.host} /> : null}
     </Pressable>
   )
 })
@@ -328,6 +375,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
     maxWidth: TILE_WIDTH
   },
   nameStrong: { color: colors.textPrimary, fontWeight: '600' },
+  host: {
+    fontSize: 11,
+    lineHeight: 14,
+    color: colors.textMuted,
+    width: TILE_WIDTH,
+    textAlign: 'center'
+  },
+  heightReserve: { opacity: 0 },
+  overlayList: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
   hidden: { opacity: 0 },
   placeholderAvatar: {
     width: AVATAR,

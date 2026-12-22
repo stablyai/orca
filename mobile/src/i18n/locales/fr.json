@@ -7093,7 +7093,16 @@
       "agentCommandMissing": "L’agent d’automatisation n’a pas démarré ; cet hôte n’a pas pu exécuter sa commande ({{missingCommandLine}}).",
       "agentNoResultWithin6h": "{{agent}} n’a signalé aucun résultat sous 6 heures. Ouvrez la discussion avant de relancer.",
       "agentUnconfirmedAfterRestart": "{{agent}} n’a pas pu confirmer cette exécution après le redémarrage d’Orca. Ouvrez son espace de travail avant de relancer.",
-      "agentStoppedReporting": "{{agent}} a cessé de signaler le résultat de cette exécution. Ouvrez la discussion avant de relancer."
+      "agentStoppedReporting": "{{agent}} a cessé de signaler le résultat de cette exécution. Ouvrez la discussion avant de relancer.",
+      "blocked": {
+        "trustWorkspace": "L'agent attend que vous fassiez confiance à ce dossier.",
+        "update": "L'agent attend votre réponse à une invite de mise à jour.",
+        "folder": "L'agent demande dans quel dossier travailler.",
+        "model": "L'agent vous demande de choisir un modèle.",
+        "approval": "L'agent attend que vous approuviez une action.",
+        "signIn": "L'agent attend que vous vous connectiez.",
+        "prompt": "L'agent s'est arrêté sur une invite qui attend votre réponse."
+      }
     },
     "botTarget": {
       "fieldLabel": "Bot ou projet",

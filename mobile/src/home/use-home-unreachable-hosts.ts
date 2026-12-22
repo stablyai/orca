@@ -1,4 +1,5 @@
-import { useMemo } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import { offlineBotMessage } from './bots/home-bots-notice'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import {
   homeOnDemandHostIds,
@@ -59,5 +60,14 @@ export function useHomeUnreachableHosts(
     const ids = new Set(onDemandKey.split('\n'))
     return new Map(hosts.filter((host) => ids.has(host.id)).map(({ id, name }) => [id, name]))
   }, [hosts, onDemandKey])
-  return { unreachableHosts, onDemandHosts }
+  // A refreshed catalog must not change the tap handler on every bot row.
+  const onDemandRef = useRef(onDemandHosts)
+  useLayoutEffect(() => {
+    onDemandRef.current = onDemandHosts
+  }, [onDemandHosts])
+  const offlineMessage = useCallback(
+    (id: string, label: string) => offlineBotMessage(t, label, onDemandRef.current.get(id)),
+    [t]
+  )
+  return { unreachableHosts, onDemandHosts, offlineMessage }
 }
