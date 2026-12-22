@@ -10,14 +10,13 @@ import {
   type RpcStreamingMethod
 } from './core'
 import { guardedRpcCallContext, rpcCallContext } from './rpc-call-context'
-import { successResponse } from './responses/rpc-response'
 import { emulatorProbe, emulatorProbeError } from '../../emulator/emulator-probe'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import type { OrchestrationEntryCaller } from '../orchestration/addressing/orchestration-caller-identity'
 import { OrchestrationDispatchRouting } from './orchestration/orchestration-dispatch-routing'
 import type { RpcDispatchStreamingOptions } from './dispatch/dispatcher-stream-options'
 import { mapDispatcherError } from './responses/dispatcher-error-response'
-import { scrubBrowserPasswordRpcResponse } from './responses/browser-password-reply-response'
+import { scrubbedSuccessResponse } from './responses/browser-password-reply-response'
 import { createDispatcherStreamingFeatureEmitter } from './dispatch/dispatcher-streaming-feature-emitter'
 import { recordRuntimeFeatureInteraction } from './dispatch/runtime-feature-interaction'
 import type { RpcCallerScope } from './callers/rpc-caller-scope'
@@ -99,10 +98,7 @@ export class RpcDispatcher {
         await featureWait
       }
       options?.beforeInvoke?.()
-      return scrubBrowserPasswordRpcResponse(
-        request.method,
-        successResponse(request.id, meta, await this.invokeUnary(admission, options))
-      )
+      return scrubbedSuccessResponse(request, meta, await this.invokeUnary(admission, options))
     } catch (error) {
       options?.onHandlerError?.(error)
       if (probeEmulator) {
@@ -157,9 +153,7 @@ export class RpcDispatcher {
     if (!isStreamingMethod(method)) {
       try {
         const result = await this.invokeUnary({ method, request, params, caller }, options)
-        reply(
-          scrubBrowserPasswordRpcResponse(request.method, successResponse(request.id, meta, result))
-        )
+        reply(scrubbedSuccessResponse(request, meta, result))
       } catch (error) {
         reply(mapDispatcherError(request, meta, error))
       }
