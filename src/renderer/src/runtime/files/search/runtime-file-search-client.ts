@@ -20,6 +20,7 @@ import {
 } from './runtime-file-search-bounds'
 import {
   hasCachedLegacyQuickOpenInventory,
+  invalidateLegacyQuickOpenInventory,
   searchLegacyQuickOpenInventory,
   validateLegacyQuickOpenRecentCandidates
 } from './runtime-legacy-quick-open-inventory'
@@ -179,6 +180,7 @@ export async function searchRuntimeFilePaths(
     excludePaths?: string[]
     requestToken?: string
     signal?: AbortSignal
+    refresh?: boolean
   }
 ): Promise<{ files: string[]; truncated: boolean }> {
   const target = context.target
@@ -225,11 +227,15 @@ export async function searchRuntimeFilePaths(
       throw error
     }
   }
-  if (
-    args.includeIgnored !== false &&
-    !args.followSymlinks &&
-    hasCachedLegacyQuickOpenInventory(target, worktreeSelector, context.worktreePath)
-  ) {
+  const hadCachedLegacyInventory = hasCachedLegacyQuickOpenInventory(
+    target,
+    worktreeSelector,
+    context.worktreePath
+  )
+  if (args.refresh) {
+    invalidateLegacyQuickOpenInventory(target, worktreeSelector, context.worktreePath)
+  }
+  if (args.includeIgnored !== false && !args.followSymlinks && hadCachedLegacyInventory) {
     return searchLegacy()
   }
   let result: RuntimeFileListResult

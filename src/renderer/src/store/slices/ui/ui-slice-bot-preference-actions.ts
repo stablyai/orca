@@ -81,16 +81,16 @@ export function createUiBotPreferenceActions(set: UISliceSet, get: UISliceGet): 
       ).catch(console.error)
     },
     sidebarBotsHeight: null,
-    setSidebarBotsHeight: (height) => {
-      const normalized = normalizeSidebarBotsHeight(height)
-      window.api.ui.set({ sidebarBotsHeight: normalized }).catch(console.error)
-      set({ sidebarBotsHeight: normalized })
-    },
     sidebarThreadsHeight: null,
-    setSidebarThreadsHeight: (height) => {
-      const normalized = normalizeSidebarBotsHeight(height)
-      window.api.ui.set({ sidebarThreadsHeight: normalized }).catch(console.error)
-      set({ sidebarThreadsHeight: normalized })
+    setSidebarSectionHeights: ({ bots, threads }) => {
+      const heights = {
+        ...(bots === undefined ? {} : { sidebarBotsHeight: normalizeSidebarBotsHeight(bots) }),
+        ...(threads === undefined
+          ? {}
+          : { sidebarThreadsHeight: normalizeSidebarBotsHeight(threads) })
+      }
+      window.api.ui.set(heights).catch(console.error)
+      set(heights)
     },
     sidebarProjectsFirst: false,
     sidebarThreadsPosition: normalizeSidebarThreadsPosition(undefined),
