@@ -258,6 +258,7 @@ export function createCompleteWorktreeRemoval(
       requiredExecutionHostId,
       beforeRemoval,
       preserveTwin,
+      ignoreScan,
       paired: pairedVmCleanup,
       catalogVersion: removalResult?.catalogVersion,
       confirmedDiscards: options?.confirmedDiscards

@@ -15,7 +15,7 @@ import { forgetNativeChatCliForkOriginsForWorktree } from '@/lib/agent-session/r
 import { requestVirtualizedScrollAnchorRecord } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
 import { disposeRemovedWorktreeParkedTerminalWatchers } from '../../../../components/terminal-pane/parking/output-watchers/terminal-parked-watcher-registry'
 import { detachedHeadAutoDerivedDisplayNames } from '../metadata/detached-head-display-name'
-import { preservesSameIdRendererState } from './host-qualified-worktree-row-removal'
+import { resolveSameIdSurvivingHostId } from './host-qualified-worktree-row-removal'
 import { applyRemoveWorktreeSuccessState } from './remove-worktree-store-cleanup'
 import { purgeOrphanedRuntimeSshProjects } from './orphaned-runtime-ssh-project-purge'
 import { deleteWorkspaceChatDrafts } from './removed-worktree-chat-drafts'
@@ -35,6 +35,7 @@ export async function tearDownRemovedWorktreeRendererState(args: {
   requiredExecutionHostId: ExecutionHostId | null
   beforeRemoval: WorktreeStateBeforeRemoval
   preserveTwin: () => boolean
+  ignoreScan: boolean
   paired?: PairedWorkspaceVmCleanup
   /** The catalog the host's removal produced, when the host stamps it. */
   catalogVersion?: WorktreeCatalogVersion
@@ -111,7 +112,10 @@ export async function tearDownRemovedWorktreeRendererState(args: {
       }
     })
   } catch (error) {
-    if (current() && !preservesSameIdRendererState(get(), worktreeId, requiredExecutionHostId)) {
+    if (
+      current() &&
+      !resolveSameIdSurvivingHostId(get(), worktreeId, requiredExecutionHostId, args.ignoreScan)
+    ) {
       deleteBrowserProfile()
     }
     throw error
