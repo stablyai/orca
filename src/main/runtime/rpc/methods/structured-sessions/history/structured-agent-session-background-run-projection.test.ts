@@ -100,7 +100,7 @@ it('sends run data only to readers of it, and never lets a large run cost other 
 
   const rows = Array.from({ length: 8 }, (_, index) => `run-${index}`)
   for (const ended of [false, true]) {
-    const large = rows.map((id) => run(id, ended, 200, 0))
+    const large = rows.map((id) => run(id, ended, 1000, 0))
     const fitted = phoneFrame({
       state: 'monitoring',
       children: ended ? [] : large,
@@ -108,7 +108,8 @@ it('sends run data only to readers of it, and never lets a large run cost other 
     })
     const kept = ended ? fitted.finishedRuns! : fitted.children!
     expect(kept.map((view) => view.id)).toEqual(rows)
-    expect(kept.map((view) => view.workflow!.phases[0].failed)).toEqual(rows.map(() => 200))
+    expect(kept.map((view) => view.workflow!.phases[0].failed)).toEqual(rows.map(() => 1000))
     expect(fitted.incomplete).toBeUndefined()
+    expect(Buffer.byteLength(JSON.stringify(fitted))).toBeLessThan(640 * 1024)
   }
 })
