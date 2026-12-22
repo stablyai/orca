@@ -14,11 +14,15 @@ import {
 import type { StoreRuntimeState } from '../store-runtime-state'
 import { isRecord } from '../../../../shared/orcad-migration/orcad-migration-manifest-fields'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
+import { afterPrimaryStateWrite } from '../profile-writing/primary-state-write-runtime'
 import { scheduleSave } from '../profile-writing/write-scheduling'
 import { revokeAgentSessionPublicationFences } from '../../../runtime/agent-session/agent-session-publication-fence'
 import type { BotOfferRows } from '../../../../shared/rpc-contract/bot-remote-offer-params'
 
-type BotRuntime = Pick<StoreRuntimeState, 'state'>
+type BotRuntime = Pick<
+  StoreRuntimeState,
+  'state' | 'lastDurableWriteGeneration' | 'writeGeneration' | 'pendingDurabilityCallbacks'
+>
 
 /** The profile domains a bot write changes. */
 const BOT_SAVE_DOMAINS = [
@@ -235,7 +239,10 @@ export class BotPersistence {
   }
 
   prepareBotUpdate(previous: Bot, next: Bot): Promise<() => void> | undefined {
-    return this[botPersistenceContext].beforeUpdate?.(previous, next)
+    const { beforeUpdate, runtime } = this[botPersistenceContext]
+    return beforeUpdate?.(previous, next)?.then(
+      (release) => () => afterPrimaryStateWrite(runtime, release)
+    )
   }
 
   /** Replaces each by id in place, or appends, in one write: the cloud's older hello takes the

@@ -88,16 +88,31 @@ export async function saveBotUpdate(
   store: BotStore,
   previous: Bot,
   next: Bot,
-  writeHome: () => Promise<void>
+  writeHome: (value: Bot) => Promise<void>,
+  durable = false
 ): Promise<void> {
   const preparing = store.prepareBotUpdate?.(previous, next)
   const release = preparing && (await preparing)
+  const renamed = next.name !== previous.name
   try {
-    await writeHome()
-    if (next.name !== previous.name) {
+    await writeHome(next)
+    if (renamed) {
       store.updateFolderWorkspace(previous.folderWorkspaceId, { name: next.name })
     }
     store.saveBot(next)
+    if (release || durable) {
+      try {
+        await persistBotStore(store)
+      } catch (error) {
+        store.saveBot(previous)
+        if (renamed) {
+          store.updateFolderWorkspace(previous.folderWorkspaceId, { name: previous.name })
+        }
+        await writeHome(previous).catch(() => undefined)
+        await persistBotStore(store).catch(() => undefined)
+        throw error
+      }
+    }
   } finally {
     release?.()
   }
@@ -149,30 +164,26 @@ export async function saveBotHomeChange(
     ),
     updatedAt: now
   }
-  await saveBotUpdate(store, bot, next, async () => {
-    if (home?.known) {
-      await writeBotHome(deps.filesystem, botHomeFolder(next, deps.botsRoot()), next)
-    }
-  })
   // Recovery and Run handover require any new or replacement Home pointer to be durable on disk first.
-  if (
+  const durable = Boolean(
     (bot.remoteOfferKickoff && bot.firstRun) ||
     previousHome !== pointer.sessionId ||
     homeAgentChanged ||
     agentChanged ||
     launchChanged
-  ) {
-    await persistBotStore(store).catch(async (error: unknown) => {
-      store.saveBot(bot)
+  )
+  await saveBotUpdate(
+    store,
+    bot,
+    next,
+    async (value) => {
       if (home?.known) {
-        await writeBotHome(deps.filesystem, botHomeFolder(base, deps.botsRoot()), base).catch(
-          () => undefined
-        )
+        const record = value === bot ? base : value
+        await writeBotHome(deps.filesystem, botHomeFolder(record, deps.botsRoot()), record)
       }
-      await persistBotStore(store).catch(() => undefined)
-      throw error
-    })
-  }
+    },
+    durable
+  )
   return { previous: bot, next }
 }
 

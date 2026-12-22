@@ -45,16 +45,9 @@ export function webhookBotFiles(
           release()
           throw error
         }
-        return release
       }
-      // On opt-out the order reverses. A failed flush leaves hooks hidden until recovery.
-      return () => {
-        if (!stopped) {
-          void store.flushPendingOrThrowAsync({ trackedOnly: true }).then(release, () => {
-            console.warn('[webhooks] keeping registrations protected after a failed profile save')
-          })
-        }
-      }
+      // The store releases this ticket only after the final save or rollback is durable.
+      return release
     }
     const detach = store.beforeBotUpdate((previous, next) => {
       const enabling = botRequiresDaybreak(next)

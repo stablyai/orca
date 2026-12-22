@@ -110,35 +110,70 @@ describe('unreadable bot records', () => {
     }
   )
 
-  it('exposes an opted-out hook only after the previous host can read the bot again', async () => {
-    const ordinary = makeTestBot({ id: 'existing', agent: 'codex' })
-    const blue = makeTestBot({
-      ...ordinary,
-      launch: { model: 'alpha', options: { cyberAccessProgram: 'daybreakBlue' } }
-    })
-    seed({ bots: [], botsRequiringDaybreak: [blue] })
-    const store = createStore()
-    const files = webhookBotFiles(store)
-    const ledger = new WebhookHostLedger(testState.dir, () => 'owner', files.current)
-    const detach = files.protect(ledger)
-    ledger.saveHook({
-      hookId: 'wh_1111111111111111',
-      botId: ordinary.id,
-      automationId: 'rule',
-      epoch: 5,
-      state: 'live'
-    })
-    const visible = () =>
-      JSON.parse(readFileSync(join(testState.dir, 'webhook-host.json'), 'utf8')).hooks
-    await saveBotUpdate(store, blue, ordinary, async () => {})
-    ledger.refile()
-    expect(visible()).toEqual([])
-    await vi.waitFor(() => expect(visible()).toHaveLength(1))
-    expect(readPersistedState().bots?.map((bot) => bot.id)).toEqual([ordinary.id])
-    expect(visible()).toMatchObject([{ botId: ordinary.id, epoch: 5 }])
-    detach()
-    await quit(store)
-  })
+  it.each(['ready', 'rollback', 'retry'])(
+    'keeps hooks protected until the matching profile write is durable (%s)',
+    async (scenario) => {
+      const ordinary = makeTestBot({ id: 'existing', agent: 'codex' })
+      const blue = makeTestBot({
+        ...ordinary,
+        launch: { model: 'alpha', options: { cyberAccessProgram: 'daybreakBlue' } }
+      })
+      seed({ bots: [], botsRequiringDaybreak: [blue] })
+      const store = createStore()
+      const files = webhookBotFiles(store)
+      const ledger = new WebhookHostLedger(testState.dir, () => 'owner', files.current)
+      const detach = files.protect(ledger)
+      ledger.saveHook({
+        hookId: 'wh_1111111111111111',
+        botId: ordinary.id,
+        automationId: 'rule',
+        epoch: 5,
+        state: 'live'
+      })
+      const visible = () =>
+        JSON.parse(readFileSync(join(testState.dir, 'webhook-host.json'), 'utf8')).hooks
+      if (scenario === 'retry') {
+        // A failure can outlive the controller. A later successful save must finish the move.
+        const release = await store.prepareBotUpdate(blue, ordinary)
+        store.saveBot(ordinary)
+        const failed = vi
+          .spyOn(store, 'flushPendingOrThrowAsync')
+          .mockRejectedValue(new Error('full'))
+        release?.()
+        await expect(store.flushPendingOrThrowAsync({ trackedOnly: true })).rejects.toThrow('full')
+        failed.mockRestore()
+        ledger.refile()
+        expect(visible()).toEqual([])
+        store.saveBot({ ...ordinary, name: 'Renamed' })
+        await store.flushPendingOrThrowAsync({ trackedOnly: true })
+      } else {
+        const flush = store.flushPendingOrThrowAsync.bind(store)
+        const save = vi
+          .spyOn(store, 'flushPendingOrThrowAsync')
+          .mockImplementationOnce(async (opts) => {
+            ledger.refile()
+            expect(visible()).toEqual([])
+            if (scenario === 'rollback') {
+              throw new Error('full')
+            }
+            await flush(opts)
+          })
+        const update = () => saveBotUpdate(store, blue, ordinary, async () => {})
+        if (scenario === 'rollback') {
+          await expect(update()).rejects.toThrow('full')
+          expect(store.getBots()[0]?.launch).toEqual(blue.launch)
+          expect(readPersistedState().bots ?? []).toEqual([])
+          expect(visible()).toEqual([])
+        }
+        await update()
+        save.mockRestore()
+      }
+      expect(readPersistedState().bots?.map((bot) => bot.id)).toEqual([ordinary.id])
+      expect(visible()).toMatchObject([{ botId: ordinary.id, epoch: 5 }])
+      detach()
+      await quit(store)
+    }
+  )
 
   it('keeps Blue bots out of legacy launch lists until the owner opts out', async () => {
     const ordinary = makeTestBot({ id: 'plain' })

@@ -251,9 +251,10 @@ export class BotController {
         updated.avatarRevision = (bot.avatarRevision ?? 0) + 1
       }
       const next = stampBotLinkOwners(bot, updated, () => this.deps.accountUserId?.() ?? null)
-      await saveBotUpdate(store, bot, next, async () => {
+      await saveBotUpdate(store, bot, next, async (value) => {
         if (home.known || pictureChoice) {
-          await writeBotHome(this.deps.filesystem, botHomeFolder(next, this.deps.botsRoot()), next)
+          const folder = botHomeFolder(value, this.deps.botsRoot())
+          await writeBotHome(this.deps.filesystem, folder, value)
           this.specialties.delete(bot.id)
         }
       })
