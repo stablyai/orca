@@ -27,7 +27,7 @@ const READ_SELECT_ACCESSIBLE_NAME = `
     const isHidden = (node) => {
       if (node.hidden || node.getAttribute('aria-hidden') === 'true') { return true; }
       const style = view.getComputedStyle(node);
-      return style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse';
+      return style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse' || style.contentVisibility === 'hidden';
     };
     const maxChars = ${MAX_SELECT_POPUP_LABEL_LENGTH} * 2;
     let visitedNodes = 0;
@@ -35,7 +35,8 @@ const READ_SELECT_ACCESSIBLE_NAME = `
     const hasHiddenAncestor = (node) => {
       for (let cur = node.parentElement, depth = 0; cur && depth < ${MAX_SELECT_POPUP_NAME_DEPTH} && visitedNodes < ${MAX_SELECT_POPUP_NAME_NODES}; cur = cur.parentElement, depth++) {
         visitedNodes += 1;
-        if (cur.hidden || view.getComputedStyle(cur).display === 'none') { return true; }
+        const style = view.getComputedStyle(cur);
+        if (cur.hidden || style.display === 'none' || style.contentVisibility === 'hidden') { return true; }
       }
       return false;
     };
@@ -75,7 +76,7 @@ const READ_SELECT_ACCESSIBLE_NAME = `
         if (!isRoot) {
           if (!rootHidden && (node.hidden || node.getAttribute('aria-hidden') === 'true')) { return; }
           const style = view.getComputedStyle(node);
-          if (!rootHidden && (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse')) { return; }
+          if (!rootHidden && (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse' || style.contentVisibility === 'hidden')) { return; }
           isBlock = Boolean(style.display) && !style.display.startsWith('inline') && style.display !== 'contents';
         }
         if (isBlock) { push(' ', false); }
@@ -85,10 +86,26 @@ const READ_SELECT_ACCESSIBLE_NAME = `
         } else if (tag === 'IMG' || tag === 'AREA' || (tag === 'INPUT' && node.type === 'image')) {
           const alt = normalize(node.getAttribute('alt') || '');
           if (alt) { push(' ' + alt + ' ', true); }
-        } else {
-          const children = tag === 'SLOT' && typeof node.assignedNodes === 'function'
-            ? node.assignedNodes({ flatten: true })
-            : node.childNodes;
+        } else if (tag === 'TEXTAREA') {
+          const val = normalize(node.value || '');
+          if (val) { push(' ' + val + ' ', true); }
+        } else if (tag === 'INPUT') {
+          const inputType = (node.type || 'text').toLowerCase();
+          const val = inputType === 'range'
+            ? normalize(node.getAttribute('aria-valuetext') || node.getAttribute('aria-valuenow') || node.value || '')
+            : (inputType === 'hidden' || inputType === 'password' || inputType === 'checkbox' || inputType === 'radio' || inputType === 'file' ? '' : normalize(node.value || ''));
+          if (val) { push(' ' + val + ' ', true); }
+        } else if (tag === 'SELECT') {
+          const selected = node.selectedOptions && node.selectedOptions.length
+            ? Array.from(node.selectedOptions).slice(0, 8).map((o) => normalize(o.label || o.textContent || '')).filter(Boolean).join(' ')
+            : '';
+          if (selected) { push(' ' + selected + ' ', true); }
+        } else if (depth < ${MAX_SELECT_POPUP_NAME_DEPTH}) {
+          const children = node.shadowRoot
+            ? node.shadowRoot.childNodes
+            : tag === 'SLOT' && typeof node.assignedNodes === 'function'
+              ? node.assignedNodes({ flatten: true })
+              : node.childNodes;
           for (let i = 0; i < children.length && visitedNodes < ${MAX_SELECT_POPUP_NAME_NODES} && totalChars <= maxChars; i++) {
             walk(children[i], depth + 1, false);
           }
@@ -96,7 +113,8 @@ const READ_SELECT_ACCESSIBLE_NAME = `
         if (isBlock) { push(' ', false); }
       };
       walk(rootNode, 0, true);
-      return normalize(parts.join(''));
+      const collected = normalize(parts.join(''));
+      return collected || normalize(rootNode.getAttribute('title') || '');
     };
     const readLabels = () => {
       if (!select.labels || !select.labels.length) { return ''; }

@@ -10,7 +10,7 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-function readOpenSelectLabel(select: HTMLSelectElement): string | undefined {
+function evalOpenSelectPopup(select: HTMLSelectElement): string {
   Object.defineProperty(select, 'matches', { value: () => true, configurable: true })
   for (const option of select.options) {
     Object.defineProperty(option, 'label', { value: option.textContent ?? '', configurable: true })
@@ -20,7 +20,15 @@ function readOpenSelectLabel(select: HTMLSelectElement): string | undefined {
   if (typeof raw !== 'string') {
     throw new Error('expected REMOTE_OPEN_SELECT_POPUP_EXPRESSION to return JSON')
   }
-  return readRemoteSelectPopupResult({ result: raw })?.popup?.label
+  return raw
+}
+
+function readOpenSelectLabel(select: HTMLSelectElement): string | undefined {
+  const popup = readRemoteSelectPopupResult({ result: evalOpenSelectPopup(select) })?.popup
+  if (!popup) {
+    throw new Error('expected an open select popup')
+  }
+  return popup.label
 }
 
 function getSelect(root: ParentNode, id: string): HTMLSelectElement {
@@ -34,11 +42,11 @@ function getSelect(root: ParentNode, id: string): HTMLSelectElement {
 describe('remote browser select popup accessible name', () => {
   it('excludes wrapped select option text and hidden descendants from <label>', () => {
     document.body.innerHTML =
-      '<label>Window <span aria-hidden="true">*</span><span style="display:none">err</span><b>size</b> <select id="s"><option>Small</option><option>Large</option></select></label>'
+      '<label>Window <span aria-hidden="true">*</span><span style="display:none">err</span><span style="content-visibility:hidden">loading</span><b>size</b> <select id="s"><option>Small</option><option>Large</option></select></label>'
     expect(readOpenSelectLabel(getSelect(document, 's'))).toBe('Window size')
   })
 
-  it('resolves aria-labelledby in ID order, including hidden targets, shadow roots, and self-references', () => {
+  it('resolves aria-labelledby in ID order, including hidden targets, shadow roots, embedded controls, title fallback, and self-references', () => {
     document.body.innerHTML =
       '<span id="b" hidden>size</span><span id="a" style="visibility:hidden"><span>Window</span></span><select id="s" aria-labelledby="a b" aria-label="ignored"><option>A</option></select>'
     expect(readOpenSelectLabel(getSelect(document, 's'))).toBe('Window size')
@@ -46,6 +54,20 @@ describe('remote browser select popup accessible name', () => {
     document.body.innerHTML =
       '<span id="p">Window</span><label for="s">size</label><select id="s" aria-labelledby="p s"><option>Small</option></select>'
     expect(readOpenSelectLabel(getSelect(document, 's'))).toBe('Window size')
+
+    document.body.innerHTML =
+      '<span id="l">Repeat <input value="5"> times</span><select id="s" aria-labelledby="l"><option>A</option></select>'
+    expect(readOpenSelectLabel(getSelect(document, 's'))).toBe('Repeat 5 times')
+
+    document.body.innerHTML =
+      '<span id="t" title="Country"></span><select id="s" aria-labelledby="t"><option>US</option></select>'
+    expect(readOpenSelectLabel(getSelect(document, 's'))).toBe('Country')
+
+    document.body.innerHTML =
+      '<span id="sh"></span><select id="s" aria-labelledby="sh"><option>Dark</option></select>'
+    const shadowTarget = document.getElementById('sh')!.attachShadow({ mode: 'open' })
+    shadowTarget.textContent = 'Shadow label'
+    expect(readOpenSelectLabel(getSelect(document, 's'))).toBe('Shadow label')
 
     document.body.innerHTML = '<div id="host"></div>'
     const host = document.getElementById('host')!
@@ -70,8 +92,12 @@ describe('remote browser select popup accessible name', () => {
 
   it('caps oversized names on both page and renderer sides without splitting a UTF-16 surrogate pair', () => {
     const oversized = `${'a'.repeat(499)}🚀tail`
-    document.body.innerHTML = `<select id="s" aria-label="${oversized}"><option>A</option></select>`
-    expect(readOpenSelectLabel(getSelect(document, 's'))).toBe('a'.repeat(499))
+    document.body.innerHTML = '<select id="s"><option>A</option></select>'
+    const select = getSelect(document, 's')
+    select.setAttribute('aria-label', oversized)
+    expect(JSON.parse(evalOpenSelectPopup(select))).toMatchObject({
+      popup: { label: 'a'.repeat(499) }
+    })
 
     const forged = readRemoteSelectPopupResult({
       result: JSON.stringify({
