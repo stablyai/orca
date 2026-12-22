@@ -190,6 +190,7 @@ export function formatSettledStatusTitle(input: {
 }
 
 export function buildStatusCard(input: {
+  loadingImage?: string
   statusText: string
   steps?: readonly LarkCardStep[]
   canStop?: boolean
@@ -206,7 +207,9 @@ export function buildStatusCard(input: {
       elements: [
         {
           tag: 'div',
-          icon: { tag: 'standard_icon', token: statusIconToken(statusText), color: 'blue' },
+          icon: input.loadingImage
+            ? { tag: 'custom_icon', img_key: input.loadingImage, size: '16px 16px' }
+            : { tag: 'standard_icon', token: statusIconToken(statusText), color: 'blue' },
           text: { tag: 'plain_text', content: statusText, lines: 1 }
         }
       ]

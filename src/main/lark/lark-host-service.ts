@@ -61,6 +61,7 @@ export class LarkHostService {
       const app = this.appsCache.get(appId)
       return app && (this.deps.getBots().find((b) => b.id === app.botId)?.name ?? app.botName)
     }
+    const updateApp = this.updateAppMetadata.bind(this)
     this.bridge = new LarkBridge({
       seam: deps.seam,
       host: deps.host,
@@ -79,13 +80,11 @@ export class LarkHostService {
       getInstallationId: (appId) => this.appsCache.get(appId)?.installationId,
       replyJournal: this.replies.journal,
       onSendOutcome: (appId, outcome) =>
-        recordLarkSendOutcome(
-          this.updateAppMetadata.bind(this),
-          this.appsCache.get(appId),
-          outcome
-        ),
+        recordLarkSendOutcome(updateApp, this.appsCache.get(appId), outcome),
       now: deps.now,
       outboxRetryBaseMs: deps.outboxRetryBaseMs,
+      getSingleCardBotId: (appId) => this.appsCache.get(appId)?.botId,
+      readSingleCardProgress: deps.readSingleCardProgress,
       topicHistoryTimeoutMs: deps.topicHistoryTimeoutMs
     })
     this.router = new LarkRouter({

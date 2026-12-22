@@ -105,6 +105,7 @@ function fitCardBodyToLimit(
 }
 
 export function buildPromptCard(input: {
+  singleCard?: boolean
   promptId: string
   kind: 'approval' | 'question'
   title: string
@@ -151,7 +152,12 @@ export function buildPromptCard(input: {
         behaviors: [
           {
             type: 'callback',
-            value: { action: 'answer', promptId: input.promptId, optionId: option.id }
+            value: {
+              action: 'answer',
+              promptId: input.promptId,
+              optionId: option.id,
+              ...(input.singleCard ? { singleCard: true } : {})
+            }
           }
         ]
       })

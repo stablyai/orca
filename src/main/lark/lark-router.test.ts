@@ -582,6 +582,7 @@ describe('LarkRouter', () => {
           kind: 'approval',
           title: 'Run shell command',
           openMessageId: 'om_prompt_1',
+          singleCard: true,
           options: [{ id: 'allow', label: 'Allow' }]
         }),
         retire: async () => undefined
@@ -615,12 +616,21 @@ describe('LarkRouter', () => {
     })
     expect(answers).toHaveLength(0)
 
+    const stale = await router.handleCardAction({
+      appId: APP_A,
+      operatorOpenId: 'ou_owner_ada',
+      openMessageId: 'om_prompt_1',
+      openChatId: 'oc_grp_allowed',
+      actionValue: { action: 'answer', optionId: 'allow', promptId: 'old', singleCard: true }
+    })
+    expect(stale).toEqual({ toast: { type: 'info', content: 'This prompt is no longer pending.' } })
+    expect(answers).toHaveLength(0)
     const ownerApprove = await router.handleCardAction({
       appId: APP_A,
       operatorOpenId: 'ou_owner_ada',
       openMessageId: 'om_prompt_1',
       openChatId: 'oc_grp_allowed',
-      actionValue: { action: 'answer', optionId: 'allow' }
+      actionValue: { action: 'answer', optionId: 'allow', promptId: 'prompt_1', singleCard: true }
     })
     expect(ownerApprove).toEqual({ toast: { type: 'success', content: 'Response sent.' } })
     expect(answers).toEqual([
@@ -734,5 +744,66 @@ describe('LarkRouter', () => {
       mentionedBot: false,
       text: '@Scout check logs'
     })
+  })
+
+  it('requires a current structured user mention and a matching group binding', async () => {
+    vi.stubEnv('ORCA_LARK_SINGLE_CARD_BOT_ID', 'bot-scout')
+    vi.stubEnv('ORCA_LARK_SINGLE_CARD_APP_ID', APP_A)
+    vi.stubEnv('ORCA_LARK_SINGLE_CARD_CHAT_ID', 'oc_grp_shared')
+    vi.stubEnv('ORCA_LARK_SINGLE_CARD_ENABLED', '1')
+    try {
+      const { router, routed, stateStore } = setup([
+        makeApp({ appId: APP_A, botOpenId: 'ou_bot_scout' })
+      ])
+      stateStore.upsertThread({
+        appId: APP_A,
+        threadId: 'omt_shared',
+        rootMessageId: 'om_root',
+        chatId: 'oc_grp_shared',
+        botId: 'bot-scout',
+        now: 1
+      })
+      const msg = {
+        appId: APP_A,
+        messageId: 'om_yes',
+        chatId: 'oc_grp_shared',
+        chatType: 'group',
+        threadId: 'omt_shared',
+        rootId: 'om_root',
+        msgType: 'text',
+        content: JSON.stringify({ text: 'Status update' }),
+        senderOpenId: 'ou_owner_ada',
+        senderType: 'user',
+        mentions: [{ key: '@_user_1', openId: 'ou_bot_scout' }]
+      }
+      await router.handleMessage({
+        ...msg,
+        messageId: 'om_fake',
+        mentions: [],
+        content: JSON.stringify({ text: '@Scout' })
+      })
+      await router.handleMessage({ ...msg, messageId: 'om_foreign', chatId: 'oc_other' })
+      await router.handleMessage({ ...msg, messageId: 'om_bot', senderType: 'app' })
+      await router.handleMessage({
+        ...msg,
+        messageId: 'om_other',
+        mentions: [{ key: '@_user_1', openId: 'ou_pip' }]
+      })
+      expect(routed).toHaveLength(0)
+      await router.handleMessage(msg)
+      expect(routed).toHaveLength(1)
+      expect(routed[0].mentionedBot).toBe(true)
+      // 其他群的合法话题仍由原准入处理，不能复用指定群的绑定。
+      await router.handleMessage({
+        ...msg,
+        chatId: 'oc_other',
+        messageId: 'om_valid_else',
+        threadId: 'omt_else',
+        rootId: 'om_else'
+      })
+      expect(routed.map((r) => r.event.messageId)).toEqual(['om_yes', 'om_valid_else'])
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 })

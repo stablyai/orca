@@ -78,6 +78,16 @@ export class ConnectorPromptCards<C> {
     return true
   }
 
+  // 发卡期间也要保留提示，避免后到的进度覆盖按钮。
+  hasPending(externalId: string, exceptPromptId?: string): boolean {
+    for (const slot of this.slots.values()) {
+      if (slot.externalId === externalId && slot.promptId !== exceptPromptId) {
+        return true
+      }
+    }
+    return false
+  }
+
   /** The open card a button tap belongs to. */
   find(key: string): C | undefined {
     for (const slot of this.slots.values()) {

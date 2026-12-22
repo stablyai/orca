@@ -2,7 +2,7 @@
 import { mkdtempSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ConnectorReply } from '../../shared/rpc-contract/connectors/connector-params'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
@@ -100,6 +100,7 @@ describe('local connector outbound files (RPC -> shared owner -> Feishu REST)', 
     })
   })
 
+  afterEach(() => vi.unstubAllEnvs())
   afterEach(async () => {
     setStructuredAgentSessionHost(null)
     bridge.stopWatching()
@@ -158,6 +159,39 @@ describe('local connector outbound files (RPC -> shared owner -> Feishu REST)', 
       }
     }
   }
+
+  it('rejects mixed single-card replies before queuing text even during an edit', async () => {
+    vi.stubEnv('ORCA_LARK_SINGLE_CARD_ENABLED', '1')
+    vi.stubEnv('ORCA_LARK_SINGLE_CARD_APP_ID', APP_ID)
+    vi.stubEnv('ORCA_LARK_SINGLE_CARD_BOT_ID', BOT.id)
+    vi.stubEnv('ORCA_LARK_SINGLE_CARD_CHAT_ID', 'group')
+    const externalId = larkConversationExternalId(APP_ID, 'topic')
+    stateStore.upsertThread({
+      appId: APP_ID,
+      threadId: 'topic',
+      rootMessageId: 'root',
+      chatId: 'group',
+      botId: BOT.id,
+      now: 1
+    })
+    stateStore.upsertPendingStatusCard({
+      appId: APP_ID,
+      externalId,
+      messageId: 'card',
+      deliveryIds: ['a'],
+      createdAt: 1,
+      singleCard: true,
+      patchedAnswerDeliveryId: 'a',
+      patchConfirmed: false
+    })
+    const path = join(dir, 'notes.txt')
+    writeFileSync(path, 'notes')
+    const result = await makeRpc({ source: 'lark', externalId })({ text: 'mixed', files: [path] })
+    expect(result.ok).toBe(false)
+    expect(await journal.read()).toHaveLength(0)
+    expect(server.ops).toHaveLength(0)
+    expect(server.uploads).toHaveLength(0)
+  })
 
   it('drains earlier queued words before sending image and typed file messages over real Feishu REST', async () => {
     const extId = larkConversationExternalId(APP_ID, 'oc_dm_wren')

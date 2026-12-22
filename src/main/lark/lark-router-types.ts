@@ -25,6 +25,7 @@ export type LarkRoutedMessage = {
 export type LarkPendingPrompt = {
   appId: string
   externalId: string
+  singleCard?: boolean
   promptId: string
   kind: 'approval' | 'question'
   title: string

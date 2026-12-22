@@ -1,13 +1,14 @@
 // Local async JSON state for Feishu/Lark: active threads, seen people, and 7-day message_id dedup.
+import { LarkHandoffSnapshot } from './lark-handoff-snapshot'
 import {
   capForApp,
+  capThreads,
+  capPendingCards,
   clonePendingStatusCard,
   deleteForApp,
   listForApp,
   pairKey,
   readSnapshotFile,
-  serializeSnapshot,
-  writeSnapshotFile,
   type LarkPendingStatusCard,
   type LarkSeenPerson,
   type LarkThreadRecord
@@ -17,10 +18,8 @@ export type { LarkPendingStatusCard, LarkSeenPerson, LarkThreadRecord }
 
 export const LARK_SEEN_MESSAGE_TTL_MS = 7 * 24 * 60 * 60 * 1_000
 const PRUNE_EVERY_INSERTS = 100
-const MAX_THREADS_PER_APP = 1_000
 const MAX_SEEN_PEOPLE_PER_APP = 2_000
 const MAX_SEEN_MESSAGES = 50_000
-const MAX_PENDING_CARDS_PER_APP = 500
 const DEFAULT_PERSIST_DEBOUNCE_MS = 50
 
 export class LarkStateStore {
@@ -31,6 +30,7 @@ export class LarkStateStore {
     string,
     { appId: string; messageId: string; seenAt: number }
   >()
+  private readonly handoffs: LarkHandoffSnapshot
   private readonly pendingStatusCards = new Map<string, LarkPendingStatusCard>()
   private insertsSincePrune = 0
   private dirty = false
@@ -44,6 +44,7 @@ export class LarkStateStore {
 
   constructor(filePath: string = ':memory:', options?: { persistDebounceMs?: number }) {
     this.filePath = filePath
+    this.handoffs = new LarkHandoffSnapshot(filePath)
     this.persistDebounceMs = options?.persistDebounceMs ?? DEFAULT_PERSIST_DEBOUNCE_MS
   }
 
@@ -68,6 +69,7 @@ export class LarkStateStore {
     }
     if (res.status === 'ok') {
       const { threads, seenPeople, seenMessages, pendingStatusCards = [] } = res.snapshot
+      await this.handoffs.restore(threads, pendingStatusCards)
       threads.forEach((t) => this.threads.set(pairKey(t.appId, t.threadId), t))
       seenPeople.forEach((p) => this.seenPeople.set(pairKey(p.appId, p.openId), p))
       seenMessages.forEach((m) => this.seenMessages.set(pairKey(m.appId, m.messageId), m))
@@ -161,7 +163,7 @@ export class LarkStateStore {
       createdAt: existing?.createdAt ?? now,
       updatedAt: now
     })
-    capForApp(this.threads, fields.appId, MAX_THREADS_PER_APP, (thread) => thread.updatedAt)
+    capThreads(this.threads, fields.appId, this.pendingStatusCards)
     this.schedulePersist()
   }
 
@@ -222,7 +224,7 @@ export class LarkStateStore {
   upsertPendingStatusCard(card: LarkPendingStatusCard): void {
     const key = pairKey(card.appId, card.messageId)
     this.pendingStatusCards.set(key, clonePendingStatusCard(card, true))
-    capForApp(this.pendingStatusCards, card.appId, MAX_PENDING_CARDS_PER_APP, (e) => e.createdAt)
+    capPendingCards(this.pendingStatusCards, card.appId)
     this.schedulePersist()
   }
 
@@ -306,7 +308,12 @@ export class LarkStateStore {
           return
         }
         this.dirty = false
-        await this.writeSnapshot()
+        await this.handoffs.save({
+          threads: this.threads.values(),
+          seenPeople: this.seenPeople.values(),
+          seenMessages: this.seenMessages.values(),
+          pendingStatusCards: [...this.pendingStatusCards.values()]
+        })
         this.lastWriteError = null
       })
       .catch((error) => {
@@ -314,17 +321,5 @@ export class LarkStateStore {
         this.lastWriteError = error
         console.warn('[lark] Failed to persist state file:', error)
       })
-  }
-
-  private async writeSnapshot(): Promise<void> {
-    await writeSnapshotFile(
-      this.filePath,
-      serializeSnapshot({
-        threads: this.threads.values(),
-        seenPeople: this.seenPeople.values(),
-        seenMessages: this.seenMessages.values(),
-        pendingStatusCards: [...this.pendingStatusCards.values()]
-      })
-    )
   }
 }

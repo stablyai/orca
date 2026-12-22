@@ -1,4 +1,5 @@
 // Normalized event and callback decoders for Feishu/Lark WebSocket Long Connection payloads.
+import { isSingleCardGroup } from './lark-single-card-scope'
 import { asLarkRecord, asLarkString, type LarkRawRecord } from './lark-http-transport'
 
 export type LarkMessageMention = {
@@ -136,7 +137,9 @@ export function decodeInboundMessageEvent(
     msgType: asLarkString(message.message_type) ?? 'text',
     content: asLarkString(message.content) ?? '',
     senderOpenId: asLarkString(senderId?.open_id) ?? '',
-    senderType: asLarkString(sender?.sender_type) ?? 'user',
+    senderType:
+      asLarkString(sender?.sender_type) ??
+      (message.chat_type === 'group' && isSingleCardGroup(appId, chatId) ? '' : 'user'),
     mentions: decodeLarkMentions(message.mentions),
     createTime: asLarkString(message.create_time)
   }

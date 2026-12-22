@@ -1,4 +1,5 @@
 // Direct 1:1 appId -> botId router, card callbacks, and manual owner pairing over shared admission.
+import { isSingleCardGroup } from './lark-single-card-scope'
 import type { Bot } from '../../shared/bot-types'
 import { LocalConnectorAdmission } from '../local-connectors/admission'
 import { canActOnLocalConversation } from '../local-connectors/sender-role'
@@ -148,6 +149,19 @@ export class LarkRouter {
             null)
       }
     }
+    // 指定机器人群聊仅接收本群真人当条直接提及，已绑定话题不替代本次授权。
+    if (
+      isGroup &&
+      bot.id === process.env.ORCA_LARK_SINGLE_CARD_BOT_ID &&
+      (isSingleCardGroup(app.appId, event.chatId) ||
+        (thread && isSingleCardGroup(app.appId, thread.chatId))) &&
+      (!mentionedBot ||
+        event.senderType !== 'user' ||
+        !event.senderOpenId ||
+        (thread && (thread.chatId !== event.chatId || thread.botId !== bot.id)))
+    ) {
+      return
+    }
     const attachments =
       text === null ? listLarkMessageAttachments(event.msgType, event.content) : []
     const muteThreadId = isGroup ? (thread?.threadId ?? event.threadId ?? event.rootId) : undefined
@@ -257,15 +271,26 @@ export class LarkRouter {
     const mapKey = `${event.appId}:${event.openMessageId}`
     const prompt = this.promptCards.find(mapKey)
     const optionId = asLarkString(event.actionValue.optionId)
+    // 同一卡可先后显示多个问题，旧按钮不能回答新问题或覆盖最终结果。
+    if (
+      (prompt?.singleCard || event.actionValue.singleCard === true) &&
+      (!prompt?.singleCard ||
+        prompt.promptId !== event.actionValue.promptId ||
+        !prompt.options?.some((o) => o.id === optionId))
+    ) {
+      return toast('info', 'This prompt is no longer pending.')
+    }
     if (!prompt || !optionId) {
       return staleCardResponse(prompt?.title ?? bot.name, 'This prompt has already been resolved.')
     }
     const settled = await this.deps.onPromptAnswer?.(prompt, optionId, event.operatorOpenId)
     if (settled) {
-      this.promptCards.drop(prompt)
+      if (this.promptCards.find(mapKey) === prompt) {
+        this.promptCards.drop(prompt)
+      }
       return toast('success', 'Response sent.')
     }
-    return this.promptCards.find(mapKey)
+    return prompt.singleCard || this.promptCards.find(mapKey)
       ? toast('info', 'This prompt is no longer pending.')
       : staleCardResponse(prompt.title, 'This prompt is no longer pending.')
   }

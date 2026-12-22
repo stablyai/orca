@@ -39,10 +39,12 @@ export type OutboundFileSendResult = {
 
 type SenderHost = {
   bridge: {
+    blocksFiles?(externalId: string, turnId: number): boolean
     sendFiles(
       externalId: string,
       replyId: string,
-      files: readonly OutboundFileItem[]
+      files: readonly OutboundFileItem[],
+      turnId?: number
     ): Promise<OutboundFileSendResult>
   }
 }
@@ -196,12 +198,20 @@ export async function sendLocalFiles(input: {
   if (!host) {
     throw refusalFor(source, prepared[0]!.name, 'unreachable', 'none', [])
   }
+  if (host.bridge.blocksFiles?.(externalId, turnId)) {
+    throw refusalFor(source, prepared[0]!.name, 'rejected', 'none', [])
+  }
   const text = input.text?.trim()
   if (text) {
     await queueLocalReply(journal, { paneKey, replyId, key, text: input.text!, turnId })
     wakeReplyDrainers(runtime)
   }
-  const { sent, failed } = await host.bridge.sendFiles(externalId, replyId, prepared)
+  const { sent, failed } = await host.bridge.sendFiles(
+    externalId,
+    replyId,
+    prepared,
+    ...(source === 'lark' ? [turnId] : [])
+  )
   if (sent > 0 || failed === 'unknown_outcome') {
     connectorPostAttempts.attempted(paneKey, replyId, externalId)
   }

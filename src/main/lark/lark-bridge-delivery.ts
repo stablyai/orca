@@ -1,16 +1,7 @@
 // Outbound Card JSON 2.0 and file delivery helpers for LarkBridge.
-import type {
-  ConnectorAsker,
-  ConnectorContextItem
-} from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorAsker, ConnectorContextItem } from '../../shared/connector-asker-contract'
 import { localConnectorContextItem } from '../local-connectors/admission'
-import {
-  LARK_WORKING_STATUS_TEXT,
-  buildNoteCard,
-  buildStatusCard,
-  prepareAnswerDelivery,
-  type LarkCard2
-} from './lark-cards'
+import { buildNoteCard, buildStatusCard, prepareAnswerDelivery, type LarkCard2 } from './lark-cards'
 import type { LarkTurnActivityState } from './lark-turn-progress'
 import { isLarkTransientError, LarkApiError } from './lark-http-transport'
 import { larkMentionNote } from './lark-mentions'
@@ -23,6 +14,8 @@ import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router'
 import type { LarkStateStore } from './lark-state-store'
 
+import { shouldUseSingleCard, initialLarkStatus } from './lark-single-card-scope'
+export { shouldUseSingleCard }
 export type LarkDeliveryTarget = {
   appId: string
   botName: string
@@ -30,6 +23,7 @@ export type LarkDeliveryTarget = {
   receiveIdType?: 'chat_id' | 'open_id'
   replyToMessageId?: string
   isGroup: boolean
+  singleCard?: boolean
 }
 
 export type ActiveLarkTurnUi = LarkDeliveryTarget &
@@ -37,6 +31,7 @@ export type ActiveLarkTurnUi = LarkDeliveryTarget &
     /** Delivery ids (inbound Lark message ids) of the messages this turn answers. */
     deliveryIds: string[]
     statusMessageId?: string
+    partialIds?: string[]
     lastPatchedAt: number
     startedAt: number
   }
@@ -74,7 +69,11 @@ export function buildConnectorAsker(
 ): ConnectorAsker {
   const name = options?.senderName ?? routed.senderName
   const tagged = larkMentionNote(routed.event, routed.app.botOpenId)
-  const note = [tagged, options?.note].filter(Boolean).join('\n')
+  // Only the routed platform mention is trusted, even when its text has been stripped.
+  const addressed = shouldUseSingleCard(routed)
+    ? '[Orca: This message directly mentioned you in Lark. Reply publicly or ask for clarification if needed.]'
+    : undefined
+  const note = [tagged, options?.note, addressed].filter(Boolean).join('\n')
   return {
     userId: routed.event.senderOpenId,
     ...(name ? { name } : {}),
@@ -104,8 +103,12 @@ export async function replyPreferringThread<T>(
   reply: (inThread: boolean) => Promise<T>,
   replyInThreadDisabled: Set<string> | undefined,
   appId: string,
-  chatId: string
+  chatId: string,
+  singleCard = false
 ): Promise<T> {
+  if (singleCard) {
+    return reply(true)
+  }
   const key = chatKey(appId, chatId)
   if (replyInThreadDisabled?.has(key)) {
     return reply(false)
@@ -137,6 +140,9 @@ export async function deliverLarkMessage(
   options: { replyInThreadDisabled?: Set<string>; uuid?: string } = {}
 ): Promise<{ messageId: string }> {
   const replyToMessageId = target.replyToMessageId
+  if (target.isGroup && !replyToMessageId && target.singleCard) {
+    throw new Error('Single-card replies require a thread root')
+  }
   if (!target.isGroup || !replyToMessageId) {
     return client.sendMessage({
       receiveIdType: target.receiveIdType ?? 'chat_id',
@@ -157,7 +163,8 @@ export async function deliverLarkMessage(
       }),
     options.replyInThreadDisabled,
     target.appId,
-    target.chatId
+    target.chatId,
+    target.singleCard
   )
 }
 
@@ -168,24 +175,29 @@ export async function openLarkGroupThread(
 ): Promise<{ threadId: string; statusMessageId?: string }> {
   const initialContainerId = routed.event.threadId ?? routed.event.messageId
   const provisionalExternalId = larkConversationExternalId(routed.app.appId, initialContainerId)
+  const singleCard = shouldUseSingleCard(routed)
+  const initial = await initialLarkStatus(client, singleCard, routed.event.chatId)
   const buildInitialCard = (externalId: string) =>
-    buildStatusCard({
-      statusText: LARK_WORKING_STATUS_TEXT,
-      canStop: true,
-      stopValue: { action: 'stop', externalId }
-    })
+    buildStatusCard({ ...initial, canStop: true, stopValue: { action: 'stop', externalId } })
   const res = await replyPreferringThread(
     (replyInThread) =>
       client.replyMessage({
         messageId: routed.event.messageId,
         msgType: 'interactive',
         content: buildInitialCard(provisionalExternalId),
+        ...(singleCard ? { uuid: routed.event.messageId } : {}),
         replyInThread
       }),
     replyInThreadDisabled,
     routed.app.appId,
-    routed.event.chatId
-  )
+    routed.event.chatId,
+    singleCard
+  ).catch(async (error: unknown) => {
+    if (singleCard) {
+      await notifyLarkDispatchFailed(client, routed.event.messageId, routed.event.messageId)
+    }
+    throw error
+  })
   const threadId = routed.event.threadId ?? res.threadId ?? routed.event.messageId
   const statusMessageId = res.messageId || undefined
   // Patch the initial card immediately when the platform minted a distinct threadId so Stop matches at t=0.
@@ -265,22 +277,25 @@ export async function deliverLarkAnswer(
 
 export function notifyLarkDispatchFailed(
   client: LarkRestClient | null | undefined,
-  messageId: string
+  messageId: string,
+  uuid?: string
 ): Promise<void> {
-  return replyLarkNote(client, messageId, "Couldn't start on this. Send it again.")
+  return replyLarkNote(client, messageId, "Couldn't start on this. Send it again.", uuid)
 }
 
 /** Best effort: posts a grey Card 2.0 system note; a notice that cannot be posted is dropped. */
 export async function replyLarkNote(
   client: LarkRestClient | null | undefined,
   messageId: string,
-  text: string
+  text: string,
+  uuid?: string
 ): Promise<void> {
   await client
     ?.replyMessage({
       messageId,
       msgType: 'interactive',
       content: buildNoteCard(text),
+      ...(uuid ? { uuid } : {}),
       replyInThread: false
     })
     .catch(() => undefined)

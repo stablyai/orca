@@ -1,4 +1,5 @@
 // Snapshot schema, parser and small helpers for the Feishu/Lark local state file.
+import { larkConversationExternalId } from './lark-message-text'
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
@@ -24,16 +25,7 @@ export type LarkSeenPerson = {
   dmChatId?: string
 }
 
-export type LarkPendingStatusCard = {
-  appId: string
-  externalId: string
-  messageId: string
-  deliveryIds: string[]
-  createdAt: number
-  patchedAnswerDeliveryId?: string
-  patchConfirmed?: boolean
-  patchFolded?: boolean
-}
+export type LarkPendingStatusCard = z.infer<typeof LarkPendingStatusCardSchema>
 
 const LarkThreadRecordSchema = lazyZodSchema(() =>
   z.object({
@@ -75,6 +67,27 @@ const LarkPendingStatusCardSchema = lazyZodSchema(() =>
     createdAt: z.number(),
     patchedAnswerDeliveryId: z.string().optional(),
     patchConfirmed: z.boolean().optional(),
+    singleCard: z.boolean().optional(),
+    singleCardTurnId: z.number().optional(),
+    singleCardTurnEnded: z.boolean().optional(),
+    singleCardReplies: z
+      .array(
+        z.object({
+          id: z.string(),
+          ids: z.array(z.string()),
+          text: z.string(),
+          answered: z.boolean().optional(),
+          pending: z.boolean().optional(),
+          root: z.string().optional()
+        })
+      )
+      .optional(),
+    singleCardRoot: z.string().optional(),
+    pendingFinalAnswered: z.boolean().optional(),
+    pendingFinal: z.string().optional(),
+    singleCardStatus: z.string().optional(),
+    singleCardAsker: z.string().optional(),
+    singleCardNotified: z.boolean().optional(),
     patchFolded: z.boolean().optional()
   })
 )
@@ -93,6 +106,24 @@ export function pairKey(appId: string, id: string): string {
   return `${appId}\0${id}`
 }
 
+export const MAX_ACTIVE_SINGLE_CARDS = 500
+export function needsSingleCardSlot(card: LarkPendingStatusCard) {
+  return (
+    hasPendingHandoff(card) ||
+    Boolean(
+      card.singleCard &&
+      (card.pendingFinal !== undefined ||
+        card.singleCardReplies?.some((r) => r.pending) ||
+        !card.patchConfirmed ||
+        (card.singleCardTurnId !== undefined && !card.singleCardTurnEnded))
+    )
+  )
+}
+
+export function hasPendingHandoff(card: LarkPendingStatusCard) {
+  return Boolean(card.singleCardRoot || card.singleCardReplies?.some((r) => r.root))
+}
+
 export function clonePendingStatusCard(
   card: LarkPendingStatusCard,
   dedupeDeliveries = false
@@ -107,17 +138,42 @@ export function isEnoent(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
 }
 
+// 已确认交接只能靠原卡和话题恢复，独立保留到交接结束。
+export function capThreads(
+  threads: Map<string, LarkThreadRecord>,
+  appId: string,
+  cards: Map<string, LarkPendingStatusCard>
+) {
+  const max = 1000
+  if (threads.size <= max) {
+    return
+  }
+  const active = new Set([...cards.values()].filter(needsSingleCardSlot).map((c) => c.externalId))
+  capForApp(
+    threads,
+    appId,
+    max,
+    (t) => t.updatedAt,
+    (t) => active.has(larkConversationExternalId(t.appId, t.threadId))
+  )
+}
+
+export function capPendingCards(cards: Map<string, LarkPendingStatusCard>, appId: string) {
+  capForApp(cards, appId, 500, (c) => c.createdAt, needsSingleCardSlot)
+}
+
 /** Keeps an app's newest `max` entries; the size check skips the scan while no app can be over. */
 export function capForApp<T extends { appId: string }>(
   map: Map<string, T>,
   appId: string,
   max: number,
-  ageOf: (entry: T) => number
+  ageOf: (entry: T) => number,
+  keep?: (entry: T) => boolean
 ): void {
   if (map.size <= max) {
     return
   }
-  const own = [...map].filter(([, entry]) => entry.appId === appId)
+  const own = [...map].filter(([, entry]) => entry.appId === appId && !keep?.(entry))
   own.sort((a, b) => ageOf(b[1]) - ageOf(a[1]))
   for (const [key] of own.slice(max)) {
     map.delete(key)

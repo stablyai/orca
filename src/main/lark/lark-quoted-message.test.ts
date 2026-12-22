@@ -1,176 +1,86 @@
-// End-to-end Feishu/Lark quoted-parent reply tests through real LarkHostService + FakeLarkServer.
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
+import { readFileSync } from 'node:fs'
+import { describe, expect, it, vi } from 'vitest'
 import {
   connectorAskerPrompt,
   connectorMessageShownText
 } from '../../shared/connector-asker-prompt'
-import { setSecretStore } from '../../shared/secure-storage/secret-store'
-import { makeTestBot } from '../bots/bot.test-fixture'
-import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store'
-import { setAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
-import { FakeLarkServer, type FakeLarkAppConfig } from './__tests__/fake-lark-server'
-import { makeFakeJournal } from './__tests__/fake-reply-journal'
-import { LarkHostService } from './lark-host-service'
 import { larkConversationExternalId, larkReplyAccount } from './lark-message-text'
-
-const APP_ID = 'cli_c1d2e3f4a5b60009'
-const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
+import { APP_ID, setupLarkMessageHost } from './lark-quoted-message.test-fixture'
 const PNG_A = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...Array(32).fill(3)])
 const PNG_B = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...Array(32).fill(9)])
 const PDF = Buffer.from('%PDF-1.7 invented quoted report')
 
-type RecordedDelivery = {
-  externalId: string
-  text: string
-  images?: readonly string[]
-  asker?: ConnectorAsker
-}
-
 describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', () => {
-  let dir = ''
-  let storeDir = ''
-  let server: FakeLarkServer | null = null
-  let service: LarkHostService | null = null
-  let previousSecretStore: PropertyDescriptor | undefined
+  const boot = setupLarkMessageHost()
 
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'lark-quote-'))
-    storeDir = mkdtempSync(join(tmpdir(), 'lark-quote-store-'))
-    previousSecretStore = Object.getOwnPropertyDescriptor(globalThis, SECRET_STORE_SLOT)
-    setSecretStore({
-      isEncryptionAvailable: () => false,
-      describeProtectionGap: () => null,
-      encryptString: () => {
-        throw new Error('unused')
-      },
-      decryptString: () => {
-        throw new Error('unused')
+  it.each([true, false])(
+    'includes recent group context only when addressed to the asker (addressed=%s)',
+    async (addressed) => {
+      vi.stubEnv('ORCA_LARK_SINGLE_CARD_ENABLED', '1')
+      vi.stubEnv('ORCA_LARK_SINGLE_CARD_BOT_ID', 'bot-scout')
+      vi.stubEnv('ORCA_LARK_SINGLE_CARD_APP_ID', APP_ID)
+      vi.stubEnv('ORCA_LARK_SINGLE_CARD_CHAT_ID', 'oc_allowed_grp')
+      const post = {
+        message_id: 'om_before',
+        chat_id: 'oc_allowed_grp',
+        create_time: '1700000000000',
+        msg_type: 'post',
+        sender: { id: 'ou_teammate_dev', sender_type: 'user' },
+        mentions: addressed ? [{ key: '@_user_1', id: 'ou_owner_mira', name: 'Mira' }] : [],
+        body: {
+          content: JSON.stringify({
+            content: [
+              [
+                { tag: 'text', text: 'Review export' },
+                { tag: 'img', image_key: 'img_screen' }
+              ]
+            ]
+          })
+        }
       }
-    })
-  })
-
-  afterEach(async () => {
-    setAgentSessionAttachmentStore(null)
-    vi.restoreAllMocks()
-    Object.defineProperty(
-      globalThis,
-      SECRET_STORE_SLOT,
-      previousSecretStore ?? { value: undefined, writable: true, configurable: true }
-    )
-    if (service) {
-      service.stop()
-      await service.stateStore.flush()
-      service = null
-    }
-    if (server) {
-      await server.close()
-      server = null
-    }
-    rmSync(dir, { recursive: true, force: true })
-    rmSync(storeDir, { recursive: true, force: true })
-  })
-
-  async function boot(
-    appOverrides: Partial<FakeLarkAppConfig> = {},
-    allowedGroups: string[] = ['oc_allowed_grp']
-  ) {
-    server = new FakeLarkServer()
-    const appConfig: FakeLarkAppConfig = {
-      appId: APP_ID,
-      appSecret: 'sec_quote_1',
-      botOpenId: 'ou_bot_scout',
-      botName: 'Scout',
-      ...appOverrides
-    }
-    server.registerApp(appConfig)
-    await server.start()
-
-    const store = new AgentSessionAttachmentStore(storeDir, { hasSession: () => true })
-    setAgentSessionAttachmentStore(store)
-
-    const bot = makeTestBot({
-      id: 'bot-scout',
-      name: 'Scout',
-      members: [
-        { id: 'ou_member_kai', name: 'Kai', source: 'lark', workspaceId: APP_ID },
-        ...allowedGroups.map((id) => ({
-          id,
-          name: 'Allowed Group',
-          kind: 'group' as const,
-          source: 'lark' as const,
-          workspaceId: APP_ID
-        }))
-      ]
-    })
-    const linked = new Set<string>()
-    const deliveries: RecordedDelivery[] = []
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test seam captures start/send deliveries.
-    const seam = {
-      watch: () => () => {},
-      linkedChat: (key: { externalId: string }) =>
-        linked.has(key.externalId) ? { sessionId: `sess_${key.externalId}` } : null,
-      start: async (
-        _host: unknown,
-        key: { externalId: string },
-        _deliveryId: string,
-        input: { prompt: string; images?: readonly string[]; asker?: ConnectorAsker }
-      ) => {
-        linked.add(key.externalId)
-        deliveries.push({
-          externalId: key.externalId,
-          text: input.prompt,
-          images: input.images,
-          asker: input.asker
-        })
-        return { conversation: key, initial: { outcome: 'accepted' as const } }
-      },
-      send: async (
-        _host: unknown,
-        key: { externalId: string },
-        _deliveryId: string,
-        msg: { text: string; images?: readonly string[]; asker?: ConnectorAsker }
-      ) => {
-        deliveries.push({
-          externalId: key.externalId,
-          text: msg.text,
-          images: msg.images,
-          asker: msg.asker
-        })
-        return { outcome: 'accepted' as const }
+      const { server: srv, deliveries } = await boot({
+        threadMessages: {
+          oc_allowed_grp: [
+            post,
+            { ...post, message_id: 'om_other', chat_id: 'oc_other' },
+            { ...post, message_id: 'om_after', create_time: '1700000060000' }
+          ]
+        }
+      })
+      srv.addResource('om_before', 'img_screen', { bytes: PNG_A, contentType: 'image/png' })
+      await srv.pushEvent(APP_ID, 'im.message.receive_v1', {
+        sender: { sender_id: { open_id: 'ou_owner_mira' }, sender_type: 'user' },
+        message: {
+          message_id: 'om_ask',
+          chat_id: 'oc_allowed_grp',
+          chat_type: 'group',
+          create_time: '1700000042000',
+          message_type: 'text',
+          content: JSON.stringify({ text: '@_user_1 看下需求，评估下' }),
+          mentions: [{ key: '@_user_1', id: { open_id: 'ou_bot_scout' }, name: 'Scout' }]
+        }
+      })
+      await vi.waitFor(() => expect(deliveries).toHaveLength(1))
+      const turn = deliveries[0]!
+      expect(turn.asker?.text).toBe('看下需求，评估下')
+      if (!addressed) {
+        expect(turn.images ?? []).toHaveLength(0)
+        expect(connectorAskerPrompt('lark', turn.asker!).text).not.toContain('Review export')
+        return
       }
-    } as unknown as ExternalConversationSeam
-
-    const outbox = makeFakeJournal()
-
-    service = new LarkHostService({
-      userDataPath: dir,
-      domainOverride: server.baseUrl,
-      seam: () => seam,
-      host: () => ({}),
-      replyJournal: () => outbox.journal,
-      getBots: () => [bot],
-      isEnabled: () => true
-    })
-    await service.credentialStore.saveApp({
-      botId: bot.id,
-      appId: APP_ID,
-      appSecret: 'sec_quote_1',
-      region: 'feishu',
-      botOpenId: 'ou_bot_scout',
-      botName: 'Scout',
-      ownerOpenId: 'ou_owner_mira',
-      ownerName: 'Mira'
-    })
-    service.stateStore.recordSeenPerson(APP_ID, 'ou_teammate_dev', 'Devon', 1_700_000_000_000)
-    await service.start()
-    await server.waitForClient(APP_ID)
-    return { server, service, appConfig, deliveries, outbox }
-  }
+      expect(turn.images).toHaveLength(1)
+      const screenshot = readFileSync(turn.images![0]!)
+      expect(screenshot).toHaveLength(PNG_A.length)
+      expect(screenshot.equals(PNG_A)).toBe(true)
+      const prompt = connectorAskerPrompt('lark', turn.asker!)
+      expect(prompt.quoted.map(([a, b]) => prompt.text.slice(a, b)).join('')).toContain(
+        'Review export'
+      )
+      expect(srv.listMessagesRequests).toMatchObject([
+        { containerIdType: 'chat', containerId: 'oc_allowed_grp', pageSize: '50' }
+      ])
+    }
+  )
 
   it('includes quoted post text with mention names and parent screenshots on a group reply outside a topic', async () => {
     const { server: srv, deliveries } = await boot({

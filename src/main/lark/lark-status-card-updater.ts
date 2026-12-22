@@ -1,3 +1,4 @@
+import { deliverSingleCardReply } from './lark-single-card-reply'
 // Builds the in-place status-card updater, turn-end settlement, and Stop helper for Lark status cards.
 import type { ConnectorAckReactions } from '../external-conversations/connector-ack-reactions'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
@@ -71,6 +72,7 @@ export async function deliverLarkTurnReply(params: {
   markdown: string
   replyInThreadDisabled: Set<string>
   claimed?: ClaimedLarkStatusCard
+  handoffRoot?: string
   persistPatch?: boolean
   /** The messages it answers, by id. */
   requests?: readonly string[]
@@ -82,6 +84,9 @@ export async function deliverLarkTurnReply(params: {
   const replyOpts = { replyInThreadDisabled, uuid: answerDeliveryId }
   const updater = (folded = false) =>
     buildLarkStatusCardUpdater(client, stateStore, appId, patchId, claimed, folded)
+  if (claimed?.singleCard || target.singleCard) {
+    return deliverSingleCardReply(params)
+  }
   if (outcome === 'cancelled' || outcome === 'withdrawn') {
     const settled = resolveLarkSettledTurnFields(fill, claimed)
     const update = updater()
@@ -111,17 +116,15 @@ export async function deliverLarkTurnReply(params: {
   const legacyInPlace = claimed?.alreadyPatched
     ? { statusCardMessageId: claimed.messageId, updateStatusCard: updater() }
     : undefined
+  const options = { ...replyOpts, ...legacyInPlace }
   if (!answer) {
-    await deliverLarkCard(client, target, buildNoteCard(markdown), {
-      ...replyOpts,
-      ...legacyInPlace
-    })
+    await deliverLarkCard(client, target, buildNoteCard(markdown), options)
     return
   }
   const footerText = resolveLarkAnswerFooter(target.botName, fill, folded)
   const written = { appId, botName: target.botName, requests: params.requests ?? [] }
   const sentId = await sendOwnLarkAnswer(written, () =>
-    deliverLarkAnswer(client, target, { ...answer, footerText }, { ...replyOpts, ...legacyInPlace })
+    deliverLarkAnswer(client, target, { ...answer, footerText }, options)
   )
   recordLarkSentReply(sentId, answer.plain)
 }
@@ -141,14 +144,9 @@ export async function deliverDirectLarkTurnEnd(params: {
   drainOutbox?: () => Promise<void>
 }): Promise<void> {
   const { client, stateStore, appId, event, ended, nowMs, replyInThreadDisabled } = params
+  const { externalId } = event.conversation
   const target =
-    ended ??
-    resolveLarkDeliveryTarget(
-      stateStore,
-      params.getBotNameForApp,
-      appId,
-      event.conversation.externalId
-    )
+    ended ?? resolveLarkDeliveryTarget(stateStore, params.getBotNameForApp, appId, externalId)
   const direct = target
     ? buildDirectLarkTurnReply(event, target.botName, ended?.startedAt, nowMs)
     : null
@@ -157,10 +155,10 @@ export async function deliverDirectLarkTurnEnd(params: {
     ended.statusMessageId = undefined
   }
   if (!target || !direct || direct.markdown === null) {
-    if (cardId && ended) {
+    if (cardId && ended && !ended.partialIds) {
       await deletePendingStatusCard(client, stateStore, ended.appId, cardId)
     }
-    if (ended) {
+    if (ended && !ended.partialIds) {
       void params.clearAckReactions?.(appId, ended.deliveryIds)?.catch(() => undefined)
     } else if (!direct && params.drainOutbox) {
       await params.drainOutbox()
@@ -171,6 +169,8 @@ export async function deliverDirectLarkTurnEnd(params: {
     cardId && ended
       ? {
           messageId: cardId,
+          singleCard: ended.singleCard,
+          partialIds: ended.partialIds,
           alreadyPatched: false,
           createdAt: ended.startedAt,
           release: acquireStatusCardUpdate(stateStore, ended.appId, cardId)
@@ -192,13 +192,16 @@ export async function deliverDirectLarkTurnEnd(params: {
       params.onSendOutcome?.(appId, 'sent')
     }
   } catch (err: unknown) {
+    if (ended?.singleCard || ended?.partialIds) {
+      throw err
+    }
     if (!ended && isLarkSendPermissionError(err)) {
       params.onSendOutcome?.(appId, 'missing_permission')
     }
     console.warn('[lark-bridge] direct turn-end delivery failed', err)
   } finally {
     claimed?.release()
-    if (ended) {
+    if (ended && !ended.partialIds) {
       void params.clearAckReactions?.(appId, ended.deliveryIds)?.catch(() => undefined)
     }
   }
@@ -252,6 +255,18 @@ export async function settleLarkTurnEnd(
 ): Promise<void> {
   const { externalId } = event.conversation
   const head = turnUi.turns.get(externalId)?.[0]
+  // 旧回合的延迟结束事件不能弹出下一轮已经绑定的卡片。
+  const { answerDeliveryId, turnId } = event
+  const stale = head?.turnId !== undefined && turnId != null && turnId < head.turnId
+  if (
+    head?.meta.singleCard &&
+    (stale || (answerDeliveryId && !head.deliveryIds.includes(answerDeliveryId)))
+  ) {
+    if (hasJournal) {
+      await drainer.drain(appId)
+    }
+    return
+  }
   const headIdsBefore = head ? [...head.deliveryIds] : []
   if (head && head.deliveryIds.length > 1 && event.stateOnly && hasJournal) {
     await drainer.drain(appId)
@@ -262,9 +277,25 @@ export async function settleLarkTurnEnd(
       return
     }
     const endedId =
-      event.answerDeliveryId && head.deliveryIds.includes(event.answerDeliveryId)
-        ? event.answerDeliveryId
-        : undefined
+      answerDeliveryId && head.deliveryIds.includes(answerDeliveryId) ? answerDeliveryId : undefined
+    // 已入队时由发件箱确认。直接交付须在编辑成功后才能裁剪共享槽。
+    if (endedId && head.meta.singleCard && head.deliveryIds.length > 1) {
+      if (hasJournal && event.stateOnly) {
+        return
+      }
+      if (!event.stateOnly) {
+        const partial = {
+          ...toActiveLarkTurnUi(head),
+          deliveryIds: [endedId],
+          partialIds: [endedId]
+        }
+        await drainer.handleTurnEnded(appId, event, partial, nowMs)
+      }
+      turnUi.trimSlotDeliveries(head, new Set([endedId]))
+      await turnUi.persist(head)
+      void ackReactions.clear(appId, [endedId]).catch(() => undefined)
+      return
+    }
     if (endedId && turnUi.trimSlotDeliveries(head, new Set([endedId]))) {
       await turnUi.persist(head)
       if (!event.stateOnly || !hasJournal) {

@@ -21,6 +21,7 @@ import { runtimeConversationHost } from '../external-conversations/external-conv
 import { imessageConnectorOn } from '../imessage/imessage-switch'
 import { installLocalThreadMute } from '../local-connectors/admission'
 import { installTelegramHost } from '../telegram/telegram-host-install'
+import { readSingleCardProgress } from '../lark/lark-single-card-progress'
 import { installLarkHost } from '../lark/lark-host-install'
 import { localLinkThreadMute } from './connector-thread-mute-saves'
 import { splitBotsByOlderBuildSupport } from '../../shared/bots/bot-older-build-support'
@@ -256,6 +257,8 @@ export function installConnectorHost({
   })
   const larkInstall = installLarkHost({
     deps: {
+      readSingleCardProgress: (externalId, rootKey, follow) =>
+        readSingleCardProgress(runtime, externalId, rootKey, follow),
       userDataPath,
       getBots: () => store.getBots(),
       seam: () => runtime.getExternalConversationSeam(),
