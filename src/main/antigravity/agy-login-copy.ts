@@ -27,10 +27,10 @@ import {
   antigravityTokenFileForSlot,
   isAgyLoginArtifactFileName,
   isAgyLoginTempFileName,
-  resolveActiveAntigravitySlot,
   writeUnifiedSessionFlag,
   type AntigravityCredentialSlot
 } from './native-credential-slot'
+import { resolveAgyCopySlot } from './native-linux-file-fallback'
 import {
   markAgyLoginAbsent,
   publishStrandedAgyLogin,
@@ -141,20 +141,21 @@ export async function copyAgyLoginIntoAppDataDir(
       await publishStrandedAgyLogin([folder], userHome, undefined, env)
     }
     const keyringBypassed = google ? await antigravityUsesFileStoreAsync(env) : false
-    const slot = google
-      ? await resolveActiveAntigravitySlot({ userHome, keyringBypassed, env })
-      : null
-    if (slot === 'unreadable') {
+    const resolved = google
+      ? await resolveAgyCopySlot({ userHome, keyringBypassed, env })
+      : { slot: null, needsFlag: false }
+    if (resolved.slot === 'unreadable') {
       if (agyProfileRoutingEnabled()) {
         await settleCopiedSlot(folder, null, false)
       }
       return 'pending'
     }
+    const slot = resolved.slot
     const name = antigravityTokenFileForSlot(slot ?? 'legacy')
     const file = join(folder, name)
     const target = join(userHome, '.gemini', 'antigravity-cli', name)
     const entry = await lstat(file).catch(() => null)
-    const needsFlag = slot === 'unified' && (keyringBypassed || agyProfileRoutingEnabled())
+    const needsFlag = resolved.needsFlag || (slot === 'unified' && agyProfileRoutingEnabled())
     // A flag or another slot's login left from before may select a stale login.
     const own = needsFlag ? [name, ANTIGRAVITY_UNIFIED_SESSION_FILE] : [name]
     staleCopyNeedsReplacement = (await readdir(folder).catch(() => []))

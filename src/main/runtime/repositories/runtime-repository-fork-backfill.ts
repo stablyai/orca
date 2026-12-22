@@ -5,7 +5,8 @@ import { probeRepoUpstream } from '../../github/client/fetch/repo-slug-upstream'
 import { GhExecutableAbsenceBatch } from '../../git/command-runner/hosted-cli/gh-executable-absence-batch'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { canProbeRepositoryMetadata } from './repository-fork-backfill-candidate'
-import { blockedWslDistroForPath, wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
+import { blockedWslGitForPath, wslGitDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
+import { isLocalGitRuntimeRouterInstalled } from '../../git/command-runner/host-routing/local-git-runtime-route'
 
 type MetadataJob = {
   store: RuntimeStore
@@ -203,14 +204,24 @@ export class RuntimeRepositoryForkBackfill {
     if (!current) {
       return false
     }
-    if (wslDistroForPath(repo.path) && (await blockedWslDistroForPath(repo.path))) {
+    // Unprobed, not proved empty: a later run probes it once its distro runs.
+    if (wslGitDistroForPath(repo.path) && (await blockedWslGitForPath(repo.path))) {
       return false
     }
     current = this.current(store, repo)
     if (!current) {
       return false
     }
-    const result = await probeRepoUpstream(repo.path, null, {}, current.upstream === undefined)
+    // The router runs its Git in the project's distro; admission refuses it if that stopped since.
+    // A refused read comes back as upstream undefined, which writes nothing.
+    const result = await probeRepoUpstream(
+      repo.path,
+      null,
+      isLocalGitRuntimeRouterInstalled()
+        ? { localGitExecOptions: { admissionTier: 'background' } }
+        : {},
+      current.upstream === undefined
+    )
     current = this.current(store, repo)
     if (!current) {
       return false

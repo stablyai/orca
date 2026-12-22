@@ -17,13 +17,9 @@ import {
 export function useSourceControlAiRecipeSaves({
   repoHostId,
   getStoreState,
-  updateSettings,
   updateSettingsOrThrow,
   updateRepo
-}: Pick<
-  SourceControlAiControllerParams,
-  'updateSettings' | 'updateSettingsOrThrow' | 'updateRepo'
-> & {
+}: Pick<SourceControlAiControllerParams, 'updateSettingsOrThrow' | 'updateRepo'> & {
   repoHostId: ExecutionHostId | undefined
   getStoreState: NonNullable<SourceControlAiControllerParams['getStoreState']>
 }) {
@@ -37,33 +33,15 @@ export function useSourceControlAiRecipeSaves({
       saveSourceControlAiActionRecipeForTarget({
         hostId: repoHostId,
         getStoreState,
-        updateSettings,
+        updateSettings: updateSettingsOrThrow,
         updateRepo,
         target,
         actionId,
         recipe,
         customAgentCommand
       }),
-    [getStoreState, updateRepo, updateSettings, repoHostId]
-  )
-  const saveLaunchActionDefault = useCallback(
-    (
-      target: SourceControlAiWriteTarget,
-      actionId: SourceControlLaunchActionId,
-      recipe: SourceControlActionRecipe
-    ): Promise<void> =>
-      saveSourceControlAiActionRecipeForTarget({
-        hostId: repoHostId,
-        getStoreState,
-        updateSettings: updateSettingsOrThrow,
-        updateRepo,
-        target,
-        actionId,
-        recipe
-      }),
     [getStoreState, updateRepo, updateSettingsOrThrow, repoHostId]
   )
-
   const handleSaveCommitMessageGenerationDefaults = useCallback(
     (
       target: SourceControlAiWriteTarget,
@@ -93,7 +71,7 @@ export function useSourceControlAiRecipeSaves({
   )
 
   return {
-    saveLaunchActionDefault,
+    saveLaunchActionDefault: saveActionRecipeForTarget,
     handleSaveCommitMessageGenerationDefaults,
     handleSavePullRequestGenerationDefaults
   }
