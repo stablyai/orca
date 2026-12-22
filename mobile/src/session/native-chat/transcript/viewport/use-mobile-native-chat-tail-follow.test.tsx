@@ -131,3 +131,38 @@ it.each(['other', 'chat'])(
     expect(tail().pageListProps.pinnedTurn()).toBe(true)
   }
 )
+
+it('releases the pin of a failed send after a later send failed without one', async () => {
+  const { tail } = mount()
+  let fail = () => {}
+  let failed: Promise<boolean> | undefined
+  act(() => {
+    failed = tail().sendWithPin(() => new Promise((resolve) => (fail = () => resolve(false))))
+    tail().pageListProps.onSendPinned()
+  })
+  await act(async () => {
+    await tail().sendWithPin(async () => false)
+  })
+  expect(tail().pageListProps.pinnedTurn()).toBe(true)
+  await act(async () => {
+    fail()
+    await failed
+  })
+  expect(tail().pageListProps.pinnedTurn()).toBe(false)
+})
+
+it('leaves a chat reopened during its send where the reader was', async () => {
+  const { tail, eased, open } = mount()
+  let land = () => {}
+  let landed: Promise<boolean> | undefined
+  act(() => {
+    landed = tail().sendWithPin(() => new Promise((resolve) => (land = () => resolve(true))))
+  })
+  open('other')
+  open('chat')
+  await act(async () => {
+    land()
+    await landed
+  })
+  expect(eased).not.toContain('ease')
+})

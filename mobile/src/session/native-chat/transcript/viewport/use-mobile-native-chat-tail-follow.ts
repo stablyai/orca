@@ -210,15 +210,20 @@ export function useMobileNativeChatTailFollow(args: {
     followTail(true)
   }, [followTail])
 
-  const sendWithPin = useMobileNativeChatSendWithPin({ listRef, scopeKeyRef, pinned, jumpToTail })
+  const { sendWithPin, notePinned, chatChanged } = useMobileNativeChatSendWithPin({
+    listRef,
+    pinned,
+    jumpToTail
+  })
 
   const onSendPinned = useCallback(() => {
     forgetMobileNativeChatPlace(scopeKeyRef.current)
     clearUserScrollSettle()
     userScrollActiveRef.current = false
     pinned.pin()
+    notePinned()
     setFollowing(false)
-  }, [clearUserScrollSettle, pinned, setFollowing])
+  }, [clearUserScrollSettle, notePinned, pinned, setFollowing])
 
   // Before Orca scrolls to a row the reader asked for, so new rows cannot pull it away.
   const releaseFollow = useCallback(() => {
@@ -301,13 +306,14 @@ export function useMobileNativeChatTailFollow(args: {
     scopeKeyRef.current = scopeKey
     viewport.reset()
     pinned.clear()
+    chatChanged()
     const restored = restoredScopeRef.current === scopeKey
     restoredScopeRef.current = null
     // Rows still loading keep the chat's saved place, for the list to put back once they draw.
     if (!restored) {
       followTail()
     }
-  }, [scopeKey, followTail, pinned, viewport])
+  }, [scopeKey, chatChanged, followTail, pinned, viewport])
 
   useEffect(() => clearUserScrollSettle, [clearUserScrollSettle])
 

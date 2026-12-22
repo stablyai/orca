@@ -3,8 +3,6 @@ import { useEffect, useState } from 'react'
 export type MobileNativeChatPinnedTurn = {
   /** A sent row is pinned and its turn has not settled. */
   active: () => boolean
-  /** Identifies the pin held now, so a send can tell its own from an earlier one. */
-  current: () => object | null
   pin: () => void
   clear: () => void
   /** Ends the pin as its turn settling does. */
@@ -47,7 +45,6 @@ export function useMobileNativeChatPinnedTurn(
     }
     const turn: MobileNativeChatPinnedTurn = {
       active: () => s.pinned !== null,
-      current: () => s.pinned,
       pin: () => {
         clear()
         const pinned = { sawLive: s.live }
