@@ -213,7 +213,9 @@ describe('Feishu/Lark cards as their sender wrote them', () => {
       )
     const sam = { key: '@_user_1', openId: 'ou_sam', name: 'Sam' }
     const lin = { key: '@_user_2', openId: 'ou_lin', name: 'Lin' }
-    expect(read('<at id=ou_a></at> or <at id=ou_b></at>', [sam, lin])).toBe('@Sam or @Lin')
+    expect(
+      read('<at id=ou_a></at>, <at id=all></at>, <at id=ou_b></at>, @_user_1', [sam, lin])
+    ).toBe('@Sam, @all, @Lin, @_user_1')
     expect(read('<at id=ou_a></at> or <at id=ou_ada></at>', [sam])).toBe(
       '<at id=ou_a></at> or @Ada'
     )

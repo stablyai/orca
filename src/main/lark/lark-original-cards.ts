@@ -1,5 +1,5 @@
 // Reads Feishu/Lark cards as their sender wrote them: a normal read leaves out most of a card's words.
-import { extractLarkCardText } from './lark-message-text'
+import { extractLarkCardText, isOriginalLarkCard2 } from './lark-card-text'
 import { larkNamesAt } from './lark-mentions'
 import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
 
@@ -14,8 +14,8 @@ export type OriginalCardsRequest = {
 const isCard = (msg: LarkListedMessage): boolean => msg.msgType === 'interactive' && !msg.deleted
 
 /** Card 2.0 only: Lark's own form of a Card 1.0 reads well, while its original can lack a line. */
-const hasOwnWords = ({ bodyContent = '' }: LarkListedMessage): boolean =>
-  /"schema":\s*"2\.0"/.test(bodyContent) && extractLarkCardText(bodyContent) !== '[card]'
+const hasOwnWords = ({ bodyContent }: LarkListedMessage): boolean =>
+  isOriginalLarkCard2(bodyContent) && extractLarkCardText(bodyContent) !== '[card]'
 
 /** `messages` with each card's own words; a card keeps Lark's form when the original is late, refused or wordless. */
 export async function withOriginalLarkCards(

@@ -87,7 +87,7 @@ export function larkActionUuid(postId: string | undefined, suffix = ''): string 
 
 // Code comes first, so a tag inside it stays as written; Lark mentions nobody there.
 const LARK_CODE_OR_AT_TAG_RE =
-  /```[^]*?```|(`+)(?!`)[^\n]*?[^`\n]\1(?!`)|<at\s+(?:user_id|id)=["']?([^"'\s>]+)["']?[^>]*>([^<]*)<\/at>/gi
+  /```[^]*?```|(`+)(?!`)[^\n]*?[^`\n]\1(?!`)|<at\s+(?:user_id|id)=["']?([^"'\s<>]+)["']?[^<>]*>([^<]*)<\/at>/gi
 
 /**
  * Resolves a card's `<at id=ou_...></at>` tags to `@Name`. The ids are the sending app's own, so a tag

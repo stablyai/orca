@@ -78,6 +78,9 @@ function collectCardLines(node: unknown, lines: string[], depth: number): void {
   }
 }
 
+/** The card as its sender wrote it; Lark's normal form of a card never has a schema. */
+export const isOriginalLarkCard2 = (content = ''): boolean => /"schema":\s*"2\.0"/.test(content)
+
 /** Extracts text from a Feishu interactive card (Card 1.0/2.0 nested elements or 2D im/v1/messages read-back). */
 export function extractLarkCardText(content: string | undefined): string {
   try {

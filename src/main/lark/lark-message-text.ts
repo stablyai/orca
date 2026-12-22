@@ -2,7 +2,7 @@
 import type { OwnerPlaceTarget } from '../local-connectors/admission'
 import { escapeRegex } from '../../shared/text/regex-escaping'
 import { resolveLarkCardMentions } from './lark-action-refs'
-import { extractLarkCardText } from './lark-card-text'
+import { extractLarkCardText, isOriginalLarkCard2 } from './lark-card-text'
 import { asLarkRecord, asLarkString, type LarkRawRecord } from './lark-http-transport'
 import type { LarkMessageMention } from './lark-ws-events'
 
@@ -254,7 +254,8 @@ export function formatLarkListedMessage(
       .map((m) => ({ ...m, name: m.name || options?.mentionNames?.get(m.openId ?? '') }))
     const text = options?.localCardText || extractLarkCardText(msg.bodyContent)
     return resolveLarkCardMentions(
-      replaceLarkMentionPlaceholders(text, people),
+      // Only Lark's normal form holds mention keys; an original can say "@_user_1" in its own words.
+      isOriginalLarkCard2(msg.bodyContent) ? text : replaceLarkMentionPlaceholders(text, people),
       people,
       options?.mentionNames
     )
