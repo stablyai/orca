@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
@@ -53,8 +54,21 @@ export function NativeChatPinnedBotQuestion({
   const item = view.item ?? listed
   const attachSession = useBotItemAttachSession(bot, item)
   const pending = useBotItemPendingComments(bot, item.uid, view.events, attachSession)
-  const sendComment: Parameters<typeof useBotItemQuestionSteps>[3] = (text, paths = [], ...rest) =>
+  const card = useRef<HTMLDivElement>(null)
+  // A send removes its button, and the item's card, open beside the chat, takes focus left on <body>.
+  const keepFocus = (): void => {
+    if (card.current?.contains(document.activeElement)) {
+      card.current.focus({ preventScroll: true })
+    }
+  }
+  const sendComment: Parameters<typeof useBotItemQuestionSteps>[3] = (
+    text,
+    paths = [],
+    ...rest
+  ) => {
+    keepFocus()
     pending.send(text, paths, view.events.at(-1)?.id ?? item.lastEventId, ...rest)
+  }
   const send = useLatestHandler(sendComment)
   const { steps, sent, quick, answerNone, answerWaiting, replyMark } = useBotItemQuestionSteps(
     bot,
@@ -91,64 +105,69 @@ export function NativeChatPinnedBotQuestion({
   const answering = pending.shown.filter((entry) => entry.intent?.askId === askId)
   const unconfirmed = answering.find((entry) => entry.failed) ?? answering.at(-1)
   return (
-    <NativeChatCardFrame
-      label={item.title}
-      heading={
-        <>
-          <BotItemNeedsYouTag className="mr-1.5" />
-          {item.title}
-        </>
-      }
-      trailing={
-        <>
-          {stepper}
-          <Button type="button" size="xs" variant="outline" onClick={open}>
-            {t('bots.needs.open', 'Open')}
-          </Button>
-        </>
-      }
-    >
-      {shape.body.trim() ? (
-        <BotItemMarkdown text={shape.body} className="mt-2 line-clamp-3 text-muted-foreground" />
-      ) : null}
-      {/* Number keys pick a reply here; the chat would otherwise type them into the message box. */}
-      <div className="mt-2" data-native-chat-typing-redirect-ignore="true">
-        <BotItemQuestionLines
-          // The body is drawn clamped above, so the lines draw none.
-          shape={{ ...shape, body: '' }}
-          askId={askId}
-          heldScope={
-            shape.decisions.length > 1 ? botItemHeldAnswersScope(bot, item.uid, askId) : undefined
-          }
-          // Until the Activity is read the question shows, with nothing to press yet.
-          waiting={Boolean(asked) || !paired}
-          answers={paired?.answers}
-          byOrder={paired?.byOrder}
-          ended={paired?.ended}
-          actions={
-            asked
-              ? {
-                  send: quick,
-                  sendDisabled: offline,
-                  edit: (text) => void toBox(botItemHeldAnswer(text)),
-                  restore: toBox,
-                  type: (words) => void toBox(words ? botItemHeldAnswer(words) : null),
-                  steps,
-                  sent,
-                  otherDraftsScope: (id) => botItemOtherDraftsScope(bot, item.uid, id)
-                }
-              : undefined
-          }
-        />
-      </div>
-      {unconfirmed ? (
-        <BotItemPendingNotice
-          notice={botItemPendingCommentNotice(unconfirmed)}
-          onRetry={() => pending.retry(unconfirmed.event.id)}
-          onDiscard={() => pending.discard(unconfirmed.event.id)}
-          offline={offline}
-        />
-      ) : null}
-    </NativeChatCardFrame>
+    <div ref={card} tabIndex={-1} className="outline-none">
+      <NativeChatCardFrame
+        label={item.title}
+        heading={
+          <>
+            <BotItemNeedsYouTag className="mr-1.5" />
+            {item.title}
+          </>
+        }
+        trailing={
+          <>
+            {stepper}
+            <Button type="button" size="xs" variant="outline" onClick={open}>
+              {t('bots.needs.open', 'Open')}
+            </Button>
+          </>
+        }
+      >
+        {shape.body.trim() ? (
+          <BotItemMarkdown text={shape.body} className="mt-2 line-clamp-3 text-muted-foreground" />
+        ) : null}
+        {/* Number keys pick a reply here; the chat would otherwise type them into the message box. */}
+        <div className="mt-2" data-native-chat-typing-redirect-ignore="true">
+          <BotItemQuestionLines
+            // The body is drawn clamped above, so the lines draw none.
+            shape={{ ...shape, body: '' }}
+            askId={askId}
+            heldScope={
+              shape.decisions.length > 1 ? botItemHeldAnswersScope(bot, item.uid, askId) : undefined
+            }
+            // Until the Activity is read the question shows, with nothing to press yet.
+            waiting={Boolean(asked) || !paired}
+            answers={paired?.answers}
+            byOrder={paired?.byOrder}
+            ended={paired?.ended}
+            actions={
+              asked
+                ? {
+                    send: quick,
+                    sendDisabled: offline,
+                    edit: (text) => void toBox(botItemHeldAnswer(text)),
+                    restore: toBox,
+                    type: (words) => void toBox(words ? botItemHeldAnswer(words) : null),
+                    steps,
+                    sent,
+                    otherDraftsScope: (id) => botItemOtherDraftsScope(bot, item.uid, id)
+                  }
+                : undefined
+            }
+          />
+        </div>
+        {unconfirmed ? (
+          <BotItemPendingNotice
+            notice={botItemPendingCommentNotice(unconfirmed)}
+            onRetry={() => {
+              keepFocus()
+              pending.retry(unconfirmed.event.id)
+            }}
+            onDiscard={() => pending.discard(unconfirmed.event.id)}
+            offline={offline}
+          />
+        ) : null}
+      </NativeChatCardFrame>
+    </div>
   )
 }
