@@ -3,6 +3,10 @@ import {
   type GhExecOptions
 } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import { parseAuthStatus } from '../accounts/auth-diagnose'
+import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
+
+// GitHub operation slot holders await this probe, so it needs its own limiter.
+const inventoryLimiter = new PrioritySemaphore(4)
 
 type NormalizedGitHubHost = {
   hostname: string
@@ -31,6 +35,7 @@ export async function readGitHubHostAuthInventory(
 ): Promise<GitHubHostAuthInventory | undefined> {
   let output: string
   let complete = true
+  const release = await inventoryLimiter.acquire(0)
   try {
     const { stdout, stderr } = await ghExecFileAsync(['auth', 'status'], options)
     output = `${stdout}\n${stderr}`
@@ -49,6 +54,8 @@ export async function readGitHubHostAuthInventory(
     if (!output) {
       return undefined
     }
+  } finally {
+    release()
   }
   const hosts = Array.from(
     new Map(

@@ -8,7 +8,7 @@ import type { IssueSourcePreference } from '../../../../shared/repository/repo-t
 import { isGitHubWorkItemsQueryTooLarge } from '../../../../shared/github/work-items/work-items-query-bounds'
 import { parseTaskQuery, type ParsedTaskQuery } from '../../../../shared/work-items/task-query'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
-import { acquire, release } from '../../execution/github-operation-slots'
+import { withGitHubOperationSlot } from '../../execution/github-operation-slots'
 
 import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
 import { githubHostExecOptions } from '../../repositories/github-repository-host'
@@ -88,23 +88,26 @@ export async function countWorkItemsForQuery(
       }
     }
   }
-  if (repositoryRateLimitGuard(ownerRepo, 'search', ghOptions).blocked) {
-    return 0
-  }
-  const { stdout } = await ghExecFileAsync(
-    [
-      'api',
-      '--cache',
-      '120s',
-      `search/issues?q=${encodeURIComponent(searchQ)}&per_page=1`,
-      '--jq',
-      '.total_count'
-    ],
-    ghOptions
-  )
-  // Overcount cached hits conservatively until the next budget probe.
-  noteRepositoryRateLimitSpend(ownerRepo, 'search', 1, ghOptions)
-  return Number.parseInt(stdout.trim(), 10) || 0
+  return await withGitHubOperationSlot(async () => {
+    // Checked once the slot is held so searches spent while queued still count.
+    if (repositoryRateLimitGuard(ownerRepo, 'search', ghOptions).blocked) {
+      return 0
+    }
+    const { stdout } = await ghExecFileAsync(
+      [
+        'api',
+        '--cache',
+        '120s',
+        `search/issues?q=${encodeURIComponent(searchQ)}&per_page=1`,
+        '--jq',
+        '.total_count'
+      ],
+      ghOptions
+    )
+    // Overcount cached hits conservatively until the next budget probe.
+    noteRepositoryRateLimitSpend(ownerRepo, 'search', 1, ghOptions)
+    return Number.parseInt(stdout.trim(), 10) || 0
+  })
 }
 
 // Cache decorative totals to conserve the 30/minute search budget.
@@ -149,7 +152,7 @@ export async function countWorkItems(
       return 0
     }
 
-    await acquire()
+    // Why no slot here: batched searches take one per gh process, so holding one while queued could deadlock the batch.
     try {
       if (sameOwnerRepo(issueOwnerRepo, prOwnerRepo)) {
         return await countWorkItemsForQuery(
@@ -208,8 +211,6 @@ export async function countWorkItems(
     } catch (err) {
       console.warn('countWorkItems failed:', err)
       return 0
-    } finally {
-      release()
     }
   })
 }

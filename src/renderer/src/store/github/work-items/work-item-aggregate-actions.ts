@@ -11,10 +11,7 @@ import { sortWorkItemsByRecency } from '../../../../../shared/work-items/work-it
 import { getTaskSourceCacheScope } from '../../../../../shared/work-items/task-source-context'
 import { isGitHubWorkItemsQueryTooLarge } from '../../../../../shared/github/work-items/work-items-query-bounds'
 import { workItemsCacheKey } from '../cache/cache-identity'
-import {
-  acquireProviderRequestSlot as acquireWorkItemSlot,
-  releaseProviderRequestSlot as releaseWorkItemSlot
-} from '../requests/request-coordination'
+import { acquireWorkItemSlot } from '../requests/request-coordination'
 import {
   getGitHubWorkItemRequestContext,
   findGitHubWorkItemRepo,
@@ -133,7 +130,7 @@ export const createWorkItemAggregateActions = (
           failedCount += 1
           return [] as GitHubWorkItem[]
         }
-        await acquireWorkItemSlot()
+        const releaseWorkItemSlot = await acquireWorkItemSlot(requestContext.target)
         try {
           if (!get().githubSourceCollections.current(attempt)) {
             return undefined

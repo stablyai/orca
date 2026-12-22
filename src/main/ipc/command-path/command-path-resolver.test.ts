@@ -9,6 +9,7 @@ vi.mock('./command-path-directory-worker-client', async () => ({
     (await import('./command-path-directory')).readDetectionDirectory
   )
 }))
+import { commandPathNeedsCwd } from './command-path-environment'
 import {
   findCommandsOnLocalPath,
   isCommandOnLocalPath,
@@ -49,6 +50,13 @@ describe('isCommandOnLocalPath', () => {
         isCommandOnLocalPath('runme', { platform: 'linux', env: { PATH: '.' }, cwd: dir })
       ).resolves.toBe(false)
     })
+  })
+})
+
+describe('commandPathNeedsCwd', () => {
+  it('ties Windows PATH entries without a drive to the child cwd', () => {
+    expect(commandPathNeedsCwd({ PATH: '\\tools;C:\\Windows\\System32' }, 'win32')).toBe(true)
+    expect(commandPathNeedsCwd({ PATH: 'C:\\tools;\\\\server\\share\\bin' }, 'win32')).toBe(false)
   })
 })
 
