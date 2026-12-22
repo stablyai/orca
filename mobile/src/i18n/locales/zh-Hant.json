@@ -7111,6 +7111,11 @@
               "expired": {
                 "apiKey": "DeepSeek API 金鑰遭拒絕。請在「設定」中替換。"
               }
+            },
+            "copilot": {
+              "cached": {
+                "label": "快取的用量"
+              }
             }
           },
           "StatusBar": {
@@ -7208,6 +7213,11 @@
           "copilotNoWslSignIn": "在 WSL（{{distro}}）中找不到 GitHub Copilot CLI 的登入資訊：請在該環境中執行 `copilot login`。",
           "copilotUnexpectedUsageResponse": "GitHub Copilot 用量 API 傳回了非預期的回應。",
           "copilotCreditsNotReadYet": "已找到 Copilot CLI 登入資訊，但目前還無法讀取 AI 額度。請執行任一 Copilot CLI 指令，或使用 `gh auth login` 登入同一個帳戶。",
+          "copilotCachedGhSignedOut": "目前顯示 Copilot CLI 快取的用量。請使用 `gh auth login` 登入以重新整理。",
+          "copilotCachedGhMissing": "目前顯示 Copilot CLI 快取的用量。請安裝 GitHub CLI 並登入以重新整理。",
+          "copilotCachedGhMismatch": "目前顯示 @{{copilotLogin}} 的 Copilot CLI 快取用量。GitHub CLI 目前以 @{{ghLogin}} 身分登入。",
+          "copilotCachedRefreshFailed": "GitHub CLI 無法重新整理 Copilot CLI 快取的用量。",
+          "copilotCachedWslGhSetup": "目前顯示來自 WSL（{{distro}}）的 Copilot CLI 快取用量。請在 Windows 的 GitHub CLI 以 @{{login}} 身分登入以重新整理。",
           "grokRefreshCancelled": "已取消重新整理 Grok 用量。",
           "grokCapabilityCheckFailed": "Grok CLI 功能檢查失敗",
           "grokUsageTimedOut": "Grok 用量請求逾時",
@@ -8400,6 +8410,9 @@
       "confirmMaySkipApprovals": "可能不先詢問就執行操作",
       "confirmApproveOne": "{{person}} 可以核准它的權限請求",
       "confirmApproveMany": "他們可以核准它的權限請求",
+      "confirmApproveOwnerOnly": "只有你可以核准它的請求",
+      "confirmApproveOnlyOne": "只有你和 {{person}} 可以核准它的請求",
+      "confirmApproveOnlyInvited": "只有你和受邀人員可以核准它的請求",
       "confirmGoogle": "使用你的 Google 帳戶",
       "confirmGitHub": "以你的身分在 GitHub 上留言和推送",
       "confirmLinear": "以你的身分更新 Linear 議題",
@@ -8973,7 +8986,7 @@
         "readyTitle": "你的 Slack 應用程式已就緒",
         "prepare": "請繼續設定此機器人的 Slack 應用程式，然後在 Slack 中核准。",
         "continue": "繼續設定",
-        "readyDetail": "在 Slack 中核准即可完成。如果你的工作區需要管理員核准新應用程式，{{name}} 會在管理員核准後加入。",
+        "readyDetail": "在 Slack 中核准即可完成。Slack 可能會要求管理員先核准 {{name}}。管理員核准後，請返回此處再次核准。",
         "approve": "在 Slack 中核准",
         "waiting": "正在等待 Slack…",
         "newLink": "取得新連結",

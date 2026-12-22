@@ -112,6 +112,7 @@ export default function SidebarThreads({
       'crossStoreLineageByStoreKey',
       'ownLineageInstallationId',
       'removedRuntimeEnvironmentIds',
+      'pendingSidebarParents',
       'workspaceLineageByChildKey',
       'folderWorkspaces'
     ],

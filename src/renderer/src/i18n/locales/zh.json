@@ -32442,6 +32442,7 @@
       "emptySubtitle": "向 {{name}} 提出任何问题。它会在各个聊天之间记住重要的事",
       "nothingToReport": "没有需要汇报的内容",
       "mentionPaused": "已暂停",
+      "mentionUnreachable": "无法联系",
       "mentionPlaceholder": "有问题尽管问，@ 或 /",
       "mentionLabel": "提及的 bot：{{name}}",
       "mentionMissing": "此 bot 已不存在，此消息不会送达给它",
@@ -34066,7 +34067,7 @@
         "settingUp": "正在设置你的 Slack 应用…",
         "create": "创建 Slack 应用",
         "waiting": "正在等待 Slack…",
-        "waitingDetail": "请在 Slack 中完成操作。如果你的工作区需要管理员批准新应用，{{name}} 会在管理员批准后加入。如果管理员拒绝，点击“重新安装”会复用同一个应用",
+        "waitingDetail": "请在 Slack 中完成操作。Slack 可能会要求管理员先批准 {{name}}。管理员批准后，请返回此处",
         "close": "关闭",
         "installAgain": "重新安装",
         "uncertain": "Slack 可能已创建一个名为 {{name}} 的应用，但 Orca 无法使用它。如果该应用存在，请在 Slack 应用设置中将其删除，然后重新设置",
@@ -34079,7 +34080,7 @@
         "ready": "你的 Slack 应用已准备就绪。请在 Slack 中批准以完成设置",
         "approve": "在 Slack 中批准",
         "approveAsYourself": "请以你本人的身份在 Slack 中批准。要在其他浏览器中批准？",
-        "waitingAdmin": "如果你的工作区需要管理员批准新应用，{{name}} 会在管理员批准后加入。如果管理员拒绝，点击“重新安装”会复用同一个应用",
+        "waitingAdmin": "Slack 可能会要求管理员先批准 {{name}}。管理员批准后，请返回此处完成操作",
         "newLink": "获取新链接",
         "linkCopied": "链接已复制",
         "copyLink": "复制链接",
@@ -34237,9 +34238,7 @@
     },
     "page": {
       "serverDownTitle": "无法连接到 {{host}}",
-      "serverReconnectingTitle": "正在重新连接到 {{host}}",
       "serverDownBody": "请确认 {{host}} 上正在运行 Orca，然后重新连接",
-      "serverReconnectingBody": "与服务器的连接已断开。Orca 正在自动重试",
       "serverReconnect": "重新连接"
     },
     "setup": {
@@ -35321,8 +35320,14 @@
     "remindHelp": "显示更新提醒",
     "auto": "自动更新",
     "policy": "更新由团队管理",
-    "invite": "自动更新智能体 CLI？",
-    "keep": "保留提醒",
+    "defaultOn": "更快用上最新模型",
+    "defaultOnBody": "Orca 会在可行时安装智能体更新，否则会提醒你。",
+    "gotIt": "知道了",
+    "turnOff": "关闭自动更新",
+    "turnedOff": "自动更新已关闭",
+    "turnedOffBody": "你仍会收到更新提醒。",
+    "latestModel": "最新模型",
+    "newBadge": "新",
     "updating": "正在更新…",
     "tryAgain": "重试",
     "update": "更新",
@@ -35504,10 +35509,10 @@
       "keep": "保留",
       "keepFailed": "无法保存应用栏，请重试。",
       "keptTitle": "应用栏和活动中心已开启",
-      "keptDescription": "你可以随时在“设置 › 实验性”中更改或关闭它们。",
+      "keptDescription": "你可以随时在“设置”中更改或关闭它们。",
       "openSettings": "打开设置",
       "declinedTitle": "应用栏保持关闭",
-      "declinedDescription": "你可以随时在“设置 › 实验性”中开启应用栏。"
+      "declinedDescription": "你可以随时在“设置 › 外观”中开启应用栏。"
     }
   },
   "chats": {
@@ -36075,6 +36080,11 @@
     "failedDiskFull": "你的磁盘已满。",
     "failedNotFound": "Orca 在这台电脑上找不到 {{agent}}。",
     "failedVersion": "此 {{agent}} 版本不支持实时状态。",
-    "failedSave": "Orca 无法保存你的设置。"
+    "failedSave": "Orca 无法保存你的设置。",
+    "noticeTitle": "智能体实时状态已开启",
+    "noticeBody": "Orca 已设置 CLI 钩子，让你可以查看智能体何时正在工作、等待你的输入或已完成。",
+    "noticeSettingsLink": "设置 › 智能体",
+    "turnOff": "关闭",
+    "gotIt": "知道了"
   }
 }

@@ -1,4 +1,43 @@
 import { forEachLine } from '../../model-lifetime/buffer-text/text-line-offsets'
+import type { DiffSection } from './diff-section-types'
+
+type DiffSectionLineStatsInput = Pick<
+  DiffSection,
+  | 'added'
+  | 'area'
+  | 'error'
+  | 'loading'
+  | 'modifiedContent'
+  | 'originalContent'
+  | 'removed'
+  | 'status'
+>
+
+export function getDiffSectionLineStats(
+  section: DiffSectionLineStatsInput,
+  isLargeDiffLimited: boolean
+): ReturnType<typeof computeLineStats> {
+  const { added, removed } = section
+  // Why: only diffs pinned to commits (PR, branch, commit) have counts that match the loaded contents.
+  if (typeof added === 'number' && typeof removed === 'number' && section.area === undefined) {
+    return { added, removed }
+  }
+
+  if (!section.loading && !section.error && !isLargeDiffLimited) {
+    const estimate = computeLineStats(
+      section.originalContent,
+      section.modifiedContent,
+      section.status
+    )
+    if (estimate) {
+      return estimate
+    }
+  }
+
+  return added === undefined && removed === undefined
+    ? null
+    : { added: added ?? 0, removed: removed ?? 0 }
+}
 
 /** Approximate added/removed counts by matching line multiplicities, without computing an ordered diff. */
 export function computeLineStats(

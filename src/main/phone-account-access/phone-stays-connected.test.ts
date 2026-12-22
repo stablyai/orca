@@ -41,6 +41,7 @@ import { AccountPhonesStore } from './account-phones-store'
 import { SignedInPhones } from './signed-in-phones'
 import { PhoneAccountAccess } from './phone-account-access'
 import { PhonePassVerifier } from './phone-pass-verifier'
+import { relayPairingStandIn } from './relay-pairing.test-fixture'
 import { TeammatePhones } from './teammate-phones'
 import {
   AUTH,
@@ -71,7 +72,7 @@ let access: PhoneAccountAccess
 let accessWith: (phones: SignedInPhones) => PhoneAccountAccess
 let asks: PendingComputerOpen[]
 let removed: string[]
-let removedTeammates: string[] | undefined
+let removedTeammates: unknown
 let answers: ComputerOpenAnswer[]
 let linked: string | null
 let email: { works: boolean; asked: string[] }
@@ -115,36 +116,7 @@ beforeEach(async () => {
     pinnedBindHost: '127.0.0.1'
   })
   await server.start()
-  server.setMobileRelayPairingProvider({
-    createPairingRelay: async (relayDeviceId) => {
-      const inviteExpiresAt = Date.now() + 5 * MINUTE_MS
-      return {
-        relay: {
-          v: 1,
-          directorUrl: 'https://director.example.com',
-          cellUrl: 'https://cell.example.com',
-          assignmentEpoch: 1,
-          relayHostId: 'relayHostId00001',
-          inviteToken: 'A'.repeat(43),
-          e2eeFraming: 2,
-          inviteExpiresAt
-        },
-        binding: {
-          relayHostId: 'relayHostId00001',
-          relayDeviceId,
-          ownerIdentityKey: 'owner',
-          inviteExpiresAt
-        }
-      }
-    },
-    onDeviceRevokeQueued: () => {},
-    getEndpoints: async () => {
-      throw new Error('unused')
-    },
-    provisionRelay: async () => {
-      throw new Error('unused')
-    }
-  })
+  server.setMobileRelayPairingProvider(relayPairingStandIn)
   // Read before the clock is faked, which a real file does not wait for.
   const phones = signedInPhones()
   await phones.load()
@@ -556,11 +528,17 @@ describe('a phone opened by sign-in, once connected', () => {
     withTeamSharingOn()
     const sockets: WebSocket[] = []
     afterEach(() => sockets.splice(0).forEach((socket) => socket.terminate()))
+    afterEach(() => vi.restoreAllMocks())
     const share = { kind: 'account', shareId: 'share-bob', accountId: 'bob', name: 'Bob' }
     beforeEach(() => {
       const bot = {
         id: 'agent-1',
-        shares: [{ ...share, email: 'bob@example.test', addedAt: 1, acceptedAt: 1 }]
+        shares: [share, { ...share, shareId: 'share-ada', accountId: 'ada' }].map((each) => ({
+          ...each,
+          email: `${each.accountId}@example.test`,
+          addedAt: 1,
+          acceptedAt: 1
+        }))
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the share checks read only a bot's id and shares.
       vi.spyOn(server['runtime'].bots, 'list').mockReturnValue([bot] as unknown as Bot[])
@@ -758,6 +736,63 @@ describe('a phone opened by sign-in, once connected', () => {
       expect(auth.fetches).toEqual([])
       expect(shared().get(computer.deviceId)).not.toHaveProperty('accountPhone')
     })
+
+    it('never counts as the owner’s own phone, even on a share that names the owner', async () => {
+      const { reach } = await accept({
+        phone: true,
+        shareId: 'share-ada',
+        conversation: { source: 'orca', externalId: 'share-ada' },
+        accountId: 'ada',
+        phonePass: pass()
+      })
+      const mine = await reach()
+      expect(await mine.renew(pass())).toEqual({ v: 1, state: 'ok' })
+      expect(await mine.status()).toBe('ok')
+      await later(1_000)
+      expect(email.asked).toEqual([])
+      // So the same sign-in's real opening of this computer is still told of.
+      await (await openPhone()).status()
+      await io(() => email.asked.length > 0)
+      expect(email.asked).toEqual(['rtf_phone'])
+    })
+
+    it.each<[string, (ids: string[]) => unknown, boolean]>([
+      ['unreadable_entry', (ids) => [7, '', ...ids], true],
+      ['too_long', (ids) => [...Array.from({ length: 200 }, (_, n) => `rtf_${n}`), ...ids], true],
+      ['not_a_list', (ids) => ({ ids }), false]
+    ])(
+      'is cut off by a broken list if that names it, else ends with its pass: %s',
+      async (kind, broken, named) => {
+        const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
+        const own = await openPhone()
+        expect(await own.status()).toBe('ok')
+        await acceptPhone({ sid: 'rtf_before' })
+        removedTeammates = ['rtf_before']
+        await register()
+        const ended = await acceptPhone()
+        await ended.reach()
+        const other = await acceptPhone({ sid: 'rtf_second' })
+        await other.reach()
+
+        // The owner's own removal in the same answer still counts.
+        removed = ['rtf_phone']
+        removedTeammates = broken(['rtf_bob'])
+        await register()
+        await register()
+        await io(() => shared().list().length === (named ? 1 : 2))
+        expect(rows().filter(({ accountPhone }) => accountPhone)).toEqual([])
+        expect(signInsLeft()).toEqual(named ? ['rtf_second'] : ['rtf_bob', 'rtf_second'])
+        expect(connected()).toContain(other.deviceId)
+        // One known before stays out.
+        await expect(acceptPhone({ sid: 'rtf_before' })).rejects.toThrow('phone_removed')
+        const lines = warned.mock.calls.map((line) => line.join(' '))
+        const told = lines.filter((line) => line.includes('broken list'))
+        expect(told).toEqual([expect.stringMatching(new RegExp(`: ${kind}$`))])
+        // Unnamed, it ends with its pass.
+        await later(145 * MINUTE_MS)
+        expect(connected()).not.toContain(ended.deviceId)
+      }
+    )
 
     it('stays when a full list, or this computer signing out, takes the owner’s own phones off', async () => {
       await openPhone()
