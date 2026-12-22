@@ -1,4 +1,4 @@
-import { stripAgyHostEnvironment } from '../../../shared/shell/launch/agents/agy-shell-function'
+import { stripAgyHostEnvironment } from '../../../shared/shell/launch/agents/agy-guest-environment'
 import {
   ORCA_SCRUB_SAFE_PANE_ENV,
   ORCA_SCRUB_SAFE_LAUNCH_ENV
