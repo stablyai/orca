@@ -19,6 +19,7 @@ import { withoutBotHome } from '../../../shared/bots/bot-home-of'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { DeletedChatConversation } from './deleted-chats'
 import { getStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
+import { survivingChatHoldsConversation } from '../agent-session-wire/host/structured-provider-session-ownership'
 import { forgetHostChatFiles } from '../chat-files/chat-file-cleanup'
 import { withdrawClientAsksOf } from '../../runtime/orchestration/federation/client-asks/client-ask-queue'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../shared/agent-session/identity/orca-session-address-prefix'
@@ -56,15 +57,27 @@ function chatLineage(
   }
 }
 
-/** Every provider conversation the chat's records name, as Session History rows them. */
-function chatConversations(records: readonly AgentSessionRecord[]): DeletedChatConversation[] {
+/** Every provider conversation the chat's records name (active or past), except any a surviving chat still holds. */
+function chatConversations(
+  store: ChatHost['deps']['store'],
+  records: readonly AgentSessionRecord[],
+  deletingIds: ReadonlySet<string>
+): DeletedChatConversation[] {
   const conversations = new Map<string, DeletedChatConversation>()
-  for (const { provider, providerHandleChain } of records) {
+  const add = (provider: string, nativeId: string) => {
     const history = structuredAgentRuntimeMetadata(provider)?.sessionHistory
-    for (const link of providerHandleChain) {
-      const providerSessionId = history ? history.rowSessionId(link) : link.handle.nativeId
-      conversations.set(`${provider}\0${providerSessionId}`, { provider, providerSessionId })
+    const providerSessionId = history ? history.rowSessionId({ handle: { nativeId } }) : nativeId
+    const key = `${provider}\0${providerSessionId}`
+    if (
+      !conversations.has(key) &&
+      !survivingChatHoldsConversation(store, provider, providerSessionId, deletingIds)
+    ) {
+      conversations.set(key, { provider, providerSessionId })
     }
+  }
+  for (const { provider, providerHandleChain, pastConversations } of records) {
+    providerHandleChain.forEach((link) => add(provider, link.handle.nativeId))
+    pastConversations?.forEach((past) => add(past.provider, past.nativeId))
   }
   return [...conversations.values()]
 }
@@ -102,7 +115,11 @@ function commitChatDeletion(
       return 'worker'
     }
     const forgotten = await host.deps.store
-      .forgetChat({ chatId, sessionIds, conversations: chatConversations(current) })
+      .forgetChat({
+        chatId,
+        sessionIds,
+        conversations: chatConversations(host.deps.store, current, new Set(sessionIds))
+      })
       .catch((error: unknown) => {
         console.warn('[chat-delete] the chat store refused the delete', error)
         return false

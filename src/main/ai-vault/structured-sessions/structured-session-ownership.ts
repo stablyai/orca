@@ -43,6 +43,7 @@ import {
 import { ensureStructuredAgentSessionHostUnlessRefused } from '../../runtime/agent-session/installation/structured-agent-session-host-refusal'
 import {
   listStructuredProviderSessionOwnership,
+  ownershipRoleRank,
   terminalResumeBlocked,
   type StructuredProviderSessionOwnership
 } from '../../native-chat/agent-session-wire/host/structured-provider-session-ownership'
@@ -85,7 +86,7 @@ export function projectStructuredAiVaultSessions(
           ? []
           : [{ row: session, ownership, filePath: session.filePath }]
       }
-      if (!opensChat(ownership.provider)) {
+      if (!opensChat(ownership.ownerProvider ?? ownership.provider)) {
         return []
       }
       const row = {
@@ -150,7 +151,7 @@ export function projectStructuredAiVaultSearchResponse(
           ? []
           : [{ row: redactForTransport(hit, transport), ownership, filePath }]
       }
-      if (!opensChat(ownership.provider)) {
+      if (!opensChat(ownership.ownerProvider ?? ownership.provider)) {
         return []
       }
       const { resumeCommand: _resumeCommand, ...owned } = hit
@@ -217,13 +218,18 @@ function ownedRow(rowAgent: string, ownership: StructuredProviderSessionOwnershi
   }
   const title =
     ownership.conversationName ??
-    (historyRowFallsBackToChatLabel(rowAgent) ? defaultAgentChatLabel(ownership.provider) : null)
+    (historyRowFallsBackToChatLabel(rowAgent)
+      ? defaultAgentChatLabel(ownership.ownerProvider ?? ownership.provider)
+      : null)
   return title === null
     ? { structuredSession, ...account }
     : { title, structuredSession, ...account }
 }
 
 function projectedAccountHome(ownership: StructuredProviderSessionOwnership) {
+  if (ownership.role === 'past') {
+    return undefined
+  }
   const home = acquiredAccountHome(ownership.sessionId) ?? ownership.key.home
   if (!home) {
     return undefined
@@ -287,15 +293,21 @@ function resumeOwnerships(
     return []
   }
   const owned = listOwnership().filter((ownership) => owners.has(ownership.provider))
+  const byRank = (list: StructuredProviderSessionOwnership[]) =>
+    list.sort((a, b) => ownershipRoleRank(b.role) - ownershipRoleRank(a.role))
   return [
-    ...(args.sessionId ? owned.filter((o) => o.providerSessionId === args.sessionId) : []),
-    ...owned.filter((o) => ownershipMatchesResumePath(o, args.filePath))
+    ...(args.sessionId ? byRank(owned.filter((o) => o.providerSessionId === args.sessionId)) : []),
+    ...byRank(owned.filter((o) => ownershipMatchesResumePath(o, args.filePath)))
   ]
 }
 
 function listOwnership(): StructuredProviderSessionOwnership[] {
   const host = getStructuredAgentSessionHost()
-  return host ? listStructuredProviderSessionOwnership(host.deps.store.listConversations()) : []
+  return host
+    ? listStructuredProviderSessionOwnership(host.deps.store.listConversations(), {
+        includePast: true
+      })
+    : []
 }
 
 function refuseLegacyWriter(ownership: StructuredProviderSessionOwnership): never {

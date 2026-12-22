@@ -22,7 +22,7 @@ export function historyRowsOfChatsNamed(query: string): AiVaultSearchNamedSessio
     .filter((chat) => aiVaultTitleMatchesTerms(chat.conversationName ?? '', titleQuery.terms))
   // A chat without a provider transcript is indexed from its journal, under its own id.
   const rows = [
-    ...listStructuredProviderSessionOwnership(named).map((ownership) => ({
+    ...listStructuredProviderSessionOwnership(named, { includePast: true }).map((ownership) => ({
       provider: ownership.provider,
       sessionId: ownership.providerSessionId,
       conversationName: ownership.conversationName

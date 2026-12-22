@@ -10,11 +10,12 @@ import {
   type AgentSessionStoreState
 } from './agent-session-store-state'
 import { clearSuccessor } from './agent-session-sender-identity-revision'
+import { sameAgentSessionPastConversations } from './agent-session-past-conversations'
 
 /** What keys may depend on: a write that leaves these alone (a lease renewal) moves no key. */
 type AgentSessionConversationKeyInputs = Pick<
   AgentSessionConversationView,
-  'provider' | 'location' | 'providerHandleChain' | 'conversationCommand'
+  'provider' | 'location' | 'providerHandleChain' | 'pastConversations' | 'conversationCommand'
 >
 
 /** The lookup keys one chat answers to. Pass a module-level function: the store keeps one index
@@ -244,6 +245,7 @@ function sameKeyInputs(
         link.handle.agent === next.handle.agent &&
         link.handle.nativeId === next.handle.nativeId
       )
-    })
+    }) &&
+    sameAgentSessionPastConversations(before.pastConversations, after.pastConversations)
   )
 }
