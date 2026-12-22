@@ -22,16 +22,6 @@ export function resolvePiAgentSourceDir(
   baseEnv: Record<string, string>,
   kind: PiAgentKind
 ): string | undefined {
-  return (
-    resolvePiAgentEnvDir(baseEnv, kind) ??
-    readSessionShellStartupEnvVar(PRIMARY_AGENT_DIR_ENV_BY_KIND[kind], baseEnv)
-  )
-}
-
-export function resolvePiAgentEnvDir(
-  baseEnv: Record<string, string>,
-  kind: PiAgentKind
-): string | undefined {
   const sourceKey = SOURCE_AGENT_DIR_ENV_BY_KIND[kind]
   const primaryKey = PRIMARY_AGENT_DIR_ENV_BY_KIND[kind]
 
@@ -41,7 +31,10 @@ export function resolvePiAgentEnvDir(
   }
 
   if (kind === 'prime-agent') {
-    return readEnvWithProcessFallback(baseEnv, primaryKey)
+    return (
+      readEnvWithProcessFallback(baseEnv, primaryKey) ??
+      readSessionShellStartupEnvVar(primaryKey, baseEnv)
+    )
   }
 
   const overlayKey = kind === 'omp' ? 'ORCA_OMP_CODING_AGENT_DIR' : 'ORCA_PI_CODING_AGENT_DIR'
@@ -55,7 +48,7 @@ export function resolvePiAgentEnvDir(
     return publicDir
   }
 
-  return undefined
+  return readSessionShellStartupEnvVar(primaryKey, baseEnv)
 }
 
 export function resolveScopedPiAgentSourceDir(

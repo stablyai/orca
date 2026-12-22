@@ -1,3 +1,6 @@
+import * as hooks from '../../../agent-hooks/installation/managed-agent-hook-status-report'
+import { piTitlebarExtensionService as pi } from '../../../pi/managed-extensions/titlebar-extension-service'
+import { resolveLoginShellEnvironment } from '../../../startup/shell-environment/login-shell-environment'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { readShellStartupEnvVarsAsync } from '../../../pty/shell-startup/shell-startup-env-async'
 import { detectBareShellPluginAgentsOnPath } from '../../../agent-hooks/installation/bare-shell-plugin-agent-presence'
@@ -7,8 +10,7 @@ import {
 } from '../../../opencode/status-hooks/legacy-shared-config-dir'
 import {
   openCode2HookService,
-  openCodeHookService,
-  waitingOpenCodePtys
+  openCodeHookService
 } from '../../../opencode/status-hooks/hook-service'
 import { resolveOpenCodeSourceConfigDir } from './pi-agent'
 import { restoreOrStripOverlayEnv } from '../../../../shared/agent-launch/startup/agent-overlay-env'
@@ -120,29 +122,49 @@ export function applyOpenCodeStatusPluginEnv(
 }
 
 // A live daemon pane is adopted without rebuilding its environment.
-export async function waitingOpenCodeFolder(
-  settings: GlobalSettings | undefined,
+export async function restorePluginFolders(
+  id: string,
+  settings: GlobalSettings,
   launchAgent: BuildPtyHostEnvOptions['launchAgent']
 ) {
-  const { HOME, SHELL, XDG_CONFIG_HOME, OPENCODE_CONFIG_DIR } = process.env
-  const keys = ['XDG_CONFIG_HOME', 'OPENCODE_CONFIG_DIR'] as const
-  const [agents, shell] = await Promise.all([
-    detectBareShellPluginAgentsOnPath(settings),
-    readShellStartupEnvVarsAsync(keys, HOME, SHELL, XDG_CONFIG_HOME)
-  ])
-  const agent = selectOpenCodeHookAgent(
-    launchAgent,
-    undefined,
-    (a) => isTuiAgentEnabled(a, settings?.disabledTuiAgents),
-    (a) => agents.has(a)
-  )
-  if (!agent) {
+  if (hooks.waitingPlugins.has(id)) {
     return
   }
-  const service = agent === 'opencode2' ? openCode2HookService : openCodeHookService
-  const source = OPENCODE_CONFIG_DIR ?? shell.OPENCODE_CONFIG_DIR?.at(-1)
-  const home = resolveOpenCodeConfigDirectory({
-    XDG_CONFIG_HOME: shell.XDG_CONFIG_HOME?.at(-1) ?? XDG_CONFIG_HOME
-  })
-  return (id: string) => waitingOpenCodePtys.set(id, [service, source, home])
+  const files: hooks.PluginFiles = {}
+  hooks.waitingPlugins.set(id, files)
+  const env = process.env
+  const { HOME, SHELL, XDG_CONFIG_HOME } = env
+  const keys = ['XDG_CONFIG_HOME', 'OPENCODE_CONFIG_DIR', 'PI_CODING_AGENT_DIR'] as const
+  const [agents, shell, login] = await Promise.all([
+    detectBareShellPluginAgentsOnPath(settings),
+    readShellStartupEnvVarsAsync(keys, HOME, SHELL, XDG_CONFIG_HOME),
+    resolveLoginShellEnvironment({ shellOverride: SHELL, cachedOnly: true })
+  ])
+  if (hooks.waitingPlugins.get(id) !== files) {
+    return
+  }
+  const enabled = (a: 'opencode' | 'opencode2' | 'pi' | 'omp') =>
+    isTuiAgentEnabled(a, settings.disabledTuiAgents)
+  const agent = selectOpenCodeHookAgent(launchAgent, undefined, enabled, (a) => agents.has(a))
+  if (agent) {
+    const service = agent === 'opencode2' ? openCode2HookService : openCodeHookService
+    const source = env.OPENCODE_CONFIG_DIR ?? shell.OPENCODE_CONFIG_DIR?.at(-1)
+    const home = resolveOpenCodeConfigDirectory({
+      XDG_CONFIG_HOME: shell.XDG_CONFIG_HOME?.at(-1) ?? XDG_CONFIG_HOME
+    })
+    service.remember(id, source, home)
+  }
+  const piDir =
+    env.ORCA_PI_SOURCE_AGENT_DIR ?? env.PI_CODING_AGENT_DIR ?? shell.PI_CODING_AGENT_DIR?.at(-1)
+  if (enabled('pi')) {
+    pi.buildPtyEnv(id, piDir, 'pi', { waiting: true, cliOnPath: agents.has('pi') })
+  }
+  if (enabled('omp') && (!launchAgent || launchAgent === 'omp')) {
+    pi.buildPtyEnv(id, env.ORCA_OMP_SOURCE_AGENT_DIR, 'omp', {
+      waiting: true,
+      cliOnPath: agents.has('omp'),
+      configDirName: env.PI_CONFIG_DIR ?? login.PI_CONFIG_DIR
+    })
+  }
+  return files
 }

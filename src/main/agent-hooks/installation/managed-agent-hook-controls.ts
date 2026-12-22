@@ -18,22 +18,19 @@ import {
   isAgentStatusHooksEnabledForAgent
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { probeClaudeCliVersion } from '../../claude/cli-capabilities/claude-hook-event-versions'
-import {
-  BARE_SHELL_PLUGIN_AGENTS,
-  detectLocalManagedAgentCliPresence,
-  cliPresenceTarget
-} from './local-agent-cli-presence'
+import { detectLocalManagedAgentCliPresence } from './local-agent-cli-presence'
 import {
   MANAGED_AGENT_HOOK_ASYNC_REMOVERS,
-  MANAGED_AGENT_HOOK_STATUS_READERS,
-  type ManagedAgentHookStatusReader as Reader,
   selectedInstallers,
   runInstaller,
   MANAGED_AGENT_HOOK_REMOVERS,
   MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS,
+  MANAGED_AGENT_HOOK_STATUS_READERS,
   type ManagedAgentHookScriptRefreshOptions
 } from './managed-agent-hook-registry'
 import {
+  pluginAgents,
+  installPluginAgents,
   clearManagedAgentHookOutcomes,
   errorStatus,
   managedAgentHookEvents,
@@ -41,7 +38,7 @@ import {
   recordManagedAgentHookOutcomes
 } from './managed-agent-hook-status-report'
 
-export type ManagedHookSettings =
+type ManagedHookSettings =
   | (AgentStatusHooksSettings &
       AgentLaunchProfileSettings &
       Partial<Pick<GlobalSettings, 'agentCmdOverrides'>>)
@@ -153,24 +150,20 @@ async function installHooks(
   )
   const plugins =
     admitted || options.birthProof
-      ? BARE_SHELL_PLUGIN_AGENTS.filter(
+      ? pluginAgents.filter(
           (agent) =>
             (!options.agents || options.agents.includes(agent)) &&
-            isAgentStatusHooksEnabledForAgent(settings, agent) &&
-            options.shouldContinue?.(agent) !== false
+            isAgentStatusHooksEnabledForAgent(settings, agent)
         )
       : []
-  const piCli = plugins.flatMap((a) => (a === 'pi' || a === 'omp' ? cliPresenceTarget(a) : []))
   let presenceByAgent
   try {
     presenceByAgent =
-      admitted && !targets.length && !piCli.length
+      admitted && !targets.length
         ? {}
-        : await detectLocalManagedAgentCliPresence<AgentHookWriteTarget>(
-            [...targets, ...piCli],
-            settings,
-            { shouldHydrateShellPath: options.shouldHydrateShellPath }
-          )
+        : await detectLocalManagedAgentCliPresence(targets, settings, {
+            shouldHydrateShellPath: options.shouldHydrateShellPath
+          })
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error)
     const skipped = installers.map(([agent]) =>
@@ -183,14 +176,7 @@ async function installHooks(
   }
 
   const { shouldContinue } = options
-  const results: AgentHookInstallStatus[] = []
-  if (plugins.length) {
-    const { installPluginAgents } = await import('./plugin-agent-files.js')
-    const found = (agent: AgentHookWriteTarget) =>
-      options.skipCliCheck || presenceByAgent[agent]?.state === 'found'
-    const agents = plugins.filter((agent) => agent !== 'pi' || found(agent))
-    results.push(...(await installPluginAgents(agents, settings, shouldContinue, !found('omp'))))
-  }
+  const results = installPluginAgents(plugins, shouldContinue)
   for (const entry of installers) {
     const [agent] = entry
     if (disabled.has(agent)) {
@@ -263,26 +249,38 @@ async function removeHooks(options: RemoveOptions): Promise<AgentHookInstallStat
   return results
 }
 
-function runForAgents(readers: readonly Reader[], agents?: readonly string[]) {
-  return Promise.all(
-    readers
-      .filter(([agent]) => !agents || agents.includes(agent))
-      .map(async ([agent, run]) => {
-        try {
-          return await run()
-        } catch (error) {
-          return errorStatus(agent, error)
-        }
-      })
+export async function removeManagedAgentHooksAsync(
+  options: RemoveOptions = {}
+): Promise<AgentHookInstallStatus[]> {
+  const allowed = options.agents ? new Set(options.agents) : null
+  return await Promise.all(
+    MANAGED_AGENT_HOOK_ASYNC_REMOVERS.filter(
+      ([agent]) => allowed === null || allowed.has(agent)
+    ).map(async ([agent, remove]) => {
+      try {
+        return await remove()
+      } catch (error) {
+        return errorStatus(agent, error)
+      }
+    })
   )
 }
 
-export function removeManagedAgentHooksAsync(options: RemoveOptions = {}) {
-  return runForAgents(MANAGED_AGENT_HOOK_ASYNC_REMOVERS, options.agents)
-}
-
-export function getManagedAgentHookStatuses(agents?: readonly string[]) {
-  return runForAgents(MANAGED_AGENT_HOOK_STATUS_READERS, agents)
+export async function getManagedAgentHookStatuses(
+  agents?: readonly string[]
+): Promise<AgentHookInstallStatus[]> {
+  const readers = agents
+    ? MANAGED_AGENT_HOOK_STATUS_READERS.filter(([agent]) => agents.includes(agent))
+    : MANAGED_AGENT_HOOK_STATUS_READERS
+  return await Promise.all(
+    readers.map(async ([agent, getStatus]) => {
+      try {
+        return await getStatus()
+      } catch (error) {
+        return errorStatus(agent, error)
+      }
+    })
+  )
 }
 
 export function applyAgentStatusHooksEnabled(

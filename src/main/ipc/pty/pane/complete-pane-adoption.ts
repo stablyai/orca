@@ -1,5 +1,7 @@
-import { readAgentHookAdmissionPhase } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import { waitingOpenCodeFolder } from '../host-env/opencode-config'
+import { ptyHookSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
+import { installManagedAgentHooks } from '../../../agent-hooks/installation/managed-agent-hook-controls'
+import { pluginAgents } from '../../../agent-hooks/installation/managed-agent-hook-status-report'
+import { restorePluginFolders } from '../host-env/opencode-config'
 import { readTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import {
   getPtyEffectiveShell,
@@ -67,6 +69,7 @@ export async function completePaneAdoption(
     preserveExisting: true
   })
   const beforeAttach = runtime?.getPtyOutputSequence?.(owner.ptyId) ?? 0
+  const initial = args.connectionId ? undefined : args.store?.getSettings?.()
   let incarnationId = owner.incarnationId
   try {
     const attempt = await attemptStablePaneAttach(args)
@@ -77,12 +80,6 @@ export async function completePaneAdoption(
       return null
     }
     const result = attempt.attached.result
-    const native = result.wslDistro === null || (!result.wslDistro && process.platform !== 'win32')
-    const settings = !args.connectionId && native ? args.store?.getSettings?.() : undefined
-    const remember =
-      readAgentHookAdmissionPhase(settings) === 'waiting'
-        ? await waitingOpenCodeFolder(settings, result.launchAgent)
-        : undefined
     if (args.spawnOptions.signal?.aborted) {
       throw new Error('client_disconnected')
     }
@@ -203,9 +200,6 @@ export async function completePaneAdoption(
         }
       }
     }
-    if (remember && readAgentHookAdmissionPhase(args.store?.getSettings()) === 'waiting') {
-      remember(result.id)
-    }
     runtime?.noteTerminalSpawnCommit?.(result)
     if (!owner.handle && terminalHandle) {
       runtime?.registerPreAllocatedHandleForPty?.(result.id, terminalHandle)
@@ -244,6 +238,22 @@ export async function completePaneAdoption(
     )
     if (pending) {
       pendingPtyIdBySerializerGeneration.set(pending.gen, result.id)
+    }
+    const native = result.wslDistro === null || (!result.wslDistro && process.platform !== 'win32')
+    if (native && initial && ptyHookSettings(() => initial, false).awaitingHookDecision) {
+      const current = () =>
+        ptyHookSettings(() => args.store?.getSettings(), false).options().allowLocalHook
+      void restorePluginFolders(result.id, initial, result.launchAgent)
+        .then(async (files) => {
+          const agents = pluginAgents.filter((a) => files?.[a] && current()?.(a))
+          if (agents.length) {
+            await installManagedAgentHooks(args.store?.getSettings(), {
+              agents,
+              shouldContinue: (a) => current()?.(a) === true
+            })
+          }
+        })
+        .catch(() => {})
     }
     return {
       result: response,

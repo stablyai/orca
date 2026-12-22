@@ -1,3 +1,4 @@
+import { rememberPlugin } from '../../agent-hooks/installation/managed-agent-hook-status-report'
 import { materializeOmpFreshConfig } from '../../../shared/agent-launch/startup/omp-fresh-config'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -22,7 +23,6 @@ export const ORCA_MANAGED_EXTENSION_MARKER = '@orca-managed-pi-extension'
 const OMP_MANAGED_STATUS_EXTENSION_DIR = 'omp-managed-status-extension'
 
 type ReportError = (error: unknown) => void
-type ManagedExtensionWriteResult = 'written' | 'skipped-user-owned' | 'failed'
 
 type PiManagedExtensionEnv = {
   extensionDir?: string
@@ -94,15 +94,9 @@ export class PiTitlebarExtensionService {
     }
   }
 
-  private agentDirExists(path: string) {
-    return existsSync(path)
-  }
+  private pathExists = existsSync
 
-  private writeManagedExtension(
-    path: string,
-    source: string,
-    report?: ReportError
-  ): ManagedExtensionWriteResult {
+  private writeManagedExtension(path: string, source: string, report?: ReportError) {
     let installed: string | undefined
     try {
       installed = this.readExtension(path)
@@ -133,11 +127,8 @@ export class PiTitlebarExtensionService {
     return join(getAppEnvironment().getPath('userData'), OMP_MANAGED_STATUS_EXTENSION_DIR)
   }
 
-  private writeOmpFallbackStatusExtension(
-    source: string,
-    report?: ReportError
-  ): string | undefined {
-    const fallbackDir = this.ompFallbackDir()
+  private writeOmpFallbackStatusExtension(source: string, report?: ReportError, dir?: string) {
+    const fallbackDir = dir ?? this.ompFallbackDir()
     try {
       mkdirSync(fallbackDir, { recursive: true })
     } catch (error) {
@@ -145,10 +136,8 @@ export class PiTitlebarExtensionService {
       return undefined
     }
 
-    const fallbackPath = join(fallbackDir, ORCA_PI_AGENT_STATUS_EXTENSION_FILE)
-    return this.writeManagedExtension(fallbackPath, source, report) === 'written'
-      ? fallbackPath
-      : undefined
+    const path = join(fallbackDir, ORCA_PI_AGENT_STATUS_EXTENSION_FILE)
+    return this.writeManagedExtension(path, source, report) === 'written' ? path : undefined
   }
 
   /** Refreshes Orca-owned extension files in a Pi agent dir; user-owned files with these names stay. */
@@ -189,11 +178,8 @@ export class PiTitlebarExtensionService {
     }
     const statusExtensionPath = join(extensionsDir, ORCA_PI_AGENT_STATUS_EXTENSION_FILE)
     const statusSource = withOrcaManagedExtensionMarker(getPiAgentStatusExtensionSource(kind))
-    const statusResult = this.writeManagedExtension(
-      statusExtensionPath,
-      statusSource,
-      options?.report
-    )
+    const report = options?.report
+    const statusResult = this.writeManagedExtension(statusExtensionPath, statusSource, report)
 
     return {
       extensionDir: extensionsDir,
@@ -201,7 +187,7 @@ export class PiTitlebarExtensionService {
       statusExtensionPath:
         statusResult === 'written'
           ? statusExtensionPath
-          : kind === 'omp'
+          : kind === 'omp' && !options?.report
             ? this.writeOmpFallbackStatusExtension(statusSource)
             : undefined
     }
@@ -220,9 +206,9 @@ export class PiTitlebarExtensionService {
     return dir ? this.ompStatusPath() : {}
   }
 
-  buildOmpFallbackStatusEnv(report?: ReportError): Record<string, string> {
+  private buildOmpFallbackStatusEnv(report?: ReportError, dir?: string): Record<string, string> {
     const source = withOrcaManagedExtensionMarker(getPiAgentStatusExtensionSource('omp'))
-    const path = this.writeOmpFallbackStatusExtension(source, report)
+    const path = this.writeOmpFallbackStatusExtension(source, report, dir)
     return path ? { ORCA_OMP_STATUS_EXTENSION: path } : {}
   }
 
@@ -252,15 +238,33 @@ export class PiTitlebarExtensionService {
       Object.assign(freshConfigEnv, this.buildOmpFallbackStatusEnv())
     }
     const sourceAgentDir = existingAgentDir || getDefaultPiAgentDir(kind, options?.configDirName)
-    if (options?.waiting) {
-      const home = options.cliOnPath && this.agentDirExists(sourceAgentDir)
+    if (options?.waiting && kind !== 'prime-agent') {
+      const home = options.cliOnPath && this.pathExists(sourceAgentDir)
+      const extensions = home ? join(sourceAgentDir, 'extensions') : undefined
+      const status: Record<string, string> = kind === 'omp' ? this.ompStatusPath(extensions) : {}
+      const path = extensions && join(extensions, ORCA_PI_AGENT_STATUS_EXTENSION_FILE)
+      if (kind === 'omp' && (!path || status.ORCA_OMP_STATUS_EXTENSION !== path)) {
+        const fallback = this.ompFallbackDir()
+        rememberPlugin(ptyId, kind, fallback, (report) => {
+          this.buildOmpFallbackStatusEnv(report, fallback)
+          if (path && this.pathExists(path)) {
+            report(Object.assign(new Error('Extension already exists'), { code: 'EEXIST', path }))
+          }
+        })
+      } else if (home) {
+        rememberPlugin(ptyId, kind, sourceAgentDir, (report) => {
+          if (this.pathExists(sourceAgentDir)) {
+            this.installManagedExtensions(sourceAgentDir, kind, { report })
+          }
+        })
+      }
       if (kind === 'pi') {
         return home ? { ORCA_PI_SOURCE_AGENT_DIR: sourceAgentDir } : {}
       }
       return {
         ...freshConfigEnv,
         ...(home ? { ORCA_OMP_SOURCE_AGENT_DIR: sourceAgentDir } : {}),
-        ...this.ompStatusPath(home ? join(sourceAgentDir, 'extensions') : undefined)
+        ...status
       }
     }
     if (kind !== 'prime-agent') {
@@ -276,7 +280,7 @@ export class PiTitlebarExtensionService {
     const materializeDefaultHome = options?.materializeDefaultHome !== false
     if (
       !materializeDefaultHome &&
-      (options?.cliOnPath === false || !this.agentDirExists(sourceAgentDir))
+      (options?.cliOnPath === false || !this.pathExists(sourceAgentDir))
     ) {
       if (kind === 'omp' && includeStatusExtension) {
         return { ...freshConfigEnv, ...this.buildOmpFallbackStatusEnv() }

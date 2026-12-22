@@ -1,4 +1,3 @@
-import { PLUGIN_AGENT_HOOK_TARGETS } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import type { AgentHookTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
@@ -284,23 +283,19 @@ export async function detectLocalManagedAgentCliPresence<K extends string = Agen
   return result
 }
 
-export const BARE_SHELL_PLUGIN_AGENTS = PLUGIN_AGENT_HOOK_TARGETS.filter(
-  (agent) => agent !== 'prime-agent' && agent !== 'mimo-code'
-)
-
-export function cliPresenceTarget<K extends TuiAgent>(agent: K) {
-  return {
-    agent,
-    tuiAgent: agent,
-    executableCandidates: getTuiAgentDetectCommands(TUI_AGENT_CONFIG[agent])
-  }
-}
-
 /** Probes TUI agents that have no managed hook target by the same PATH and override rule. */
 export function detectLocalTuiAgentCliPresence<K extends TuiAgent>(
   agents: readonly K[],
   settings: CommandOverrideSettings,
   options: DetectOptions = {}
 ): Promise<LocalCliPresenceByAgent<K>> {
-  return detectLocalManagedAgentCliPresence(agents.map(cliPresenceTarget), settings, options)
+  return detectLocalManagedAgentCliPresence(
+    agents.map((agent) => ({
+      agent,
+      tuiAgent: agent,
+      executableCandidates: getTuiAgentDetectCommands(TUI_AGENT_CONFIG[agent])
+    })),
+    settings,
+    options
+  )
 }
