@@ -37,6 +37,7 @@ type ActivationStore = LiveSurfaceAdoptionStore &
   >
 
 type ActivationGateDeps = {
+  isCurrent: () => boolean
   getState: () => ActivationStore
   awaitReady?: () => Promise<boolean>
   listSessions: () => Promise<PtyListedSession[]>
@@ -167,7 +168,7 @@ export async function runWorktreeAgentActivationGate(
   deps: ActivationGateDeps
 ): Promise<WorktreeAgentActivationOutcome> {
   try {
-    if (deps.awaitReady && !(await deps.awaitReady())) {
+    if ((deps.awaitReady && !(await deps.awaitReady())) || !deps.isCurrent()) {
       return 'blocked'
     }
   } catch {
@@ -178,8 +179,9 @@ export async function runWorktreeAgentActivationGate(
   try {
     const reportedStructuredSession = await deps.hasStructuredSession?.(worktreeId)
     if (
-      typeof reportedStructuredSession === 'object' &&
-      reportedStructuredSession.snapshot.initialSurfaceLaunch
+      !deps.isCurrent() ||
+      (typeof reportedStructuredSession === 'object' &&
+        reportedStructuredSession.snapshot.initialSurfaceLaunch)
     ) {
       return 'blocked'
     }
@@ -214,6 +216,9 @@ export async function runWorktreeAgentActivationGate(
     return 'blocked'
   }
 
+  if (!deps.isCurrent()) {
+    return 'blocked'
+  }
   // Union relay worktreeId and minted-prefix evidence: host ORCA_WORKTREE_ID can be foreign, and preferring it would omit live sessions then fork writers.
   const liveWorkspaceSessions = sessions.filter(
     (session) =>
@@ -231,8 +236,12 @@ export async function runWorktreeAgentActivationGate(
       deps.getState,
       worktreeId,
       adoptablePtyIds,
-      deps.listSurfaceOwners
+      deps.listSurfaceOwners,
+      deps.isCurrent
     )
+    if (!deps.isCurrent()) {
+      return 'blocked'
+    }
     liveSurfaceAdopted = adoption.surfaced
     // A live agent the user can no longer see has to be diagnosable from the console.
     if (adoption.declinedPtyIds.length > 0) {
@@ -297,8 +306,9 @@ export function gateWorktreeAgentActivation(
     ])
     return resumeSleepingAgentSessionsForWorktree(id, { ...resumeOptions, skipClaimKeys })
   }
-  return queueWorktreeActivation(worktreeId, () =>
+  return queueWorktreeActivation(worktreeId, (isCurrent) =>
     runWorktreeAgentActivationGate(worktreeId, {
+      isCurrent,
       getState: () => useAppStore.getState(),
       awaitReady: waitForWorkspaceSessionReady,
       listSessions: () =>

@@ -10,7 +10,7 @@ const inFlightByWorktreeId = new Map<
 // Serialize recovery per worktree, but never reuse another host's inventory.
 export function queueWorktreeActivation(
   worktreeId: string,
-  run: () => Promise<WorktreeAgentActivationOutcome>
+  run: (isCurrent: () => boolean) => Promise<WorktreeAgentActivationOutcome>
 ): Promise<WorktreeAgentActivationOutcome> {
   const existing = inFlightByWorktreeId.get(worktreeId)
   const state = useAppStore.getState()
@@ -19,24 +19,23 @@ export function queueWorktreeActivation(
   if (existing && (hostId === undefined || existing.hostId === hostId)) {
     return existing.gate
   }
-  const start = async (): Promise<WorktreeAgentActivationOutcome> => {
-    if (existing) {
-      await existing.gate
-      const current = useAppStore.getState()
-      if (
-        current.activeWorktreeId !== worktreeId ||
-        current.activeWorkspaceExecutionHostId !== hostId
-      ) {
-        return 'blocked'
-      }
+  // A round trip to another host can supersede this request even if the selection matches again.
+  const isCurrent = (): boolean => {
+    if (inFlightByWorktreeId.get(worktreeId)?.gate !== gate) {
+      return false
     }
-    return run()
+    const current = useAppStore.getState()
+    return hostId === undefined
+      ? current.activeWorktreeId !== worktreeId
+      : current.activeWorktreeId === worktreeId && current.activeWorkspaceExecutionHostId === hostId
   }
-  const gate = start().finally(() => {
-    if (inFlightByWorktreeId.get(worktreeId)?.gate === gate) {
-      inFlightByWorktreeId.delete(worktreeId)
-    }
-  })
+  const gate: Promise<WorktreeAgentActivationOutcome> = Promise.resolve(existing?.gate)
+    .then<WorktreeAgentActivationOutcome>(() => (isCurrent() ? run(isCurrent) : 'blocked'))
+    .finally(() => {
+      if (inFlightByWorktreeId.get(worktreeId)?.gate === gate) {
+        inFlightByWorktreeId.delete(worktreeId)
+      }
+    })
   inFlightByWorktreeId.set(worktreeId, { hostId, gate })
   return gate
 }
