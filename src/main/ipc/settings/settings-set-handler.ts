@@ -171,13 +171,19 @@ export async function handleSettingsSet(
   const enablingRailAndInbox =
     sanitizedArgs.experimentalAppRail === true && sanitizedArgs.experimentalActivityCenter === true
   let result: GlobalSettings
+  // Settled reads wait only for HTTPS-only saves; other saves keep upstream reply timing.
+  const trackHttpsOnlySave = 'runtimePairingHttpsOnly' in sanitizedArgs
   if (saveConsent) {
     const save = saveConsent(event.sender.id, hooks?.deriveUpdates)
-    pendingDurableSaves?.add(save)
+    if (trackHttpsOnlySave) {
+      pendingDurableSaves?.add(save)
+    }
     try {
       result = await save
     } finally {
-      pendingDurableSaves?.delete(save)
+      if (trackHttpsOnlySave) {
+        pendingDurableSaves?.delete(save)
+      }
     }
   } else if (enablingRailAndInbox) {
     // A native menu edit can land while this write waits for an earlier profile save.
@@ -222,12 +228,16 @@ export async function handleSettingsSet(
     'runtimePairingHttpsOnly' in sanitizedArgs
   ) {
     const save = store.updateSettingsAndFlush(sanitizedArgs, updateOptions)
-    // Settled reads must wait out this save too, or they publish the tentative value.
-    pendingDurableSaves?.add(save)
+    // Settled reads must wait out an HTTPS-only save, or they publish the tentative value.
+    if (trackHttpsOnlySave) {
+      pendingDurableSaves?.add(save)
+    }
     try {
       result = await save
     } finally {
-      pendingDurableSaves?.delete(save)
+      if (trackHttpsOnlySave) {
+        pendingDurableSaves?.delete(save)
+      }
     }
   } else {
     result = store.updateSettings(sanitizedArgs, updateOptions)
