@@ -14,6 +14,10 @@ describe('computeSidebarBotsMaxHeight', () => {
     expect(computeSidebarBotsMaxHeight(200, 300, -40)).toBe(500)
   })
 
+  it('rounds down so a full-height section never overflows the sidebar', () => {
+    expect(computeSidebarBotsMaxHeight(200.4, 300.4, 150)).toBe(650)
+  })
+
   it('never drops below the smallest usable section', () => {
     expect(computeSidebarBotsMaxHeight(48, 0, 0)).toBe(88)
   })

@@ -23,5 +23,9 @@ export function computeSidebarBotsMaxHeight(
   if (!Number.isFinite(sectionHeight) || !Number.isFinite(freeHeight)) {
     return SIDEBAR_BOTS_MAX_STORED_HEIGHT
   }
-  return Math.max(SIDEBAR_BOTS_MIN_HEIGHT, sectionHeight + freeHeight + Math.max(0, siblingSpare))
+  // Rounding up would overflow the sidebar by a pixel.
+  return Math.max(
+    SIDEBAR_BOTS_MIN_HEIGHT,
+    Math.floor(sectionHeight + freeHeight + Math.max(0, siblingSpare))
+  )
 }

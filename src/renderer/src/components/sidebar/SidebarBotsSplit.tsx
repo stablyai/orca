@@ -15,6 +15,10 @@ const DEFAULT_CAP = 0
 const PROJECTS_LIST_SELECTOR = ':scope > [data-sidebar-projects-list]:not(.hidden)'
 const SIZED_ATTRIBUTE = 'data-sidebar-section-sized'
 
+function renderedHeight(element: HTMLElement): number {
+  return element.getBoundingClientRect().height
+}
+
 function sectionMinimum(section: HTMLElement): number {
   return Math.max(
     SIDEBAR_BOTS_MIN_HEIGHT,
@@ -39,7 +43,7 @@ function siblingSection(section: HTMLElement): HTMLElement | null {
 export function measureSidebarBotsMaxHeight(section: HTMLElement): number {
   const list = visibleProjectsList(section)
   const sibling = siblingSection(section)
-  const siblingSpare = sibling ? sibling.offsetHeight - sectionMinimum(sibling) : 0
+  const siblingSpare = sibling ? renderedHeight(sibling) - sectionMinimum(sibling) : 0
   if (!list && section.hasAttribute('data-sidebar-threads-split')) {
     const siblings = Array.from(section.parentElement?.children ?? [])
     const bottom = Math.max(...siblings.map((child) => child.getBoundingClientRect().bottom))
@@ -47,11 +51,11 @@ export function measureSidebarBotsMaxHeight(section: HTMLElement): number {
     const free =
       (Number.parseFloat(getComputedStyle(section).marginTop) || 0) +
       Math.max(0, (section.parentElement?.getBoundingClientRect().bottom ?? bottom) - bottom)
-    return computeSidebarBotsMaxHeight(section.offsetHeight, free, siblingSpare)
+    return computeSidebarBotsMaxHeight(renderedHeight(section), free, siblingSpare)
   }
   return computeSidebarBotsMaxHeight(
-    section.offsetHeight,
-    list?.offsetHeight ?? Infinity,
+    renderedHeight(section),
+    list ? renderedHeight(list) : Infinity,
     siblingSpare
   )
 }
@@ -84,7 +88,9 @@ function endUserResize(section: HTMLElement): void {
   const sibling = siblingSection(section)
   const squeezed = sibling?.offsetHeight ?? 0
   section.style.flexShrink = ''
-  if (sibling && squeezed >= SIDEBAR_BOTS_MIN_HEIGHT && sibling.offsetHeight !== squeezed) {
+  const folded = !sibling?.querySelector(':scope > [role=separator]')
+  if (sibling && !folded && sibling.offsetHeight !== squeezed) {
+    applyBotsCap(sibling, squeezed)
     if (sibling.hasAttribute('data-sidebar-threads-split')) {
       appStoreActions.setSidebarThreadsHeight(squeezed)
     } else {
@@ -239,16 +245,16 @@ export function SidebarSectionSplit({
       setHeight(nextHeight)
       return
     }
-    const renderedHeight = section.offsetHeight
-    if (renderedHeight === start.height) {
+    const heldHeight = section.offsetHeight
+    if (heldHeight === start.height) {
       // A search-floor-masked resize must not change the cap restored when search closes, nor the hold.
       applyBotsCap(section, savedHeight ?? DEFAULT_CAP)
       section.style.height = start.hold
       return
     }
     // The floor can render taller than asked; hold what shows, and save it.
-    section.style.height = `${renderedHeight}px`
-    setHeight(renderedHeight)
+    section.style.height = `${heldHeight}px`
+    setHeight(heldHeight)
   }
 
   const startResize = useCallback(
