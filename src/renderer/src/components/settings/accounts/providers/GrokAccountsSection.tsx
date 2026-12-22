@@ -77,6 +77,7 @@ export function GrokAccountsSection(): React.JSX.Element {
       usageOnly
       name="Grok (xAI)"
       limits={grokUsage}
+      currentLimits={currentUsage}
       configured={signedIn}
       title={
         <span className="flex items-center gap-2">

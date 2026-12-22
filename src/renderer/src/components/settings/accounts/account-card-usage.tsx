@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import {
   getProviderDisplayName,
@@ -38,7 +39,6 @@ import { ProviderPanel } from '../../status-bar/usage/provider-usage-panel'
 import { UsageUnitLabel } from '../../status-bar/usage/usage-unit-label'
 import { formatBlockedUsageReason } from '../../status-bar/usage/usage-blocked-reason'
 import { useCurrentUsage } from '../../status-bar/usage/useCurrentUsage'
-import { useResetCountdownClock } from '../../status-bar/usage/useResetCountdownClock'
 import { AccountRowActionButton } from './provider-account-list'
 
 const MAX_TIMEOUT_MS = 2_147_483_647
@@ -137,16 +137,24 @@ export function AccountUsageDetails({
   )
 }
 
+/** False under a collapsed provider, whose account rows stay mounted but need no clock. */
+export const AccountRowsShown = createContext(true)
+
 export function AccountUsageSummary({
   limits: observed,
+  currentLimits,
   refreshing = false
 }: {
   limits: ProviderRateLimits | null
+  /** `limits` from the caller's own useCurrentUsage, so one reading runs one clock. */
+  currentLimits?: ProviderRateLimits | null
   refreshing?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const display = useUsageDisplay()
-  const current = useCurrentUsage(observed)
+  const shown = useContext(AccountRowsShown)
+  const ownCurrent = useCurrentUsage(observed, shown && currentLimits === undefined)
+  const current = currentLimits === undefined ? ownCurrent : currentLimits
   const currentHeadline = current && getUsageHeadlineSection(current, t)
   // Once no limit is left, the reading's own rows stay up as Stale.
   const allReset = current !== observed && !currentHeadline
@@ -253,8 +261,11 @@ function AccountLimit({
   blocker: UsageSection['window'] | undefined
 }) {
   const t = useTranslate()
-  const now = useResetCountdownClock([blocker?.resetsAt], blocker !== undefined)
-  const blockedReason = formatBlockedUsageReason(limits, blocker, now, t)
+  const blockedReason = useNowSnapshot(
+    60_000,
+    (now) => formatBlockedUsageReason(limits, blocker, now, t),
+    blocker !== undefined
+  )
   const { usedPercent } = section.window
   const stale = readingStale || !Number.isFinite(usedPercent)
   const tone = getUsageHealthTone(usedPercent)

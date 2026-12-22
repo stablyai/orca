@@ -173,6 +173,7 @@ export function RemoteCliUsageAccountsSection({
       usageOnly
       name={header.title}
       limits={usage}
+      currentLimits={current}
       configured={signedIn}
       title={
         <span className="flex items-center gap-2">

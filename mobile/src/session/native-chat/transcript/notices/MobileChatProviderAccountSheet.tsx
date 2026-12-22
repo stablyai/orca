@@ -21,11 +21,13 @@ import { useMobileAccountsSnapshot } from '../../../../accounts/use-mobile-accou
 import { requestProviderAccountSelect } from '../../../../accounts/provider-account-select'
 import {
   getAccountUsageReadings,
-  getUsageResetTimes,
   type ProviderKey
 } from '../../../../accounts/usage/usage-selectors'
 import { spentLimitWindowsUntil } from '../../../../../../src/shared/agent-usage/rate-limits/rate-limit-spent-windows'
-import { withoutResetWindows } from '../../../../../../src/shared/agent-usage/rate-limits/without-reset-windows'
+import {
+  usageResetTimes,
+  withoutResetWindows
+} from '../../../../../../src/shared/agent-usage/rate-limits/without-reset-windows'
 import { usageBarFill } from '../../../../accounts/usage/UsageBar'
 import { useUsagePercentageDisplay } from '../../../../accounts/usage/usage-percentage-display-preference'
 import type { ProviderRateLimits } from '../../../../accounts/accounts-snapshot'
@@ -150,8 +152,6 @@ function MobileChatProviderAccountSheet({
   const accounts = useMobileAccountsSnapshot({ hostId, client, connState, lastConnectedAt })
   const { snapshot, error } = accounts
   const saved = accounts.orderedAccounts[provider]
-  const resetTimes = useMemo(() => getUsageResetTimes(snapshot), [snapshot])
-  const now = useNow(60_000, true, resetTimes)
   // A stored empty list may predate accounts the desktop has since added: wait for the live one.
   const noChoice = error !== null || (accounts.live && saved.length === 0)
   useEffect(() => {
@@ -195,6 +195,11 @@ function MobileChatProviderAccountSheet({
       }
     })
   ]
+  const now = useNow(
+    60_000,
+    true,
+    items.flatMap(({ usage }) => (usage ? usageResetTimes(usage) : []))
+  )
   const select = (item: (typeof items)[number]): void => {
     const accountId = item.id
     // Signing an account in again lives on the Accounts page.

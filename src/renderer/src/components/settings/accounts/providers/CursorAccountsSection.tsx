@@ -121,6 +121,7 @@ export function CursorAccountsSection(): React.JSX.Element {
       usageOnly
       name="Cursor"
       limits={cursorUsage}
+      currentLimits={currentUsage}
       configured={signedIn}
       title={
         <span className="flex items-center gap-2">

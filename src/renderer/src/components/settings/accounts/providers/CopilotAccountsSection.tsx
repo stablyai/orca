@@ -155,6 +155,7 @@ export function CopilotAccountsSection(): React.JSX.Element {
       usageOnly
       name="GitHub Copilot"
       limits={copilotUsage}
+      currentLimits={currentUsage}
       configured={signedIn}
       title={
         <span className="flex items-center gap-2">

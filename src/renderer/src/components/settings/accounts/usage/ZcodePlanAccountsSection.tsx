@@ -59,8 +59,8 @@ export function ZcodePlanAccountsSection({
   const refreshZcodeRateLimits = appStoreActions.refreshZcodeRateLimits
   const hostLabel = host.label
   // This computer’s usage poll cannot describe another host’s plan.
-  const zcodeUsage = useAppStoreKey('rateLimits', (r) => (hostLabel === null ? r.zcode : null))
-  const credentials = useZcodePlanCredentials(zcodeUsage?.updatedAt, host.owner)
+  const usage = useAppStoreKey('rateLimits', (r) => (hostLabel === null ? r.zcode : null) ?? null)
+  const credentials = useZcodePlanCredentials(usage?.updatedAt, host.owner)
   const { status, access, apiKeyDraft, credentialBusy } = credentials
   const apiKeyField = useRequiredField(apiKeyDraft)
   const [refreshing, setRefreshing] = useState(false)
@@ -101,8 +101,8 @@ export function ZcodePlanAccountsSection({
     }
   }
 
-  const usage = zcodeUsage ?? null
-  const usageWindows = collectZcodeUsageWindows(useCurrentUsage(usage))
+  const currentUsage = useCurrentUsage(usage)
+  const usageWindows = collectZcodeUsageWindows(currentUsage)
   // The plan stays listed after every limit it was read with resets.
   const showsPlan = Boolean(usage?.planType) && collectZcodeUsageWindows(usage).length > 0
   const staleUsageError = usage?.status === 'error' ? (usage.error ?? null) : null
@@ -113,6 +113,7 @@ export function ZcodePlanAccountsSection({
       usageOnly
       name="GLM Coding Plan ZCode"
       limits={usage}
+      currentLimits={currentUsage}
       configured={apiKeyConfigured}
       title={
         <span className="flex items-center gap-2">

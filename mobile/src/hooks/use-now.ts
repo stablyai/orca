@@ -69,13 +69,21 @@ export function useNow(
     (soonest, at) => (at != null && at > now && at < soonest ? at : soonest),
     Infinity
   )
+  // oxlint-disable-next-line react/purity -- data can arrive with a time that passed since the last tick; catch up before it paints.
+  const renderedAt = Date.now()
+  if (nextWake <= renderedAt) {
+    setNow(renderedAt)
+  }
+  // A later wake waits for a tick to bring it within a timeout's range.
+  const armed = running && nextWake - now <= MAX_TIMEOUT_MS
   useEffect(() => {
-    if (!running || nextWake === Infinity) {
+    if (!armed) {
       return
     }
-    const id = setTimeout(() => setNow(Date.now()), Math.min(nextWake - Date.now(), MAX_TIMEOUT_MS))
+    // Why max: a timeout can fire just early, and this one is not set again.
+    const id = setTimeout(() => setNow(Math.max(Date.now(), nextWake)), nextWake - Date.now())
     return () => clearTimeout(id)
-  }, [nextWake, now, running])
+  }, [armed, nextWake])
 
   return now
 }

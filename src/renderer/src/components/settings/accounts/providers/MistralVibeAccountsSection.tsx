@@ -88,6 +88,7 @@ export function MistralVibeAccountsSection({
       usageOnly
       name="Mistral Vibe"
       limits={missing ? null : usage}
+      currentLimits={currentUsage}
       configured={!!source}
       title={
         <span className="flex items-center gap-2">
