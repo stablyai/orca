@@ -119,7 +119,6 @@ export function profileAcpSpec(base: AcpLaunchSpec, profile: string, name?: stri
       : copyFile(settings, join(target, 'settings.json')).catch(no))
     return a
   }
-  const updatedAt = AGY_HOST_SELECTION.updatedAt(id)
   const fn = () => id
   const wrap = <T extends { accountHome?: Home }, R>(run: (i: T) => R) =>
     name ? undefined : (i: T) => run({ ...i, accountHome: home })
@@ -152,16 +151,6 @@ export function profileAcpSpec(base: AcpLaunchSpec, profile: string, name?: stri
     scrubEnvironment: scrubAgyOrcaHomeEnvironment,
     captureAuthSnapshot: undefined,
     onAuthObserved: undefined,
-    onReply:
-      agyProfileRoutingEnabled() && updatedAt !== undefined
-        ? (started) => {
-            void import('../../rate-limits/providers/antigravity/antigravity-profile-usage')
-              .then(({ profileAccepted }) => profileAccepted(id, updatedAt, started))
-              .catch((error: unknown) =>
-                console.warn('[antigravity] Could not clear sign-out:', error)
-              )
-          }
-        : undefined,
     launchGate: agyProfileRoutingEnabled() ? base.launchGate : undefined,
     launchAccount: {
       atLaunch: async () => id,

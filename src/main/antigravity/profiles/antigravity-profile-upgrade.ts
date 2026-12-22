@@ -181,10 +181,7 @@ export function pendingLogins(data: string, state: State, single = false) {
 }
 async function readPending(data: string, state: State) {
   const version = await vaultVersion(data)
-  if (!version || version !== state.vaultVersion) {
-    return undefined
-  }
-  return readVault(data, version)
+  return version && version === state.vaultVersion ? readVault(data, version) : undefined
 }
 
 async function readVault(data: string, key: string | undefined) {
@@ -290,6 +287,7 @@ function imported(row: legacy.StoredAntigravityAccount, prior?: State['accounts'
   const login = parse(row.credentials)
   return {
     ...row,
+    signedOutAt: row.signedOutAt,
     importedName: row.displayName,
     displayName:
       prior && prior.displayName !== prior.importedName ? prior.displayName : row.displayName,

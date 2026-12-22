@@ -78,9 +78,6 @@ export function settleAcpAnsweredPrompt(
       ? lane.translator.promptResult(clientMessageId, result, now(), cancel, nextTurn)
       : lane.translator.promptResult(clientMessageId, result, now(), cancel)
   )
-  if (!cancel && !send.adopted && result.stopReason === 'end_turn') {
-    ctx.deps.onReply?.(send.requestedAt)
-  }
   ctx.sink.accept(clientMessageId)
   // Only an answered prompt proves its turn ended; a failed one may leave the agent's turn running.
   withdrawPromptRequests(clientMessageId)

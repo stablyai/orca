@@ -1,8 +1,4 @@
-import {
-  advanceProfileAuth,
-  challenges,
-  profileChallenged
-} from '../../../antigravity/profiles/agy-launch-selection'
+import { advanceProfileAuth } from '../../../antigravity/profiles/agy-launch-selection'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import { antigravityChatSignIn } from '../../../antigravity/antigravity-chat-account'
 import { linkMcpLogin } from '../../../antigravity/profiles/agy-mcp-login'
@@ -59,34 +55,9 @@ export function profileAuthChanged(id: string) {
     antigravityChatSignIn.set({ ...antigravityChatSignIn.get().value, auth: 'unknown' })
   }
 }
-const profilePath = (id: string) => paths.antigravityProfileDir(getProfileUserDataPath(), id)
-export async function profileAccepted(id: string, updatedAt: number, started: number) {
-  const dir = profilePath(id)
-  const challenge = challenges.get(dir)
-  const clear = challenge?.updatedAt === updatedAt && challenge.at < started
-  if (clear) {
-    challenges.delete(dir)
-  }
-  let changed = clear
-  if (profiles.mayBeRejected(id)) {
-    const store = profiles.profileAccounts()
-    const found = (await store.signedOut()).some(
-      ([key, time, at]) => key === id && time === updatedAt && at < started
-    )
-    if (found) {
-      await store.locked(async (file) => {
-        const state = await store.load()
-        if (state?.byId.get(id)?.updatedAt === updatedAt) {
-          await store.ledgerAt(file, state, { id, at: started, accepted: true })
-          changed = true
-        }
-      })
-    }
-  }
-  if (changed) {
-    profileAuthChanged(id)
-  }
-}
+// An interactive challenge pauses automatic probes until an explicit refresh.
+const challenges = new Map<string, number>()
+export const forgetChallenge = (dir: string) => challenges.delete(dir)
 type Run = {
   result: Promise<AntigravityVersionProbeResult | false | 'sign-in-hold'>
   controller: AbortController
@@ -128,7 +99,7 @@ export async function profileUsage(
     if (!row || row.needsReauth) {
       throw new Error('Sign in again to read usage.')
     }
-    if (!explicitRefresh && profileChallenged(dir, row.updatedAt)) {
+    if (!explicitRefresh && challenges.get(dir) === row.updatedAt) {
       return 'sign-in-hold' as const
     }
     const capability = await profileUsageCapability(runner, signal)
@@ -185,6 +156,21 @@ export async function profileUsage(
     }
     recordProfileAttempt(row)
     const started = Date.now()
+    const observe = async (accepted: boolean) => {
+      if (accepted && !store.mayBeRejected(id)) {
+        return
+      }
+      await store.locked(async (file) => {
+        const latest = await store.load()
+        if (latest?.byId.get(id)?.updatedAt !== row.updatedAt) {
+          return
+        }
+        const at = accepted ? started : Date.now()
+        if (await store.update(file, latest, { id, at, accepted })) {
+          profileAuthChanged(id)
+        }
+      })
+    }
     const result = await runner.run(
       args,
       usage.ANTIGRAVITY_USAGE_TIMEOUT_MS,
@@ -197,8 +183,8 @@ export async function profileUsage(
     }
     if (!parseAntigravityUsageStdout(result.stdout)) {
       if ((result.timedOut || result.code !== 0) && stderrShowsInteractiveSignIn(result.stderr)) {
-        challenges.set(dir, { updatedAt: row.updatedAt, at: Date.now() })
-        profileAuthChanged(id)
+        challenges.set(dir, row.updatedAt)
+        await observe(false)
         return 'sign-in-hold' as const
       }
       return result
@@ -208,7 +194,8 @@ export async function profileUsage(
     await after.assertCurrent()
     await check()
     recordProfileAttempt(row)
-    await profileAccepted(id, row.updatedAt, started).catch(() => {})
+    forgetChallenge(dir)
+    await observe(true)
     return result
   }
   let run = pending.get(key)

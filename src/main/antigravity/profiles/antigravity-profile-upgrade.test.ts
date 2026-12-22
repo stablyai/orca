@@ -190,3 +190,61 @@ unix('explains the missing accounts until the original store can be read', async
   expect(remaining.accounts.map((a) => a.id)).toEqual(['a'])
   expect(remaining.listError).toBeUndefined()
 })
+
+unix('keeps legacy refusals with the login until verified usage succeeds', async () => {
+  const { selectedAgySignIn } = await import('./agy-launch-selection')
+  const { detectAntigravityChatAuth } = await import('../antigravity-chat-auth-detect')
+  const { profileUsage } =
+    await import('../../rate-limits/providers/antigravity/antigravity-profile-usage')
+  const { output } =
+    await import('../../rate-limits/providers/antigravity/antigravity-profile-usage.test-fixture')
+  const capability = await import('./agy-isolation-capability')
+  const { realpath } = await import('node:fs/promises')
+  vi.spyOn(capability, 'probeAgyIsolationCapability').mockResolvedValue({
+    status: 'supported',
+    binaryPath: await realpath(process.execPath),
+    version: '1.5.22',
+    supportsUnified: false
+  })
+  const store = profileAccounts()
+  const home = join(data, 'home')
+  const write = (signedOutAt?: number) =>
+    legacyStore(data).write({
+      selectedAccountId: 'a',
+      accounts: [{ ...first, signedOutAt }, row('b', 2)]
+    })
+  await write(10)
+  expect(await selectedAgySignIn(home)).toBe('signedOut')
+  const detected = await detectAntigravityChatAuth({
+    config: () => null,
+    launchEnv: async () => ({ HOME: home }),
+    apiKeyStatus: async () => ({ saved: false, inEnvironment: false })
+  })
+  expect(detected.googleSignIn.personal).toBe(false)
+  expect(detected.agySignedOut).toBe(true)
+  await write()
+  expect(await selectedAgySignIn(home)).toBe('signedIn')
+  await write(12)
+  expect(await selectedAgySignIn(home)).toBe('signedOut')
+  await store.fill('a')
+  expect(await store.signedOut()).toEqual([['a', 1, 12]])
+  expect(await readFile(join(store.root, '.accounts.json'), 'utf8')).not.toContain('signedOutAt')
+  const backups = async () =>
+    (await profileBackups(new Set(), Date.now()))?.backups.map((b) => b.account.id)
+  await store.select('b')
+  expect(await backups()).toEqual([])
+  await store.select('a')
+  const runner = {
+    homePath: home,
+    program: process.execPath,
+    env: {},
+    platform: process.platform,
+    run: async () => output(),
+    verifyVersion: async () => ({ supported: true as const, version: '1.5.22' })
+  }
+  expect(await profileUsage(runner)).toMatchObject({ code: 0 })
+  expect(await store.signedOut()).toEqual([])
+  expect(await selectedAgySignIn(home)).toBe('signedIn')
+  await store.select('b')
+  expect(await backups()).toEqual(['a'])
+})

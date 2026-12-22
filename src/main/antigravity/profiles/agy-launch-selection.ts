@@ -20,7 +20,6 @@ import { linkMcpLogin } from './agy-mcp-login'
 import {
   assertCommitted,
   requireAntigravityProfile,
-  antigravityProfileDir,
   antigravityProfileAppDataDir
 } from './antigravity-profile-paths'
 
@@ -61,17 +60,11 @@ export const isAgyCredentialSignedIn = (
   parsed.accessTokenExpiresAt === null ||
   parsed.accessTokenExpiresAt > now
 
-export const challenges = new Map<string, { updatedAt: number; at: number }>()
-export const forgetChallenge = (dir: string) => challenges.delete(dir)
-export const profileChallenged = (dir: string, updatedAt: number) =>
-  challenges.get(dir)?.updatedAt === updatedAt
 export async function rejectedProfiles(ledger?: string) {
   const store = profileAccounts()
   const rows = ledger ? await store.ledgerAt(ledger) : await store.signedOut()
   const times = new Map(rows.map(([id, time]) => [id, time]))
-  return (row: ProfileAccounts['accounts'][number]) =>
-    times.get(row.id) === row.updatedAt ||
-    profileChallenged(antigravityProfileDir(getProfileUserDataPath(), row.id), row.updatedAt)
+  return (row: ProfileAccounts['accounts'][number]) => times.get(row.id) === row.updatedAt
 }
 
 let authRevision = 0

@@ -4,7 +4,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import ensure from 'node:assert/strict'
 import { isDeepStrictEqual } from 'node:util'
-import { z } from 'zod'
+import { profileRejections } from './agy-profile-rejections'
 import type { AntigravityAccountState } from '../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
 import { accountLedger } from './agy-profile-retirement'
@@ -29,10 +29,6 @@ export const selectedRow = (s: ProfileAccounts) => s.byId.get(s.selectedAccountI
 const cache = generationCache<ProfileAccounts>()
 const cold = new InFlightPromiseDedupe<ProfileAccounts>(0)
 const limit = 4 * 1024 * 1024
-let known: { data: string; ids: Set<string> } | undefined
-export const mayBeRejected = (id: string) =>
-  known?.data !== getProfileUserDataPath() || known.ids.has(id)
-const evidence = generationCache<[string, number, number][]>()
 const repairs = new InFlightPromiseDedupe<ProfileAccounts>(0)
 export const SIGN_IN_AGAIN = 'Sign in again to use this Antigravity account.'
 export async function readManagedLogin(
@@ -69,31 +65,7 @@ export function profileAccounts(data = getProfileUserDataPath()) {
   const load = () => privateEntry(file).then((e) => (e ? parse(e) : null))
   const writePtr = (d: string | null, u?: boolean) =>
     paths.writeAntigravityHostPointer(data, d, { unavailable: u })
-  const signedOut = async (): Promise<[string, number, number][]> =>
-    (await privateEntry(join(root, '.locks'))) ? accountLedger(root, ledgerAt) : []
-  type Observation = { id: string; at: number; accepted?: boolean }
-  async function ledgerAt(ledger: string, state?: ProfileAccounts, event?: Observation) {
-    const previous = known
-    const e = await privateEntry(ledger)
-    const parse = async () => {
-      const rows = JSON.parse(await paths.readPrivate(ledger, e!, limit))
-      return z.array(z.tuple([z.string(), z.number(), z.number()])).parse(rows)
-    }
-    const old = e ? await evidence(ledger, e, parse) : []
-    const keep = ([id, time, at]: [string, number, number]) =>
-      state?.byId.get(id)?.updatedAt === time && (id !== event?.id || at >= event.at)
-    const next = state ? old.filter(keep) : old
-    if (state && event && !event.accepted && !next.some(([id]) => id === event.id)) {
-      next.push([event.id, state.byId.get(event.id)!.updatedAt, event.at])
-    }
-    const write = () =>
-      writeFileDurable(durableWriteTempPath(ledger), ledger, JSON.stringify(next), 0o600)
-    await (!isDeepStrictEqual(old, next) && write())
-    if (state || previous === known) {
-      known = { data, ids: new Set(next.map(([key]) => key)) }
-    }
-    return next
-  }
+  const rejections = profileRejections(data, root)
   async function publish(state: ProfileAccounts, force = false, sync = false) {
     const [selected, key] = [selectedRow(state), state.selectedAccountId ?? '']
     const dir = selected ? paths.antigravityProfileDir(data, selected.id) : null
@@ -139,6 +111,7 @@ export function profileAccounts(data = getProfileUserDataPath()) {
       const invalidate = (existing?.selectedAccountId ?? null) !== state.selectedAccountId
       if (changed) {
         try {
+          await rejections.update(ledger, state)
           const json = JSON.stringify({ ...state, byId: undefined })
           ensure(Buffer.byteLength(json) <= limit, 'Account metadata is too large.')
           await (existing && invalidate ? writePtr(null, true) : 0)
@@ -150,7 +123,6 @@ export function profileAccounts(data = getProfileUserDataPath()) {
           throw new ProfileWriteError(String(error), { cause: error })
         }
       }
-      await (changed && ledgerAt(ledger, state).catch(() => undefined))
       const force = !existing || invalidate || selected?.needsReauth !== prev?.needsReauth
       if (quiet && !force) {
         return (changed && sel.note(state), state)
@@ -279,7 +251,7 @@ export function profileAccounts(data = getProfileUserDataPath()) {
       return accounts ? metadata.parse({ ...s, accounts }) : s
     }, true)
   const index = { locked, load, publish, root, ptr, saveUsage }
-  return { fill, read, renew, login, edit, select, signedOut, ledgerAt, rebuildPointer, ...index }
+  return { fill, read, renew, login, edit, select, ...rejections, rebuildPointer, ...index }
 }
 export function profileAccountState(state: ProfileAccounts): AntigravityAccountState {
   const s = selectedRow(state)
