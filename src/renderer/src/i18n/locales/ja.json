@@ -4528,8 +4528,8 @@
         "71a3c0f9d2": "ワークスペースを開始",
         "filesUnavailable": "変更されたファイルを読み込めませんでした。",
         "filesRetry": "再試行",
-        "77482513f8": "クローズ",
-        "2f5195c6a0": "再オープン",
+        "77482513f8": "閉じる",
+        "2f5195c6a0": "再度開く",
         "4b8ae7303f": "差分の読み込みに失敗しました。",
         "closePullRequestFailed": "PR のクローズに失敗しました",
         "reopenPullRequestFailed": "PR の再オープンに失敗しました",
@@ -4621,7 +4621,7 @@
         "00022ec0ba": "プロジェクト",
         "0c11ca0b6d": "新規 Jira Issue",
         "d0ca4aa1d0": "ラベル",
-        "1742eafc14": "プロジェクトがありません",
+        "1742eafc14": "プロジェクトなし",
         "69591944e7": "低",
         "7fd59c18d8": "中",
         "345b169f1f": "高",
@@ -4927,7 +4927,7 @@
         "changedFileCount_one": "{{count}} 個のファイル",
         "shownCount_one": "{{count}} 件を表示",
         "gitlabSearchIssues": "GitLab の Issue または #123 を検索",
-        "gitlabSearchMrs": "GitLab のマージリクエストを検索",
+        "gitlabSearchMrs": "GitLab の MR を検索",
         "blockedBadge": "ブロック中",
         "blockedByOpenIssues_other": "{{count}} 件のオープンな Issue によりブロック中"
       },
@@ -5088,7 +5088,7 @@
               "1f8eb81c0e": "承認が必要です",
               "f03028e055": "この PR はまだドラフトです",
               "ec8e2cebaa": "下書き",
-              "820fd21663": "この PR は終了しました",
+              "820fd21663": "この PR はクローズされています",
               "4f976d3450": "クローズ",
               "62eb8d39da": "この PR はすでにマージされています",
               "83ecdbb4a6": "マージ済み",
@@ -5188,7 +5188,7 @@
             "463f1205c0": "プロジェクトビューを読み込んでいます",
             "23b87ba9f7": "GitHub で開く",
             "4d2a77a119": "機能リクエストを提出",
-            "55de4fb57a": "{{value0}}。 {{value1}} {{value2}} に機能リクエストを提出します。",
+            "55de4fb57a": "{{value0}}。{{value1}} {{value2}} に機能リクエストを提出してください。",
             "2edf5e7e77": "{{value0}} — Orca はまだ {{value1}} プロジェクトビューをサポートしていません。 {{value2}} に機能リクエストを提出してください。",
             "7245c3d7ac": "検索をクリア",
             "c5bc7ec007": "ビューフィルター: {{value0}}",
@@ -5351,7 +5351,7 @@
           }
         },
         "CommentReactions": {
-          "addReaction": "リ操作を追加",
+          "addReaction": "反応を追加",
           "removeNamedReaction": "{{value0}} 反応を削除",
           "addNamedReaction": "{{value0}} 反応を追加",
           "reaction": {
@@ -19874,7 +19874,7 @@
             "efb0e8f7f3": "リンクアドレスをコピーする",
             "8ce4f6b12e": "デフォルトのブラウザでリンクを開く",
             "b5b87d6cbb": "Orca ブラウザでリンクを開く",
-            "87eb75f7d2": "有効な http または localhost URL を入力します。",
+            "87eb75f7d2": "有効な http(s) または localhost URL を入力してください。",
             "27d863542c": "ブラウザの注釈",
             "e48569ac6d": "このサイトにアクセスできませんでした。",
             "bbe8f15e83": "このペインは、アクティブなランタイムサーバーからレンダリングされます。",
@@ -20202,7 +20202,7 @@
           "9e677335b0": "分",
           "d90981f766": "時間",
           "6b914c5fbb": "日",
-          "233b8c94b6": "ケイデンス",
+          "233b8c94b6": "頻度",
           "55b2ef82a4": "毎時",
           "f0202f3a89": "毎日",
           "57e83307d0": "平日",
@@ -20217,7 +20217,7 @@
         "AutomationSessionField": {
           "f3c76dce51": "再利用",
           "c90888ee94": "新規",
-          "b675112193": "再利用は、今後の実行を前のライブオートメーションセッションに送信します。そのセッションが終了すると、Orca は新しいセッションを開始します。",
+          "b675112193": "再利用は、今後の実行を前のライブオートメーションセッションに送信します。そのセッションが存在しない場合、Orca は新しいセッションを開始します。",
           "4bdce31f37": "セッション再利用のヘルプ",
           "5ad314118e": "セッション"
         },
@@ -20613,7 +20613,7 @@
           "projectSetupNotReady": "選択した自動化ホストでのプロジェクト設定は現在 {{setupState}} です。"
         },
         "launchSettings": {
-          "needsFreshSession": "起動設定を使うには、実行ごとに新しいセッションが必要です。"
+          "needsFreshSession": "Agent の起動設定を使うには、実行ごとに新しいセッションが必要です。"
         },
         "runNotFound": {
           "crumbRun": "実行が見つかりません",
@@ -26038,7 +26038,7 @@
       "unavailable": "選択したホストではこのプロファイルを利用できません。",
       "action": "Google Cookie を消去…",
       "confirmTitle": "{{profile}} の Google Cookie を消去しますか？",
-      "confirmDescription": "このプロファイルでは Orca のブラウザーで Google からログアウトします。他のサイトはログインしたままになります。",
+      "confirmDescription": "このプロファイルでは Orca のブラウザで Google からログアウトします。他のサイトはログインしたままになります。",
       "clear": "消去",
       "cancel": "キャンセル",
       "cleared": "{{profile}} の Google Cookie を消去しました。",
@@ -26113,7 +26113,7 @@
       "runsOnServerBody": "続けるにはサーバーで開いてください。",
       "details": "詳細",
       "noBrowserTitle": "このタブはここでは開けません",
-      "noBrowserBody": "このサーバーにはブラウザーがありません。",
+      "noBrowserBody": "このサーバーにはブラウザがありません。",
       "download": {
         "started": "{{filename}}をダウンロード中…",
         "completed": "{{filename}}をダウンロードしました",
@@ -26131,8 +26131,8 @@
       "hostRowOffline": "オフライン — ホストしているデバイスが終了しました",
       "hostRowNamed": "{{device}} でホスト中",
       "hostRow": "別のデバイスでホストされている",
-      "teammatePaneTitle": "{{name}} さんのコンピューターで開いています",
-      "teammatePaneDescription": "{{name}} さんのブラウザータブは本人のコンピューターに表示されます。"
+      "teammatePaneTitle": "{{name}} さんのコンピュータで開いています",
+      "teammatePaneDescription": "{{name}} さんのブラウザタブは本人のコンピュータに表示されます。"
     },
     "navigation": {
       "back": "戻る",
@@ -26146,10 +26146,10 @@
       "failed": "リモートホストでこのページを開けませんでした。接続を確認して再試行してください。"
     },
     "deviceMove": {
-      "toThisComputer": "このコンピューターで開く",
+      "toThisComputer": "このコンピュータで開く",
       "toHost": "{{host}} で開く",
       "tooltip": "このアドレスを反対側の新しいタブで開き、このタブを閉じます。再度サインインが必要になる場合があります。",
-      "failedToThisComputer": "このコンピューターでこのページを開けませんでした。"
+      "failedToThisComputer": "このコンピュータでこのページを開けませんでした。"
     },
     "sshRoute": {
       "preparingTitle": "SSH ホスト経由で接続中",
@@ -26290,7 +26290,7 @@
         "fileNoValidCookies_one": "有効な Cookie が見つかりませんでした。フィールドが不足または無効なため、{{count}} 件のエントリをスキップしました。",
         "noCookiesForSites": "{{sites}} の Cookie が見つかりません。",
         "serverCantImportSites": "選択したサイトをインポートするには、このサーバーの Orca を更新してください。",
-        "noRefreshSource": "このプロファイルには更新できるブラウザーのインポートがありません。",
+        "noRefreshSource": "このプロファイルには更新できるブラウザのインポートがありません。",
         "blockedByTeamPolicy": "Cookie のインポートはチームによってオフにされています。"
       },
       "notice": {
@@ -26478,7 +26478,7 @@
     },
     "import": {
       "unavailableInWeb": "Web クライアントではブラウザーのデータをインポートできません。",
-      "menuItem": "ブラウザーのデータをインポート…",
+      "menuItem": "ブラウザのデータをインポート…",
       "fileImported_other": "ファイルから {{count}} 件の Cookie をインポートしました。",
       "category": {
         "passwords": "保存済みのパスワード",
@@ -26489,12 +26489,12 @@
       "completeTitle": "インポート完了",
       "retry": "再試行",
       "done": "完了",
-      "title": "ブラウザーからインポート",
-      "subtitle": "内蔵ブラウザーに取り込むデータを選択",
+      "title": "ブラウザからインポート",
+      "subtitle": "内蔵ブラウザに取り込むデータを選択",
       "fromLabel": "インポート元",
-      "noBrowsers": "このデバイスに対応ブラウザーが見つかりませんでした。",
-      "detectingBrowsers": "インストール済みのブラウザーを検索中…",
-      "chromiumOnly": "Chromium 系ブラウザーのみ",
+      "noBrowsers": "このデバイスに対応ブラウザが見つかりませんでした。",
+      "detectingBrowsers": "インストール済みのブラウザを検索中…",
+      "chromiumOnly": "Chromium 系ブラウザのみ",
       "fromFile": "Cookie ファイル…",
       "cancel": "キャンセル",
       "importing": "インポート中…",
@@ -26511,7 +26511,7 @@
       },
       "cookieWarning": {
         "undecryptable": "{{count}} 件の Cookie を復号できませんでした。ブラウザーを閉じるか、Cookie ファイルをインポートしてください。",
-        "undecryptable_other": "{{count}} 件の Cookie を復号できませんでした。ブラウザーを閉じるか、Cookie ファイルをインポートしてください。",
+        "undecryptable_other": "{{count}} 件の Cookie を復号できませんでした。ブラウザを閉じるか、Cookie ファイルをインポートしてください。",
         "partitionSkipped": "{{count}} 件の Cookie のサイトパーティションを読み取れませんでした。",
         "partitionSkipped_other": "{{count}} 件の Cookie のサイトパーティションを読み取れませんでした。",
         "writeRejected": "{{count}} 件の Cookie をセッションに書き込めませんでした。",
@@ -26578,10 +26578,10 @@
       "notice": {
         "titleWithHost": "{{host}} がパスキーを待機しています",
         "title": "このページはパスキーを待機しています",
-        "macosDetail": "Orca のブラウザーでは Touch ID と iCloud キーチェーンを使用できません。",
-        "systemDetail": "Orca のブラウザーではシステムのパスキーを使用できません。",
+        "macosDetail": "Orca のブラウザでは Touch ID と iCloud キーチェーンを使用できません。",
+        "systemDetail": "Orca のブラウザではシステムのパスキーを使用できません。",
         "cancel": "パスキーをキャンセル",
-        "openInBrowser": "ブラウザーで開く"
+        "openInBrowser": "ブラウザで開く"
       }
     },
     "annotateNav": {
@@ -30460,7 +30460,7 @@
       "skippedReview": "セットアップは実行されませんでした。この実行のブランチにある orca.yaml のセットアップコマンドが、このオートメーションで承認済みのものと異なります。以降の実行でセットアップを実行するには、内容を確認してください。",
       "reviewAction": "セットアップを確認",
       "listSkipped": "セットアップをスキップ",
-      "listSkippedTitle": "ブランチの orca.yaml のセットアップコマンドが変更されたため、前回の実行でセットアップがスキップされました。アクションメニューから確認してください。"
+      "listSkippedTitle": "ブランチの orca.yaml のセットアップコマンドが変更されたため、前回の実行でセットアップがスキップされました。操作メニューから確認してください。"
     },
     "botTarget": {
       "chat": "{{name}} のチャット",
