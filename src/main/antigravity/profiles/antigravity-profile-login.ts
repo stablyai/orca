@@ -1,3 +1,4 @@
+import { AGY_FILE_STORAGE } from './agy-file-storage'
 import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
 import { withProfileLock, withCredentialLock } from './antigravity-profile-lock'
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
@@ -103,7 +104,7 @@ export function runProfileLogin(
       if (wasUnified && !capability.supportsUnified) {
         throw new Error('Update agy to sign in again.')
       }
-      env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE = '1'
+      Object.assign(env, AGY_FILE_STORAGE)
       env.AGY_CLI_DISABLE_AUTO_UPDATE = 'true'
       env.GEMINI_HOME = dir
       if (!capability.supportsUnified || wasUnified === false) {

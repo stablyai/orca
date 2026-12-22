@@ -1,3 +1,4 @@
+import { AGY_FILE_STORAGE } from './agy-file-storage'
 import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
 import { InFlightPromiseDedupe } from '../../../shared/concurrency/in-flight-promise-dedupe'
 import assert from 'node:assert/strict'
@@ -215,7 +216,7 @@ export async function resolveAgyProfileLaunch(
       delete env[key]
     }
   }
-  env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE = '1'
+  Object.assign(env, AGY_FILE_STORAGE)
   env.AGY_CLI_DISABLE_AUTO_UPDATE = 'true'
   env.AGY_UNIFIED_LOGIN = String(capability.unified)
   env.ORCA_AGY_PIN = `id:${basename(profile)}`
