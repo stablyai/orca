@@ -223,7 +223,7 @@ export function codexStructuredLaunchPart(
           threadId: resumeThreadId,
           fromHome: changed ? lastHome.path : recordHome.path,
           toHome: accountHome.path,
-          fillOnly: !changed || !previous,
+          mode: !moved ? 'return' : !changed || !previous ? 'fill' : 'move',
           current: () => basis.start?.current() !== false
         })
       } else if (moved) {

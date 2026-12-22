@@ -22,6 +22,7 @@ import { moveCodexThreadIntoAccountHome } from './codex-thread-account-move'
 
 const thread = '01a1873b-dd61-7641-926c-60dddd810887'
 const plain = `rollout-2026-10-29T16-06-51-${thread}.jsonl`
+const rewind = `rollout-2026-10-29T16-07-51-${thread}_01a1873b-dd61-7641-926c-60dddd810888.jsonl`
 const compressed = `${plain}.zst`
 
 describe('moving a Codex thread into another account home', () => {
@@ -61,6 +62,39 @@ describe('moving a Codex thread into another account home', () => {
 
   const move = () =>
     moveCodexThreadIntoAccountHome({ threadId: thread, fromHome: from, toHome: to })
+
+  it('refuses a partial move and installs the missing rewind on retry', async () => {
+    await rollout(from, 'original\n', plain)
+    await rollout(from, 'rewound\n', rewind)
+    await mkdir(at(to, rewind), { recursive: true })
+    await expect(move()).rejects.toThrow()
+    expect(await readFile(at(to, plain), 'utf8')).toBe('original\n')
+    await rm(at(to, rewind), { recursive: true })
+    await move()
+    expect(await readFile(at(to, rewind), 'utf8')).toBe('rewound\n')
+  })
+
+  it.each(['identical', 'diverged'])(
+    'installs a missing rewind after a copy is found to be %s',
+    async (kind) => {
+      const kept = kind === 'identical' ? 'original\n' : 'local\n'
+      await rollout(to, kept, plain)
+      await rollout(from, 'original\n', plain)
+      await rollout(from, 'rewound\n', rewind)
+      if (kind === 'diverged') {
+        await moveCodexThreadIntoAccountHome({
+          threadId: thread,
+          fromHome: from,
+          toHome: to,
+          mode: 'return'
+        })
+        await expect(readFile(at(to, rewind))).rejects.toThrow('ENOENT')
+      }
+      await move()
+      expect(await readFile(at(to, plain), 'utf8')).toBe(kept)
+      expect(await readFile(at(to, rewind), 'utf8')).toBe('rewound\n')
+    }
+  )
 
   it('brings the compressed rollout along', async () => {
     await rollout(from, 'source')

@@ -14,7 +14,7 @@ type CodexThreadAccountMoveArgs = {
   threadId: string
   fromHome: string
   toHome: string
-  fillOnly?: boolean
+  mode?: 'move' | 'return' | 'fill'
   current?: () => boolean
 }
 
@@ -41,19 +41,22 @@ async function threadRollouts(
       continue
     }
     const duplicate = files.has(rollout.segmentId)
-    if (target && duplicate) {
-      throw new Error('Multiple target copies')
-    }
     files.set(rollout.segmentId, duplicate ? null : path)
   }
   return files
 }
 
-/** Resume remains Codex's decision when the selected account cannot be safely updated. */
+function warnKept(error: unknown): void {
+  console.warn(
+    '[codex-account-move] Resuming with existing history:',
+    error instanceof Error ? error.message : 'transfer failed'
+  )
+}
+
 export async function moveCodexThreadIntoAccountHome(
   args: CodexThreadAccountMoveArgs
 ): Promise<void> {
-  const { fromHome, toHome, fillOnly } = args
+  const { fromHome, toHome, mode } = args
   const id = args.threadId.toLowerCase()
   const assertCurrent = () => {
     if (args.current?.() === false) {
@@ -66,32 +69,43 @@ export async function moveCodexThreadIntoAccountHome(
       return
     }
     const targets = await threadRollouts(toHome, id, assertCurrent, true)
-    if (fillOnly && targets.size) {
-      throw new Error('Account already has history')
-    }
+    assertCurrent()
     const sources = await threadRollouts(fromHome, id, assertCurrent, false)
-    for (const segment of new Set([id, ...sources.keys()])) {
+    for (const [segment, target] of targets) {
       assertCurrent()
-      const target = targets.get(segment)
-      if (target) {
+      if (mode === 'fill') {
+        continue
+      }
+      try {
         const source = sources.get(segment)
-        if (!source) {
-          throw new Error('Last account history unavailable')
+        if (!source || !target) {
+          throw new Error('Missing or ambiguous history')
         }
         await extendCodexRollout(source, target, toHome, id, assertCurrent)
+      } catch (error) {
+        assertCurrent()
+        // On return, a newer segment could displace the first account's independent branch.
+        if (mode === 'return') {
+          throw error
+        }
+        warnKept(error)
+      }
+    }
+    for (const segment of new Set([id, ...sources.keys()])) {
+      assertCurrent()
+      if (targets.has(segment)) {
         continue
       }
       const source = await findCodexStoreRollout(join(fromHome, 'sessions'), segment, {
         assertCurrent,
         strictErrors: true
       })
+      assertCurrent()
       const found = source ?? (await resolveSessionFilePath('codex', segment, { assertCurrent }))
       if (!found) {
-        if (!sources.size) {
-          throw new Error('No active history found')
-        }
         continue
       }
+      assertCurrent()
       const transcriptPath = await realpath(found)
       assertCurrent()
       await prepareCodexAccountRestartResume({
@@ -103,9 +117,12 @@ export async function moveCodexThreadIntoAccountHome(
       })
     }
   } catch (error) {
-    console.warn(
-      '[codex-account-move] Resuming with existing history:',
-      error instanceof Error ? error.message : 'transfer failed'
-    )
+    if (args.current?.() === false) {
+      return
+    }
+    if (mode !== 'return') {
+      throw error
+    }
+    warnKept(error)
   }
 }

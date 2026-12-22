@@ -65,7 +65,11 @@ async function* decoded(file: Snapshot, check: Check): AsyncGenerator<Buffer> {
   }
 }
 
-async function extendsTarget(source: Snapshot, target: Snapshot, check: Check): Promise<boolean> {
+async function compareRollouts(
+  source: Snapshot,
+  target: Snapshot,
+  check: Check
+): Promise<'equal' | 'extend' | 'keep'> {
   const incoming = decoded(source, check)
   let rest: Buffer = Buffer.alloc(0)
   let last: number | undefined
@@ -77,27 +81,27 @@ async function extendsTarget(source: Snapshot, target: Snapshot, check: Check): 
         if (!rest.length) {
           const next = await incoming.next()
           if (next.done) {
-            return false
+            return 'keep'
           }
           rest = next.value
         }
         const n = Math.min(chunk.length - offset, rest.length)
         if (!chunk.subarray(offset, offset + n).equals(rest.subarray(0, n))) {
-          return false
+          return 'keep'
         }
         rest = rest.subarray(n)
         offset += n
       }
     }
-    if (last !== 10) {
-      return false
-    }
     let end = rest.at(-1)
+    if (last !== 10) {
+      return end === undefined && (await incoming.next()).done ? 'equal' : 'keep'
+    }
     // Finish decoding before publishing, including the final frame and line.
     for await (const chunk of incoming) {
       end = chunk.at(-1)
     }
-    return end === 10
+    return end === undefined ? 'equal' : end === 10 ? 'extend' : 'keep'
   } finally {
     await incoming.return(undefined)
   }
@@ -157,7 +161,11 @@ export async function extendCodexRollout(
       }
     }
     check()
-    if (!(await extendsTarget(source, target, check))) {
+    const comparison = await compareRollouts(source, target, check)
+    if (comparison === 'equal') {
+      return
+    }
+    if (comparison === 'keep') {
       throw new Error('No complete history extension')
     }
     if (
