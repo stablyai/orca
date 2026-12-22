@@ -1,4 +1,4 @@
-import { useThreadOrder } from './use-thread-order'
+import { threadKey, useThreadOrder } from './use-thread-order'
 import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useComposedRefs } from 'radix-ui/internal'
 import { VirtualizedList } from '@/components/ui/virtualized-list'
@@ -7,8 +7,6 @@ import type { SidebarThread } from './thread-history'
 import { cn } from '@/lib/class-names'
 
 const DONE_HEADER_HEIGHT_PX = 36 // h-7 plus pt-2
-const threadKey = (thread: SidebarThread | string) =>
-  typeof thread === 'string' ? thread : thread.paneKey
 
 export function ThreadList({
   threads,
@@ -69,7 +67,11 @@ export function ThreadList({
     />
   )
   return (
-    <div ref={ref} className="worktree-sidebar-scrollbar min-h-0 scroll-py-9 overflow-y-auto pl-1">
+    <div
+      ref={ref}
+      data-thread-sidebar-list=""
+      className="worktree-sidebar-scrollbar min-h-0 scroll-py-9 overflow-y-auto pl-1"
+    >
       <div ref={active}>{list(openOrder)}</div>
       <div
         className={cn(

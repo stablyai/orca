@@ -1,6 +1,10 @@
 import { useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
+import { useOrderHeldWhileEngaged } from '../worktree-list/listing/use-order-hold'
 import type { SidebarThread } from './thread-record'
+
+export const threadKey = (thread: SidebarThread | string) =>
+  typeof thread === 'string' ? thread : thread.paneKey
 
 const empty: readonly SidebarThread[] = []
 
@@ -45,5 +49,14 @@ export function useThreadOrder(openRows: readonly SidebarThread[], savedRows = e
     }
     return ordered
   }, [closed, keys, ranks])
-  return { rows, current }
+  const order = useMemo(() => rows.map(threadKey), [rows])
+  const shown = useOrderHeldWhileEngaged(order, 'recent', 'threads')
+  const held = useMemo(() => {
+    if (shown.every((key, index) => key === order[index])) {
+      return rows
+    }
+    const byKey = new Map(rows.map((row) => [threadKey(row), row]))
+    return shown.flatMap((key) => byKey.get(key) ?? [])
+  }, [shown, order, rows])
+  return { rows: held, current }
 }
