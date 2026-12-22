@@ -6,6 +6,7 @@ import { TooltipProvider } from '../../ui/tooltip'
 import { useAppStore } from '@/store'
 import { UsageOptionsMenu } from './UsageOptionsMenu'
 
+const originalUsageOrder = useAppStore.getState().usageOrder
 const originalSetUsageOrder = useAppStore.getState().setUsageOrder
 const setUsageOrder = vi.fn()
 
@@ -33,7 +34,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
-  useAppStore.setState({ setUsageOrder: originalSetUsageOrder })
+  useAppStore.setState({ usageOrder: originalUsageOrder, setUsageOrder: originalSetUsageOrder })
 })
 
 it('moves to the neighbouring rows on ArrowDown and ArrowUp without opening the list', async () => {
@@ -54,15 +55,18 @@ it('moves to the neighbouring rows on ArrowDown and ArrowUp without opening the 
 })
 
 it('keeps the order when a letter is typed on the Order row', () => {
-  const trigger = renderOrderTrigger()
+  // Why one render per letter: typed letters join one search, so a later letter matches nothing.
+  for (const key of ['m', 's', 'f']) {
+    cleanup()
+    const trigger = renderOrderTrigger()
 
-  fireEvent.keyDown(trigger, { key: 'm' })
-  fireEvent.keyDown(trigger, { key: 'f' })
+    fireEvent.keyDown(trigger, { key })
 
-  expect(setUsageOrder).not.toHaveBeenCalled()
-  expect(useAppStore.getState().usageOrder).toBe('least-left')
-  expect(trigger.textContent).toBe('Least left first')
-  expect(screen.queryByRole('listbox')).toBeNull()
+    expect(setUsageOrder, `typed ${key}`).not.toHaveBeenCalled()
+    expect(useAppStore.getState().usageOrder).toBe('least-left')
+    expect(trigger.textContent).toBe('Least left first')
+    expect(screen.queryByRole('listbox')).toBeNull()
+  }
 })
 
 it.each(['Enter', ' '])('opens the order list with %j', (key) => {

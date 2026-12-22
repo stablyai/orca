@@ -67,6 +67,8 @@ const providers: ProviderRateLimits[] = [
   reading('claude', NOW + MINUTE, NOW + 2 * 24 * 60 * MINUTE)
 ]
 
+const originalUsageOrder = useAppStore.getState().usageOrder
+
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW })
   useAppStore.setState({ usageOrder: 'soonest-reset' })
@@ -75,6 +77,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
+  useAppStore.setState({ usageOrder: originalUsageOrder })
 })
 
 it('ranks Soonest reset by the next pending reset at the given time', () => {
@@ -85,14 +88,17 @@ it('ranks Soonest reset by the next pending reset at the given time', () => {
 })
 
 it('moves a provider with no remaining reset into the trailing group', () => {
+  // Gemini resets in two days, so Claude must trail every pending reset; Kimi has no reading.
   const singleWindowProviders = [
     reading('claude', NOW + MINUTE, null),
-    reading('codex', NOW + 30 * MINUTE, null)
+    reading('codex', NOW + 30 * MINUTE, null),
+    reading('gemini', NOW + 2 * 24 * 60 * MINUTE, null),
+    noReading('kimi')
   ]
   const order = (now: number) =>
     sortUsageRosterProviders(singleWindowProviders, 'soonest-reset', now).map((p) => p.provider)
-  expect(order(NOW)).toEqual(['claude', 'codex'])
-  expect(order(NOW + 2 * MINUTE)).toEqual(['codex', 'claude'])
+  expect(order(NOW)).toEqual(['claude', 'codex', 'gemini', 'kimi'])
+  expect(order(NOW + 2 * MINUTE)).toEqual(['codex', 'gemini', 'claude', 'kimi'])
 })
 
 it('re-sorts when a reset passes, with the same provider data', () => {
