@@ -10,6 +10,7 @@ import {
 } from './daemon-process-start-time'
 import { readDaemonProcessIncarnation } from './daemon-ready-identity'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
+import { recordedInAnotherBoot } from '../../../system/system-boot'
 import {
   isStartupDiagnosticsEnabled,
   logStartupDiagnostic
@@ -191,6 +192,9 @@ export async function inspectDaemonProcessIdentity(
     } catch (error) {
       return isNoSuchProcessError(error) ? 'exited' : 'denied'
     }
+  }
+  if (await recordedInAnotherBoot(recorded)) {
+    return 'mismatch'
   }
   const initialLiveness = probeSignalZero()
   if (initialLiveness !== 'alive') {

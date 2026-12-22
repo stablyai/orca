@@ -11,6 +11,7 @@ import { parseDaemonPidOwner } from '../endpoint/identity/daemon-pid-file-parse'
 import * as pidIdentity from '../endpoint/identity/daemon-pid-identity'
 import { hasErrorCode } from '../endpoint/identity/daemon-process-inspection'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
+import { recordedInAnotherBoot } from '../../system/system-boot'
 
 const KILL_WAIT_MS = 3_000
 const KILL_POLL_MS = 100
@@ -153,7 +154,11 @@ export async function killStaleDaemon(
         notifyOwnerAbsent()
       }
       if (options?.requiredLaunchNonce !== undefined && identity !== 'match') {
-        if (!parsedPid || identity !== 'mismatch' || !isPidExited(parsedPid.pid)) {
+        if (
+          !parsedPid ||
+          identity !== 'mismatch' ||
+          !(isPidExited(parsedPid.pid) || (await recordedInAnotherBoot(parsedPid)))
+        ) {
           notifyOwnerAbsentIfExited(parsedPid?.pid)
           return survived()
         }
