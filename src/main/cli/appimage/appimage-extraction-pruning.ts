@@ -1,7 +1,18 @@
 import { randomUUID } from 'node:crypto'
 import type { Dirent } from 'node:fs'
 
-import { lstat, readlink, readdir, rename, rm, rmdir, symlink, unlink } from 'node:fs/promises'
+import {
+  lstat,
+  lutimes,
+  writeFile,
+  readlink,
+  readdir,
+  rename,
+  rm,
+  rmdir,
+  symlink,
+  unlink
+} from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import {
   APPIMAGE_SOURCE_RECORD_NAME,
@@ -19,6 +30,7 @@ import {
 } from './appimage-stable-launcher'
 
 const EXTRACTION_STAGING_PREFIX = '.extract-'
+const PROVIDER_SPAWN_MARKER = '.provider-spawn'
 const ACTIVE_EXTRACTION_PREFIX = '.active-'
 export const APPIMAGE_EXTRACTION_TIMEOUT_MS = 300_000
 // Cross-process extractors are bounded at five minutes; retain a second window before cleanup.
@@ -33,6 +45,18 @@ export function trackAppImageExtraction(stagingPath: string): () => void {
 
 export function getAppImageActiveExtractionPath(rootPath: string): string {
   return join(dirname(rootPath), `${ACTIVE_EXTRACTION_PREFIX}${basename(rootPath)}`)
+}
+
+// A desktop may exit after handing the daemon a path but before its wrapper starts.
+export async function keepAppImageForProviderSpawn(rootPath: string): Promise<void> {
+  const marker = join(rootPath, PROVIDER_SPAWN_MARKER)
+  try {
+    await writeFile(marker, '', { flag: 'wx', mode: 0o600 })
+  } catch {
+    // A read-only cache still beats a mount that will disappear when the window closes.
+    const now = new Date()
+    await lutimes(marker, now, now).catch(() => {})
+  }
 }
 
 /** Prunes idle generations beside `keepRootPath`, and in `legacyNamespacePath` when given. */
@@ -153,7 +177,11 @@ async function pruneNamespace(
     ) {
       continue
     }
-    if ((await inspectAppImageGenerationLeases(cacheRootPath, entryPath)).status === 'exited') {
+    if (
+      (await inspectAppImageGenerationLeases(cacheRootPath, entryPath)).status === 'exited' &&
+      (!isAppImageCacheKey(entry.name) ||
+        (await isOlderThanGrace(join(entryPath, PROVIDER_SPAWN_MARKER))))
+    ) {
       candidates.push(entryPath)
     }
   }

@@ -2,6 +2,7 @@ import { constants } from 'node:fs'
 import { access, lstat, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { openDirectory } from '../../shared/open-directory'
+import { keepAppImageForProviderSpawn } from '../cli/appimage/appimage-extraction-pruning'
 import { runningAppImageCopy } from '../cli/appimage/appimage-running-copy'
 import type { ProviderRelaySpawnSpec } from '../daemon/protocol/daemon-provider-relay-protocol'
 import {
@@ -102,6 +103,7 @@ export async function applyAppImageProviderResources(
     }
     const owner = await matchingResource(dir, 'bin/orca-provider-exec')
     await access(owner, constants.X_OK)
+    await keepAppImageForProviderSpawn(dir)
     spec.ownerExecutable = owner
     spec.args = await pluginArgs(dir, spec.args)
   } catch {
