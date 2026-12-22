@@ -57,6 +57,42 @@ const groupOrder = (model: WorkspaceLayoutModel) =>
   model.workspaces[WS]!.groups.map((group) => group.tabOrder)
 
 describe('layout command refusals', () => {
+  it('generated renames keep manually named and quick-command tabs', () => {
+    const { model, tabA } = setup()
+    const named = build(
+      context,
+      [{ type: 'renameTab', workspace: WS, tabId: tabA, kind: 'custom', title: 'Deploy' }],
+      model
+    ).model
+    expect(
+      refusal(named, {
+        type: 'renameTab',
+        workspace: WS,
+        tabId: tabA,
+        kind: 'generated',
+        title: 'Agent prompt',
+        replaceExisting: true
+      })
+    ).toBe('generated_title_kept')
+    expect(terminalTab(named, tabA)).toMatchObject({ customTitle: 'Deploy' })
+    expect(terminalTab(named, tabA).generatedTitle).toBeUndefined()
+    const quick = build(context, [
+      { type: 'createTerminalTab', workspace: WS, quickCommandLabel: 'Tests' }
+    ])
+    const quickTabId = quick.results[0]!.tabId!
+    expect(
+      refusal(quick.model, {
+        type: 'renameTab',
+        workspace: WS,
+        tabId: quickTabId,
+        kind: 'generated',
+        title: 'Agent prompt',
+        replaceExisting: true
+      })
+    ).toBe('generated_title_kept')
+    expect(terminalTab(quick.model, quickTabId).generatedTitle).toBeUndefined()
+  })
+
   it('movePaneToNewTab opens the chat pane’s new tab in chat view, as the window does', () => {
     const { ctx, model, tabA, leafA, leafA2 } = setup()
     const chat = build(
