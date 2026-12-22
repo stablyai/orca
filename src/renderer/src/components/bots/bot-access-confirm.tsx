@@ -16,7 +16,12 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useHostBots } from '@/lib/bot-catalog'
 import { botMemberSource, type Bot } from '../../../../shared/bot-types'
-import { botAccessGrantFacts, type BotAccessGrant } from '../../../../shared/bots/bot-access-grant'
+import {
+  botAccessApproval,
+  botAccessGrantFacts,
+  type BotAccessApproval,
+  type BotAccessGrant
+} from '../../../../shared/bots/bot-access-grant'
 import { BOT_ACCESS_COPY } from '../../../../shared/bots/bot-access-copy'
 import {
   botAccessConfirm,
@@ -143,6 +148,26 @@ function hasExistingIndividualApprovers(grant: BotAccessConfirm, bot: Bot): bool
   )
 }
 
+// Literal keys, so the protected-copy list keeps finding this dialog's sentences.
+function approvalWords(t: Translate, approval: BotAccessApproval): string {
+  switch (approval.id) {
+    case 'confirmApproveOne':
+      return t('bots.access.confirmApproveOne', BOT_ACCESS_COPY.confirmApproveOne, {
+        person: approval.person
+      })
+    case 'confirmApproveMany':
+      return t('bots.access.confirmApproveMany', BOT_ACCESS_COPY.confirmApproveMany)
+    case 'confirmApproveOnlyOne':
+      return t('bots.access.confirmApproveOnlyOne', BOT_ACCESS_COPY.confirmApproveOnlyOne, {
+        person: approval.person
+      })
+    case 'confirmApproveOnlyInvited':
+      return t('bots.access.confirmApproveOnlyInvited', BOT_ACCESS_COPY.confirmApproveOnlyInvited)
+    case 'confirmApproveOwnerOnly':
+      return t('bots.access.confirmApproveOwnerOnly', BOT_ACCESS_COPY.confirmApproveOwnerOnly)
+  }
+}
+
 function rowWords(
   t: Translate,
   grant: BotAccessConfirm,
@@ -168,48 +193,8 @@ function rowWords(
         warn: true
       }
     case 'approves': {
-      // An app can't press the button.
-      const individuals = grant.people.filter((p) => !p.app && !p.role && !p.group)
-      if (individuals.length === grant.people.length) {
-        const { firstName } = botAccessGrantFacts(grant)
-        return {
-          text: firstName
-            ? t('bots.access.confirmApproveOne', BOT_ACCESS_COPY.confirmApproveOne, {
-                person: firstName
-              })
-            : t('bots.access.confirmApproveMany', BOT_ACCESS_COPY.confirmApproveMany),
-          Icon: ShieldAlert
-        }
-      }
-      if (existingIndividualApprovers) {
-        return {
-          text: t(
-            'bots.access.confirmApproveOnlyInvited',
-            BOT_ACCESS_COPY.confirmApproveOnlyInvited
-          ),
-          Icon: ShieldAlert
-        }
-      }
-      if (individuals.length === 0) {
-        return {
-          text: t('bots.access.confirmApproveOwnerOnly', BOT_ACCESS_COPY.confirmApproveOwnerOnly),
-          Icon: ShieldAlert
-        }
-      }
-      if (individuals.length === 1) {
-        const person =
-          botAccessGrantFacts({ ...grant, people: individuals }).firstName ?? individuals[0].name
-        return {
-          text: t('bots.access.confirmApproveOnlyOne', BOT_ACCESS_COPY.confirmApproveOnlyOne, {
-            person
-          }),
-          Icon: ShieldAlert
-        }
-      }
-      return {
-        text: t('bots.access.confirmApproveOnlyInvited', BOT_ACCESS_COPY.confirmApproveOnlyInvited),
-        Icon: ShieldAlert
-      }
+      const approval = botAccessApproval(grant.people, existingIndividualApprovers)
+      return { text: approvalWords(t, approval), Icon: ShieldAlert }
     }
     case 'google':
       return { text: t('bots.access.confirmGoogle', BOT_ACCESS_COPY.confirmGoogle), Icon: Mail }

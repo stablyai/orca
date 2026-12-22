@@ -171,10 +171,12 @@ export function MobileBotWhoCanAskPage(props: {
           grant={{
             people: picking.picked.map((member) => ({
               id: member.id,
-              name: member.name || member.id
+              name: member.name || member.id,
+              ...(member.kind === 'app' ? { app: true as const } : {})
             })),
             connector: adding.kind,
-            workspace: adding.workspace
+            workspace: adding.workspace,
+            invited: adding.listed.some((member) => member.kind === undefined)
           }}
           bot={bot}
           onGrant={() => {

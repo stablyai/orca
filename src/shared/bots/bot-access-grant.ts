@@ -39,6 +39,30 @@ export function botAccessGrantFacts(grant: BotAccessGrant): BotAccessGrantFacts 
   }
 }
 
+/** The sentence that says who can approve once `people` are added. */
+export type BotAccessApproval =
+  | { id: 'confirmApproveOne' | 'confirmApproveOnlyOne'; person: string }
+  | { id: 'confirmApproveMany' | 'confirmApproveOnlyInvited' | 'confirmApproveOwnerOnly' }
+
+/** invited: a person already on the list can approve too. */
+export function botAccessApproval(
+  people: BotAccessGrant['people'],
+  invited: boolean
+): BotAccessApproval {
+  // An app can't press the button, and a role or group names nobody who can.
+  const approvers = people.filter((person) => !person.app && !person.role && !person.group)
+  const one = approvers.length === 1 ? firstName(approvers[0].name) : null
+  if (approvers.length === people.length) {
+    return one === null ? { id: 'confirmApproveMany' } : { id: 'confirmApproveOne', person: one }
+  }
+  if (invited || approvers.length > 1) {
+    return { id: 'confirmApproveOnlyInvited' }
+  }
+  return one === null
+    ? { id: 'confirmApproveOwnerOnly' }
+    : { id: 'confirmApproveOnlyOne', person: one }
+}
+
 /** The first word of a name ("Maximiliana" of "Maximiliana Fernández-Oyelaran"); a one-word name,
  *  handle or name without spaces stays whole. */
 function firstName(name: string): string {
