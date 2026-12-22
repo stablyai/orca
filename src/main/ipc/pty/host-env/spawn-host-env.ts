@@ -295,6 +295,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       claudeSubagentNavigationEnabled: ptySettings?.claudeSubagentNavigationEnabled,
       claudeSideloadRefused,
       networkProxySettings: ptySettings,
+      explicitEnv: baseEnv,
       routeBrowserOpensToClient: deps.runtime?.shouldRelayTerminalBrowserOpens?.(),
       hasPairedRemoteClients,
       hostAllowsOsc52Clipboard: ptySettings?.terminalAllowOsc52Clipboard !== false,
