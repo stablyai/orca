@@ -2,6 +2,7 @@
 // active/drain destination budgets, O(1) quarantine slots, live handles, and coalesced syncs (#76309).
 import * as fs from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
+import type * as Directory from '../../shared/open-directory'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -19,7 +20,7 @@ const track = <T extends { close: () => Promise<void> }>(h: T): T => {
   return ((h.close = () => (open && ((open = false), (c[8] -= 1)), cl())), h)
 }
 vi.mock('../../shared/open-directory', async (importOriginal) => {
-  const a = await importOriginal<typeof import('../../shared/open-directory')>()
+  const a = await importOriginal<typeof Directory>()
   return {
     ...a,
     openDirectory: async (path: string) => {
