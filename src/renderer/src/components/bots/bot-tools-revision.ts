@@ -1,6 +1,11 @@
-// Bumped by every change from this window, so the Tools section, Connectors and chat cards read again.
+let sequence = 0
 let revision = 0
 const listeners = new Set<() => void>()
+
+export function nextToolsRevision(): number {
+  sequence += 1
+  return sequence
+}
 
 export function toolsRevision(): number {
   return revision
@@ -14,7 +19,7 @@ export function notifyToolReaders(): void {
 }
 
 export function changed(): void {
-  revision += 1
+  revision = nextToolsRevision()
   notifyToolReaders()
 }
 

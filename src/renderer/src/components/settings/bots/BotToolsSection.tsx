@@ -13,7 +13,7 @@ import { botToolSubtitle, botToolTitle } from '../../../../../shared/bots/bot-to
 import { botToolErrorMessage, removeBotTool } from '@/components/bots/bot-tools-client'
 import { useBotToolSignInAction } from '@/components/bots/bot-tool-sign-in-action'
 import { useBotTools } from '@/components/bots/bot-tool-checks'
-import { retryBotToolCheck } from '@/components/bots/bot-tools-revision'
+import { retryToolsFor } from '@/components/bots/bot-tool-reads'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { botAgentLabel } from '@/components/bots/bot-presentation'
 import { toolsLine } from '@/components/bots/bot-settings-row-states'
@@ -139,7 +139,7 @@ function OwnToolRow(props: {
             variant="ghost"
             size="xs"
             disabled={busy}
-            onClick={retryBotToolCheck}
+            onClick={() => retryToolsFor(bot)}
           >
             {t('settings.bots.tools.details.checkAgain', 'Check again')}
           </Button>

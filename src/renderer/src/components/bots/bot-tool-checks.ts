@@ -4,15 +4,16 @@ import { translate } from '@/i18n/i18n'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { readBots } from '@/lib/bot-catalog-snapshot'
 import { useBots } from '@/lib/bot-catalog'
-import { isSameBot, type BotRef } from '@/lib/bot-hosts'
+import { botRefKey, isSameBot, type BotRef } from '@/lib/bot-hosts'
 import { isBotAppTool } from '../../../../shared/bots/bot-connector-entries'
 import type { BotOwnTool, BotToolProblem, BotTools } from '../../../../shared/bot-tools'
-import { subscribe, toolsRevision } from './bot-tools-revision'
+import { subscribe } from './bot-tools-revision'
 import {
   finishedToolList,
   holdCheck,
   onToolList,
   readsFor,
+  toolRevisionFor,
   type ToolList,
   type CheckScope
 } from './bot-tool-reads'
@@ -70,10 +71,14 @@ export function useBotTools(
   bot: BotRef | null,
   check: BotToolsCheck = 'check'
 ): { view: BotToolsView } {
-  const current = useSyncExternalStore(subscribe, toolsRevision)
   const agent = useBots(bot !== null).find((entry) => bot && isSameBot(entry, bot))?.agent ?? null
   const botId = bot?.id ?? null
   const hostId = bot?.hostId ?? null
+  const getRevision = useMemo(() => {
+    const key = botId && hostId ? botRefKey({ id: botId, hostId }) : null
+    return () => (key === null ? 0 : toolRevisionFor(key))
+  }, [botId, hostId])
+  const current = useSyncExternalStore(subscribe, getRevision)
   const request = useMemo(
     () => ({ botId, hostId, agent, check, current }),
     [botId, hostId, agent, check, current]
@@ -180,7 +185,7 @@ export function useBotTools(
 
 export function readFinishedTools(bot: BotRef): BotToolsView {
   const agent = readBots().find((entry) => isSameBot(entry, bot))?.agent ?? null
-  const read = finishedToolList(bot, agent, toolsRevision())
+  const read = finishedToolList(bot, agent)
   const tools = read.snapshot()
   return tools && !(tools instanceof Error)
     ? { status: 'ready', tools, problems: finishedProblems(read.problems() ?? {}) }
