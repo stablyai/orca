@@ -66,10 +66,13 @@ export function getZshShellReadyMarkerRegistrationBlock(
   const startupCommandBlock = supportsStartupCommand
     ? `
   if [[ -r "\${${POSIX_SHELL_STARTUP_COMMAND_FILE_ENV}:-}" ]]; then
-    BUFFER="$(<"\$${POSIX_SHELL_STARTUP_COMMAND_FILE_ENV}")"
-    CURSOR=\${#BUFFER}
-    command rm -f -- "\$${POSIX_SHELL_STARTUP_COMMAND_FILE_ENV}"
-    zle accept-line
+    local __orca_command="$(<"\$${POSIX_SHELL_STARTUP_COMMAND_FILE_ENV}")"
+    # Whoever deletes the file sends the command; the daemon types it only if it deleted the file.
+    if { command rm -- "\$${POSIX_SHELL_STARTUP_COMMAND_FILE_ENV}" || command -p rm -- "\$${POSIX_SHELL_STARTUP_COMMAND_FILE_ENV}"; } 2>/dev/null; then
+      BUFFER="$__orca_command"
+      CURSOR=\${#BUFFER}
+      zle accept-line
+    fi
   fi
   builtin unset ${POSIX_SHELL_STARTUP_COMMAND_FILE_ENV}`
     : ''
@@ -101,7 +104,7 @@ export function getFishShellReadyInitCommand(
   const startupCommandBlock = supportsStartupCommand
     ? `  if test -r "\$${POSIX_SHELL_STARTUP_COMMAND_FILE_ENV}"
     set -l __orca_command (string collect < "\$${POSIX_SHELL_STARTUP_COMMAND_FILE_ENV}")
-    command rm -f -- "\$${POSIX_SHELL_STARTUP_COMMAND_FILE_ENV}"
+    command rm -- "\$${POSIX_SHELL_STARTUP_COMMAND_FILE_ENV}" 2>/dev/null; or return
     set -e ${POSIX_SHELL_STARTUP_COMMAND_FILE_ENV}
     # fish 3 cannot add to its history: it searches instead, and without \`builtin\` it would open a pager.
     builtin history append -- "$__orca_command" >/dev/null 2>&1

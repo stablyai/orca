@@ -101,7 +101,10 @@ export function finalizeLocalPtySpawnEnvironment(args: {
       inheritedXdgDataDirs: env.XDG_DATA_DIRS,
       shellArgs: plan.shellArgs
     }
-    plan.startupCommandFile = codexStartupCommand === undefined ? undefined : newStagedCommandPath()
+    plan.startupCommandFile =
+      codexStartupCommand !== undefined && supportsPosixShellStartupCommand(plan.shellPath)
+        ? newStagedCommandPath()
+        : undefined
     plan.getFallbackShellReadyConfig = (shell) => {
       const startupCommandFile = supportsPosixShellStartupCommand(shell)
         ? plan.startupCommandFile

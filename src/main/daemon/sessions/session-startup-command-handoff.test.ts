@@ -72,6 +72,7 @@ describe('a startup command is sent exactly once, never after exit', () => {
     rmSync(file)
 
     await vi.advanceTimersByTimeAsync(5_000)
+    await vi.waitFor(() => expect(barrier.hasQueuedInput).toBe(false))
 
     expect(writes).toEqual([])
   })

@@ -114,17 +114,21 @@ export async function writeStartupCommandForShell(
     await writeFile(path, line, options)
     return true
   } catch {
+    // A partly written file must not run beside the typed command.
+    await reclaimStartupCommand(path)
     return false
   }
 }
 
 /** Take back a command its shell has not run. False when the shell already took the file. */
 export async function reclaimStartupCommand(path: string): Promise<boolean> {
-  void rm(longCommandPath(path), { force: true }).catch(() => {})
-  return rm(path).then(
-    () => true,
-    () => false
-  )
+  try {
+    await rm(path)
+    await rm(longCommandPath(path), { force: true })
+    return true
+  } catch {
+    return false
+  }
 }
 
 export function stageStartupCommand(args: {
@@ -179,7 +183,9 @@ export function discardStagedStartupCommand(
     return
   }
   try {
-    rmSync(staging.scriptPath, { force: true })
+    for (const path of [staging.scriptPath, longCommandPath(staging.scriptPath)]) {
+      rmSync(path, { force: true })
+    }
   } catch {
     // The age-gated sweep is the fallback.
   }

@@ -122,7 +122,8 @@ export class SessionShellReadyBarrier {
 
   /** The shell's start files run the command in `file`; type it at ready timeout only if `file` is still unclaimed. */
   setHandoff(file: string, typed: (program: string | undefined) => string): void {
-    this.handoff = { file, typed }
+    // Output replayed while the session was built may already have reported ready.
+    this.handoff = this._state === 'pending' ? { file, typed } : null
   }
 
   /** Track unsubmitted input typed while a startup command is held or armed, so its write can clear the line first. */
@@ -182,10 +183,6 @@ export class SessionShellReadyBarrier {
     this.preReadyStdinQueue = []
     this.handoff = null
     this.typedAhead = false
-    this.postReadyFlushGate.clear()
-  }
-
-  clearFlushGate(): void {
     this.postReadyFlushGate.clear()
   }
 
