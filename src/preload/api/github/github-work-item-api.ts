@@ -145,6 +145,7 @@ export type GithubWorkItemApi = {
     expectedGhAccount?: GhAccountBinding | null
     repoPath: string
     repoId?: string
+    repoOwnerExecutionHostId?: string
     sourceContext?: TaskSourceContext | null
     ownerRepo?: GitHubOwnerRepo
     includeColors?: boolean

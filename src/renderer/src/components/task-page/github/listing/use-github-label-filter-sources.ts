@@ -34,12 +34,12 @@ export function useGitHubLabelFilterSources(
       )
     )
   )
-  return rows.map(({ repoId, repoPath, repository }, index) => {
+  return rows.map(({ repoId, repoPath, hostId, repository }, index) => {
     const account = normalizeGhAccountBinding(accounts[index])
     return {
       repository,
       target: runtimeTargetForOwnerEnvironment(environmentIds[index]),
-      ...(account ? { boundRepo: { id: repoId, path: repoPath, account } } : {})
+      ...(account ? { boundRepo: { id: repoId, path: repoPath, hostId, account } } : {})
     }
   })
 }

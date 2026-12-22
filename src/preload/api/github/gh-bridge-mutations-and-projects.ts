@@ -138,6 +138,7 @@ export const ghMutationsAndProjectsApi = {
     expectedGhAccount?: GhAccountBinding | null
     repoPath: string
     repoId?: string | null
+    repoOwnerExecutionHostId?: string
     sourceContext?: TaskSourceContext | null
     includeColors?: boolean
     wakeWslDistro?: boolean

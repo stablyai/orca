@@ -11,6 +11,8 @@ import {
   loadMetadata
 } from '../metadata/metadata-request-cache'
 import { callGitHubTargetOperation } from './github-work-item-target-request'
+import { isRuntimeConnectionChangedError } from '@/runtime/files/mutations/runtime-file-mutation-rpc'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { GhAccountBinding } from '../../../../../shared/github/accounts/account-binding'
 import { forEachFairlyWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
 import type { GitHubRepositoryIdentity } from '../../../../../shared/github/repositories/repository-identity'
@@ -44,7 +46,7 @@ export type GitHubLabelSource = {
   /** The host that owns the repo. */
   target: RuntimeClientTarget
   /** Set when the repo is bound to a `gh` account, which slug reads ignore. */
-  boundRepo?: { id: string; path: string; account: GhAccountBinding }
+  boundRepo?: { id: string; path: string; hostId: ExecutionHostId; account: GhAccountBinding }
 }
 
 function slugLabelsCacheKey(
@@ -80,7 +82,7 @@ async function loadSlugLabels({
 
 async function loadBoundRepoLabels(
   { repository, target }: GitHubLabelSource,
-  { id, path, account }: NonNullable<GitHubLabelSource['boundRepo']>
+  { id, path, hostId, account }: NonNullable<GitHubLabelSource['boundRepo']>
 ): Promise<GitHubLabelEntry[]> {
   const items = await callGitHubTargetOperation<GitHubLabelListItem[]>({
     target,
@@ -90,7 +92,14 @@ async function loadBoundRepoLabels(
     params: { repo: id, includeColors: true },
     timeoutMs: 15_000,
     local: (exact) =>
-      window.api.gh.listLabels({ repoPath: path, repoId: id, ...exact, includeColors: true })
+      window.api.gh.listLabels({
+        repoPath: path,
+        repoId: id,
+        // Local and SSH rows can share both the id and the path.
+        repoOwnerExecutionHostId: hostId,
+        ...exact,
+        includeColors: true
+      })
   })
   return toGitHubLabelEntries(items)
 }
@@ -98,7 +107,13 @@ async function loadBoundRepoLabels(
 async function loadSourceLabels(source: GitHubLabelSource): Promise<GitHubLabelEntry[]> {
   // The repo read reports a failure as an empty list, so let the slug read tell the two apart.
   const labels = source.boundRepo
-    ? await loadBoundRepoLabels(source, source.boundRepo).catch(() => [])
+    ? await loadBoundRepoLabels(source, source.boundRepo).catch((error: unknown) => {
+        // A replaced runtime must not receive a read meant for the previous one.
+        if (isRuntimeConnectionChangedError(error)) {
+          throw error
+        }
+        return []
+      })
     : []
   return labels.length > 0 ? labels : loadSlugLabels(source)
 }
