@@ -11,6 +11,7 @@ import { normalizeRuntimePathForComparison } from '../../shared/file-access/cros
 import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
+import { collapseHomePath } from '../../shared/skills/bundled/bundled-skill-locations'
 import { getDiskBaselineSignature } from '../../shared/file-write/disk-baseline-signature'
 import { writeLocalTextFileWithDiskPrecondition } from '../filesystem/local-file-io/local-disk-write-precondition'
 import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
@@ -297,7 +298,9 @@ export async function assertBotHomePresent(
   fs: Pick<BotHomeFilesystem, 'fileMissing'> = localBotHomeFilesystem
 ): Promise<void> {
   if (await fs.fileMissing(folder)) {
-    throw new InvalidArgumentError("The bot's folder is missing. Put it back, then try again.")
+    throw new InvalidArgumentError(
+      `This bot's folder was moved or deleted. Restore it to ${collapseHomePath(folder, homedir())} to make changes.`
+    )
   }
 }
 

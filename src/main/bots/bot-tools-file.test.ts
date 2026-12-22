@@ -74,7 +74,7 @@ describe("a bot's tools file", () => {
     const home = join(root, 'home')
     await expect(
       changeBotToolServers(home, () => [{ ...notion, headers: { authorization: SECRET } }])
-    ).rejects.toThrow("The bot's folder is missing. Put it back, then try again.")
+    ).rejects.toThrow("This bot's folder was moved or deleted.")
     expect(existsSync(home)).toBe(false)
     expect(existsSync(botToolCredentialsPath(home))).toBe(false)
 
@@ -99,7 +99,9 @@ describe("a bot's tools file", () => {
       env: {},
       accountHome: null
     }
-    await expect(removeBotTool(cli, 'notion')).rejects.toThrow("The bot's folder is missing.")
+    await expect(removeBotTool(cli, 'notion')).rejects.toThrow(
+      "This bot's folder was moved or deleted."
+    )
     expect(existsSync(ran)).toBe(false)
   })
 

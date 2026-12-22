@@ -252,7 +252,7 @@ describe('BotController', () => {
       const folder = join(botsRoot(), 'reviewer')
       rmSync(folder, { recursive: true })
       const saved = structuredClone(bots.list())
-      const missing = "The bot's folder is missing. Put it back, then try again."
+      const missing = `This bot's folder was moved or deleted. Restore it to ${folder} to make changes.`
 
       await expect(
         bots.update(id, { name: 'Renamed', avatar: mascotAvatar('B1') })
