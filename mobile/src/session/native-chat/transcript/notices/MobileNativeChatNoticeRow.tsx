@@ -358,20 +358,17 @@ export function MobileNativeChatNoticeRow({
       return (
         <MobileNativeChatNoticeCard
           icon={
-            look.tone === 'warning' ? AlertTriangle : look.tone === 'error' ? AlertCircle : Info
+            signedIn
+              ? CircleCheck
+              : look.tone === 'warning'
+                ? AlertTriangle
+                : look.tone === 'error'
+                  ? AlertCircle
+                  : Info
           }
           tone={look.tone === 'error' ? 'red' : look.tone === 'warning' ? 'amber' : 'neutral'}
           muted={muted}
           text={shownText}
-          note={
-            signedIn
-              ? {
-                  text: t('chat.notice.signedInSendAgain', 'Signed in. Send again.'),
-                  icon: CircleCheck,
-                  done: true
-                }
-              : null
-          }
           action={action}
           actionNote={verify && action === verify.action ? verify.site : null}
           details={details}

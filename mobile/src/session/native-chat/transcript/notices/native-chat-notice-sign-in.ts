@@ -59,7 +59,12 @@ export function nativeChatNoticeSignIn(input: {
     agent: names.agentName ?? ''
   })
   if (rowId !== undefined && accountSignIn?.signedInRow === rowId) {
-    return { signIn: null, shownText, detail: undefined, signedIn: true }
+    return {
+      signIn: null,
+      shownText: t('chat.notice.signedInSendAgain', 'Signed in. Send again.'),
+      detail: undefined,
+      signedIn: true
+    }
   }
   const hostWords = lineText.trim() !== shownText ? lineText : undefined
   return {

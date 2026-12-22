@@ -83,6 +83,8 @@ export function MobileBotSettingsTab(props: {
   const [deleting, setDeleting] = useState(false)
   const [page, setPage] = useState(typeof props.initialPage === 'string' ? props.initialPage : null)
   const closePage = () => (props.pageOnly && props.onBack ? props.onBack.onPress() : setPage(null))
+  // Every page's own Back closes it, so none can miss the way back to the chat.
+  const showPage = (next: SettingsRootPage | null) => (next ? setPage(next) : closePage())
   useBackClaim(
     page && !OWN_BACK.includes(page)
       ? () => {
@@ -129,12 +131,13 @@ export function MobileBotSettingsTab(props: {
     save,
     initialPage: typeof props.initialPage === 'object' ? props.initialPage : undefined
   })
-  const knows = useBotSoulMemorySkills(props, offlineBanner, page, setPage, save)
+  const knows = useBotSoulMemorySkills(props, offlineBanner, page, showPage, save)
   const schedule = useBotScheduleSettings(props, {
     banner: offlineBanner,
     locked,
     page,
-    setPage,
+    setPage: showPage,
+    back: backToSettings,
     save
   })
   const whoCanAsk: SettingsFeature = {
