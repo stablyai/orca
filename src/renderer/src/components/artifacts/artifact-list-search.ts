@@ -16,6 +16,7 @@ export function artifactSearchHaystack(item: ArtifactListItem, t?: Translate): s
     .filter((value): value is string => Boolean(value))
     .join('\n')
     .toLowerCase()
+    .normalize('NFC')
 }
 
 /** Retain at most maxBytes+1 code units for the UTF-8 limit check; discard the rest before storing a multi-MB paste. */
@@ -26,7 +27,7 @@ export function clampArtifactListSearchQuery(
   return rawQuery.length <= maxBytes + 1 ? rawQuery : rawQuery.slice(0, maxBytes + 1)
 }
 
-/** Active lowercase query, or null when the list must stay unfiltered. */
+/** Active lowercase NFC query, or null when the list must stay unfiltered. */
 export function activeArtifactListSearchQuery(
   rawQuery: string,
   maxBytes = ARTIFACT_LIST_SEARCH_QUERY_MAX_BYTES
@@ -35,7 +36,7 @@ export function activeArtifactListSearchQuery(
   if (isClipboardTextByteLengthOverLimit(rawQuery, maxBytes)) {
     return null
   }
-  return rawQuery.trim().toLowerCase() || null
+  return rawQuery.trim().toLowerCase().normalize('NFC') || null
 }
 
 export function artifactMatchesSearchQuery(item: ArtifactListItem, query: string): boolean {
