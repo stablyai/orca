@@ -63,7 +63,7 @@ export async function profileUsage(
 ) {
   const { program, homePath: userHome } = runner
   const store = profiles.profileAccounts()
-  const state = await store.read()
+  let state = await store.read()
   const id = inactive?.id ?? state.selectedAccountId
   if (!id) {
     return null
@@ -74,6 +74,14 @@ export async function profileUsage(
   signal?.throwIfAborted()
   if (inactive && (inactive.revision !== state.revision || state.selectedAccountId === id)) {
     throw new Error('Selection changed.')
+  }
+  if (state.byId.get(id)?.pending) {
+    await store.fill(id, explicitRefresh)
+    const filled = await store.read()
+    if (filled.revision !== state.revision) {
+      throw new Error('Selection changed.')
+    }
+    state = filled
   }
   const dir = await paths.requireAntigravityProfile(getProfileUserDataPath(), id, userHome)
   const key = JSON.stringify([dir, state.revision])

@@ -18,6 +18,7 @@ export type AvatarGenerationCapability = { agents: AvatarImageAgentStatus[] }
 
 export type AvatarGenerationFailure =
   | 'account-locked'
+  | 'account-unreadable'
   | 'unavailable'
   | 'signed-out'
   | 'usage-limit'

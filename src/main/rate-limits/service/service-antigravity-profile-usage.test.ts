@@ -91,6 +91,32 @@ it.skipIf(process.platform !== 'linux').each([
   }
 })
 
+it.skipIf(process.platform !== 'linux')(
+  'keeps imported readings fresh and skips unsupported logins on open',
+  async () => {
+    const { service, run, recorder } = await setup(3)
+    const updatedAt = Date.now()
+    const rateLimits = {
+      provider: 'antigravity',
+      status: 'ok',
+      session: null,
+      weekly: null,
+      error: null,
+      updatedAt
+    } as const
+    await profileAccounts().edit(({ accounts }) => ({
+      accounts: [
+        accounts[0]!,
+        { ...accounts[1]!, authMethod: 'future', subject: null },
+        { ...accounts[2]!, usage: [{ target: host, rateLimits, source: 'active' }] }
+      ]
+    }))
+    await service.fetchInactiveAntigravityAccountsOnOpen()
+    expect(run).not.toHaveBeenCalled()
+    expect((await recorder.readSnapshot(host)).accounts[2]?.rateLimits?.updatedAt).toBe(updatedAt)
+  }
+)
+
 it('emits needsReauth in profile snapshots and publishes inactive reauth updates without polling active quota', async () => {
   const { runner, select, accounts, data } = await profiles(2)
   accounts[1]!.needsReauth = true

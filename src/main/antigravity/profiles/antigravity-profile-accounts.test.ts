@@ -1,6 +1,5 @@
 import { createOrcadSecretStore } from '../../orcad/credentials/orcad-secret-store'
 import { removeProfile } from './agy-profile-service'
-import { pinAgyCommand } from './agy-terminal-routing'
 import { randomUUID } from 'node:crypto'
 import * as fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -119,12 +118,6 @@ unix('upgrades ordered metadata without substituting System Default', async () =
   vi.spyOn(gate, 'agyProfileRoutingEnabled').mockReturnValue(true)
   const home = join(data, 'home')
   vi.stubEnv('HOME', home)
-  const ide = join(home, '.gemini', 'antigravity-ide')
-  await mkdir(ide, { recursive: true })
-  const installation = randomUUID()
-  await writeFile(join(ide, 'installation_id'), installation)
-  await fs.symlink('missing', join(home, '.gemini', 'AGENTS.md'))
-  await writeFile(join(home, '.gemini', 'GEMINI.md'), 'rules')
   const storeKey = createOrcadSecretStore()
   await storeKey.prepare({
     keyDir: data,
@@ -160,34 +153,29 @@ unix('upgrades ordered metadata without substituting System Default', async () =
   const [bytes, store] = [await readFile(file), profileAccounts()]
   await fs.chmod(dir, 0)
   try {
-    await msgErr(store.read(), 'recovery')
+    await msgErr(store.read(), 'could not be read')
     await Promise.all([metadata(), pointer()].map((p) => codeErr(lstat(p), 'ENOENT')))
   } finally {
     await fs.chmod(dir, 0o700)
   }
-  secrets._resetSecretStoreForTests()
-  await msgErr(selectedAgyProfile(data), 'Open Orca')
-  secrets.setSecretStore({ ...storeKey, isEncryptionAvailable: () => false })
-  await msgErr(selectedAgyProfile(data), 'Unlock your keychain or keyring')
-  await msgErr(pinAgyCommand('agy -p hi', 'posix', data), 'Unlock')
-  const route = { routedAgy: false }
-  const config = { agentEnv: {}, agentArgs: '' }
-  await pinAgyCommand('agy', 'posix', data, config, undefined, route)
-  expect(route).toMatchObject({ notice: { actualAccount: 'System default' } })
-  expect(config.agentEnv).toEqual({})
+  let attempts = 0
+  secrets.setSecretStore({ ...storeKey, isEncryptionAvailable: () => (++attempts, false) })
+  await msgErr(store.read(), 'Unlock')
+  await msgErr(store.read(), 'Unlock')
+  expect(attempts).toBe(1)
   secrets.setSecretStore(storeKey)
   await writeFile(pointer(), 'sign-in-required', { mode: 0o600 })
   const interrupted = failDurable((_, p) => p === metadata())
-  await msgErr(store.read(), 'disk full')
+  await msgErr(store.read(true), 'disk full')
   interrupted.mockRestore()
-  const finished = (await lstat(token(join(root(), 'a')))).ino
-  await writeFile(token(join(root(), 'c')), credential('wrong'))
+  await codeErr(lstat(join(root(), 'a')), 'ENOENT')
   const state = profileAccountState(await store.read())
-  expect((await lstat(token(join(root(), 'a')))).ino).toBe(finished)
-  expect(await text(token(join(root(), 'c')))).toBe(credential('a'))
+  await codeErr(lstat(join(root(), 'a')), 'ENOENT')
+  await store.fill('a')
+  await codeErr(lstat(join(root(), 'b')), 'ENOENT')
+  await store.fill('b')
+  expect(await text(token(join(root(), 'a')))).toBe(credential('a'))
   expect(await text(`${token(join(root(), 'b'))}-unified`)).toBe(unified.credentials)
-  expect(await text(join(root(), 'a', 'antigravity-ide', 'installation_id'))).toBe(installation)
-  expect(await text(join(root(), 'a', 'GEMINI.md'))).toBe('rules')
   const rows = state.accounts.map((a) => [a.id, a.displayName, a.needsReauth])
   expect(rows).toEqual([
     ['b', 'B', false],
@@ -225,7 +213,7 @@ unix('upgrades ordered metadata without substituting System Default', async () =
   await legacy.write({ ...vault, accounts: [...vault.accounts, mk('d')] })
   expect((await store.read()).accounts.map((a) => a.id)).toEqual(['b', 'a', 'd'])
   await removeProfile('d')
-  expect((await legacy.read()).accounts.map((a) => a.id)).toEqual(['a', 'b', 'c'])
+  expect((await legacy.read()).accounts.map((a) => a.id)).toEqual(['a', 'b'])
 })
 it('preserves unreadable legacy data and rejects dangling vault links', async () => {
   secrets.setSecretStore({
@@ -239,14 +227,14 @@ it('preserves unreadable legacy data and rejects dangling vault links', async ()
   })
   const [dir, file] = [legacyDir(), join(legacyDir(), 'vault')]
   await mkdir(dir).then(() => writeFile(file, 'unreadable', { mode: 0o600 }))
-  await msgErr(profileAccounts().read(), 'recovery')
+  await msgErr(profileAccounts().read(), 'could not be read')
   expect(await text(file)).toBe('unreadable')
   if (process.platform !== 'win32') {
     await fs.rm(dir, { recursive: true }).then(() => fs.symlink(join(data, 'missing'), dir))
-    await msgErr(profileAccounts().read(), 'recovery')
+    await msgErr(profileAccounts().read(), 'could not be read')
     await fs.rm(dir).then(() => mkdir(dir))
     await fs.symlink(join(data, 'missing'), file)
-    await msgErr(profileAccounts().read(), 'recovery')
+    await msgErr(profileAccounts().read(), 'could not be read')
     await codeErr(lstat(metadata()), 'ENOENT')
   }
 })

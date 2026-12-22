@@ -1,11 +1,7 @@
 import { AGY_FILE_STORAGE } from './agy-file-storage'
 import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
 import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
-import { InFlightPromiseDedupe } from '../../../shared/concurrency/in-flight-promise-dedupe'
 import assert from 'node:assert/strict'
-import { hasSecretStore } from '../../../shared/secure-storage/secret-store'
-import { vaultFile } from './antigravity-profile-upgrade'
-import { profileAccounts, SIGN_IN_AGAIN } from './antigravity-profile-accounts'
 import { mkdir, writeFile } from 'node:fs/promises'
 import * as credentials from '../native-credential-codec'
 import { decodeUtf8CredentialBytes } from '../native-file-credential-stage'
@@ -26,41 +22,13 @@ import {
   antigravityProfileAppDataDir,
   assertCommitted,
   profileDirectoryIdentity,
-  readAntigravityHostPointer,
-  requireAntigravityProfile
+  readAntigravityHostPointer
 } from './antigravity-profile-paths'
+import { selectedAgyAccountId, pinnedProfile } from './agy-launch-selection'
+export { selectedAgyAccountId, pinnedProfile }
 const tokenName = slots.antigravityTokenFileForSlot
 export const terminalStore = (data: string, id: string) =>
   join(data, 'agy-sessions', nativeChatScratchFolderName(`terminal:${id}`))
-const launches = new InFlightPromiseDedupe<string | null>(0)
-async function launch(data: string, home: string) {
-  const { locked, load, publish, ptr, read } = profileAccounts(data)
-  await (hasSecretStore() && read())
-  return locked(async () => {
-    const state = await load()
-    if (state) {
-      return (await publish(state), state.selectedAccountId)
-    }
-    const prior = (await privateEntry(ptr)) ?? (await privateEntry(vaultFile(data)))
-    assert(!prior, 'Open Orca to finish updating your Antigravity accounts.')
-    return null
-  }, home)
-}
-export async function pinnedProfile(data: string, id: string, home: string) {
-  if (!agyProfileRoutingEnabled()) {
-    return requireAntigravityProfile(data, id, home)
-  }
-  const row = (await profileAccounts(data).load())?.byId.get(id)
-  assert(row && !row.retiring, 'Antigravity profile is unavailable.')
-  assert(!row.needsReauth, SIGN_IN_AGAIN)
-  const dir = await requireAntigravityProfile(data, id, home)
-  await assertCommitted(dir)
-  return dir
-}
-
-export const selectedAgyAccountId = (data: string, userHome = homedir()) =>
-  launches.run(data, () => launch(data, userHome))
-
 export async function selectedAgyProfile(data: string, userHome = homedir()) {
   if (agyProfileRoutingEnabled()) {
     const accountId = await selectedAgyAccountId(data, userHome)
