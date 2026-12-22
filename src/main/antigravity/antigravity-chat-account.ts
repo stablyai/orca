@@ -57,9 +57,10 @@ export async function writeAntigravityChatSettings(
   home: string,
   auth: AntigravityChatAuthConfig,
   env: Readonly<Record<string, string>>,
-  assertCurrent?: () => void
+  assertCurrent?: () => void,
+  app = join(home, ANTIGRAVITY_ACP_HOME)
 ): Promise<void> {
-  const path = join(home, ANTIGRAVITY_ACP_HOME, 'settings.json')
+  const path = join(app, 'settings.json')
   const projection = JSON.stringify({
     auth: { type: auth.method },
     ...(await gcpProjection(auth, env))

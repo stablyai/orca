@@ -190,11 +190,13 @@ function reconcileEntryProperties(
 export function refreshAntigravityHookEntries(
   raw: string,
   commandForEvent: (event: AntigravityEvent, existingCommand: string) => string | undefined,
-  defaultTimeoutSeconds?: number
+  defaultTimeoutSeconds?: number,
+  parsed?: Node
 ): string {
   const { bom, text: content } = splitByteOrderMark(raw)
   const errors: ParseError[] = []
-  const tree = parseTree(content, errors, { disallowComments: true, allowTrailingComma: false })
+  const tree =
+    parsed ?? parseTree(content, errors, { disallowComments: true, allowTrailingComma: false })
   if (!tree || tree.type !== 'object' || errors.length > 0) {
     return raw
   }

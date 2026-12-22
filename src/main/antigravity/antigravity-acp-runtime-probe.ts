@@ -1,5 +1,7 @@
+import { AGY_FILE_STORAGE } from './profiles/agy-file-storage'
 // Initialize agy from a disposable folder, to ask what it can serve without starting a chat.
 
+import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 import { agyDiscoveryFolder, agyDiscoveryHomeArgs } from './agy-discovery-home'
 import {
   createAcpAgentConnection,
@@ -58,6 +60,9 @@ async function initializeFromDisposableFolder(
         env: resolveProviderChildEnv(launch, process.env)
       }))
     ]
+    if (agyProfileRoutingEnabled()) {
+      launch = { ...launch, env: { ...launch.env, ...AGY_FILE_STORAGE } }
+    }
     const probeAbort = new AbortController()
     const launchedAtMs = Date.now()
     outcome.initialized = await runAgentModelCatalogSession(

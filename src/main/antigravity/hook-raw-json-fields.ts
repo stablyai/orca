@@ -63,14 +63,16 @@ function resolveActiveObjectField(
 
 /** Resolves repeated mixed-case keys in raw token order, matching Go encoding/json before JSON.parse reorders them. */
 export function indexRawAntigravityBundleFields(
-  raw: string | null | undefined
+  raw: string | null | undefined,
+  parsed?: Node
 ): RawBundleFieldIndex | undefined {
   if (typeof raw !== 'string') {
     return undefined
   }
   const content = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw
   const errors: ParseError[] = []
-  const tree = parseTree(content, errors, { disallowComments: true, allowTrailingComma: false })
+  const tree =
+    parsed ?? parseTree(content, errors, { disallowComments: true, allowTrailingComma: false })
   if (!tree || tree.type !== 'object' || errors.length > 0) {
     return undefined
   }

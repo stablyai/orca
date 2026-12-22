@@ -56,7 +56,8 @@ async function assertDirectoryUnchanged(
 export async function openPinnedSubdirectory(
   home: string,
   segments: readonly string[],
-  options: { create: boolean; unlinkLeadingSymlink?: boolean; rejectLinks?: boolean }
+  options: { create: boolean; unlinkLeadingSymlink?: boolean; rejectLinks?: boolean },
+  verifyHome?: (path: string) => Promise<void>
 ): Promise<{
   dirPath: string
   assertStillContained: () => Promise<void>
@@ -64,8 +65,9 @@ export async function openPinnedSubdirectory(
 } | null> {
   const realHome = await realpath(home)
   if (process.platform === 'linux') {
-    let currentHandle: FileHandle = await open(realHome, constants.O_RDONLY | constants.O_DIRECTORY)
+    let currentHandle = await open(realHome, PINNED_DIR_FLAGS)
     try {
+      await verifyHome?.(`/proc/self/fd/${currentHandle.fd}`)
       for (const segment of segments) {
         const stepPath = join(`/proc/self/fd/${currentHandle.fd}`, segment)
         let nextHandle: FileHandle | null = null
@@ -120,6 +122,7 @@ export async function openPinnedSubdirectory(
     }
   }
 
+  await verifyHome?.(realHome)
   let currentPath = realHome
   for (const segment of segments) {
     const stepPath = join(currentPath, segment)

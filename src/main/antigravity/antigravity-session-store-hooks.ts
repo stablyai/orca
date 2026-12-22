@@ -1,3 +1,7 @@
+import { forceFileStorage, hostEnv } from './agy-discovery-home'
+import { removeAgyLoginFromAppDataDir } from './agy-login-copy'
+import { isLiveStore } from './antigravity-default-store'
+import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 // Connects Antigravity ACP launch and fork/copy hooks to per-chat `--app-data-dir` session slots.
 
 import * as profiles from './profiles/antigravity-profile-session'
@@ -5,7 +9,7 @@ import * as paths from '../ai-vault/scanners/antigravity/session-scanner-antigra
 import { ANTIGRAVITY_TRANSCRIPT_IMPORT as transcripts } from './antigravity-transcript-import'
 import { randomUUID } from 'node:crypto'
 import * as fs from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join, relative } from 'node:path'
 import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
 import { isLegacyAgentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
@@ -83,9 +87,16 @@ async function resolveAgyStoreContext(input: StoreInput | CopyInput) {
     isOrcaOwnedHome && accountHome && isLegacyAgentSessionAccountHome(accountHome)
       ? accountHome.path
       : join(userHome, '.gemini')
+  const pin =
+    accountHome && isLegacyAgentSessionAccountHome(accountHome) ? accountHome.path : geminiDir
+  if (agyProfileRoutingEnabled() && !isOrcaOwnedHome && relative(geminiDir, pin)) {
+    if (relative(await fs.realpath(geminiDir), await fs.realpath(pin))) {
+      throw new Error('Antigravity home mismatch')
+    }
+  }
   return {
     userHome,
-    env: resolveProviderChildEnv({ env }, process.env),
+    env: resolveProviderChildEnv({ env: hostEnv(env) }, process.env),
     isOrcaOwnedHome,
     geminiDir,
     canonicalAppDataDir: antigravityCanonicalAppDataDir(geminiDir, isOrcaOwnedHome),
@@ -132,6 +143,7 @@ export async function prepareAntigravityCopySlot(input: {
   if (!isSafeAntigravityConversationId(input.providerSessionId) || slotDir === parentSlot) {
     throw new Error('Antigravity fork requires a separate slot')
   }
+  const privateFork = isLiveStore(input)
   const acquired = Promise.withResolvers<void>()
   const release = Promise.withResolvers<void>()
   const turn = slots.withAntigravitySlotTurn(slotDir, async () => {
@@ -149,7 +161,7 @@ export async function prepareAntigravityCopySlot(input: {
   }
   const dispose = async () => {
     try {
-      if (owner && (!input.targetSessionId || !finalized)) {
+      if (owner && !finalized) {
         await assertOwner()
         await fs.rm(slotDir, { recursive: true, force: true })
       }
@@ -163,6 +175,9 @@ export async function prepareAntigravityCopySlot(input: {
   const cleanup = () => (disposing ??= dispose())
   try {
     await fs.mkdir(dirname(slotDir), { recursive: true, mode: 0o700 })
+    if (agyProfileRoutingEnabled() && !(await fs.lstat(dirname(slotDir))).isDirectory()) {
+      throw new Error('Unsafe Antigravity fork destination')
+    }
     if (profiles.isProfilePath(input.geminiDir)) {
       await profileDirectoryIdentity(dirname(slotDir))
     }
@@ -192,7 +207,7 @@ export async function prepareAntigravityCopySlot(input: {
       if (missing || !(await committed(slotDir, childId))) {
         throw new Error('Missing Antigravity fork database')
       }
-      if (input.targetSessionId) {
+      if (input.targetSessionId || privateFork) {
         for (const name of ['brain', 'conversations']) {
           if (!(await fs.lstat(join(slotDir, name))).isDirectory()) {
             throw new Error('Unsafe Antigravity fork destination')
@@ -206,6 +221,11 @@ export async function prepareAntigravityCopySlot(input: {
         await migration.removeStagedMigrationFiles(slotDir, parent, [parent])
         if (!(await committed(slotDir, childId))) {
           throw new Error('Missing Antigravity fork database')
+        }
+        if (privateFork) {
+          await removeAgyLoginFromAppDataDir(slotDir, input.userHome)
+          await fs.rm(join(slotDir, 'mcp_oauth_tokens.json'), { force: true })
+          await fs.rm(join(slotDir, '.orca-mcp-copy'), { force: true })
         }
         finalized = true
         return
@@ -227,22 +247,26 @@ export const ANTIGRAVITY_SESSION_STORE_HOOKS: Pick<
   'prepareSessionStore' | 'prepareCopyStore'
 > = {
   prepareSessionStore: async (input) => {
-    const { sessionId, dataDirectory, resumeNativeId, assertCurrent } = input
+    const { sessionId, dataDirectory } = input
     const ctx = await resolveAgyStoreContext(input)
     const { appDataArg } = resolveAntigravitySessionSlot(dataDirectory, sessionId, ctx.geminiDir)
-    const { commitMigration, discardMigration } = await prepareAntigravitySessionStore({
-      ...ctx,
-      dataDirectory,
-      sessionId,
-      resumeNativeId,
-      assertCurrent
-    })
+    const store = await prepareAntigravitySessionStore({ ...input, ...ctx })
+    const { slotDir, commitMigration, discardMigration } = store
+    const live = slotDir === ctx.canonicalAppDataDir
+    if (isLiveStore(ctx) && !live) {
+      forceFileStorage(input.env)
+    }
     return {
-      args: sessionSlotArgs(ctx.geminiDir, appDataArg),
+      args: sessionSlotArgs(ctx.geminiDir, live ? basename(slotDir) : appDataArg),
       commitMigration,
       discardMigration
     }
   },
-  prepareCopyStore: async (input) =>
-    prepareAntigravityCopySlot({ ...input, ...(await resolveAgyStoreContext(input)) })
+  prepareCopyStore: async (input) => {
+    const ctx = await resolveAgyStoreContext(input)
+    if (isLiveStore(ctx) || ctx.isOrcaOwnedHome) {
+      forceFileStorage(input.env)
+    }
+    return prepareAntigravityCopySlot({ ...input, ...ctx })
+  }
 }

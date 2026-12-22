@@ -1,6 +1,8 @@
 // Every Antigravity chat runs `agy acp`: on agy's own home and login for a Google account, or on a
 // home Orca owns (`--gemini-dir`) for any other method, and for chats Orca's retired server started.
 
+import { forceFileStorage, hostEnv } from './agy-discovery-home'
+import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 import { agySessionHome, profileAcpSpec, profileHome } from './profiles/antigravity-profile-session'
 import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
@@ -46,10 +48,7 @@ import { antigravityOrcaHostSessionMeta } from './antigravity-orca-host-prompt'
 import { scrubAgyOrcaHomeEnvironment } from './antigravity-agy-orca-home-environment'
 import { ANTIGRAVITY_LAUNCH_GATE } from './antigravity-chat-account'
 import { AGY_HOST_SELECTION } from './agy-account-selection'
-import {
-  agyDirectSharedServerRevision,
-  onAgySharedServersRetire
-} from './agy-direct-login-revision'
+import * as direct from './agy-direct-login-revision'
 import { reconcileAgyDirectLoginFromDisk } from './agy-login-store-snapshot'
 import { antigravityBillingAccountId } from './agy-usage-limit-accounts'
 import { restoreSelectedAntigravityAccount } from './native-account-launch'
@@ -59,12 +58,7 @@ import { agySessionModelDiscovery } from './agy-session-model-discovery'
 import { antigravityChatNamingHome } from './antigravity-chat-naming-home'
 import { observeAntigravityChildSessions } from './antigravity-child-session-observer'
 import { AGY_CONVERSATION_BACKEND } from './agy-conversation-backend'
-import {
-  AGY_SKIP_PERMISSIONS_FLAG,
-  ANTIGRAVITY_HOST_ACP_MINIMUM_VERSION,
-  antigravityHostAccountHome,
-  isAntigravityHostAccountHome
-} from './antigravity-host-acp'
+import * as host from './antigravity-host-acp'
 import { antigravityUserHome } from './antigravity-chat-user-skills'
 import {
   antigravityOwnPermissionGrantsFullAccess,
@@ -110,12 +104,13 @@ function scrubAgyHostEnvironment(
 
 // agy on its own home uses its own Google login by default and a saved API key or Agent Platform
 // method via ACP `authenticate`, which agy persists, so a Google chat clears it before launch.
+const discovery = agySessionModelDiscovery()
 const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   agent: 'antigravity',
   command: 'agy',
   args: ({ fullAccess, additionalDirs = [] }) => [
     'acp',
-    ...(fullAccess ? [AGY_SKIP_PERMISSIONS_FLAG] : []),
+    ...(fullAccess ? [host.AGY_SKIP_PERMISSIONS_FLAG] : []),
     ...additionalDirs.flatMap((dir) => ['--add-dir', dir])
   ],
   userLaunchArgs: (tokens, env, cwd) =>
@@ -147,23 +142,28 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   captureAuthSnapshot: (launch) => captureAntigravityAgyAuthSnapshot(launch),
   onAuthObserved: (signedIn, launch) => {
     if (!launch.antigravityChatAuth || savedChatAuthIsPersonal(launch.antigravityChatAuth)) {
-      if (signedIn) {
-        noteAntigravityAgySignedIn(launch)
-      } else {
-        clearAntigravityAgySignedInProof(launch)
-      }
+      const observe = signedIn ? noteAntigravityAgySignedIn : clearAntigravityAgySignedInProof
+      observe(launch)
     }
   },
   classifyAuthError: classifyAntigravityAuthError,
   loginCommand: agentSessionSetupFor('antigravity')?.loginCommand ?? [],
-  modelDiscovery: agySessionModelDiscovery(),
+  modelDiscovery: {
+    ...discovery,
+    async argsInSessionFolder(folder, args, env, options = {}) {
+      const result = await discovery.argsInSessionFolder!(folder, args, hostEnv(env), options)
+      forceFileStorage(env)
+      return result
+    }
+  },
   modelConfigFiles: ({ env, homePath }) =>
     agyHomeAuthFilePaths(antigravityUserHome(env) || homePath, env),
   account: {
     pin: { accountHomeVariable: 'GEMINI_HOME' },
-    resolve: async ({ launchEnv }) => antigravityHostAccountHome(antigravityUserHome(launchEnv)),
+    resolve: async ({ launchEnv }) =>
+      host.antigravityHostAccountHome(antigravityUserHome(launchEnv)),
     environment: (home, env) => {
-      if (!isAntigravityHostAccountHome(home)) {
+      if (!host.isAntigravityHostAccountHome(home)) {
         throw new Error("this chat runs on the host's agy")
       }
       return env
@@ -174,13 +174,16 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
       if (savedChatAuthOverridesAgyHost(config)) {
         return prepareAntigravityOverrideAuth(env, config, purpose)
       }
+      if (agyProfileRoutingEnabled()) {
+        return
+      }
       if (purpose !== 'listing') {
         await clearStaleAgyOverrideAuthState(env, config, envToDelete)
       }
       return restoreSelectedAntigravityAccount(env, envToDelete, invocation)
     }
   },
-  minimumVersions: [ANTIGRAVITY_HOST_ACP_MINIMUM_VERSION],
+  minimumVersions: [host.ANTIGRAVITY_HOST_ACP_MINIMUM_VERSION],
   installDirectories: ({ env, homePath }) => [
     ...(process.platform === 'win32'
       ? windowsLocalAppDataBinDirectories(env, homePath, 'agy')
@@ -235,8 +238,8 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
     current: AGY_HOST_SELECTION.current,
     target: AGY_HOST_SELECTION.target,
     spawned: AGY_HOST_SELECTION.spawned,
-    directLoginRevision: agyDirectSharedServerRevision,
-    onSharedServersRetire: onAgySharedServersRetire,
+    directLoginRevision: direct.agyDirectSharedServerRevision,
+    onSharedServersRetire: direct.onAgySharedServersRetire,
     usedBy: (launch) =>
       !launch.antigravityChatAuth || savedChatAuthUsesAgyLogin(launch.antigravityChatAuth),
     launchedId: (launch, accountKey) =>
@@ -249,17 +252,13 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
 // settings. agy's Google login still serves it (shared keyring, or a copy of its login file).
 const ANTIGRAVITY_AGY_ORCA_HOME_LAUNCH_SPEC: AcpLaunchSpec = {
   ...ANTIGRAVITY_AGY_LAUNCH_SPEC,
-  readsAntigravityChatAuth: true,
   dialectForAuth: undefined,
   authMethod: undefined,
   authMethodBeforeSession: undefined,
   onAuthObserved: (signedIn, launch) => {
     if (!launch.antigravityChatAuth || savedChatAuthUsesAgyLogin(launch.antigravityChatAuth)) {
-      if (signedIn) {
-        noteAntigravityAgySignedIn(launch)
-      } else {
-        clearAntigravityAgySignedInProof(launch)
-      }
+      const observe = signedIn ? noteAntigravityAgySignedIn : clearAntigravityAgySignedInProof
+      observe(launch)
     }
   },
   launchAccount: {
@@ -279,7 +278,10 @@ const ANTIGRAVITY_AGY_ORCA_HOME_LAUNCH_SPEC: AcpLaunchSpec = {
 function agyOrcaHomeSpec(home: AgentSessionAccountHome): AcpLaunchSpec | null {
   const profile = profileHome(home)
   if (profile) {
-    return profileAcpSpec(ANTIGRAVITY_AGY_LAUNCH_SPEC, profile)
+    const spec = profileAcpSpec(ANTIGRAVITY_AGY_LAUNCH_SPEC, profile)
+    return agyProfileRoutingEnabled()
+      ? { ...spec, modelDiscovery: agySessionModelDiscovery(profile) }
+      : spec
   }
   const folder = antigravityOrcaHomeFolder(home)
   if (!folder) {
@@ -312,9 +314,9 @@ export const ANTIGRAVITY_LAUNCH_SPEC = {
     spec: ANTIGRAVITY_AGY_LAUNCH_SPEC,
     pins: (home) =>
       !!profileHome(home) ||
-      isAntigravityHostAccountHome(home) ||
+      host.isAntigravityHostAccountHome(home) ||
       antigravityOrcaHomeFolder(home) !== null,
-    ownLogin: isAntigravityHostAccountHome,
+    ownLogin: host.isAntigravityHostAccountHome,
     followsSelectionBeforeFirstTurn: true,
     specFor: agyOrcaHomeSpec,
     otherSpecs: [ANTIGRAVITY_AGY_ORCA_HOME_LAUNCH_SPEC],

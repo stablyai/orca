@@ -1,3 +1,8 @@
+import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
+import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
+import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
+import { readBoundedUserFile } from './antigravity-orca-home-config-sync'
+import { privateEntry, readPrivateBytes } from './antigravity-private-file'
 import { randomUUID } from 'node:crypto'
 import { copyFile, lstat, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -30,6 +35,27 @@ export async function seedInstallationId(path: string): Promise<void> {
   }
 }
 
+const valid = (bytes?: Buffer | null) =>
+  bytes && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(bytes.toString().trim())
+
+export async function installationBytes(source: string, data: string) {
+  const entry = await privateEntry(source)
+  if (entry?.isFile() && entry.size <= 128n) {
+    const bytes = await readBoundedUserFile(source, entry)
+    if (bytes && valid(bytes)) {
+      return bytes
+    }
+  }
+  const path = join(data, 'agy-installation-id')
+  await seedInstallationId(path)
+  const saved = await privateEntry(path)
+  const bytes = saved?.isFile() && (await readBoundedUserFile(path, saved))
+  if (!bytes || !valid(bytes)) {
+    throw new Error('Invalid private Antigravity installation ID')
+  }
+  return bytes
+}
+
 async function copyIfPresent(source: string, target: string): Promise<void> {
   await copyFile(source, target).catch((error: unknown) => {
     if (!isDefinitiveAbsence(error)) {
@@ -46,6 +72,22 @@ export async function shareAntigravityInstallationId(
   place: (source: string, target: string) => Promise<void> = copyIfPresent
 ): Promise<void> {
   const source = join(homeAppDataDir, INSTALLATION_ID)
+  if (agyProfileRoutingEnabled()) {
+    const target = join(targetAppDataDir, INSTALLATION_ID)
+    const bytes = await installationBytes(source, getProfileUserDataPath())
+    const e = await privateEntry(target)
+    if (
+      e?.isFile() &&
+      e.nlink === 1n &&
+      e.size === BigInt(bytes.length) &&
+      (process.platform === 'win32' ||
+        (Number(e.uid) === process.getuid?.() && (e.mode & 0o777n) === 0o600n)) &&
+      (await readPrivateBytes(target, e, 128)).equals(bytes)
+    ) {
+      return
+    }
+    return writeFileDurable(durableWriteTempPath(target), target, bytes, 0o600)
+  }
   // A failed seed must not keep an id that already exists from being placed.
   await seedInstallationId(source).catch((error: unknown) => {
     console.warn('[antigravity] installation_id could not be seeded:', error)

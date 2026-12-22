@@ -5,7 +5,7 @@ import {
   activeEntryField,
   activeHooksArray,
   hasNoCustomArgs,
-  indexRawAntigravityBundleFields,
+  type indexRawAntigravityBundleFields,
   isManagedCommandEntry,
   type RawEntryActiveFields
 } from './hook-raw-json-fields'
@@ -53,9 +53,8 @@ export function bundleHasStaleManagedCommand(
   bundle: Record<string, unknown>,
   isManagedCommand: ManagedCommandPredicate,
   currentCommands: ReadonlySet<string>,
-  raw?: string | null
+  rawIndex?: ReturnType<typeof indexRawAntigravityBundleFields>
 ): boolean {
-  const rawIndex = indexRawAntigravityBundleFields(raw)
   for (const [eventName, definitions] of Object.entries(bundle)) {
     if (!Array.isArray(definitions)) {
       continue

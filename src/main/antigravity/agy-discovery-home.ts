@@ -1,5 +1,12 @@
+import { AGY_FILE_STORAGE } from './profiles/agy-file-storage'
+import { readAgyHostLogin } from './agy-login-copy'
+import { stagedNonGoogle } from './agy-non-google-auth'
+import { envSelectsAgyAdcAuth as adc, envValue } from './antigravity-chat-credential'
+import * as profiles from './profiles/antigravity-profile-paths'
+import { copyProfileLogin as login } from './profiles/antigravity-slot-credentials'
+import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 import { chmod, copyFile, mkdir, mkdtemp, stat, symlink, writeFile } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, isAbsolute, join } from 'node:path'
 import { copyPath } from '../../shared/copy-path'
 import {
   fileTooLargeError,
@@ -30,6 +37,16 @@ import {
   writeUnifiedSessionFlag
 } from './native-credential-slot'
 
+const storage = 'AGY_CLI_FORCE_FILE_TOKEN_STORAGE'
+const hosts = new WeakMap<object, string>()
+export const hostEnv = (env: Readonly<Record<string, string>>) =>
+  hosts.has(env) ? { ...env, [storage]: hosts.get(env)! } : env
+export function forceFileStorage(env: Readonly<Record<string, string>>) {
+  if (agyProfileRoutingEnabled() && !hosts.has(env)) {
+    hosts.set(env, env[storage] ?? process.env[storage] ?? '')
+    Object.assign(env, AGY_FILE_STORAGE)
+  }
+}
 const SWITCHING = 'Antigravity is switching accounts; try again in a moment.'
 
 // A crashed host's stdio child can briefly outlive it while its supervisor drains.
@@ -73,7 +90,7 @@ function ignoreMissing(error: unknown): void {
   }
 }
 
-async function copyBoundedRegularFile(source: string, destination: string): Promise<void> {
+async function stage(source: string, destination: string) {
   const opened = await openLocalRegularFile(source).catch((error: unknown) => {
     if (isMissing(error)) {
       return null
@@ -93,6 +110,7 @@ async function copyBoundedRegularFile(source: string, destination: string): Prom
       opened.stats.size
     )
     await writeFile(destination, content, { mode: 0o600 })
+    return content
   } finally {
     await opened.handle.close().catch(() => undefined)
   }
@@ -104,22 +122,32 @@ export async function agyDiscoveryHomeArgs(
   folder: string,
   sourceHome?: string,
   options?: {
+    google?: boolean
     includeUserGatewayConfig?: boolean
     env?: NodeJS.ProcessEnv
     /** Whose `~/.gemini` holds a keyring host's unified flag when `sourceHome` is an Orca home. */
     userHome?: string
   }
 ): Promise<string[]> {
-  const home = join(folder, 'agy-home')
-  const appData =
-    !sourceHome || basename(sourceHome) === '.gemini' ? 'antigravity-cli' : ANTIGRAVITY_ACP_HOME
+  const route = agyProfileRoutingEnabled()
+  const managed =
+    sourceHome &&
+    route &&
+    isAbsolute(sourceHome) &&
+    basename(dirname(sourceHome)) === profiles.ANTIGRAVITY_PROFILES_DIR_NAME &&
+    profiles.isValidAntigravityAccountId(basename(sourceHome))
+  const personal = sourceHome && basename(sourceHome) === '.gemini'
+  const gateway = options?.includeUserGatewayConfig ?? personal
+  const probe = route && personal && gateway
+  const home = join(folder, probe ? '.gemini' : 'agy-home')
+  const appData = managed || !sourceHome || personal ? 'antigravity-cli' : ANTIGRAVITY_ACP_HOME
   const target = join(home, appData)
   await mkdir(target, { recursive: true, mode: 0o700 })
   // agy writes migration markers and configuration here even during discovery.
   await mkdir(join(home, 'config'), { mode: 0o700 })
   if (sourceHome) {
     const from = join(sourceHome, appData)
-    for (const path of [join('config', 'skills'), 'skills', join(appData, 'skills')]) {
+    for (const path of route ? [] : [join('config', 'skills'), 'skills', join(appData, 'skills')]) {
       const directory = join(sourceHome, path)
       try {
         if ((await stat(directory)).isDirectory()) {
@@ -136,9 +164,18 @@ export async function agyDiscoveryHomeArgs(
         }
       }
     }
-    await copyFile(join(from, 'settings.json'), join(target, 'settings.json')).catch(ignoreMissing)
-    await shareAntigravityInstallationId(from, target)
+    const [config, name] = [join('config', 'config.json'), 'settings.json']
     const env = options?.env ?? process.env
+    const shortcut = probe && (envValue(env, 'AGY_LLM_GATEWAY_URL')?.trim() || adc(env))
+    const settings =
+      probe && !shortcut
+        ? await stage(join(from, name), join(target, name))
+        : await copyFile(join(from, name), join(target, name)).catch(ignoreMissing)
+    const user = gateway ? await stage(join(sourceHome, config), join(home, config)) : undefined
+    await (managed ? login(sourceHome, target) : shareAntigravityInstallationId(from, target))
+    if (managed || shortcut || (probe && (await stagedNonGoogle(env, settings, user)))) {
+      return ['--gemini-dir', home, '--app-data-dir', appData]
+    }
     const keyringBypassed = await antigravityUsesFileStoreAsync(env)
     const slot = await resolveActiveAntigravitySlot({
       userHome: options?.userHome ?? dirname(sourceHome),
@@ -158,7 +195,8 @@ export async function agyDiscoveryHomeArgs(
         .then(() => (process.platform === 'win32' ? undefined : chmod(tokenCopy, 0o600)))
         .then(() => true)
     const copied = await copyToken().catch(async (error) => {
-      if (isMissing(error) && appData === 'antigravity-cli' && process.platform !== 'win32') {
+      const retry = !route && appData === 'antigravity-cli' && process.platform !== 'win32'
+      if (retry && isMissing(error)) {
         const settlement = await waitForAntigravityCredentialSwitchSettlement(tokenSource)
         if (settlement === 'pending') {
           const recovery = await reconcileAbandonedAntigravityCredentialSwitch(tokenSource)
@@ -180,19 +218,21 @@ export async function agyDiscoveryHomeArgs(
         })
       }
       ignoreMissing(error)
+      if (route && (options?.google ?? personal) && !keyringBypassed) {
+        const contents = await readAgyHostLogin(options?.userHome ?? dirname(sourceHome), slot)
+        if (contents) {
+          await writeFile(tokenCopy, contents, { mode: 0o600, flag: 'wx' })
+          return true
+        }
+      }
+      if (route && slot === 'unified') {
+        throw new Error(SWITCHING)
+      }
       return false
     })
     // A keyring host keeps its flag outside agy's app data, where a copy would never be read.
-    if (copied && slot === 'unified' && keyringBypassed) {
+    if (copied && slot === 'unified' && (keyringBypassed || route)) {
       await writeUnifiedSessionFlag(join(target, ANTIGRAVITY_UNIFIED_SESSION_FILE))
-    }
-    // Copy gateway config for personal homes (defaulting to ~/.gemini unless callers explicitly opt in/out).
-    const includeGateway = options?.includeUserGatewayConfig ?? basename(sourceHome) === '.gemini'
-    if (includeGateway) {
-      await copyBoundedRegularFile(
-        join(sourceHome, 'config', 'config.json'),
-        join(home, 'config', 'config.json')
-      )
     }
     // agy uses the age of its keyring-timeout marker to decide which credential store to read.
     const marker = join('cache', 'antigravity-keyring-unavailable')

@@ -1,3 +1,5 @@
+import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
+import { installationBytes } from '../antigravity-installation-id'
 import { open } from 'node:fs/promises'
 import { basename, dirname, join, sep } from 'node:path'
 import { openDirectory } from '../../../shared/open-directory'
@@ -93,7 +95,10 @@ export async function seedAntigravityProfile(
   const copy = async (path: string, root = external) => {
     signal.throwIfAborted()
     const entry = await sourceEntry(root, path)
-    let bytes = entry?.isFile() && (await readBoundedUserFile(join(root, path), entry))
+    let bytes =
+      agyProfileRoutingEnabled() && path === join(CLI, 'installation_id')
+        ? await installationBytes(join(root, path), dirname(dirname(profileDir)))
+        : entry?.isFile() && (await readBoundedUserFile(join(root, path), entry))
     if (!bytes) {
       return
     }

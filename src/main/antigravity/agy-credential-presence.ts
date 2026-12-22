@@ -1,6 +1,7 @@
 // Whether agy may hold a login here, read without a prompt, so Orca never starts agy where its
 // keyring lookup could raise an unlock dialog.
 
+import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { credentialFileHasContent } from '../credentials/integration-credential-file'
@@ -61,6 +62,9 @@ const strandedLoginPublished = async (
   keychainItem: 'absent' | 'present',
   env: NodeJS.ProcessEnv
 ): Promise<boolean> => {
+  if (agyProfileRoutingEnabled()) {
+    return false
+  }
   try {
     return await publishStrandedAgyLoginFromSlots(
       getProfileUserDataPath(),
@@ -110,13 +114,14 @@ export async function keepAgySessionKeyringFallback(
     isGoogleLogin: boolean
     env?: NodeJS.ProcessEnv
   },
-  slotDir: string
+  slotDir: string,
+  markerPath = join(slotDir, KEYRING_MARKER)
 ): Promise<boolean> {
   const { userHome, canonicalAppDataDir, platform = process.platform, env = process.env } = input
   if (platform !== 'darwin' || !input.isGoogleLogin) {
     return false
   }
-  const marker = await lstat(join(slotDir, KEYRING_MARKER)).catch(() => null)
+  const marker = await lstat(markerPath).catch(() => null)
   if (!marker?.isFile()) {
     return false
   }
@@ -205,7 +210,7 @@ export async function agyCredentialPresence(
     if (await credentialFileHasContent(tokenPath)) {
       return 'present'
     }
-    if (process.platform === 'win32') {
+    if (agyProfileRoutingEnabled() || process.platform === 'win32') {
       return 'absent'
     }
     const settlement = await waitForAntigravityCredentialSwitchSettlement(tokenPath, signal)

@@ -1,6 +1,9 @@
+import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
+import { prepareLogin } from './antigravity-default-store'
+import { selectedAgyProfile, terminalStore } from './profiles/agy-profile-launch'
 import * as profiles from './profiles/antigravity-profile-paths'
 import * as fs from 'node:fs/promises'
-import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { win32, basename, dirname, join, resolve } from 'node:path'
 import { normalizeRuntimePathForComparison as normPath } from '../../shared/file-access/cross-platform-path'
 import * as agyPaths from '../ai-vault/scanners/antigravity/session-scanner-antigravity-paths'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -80,9 +83,9 @@ export function antigravitySessionSlotRoots(
   if (plat !== 'win32' || !home) {
     return [primary]
   }
-  const geminiDir = join(home, '.gemini')
-  const fallback = join(geminiDir, 'sessions')
-  return isAbsolute(relative(resolve(geminiDir), resolve(primary))) &&
+  const geminiDir = win32.join(home, '.gemini')
+  const fallback = win32.join(geminiDir, 'sessions')
+  return win32.isAbsolute(win32.relative(geminiDir, primary)) &&
     lockKey(fallback) !== lockKey(primary)
     ? [primary, fallback]
     : [primary]
@@ -207,7 +210,12 @@ export async function prepareAntigravitySlotResumeForTerminal(
     return false
   }
   const external = join(userHome, '.gemini', 'antigravity-cli')
-  const profile = input.profileDir
+  const profile =
+    input.profileDir ??
+    (agyProfileRoutingEnabled()
+      ? (await selectedAgyProfile(dataDirectory, userHome))?.profileDir
+      : undefined)
+  const terminal = agyProfileRoutingEnabled() && !profile
   if (
     profile &&
     (await profiles.requireAntigravityProfile(dataDirectory, basename(profile), userHome)) !==
@@ -224,7 +232,11 @@ export async function prepareAntigravitySlotResumeForTerminal(
     stat && !stat.isSymbolicLink() && stat.isDirectory()
       ? await statSafe(fs.realpath(dirname(slot)))
       : null
-  const canonical = profile ? profiles.antigravityProfileAppDataDir(profile) : external
+  const canonical = terminal
+    ? terminalStore(dataDirectory, convId)
+    : profile
+      ? profiles.antigravityProfileAppDataDir(profile)
+      : external
   const norm = parent ? normPath(parent) : null
   const roots = norm
     ? await validAntigravitySessionSlotRoots(dataDirectory, { userHome, platform: plat })
@@ -235,7 +247,7 @@ export async function prepareAntigravitySlotResumeForTerminal(
   const realRoots = await Promise.all(roots.map((r) => statSafe(fs.realpath(r))))
   if (
     !norm ||
-    lockKey(canonical) === lockKey(slot) ||
+    (!terminal && lockKey(canonical) === lockKey(slot)) ||
     (!fromCli && !realRoots.some((r) => r && normPath(r) === norm))
   ) {
     return false
@@ -243,10 +255,22 @@ export async function prepareAntigravitySlotResumeForTerminal(
   return withAntigravitySlotTurns([slot, canonical], async () => {
     if (
       (await isOwned(convId)) ||
-      (await hasCommittedAntigravityConversationDb(canonical, convId)) ||
+      (await hasCommittedAntigravityConversationDb(terminal ? external : canonical, convId)) ||
       !(await hasCommittedAntigravityConversationDb(slot, convId))
     ) {
       return false
+    }
+    if (terminal) {
+      const changed = !(await hasCommittedAntigravityConversationDb(canonical, convId))
+      if (changed) {
+        await stageAntigravitySessionMigration(slot, canonical, convId, false, plat)
+        if (!(await hasCommittedAntigravityConversationDb(canonical, convId))) {
+          return false
+        }
+      }
+      const login = { userHome, canonicalAppDataDir: external, isGoogleLogin: true }
+      await prepareLogin(login, canonical)
+      return changed
     }
     const staged = await stageAntigravitySessionMigration(slot, canonical, convId, !profile, plat)
     if (profile) {

@@ -10,7 +10,9 @@ import { homedir } from 'node:os'
 import { scrubAgyOrcaHomeEnvironment } from '../antigravity-agy-orca-home-environment'
 import { isNativeExecutable, resolveAgyBinary } from './agy-isolation-binary'
 import { probeAgyIsolationCapability } from './agy-isolation-capability'
-import { basename, join } from 'node:path'
+import { isSafeAntigravityConversationId } from '../antigravity-brain-paths'
+import { nativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
+import { basename, join, dirname } from 'node:path'
 import { lstatIfPresent } from '../../filesystem/merged-directory-link'
 import {
   ANTIGRAVITY_UNIFIED_SESSION_FILE,
@@ -22,6 +24,8 @@ import {
   readAntigravityHostPointer,
   requireAntigravityProfile
 } from './antigravity-profile-paths'
+export const terminalStore = (data: string, id: string) =>
+  join(data, 'agy-sessions', nativeChatScratchFolderName(`terminal:${id}`))
 const launches = new InFlightPromiseDedupe<string | null>(0)
 async function launch(data: string, home: string) {
   const { locked, load, publish, ptr } = profileAccounts(data)
@@ -177,6 +181,30 @@ export async function resolveAgyProfileLaunch(
       env.ORCA_AGY_RESOLVING = '1'
     }
     env.ORCA_AGY_PIN = 'default'
+    const id = args[1]
+    if (
+      agyProfileRoutingEnabled() &&
+      args.length === 2 &&
+      args[0] === '--conversation' &&
+      isSafeAntigravityConversationId(id)
+    ) {
+      const slot = terminalStore(data, id)
+      const db = join(slot, 'conversations', `${id}.db`)
+      const live = join(user, '.gemini', 'antigravity-cli', 'conversations', `${id}.db`)
+      const entry = await privateEntry(db)
+      if (
+        entry?.isFile() &&
+        entry.nlink === 1n &&
+        !(await privateEntry(`${db}.migrating`)) &&
+        !(await privateEntry(live))
+      ) {
+        for (const dir of [dirname(slot), slot, dirname(db)]) {
+          assert((await privateEntry(dir))?.isDirectory())
+        }
+        Object.assign(env, AGY_FILE_STORAGE)
+        args = ['--gemini_dir', dirname(slot), '--app_data_dir', basename(slot), ...args]
+      }
+    }
     return { program: binary.binaryPath, args, env }
   }
   rejectAgyDirectoryOverrides(args)
