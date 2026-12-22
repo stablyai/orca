@@ -15,13 +15,8 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/lib/bot-catalog', () => ({
-  readBotGenerationRevision: async (_ref: unknown, revision: number, epoch?: string) => ({
-    revision,
-    epoch
-  }),
   uploadBotAvatar: mocks.uploadBotAvatar
 }))
-vi.mock('@/lib/bot-host-status', () => ({ botHostHas: () => true }))
 vi.mock('sonner', () => ({ toast: Object.assign(mocks.toast, { error: mocks.toastError }) }))
 // The real crop draws on a canvas, which happy-dom lacks.
 vi.mock('./bot-avatar-intake', () => ({ avatarPngFromBlob: async () => mocks.crop() }))
