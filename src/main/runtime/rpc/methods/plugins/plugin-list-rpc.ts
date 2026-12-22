@@ -1,12 +1,15 @@
 import type { PluginHostListEntry, PluginPhoneListEntry } from '#shared/plugins/plugin-list-entry'
+import { pluginExecutionShowsOnMobile } from '#shared/plugins/manifest/plugin-panel-mobile'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { defineMethod, notShared } from '../../core'
 import { listIdlePluginsForRpc } from './plugin-rpc-slots'
 
 /** A phone hears only of the panels it may open, and only what its Plugins screen draws. */
 function phoneListing(entries: PluginHostListEntry[]): PluginPhoneListEntry[] {
-  return entries.flatMap(({ pluginKey, name, status, panels }) => {
-    const shown = panels.filter((panel) => panel.mobile === true)
+  return entries.flatMap(({ pluginKey, name, status, panels, execution }) => {
+    const shown = pluginExecutionShowsOnMobile(execution)
+      ? panels.filter((panel) => panel.mobile === true)
+      : []
     const listed = shown.map(({ id, title }) => ({ id, title, mobile: true as const }))
     return listed.length === 0 ? [] : [{ pluginKey, name, status, panels: listed }]
   })

@@ -16,6 +16,7 @@ import {
   type PluginFrameSurface
 } from '../../../shared/plugins/frames/plugin-panel-shell'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
+import { phoneOpensPanel } from '../../../shared/plugins/manifest/plugin-panel-mobile'
 import type { PluginHostCaller } from '../runtime/plugin-service-host-call'
 import { getPluginHostMethodSpec } from '../../../shared/plugins/workers/plugin-host-api'
 import type { PluginContentVerifier } from '../artifacts/plugin-content-integrity'
@@ -266,9 +267,8 @@ export class PluginPanelController {
     const plugin = this.options.resolveApprovedPlugin(pluginKey)
     const contribution = plugin ? findFrameContribution(plugin, surface, contributionId) : null
     const declarative = contribution?.ui === 'components'
-    // A phone opens only an html panel that set `mobile: true` (editors have no such field); every
-    // way a phone opens a frame passes this one check, so the RPC method need not repeat it.
-    if (!plugin || !contribution || (mobile && (declarative || contribution.mobile !== true))) {
+    // Every way a phone opens a frame passes this one check, so the RPC method need not repeat it.
+    if (!plugin || !contribution || (mobile && !phoneOpensPanel(plugin.manifest, contribution))) {
       return null
     }
     // Why no entry text: a declarative entry is a module the desktop guest imports, and an

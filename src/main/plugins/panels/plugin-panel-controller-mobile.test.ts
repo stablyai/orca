@@ -9,7 +9,10 @@ import { PluginPanelController } from './plugin-panel-controller'
 const roots: string[] = []
 afterEach(() => roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })))
 
-function controllerWith(panels: Record<string, unknown>[]): PluginPanelController {
+function controllerWith(
+  panels: Record<string, unknown>[],
+  worker: { main?: string } = { main: 'worker.mjs' }
+): PluginPanelController {
   const rootDir = mkdtempSync(join(tmpdir(), 'orca-mobile-panel-'))
   roots.push(rootDir)
   writeFileSync(join(rootDir, 'panel.html'), '<p>issues</p>')
@@ -25,6 +28,7 @@ function controllerWith(panels: Record<string, unknown>[]): PluginPanelControlle
       version: '1.0.0',
       engines: { orca: '>=1.4.315' },
       pluginApi: 1,
+      ...worker,
       capabilities: [],
       contributes: { panels }
     }),
@@ -61,5 +65,16 @@ describe('a phone opening a plugin panel', () => {
     // Any other client still opens every panel, in the plain srcdoc shell.
     const desk = await controller.open('runtime:web', 'acme.issues', 'desk')
     expect(desk?.html).toContain('"postToTop":false')
+  })
+
+  it('refuses the panel of a plugin with no worker, whose network the phone could not keep closed', async () => {
+    const controller = controllerWith(
+      [{ id: 'phone', title: 'Phone', entry: 'panel.html', mobile: true }],
+      {}
+    )
+    expect(
+      await controller.open('runtime:phone', 'acme.issues', 'phone', undefined, { mobile: true })
+    ).toBeNull()
+    expect(await controller.open('runtime:web', 'acme.issues', 'phone')).not.toBeNull()
   })
 })

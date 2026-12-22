@@ -10,7 +10,11 @@ import { setIdlePluginListForRpc } from './plugin-rpc-slots'
 
 afterEach(() => setIdlePluginListForRpc(null))
 
-function plugin(key: string, panels: PluginHostPanel[]): PluginHostListEntry {
+function plugin(
+  key: string,
+  panels: PluginHostPanel[],
+  execution: PluginHostListEntry['execution'] = 'trusted-worker'
+): PluginHostListEntry {
   return {
     pluginKey: `acme.${key}`,
     consentFingerprint: 'fp',
@@ -27,7 +31,8 @@ function plugin(key: string, panels: PluginHostPanel[]): PluginHostListEntry {
     capabilities: [{ kind: 'network', description: 'Reach api.acme.test' }],
     panels,
     commands: [],
-    hasWorker: true,
+    hasWorker: execution === 'trusted-worker',
+    execution,
     restarts: 0,
     source: {
       kind: 'local-path',
@@ -44,7 +49,13 @@ it('lists to a phone only the panels it may open, and nothing else about the plu
       { id: 'board', title: 'Board', tabKey: 'plugin:acme.board:board', mobile: true },
       { id: 'admin', title: 'Admin', tabKey: 'plugin:acme.board:admin' }
     ]),
-    plugin('desk', [{ id: 'desk', title: 'Desk', tabKey: 'plugin:acme.desk:desk' }])
+    plugin('desk', [{ id: 'desk', title: 'Desk', tabKey: 'plugin:acme.desk:desk' }]),
+    // No worker: its frame could resolve DNS names on the phone, so it stays on the desktop.
+    plugin(
+      'sheet',
+      [{ id: 'sheet', title: 'Sheet', tabKey: 'plugin:acme.sheet:sheet', mobile: true }],
+      'sandboxed-ui'
+    )
   ]
   setIdlePluginListForRpc(async () => entries)
   const dispatcher = new RpcDispatcher({
@@ -73,7 +84,7 @@ it('lists to a phone only the panels it may open, and nothing else about the plu
   })
   const phone = await list({ callerScope: { kind: 'mobile' }, pairedDeviceId: 'phone-1' })
   expect(JSON.stringify(phone)).not.toMatch(
-    /github\.com|api\.acme|\/Users\/|Admin|Desk|Reads the team/
+    /github\.com|api\.acme|\/Users\/|Admin|Desk|Sheet|Reads the team/
   )
   await expect(list({})).resolves.toMatchObject({ ok: true, result: entries })
 })

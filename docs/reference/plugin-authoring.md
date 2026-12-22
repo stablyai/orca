@@ -155,10 +155,15 @@ with an opaque origin and `connect-src 'none'`: inline your scripts and styles, 
 for images and fonts, and do not rely on storage, workers or WASM loaded by URL there.
 
 Orca Mobile lists an html panel under Host ⋯ › Plugins only when the panel sets `mobile: true`
-(needs `engines.orca` `>=1.4.315`). The phone loads it the same way, as one document in a frame
-with no network, so the same rules apply. It reaches its worker with `orca.plugin.request` and
-reads its store and settings, but worker posts and events never arrive there, so poll; and it has
-no `orca.shell` or `orca.files`. The worker and its requests still run on the desktop.
+and its plugin has a worker (`trusted-worker`; needs `engines.orca` `>=1.4.315`). The phone loads
+it the same way, as one sandboxed document with `connect-src 'none'`, so the same rules apply, but
+there the frame still resolves `<link rel="dns-prefetch">` and `preconnect` host names: a plugin
+without a worker, whose network is otherwise closed, stays on the desktop. It reaches its worker with `orca.plugin.request`
+and reads its store and settings, but worker posts and events never arrive there, so poll; and it
+has no `orca.shell` or `orca.files`. The worker and its requests still run on the desktop. As with a
+desktop window, the panel's session lasts as long as the phone's connection: leaving the panel does
+not end it, and a request already sent still runs on the desktop after the phone leaves. Read the
+current state when the panel opens rather than assuming a write whose answer never came failed.
 
 A worker's `main` module's **default export** is `activate(orca)`, which Orca calls once when the
 worker starts; it may be `async`. A named `export function activate` is not called: the worker
