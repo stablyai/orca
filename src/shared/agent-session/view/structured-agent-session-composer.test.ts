@@ -8,7 +8,8 @@ import { createStructuredAgentSessionOptionState } from '../options/structured-a
 import { structuredAgentSessionOptionSnapshot } from '../options/view/structured-agent-session-option-snapshot'
 import {
   agentSessionInteractionCommand,
-  parseAgentSessionInteractionCommand
+  parseAgentSessionInteractionCommand,
+  structuredAgentSessionComposerSnapshot
 } from '../options/permissions/agent-session-interaction-mode'
 import {
   dispatchStructuredAgentSessionComposerCommand,
@@ -309,5 +310,30 @@ describe('interaction mode prefix parsing', () => {
       true
     )
     expect(queuedMessageEditAcceptsText('/plan foo', 'claude', undefined, false, false)).toBe(true)
+  })
+
+  it('withholds the running session interaction mode while a cross-agent switch is staged', async () => {
+    const staged = structuredAgentSessionComposerSnapshot(interactionSnapshot, true)
+    expect(isStructuredAgentSessionComposerCommand('/plan', 'codex', staged)).toBe(false)
+    expect(isStructuredAgentSessionComposerCommand('/default', 'codex', staged)).toBe(false)
+
+    const setCalls: string[] = []
+    const { controller } = makeController({
+      agent: 'codex',
+      snapshot: staged,
+      setOption: async (id, value) => {
+        setCalls.push(`${id}:${String(value)}`)
+        return true
+      }
+    })
+    expect(await dispatchStructuredAgentSessionComposerCommand('/plan', controller)).toEqual({
+      handled: false,
+      accepted: false,
+      error: null
+    })
+    expect(setCalls).toEqual([])
+    expect(structuredAgentSessionComposerSnapshot(interactionSnapshot, false)).toBe(
+      interactionSnapshot
+    )
   })
 })

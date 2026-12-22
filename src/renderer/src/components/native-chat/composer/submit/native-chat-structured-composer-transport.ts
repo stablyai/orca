@@ -1,3 +1,5 @@
+import { useMemo } from 'react'
+import { structuredAgentSessionComposerSnapshot } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import type { NativeChatMcpTrayState } from '@/components/native-chat/mcp/use-native-chat-mcp-tray'
 import type { CaptureStructuredAgentSessionPresentation } from '../../session/structured/writes/use-structured-agent-session-mutate'
 import type { AgentSessionThreadGoalOutcome } from '../../../../../../shared/agent-session/failures/agent-session-write-failure'
@@ -94,4 +96,23 @@ export type NativeChatStructuredComposerTransport = {
   /** The host has not confirmed this chat: session uploads wait for publication. */
   sessionPending?: boolean
   sessionPendingNotice?: string
+}
+
+/** Projects the transport for a live composer, withholding the running session's interaction mode during a staged agent switch. */
+export function useNativeChatComposerStructuredTransport(
+  transport: NativeChatStructuredComposerTransport | undefined,
+  mode: 'edit' | 'launch' | undefined
+): NativeChatStructuredComposerTransport | undefined {
+  return useMemo(() => {
+    if (!transport) {
+      return undefined
+    }
+    const optionSnapshot = structuredAgentSessionComposerSnapshot(
+      transport.optionSnapshot,
+      mode === undefined && transport.harnessSwitch?.pickedTargetSelection !== undefined
+    )
+    return optionSnapshot === transport.optionSnapshot
+      ? transport
+      : { ...transport, optionSnapshot }
+  }, [mode, transport])
 }
