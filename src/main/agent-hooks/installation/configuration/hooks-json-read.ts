@@ -65,6 +65,6 @@ export function hooksJsonErrorStatus(
     configPath,
     managedHooksPresent: false,
     detail,
-    ...(unparsable ? { failureKind: 'parse' } : {})
+    failureKind: unparsable ? 'parse' : 'read'
   }
 }

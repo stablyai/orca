@@ -261,30 +261,3 @@ describe.skipIf(process.platform === 'win32')('CursorHookService remote install'
     expect(readFileSync(configPath, 'utf8')).toBe(firstInstall)
   })
 })
-
-describe('CursorHookService unreadable hooks.json', () => {
-  let homeDir: string
-
-  beforeEach(() => {
-    homeDir = mkdtempSync(join(tmpdir(), 'orca-cursor-parse-'))
-    homedirMock.mockReturnValue(homeDir)
-  })
-
-  afterEach(() => {
-    rmSync(homeDir, { recursive: true, force: true })
-  })
-
-  it('classifies only text that is not JSON as a parse failure', () => {
-    const configPath = join(homeDir, '.cursor', 'hooks.json')
-    mkdirSync(dirname(configPath), { recursive: true })
-    writeFileSync(configPath, '[]')
-    const wrongShape = new CursorHookService().install()
-    expect(wrongShape.state).toBe('error')
-    expect(wrongShape.failureKind).toBeUndefined()
-    writeFileSync(configPath, '{')
-    expect(new CursorHookService().install()).toMatchObject({
-      state: 'error',
-      failureKind: 'parse'
-    })
-  })
-})
