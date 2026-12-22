@@ -7,7 +7,7 @@ import {
   type AppRailItemId
 } from '@/components/app-rail/AppRailButton'
 import type { AppRailMoreDestination } from '@/components/app-rail/AppRailMoreMenuContent'
-import type { AppRailPartition } from '@/components/app-rail/app-rail-overflow'
+import { partitionAppRail, type AppRailPartition } from '@/components/app-rail/app-rail-overflow'
 import {
   pluginPanelAccessibleTitle,
   resolvePluginPanelIcon
@@ -30,8 +30,8 @@ type PluginRail<Id> = {
   currentDestination: Id | null
   /** Changes with the set of pages, shown or folded. */
   key: string
-  /** Counted after Orca's own pages, so a short rail folds plugin pages first. */
-  count: number
+  /** Counts plugin pages after Orca's own, so a short rail folds them first. */
+  partition: (builtIns: readonly unknown[], capacity: number) => AppRailPartition
   /** What the rail shows of both, in order, for its arrow keys and focus. */
   items: <Item>(
     partition: AppRailPartition,
@@ -112,7 +112,8 @@ export function usePluginRail<Id>(builtIn: Id | null): PluginRail<Id> {
       })
     return {
       key: pluginSystemEnabled ? pluginPagesKey(panels) : '',
-      count: pages.length,
+      partition: (builtIns, capacity) =>
+        partitionAppRail(builtIns.length + pages.length, Math.max(0, capacity)),
       items: <Item,>(partition: AppRailPartition, builtIns: readonly Item[]) => [
         ...builtIns.slice(0, partition.shownDestinations),
         ...pages.slice(0, pagesShown(partition, builtIns)).map(({ tabKey }) => tabKey)

@@ -41,7 +41,6 @@ import {
 import { AppRailMoreMenu, useAppRailSlotCapacity } from './AppRailMoreMenu'
 import { AppRailCustomizeMenu, type AppRailCustomizeRow } from './AppRailCustomizeMenu'
 import { AppRailAccountMenu } from './AppRailAccountMenu'
-import { partitionAppRail } from './app-rail-overflow'
 import { railItemOwningFocus } from './app-rail-focus-ownership'
 import { useWorkspaceListRegionPresent } from './workspace-list-region-presence'
 import { usePluginRail, usePluginRailFocusOwner } from '../plugins/rail-pages/PluginRailPages'
@@ -138,10 +137,7 @@ export function AppRail({
   const workspaceBoardShown = revealCurrentShown && workspaceBoardAvailable
   const fixedExtraSlots =
     (activityInbox ? 1 : 0) + (revealCurrentShown ? 1 : 0) + (workspaceBoardShown ? 1 : 0)
-  const partition = partitionAppRail(
-    shownDestinations.length + pages.count,
-    Math.max(0, capacity - fixedExtraSlots)
-  )
+  const partition = pages.partition(shownDestinations, capacity - fixedExtraSlots)
   const railDestinations = shownDestinations.slice(0, partition.shownDestinations)
   const foldedDestinations = shownDestinations.slice(partition.shownDestinations)
   const destinationActive = (id: AppRailDestinationId): boolean => id === currentDestination

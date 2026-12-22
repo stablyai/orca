@@ -1,4 +1,4 @@
-import { readdir, realpath } from 'node:fs/promises'
+import { readdir } from 'node:fs/promises'
 import type { Dirent } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -39,6 +39,7 @@ import {
   teamAllowsMemberPluginSource
 } from '../installation/plugin-team-install-policy'
 import { readPluginPages } from '../pages/plugin-pages-file'
+import { devFolderConsentIdentity } from './plugin-dev-consent-identity'
 import { logPluginManifestWarnings } from './plugin-manifest-warning-log'
 
 const INSTALLED_PLUGIN_DISCOVERY_CONCURRENCY = 8
@@ -190,15 +191,6 @@ async function readManifestDir(
     ...(isDev && manifest.main ? { devRevision } : {}),
     isDev
   }
-}
-
-/** Why the folder: otherwise approving one dev folder approves any other claiming the same key. */
-export async function devFolderConsentIdentity(
-  rootDir: string,
-  contentIdentity?: string
-): Promise<string> {
-  const folder = await realpath(rootDir).catch(() => rootDir)
-  return `dev-folder:${folder}\0${contentIdentity ?? ''}`
 }
 
 async function readInstalledPlugin(
