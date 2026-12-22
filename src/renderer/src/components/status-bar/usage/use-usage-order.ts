@@ -3,20 +3,37 @@ import { useSyncExternalStore } from 'react'
 const key = 'orca.statusBar.usageOrder'
 const listeners = new Set<() => void>()
 
-function readOrder(): string[] {
+let order: string[] = []
+let persisted: string | null = null
+
+function parseOrder(raw: string | null): string[] {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(key) ?? '[]')
+    const value: unknown = JSON.parse(raw ?? '[]')
     return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : []
   } catch {
     return []
   }
 }
 
-let order = readOrder()
+function refreshOrder(): void {
+  try {
+    const raw = localStorage.getItem(key)
+    // An unchanged stored value must not undo a session-only edit after a failed write.
+    if (raw === persisted) {
+      return
+    }
+    order = parseOrder(raw)
+    persisted = raw
+  } catch {
+    // Keep the current order when storage is unavailable.
+  }
+}
+
+refreshOrder()
 
 function onStorage(event: StorageEvent): void {
   if (event.key === key || event.key === null) {
-    order = readOrder()
+    refreshOrder()
     listeners.forEach((listener) => listener())
   }
 }
@@ -25,6 +42,7 @@ function subscribe(listener: () => void): () => void {
   listeners.add(listener)
   if (listeners.size === 1) {
     window.addEventListener('storage', onStorage)
+    refreshOrder()
   }
   return () => {
     listeners.delete(listener)
@@ -42,9 +60,12 @@ export function saveUsageOrder(next: string[]): void {
   order = next
   try {
     if (next.length) {
-      localStorage.setItem(key, JSON.stringify(next))
+      const raw = JSON.stringify(next)
+      localStorage.setItem(key, raw)
+      persisted = raw
     } else {
       localStorage.removeItem(key)
+      persisted = null
     }
   } catch {
     // Keep the order for this session when storage is unavailable.
