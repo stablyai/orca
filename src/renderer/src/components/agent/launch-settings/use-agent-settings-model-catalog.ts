@@ -54,7 +54,7 @@ export function useAgentSettingsModelCatalog(
 ): {
   catalog: AgentSessionModelCatalogResult | undefined
   usesSeedModels: boolean
-  recheckModels: () => void
+  onModelOpenChange: (open: boolean) => void
 } {
   const key = target ? `${structuredAgentSessionHostKey(target)}\u0000${agent}` : null
   // Same array until one changes: a new account or command lists different models.
@@ -67,7 +67,8 @@ export function useAgentSettingsModelCatalog(
   const generation = useSyncExternalStore(subscribeHostModelCatalogForgotten, readGeneration)
   // A paired host's command and environment live in its own settings; re-read, keeping the shown list meanwhile.
   const [hostRevision, setHostRevision] = useState(0)
-  const [menuRead, setMenuRead] = useState<{ key: string }>()
+  const openMenuKey = useRef<string | null>(null)
+  const [menuRevision, setMenuRevision] = useState(0)
   const environmentId = target?.kind === 'environment' ? target.environmentId : null
   const isLocal = target?.kind === 'local'
   useEffect(
@@ -114,7 +115,7 @@ export function useAgentSettingsModelCatalog(
     }
     if (
       !sourceControlActionAgentPicksModel(agent) &&
-      !(menuRead?.key === key && isStructuredOnlyWorkerLaunchPreferences(agent))
+      !(openMenuKey.current === key && isStructuredOnlyWorkerLaunchPreferences(agent))
     ) {
       return
     }
@@ -193,7 +194,7 @@ export function useAgentSettingsModelCatalog(
       stale = true
       baseState.loading = false
     }
-  }, [agent, key, environmentId, isLocal, accountSettings, generation, hostRevision, menuRead])
+  }, [agent, key, environmentId, isLocal, accountSettings, generation, hostRevision, menuRevision])
   const settled =
     answer?.key === key &&
     answer.accountSettings === accountSettings &&
@@ -283,10 +284,11 @@ export function useAgentSettingsModelCatalog(
       ? readHostModelCatalogSnapshot(target, agent, SETTINGS_LAUNCH)
       : undefined
   const listed = catalog && catalog.origin !== 'unknown' && catalog.models.length > 0
-  const recheckModels = () => {
-    if (key && !baseStateRef.current.loading) {
-      setMenuRead({ key })
+  const onModelOpenChange = (open: boolean) => {
+    openMenuKey.current = open ? key : null
+    if (open && key && !baseStateRef.current.loading) {
+      setMenuRevision((revision) => revision + 1)
     }
   }
-  return { catalog, usesSeedModels: !listed && (!target || settled !== null), recheckModels }
+  return { catalog, usesSeedModels: !listed && (!target || settled !== null), onModelOpenChange }
 }

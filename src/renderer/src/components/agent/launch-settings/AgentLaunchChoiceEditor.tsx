@@ -42,7 +42,7 @@ export function AgentLaunchChoiceEditor({
   const {
     catalog: liveCatalog,
     usesSeedModels,
-    recheckModels
+    onModelOpenChange
   } = useAgentSettingsModelCatalog(agent, catalogTarget, choices?.model)
   const menu = useRef({ open: false, committed: false })
   const editorRef = useRef<HTMLDivElement>(null)
@@ -113,7 +113,7 @@ export function AgentLaunchChoiceEditor({
           layout="rows"
           liveCatalog={liveCatalog}
           usesSeedModels={usesSeedModels}
-          onModelOpen={recheckModels}
+          onModelOpenChange={onModelOpenChange}
           onOpenChange={onOpenChange}
           optionIds={['effort']}
           onSelect={(patch) => commit(patch)}

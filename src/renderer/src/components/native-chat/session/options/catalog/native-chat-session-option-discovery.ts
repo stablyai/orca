@@ -117,10 +117,7 @@ type LocalHostCatalogAgent = 'claude' | 'codex'
 const TUI_MODEL_CATALOG_WAIT_PREFIX = 'tui-model-catalog'
 
 export type NativeChatModelDiscoveryCallbacks = {
-  onModels: (
-    models: readonly CatalogModel[],
-    origin?: AgentSessionModelCatalogResult['origin']
-  ) => void
+  onModels: (models: readonly CatalogModel[], host?: AgentSessionModelCatalogResult) => void
   onSettled: () => void
 }
 
@@ -168,10 +165,10 @@ export function startNativeChatCatalogModelDiscovery(
 
   const publish = (
     models: readonly CatalogModel[] | null,
-    origin?: AgentSessionModelCatalogResult['origin']
+    host?: AgentSessionModelCatalogResult
   ): void => {
     if (!cancelled && models && models.length > 0) {
-      callbacks.onModels(models, origin)
+      callbacks.onModels(models, host)
     }
   }
   const settle = (): void => {
@@ -197,7 +194,7 @@ export function startNativeChatCatalogModelDiscovery(
   ): void => {
     const hasModels = result !== null && result.origin !== 'unknown' && result.models.length > 0
     if (hasModels) {
-      publish(catalogModelsFromHostCatalog(hostAgent, result.models), result.origin)
+      publish(catalogModelsFromHostCatalog(hostAgent, result.models), result)
     }
     if (hasModels || publishedModels || result?.unavailable !== undefined) {
       settle()
@@ -219,7 +216,7 @@ export function startNativeChatCatalogModelDiscovery(
           let publishedModels = false
           if (result.origin !== 'unknown' && result.models.length > 0) {
             publishedModels = true
-            publish(catalogModelsFromHostCatalog(hostCatalogAgent, result.models), result.origin)
+            publish(catalogModelsFromHostCatalog(hostCatalogAgent, result.models), result)
           }
           const waitKey = `${TUI_MODEL_CATALOG_WAIT_PREFIX}\u0000${LOCAL_COMMIT_MESSAGE_HOST_KEY}\u0000${hostCatalogAgent}`
           leaveWait = joinHostModelListingWait(
@@ -232,10 +229,7 @@ export function startNativeChatCatalogModelDiscovery(
               if (waited?.listingInProgress) {
                 if (waited.origin !== 'unknown' && waited.models.length > 0) {
                   publishedModels = true
-                  publish(
-                    catalogModelsFromHostCatalog(hostCatalogAgent, waited.models),
-                    waited.origin
-                  )
+                  publish(catalogModelsFromHostCatalog(hostCatalogAgent, waited.models), waited)
                 }
                 return
               }

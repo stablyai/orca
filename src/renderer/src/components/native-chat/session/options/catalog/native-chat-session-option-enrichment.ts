@@ -132,13 +132,17 @@ export function ensureNativeChatModelEnrichment(args: {
   let cancel: CancelNativeChatModelDiscovery | null = null
   try {
     cancel = args.discover({
-      onModels: (discovered, origin) => {
+      onModels: (discovered, host) => {
         if (entry.activeRun !== run || discovered.length === 0) {
           return
         }
-        // A Codex probe lists the account's choices. A live session may only name its current model.
+        // A partial listing must not displace the previous choices if the waiting read fails.
+        const codexProbe = args.agent === 'codex' && host?.origin === 'probe'
+        if (codexProbe && host.listingInProgress && entry.models) {
+          return
+        }
         const merged =
-          args.agent === 'codex' && origin === 'probe'
+          codexProbe && !host.listingInProgress
             ? mergeDiscoveredAuthoritativeModels(catalog.models, discovered)
             : mergeDiscoveredCatalogModels(args.agent, catalog, discovered)
         if (entry.models && structuralValuesEqual(entry.models, merged)) {

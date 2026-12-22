@@ -54,7 +54,7 @@ export type AgentChoiceControlsProps = {
   value: AgentDedicatedChoices | undefined
   disabled?: boolean
   onOpenChange?: (open: boolean) => void
-  onModelOpen?: () => void
+  onModelOpenChange?: (open: boolean) => void
   optionIds?: readonly string[]
   defaultLabels?: { model?: string; options?: Record<string, string> }
   layout?: 'stacked' | 'contents' | 'rows'
@@ -93,7 +93,7 @@ export function AgentChoiceFields({
   value,
   disabled,
   onOpenChange,
-  onModelOpen,
+  onModelOpenChange,
   optionIds,
   defaultLabels,
   layout = 'stacked',
@@ -182,9 +182,7 @@ export function AgentChoiceFields({
           disabled={disabled}
           onOpenChange={(open) => {
             onOpenChange?.(open)
-            if (open) {
-              onModelOpen?.()
-            }
+            onModelOpenChange?.(open)
           }}
           choices={[
             {

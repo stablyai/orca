@@ -555,6 +555,15 @@ describe('TUI native chat model catalog enrichment', () => {
       models: [modelRow('gateway/first', 'First')]
     })
     expect(await open()).toEqual(['gateway/first'])
+    mockCallStructuredAgentSession
+      .mockResolvedValueOnce({
+        origin: 'probe',
+        fetchedAt: Date.now(),
+        listingInProgress: true,
+        models: [modelRow('gateway/partial', 'Partial')]
+      })
+      .mockRejectedValueOnce(new Error('Listing interrupted'))
+    expect(await open()).toEqual(['gateway/first'])
     mockCallStructuredAgentSession.mockRejectedValueOnce(new Error('Host unavailable'))
     mockDiscoverRuntimeCommitMessageModels.mockResolvedValueOnce({ success: false })
     expect(await open()).toEqual(['gateway/first'])
