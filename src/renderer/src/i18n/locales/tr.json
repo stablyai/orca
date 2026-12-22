@@ -34168,9 +34168,7 @@
     },
     "page": {
       "serverDownTitle": "{{host}} adresine ulaşılamıyor",
-      "serverReconnectingTitle": "{{host}} sunucusuna yeniden bağlanılıyor",
       "serverDownBody": "{{host}} üzerinde Orca'nın çalıştığını kontrol edip yeniden bağlanın.",
-      "serverReconnectingBody": "Sunucuyla bağlantı kesildi. Orca otomatik olarak yeniden bağlanmayı deniyor.",
       "serverReconnect": "Yeniden bağlan"
     },
     "tabs": {

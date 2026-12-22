@@ -31385,9 +31385,7 @@
     },
     "page": {
       "serverDownTitle": "無法連線至 {{host}}",
-      "serverReconnectingTitle": "正在重新連線至 {{host}}",
       "serverDownBody": "請確認 {{host}} 上的 Orca 正在執行，然後重新連線。",
-      "serverReconnectingBody": "與伺服器的連線已中斷。Orca 正在自動重試。",
       "serverReconnect": "重新連線"
     },
     "templates": {
