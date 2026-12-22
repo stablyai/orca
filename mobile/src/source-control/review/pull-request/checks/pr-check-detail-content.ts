@@ -15,6 +15,10 @@ import type { Translate } from '../../../../i18n/mobile-i18n'
 const MAX_ANNOTATIONS = 20
 const MAX_JOBS = 100
 
+// The runner's own last line for a failed or stopped step; it never says what went wrong.
+const RUNNER_CLOSING_LINE =
+  /^(?:Process completed with exit code \S+|The operation was canceled)\.$/
+
 export type CheckDetailAnnotation = {
   locator: string
   level: string | null
@@ -92,4 +96,17 @@ export function presentCheckDetail(details: PRCheckRunDetails, t: Translate): Ch
     jobs: visibleJobs.slice(0, MAX_JOBS).map((job) => mapJob(job, t)),
     jobsTruncated: details.jobs.length > MAX_JOBS
   }
+}
+
+/** The annotation that says why the check failed; the runner's own lines are listed among them. */
+export function selectFailureAnnotation(
+  annotations: readonly CheckDetailAnnotation[]
+): CheckDetailAnnotation | null {
+  const failures = annotations.filter((annotation) => annotation.level === 'failure')
+  return (
+    failures.find((annotation) => !RUNNER_CLOSING_LINE.test(annotation.message)) ??
+    failures[0] ??
+    annotations[0] ??
+    null
+  )
 }
