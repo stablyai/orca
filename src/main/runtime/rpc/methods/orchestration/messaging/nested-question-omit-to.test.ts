@@ -41,10 +41,10 @@ describe('orchestration.send omitting --to from a nested worker', () => {
     sessionId: OrcaSessionId,
     creatorSessionId: OrcaSessionId,
     requiredCreatorDispatchId?: string
-  ): { dispatchId: string; handle: string } {
+  ): { dispatchId: string; handle: string; taskId: string } {
     const handle = mintStructuredWorkerHandle()
     h.records.set(sessionId, sessionRecord(sessionId))
-    const { dispatch } = h.db.createStartingWorkerDispatch({
+    const { dispatch, task } = h.db.createStartingWorkerDispatch({
       taskSpec: 'Nested question routing',
       taskRunId: runId,
       creator: { kind: 'session', orcaSessionId: creatorSessionId },
@@ -68,7 +68,7 @@ describe('orchestration.send omitting --to from a nested worker', () => {
       .prepare('UPDATE dispatch_contexts SET assignee_orca_session_id = ? WHERE id = ?')
       .run(sessionId, dispatch.id)
     h.db.markWorkerDispatchReady(dispatch.id)
-    return { dispatchId: dispatch.id, handle }
+    return { dispatchId: dispatch.id, handle, taskId: task.id }
   }
 
   function sendOmittingTo(
@@ -88,6 +88,7 @@ describe('orchestration.send omitting --to from a nested worker', () => {
   beforeEach(async () => {
     h = createSessionCallerHarness(hostRef)
     h.records.set(SESSION_X, sessionRecord(SESSION_X))
+    Object.assign(hostRef.current!, { captureAgentStartDestination: () => null })
     runId = idOf(
       resultOf(
         await h.dispatch(
@@ -165,5 +166,45 @@ describe('orchestration.send omitting --to from a nested worker', () => {
     expect(
       h.db.getUnreadMessages(`dispatch:${parent.dispatchId}`).map((m) => m.subject)
     ).not.toContain('Need a new owner')
+  })
+
+  it('hands an unread nested question back to the Run when the parent settles unread', async () => {
+    const parent = setupRunningWorker(SESSION_Y, SESSION_X)
+    const child = setupRunningWorker(SESSION_CHILD, SESSION_Y, parent.dispatchId)
+    resultOf(
+      await sendOmittingTo(
+        { handle: child.handle, sessionId: SESSION_CHILD },
+        'question',
+        'Need clarification'
+      )
+    )
+
+    resultOf(
+      await sendDispatcher.dispatch(
+        orchestrationRequest(
+          'orchestration.send',
+          {
+            from: parent.handle,
+            type: 'worker_done',
+            subject: 'Done',
+            body: 'Finished work.',
+            payload: JSON.stringify({
+              taskId: parent.taskId,
+              dispatchId: parent.dispatchId,
+              outcome: 'succeeded'
+            })
+          },
+          { sessionId: SESSION_Y }
+        )
+      )
+    )
+
+    expect(h.db.getDispatchContextById(parent.dispatchId)?.status).toBe('completed')
+    expect(
+      h.db.getUnreadMessages(`dispatch:${parent.dispatchId}`).map((m) => m.subject)
+    ).not.toContain('Need clarification')
+    expect(h.db.getUnreadMessages(`run:${runId}`).map((m) => m.subject)).toContain(
+      'Need clarification'
+    )
   })
 })
