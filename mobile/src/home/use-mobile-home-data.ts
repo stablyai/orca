@@ -276,6 +276,7 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
     ...(options?.readAllBotAsks ? { maxItemBots: null } : {})
   })
   const botAsks = useMemo(
+    // Omit unfetchedItemsByBot here; unfetchedAsks already sums every unfetched bot item.
     () => botAskCount(feedAskRows(needsYou.asks, bots.rows)) + needsYou.unfetchedAsks,
     [needsYou.asks, needsYou.unfetchedAsks, bots.rows]
   )

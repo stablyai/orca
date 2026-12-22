@@ -53,6 +53,7 @@ export function useFeedAsks(input: {
   askingBotIds: ReadonlySet<string>
   unfetchedAsks: number
   unfetchedBots: number
+  unfetchedItemsByBot: ReadonlyMap<string, number>
   loading: boolean
 } {
   const t = useMobileTranslation()
@@ -103,19 +104,21 @@ export function useFeedAsks(input: {
     )
     let unfetchedAsks = 0
     let unfetchedBots = 0
+    const unfetchedItemsByBot = new Map<string, number>()
     for (const bot of askingBots) {
       const count = bot.itemsNeedingYou ?? 0
       // Any bot whose items have not landed yet (past cap, loading, failed, or idle) keeps its count
       // and orange ring, matching useActivityBotCount without badge or face flicker.
       if (count > 0 && itemsByBot.get(bot.key) === undefined) {
         unfetchedAsks += count
+        unfetchedItemsByBot.set(bot.key, count)
         if (!askingBotIds.has(bot.bot.id)) {
           unfetchedBots += 1
         }
         askingBotIds.add(bot.bot.id)
       }
     }
-    return { asks, askingBotIds, unfetchedAsks, unfetchedBots }
+    return { asks, askingBotIds, unfetchedAsks, unfetchedBots, unfetchedItemsByBot }
   }, [agents, askingBots, itemsByBot, clears, now, t])
   return { ...listed, loading }
 }
