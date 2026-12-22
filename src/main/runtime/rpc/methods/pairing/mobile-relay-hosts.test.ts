@@ -73,4 +73,34 @@ describe('mobileRelay.hosts holds', () => {
     expect(release).toHaveBeenCalledTimes(1)
     expect(registerSubscriptionCleanup).not.toHaveBeenCalled()
   })
+
+  it('keeps tooLarge across full, delta, and unchanged snapshot replies when fallback rows are present', async () => {
+    let displayName = 'payments'
+    const worktrees = vi.fn(async () => ({
+      worktrees: [{ worktreeId: 'repo::/wt', hostId: 'runtime:env-1', displayName }],
+      tooLarge: true as const
+    }))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler reads only these fields.
+    const ctx = {
+      connectionId: 'phone-1',
+      clientCapabilities: CAPABLE,
+      mobileRelayHosts: { worktrees }
+    } as unknown as RpcContext
+    const read = (afterSnapshotId: string | null) =>
+      worktreesMethod.handler(
+        MobileRelayHostWorktreesParamsSchema.parse({
+          hostId: 'runtime:env-1',
+          afterSnapshotId,
+          acceptRowDelta: true
+        }),
+        ctx
+      )
+    const first = await read(null)
+    expect(first).toMatchObject({ tooLarge: true, worktrees: [expect.any(Object)] })
+    const id = 'snapshotId' in first && typeof first.snapshotId === 'string' ? first.snapshotId : ''
+    expect(id).toBeTruthy()
+    expect(await read(id)).toMatchObject({ unchanged: true, tooLarge: true })
+    displayName = 'payments-renamed'
+    expect(await read(id)).toMatchObject({ tooLarge: true, baseSnapshotId: id })
+  })
 })

@@ -192,7 +192,6 @@ struct NeedsYouView: View {
     }.background(palette.background)
   }
 
-<<<<<<< HEAD
   private func rowView(_ row: WatchNeed, navigates: Bool) -> some View {
     let bot = row.botId.map { id in
       model.snapshot?.bots?.first { $0.hostId == row.hostId && $0.botId == id }?.name ?? id
@@ -201,24 +200,6 @@ struct NeedsYouView: View {
       Text(row.title).font(.footnote.weight(.semibold)).foregroundStyle(palette.foreground).lineLimit(2)
       Text([bot, watchHostName(row.hostId, snapshot: model.snapshot)].compactMap { $0 }.joined(separator: " · "))
         .font(.caption2).foregroundStyle(palette.mutedForeground).lineLimit(1)
-=======
-  private func empty(_ text: String, detail: String? = nil) -> some View {
-    VStack(spacing: 4) {
-      Text(text).font(.headline).multilineTextAlignment(.center)
-      if let detail {
-        Text(detail).font(.caption2).foregroundStyle(palette.mutedForeground).multilineTextAlignment(.center)
-      }
-    }
-    .padding(.horizontal, 8)
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
-  }
-
-  private func rowView(_ row: InboxRow) -> some View {
-    VStack(alignment: .leading, spacing: 2) {
-      Text(row.title).font(.headline).foregroundStyle(palette.foreground)
-      Text([row.bot, hostName(row.hostId, snapshot: model.snapshot)].compactMap { $0 }.joined(separator: " · "))
-        .font(.caption2).foregroundStyle(palette.mutedForeground)
->>>>>>> feat/apple-watch-glances
       Text(WatchAge.relative(from: row.updatedAt, now: model.now))
         .font(.caption2).foregroundStyle(palette.mutedForeground)
     }

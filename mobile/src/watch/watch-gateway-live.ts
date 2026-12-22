@@ -11,6 +11,7 @@ import type {
 } from './watch-contract'
 import { startWatchHostActivity, type WatchHostActivity } from './watch-host-activity'
 import { agentPromptRespond } from './watch-agent-prompt-operations'
+import { createWatchConnectingTracker, subscribeWatchCommands } from './watch-gateway-availability'
 import { createWatchGatewayController, type WatchGatewayHandlers } from './watch-gateway'
 import type { WatchStoredPrompt, WatchWorktreeRow } from './watch-host-snapshot-read'
 import {
@@ -34,6 +35,7 @@ export type WatchLiveHost = WatchHost & { client?: RpcClient }
 
 export function startWatchGateway(options: {
   now?: () => number
+  connectingTimeoutMs?: number
   push: (snapshot: WatchSnapshot) => void
   sendReply: (replyToken: string, reply: WatchReply) => void
   subscribeCommands: (
@@ -53,10 +55,14 @@ export function startWatchGateway(options: {
   const answeredPrompts = new Set<string>()
   const worktreesReady = new Set<string>()
   let controller: ReturnType<typeof createWatchGatewayController>
+  const connecting = createWatchConnectingTracker({
+    timeoutMs: options.connectingTimeoutMs,
+    onExpire: () => controller.publish()
+  })
 
   controller = createWatchGatewayController({
     now,
-    hosts: () => [...hosts.values()].map(({ client: _client, ...host }) => host),
+    hosts: () => connecting.hostsOf(hosts.values()),
     sources: () =>
       watchLiveSources({
         activity: activity.values(),
@@ -245,18 +251,7 @@ export function startWatchGateway(options: {
     }
   }
 
-  const stopCommands = options.subscribeCommands((event) => {
-    void controller.handleCommand(event.command).then(
-      (reply) => options.sendReply(event.replyToken, reply),
-      () =>
-        options.sendReply(event.replyToken, {
-          v: 1,
-          id: 'invalid',
-          ok: false,
-          reason: 'unavailable'
-        })
-    )
-  })
+  const stopCommands = subscribeWatchCommands(options, controller.handleCommand)
 
   function clearHostState(hostId: string) {
     stops.get(hostId)?.()
@@ -270,6 +265,7 @@ export function startWatchGateway(options: {
 
   return {
     setHosts(next: readonly WatchLiveHost[]) {
+      connecting.sync(next)
       const seen = new Set<string>()
       for (const host of next) {
         seen.add(host.hostId)
@@ -297,6 +293,7 @@ export function startWatchGateway(options: {
     handleNotification: promptDelivery.accept,
     stop() {
       hosts.clear()
+      connecting.stop()
       stopCommands()
       for (const stop of stops.values()) {
         stop()

@@ -250,4 +250,61 @@ final class WatchViewModelTests: XCTestCase {
     let cleared = WatchSnapshotMerge.merge(current: cached, incoming: connectedEmpty)
     XCTAssertTrue(cleared.sessions.isEmpty)
   }
+
+  func testUpdatedLabelAgesAsNowAdvances() throws {
+    let snapshot = try FixtureFiles.snapshot()
+    let base = Double(snapshot.generatedAt) / 1000
+    XCTAssertEqual(
+      WatchStatusCopy.statusLabel(snapshot: snapshot, now: Date(timeIntervalSince1970: base)),
+      "Updated just now"
+    )
+    XCTAssertEqual(
+      WatchStatusCopy.statusLabel(snapshot: snapshot, now: Date(timeIntervalSince1970: base + 30)),
+      "Updated just now"
+    )
+    XCTAssertEqual(
+      WatchStatusCopy.statusLabel(snapshot: snapshot, now: Date(timeIntervalSince1970: base + 60)),
+      "Updated 1m ago"
+    )
+    XCTAssertEqual(
+      WatchStatusCopy.statusLabel(snapshot: snapshot, now: Date(timeIntervalSince1970: base + 180)),
+      "Updated 3m ago"
+    )
+  }
+
+  func testStaleConnectingDegradesToUnreachable() throws {
+    let generatedAt: Int64 = 1_762_272_000_000
+    let freshNow = Date(timeIntervalSince1970: 1_762_272_000 + 30)
+    let staleNow = Date(timeIntervalSince1970: 1_762_272_000 + WatchHostAvailability.connectingStaleAfterSeconds)
+    let connectingEmpty = WatchSnapshot(
+      v: 1,
+      generatedAt: generatedAt,
+      hosts: [WatchHost(hostId: "host-a", name: "MacBook", connection: .connecting)],
+      sessions: [],
+      prompts: [],
+      feed: []
+    )
+    XCTAssertEqual(WatchHostAvailability.of(connectingEmpty, now: freshNow), .connecting)
+    XCTAssertEqual(WatchStatusCopy.statusLabel(snapshot: connectingEmpty, now: freshNow), "Connecting to computer…")
+    XCTAssertEqual(WatchStatusCopy.emptyState(snapshot: connectingEmpty, now: freshNow)?.title, "Connecting…")
+
+    XCTAssertEqual(WatchHostAvailability.of(connectingEmpty, now: staleNow), .unreachable)
+    XCTAssertEqual(WatchStatusCopy.statusLabel(snapshot: connectingEmpty, now: staleNow), "Couldn't reach any computer")
+    XCTAssertEqual(
+      WatchStatusCopy.emptyState(snapshot: connectingEmpty, now: staleNow)?.title,
+      "Couldn't reach any computer"
+    )
+
+    var connectingWithSessions = try FixtureFiles.snapshot()
+    connectingWithSessions.generatedAt = generatedAt
+    connectingWithSessions.hosts = [WatchHost(hostId: "host-a", name: "MacBook", connection: .connecting)]
+    XCTAssertEqual(
+      WatchStatusCopy.availabilityNote(snapshot: connectingWithSessions, reachable: true, now: freshNow),
+      "Connecting to computer…"
+    )
+    XCTAssertEqual(
+      WatchStatusCopy.availabilityNote(snapshot: connectingWithSessions, reachable: true, now: staleNow),
+      "Couldn't reach any computer"
+    )
+  }
 }
