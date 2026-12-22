@@ -9,12 +9,12 @@ The screenshots use invented data.
 
 ## The window
 
-| Area                | What it does                                                                                                                  |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Top bar             | Switch computer, search with `Cmd+K` (`Ctrl+K` on Windows and Linux; clicking **Jump to…** does nothing yet), CPU and memory. |
-| Org rail (far left) | One tile per organisation. An amber number means that many items need you. **+** and the gear open Settings.                  |
-| Sidebar             | The five screens and the projects. Hide or show it with `Cmd+B` (`Ctrl+B`).                                                   |
-| Status bar (bottom) | Short live facts. Click one to open its screen.                                                                               |
+| Area                | What it does                                                                                                                    |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Top bar             | Switch computer, search with `Cmd+K` (`Ctrl+K` on Windows and Linux; clicking **Jump to…** does nothing yet), CPU and memory.   |
+| Org rail (far left) | One tile per organisation. An amber number means that many items need you. **+** adds an organisation; the gear opens Settings. |
+| Sidebar             | The five screens and the projects. Hide or show it with `Cmd+B` (`Ctrl+B`).                                                     |
+| Status bar (bottom) | Short live facts. Click one to open its screen.                                                                                 |
 
 Data refreshes about every 10 seconds, and more slowly when the window is not in focus. **Refresh**
 updates it now.
@@ -153,7 +153,9 @@ its engine does not answer.
 Click its tile in the org rail. Hover over a tile to see the full name, and `(offline)` if its engine
 does not answer.
 
-To add one, open **Settings > Plugins > Quibo Factory** and add it to **Organisations**.
+To add one on this computer, press **+** and choose **Connect an organisation**. It edits the same
+**Organisations** setting as **Settings > Plugins > Quibo Factory**. On a paired computer, do this in
+Quibo on that computer. **+** also has **Connect another computer**.
 
 ### Switch computer
 

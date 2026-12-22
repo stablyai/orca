@@ -3,20 +3,27 @@ import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { QuiboControlRoomHome } from './QuiboControlRoomHome'
 import { QuiboNeedsYouView } from './QuiboNeedsYouView'
+import { QuiboNoOrgWelcome } from './QuiboNoOrgWelcome'
 import { QuiboTasksView } from './QuiboTasksView'
 import { busyTaskId, launchTaskById } from './quibo-work-items'
+import type { QuiboSectionId } from './quibo-shell-types'
+import type { QuiboAddActions } from './use-quibo-add-organisation'
 import type { QuiboShellState } from './use-quibo-shell-state'
 
 type HomeProps = React.ComponentProps<typeof QuiboControlRoomHome>
 
 type QuiboShellContentProps = {
   state: QuiboShellState
+  addActions: QuiboAddActions
   sprintCounts: HomeProps['sprintCounts']
   runningSessions: HomeProps['runningSessions']
   liveAgentCount: HomeProps['liveAgentCount']
   automationsSlot: React.ReactNode
   settingsSlot: React.ReactNode
 }
+
+// Agents, Automations and Settings work without an organisation, so they stay reachable.
+const ORGANISATION_SECTIONS: ReadonlySet<QuiboSectionId> = new Set(['home', 'needs-you', 'tasks'])
 
 // The workspace browser is hidden while Tasks is open, so a link opened there would not be seen.
 const openExternal = (url: string): void => {
@@ -26,6 +33,7 @@ const openExternal = (url: string): void => {
 /** The active section's view. Agents renders nothing here: QuiboShell keeps its terminal mounted. */
 export function QuiboShellContent({
   state,
+  addActions,
   sprintCounts,
   runningSessions,
   liveAgentCount,
@@ -52,6 +60,8 @@ export function QuiboShellContent({
         {t('quibo.shell.retry', 'Retry')}
       </button>
     </div>
+  ) : state.noOrganisation && ORGANISATION_SECTIONS.has(state.section) ? (
+    <QuiboNoOrgWelcome computer={state.activeComputer} actions={addActions} />
   ) : state.section === 'home' ? (
     <QuiboControlRoomHome
       activeComputer={state.activeComputer}

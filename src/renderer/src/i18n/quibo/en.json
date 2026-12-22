@@ -4528,7 +4528,9 @@
       "orgRail": {
         "organisation": "Organisation: {{name}}",
         "offline": "{{name}} (offline)",
-        "add": "Add organisation"
+        "add": "Add organisation",
+        "connectOrganisation": "Connect an organisation…",
+        "connectComputer": "Connect another computer…"
       },
       "session": {
         "agent": "Agent",
@@ -4594,7 +4596,24 @@
         "launchedTicket": "Launched ticket."
       },
       "orgsError": "Could not reach the selected computer. Make sure Quibo is running there and try again.",
-      "pickComputerFirst": "Pick the computer this came from in the top bar, then try again."
+      "pickComputerFirst": "Pick the computer this came from in the top bar, then try again.",
+      "connectOrganisation": {
+        "title": "Connect an organisation",
+        "description": "Each field is saved on this computer when you leave it. The token stays in its own file.",
+        "done": "Done"
+      },
+      "welcome": {
+        "title": "Welcome to Quibo",
+        "introAllMachines": "None of your computers has an organisation yet. Organisations hold your tasks, agents and computers. Choose how to start.",
+        "intro": "{{computer}} has no organisation yet. Organisations hold your tasks, agents and computers. Choose how to start.",
+        "organisationTitle": "Connect an organisation",
+        "organisationDescription": "An organisation is created when its engine is set up. Once the engine is running, connect it here with its address and token file.",
+        "organisationAction": "Connect organisation",
+        "computerTitle": "Connect another computer",
+        "computerDescription": "Pair a computer that already runs Quibo and use its organisations. You need its access link.",
+        "computerAction": "Connect computer",
+        "remoteHint": "To add an organisation to {{computer}}, open Quibo on that computer."
+      }
     }
   }
 }

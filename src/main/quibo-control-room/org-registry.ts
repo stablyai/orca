@@ -2,6 +2,7 @@ import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { isUnreadableError } from '../../shared/secure-storage/secure-file'
 
 export type ConfiguredQuiboOrg = {
   id: string
@@ -103,7 +104,11 @@ async function readFactorySettings(userDataPath: string): Promise<Record<string,
     const raw = await readFile(settingsPath, 'utf8')
     const parsed: unknown = JSON.parse(raw)
     return isRecord(parsed) ? parsed : null
-  } catch {
+  } catch (error) {
+    // Why: a file that exists but cannot be read must not look like "no organisation".
+    if (isUnreadableError(error)) {
+      throw error
+    }
     return null
   }
 }

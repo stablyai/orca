@@ -1,15 +1,18 @@
 import type React from 'react'
-import { Plus, Settings } from 'lucide-react'
+import { Settings } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import type { QuiboOrgSummary } from '../../../../shared/quibo/control-room-types'
+import { QuiboAddOrganisationMenu } from './QuiboAddOrganisationMenu'
+import type { QuiboAddActions } from './use-quibo-add-organisation'
 
 type QuiboOrgRailProps = {
   orgs: readonly QuiboOrgSummary[]
   loading: boolean
   activeOrgName: string | null
   onSelectOrg: (name: string) => void
-  onAddOrg: () => void
+  addActions: QuiboAddActions
+  addButtonRef: React.RefObject<HTMLButtonElement | null>
   onOpenSettings: () => void
   settingsActive: boolean
 }
@@ -19,7 +22,8 @@ export function QuiboOrgRail({
   loading,
   activeOrgName,
   onSelectOrg,
-  onAddOrg,
+  addActions,
+  addButtonRef,
   onOpenSettings,
   settingsActive
 }: QuiboOrgRailProps): React.JSX.Element {
@@ -70,21 +74,7 @@ export function QuiboOrgRail({
               </Tooltip>
             )
           })}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-label={t('quibo.shell.orgRail.add', 'Add organisation')}
-                onClick={onAddOrg}
-                className="mt-1 flex size-9 items-center justify-center rounded-lg border border-dashed border-[#2f2f36] bg-transparent text-[#6e6e77] transition-colors hover:border-[#a1a1aa] hover:text-[#ececef]"
-              >
-                <Plus className="size-4" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="right" sideOffset={8}>
-              {t('quibo.shell.orgRail.add', 'Add organisation')}
-            </TooltipContent>
-          </Tooltip>
+          <QuiboAddOrganisationMenu actions={addActions} buttonRef={addButtonRef} />
         </div>
 
         <div className="mt-auto">

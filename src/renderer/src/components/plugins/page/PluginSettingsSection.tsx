@@ -138,7 +138,7 @@ function SettingResetButton({
   )
 }
 
-function SettingRow({
+export function SettingRow({
   setting,
   value,
   error,

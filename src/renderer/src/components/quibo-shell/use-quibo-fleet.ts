@@ -39,6 +39,7 @@ const NO_READINGS: MachineReadings = {
   health: null,
   healthChecked: false,
   orgs: [],
+  orgsAnswered: false,
   snapshot: null,
   otherOrgSnapshots: [],
   claudeLimits: EMPTY_LIMITS
@@ -95,9 +96,10 @@ export function useQuiboFleet(
       // Why: a slow poll that started before an action must not bring the acted-on item back.
       const isNewest = (): boolean => request > (shownRequestRef.current.get(id) ?? 0)
       const readOrgs = async (): Promise<void> => {
-        const orgs = await listQuiboOrgsRpc(target).catch(() => [])
+        const answer = await listQuiboOrgsRpc(target).catch(() => null)
+        const orgs = answer ?? []
         if (isNewest()) {
-          apply({ orgs })
+          apply({ orgs, orgsAnswered: answer !== null })
         }
         const orgName = pickFleetOrg(orgs, preferredOrgName)
         const loadSnapshot = (name: string): Promise<QuiboOrgSnapshot | null> =>
