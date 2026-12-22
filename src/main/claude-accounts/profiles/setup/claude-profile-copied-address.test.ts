@@ -1,3 +1,4 @@
+import * as files from '../../../filesystem/merged-directory-link'
 import * as publication from '../../../plugins/installation/plugin-atomic-file-write'
 import {
   chmodSync,
@@ -257,9 +258,13 @@ it('prepares the account selected during an update', async () => {
 })
 
 it.each(['EIO', 'EBUSY'])('stops if a write leaves the unpaired address (%s)', async (code) => {
-  vi.spyOn(publication, 'writePluginFileAtomically').mockRejectedValue(
-    Object.assign(new Error('unavailable'), { code })
-  )
+  vi.spyOn(publication, 'writePluginFileAtomically').mockImplementation(async () => {
+    const error = Object.assign(new Error('unavailable'), { code })
+    if (code === 'EIO') {
+      vi.spyOn(files, 'lstatIfPresent').mockRejectedValueOnce(error)
+    }
+    throw error
+  })
   await expect(launchRouter().prepareLaunch()).rejects.toMatchObject({
     reason: 'claudeAccountSetupFailed'
   })
@@ -267,12 +272,18 @@ it.each(['EIO', 'EBUSY'])('stops if a write leaves the unpaired address (%s)', a
 })
 
 it('honors an address restored by another process during the save', async () => {
-  const pause = pauseSave()
-  const launch = launchRouter().prepareLaunch()
-  await pause.entered
-  writeFileSync(f.marker, '{}')
-  pause.resume()
-  await launch
+  const state = join(f.profile.home, '.claude.json')
+  writeFileSync(state, '{}')
+  const stat = files.lstatIfPresent
+  let reads = 0
+  vi.spyOn(files, 'lstatIfPresent').mockImplementation(async (file) => {
+    const data = await stat(file)
+    if (file === state && ++reads === 2) {
+      writeFileSync(f.marker, '{}')
+    }
+    return data
+  })
+  await launchRouter().checkAddress('saved')
   expect(f.read()).toBe(address)
   expect(readFileSync(f.marker, 'utf8')).toBe('{}')
 })
@@ -282,7 +293,7 @@ it('respects Claude launch environment overrides', async () => {
   await launchRouter().checkAddress('saved')
   expect(f.read()).toBe(address)
   expect(existsSync(f.marker)).toBe(false)
-  f.defaults = { ANTHROPIC_API_KEY: '' }
+  f.defaults = { ANTHROPIC_API_KEY: '', CLAUDE_CODE_OAUTH_TOKEN: 'inherited' }
   await launchRouter({ ANTHROPIC_API_KEY: 'set' }).checkAddress('saved')
   expect(f.read()).toBe('')
 })

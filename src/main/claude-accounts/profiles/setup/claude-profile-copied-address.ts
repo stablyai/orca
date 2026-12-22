@@ -97,7 +97,7 @@ export async function checkCopiedAddress(
   }
   const env = overlayEnvironmentVariables(
     shell,
-    { CLAUDE_CODE_OAUTH_TOKEN: undefined, ...defaults },
+    { ...defaults, CLAUDE_CODE_OAUTH_TOKEN: undefined },
     process.platform
   )
   if (hasClaudeCredential(env)) {
@@ -124,49 +124,51 @@ export async function checkCopiedAddress(
   let settings: ReturnType<typeof parse> | undefined
   let stateRaw: string | null | undefined
   let state: ReturnType<typeof parse> | undefined
-  let remaining = 4
-  for (;;) {
-    const { raw, mode } = await read(file)
-    if (!settings || settings.raw !== raw) {
-      settings = parse(raw)
-    }
-    const { value, env, names, address, paired } = settings
-    let candidate
-    if (!paired && (address === undefined || isCustomAnthropicBaseUrl(address))) {
-      const text = (await read(stateFile)).raw
-      if (text !== stateRaw) {
-        stateRaw = text
-        try {
-          state = parse(text)
-        } catch {
-          state = undefined
-        }
+  let found = false
+  try {
+    for (let remaining = 4; ; remaining--) {
+      const { raw, mode } = await read(file)
+      if (!settings || settings.raw !== raw) {
+        settings = parse(raw)
       }
-      candidate = state?.paired ? undefined : (address ?? state?.address)
-    }
-    if (!(await unmarked())) {
-      return 'done'
-    }
-    if (!isCustomAnthropicBaseUrl(candidate)) {
-      const mark =
-        address === '' && (await lstatIfPresent(pending))
-          ? rename(pending, marker)
-          : writePluginFileAtomically(marker, '{}', { mode: 0o600, isCurrent: unmarked })
-      return mark.then(
-        () => 'done',
-        () => 'retry'
-      )
-    }
-    if (remaining-- === 0) {
-      return 'failed'
-    }
-    const source = names.length ? 'settings.json' : '.claude.json'
-    const updated = { ...env }
-    for (const name of names.length ? names : ['ANTHROPIC_BASE_URL']) {
-      updated[name] = ''
-    }
-    const contents = JSON.stringify({ ...value, env: updated }, null, 2)
-    try {
+      const { value, env, names, address, paired } = settings
+      let candidate
+      if (!paired && (address === undefined || isCustomAnthropicBaseUrl(address))) {
+        const text = (await read(stateFile)).raw
+        if (text !== stateRaw) {
+          stateRaw = text
+          try {
+            state = parse(text)
+          } catch {
+            state = undefined
+          }
+        }
+        candidate = state?.paired ? undefined : (address ?? state?.address)
+      }
+      const custom = isCustomAnthropicBaseUrl(candidate)
+      found ||= custom
+      if (!(await unmarked())) {
+        return 'done'
+      }
+      if (!custom) {
+        const mark =
+          address === '' && (await lstatIfPresent(pending))
+            ? rename(pending, marker)
+            : writePluginFileAtomically(marker, '{}', { mode: 0o600, isCurrent: unmarked })
+        return await mark.then(
+          () => 'done',
+          () => (found ? 'failed' : 'retry')
+        )
+      }
+      if (remaining === 0) {
+        return 'failed'
+      }
+      const source = names.length ? 'settings.json' : '.claude.json'
+      const updated = { ...env }
+      for (const name of names.length ? names : ['ANTHROPIC_BASE_URL']) {
+        updated[name] = ''
+      }
+      const contents = JSON.stringify({ ...value, env: updated }, null, 2)
       await writePluginFileAtomically(pending, JSON.stringify({ address: candidate, source }), {
         mode: 0o600,
         isCurrent: unmarked
@@ -174,12 +176,12 @@ export async function checkCopiedAddress(
       await writePluginFileAtomically(file, `${contents}\n`, {
         mode,
         isCurrent: async () =>
-          (await unmarked()) &&
           (await read(stateFile)).raw === stateRaw &&
+          (await unmarked()) &&
           (await read(file)).raw === raw
       })
-    } catch {
-      remaining = 0
     }
+  } catch {
+    return found ? 'failed' : 'done'
   }
 }
