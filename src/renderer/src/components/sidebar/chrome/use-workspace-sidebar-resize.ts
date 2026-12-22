@@ -19,7 +19,8 @@ export function useWorkspaceSidebarResize(
     maxWidth: MAX_WIDTH,
     deltaSign: 1,
     setWidth: appStoreActions.setSidebarWidth,
-    measureStartSize: (shell) => Math.round(shell.getBoundingClientRect().width),
+    measureStartSize: (shell) =>
+      Math.round(shell.getBoundingClientRect().width / (shell.currentCSSZoom || 1)),
     // A left drag from a titlebar-widened edge moves nothing on screen, so it must not raise the saved width.
     resolveFinalWidth: (draft, start) => (draft < start ? Math.min(draft, sidebarWidth) : draft)
   })

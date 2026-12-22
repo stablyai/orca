@@ -104,3 +104,18 @@ describe('getVirtualRowAnchorRect with pinned sticky rows', () => {
     })
   })
 })
+
+// With the sidebar at 125%, slots stay in the list's own pixels while rects are viewport pixels.
+it('records a pinned header at its slot inside a zoomed sidebar', () => {
+  const zoom = 1.25
+  const el = createStickyList(210)
+  const [content] = el.children
+  content.getBoundingClientRect = () => rect(-210 * zoom, 2000 * zoom)
+  for (const node of [el, ...el.querySelectorAll('div')]) {
+    Object.defineProperty(node, 'currentCSSZoom', { value: zoom })
+  }
+  expect(findVirtualizedDomScrollAnchor({ ...domOptions, scrollElement: el })).toMatchObject({
+    key: 'A',
+    offset: 23
+  })
+})

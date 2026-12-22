@@ -75,7 +75,10 @@ export const WorktreeViewport = React.memo(function WorktreeViewport({
         return
       }
       const rect = event.currentTarget.getBoundingClientRect()
-      if (event.clientX >= rect.right - scrollbarWidth) {
+      if (
+        event.clientX >=
+        rect.right - scrollbarWidth * (event.currentTarget.currentCSSZoom || 1)
+      ) {
         markDirectScrollInput()
       }
     },

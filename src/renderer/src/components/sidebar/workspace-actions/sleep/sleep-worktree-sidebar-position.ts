@@ -73,7 +73,9 @@ export function preserveSidebarWorktreePosition(worktreeId: string): () => void 
         supersedeVirtualizedScrollAnchorRestore(currentScroller, target)
         currentScroller.scrollTop = target
       } else {
-        const delta = nextRow.getBoundingClientRect().top - previousTop
+        const delta =
+          (nextRow.getBoundingClientRect().top - previousTop) /
+          (currentScroller.currentCSSZoom || 1)
         supersedeVirtualizedScrollAnchorRestore(
           currentScroller,
           Math.abs(delta) > 1 ? currentScroller.scrollTop + delta : undefined

@@ -130,7 +130,7 @@ export function BotSidebarVirtualRows<
         if (row.isConnected) {
           virtualizer.resizeItem(
             virtualizer.indexFromElement(row),
-            Math.round(row.getBoundingClientRect().height)
+            Math.round(row.getBoundingClientRect().height / (row.currentCSSZoom || 1))
           )
         }
       }

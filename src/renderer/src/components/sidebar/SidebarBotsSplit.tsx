@@ -30,7 +30,8 @@ export function measureSidebarBotsMaxHeight(section: HTMLElement): number {
     // Spare height sits in the auto margin above Threads, or below the last section.
     const free =
       (Number.parseFloat(getComputedStyle(section).marginTop) || 0) +
-      Math.max(0, (section.parentElement?.getBoundingClientRect().bottom ?? bottom) - bottom)
+      Math.max(0, (section.parentElement?.getBoundingClientRect().bottom ?? bottom) - bottom) /
+        (section.currentCSSZoom || 1)
     return Math.max(
       SIDEBAR_BOTS_MIN_HEIGHT,
       section.offsetHeight + free + Math.max(0, (bots?.offsetHeight ?? 0) - minimum)

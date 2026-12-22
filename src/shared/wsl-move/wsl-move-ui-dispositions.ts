@@ -127,6 +127,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'agentsGroupBy',
   'activityInboxStatusFilter',
   'uiZoomLevel',
+  'sidebarZoomLevel',
   'editorFontZoomLevel',
   'nativeChatFontSize',
   'worktreeCardProperties',
