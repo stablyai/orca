@@ -60,6 +60,7 @@ type ProviderUsageRefreshArgs = {
   applyLocalTargetUsage: RosterState['applyLocalTargetUsage']
   isCurrentScope: () => boolean
   isMounted: () => boolean
+  onClaudeLoginWorks: () => void
   onSettled: () => void
 }
 
@@ -70,6 +71,9 @@ async function executeProviderUsageRefresh(args: ProviderUsageRefreshArgs): Prom
       const snapshot = await requestRemoteProviderUsage(scopeEnvironmentId, provider)
       if (args.isMounted() && args.isCurrentScope()) {
         args.applyRemoteUsageSnapshot(scopeEnvironmentId, provider, snapshot.rateLimits)
+      }
+      if (provider === 'claude' && snapshot.rateLimits?.claude?.status === 'ok') {
+        args.onClaudeLoginWorks()
       }
       return
     }
@@ -83,17 +87,22 @@ async function executeProviderUsageRefresh(args: ProviderUsageRefreshArgs): Prom
     const isLiveTarget = isSameRateLimitTarget(liveTarget, target)
     // Only refresh the desktop's live target directly; otherwise read without retargeting desktop polling.
     const activeRefresh = isLiveTarget
-      ? provider === 'claude'
-        ? store.refreshClaudeRateLimitsForTarget(target)
-        : store.refreshCodexRateLimitsForTarget(target)
+      ? (provider === 'claude'
+          ? store.refreshClaudeRateLimitsForTarget(target)
+          : store.refreshCodexRateLimitsForTarget(target)
+        ).then(() => useAppStore.getState().rateLimits[provider])
       : window.api.rateLimits.readUsageForRuntimeTarget(target, [provider], true).then((read) => {
           const stamped = stampTargetUsageReading(read?.[provider], target)
           if (stamped && args.isMounted() && args.isCurrentScope()) {
             args.applyLocalTargetUsage(provider, stamped)
           }
+          return stamped
         })
     if (provider === 'claude') {
-      await Promise.allSettled([activeRefresh])
+      const [active] = await Promise.allSettled([activeRefresh])
+      if (active.status === 'fulfilled' && active.value?.status === 'ok') {
+        args.onClaudeLoginWorks()
+      }
       if (!(isLiveTarget && window.api.rateLimits.claudeTargetRefreshIncludesInactive)) {
         await Promise.allSettled([store.fetchInactiveClaudeAccountUsage(false, true)])
       }
@@ -173,14 +182,20 @@ export function useAccountsPaneUsageActions(
       applyLocalTargetUsage: roster.applyLocalTargetUsage,
       isCurrentScope: () => currentScopeKeyRef.current === scopeAtStart,
       isMounted: () => mountedRef.current,
+      // Why a working login: macOS drops the roster's sign-in warning on a timer, signed in or not.
+      onClaudeLoginWorks: () => {
+        if (
+          mountedRef.current &&
+          currentScopeKeyRef.current === scopeAtStart &&
+          model.claudeAccounts.systemDefaultNeedsSignIn
+        ) {
+          roster.reloadRoster()
+        }
+      },
       onSettled: () => {
         activeSet.delete(scopeAtStart)
         if (mountedRef.current && currentScopeKeyRef.current === scopeAtStart) {
           setRefreshing((current) => ({ ...current, [provider]: activeSet.has(scopeAtStart) }))
-          // The sign-in warning lives in the roster, which a usage refresh does not reread.
-          if (provider === 'claude' && model.claudeAccounts.systemDefaultNeedsSignIn) {
-            roster.reloadRoster()
-          }
         }
       }
     })

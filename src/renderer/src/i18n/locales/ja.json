@@ -28096,6 +28096,7 @@
       "systemDefaultNamed": "システムのデフォルト: {{value0}}",
       "systemDefaultMissingSignIn": "{{value0}} の Claude サインインが見つかりません。",
       "systemDefaultExpiredSignIn": "{{value0}} の Claude ログインは再サインインが必要です。",
+      "systemDefaultSignInHelp": "新しいターミナル（{{value0}}）で claude auth login を実行してから、使用量を更新してください。",
       "systemDefaultIsSaved": "システムのデフォルトは {{value0}} としてサインインしており、これは保存済みのアカウントでもあります。以前のバージョンの Orca がそのログインをここにコピーした可能性があります。自分のログインでない場合は、システムのデフォルトを選択して claude /login を実行してください。",
       "systemDefaultIsSavedDismiss": "閉じる",
       "signInRequired": "このアカウントを使用するにはもう一度サインインしてください",

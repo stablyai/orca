@@ -28340,6 +28340,7 @@
       "systemDefaultNamed": "Sistem varsayılanı: {{value0}}",
       "systemDefaultMissingSignIn": "{{value0}} için Claude girişi bulunamadı.",
       "systemDefaultExpiredSignIn": "{{value0}} için Claude girişinin yenilenmesi gerekiyor.",
+      "systemDefaultSignInHelp": "Yeni bir terminalde ({{value0}}) claude auth login komutunu çalıştırın, ardından kullanımı yenileyin.",
       "systemDefaultIsSaved": "Sistem varsayılanında, kayıtlı hesaplarınız arasında da bulunan {{value0}} ile oturum açılmış. Önceki bir Orca sürümü bu oturumu oraya kopyalamış olabilir. Bu sizin hesabınız değilse Sistem varsayılanı seçeneğini seçip claude /login komutunu çalıştırın.",
       "systemDefaultIsSavedDismiss": "Kapat",
       "signInRequired": "Bu hesabı kullanmak için yeniden oturum açın",

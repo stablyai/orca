@@ -29423,6 +29423,7 @@
       "systemDefaultNamed": "Системная по умолчанию: {{value0}}",
       "systemDefaultMissingSignIn": "Данные входа Claude для среды «{{value0}}» не найдены.",
       "systemDefaultExpiredSignIn": "Вход в Claude для среды «{{value0}}» требует повторной авторизации.",
+      "systemDefaultSignInHelp": "Выполните claude auth login в новом терминале ({{value0}}), затем обновите данные об использовании.",
       "systemDefaultIsSaved": "Системная учётная запись по умолчанию вошла как {{value0}}, и она также сохранена отдельно. Возможно, старая версия Orca скопировала туда этот вход. Если это не ваша учётная запись, выберите «Системная по умолчанию» и выполните claude /login.",
       "systemDefaultIsSavedDismiss": "Скрыть",
       "signInRequired": "Войдите снова для использования этой учётной записи",
