@@ -1,4 +1,8 @@
-import { selectBareRecipientOwner, runMismatch } from './recipient-owner-selection'
+import {
+  ownerRunHasReader,
+  selectBareRecipientOwner,
+  runMismatch
+} from './recipient-owner-selection'
 import type { LegacyAdoptedMailboxOwner } from '../../../../orchestration/db/runs/run-lookup'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -267,6 +271,7 @@ export function resolveBareOrchestrationRecipient(params: {
     dispatches,
     legacyAttachment: () => legacyAttachedRecipient(db, params, party.terminalHandle, paneKey),
     ownerRunIds: () => db.getRunMailboxOwnerIdsForHandle(handle, params.legacyAdoptedMailboxOwner),
+    ownerRunReadable: (runId) => ownerRunHasReader(db.getRunRaw(runId), party.orcaSessionId),
     chatRecipient: session !== null && party.terminalHandle === null,
     fallback: () => {
       if (session) {

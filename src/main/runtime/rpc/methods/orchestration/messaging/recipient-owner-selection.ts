@@ -1,5 +1,31 @@
-import type { DispatchContextRow } from '../../../../orchestration/db/orchestration-records'
+import type { DispatchContextRow, RunRow } from '../../../../orchestration/db/orchestration-records'
+import { currentRunCoordinatorOrcaSessionId } from '../../../../orchestration/db/runs/run-coordinator-orca-session'
 import type { BareRecipientResolution } from './recipient-routing'
+
+/** Whether a former owner Run still has a coordinator other than the given chat. */
+export function ownerRunHasReader(
+  run:
+    | Pick<
+        RunRow,
+        | 'coordinator_handle'
+        | 'coordinator_pane_key'
+        | 'coordinator_orca_session_id'
+        | 'coordinator_orca_session_id_generation'
+        | 'consumer_generation'
+      >
+    | undefined,
+  chatSessionId: string | null
+): boolean {
+  if (!run) {
+    return false
+  }
+  const reader = currentRunCoordinatorOrcaSessionId(run)
+  return (
+    run.coordinator_handle !== null ||
+    run.coordinator_pane_key !== null ||
+    (reader !== null && reader !== chatSessionId)
+  )
+}
 
 /** Shared action order; supplied readers may be command queries or covered invocation-local facts. */
 export function selectBareRecipientOwner(params: {
@@ -11,7 +37,10 @@ export function selectBareRecipientOwner(params: {
   /** A refusal for a terminal another Orca's Task holds; local owners above still take precedence. */
   legacyAttachment?: () => BareRecipientResolution | undefined
   ownerRunIds: () => string[]
-  /** The handle is a chat: while `fallback` can reach it, its former Runs only get mail sent in them. */
+  /** Whether a former owner Run still has a coordinator that reads its mailbox. */
+  ownerRunReadable?: (runId: string) => boolean
+  /** The handle is a chat: while `fallback` can reach it, its former Runs only get mail sent in them;
+   *  once it cannot, only former Runs another chat still coordinates keep their mail. */
   chatRecipient: boolean
   /** Whether the sender coordinates the named Run. */
   senderCoordinates?: (runId: string) => boolean
@@ -57,7 +86,9 @@ export function selectBareRecipientOwner(params: {
       : undefined
   const ownerRunIds = chatReach?.ok
     ? owners.filter((id) => id === params.explicitRunId || (id === senderRunId && !handBack))
-    : owners
+    : chatReach
+      ? owners.filter((id) => params.ownerRunReadable?.(id) ?? true)
+      : owners
   const selectedRunId = selectHistoricalRun(ownerRunIds, params)
   if (ownerRunIds.length > 0 && !selectedRunId) {
     return ambiguous(

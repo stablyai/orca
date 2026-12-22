@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { selectBareRecipientOwner } from './recipient-owner-selection'
+import { createOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import { ownerRunHasReader, selectBareRecipientOwner } from './recipient-owner-selection'
 
 const CHAT = 'orca_session_id:chat-a'
 
@@ -22,5 +23,74 @@ describe('mail to a live chat from a Run it once coordinated', () => {
 
   it("leaves the Run to reach the chat when that Run's coordinator sends it", () => {
     expect(select(true)).toEqual({ ok: true, to: CHAT, runId: undefined })
+  })
+})
+
+describe('mail to a closed chat', () => {
+  const closed = {
+    ok: false as const,
+    code: 'session_caller_not_live' as const,
+    message: 'Agent session chat-a has ended: its chat was closed. No message was sent.',
+    warning: {
+      code: 'recipient_unreachable' as const,
+      recipient: CHAT,
+      message: 'Agent session chat-a has ended: its chat was closed. No message was sent.'
+    }
+  }
+  const select = (ownerRunReadable: (runId: string) => boolean) =>
+    selectBareRecipientOwner({
+      handle: CHAT,
+      senderRunId: 'run-r',
+      boundRuns: () => [],
+      dispatches: () => [],
+      ownerRunIds: () => ['run-r'],
+      ownerRunReadable,
+      chatRecipient: true,
+      fallback: () => closed
+    })
+
+  it('refuses when its former Run has no coordinator left to read the mailbox', () => {
+    expect(select(() => false)).toEqual(closed)
+  })
+
+  it('follows its former Run when another chat now coordinates it', () => {
+    expect(select(() => true)).toEqual({ ok: true, to: 'run:run-r', runId: 'run-r' })
+  })
+})
+
+describe('ownerRunHasReader', () => {
+  const CLOSED_CHAT = createOrcaSessionId(() => 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')
+  const OTHER_CHAT = createOrcaSessionId(() => 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb')
+  type OwnerRun = NonNullable<Parameters<typeof ownerRunHasReader>[0]>
+  const run = (fields: Partial<OwnerRun> = {}): OwnerRun => ({
+    coordinator_handle: null,
+    coordinator_pane_key: null,
+    coordinator_orca_session_id: CLOSED_CHAT,
+    coordinator_orca_session_id_generation: 1,
+    consumer_generation: 1,
+    ...fields
+  })
+
+  it('is false for an unbound Run or one still bound to the closed chat itself', () => {
+    expect(
+      ownerRunHasReader(
+        run({
+          coordinator_orca_session_id: null,
+          coordinator_orca_session_id_generation: null
+        }),
+        CLOSED_CHAT
+      )
+    ).toBe(false)
+    expect(ownerRunHasReader(run(), CLOSED_CHAT)).toBe(false)
+  })
+
+  it('is true when another chat or terminal coordinates the Run', () => {
+    expect(ownerRunHasReader(run(), OTHER_CHAT)).toBe(true)
+    expect(
+      ownerRunHasReader(
+        run({ coordinator_orca_session_id: null, coordinator_handle: 'term_1' }),
+        CLOSED_CHAT
+      )
+    ).toBe(true)
   })
 })
