@@ -558,7 +558,6 @@ export async function bundleMobileWebApp({ appDir = defaultAppDir } = {}) {
   const outputFiles = bannerOnlyWhereScriptsRunFirst(result.metafile, result.outputFiles)
   const renamed = renameOutputsByContent(result.metafile, outputFiles)
   const sourceMaps = shippedSourceMapsOrNone(result, outputFiles, renamed, projectDir)
-  const entry = renamed.get(basename(entryOutputPath))
   const byName = (left, right) => (left.name < right.name ? -1 : 1)
   const others = [...renamed.entries()]
     .filter(([emittedName]) => emittedName !== basename(entryOutputPath))
@@ -570,7 +569,8 @@ export async function bundleMobileWebApp({ appDir = defaultAppDir } = {}) {
   const closure = entryStaticClosure(result.metafile, entryOutputPath)
   const catalogOutputs = localeCatalogOutputs(result.metafile)
   return {
-    script: entry.bytes,
+    inputs: Object.keys(result.metafile.inputs),
+    script: renamed.get(basename(entryOutputPath)).bytes,
     sourceMaps,
     chunks,
     images,

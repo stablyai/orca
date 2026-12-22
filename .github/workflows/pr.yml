@@ -294,6 +294,33 @@ jobs:
       - wait: full-source
 
       # Run gate scripts directly to avoid repeated package-manager startup.
+      - name: Start shipped WSL helpers and verify account settings
+        if: needs.code_paths.outputs.should_run == 'true'
+        run: |
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/remote-host-build/wsl-guest/build-wsl-guest.mjs
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/remote-host-build/wsl-guest/smoke-wsl-accounts.mjs
+
+      - name: Start desktop helpers and CLI
+        if: needs.code_paths.outputs.should_run == 'true'
+        id: desktop-helpers
+        background: true
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          ORCA_BACKGROUND_LAUNCH: '1'
+          ORCA_ELECTRON_VITE_TARGET: main
+        run: |
+          DIFF_BASE="$(node config/scripts/git/pr-diff-base/git-pull-request-diff-base.mjs "$BASE_SHA")"
+          if git diff --name-only --no-renames -z "$DIFF_BASE" HEAD > "$RUNNER_TEMP/desktop-changes" &&
+            scope="$(bun config/scripts/runtime-verification/packaged-main/desktop-helper-scope.mjs "$RUNNER_TEMP/desktop-changes")" && [ "$scope" = skip ]; then
+            echo "Desktop helper inputs are unchanged."
+            exit 0
+          fi
+          node config/scripts/cli-build/build-cli.mjs
+          node config/scripts/cli-build/verify-cli-bin.mjs --fix-executable --fix-package-json
+          node config/scripts/desktop-build/execution/run-electron-vite-build.mjs --config config/electron-vite-target.config.cts --ignoreConfigWarning
+          node config/scripts/cli-build/verify-cli-bin.mjs --run-help
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/runtime-verification/packaged-main/smoke-helper-entries.mjs main
+
       - name: Check process-host imports
         if: '!cancelled()'
         id: process-host-imports
@@ -398,7 +425,7 @@ jobs:
       - uses: ./.github/actions/check-windows-titlebar
         if: needs.code_paths.outputs.windows_titlebar == 'true'
 
-      - wait: process-host-imports
+      - wait: [process-host-imports, desktop-helpers]
 
       - wait: main-sync-spawn-ratchet
 
@@ -674,13 +701,38 @@ jobs:
       # orcad refuses to build without the page phones load.
       - uses: ./.github/actions/build-mobile-web-bundle
         if: steps.orcad-smoke-scope.outputs.run == 'true'
+        env:
+          ORCA_MOBILE_WEB_INPUTS: ${{ runner.temp }}/mobile-web-inputs.json
+
+      # Shared sources already trigger the orcad build. Use its actual page inputs for WebKit.
+      - name: Check for changed mobile web imports
+        if: steps.orcad-smoke-scope.outputs.run == 'true' && needs.code_paths.outputs.mobile_web_app != 'true'
+        id: mobile-imports
+        run: |
+          node --input-type=module <<'NODE' >> "$GITHUB_OUTPUT"
+          import { existsSync, readFileSync } from 'node:fs'
+          import { join, resolve } from 'node:path'
+          const read = name => readFileSync(join(process.env.RUNNER_TEMP, name), 'utf8')
+          const inputs = new Set(JSON.parse(read('mobile-web-inputs.json')).map(file => resolve('mobile', file)))
+          const changed = read('orcad-smoke-changes').split('\0').filter(Boolean)
+          console.log('run=' + (!changed.length || changed.some(file => !existsSync(file) || inputs.has(resolve(file)))))
+          NODE
+
+      - uses: ./.github/actions/check-mobile-web-session
+        id: shared-mobile-session
+        background: true
+        if: steps.mobile-imports.outputs.run == 'true'
 
       # Pair import-graph electron exclusion with built-Node boot/pair/worktree/PTY smoke; graph purity alone does not prove runtime operation.
       - name: Boot orcad and round-trip a terminal
         if: steps.orcad-smoke-scope.outputs.run == 'true'
         env:
           ORCA_BACKGROUND_LAUNCH: '1'
-        run: pnpm run smoke:orcad-terminal
+        run: |
+          pnpm run smoke:orcad-terminal
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/runtime-verification/packaged-main/smoke-helper-entries.mjs orcad
+
+      - wait: shared-mobile-session
 
   xterm_patch_sync:
     name: xterm patch sync
