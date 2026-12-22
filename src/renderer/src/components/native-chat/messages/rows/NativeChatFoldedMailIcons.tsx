@@ -164,11 +164,11 @@ export function senderBotAvatar(
   sender: AgentMessageSender | undefined,
   bot: ReturnType<typeof useAgentMessageSenderBot>,
   className: string,
-  enlargeable = false
+  enlargeKey?: string
 ) {
   return senderBotMark(
     sender,
-    bot ? <BotAvatar bot={bot} className={className} enlargeable={enlargeable} /> : null,
-    (identity) => <CarriedBotAvatar {...identity} enlargeable={enlargeable} className={className} />
+    bot ? <BotAvatar bot={bot} className={className} enlargeKey={enlargeKey} /> : null,
+    (identity) => <CarriedBotAvatar {...identity} enlargeKey={enlargeKey} className={className} />
   )
 }

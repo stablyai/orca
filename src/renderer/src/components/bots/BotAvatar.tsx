@@ -23,6 +23,7 @@ import {
   OutfitArt
 } from './BotMascotBitmapTile'
 import { useBotPictureGenerating } from './avatar-generation-requests'
+import { useNativeChatDisclosure } from '../native-chat/messages/disclosure/native-chat-disclosure-store'
 
 type BotAvatarBot = Pick<Bot, 'id' | 'name' | 'avatar' | 'avatarColor' | 'avatarOutfit'> & BotOnHost
 
@@ -32,14 +33,14 @@ function BotMascotAvatar({
   size,
   className,
   style,
-  enlargeable = false
+  enlargeKey
 }: {
   bot: BotAvatarBot
   id: BotMascotId
   size?: BotPictureSize
   className?: string
   style?: React.CSSProperties
-  enlargeable?: boolean
+  enlargeKey?: string
 }): React.JSX.Element {
   const tile = (
     <DressedBotMascotTile
@@ -52,12 +53,13 @@ function BotMascotAvatar({
       style={style}
     />
   )
-  if (!enlargeable) {
+  if (!enlargeKey) {
     return tile
   }
   return (
     <BotAvatarEnlargeable
       bot={bot}
+      enlargeKey={enlargeKey}
       tile={tile}
       overlay={
         <div className="flex justify-center">
@@ -80,13 +82,13 @@ function BotCustomAvatar({
   size,
   className,
   style,
-  enlargeable = false
+  enlargeKey
 }: {
   bot: BotAvatarBot
   size?: BotPictureSize
   className?: string
   style?: React.CSSProperties
-  enlargeable?: boolean
+  enlargeKey?: string
 }): React.JSX.Element {
   const look = useBotAvatarLook(bot, size)
   const tile = (
@@ -99,12 +101,13 @@ function BotCustomAvatar({
       generating={useBotPictureGenerating(bot)}
     />
   )
-  if (!enlargeable) {
+  if (!enlargeKey) {
     return tile
   }
   return (
     <BotAvatarEnlargeable
       bot={bot}
+      enlargeKey={enlargeKey}
       tile={tile}
       overlay={<BotPictureOverlay bot={bot} shownSrc={look.held ? null : look.src} />}
     />
@@ -112,18 +115,25 @@ function BotCustomAvatar({
 }
 
 /** The enlarged picture: a bot row's or chat mark's click opens it. Esc, the backdrop and the close
- *  button all close it (the shared dialog), and closing returns focus to this avatar's button. */
+ *  button all close it (the shared dialog), and closing returns focus to this avatar's button. Its
+ *  open state lives in the chat disclosure store under the caller's slot key plus this bot, so a
+ *  row replaced by a bot-update fold (or virtualized away) remounts with the dialog still open. */
 function BotAvatarEnlargeable({
   bot,
+  enlargeKey,
   tile,
   overlay
 }: {
-  bot: Pick<Bot, 'name'>
+  bot: Pick<Bot, 'name'> & { id?: Bot['id'] }
+  enlargeKey: string
   tile: React.ReactNode
   overlay: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const [open, setOpen] = useState(false)
+  const { open, setOpen } = useNativeChatDisclosure(
+    `bot-avatar:${enlargeKey}:${bot.id ?? bot.name}`,
+    false
+  )
   const triggerRef = useRef<HTMLButtonElement>(null)
   return (
     <>
@@ -258,15 +268,16 @@ export function BotAvatar({
   size,
   className,
   style,
-  enlargeable = false
+  enlargeKey
 }: {
   bot: BotAvatarBot
   /** 'large' for a picture over about 48 px, so an outfit draws its large art. */
   size?: BotPictureSize
   className?: string
   style?: React.CSSProperties
-  /** Display surfaces only (a chat mark, a sidebar row): a click enlarges the picture. */
-  enlargeable?: boolean
+  /** Display surfaces only (a chat mark, a sidebar row): a click enlarges the picture, kept open
+   *  under this slot key when the row remounts. */
+  enlargeKey?: string
 }): React.JSX.Element {
   const parsed = parseBotAvatar(bot.avatar)
   if (parsed?.kind === 'mascot') {
@@ -277,7 +288,7 @@ export function BotAvatar({
         size={size}
         className={className}
         style={style}
-        enlargeable={enlargeable}
+        enlargeKey={enlargeKey}
       />
     )
   }
@@ -287,7 +298,7 @@ export function BotAvatar({
       size={size}
       className={className}
       style={style}
-      enlargeable={enlargeable}
+      enlargeKey={enlargeKey}
     />
   )
 }
@@ -298,12 +309,12 @@ export function CarriedBotAvatar({
   name,
   avatar,
   className,
-  enlargeable = false
+  enlargeKey
 }: {
   name: string
   avatar: string | null
   className?: string
-  enlargeable?: boolean
+  enlargeKey?: string
 }): React.JSX.Element {
   const parsed = parseBotAvatar(avatar)
   const tile =
@@ -316,12 +327,13 @@ export function CarriedBotAvatar({
     ) : (
       <BotAvatarTile src={null} fallback={botFallback({ name, avatar })} className={className} />
     )
-  if (!enlargeable || !parsed || parsed.kind === 'upload') {
+  if (!enlargeKey || !parsed || parsed.kind === 'upload') {
     return tile
   }
   return (
     <BotAvatarEnlargeable
       bot={{ name }}
+      enlargeKey={enlargeKey}
       tile={tile}
       overlay={
         <div className="flex justify-center">

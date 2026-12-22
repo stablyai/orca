@@ -66,13 +66,17 @@ function foldMarks(updates: readonly NativeChatMessage[], t: Translate): NativeC
 
 function UpdateMark({
   message,
-  kind
+  kind,
+  enlargeKey
 }: {
   message: NativeChatMessage
   kind: NativeChatBotUpdateMark
+  enlargeKey?: string
 }): React.JSX.Element {
   if (kind === 'agent' && message.from) {
-    return <NativeChatAgentMessageMark message={message} from={message.from} />
+    return (
+      <NativeChatAgentMessageMark message={message} from={message.from} enlargeKey={enlargeKey} />
+    )
   }
   switch (kind) {
     case 'automation':
@@ -148,13 +152,15 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
   const previous = head.previous && nativeChatBotUpdateLine(head.previous, t)
   const previousLine =
     previous && (previous.sender ? `${previous.sender}: ${previous.line}` : previous.line)
+  // Closed-fold marks host a dialog opened on the lone row; open-fold members host their own.
+  const markEnlargeKey = open ? undefined : (foldKey ?? updates[0]!.id)
   const stackItems = useMemo(
     () =>
       head.marks.map((entry) => ({
         key: entry.kind,
-        icon: <UpdateMark message={entry.message} kind={entry.kind} />
+        icon: <UpdateMark message={entry.message} kind={entry.kind} enlargeKey={markEnlargeKey} />
       })),
-    [head.marks]
+    [head.marks, markEnlargeKey]
   )
   return (
     <div data-native-chat-bot-fold="" className="@container/agent-row w-full">
@@ -182,6 +188,7 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
         </button>
         <span
           aria-hidden
+          inert
           className="pointer-events-none relative flex min-h-lh shrink-0 items-center"
         >
           <FoldedIconStack items={stackItems} unit="var(--spacing)" />

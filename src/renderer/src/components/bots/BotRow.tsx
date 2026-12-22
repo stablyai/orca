@@ -126,7 +126,11 @@ export function BotRow({
       <BotSidebarRow
         entryKey={purposeKey}
         avatar={
-          <BotAvatar bot={bot} className="size-8 rounded-md text-sm" enlargeable={!isMarker} />
+          <BotAvatar
+            bot={bot}
+            className="size-8 rounded-md text-sm"
+            enlargeKey={isMarker ? undefined : `bot-sidebar:${bot.hostId}:${bot.id}`}
+          />
         }
         name={bot.name}
         nameMark={shareLine ? <BotShareMark line={shareLine} /> : null}
