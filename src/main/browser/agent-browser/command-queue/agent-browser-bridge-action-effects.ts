@@ -1,4 +1,6 @@
 import { BrowserError } from '../../browser-error'
+import { assertExpectedPageUrlForStep } from '../../cdp/input/browser-expected-page-url'
+import { assertRemoteCliBrowserAccess } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { AgentBrowserBridgeShutdown } from '../session-lifecycle/agent-browser-bridge-shutdown'
 import type { ResolvedBrowserCommandTarget } from '../session-routing/agent-browser-command-target'
 import { assertRemoteCliPageAccess } from '../../routing/input-ownership/remote-cli-page-admission'
@@ -9,6 +11,31 @@ import { runPageRead } from './agent-browser-page-read-lane'
 const EFFECTS_SNAPSHOT_TIMEOUT_MS = 5_000
 
 export abstract class AgentBrowserBridgeActionEffects extends AgentBrowserBridgeShutdown {
+  // Direct navigation and input can skip the helper. Restore inside the URL guard, before delivery.
+  protected async deliverPageCommand<T>(
+    sessionName: string,
+    target: ResolvedBrowserCommandTarget,
+    pageAction: boolean | undefined,
+    deliver: () => Promise<T>
+  ): Promise<T> {
+    const saved = pageAction && this.pageInterceptPatterns.get(sessionName)
+    if (saved) {
+      await this.ensureSession(sessionName, target.browserPageId, target.webContentsId)
+      const session = this.requireLiveSession(sessionName)
+      if (session.webContentsId !== target.webContentsId) {
+        throw this.createPageUnavailableError(sessionName)
+      }
+      this.reinitializeIfDaemonIdledOut(session)
+      if (session.activeInterceptPatterns.size < saved.size) {
+        await this.syncInterceptPatterns(sessionName)
+        this.requireLiveSession(sessionName, session)
+        assertRemoteCliBrowserAccess(target.webContentsId)
+        assertExpectedPageUrlForStep()
+      }
+    }
+    return deliver()
+  }
+
   protected actionEffectsHost(
     worktreeId: string | undefined,
     browserPageId: string,
@@ -67,6 +94,8 @@ export abstract class AgentBrowserBridgeActionEffects extends AgentBrowserBridge
           const reply = await this.execAgentBrowser(sessionName, ['snapshot', '--delta'], {
             // A wedged page must not hold a finished action for agent-browser's 30 s.
             timeoutMs: EFFECTS_SNAPSHOT_TIMEOUT_MS,
+            // This optional read can run before the action's URL check.
+            skipInterceptRestore: true,
             timeoutError: new BrowserError('browser_timeout', 'Timed out reading the page')
           })
           const session = this.sessions.get(sessionName)

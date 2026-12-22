@@ -72,6 +72,7 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
   ): Promise<T> {
     return this.enqueueTargetedCommand(worktreeId, browserPageId, execute, {
       ...options,
+      pageAction: true,
       reportEffects: options.reportEffects !== false,
       blockFileChooser: options.blockFileChooser !== false
     })
@@ -164,12 +165,14 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
                 // The effects baseline can take seconds, so the check sits inside it, next to the action.
                 const wc = blockFileChooser ? this.getWebContents(target.webContentsId) : null
                 // Only the input itself, so the user's own pickers work during the effects wait.
-                const deliver = (): Promise<T> =>
+                const perform = (): Promise<T> =>
                   wc
                     ? withFileChooserBlocked(wc, () => execute(session, target), {
                         agent: agentCommand.agent
                       })
                     : execute(session, target)
+                const deliver = (): Promise<T> =>
+                  this.deliverPageCommand(session, target, options.pageAction, perform)
                 const guarded = (): Promise<T> =>
                   expectedUrl === undefined
                     ? deliver()

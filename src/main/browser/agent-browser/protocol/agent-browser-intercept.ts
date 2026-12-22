@@ -2,7 +2,9 @@ import { setImmediate } from 'node:timers/promises'
 import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { BrowserError } from '../../browser-error'
 import {
+  BATCH_OPTIONS,
   extractBatchSteps,
+  parseBatchStepTokens,
   resolveBatchOutcomeTokens
 } from '../observation/agent-browser-passthrough-frame-scope'
 import { assertAgentBrowserOperands } from './agent-browser-operands'
@@ -61,6 +63,29 @@ export async function routeInterceptPatterns(
   if (batch.length) {
     await flush()
   }
+}
+
+// Inspection and cleanup must still work if a saved route can no longer be installed.
+export async function isInterceptRecovery(args: readonly string[]): Promise<boolean> {
+  const isRecoveryStep = (tokens: readonly string[]) =>
+    tokens[0] === 'network' && (tokens[1] === 'requests' || tokens[1] === 'unroute')
+  if (args[0] !== 'batch') {
+    return isRecoveryStep(args)
+  }
+  for (let i = 1; i < args.length; i++) {
+    if (i % 1024 === 0) {
+      await setImmediate()
+    }
+    const step = args[i] ?? ''
+    if (BATCH_OPTIONS.has(step)) {
+      continue
+    }
+    const tokens = parseBatchStepTokens(step)
+    if (tokens.length && !isRecoveryStep(tokens)) {
+      return false
+    }
+  }
+  return true
 }
 
 // A successful raw unroute must not be undone on the next helper restart.

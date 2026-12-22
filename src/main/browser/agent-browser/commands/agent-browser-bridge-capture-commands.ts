@@ -135,7 +135,7 @@ export abstract class AgentBrowserBridgeCaptureCommands extends AgentBrowserBrid
           releaseDebugger()
         }
       },
-      { ensureSession: false }
+      { ensureSession: false, pageAction: true }
     )
   }
 }

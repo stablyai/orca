@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { routeInterceptPatterns } from '../protocol/agent-browser-intercept'
+import { isInterceptRecovery, routeInterceptPatterns } from '../protocol/agent-browser-intercept'
 import type { WebContents } from 'electron'
 import { BrowserError } from '../../browser-error'
 import { assertTeamAllowsBrowserUse } from '../../browser-team-policy'
@@ -81,7 +81,7 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     }
   }
 
-  private requireLiveSession(sessionName: string, expected?: SessionState): SessionState {
+  protected requireLiveSession(sessionName: string, expected?: SessionState): SessionState {
     const session = this.sessions.get(sessionName)
     if (!session || (expected && expected !== session)) {
       throw this.createPageUnavailableError(sessionName)
@@ -97,10 +97,14 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     const session = this.requireLiveSession(sessionName)
 
     this.reinitializeIfDaemonIdledOut(session)
-    const unroute = commandArgs[0] === 'network' && commandArgs[1] === 'unroute'
-    if (!execOptions?.interceptBatch && !unroute && this.pageInterceptPatterns.has(sessionName)) {
-      await this.syncInterceptPatterns(sessionName)
+    const savedCount = this.pageInterceptPatterns.get(sessionName)?.size ?? 0
+    if (!execOptions?.skipInterceptRestore && session.activeInterceptPatterns.size < savedCount) {
+      const recovery = await isInterceptRecovery(commandArgs)
       this.requireLiveSession(sessionName, session)
+      if (!recovery) {
+        await this.syncInterceptPatterns(sessionName)
+        this.requireLiveSession(sessionName, session)
+      }
     }
 
     // The target may disappear while the command waits in the queue.
@@ -158,7 +162,7 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
           this.requireLiveSession(sessionName, session)
           return this.execAgentBrowser(sessionName, ['batch', '--bail'], {
             cliArgv: true,
-            interceptBatch: true,
+            skipInterceptRestore: true,
             stdinText: agentBrowserBatchInput(...commands)
           })
         },
