@@ -3,8 +3,6 @@ import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import WorktreeCardAgents from '../activity/WorktreeCardAgents'
 import { WorktreeCardAgentMarkStack } from '../activity/WorktreeCardAgentMarkStack'
-import { WorktreeCardLineAgents } from '../activity/worktree-card-line-agents'
-import { WorktreeCardLineAgentMore } from '../activity/worktree-card-line-agent-more'
 import {
   renderWorktreeCardIndicators,
   WorktreeCardIdentityHover,
@@ -77,12 +75,6 @@ export const CARD_ACTIVITY_PARTS = {
       onHoverOpenChange={card.detailsHoverControl.handleHoverOpenChange}
       hasHoverDetails={props.hasHoverDetails === true}
     />
-  )),
-  LineAgents: part([], (_props, _children, card) => (
-    <WorktreeCardLineAgents worktreeId={card.worktree.id} />
-  )),
-  LineAgentMore: part([], (_props, _children, card) => (
-    <WorktreeCardLineAgentMore worktreeId={card.worktree.id} />
   )),
   RemoteBranchConflict: part([], (_props, _children, { remoteBranchConflict }) =>
     remoteBranchConflict ? (

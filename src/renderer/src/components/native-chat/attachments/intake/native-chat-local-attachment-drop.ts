@@ -37,6 +37,18 @@ import {
   type NativeChatReservedAttachment
 } from './native-chat-session-attachment-drop'
 
+// Stays below main's pending copy cap (8) so concurrent drops leave headroom and match libuv's default pool.
+const LOCAL_ATTACHMENT_INTAKE_CONCURRENCY = 4
+
+type LocalAttachmentEntryOutcome =
+  | { kind: 'readable'; entry: NativeChatReservedAttachment }
+  | {
+      kind: 'refused'
+      refusal: Exclude<IntakeRefusalInput, { kind: 'old-host' }>
+      entry: NativeChatReservedAttachment
+    }
+  | { kind: 'failed'; name: string; entry: NativeChatReservedAttachment }
+
 export async function attachNativeChatLocalAttachmentPaths(args: {
   reserved: NativeChatReservedAttachment[]
   owner: NativeChatAttachmentOwner
@@ -44,6 +56,7 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
   chips: NativeChatPendingAttachmentChips
   options?: NativeChatAttachmentFocusOptions
   claimedPaths: Set<string>
+  alreadyStoredChatImagePaths?: ReadonlySet<string>
   isAbandoned: () => boolean
   ownerStillCurrent: () => boolean
   attachResolvedPaths: (
@@ -60,6 +73,7 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
     chips,
     options,
     claimedPaths,
+    alreadyStoredChatImagePaths,
     isAbandoned,
     ownerStillCurrent,
     attachResolvedPaths,
@@ -100,68 +114,106 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
     const refused: Exclude<IntakeRefusalInput, { kind: 'old-host' }>[] = []
     const failedNames: string[] = []
     let imageDeadline: number | undefined
-    for (const entry of pending) {
-      if (isAbandoned()) {
-        return
-      }
-      if (!ownerStillCurrent()) {
-        setNotice(nativeChatAttachmentOwnerChangedNotice())
-        return
-      }
-      try {
-        const browserFile = readBrowserAttachmentFile(entry.path)
-        const stats = browserFile
-          ? { size: browserFile.size, isDirectory: false, mode: undefined }
-          : await window.api.fs.stat({ filePath: entry.path, access: userNamedFileAccess() })
-        if (stats.mode !== undefined && !stats.isDirectory && (stats.mode & 0o444) === 0) {
-          refused.push({ kind: 'permission-denied', name: basename(entry.path) })
-          chips.drop(entry.chipId)
+    const outcomes = Array.from<LocalAttachmentEntryOutcome | undefined>({ length: pending.length })
+    let nextIndex = 0
+    const workerCount = Math.min(LOCAL_ATTACHMENT_INTAKE_CONCURRENCY, pending.length)
+    const runWorker = async (): Promise<void> => {
+      while (nextIndex < pending.length) {
+        if (isAbandoned() || !ownerStillCurrent()) {
+          return
+        }
+        const index = nextIndex
+        nextIndex += 1
+        const entry = pending[index]
+        if (!entry) {
           continue
         }
+        const browserFile = readBrowserAttachmentFile(entry.path)
         const localImage =
           !browserFile &&
           owner.kind === 'local' &&
-          owner.structuredSessionId &&
+          Boolean(owner.structuredSessionId) &&
           isAgentInlineImagePath(entry.path)
-        if (
-          (localImage || owner.kind === 'runtime-session') &&
-          stats.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES
-        ) {
-          refused.push({ kind: 'over-limit', name: basename(entry.path) })
-          chips.drop(entry.chipId)
-          releaseBrowserAttachmentFiles([entry.path])
-          continue
-        }
         if (localImage) {
-          imageDeadline ??= performance.now() + DRAG_TEMP_COPY_TIMEOUT_MS
-          const remainingMs = Math.ceil(imageDeadline - performance.now())
-          const path =
-            remainingMs > 0
-              ? await window.api.fs.storeLocalChatImage(entry.path, remainingMs).catch(() => null)
-              : null
-          if (!path) {
-            failedNames.push(basename(entry.path))
-            chips.drop(entry.chipId)
+          if (alreadyStoredChatImagePaths?.has(entry.path)) {
+            outcomes[index] = { kind: 'readable', entry }
             continue
           }
-          readable.push({ ...entry, path })
-        } else {
-          readable.push(entry)
+          imageDeadline ??= performance.now() + DRAG_TEMP_COPY_TIMEOUT_MS
+          const remainingMs = Math.ceil(imageDeadline - performance.now())
+          const result =
+            remainingMs > 0
+              ? await window.api.fs
+                  .storeLocalChatImage(entry.path, remainingMs)
+                  .catch(() => ({ ok: false as const, reason: 'failed' as const }))
+              : { ok: false as const, reason: 'failed' as const }
+          if (result.ok) {
+            outcomes[index] = { kind: 'readable', entry: { ...entry, path: result.path } }
+          } else if (result.reason === 'failed') {
+            outcomes[index] = { kind: 'failed', name: basename(entry.path), entry }
+          } else {
+            outcomes[index] = {
+              kind: 'refused',
+              refusal: { kind: result.reason, name: basename(entry.path) },
+              entry
+            }
+          }
+          continue
         }
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err ?? '')
-        const kind = /\bENOENT\b|no such file/i.test(msg) ? 'missing' : 'permission-denied'
-        refused.push({ kind, name: basename(entry.path) })
-        chips.drop(entry.chipId)
-        releaseBrowserAttachmentFiles([entry.path])
+        try {
+          const stats = browserFile
+            ? { size: browserFile.size, isDirectory: false, mode: undefined }
+            : await window.api.fs.stat({ filePath: entry.path, access: userNamedFileAccess() })
+          if (stats.mode !== undefined && !stats.isDirectory && (stats.mode & 0o444) === 0) {
+            outcomes[index] = {
+              kind: 'refused',
+              refusal: { kind: 'permission-denied', name: basename(entry.path) },
+              entry
+            }
+            continue
+          }
+          if (owner.kind === 'runtime-session' && stats.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
+            outcomes[index] = {
+              kind: 'refused',
+              refusal: { kind: 'over-limit', name: basename(entry.path) },
+              entry
+            }
+            continue
+          }
+          outcomes[index] = { kind: 'readable', entry }
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err ?? '')
+          const kind = /\bENOENT\b|no such file/i.test(msg) ? 'missing' : 'permission-denied'
+          outcomes[index] = {
+            kind: 'refused',
+            refusal: { kind, name: basename(entry.path) },
+            entry
+          }
+        }
       }
     }
+    await Promise.all(Array.from({ length: workerCount }, () => runWorker()))
     if (isAbandoned()) {
       return
     }
     if (!ownerStillCurrent()) {
       setNotice(nativeChatAttachmentOwnerChangedNotice())
       return
+    }
+    for (const outcome of outcomes) {
+      if (!outcome) {
+        continue
+      }
+      if (outcome.kind === 'readable') {
+        readable.push(outcome.entry)
+      } else if (outcome.kind === 'refused') {
+        refused.push(outcome.refusal)
+        chips.drop(outcome.entry.chipId)
+        releaseBrowserAttachmentFiles([outcome.entry.path])
+      } else {
+        failedNames.push(outcome.name)
+        chips.drop(outcome.entry.chipId)
+      }
     }
     if (draftScopeKey) {
       if (refused.length > 0) {

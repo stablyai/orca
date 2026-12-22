@@ -10556,9 +10556,7 @@
           "a122332371": "wrk_…（留空自動查詢）",
           "dbdb0b0bd8": "工作區 ID 覆寫",
           "d70a5287a4": "自動查詢失敗時，可選擇覆寫工作區 ID。",
-          "d5267cce63": "）。auth Cookie 仍可用於尋找工作區；僅有 auth 不足以取得用量。OpenCode Go 透過網頁進行身分驗證，並在 Windows 和 WSL 終端機之間共用驗證資訊。",
           "62ab430f94": "從瀏覽器的開發人員工具 → 網路 → 任一 opencode.ai 請求貼上完整的 Cookie 標頭，包括 __Host-console_session（例如",
-          "37b4b4a3f7": "auth=…; __Host-console_session=…",
           "67e3c33670": "OpenCode Go 工作階段 Cookie",
           "0335bd31d5": "貼上完整的 opencode.ai Cookie 標頭，包括 __Host-console_session，以進行速率限制擷取。",
           "ea631977b5": "設定 OpenCode Go 供應商設定。",
@@ -31052,15 +31050,12 @@
     "workspaces": {
       "showMore": "再顯示 {{count}} 個",
       "showFewer": "顯示較少",
-      "moreAgents_other": "另有 {{count}} 個代理程式",
       "hideBotWorkspaces": "隱藏 bot 的工作區",
       "hideBotWorkspacesAria": "bot 建立或接手的工作區只列在該 bot 底下，不列在其專案中",
       "madeBy": "由 {{name}} 建立",
       "botHeader": "Bot",
       "moveToProject": "移至專案",
-      "moreAgents": "另有 {{count}} 個代理程式",
-      "heading": "工作區 · {{total}}",
-      "moreAgents_one": "另有 {{count}} 個代理程式"
+      "heading": "工作區 · {{total}}"
     },
     "connectorSetup": {
       "pill": {
