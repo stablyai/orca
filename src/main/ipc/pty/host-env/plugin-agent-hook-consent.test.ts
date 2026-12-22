@@ -1,3 +1,4 @@
+import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import {
   startAgentHookBirthProof,
   pendingAgentHookBirthProof
@@ -42,6 +43,7 @@ import {
 } from '../../../pi/managed-extensions/titlebar-extension-service'
 import { __resetShellStartupEnvCache } from '../../../pty/shell-startup/shell-startup-env'
 import {
+  hookServerSettings,
   afterAgentHookDecision,
   agentHookHostSettings,
   agentHookTransportEnabled,
