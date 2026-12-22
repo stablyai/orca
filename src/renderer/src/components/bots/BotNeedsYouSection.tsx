@@ -2,9 +2,8 @@
 // the items the bot set to Needs you. Five rows, then Show N more; approvals never fold. Rows leave as
 // soon as their need clears where Orca reads it, and only focus that leaves with a row moves.
 import { memo, useContext, useLayoutEffect, useMemo, useState } from 'react'
-import { toast } from 'sonner'
 import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { reviewAccessRequest } from '@/lib/bot-access-requests'
 import { WorktreeHostContextBadge } from '@/components/sidebar/workspace-card/host/WorktreeHostContextBadge'
@@ -12,18 +11,13 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { BotItem } from '../../../../shared/bots/bot-items'
 import type { BotSessionActivityRow } from '../../../../shared/bots/bot-activity-model'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../shared/connectors/external-conversation-link'
-import { approvalDetailChip } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-detail-chip'
-import { approvalJournalTitleTranslated } from '../native-chat/prompts/native-chat-interactive-prompt'
 import { manageConnectors } from './bot-connector-descriptions'
 import { openBotAutomation } from './bot-automation-open'
 import { botWorkerRowOpener } from './bot-worker-open'
 import { botActivityRowTitle } from './bot-activity-row-title'
-import { botErrorMessage } from './bot-presentation'
 import { botConnectorTitleText } from './bot-connector-titles'
 import { openBotSession } from './bot-session-open'
 import { useBotHostLabel } from './use-bot-host-label'
-import { useBotSessionPrompt } from './use-bot-session-prompt'
-import { useStructuredAgentSessionAsyncQuestionSkip } from '../native-chat/prompts/use-structured-agent-session-async-question-skip'
 import type { BotNeedView } from './use-bot-now'
 import { NEEDS_YOU_CAP, needsYouFold } from '../../../../shared/bots/needs-you-fold'
 import { useApprovalReports } from './use-approval-reports'
@@ -31,11 +25,10 @@ import { NeedsYouRowCommit, useNeedsYouFocus, useNeedsYouRefocus } from './use-n
 import { NeedRow, NeedRowBot, NeedRowPlace, StoppedForSignInRow } from './BotNeedRow'
 import type { StoppedForSignIn } from './BotNeedRow'
 import { PairedAskNeedRow } from './BotPairedAskNeedRow'
+import { permissionNeedText, SessionNeedRow, type ReportApproval } from './BotSessionNeedRow'
 import { connectorNeed } from './bot-connector-need'
 import { BotGroupFacePicturesContext, BotItemFaceFolded } from './items/bot-group-face-pictures'
 import { botItemGroupName } from '../../../../shared/bots/bot-item-status-name'
-
-type ReportApproval = (key: string, approval: boolean) => void
 
 /** Orca's asks as the group lists them, beside the items. */
 export type BotNeedsYouAsks = {
@@ -50,80 +43,6 @@ export type BotNeedsYouAsks = {
   /** Source label for stopped-for-sign-in rows under a group's Everything view. */
   stoppedPlace?: string | null
 }
-
-/** A chat waiting on the owner, said as its prompt reads: an approval, a question, else waiting. */
-function SessionNeedRow({
-  bot,
-  needKey,
-  title,
-  sessionId,
-  onOpen,
-  onApproval
-}: {
-  bot: BotOnHost
-  needKey: string
-  title: string
-  sessionId: string
-  onOpen: () => void
-  onApproval: ReportApproval
-}): React.JSX.Element {
-  const t = useTranslate()
-  const { prompt } = useBotSessionPrompt(bot, sessionId)
-  const { awaiting, save } = useStructuredAgentSessionAsyncQuestionSkip(botTarget(bot), sessionId)
-  const approval = prompt?.body.kind === 'approval'
-  // Before paint, so an approval sorts first without showing in its old place.
-  useLayoutEffect(() => {
-    if (!approval) {
-      return undefined
-    }
-    onApproval(needKey, true)
-    return () => onApproval(needKey, false)
-  }, [approval, needKey, onApproval])
-  const action = { label: t('bots.needs.open', 'Open'), onOpen }
-  if (prompt?.body.kind === 'approval') {
-    const { body } = prompt
-    return (
-      <NeedRow
-        kind="approval"
-        title={title}
-        detail={permission(t, approvalJournalTitleTranslated(body) || null)}
-        code={body.detail ? approvalDetailChip(body.detail) : null}
-        action={action}
-      />
-    )
-  }
-  // The question the chat waits on without stopping, as its host publishes it; Skip settles it here.
-  const asked = prompt ? null : awaiting
-  return (
-    <NeedRow
-      kind="question"
-      title={title}
-      detail={
-        prompt?.body.kind === 'question'
-          ? prompt.body.question
-          : asked?.text || t('bots.needs.waiting', 'Waiting for you')
-      }
-      action={action}
-      skip={
-        asked && save
-          ? {
-              label: t('components.native-chat.question.skip', 'Skip'),
-              onOpen: () =>
-                void save(asked.itemId).catch((error: unknown) =>
-                  toast.error(botErrorMessage(error))
-                )
-            }
-          : null
-      }
-    />
-  )
-}
-
-/** "Permission · Bash" when the tool is known, else what any approval says. */
-const permission = (t: Translate, tool: string | null): string =>
-  tool
-    ? t('bots.needs.permissionTool', 'Permission · {{tool}}', { tool })
-    : t('bots.needs.permission', 'Permission needed')
 
 /** A worker's terminal or a terminal run asks in its own pane. */
 const paneOpener = (row: BotSessionActivityRow, bot: BotOnHost): (() => void) | null =>
@@ -168,7 +87,7 @@ function SessionRowNeed({
   const tool = row.kind === 'worker' ? (row.tool ?? null) : null
   const asks =
     row.dot === 'permission'
-      ? permission(t, tool?.name ?? null)
+      ? permissionNeedText(t, tool?.name ?? null)
       : t('bots.needs.waiting', 'Waiting for you')
   return (
     <NeedRow

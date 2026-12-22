@@ -21768,9 +21768,6 @@
           "92bac3217e": "Ne plus demander"
         },
         "skip": {
-          "saved": "Cette confirmation sera ignorée la prochaine fois.",
-          "savedDescription": "Vous pouvez changer cela dans les paramètres.",
-          "openSettings": "Ouvrir les paramètres",
           "preference": {
             "0b0cb6e3f9": "Impossible d'enregistrer la préférence de confirmation."
           }
@@ -34208,8 +34205,9 @@
       "groupAttachFailed": "Impossible de joindre les fichiers. Renvoyez dans un instant.",
       "groupMentionAmbiguous": "Corrigez la mention de bot ambiguë avant d’envoyer.",
       "groupMentionUnavailable": "Corrigez la mention de bot indisponible ou ambiguë avant d’envoyer.",
-      "groupReplierNotMember": "Choisissez un membre actuel du salon dans Réponses du salon.",
+      "groupReplierNotMember": "Choisissez d’abord un membre du salon sous « Réponses : ».",
       "groupMailNeverStarted": "Ce message n’a jamais lancé de tour.",
+      "groupRemoteCompact": "{{name}} s’exécute sur {{host}}, il est donc impossible de le compacter d’ici.",
       "groupRemoteUnreachable": "Impossible de joindre {{host}}. {{detail}}",
       "groupRemoteUnreachableRetry": "Impossible de joindre {{host}}. {{detail}} Publiez à nouveau pour réessayer.",
       "googleAccountsChanged": "Ses comptes Google ont changé depuis que vous les avez ouverts. Vérifiez-les et enregistrez à nouveau.",
@@ -36726,5 +36724,24 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "La distribution WSL « {{distro}} » n’est pas en cours d’exécution.",
     "startAndRetry": "Démarrer et réessayer"
+  },
+  "agentHooks": {
+    "removeFailedTitle": "Impossible de supprimer les hooks CLI pour {{agent}}",
+    "removeFailedTitleCount": "Impossible de supprimer les hooks CLI pour {{n}} agents",
+    "tryAgain": "Réessayer",
+    "copyPath": "Copier le chemin",
+    "copyPaths": "Copier les chemins",
+    "liveStatusFailedTitle": "Impossible d’activer le statut en direct pour {{agent}}",
+    "liveStatusFailedTitleCount": "Impossible d’activer le statut en direct pour {{n}} agents",
+    "liveStatusFailedBody": "Corrigez l’erreur de syntaxe dans le <file>fichier de paramètres {{agent}}</file>, puis réessayez.",
+    "liveStatusFailedBodyMany": "Corrigez les erreurs de syntaxe dans leurs <file>fichiers de paramètres</file>, puis réessayez.",
+    "failedPermission": "Orca n’est pas autorisé à modifier le <file>fichier de paramètres {{agent}}</file>.",
+    "failedPermissionMany": "Orca n’est pas autorisé à modifier leurs <file>fichiers de paramètres</file>.",
+    "failedRead": "Orca n’a pas pu lire le <file>fichier de paramètres {{agent}}</file>.",
+    "failedReadMany": "Orca n’a pas pu lire leurs <file>fichiers de paramètres</file>.",
+    "failedDiskFull": "Votre disque est plein.",
+    "failedNotFound": "Orca n’a pas trouvé {{agent}} sur cet ordinateur.",
+    "failedVersion": "Cette version de {{agent}} ne prend pas en charge le statut en direct.",
+    "failedSave": "Orca n’a pas pu enregistrer vos paramètres."
   }
 }

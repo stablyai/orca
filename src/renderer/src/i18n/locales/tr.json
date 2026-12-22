@@ -21876,9 +21876,6 @@
           "92bac3217e": "Bir daha sorma"
         },
         "skip": {
-          "saved": "Bir sonraki sefer bu onayı atlayacağız.",
-          "savedDescription": "Bunu Ayarlar'dan değiştirebilirsiniz.",
-          "openSettings": "Ayarları Aç",
           "preference": {
             "0b0cb6e3f9": "Onay tercihi kaydedilemedi."
           }
@@ -33093,8 +33090,9 @@
       "groupAttachFailed": "Dosyalar eklenemedi. Biraz sonra yeniden göndermeyi deneyin.",
       "groupMentionAmbiguous": "Göndermeden önce belirsiz bot bahsetmesini düzeltin.",
       "groupMentionUnavailable": "Göndermeden önce kullanılamayan veya belirsiz bot bahsetmesini düzeltin.",
-      "groupReplierNotMember": "Oda yanıtları bölümünde mevcut bir oda üyesi seçin.",
+      "groupReplierNotMember": "Önce “Yanıtlar:” altında bir oda üyesi seçin.",
       "groupMailNeverStarted": "Bu posta hiçbir tur başlatmadı.",
+      "groupRemoteCompact": "{{name}}, {{host}} üzerinde çalışıyor; bu yüzden buradan sıkıştırılamaz.",
       "groupRemoteUnreachable": "{{host}} cihazına ulaşılamadı. {{detail}}",
       "groupRemoteUnreachableRetry": "{{host}} cihazına ulaşılamadı. {{detail}} Yeniden denemek için tekrar gönderin.",
       "composioKeyCantCreateSessions": "Bu Composio anahtarı oturum oluşturamıyor. {{permission}} izni gerekir.",
@@ -36065,5 +36063,24 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL dağıtımı '{{distro}}' çalışmıyor.",
     "startAndRetry": "Başlat ve yeniden dene"
+  },
+  "agentHooks": {
+    "removeFailedTitle": "{{agent}} için CLI kancaları kaldırılamadı",
+    "removeFailedTitleCount": "{{n}} ajan için CLI kancaları kaldırılamadı",
+    "tryAgain": "Yeniden dene",
+    "copyPath": "Yolu kopyala",
+    "copyPaths": "Yolları kopyala",
+    "liveStatusFailedTitle": "{{agent}} için canlı durum açılamadı",
+    "liveStatusFailedTitleCount": "{{n}} ajan için canlı durum açılamadı",
+    "liveStatusFailedBody": "<file>{{agent}} ayar dosyasındaki</file> söz dizimi hatasını düzeltip tekrar deneyin.",
+    "liveStatusFailedBodyMany": "<file>Ayar dosyalarındaki</file> söz dizimi hatalarını düzeltip tekrar deneyin.",
+    "failedPermission": "Orca’nın <file>{{agent}} ayar dosyasını</file> değiştirme izni yok.",
+    "failedPermissionMany": "Orca’nın <file>ayar dosyalarını</file> değiştirme izni yok.",
+    "failedRead": "Orca <file>{{agent}} ayar dosyasını</file> okuyamadı.",
+    "failedReadMany": "Orca <file>ayar dosyalarını</file> okuyamadı.",
+    "failedDiskFull": "Diskiniz dolu.",
+    "failedNotFound": "Orca bu bilgisayarda {{agent}} uygulamasını bulamadı.",
+    "failedVersion": "Bu {{agent}} sürümü canlı durumu desteklemiyor.",
+    "failedSave": "Orca ayarlarınızı kaydedemedi."
   }
 }

@@ -20779,9 +20779,6 @@
           "92bac3217e": "今後表示しない"
         },
         "skip": {
-          "saved": "次回からはこの確認は省略させていただきます。",
-          "savedDescription": "これは設定で変更できます。",
-          "openSettings": "設定を開く",
           "preference": {
             "0b0cb6e3f9": "確認設定を保存できませんでした。"
           }
@@ -34219,8 +34216,9 @@
       "groupAttachFailed": "ファイルを添付できませんでした。少ししてからもう一度送信してください。",
       "groupMentionAmbiguous": "送信する前に、あいまいなボットのメンションを修正してください。",
       "groupMentionUnavailable": "送信する前に、利用できないかあいまいなボットのメンションを修正してください。",
-      "groupReplierNotMember": "ルームの返信で現在のルームメンバーを選択してください。",
+      "groupReplierNotMember": "先に「返信:」でルームメンバーを選択してください。",
       "groupMailNeverStarted": "このメールはターンを開始しませんでした。",
+      "groupRemoteCompact": "{{name}} は {{host}} で動作しているため、ここからは圧縮できません。",
       "groupRemoteUnreachable": "{{host}} に接続できませんでした。{{detail}}",
       "groupRemoteUnreachableRetry": "{{host}} に接続できませんでした。{{detail}} もう一度投稿すると再試行します。",
       "googleAccountsChanged": "開いた後に Google アカウントが変更されました。確認してから、もう一度保存してください。",
@@ -36051,5 +36049,24 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL ディストリビューション '{{distro}}' は実行されていません。",
     "startAndRetry": "起動して再試行"
+  },
+  "agentHooks": {
+    "removeFailedTitle": "{{agent}} の CLI フックを削除できませんでした",
+    "removeFailedTitleCount": "{{n}} 件のAgentの CLI フックを削除できませんでした",
+    "tryAgain": "再試行",
+    "copyPath": "パスをコピー",
+    "copyPaths": "パスをコピー",
+    "liveStatusFailedTitle": "{{agent}} のライブステータスをオンにできませんでした",
+    "liveStatusFailedTitleCount": "{{n}} 件のAgentのライブステータスをオンにできませんでした",
+    "liveStatusFailedBody": "<file>{{agent}} の設定ファイル</file>の構文エラーを修正してから、もう一度お試しください。",
+    "liveStatusFailedBodyMany": "<file>設定ファイル</file>の構文エラーを修正してから、もう一度お試しください。",
+    "failedPermission": "Orca には <file>{{agent}} の設定ファイル</file>を変更する権限がありません。",
+    "failedPermissionMany": "Orca には<file>設定ファイル</file>を変更する権限がありません。",
+    "failedRead": "Orca は <file>{{agent}} の設定ファイル</file>を読み取れませんでした。",
+    "failedReadMany": "Orca は<file>設定ファイル</file>を読み取れませんでした。",
+    "failedDiskFull": "ディスクがいっぱいです。",
+    "failedNotFound": "このコンピューターで {{agent}} が見つかりませんでした。",
+    "failedVersion": "このバージョンの {{agent}} はライブステータスに対応していません。",
+    "failedSave": "Orca は設定を保存できませんでした。"
   }
 }

@@ -21873,9 +21873,6 @@
           "92bac3217e": "Nicht erneut fragen"
         },
         "skip": {
-          "saved": "Diese Bestätigung wird beim nächsten Mal übersprungen.",
-          "savedDescription": "Dies lässt sich in den Einstellungen ändern.",
-          "openSettings": "Einstellungen öffnen",
           "preference": {
             "0b0cb6e3f9": "Die Bestätigungseinstellung konnte nicht gespeichert werden."
           }
@@ -34031,8 +34028,9 @@
       "groupAttachFailed": "Die Dateien konnten nicht angehängt werden. Sende gleich noch einmal.",
       "groupMentionAmbiguous": "Korrigiere die mehrdeutige Bot-Erwähnung vor dem Senden.",
       "groupMentionUnavailable": "Korrigiere die nicht verfügbare oder mehrdeutige Bot-Erwähnung vor dem Senden.",
-      "groupReplierNotMember": "Wähle unter Antworten im Raum ein aktuelles Raummitglied.",
+      "groupReplierNotMember": "Wähle zuerst unter „Antworten:“ ein Raummitglied aus.",
       "groupMailNeverStarted": "Diese Nachricht hat nie einen Durchgang gestartet.",
+      "groupRemoteCompact": "{{name}} läuft auf {{host}} und kann deshalb von hier aus nicht komprimiert werden.",
       "groupRemoteUnreachable": "{{host}} war nicht erreichbar. {{detail}}",
       "groupRemoteUnreachableRetry": "{{host}} war nicht erreichbar. {{detail}} Poste erneut, um es noch einmal zu versuchen.",
       "googleAccountsChanged": "Seine Google-Konten haben sich geändert, seit du sie geöffnet hast. Prüfe sie und speichere erneut.",
@@ -36062,5 +36060,24 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL-Distribution '{{distro}}' läuft nicht.",
     "startAndRetry": "Starten und erneut versuchen"
+  },
+  "agentHooks": {
+    "removeFailedTitle": "CLI-Hooks für {{agent}} konnten nicht entfernt werden",
+    "removeFailedTitleCount": "CLI-Hooks für {{n}} Agenten konnten nicht entfernt werden",
+    "tryAgain": "Erneut versuchen",
+    "copyPath": "Pfad kopieren",
+    "copyPaths": "Pfade kopieren",
+    "liveStatusFailedTitle": "Live-Status für {{agent}} konnte nicht aktiviert werden",
+    "liveStatusFailedTitleCount": "Live-Status für {{n}} Agenten konnte nicht aktiviert werden",
+    "liveStatusFailedBody": "Behebe den Syntaxfehler in der <file>{{agent}}-Einstellungsdatei</file> und versuche es erneut.",
+    "liveStatusFailedBodyMany": "Behebe die Syntaxfehler in ihren <file>Einstellungsdateien</file> und versuche es erneut.",
+    "failedPermission": "Orca hat keine Berechtigung, die <file>{{agent}}-Einstellungsdatei</file> zu ändern.",
+    "failedPermissionMany": "Orca hat keine Berechtigung, ihre <file>Einstellungsdateien</file> zu ändern.",
+    "failedRead": "Orca konnte die <file>{{agent}}-Einstellungsdatei</file> nicht lesen.",
+    "failedReadMany": "Orca konnte ihre <file>Einstellungsdateien</file> nicht lesen.",
+    "failedDiskFull": "Dein Datenträger ist voll.",
+    "failedNotFound": "Orca konnte {{agent}} auf diesem Computer nicht finden.",
+    "failedVersion": "Diese {{agent}}-Version unterstützt den Live-Status nicht.",
+    "failedSave": "Orca konnte deine Einstellungen nicht speichern."
   }
 }
