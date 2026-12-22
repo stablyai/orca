@@ -8,11 +8,15 @@ import {
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 
-const uploadSlotSchema = z.looseObject({ uploadId: z.string() })
 const storedAttachmentSchema = z.looseObject({
   path: z.string(),
   name: z.string(),
   byteLength: z.number()
+})
+
+const uploadSlotSchema = z.looseObject({
+  uploadId: z.string(),
+  committed: storedAttachmentSchema.optional()
 })
 
 const attachmentUploadStart = bindDeferredRpcOperation(
@@ -63,7 +67,7 @@ export async function uploadMobileAgentSessionAttachment(
   args: { sessionId: string; name: string; base64: string; pasteId?: string },
   onAbortFailure?: (abort: () => Promise<unknown>) => void
 ): Promise<AgentSessionAttachmentUploadCommitResult> {
-  const { uploadId } = attachmentUploadStart.interpret(
+  const { uploadId, committed } = attachmentUploadStart.interpret(
     await attachmentUploadStart.request(client, {
       ...agentSessionAttachmentUploadDestination(args.sessionId),
       ...(args.pasteId ? { pasteId: args.pasteId } : {}),
@@ -71,6 +75,9 @@ export async function uploadMobileAgentSessionAttachment(
       byteLength: base64DecodedByteLength(args.base64)
     })
   )
+  if (args.pasteId && committed) {
+    return committed
+  }
   try {
     for (const chunk of agentSessionAttachmentAppends(args.base64)) {
       attachmentUploadAppend.interpret(

@@ -1,3 +1,11 @@
+export type UploadRequest = {
+  callerKey: string
+  sessionId?: string
+  pasteId?: string
+  name: string
+  byteLength: number
+}
+
 /** An upload being received: where its bytes go, how many came, and what teardown may undo. */
 export type InFlightUpload = {
   callerKey: string
@@ -17,14 +25,7 @@ export type InFlightUpload = {
   part: boolean
 }
 
-export function createInFlightUpload(args: {
-  callerKey: string
-  uploadDir: string
-  name: string
-  sessionId?: string
-  pasteId?: string
-  byteLength: number
-}): InFlightUpload {
+export function createInFlightUpload(args: UploadRequest & { uploadDir: string }): InFlightUpload {
   return {
     callerKey: args.callerKey,
     uploadDir: args.uploadDir,

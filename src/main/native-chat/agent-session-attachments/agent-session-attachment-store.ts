@@ -3,7 +3,8 @@
 import { AttachmentUploaderChats } from './agent-session-attachment-uploader-chats'
 import {
   createInFlightUpload,
-  type InFlightUpload
+  type InFlightUpload,
+  type UploadRequest
 } from './agent-session-attachment-in-flight-upload'
 import { readAttachmentPreview } from './agent-session-attachment-preview-read'
 import { readAttachmentTextChunk } from './agent-session-attachment-text-read'
@@ -14,7 +15,8 @@ import { appendFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   sanitizeAgentSessionAttachmentName,
-  type AgentSessionAttachmentUploadCommitResult
+  type AgentSessionAttachmentUploadCommitResult,
+  type AgentSessionAttachmentUploadStartResult
 } from '../../../shared/agent-session/agent-session-attachments'
 import type { RuntimeFilePreviewResult } from '../../../shared/file-content/runtime-file-read'
 import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
@@ -33,13 +35,6 @@ const UPLOAD_MAX_CONCURRENT = 8
 const MAX_QUEUED_APPEND_CHUNKS = 8
 const UPLOAD_IDLE_TTL_MS = 5 * 60 * 1000
 const NOT_FOUND = 'Attachment upload was not found'
-type UploadRequest = {
-  callerKey: string
-  sessionId?: string
-  pasteId?: string
-  name: string
-  byteLength: number
-}
 type OwnedUpload = { callerKey: string; uploadId: string }
 
 export type AgentSessionAttachmentStoreOptions = {
@@ -73,23 +68,29 @@ export class AgentSessionAttachmentStore {
     return this.uploads.has(uploadId) || this.contentWrites.has(uploadId)
   }
 
-  async startUpload(args: UploadRequest & { sessionId: string }): Promise<{ uploadId: string }> {
+  async startUpload(
+    args: UploadRequest & { sessionId: string }
+  ): Promise<AgentSessionAttachmentUploadStartResult> {
     if (!this.options.hasSession(args.sessionId)) {
       throw new Error('This chat is not on this host')
     }
     if (args.pasteId) {
-      // A reconnect can lose even the start reply. Retire that pick under the same device and chat.
-      const prior = this.uploads.findId(
+      // The prior commit may still be renaming its file when the phone reconnects.
+      const releasing = this.uploads.retireMatching(
         (u) =>
           u.pasteId === args.pasteId &&
           u.callerKey === args.callerKey &&
           u.sessionId === args.sessionId
       )
-      if (prior) {
-        void this.abortUpload({ callerKey: args.callerKey, uploadId: prior })
+      if (releasing) {
+        await releasing
+        if (!this.options.hasSession(args.sessionId)) {
+          throw new Error('This chat is not on this host')
+        }
       }
     }
-    return this.stageUpload(args)
+    const prior = args.pasteId ? this.uploadedFor.replay(args) : undefined
+    return prior ?? this.stageUpload(args)
   }
 
   /** Only after the caller has verified the destination on this host. */
@@ -191,6 +192,7 @@ export class AgentSessionAttachmentStore {
       throw new Error('Attachment chunk is still being written')
     }
     const finalPath = join(upload.uploadDir, upload.name)
+    const result = { path: finalPath, name: upload.name, byteLength: upload.receivedLength }
     // Keep uploads in flight until rename so slow commits cannot race part-file sweeping.
     this.uploads.begin(args.uploadId)
     try {
@@ -202,15 +204,13 @@ export class AgentSessionAttachmentStore {
         join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE),
         finalPath
       )
-      if (upload.sessionId !== null) {
-        this.uploadedFor.remember(args.uploadId, upload.sessionId)
-      }
+      this.uploadedFor.remember(args.uploadId, upload, result)
     } catch (error) {
       await this.settleFailed(args.uploadId, upload, error)
     }
     // Aborted mid-rename: the file stays unclaimed, so the sweep's unclaimed rule removes it.
     await this.settle(args.uploadId, upload, 'done')
-    return { path: finalPath, name: upload.name, byteLength: upload.receivedLength }
+    return result
   }
 
   /** Fresh files rely on the sweep's one-hour grace rather than in-flight tracking. */
