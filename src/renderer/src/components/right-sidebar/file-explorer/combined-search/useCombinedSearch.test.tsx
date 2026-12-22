@@ -56,7 +56,7 @@ afterEach(() => {
 })
 
 /** The search field as the Files pane mounts it: keyed per worktree, opening on its initial draft. */
-function renderField(worktreeId: string) {
+function renderField(worktreeId: string, foldersPending = () => false) {
   return renderHook(() => {
     const [start] = useState(() => getInitialSearchDraft(worktreeId))
     const [query, setQuery] = useState(start.text)
@@ -66,6 +66,7 @@ function renderField(worktreeId: string) {
       query,
       setQuery,
       nameMatches: query.trim() ? { total: 0, matches: [] } : null,
+      folderMatches: { total: 0, matches: [], pending: foldersPending() },
       namesLoading: false,
       namesError: null,
       onOpenName: noop,
@@ -127,6 +128,16 @@ async function advanceFakeClock(ms = 300): Promise<void> {
 }
 
 describe('combined search text state', () => {
+  it('keeps the field loading until the folder walk settles', () => {
+    let walking = true
+    const { result, rerender } = renderField('wt-folders', () => walking)
+    act(() => result.current.field.onQueryChange('folder'))
+    expect(result.current.field.loading).toBe(true)
+    walking = false
+    rerender()
+    expect(result.current.field.loading).toBe(false)
+  })
+
   it('scans a one-character query seeded on a cold open exactly once', async () => {
     useAppStore.setState({ activeWorktreeId: 'wt-seed' })
     useAppStore.getState().showRightSidebarSearch({ query: 'x' })

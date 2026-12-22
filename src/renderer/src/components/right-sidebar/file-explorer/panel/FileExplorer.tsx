@@ -182,7 +182,6 @@ function FileExplorerFiles(): React.JSX.Element {
       openSearch()
     }
   }, [activeWorktreeId, openSearch, searchOpen])
-  const hasNameFilter = searchActive
 
   const {
     rowProjection,
@@ -201,14 +200,17 @@ function FileExplorerFiles(): React.JSX.Element {
   )
   const rowExpandedPaths = expanded
   const visibleRowCount = rowProjection.getVisibleCount()
-  const manualRefresh = useFileExplorerManualRefresh(tree.refreshTree)
-  const canCollapseAll = !hasNameFilter && expanded.size > 0
+  const manualRefresh = useFileExplorerManualRefresh(
+    searchActive ? null : tree.refreshTree,
+    () => searchControlRef.current?.foldersLoading === true
+  )
+  const canCollapseAll = !searchActive && expanded.size > 0
   const handleCollapseAll = useCallback(() => {
-    if (!activeWorktreeId || hasNameFilter) {
+    if (!activeWorktreeId || searchActive) {
       return
     }
     collapseAllDirs(activeWorktreeId)
-  }, [activeWorktreeId, collapseAllDirs, hasNameFilter])
+  }, [activeWorktreeId, collapseAllDirs, searchActive])
   const handleToggleDotfiles = useCallback(() => {
     if (activeWorktreeId) {
       toggleShowDotfilesForWorktree(activeWorktreeId)
@@ -313,7 +315,7 @@ function FileExplorerFiles(): React.JSX.Element {
           workspaceId={activeWorktreeId}
           hostOnly={readOnly}
           refresh={manualRefresh}
-          canRefresh={!searchActive}
+          canRefresh={Boolean(worktreePath)}
           canCollapseAll={canCollapseAll}
           onCollapseAll={handleCollapseAll}
           showGitIgnoredFilesToggle={activeRepoSupportsGit}

@@ -5,6 +5,7 @@ import {
   writeWorkspaceFileDragPaths,
   writeWorkspaceFileDragSourceIfResolved
 } from '@/lib/files/drop/workspace-file-drag'
+import { getSelectedFolderTwinHostId } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { getFileExplorerOperationExecutionHostId } from '../navigation/file-explorer-operation-owner'
@@ -79,7 +80,12 @@ export function useNameMatchRowActions({
       state.clearPendingExplorerReveal(state.pendingExplorerReveal)
     }
   }, [actionOwner])
-  useLayoutEffect(() => cancelTreeAction, [activeWorktreeId, displayRootPath, cancelTreeAction])
+  // Why: a folder twin can switch hosts without a new ID or root, and the row belongs to the old host.
+  const folderHostId = useAppStore((s) => getSelectedFolderTwinHostId(s, activeWorktreeId))
+  useLayoutEffect(
+    () => cancelTreeAction,
+    [activeWorktreeId, displayRootPath, folderHostId, cancelTreeAction]
+  )
   useLayoutEffect(() => {
     if (searchActive) {
       cancelTreeAction()

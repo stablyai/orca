@@ -9,14 +9,14 @@ type Walk = {
   reject: (error: unknown) => void
 }
 
-const state: { walks: Walk[]; runtimeDisconnected: boolean } = vi.hoisted(() => ({
+const state: { walks: Walk[]; runtimeConnection: string } = vi.hoisted(() => ({
   walks: [],
-  runtimeDisconnected: false
+  runtimeConnection: 'connected'
 }))
 
 vi.mock('@/store/use-app-store-keys', () => ({ useAppStoreKey: () => undefined }))
 vi.mock('@/store/slices/runtime-status/views/use-runtime-status-view', () => ({
-  useRuntimeHostDisconnected: () => state.runtimeDisconnected
+  useRuntimeHostStatusSelector: () => state.runtimeConnection
 }))
 vi.mock('@/runtime/files/reads/runtime-directory-page-client', () => ({
   readRuntimeDirectoryPage: vi.fn()
@@ -61,7 +61,7 @@ function render(initial: Props) {
 
 beforeEach(() => {
   state.walks = []
-  state.runtimeDisconnected = false
+  state.runtimeConnection = 'connected'
 })
 
 describe('useFileExplorerFolderList', () => {
@@ -79,13 +79,13 @@ describe('useFileExplorerFolderList', () => {
 
   it('walks again when a runtime host reconnects after a failed walk', async () => {
     const hook = render({ rootPath: '/repo' })
-    state.runtimeDisconnected = true
+    state.runtimeConnection = 'reconnecting'
     hook.rerender({ rootPath: '/repo' })
     await act(async () => state.walks.at(-1)!.reject(new Error('host offline')))
     expect(hook.result.current.error).not.toBeNull()
     const walksBefore = state.walks.length
 
-    state.runtimeDisconnected = false
+    state.runtimeConnection = 'connected'
     hook.rerender({ rootPath: '/repo' })
 
     expect(state.walks.length).toBe(walksBefore + 1)

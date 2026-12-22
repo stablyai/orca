@@ -4,6 +4,17 @@ import { describe, expect, it } from 'vitest'
 import { useFileExplorerManualRefresh } from './useFileExplorerManualRefresh'
 
 describe('useFileExplorerManualRefresh', () => {
+  it('rescans an active search only when the previous walk has settled', () => {
+    let walking = true
+    const hook = renderHook(() => useFileExplorerManualRefresh(null, () => walking))
+    act(() => hook.result.current.handleRefresh())
+    expect(hook.result.current.refreshCount).toBe(0)
+    walking = false
+    act(() => hook.result.current.handleRefresh())
+    expect(hook.result.current.refreshCount).toBe(1)
+    expect(hook.result.current.isRefreshing).toBe(false)
+  })
+
   it('counts each manual refresh so an open search can walk again', async () => {
     let finish = () => {}
     const refreshTree = () =>

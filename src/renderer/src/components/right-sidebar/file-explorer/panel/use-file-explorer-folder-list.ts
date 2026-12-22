@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { useRuntimeHostDisconnected } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
+import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { readRuntimeDirectoryPage } from '@/runtime/files/reads/runtime-directory-page-client'
 import { getRuntimeGitIgnoredPaths } from '@/runtime/source-control/git/runtime-git-status-client'
 import {
@@ -61,8 +62,9 @@ export function useFileExplorerFolderList({
     connectionId ? states.get(connectionId)?.status : undefined
   )
   // Why: runtime owners have no connection ID, so a failed walk retries when the host reconnects.
-  const runtimeDisconnected = useRuntimeHostDisconnected(
-    operationOwner.kind === 'runtime' ? operationOwner.environmentId : null
+  const runtimeConnection = useRuntimeHostStatusSelector(
+    operationOwner.kind === 'runtime' ? operationOwner.environmentId : null,
+    runtimeHostConnectionStateForEntry
   )
   const key = [
     worktreeId,
@@ -70,7 +72,7 @@ export function useFileExplorerFolderList({
     rootPath,
     ownerKey,
     connectionStatus ?? '',
-    runtimeDisconnected,
+    runtimeConnection,
     rescanToken,
     showDotfiles,
     hideGitIgnored

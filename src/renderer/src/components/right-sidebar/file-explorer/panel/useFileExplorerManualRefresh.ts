@@ -2,7 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 const REFRESH_SPINNER_DELAY_MS = 200
 
-export function useFileExplorerManualRefresh(refreshTree: () => Promise<unknown>): {
+export function useFileExplorerManualRefresh(
+  refreshTree: (() => Promise<unknown>) | null,
+  foldersLoading?: () => boolean
+): {
   isRefreshing: boolean
   showRefreshSpinner: boolean
   handleRefresh: () => void
@@ -36,9 +39,15 @@ export function useFileExplorerManualRefresh(refreshTree: () => Promise<unknown>
       return
     }
 
+    if (!refreshTree && foldersLoading?.()) {
+      return
+    }
+    setRefreshCount((count) => count + 1)
+    if (!refreshTree) {
+      return
+    }
     isRefreshingRef.current = true
     setIsRefreshing(true)
-    setRefreshCount((count) => count + 1)
     // Delay the spinner so fast local refreshes do not flicker while slow SSH refreshes remain visible.
     spinnerTimerRef.current = window.setTimeout(
       () => setShowRefreshSpinner(true),
@@ -53,7 +62,7 @@ export function useFileExplorerManualRefresh(refreshTree: () => Promise<unknown>
       setShowRefreshSpinner(false)
       setIsRefreshing(false)
     })
-  }, [clearSpinnerTimer, refreshTree])
+  }, [clearSpinnerTimer, foldersLoading, refreshTree])
 
   return { isRefreshing, showRefreshSpinner, handleRefresh, refreshCount }
 }

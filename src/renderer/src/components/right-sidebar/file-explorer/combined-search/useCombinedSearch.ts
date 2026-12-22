@@ -269,7 +269,7 @@ export function useCombinedSearch({
     inputRef,
     field: {
       query,
-      loading: hasQuery && (namesLoading || textPending),
+      loading: hasQuery && (namesLoading || textPending || folderMatches?.pending === true),
       caseSensitive,
       wholeWord,
       useRegex,

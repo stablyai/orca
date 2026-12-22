@@ -32,6 +32,7 @@ import { collectListedFolders } from './listed-folder-paths'
 import type { OpenExplorerSearchOptions } from '../selection/file-explorer-search-shortcut'
 
 export type FileExplorerSearchControl = {
+  foldersLoading: boolean
   clear: () => void
   open: (options?: OpenExplorerSearchOptions) => void
 }
@@ -333,10 +334,11 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
       }
     })
   }, [inputRef])
-  useImperativeHandle(controlRef, () => ({ clear: clearQuery, open: openSearch }), [
-    clearQuery,
-    openSearch
-  ])
+  useImperativeHandle(
+    controlRef,
+    () => ({ foldersLoading: folderListing.loading, clear: clearQuery, open: openSearch }),
+    [folderListing.loading, clearQuery, openSearch]
+  )
   const clearAndCloseForReveal = useCallback(() => {
     clearQuery()
     onCloseSearch(false)
