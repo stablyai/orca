@@ -34,7 +34,7 @@ import { CodexRuntimeHomeRouting } from './runtime-home-service-home-routing'
 import { blockedWslDistroForExec } from '../../../wsl/discovery/wsl-background-exec-gate'
 import { getWslHomeAsync } from '../../../wsl/discovery/distro-catalog'
 import type { CodexHomeLaunchOptions } from '../runtime-home-service-types'
-import { hostSystemCodexSelectionActive } from './host-system-codex-selection'
+import { isSystemCodexSelection } from './host-system-codex-selection'
 
 export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
   protected initializeLastSyncedState(): void {
@@ -290,7 +290,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
   }
 
   private isHostSystemDefaultSessionMigrationRouteSelected(): boolean {
-    return hostSystemCodexSelectionActive(this.store.getSettings())
+    return isSystemCodexSelection(this.store.getSettings(), hasCustomCodexHomeOverrideForLaunch())
   }
 
   prepareHostSystemDefaultSessionMigrationPass(

@@ -14,7 +14,7 @@ import {
   AgentLaunchStructuredSessionRefusedError,
   type AgentLaunchSurfaceFactory
 } from '../../../../agent-launch/agent-launch-surface-factories'
-import { launchWarning, requireInstalledHost } from './agent-launch-surface-helpers'
+import { launchWarning, requireInstalledHost } from './agent-launch-surface-checks'
 import { callerTabPerson } from '../../../../bots/team-share/teammate-rules'
 import { isPersonRpcCaller } from '../../callers/rpc-caller-identity'
 import { chatAuthorOf } from '../../../../bots/team-share/bot-share-chats'
