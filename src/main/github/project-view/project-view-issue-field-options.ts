@@ -73,7 +73,8 @@ function isRetryable(error: GitHubProjectViewError): boolean {
     error.type === 'rate_limited' ||
     error.type === 'auth_required' ||
     error.type === 'scope_missing' ||
-    error.reason === 'request_failed'
+    // A timed-out lookup stays cached; retrying it would hold back every load while GitHub hangs.
+    (error.reason === 'request_failed' && !error.detail?.includes('timed out'))
   )
 }
 

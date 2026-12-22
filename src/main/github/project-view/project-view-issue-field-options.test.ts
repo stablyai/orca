@@ -6,31 +6,35 @@ import { fillIssueFieldOptions, parseIssueFieldOptions } from './project-view-is
 
 const PRIORITY = { id: 'PVTSSF_priority', name: 'Priority' }
 
-it('orders rows by an issue-field single select whose project options GitHub omits', () => {
+function orderByPriority(projectOptions: { id: string; name: string }[]) {
   const priority = normalizeField({
     ...PRIORITY,
     __typename: 'ProjectV2SingleSelectField',
     dataType: 'SINGLE_SELECT',
-    options: []
+    options: projectOptions
   })
   if (!priority) {
     throw new Error('Priority field did not normalize')
   }
-  const linkedOptions = parseIssueFieldOptions([
-    null,
-    { id: 'PVTSSF_status', issueField: null },
-    {
-      id: PRIORITY.id,
-      issueField: {
-        options: [
-          { id: 'IFSSO_low', priority: 4 },
-          { id: 'IFSSO_urgent', priority: 1 },
-          { id: 'IFSSO_medium', priority: 3 },
-          { id: 'IFSSO_high', priority: 2 }
+  const linkedOptions = parseIssueFieldOptions(
+    projectOptions.length > 0
+      ? []
+      : [
+          null,
+          { id: 'PVTSSF_status', issueField: null },
+          {
+            id: PRIORITY.id,
+            issueField: {
+              options: [
+                { id: 'IFSSO_low', priority: 4 },
+                { id: 'IFSSO_urgent', priority: 1 },
+                { id: 'IFSSO_medium', priority: 3 },
+                { id: 'IFSSO_high', priority: 2 }
+              ]
+            }
+          }
         ]
-      }
-    }
-  ])
+  )
   const fixture = projectRelationsTableFixture()
   const [template] = fixture.rows
   const rows = ['Low', 'Urgent', 'High', 'Medium', 'Urgent'].map((name, position) => {
@@ -59,11 +63,30 @@ it('orders rows by an issue-field single select whose project options GitHub omi
     linkedOptions
   )
   const [groupField] = view.groupByFields
+  return {
+    groupField,
+    sorted: sortRows({ ...fixture, selectedView: view, rows }, rows).map((row) => row.id),
+    groups: groupRowsByField(groupField, rows).map((group) => group.label)
+  }
+}
 
-  const sorted = sortRows({ ...fixture, selectedView: view, rows }, rows)
-  expect(sorted.map((row) => row.id)).toEqual(['Low', 'Medium', 'High', 'Urgent', 'Urgent'])
-  const groups = groupRowsByField(groupField, rows)
-  expect(groups.map((group) => group.label)).toEqual(['Urgent', 'High', 'Medium', 'Low'])
+it('orders rows by an issue-field single select whether GitHub omits its options or renumbers them', () => {
+  const expected = {
+    sorted: ['Low', 'Medium', 'High', 'Urgent', 'Urgent'],
+    groups: ['Urgent', 'High', 'Medium', 'Low']
+  }
+
+  const omitted = orderByPriority([])
+  expect(omitted).toMatchObject(expected)
   // IFSSO_ ids are not updateProjectV2ItemFieldValue targets, so write surfaces must stay empty.
-  expect(groupField).toMatchObject({ options: [] })
+  expect(omitted.groupField).toMatchObject({ options: [] })
+
+  expect(
+    orderByPriority([
+      { id: 'project-urgent', name: 'Urgent' },
+      { id: 'project-high', name: 'High' },
+      { id: 'project-medium', name: 'Medium' },
+      { id: 'project-low', name: 'Low' }
+    ])
+  ).toMatchObject(expected)
 })
