@@ -77,6 +77,7 @@ export type GoogleSetupChange =
 export class GoogleSetupRuns {
   private runs: Record<string, GoogleSetupRun> | null = null
   private readonly listeners = new Set<(run: GoogleSetupRun) => void>()
+  private readonly forgetListeners = new Set<(botId: string) => void>()
 
   constructor(
     private readonly path: () => string = () =>
@@ -92,6 +93,7 @@ export class GoogleSetupRuns {
     }
     const { [botId]: _gone, ...rest } = runs
     this.storeRuns(rest)
+    this.forgetListeners.forEach((listener) => listener(botId))
   }
 
   get(botId: string): GoogleSetupRun | null {
@@ -141,6 +143,12 @@ export class GoogleSetupRuns {
   onChange(listener: (run: GoogleSetupRun) => void): () => void {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
+  }
+
+  /** Called after a deleted bot's run is dropped. */
+  onForget(listener: (botId: string) => void): () => void {
+    this.forgetListeners.add(listener)
+    return () => this.forgetListeners.delete(listener)
   }
 
   apply(botId: string, actor: GoogleSetupActor, change: GoogleSetupChange): GoogleSetupRun {

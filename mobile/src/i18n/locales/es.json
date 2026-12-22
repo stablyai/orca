@@ -471,7 +471,9 @@
     "diffCard": {
       "copyDiff": "Copiar diff",
       "diffGap": "Líneas no mostradas",
-      "diffTruncated": "Diff truncado"
+      "diffTruncated": "Diff truncado",
+      "linesAdded": "Líneas añadidas",
+      "linesRemoved": "Líneas eliminadas"
     },
     "hostStatus": {
       "continuedOutside": "Continuado fuera de este chat.",
@@ -3174,14 +3176,8 @@
       "addAccountsOnComputer": "Añade cuentas desde Ajustes → Cuentas en el escritorio.",
       "openComputerAccountsHint": "Abre las cuentas de este escritorio"
     },
-    "activeAgents": {
-      "heading": "Activos",
-      "nothingRunning": "Nada en ejecución",
-      "seeAll": "Ver todos los agentes"
-    },
     "bots": {
       "noBotsTitle": "Aún no hay bots",
-      "seeAll": "Ver todos los bots",
       "offOneBody": "Para activarlos, abre Orca en {{host}} y ve a Ajustes › Bots › Activar bots.",
       "offServerBody": "Para activarlos, abre Orca en {{desktop}} y ve a Ajustes › Bots › Activar bots en {{host}}.",
       "offManyTitle": "Los bots están desactivados en tus equipos",
@@ -3203,10 +3199,6 @@
       "pairComputer": "Empareja un equipo para ver aquí sus bots.",
       "needsNewerOrca": "Los bots necesitan una versión más reciente.",
       "search": "Buscar bots",
-      "filterNeedsYou": "Solo los que te necesitan",
-      "filterPaused": "En pausa",
-      "filterPausedLabel": "Mostrar bots en pausa",
-      "clearSearchAndFilters": "Borrar búsqueda y filtros",
       "newGroupOn": "Nuevo grupo en",
       "new": "Nuevo bot o grupo",
       "loading": "Cargando bots…",
@@ -3216,7 +3208,10 @@
       "pairTitle": "Bots en tu teléfono",
       "firstBody": "Elige una plantilla o describe lo que quieres que haga tu bot.",
       "discoveryFailed": "No se pudieron cargar los servidores de {{host}}.",
-      "readFailed": "No se pudieron cargar los bots de {{host}}."
+      "readFailed": "No se pudieron cargar los bots de {{host}}.",
+      "invites": "Invitaciones",
+      "cantReachMany": "No se puede conectar con {{count}} computadoras. Sus bots aparecerán cuando vuelvan.",
+      "allBots": "Todos los bots"
     },
     "computers": {
       "pairComputer": "Emparejar un equipo"
@@ -3257,6 +3252,24 @@
       "reorderExplainer": "Arrastra para reordenar. Los 3 primeros aparecen en la barra de pestañas.",
       "saveFailed": "No se pudo guardar el orden de las pestañas. Se restauró el orden anterior.",
       "resetOrder": "Restablecer"
+    },
+    "feed": {
+      "nothingNeedsYou": "Nada requiere tu atención",
+      "moreInSessions": "{{count}} más en Sesiones",
+      "ask": {
+        "plan": "Plan listo para tu revisión",
+        "runProgram": "Quiere ejecutar {{program}}",
+        "runCommand": "Quiere ejecutar un comando",
+        "browser": "Quiere usar el navegador",
+        "editFile": "Quiere editar {{file}}",
+        "editFiles": "Quiere editar archivos",
+        "readFile": "Quiere leer {{file}}",
+        "lookThrough": "Quiere revisar archivos",
+        "webSearch": "Quiere buscar en la web",
+        "openSite": "Quiere abrir {{site}}",
+        "useTool": "Quiere usar {{tool}}"
+      },
+      "moreWaiting": "{{count}} más esperando"
     }
   },
   "hooks": {
@@ -8554,6 +8567,9 @@
       "confirmMaySkipApprovals": "Puede actuar sin preguntar antes",
       "confirmApproveOne": "{{person}} puede aprobar sus solicitudes",
       "confirmApproveMany": "Pueden aprobar sus solicitudes",
+      "confirmApproveOwnerOnly": "Solo tú puedes aprobar las solicitudes del bot",
+      "confirmApproveOnlyOne": "Solo tú y {{person}} podéis aprobar las solicitudes del bot",
+      "confirmApproveOnlyInvited": "Solo tú y las personas invitadas podéis aprobar las solicitudes del bot",
       "confirmGoogle": "Usar tu cuenta de Google",
       "confirmGitHub": "Comentar y hacer push en GitHub como tú",
       "confirmLinear": "Actualizar issues de Linear como tú",
@@ -9261,8 +9277,9 @@
       "groupAttachFailed": "No se pudieron adjuntar los archivos. Vuelve a enviar en un momento.",
       "groupMentionAmbiguous": "Corrige la mención de bot ambigua antes de enviar.",
       "groupMentionUnavailable": "Corrige la mención de bot no disponible o ambigua antes de enviar.",
-      "groupReplierNotMember": "Elige un miembro actual de la sala en Respuestas de la sala.",
+      "groupReplierNotMember": "Primero elige un miembro de la sala en «Respuestas:».",
       "groupMailNeverStarted": "Este mensaje nunca inició un turno.",
+      "groupRemoteCompact": "{{name}} se ejecuta en {{host}}, así que no se puede compactar desde aquí.",
       "groupRemoteUnreachable": "No se pudo contactar con {{host}}. {{detail}}",
       "groupRemoteUnreachableRetry": "No se pudo contactar con {{host}}. {{detail}} Publica de nuevo para reintentarlo.",
       "composioKeyCantCreateSessions": "Esta clave de Composio no puede crear sesiones. Necesita {{permission}}.",
@@ -9693,7 +9710,7 @@
         "readyTitle": "Tu app de Slack está lista",
         "prepare": "Continúa para configurar la app de Slack de este bot y luego apruébala en Slack.",
         "continue": "Continuar configuración",
-        "readyDetail": "Apruébala en Slack para terminar. Si tu espacio de trabajo necesita que un administrador apruebe las apps nuevas, {{name}} se une en cuanto lo haga.",
+        "readyDetail": "Apruébala en Slack para terminar. Puede que Slack pida que un administrador apruebe {{name}} primero. Cuando lo haga, vuelve aquí y apruébala de nuevo.",
         "approve": "Aprobar en Slack",
         "waiting": "Esperando a Slack…",
         "newLink": "Obtener un enlace nuevo",
