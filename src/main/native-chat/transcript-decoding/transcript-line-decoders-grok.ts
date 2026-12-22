@@ -7,7 +7,7 @@ import { extractString } from '../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { timestampMs } from '../../ai-vault/parsing/session-record-time'
 import { stripGrokUserQueryEnvelope } from '../../ai-vault/scanners/grok/session-scanner-grok-user-text'
-import { claudeContentBlocks, toolResultOutput } from './transcript-record-blocks'
+import { blockText, claudeContentBlocks, toolResultOutput } from './transcript-record-blocks'
 import { AGENT_SESSION_PASTED_IMAGE_SUFFIX_SOURCE } from '../../../shared/agent-session/agent-session-attachments'
 
 export function decodeGrokTranscriptLine(
@@ -63,9 +63,9 @@ export function decodeGrokTranscriptLine(
 
   if (type === 'reasoning') {
     const text =
-      extractString(record.text) ??
+      blockText(record.text) ??
       grokSummaryText(record.summary) ??
-      extractString(asRecord(record.content)?.text)
+      blockText(asRecord(record.content)?.text)
     if (!text?.trim()) {
       return null
     }
@@ -139,7 +139,7 @@ function grokToolCallBlocks(value: unknown): NativeChatBlock[] {
 
 function grokSummaryText(value: unknown): string | null {
   if (typeof value === 'string') {
-    return value
+    return blockText(value)
   }
   if (!Array.isArray(value)) {
     return null
@@ -147,7 +147,7 @@ function grokSummaryText(value: unknown): string | null {
   const parts: string[] = []
   for (const item of value) {
     const record = asRecord(item)
-    const text = extractString(record?.text) ?? extractString(record?.summary_text)
+    const text = blockText(record?.text) ?? blockText(record?.summary_text)
     if (text) {
       parts.push(text)
     }

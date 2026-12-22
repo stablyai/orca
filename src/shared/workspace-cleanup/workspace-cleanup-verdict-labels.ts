@@ -20,6 +20,7 @@ export const WORKSPACE_CLEANUP_KEEP_CAUSE_LABELS: Record<WorkspaceCleanupKeepCau
   'project-off': 'cleanup off for this project',
   'rules-off': 'no rule on',
   pinned: 'pinned',
+  'locked-by-git': 'locked by Git',
   'no-rule-matched': 'no rule matched',
   waiting: 'waiting',
   'recently-active': 'used recently',
