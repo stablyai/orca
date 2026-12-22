@@ -1,6 +1,7 @@
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { HostCatalogEntry } from '../host-catalog/host-profile'
+import { isHostPairingRefused } from '../host-descriptors/direct-pairing-installations'
 
 export type MobileHomeClientEntry = {
   hostId: string
@@ -58,11 +59,11 @@ export function reconcileMobileHomeHostStates(
     if (liveIds.has(host.id)) {
       continue
     }
-    const fallback = host.credentialStatus === 'missing' ? 'auth-failed' : 'disconnected'
+    // The pairing can be renewed while this computer has no client.
+    const refused = isHostPairingRefused(host.id)
+    const fallback = host.credentialStatus === 'missing' || refused ? 'auth-failed' : 'disconnected'
     const previousState = next[host.id]
-    const shouldTrack =
-      host.credentialStatus !== 'ready' ||
-      (previousState != null && previousState !== 'disconnected' && previousState !== 'auth-failed')
+    const shouldTrack = host.credentialStatus !== 'ready' || refused || previousState != null
     if (shouldTrack && previousState !== fallback) {
       next[host.id] = fallback
       changed = true

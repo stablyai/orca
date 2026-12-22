@@ -26,7 +26,10 @@ import type {
 } from './mobile-relay-pairing-journal-store'
 import type { PairingRelayLogger } from '../diagnostics/connection/pairing-relay-log'
 import type { recordHostDescriptorFromStatus } from '../host-descriptors/host-descriptor-recorder'
-import { noteHostEndpointReplaced } from '../host-descriptors/direct-pairing-installations'
+import {
+  noteHostEndpointReplaced,
+  setHostPairingRefused
+} from '../host-descriptors/direct-pairing-installations'
 
 type PairingCommitDependencies = {
   platform: string
@@ -51,6 +54,7 @@ function recordWinnerDescriptor(
   hostId: string,
   status: HostStatusReply | null
 ): void {
+  setHostPairingRefused(hostId, false)
   if (!status) {
     noteHostEndpointReplaced(hostId)
     return
