@@ -98,7 +98,7 @@ describe('parseFirefoxProfilesIni', () => {
         isDefault: true
       },
       {
-        name: 'Shared',
+        name: undefined,
         folder: '\\\\fileserver\\profiles\\Shared',
         isDefault: false
       }
@@ -128,7 +128,7 @@ describe('parseFirefoxProfilesIni', () => {
         isDefault: true
       },
       {
-        name: 'dev',
+        name: undefined,
         folder: '/Users/alice/Library/Application Support/Firefox/Profiles/nested/dev',
         isDefault: false
       }
@@ -218,7 +218,7 @@ describe('discoverFirefoxProfiles and detectFirefox with profiles.ini', () => {
       firefoxIniDir(),
       [
         '[Profile0]',
-        'Name=default-release',
+        'Name=Work',
         'IsRelative=1',
         `Path=${relativePath}`,
         '[Profile1]',
@@ -242,7 +242,7 @@ describe('discoverFirefoxProfiles and detectFirefox with profiles.ini', () => {
 
     const profiles = await discoverFirefoxProfiles()
     expect(profiles).toHaveLength(37)
-    expect(profiles[0].name).toBe('default-release')
+    expect(profiles[0].name).toBe('Work')
     expect(profiles.at(-1)?.name).toBe('Personal')
 
     const detected = await detectFirefox()

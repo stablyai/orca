@@ -12,7 +12,7 @@ export type FirefoxInstallLocation = {
 }
 
 export type FirefoxIniProfile = {
-  name: string
+  name?: string
   // Resolved absolute profile folder; stays in main process.
   folder: string
   isDefault: boolean
@@ -171,7 +171,6 @@ export function parseFirefoxProfilesIni(
   }
   flushDraft()
 
-  const pathApi = isWin32Platform(platform) ? win32 : posix
   const profiles: FirefoxIniProfile[] = []
   for (const section of profileSections) {
     if (!section.path || (section.isRelative !== '0' && section.isRelative !== '1')) {
@@ -186,9 +185,8 @@ export function parseFirefoxProfilesIni(
     if (!folder) {
       continue
     }
-    const name = section.name || pathApi.basename(folder) || folder
     profiles.push({
-      name,
+      name: section.name || undefined,
       folder,
       isDefault: section.isDefault
     })

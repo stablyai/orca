@@ -96,7 +96,7 @@ export async function discoverFirefoxProfilesWithFs(
   const isWin32 = process.platform === 'win32'
   const folders: DiscoveredFirefoxProfile[] = []
   const usedIds = new Set<string>()
-  const seenLexical = new Set<string>()
+  const seenLexical = new Map<string, DiscoveredFirefoxProfile | null>()
   const seenRealPaths = new Set<string>()
   const seenInodes = new Set<string>()
   const seenRootInodes = new Set<string>()
@@ -164,9 +164,10 @@ export async function discoverFirefoxProfilesWithFs(
           if (usedIds.has(id)) {
             continue
           }
-          seenLexical.add(lexicalKey)
+          const scanned = { name: firefoxProfileDisplayName(dir), directory: id, folder }
+          seenLexical.set(lexicalKey, scanned)
           usedIds.add(id)
-          folders.push({ name: firefoxProfileDisplayName(dir), directory: id, folder })
+          folders.push(scanned)
         }
       }
     }
@@ -186,11 +187,15 @@ export async function discoverFirefoxProfilesWithFs(
     registered.sort((a, b) => Number(b.isDefault) - Number(a.isDefault))
     for (const profile of registered) {
       const lexicalKey = firefoxProfileFolderKey(profile.folder)
-      if (seenLexical.has(lexicalKey)) {
+      const scanned = seenLexical.get(lexicalKey)
+      // Keep the scanned directory ID. Firefox renames the profile without moving its folder.
+      seenLexical.set(lexicalKey, null)
+      if (scanned !== undefined) {
+        if (scanned && profile.name) {
+          scanned.name = profile.name
+        }
         continue
       }
-      // Mark attempted immediately so repeated missing or duplicate entries in profiles.ini are probed once.
-      seenLexical.add(lexicalKey)
       pending.push({ profile, lexicalKey })
     }
   }
@@ -275,7 +280,8 @@ export async function discoverFirefoxProfilesWithFs(
       seenInodes.add(entryInode)
     }
     usedIds.add(id)
-    folders.push({ name: entry.profile.name, directory: id, folder: entry.profile.folder })
+    const { name, folder } = entry.profile
+    folders.push({ name: name ?? basename(folder), directory: id, folder })
   }
 
   return folders
