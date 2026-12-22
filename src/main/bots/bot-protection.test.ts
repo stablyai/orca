@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
 import { BotUpdate } from '../../shared/rpc-contract/bots-lifecycle-params'
+import { ProfileStateWriterError } from '../persistence/profile-state/writer/profile-state-writer-errors'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { RpcContext } from '../runtime/rpc/core'
@@ -209,6 +210,24 @@ describe('protected bots', () => {
     expect(records[0]?.protected).toBe(true)
     await expect(bots.delete({ botId: 'bot-1' })).rejects.toThrow('is protected from deletion')
     expect(removeBot).not.toHaveBeenCalled()
+  })
+
+  it('says a clear is unconfirmed when it may be on disk and the undo is refused', async () => {
+    const { bots, records, flushToDisk } = controllerWith(
+      makeTestBot({ id: 'bot-1', name: 'Reviewer', protected: true })
+    )
+    const lost = new ProfileStateWriterError('writer-exit', 'writer exited', 'indeterminate')
+    flushToDisk.mockRejectedValueOnce(lost).mockRejectedValueOnce(new Error('revision changed'))
+
+    await expect(bots.update('bot-1', { protected: false })).rejects.toMatchObject({
+      message: expect.stringContaining('check it again after Orca restarts'),
+      cause: lost
+    })
+    expect(records[0]?.protected).toBe(true)
+
+    // An undo that reaches the disk settles it: the save simply failed.
+    flushToDisk.mockRejectedValueOnce(lost)
+    await expect(bots.update('bot-1', { protected: false })).rejects.toBe(lost)
   })
 
   it('discards a bot whose making failed even if it was protected meanwhile', async () => {

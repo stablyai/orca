@@ -1,6 +1,7 @@
 import type { Bot } from '../../shared/bot-types'
 import type { BotControllerDependencies } from './bot-controller'
 import { persistBotStore, type BotStore } from './bot-controller-store'
+import { profileStateWriterFailureOutcome } from '../persistence/profile-state/writer/profile-state-writer-errors'
 
 /** A protected bot stays on its host: bots.delete refuses until the owner clears the flag. */
 export function assertBotNotProtected(bot: Pick<Bot, 'name' | 'protected'>): void {
@@ -12,7 +13,8 @@ export function assertBotNotProtected(bot: Pick<Bot, 'name' | 'protected'>): voi
 }
 
 /** Commits a saved protection change now: a crash inside the save debounce would bring back the old one.
- *  If that fails, the old protection returns, so a refused clear never leaves the bot deletable. */
+ *  If that fails, the old protection returns. A change that may be on disk and can't be undone there is
+ *  reported as unconfirmed: after a restart the bot may have it. */
 export async function persistBotProtection(
   store: BotStore,
   previous: Bot['protected'],
@@ -22,7 +24,16 @@ export async function persistBotProtection(
   await persistBotStore(store).catch(async (error: unknown) => {
     store.saveBot({ ...saved, protected: previous })
     deps.notifyBotsWritten(false)
-    await persistBotStore(store).catch(() => undefined)
+    const undone = await persistBotStore(store).then(
+      () => true,
+      () => false
+    )
+    if (!undone && profileStateWriterFailureOutcome(error) === 'indeterminate') {
+      throw new Error(
+        `Orca couldn't confirm whether the deletion protection change for bot "${saved.name}" was saved. It may take effect after a restart, so check it again after Orca restarts.`,
+        { cause: error }
+      )
+    }
     throw error
   })
 }
