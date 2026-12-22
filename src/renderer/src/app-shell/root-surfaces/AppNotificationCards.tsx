@@ -1,10 +1,12 @@
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import {
   effectiveAgentCliUpdateMode,
-  agentCliPolicy
+  agentCliPolicy,
+  isAgentCliAutoUpdateByDefault,
+  pendingAgentCliAutoUpdateDefault
 } from '../../../../shared/updater/agent-cli-update-mode'
 import type { AppState } from '@/store/types'
-import { Suspense, useState, type JSX } from 'react'
+import { Suspense, useEffect, useState, type JSX } from 'react'
 import type { TopLevelView } from '../../../../shared/ui-chrome/ui-chrome-types'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { CodexSharedSettingsNoticeCard } from '../../components/terminal-pane/provider-notices/codex-settings/CodexSharedSettingsNoticeCard'
@@ -15,12 +17,17 @@ import { StarNagCard } from '../../components/star-nag/StarNagCard'
 import { WorkspaceCleanupRunCard } from '../../components/workspace-cleanup/removal/run/WorkspaceCleanupRunCard'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { OverlayBoundary } from './app-root-surface-boundaries'
-import { useAppStore } from '../../store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
 
 const AgentCliUpdateCard = lazy(() =>
   import('../../components/agent-cli-update/AgentCliUpdateCard').then((module) => ({
     default: module.AgentCliUpdateCard
+  }))
+)
+
+const AgentCliAutoUpdateCard = lazy(() =>
+  import('../../components/agent-cli-update/AgentCliAutoUpdateCard').then((module) => ({
+    default: module.AgentCliAutoUpdateCard
   }))
 )
 
@@ -40,49 +47,57 @@ const UnexpectedSignoutCard = lazy(() =>
   }))
 )
 
-export const AGENT_CLI_INVITE_AFTER_ONBOARDING_MS = 48 * 60 * 60 * 1000
+// Same pause as the CLI check, so the card stays out of launch.
+const AUTO_UPDATE_CARD_DELAY_MS = 15_000
 
-/** New users get the auto-update ask once they've lived with Orca for two days. */
-export function isAgentCliInviteAllowed(onboardingClosedAt: number | null, now: number): boolean {
-  return (
-    onboardingClosedAt !== null && now - onboardingClosedAt >= AGENT_CLI_INVITE_AFTER_ONBOARDING_MS
-  )
+function agentCliUpdatesOffered({
+  agentCliUpdates,
+  settings,
+  orcaProfileAuthStatus
+}: Pick<AppState, 'agentCliUpdates' | 'settings' | 'orcaProfileAuthStatus'>) {
+  if (!agentCliUpdates.size) {
+    return false
+  }
+  const mode = effectiveAgentCliUpdateMode(settings, agentCliPolicy(orcaProfileAuthStatus))
+  return !(mode === 'off' && agentCliUpdates.size === 1 && agentCliUpdates.has(''))
 }
 
-// The CLI invitation is independent of the app updater's sidebar pill.
-function agentCliCardGate(
-  { agentCliUpdates, settings, orcaProfileAuthStatus }: AppState,
-  inviteAllowed: boolean | null
-) {
-  if (!agentCliUpdates.size) {
-    return null
-  }
-  const policy = agentCliPolicy(orcaProfileAuthStatus)
-  const mode = effectiveAgentCliUpdateMode(settings, policy)
-  if (mode === 'off' && agentCliUpdates.size === 1 && agentCliUpdates.has('')) {
-    return null
-  }
-  const local = agentCliUpdates.get('')
-  if (
-    local &&
-    settings &&
-    settings.agentCliUpdateMode === undefined &&
-    policy === 'member' &&
-    mode === 'remind' &&
-    !local.runs.claude &&
-    !isPairedWebClientWindow() &&
-    window.api?.agentCliAutoUpdate
-  ) {
-    // Unknown onboarding state: mount nothing rather than flash the standard card before the invite.
-    if (inviteAllowed === null) {
-      return null
+function agentCliUpdateRunning({ agentCliUpdates }: Pick<AppState, 'agentCliUpdates'>) {
+  return Array.from(agentCliUpdates.values()).some((host) => Object.keys(host.runs).length > 0)
+}
+
+/** Whether the default-on card is due, and whether it has had its pause. */
+function useAgentCliAutoUpdateCard(onboardingClosed: boolean) {
+  const available = isMainWindow() && !isPairedWebClientWindow() && !!window.api?.agentCliAutoUpdate
+  const firstDay = useAppStoreKey(
+    'settings',
+    (settings) => available && pendingAgentCliAutoUpdateDefault(settings) !== undefined
+  )
+  // Closing onboarding can end an overdue first day; checking on load covers a missed close.
+  useEffect(() => {
+    if (onboardingClosed && firstDay) {
+      void window.api.agentCliAutoUpdate.evaluate()
     }
-    if (!inviteAllowed) {
-      return 'standard'
+  }, [onboardingClosed, firstDay])
+
+  const [answered, setAnswered] = useState(false)
+  const due = useAppStoreFieldsWhen(
+    available && onboardingClosed && !answered,
+    ['settings', 'orcaProfileAuthStatus'],
+    (s) =>
+      isAgentCliAutoUpdateByDefault(s.settings) &&
+      agentCliPolicy(s.orcaProfileAuthStatus) === 'member',
+    false
+  )
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    if (!due) {
+      return
     }
-    return settings.agentCliAutoUpdatePromptSeen ? 'seen' : 'invite'
-  }
-  return 'standard'
+    const timer = window.setTimeout(() => setReady(true), AUTO_UPDATE_CARD_DELAY_MS)
+    return () => window.clearTimeout(timer)
+  }, [due])
+  return { due, ready, close: () => setAnswered(true) }
 }
 
 /** The bottom-right notification stack and every card that shares it. */
@@ -101,14 +116,18 @@ export function AppNotificationCards({
   onboardingClosedAt: number | null | undefined
 }): JSX.Element {
   const mainWindow = isMainWindow()
-  // Why mount time: the window is judged per launch, so crossing 48h mid-session waits for the next one.
-  const [mountedAt] = useState(() => Date.now())
-  const inviteAllowed =
-    onboardingClosedAt === undefined ? null : isAgentCliInviteAllowed(onboardingClosedAt, mountedAt)
+  const autoUpdate = useAgentCliAutoUpdateCard(typeof onboardingClosedAt === 'number')
+  const statusBarVisible = useAppStoreKey('statusBarVisible')
   // Keep the lazy card chunk unloaded until the main window has CLI update state.
-  const cliCard = useAppStore((s) => (mainWindow ? agentCliCardGate(s, inviteAllowed) : null))
-  const suppressStandardCliToast = useAppStoreKey('statusBarVisible')
-  const mountCliCard = cliCard !== null && (!suppressStandardCliToast || cliCard !== 'standard')
+  const mountCliCard = useAppStoreFieldsWhen(
+    mainWindow && !statusBarVisible,
+    ['agentCliUpdates', 'settings', 'orcaProfileAuthStatus'],
+    (s) =>
+      agentCliUpdatesOffered(s) &&
+      // The announcement replaces an offer, but never hides an update in progress.
+      (!autoUpdate.due || agentCliUpdateRunning(s)),
+    false
+  )
 
   const compact = useMediaQuery('(max-width: 48rem), (max-height: 30rem)')
   const stackIntro = useAppStoreKey('appRailIntroStage', (stage) => compact && stage === 'intro')
@@ -130,10 +149,17 @@ export function AppNotificationCards({
             </OverlayBoundary>
           </Suspense>
         ) : null}
-        {mountCliCard && cliCard ? (
+        {autoUpdate.due && autoUpdate.ready ? (
+          <Suspense fallback={null}>
+            <OverlayBoundary boundaryId="overlay.agent-cli-auto-update-card" resetKey={activeView}>
+              <AgentCliAutoUpdateCard onClose={autoUpdate.close} />
+            </OverlayBoundary>
+          </Suspense>
+        ) : null}
+        {mountCliCard ? (
           <Suspense fallback={null}>
             <OverlayBoundary boundaryId="overlay.agent-cli-update-card" resetKey={activeView}>
-              <AgentCliUpdateCard gate={cliCard} inviteOnly={suppressStandardCliToast} />
+              <AgentCliUpdateCard />
             </OverlayBoundary>
           </Suspense>
         ) : null}
