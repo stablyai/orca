@@ -26,7 +26,8 @@ export async function commitLeafMoveAndRekey(
     }
     request = { ...request, ptyId }
   }
-  const result = (await deps.store?.moveTerminalLeafToNewTab?.(request)) ?? {
+  const admit = () => !deps.runtime?.isPaneReplacing(worktreeId, sourceTabId, leafId)
+  const result = (await deps.store?.moveTerminalLeafToNewTab?.(request, admit)) ?? {
     status: 'not_held'
   }
   // A window-only move would still attach the terminal the drag began with.

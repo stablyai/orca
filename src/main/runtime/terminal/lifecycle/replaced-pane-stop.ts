@@ -35,6 +35,10 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
 
   abstract waitForPtyExitRecord(ptyId: string, timeoutMs: number): Promise<boolean>
 
+  isPaneReplacing(worktreeId: string, tabId: string, leafId: string): boolean {
+    return !!this.paneStarter().replacement(worktreeId, makePaneKey(tabId, leafId))
+  }
+
   /** Only a drag waits. A worker or conversation still waiting for its first report needs this tab. */
   pendingPaneMove(worktreeId: string, tabId: string, leafId: string, ptyId: string | null) {
     const paneKey = makePaneKey(tabId, leafId)
