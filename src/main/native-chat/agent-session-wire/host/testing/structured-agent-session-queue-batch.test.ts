@@ -129,6 +129,48 @@ it('admits all 51 published cards once and preserves byte-for-byte text order', 
   expect(rig!.dispatch).toHaveBeenCalledTimes(2)
 })
 
+it.each(['idle', 'live'])(
+  '%s preserves audio and surrounding text in the admitted batch',
+  async (mode) => {
+    const first = {
+      type: 'text' as const,
+      text: '@"/fixture/one clip.mp3"',
+      audioPath: '/fixture/one clip.mp3'
+    }
+    const second = {
+      type: 'text' as const,
+      text: '@/fixture/two.wav',
+      audioPath: '/fixture/two.wav'
+    }
+    const image = { type: 'image-ref' as const, path: '/fixture/picture.png' }
+    const finish = await seedQueue([
+      {
+        ...hostTestMessage(''),
+        blocks: [{ type: 'text', text: 'Play ' }, first, { type: 'text', text: ' first.' }, image]
+      },
+      {
+        ...hostTestMessage(''),
+        blocks: [second, { type: 'text', text: ' next' }, { type: 'text', text: '.' }]
+      }
+    ])
+    if (mode === 'idle') {
+      await finish()
+    }
+    const batch = mode === 'idle' ? await snapshot() : await liveBatch()
+    const id = hostTestOperationId()
+    expect(await sendAll(batch, id)).toMatchObject({ ok: true })
+    expect((await journal().reads.submissionBody(id))?.blocks).toEqual([
+      { type: 'text', text: 'Queued #1\n\nPlay ' },
+      first,
+      { type: 'text', text: ' first.' },
+      image,
+      { type: 'text', text: '\n\n---\n\nQueued #2\n\n' },
+      second,
+      { type: 'text', text: ' next.' }
+    ])
+  }
+)
+
 it.each(['idle', 'live'])('%s restores rejected cards in order for retry', async (mode) => {
   const image = { type: 'image-ref' as const, path: '/fixture/picture.png' }
   const skill = { name: 'review', path: '/fixture/review/SKILL.md' }

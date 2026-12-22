@@ -1,3 +1,7 @@
+import { promptTextContent } from '../../../components/native-chat/composer/editor/native-chat-prompt-document-text'
+import { seedPromptFileReferences } from '../../../components/native-chat/session/structured/delivery/structured-agent-session-message-hand-back'
+import { pickedAudioFiles } from '../../../components/native-chat/drafts/native-chat-audio-references'
+import type { ChatAttachmentSpan } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { useAppStore } from '@/store/index'
 import { getStructuredAgentSessionLaunchOwner } from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
 import {
@@ -26,6 +30,7 @@ import type {
 export type WorktreeCreationCrossWindowHandoff = {
   readonly hasPendingChatInput?: boolean
   readonly heldChatAttachments?: OwnershipWorktreeCreationLaunchPayload['heldChatAttachments']
+  readonly heldChatAudio?: readonly ChatAttachmentSpan[]
   readonly heldChatSkills?: OwnershipWorktreeCreationLaunchPayload['heldChatSkills']
   readonly stagedAttachmentPaths?: readonly string[]
   readonly composerDraft?: OwnershipWorktreeCreationComposerDraft
@@ -46,8 +51,10 @@ export function snapshotCrossWindowComposerDraft(
   if (raw.text === '' && raw.images.length === 0 && !hasPasted) {
     return undefined
   }
+  const { picked } = pickedAudioFiles(raw.document, raw.text)
   return {
     text: raw.text,
+    ...(picked.length ? { pickedAudio: picked } : {}),
     ...(hasPasted ? { pastedTextFiles: { ...raw.pastedTextFiles } } : {}),
     ...(raw.images.length > 0
       ? {
@@ -128,12 +135,15 @@ export function applyCrossWindowWorktreeChatHandoffInput(
     : null
   if (composerDraft) {
     const existing = snapshotCrossWindowComposerDraft(destScope)
+    const document = composerDraft.pickedAudio?.length
+      ? seedPromptFileReferences(promptTextContent(composerDraft.text), composerDraft.pickedAudio)
+      : undefined
     if (!existing) {
       updateNativeChatComposerDraft(
         destScope,
         {
           text: composerDraft.text,
-          document: undefined,
+          document,
           images: composerDraft.images ?? [],
           pastedTextFiles: composerDraft.pastedTextFiles ?? {},
           ...(owner ? { owner } : {})
@@ -145,6 +155,7 @@ export function applyCrossWindowWorktreeChatHandoffInput(
         destScope,
         {
           text: composerDraft.text,
+          ...(document ? { document } : {}),
           images: composerDraft.images ?? [],
           ...(composerDraft.pastedTextFiles
             ? { pastedTextFiles: composerDraft.pastedTextFiles }

@@ -134,7 +134,7 @@ export function sendFailureCopy(t: Translate) {
     attachmentTotalMoreThan: (values) =>
       t(
         'session.failure.attachmentTotalMoreThan',
-        'The images on this message add up to more than {{size}} MB, so the message was not sent.',
+        'The attachments on this message add up to more than {{size}} MB, so the message was not sent.',
         values
       ),
     attachmentUnsupportedType: (values) =>

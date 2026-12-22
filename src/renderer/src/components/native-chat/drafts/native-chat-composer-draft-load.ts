@@ -1,5 +1,6 @@
 // Preserve pre-hydration edits and replay appends on top of loaded drafts plus the unload journal.
 
+import { restoreDraftAudio } from './native-chat-audio-references'
 import { noteRestoredNativeChatDraft } from './native-chat-draft-attachment-staging'
 import {
   dirtyScopes,
@@ -118,6 +119,7 @@ function applyLoaded(
     }
     const { draft, changed, position } = withAppends(scopeKey, stored, readAtSequence)
     noteRestoredNativeChatDraft(scopeKey, draft)
+    restoreDraftAudio(scopeKey, draft)
     reconcileRestoredImageChecks(scopeKey, draft.images, records.get(scopeKey)?.images ?? [])
     installNativeChatDraftRecord(
       scopeKey,

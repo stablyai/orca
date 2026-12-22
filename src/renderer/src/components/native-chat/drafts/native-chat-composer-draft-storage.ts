@@ -45,6 +45,7 @@ export type NativeChatComposerDraftOwner = {
 }
 
 export type StoredNativeChatComposerDraft = NativeChatComposerDraft & {
+  readonly stagedAudio?: { scope: string; paths: readonly string[] }
   readonly savedAt: number
   readonly owner?: NativeChatComposerDraftOwner
 }
@@ -205,6 +206,14 @@ export function parseStoredNativeChatComposerDraft(
         )
       )
     : undefined
+  const audio = value.stagedAudio
+  const stagedAudio =
+    isRecord(audio) && typeof audio.scope === 'string' && Array.isArray(audio.paths)
+      ? {
+          scope: audio.scope,
+          paths: audio.paths.filter((path): path is string => typeof path === 'string')
+        }
+      : undefined
   const owner = parseOwner(value.owner)
   const parsedDocument = isEditorDocument(document) ? document : undefined
   const rawSkillOrigin =
@@ -222,6 +231,7 @@ export function parseStoredNativeChatComposerDraft(
   return {
     text,
     ...(pastedTextFiles ? { pastedTextFiles } : {}),
+    ...(stagedAudio ? { stagedAudio } : {}),
     ...(parsedDocument ? { document: parsedDocument } : {}),
     ...(skillOrigin ? { skillOrigin } : {}),
     images: images.flatMap((image) => parseImage(image) ?? []),

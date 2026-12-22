@@ -1,3 +1,4 @@
+import type { ChatAttachmentSpan } from '../../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import type { AgentJournalCursor } from '../../../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type {
   AgentJournalSkillRef,
@@ -31,14 +32,24 @@ export type StructuredAgentSessionAttachmentPreparationControls = {
   signal?: AbortSignal
 }
 
-export type StructuredAgentSessionAttachmentPreparation = (
-  input: { text: string; attachments?: readonly StructuredAgentSessionAttachment[] },
-  isCurrent: () => boolean,
-  controls?: StructuredAgentSessionAttachmentPreparationControls
-) => Promise<{ text: string; attachments?: readonly StructuredAgentSessionAttachment[] }>
+export type StructuredAgentSessionAttachmentPreparation = {
+  pickedAudio?: readonly ChatAttachmentSpan[]
+  restoredAudio?: readonly ChatAttachmentSpan[]
+  (
+    input: { text: string; attachments?: readonly StructuredAgentSessionAttachment[] },
+    isCurrent: () => boolean,
+    controls?: StructuredAgentSessionAttachmentPreparationControls
+  ): Promise<{
+    text: string
+    attachments?: readonly StructuredAgentSessionAttachment[]
+    audioRefs?: readonly ChatAttachmentSpan[]
+  }>
+}
 
 export type StructuredAgentSessionSendInput = {
   sessionId: string
+  audioRefs?: readonly ChatAttachmentSpan[]
+  pickedAudio?: readonly ChatAttachmentSpan[]
   prepareAttachments?: StructuredAgentSessionAttachmentPreparation
   text: string
   attachments?: readonly StructuredAgentSessionAttachment[]
@@ -90,7 +101,7 @@ export type StructuredAgentSessionReservedSend = {
   legacy: () => void
   active: () => boolean
   prepare: (
-    input: Pick<StructuredAgentSessionSendInput, 'text' | 'attachments' | 'skills'>
+    input: Pick<StructuredAgentSessionSendInput, 'text' | 'attachments' | 'skills' | 'audioRefs'>
   ) => boolean
   /** Sends it once the chat exists; null when the reservation was released or dropped meanwhile. */
   send: (target: RuntimeClientTarget) => StructuredAgentSessionSent | null
@@ -121,7 +132,13 @@ export function takeStructuredAgentSessionSendSlot(
   const entry: StructuredAgentSessionPendingSend = {
     clientMessageId: createStructuredAgentSessionOperationId(createBrowserUuid),
     sessionId: input.sessionId,
-    body: structuredAgentSessionSendBody(input.text, attachments, input.skills),
+    body: structuredAgentSessionSendBody(
+      input.text,
+      attachments,
+      input.skills,
+      input.audioRefs ?? input.prepareAttachments?.restoredAudio
+    ),
+    pickedAudio: input.pickedAudio ?? input.prepareAttachments?.pickedAudio,
     previewUris: attachments.map((attachment) => attachment.previewUri),
     queuedAt: input.now ?? Date.now(),
     ...(input.delivery ? { delivery: input.delivery } : {}),

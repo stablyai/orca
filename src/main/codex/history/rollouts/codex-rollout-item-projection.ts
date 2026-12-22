@@ -174,6 +174,9 @@ export function codexRolloutItem(value: unknown): CodexThreadItem | null {
       if (['image', 'Image', 'input_image'].includes(String(part.type))) {
         return { ...part, type: 'image', url: part.image_url ?? part.url }
       }
+      if (['local_audio', 'LocalAudio'].includes(String(part.type))) {
+        return { ...part, type: 'localAudio' }
+      }
       return ['local_image', 'LocalImage'].includes(String(part.type))
         ? { ...part, type: 'localImage' }
         : value

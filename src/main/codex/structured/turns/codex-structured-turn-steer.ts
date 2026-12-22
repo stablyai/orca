@@ -3,7 +3,7 @@ import {
   StructuredAgentSessionInputNotAdmitted,
   type StructuredAgentSessionAdmitFreshInput
 } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
-import type { CodexTurnHost } from './codex-structured-turn-contract'
+import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-contract'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
 import { turnInputFor } from './codex-structured-message-options'
@@ -26,6 +26,7 @@ export async function steerCodexTurn(
     isCurrent?: () => boolean
     onReply?: () => void
     admitFreshInput?: StructuredAgentSessionAdmitFreshInput
+    audio?: CodexTurnInput['audio']
     mcpAppContext?: string
   }
 ): Promise<{ turnId: string | null; via: 'steer' } | null> {
@@ -43,6 +44,14 @@ export async function steerCodexTurn(
       ) {
         refuseLiveInput()
       }
+      const content = turnInputFor(
+        host,
+        input.body,
+        input.mcpAppContext,
+        input.audio?.models.has(host.appliedTurnOptions?.model ?? host.reportedOptions?.model ?? '')
+          ? input.audio.paths
+          : undefined
+      )
       host.dispatchEchoes.expect(input.clientMessageId, host.threadId, 'steer', expectedTurnId)
       return {
         kind: 'sent' as const,
@@ -52,7 +61,7 @@ export async function steerCodexTurn(
             threadId: host.threadId,
             expectedTurnId,
             clientUserMessageId: input.clientMessageId,
-            input: turnInputFor(host, input.body, input.mcpAppContext)
+            input: content
           },
           { timeoutMs: input.timeoutMs, onReply: input.onReply }
         )
@@ -62,7 +71,6 @@ export async function steerCodexTurn(
       ? await input.admitFreshInput(enqueue, input.signal, 'steer')
       : enqueue(host.permissions?.appliedMode ?? host.permissions?.acquiredMode ?? 'ask')
     if (admission.kind !== 'sent') {
-      host.dispatchEchoes.disarm(input.clientMessageId)
       throw new StructuredAgentSessionInputNotAdmitted(
         undefined,
         admission.kind === 'acquire' ? admission.reason : 'permission'
@@ -71,10 +79,11 @@ export async function steerCodexTurn(
     const answer = await admission.response
     return { turnId: readCodexTurnId(answer), via: 'steer' }
   } catch (error) {
+    if (error instanceof StructuredAgentSessionInputNotAdmitted) {
+      host.dispatchEchoes.disarm(input.clientMessageId)
+      throw error
+    }
     if (input.liveTurnId !== undefined) {
-      if (error instanceof StructuredAgentSessionInputNotAdmitted) {
-        host.dispatchEchoes.disarm(input.clientMessageId)
-      }
       throw error
     }
     if (isCodexAppServerRequestError(error)) {

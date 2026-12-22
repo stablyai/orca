@@ -56,7 +56,12 @@ export const NativeChatFileReference = Node.create({
   atom: true,
   selectable: true,
   addNodeView: () => ReactNodeViewRenderer(NativeChatFileReferencePill),
-  addAttributes: () => ({ token: { default: '' }, path: { default: '' } }),
+  addAttributes: () => ({
+    pickedFile: { default: false },
+    audioSession: { default: null },
+    token: { default: '' },
+    path: { default: '' }
+  }),
   renderText: ({ node }) => node.attrs.token,
   renderHTML: ({ node }) => ['span', { 'data-native-chat-file-reference': node.attrs.path }]
 })
@@ -179,7 +184,7 @@ export function promptHasInteractionModeSkill(
 export function fileReferenceContent(path: string): JSONContent {
   return {
     type: NativeChatFileReference.name,
-    attrs: { token: formatNativeChatFileReference(path), path }
+    attrs: { token: formatNativeChatFileReference(path), path, pickedFile: true }
   }
 }
 

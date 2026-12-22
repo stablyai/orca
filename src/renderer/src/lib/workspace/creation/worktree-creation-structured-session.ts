@@ -1,3 +1,4 @@
+import type { StructuredLaunchPromptOptions } from '@/lib/agent-session/launch/structured-agent-session-staged-prompt'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
@@ -87,10 +88,15 @@ export async function launchStructuredWorktreeSession(
   )
   const queued = capturePendingCreationQueuedChatMessages(sourceScope, queuedSource)
   const promptAttachments = queued.heldAttachments
-  const prepareInput = captureNativeChatStagedInput(sourceScope, {
-    text: request.launchDraftPrompt ?? request.quickPrompt,
-    attachments: promptAttachments
-  })
+  const audio = handoff?.heldChatAudio ?? pending?.heldChatAudio ?? []
+  const prepareInput = captureNativeChatStagedInput(
+    sourceScope,
+    {
+      text: request.launchDraftPrompt ?? request.quickPrompt,
+      attachments: promptAttachments
+    },
+    audio
+  )
   const needsChat = (): boolean =>
     Boolean(
       handoff?.hasPendingChatInput ||
@@ -115,6 +121,23 @@ export async function launchStructuredWorktreeSession(
     return { ...settled, retainedInput: true, activation, primaryTabId }
   }
   // Reuse composer-fixed route/delivery through retries; later host changes must not re-resolve this create.
+  const preparePrompt: NonNullable<StructuredLaunchPromptOptions['preparePrompt']> = async (
+    sessionId,
+    target
+  ) =>
+    prepareInput.prepare(
+      {
+        text: request.launchDraftPrompt ?? request.quickPrompt,
+        attachments: promptAttachments,
+        skills: promptSkills
+      },
+      {
+        sessionId,
+        runtimeEnvironmentId: target.kind === 'environment' ? target.environmentId : null
+      },
+      { codexAudio: agent === 'codex' }
+    )
+  preparePrompt.pickedAudio = audio
   const plan = adoptAgentSessionLaunchVerdict({
     route: args.agentLaunchRoute,
     ...(needsChat() ? { requestedSurface: 'chat' as const } : {}),
@@ -129,22 +152,7 @@ export async function launchStructuredWorktreeSession(
     prompt: request.launchDraftPrompt ?? request.quickPrompt,
     promptAttachments,
     promptSkills,
-    ...(hasNativeChatStagedFiles(sourceScope)
-      ? {
-          preparePrompt: async (sessionId, target) =>
-            prepareInput.prepare(
-              {
-                text: request.launchDraftPrompt ?? request.quickPrompt,
-                attachments: promptAttachments,
-                skills: promptSkills
-              },
-              {
-                sessionId,
-                runtimeEnvironmentId: target.kind === 'environment' ? target.environmentId : null
-              }
-            )
-        }
-      : {}),
+    ...(hasNativeChatStagedFiles(sourceScope) ? { preparePrompt } : {}),
     ...(request.promptDelivery ? { promptDelivery: request.promptDelivery } : {})
   })
   let layoutRefused = false

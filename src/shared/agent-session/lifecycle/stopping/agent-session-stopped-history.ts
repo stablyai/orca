@@ -199,5 +199,8 @@ export function withStoppedHistory(
   const carried = messages
     .map((entry) => `${entry.words}\n\n${STOPPED_MESSAGE_INTERRUPTED_MARKER}\n\n`)
     .join('')
+  if (body.blocks.some((block) => block.type !== 'text' || block.audioPath)) {
+    return { ...body, blocks: [{ type: 'text', text: carried }, ...body.blocks] }
+  }
   return { ...body, blocks: [{ type: 'text', text: `${carried}${messageWords(body)}` }] }
 }

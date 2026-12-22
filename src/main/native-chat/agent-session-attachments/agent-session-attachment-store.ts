@@ -1,5 +1,6 @@
 // Per-upload directories preserve original filenames without collisions; atomic commit hides partial bytes.
 
+import { markAudioUpload, sessionAudioUploadBytes } from './agent-session-audio-upload'
 import { AttachmentUploaderChats } from './agent-session-attachment-uploader-chats'
 import {
   createInFlightUpload,
@@ -176,18 +177,24 @@ export class AgentSessionAttachmentStore {
     return { receivedBytes: settledBytes }
   }
 
+  audioUploadBytes(sessionId: string, path: string): Promise<number> {
+    return sessionAudioUploadBytes(this.rootDir, sessionId, path)
+  }
+
   async commitUpload(args: OwnedUpload): Promise<AgentSessionAttachmentUploadCommitResult> {
     const upload = this.requireOwned(args.uploadId, args.callerKey)
     if (this.uploads.isWorking(args.uploadId)) {
       throw new Error('Attachment chunk is still being written')
     }
     const finalPath = join(upload.uploadDir, upload.name)
+    let marker: string | undefined
     // Keep uploads in flight until rename so slow commits cannot race part-file sweeping.
     this.uploads.begin(args.uploadId)
     try {
       if (upload.receivedLength !== upload.expectedLength) {
         throw new Error('Attachment upload is incomplete')
       }
+      marker = await markAudioUpload(upload)
       // Retry transient Windows antivirus/indexer holds instead of discarding the upload.
       await renameFileWithWindowsRetryAsync(
         join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE),
@@ -197,6 +204,9 @@ export class AgentSessionAttachmentStore {
         this.uploadedFor.remember(args.uploadId, upload.sessionId)
       }
     } catch (error) {
+      if (marker) {
+        await rm(marker, { force: true }).catch(() => {})
+      }
       await this.settleFailed(args.uploadId, upload, error)
     }
     // Aborted mid-rename: the file stays unclaimed, so the sweep's unclaimed rule removes it.
