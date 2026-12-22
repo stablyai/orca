@@ -1,15 +1,32 @@
-// Perf contract for STA-32222 (#76711): remote agent-browser replies with page content and no
-// fresh URL must not list or rescan saved inactive Google setup runs when no run is active, and
-// must only inspect active runs (O(active), not O(saved)) while a run is active.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+// Perf contract for STA-32222 and STA-32814 (#76711): remote agent-browser replies with page
+// content and no fresh URL must never block the event loop with readFileSync on cold hosts, must
+// not list or rescan saved inactive Google setup runs when no run is active, and must only inspect
+// active runs (O(active), not O(saved)) while a run is active.
+import fs, { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import type fsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
 import type { GoogleSetupRun } from '../../shared/google/google-setup-run'
 import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { countIo } from '../../shared/testing/operation-count.test-support'
 import { newBotRecord } from '../bots/bot-new-record'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+
+// Bun snapshots named imports, so route them through the same objects countIo instruments.
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<{ default: typeof fs }>()
+  return new Proxy(actual, {
+    get: (exports, key) => (key === 'default' ? exports.default : Reflect.get(exports.default, key))
+  })
+})
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<{ default: typeof fsPromises }>()
+  return new Proxy(actual, {
+    get: (exports, key) => (key === 'default' ? exports.default : Reflect.get(exports.default, key))
+  })
+})
 
 const cleanups: (() => void)[] = []
 
@@ -140,7 +157,10 @@ describe('STA-32222: remote browser action page-text withholding skips inactive 
       const listSpy = vi.spyOn(runs, 'list')
       for (let i = 0; i < ACTIONS; i++) {
         expect(
-          stripWithheldActionEffectsPage(fx, { browserPageId: 'page-other', workspaceId: 'wt-1' })
+          await stripWithheldActionEffectsPage(fx, {
+            browserPageId: 'page-other',
+            workspaceId: 'wt-1'
+          })
         ).toBe(fx)
       }
 
@@ -194,20 +214,83 @@ describe('STA-32222: remote browser action page-text withholding skips inactive 
       expect(activeFirst).toHaveLength(1)
 
       // Control: active setup tab is withheld.
-      expect(stripWithheldActionEffectsPage(fx, { browserPageId: 'page-0' })).toEqual({
+      expect(await stripWithheldActionEffectsPage(fx, { browserPageId: 'page-0' })).toEqual({
         ok: true,
         effects: { settled: true }
       })
 
       for (let i = 0; i < ACTIONS; i++) {
         expect(
-          stripWithheldActionEffectsPage(fx, { browserPageId: 'page-other', workspaceId: 'wt-1' })
+          await stripWithheldActionEffectsPage(fx, {
+            browserPageId: 'page-other',
+            workspaceId: 'wt-1'
+          })
         ).toBe(fx)
       }
       expect(listSpy).toHaveBeenCalledTimes(0)
       expect(inactiveStateReads()).toBe(0)
       expect(runs.listActive('with-pending')).toBe(activeFirst)
       stop()
+    }
+  })
+})
+
+describe('STA-32814: cold host first remote browser action avoids synchronous setup file read', () => {
+  it('loads asynchronously once with zero readFileSync calls on a cold no-bot host', async () => {
+    const fx = { ok: true, effects: { settled: true, page: 'clicked button' } }
+    const io = countIo()
+    cleanups.push(() => io.restore())
+    const syncSpy = vi.spyOn(fs, 'readFileSync')
+    cleanups.push(() => syncSpy.mockRestore())
+
+    for (const scenario of ['missing', 'saved-active'] as const) {
+      const env = makeTempEnv()
+      if (scenario === 'saved-active') {
+        writeFileSync(env.runsFile, JSON.stringify({ runs: { 'bot-0': makeRun(0, 'running') } }))
+      }
+      const {
+        markImmutableBotSnapshot,
+        installGoogleSetupHostWatch,
+        stripWithheldActionEffectsPage
+      } = await freshModules()
+
+      const stop = installGoogleSetupHostWatch(
+        fakeRuntime(() => markImmutableBotSnapshot([])),
+        {
+          getWorktreeIdForTab: () => undefined,
+          engineDownloadsDir: () => env.downloads
+        }
+      )
+      try {
+        syncSpy.mockClear()
+        const beforeFirst = io.read()
+        const first = await stripWithheldActionEffectsPage(fx, {
+          browserPageId: 'page-0',
+          workspaceId: 'wt-1'
+        })
+        await io.settled()
+        expect(syncSpy, `scenario=${scenario}`).toHaveBeenCalledTimes(0)
+        expect(io.delta(beforeFirst), `scenario=${scenario}`).toEqual({ fs: 1, rpc: 0, sql: 0 })
+        expect(first).toEqual(
+          scenario === 'saved-active' ? { ok: true, effects: { settled: true } } : fx
+        )
+
+        const beforeSecond = io.read()
+        const second = await stripWithheldActionEffectsPage(fx, {
+          browserPageId: 'page-other',
+          workspaceId: 'wt-1'
+        })
+        await io.settled()
+        expect(second).toBe(fx)
+        expect(syncSpy, `scenario=${scenario} after warmup`).toHaveBeenCalledTimes(0)
+        expect(io.delta(beforeSecond), `scenario=${scenario} after warmup`).toEqual({
+          fs: 0,
+          rpc: 0,
+          sql: 0
+        })
+      } finally {
+        stop()
+      }
     }
   })
 })
