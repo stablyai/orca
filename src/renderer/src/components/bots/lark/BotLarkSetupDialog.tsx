@@ -65,7 +65,7 @@ export function BotLarkSetupDialog(p: {
   const { bot, open, onOpenChange, replaceApp, initialStep } = p
   const t = useTranslate()
   const confirm = useConfirmationDialog()
-  useConnectorSetupOpen(open)
+  useConnectorSetupOpen('lark', open)
   const aside = useSetupStepAside()
   const hostName = useBotHostLabel(bot.hostId)
   const computerLabel =

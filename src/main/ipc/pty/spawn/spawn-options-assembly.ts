@@ -14,6 +14,7 @@ import { prepareOpenCodePtyLaunch } from '../../../opencode/opencode-pty-launch'
 import { planCodexNoDaemonLaunch } from '../../../pty/shell-startup/codex-no-daemon-launch-command'
 import { applyAgentWorkspaceTrustToSpawn } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
+import { getWslContextFromWorktreeId } from '../../../providers/local-pty/local-pty-launch-context'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import { getStartupTerminalIngressIntent } from '../host-env/terminal-startup-color-query-replies'
 import { promoteAgentTeamsShimPath } from '../host-env/path'
@@ -155,6 +156,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   })
   const launchCommand = rootLaunch?.command ?? viewedCommand
   promoteAgentTeamsShimPath(env, input.requestedAgentTeamsPath)
+  const startupIngress = getStartupTerminalIngressIntent(args)
   const spawnOptions: PtySpawnOptions = {
     cols: args.cols,
     rows: args.rows,
@@ -169,6 +171,10 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     ...(launchAgent ? { launchAgent } : {}),
     ...(input.spawnIntent ? { spawnIntent: input.spawnIntent } : {}),
     ...(input.isNewSession ? { isNewSession: true } : {}),
+    ...(rootLaunch ? { startupNotice: rootLaunch.notice } : {}),
+    ...(args.commandDelivery !== undefined ? { commandDelivery: args.commandDelivery } : {}),
+    ...(args.worktreeId !== undefined ? { worktreeId: args.worktreeId } : {}),
+    ...(startupIngress ? { startupIngress } : {}),
     envToDelete: input.envToDelete
   }
   if (!connectionId && !input.isDaemonHostSpawn) {
@@ -189,21 +195,8 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
         ? withCodexStartupImageCommand(command, shell)
         : command
   }
-  if (rootLaunch) {
-    spawnOptions.startupNotice = rootLaunch.notice
-  }
-  if (args.commandDelivery !== undefined) {
-    spawnOptions.commandDelivery = args.commandDelivery
-  }
   if (args.startupCommandDelivery !== undefined) {
     spawnOptions.startupCommandDelivery = args.startupCommandDelivery
-  }
-  if (args.worktreeId !== undefined) {
-    spawnOptions.worktreeId = args.worktreeId
-  }
-  const startupIngress = getStartupTerminalIngressIntent(args)
-  if (startupIngress) {
-    spawnOptions.startupIngress = startupIngress
   }
   const trustWrite = applyAgentWorkspaceTrustToSpawn({
     launchAgent: args.launchAgent,
@@ -255,6 +248,15 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
       spawnOptions.terminalWindowsPowerShellImplementation = input.getSettings
         ? (input.getSettings()?.terminalWindowsPowerShellImplementation ?? 'auto')
         : undefined
+      // Inherited ORIGINAL_PATH makes login Git Bash discard this launch's prepended PATH.
+      if (
+        shouldResolveLocalGitBash &&
+        (input.isDaemonHostSpawn || !getWslContextFromWorktreeId(args.worktreeId)) &&
+        spawnOptions.env?.ORIGINAL_PATH === undefined &&
+        !input.envToDelete.includes('ORIGINAL_PATH')
+      ) {
+        input.envToDelete.push('ORIGINAL_PATH')
+      }
     }
   }
   return { spawnOptions, env, launchCommand, terminalMcp: mcp.pane }

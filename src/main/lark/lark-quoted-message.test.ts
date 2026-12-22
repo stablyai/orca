@@ -227,6 +227,8 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
     expect(turn.asker?.text).toBe('Can you check this?')
     const quotedCtx = turn.asker?.context[0]
     expect(quotedCtx).toMatchObject({ kind: 'quoted', name: 'Devon' })
+    // The group is on Who can ask, so its people may ask.
+    expect(quotedCtx).not.toHaveProperty('noAccess')
     const quotedBody = quotedCtx && 'text' in quotedCtx ? quotedCtx.text : ''
     expect(quotedBody).toContain(
       'Export bug\nDisabled after selecting dates for @Kai [image] [image]'
@@ -309,7 +311,7 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
     await vi.waitFor(() => expect(deliveries).toHaveLength(1))
     expect(deliveries[0]!.images).toBeUndefined()
     expect(deliveries[0]!.asker?.context).toEqual([
-      { kind: 'quoted', name: 'ou_outsider_paz', text: 'See screenshot [image]' }
+      { kind: 'quoted', name: 'ou_outsider_paz', noAccess: true, text: 'See screenshot [image]' }
     ])
     expect(deliveries[0]!.asker?.note).toContain('Skipped attachments from the quoted message')
     expect(srv.resourceRequests).toEqual([])

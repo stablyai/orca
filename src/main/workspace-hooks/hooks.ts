@@ -80,7 +80,8 @@ export function loadHooks(repoPath: string): OrcaHooks | null {
 
 /** Single async read returning both presence and parsed hooks; only ENOENT means no file. */
 export async function readHooksFileAsync(
-  repoPath: string
+  repoPath: string,
+  options?: { includeEmpty?: boolean }
 ): Promise<{ exists: boolean; hooks: OrcaHooks | null }> {
   if (wslBridgeOfflineDistroOfPath(repoPath)) {
     return { exists: false, hooks: null }
@@ -88,7 +89,7 @@ export async function readHooksFileAsync(
   try {
     return {
       exists: true,
-      hooks: parseOrcaYaml(await readFile(orcaYamlPath(repoPath), 'utf-8'))
+      hooks: parseOrcaYaml(await readFile(orcaYamlPath(repoPath), 'utf-8'), options)
     }
   } catch (error) {
     return { exists: !isENOENT(error), hooks: null }

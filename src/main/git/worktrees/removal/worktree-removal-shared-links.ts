@@ -37,6 +37,9 @@ export async function getBlockingUntrackedStatusEntries(
   })
   // Git for Windows reports files inside a junction. One untracked child cannot vouch for its siblings.
   if (junctions.size && !blocking.length) {
+    const key = (path: string) => (windows ? path.toLowerCase() : path)
+    const roots = new Set(Array.from(junctions, key))
+    const trackedRoots = new Set<string>()
     for (const args of bulkPathspecCommands(
       ['ls-files', '-z', '--'],
       [...junctions],
@@ -49,13 +52,17 @@ export async function getBlockingUntrackedStatusEntries(
         if (!tracked) {
           continue
         }
-        if (!junctions.delete(tracked)) {
+        const root = key(tracked)
+        if (!roots.has(root)) {
           return [tracked]
         }
+        trackedRoots.add(root)
       }
     }
     for (const link of junctions) {
-      observedUntrackedLinks?.add(link)
+      if (!trackedRoots.has(key(link))) {
+        observedUntrackedLinks?.add(link)
+      }
     }
   }
   return blocking

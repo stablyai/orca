@@ -187,7 +187,10 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
   return { recipes, diagnostics }
 }
 
-export function parseOrcaYaml(content: string): OrcaHooks | null {
+export function parseOrcaYaml(
+  content: string,
+  options?: { includeEmpty?: boolean }
+): OrcaHooks | null {
   if (!isOrcaYamlTextWithinLimit(content)) {
     return null
   }
@@ -209,6 +212,9 @@ export function parseOrcaYaml(content: string): OrcaHooks | null {
     return null
   }
 
+  if (root === null && options?.includeEmpty) {
+    return { scripts: {} }
+  }
   const record = asRecord(root)
   if (!record) {
     return null
@@ -250,7 +256,8 @@ export function parseOrcaYaml(content: string): OrcaHooks | null {
     environmentRecipes.length === 0 &&
     environmentRecipeDiagnostics.length === 0 &&
     sharedDirectories.length === 0 &&
-    worktreeInclude.length === 0
+    worktreeInclude.length === 0 &&
+    !options?.includeEmpty
   ) {
     return null
   }

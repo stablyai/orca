@@ -2,7 +2,7 @@ import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { checkIgnoredPaths } from '../../source-control/ignores/check-ignored-paths'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
-import { loadHooksAsync } from '../../../workspace-hooks/hooks'
+import { loadHooksAsync, readHooksFileAsync } from '../../../workspace-hooks/hooks'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 
@@ -60,11 +60,12 @@ export async function getWorktreeSharedLinkPathsAsync(
   if (purpose === 'removal') {
     // An edit can revoke an exclusion, but must not make a link that status showed disposable.
     const cached = configuredByRepoPath.get(repo.path)
-    const active =
-      cached?.settled !== undefined && cached.expiresAt > Date.now()
-        ? new Set(cached.settled ?? [])
-        : null
-    const current = (await loadHooksAsync(repo.path))?.worktree?.sharedDirectories ?? []
+    const [visible, hooks] = await Promise.all([
+      cached && cached.expiresAt > Date.now() ? cached.directories : null,
+      loadHooksAsync(repo.path)
+    ])
+    const active = visible && new Set(visible)
+    const current = hooks?.worktree?.sharedDirectories ?? []
     configured = active ? current.filter((path) => active.has(path)) : current
   } else {
     configured = await configuredSharedDirectories(repo.path, purpose)
@@ -78,13 +79,22 @@ export async function resolveWorktreeSharedDirectories(
   options: GitRuntimeOptions = {}
 ): Promise<string[]> {
   try {
-    const hooks = await loadHooksAsync(repoPath)
-    if (!hooks) {
+    const cached = configuredByRepoPath.get(repoPath)
+    const { exists, hooks } = await readHooksFileAsync(repoPath, { includeEmpty: true })
+    if (exists && !hooks) {
       return []
     }
-    const configured = hooks.worktree?.sharedDirectories ?? []
-    // Creation can also see removals from a previously cached list.
-    configuredByRepoPath.delete(repoPath)
+    const configured = hooks?.worktree?.sharedDirectories ?? []
+    // Publish even an empty list, without replacing a newer status or Stage All read.
+    if (cached && configuredByRepoPath.get(repoPath) === cached) {
+      const directories = Promise.resolve(configured)
+      cached.replacement = directories
+      configuredByRepoPath.set(repoPath, {
+        directories,
+        settled: configured,
+        expiresAt: Date.now() + CONFIGURED_SHARED_DIRECTORIES_CACHE_TTL_MS
+      })
+    }
     if (configured.length === 0) {
       return []
     }
