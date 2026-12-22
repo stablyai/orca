@@ -133,6 +133,10 @@ function headlineSections(
   return scope === 'all' ? usedSections(p, t) : primarySections(p, t)
 }
 
+function boundedUsedPercent(usedPercent: number): number {
+  return Number.isFinite(usedPercent) ? Math.max(0, Math.min(100, usedPercent)) : 0
+}
+
 function hasReset(window: RateLimitWindow, now: number): boolean {
   const resetAt = validResetAt(window.resetsAt)
   return resetAt !== null && resetAt <= now
@@ -141,7 +145,15 @@ function hasReset(window: RateLimitWindow, now: number): boolean {
 /** Whether `a` ranks above `b`: more used, or as much used while `b`'s reset has passed. */
 function ranksAbove(a: RateLimitWindow, b: RateLimitWindow, now: number): boolean {
   const more = clampUsedPercent(a.usedPercent) - clampUsedPercent(b.usedPercent)
-  return more > 0 || (more === 0 && hasReset(b, now) && !hasReset(a, now))
+  if (more !== 0) {
+    return more > 0
+  }
+  const aReset = hasReset(a, now)
+  if (aReset !== hasReset(b, now)) {
+    return !aReset
+  }
+  // Same shown percentage: the unrounded values still say which window is tighter.
+  return boundedUsedPercent(a.usedPercent) > boundedUsedPercent(b.usedPercent)
 }
 
 /** Most-consumed window within the scope; a live one beats an equal one whose reset passed. */
