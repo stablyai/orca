@@ -2,7 +2,25 @@
 
 import { restoreDraftAudio } from './native-chat-audio-references'
 import { noteRestoredNativeChatDraft } from './native-chat-draft-attachment-staging'
+import { joinPaneDrafts } from './native-chat-pane-draft-rebase'
 import {
+  pendingPaneEdit,
+  rememberPaneEdit,
+  replayedPaneEdits
+} from './native-chat-pane-draft-edits'
+import { expiredPaneDraftReceipts } from './native-chat-pane-draft-journal'
+import {
+  deferPaneDraftToFrame,
+  forgetPaneDraftMove,
+  noteSavedPaneDraft,
+  ownerForDraftSave,
+  paneDraftsLoaded,
+  pendingPaneDraftMoves,
+  pendingPaneDraftRecoveries,
+  resetPaneDraftMovesForTests
+} from './native-chat-pane-draft-moves'
+import {
+  deferredRemovals,
   dirtyScopes,
   isNativeChatSetupDraft,
   installNativeChatDraftRecord,
@@ -11,7 +29,9 @@ import {
   nativeChatDraftPositions,
   notifyScope,
   records,
+  resolveNativeChatComposerDraftOwner,
   reconcileRestoredImageChecks,
+  type DraftRecord,
   type NativeChatDraftPosition
 } from './native-chat-composer-draft-memory'
 import {
@@ -27,6 +47,7 @@ import {
   nativeChatComposerDraftStorage,
   parseStoredNativeChatComposerDraft,
   removeLegacyLocalStorageNativeChatComposerDrafts,
+  type CopiedPaneDraft,
   type StoredNativeChatComposerDraft
 } from './native-chat-composer-draft-storage'
 
@@ -88,10 +109,34 @@ type DraftLoadResult = {
   position?: NativeChatDraftPosition
 }
 
+/** A later frame can replace the shell while its draft is still loading. */
+function verifyMovedPane(from: string, to: string, draft: StoredNativeChatComposerDraft): boolean {
+  const pending = pendingPaneDraftRecoveries()
+  const move = pending.get(from)
+  const live = resolveNativeChatComposerDraftOwner(to)
+  if (
+    !move?.ptyId ||
+    live?.panePtyId !== move.ptyId ||
+    live.workspaceId !== move.worktreeId ||
+    (move.executionHostId && move.executionHostId !== live.executionHostId) ||
+    (draft.owner &&
+      (draft.owner.workspaceId !== live.workspaceId ||
+        (draft.owner.panePtyId && draft.owner.panePtyId !== live.panePtyId) ||
+        draft.owner.executionHostId !== live.executionHostId))
+  ) {
+    // Keep the checkpoint. The layout may publish the original binding separately.
+    deferPaneDraftToFrame(from)
+    return false
+  }
+  pending.delete(from)
+  return true
+}
+
 function applyLoaded(
   loaded: ReadonlyMap<string, unknown>,
   readAtSequence: number,
-  journal: NativeChatComposerDraftJournalSnapshot
+  journal: NativeChatComposerDraftJournalSnapshot,
+  receipts: ReadonlyMap<string, number>
 ): void {
   const drafts = new Map<string, StoredNativeChatComposerDraft | null>()
   for (const [scopeKey, value] of loaded) {
@@ -99,25 +144,52 @@ function applyLoaded(
       drafts.set(scopeKey, parseStoredNativeChatComposerDraft(value))
     }
   }
-  for (const scopeKey of replayNativeChatComposerDraftJournal(drafts, journal)) {
+  for (const scopeKey of replayNativeChatComposerDraftJournal(drafts, journal, receipts)) {
+    const replay = replayedPaneEdits.get(scopeKey)
+    if (replay) {
+      // Another journal entry may have changed this address during the same replay.
+      replay.before = parseStoredNativeChatComposerDraft(loaded.get(scopeKey))
+    }
     dirtyScopes.add(scopeKey)
   }
+  const moves = pendingPaneDraftMoves()
   for (const [scopeKey, appends] of load.appendsBeforeLoad) {
     // Appended with nothing saved before: an empty draft is what the load would have read.
-    if (!drafts.has(scopeKey) && appends.some((entry) => !entry.committed)) {
+    if (
+      !drafts.has(scopeKey) &&
+      appends.some(
+        (entry) => !entry.committed || (moves.has(scopeKey) && entry.sequence > readAtSequence)
+      )
+    ) {
       drafts.set(scopeKey, { text: '', images: [], savedAt: 0 })
     }
   }
+  const moved = new Map<string, StoredNativeChatComposerDraft>()
   for (const [scopeKey, stored] of drafts) {
     if (load.editedBeforeLoad.has(scopeKey)) {
       continue
     }
-    if (!stored || load.deletionsBeforeLoad.some((matches) => matches(scopeKey, stored))) {
+    const destination = moves.get(scopeKey)
+    if (
+      !stored ||
+      load.deletionsBeforeLoad.some((matches) => matches(destination ?? scopeKey, stored))
+    ) {
       // An unreadable record, a journaled removal, or one deleted here while loading.
       dirtyScopes.add(scopeKey)
       continue
     }
     const { draft, changed, position } = withAppends(scopeKey, stored, readAtSequence)
+    if (changed) {
+      rememberPaneEdit(scopeKey, draft, stored)
+    }
+    if (destination && verifyMovedPane(scopeKey, destination, draft)) {
+      if (changed) {
+        dirtyScopes.add(scopeKey)
+      }
+      moved.set(scopeKey, draft)
+      continue
+    }
+    noteSavedPaneDraft(scopeKey, draft.owner, stored.savedAt)
     noteRestoredNativeChatDraft(scopeKey, draft)
     restoreDraftAudio(scopeKey, draft)
     reconcileRestoredImageChecks(scopeKey, draft.images, records.get(scopeKey)?.images ?? [])
@@ -131,11 +203,66 @@ function applyLoaded(
     }
     notifyScope(scopeKey)
   }
+  // Restore the destination first so a late read preserves edits and attachments made there.
+  for (const [from, to] of moves) {
+    const draft = moved.get(from)
+    if (!draft) {
+      if (!drafts.has(from)) {
+        forgetPaneDraftMove(from)
+      }
+      continue
+    }
+    installMovedPaneDraft(from, to, draft)
+  }
+  finishLoading()
+  flushNativeChatComposerDrafts()
+}
+
+/** Carry the full record, including a selection or an unsaved launch seed with no typed text. */
+export function installMovedPaneDraft(
+  from: string,
+  to: string,
+  draft: DraftRecord,
+  previous?: CopiedPaneDraft
+): void {
+  const current = records.get(to)
+  const savedAt = nextSavedAt(draft.savedAt)
+  const owner = ownerForDraftSave(to, current?.owner ?? draft.owner)
+  const merged = { ...joinPaneDrafts(current ?? null, draft), savedAt, owner }
+  // Until a move commits, input typed at an intermediate address is still an edit.
+  const installed =
+    previous && previous.installed.savedAt !== draft.savedAt
+      ? { ...joinPaneDrafts(current ?? null, previous.installed), owner }
+      : merged
+  deferredRemovals.set(from, {
+    destinationScope: to,
+    savedAt,
+    pane: {
+      sourceAt: draft.savedAt,
+      origin: previous?.origin ?? {
+        scope: from,
+        sourceAt: draft.savedAt,
+        pending: pendingPaneEdit(from, draft)
+      },
+      installed,
+      destination: current,
+      pendingDestination: pendingPaneEdit(to, current)
+    }
+  })
+  dirtyScopes.add(from)
+  dirtyScopes.add(to)
+  noteRestoredNativeChatDraft(to, merged)
+  reconcileRestoredImageChecks(to, merged.images, current?.images ?? [])
+  installNativeChatDraftRecord(to, merged)
+  notifyScope(to)
+}
+
+function finishLoading(): void {
   load.hydrated = true
   load.editedBeforeLoad.clear()
   load.appendsBeforeLoad.clear()
   load.deletionsBeforeLoad.length = 0
-  flushNativeChatComposerDrafts()
+  paneDraftsLoaded()
 }
 
 function retryLater(error: unknown): void {
@@ -146,11 +273,8 @@ function retryLater(error: unknown): void {
   failedLoads += 1
   if (delay === undefined) {
     // Given up: what was changed meanwhile is all there is, so nothing waits on a load any more.
-    load.hydrated = true
     load.gaveUp = true
-    load.editedBeforeLoad.clear()
-    load.appendsBeforeLoad.clear()
-    load.deletionsBeforeLoad.length = 0
+    finishLoading()
     return
   }
   retryTimer = setTimeout(() => {
@@ -170,7 +294,15 @@ export function hydrateNativeChatComposerDrafts(): Promise<void> {
     const journal = snapshotNativeChatComposerDraftJournal().filter(
       (entry) => !isNativeChatSetupDraft(entry.scopeKey)
     )
-    applyLoaded(await nativeChatComposerDraftStorage().loadAll(), readAtSequence, journal)
+    const storage = nativeChatComposerDraftStorage()
+    const receipts = new Map<string, number>()
+    applyLoaded(await storage.loadAll(receipts), readAtSequence, journal, receipts)
+    if (receipts.size) {
+      const stale = expiredPaneDraftReceipts(receipts, journal)
+      if (stale.length) {
+        void storage.remove([], stale).catch(() => {})
+      }
+    }
   })().catch(retryLater)
   return hydration
 }
@@ -193,5 +325,6 @@ export function resetNativeChatComposerDraftLoadForTests(): void {
     retryTimer = null
   }
   hydration = null
+  resetPaneDraftMovesForTests()
   failedLoads = 0
 }

@@ -1,6 +1,5 @@
 import { settleStructuredLaunchFirstMessageFromJournal } from '@/lib/agent-session/launch/structured-agent-session-launch-input'
 import type { AgentJournalCursor } from '../../../../../../../shared/agent-session/journal/agent-session-journal-identity'
-import { structuredAgentSessionSendBody } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentJournalSubmission } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionWriteNotDoneParts } from '../../../../../../../shared/agent-session/failures/agent-session-refusal-notice'
 import {
@@ -15,6 +14,8 @@ import {
   resetStructuredAgentSessionFencesForTests
 } from './structured-agent-session-send-attempt'
 import {
+  applyStructuredAgentSessionSendDelivery,
+  prepareStructuredAgentSessionSendSlot,
   takeStructuredAgentSessionSendSlot,
   type StructuredAgentSessionCreateSend,
   type StructuredAgentSessionReservedSend,
@@ -157,21 +158,12 @@ function createSendReservation(
     settlement,
     active: () => held() !== undefined,
     legacy: () => clearTimeout(deadline),
-    prepare: ({ text, attachments = [], skills, audioRefs }) => {
-      const current = held()
+    prepare: (input) => prepareStructuredAgentSessionSendSlot(held(), input),
+    send: (target, options) => {
+      const current = dispatching
+        ? undefined
+        : applyStructuredAgentSessionSendDelivery(held(), options)
       if (!current) {
-        return false
-      }
-      updateStructuredAgentSessionPendingSend(current.sessionId, current.clientMessageId, {
-        body: structuredAgentSessionSendBody(text, attachments, skills, audioRefs),
-        pickedAudio: undefined,
-        previewUris: attachments.map((image) => image.previewUri)
-      })
-      return true
-    },
-    send: (target) => {
-      const current = held()
-      if (!current || dispatching) {
         return null
       }
       clearTimeout(deadline)
