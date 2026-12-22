@@ -1,6 +1,9 @@
 import { useCallback, useEffect } from 'react'
 import { AppState, type AppStateStatus } from 'react-native'
-import { AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import {
+  AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY,
+  AGENT_SESSION_PHONE_IMAGE_RETRY_CAPABILITY
+} from '../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { useClipboardReader } from '../../platform/clipboard/clipboard'
 import { triggerSelection, triggerError } from '../../platform/haptics/haptics'
@@ -103,6 +106,7 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
     [flushPendingLiveInputBeforeAttachmentSend, terminalRefs]
   )
 
+  const supportsPasteId = useOptionalRouteCapability(AGENT_SESSION_PHONE_IMAGE_RETRY_CAPABILITY)
   const phoneAttachments = useOptionalRouteCapability(
     AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY
   )
@@ -134,6 +138,7 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
     nativeChatBaseSend: nativeChatController.handleNativeChatSendWithOutcome,
     structuredNativeChat,
     phoneAttachments,
+    supportsPasteId,
     nativeChatSessionId,
     readSeededLaunchDraft: nativeChatController.readSeededLaunchDraft,
     showToast,

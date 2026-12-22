@@ -47,6 +47,7 @@ export function useMobileNativeChatImageUpload(args: {
   scopeKey: string | null
   structuredNativeChat: boolean
   attachmentSessionId?: string | null
+  supportsPasteId?: boolean
   showToast: ShowToast
   onImagesUploaded: (
     scope: MobileNativeChatDraftDestination,
@@ -61,6 +62,7 @@ export function useMobileNativeChatImageUpload(args: {
   const {
     activeHandleRef,
     attachmentSessionId,
+    supportsPasteId,
     client,
     connState,
     getActiveWorktreeConnectionId,
@@ -122,6 +124,7 @@ export function useMobileNativeChatImageUpload(args: {
           canContinue: () => destination.active,
           client,
           attachmentSessionId,
+          supportsPasteId,
           getConnectionId: getActiveWorktreeConnectionId,
           waitForReconnect: async () =>
             (await waitForRpcClientReconnected(
@@ -245,6 +248,7 @@ export function useMobileNativeChatImageUpload(args: {
     [
       activeHandleRef,
       attachmentSessionId,
+      supportsPasteId,
       client,
       connState,
       getActiveWorktreeConnectionId,

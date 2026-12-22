@@ -60,12 +60,13 @@ type MobileAgentSessionAttachmentRpcSender = Parameters<typeof attachmentUploadS
 
 export async function uploadMobileAgentSessionAttachment(
   client: MobileAgentSessionAttachmentRpcSender,
-  args: { sessionId: string; name: string; base64: string },
+  args: { sessionId: string; name: string; base64: string; pasteId?: string },
   onAbortFailure?: (abort: () => Promise<unknown>) => void
 ): Promise<AgentSessionAttachmentUploadCommitResult> {
   const { uploadId } = attachmentUploadStart.interpret(
     await attachmentUploadStart.request(client, {
       ...agentSessionAttachmentUploadDestination(args.sessionId),
+      ...(args.pasteId ? { pasteId: args.pasteId } : {}),
       name: args.name,
       byteLength: base64DecodedByteLength(args.base64)
     })

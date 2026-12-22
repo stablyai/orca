@@ -55,6 +55,7 @@ export async function saveMobileChatImage(
   image: string,
   args: {
     attachmentSessionId?: string | null
+    supportsPasteId?: boolean
     connectionId: string | null
     waitForReconnect?: () => Promise<boolean>
   }
@@ -66,7 +67,8 @@ export async function saveMobileChatImage(
   const content = normalizeMobileClipboardImageBase64(image)
   const base64 = content.padEnd(Math.ceil(content.length / 4) * 4, '=')
   const extension = detectImageFileExtension(decodeBase64Bytes(base64.slice(0, 64)))
-  const name = agentSessionPastedImageName(Date.now(), createNonSecureContextUuid(), extension)
+  const id = createNonSecureContextUuid()
+  const name = agentSessionPastedImageName(Date.now(), id, extension)
   let retryAbort: (() => Promise<unknown>) | undefined
   return withMobileImageUploadRetry(async () => {
     // A suspended client couldn't free its upload slot until the connection came back.
@@ -76,7 +78,7 @@ export async function saveMobileChatImage(
     }
     const uploaded = await uploadMobileAgentSessionAttachment(
       client,
-      { sessionId, name, base64 },
+      { sessionId, name, base64, pasteId: args.supportsPasteId ? id : undefined },
       (abort) => {
         retryAbort = abort
       }
@@ -89,6 +91,7 @@ export type UploadNativeChatImagesDeps<S = MobileImageSource> = {
   readonly canContinue?: () => boolean
   readonly client: MobileClipboardImageRpcSender
   readonly attachmentSessionId?: string | null
+  readonly supportsPasteId?: boolean
   readonly getConnectionId: () => Promise<string | null>
   /** Holds an upload a network switch interrupted until the connection is back, so the rest of the pick still lands. */
   readonly waitForReconnect?: () => Promise<boolean>
@@ -125,6 +128,7 @@ export async function uploadMobileNativeChatImages<S>(
   {
     client,
     attachmentSessionId,
+    supportsPasteId,
     canContinue,
     getConnectionId,
     waitForReconnect,
@@ -199,6 +203,7 @@ export async function uploadMobileNativeChatImages<S>(
         }
         const path = await saveMobileChatImage(client, image.base64, {
           attachmentSessionId,
+          supportsPasteId,
           connectionId,
           waitForReconnect
         })

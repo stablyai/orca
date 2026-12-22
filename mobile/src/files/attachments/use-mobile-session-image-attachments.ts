@@ -44,6 +44,7 @@ type Args = {
   ) => Promise<MobileNativeChatSendOutcome>
   readonly structuredNativeChat: boolean
   readonly phoneAttachments: boolean
+  readonly supportsPasteId: boolean
   readonly nativeChatSessionId: string | null
   // Size the leading clear from parked launch context so earlier multiline draft text cannot join images.
   readonly readSeededLaunchDraft: () => string | null
@@ -72,6 +73,7 @@ export function useMobileSessionImageAttachments({
   nativeChatBaseSend,
   structuredNativeChat,
   phoneAttachments,
+  supportsPasteId,
   nativeChatSessionId,
   readSeededLaunchDraft,
   showToast,
@@ -117,6 +119,7 @@ export function useMobileSessionImageAttachments({
       ? connState === 'connected'
       : nativeChatInputLeaseReady && nativeChatAgentConfirmed,
     structuredNativeChat,
+    supportsPasteId,
     attachmentSessionId: structuredNativeChat && phoneAttachments ? nativeChatSessionId : null,
     files: nativeChatFiles.files,
     onFilesSent: nativeChatFiles.removeFiles,

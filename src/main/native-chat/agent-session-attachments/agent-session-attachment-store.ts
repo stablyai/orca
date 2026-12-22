@@ -33,6 +33,13 @@ const UPLOAD_MAX_CONCURRENT = 8
 const MAX_QUEUED_APPEND_CHUNKS = 8
 const UPLOAD_IDLE_TTL_MS = 5 * 60 * 1000
 const NOT_FOUND = 'Attachment upload was not found'
+type UploadRequest = {
+  callerKey: string
+  sessionId?: string
+  pasteId?: string
+  name: string
+  byteLength: number
+}
 type OwnedUpload = { callerKey: string; uploadId: string }
 
 export type AgentSessionAttachmentStoreOptions = {
@@ -66,25 +73,27 @@ export class AgentSessionAttachmentStore {
     return this.uploads.has(uploadId) || this.contentWrites.has(uploadId)
   }
 
-  async startUpload(args: {
-    callerKey: string
-    sessionId: string
-    name: string
-    byteLength: number
-  }): Promise<{ uploadId: string }> {
+  async startUpload(args: UploadRequest & { sessionId: string }): Promise<{ uploadId: string }> {
     if (!this.options.hasSession(args.sessionId)) {
       throw new Error('This chat is not on this host')
+    }
+    if (args.pasteId) {
+      // A reconnect can lose even the start reply. Retire that pick under the same device and chat.
+      const prior = this.uploads.findId(
+        (u) =>
+          u.pasteId === args.pasteId &&
+          u.callerKey === args.callerKey &&
+          u.sessionId === args.sessionId
+      )
+      if (prior) {
+        void this.abortUpload({ callerKey: args.callerKey, uploadId: prior })
+      }
     }
     return this.stageUpload(args)
   }
 
   /** Only after the caller has verified the destination on this host. */
-  async stageUpload(args: {
-    callerKey: string
-    sessionId?: string
-    name: string
-    byteLength: number
-  }): Promise<{ uploadId: string }> {
+  async stageUpload(args: UploadRequest): Promise<{ uploadId: string }> {
     const name = sanitizeAgentSessionAttachmentName(args.name)
     const { uploadId, upload } = this.uploads.createWorking((id) =>
       createInFlightUpload({ ...args, name, uploadDir: join(this.rootDir, id) })

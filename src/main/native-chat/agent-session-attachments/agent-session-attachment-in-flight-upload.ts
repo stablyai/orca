@@ -5,6 +5,7 @@ export type InFlightUpload = {
   name: string
   /** Null for an item's staged upload, which no chat holds yet. */
   sessionId: string | null
+  pasteId?: string
   expectedLength: number
   receivedLength: number
   /** Offset after all admitted (queued + written) chunks; advances before disk I/O finishes. */
@@ -21,6 +22,7 @@ export function createInFlightUpload(args: {
   uploadDir: string
   name: string
   sessionId?: string
+  pasteId?: string
   byteLength: number
 }): InFlightUpload {
   return {
@@ -28,6 +30,7 @@ export function createInFlightUpload(args: {
     uploadDir: args.uploadDir,
     name: args.name,
     sessionId: args.sessionId ?? null,
+    pasteId: args.pasteId,
     expectedLength: args.byteLength,
     receivedLength: 0,
     queuedLength: 0,

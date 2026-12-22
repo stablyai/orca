@@ -7,7 +7,10 @@ import {
   NATIVE_CHAT_IMAGE_UPLOAD_RECONNECT_WAIT_MS
 } from './native-chat/composer/attachments/mobile-native-chat-image-attachment'
 import { useOptionalRouteCapability } from '../worktree/execution-hosts/use-route-capability'
-import { AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import {
+  AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY,
+  AGENT_SESSION_PHONE_IMAGE_RETRY_CAPABILITY
+} from '../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { translate } from '../i18n/mobile-i18n'
 import { triggerError } from '../platform/haptics/haptics'
 import type { TuiAgent } from '../../../src/shared/agent-launch/catalog/tui-agent'
@@ -34,7 +37,8 @@ import type { MobileSessionController } from './use-mobile-session-controller'
 async function prepareMessageDraft(
   controller: MobileSessionController,
   message: NativeChatMessage,
-  phoneAttachments: boolean
+  phoneAttachments: boolean,
+  supportsPasteId: boolean
 ): Promise<{ draft: MobileCreatedSessionMessageDraft; fallbackText: string } | null> {
   const report = (text: string) => {
     triggerError()
@@ -88,6 +92,7 @@ async function prepareMessageDraft(
           ...block,
           path: await saveMobileChatImage(client, block.url, {
             attachmentSessionId,
+            supportsPasteId,
             connectionId: await connId,
             waitForReconnect: () => {
               reconnectDeadline ??= Date.now() + NATIVE_CHAT_IMAGE_UPLOAD_RECONNECT_WAIT_MS
@@ -128,6 +133,7 @@ export function MobileNativeChatForkProvider({
 }): React.JSX.Element {
   const { client, nativeChatController: chat, openNativeSession, worktreeId } = controller
   const { statusPending } = useHostProtocolGates()
+  const supportsPasteId = useOptionalRouteCapability(AGENT_SESSION_PHONE_IMAGE_RETRY_CAPABILITY)
   const phoneAttachments = useOptionalRouteCapability(
     AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY
   )
@@ -162,11 +168,11 @@ export function MobileNativeChatForkProvider({
       return startMobileChatWithMessage(
         c,
         agent,
-        () => prepareMessageDraft(c, msg, phoneAttachments),
+        () => prepareMessageDraft(c, msg, phoneAttachments, supportsPasteId),
         onCopy
       )
     },
-    [phoneAttachments]
+    [phoneAttachments, supportsPasteId]
   )
   const fork = useMobileNativeChatFork({
     client,

@@ -67,6 +67,15 @@ export class ChunkedUploadRegistry<T> {
     return this.entries.has(uploadId)
   }
 
+  findId(matches: (upload: T) => boolean): string | undefined {
+    for (const [id, entry] of this.entries) {
+      if (!entry.retired && matches(entry.value)) {
+        return id
+      }
+    }
+    return undefined
+  }
+
   isWorking(uploadId: string): boolean {
     return this.entries.get(uploadId)?.working === true
   }

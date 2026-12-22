@@ -14,7 +14,9 @@ import { guardWslUncPathAccess } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { streamCheckedDragTempSource } from './checked-drag-temp-source'
 import { DRAG_TEMP_COPY_TIMEOUT_MS } from '../../../shared/file-import/native-file-drop-preparation'
-import { rejectOnDropAbort } from './dropped-path-preparation'
+import { MAX_PENDING_DRAG_TEMP_COPIES, rejectOnDropAbort } from './dropped-path-preparation'
+
+let pendingImageCopies = 0
 
 export async function storeLocalChatImage(
   path: string,
@@ -27,10 +29,14 @@ export async function storeLocalChatImage(
     throw new Error('Expected a local chat image')
   }
   renderer.throwIfAborted()
+  if (pendingImageCopies >= MAX_PENDING_DRAG_TEMP_COPIES) {
+    throw new Error('Too many pending file copies')
+  }
   const signal = AbortSignal.any([
     renderer,
     AbortSignal.timeout(Math.min(remainingMs, DRAG_TEMP_COPY_TIMEOUT_MS))
   ])
+  pendingImageCopies += 1
   const copy = guardWslUncPathAccess(path, async () => {
     const approved = await resolveUserNamedRegularFile(path, store)
     signal.throwIfAborted()
@@ -68,6 +74,9 @@ export async function storeLocalChatImage(
     } finally {
       await handle.close()
     }
+  }).finally(() => {
+    // Even if the caller times out, count the copy until its handle closes.
+    pendingImageCopies -= 1
   })
   return rejectOnDropAbort(copy, signal)
 }

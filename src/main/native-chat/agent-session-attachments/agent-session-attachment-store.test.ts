@@ -154,6 +154,29 @@ async function storeIn() {
   return { root, store, stage }
 }
 
+it('replaces an interrupted paste only for its device and chat', async () => {
+  const { store } = await storeIn()
+  const start = async (callerKey: string, sessionId: string) => {
+    const { uploadId } = await store.startUpload({
+      callerKey,
+      sessionId,
+      name: 'image.png',
+      byteLength: 0,
+      pasteId: 'fad58de0-0c7b-49ba-80ec-190e41ec4b46'
+    })
+    return { callerKey, uploadId }
+  }
+  const otherDevice = await start('tablet', 'chat')
+  const otherChat = await start('phone', 'other')
+  const interrupted = await start('phone', 'chat')
+  const retry = await start('phone', 'chat')
+
+  await expect(store.commitUpload(interrupted)).rejects.toThrow(/not found/)
+  for (const slot of [otherDevice, otherChat, retry]) {
+    expect((await store.commitUpload(slot)).byteLength).toBe(0)
+  }
+})
+
 it('never adopts or removes a folder that already has the new upload id', async () => {
   const { root, store, stage } = await storeIn()
   const other = join(root, TAKEN, 'other.png')
