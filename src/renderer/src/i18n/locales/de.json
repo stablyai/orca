@@ -35464,10 +35464,10 @@
       "keep": "Beibehalten",
       "keepFailed": "Die App-Leiste konnte nicht gespeichert werden. Erneut versuchen.",
       "keptTitle": "App-Leiste und Aktivitätscenter sind aktiviert",
-      "keptDescription": "Beides lässt sich jederzeit unter Einstellungen › Experimentell ändern oder deaktivieren.",
+      "keptDescription": "Beides lässt sich jederzeit in den Einstellungen ändern oder deaktivieren.",
       "openSettings": "Einstellungen öffnen",
       "declinedTitle": "App-Leiste bleibt aus",
-      "declinedDescription": "Die App-Leiste lässt sich jederzeit unter Einstellungen › Experimentell aktivieren."
+      "declinedDescription": "Die App-Leiste lässt sich jederzeit unter Einstellungen › Darstellung aktivieren."
     }
   },
   "perfNotices": {

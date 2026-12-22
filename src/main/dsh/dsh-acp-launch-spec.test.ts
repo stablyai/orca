@@ -285,6 +285,14 @@ describe('DSH saved session permissions (#76733)', () => {
     }
   )
 
+  it('reopens with the saved sandbox even if the notice folder disappeared', async () => {
+    const opened = await openSavedDshSession(['workspace-write', 'never'], true, {
+      removeLaunchFolder: true
+    })
+    expect(opened.running()).toEqual(['workspace-write', 'ask'])
+    expect(await opened.reopenNotice()).toBeNull()
+  })
+
   it('refuses an Ask session whose elevated settings cannot be revoked', async () => {
     await expect(
       openSavedDshSession(['danger-full-access', 'never'], false, { revocable: false })
@@ -296,7 +304,7 @@ describe('DSH saved session permissions (#76733)', () => {
 async function openSavedDshSession(
   [savedSandbox, savedApproval]: (string | null)[],
   fullAccess: boolean,
-  { revocable = true } = {}
+  { revocable = true, removeLaunchFolder = false } = {}
 ) {
   const dir = tempDir('dsh-plugin-')
   const unused = async (): Promise<string> => {
@@ -334,6 +342,9 @@ async function openSavedDshSession(
     on: (_event: string, listener: (typeof created)[number]) => created.push(listener),
     provide: () => undefined
   })
+  if (removeLaunchFolder) {
+    await launch?.release?.()
+  }
   created.forEach((listener) => listener({ agent: { session } }))
   return {
     appended,
