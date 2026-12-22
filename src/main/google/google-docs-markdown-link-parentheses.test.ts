@@ -68,3 +68,16 @@ it('links an address written in angle brackets and keeps malformed ones literal'
     spans: [{ start: 17, end: 21, link: 'https://y' }]
   })
 })
+
+it('keeps title delimiters and escapes out of the linked text and URL', () => {
+  const result = markdownToDocText(
+    "[Map](https://example.test/a 'Ada\\'s trip') [API](<https://example.test/b> (Guide))"
+  )
+  expect(result).toMatchObject({
+    text: 'Map API',
+    spans: [
+      { start: 0, end: 3, link: 'https://example.test/a' },
+      { start: 4, end: 7, link: 'https://example.test/b' }
+    ]
+  })
+})
