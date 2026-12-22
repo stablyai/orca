@@ -3,7 +3,11 @@ import type { ReactNode } from 'react'
 import { Text } from 'react-native'
 import { Plus } from 'lucide-react-native'
 import { getCodexAccountAuthWarning } from '../../../../src/shared/agent-accounts/codex/codex-account-auth-warning'
-import { MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/account-runtime-capabilities'
+import type { RelayedSignInProvider } from '../../../../src/shared/agent-accounts/host-account-sign-in-types'
+import {
+  MOBILE_ANTIGRAVITY_SIGN_IN_RUNTIME_CAPABILITY,
+  MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY
+} from '../../../../src/shared/remote-runtime/protocol/account-runtime-capabilities'
 import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'
 import { ListRow } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -39,7 +43,7 @@ export function useAccountsScreenSignIn(input: {
     snapshot: AccountsSnapshot
   ) => ReturnType<typeof signedOutRowProps>
   /** The provider group's Add account row, where the computer can add one from here. */
-  addRow: (provider: ProviderKey, accounts: readonly { id: string }[]) => ReactNode
+  addRow: (provider: RelayedSignInProvider, accounts: readonly { id: string }[]) => ReactNode
   /** The sheet and its toast, for the end of the screen. */
   overlay: ReactNode
 } {
@@ -48,6 +52,11 @@ export function useAccountsScreenSignIn(input: {
     input.client,
     input.connected,
     MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY
+  )
+  const antigravitySupported = useRuntimeCapability(
+    input.client,
+    input.connected,
+    MOBILE_ANTIGRAVITY_SIGN_IN_RUNTIME_CAPABILITY
   )
   const toast = useTransientToast()
   const signIn = useHostAccountSignIn(input.client, (account) => {
@@ -71,7 +80,7 @@ export function useAccountsScreenSignIn(input: {
         t
       ),
     addRow: (provider, accounts) =>
-      canSignIn ? (
+      (provider === 'antigravity' ? antigravitySupported : supported) && input.live ? (
         <AddAccountRow key="add" provider={provider} accounts={accounts} start={signIn.start} />
       ) : null,
     overlay: (
@@ -93,7 +102,7 @@ export function useAccountsScreenSignIn(input: {
 
 /** The blue row that ends a provider's group, as Home's "Pair a computer" ends its list. */
 function AddAccountRow(props: {
-  provider: ProviderKey
+  provider: RelayedSignInProvider
   accounts: readonly { id: string }[]
   start: (target: HostAccountSignInTarget) => void
 }) {

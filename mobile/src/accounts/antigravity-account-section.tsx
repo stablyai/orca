@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ActivityIndicator, Text, View } from 'react-native'
 import {
   ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY,
@@ -129,18 +129,21 @@ export function AntigravityAccountSection({
   now,
   busyAccountId,
   switchBlocked,
-  onSelect
+  onSelect,
+  addRow
 }: {
   view: AntigravityAccountSectionView
   now: number
   busyAccountId: string | null
   switchBlocked: boolean
   onSelect: (accountId: string) => void
+  /** Add account, where the computer can add one from here; it shows the group with no saved row. */
+  addRow: ReactNode
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  if (view.rows.length === 0) {
+  if (view.rows.length === 0 && !addRow) {
     return null
   }
   const renderUsageDetail = (usage: AntigravityAccountRowUsage) => {
@@ -208,6 +211,7 @@ export function AntigravityAccountSection({
             />
           )
         })}
+        {addRow}
       </ListGroup>
       {view.changed ? (
         <Text style={styles.groupNote}>

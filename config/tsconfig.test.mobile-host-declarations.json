@@ -33,7 +33,8 @@
     "../src/types/build-constants.d.ts",
     "../src/main/native-chat/transcript-decoding/transcript-line-decoders-claude.ts",
     "../src/main/codex/structured/items/codex-thread-item-identity.ts",
-    "../src/main/codex/structured/items/codex-structured-item-translation.ts"
+    "../src/main/codex/structured/items/codex-structured-item-translation.ts",
+    "../src/main/runtime/rpc/methods/accounts/antigravity-accounts.ts"
   ],
   "include": ["../src/shared/**/*.ts", "../src/shared/**/*.tsx"],
   "exclude": [

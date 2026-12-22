@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { View } from 'react-native'
 import type { AccountsSnapshot } from './accounts-snapshot'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
@@ -41,7 +41,8 @@ export function ProviderAccountSections({
   onBusyAccountId,
   onSwitched,
   onNotice,
-  onToast
+  onToast,
+  addAccountRow
 }: {
   client: RpcClient | null
   live: boolean
@@ -54,6 +55,7 @@ export function ProviderAccountSections({
   onSwitched: () => Promise<void>
   onNotice: (notice: { title: string; message: string }) => void
   onToast: (message: string) => void
+  addAccountRow: (provider: 'antigravity', accounts: readonly { id: string }[]) => ReactNode
 }) {
   const t = useMobileTranslation()
   const accountSwitch = useProviderAccountSwitch(client, live, reloadKey)
@@ -128,6 +130,12 @@ export function ProviderAccountSections({
       antigravitySwitchFailedTitle(t)
     )
 
+  // Without agy, or with agy on gcloud, there is no Google account to add, as desktop says.
+  const agy = accountSwitch.antigravity
+  const antigravityAddRow =
+    agy && agy.agyInstalled !== false && !agy.agyAdcAuth
+      ? addAccountRow('antigravity', agy.accounts)
+      : null
   // Keep Antigravity in Other agents whenever the saved-account section does not render the live reading.
   const others = getOtherUsageProviders(snapshot).filter(
     (limits) => !(antigravityView.showsLiveInSection && limits.provider === 'antigravity')
@@ -152,6 +160,7 @@ export function ProviderAccountSections({
         busyAccountId={busyAccountId}
         switchBlocked={switchBlocked}
         onSelect={selectAntigravity}
+        addRow={antigravityAddRow}
       />
       {/* Usage only; these accounts are managed on desktop. */}
       {others.length > 0 ? (

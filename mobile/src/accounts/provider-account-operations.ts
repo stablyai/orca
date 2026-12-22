@@ -18,7 +18,9 @@ const AntigravityAccountStateSchema = z.looseObject({
     .nullable()
     .optional(),
   selectedAccountId: z.string().nullable(),
-  restoresSelectionAtLaunch: z.literal(true).optional()
+  restoresSelectionAtLaunch: z.literal(true).optional(),
+  agyInstalled: z.boolean().optional(),
+  agyAdcAuth: z.literal(true).optional()
 })
 
 export type AntigravityAccountState = z.infer<typeof AntigravityAccountStateSchema>

@@ -1,12 +1,12 @@
-// Sign in to Claude or Codex on the paired computer, as bot import's numbered steps: open the page
-// in the phone's browser, then paste its code back (Claude) or enter the shown code there (Codex).
-// The desktop's HostAccountSignInPrompt.
+// Sign in to Claude, Codex or Antigravity on the paired computer, as bot import's numbered steps: open
+// the page in the phone's browser, then paste its code back (Claude, Antigravity) or enter the shown
+// code there (Codex). The desktop's HostAccountSignInPrompt.
 import { useState } from 'react'
 import { Text, View } from 'react-native'
 import { ArrowUpRight, CircleAlert, Copy } from 'lucide-react-native'
 import {
   isHostAccountSignInPage,
-  type HostAccountSignInProvider
+  type RelayedSignInProvider
 } from '../../../../src/shared/agent-accounts/host-account-sign-in-types'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { TextField } from '../../components/composer-input/TextField'
@@ -17,6 +17,7 @@ import { LIST_LEADING_INSET, ListRow } from '../../components/list/ListGroup'
 import { ListStepMark } from '../../components/list/ListStepMark'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
+import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { hostRpcErrorText } from '../../transport/rpc/rpc-refusal-message'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
@@ -30,6 +31,12 @@ import type { HostAccountSignInTarget, HostAccountSignInView } from './use-host-
 // The host takes codes up to this long, as the desktop's field does.
 const CODE_MAX_LENGTH = 4_096
 
+const TITLE: Record<RelayedSignInProvider, (t: Translate) => string> = {
+  claude: (t) => t('accounts.hostSignIn.titleClaude', 'Sign in to Claude'),
+  codex: (t) => t('accounts.hostSignIn.titleCodex', 'Sign in to Codex'),
+  antigravity: (t) => t('accounts.hostSignIn.titleAntigravity', 'Sign in to Antigravity')
+}
+
 export function MobileHostAccountSignInSheet(props: {
   target: HostAccountSignInTarget | null
   open: boolean
@@ -41,7 +48,7 @@ export function MobileHostAccountSignInSheet(props: {
 }) {
   const t = useMobileTranslation()
   const { target, view } = props
-  const shown: HostAccountSignInProvider = target?.provider ?? 'claude'
+  const shown: RelayedSignInProvider = target?.provider ?? 'claude'
   const status = view.kind === 'running' ? view.status : null
   const prompt =
     status?.phase === 'waiting' || status?.phase === 'verifying' ? status.prompt : undefined
@@ -50,11 +57,7 @@ export function MobileHostAccountSignInSheet(props: {
   return (
     <BottomDrawer visible={props.open} onClose={props.onCancel}>
       <SheetHeader
-        title={
-          shown === 'claude'
-            ? t('accounts.hostSignIn.titleClaude', 'Sign in to Claude')
-            : t('accounts.hostSignIn.titleCodex', 'Sign in to Codex')
-        }
+        title={TITLE[shown](t)}
         subtitle={t('accounts.hostSignIn.savedOn', 'Saved on {{host}}', { host: props.hostName })}
         leading={{ label: t('common.cancel', 'Cancel'), onPress: props.onCancel }}
       />

@@ -15,11 +15,14 @@ const RETRY_DELAY_MS = 2_000
 const MAX_RETRY_DELAY_MS = 15_000
 
 /** What the run reads of a status; each client decodes the account lists its own way. */
-type FlowStatus = Omit<HostAccountSignInStatus, 'claude' | 'codex'>
+type FlowStatus = Omit<HostAccountSignInStatus, 'provider' | 'claude' | 'codex'>
 
-/** How one client reaches the host's accounts.hostSignIn* methods, and words what it shows. */
-export type HostAccountSignInTransport<TStatus extends FlowStatus = HostAccountSignInStatus> = {
-  start: (params: { provider: HostAccountSignInProvider; accountId?: string }) => Promise<TStatus>
+/** How one client reaches a host's sign-in methods, and words what it shows. */
+export type HostAccountSignInTransport<
+  TStatus extends FlowStatus = HostAccountSignInStatus,
+  TProvider extends string = HostAccountSignInProvider
+> = {
+  start: (params: { provider: TProvider; accountId?: string }) => Promise<TStatus>
   wait: (params: { flowId: string; afterRevision: number }, timeoutMs: number) => Promise<TStatus>
   submitCode: (params: { flowId: string; code: string }) => Promise<TStatus>
   cancel: (params: { flowId: string }) => Promise<TStatus>
@@ -55,7 +58,10 @@ export async function retryLostAnswers<T>(
  * pasted code, and deliver a Cancel even when the host answers late. Settles with the signed-in
  * status, or throws the failure (cancelledText once cancelled).
  */
-export class HostAccountSignInRun<TStatus extends FlowStatus = HostAccountSignInStatus> {
+export class HostAccountSignInRun<
+  TStatus extends FlowStatus = HostAccountSignInStatus,
+  TProvider extends string = HostAccountSignInProvider
+> {
   status: TStatus | null = null
   cancelRequested = false
   private following = false
@@ -68,10 +74,10 @@ export class HostAccountSignInRun<TStatus extends FlowStatus = HostAccountSignIn
   private lostInARow = 0
 
   constructor(
-    readonly provider: HostAccountSignInProvider,
+    readonly provider: TProvider,
     /** The saved account to re-authenticate; undefined adds a new one. */
     readonly accountId: string | undefined,
-    private readonly transport: HostAccountSignInTransport<TStatus>,
+    private readonly transport: HostAccountSignInTransport<TStatus, TProvider>,
     private readonly onChange: () => void
   ) {}
 

@@ -1,0 +1,184 @@
+// A phone adding an Antigravity account: the shared run and the phone's transport, over the encrypted
+// mobile WebSocket, into the desktop RPC server's real accounts.antigravityChatSignIn* handlers. Only
+// agy's process, its launch environment and the saved-account store are stood in.
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+type FakeAgy = {
+  stdout: import('node:stream').PassThrough
+  stdin: import('node:stream').PassThrough
+  emit: (event: string, ...args: unknown[]) => boolean
+  kill: ReturnType<typeof vi.fn>
+}
+
+const agy = vi.hoisted((): { spawned: FakeAgy[] } => ({ spawned: [] }))
+vi.mock('@orca/process-host', async (original) => {
+  const { EventEmitter } = await import('node:events')
+  const { PassThrough } = await import('node:stream')
+  return {
+    ...(await original<object>()),
+    spawnProcess: () => {
+      const child: FakeAgy = Object.assign(new EventEmitter(), {
+        stdout: new PassThrough(),
+        stderr: new PassThrough(),
+        stdin: new PassThrough(),
+        pid: 4242,
+        // A stopped login exits, as agy does on SIGTERM.
+        kill: vi.fn(() => setTimeout(() => child.emit('close', null, 'SIGTERM'), 0))
+      })
+      agy.spawned.push(child)
+      return child
+    }
+  }
+})
+
+// agy's login before the sign-in, then the one it signs in to; each save is recorded.
+const vault = vi.hoisted((): { saves: unknown[] } => ({ saves: [] }))
+vi.mock('@orca/test-host/main/antigravity/native-account-host', async (original) => {
+  const state = (id: string) => ({
+    accounts: [{ id, email: `${id}@example.com`, subject: id, authMethod: 'oauth' }],
+    activeAccountId: id,
+    currentAccount: { email: `${id}@example.com`, subject: id, authMethod: 'oauth' },
+    selectedAccountId: id
+  })
+  return {
+    ...(await original<object>()),
+    getAntigravityAccountService: async () => ({
+      settled: async () => {},
+      listAccounts: async () => state('before'),
+      addCurrentAccount: async (options: unknown) => {
+        vault.saves.push(options)
+        return state(vault.saves.length === 1 ? 'before' : 'added')
+      }
+    })
+  }
+})
+vi.mock('@orca/test-host/main/runtime/rpc/methods/accounts/agy-sign-in-host', () => ({
+  createAgySignInHost: (_runtime: unknown, selection: { saveCurrent: () => Promise<void> }) => ({
+    agy: async () => ({ command: 'agy', env: {} }),
+    signedIn: (intent: string) => (intent === 'changeAccount' ? selection.saveCurrent() : undefined)
+  })
+}))
+
+import {
+  getAppEnvironment,
+  hasAppEnvironment,
+  setAppEnvironment
+} from '@orca/test-host/shared/app-lifecycle/app-environment'
+import { HostAccountSignInRun } from '@orca/test-host/shared/agent-accounts/host-account-sign-in-run'
+import type { RelayedSignInProvider } from '@orca/test-host/shared/agent-accounts/host-account-sign-in-types'
+import { parsePairingCode } from '@orca/test-host/shared/remote-runtime/pairing/pairing'
+import type { RuntimeStore } from '@orca/test-host/main/runtime/construction/runtime-store-contract'
+import { OrcaRuntimeService } from '@orca/test-host/main/runtime/orca-runtime'
+import { STATUS_METHODS } from '@orca/test-host/main/runtime/rpc/methods/host-management/status'
+import { ANTIGRAVITY_ACCOUNT_METHODS } from '@orca/test-host/main/runtime/rpc/methods/accounts/antigravity-accounts'
+import { OrcaRuntimeRpcServer } from '@orca/test-host/main/runtime/rpc/server/runtime-rpc'
+import { createStableLogicalRpcClient } from '@orca/test-mobile/transport/connection/stable-logical-rpc-client'
+import { connect } from '@orca/test-mobile/transport/rpc/direct-rpc-connect'
+import type { RpcClient } from '@orca/test-mobile/transport/rpc/rpc-client-contract'
+import {
+  phoneAccountSignInTransport,
+  type PhoneHostAccountSignInStatus
+} from '@orca/test-mobile/accounts/sign-in/host-account-sign-in-operations'
+
+const LINK =
+  'https://accounts.google.com/o/oauth2/auth?response_type=code&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&state=phone42'
+
+const cleanups: (() => Promise<void> | void)[] = []
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).toReversed()) {
+    await cleanup()
+  }
+  agy.spawned.length = 0
+  vault.saves.length = 0
+})
+
+async function pairPhone(): Promise<RpcClient> {
+  const userDataPath = mkdtempSync(join(tmpdir(), 'orca-phone-agy-add-'))
+  const previousAppEnv = hasAppEnvironment() ? getAppEnvironment() : null
+  setAppEnvironment({
+    getPath: (name) => (name === 'userData' ? userDataPath : join(userDataPath, name)),
+    getAppPath: () => userDataPath,
+    getVersion: () => '0.0.0-test',
+    isPackaged: () => false,
+    onWillQuit: () => {},
+    exit: () => {},
+    getAppMetrics: () => []
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status.get reads settings only when the store has them; the sign-in handlers never reach it.
+  const runtime = new OrcaRuntimeService({} as RuntimeStore)
+  const server = new OrcaRuntimeRpcServer({
+    runtime,
+    userDataPath,
+    enableWebSocket: true,
+    wsPort: 0,
+    methods: [...STATUS_METHODS, ...ANTIGRAVITY_ACCOUNT_METHODS]
+  })
+  await server.start()
+  cleanups.push(async () => {
+    await server.stop().catch(() => {})
+    if (previousAppEnv) {
+      setAppEnvironment(previousAppEnv)
+    }
+    rmSync(userDataPath, { recursive: true, force: true })
+  })
+  const offer = server.createPairingOffer({ address: '127.0.0.1', scope: 'mobile', name: 'Phone' })
+  if (!offer.available) {
+    throw new Error('pairing unavailable')
+  }
+  const { endpoint, deviceToken, publicKeyB64 } = parsePairingCode(offer.pairingUrl)!
+  const app = createStableLogicalRpcClient(connect(endpoint, deviceToken, publicKeyB64), 'lan')
+  cleanups.push(() => app.close())
+  await vi.waitFor(() => expect(app.getState()).toBe('connected'), { timeout: 20_000 })
+  return app
+}
+
+/** Starts the phone's Add account and waits for agy to print Google's link on the computer. */
+async function startAdd(app: RpcClient) {
+  const run = new HostAccountSignInRun<PhoneHostAccountSignInStatus, RelayedSignInProvider>(
+    'antigravity',
+    undefined,
+    phoneAccountSignInTransport(app, 'antigravity'),
+    () => {}
+  )
+  const done = run.run()
+  done.catch(() => {})
+  await vi.waitFor(() => expect(agy.spawned).toHaveLength(1), { timeout: 10_000 })
+  const child = agy.spawned[0]!
+  child.stdout.write(`Open this link in a browser to log in with Google:\n${LINK}\n`)
+  await vi.waitFor(() => expect(run.status?.phase).toBe('waiting'), { timeout: 10_000 })
+  return { run, done, child }
+}
+
+// Each test starts a real desktop RPC server and pairs a phone over an encrypted WebSocket.
+describe('phone adds an Antigravity account over real RPC', { timeout: 60_000 }, () => {
+  it("relays Google's link and the pasted code, and finishes once the computer saved the account", async () => {
+    const { run, done, child } = await startAdd(await pairPhone())
+    expect(run.status?.prompt).toEqual({ url: LINK, userCode: null, needsCode: true })
+    let typed = ''
+    child.stdin.on('data', (chunk: Buffer) => {
+      typed += chunk.toString()
+    })
+
+    await run.submitCode('4/0AeanS-phone-code')
+    // agy's verifying status drops the link; the phone keeps showing the steps that led there.
+    expect(run.status).toMatchObject({ phase: 'verifying', prompt: { url: LINK } })
+    expect(typed).toBe('4/0AeanS-phone-code\n')
+
+    child.emit('close', 0, null)
+    await expect(done).resolves.toMatchObject({ phase: 'signedIn' })
+    // agy's earlier login, kept before the sign-in replaced it, then the account it signed in to.
+    expect(vault.saves).toEqual([{ keepUnidentified: true }, { replacing: 'before' }])
+  })
+
+  it('stops agy on the computer when the phone cancels', async () => {
+    const { run, done, child } = await startAdd(await pairPhone())
+
+    await run.cancel()
+    await expect(done).rejects.toThrow('Antigravity sign-in was cancelled.')
+    expect(child.kill).toHaveBeenCalledWith('SIGTERM')
+    expect(vault.saves).toEqual([{ keepUnidentified: true }])
+  })
+})

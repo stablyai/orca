@@ -1,19 +1,20 @@
-// One Claude/Codex sign-in the phone runs on its paired computer: the computer's login prints a page
-// the phone opens, and a pasted code (Claude) or the page itself (Codex) finishes it there. The
-// desktop's runtime-host-account-sign-in-client, on the same shared run, which keeps asking while the
-// phone is away on that page.
+// One Claude, Codex or Antigravity sign-in the phone runs on its paired computer: the computer's login
+// prints a page the phone opens, and a pasted code (Claude, Antigravity) or the page itself (Codex)
+// finishes it there. The desktop's runtime-host-account-sign-in-client, on the same shared run, which
+// keeps asking while the phone is away on that page.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { HostAccountSignInRun } from '../../../../src/shared/agent-accounts/host-account-sign-in-run'
-import type { HostAccountSignInProvider } from '../../../../src/shared/agent-accounts/host-account-sign-in-types'
+import type { RelayedSignInProvider } from '../../../../src/shared/agent-accounts/host-account-sign-in-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { ANTIGRAVITY_HOST_TARGET, listAntigravityAccounts } from '../provider-account-operations'
 import {
   HOST_ACCOUNT_SIGN_IN_CANCELLED,
-  phoneHostAccountSignInTransport,
+  phoneAccountSignInTransport,
   type PhoneHostAccountSignInStatus
 } from './host-account-sign-in-operations'
 
 export type HostAccountSignInTarget = {
-  provider: HostAccountSignInProvider
+  provider: RelayedSignInProvider
   /** The saved account to sign in again; absent adds one. */
   accountId?: string
   /** The accounts already saved, so the one an Add made can be named. */
@@ -28,13 +29,17 @@ export type HostAccountSignInView =
 
 export type SignedInAccount = { email: string; displayName?: string }
 
-type Run = HostAccountSignInRun<PhoneHostAccountSignInStatus>
+type Run = HostAccountSignInRun<PhoneHostAccountSignInStatus, RelayedSignInProvider>
 
 /** The account the finished sign-in saved: the one asked for, else the one an Add made. */
-function signedInAccount(
+async function signedInAccount(
+  client: RpcClient,
   target: HostAccountSignInTarget,
   status: PhoneHostAccountSignInStatus
-): SignedInAccount | null {
+): Promise<SignedInAccount | null> {
+  if (target.provider === 'antigravity') {
+    return antigravityLogin(client)
+  }
   const accounts = status[target.provider]?.accounts ?? []
   const known = new Set(target.knownAccountIds ?? [])
   return (
@@ -42,6 +47,19 @@ function signedInAccount(
       target.accountId ? account.id === target.accountId : !known.has(account.id)
     ) ?? null
   )
+}
+
+/** agy's login, which the computer saved before it said the sign-in finished; its status names none. */
+async function antigravityLogin(client: RpcClient): Promise<SignedInAccount | null> {
+  try {
+    const state = listAntigravityAccounts.interpret(
+      await listAntigravityAccounts.request(client, ANTIGRAVITY_HOST_TARGET)
+    )
+    const email = state.accounts.find((account) => account.id === state.activeAccountId)?.email
+    return email ? { email } : null
+  } catch {
+    return null
+  }
 }
 
 export function useHostAccountSignIn(
@@ -77,7 +95,7 @@ export function useHostAccountSignIn(
       const run: Run = new HostAccountSignInRun(
         next.provider,
         next.accountId,
-        phoneHostAccountSignInTransport(client, next.provider),
+        phoneAccountSignInTransport(client, next.provider),
         () => {
           if (runRef.current === run) {
             setView({ kind: 'running', status: run.status })
@@ -89,13 +107,13 @@ export function useHostAccountSignIn(
       setOpen(true)
       setView({ kind: 'running', status: null })
       run.run().then(
-        (status) => {
+        async (status) => {
           // A sign-in the host finished after Cancel still saved the account, so it is still named.
           if (runRef.current === run) {
             runRef.current = null
             setOpen(false)
           }
-          signedIn.current(signedInAccount(next, status), next)
+          signedIn.current(await signedInAccount(client, next, status), next)
         },
         (error: unknown) => {
           const message = error instanceof Error ? error.message : String(error)

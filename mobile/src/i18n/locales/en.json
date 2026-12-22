@@ -585,10 +585,12 @@
         "ownerSilent": "The device that started this sign-in stopped answering.",
         "superseded": "An account change on this host stopped the sign-in. Start it again.",
         "noPrompt": "The server's login command didn't show a sign-in link within a minute. Update Orca on the server, then try again.",
-        "failed": "Sign-in failed. Try again."
+        "failed": "Sign-in failed. Try again.",
+        "expired": "Sign-in timed out. Try again."
       },
       "titleClaude": "Sign in to Claude",
       "titleCodex": "Sign in to Codex",
+      "titleAntigravity": "Sign in to Antigravity",
       "savedOn": "Saved on {{host}}",
       "newCode": "Get a new code",
       "tryAgain": "Try again",
