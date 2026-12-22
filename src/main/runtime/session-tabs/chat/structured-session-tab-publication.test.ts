@@ -5,6 +5,7 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { defaultAgentChatLabel } from '../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
+import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 const WORKTREE = 'repo-1::/wt/app'
 const LEAF = '11111111-1111-4111-8111-111111111111'
@@ -227,6 +228,64 @@ describe('harness switch refreshes the chat tab mark', () => {
       agent: 'codex',
       activate: false
     })
+
+    const after = runtime.mobileSessionTabsByWorktree.get(WORKTREE)?.tabs.find((tab) => tab.id === A)
+    expect(after?.type === 'agent-session' && after.agent).toBe('codex')
+    expect(after?.type === 'agent-session' && after.title).toBe(defaultAgentChatLabel('codex'))
+  })
+
+  it('preserves a saved conversation name when the background projection refreshes the agent', async () => {
+    const runtime = createRuntime()
+    await publishWindowOrder(runtime, ['term-1'], 1)
+    openChat(runtime, 'chat-a') // agent: 'claude'
+    const A = 'agent-session:chat-a'
+    const snapshot = runtime.mobileSessionTabsByWorktree.get(WORKTREE)
+    if (!snapshot) throw new Error('snapshot missing')
+    runtime.storeMobileSessionSnapshot(WORKTREE, {
+      ...snapshot,
+      snapshotVersion: snapshot.snapshotVersion + 1,
+      tabs: snapshot.tabs.map((tab) =>
+        tab.id === A && tab.type === 'agent-session' ? { ...tab, title: 'Design notes' } : tab
+      )
+    })
+
+    runtime.projectStructuredAgentSessionTab({
+      workspaceId: WORKTREE,
+      sessionId: 'chat-a',
+      agent: 'codex',
+      activate: false
+    })
+
+    const after = runtime.mobileSessionTabsByWorktree.get(WORKTREE)?.tabs.find((tab) => tab.id === A)
+    expect(after?.type === 'agent-session' && after.agent).toBe('codex')
+    expect(after?.type === 'agent-session' && after.title).toBe('Design notes')
+  })
+
+  it('uses the live provider record rather than a stale captured agent', async () => {
+    const runtime = createRuntime()
+    await publishWindowOrder(runtime, ['term-1'], 1)
+    openChat(runtime, 'chat-a') // stored agent: 'claude'
+    const A = 'agent-session:chat-a'
+    // The provider record already moved to codex while this publication captured claude.
+    setStructuredAgentSessionHost({
+      getSessionTabId: () => null,
+      deps: {
+        store: {
+          getConversation: (sessionId: string) =>
+            sessionId === 'chat-a' ? { provider: 'codex' } : null
+        }
+      }
+    } as never)
+    try {
+      runtime.projectStructuredAgentSessionTab({
+        workspaceId: WORKTREE,
+        sessionId: 'chat-a',
+        agent: 'claude',
+        activate: false
+      })
+    } finally {
+      setStructuredAgentSessionHost(null)
+    }
 
     const after = runtime.mobileSessionTabsByWorktree.get(WORKTREE)?.tabs.find((tab) => tab.id === A)
     expect(after?.type === 'agent-session' && after.agent).toBe('codex')
