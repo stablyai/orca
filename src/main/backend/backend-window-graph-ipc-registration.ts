@@ -21,36 +21,28 @@ import type { RuntimeRendererReloadFence } from '../runtime/session-graph/render
 import { publishMobileProjectSections } from '../runtime/sidebar-inputs/catalog/mobile-project-sections-snapshot'
 import { resolveBackendSenderWindow } from './backend-core-ipc-host'
 
-export type RegisterBackendWindowGraphIpcOptions = {
+/** Registers backend-owned `runtime:*` window-graph/status/browser-driver IPC and window lifecycle. */
+export function registerBackendWindowGraphIpcHandlers({
+  registrar,
+  runtime
+}: {
   readonly registrar: AgentHookIpcRegistrar
   readonly runtime: OrcaRuntimeService
-}
-
-/** Registers backend-owned `runtime:*` window-graph/status/browser-driver IPC and window lifecycle. */
-export function registerBackendWindowGraphIpcHandlers(
-  options: RegisterBackendWindowGraphIpcOptions
-): () => void {
-  const { registrar, runtime } = options
+}): () => void {
   void ensureBundledMobileWebBundleCheckedAsync().catch(() => {})
   const senderDeltaEncoder = new WindowAgentSenderDeltaEncoder()
-  const closedWindowIds = new Set<number>()
-  let liveMainWindowId: number | null = null
+  const windows = new Map<number, 'attached' | 'closed'>()
   const activeReloadFences = new Map<
     number,
     { reloadToken: number; fence: RuntimeRendererReloadFence | null }
   >()
   let disposed = false
 
-  const attachDesktopWindow = (windowId: number, isMain: boolean): void => {
-    if (disposed || windowId <= 0 || closedWindowIds.has(windowId)) {
-      return
+  const attachOnce = (windowId: number): void => {
+    if (!windows.has(windowId)) {
+      windows.set(windowId, 'attached')
+      runtime.attachWindow(windowId)
     }
-    if (isMain) {
-      liveMainWindowId = windowId
-    } else if (liveMainWindowId !== null && !closedWindowIds.has(liveMainWindowId)) {
-      runtime.attachWindow(liveMainWindowId)
-    }
-    runtime.attachWindow(windowId)
   }
 
   const onVisibility = (_event: unknown, payload: unknown): void => {
@@ -60,11 +52,11 @@ export function registerBackendWindowGraphIpcHandlers(
     }
     const mainRow = parsed.data.windows.find((row) => row.windowKey === MAIN_WINDOW_KEY)
     if (mainRow && !mainRow.crashed && mainRow.windowId > 0) {
-      attachDesktopWindow(mainRow.windowId, true)
+      attachOnce(mainRow.windowId)
     }
     for (const row of parsed.data.windows) {
       if (row.windowKey !== MAIN_WINDOW_KEY && !row.crashed && row.windowId > 0) {
-        attachDesktopWindow(row.windowId, false)
+        attachOnce(row.windowId)
       }
     }
   }
@@ -75,16 +67,15 @@ export function registerBackendWindowGraphIpcHandlers(
       return
     }
     const ev = parsed.data
-    if (ev.op === 'windowAttached') {
-      attachDesktopWindow(ev.windowId, ev.isMain)
-      return
-    }
-    if (ev.op === 'reloadStarted') {
-      attachDesktopWindow(ev.windowId, ev.isMain)
+    if (ev.op === 'windowAttached' || ev.op === 'reloadStarted') {
+      attachOnce(ev.windowId)
+      if (ev.op === 'windowAttached') {
+        return
+      }
       if (ev.isMain) {
         runtime.withholdAgentList()
       }
-      const fence = runtime.markRendererReloading(ev.windowId)
+      const fence = runtime.hasHeadlessAuthority ? null : runtime.markRendererReloading(ev.windowId)
       activeReloadFences.set(ev.windowId, { reloadToken: ev.reloadToken, fence })
       return
     }
@@ -111,10 +102,7 @@ export function registerBackendWindowGraphIpcHandlers(
       return
     }
     activeReloadFences.delete(ev.windowId)
-    if (ev.isMain || ev.windowId === liveMainWindowId) {
-      liveMainWindowId = null
-    }
-    closedWindowIds.add(ev.windowId)
+    windows.set(ev.windowId, 'closed')
     senderDeltaEncoder.deleteWindow(ev.windowId)
     if (ev.isMain) {
       runtime.setAgentListPublication(null)
@@ -136,12 +124,14 @@ export function registerBackendWindowGraphIpcHandlers(
       if (typeof graph.rendererGeneration !== 'string' || graph.rendererGeneration.length === 0) {
         throw new Error('Runtime graph sync requires a renderer generation')
       }
-      if (closedWindowIds.has(windowId) || event.sender.isDestroyed()) {
+      if (windows.get(windowId) === 'closed' || event.sender.isDestroyed()) {
         throw new Error('Runtime graph sender changed during publication')
       }
-      attachDesktopWindow(windowId, senderWindow.windowKey === MAIN_WINDOW_KEY)
+      runtime.releaseEndedHeadlessPromotion()
+      windows.set(windowId, 'attached')
+      runtime.attachWindow(windowId)
       const result = await runtime.syncWindowGraph(windowId, graph)
-      if (closedWindowIds.has(windowId) || event.sender.isDestroyed()) {
+      if (windows.get(windowId) === 'closed' || event.sender.isDestroyed()) {
         throw new Error('Runtime graph sender changed during publication')
       }
       activeReloadFences.delete(windowId)
@@ -211,8 +201,7 @@ export function registerBackendWindowGraphIpcHandlers(
       return
     }
     disposed = true
-    liveMainWindowId = null
-    closedWindowIds.clear()
+    windows.clear()
     activeReloadFences.clear()
     registrar.removeListener?.('window:visibility', onVisibility)
     registrar.removeListener?.(BACKEND_WINDOW_GRAPH_LIFECYCLE_NOTIFY_CHANNEL, onGraphLifecycle)

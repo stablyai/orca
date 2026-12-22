@@ -609,99 +609,98 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
     expect(runtime.getMobileDisplayMode('pty-a')).toBe('auto')
   })
 
-  it('re-attaches a secondary window after headless restore when main syncs first', async () => {
-    const runtime = createRealRuntime()
-    publishHeadlessRuntimeGraph(runtime, { permanentHeadless: false })
-    const h = createHarness(runtime)
-    const mainWin = makeFakeWindow(91, 'main', MAIN_WINDOW_KEY)
-    const secWin = makeFakeWindow(92, 'workspace', 'ws-restore-a')
-    try {
-      await h.invoke('runtime:syncWindowGraph', mainWin.event, {
-        tabs: [],
-        leaves: [],
-        rendererGeneration: 'gen-main-a1',
-        mountedLeaves: [{ tabId: TAB_A, leafId: LEAF_A, paneRuntimeId: 10 }]
-      })
-      await h.invoke('runtime:syncWindowGraph', secWin.event, {
-        tabs: [],
-        leaves: [],
-        rendererGeneration: 'gen-sec-a1',
-        mountedLeaves: [{ tabId: TAB_B, leafId: LEAF_B, paneRuntimeId: 20 }]
-      })
-      runtime.closeHostWindow()
-      expect(runtime.getStatus()).toMatchObject({ authoritativeWindowId: 0, graphStatus: 'ready' })
-
-      const mainAfter = await h.invoke('runtime:syncWindowGraph', mainWin.event, {
-        tabs: [],
-        leaves: [],
-        rendererGeneration: 'gen-main-a2',
-        mountedLeaves: [{ tabId: TAB_A, leafId: LEAF_A, paneRuntimeId: 10 }]
-      })
-      expect(mainAfter).toMatchObject({ authoritativeWindowId: 91, graphStatus: 'ready' })
-
-      const secAfter = await h.invoke('runtime:syncWindowGraph', secWin.event, {
-        tabs: [],
-        leaves: [],
-        rendererGeneration: 'gen-sec-a2',
-        mountedLeaves: [{ tabId: TAB_B, leafId: LEAF_B, paneRuntimeId: 20 }]
-      })
-      expect(secAfter).toMatchObject({ authoritativeWindowId: 91, graphStatus: 'ready' })
-      expectLiveLeaf(runtime, TAB_A, LEAF_A, 'pty-a')
-      expectLiveLeaf(runtime, TAB_B, LEAF_B, 'pty-b')
-    } finally {
-      h.dispose()
+  it.each([
+    ['timeout', 91],
+    ['timeout', 92],
+    ['crash', 92]
+  ] as const)(
+    'after a main %s, the first publisher %i owns both windows’ graph',
+    async (failure, first) => {
+      vi.useFakeTimers()
+      const runtime = createRealRuntime()
+      publishHeadlessRuntimeGraph(runtime, { permanentHeadless: false })
+      const h = createHarness(runtime)
+      const main = makeFakeWindow(91, 'main', MAIN_WINDOW_KEY)
+      const secondary = makeFakeWindow(92, 'workspace', 'ws-secondary')
+      const sync = (id: number) =>
+        h.invoke('runtime:syncWindowGraph', id === 91 ? main.event : secondary.event, {
+          tabs: [],
+          leaves: [],
+          rendererGeneration: `gen-${id}`,
+          projectSectionCatalog: { repos: [], projects: [], setups: [], projectOrderBy: 'recent' },
+          mountedLeaves: [
+            id === 91
+              ? { tabId: TAB_A, leafId: LEAF_A, paneRuntimeId: 10 }
+              : { tabId: TAB_B, leafId: LEAF_B, paneRuntimeId: 20 }
+          ]
+        })
+      try {
+        expect(runtime.getStatus()).toMatchObject({
+          authoritativeWindowId: 91,
+          graphStatus: 'reloading'
+        })
+        if (failure === 'timeout') {
+          vi.advanceTimersByTime(15_000)
+        } else {
+          main.webContents.emit('render-process-gone')
+        }
+        const headless = { authoritativeWindowId: 0, graphStatus: 'ready' }
+        expect(runtime.getStatus()).toMatchObject(headless)
+        if (failure === 'crash') {
+          const writes = vi.spyOn(storeOf(runtime)!, 'setWorkspaceSession')
+          const timers = vi.spyOn(globalThis, 'setTimeout')
+          for (const focused of [true, false, true]) {
+            h.notifyBackend('window:visibility', [
+              {
+                live: true,
+                visible: true,
+                focused,
+                battery: false,
+                windows: [
+                  {
+                    windowKey: MAIN_WINDOW_KEY,
+                    kind: 'main',
+                    rendererId: main.webContents.id,
+                    windowId: 91,
+                    crashed: true,
+                    focused: false
+                  },
+                  {
+                    windowKey: 'ws-secondary',
+                    kind: 'workspace',
+                    rendererId: secondary.webContents.id,
+                    windowId: 92,
+                    crashed: false,
+                    focused
+                  }
+                ]
+              }
+            ])
+            expect.soft(runtime.getStatus()).toMatchObject(headless)
+            vi.advanceTimersByTime(16_000)
+          }
+          expect.soft(writes).not.toHaveBeenCalled()
+          expect(timers.mock.calls.filter(([, delay]) => delay === 15_000)).toHaveLength(0)
+          timers.mockRestore()
+        }
+        h.notifyBackend('window:graphLifecycle', [
+          { op: 'reloadStarted', windowId: 91, isMain: true, reloadToken: 1 }
+        ])
+        expect(runtime.getStatus()).toMatchObject(headless)
+        const ready = { authoritativeWindowId: first, graphStatus: 'ready' }
+        expect(await sync(first)).toMatchObject(ready)
+        if (first === 92) {
+          expectLiveLeaf(runtime, TAB_B, LEAF_B, 'pty-b')
+        }
+        expect(await sync(first === 91 ? 92 : 91)).toMatchObject(ready)
+        expectLiveLeaf(runtime, TAB_A, LEAF_A, 'pty-a')
+        expectLiveLeaf(runtime, TAB_B, LEAF_B, 'pty-b')
+        expect(readMobileProjectSectionsWithWindow().windowId).toBe(first)
+        expect(runtime.getMobileDisplayMode('pty-b')).toBe('auto')
+      } finally {
+        h.dispose()
+        vi.useRealTimers()
+      }
     }
-  })
-
-  it('keeps main authoritative after headless restore when secondary syncs first', async () => {
-    const runtime = createRealRuntime()
-    publishHeadlessRuntimeGraph(runtime, { permanentHeadless: false })
-    const h = createHarness(runtime)
-    const mainWin = makeFakeWindow(93, 'main', MAIN_WINDOW_KEY)
-    const secWin = makeFakeWindow(94, 'workspace', 'ws-restore-b')
-    try {
-      await h.invoke('runtime:syncWindowGraph', mainWin.event, {
-        tabs: [],
-        leaves: [],
-        rendererGeneration: 'gen-main-b1',
-        mountedLeaves: [{ tabId: TAB_A, leafId: LEAF_A, paneRuntimeId: 10 }]
-      })
-      await h.invoke('runtime:syncWindowGraph', secWin.event, {
-        tabs: [],
-        leaves: [],
-        rendererGeneration: 'gen-sec-b1',
-        mountedLeaves: [{ tabId: TAB_B, leafId: LEAF_B, paneRuntimeId: 20 }]
-      })
-      runtime.closeHostWindow()
-      expect(runtime.getStatus()).toMatchObject({ authoritativeWindowId: 0, graphStatus: 'ready' })
-
-      const secFirst = await h.invoke('runtime:syncWindowGraph', secWin.event, {
-        tabs: [],
-        leaves: [],
-        rendererGeneration: 'gen-sec-b2',
-        mountedLeaves: [{ tabId: TAB_B, leafId: LEAF_B, paneRuntimeId: 20 }]
-      })
-      expect(secFirst).toMatchObject({ authoritativeWindowId: 93, graphStatus: 'ready' })
-
-      const mainAfter = await h.invoke('runtime:syncWindowGraph', mainWin.event, {
-        tabs: [],
-        leaves: [],
-        rendererGeneration: 'gen-main-b2',
-        mountedLeaves: [{ tabId: TAB_A, leafId: LEAF_A, paneRuntimeId: 10 }]
-      })
-      expect(mainAfter).toMatchObject({ authoritativeWindowId: 93, graphStatus: 'ready' })
-
-      const secNext = await h.invoke('runtime:syncWindowGraph', secWin.event, {
-        tabs: [],
-        leaves: [],
-        rendererGeneration: 'gen-sec-b2',
-        mountedLeaves: [{ tabId: TAB_B, leafId: LEAF_B, paneRuntimeId: 20 }]
-      })
-      expect(secNext).toMatchObject({ authoritativeWindowId: 93, graphStatus: 'ready' })
-      expectLiveLeaf(runtime, TAB_A, LEAF_A, 'pty-a')
-      expectLiveLeaf(runtime, TAB_B, LEAF_B, 'pty-b')
-    } finally {
-      h.dispose()
-    }
-  })
+  )
 })
