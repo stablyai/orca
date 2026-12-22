@@ -216,6 +216,8 @@ export async function runInactiveClaudeAccountsPass(
     void (denied && (stoppedByDenial = true))
     return denied || isCancelled() || Boolean(sig?.aborted) ? ((pacedAbort = true), true) : false
   }
+  // Background requests can fire while a later account is reading, so they must not touch pacedAbort.
+  const shouldStop = () => hasDenial() || isCancelled()
   const paceBeforeDispatch = async (readSignal: AbortSignal): Promise<boolean> => {
     if (checkStop(readSignal)) {
       return false
@@ -267,6 +269,7 @@ export async function runInactiveClaudeAccountsPass(
           readsByHome,
           paceBeforeDispatch,
           shouldCancelBeforeSend: () => checkStop(signal),
+          shouldSkipBackgroundSend: shouldStop,
           onAdmissionOutcome: (o, r) => void ((row.o = o), (row.r = r)),
           onFreshDenial: (ms) => noteSweepRetry(host.coord, ms),
           signal

@@ -207,9 +207,11 @@ async function readActiveClaudeRateLimits(
   const [grants, retryAtMs] = [g?.kind === 'ok' ? g.value : null, g?.retryAtMs]
   emitOutcome(gDeny ? 'fresh-http-denial' : bRes.outcome, g?.retryAtMs)
   // Optional profile request: same proxy, and never sent once cancelled or while rate limited.
+  // It runs after this read settles, so it only asks whether to stop and never marks the caller stopped.
+  const skipProfile = options?.shouldSkipBackgroundSend ?? options?.shouldCancelBeforeSend
   const planType =
     readClaudeProfilePlanType(tok, proxy, credentials.planType, sig, () =>
-      Boolean(options?.shouldCancelBeforeSend?.() || H.checkClaudeRateLimitHold(home))
+      Boolean(skipProfile?.() || H.checkClaudeRateLimitHold(home))
     ) ?? credentials.planType
   return {
     ...usage,
