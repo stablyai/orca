@@ -18,6 +18,10 @@ import {
 import { StructuredAgentSessionSettledTurnRoutes } from './structured-agent-session-settled-turn-routes'
 import type { DispatchWorkCheck } from './structured-agent-session-idle-child-history-refresh'
 import { ReaderSlot } from '../../agent-session-journal/journal-sql-reader-slot'
+import {
+  recordRolloutPayload,
+  resetRolloutConfigForTests
+} from '../../../updater/rollout/rollout-flags'
 import { claudeAndCodexAgents } from '../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import { refreshOpenStructuredAgentSessionAtRestHistory } from './structured-agent-session-at-rest-history-refresh'
 import {
@@ -61,6 +65,7 @@ beforeEach(() =>
 afterEach(async () => {
   vi.useRealTimers()
   vi.restoreAllMocks()
+  resetRolloutConfigForTests()
   await active?.dispose()
   active = undefined
 })
@@ -238,6 +243,26 @@ it.each([false, true])(
     }
   }
 )
+
+it('does no transcript or journal work and retires nothing while terminal history sync is off', async () => {
+  const { rig, session, refresh, write } = await warmChat()
+  const sync = (state: 'off' | 'default') =>
+    recordRolloutPayload({ rollout: { version: 1, flags: { 'terminal-history-sync': { state } } } })
+  await write(outside)
+  await sync('off')
+  const requests = vi.spyOn(ReaderSlot.prototype, 'request')
+  Object.assign(io, { stat: 0, open: 0, readdir: 0, opendir: 0, readFile: 0 })
+  for (let i = 0; i < 100; i++) {
+    await refresh()
+  }
+  expect(io).toEqual({ stat: 0, open: 0, readdir: 0, opendir: 0, readFile: 0 })
+  expect(requests).not.toHaveBeenCalled()
+  expect(rig.adapter.confirmIdle).not.toHaveBeenCalled()
+  expect(session.child).not.toBeNull()
+  await sync('default')
+  await refresh()
+  expect(session.child).toBeNull()
+})
 
 it('lets a send win during idle confirmation and abandons a changed source', async () => {
   const { rig, session, refresh, write, send, settle } = await warmChat()

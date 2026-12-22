@@ -10,6 +10,7 @@ import type * as OpenDirectory from '../../shared/open-directory'
 import { ReaderSlot } from '../native-chat/agent-session-journal/journal-sql-reader-slot'
 import { scheduleOpenStructuredAgentSessionAtRestHistory } from '../native-chat/agent-session-wire/host/structured-agent-session-at-rest-history-refresh'
 import { StructuredAgentSessionTaskQueue } from '../native-chat/agent-session-wire/host/structured-agent-session-task-queue'
+import { recordRolloutPayload, resetRolloutConfigForTests } from '../updater/rollout/rollout-flags'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { antigravitySessionSlotDir } from './antigravity-session-store'
 import { ANTIGRAVITY_LAUNCH_SPEC } from './antigravity-acp-launch-spec'
@@ -227,6 +228,7 @@ afterEach(async () => {
   virtualDir.count = 0
   vi.useRealTimers()
   vi.restoreAllMocks()
+  resetRolloutConfigForTests()
   await cleanupAntigravityReconcileHarnesses()
 })
 
@@ -354,7 +356,7 @@ async function setup(name: string, warm: boolean) {
     calls.push('journal')
     return request.apply(this, args)
   })
-  const focus = async (reveal = false) => {
+  const focus = async (reveal = false, proves = true) => {
     flight = Promise.withResolvers<void>()
     await vi.advanceTimersByTimeAsync(31000)
     calls.length = 0
@@ -365,7 +367,9 @@ async function setup(name: string, warm: boolean) {
     }
     shown(true)
     await vi.advanceTimersByTimeAsync(350)
-    await flight.promise
+    if (proves) {
+      await flight.promise
+    }
     await vi.advanceTimersByTimeAsync(0)
     return [...calls]
   }
@@ -530,6 +534,23 @@ it('reuses a proven advance while dispatch holds the child, then retries retirem
       { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
     )
     expect(await focus()).toContain('journal')
+  } finally {
+    close()
+  }
+})
+
+it('does no file or journal work and retires nothing while terminal history sync is off', async () => {
+  const { focus, write, close } = await setup('focus-sync-off', true)
+  const sync = (state: 'off' | 'default') =>
+    recordRolloutPayload({ rollout: { version: 1, flags: { 'terminal-history-sync': { state } } } })
+  try {
+    await write(mono, [...base, ...outside])
+    await sync('off')
+    for (let i = 0; i < 100; i++) {
+      expect(await focus(false, false)).toEqual([])
+    }
+    await sync('default')
+    expect(await focus()).toContain('retire')
   } finally {
     close()
   }

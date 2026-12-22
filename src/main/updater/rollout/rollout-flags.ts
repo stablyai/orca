@@ -20,7 +20,8 @@ export const ROLLOUT_FLAG_NAMES = [
   'shared-codex-servers',
   'journal-stored-output-writes',
   'journal-text-tail-writes',
-  'legacy-journal-delete'
+  'legacy-journal-delete',
+  'terminal-history-sync'
 ] as const
 export type RolloutFlagName = (typeof ROLLOUT_FLAG_NAMES)[number]
 
