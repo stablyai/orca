@@ -16,6 +16,7 @@ import type {
   AgentSessionTurnContext,
   TurnOutcome
 } from '../operations/structured-agent-session-turns'
+import { isCodexCyberAccessProgram } from '../../../../shared/agent-session/options/codex-cyber-access-program'
 import { isAgentSessionInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import {
   type savedAgentSessionCatalogModels,
@@ -37,6 +38,8 @@ function acceptsOptionPick(
         (value === 'own' ||
           agentChatPermissionModes(provider)?.modes.some((mode) => mode === value) === true)
     : definition?.restingOptions.acceptsKey(key) === true &&
+        (key !== 'cyberAccessProgram' ||
+          (provider === 'codex' && isCodexCyberAccessProgram(value))) &&
         (key !== 'interactionMode' || isAgentSessionInteractionMode(value))
 }
 

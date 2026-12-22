@@ -1,3 +1,4 @@
+import { CODEX_DAYBREAK_COMMAND, toggleCodexDaybreak } from './codex-daybreak-command'
 import { agentSessionInteractionCommand } from '../options/permissions/agent-session-interaction-mode'
 import type { StructuredAgentSessionOptionWriteOptions } from '../options/reconciliation/structured-agent-session-options-write-owner'
 import { withoutClaudeVendor } from '../options/model-catalog/model-id-label'
@@ -79,6 +80,7 @@ function commandParts(text: string, agent?: AgentType) {
   const argument = match[2]?.trim() ?? ''
   // Other commands take one line; a longer message that starts with their name is for the agent.
   return /[\n\r\u2028\u2029]/.test(argument) &&
+    !(agent === 'codex' && name === 'daybreak') &&
     !CONVERSATION_COMMANDS.some((entry) => entry.name === name)
     ? null
     : { name, typed, argument }
@@ -101,8 +103,12 @@ function isAgentOwnedCompact(
   )
 }
 
-function structuredRecognizedCommands(): readonly SlashCommandSuggestion[] {
-  return [...STRUCTURED_AGENT_SESSION_SLASH_COMMANDS, ...CONVERSATION_COMMANDS]
+function structuredRecognizedCommands(agent?: AgentType): readonly SlashCommandSuggestion[] {
+  return [
+    ...STRUCTURED_AGENT_SESSION_SLASH_COMMANDS,
+    ...CONVERSATION_COMMANDS,
+    ...(agent === 'codex' ? [CODEX_DAYBREAK_COMMAND] : [])
+  ]
 }
 
 /** Whether the chat host, rather than the agent, owns this command. Callers also
@@ -115,7 +121,7 @@ export function isStructuredAgentSessionComposerCommand(
 ): boolean {
   const command = commandParts(text, agent)
   return Boolean(
-    (command && structuredRecognizedCommands().some((entry) => entry.name === command.name)) ||
+    (command && structuredRecognizedCommands(agent).some((entry) => entry.name === command.name)) ||
     (agentSessionInteractionCommand(agent ?? '', text) !== null &&
       snapshot.some((entry) => entry.id === 'interactionMode'))
   )
@@ -148,7 +154,7 @@ export function prepareStructuredAgentSessionComposerCommand(
   agent: AgentType,
   _reported?: readonly AgentSessionSlashCommand[]
 ): (text: string) => boolean {
-  const names = new Set(structuredRecognizedCommands().map((entry) => entry.name))
+  const names = new Set(structuredRecognizedCommands(agent).map((entry) => entry.name))
   return (text) => {
     const command = commandParts(text, agent)
     return command !== null && names.has(command.name)
@@ -237,6 +243,9 @@ export async function dispatchStructuredAgentSessionComposerCommand(
     }
   }
   const command = commandParts(text, controller.agent)
+  if (controller.agent === 'codex' && command?.name === 'daybreak') {
+    return toggleCodexDaybreak(controller, command.argument, options)
+  }
   if (command?.name === 'mcp' && controller.openMcpPanel) {
     controller.openMcpPanel()
     return { handled: true, accepted: true, error: null }

@@ -1,5 +1,7 @@
 // One English table for composer command refusals: `error` stays English, desktop translates by code.
 export const STRUCTURED_COMPOSER_FAILURE_COPY = {
+  daybreakUnavailable:
+    'Daybreak Blue is unavailable for this model or account. Check the Codex model picker.',
   goalObjectiveMissing: 'Describe the goal after /goal.',
   commandUnavailable:
     '/{{name}} is not available in chat sessions. Use the slash menu to see available commands.',

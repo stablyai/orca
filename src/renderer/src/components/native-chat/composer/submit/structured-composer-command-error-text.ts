@@ -6,6 +6,8 @@ import {
 } from '../../../../../../shared/agent-session/failures/structured-agent-session-composer-failure'
 
 const COPY: Record<StructuredComposerFailureCode, (name: string, value: string) => string> = {
+  daybreakUnavailable: () =>
+    translate('components.native-chat.composerErrors.daybreakUnavailable', EN.daybreakUnavailable),
   goalObjectiveMissing: () =>
     translate(
       'components.native-chat.composerErrors.goalObjectiveMissing',

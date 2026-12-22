@@ -1,3 +1,4 @@
+import { CODEX_DAYBREAK_COMMAND } from './codex-daybreak-command'
 import { getTextDrivenNativeChatCommands } from '../../native-chat/input/commands/native-chat-agent-profiles'
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
 import {
@@ -93,6 +94,7 @@ export function structuredSessionSlashCommands(
       : []
   const orcaOwned = [
     ...modeCommands,
+    ...(agent === 'codex' && menuAgent === 'codex' ? [CODEX_DAYBREAK_COMMAND] : []),
     ...(mcpPanel ? [STRUCTURED_AGENT_SESSION_MCP_COMMAND] : []),
     ...newCommands
   ]

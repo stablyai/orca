@@ -6,6 +6,11 @@ import {
   codexMessageInputOptions,
   compileCodexMessageOptions
 } from '../../../../shared/agent-session/options/codex-message-compiler'
+import {
+  codexDaybreakModel,
+  rejectUnverifiedDaybreak,
+  verifyCodexDaybreakModel
+} from './codex-daybreak-turn'
 import { steerCodexTurn } from './codex-structured-turn-steer'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
 import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
@@ -75,6 +80,8 @@ export async function startCodexTurn(
   let requested: Readonly<Record<string, string>> = {}
   let inputChoices: Readonly<Record<string, string | undefined>> = {}
   let requestControls: Record<string, string> = {}
+  const turnChoices = () => input.turnOptions ?? Object.fromEntries(host.options)
+  let verifiedBlueModel: string | undefined
   let enqueued = false
   let discardSettingsAttempt: (() => void) | undefined
   const enqueue = (
@@ -94,7 +101,12 @@ export async function startCodexTurn(
     }
     previousApplied = host.appliedTurnOptions
     previousInput = host.appliedTurnInputOptions
-    inputChoices = input.executionOptions ?? input.turnOptions ?? Object.fromEntries(host.options)
+    const choices = turnChoices()
+    const blue = choices.cyberAccessProgram === 'daybreakBlue'
+    if (blue && (!verifiedBlueModel || verifiedBlueModel !== codexDaybreakModel(host, choices))) {
+      rejectUnverifiedDaybreak()
+    }
+    inputChoices = input.executionOptions ?? choices
     previousOptions = input.turnOptions ? new Map(host.options) : null
     if (input.turnOptions) {
       host.options.clear()
@@ -106,10 +118,8 @@ export async function startCodexTurn(
     }
     requested = {
       interactionMode: 'default',
-      ...compileCodexMessageOptions(
-        captureCodexMessageCompilerInputs(host),
-        input.turnOptions ?? Object.fromEntries(host.options)
-      )
+      ...compileCodexMessageOptions(captureCodexMessageCompilerInputs(host), choices),
+      ...(blue && verifiedBlueModel ? { model: verifiedBlueModel } : {})
     }
     const { interactionMode, ...nativeOptions } = requested
     const collaborationMode = {
@@ -202,6 +212,10 @@ export async function startCodexTurn(
   }
   let answer: unknown
   try {
+    const choices = turnChoices()
+    if (choices.cyberAccessProgram === 'daybreakBlue') {
+      verifiedBlueModel = await verifyCodexDaybreakModel(host, choices, input.signal)
+    }
     answer = await admitCodexTurnPermission(host, input.admitFreshInput, enqueue, input.signal)
   } catch (error) {
     if (!enqueued) {

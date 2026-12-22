@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { NativeChatDaybreakControl } from './NativeChatDaybreakControl'
 import { useTranslate } from '@/i18n/use-translate'
 import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
 import { forgetHostModelCatalogSnapshots } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
@@ -344,6 +345,15 @@ function HarnessSwitcherBody({
       onClose={close}
       footer={
         <>
+          {displayedAgent === 'codex' &&
+          selectedAgent === activeAgent &&
+          activeAgent === 'codex' ? (
+            <NativeChatDaybreakControl
+              options={options}
+              pending={writing || harnessSwitch.switching}
+              onSet={onSetOption}
+            />
+          ) : null}
           <HarnessPendingSwitchNotice harnessSwitch={harnessSwitch} onNotePick={onNotePick} />
           {lockReason ? (
             <div

@@ -1,3 +1,4 @@
+import type { CodexCyberAccessProgram } from '../codex-cyber-access-program'
 import type { AgentJournalCursor } from '../../journal/agent-session-journal-identity'
 import type { AgentJournalThreadGoal } from '../../journal/agent-session-journal-types'
 import type { AgentSessionConversationCommand } from '../../conversation-context/agent-session-conversation-command'
@@ -10,12 +11,27 @@ import type {
 import type { AgentSessionModelOption } from '../model-catalog/agent-session-model-option'
 import type { AgentSessionCapabilities } from '../../capabilities/agent-session-capabilities'
 
+export const AGENT_SESSION_INPUT_OPTION_IDS = [
+  'model',
+  'effort',
+  'fastMode',
+  'serviceTier',
+  'cyberAccessProgram',
+  'interactionMode'
+] as const
+
 export type AgentSessionAcceptedInputSources = Partial<
-  Record<
-    'model' | 'effort' | 'fastMode' | 'serviceTier' | 'interactionMode',
-    'saved' | 'seeded' | 'policy'
-  >
+  Record<(typeof AGENT_SESSION_INPUT_OPTION_IDS)[number], 'saved' | 'seeded' | 'policy'>
 >
+
+/** Encoded next-turn choices in a status summary. A pick from another device refreshes the chat. */
+export type AgentSessionSavedOptionFields = {
+  effort?: string
+  fastMode?: string
+  serviceTier?: string
+  cyberAccessProgram?: CodexCyberAccessProgram
+  interactionMode?: 'default' | 'plan'
+}
 
 /** Provider-reported choices and effective next-turn values. Additive read-only
  *  surface so older hosts can reject it without changing structured v1 writes. */
@@ -69,6 +85,8 @@ export type AgentSessionOptionsResult = {
     fastMode?: boolean
     /** Next-turn service tier id where the model lists `serviceTiers`; `default` is standard. */
     serviceTier?: string
+    /** Absent on hosts without a per-turn program control. */
+    cyberAccessProgram?: CodexCyberAccessProgram
     /** Present only on hosts offering native Build/Plan; display alone is not accepted intent. */
     interactionMode?: 'default' | 'plan'
     /** The permission mode a start runs now; absent from a host or agent with no picker. */

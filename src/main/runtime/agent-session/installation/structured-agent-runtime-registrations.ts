@@ -116,11 +116,11 @@ function createCodexAdapter(context: StructuredAgentAdapterContext): StructuredA
     modelCatalog: agentModelCatalogStore,
     readModelCatalog: (sessionId, verifiedOnly) =>
       host()?.deps.modelCatalog?.peek(sessionId, verifiedOnly) ?? null,
-    demandModelCatalog: async (sessionId, legacy) =>
+    demandModelCatalog: async (sessionId, request) =>
       host()?.deps.modelCatalog?.demand({
         agent: 'codex',
-        sessionId,
-        ...(legacy ? { legacy: true } : {})
+        ...request,
+        sessionId
       }),
     onChildWorkEvidence: (sessionId, evidence, producer) =>
       host()?.publishChildWorkEvidence(sessionId, evidence, producer),

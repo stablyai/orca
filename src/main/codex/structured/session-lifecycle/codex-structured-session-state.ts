@@ -32,7 +32,10 @@ import type { StructuredAgentSessionLifecycleEvent } from '../../../native-chat/
 import type { CodexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
 import type { StructuredLaunchRequest } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type { AgentModelCatalogStore } from '../../../native-chat/agent-model-catalog/agent-model-catalog-store'
-import type { CodexSessionCatalogAccess } from '../catalog/codex-session-catalog-access'
+import type {
+  CodexCatalogDemand,
+  CodexSessionCatalogAccess
+} from '../catalog/codex-session-catalog-access'
 import type { StructuredAgentSessionProviderOpen } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
 import type { NativeChatVisualsLaunch } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
@@ -149,7 +152,7 @@ export type CodexStructuredSessionAdapterDeps = {
     sessionId: string,
     verifiedOnly?: boolean
   ) => ReturnType<AgentModelCatalogStore['get']>
-  demandModelCatalog?: (sessionId: string, legacy?: boolean) => Promise<unknown>
+  demandModelCatalog?: (sessionId: string, request?: CodexCatalogDemand) => Promise<unknown>
   /** The host's Suggested prompts setting; off means no `thread/sample` requests. */
   promptSuggestions?: () => boolean
   /** The host's Background compaction setting; changes retire an idle thread before the next turn. */

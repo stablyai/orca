@@ -204,7 +204,10 @@ export function useNativeChatStructuredComposerTransport(args: {
           text,
           {
             agent: props.agent,
-            snapshot: controller.optionSnapshot,
+            snapshot:
+              props.agent === 'codex' && harnessSwitch && harnessSwitch.selectedAgent !== 'codex'
+                ? controller.optionSnapshot.filter((row) => row.id !== 'cyberAccessProgram')
+                : controller.optionSnapshot,
             invokeAction: async (id) => {
               setOptionPickerRequest({ id, consume: () => setOptionPickerRequest(null) })
               return true
