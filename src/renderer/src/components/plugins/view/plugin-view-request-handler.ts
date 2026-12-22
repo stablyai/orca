@@ -246,6 +246,10 @@ export async function handlePluginViewRequest(
         if (!canShowRightSidebarForView(state.activeView)) {
           return fail(request.requestId, 'action_unavailable', 'This page has no right sidebar.')
         }
+        // A queued message can outlive the main process's wait for a reply.
+        if (request.kind === 'set-right-sidebar-open' && Date.now() >= request.expiresAt) {
+          return fail(request.requestId, 'action_unavailable', 'The sidebar request expired.')
+        }
         const open = request.kind === 'read-right-sidebar' ? state.rightSidebarOpen : request.open
         const changed =
           request.kind === 'set-right-sidebar-open' && state.setRightSidebarOpenFromPlugin(open)

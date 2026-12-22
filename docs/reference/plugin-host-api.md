@@ -55,7 +55,7 @@ Methods whose capability is `none` need no capability but still need the plugin 
 | [`agent.listSessions`](#agentlistsessions) | `history:read` | worker | no | 1.9 | Past agent sessions in Orca's Agent Session History on this computer (WSL distributions included on Windows), newest first: title, agent, workspace, branch, times, message and token counts, and whether an Orca terminal here runs it. Leaves out Antigravity IDE conversations and subagent transcripts, and never gives the conversation or file paths, though a title can be the start of its first message. `agent.resume` resumes one by its `sessionId`, for agents that resume by id. |
 | [`editor.readTypography`](#editorreadtypography) | none | worker, panel, editor | no | 1.6 | The font family, size, weight, line height, ligatures, word wrap and minimap Orca's file editor uses now, editor zoom included. `editor.typography.changed` reports each change after. |
 | [`sidebar.readRight`](#sidebarreadright) | `workspace:read` | worker, panel, editor | no | 1.11 | Reads whether the main window's right sidebar is open now. Returns `unavailable` without a desktop window or on a page without a right sidebar. |
-| [`sidebar.setRightOpen`](#sidebarsetrightopen) | `workspace:write` | worker | yes | 1.11 | Opens or closes the main window's right sidebar without selecting a tab or changing a bot's remembered preference. `changed` is false if already in that state. Returns `unavailable` without a desktop window or on a page without a right sidebar. |
+| [`sidebar.setRightOpen`](#sidebarsetrightopen) | `workspace:write` | worker | yes | 1.11 | Opens or closes the main window's right sidebar without selecting a tab or changing a bot's remembered preference. `changed` is false if already in that state. Reports visibility at execution. Navigation can restore another state. After a timeout, read again. Returns `unavailable` without a desktop window or on a page without a right sidebar. |
 
 ### `workspace.readContext`
 
@@ -403,7 +403,7 @@ Reads whether the main window's right sidebar is open now. Returns `unavailable`
 
 ### `sidebar.setRightOpen`
 
-Opens or closes the main window's right sidebar without selecting a tab or changing a bot's remembered preference. `changed` is false if already in that state. Returns `unavailable` without a desktop window or on a page without a right sidebar.
+Opens or closes the main window's right sidebar without selecting a tab or changing a bot's remembered preference. `changed` is false if already in that state. Reports visibility at execution. Navigation can restore another state. After a timeout, read again. Returns `unavailable` without a desktop window or on a page without a right sidebar.
 
 ```ts
 (params: { open: boolean }) => { open: boolean; changed: boolean }

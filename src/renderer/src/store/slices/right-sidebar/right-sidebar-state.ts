@@ -1,3 +1,4 @@
+import { rememberBotPanelClosed, rightSidebarBotId } from './bot-panel-preference'
 import type { EditorGet, EditorSet } from '../editor/types/editor-set-get'
 import type {
   ActiveRightSidebarTab,
@@ -20,8 +21,8 @@ export type RightSidebarState = {
   rightSidebarTabBeforeBots: ActiveRightSidebarTab | null
   rightSidebarExplorerView: RightSidebarExplorerView
   rightSidebarRouteRequestId: number
-  /** A plugin changing visibility is neither a tab route nor a manual bot preference. */
-  rightSidebarPluginRequestId: number
+  /** Last explicit visibility change, independent of tab routes and navigation restores. */
+  rightSidebarVisibilityRequest: { botId: string | null } | null
   /** Whether the latest route asked Agents to focus its search box (keyboard activation of its tab). */
   rightSidebarRouteFocusesVaultSearch: boolean
   /** Set to ask the Agent Session Search panel to widen to all computers and focus its box. */
@@ -63,7 +64,7 @@ export function createRightSidebarState(set: EditorSet, get: EditorGet): RightSi
     rightSidebarTabBeforeBots: null,
     rightSidebarExplorerView: 'files',
     rightSidebarRouteRequestId: 0,
-    rightSidebarPluginRequestId: 0,
+    rightSidebarVisibilityRequest: null,
     rightSidebarRouteFocusesVaultSearch: false,
     aiVaultSearchFocusRequested: false,
     rightSidebarTabByWorktree: {},
@@ -76,7 +77,16 @@ export function createRightSidebarState(set: EditorSet, get: EditorGet): RightSi
     setActivityBarOrder: (activityBarOrder) => set({ activityBarOrder }),
     setActivityBarBotOrder: (activityBarBotOrder) => set({ activityBarBotOrder }),
     setActivityBarHidden: (activityBarHidden) => set({ activityBarHidden }),
-    toggleRightSidebar: () => set((s) => ({ rightSidebarOpen: !s.rightSidebarOpen })),
+    toggleRightSidebar: () => {
+      const state = get()
+      const botId = rightSidebarBotId(state)
+      const open = !state.rightSidebarOpen
+      // An intervening plugin write can hide this choice from the next render.
+      if (botId) {
+        rememberBotPanelClosed(botId, !open)
+      }
+      set({ rightSidebarOpen: open, rightSidebarVisibilityRequest: { botId } })
+    },
     setRightSidebarOpen: (open) => set({ rightSidebarOpen: open }),
     setRightSidebarOpenFromPlugin: (open) => {
       const state = get()
@@ -85,7 +95,7 @@ export function createRightSidebarState(set: EditorSet, get: EditorGet): RightSi
       }
       set({
         rightSidebarOpen: open,
-        rightSidebarPluginRequestId: state.rightSidebarPluginRequestId + 1
+        rightSidebarVisibilityRequest: { botId: rightSidebarBotId(state) }
       })
       return true
     },

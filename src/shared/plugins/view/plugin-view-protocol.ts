@@ -83,7 +83,7 @@ export type PluginViewRequestBody =
   /** A plugin worker's `editor.open`: a workspace file, by path inside the workspace. */
   | { kind: 'open-file'; worktreeId: string; relativePath: string }
   | { kind: 'read-right-sidebar' }
-  | { kind: 'set-right-sidebar-open'; open: boolean }
+  | { kind: 'set-right-sidebar-open'; open: boolean; expiresAt: number }
   /** A plugin worker's `commands.run`: always the built-in action, never a plugin's override. */
   | { kind: 'run-action'; action: PluginCommandAliasActionId }
   /** A plugin worker's `workspace.open` of a folder workspace, which the runtime cannot activate. */

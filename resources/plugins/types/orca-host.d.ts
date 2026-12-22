@@ -292,7 +292,7 @@ declare module 'orca/host' {
       result: { open: boolean }
       surfaces: "worker" | "panel" | "editor"
     }
-    /** Opens or closes the main window's right sidebar without selecting a tab or changing a bot's remembered preference. `changed` is false if already in that state. Returns `unavailable` without a desktop window or on a page without a right sidebar. Since host API 1.11. */
+    /** Opens or closes the main window's right sidebar without selecting a tab or changing a bot's remembered preference. `changed` is false if already in that state. Reports visibility at execution. Navigation can restore another state. After a timeout, read again. Returns `unavailable` without a desktop window or on a page without a right sidebar. Since host API 1.11. */
     "sidebar.setRightOpen": {
       params: { open: boolean }
       result: { open: boolean; changed: boolean }

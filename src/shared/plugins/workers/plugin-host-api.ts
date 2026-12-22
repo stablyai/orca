@@ -337,7 +337,7 @@ export function pluginFrameMethodsFor(
   )
 }
 
-/** The minor a frame reports: the newest method it is actually offered, so iframes stay at 0. */
+/** The minor a surface reports is the newest method it is actually offered. */
 export function pluginHostApiMinorFor(
   methods: readonly PluginHostMethodName[],
   surface: PluginSurface = 'panel'

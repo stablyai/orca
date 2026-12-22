@@ -157,7 +157,7 @@ HTML panels and custom editors get these CSS variables from Orca's active theme 
   `(params?: {}) => { fontFamily: string; cssFontFamily: string; fontSize: number; fontWeight: string; lineHeight: number; fontLigatures: boolean; wordWrap: "on" | "off"; minimap: boolean }`
 - `sidebar.readRight` (capability `workspace:read`; worker, panel, editor; since 1.11): Reads whether the main window's right sidebar is open now. Returns `unavailable` without a desktop window or on a page without a right sidebar.
   `(params?: {}) => { open: boolean }`
-- `sidebar.setRightOpen` (capability `workspace:write`; worker; since 1.11): Opens or closes the main window's right sidebar without selecting a tab or changing a bot's remembered preference. `changed` is false if already in that state. Returns `unavailable` without a desktop window or on a page without a right sidebar.
+- `sidebar.setRightOpen` (capability `workspace:write`; worker; since 1.11): Opens or closes the main window's right sidebar without selecting a tab or changing a bot's remembered preference. `changed` is false if already in that state. Reports visibility at execution. Navigation can restore another state. After a timeout, read again. Returns `unavailable` without a desktop window or on a page without a right sidebar.
   `(params: { open: boolean }) => { open: boolean; changed: boolean }`
 
 ## Hooks

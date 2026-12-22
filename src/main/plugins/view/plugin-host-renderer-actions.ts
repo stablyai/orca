@@ -6,6 +6,8 @@ import {
 import type { PluginCommandAliasActionId } from '../../../shared/plugins/contributions/plugin-command-actions'
 import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
 
+export const HOST_ACTION_TIMEOUT_MS = 10_000
+
 /** Desktop actions a plugin can ask of Orca's window. */
 export type PluginHostRendererActions = {
   openFile(worktreeId: string, relativePath: string): Promise<void>
@@ -53,7 +55,9 @@ async function ask(body: PluginViewRequestBody): Promise<void> {
 
 async function rightSidebar(open?: boolean): Promise<{ open: boolean; changed: boolean }> {
   const reply = await requestView(
-    open === undefined ? { kind: 'read-right-sidebar' } : { kind: 'set-right-sidebar-open', open }
+    open === undefined
+      ? { kind: 'read-right-sidebar' }
+      : { kind: 'set-right-sidebar-open', open, expiresAt: Date.now() + HOST_ACTION_TIMEOUT_MS }
   )
   if (!reply.rightSidebar) {
     throw new PluginHostCallError('action_failed', 'Missing right sidebar state')
