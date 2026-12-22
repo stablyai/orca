@@ -20,7 +20,6 @@
 1 src/main/agent-hooks/installation/managed-agent-hook-controls.ts
 2 src/main/agent-hooks/installation/orca-root-trace.ts # one-shot at process entry, consent builds only: must read Orca's folders before this process writes into them
 4 src/main/agent-hooks/installation/scripts/locked-executable-rename.ts # renameFileWithWindowsRetry replaces bare renameSync (main-sync-fs 6 -> 2)
-1 src/main/agent-hooks/installation/scripts/managed-hook-script-refresh.ts
 6 src/main/agent-hooks/installation/scripts/managed-hook-script-write.ts
 2 src/main/agent-hooks/observations/windows-hook-root-evidence.ts # one-shot: shared table loader reads the relay addon once (cached); identity snapshots themselves are asynchronous
 1 src/main/agent-hooks/server/server-runtime-env.ts
@@ -283,7 +282,7 @@
 3 src/main/codex/history/backfill/desktop-codex-session-migration.ts
 3 src/main/codex/history/bridges/codex-session-bridge.ts
 2 src/main/codex/history/cleanup/codex-host-rollout-homes.ts
-2 src/main/codex/history/codex-session-marker-publication.ts # moved guarded rename and Windows ACL repair from codex-session-backfill-marker.ts
+1 src/main/codex/history/codex-session-marker-publication.ts # moved guarded rename and Windows ACL repair from codex-session-backfill-marker.ts
 1 src/main/codex/history/index/codex-account-session-index-heal.ts
 1 src/main/codex/history/index/codex-session-index-heal-state.ts
 5 src/main/codex/history/index/codex-session-index-heal.ts
@@ -354,7 +353,6 @@
 2 src/main/crash-reporting/process-exits/process-gone-diagnostics.ts
 1 src/main/crash-reporting/process-exits/process-gone-recorder.ts
 2 src/main/crash-reporting/reports/crash-feedback-diagnostic-bundle.ts
-1 src/main/crash-reporting/reports/crash-report-store.ts
 6 src/main/cursor/hook-service.ts
 2 src/main/daemon/admission/automatic-work-run-marker-store.ts
 2 src/main/daemon/admission/daemon-process-growth-monitor.ts
@@ -500,7 +498,6 @@
 2 src/main/google/google-drive-read.ts
 1 src/main/google/google-pdf-text-client.ts
 1 src/main/google/google-pdf-text-worker-entry.ts
-1 src/main/google/google-setup-runs.ts
 1 src/main/google/google-trigger-state.ts
 1 src/main/grok-accounts/status.ts
 1 src/main/grok/grok-text-task.ts
@@ -1238,7 +1235,7 @@
 3 src/main/ssh/targets/ssh-target-route-resolution.ts
 1 src/main/startup/agent-accounts/codex-launch-preparation.ts
 1 src/main/startup/agent-accounts/codex-session-resume-launch.ts
-9 src/main/startup/configure-process.ts # one-time i915 driver probe before Wayland GPU launch; +1 one-shot at process entry, consent builds only: must read Orca's folders before this process writes into them
+9 src/main/startup/configure-process.ts # one-time i915 driver probe before Wayland GPU launch; +1 one-shot at process entry: must read Orca's folders before the instance lock writes into them (a saved profile stops at one marker stat)
 10 src/main/startup/desktop-core-owner-store.ts # pre-Store startup read/crash-loop guard, one-shot ready/quit clear, and explicit user toggle for desktop-core-owner.json
 1 src/main/startup/diagnostics/event-loop-stall-probe.ts
 2 src/main/startup/diagnostics/startup-diagnostics.ts
@@ -1288,7 +1285,7 @@
 1 src/main/startup/windows-startup/windows-isolated-spawner.ts
 2 src/main/startup/windows-startup/windows-renderer-runtime-files.ts
 1 src/main/startup/windows-startup/windows-std-handle-inheritance.ts
-6 src/main/startup/windows-startup/windows-user-data-acl.ts
+5 src/main/startup/windows-startup/windows-user-data-acl.ts
 1 src/main/stats/collector.ts
 1 src/main/text-generation/agent-generation-request.ts
 1 src/main/text-generation/commit-message-text-generation.ts
@@ -1336,7 +1333,7 @@
 3 src/main/window/desktop-integration/app-icon.ts
 1 src/main/window/desktop-integration/custom-app-icon.ts
 2 src/main/window/desktop-integration/macos-press-and-hold-default.ts
-2 src/main/windows/windows-directory-acl.ts
+1 src/main/windows/windows-directory-acl.ts
 1 src/main/windows/windows-job-object.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check)
 13 src/main/windows/windows-process-table.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check); 13th is readWindowsProcessCreationTimeAnyOwner (#61561), same cached loader, no new sync fs
 3 src/main/windows/windows-process-tree-identity.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check); snapshot and verify around a relay close

@@ -104,7 +104,10 @@ export function configureLocalPtyProvider(args: {
     const [agentsOnPath, wslHookRelay, claudeSideloadRefused, hasPairedRemoteClients] =
       await Promise.all([
         agentStatusHooksEnabled
-          ? detectBareShellPluginAgentsOnPath(ptySettings)
+          ? detectBareShellPluginAgentsOnPath(
+              ptySettings,
+              ctx?.launchAgent || ctx?.command?.trim() ? undefined : hooks.pluginFiles
+            )
           : Promise.resolve(undefined),
         ctx?.isWsl === true && agentStatusHooksEnabled
           ? loadWslHookRelayManager()

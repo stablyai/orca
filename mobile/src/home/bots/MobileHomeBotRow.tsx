@@ -1,33 +1,50 @@
-import { Fragment, memo, useMemo, useState } from 'react'
+import { memo, useMemo } from 'react'
 import { Users } from 'lucide-react-native'
 import { botHomeWorktreeId } from '../../bots/host-bots-read'
 import { mobileBotRowLimitAndPane } from '../../bots/mobile-bot-row-line'
 import { useMobileBotUsageLimitStop } from '../../bots/use-mobile-bot-usage-limit-stop'
 import { useSharedNowSnapshot } from '../../hooks/use-now'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
-import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
-import { MobileBotFaceStack } from '../../bots/MobileBotFaceStack'
-import { MobileBotRowView } from '../../bots/MobileBotHomeRow'
-import {
-  MobileBotNeedsYouCount,
-  MobileBotRowAvatar,
-  MobileBotRowStatus
-} from '../../bots/MobileBotRowBadges'
+import { MobileBotRowView } from '../../bots/MobileBotRowView'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { useWindowDimensions, View } from 'react-native'
-import { arrangeByFolders } from '../../../../src/shared/bots/bot-folder-mirror'
-import { spacing } from '../../theme/mobile-theme'
-import { useThemedStyles } from '../../theme/themed-styles'
 import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
-import { homeListStylesSheet } from '../home-list-styles'
-import type { HomeBotFolder } from './home-bot-folders'
-import type { HomeBots, HomeBotRow } from './home-bot-rows'
-import { MobileHomeBotFolderRow } from './MobileHomeBotFolderRow'
+import type { HomeBotRow } from './home-bot-rows'
+import { botFaceState, MobileHomeBotFace } from './MobileHomeBotFace'
+
+const NO_ASKS: ReadonlySet<string> = new Set()
 
 const keepNow = (now: number): number => now
 const noClock = (): number => 0
+
+/** A live bot's usage-limit stop, which takes its line's place, and the pane its line opens. */
+export function useHomeBotRowLimit(row: HomeBotRow): {
+  limitText: string | null
+  previewPaneKey: string | undefined
+} {
+  const t = useMobileTranslation()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
+  // A kept row (no dot) isn't live, and a server's sessions aren't on its paired computer's feed.
+  const live =
+    row.kind === 'bot' && row.dot !== null && row.executionHost === LOCAL_EXECUTION_HOST_ID
+  // Only a live row's stop can end, so only it redraws on the clock.
+  const now = useSharedNowSnapshot(60_000, live ? keepNow : noClock)
+  const homeId = row.kind === 'bot' ? botHomeWorktreeId(row.bot) : null
+  const workspaceIds = useMemo(() => (homeId ? [homeId] : []), [homeId])
+  const stop = useMobileBotUsageLimitStop(live ? row.pairedHostId : null, workspaceIds, now)
+  return row.kind === 'bot'
+    ? mobileBotRowLimitAndPane(
+        stop,
+        row.line,
+        { dot: row.dot, chatSessionId: row.bot.chatSessionId },
+        now,
+        t,
+        // Both of Home's rows say this line, never a count, so a tap opens the chat it comes from.
+        intlLocale
+      )
+    : { limitText: null, previewPaneKey: undefined }
+}
 
 /** A bot or room on Home: the computer's Bots row. */
 function HomeBotRowComponent(props: {
@@ -40,61 +57,35 @@ function HomeBotRowComponent(props: {
   onOpen: (row: HomeBotRow, paneKey?: string) => void
 }) {
   const colors = useMobileColors()
-  const t = useMobileTranslation()
-  const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { row } = props
   const surface = props.grouped ? colors.sheetGroup : undefined
-  // A kept row (no dot) isn't live, and a server's sessions aren't on its paired computer's feed.
-  const live =
-    row.kind === 'bot' && row.dot !== null && row.executionHost === LOCAL_EXECUTION_HOST_ID
-  // Only a live row's stop can end, so only it redraws on the clock.
-  const now = useSharedNowSnapshot(60_000, live ? keepNow : noClock)
-  const homeId = row.kind === 'bot' ? botHomeWorktreeId(row.bot) : null
-  const workspaceIds = useMemo(() => (homeId ? [homeId] : []), [homeId])
-  const stop = useMobileBotUsageLimitStop(live ? row.pairedHostId : null, workspaceIds, now)
-  const { limitText, previewPaneKey } =
-    row.kind === 'bot'
-      ? mobileBotRowLimitAndPane(
-          stop,
-          row.line,
-          { dot: row.dot, chatSessionId: row.bot.chatSessionId },
-          now,
-          t,
-          intlLocale,
-          { asking: row.asking }
-        )
-      : { limitText: null, previewPaneKey: undefined }
+  const { limitText, previewPaneKey } = useHomeBotRowLimit(row)
+  const state = botFaceState(row, NO_ASKS, row.needsYou > 0)
+  // Counted asks stay off the line, as in the Bots tab: the ring says it asks.
+  const said =
+    limitText ?? (row.kind === 'bot' && row.lineText !== undefined ? row.lineText : row.preview)
   return (
     <MobileBotRowView
       avatar={
-        row.kind === 'shared' ? (
-          <MobileBotRowAvatar avatar={row.avatar} dot={row.dot} surface={surface} />
-        ) : row.kind === 'bot' ? (
-          <MobileBotRowAvatar
-            avatar={mobileBotAvatarSource(row.bot, row.computerKey)}
-            dot={row.dot}
-            stopped={limitText !== null}
-            surface={surface}
-          />
-        ) : (
-          <>
-            <MobileBotFaceStack faces={row.faces} ringColor={surface} />
-            <MobileBotRowStatus dot={row.dot} surface={surface} />
-          </>
-        )
+        <MobileHomeBotFace
+          row={row}
+          state={state}
+          size="row"
+          stopped={limitText !== null}
+          surface={surface}
+        />
       }
-      avatarDimmed={row.offline}
       title={row.title}
+      strong={state === 'ask' || row.unread}
       unread={row.unread}
       preview={
         // A shared agent's row names no computer: it runs on its owner's.
         (props.nameComputer || row.offline) && row.kind !== 'shared'
-          ? [row.hostLabel, limitText ?? row.preview].filter(Boolean).join(' · ')
-          : (limitText ?? row.preview)
+          ? [row.hostLabel, said].filter(Boolean).join(' · ')
+          : said
       }
-      asking={limitText === null && row.kind === 'bot' && row.asking}
       age={row.age}
-      dimmed={row.kind === 'bot' && row.bot.paused}
+      dimmed={state === 'asleep'}
       divider={props.divider}
       onPress={() => props.onOpen(row, previewPaneKey)}
       titleMark={
@@ -102,7 +93,6 @@ function HomeBotRowComponent(props: {
           <Users size={14} color={colors.textSecondary} accessibilityLabel={row.preview} />
         ) : null
       }
-      titleTrailing={row.needsYou > 0 ? <MobileBotNeedsYouCount count={row.needsYou} /> : null}
     />
   )
 }
@@ -146,114 +136,4 @@ export function sameNameKeys(rows: readonly HomeBotRow[]): Set<string> {
     placeOf.set(title, place === undefined || place === placeKey ? placeKey : null)
   }
   return new Set(rows.filter((row) => placeOf.get(row.title) === null).map((row) => row.key))
-}
-
-function waiting(row: HomeBotRow): number {
-  if (row.kind === 'group') {
-    return Number(row.dot === 'permission')
-  }
-  return row.kind === 'bot' && !row.bot.paused ? row.needsYou : 0
-}
-
-/** Every computer's bots as one list: loose rows that need you, the desktops' folders, then the rest. */
-export function MobileHomeBotList({
-  rows,
-  listedRows,
-  folders,
-  query,
-  narrowed,
-  onOpen
-}: {
-  rows: HomeBots['rows']
-  listedRows: HomeBots['rows']
-  folders: readonly HomeBotFolder[]
-  query: string
-  narrowed: boolean
-  onOpen: (row: HomeBotRow, paneKey?: string) => void
-}) {
-  const list = useThemedStyles(homeListStylesSheet)
-  const t = useMobileTranslation()
-  const { fontScale } = useWindowDimensions()
-  const arranged = useMemo(() => {
-    const { loose, folders: filed } = arrangeByFolders(
-      listedRows,
-      { folders: [...folders] },
-      (row) => row.key
-    )
-    const hostLabels = new Map(folders.map((folder) => [folder.id, folder.hostLabel]))
-    const names = new Map<string, number>()
-    for (const { name } of filed) {
-      names.set(name, (names.get(name) ?? 0) + 1)
-    }
-    const needsYou = (row: HomeBotRow) => row.needsYou > 0 || waiting(row) > 0
-    return {
-      first: loose.filter(needsYou),
-      rest: loose.filter((row) => !needsYou(row)),
-      folders: filed.map((folder) => ({
-        ...folder,
-        waiting: folder.rows.reduce((sum, row) => sum + waiting(row), 0),
-        hostLabel: (names.get(folder.name) ?? 0) > 1 ? hostLabels.get(folder.id) : undefined
-      }))
-    }
-  }, [listedRows, folders])
-  const named = useMemo(() => {
-    const keys = sameNameKeys(narrowed ? rows : listedRows)
-    const words = query.trim().toLowerCase()
-    if (narrowed && words) {
-      // A row its computer's name found says which computer that is.
-      for (const { key, title, hostLabel } of rows) {
-        if (!title.toLowerCase().includes(words) && hostLabel.toLowerCase().includes(words)) {
-          keys.add(key)
-        }
-      }
-    }
-    return keys
-  }, [narrowed, rows, listedRows, query])
-  const [folds, setFolds] = useState<ReadonlyMap<string, boolean>>(() => new Map())
-  // Seed once per folder so a refresh cannot change the phone's disclosure state.
-  let seeded: Map<string, boolean> | undefined
-  for (const folder of arranged.folders) {
-    if (!folds.has(folder.id)) {
-      seeded ??= new Map(folds)
-      seeded.set(folder.id, folder.folded)
-    }
-  }
-  if (seeded) {
-    setFolds(seeded)
-  }
-  if (rows.length === 0) {
-    return null
-  }
-  const plainRows = (members: HomeBots['rows']) => (
-    <MobileHomeBotRows rows={members} grouped plain nameComputer={named} onOpen={onOpen} />
-  )
-  return (
-    <View style={[list.group, { marginTop: spacing.sm }]}>
-      {narrowed ? (
-        plainRows(rows)
-      ) : (
-        <>
-          {plainRows(arranged.first)}
-          {arranged.folders.map((folder) => {
-            const folded = folds.get(folder.id) ?? folder.folded
-            return (
-              <Fragment key={folder.id}>
-                <MobileHomeBotFolderRow
-                  {...folder}
-                  t={t}
-                  fontScale={fontScale}
-                  folded={folded}
-                  onToggle={() => setFolds((prev) => new Map(prev).set(folder.id, !folded))}
-                />
-                {folded ? null : (
-                  <View style={{ paddingLeft: spacing.md }}>{plainRows(folder.rows)}</View>
-                )}
-              </Fragment>
-            )
-          })}
-          {plainRows(arranged.rest)}
-        </>
-      )}
-    </View>
-  )
 }

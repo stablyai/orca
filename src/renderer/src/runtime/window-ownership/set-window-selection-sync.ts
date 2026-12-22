@@ -1,3 +1,4 @@
+import { mayBePickedAutomatically } from '@/lib/workspace/activation/automatic-workspace-pick'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
 import {
@@ -26,8 +27,6 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import { getDeleteStateForWorktreeHost } from '@/components/sidebar/workspace-actions/deletion/worktree-delete-state-host-match'
-import { isWorktreeRetiredByRemoval } from '../../../../shared/worktree/removal/removal-visibility'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -47,8 +46,7 @@ function pickOwnedWorktree(
       if (
         worktree.id === excludedId ||
         worktree.isArchived ||
-        isWorktreeRetiredByRemoval(worktree) ||
-        getDeleteStateForWorktreeHost(worktree, state.deleteStateByWorktreeId)?.isDeleting ||
+        !mayBePickedAutomatically(state, worktree) ||
         !isWorkspaceOwnedByThisWindow(worktree.id, worktree.hostId)
       ) {
         continue

@@ -41,12 +41,12 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
     if (this.server) {
       this.hookPaneAgent = options?.hookPaneAgent ?? this.hookPaneAgent
       if (options?.statusHooksEnabled !== undefined) {
-        this.setStatusHooksEnabled(options.statusHooksEnabled, options.allowLocalHook)
+        const { statusHooksEnabled, allowLocalHook, firstLocalHook } = options
+        this.setStatusHooksEnabled(statusHooksEnabled, allowLocalHook, firstLocalHook)
       }
       return
     }
-    this.hookPaneAgent = options?.hookPaneAgent
-    this.allowLocalHook = options?.allowLocalHook
+    this.takeLocalHookOptions(options)
     this.statusHooksEnabled = options?.statusHooksEnabled !== false
 
     this.env = options?.env || this.env
