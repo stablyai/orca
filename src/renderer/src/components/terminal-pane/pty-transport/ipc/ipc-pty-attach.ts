@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../../../../shared/terminal/pty/pty-cell-size'
 import { admitTerminalNoticeLifetime } from '../../provider-notices/terminal-notice-lifetime'
 import { hasPreHandlerPtyExit } from '../delivery/pty-pre-handler-buffer'
 import { RELEASE_SYNCHRONIZED_OUTPUT } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
@@ -14,6 +15,7 @@ import type { PtyTransport } from '../pty-transport-types'
 type PtyAttachOptions = Parameters<PtyTransport['attach']>[0]
 
 type IpcPtyAttachContext = {
+  getCellSize?: () => PtyCellSize | undefined
   handlers: IpcPtySessionHandlers
   outputProcessor: ReturnType<typeof createPtyOutputProcessor>
   isDestroyed: () => boolean
@@ -49,7 +51,7 @@ export function attachIpcPty(options: PtyAttachOptions, context: IpcPtyAttachCon
   }
   replayEagerPtyBuffer(options, context)
   if (options.cols && options.rows) {
-    window.api.pty.resize(id, options.cols, options.rows)
+    window.api.pty.resize(id, options.cols, options.rows, context.getCellSize?.())
   }
   options.callbacks.onConnect?.()
   options.callbacks.onStatus?.('shell')

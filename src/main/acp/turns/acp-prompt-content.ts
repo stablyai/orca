@@ -1,3 +1,4 @@
+import { acpCommandName } from '../../../shared/agent-session/requests/acp-command-text'
 import { isAbsolute } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
@@ -22,7 +23,6 @@ import {
 } from '../../../shared/file-content/node-bounded-file-reader'
 import type { AgentSessionPrependedContext } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
-import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import { isAcpWithheldCommand } from '../options/acp-session-slash-command'
 import { ACP_MAX_LINE_BYTES } from '../transport/acp-peer-limits'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
@@ -123,11 +123,29 @@ async function imageBlock(
   return { block: { type: 'image', mimeType, data: data.toString('base64') }, bytes: data.length }
 }
 
+/** The person's own text, without the context Orca prepended ahead of it. */
+function ownMentionTexts(
+  blocks: AgentJournalMessageItem['blocks'],
+  prependedContext: AgentSessionPrependedContext | undefined
+): string[] {
+  const leading = prependedContext && 'blocks' in prependedContext ? prependedContext.blocks : 0
+  const merged =
+    prependedContext && 'textChars' in prependedContext ? prependedContext.textChars : 0
+  return blocks
+    .slice(leading)
+    .flatMap((block, index) =>
+      block.type === 'text'
+        ? [index === 0 && merged > 0 ? block.text.slice(merged) : block.text]
+        : []
+    )
+}
+
 /** `mentionRoot` links each `@path` there, for agents that read only linked files. */
 export async function acpPromptBlocks(
   body: AgentJournalMessageItem,
   acceptsImages: boolean,
-  mentionRoot?: string
+  mentionRoot?: string,
+  mentionTexts?: readonly string[]
 ): Promise<ContentBlock[]> {
   // Reserve later text and file references before allocating image capacity.
   const blocks: ContentBlock[] = body.blocks.map((block) => {
@@ -138,7 +156,8 @@ export async function acpPromptBlocks(
     return { type: 'text', text: path ? formatNativeChatFileReference(path) : '' }
   })
   if (mentionRoot !== undefined) {
-    const texts = body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
+    const texts =
+      mentionTexts ?? body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
     blocks.push(
       ...(await acpFileMentionLinks(texts, mentionRoot, ACP_PROMPT_PER_ATTACHMENT_MAX_BYTES))
     )
@@ -263,25 +282,6 @@ function separatedTextBlocks(blocks: ContentBlock[], contextBlocks: number): Con
   )
 }
 
-// oxlint-disable-next-line no-control-regex -- Python str.strip() also consumes U+001C through U+001F.
-const COMMAND_SPACE = /[\p{White_Space}\u0085\u001C-\u001F\uFEFF]/u
-const LEADING_SPACE = new RegExp(`^${COMMAND_SPACE.source}+`, 'u')
-
-export function acpCommandText(body: AgentJournalMessageItem): string {
-  const [block] = body.blocks
-  return block?.type === 'text' && body.blocks.length === 1
-    ? block.text.replace(LEADING_SPACE, '')
-    : ''
-}
-
-function isWithheldCommand(body: AgentJournalMessageItem, dialect: AcpDialect): boolean {
-  const text = acpCommandText(body)
-  // Arguments do not make a withheld command safe, e.g. `/allow-all on`.
-  return (
-    text.startsWith('/') && isAcpWithheldCommand(dialect, text.slice(1).split(COMMAND_SPACE, 1)[0])
-  )
-}
-
 export async function acpDispatchPrompt(
   body: AgentJournalMessageItem,
   session: {
@@ -291,7 +291,8 @@ export async function acpDispatchPrompt(
   },
   prependedContext?: AgentSessionPrependedContext
 ): Promise<ContentBlock[] | AgentJournalDispatchRejection> {
-  if (isWithheldCommand(body, session.spec.dialect)) {
+  const command = acpCommandName(body)
+  if (command && isAcpWithheldCommand(session.spec.dialect, command)) {
     return agentSessionFailureWords(agentSessionFailureFact('commandUnavailable'), {
       surface: 'rejection',
       agentName: acpAgentName(session.spec.agent)
@@ -301,7 +302,8 @@ export async function acpDispatchPrompt(
     const blocks = await acpPromptBlocks(
       withEscapedCommands(body, prependedContext, session.spec.dialect.escapeContextCommands),
       await acpSessionAcceptsImages(session),
-      session.spec.dialect.linksFileMentions ? session.cwd : undefined
+      session.spec.dialect.linksFileMentions ? session.cwd : undefined,
+      prependedContext ? ownMentionTexts(body.blocks, prependedContext) : undefined
     )
     return session.spec.dialect.gluesTextBlocks
       ? separatedTextBlocks(

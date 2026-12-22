@@ -10,6 +10,10 @@ import {
 import { sameJson } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import {
+  diffClosedTerminalTabs,
+  type ClosedTerminalTabChanges
+} from '../../../../shared/workspace-layout/published-layout/workspace-layout-closed-tabs'
+import {
   diffPublishedLayouts,
   indexPublishedLayout,
   type IndexedLayoutRecords,
@@ -46,6 +50,8 @@ function liveRefsOf({ layout }: ProjectedLayout): string[] {
     ])
   )
 }
+
+export type WindowCloseChanges = Map<string, ClosedTerminalTabChanges>
 
 type ShownLayouts = ReverseIndexedMap<string, ShownLayout, string>
 
@@ -106,24 +112,42 @@ export function updateShownLayouts(
     liveRefs,
     reprojected,
     recheckAll,
-    changedKeys
+    changedKeys,
+    diffCloses
   }: {
     liveRefs: ReadonlySet<string>
     reprojected: boolean
     recheckAll: boolean
     changedKeys?: ReadonlySet<string> | null
+    /** Only desktop windows receive close records. */
+    diffCloses: boolean
   }
-): { removed: string[]; changed: Map<string, { previous?: ShownLayout; current: ShownLayout }> } {
+): {
+  closedTabs: WindowCloseChanges
+  removed: string[]
+  changed: Map<string, { previous?: ShownLayout; current: ShownLayout }>
+} {
   const titled = new Set<string>()
   for (const ref of liveRefs) {
     for (const key of shown.keysFor(ref)) {
       titled.add(key)
     }
   }
+  const closedTabs: WindowCloseChanges = new Map()
   const removed: string[] = []
   const changed = new Map<string, { previous?: ShownLayout; current: ShownLayout }>()
   const recheck = (key: string, projected: ProjectedLayout): void => {
     const previous = shown.get(key)
+    // A close can land after the tab has already left the public layout.
+    if (diffCloses && previous && previous.projected !== projected) {
+      const delta = diffClosedTerminalTabs(
+        previous.projected.closedTerminalTabs,
+        projected.closedTerminalTabs
+      )
+      if (delta) {
+        closedTabs.set(key, delta)
+      }
+    }
     if (
       !recheckAll &&
       !titled.has(key) &&
@@ -180,7 +204,7 @@ export function updateShownLayouts(
   for (const [key, { current }] of changed) {
     shown.set(key, current)
   }
-  return { removed, changed }
+  return { removed, changed, closedTabs }
 }
 
 export function laidLayout(

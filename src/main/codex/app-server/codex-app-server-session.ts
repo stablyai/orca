@@ -42,18 +42,20 @@ export type CodexAppServerInvocation = {
   treeKillOnFinish?: boolean
   allowHost?: boolean
   /** Server notifications (no id), e.g. skills/changed; server requests are not delivered. */
-  onNotification?: (method: string) => void
+  onNotification?: (method: string, params?: unknown) => void
 }
 
 type JsonRpcResponse = {
   id?: number
   method?: unknown
+  params?: unknown
   result?: unknown
   error?: { code?: number; message?: string }
 }
 
 export type CodexAppServerRpc = {
   signal?: AbortSignal
+  readonly initializeResult?: unknown
   /** Per-call deadline within the session deadline; absent/null uses only the session deadline. */
   request: (
     method: string,
@@ -141,6 +143,7 @@ async function runCodexAppServerSessionOnce<T>(
   // close guarantees complete stderr for classifying missing-subcommand versus transient failure.
   child.on('close', () => {
     failPending(buildEarlyExitError())
+    lifetime.abort()
   })
   // Exit can race stdin.write(); reject RPCs on EPIPE instead of leaving an unhandled stream error.
   child.stdin.on('error', (error) => {
@@ -156,7 +159,7 @@ async function runCodexAppServerSessionOnce<T>(
       const message = parsed as JsonRpcResponse
       if (typeof message.id !== 'number') {
         if (typeof message.method === 'string') {
-          invocation.onNotification?.(message.method)
+          invocation.onNotification?.(message.method, message.params)
         }
         return
       }
@@ -290,12 +293,12 @@ async function runCodexAppServerSessionOnce<T>(
 
   try {
     const session = async (): Promise<T> => {
-      await requestRpc('initialize', {
+      const initializeResult = await requestRpc('initialize', {
         clientInfo: { name: 'orca_desktop', title: 'Orca', version: '0.0.0' },
         ...(invocation.experimentalApi ? { capabilities: { experimentalApi: true } } : {})
       })
       notify('initialized')
-      return body({ request: requestRpc, notify, signal: lifetime.signal })
+      return body({ request: requestRpc, notify, signal: lifetime.signal, initializeResult })
     }
     // Killing the child cannot settle a callback awaiting unrelated work; race the whole callback.
     return await Promise.race([session(), deadlinePromise])
