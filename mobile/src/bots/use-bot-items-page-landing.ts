@@ -5,8 +5,8 @@ import type { BotSettingsTarget } from './MobileBotSettingsRoot'
 
 export type BotPanelOpen =
   | { tab: 'items' }
-  /** A pushed chat link skips the list. `only` also skips a bot opened just for this item. */
-  | { item: string; only?: true; fromChat?: boolean }
+  /** `only` skips the host bot on Back. `fromChat` returns to chat unless the item docks beside it. */
+  | { item: string; only?: true; fromChat?: true }
   | { access: string; only?: true }
   /** Settings, on one of its pages. */
   | { settings: BotSettingsTarget }
@@ -14,10 +14,16 @@ export type BotPanelOpen =
 
 type LandingPage = 'access' | 'settings' | `item:${string}` | `automation:${string}`
 
-/** The panel's pager; opened only for one page, that page's Back leaves the panel, with no list to go back to. */
-export function useBotPanelPager(onClose?: () => void) {
+/** Whether `open` shows one page with no list behind it: from outside the bot, or an item its chat
+ *  opened, unless the panel is docked beside that chat, which is still on show. */
+export function isDirectBotPanelOpen(open: BotPanelOpen, docked: boolean): boolean {
+  return 'fromChat' in open && open.fromChat ? !docked : Boolean('only' in open && open.only)
+}
+
+/** The panel's pager; a `direct` page's Back leaves the panel, with no list to go back to. */
+export function useBotPanelPager(direct: boolean, onClose: () => void) {
   const pages = useOptionPager<LandingPage>()
-  return onClose ? { ...pages, close: onClose } : pages
+  return direct ? { ...pages, close: onClose } : pages
 }
 
 /** Each open lands where it was asked: the list, or a page pushed over it. The first is already sliding

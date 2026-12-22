@@ -103,7 +103,6 @@ export function useMobileSessionBot(
   if (activePanel !== 'items' && botPanel !== ITEMS_LIST) {
     setBotPanel(ITEMS_LIST)
   }
-  const refreshRouteBot = routeBot?.refresh
   // Every way in (the sidebar row, the bar's Items button, a chat's card or chip, a push) pushes the page,
   // or docks it beside the session where the screen is wide enough, as Files and Source control do.
   // A push waits for the session to publish the page: a notification can open a session whose surface
@@ -114,7 +113,7 @@ export function useMobileSessionBot(
   const currentOpener = {
     pageKey,
     botItemsPageSlot,
-    refreshRouteBot,
+    refreshRouteBot: routeBot?.refresh,
     canDockPanel,
     setActivePanel,
     handlePanelTap,
@@ -135,7 +134,7 @@ export function useMobileSessionBot(
       const now = opener.current
       now.refreshRouteBot?.()
       // A direct Activity open needs its own Back destination at every width.
-      const activity = 'only' in open && open.only && !('item' in open && open.fromChat)
+      const activity = 'only' in open && open.only && !('fromChat' in open)
       if (now.canDockPanel && !activity) {
         setBotPanel(open)
         now.setActivePanel('items')
@@ -260,7 +259,9 @@ export function useMobileSessionBot(
     const item = botItemUidOfPaneKey(paneRequest?.value)
     if (item) {
       openedPaneRequest.current = paneRequest
-      openBotPanel(direct ? { item, only: true, fromChat: direct.fromChat } : { item })
+      openBotPanel(
+        direct ? { item, only: true, ...(direct.fromChat ? { fromChat: true } : {}) } : { item }
+      )
     } else if (paneRequest?.value === BOT_ITEMS_OPEN_PANE_KEY) {
       openedPaneRequest.current = paneRequest
       openBotPanelWithOptions(ITEMS_LIST, { restored: true })

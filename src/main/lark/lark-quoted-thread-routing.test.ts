@@ -8,7 +8,7 @@ import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import { makeTestBot } from '../bots/bot.test-fixture'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { FakeLarkServer, type FakeLarkAppConfig } from './__tests__/fake-lark-server'
-import { makeFakeJournal } from './__tests__/lark-topic-test-harness'
+import { makeFakeJournal } from './__tests__/fake-reply-journal'
 import { LarkHostService } from './lark-host-service'
 import { larkConversationExternalId, larkReplyAccount } from './lark-message-text'
 

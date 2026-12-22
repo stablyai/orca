@@ -13,6 +13,7 @@ import {
 import { buildNoteCard, buildSettledStatusCard, type LarkCard2 } from './lark-cards'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import { larkMentionText } from './lark-mentions'
+import { sendOwnLarkAnswer } from './lark-own-answers'
 import type { LarkReplyDrainer } from './lark-reply-drainer'
 import type { LarkRestClient } from './lark-rest-client'
 import { isLarkSendPermissionError, type LarkSendOutcome } from './lark-send-permission'
@@ -71,6 +72,8 @@ export async function deliverLarkTurnReply(params: {
   replyInThreadDisabled: Set<string>
   claimed?: ClaimedLarkStatusCard
   persistPatch?: boolean
+  /** The messages it answers, by id. */
+  requests?: readonly string[]
 }): Promise<void> {
   const { client, stateStore, appId, target, fill, markdown, replyInThreadDisabled, claimed } =
     params
@@ -116,14 +119,9 @@ export async function deliverLarkTurnReply(params: {
     return
   }
   const footerText = resolveLarkAnswerFooter(target.botName, fill, folded)
-  const sentId = await deliverLarkAnswer(
-    client,
-    target,
-    { ...answer, footerText },
-    {
-      ...replyOpts,
-      ...legacyInPlace
-    }
+  const written = { appId, botName: target.botName, requests: params.requests ?? [] }
+  const sentId = await sendOwnLarkAnswer(written, () =>
+    deliverLarkAnswer(client, target, { ...answer, footerText }, { ...replyOpts, ...legacyInPlace })
   )
   recordLarkSentReply(sentId, answer.plain)
 }

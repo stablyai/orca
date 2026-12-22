@@ -1,6 +1,7 @@
 // The bot's Items page: the desktop's right panel as a page over the bot's session (or docked beside it),
 // on a host that serves items to phones. Tabs Items · Chats · Files, Items first; the gear pushes the bot's
-// settings. An item can open from the list, a chat or Activity. Back returns to its opener.
+// settings, and an item, an access request or an automation opens as a page pushed over it, with Back
+// returning one page at a time. Its toast sits just above the bottom, or above an item page's comment box.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Animated as ScrollAnimated, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -21,6 +22,7 @@ import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import {
   type BotPanelOpen,
+  isDirectBotPanelOpen,
   useBotItemsPageLanding,
   useBotPanelPager
 } from './use-bot-items-page-landing'
@@ -98,11 +100,9 @@ export function MobileBotPanel(props: {
   const { bot } = props.routeBot
   const [tab, setTab] = useState<PanelTab>('items')
   const scrollDivider = useNavBarScrollDivider()
-  const direct =
-    !props.docked &&
-    (('only' in props.open && props.open.only) || ('item' in props.open && props.open.fromChat))
+  const direct = isDirectBotPanelOpen(props.open, props.docked)
   const listShown = props.shown && !direct
-  const pager = useBotPanelPager(direct ? props.onClose : undefined)
+  const pager = useBotPanelPager(direct, props.onClose)
   const { message, action, showToast } = useTransientToast()
   const automations = useBotPanelAutomations(props, pager, showToast)
   const [sheet, setSheet] = useState<BotItemSheet | null>(null)
@@ -151,7 +151,8 @@ export function MobileBotPanel(props: {
   const tree = usePhoneBotChatTree({
     client: props.client,
     botId: bot.id,
-    showing: listShown,
+    // An item the chat opened shows no list, but its linked worker opens at once from the tree.
+    showing: props.shown && (!direct || 'fromChat' in props.open),
     reads: props.routeBot.reads
   })
   const accessRequests = useBotAccessRequests({
@@ -377,8 +378,8 @@ export function MobileBotPanel(props: {
         reads={props.routeBot.itemReads}
         online={props.online}
         hostName={props.hostName}
+        direct={direct}
         onBack={pager.close}
-        backLabel={direct ? t('common.back', 'Back') : undefined}
         setSheet={setSheet}
         onOpenChat={props.onOpenItemChat}
         onOpenWorker={openWorker}

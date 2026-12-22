@@ -1,7 +1,7 @@
 // One item's page inside the bot panel, in the desktop's order: title, description (three lines, Show
 // more), the close note, Status (what it waits on under it) and Snoozed while it is, Chat, Done means,
 // Links, Activity, and the comment box docked at the bottom. The agent's question docks chat's answer
-// card in the box's place. Up and down under the box step through the list, "4 of 6".
+// card in the box's place. Up and down under the box step through the list it opened from, "4 of 6".
 import { useCallback, useRef } from 'react'
 import { ScrollView, Text, View, type TextInputInstance } from 'react-native'
 import { House, MessageSquare } from 'lucide-react-native'
@@ -79,8 +79,8 @@ export function MobileBotItemPage({
   reads,
   online,
   hostName,
+  direct = false,
   onBack,
-  backLabel,
   setSheet,
   onOpenChat,
   onOpenWorker,
@@ -107,8 +107,9 @@ export function MobileBotItemPage({
   reads: number
   online: boolean
   hostName: string
+  /** Opened with no list behind it, so Back names none. */
+  direct?: boolean
   onBack: () => void
-  backLabel?: string
   setSheet: (sheet: BotItemSheet) => void
   onOpenChat: (item: BotItem, chatId?: string) => void
   onOpenWorker: (worker: BotChatTreeWorker) => void
@@ -205,8 +206,8 @@ export function MobileBotItemPage({
       item={item}
       stepper={stepRow ? null : stepper}
       titleScrolledAway={titleScroll.away}
+      direct={direct}
       onBack={onBack}
-      backLabel={backLabel}
       onTitlePress={item ? titleScroll.scrollToTop : undefined}
     />
   )

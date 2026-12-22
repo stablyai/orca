@@ -249,7 +249,15 @@ export function useBackPastBeneath(): () => void {
   return useCallback(() => {
     if ((navigation.getState()?.index ?? 0) >= 2) {
       router.dismiss(2)
-    } else if (!holdSessionLeave('document') && !client.notifyNavigateBack()) {
+      return
+    }
+    if (
+      client.getShellSession()?.grants.native.includes('navigate') &&
+      holdSessionLeave('document')
+    ) {
+      return
+    }
+    if (!client.notifyNavigateBack()) {
       router.back()
     }
   }, [client, navigation, router])

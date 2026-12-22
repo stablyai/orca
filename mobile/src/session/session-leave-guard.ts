@@ -4,7 +4,7 @@ export type SessionLeaveGuard = (leaving?: 'document') => boolean
 
 let documentLeaveGuard: SessionLeaveGuard | null = null
 
-// With an item over the session, the router can go back even when leaving both exits the document.
+// Both the sidebar and an item's Back can leave the session underneath without its own Back running.
 export const holdSessionLeave: SessionLeaveGuard = (leaving) =>
   documentLeaveGuard?.(leaving) ?? false
 
