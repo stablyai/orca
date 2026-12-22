@@ -4723,6 +4723,22 @@
       "checks_other": "{{count}} checks",
       "last-check": "Last goal check"
     },
+    "piGoal": {
+      "label": "Goal",
+      "statusLabel": "Status",
+      "objectiveLabel": "Goal",
+      "usageLabel": "Usage",
+      "tokenUsage": "{{used}} / {{budget}} tokens",
+      "status": {
+        "active": "active",
+        "continuation": "continuing",
+        "paused": "paused",
+        "resumed": "resumed",
+        "cleared": "cleared",
+        "budgetLimited": "budget reached",
+        "complete": "achieved"
+      }
+    },
     "rewind": {
       "title": "Rewind to here?",
       "confirmation": "Discard this message and everything after it? The message returns to the composer so you can edit and resend it. File changes on disk are kept.",

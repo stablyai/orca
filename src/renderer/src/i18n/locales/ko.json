@@ -36066,6 +36066,11 @@
     "failedDiskFull": "디스크가 가득 찼습니다.",
     "failedNotFound": "Orca가 이 컴퓨터에서 {{agent}}을(를) 찾지 못했습니다.",
     "failedVersion": "이 {{agent}} 버전은 실시간 상태를 지원하지 않습니다.",
-    "failedSave": "Orca가 설정을 저장하지 못했습니다."
+    "failedSave": "Orca가 설정을 저장하지 못했습니다.",
+    "noticeTitle": "에이전트 실시간 상태가 켜져 있습니다",
+    "noticeBody": "에이전트가 작업 중인지, 입력을 기다리는지, 완료했는지 볼 수 있도록 Orca가 CLI 훅을 설정했습니다.",
+    "noticeSettingsLink": "설정 › 에이전트",
+    "turnOff": "끄기",
+    "gotIt": "확인"
   }
 }
