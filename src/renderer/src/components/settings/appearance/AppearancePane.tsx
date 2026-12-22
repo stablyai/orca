@@ -90,6 +90,7 @@ export function AppearancePane({
   // Web clients have no local system tray; require desktop Electron.
   const supportsSystemTray = ['win32', 'linux'].includes(getRendererAppPlatform()) && !isWebClient
   const isDesktopMac = getRendererAppPlatform() === 'darwin' && !isWebClient
+  const isDesktopLinux = getRendererAppPlatform() === 'linux' && !isWebClient
   const tilingWindowModeEntry =
     getRendererAppPlatform() === 'linux' && !isWebClient ? getTilingWindowModeEntry(t) : undefined
   // The new card style ignores the layout, and switching it would reset the user's card picks.
@@ -137,7 +138,7 @@ export function AppearancePane({
     ...getTitlebarEntries(),
     ...getReduceVisualEffectsEntries(),
     ...getSystemTrayEntries({ showSystemTray: supportsSystemTray }),
-    ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac })
+    ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac || isDesktopLinux })
   ]
   const terminalSearchEntries = [
     { title: terminalTitle },
@@ -182,6 +183,7 @@ export function AppearancePane({
             fontSuggestions={fontSuggestions}
             onRequestFontSuggestions={onRequestFontSuggestions}
             isDesktopMac={isDesktopMac}
+            isDesktopLinux={isDesktopLinux}
             supportsSystemTray={supportsSystemTray}
             forceVisiblePrimary={interfaceLabelMatches}
           />

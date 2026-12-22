@@ -1322,7 +1322,9 @@
           "statusItem": "status item",
           "activity": "activity"
         },
-        "026624e2ec": "Show menu bar icon"
+        "026624e2ec": "Show menu bar icon",
+        "linuxTitle": "Show tray icon",
+        "linuxDescription": "Keep Orca in the system tray. While it is hidden, Minimize to tray on close minimizes the window instead."
       },
       "chat": {
         "fontFamily": "Font family",

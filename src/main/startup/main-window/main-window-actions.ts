@@ -15,7 +15,7 @@ import {
 } from '../../updater/updater-service-slot'
 import {
   createSystemTray,
-  setMacMenuBarIconVisible,
+  setTrayIconVisible,
   type SystemTrayOptions
 } from '../../tray/system-tray'
 import {
@@ -296,12 +296,17 @@ export function getAppMenuQuitHandlers(): AppMenuQuitHandlers {
     : { onQuitAndStopAllSessions: quitAndStopAllSessionsFromUserCommand }
 }
 
-// Every caller waits for the saved rollout block so the launch's icon owner is decided once, correctly.
-export function syncMacMenuBarIcon(showMenuBarIcon: boolean, onCreated?: () => void): void {
-  void loadCachedRolloutConfig().then(() => {
-    const options = process.platform === 'darwin' && !state.isServeMode && getSystemTrayOptions()
-    if (options && !state.isQuitting) {
-      setMacMenuBarIconVisible(showMenuBarIcon, { ...options, onCreated })
+// macOS waits for the saved rollout block so the launch's icon owner is decided once, correctly.
+export function syncTrayIconVisibility(showMenuBarIcon: boolean, onCreated?: () => void): void {
+  const linux = process.platform === 'linux'
+  void (linux ? Promise.resolve() : loadCachedRolloutConfig()).then(() => {
+    // A Linux serve runtime has a tray only for a desktop window it opened.
+    const wanted = !state.isServeMode || (linux && mainWindow() !== null)
+    const options = wanted && !state.isQuitting && getSystemTrayOptions()
+    const tray = options && setTrayIconVisible(showMenuBarIcon, { ...options, onCreated })
+    // The macOS icon reports itself once shown.
+    if (tray && linux) {
+      onCreated?.()
     }
   })
 }
@@ -316,8 +321,8 @@ export function createSystemTrayDeferred(
       return
     }
     trayCreated = true
-    if (process.platform === 'darwin') {
-      syncMacMenuBarIcon(state.store.getSettings().showMenuBarIcon !== false, onCreated)
+    if (process.platform === 'darwin' || process.platform === 'linux') {
+      syncTrayIconVisibility(state.store.getSettings().showMenuBarIcon !== false, onCreated)
       return
     }
     const options = getSystemTrayOptions()

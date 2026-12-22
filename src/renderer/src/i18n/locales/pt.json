@@ -2203,7 +2203,9 @@
           "statusItem": "item de status",
           "activity": "atividade"
         },
-        "026624e2ec": "Mostrar Ícone na Barra de Menus"
+        "026624e2ec": "Mostrar Ícone na Barra de Menus",
+        "linuxTitle": "Mostrar ícone na bandeja",
+        "linuxDescription": "Mantenha o Orca na bandeja do sistema. Enquanto estiver oculto, “Minimizar para a Bandeja ao Fechar” apenas minimiza a janela."
       },
       "chat": {
         "fontFamily": "Fonte",
