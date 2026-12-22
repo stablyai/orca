@@ -49,10 +49,11 @@ const builtIn = (id: string): TerminalAccessoryKey => BUILT_IN.get(id)!
 const LEADING_KEYS = [builtIn('escape'), builtIn('tab')]
 const ARROW_KEYS = ['arrowUp', 'arrowDown', 'arrowLeft', 'arrowRight'].map(builtIn)
 const BACKSPACE_KEY = builtIn('backspace')
+const ENTER_KEY = builtIn('enter')
 const SENT_AT_KEYDOWN: PreparedPress = { tap: async () => false, hold: () => {} }
 
 /**
- * `row`: the scrolling key row above the live input on tablets, then ⋯ for the rest.
+ * `row`: the scrolling key row above the live input on tablets, then Enter and ⋯ for the rest.
  * `phoneBar`: the installed app's toolbar pill on a phone, in the user's order, with Shortcuts
  * opening the full keys above it.
  * `sheet`: the scrolling row inside ⋯ on the phone, without its own ⋯.
@@ -315,17 +316,20 @@ export function MobileSessionAccessoryKeys({
           <MobileSessionRowCustomKeys controller={controller} touch={touch} keyStyle={keyStyle} />
         ) : null}
       </ScrollView>
-      {/* Pinned outside the scroll, so the rest of the keys are always one tap away. */}
+      {/* Pinned outside the scroll, so Enter and ⋯ are always one tap away. */}
       {variant === 'row' ? (
-        <Pressable
-          style={({ pressed }) => [styles.key, pressed && styles.keyPressed]}
-          hitSlop={TERMINAL_KEY_HIT_SLOP}
-          onPress={onMoreKeys}
-          accessibilityRole="button"
-          accessibilityLabel={t('session.accessoryKeys.moreKeys', 'More keys and actions')}
-        >
-          <Ellipsis size={16} color={colors.textPrimary} strokeWidth={2.2} />
-        </Pressable>
+        <>
+          {builtInKey(ENTER_KEY)}
+          <Pressable
+            style={({ pressed }) => [styles.key, pressed && styles.keyPressed]}
+            hitSlop={TERMINAL_KEY_HIT_SLOP}
+            onPress={onMoreKeys}
+            accessibilityRole="button"
+            accessibilityLabel={t('session.accessoryKeys.moreKeys', 'More keys and actions')}
+          >
+            <Ellipsis size={16} color={colors.textPrimary} strokeWidth={2.2} />
+          </Pressable>
+        </>
       ) : null}
     </View>
   )

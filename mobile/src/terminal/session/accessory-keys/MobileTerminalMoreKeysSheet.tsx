@@ -18,8 +18,8 @@ const AGENT_ROW_KEY_IDS: ReadonlySet<string> = new Set([
   'ctrlC',
   ...ARROW_IDS
 ])
-// With the phone's fixed bar, the sheet's own key row carries these and the bar carries Enter.
-const PHONE_SHEET_ROW_KEY_IDS: ReadonlySet<string> = new Set([...TERMINAL_RAIL_KEY_IDS, 'enter'])
+// With a row that already pins Enter and the rail keys, the sheet offers everything else.
+const ROW_KEY_IDS_WITH_ENTER: ReadonlySet<string> = new Set([...TERMINAL_RAIL_KEY_IDS, 'enter'])
 
 // The ⋯ sheet of the terminal's key row, opened from the row or from the Duo's side rail.
 export function MobileTerminalMoreKeysSheet({
@@ -72,13 +72,7 @@ export function MobileTerminalMoreKeysSheet({
       isAttachmentBusy={isAttachmentBusy}
       phoneDisplay={isTerminalPhoneDisplayMode(activeHandle, terminalModes)}
       rowKeyIds={
-        besideRail
-          ? runsAgent
-            ? AGENT_ROW_KEY_IDS
-            : SHELL_ROW_KEY_IDS
-          : phoneBar
-            ? PHONE_SHEET_ROW_KEY_IDS
-            : TERMINAL_RAIL_KEY_IDS
+        besideRail ? (runsAgent ? AGENT_ROW_KEY_IDS : SHELL_ROW_KEY_IDS) : ROW_KEY_IDS_WITH_ENTER
       }
       builtInKeys={visibleBuiltInAccessoryKeys}
       customKeys={customKeys}

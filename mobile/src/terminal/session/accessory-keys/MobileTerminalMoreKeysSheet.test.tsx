@@ -2,7 +2,6 @@ import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
-import { TERMINAL_RAIL_KEY_IDS } from '../../key-input/terminal-accessory-layout'
 import { NO_STICKY_MODIFIERS } from '../../key-input/terminal-sticky-modifiers'
 import { MobileTerminalMoreKeysSheet } from './MobileTerminalMoreKeysSheet'
 
@@ -91,11 +90,12 @@ function sheetProps(besideRail: boolean, phoneBar: boolean) {
   return tree!.root.find((node) => isHost(node, 'Sheet')).props
 }
 
-it('keeps the sheet as it was for tablets', () => {
+it('leaves the keys the tablet row pins out of the sheet', () => {
   const props = sheetProps(false, false)
   expect(props.showClose).toBe(false)
   expect(props.keyRow).toBeNull()
-  expect(props.rowKeyIds).toBe(TERMINAL_RAIL_KEY_IDS)
+  expect(props.rowKeyIds.has('enter')).toBe(true)
+  expect(props.rowKeyIds.has('escape')).toBe(true)
 })
 
 it('keeps the Duo rail sheet as it was', () => {
