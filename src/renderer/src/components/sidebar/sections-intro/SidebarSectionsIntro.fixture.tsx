@@ -1,3 +1,4 @@
+import { applySidebarIntroUpdate } from '../../../../../shared/settings/sidebar-sections-intro'
 import { Bot, FolderClosed, MessagesSquare } from 'lucide-react'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
@@ -71,7 +72,9 @@ const hostStore = {
 
 function saveSettingsInMemory(): void {
   window.api.settings.set = async (patch) => {
-    const settings = { ...useAppStore.getState().settings!, ...patch }
+    const current = useAppStore.getState().settings!
+    applySidebarIntroUpdate(current, patch)
+    const settings = { ...current, ...patch }
     useAppStore.setState({ settings })
     return settings
   }

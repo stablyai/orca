@@ -1,3 +1,4 @@
+import { sidebarPreviewActive } from '../../../../shared/settings/sidebar-sections-intro'
 import { homedir } from 'node:os'
 import {
   compareAppVersions,
@@ -49,7 +50,7 @@ export function nextSidebarSectionsIntro(
   if (saved === undefined && existingProfile) {
     return 'ready'
   }
-  if (saved === 'ready' || saved === 'dismissed') {
+  if (saved === 'ready' || saved === 'dismissed' || sidebarPreviewActive(saved)) {
     return saved
   }
   if (!version || !isValidAppVersion(version)) {
@@ -57,7 +58,7 @@ export function nextSidebarSectionsIntro(
   }
   if (
     !saved ||
-    saved === 'new' ||
+    typeof saved !== 'object' ||
     typeof saved.version !== 'string' ||
     !isValidAppVersion(saved.version)
   ) {

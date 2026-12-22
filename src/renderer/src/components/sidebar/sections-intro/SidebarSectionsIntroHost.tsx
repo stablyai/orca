@@ -1,4 +1,5 @@
-import { Suspense, useEffect, useRef, useState } from 'react'
+import { sidebarPreviewActive } from '../../../../../shared/settings/sidebar-sections-intro'
+import { Suspense, useState } from 'react'
 import { toast } from 'sonner'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { translate } from '@/i18n/i18n'
@@ -33,11 +34,9 @@ function showLaterToast(): void {
 
 type IntroPatch = Parameters<typeof appStoreActions.updateSettings>[0]
 
-const sectionKeys = ['showProjectsSection', 'showBotsSection', 'showThreadsSection'] as const
-
 async function persistIntro(patch: IntroPatch, done?: () => void): Promise<void> {
   try {
-    await appStoreActions.updateSettingsOrThrow({ ...patch, sidebarSectionsIntro: 'dismissed' })
+    await appStoreActions.updateSettingsOrThrow(patch)
   } catch {
     toast.error(
       translate(
@@ -54,7 +53,7 @@ async function persistIntro(patch: IntroPatch, done?: () => void): Promise<void>
 export function SidebarSectionsIntroHost(): React.JSX.Element | null {
   const t = useTranslate()
   const settings = useAppStoreKey('settings')
-  const [preview, setPreview] = useState(false)
+  const preview = sidebarPreviewActive(settings?.sidebarSectionsIntro)
   const [saving, setSaving] = useState(false)
   const blocked = useAppStoreFields(
     [
@@ -79,29 +78,8 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
       void persistIntro(patch, done).finally(() => setSaving(false))
     }
   }
-  const undo = useRef<IntroPatch>({})
-  useEffect(() => {
-    // A second toggle or an independent edit back to the previous value ends our ownership.
-    for (const key of sectionKeys) {
-      if (undo.current[key] !== undefined && settings?.[key] === undo.current[key]) {
-        delete undo.current[key]
-      }
-    }
-  }, [settings])
   const controls = useSidebarSectionControls(settings, (patch) => {
-    const key = sectionKeys.find((key) => patch[key] !== undefined)
-    if (!key) {
-      return
-    }
-    // Settings can publish before the write resolves.
-    const original = undo.current[key] ?? settings?.[key] ?? !patch[key]
-    save(patch, () => {
-      if (original === patch[key]) {
-        delete undo.current[key]
-      } else {
-        undo.current[key] = original
-      }
-    })
+    save({ ...patch, sidebarSectionsIntro: 'preview' })
   })
   const offered =
     settings?.sidebarSectionsIntro === 'ready' &&
@@ -126,31 +104,26 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
         stage={preview ? 'preview' : 'intro'}
         rows={rows}
         saving={saving}
-        onDismiss={() => save({}, showLaterToast)}
+        onDismiss={() => save({ sidebarSectionsIntro: 'dismissed' }, showLaterToast)}
         onPreview={() => {
-          save({}, () => {
-            setPreview(true)
+          save({ sidebarSectionsIntro: 'preview' }, () => {
             appStoreActions.setSidebarBody('workspaces')
             appStoreActions.setSidebarOpen(true)
           })
         }}
-        onGoBack={() => {
-          save(undo.current, () => {
-            setPreview(false)
-            showLaterToast()
+        onGoBack={() => save({ sidebarSectionsIntro: 'restore' }, showLaterToast)}
+        onKeep={() =>
+          save({ sidebarSectionsIntro: 'dismissed' }, () => {
+            toast.success(t('settings.sidebarSections.intro.keptTitle', 'Sidebar sections saved'), {
+              id: TOAST_ID,
+              description: t(
+                'settings.sidebarSections.intro.keptDescription',
+                'You can change them anytime in Settings › Appearance.'
+              ),
+              action: settingsAction()
+            })
           })
-        }}
-        onKeep={() => {
-          setPreview(false)
-          toast.success(t('settings.sidebarSections.intro.keptTitle', 'Sidebar sections saved'), {
-            id: TOAST_ID,
-            description: t(
-              'settings.sidebarSections.intro.keptDescription',
-              'You can change them anytime in Settings › Appearance.'
-            ),
-            action: settingsAction()
-          })
-        }}
+        }
       />
     </Suspense>
   )

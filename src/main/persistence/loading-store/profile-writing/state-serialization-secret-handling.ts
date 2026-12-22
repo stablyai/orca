@@ -320,7 +320,8 @@ export class StateSerializationSecretHandlingOperations {
     const { settings } = this.runtime.state
     return {
       ...stripRetiredGlobalSettings(settings),
-      // Older builds read only the experiment flag. Keep it on disk for downgrade round trips.
+      // Older builds change only the legacy flag. A stale false would mask their next opt-in.
+      showThreadsSection: settings.showThreadsSection || undefined,
       experimentalThreadsView: settings.showThreadsSection === true,
       ...this.runtime.originalExperimentalNativeChat,
       opencodeSessionCookie: encrypt(

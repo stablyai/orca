@@ -1,3 +1,4 @@
+import { applySidebarIntroUpdate } from '../../../../shared/settings/sidebar-sections-intro'
 import { describe, expect, it } from 'vitest'
 import { nextSidebarSectionsIntro } from './new-profile-cohort-seeds'
 
@@ -18,5 +19,26 @@ describe('nextSidebarSectionsIntro', () => {
   it('never shows a dismissed intro again', () => {
     expect(nextSidebarSectionsIntro('dismissed', true, '9.0.0')).toBe('dismissed')
     expect(nextSidebarSectionsIntro('dismissed', false, undefined)).toBe('dismissed')
+  })
+})
+
+it('restores only preview changes still owned after a restart and independent edits', () => {
+  type Settings = Parameters<typeof applySidebarIntroUpdate>[0]
+  let state: Settings = { sidebarSectionsIntro: 'ready' }
+  const write = (patch: Settings) => {
+    applySidebarIntroUpdate(state, patch)
+    state = { ...state, ...patch }
+  }
+  write({ sidebarSectionsIntro: 'preview', showThreadsSection: true })
+  write({ sidebarSectionsIntro: 'preview', showBotsSection: false })
+  state = JSON.parse(JSON.stringify(state))
+  state.sidebarSectionsIntro = nextSidebarSectionsIntro(state.sidebarSectionsIntro, true, '1.4.1')
+  write({ showBotsSection: true })
+  write({ showBotsSection: false })
+  write({ sidebarSectionsIntro: 'restore' })
+  expect(state).toEqual({
+    sidebarSectionsIntro: 'dismissed',
+    showThreadsSection: false,
+    showBotsSection: false
   })
 })
