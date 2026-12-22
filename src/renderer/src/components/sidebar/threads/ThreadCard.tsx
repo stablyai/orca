@@ -37,7 +37,8 @@ export function ThreadDoneButton({
           variant="ghost-muted"
           size="icon-xs"
           aria-label={title ? `${label}: ${title}` : label}
-          className="pointer-events-auto -my-0.5 hidden group-hover/thread:inline-flex group-has-focus-visible/thread:inline-flex pointer-coarse:inline-flex"
+          // Not display:none, which would drop focus as Tab leaves the row.
+          className="absolute -my-0.5 opacity-0 transition-colors group-hover/thread:pointer-events-auto group-hover/thread:static group-hover/thread:opacity-100 group-has-focus-visible/thread:pointer-events-auto group-has-focus-visible/thread:static group-has-focus-visible/thread:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:static pointer-coarse:opacity-100"
           onClick={onClick}
         >
           <Icon className="size-3.5" />

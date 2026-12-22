@@ -48,7 +48,7 @@ function sampleRow(thread: typeof first) {
         <ThreadDoneButton
           done={done}
           label={done ? 'Reopen thread' : 'Move to Done'}
-          title="Fix login bug"
+          title={thread.paneTitle}
           onClick={() => {}}
         />
       }
