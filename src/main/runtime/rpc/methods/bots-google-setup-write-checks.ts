@@ -131,12 +131,21 @@ export async function refuseClientDoneWithoutKey(
   }
 }
 
-/** A bot's write applies only to the run its checks read; the owner may stop, stamp, or replace it during them. */
-export function requireUnchangedRun(botId: string, checked: GoogleSetupRun | null): void {
+/** A write applies only to the run its checks read; the owner may start, stop, stamp, or replace it during them. */
+export function requireUnchangedRun(
+  botId: string,
+  checked: GoogleSetupRun | null,
+  allowNewRun = false
+): void {
+  const current = googleSetupRuns().get(botId)
   if (!checked) {
+    if (!allowNewRun && current) {
+      throw new InvalidArgumentError(
+        'This Google setup changed while Orca checked it. Run `orca bot google-setup show` and carry on from there.'
+      )
+    }
     return
   }
-  const current = googleSetupRuns().get(botId)
   const homeChanged =
     (checked.home === undefined) !== (current?.home === undefined) ||
     Boolean(checked.home && current?.home && !sameBotHome(checked.home, current.home))
@@ -179,7 +188,7 @@ export async function checkGoogleSetupWrite(
   actor: GoogleSetupActor,
   params: { change: z.infer<typeof GoogleSetupWrite>['change']; callerSessionId?: string }
 ): Promise<GoogleSetupChange> {
-  const checked = actor === 'bot' ? googleSetupRuns().get(botId) : null
+  const checked = googleSetupRuns().get(botId)
   if (actor === 'bot') {
     await ownerCardOnRefusal(context.runtime, botId, async () => {
       if (params.change.action === 'done') {
@@ -201,13 +210,13 @@ export async function checkGoogleSetupWrite(
   } else {
     await requireSetupCaller(context, 'google', botId)
   }
+  const hasPage = 'browserPageId' in params.change && Boolean(params.change.browserPageId)
   await requireSetupPageInAgentWorkspace(context.runtime, botId, params.change, {
     signal: context.signal,
-    setupHome:
-      params.change.action === 'start' ? startHome : (googleSetupRuns().get(botId)?.home ?? null)
+    setupHome: params.change.action === 'start' ? startHome : (checked?.home ?? null)
   })
-  if (actor === 'bot') {
-    requireUnchangedRun(botId, checked)
+  if (actor === 'bot' || hasPage) {
+    requireUnchangedRun(botId, checked, params.change.action === 'start')
   }
   return startedIn(context, botId, params, startHome)
 }
