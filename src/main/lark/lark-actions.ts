@@ -74,6 +74,15 @@ async function findLarkCandidates(
       }
     }
     for (const person of dir.people) {
+      if (person.app) {
+        // Lark lets no bot DM another, so it is only ever tagged.
+        matches.push({
+          ref: formatLarkUserRef(app.appId, person.openId),
+          label: `${person.name}${suffix} · another app's bot; tag it with <@${person.openId}>`,
+          exact: false
+        })
+        continue
+      }
       const exact = person.name.toLowerCase() === needle || person.openId.toLowerCase() === needle
       matches.push({
         ref: formatLarkUserRef(app.appId, person.openId),

@@ -7,12 +7,15 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 export function persistConfirmationSkipPreference({
   updates,
   settingsSectionId,
+  quiet = false,
   updateSettings,
   openSettingsPage,
   openSettingsTarget
 }: {
   updates: Partial<GlobalSettings>
   settingsSectionId: string
+  /** Says nothing once saved; a failed save is still told. */
+  quiet?: boolean
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void>
   openSettingsPage: () => void
   openSettingsTarget: (target: {
@@ -23,6 +26,7 @@ export function persistConfirmationSkipPreference({
 }): void {
   void updateSettings(updates).then(
     () =>
+      !quiet &&
       toast.success(
         translate(
           'auto.components.confirmation.skip.saved',
