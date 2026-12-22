@@ -35,6 +35,7 @@ import {
   writeCommittedPartsTree
 } from './profile-state-parts-tree-storage'
 import { recordRemoteLayoutFrame } from '../../../remote-layout-snapshot/remote-layout-snapshot-recorder'
+import { ipcMain } from 'electron'
 import { registerSessionReadAndFlushHandlers } from '../../../ipc/session-write-trace'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { persistBotStore } from '../../../bots/bot-controller-store'
@@ -569,7 +570,7 @@ describe('profile-state-writer incremental performance contract', () => {
     const { store, authority, readState } = await fixture()
 
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only session:flush runs, and it reads only the Store.
-    registerSessionReadAndFlushHandlers(store, {} as OrcaRuntimeService, () => {})
+    registerSessionReadAndFlushHandlers(store, {} as OrcaRuntimeService, () => {}, ipcMain)
     const flushSession = handlers.get('session:flush')!
     const visits = Object.fromEntries(
       Array.from({ length: 1_900 }, (_, i) => [`repo::/wt/${i}`, i + 1])

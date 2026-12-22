@@ -40,8 +40,6 @@ export type { HomeBotRow } from './home-bot-row-views'
 export type HomeBots = {
   rows: readonly HomeBotRow[]
   folderSource: HomeBotFolderSource
-  /** The Bots tab's badge. */
-  needsYou: number
   /** Every computer Home knows, a server two computers relay once, in Home's order, with how its
    *  answer is held: Runs on lists each, and only a live one takes a new bot. */
   computers: readonly HomeComputerEntry[]
@@ -312,7 +310,6 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
   return {
     rows,
     folderSource: { routes: eligible, rows, hostNames: names },
-    needsYou: rows.reduce((sum, row) => sum + row.needsYou, 0),
     computers: entries,
     labels,
     unavailable,

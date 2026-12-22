@@ -17,6 +17,8 @@ export type RichMarkdownEditorState = {
   bom: string
   /** `editor-content`: whether the loaded note ended with a trailing newline. */
   trailingNewline: boolean
+  /** `editor-content`: whether the loaded note's body is mostly CRLF, so its edited body saves CRLF. */
+  crlf: boolean
   /** `editor-content`: the note's front matter, shown read-only on the surface and written back unchanged. */
   frontMatter: string
   // Keep pending-input timer cleared on content replacement; currently unscheduled, but retained cancellation supports future debounce.
@@ -53,6 +55,7 @@ function createRichMarkdownEditorState(): RichMarkdownEditorState {
     lastMarkdown: '',
     bom: '',
     trailingNewline: false,
+    crlf: false,
     frontMatter: '',
     inputTimer: null,
     documentGeneration: 0,
