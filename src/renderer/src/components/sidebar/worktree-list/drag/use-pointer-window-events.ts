@@ -33,7 +33,8 @@ export function useWorktreePointerDragWindowEvents(args: {
     onWorkspaceBoardDragPreviewCommit,
     onDropWorktreesOnWorkspaceBoard
   } = args
-  const { worktreePointerDragRef, dropHighlight, clearWorktreeDrag } = args.runtime
+  const { worktreePointerDragRef, dropHighlight, clearWorktreeDrag, followWindowEdge } =
+    args.runtime
 
   useEffect(() => {
     const handlePointerMove = (event: PointerEvent): void => {
@@ -47,6 +48,7 @@ export function useWorktreePointerDragWindowEvents(args: {
       }
       drag.currentX = event.clientX
       drag.currentY = event.clientY
+      drag.heldTarget = null
       if (!drag.active) {
         const distance = Math.hypot(drag.currentX - drag.startX, drag.currentY - drag.startY)
         if (distance < SIDEBAR_POINTER_DRAG_THRESHOLD_PX) {
@@ -54,6 +56,7 @@ export function useWorktreePointerDragWindowEvents(args: {
         }
         beginWorktreePointerDrag(drag)
       }
+      followWindowEdge(drag)
       event.preventDefault()
       event.stopPropagation()
       dropHighlight.update(event, workspaceDropHighlightSource(drag.pickedCopies), drag.lifted)
@@ -65,6 +68,9 @@ export function useWorktreePointerDragWindowEvents(args: {
       if (!drag || !matchesDragPointerEnd(drag, event)) {
         return
       }
+      if (drag.currentX !== event.clientX || drag.currentY !== event.clientY) {
+        drag.heldTarget = null
+      }
       drag.currentX = event.clientX
       drag.currentY = event.clientY
       if (!drag.active) {
@@ -74,6 +80,7 @@ export function useWorktreePointerDragWindowEvents(args: {
       event.preventDefault()
       event.stopPropagation()
       dropHighlight.clear()
+      followWindowEdge(drag)
       commitWorktreePointerDrop({
         event,
         drag,
@@ -129,6 +136,7 @@ export function useWorktreePointerDragWindowEvents(args: {
     clearWorktreeDrag,
     ctx,
     dropHighlight,
+    followWindowEdge,
     onDropWorktreesOnWorkspaceBoard,
     onWorkspaceBoardDragPreviewCommit,
     scheduleWorktreePointerDragFrame,

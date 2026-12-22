@@ -43,6 +43,8 @@ export type WorktreeSidebarDragSession = {
   rects: readonly WorktreeSidebarDragRect[]
   grab: WorktreeSidebarDragGrab | null
   anchor: WorktreeSidebarDropAnchor | null
+  /** Every dragged card but the grabbed one has left the list. */
+  lifts?: boolean
 }
 
 export type WorktreeSidebarAutoscrollResult = {

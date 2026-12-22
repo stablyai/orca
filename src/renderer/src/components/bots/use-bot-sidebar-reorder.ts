@@ -1,4 +1,5 @@
-import { dropInBotFolders, useBotFolderDrag, type FolderDrag } from './use-bot-folder-drag'
+import { dropInBotFolders, saveFolderDrop, useBotFolderDrag } from './use-bot-folder-drag'
+import { useBotMultiDrag, type FolderListDrag } from './use-bot-multi-drag'
 import {
   dispatchWindowDropClaims,
   dropOutsideWindow,
@@ -28,12 +29,14 @@ import { captureBotSortSwitchGuard, switchBotSortToManualAfterDrop } from './bot
 import { botErrorMessage } from './bot-presentation'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 
+const NO_KEYS: readonly string[] = []
+
 export function useBotSidebarReorder(
   entries: readonly BotSidebarSelectionEntry[],
   listRef: React.RefObject<HTMLDivElement | null>,
   canReorder: boolean,
   manual: boolean,
-  folderDrag?: FolderDrag,
+  folderDrag?: FolderListDrag,
   selection?: {
     readonly selectedEntries: readonly BotSidebarSelectionEntry[]
     readonly clearSelection: () => void
@@ -63,6 +66,7 @@ export function useBotSidebarReorder(
     return items
   }, [entries, folders, manual])
   const draggedIdRef = useRef<string | null>(null)
+  const restingHeightRef = useRef(0)
   const pendingWritesRef = useRef<Promise<unknown>[] | null>(null)
   const commitOrder = useCallback(
     (id: string, sidebarOrder: number) => {
@@ -129,6 +133,11 @@ export function useBotSidebarReorder(
     [entries]
   )
   const [draggedKeys, setDraggedKeys] = useState<string[]>([])
+  // Entries can leave the catalog mid-drag; the rest still move.
+  const multiKeys = useMemo(
+    () => (draggedKeys.length > 1 ? draggedKeys.filter((key) => dragItemById.has(key)) : NO_KEYS),
+    [draggedKeys, dragItemById]
+  )
   const batchRef = useRef<{ keys: string[]; clearSelection?: () => void }>({ keys: [] })
 
   const buildBotDrop = useCallback(
@@ -209,6 +218,7 @@ export function useBotSidebarReorder(
     projectGroupById: dragItemById,
     onCommitProjectGroupTabOrder: canReorder && !folderDrag ? commitOrder : () => {},
     getWindowDropSource: getBotDropSource,
+    placeDrag: (point) => multi.placeDrag(point),
     onWindowDrop:
       folderDrag || window.api?.ownership?.dropTarget
         ? (event, id) => {
@@ -221,6 +231,14 @@ export function useBotSidebarReorder(
                 return true
               }
               const keys = batchRef.current.keys
+              if (multiId) {
+                const target = multi.dropAt(event)
+                if (target) {
+                  const clearSelection = batchRef.current.clearSelection ?? (() => {})
+                  saveFolderDrop(target, { ...folderDrag, clearSelection }, multiKeys, manual)
+                }
+                return true
+              }
               if (batchRef.current.clearSelection && keys.every((key) => dragItemById.has(key))) {
                 dropInBotFolders(
                   event,
@@ -239,12 +257,17 @@ export function useBotSidebarReorder(
         : undefined,
     getScrollContainer: () => listRef.current
   })
-  useBotFolderDrag(
+  const draggingId = drag.state.draggingGroupId
+  const multiId = draggingId !== null && multiKeys.length > 0 ? draggingId : null
+  const multi = useBotMultiDrag({
     listRef,
-    folderDrag ? drag.state.draggingGroupId : null,
-    drag.sessionRef,
-    canReorder
-  )
+    restingHeightRef,
+    grabbedId: multiId,
+    keys: multiKeys,
+    folderDrag,
+    manual
+  })
+  useBotFolderDrag(listRef, folderDrag && !multiId ? draggingId : null, drag.sessionRef, canReorder)
   function onHandlePointerDown(event: React.PointerEvent<HTMLElement>, id: string) {
     const selected = selection?.selectedEntries ?? folderDrag?.selectedEntries
     const clearSelection = selection?.clearSelection ?? folderDrag?.clearSelection
@@ -256,6 +279,7 @@ export function useBotSidebarReorder(
     if (session) {
       batchRef.current = { keys, clearSelection }
       draggedIdRef.current = id
+      restingHeightRef.current = listRef.current?.offsetHeight ?? 0
       setDraggedKeys(keys)
     }
   }
@@ -263,7 +287,9 @@ export function useBotSidebarReorder(
     state: drag.state,
     draggedKeys,
     onHandlePointerDown,
-    offsets: canReorder && !folderDrag ? drag.state.previewOffsetsById : undefined,
-    dropIndicatorY: canReorder ? drag.state.dropIndicatorY : null
+    listDrag: multi.listDrag,
+    offsets:
+      canReorder && !folderDrag && !multi.outside ? drag.state.previewOffsetsById : undefined,
+    dropIndicatorY: canReorder && !multi.outside ? drag.state.dropIndicatorY : null
   }
 }

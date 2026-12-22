@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react'
-import { classifyWindowDropRelease } from '@/lib/workspace/ownership/window-drop'
+import { isOutsideDropWindow } from '@/lib/workspace/ownership/window-drop'
 import { matchesDragPointerEnd, matchesDragPointerMove } from './drag-pointer-match'
 import type { UseProjectGroupHeaderDragArgs } from './project-group-header-drag-contract'
 import { useProjectGroupHeaderDrag } from './project-group-header-drag'
@@ -25,14 +25,7 @@ function positionPreview(floating: FloatingDrag) {
   const { badge, hideBadgeInLocalWindow, pointer } = floating
   if (badge && hideBadgeInLocalWindow) {
     // Inside the window without folders only the grabbed row reorders; outside, all selected items move.
-    const local =
-      classifyWindowDropRelease({
-        clientX: pointer.pointerX,
-        clientY: pointer.pointerY,
-        viewportWidth: window.innerWidth,
-        viewportHeight: window.innerHeight
-      }) === 'local'
-    const display = local ? 'none' : ''
+    const display = isOutsideDropWindow(pointer.pointerX, pointer.pointerY) ? '' : 'none'
     if (badge.style.display !== display) {
       badge.style.display = display
     }
