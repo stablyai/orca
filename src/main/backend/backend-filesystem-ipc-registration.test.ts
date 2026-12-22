@@ -46,6 +46,10 @@ vi.mock('../ipc/filesystem/watcher-process/parcel-watcher-process', () => ({
   setSharedWatcherDeliveryStallListener: vi.fn()
 }))
 
+import {
+  BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
+  BackendRuntimeControlNotifyParamsSchema
+} from '../../shared/backend/backend-control-lane'
 import { BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS } from '../../shared/backend/backend-filesystem-ipc-channels'
 import { BackendPortRpc, type BackendPort } from '../../shared/backend/backend-port-rpc'
 import {
@@ -53,11 +57,9 @@ import {
   BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD,
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
   BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
-  BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD,
   BackendRuntimeCleanupConnectionParamsSchema,
   BackendRuntimeCoreIpcHostParamsSchema,
   BackendRuntimeCoreIpcInvokeParamsSchema,
-  BackendRuntimeCoreIpcNotifyParamsSchema,
   type BackendCoreIpcHostSendChannel
 } from '../../shared/backend/backend-runtime-contract'
 import { anyWindowVisible } from '../host/full-window-broadcast-port'
@@ -151,8 +153,8 @@ async function createRealPortBackend(prefix: string, withCatalog = false) {
       if (method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD) {
         return coreIpcHost.invoke(BackendRuntimeCoreIpcInvokeParamsSchema.parse(params), signal)
       }
-      if (method === BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD) {
-        coreIpcHost.notify(BackendRuntimeCoreIpcNotifyParamsSchema.parse(params))
+      if (method === BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD) {
+        coreIpcHost.notify(BackendRuntimeControlNotifyParamsSchema.parse(params))
         return null
       }
       if (method === BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD) {
@@ -197,7 +199,7 @@ async function createRealPortBackend(prefix: string, withCatalog = false) {
       args: unknown[]
     ) => call(BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD, { channel, args, senderId }),
     notifyVisibility: (live: boolean, visible: boolean, focused = false) =>
-      call(BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD, {
+      call(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
         channel: 'window:visibility',
         senderId: 0,
         args: [{ live, visible, focused, battery: false, windows: [] }]
