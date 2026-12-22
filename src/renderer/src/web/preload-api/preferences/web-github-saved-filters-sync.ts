@@ -8,31 +8,70 @@ import {
 
 type SavedFilterSettings = Pick<Partial<GlobalSettings>, 'githubSavedFilters'>
 
+let settledWrites = 0
+
+/** Take this before a request, so its reply cannot undo a write that settled in the meantime. */
+export function writeCount(): number {
+  return settledWrites
+}
+
 function pairingKey(environment: StoredWebRuntimeEnvironment | null): string | null {
   return environment
     ? JSON.stringify([environment.id, environment.pairingRevision ?? environment.createdAt])
     : null
 }
 
-/** True when the pairing's host has reported that it stores GitHub saved filters. */
-export function hostStoresFilters(environment: StoredWebRuntimeEnvironment | null): boolean {
-  const key = pairingKey(environment)
-  return key !== null && webRuntimeState.githubSavedFiltersPairingKey === key
+function hostStateFor(
+  environment: StoredWebRuntimeEnvironment | null
+): typeof webRuntimeState.githubSavedFiltersHost {
+  const host = webRuntimeState.githubSavedFiltersHost
+  return host && host.pairingKey === pairingKey(environment) ? host : null
 }
 
-/** Mirrors the host list. An older host omits the field, so the browser keeps its own list. */
+/** True when the pairing's host has reported that it stores GitHub saved filters. */
+export function hostStoresFilters(environment: StoredWebRuntimeEnvironment | null): boolean {
+  return Boolean(hostStateFor(environment)?.filters)
+}
+
+/** Refuses a save before the host has answered, because its list would replace the saved one. */
+export function assertStorable(
+  updates: SavedFilterSettings,
+  environment: StoredWebRuntimeEnvironment | null
+): void {
+  if (updates.githubSavedFilters && environment && !hostStateFor(environment)) {
+    throw new Error('GitHub filters are not loaded from the paired host yet. Try again.')
+  }
+}
+
+/** Shows the host list in place of the browser's own list, only while its pairing is active. */
+export function project(
+  settings: GlobalSettings,
+  environment: StoredWebRuntimeEnvironment | null
+): GlobalSettings {
+  const filters = hostStateFor(environment)?.filters
+  return filters ? { ...settings, githubSavedFilters: filters } : settings
+}
+
+/** Keeps the host list in memory. An older host omits the field, so the browser list stays in use. */
 export function read(
   host: SavedFilterSettings,
-  environment: StoredWebRuntimeEnvironment
-): SavedFilterSettings {
-  if (pairingKey(requireActiveEnvironmentOrNull()) !== pairingKey(environment)) {
-    return {}
+  environment: StoredWebRuntimeEnvironment,
+  writesAtRequest: number
+): void {
+  const key = pairingKey(environment)
+  if (
+    key === null ||
+    pairingKey(requireActiveEnvironmentOrNull()) !== key ||
+    writesAtRequest !== settledWrites
+  ) {
+    return
   }
-  const supported = Array.isArray(host.githubSavedFilters)
-  webRuntimeState.githubSavedFiltersPairingKey = supported ? pairingKey(environment) : null
-  return supported
-    ? { githubSavedFilters: normalizeGitHubSavedFilters(host.githubSavedFilters) }
-    : {}
+  webRuntimeState.githubSavedFiltersHost = {
+    pairingKey: key,
+    filters: Array.isArray(host.githubSavedFilters)
+      ? normalizeGitHubSavedFilters(host.githubSavedFilters)
+      : null
+  }
 }
 
 /** Older hosts reject unknown setting keys, so send the list only to a host that reported it. */
@@ -45,15 +84,15 @@ export function updates(
     : {}
 }
 
-/** Drops the list from a reply that does not come from the host this browser mirrors now. */
-export function stripForeignReply(
+/** Takes the list out of an update reply, so browser storage keeps only the browser's own list. */
+export function settleReply(
   reply: SavedFilterSettings,
-  environment: StoredWebRuntimeEnvironment
+  environment: StoredWebRuntimeEnvironment,
+  sent: SavedFilterSettings
 ): void {
-  if (
-    !hostStoresFilters(environment) ||
-    pairingKey(requireActiveEnvironmentOrNull()) !== pairingKey(environment)
-  ) {
-    delete reply.githubSavedFilters
+  if (sent.githubSavedFilters && Array.isArray(reply.githubSavedFilters)) {
+    settledWrites += 1
+    read(reply, environment, settledWrites)
   }
+  delete reply.githubSavedFilters
 }

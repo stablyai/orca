@@ -3,6 +3,7 @@ import type {
   RuntimeHostStatusResponse
 } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { ZcodePlanSite } from '../../../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
+import type { GitHubSavedFilter } from '../../../../../shared/work-items/github-saved-filters'
 import type { WorktreeVisibilityDefaults } from '../../../../../shared/repository/repo-types'
 import { RuntimeRpcCallQueuePool } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-call-queue'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -29,7 +30,8 @@ export const webRuntimeState: {
   worktreeVisibilityDefaultsRuntimeValue: WorktreeVisibilityDefaults | null
   worktreeCardDetailsRowRuntimeEnvironmentId: string | null
   worktreeCardV2RuntimeEnvironmentId: string | null
-  githubSavedFiltersPairingKey: string | null
+  /** The active host's list; null filters mean that an older host does not store them. */
+  githubSavedFiltersHost: { pairingKey: string; filters: GitHubSavedFilter[] | null } | null
   activeClient: WebRuntimeClient | null
   activeClientEnvironmentId: string | null
   cachedDetectedWorktrees: { loadedAt: number; worktrees: Worktree[] } | null
@@ -41,7 +43,7 @@ export const webRuntimeState: {
   worktreeVisibilityDefaultsRuntimeValue: null,
   worktreeCardDetailsRowRuntimeEnvironmentId: null,
   worktreeCardV2RuntimeEnvironmentId: null,
-  githubSavedFiltersPairingKey: null,
+  githubSavedFiltersHost: null,
   activeClient: null,
   activeClientEnvironmentId: null,
   cachedDetectedWorktrees: null

@@ -139,6 +139,7 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
   if (!requestedEnvironment) {
     return settingsForActiveVisibilityOwner(local)
   }
+  const filterWrites = savedFilters.writeCount()
   try {
     // A reply after the host changed still merges; publish keeps consent to the pairing that answered.
     const result = await callRuntimeResult<SettingsResult>('settings.get', undefined, 15_000)
@@ -161,7 +162,7 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
         currentEnvironment?.id === requestedEnvironment.id
       )
     )
-    Object.assign(runtimeSettings, savedFilters.read(result.settings, requestedEnvironment))
+    savedFilters.read(result.settings, requestedEnvironment, filterWrites)
     if (typeof result.settings.minimaxGroupId === 'string') {
       runtimeSettings.minimaxGroupId = result.settings.minimaxGroupId
     }
@@ -199,7 +200,8 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
 
 export function settingsForActiveVisibilityOwner(settings: GlobalSettings): GlobalSettings {
   const environment = requireActiveEnvironmentOrNull()
-  const ownedSettings = chatSettings.project(settingsForZcodePlanSiteOwner(settings, environment))
+  const siteSettings = settingsForZcodePlanSiteOwner(settings, environment)
+  const ownedSettings = chatSettings.project(savedFilters.project(siteSettings, environment))
   if (!environment) {
     return ownedSettings
   }
@@ -261,7 +263,7 @@ export async function syncRuntimeBackedSettings(
         chatSettings.publish(requestedEnvironment, result.settings)
         const runtimeSettings = stripBrowserLocalRuntimeSettings(result.settings)
         delete runtimeSettings.activeRuntimeEnvironmentId
-        savedFilters.stripForeignReply(runtimeSettings, requestedEnvironment)
+        savedFilters.settleReply(runtimeSettings, requestedEnvironment, runtimeUpdates)
         const updatedVisibilityDefaults = normalizeWorktreeVisibilityDefaults(
           runtimeSettings.worktreeVisibilityDefaults
         )
@@ -307,13 +309,11 @@ export async function updateRuntimePRBotAuthorOverride(args: {
     })
   }
   const local = getStoredSettings()
-  const next = mergeSettings(local, {
+  return settleRuntimeSettings({
     prBotAuthorOverrides: applyPRBotAuthorOverride(
       local.prBotAuthorOverrides,
       args.author,
       args.isBot
     )
   })
-  writeStoredSettings(next)
-  return next
 }

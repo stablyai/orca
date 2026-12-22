@@ -34,57 +34,87 @@ function pairing(pairingRevision: number): StoredWebRuntimeEnvironment {
   }
 }
 
+function hostReply(filters?: (typeof hostFilter)[]): { settings: object } {
+  return { settings: filters ? { githubSavedFilters: filters } : { compactWorktreeCards: true } }
+}
+
+const shownFilters = (): unknown => settings.getSync!()?.githubSavedFilters
+
 beforeEach(() => {
   window.localStorage.clear()
   callHost.mockReset()
   callEnvironment.mockReset()
-  webRuntimeState.githubSavedFiltersPairingKey = null
+  webRuntimeState.githubSavedFiltersHost = null
   webRuntimeState.activeEnvironment = pairing(1)
 })
 
 describe('paired web GitHub saved filters', () => {
   it('loads the host list and sends a new filter to the host', async () => {
-    callHost.mockResolvedValueOnce({ settings: { githubSavedFilters: [hostFilter] } })
+    callHost.mockResolvedValueOnce(hostReply([hostFilter]))
     expect((await settings.get!()).githubSavedFilters).toEqual([hostFilter])
 
     const githubSavedFilters = [hostFilter, newFilter]
-    callEnvironment.mockResolvedValueOnce({
-      ok: true,
-      result: { settings: { githubSavedFilters } }
-    })
-    await settings.set!({ githubSavedFilters })
+    callEnvironment.mockResolvedValueOnce({ ok: true, result: hostReply(githubSavedFilters) })
+    const saved = await settings.set!({ githubSavedFilters })
 
     expect(callEnvironment.mock.calls[0]?.slice(0, 3)).toEqual([
       'host',
       'settings.update',
       { githubSavedFilters }
     ])
-    expect(getStoredSettings().githubSavedFilters).toEqual(githubSavedFilters)
+    expect(saved.githubSavedFilters).toEqual(githubSavedFilters)
+    expect(shownFilters()).toEqual(githubSavedFilters)
   })
 
   it('reports a rejected write and keeps the host list', async () => {
-    callHost.mockResolvedValueOnce({ settings: { githubSavedFilters: [hostFilter] } })
+    callHost.mockResolvedValueOnce(hostReply([hostFilter]))
     await settings.get!()
     callEnvironment.mockRejectedValueOnce(new Error('offline'))
     await expect(settings.set!({ githubSavedFilters: [newFilter] })).rejects.toThrow('offline')
-    expect(getStoredSettings().githubSavedFilters).toEqual([hostFilter])
+    expect(shownFilters()).toEqual([hostFilter])
   })
 
   it('keeps the browser list for an older host', async () => {
-    callHost.mockResolvedValue({ settings: { compactWorktreeCards: true } })
+    callHost.mockResolvedValue(hostReply())
     await settings.get!()
     await settings.set!({ githubSavedFilters: [newFilter] })
     await settings.set!({ compactWorktreeCards: true })
     expect(callEnvironment).not.toHaveBeenCalled()
-    expect(getStoredSettings().githubSavedFilters).toEqual([newFilter])
+    expect(shownFilters()).toEqual([newFilter])
   })
 
-  it('ignores a list from a pairing it has not loaded', async () => {
+  it('shows a host list only while its pairing is active, and keeps the browser list', async () => {
     writeStoredSettings({ ...getStoredSettings(), githubSavedFilters: [newFilter] })
-    callHost.mockResolvedValueOnce({ settings: { githubSavedFilters: [hostFilter] } })
-    webRuntimeState.githubSavedFiltersPairingKey = JSON.stringify(['host', 1])
+    callHost.mockResolvedValueOnce(hostReply([hostFilter]))
+    await settings.get!()
+    expect(shownFilters()).toEqual([hostFilter])
+
     webRuntimeState.activeEnvironment = pairing(2)
-    await settings.set!({ compactWorktreeCards: true })
-    expect(getStoredSettings().githubSavedFilters).toEqual([newFilter])
+    expect(shownFilters()).toEqual([newFilter])
+    webRuntimeState.activeEnvironment = null
+    expect(shownFilters()).toEqual([newFilter])
+  })
+
+  it('refuses a save while the host has not answered', async () => {
+    callHost.mockRejectedValueOnce(new Error('offline'))
+    await settings.get!()
+    await expect(settings.set!({ githubSavedFilters: [newFilter] })).rejects.toThrow('not loaded')
+    expect(getStoredSettings().githubSavedFilters ?? []).toEqual([])
+  })
+
+  it('ignores a read that started before a write settled', async () => {
+    callHost.mockResolvedValueOnce(hostReply([hostFilter]))
+    await settings.get!()
+    let answerRead = (_reply: object): void => {}
+    callHost.mockReturnValueOnce(new Promise((resolve) => (answerRead = resolve)))
+    const lateRead = settings.get!()
+    callEnvironment.mockResolvedValueOnce({
+      ok: true,
+      result: hostReply([hostFilter, newFilter])
+    })
+    await settings.set!({ githubSavedFilters: [hostFilter, newFilter] })
+    answerRead(hostReply([hostFilter]))
+    await lateRead
+    expect(shownFilters()).toEqual([hostFilter, newFilter])
   })
 })

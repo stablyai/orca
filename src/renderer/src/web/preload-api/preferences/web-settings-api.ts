@@ -11,7 +11,7 @@ import {
   isPerfNoticeOff,
   withPerfNoticeOff
 } from '../../../../../shared/perf-notices/perf-notice-settings'
-import { hostStoresFilters } from './web-github-saved-filters-sync'
+import * as savedFilters from './web-github-saved-filters-sync'
 import { mergeSettings, stripRetiredWebChatSettings } from './web-preference-normalization'
 import {
   getRuntimeBackedStoredSettings,
@@ -53,6 +53,7 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
         const sanitizedUpdates = stripRetiredWebChatSettings(updates)
         const runtimeEnvironment = requireActiveEnvironmentOrNull()
         delete sanitizedUpdates.activeRuntimeEnvironmentId
+        savedFilters.assertStorable(sanitizedUpdates, runtimeEnvironment)
         if (
           'worktreeVisibilityDefaults' in sanitizedUpdates &&
           runtimeEnvironment &&
@@ -116,7 +117,7 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
           delete localUpdates.worktreeVisibilityDefaults
         }
         // The host owns the list, so a rejected write must not look saved here.
-        if (hostStoresFilters(runtimeEnvironment)) {
+        if (savedFilters.hostStoresFilters(runtimeEnvironment)) {
           delete localUpdates.githubSavedFilters
         }
         const next = mergeSettings(stored, localUpdates, {
@@ -134,9 +135,13 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
           activeRuntimeEnvironmentId
         })
         writeStoredSettings(next, activeRuntimeEnvironmentId)
-        return next
+        return savedFilters.project(next, requireActiveEnvironmentOrNull())
       },
-      updatePRBotAuthorOverride: (args) => updateRuntimePRBotAuthorOverride(args),
+      updatePRBotAuthorOverride: async (args) =>
+        savedFilters.project(
+          await updateRuntimePRBotAuthorOverride(args),
+          requireActiveEnvironmentOrNull()
+        ),
       listFonts: () => Promise.resolve([]),
       onChanged: (listener) => {
         settingsListeners.add(listener)
