@@ -35909,6 +35909,14 @@
       "reparentedTitle": "{{name}} 已随其父项移至 {{window}}",
       "moveFailedNoActiveWorkspace": "请先选择一个工作区，再将其移至新窗口",
       "moveFailedArchived": "已归档的工作区无法在新窗口中打开"
+    },
+    "dropHighlight": {
+      "dropHere": "拖放到此处",
+      "dropNamed": "将 {{name}} 拖放到此处",
+      "dropBots": "将 {{count}} 个 bot 拖放到此处",
+      "dropWorkspaces": "将 {{count}} 个工作区拖放到此处",
+      "dropItems": "将 {{count}} 个项目拖放到此处",
+      "cannotDropHere": "无法拖放到此处"
     }
   },
   "ownership": {

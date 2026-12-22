@@ -17,15 +17,9 @@ import {
 import type {
   WindowMoveAction,
   WindowMoveDestination,
-  WindowMoveDestinationsResult
+  WindowMoveDestinationsResult,
+  WindowMovePlanAvailability
 } from './window-ownership-contracts'
-
-export type WindowMovePlanAvailability = {
-  readonly available: boolean
-  /** When true (e.g. an offline bot), releasing back to Main stays enabled while claims disable/refuse. */
-  readonly allowReleaseWhenUnavailable?: boolean
-  readonly isBotHome?: boolean
-}
 
 export type WindowMovePlanInput = {
   readonly item: WindowClaim

@@ -1,0 +1,419 @@
+import { EventEmitter } from 'node:events'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { BrowserWindow } from 'electron'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import {
+  MAIN_WINDOW_KEY,
+  workspaceIdentityOf,
+  type BotWindowClaim,
+  type ProjectWindowClaim,
+  type WindowOwnershipSnapshot,
+  type WorkspaceWindowClaim
+} from '../../../shared/window-ownership/window-claims'
+import {
+  OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL,
+  type WindowDropHighlight,
+  type WindowDropHighlightItem
+} from '../../../shared/window-ownership/window-ownership-contracts'
+import {
+  registerAppWindow,
+  resetAppWindowRegistryForTests,
+  type AppWindowKind
+} from '../app-window-registry'
+import { throwLikeDestroyed } from './destroyed-window.test-fixture'
+import { createWindowDropHighlightCoordinator } from './window-drop-highlight'
+
+vi.mock('electron', () => ({ BrowserWindow: { getFocusedWindow: () => null } }))
+
+let nextWcId = 100
+
+function addWindow(args: {
+  windowKey: string
+  kind: AppWindowKind
+  bounds: { x: number; y: number; width: number; height: number }
+  minimized?: boolean
+}) {
+  const sent: unknown[] = []
+  const labels: unknown[] = []
+  let destroyed = false
+  let crashed = false
+  const webContents = Object.assign(new EventEmitter(), {
+    id: nextWcId++,
+    isDestroyed: () => destroyed,
+    isCrashed: () => crashed,
+    send: (ch: string, payload: (WindowDropHighlight & { label?: unknown }) | null) => {
+      if (ch === OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL) {
+        sent.push(payload && payload.state)
+        if (payload && 'label' in payload) {
+          labels.push(payload.label)
+        }
+      }
+    }
+  })
+  const win = Object.assign(new EventEmitter(), {
+    webContents,
+    isDestroyed: () => destroyed,
+    isFocused: () => false,
+    isMinimized: () => args.minimized ?? false,
+    isVisible: () => true,
+    getBounds: () => args.bounds,
+    closeNow: () => {
+      if (destroyed) {
+        return
+      }
+      destroyed = true
+      throwLikeDestroyed(win)
+      throwLikeDestroyed(webContents)
+      win.emit('closed')
+      webContents.emit('destroyed')
+    },
+    crashRenderer: () => {
+      crashed = true
+      webContents.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 1 })
+    }
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests exercise only the BrowserWindow subset implemented on the stub above
+  const entry = registerAppWindow(win as unknown as BrowserWindow, {
+    kind: args.kind,
+    restore: 'window-list',
+    windowKey: args.windowKey
+  })
+  return { entry, win, sent, labels }
+}
+
+const HOST = LOCAL_EXECUTION_HOST_ID
+const WS_A: WorkspaceWindowClaim = { kind: 'workspace', hostId: HOST, workspaceKey: 'repo-a::/a' }
+const WS_B: WorkspaceWindowClaim = { kind: 'workspace', hostId: HOST, workspaceKey: 'repo-a::/b' }
+const WS_C: WorkspaceWindowClaim = { kind: 'workspace', hostId: HOST, workspaceKey: 'repo-a::/c' }
+const WS_CHILD: WorkspaceWindowClaim = {
+  kind: 'workspace',
+  hostId: HOST,
+  workspaceKey: 'repo-p::/child'
+}
+const BOT_A: BotWindowClaim = {
+  kind: 'bot',
+  hostId: HOST,
+  homeWorkspaceKey: 'folder:bot-a',
+  botId: 'bot-a'
+}
+const BOT_B: BotWindowClaim = {
+  kind: 'bot',
+  hostId: HOST,
+  homeWorkspaceKey: 'folder:bot-b',
+  botId: 'bot-b'
+}
+const PROJ_A: ProjectWindowClaim = { kind: 'project', hostId: HOST, repoId: 'repo-p' }
+
+describe('window-drop-highlight', () => {
+  beforeEach(() => {
+    resetAppWindowRegistryForTests()
+    nextWcId = 100
+  })
+
+  afterEach(() => {
+    resetAppWindowRegistryForTests()
+  })
+
+  it('matches the move planner across allowed, refused, release, offline bot, multi-select, and snapshot changes', () => {
+    const main = addWindow({
+      windowKey: MAIN_WINDOW_KEY,
+      kind: 'main',
+      bounds: { x: 0, y: 0, width: 800, height: 600 }
+    })
+    const ws = addWindow({
+      windowKey: 'win-ws',
+      kind: 'workspace',
+      bounds: { x: 800, y: 0, width: 800, height: 600 }
+    })
+    const bot = addWindow({
+      windowKey: 'win-bot',
+      kind: 'bot',
+      bounds: { x: 1600, y: 0, width: 800, height: 600 }
+    })
+    const proj = addWindow({
+      windowKey: 'win-proj',
+      kind: 'project',
+      bounds: { x: 2400, y: 0, width: 800, height: 600 }
+    })
+    const tab = addWindow({
+      windowKey: 'win-tab',
+      kind: 'tab',
+      bounds: { x: 3200, y: 0, width: 800, height: 600 }
+    })
+
+    const childId = workspaceIdentityOf(HOST, WS_CHILD.workspaceKey)
+    let snapshot: WindowOwnershipSnapshot = {
+      claims: [
+        { windowKey: 'win-ws', claims: [WS_B, WS_CHILD] },
+        { windowKey: 'win-bot', claims: [BOT_B] },
+        { windowKey: 'win-proj', claims: [PROJ_A] },
+        {
+          windowKey: 'win-tab',
+          claims: [{ kind: 'group', hostId: HOST, workspaceKey: WS_A.workspaceKey, groupId: 'g1' }]
+        }
+      ],
+      ownerByWorkspace: {
+        [workspaceIdentityOf(HOST, WS_B.workspaceKey)]: 'win-ws',
+        [childId]: 'win-ws',
+        [workspaceIdentityOf(HOST, BOT_B.homeWorkspaceKey)]: 'win-bot'
+      },
+      releaseOwnerByWorkspace: { [childId]: 'win-proj' }
+    }
+    const closing = new Set<string>()
+    const coordinator = createWindowDropHighlightCoordinator({
+      core: {
+        // Fresh object each call mirrors in-process WindowOwnershipState.claimsSnapshot().
+        currentClaimsSnapshot: () => ({ ...snapshot }),
+        isWindowClosing: (key) => closing.has(key)
+      }
+    })
+    const allTargets = [main, ws, bot, proj, tab]
+    const activeStates = () =>
+      Object.fromEntries(
+        allTargets
+          .filter((w) => w.sent.at(-1) !== undefined && w.sent.at(-1) !== null)
+          .map((w) => [w.entry.windowKey, w.sent.at(-1)])
+      )
+    const probe = (source: typeof main, x: number, items: readonly WindowDropHighlightItem[]) => {
+      coordinator.update(source.entry, { x, y: 200, items })
+      return activeStates()
+    }
+
+    try {
+      expect(probe(main, 900, [{ claim: WS_A }])).toEqual({ 'win-ws': 'allowed' })
+      expect(probe(main, 1700, [{ claim: WS_A }])).toEqual({ 'win-bot': 'refused' })
+      expect(probe(main, 2500, [{ claim: WS_A }])).toEqual({ 'win-proj': 'refused' })
+      expect(probe(main, 3300, [{ claim: WS_A }])).toEqual({ 'win-tab': 'refused' })
+      expect(probe(main, 1700, [{ claim: BOT_A }])).toEqual({ 'win-bot': 'allowed' })
+      expect(probe(main, 900, [{ claim: BOT_A }])).toEqual({ 'win-ws': 'refused' })
+
+      expect(probe(ws, 200, [{ claim: WS_B }])).toEqual({ [MAIN_WINDOW_KEY]: 'allowed' })
+      expect(probe(ws, 2500, [{ claim: WS_CHILD }])).toEqual({ 'win-proj': 'allowed' })
+
+      const offlineBot: WindowDropHighlightItem = {
+        claim: BOT_B,
+        availability: { available: false, allowReleaseWhenUnavailable: true }
+      }
+      expect(probe(bot, 200, [offlineBot])).toEqual({ [MAIN_WINDOW_KEY]: 'allowed' })
+      expect(probe(bot, 900, [offlineBot])).toEqual({ 'win-ws': 'refused' })
+
+      expect(probe(main, 900, [{ claim: WS_A }, { claim: WS_C }])).toEqual({ 'win-ws': 'allowed' })
+      expect(
+        probe(main, 900, [{ claim: WS_A }, { claim: WS_C, availability: { available: false } }])
+      ).toEqual({ 'win-ws': 'refused' })
+
+      // Empty space and source window highlight nothing.
+      expect(probe(main, 5000, [{ claim: WS_A }])).toEqual({})
+      expect(probe(main, 200, [{ claim: WS_A }])).toEqual({})
+
+      // Same-target snapshot replacement flips allowed -> refused when ownership changes mid-hover.
+      expect(probe(main, 900, [{ claim: WS_A }])).toEqual({ 'win-ws': 'allowed' })
+      snapshot = {
+        ...snapshot,
+        ownerByWorkspace: {
+          ...snapshot.ownerByWorkspace,
+          [workspaceIdentityOf(HOST, WS_A.workspaceKey)]: 'win-ws'
+        }
+      }
+      coordinator.update(main.entry, { x: 910, y: 200 })
+      expect(activeStates()).toEqual({ 'win-ws': 'refused' })
+
+      // Target starting to close becomes refused; cancelling close restores allowed.
+      snapshot = {
+        ...snapshot,
+        ownerByWorkspace: {
+          [workspaceIdentityOf(HOST, WS_B.workspaceKey)]: 'win-ws',
+          [childId]: 'win-ws',
+          [workspaceIdentityOf(HOST, BOT_B.homeWorkspaceKey)]: 'win-bot'
+        }
+      }
+      coordinator.update(main.entry, { x: 920, y: 200 })
+      expect(activeStates()).toEqual({ 'win-ws': 'allowed' })
+      closing.add('win-ws')
+      coordinator.update(main.entry, { x: 930, y: 200 })
+      expect(activeStates()).toEqual({ 'win-ws': 'refused' })
+      closing.delete('win-ws')
+      coordinator.update(main.entry, { x: 940, y: 200 })
+      expect(activeStates()).toEqual({ 'win-ws': 'allowed' })
+    } finally {
+      coordinator.dispose()
+    }
+  })
+
+  it('follows overlap focus-order, companion, and minimized window hit-test rules', () => {
+    const main = addWindow({
+      windowKey: MAIN_WINDOW_KEY,
+      kind: 'main',
+      bounds: { x: 0, y: 0, width: 800, height: 600 }
+    })
+    const ws = addWindow({
+      windowKey: 'win-ws',
+      kind: 'workspace',
+      bounds: { x: 800, y: 0, width: 800, height: 600 }
+    })
+    const bot = addWindow({
+      windowKey: 'win-bot',
+      kind: 'bot',
+      bounds: { x: 820, y: 0, width: 800, height: 600 }
+    })
+    const min = addWindow({
+      windowKey: 'win-min',
+      kind: 'workspace',
+      bounds: { x: 2000, y: 0, width: 800, height: 600 },
+      minimized: true
+    })
+    const snapshot: WindowOwnershipSnapshot = {
+      claims: [
+        { windowKey: 'win-ws', claims: [WS_B] },
+        { windowKey: 'win-bot', claims: [BOT_B] },
+        { windowKey: 'win-min', claims: [WS_C] }
+      ],
+      ownerByWorkspace: {
+        [workspaceIdentityOf(HOST, WS_B.workspaceKey)]: 'win-ws',
+        [workspaceIdentityOf(HOST, BOT_B.homeWorkspaceKey)]: 'win-bot',
+        [workspaceIdentityOf(HOST, WS_C.workspaceKey)]: 'win-min'
+      }
+    }
+    const coordinator = createWindowDropHighlightCoordinator({
+      core: { currentClaimsSnapshot: () => snapshot, isWindowClosing: () => false }
+    })
+
+    try {
+      coordinator.update(main.entry, { x: 2200, y: 200, items: [{ claim: WS_A }] })
+      expect(min.sent).toEqual([])
+      coordinator.update(main.entry, { x: 900, y: 200 })
+      expect(ws.sent).toEqual([])
+      expect(bot.sent).toEqual([])
+
+      bot.win.emit('focus')
+      coordinator.update(main.entry, { x: 900, y: 200 })
+      expect(bot.sent).toEqual(['refused'])
+
+      ws.win.emit('focus')
+      coordinator.update(main.entry, { x: 900, y: 200 })
+      expect(bot.sent).toEqual(['refused', null])
+      expect(ws.sent).toEqual(['allowed'])
+
+      const companion = addWindow({
+        windowKey: 'dashboard',
+        kind: 'dashboard',
+        bounds: { x: 800, y: 0, width: 800, height: 600 }
+      })
+      companion.win.emit('focus')
+      coordinator.update(main.entry, { x: 900, y: 200 })
+      expect(ws.sent).toEqual(['allowed', null])
+    } finally {
+      coordinator.dispose()
+    }
+  })
+
+  it('never names the dragged item to a window that holds a shared bot', () => {
+    const main = addWindow({
+      windowKey: MAIN_WINDOW_KEY,
+      kind: 'main',
+      bounds: { x: 0, y: 0, width: 800, height: 600 }
+    })
+    const target = addWindow({
+      windowKey: 'win-shared',
+      kind: 'bot',
+      bounds: { x: 800, y: 0, width: 800, height: 600 }
+    })
+    const coordinator = createWindowDropHighlightCoordinator({
+      core: {
+        currentClaimsSnapshot: () => ({
+          claims: [
+            {
+              windowKey: 'win-shared',
+              claims: [BOT_B, { ...BOT_A, hostId: 'runtime:shared-bot-SHAREID' }]
+            }
+          ],
+          ownerByWorkspace: {}
+        }),
+        isWindowClosing: () => false
+      }
+    })
+    const label = { kind: 'name', name: 'Release Notes' } as const
+    coordinator.update(main.entry, { x: 900, y: 200, items: [{ claim: BOT_A }], label })
+    expect(target.sent).toEqual(['allowed'])
+    expect(target.labels).toEqual([])
+    coordinator.dispose()
+  })
+
+  it('deduplicates messages and clears on leave, cancel/drop, target close, source close, and source crash', () => {
+    const main = addWindow({
+      windowKey: MAIN_WINDOW_KEY,
+      kind: 'main',
+      bounds: { x: 0, y: 0, width: 800, height: 600 }
+    })
+    const ws = addWindow({
+      windowKey: 'win-ws',
+      kind: 'workspace',
+      bounds: { x: 800, y: 0, width: 800, height: 600 }
+    })
+    const bot = addWindow({
+      windowKey: 'win-bot',
+      kind: 'bot',
+      bounds: { x: 1600, y: 0, width: 800, height: 600 }
+    })
+    const snapshot: WindowOwnershipSnapshot = {
+      claims: [
+        { windowKey: 'win-ws', claims: [WS_B] },
+        { windowKey: 'win-bot', claims: [BOT_B] }
+      ],
+      ownerByWorkspace: {
+        [workspaceIdentityOf(HOST, WS_B.workspaceKey)]: 'win-ws',
+        [workspaceIdentityOf(HOST, BOT_B.homeWorkspaceKey)]: 'win-bot'
+      }
+    }
+    const coordinator = createWindowDropHighlightCoordinator({
+      core: { currentClaimsSnapshot: () => snapshot, isWindowClosing: () => false }
+    })
+
+    try {
+      const label = { kind: 'name', name: 'Release Notes' } as const
+      coordinator.update(main.entry, { x: 5000, y: 200, items: [{ claim: WS_A }], label })
+      expect(ws.sent).toEqual([])
+      expect(bot.sent).toEqual([])
+
+      coordinator.update(main.entry, { x: 900, y: 200 })
+      coordinator.update(main.entry, { x: 950, y: 250 })
+      expect(ws.sent).toEqual(['allowed'])
+
+      coordinator.update(main.entry, { x: 1700, y: 200 })
+      expect(ws.sent).toEqual(['allowed', null])
+      expect(bot.sent).toEqual(['refused'])
+      // Only the window that accepts the drop learns what is dragged.
+      expect(ws.labels).toEqual([label])
+      expect(bot.labels).toEqual([])
+
+      coordinator.update(main.entry, { x: 5000, y: 200 })
+      expect(bot.sent).toEqual(['refused', null])
+
+      coordinator.update(main.entry, { x: 900, y: 200 })
+      coordinator.clearFromSender(ws.win.webContents.id)
+      expect(ws.sent.at(-1)).toBe('allowed')
+      coordinator.clearFromSender(main.entry.webContentsId)
+      expect(ws.sent.at(-1)).toBeNull()
+
+      coordinator.update(main.entry, { x: 1700, y: 200, items: [{ claim: WS_A }] })
+      bot.win.closeNow()
+      coordinator.update(main.entry, { x: 900, y: 200 })
+      expect(ws.sent.at(-1)).toBe('allowed')
+
+      main.win.crashRenderer()
+      expect(ws.sent.at(-1)).toBeNull()
+
+      const secSource = addWindow({
+        windowKey: 'win-sec-src',
+        kind: 'workspace',
+        bounds: { x: 0, y: 700, width: 800, height: 600 }
+      })
+      coordinator.update(secSource.entry, { x: 900, y: 200, items: [{ claim: WS_C }] })
+      expect(ws.sent.at(-1)).toBe('refused')
+      secSource.win.closeNow()
+      expect(ws.sent.at(-1)).toBeNull()
+    } finally {
+      coordinator.dispose()
+    }
+  })
+})

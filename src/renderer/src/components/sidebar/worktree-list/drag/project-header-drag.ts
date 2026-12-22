@@ -24,7 +24,8 @@ import { hasPointerBeenReleased } from './header-drag-pointer-release'
 import { attachDragPointerWindowListeners } from './drag-pointer-match'
 import { swallowNextClickOnDragHandle } from './header-drag-click-swallow'
 import { useHeaderDragBodyCursor } from './header-drag-body-cursor'
-import { dropProjectOutsideWindow } from './sidebar-window-drop'
+import { useWindowDropHighlightTracker } from '@/lib/workspace/ownership/window-drop'
+import { projectDropHighlightSource, dropProjectOutsideWindow } from './sidebar-window-drop'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 
 // Virtualized rows can unmount during drag; pointer events and cached header geometry avoid stale drop targets.
@@ -69,6 +70,7 @@ export function useRepoHeaderDrag({
   const autoscrollFrameIdRef = useRef<number | null>(null)
 
   const dragSessionRef = useRef<ProjectHeaderDragSession | null>(null)
+  const dropHighlight = useWindowDropHighlightTracker()
   const clickSwallowTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const refreshHeaderRects = useCallback(() => {
@@ -134,6 +136,7 @@ export function useRepoHeaderDrag({
 
   const endDrag = useCallback(
     (commit: boolean) => {
+      dropHighlight.clear()
       cancelAutoscroll()
       const session = dragSessionRef.current
       if (!session) {
@@ -172,7 +175,7 @@ export function useRepoHeaderDrag({
         onCommitProjectGroupOrder: onCommitProjectGroupOrderRef.current
       })
     },
-    [cancelAutoscroll]
+    [cancelAutoscroll, dropHighlight]
   )
 
   const runAutoscrollFrame = useCallback(
@@ -248,6 +251,7 @@ export function useRepoHeaderDrag({
           refreshHeaderRects()
           setState({ draggingRepoId: session.repo.id, dropIndex: null, dropIndicatorY: null })
         }
+        dropHighlight.update(e, projectDropHighlightSource(session.repo))
         refreshHeaderRects()
         applyDrop(session.repo.id, computeDrop(e.clientY))
         ensureAutoscroll()
@@ -271,6 +275,7 @@ export function useRepoHeaderDrag({
     applyDrop,
     cancelAutoscroll,
     computeDrop,
+    dropHighlight,
     endDrag,
     ensureAutoscroll,
     refreshHeaderRects,
