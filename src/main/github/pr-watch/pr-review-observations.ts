@@ -131,7 +131,7 @@ export async function readPRReviewObservations(
       if (page) {
         await save(botPosts(page.nodes, 'comment'))
       }
-      return page
+      return page ?? undefined
     })
   )
   await attempt(() =>
@@ -140,7 +140,7 @@ export async function readPRReviewObservations(
       if (page) {
         await save(botPosts(page.nodes, 'review'))
       }
-      return page
+      return page ?? undefined
     })
   )
   const readThreads = async (
@@ -175,7 +175,7 @@ export async function readPRReviewObservations(
       if (page) {
         await readThreads(page.nodes)
       }
-      return page
+      return page ?? undefined
     })
   )
   if (errors.length > 0) {
