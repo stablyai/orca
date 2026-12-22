@@ -66,7 +66,8 @@ export class BrowserPasswordLoginTracker {
   constructor(private readonly options: BrowserPasswordLoginTrackerOptions) {}
 
   typed(origin: string, capture: BrowserPasswordGuestCapture): void {
-    if (hasSecret(capture)) {
+    // A late edit from the outgoing document cannot replace a completed login.
+    if (hasSecret(capture) && !this.lastSameDocSuccess) {
       this.pendingCapture = { origin, capture }
     } else if (
       this.pendingCapture?.origin === origin &&
@@ -92,7 +93,6 @@ export class BrowserPasswordLoginTracker {
   }
 
   navigationStarted(rendererInitiated: boolean, url?: string): void {
-    this.lastSameDocSuccess = null
     const submitted = this.attempt?.stage === 'submitted' ? this.attempt.capture : null
     const typed = this.pendingCapture?.capture
     if (
@@ -130,6 +130,7 @@ export class BrowserPasswordLoginTracker {
   }
 
   navigated(httpStatus: number): void {
+    this.lastSameDocSuccess = null
     if (this.attempt?.stage !== 'navigating') {
       return
     }
