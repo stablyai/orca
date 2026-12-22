@@ -67,6 +67,14 @@ export function activateClientSessionTabSelection(
     group.tabOrder.includes(activeTopLevelTabId)
   )
   const presentTabIds = new Set(snapshot.tabs.map(topLevelTabId))
+  // Hosts without recency (headless) never recorded the tab being left; close fallback needs it.
+  const previousTopLevelTabId = activeGroup
+    ? selection.activeTabIdByGroupId[activeGroup.id]
+    : undefined
+  const keepPrevious =
+    previousTopLevelTabId !== undefined &&
+    previousTopLevelTabId !== activeTopLevelTabId &&
+    presentTabIds.has(previousTopLevelTabId)
   return {
     activeTabId,
     activeGroupId: activeGroup?.id ?? selection.activeGroupId,
@@ -75,8 +83,12 @@ export function activateClientSessionTabSelection(
       : selection.activeTabIdByGroupId,
     recentTabIds: [
       ...(selection.recentTabIds ?? []).filter(
-        (id) => id !== activeTopLevelTabId && presentTabIds.has(id)
+        (id) =>
+          id !== activeTopLevelTabId &&
+          presentTabIds.has(id) &&
+          !(keepPrevious && id === previousTopLevelTabId)
       ),
+      ...(keepPrevious ? [previousTopLevelTabId] : []),
       activeTopLevelTabId
     ]
   }
