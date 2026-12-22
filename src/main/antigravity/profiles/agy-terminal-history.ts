@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdir, readdir, readlink, realpath, stat, symlink } from 'node:fs/promises'
+import { mkdir, readdir, readlink, realpath, stat, symlink, unlink } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { linkAntigravityFolder } from '../antigravity-chat-user-skills'
@@ -38,18 +38,31 @@ export async function linkTerminalHistory(profile: string, home: string) {
 }
 
 export async function linkTerminalHistoryFiles(profile: string, home = homedir()) {
-  const files: { link: string; target: string }[] = []
+  const files: { link: string; target: string; stale?: string }[] = []
   for (const name of ['history.jsonl', 'conversation_summaries.db']) {
     const link = join(antigravityProfileAppDataDir(profile), name)
     const target = join(sharedAgyHistory(home), name)
     const entry = await privateEntry(link)
-    if (!entry) {
-      files.push({ link, target })
-    } else if (!entry.isFile() && !(await pointsToHistoryFile(link, target))) {
+    if (entry?.isFile()) {
+      continue
+    }
+    if (entry && !entry.isSymbolicLink()) {
       throw new Error(`${link} blocks shared history. Move it aside and try again.`)
     }
+    const stale = entry && (await readlink(link).catch(() => undefined))
+    if (stale && (await pointsToHistoryFile(link, target, stale))) {
+      continue
+    }
+    files.push({ link, target, stale })
   }
-  for (const { link, target } of files) {
+  for (const { link, target, stale } of files) {
+    if (stale && (await readlink(link).catch(() => null)) === stale) {
+      await unlink(link).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== 'ENOENT') {
+          throw error
+        }
+      })
+    }
     await symlink(target, link).catch(async (error: unknown) => {
       if (!(await privateEntry(link))?.isFile() && !(await pointsToHistoryFile(link, target))) {
         throw error
@@ -58,9 +71,11 @@ export async function linkTerminalHistoryFiles(profile: string, home = homedir()
   }
 }
 
-async function pointsToHistoryFile(link: string, target: string) {
-  const path = await readlink(link)
-  return (
-    resolve(dirname(link), path) === target || (await realpath(link)) === (await realpath(target))
-  )
+async function pointsToHistoryFile(link: string, target: string, path?: string) {
+  const dest = path ?? (await readlink(link))
+  if (resolve(dirname(link), dest) === target) {
+    return true
+  }
+  const [current, shared] = await Promise.all([realpath(link), realpath(target)]).catch(() => [])
+  return Boolean(current && current === shared)
 }
