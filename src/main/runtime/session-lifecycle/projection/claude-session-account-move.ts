@@ -75,7 +75,9 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
     if (!pty?.connected) {
       return refused('not_found')
     }
-    if (args.terminal && !sameTerminal(args.terminal, pty)) {
+    // The restart reads the terminal only after the awaits below; the stop must find this one.
+    const asked = args.terminal ?? terminalOf(pty)
+    if (!sameTerminal(asked, pty)) {
       return refused('session_changed')
     }
     const pane = this.claudePaneOf(pty)
@@ -190,10 +192,14 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
         }
         return refusal === undefined
       },
-      // Last before the stop: the same conversation, outside Agent Teams, the pin still signed in
-      // and inside its organization after the awaits, and a new turn only with consent.
+      // Last before the stop: the same terminal and conversation, outside Agent Teams, the pin still
+      // signed in and inside its organization after the awaits, and a new turn only with consent.
       (current) => {
         try {
+          if (!sameTerminal(asked, current)) {
+            refusal = 'session_changed'
+            return false
+          }
           const currentHandle = this.handleByPtyId.get(current.ptyId)
           if (
             !runsSession(current) ||
