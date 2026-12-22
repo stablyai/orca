@@ -54,7 +54,7 @@ export type OlderBotChatHolds<T> = {
   identityOf: (line: T) => string
 }
 
-/** When each listed chat may fold: Infinity while something holds it (Home, going or waiting on the owner,
+/** When each listed chat may fold: Infinity while something holds it (Home, pinned, going or waiting on the owner,
  *  no dated outcome, a held workspace in its tree, in front or revealed), else a day after its dated
  *  outcome or its tab's last focus, whichever is later. Needs no clock, so a tick only compares. */
 export function botSidebarChatFoldTimes<T extends BotSidebarWorkspaceLike>(
@@ -142,6 +142,7 @@ export function botSidebarChatFoldTimes<T extends BotSidebarWorkspaceLike>(
     const focusedAt = Math.max(0, ...ids.map((id) => knownTime(holds.focusedAt.get(id))))
     const held =
       chat.origin === 'home' ||
+      chat.pinned === true ||
       chatIsGoing(chat) ||
       datedAt === 0 ||
       heldChats.has(chat.chatId) ||

@@ -24,6 +24,7 @@ import { buildBotChatBase, orderedBaseChats, readBotChatInputs } from './bot-cha
 import { workerRecordDispatchIds } from './bot-chat-dispatches'
 import { createBotChatTreeIndex, type BotChatTreeIndex } from './bot-chat-tree-index'
 import { overlayBotChats } from './bot-chat-tree-overlay'
+import { pinnedBotChatsForRead } from './bot-chat-pin-protection'
 import type { BotChatTreeWorkerCache } from './bot-chat-tree-worker-cache'
 import { createSharedBotBuilds } from './shared-bot-builds'
 import {
@@ -103,7 +104,7 @@ function workerStatusEvidence(
     )}`
 }
 
-async function readBotChatBase(host: BotChatTreeHost, bot: Bot) {
+export async function readBotChatBase(host: BotChatTreeHost, bot: Bot) {
   const store = await host.sessionRecords()
   const inputs = readBotChatInputs(host, bot)
   // The index keeps the base between reads; without one, a read builds it from every record.
@@ -182,7 +183,9 @@ export async function readBotChatTreeParts(
       inputs.links.flatMap((link) =>
         link.bot?.kind === 'bot' && link.seenAt === null ? [rootOf(link.sessionId)] : []
       )
-    )
+    ),
+    // Never cached with the base, so a pin shows on the next read.
+    pinned: pinnedBotChatsForRead(host.db, bot.id)
   })
   const homeOfChat = host.homeOfChat
   const everyPlaced = placeBotChatDispatches(

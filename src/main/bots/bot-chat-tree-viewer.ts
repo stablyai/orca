@@ -62,9 +62,9 @@ export function hostChatId(chatId: string, person: BotHomeOf): string {
       : chatId
 }
 
-/** A row as this viewer gets it. The host's tabs, read marks and thread marks are the owner's
- *  (rule 6), so none goes to a teammate: their tabs are their own (`withViewerChatTabs`), and their
- *  desktop reads unread against its own acks of `turnDone`. */
+/** A row as this viewer gets it. The host's tabs, read marks, thread marks and sidebar pins are the
+ *  owner's (rule 6), so none goes to a teammate: their tabs are their own (`withViewerChatTabs`), and
+ *  their desktop reads unread against its own acks of `turnDone`. */
 function wireChat(
   { whoseHome: _internal, ...chat }: BotChatHostChat,
   viewer: BotChatTreeViewer
@@ -72,7 +72,13 @@ function wireChat(
   if (viewer.person === 'owner' && !viewer.teammateReads) {
     return chat
   }
-  const { tab: _hostTab, unseen: _ownerSeen, ...theirs } = chat
+  const {
+    tab: _hostTab,
+    unseen: _ownerSeen,
+    pinned: _ownerPin,
+    empty: _ownerEmpty,
+    ...theirs
+  } = chat
   return { ...theirs, unread: false }
 }
 

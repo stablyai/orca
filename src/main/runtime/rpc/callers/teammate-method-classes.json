@@ -765,6 +765,7 @@
     "bots.avatar.upload",
     "bots.chats.adoptContinuedHome",
     "bots.chats.open",
+    "bots.chats.organize",
     "bots.chats.seen",
     "bots.chats.unseen",
     "bots.composio.removeKey",

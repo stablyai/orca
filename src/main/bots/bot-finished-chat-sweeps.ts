@@ -30,6 +30,7 @@ import {
 } from './bot-finished-chat-close'
 import { isHeldInChatTab } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { createDeletedBotOrphanSweeper } from './bot-finished-chat-eligibility'
+import { createBotChatPinLookup } from './bot-chat-pin-protection'
 
 export const QUIET_BOT_CHAT_SWEEP_INTERVAL_MS = 24 * 60 * 60 * 1000
 
@@ -97,6 +98,7 @@ async function finishedBotChatsByLastUse(
   const store = host.deps.store
   const lineageRootOf = createCanonicalOrcaSessionResolver(conversationRecordReader(store))
   const chatOf = botHomeChatOf(store, bots)
+  const pinned = createBotChatPinLookup(runtime)
   const quietBefore = hostNow(host) - QUIET_BOT_CHAT_CLOSE_MS
   const chatsByBot = new Map<
     Bot,
@@ -123,12 +125,13 @@ async function finishedBotChatsByLastUse(
       }
       continue
     }
+    const ids = [...new Set([lineageRootOf(sessionId), sessionId])]
+    // A pinned chat never closes, so it never takes a slot of the bound.
+    if (pinned(bot.id, ids)) {
+      continue
+    }
     const chats = chatsByBot.get(bot) ?? []
-    chats.push({
-      sessionId,
-      ids: [...new Set([lineageRootOf(sessionId), sessionId])],
-      lastActivityAt
-    })
+    chats.push({ sessionId, ids, lastActivityAt })
     chatsByBot.set(bot, chats)
   }
   const itemsStore =
@@ -245,6 +248,8 @@ export async function closeQuietBotChats(
   const store = host.deps.store
   const currentTime = now ?? hostNow(host)
   const chatOf = botHomeChatOf(store, bots)
+  const lineageRootOf = createCanonicalOrcaSessionResolver(conversationRecordReader(store))
+  const pinned = createBotChatPinLookup(runtime)
   const orphans = createOrphanSweeper(runtime, bots, botsRoot)
   const teammateTabs = runtime.teammateChatTabSessionIds?.()
   const openIds = openSessionIds(store)
@@ -261,7 +266,8 @@ export async function closeQuietBotChats(
       !found ||
       currentTime - botChatLastActivityAt(found.record) < QUIET_BOT_CHAT_CLOSE_MS ||
       isHeldInChatTab(store, found.sessionId, runtime, teammateTabs) ||
-      (!found.bot && !orphans.isCandidate(found.record))
+      (!found.bot && !orphans.isCandidate(found.record)) ||
+      (found.bot && pinned(found.bot.id, [lineageRootOf(found.sessionId), found.sessionId]))
     ) {
       continue
     }

@@ -1,6 +1,6 @@
 // A bot chat's row glyphs, the same in the Activity panel and the sidebar; never the bot's picture.
 import type { ComponentType } from 'react'
-import { CalendarClock, House, MessageSquare } from 'lucide-react'
+import { CalendarClock, House, MessageSquare, Pin } from 'lucide-react'
 import { GaugeMaxIcon } from '@/components/icons/GaugeMaxIcon'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { StateIndicatorTooltip } from '@/components/agent/status/StateIndicatorTooltip'
@@ -64,14 +64,21 @@ function useBotChatStateLabel(live: BotChatTreeChat['live']): string | null {
       : null
 }
 
-/** A chat row's spoken name: title · kind · state, the kind skipped when the title already says it. */
+/** A chat row's spoken name: title · kind · pinned · state, the kind skipped when the title already says it. */
 export function useBotChatLabel(
-  chat: Pick<BotChatTreeChat, 'origin' | 'live' | 'homeOf'>,
+  chat: Pick<BotChatTreeChat, 'origin' | 'live' | 'homeOf' | 'pinned'>,
   title: string
 ): string {
+  const t = useTranslate()
   const kind = useChatKindLabel(chat)
   const state = useBotChatStateLabel(chat.live)
-  return [title, kind === title ? null : kind, state].filter(Boolean).join(' · ')
+  const pinned = chat.pinned ? t('bots.chats.pinned', 'Pinned') : null
+  return [title, kind === title ? null : kind, pinned, state].filter(Boolean).join(' · ')
+}
+
+/** The quiet mark beside a pinned chat's title; its row's label says "Pinned". */
+export function BotChatPinnedMark(): React.JSX.Element {
+  return <Pin aria-hidden className="size-3 shrink-0 text-muted-foreground" />
 }
 
 // A 1 px gap around the 7 px corner badge, which sits 3 px past the icon's edge.
