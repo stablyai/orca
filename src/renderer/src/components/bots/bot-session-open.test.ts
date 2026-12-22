@@ -38,6 +38,8 @@ const mocks = vi.hoisted(() => {
     shownChat: vi.fn<() => { entityId: string; id: string } | null>(() => null),
     unavailable: vi.fn(),
     callBotRpc: vi.fn(),
+    revealPane: vi.fn(),
+    openAutomation: vi.fn(),
     /** The user shows another workspace, as a workspace switch writes the store. */
     show: (workspace: string): void =>
       write(() => {
@@ -77,6 +79,8 @@ vi.mock('@/lib/agent-session/open/activate-ai-vault-structured-session', () => (
 vi.mock('@/lib/agent-session/open/chat-open-failure-toast', () => ({
   showChatOpenUnavailable: mocks.unavailable
 }))
+vi.mock('@/lib/open-orchestration-worker', () => ({ revealWorkerPane: mocks.revealPane }))
+vi.mock('./bot-automation-open', () => ({ openBotAutomation: mocks.openAutomation }))
 vi.mock('@/i18n/i18n', () => ({
   translate: (_key: string, fallback: string) => fallback
 }))
@@ -103,7 +107,13 @@ import {
 } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { withBotThreadOpenNavigation } from '@/lib/agent-session/open/bot-thread-open-navigation'
 import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
-import { openBotChatTab, openBotSession, startAndOpenBotChat } from './bot-session-open'
+import {
+  openBotChatRun,
+  openBotChatTab,
+  openBotSession,
+  startAndOpenBotChat
+} from './bot-session-open'
+import type { Bot } from '../../../../shared/bot-types'
 
 const opened = { opened: {} }
 const missing = { refused: { reason: 'workspace-missing', failureNotified: false } }
@@ -462,5 +472,26 @@ describe('startAndOpenBotChat', () => {
     await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(1))
     await vi.waitFor(() => expect(mocks.listeners.size).toBe(0))
     expect(mocks.activate).not.toHaveBeenCalled()
+  })
+})
+
+describe('openBotChatRun', () => {
+  const run = {
+    automationId: 'daily',
+    runId: 'run-1',
+    worktreeId: 'repo::/work',
+    paneKey: 'tab-1:11111111-1111-4111-8111-111111111111'
+  }
+  const pairedBot = serverBot as unknown as Bot
+
+  beforeEach(() => {
+    mocks.revealPane.mockReset()
+    mocks.openAutomation.mockReset()
+  })
+
+  it('cancels a pending thread link', () => {
+    const link = pendingThreadLink('link')
+    openBotChatRun(pairedBot, run)
+    expect(link.signal.aborted).toBe(true)
   })
 })
