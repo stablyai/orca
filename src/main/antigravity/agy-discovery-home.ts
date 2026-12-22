@@ -121,6 +121,7 @@ export async function agyDiscoveryHomeArgs(
   folder: string,
   sourceHome?: string,
   options?: {
+    google?: boolean
     includeUserGatewayConfig?: boolean
     env?: NodeJS.ProcessEnv
     /** Whose `~/.gemini` holds a keyring host's unified flag when `sourceHome` is an Orca home. */
@@ -216,7 +217,7 @@ export async function agyDiscoveryHomeArgs(
         })
       }
       ignoreMissing(error)
-      if (route && personal && !keyringBypassed) {
+      if (route && (options?.google ?? personal) && !keyringBypassed) {
         const contents = await readAgyHostLogin(options?.userHome ?? dirname(sourceHome), slot)
         if (contents) {
           await writeFile(tokenCopy, contents, { mode: 0o600, flag: 'wx' })
