@@ -93,7 +93,12 @@ export function MobileSessionHeader({
   const keepsKeyboard = useKeyboardPersistingTaps('handled')
   // The clock only re-reads agent states; with no tabs there is nothing to age.
   const now = useNow(60_000, controller.visibleTabs.length > 0)
-  const tabs = useMobileSessionTabSummaries(controller, routeBot?.bot ?? null, now)
+  const tabs = useMobileSessionTabSummaries(
+    controller,
+    routeBot?.bot ?? null,
+    now,
+    controller.nativeChatController.nativeChatPreWorkAgent
+  )
   usePublishTabSummaries(summaries, tabs)
   const active = tabs.find((row) => row.tab.id === activeSessionTabId)
   const swipe = useMobileSessionTabSwipe(tabs, activeSessionTabId, controller.switchSessionTab)

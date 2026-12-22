@@ -19,6 +19,7 @@ import type { DeepSeekCredentialsStatus } from '../../../shared/agent-accounts/u
 export type CodexAccountsApi = {
   list: () => Promise<CodexRateLimitAccountsState>
   add: (args?: {
+    copyLink?: boolean
     runtime?: 'host' | 'wsl'
     wslDistro?: string | null
   }) => Promise<CodexRateLimitAccountsState>

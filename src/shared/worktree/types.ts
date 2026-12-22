@@ -179,6 +179,8 @@ export type Worktree = {
   taskFolderId?: string
   taskFolderRoot?: string
   taskFolderMembers?: TaskFolderMemberCheckout[]
+  /** This window has not listed the row yet: fit to show, not to judge a branch switch or start work from. */
+  unverified?: true
 } & GitWorktreeInfo
 
 /** Only CLI-created workspaces carry this; missing means not CLI-created, including older rows. */
@@ -210,6 +212,8 @@ export type WorkspaceBotOwner = {
   placement?: 'top-level'
   /** Set when the owning bot is deleted; hides it from live placement while keeping `how: 'created'` for cleanup. */
   released?: true
+  /** Bot chat session that created this workspace, so CLI-created workers without a Dispatch group under it. */
+  originChatSessionId?: string
 }
 
 export type AutomationWorkspaceProvenance = {
@@ -247,6 +251,8 @@ export type GitPushTarget = {
   remoteUrl?: string
   /** True when Orca added this remote while preparing a fork-PR worktree. */
   remoteCreated?: boolean
+  /** Local branch that owns this push target; guards untargeted remote operations after external checkouts. */
+  localBranchName?: string
 }
 
 export type GitHubPrStartPoint = {

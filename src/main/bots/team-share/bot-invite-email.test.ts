@@ -50,7 +50,20 @@ describe('invite email', () => {
     expect(sent[0]?.headers.get('authorization')).toBe('Bearer token-1')
     const body = await sent[0]?.json()
     expect(body).toMatchObject(invite)
+    expect(body.mascot).toBeUndefined()
     expect(body.requestId).toMatch(/^[A-Za-z0-9_-]{16,64}$/)
+  })
+
+  it('includes only the built-in mascot id when provided', async () => {
+    const sent: Request[] = []
+    const capture: typeof fetch = async (url, init) => {
+      sent.push(new Request(url, init))
+      return new Response(JSON.stringify({ sent: true }), { status: 200 })
+    }
+    await postBotInvite('https://auth.example', 'token-1', { ...invite, mascot: 'A1' }, capture)
+    const body = await sent[0]?.json()
+    expect(Object.keys(body).sort()).toEqual(['agentName', 'mascot', 'requestId', 'to'])
+    expect(body).toMatchObject({ ...invite, mascot: 'A1' })
   })
 
   it("goes through the app's session fetch by default", async () => {

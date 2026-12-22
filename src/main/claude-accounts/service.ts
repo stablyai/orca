@@ -6,6 +6,7 @@ import type {
 import { ClaudeAccountRegistration } from './sign-in/claude-account-registration'
 import { claudeStateFileAsync, readClaudeFolderLoginAsync } from './sign-in/claude-account-folder'
 import { withClaudeSystemDefaultSignInStatus } from './selection/claude-system-default-sign-in'
+import { registerListener } from './listener-registration'
 import { setClaudeAccountHistoryIsolated } from './selection/claude-account-history-isolation'
 import {
   ClaudeAccountSelection,
@@ -92,8 +93,8 @@ export class ClaudeAccountService {
     })
   }
 
-  listAccounts(): ClaudeRateLimitAccountsState {
-    return this.selection.list()
+  listAccounts(mode?: 'folders'): ClaudeRateLimitAccountsState {
+    return this.selection.list(mode)
   }
 
   /** `listAccounts` after reading, off main's thread, the state files it reads for each host
@@ -185,7 +186,11 @@ export class ClaudeAccountService {
 
   removeAccount(accountId: string): Promise<ClaudeRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.mutateAccounts(() => this.trackSelection(() => this.selection.remove(accountId)))
+    return this.mutateAccounts(() =>
+      this.trackSelection(() =>
+        this.registration.removeWithStagedCleanup(accountId, () => this.selection.remove(accountId))
+      )
+    )
   }
 
   // Outside the mutation queue: a pending sign-in can hold it for minutes, and this
@@ -204,10 +209,7 @@ export class ClaudeAccountService {
 
   /** Listeners live as long as their account stream subscription. */
   onAccountRenamed(listener: () => void): () => void {
-    this.renameListeners.add(listener)
-    return () => {
-      this.renameListeners.delete(listener)
-    }
+    return registerListener(this.renameListeners, listener)
   }
 
   setHistoryIsolated(accountId: string, isolated: boolean): Promise<ClaudeRateLimitAccountsState> {
@@ -257,10 +259,7 @@ export class ClaudeAccountService {
    *  may be the same again. `committed` is false while another select or remove runs (whose end then
    *  tells listeners again) and once a later selection takes effect. */
   onSelectionApplied(listener: (committed: () => boolean) => void): () => void {
-    this.selectionListeners.add(listener)
-    return () => {
-      this.selectionListeners.delete(listener)
-    }
+    return registerListener(this.selectionListeners, listener)
   }
 
   private async trackSelection<T>(change: () => Promise<T>): Promise<T> {

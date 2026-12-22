@@ -112,26 +112,23 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
   static async open(
     options: Pick<
       AgentSessionJournalOptions,
-      'database' | 'identity' | 'now' | 'recover' | 'keptWriter' | 'onRecoveryFailure'
+      'database' | 'identity' | 'now' | 'recover' | 'keptWriter' | 'onRecoveryFailure' | 'signal'
     >
   ): Promise<SqlAgentSessionJournal> {
+    const { database, identity } = options
     const now = options.now ?? Date.now
-    const { target, commit } = await options.database.openSession(
-      options.identity,
+    const { target, commit } = await database.openSession(
+      identity,
       now(),
-      options.keptWriter ? 'keptWriter' : options.recover
-    )
-    const journal = new SqlAgentSessionJournal(
-      options.database,
-      options.identity,
-      target,
-      now,
-      commit
+      options.keptWriter ? 'keptWriter' : options.recover,
+      options.signal
     )
     for (const failure of commit.openRecovery?.failures ?? []) {
       options.onRecoveryFailure?.(failure)
     }
-    return journal
+    // The database drains admitted writes on close. An opening command takes no edit leases.
+    options.signal?.throwIfAborted()
+    return new SqlAgentSessionJournal(database, identity, target, now, commit)
   }
 
   /** The immutable physical position this handle opened at; never the reopen floor. */
@@ -175,7 +172,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
         identity: this.identity,
         openedThrough: this.openedThrough,
         goals: this.goalAttachments.snapshot(),
-        ...this.queuedMessages.facts(),
+        reopenFloor: this.reopenFloor(),
         ...settled(this.stopMarks.fact()),
         ...preparation.facts
       }
@@ -188,6 +185,8 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
           }
           staged = await preparation.receipt.stage(context)
         }
+        const queue = this.queuedMessages
+        facts.releasedMailTurn = queue.releasedMailTurn
         const command = {
           target: this.target,
           operation,
@@ -199,12 +198,12 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
         }
         commit =
           operation.kind === 'automatic-submission' || operation.kind === 'send-admission'
-            ? await writeJournalAutomaticSubmission(writer, command, preparation)
+            ? await writeJournalAutomaticSubmission(writer, command, preparation, queue)
             : await writer.write(command)
         preparation.settle?.(commit)
         staged?.settle(commit.receiptWritten ? commit.effects : undefined)
         this.stopMarks.observeCommit(operation.kind, commit.forkInstalled)
-        this.queuedMessages.adoptCommit(commit, operation.kind)
+        queue.adoptCommit(commit, operation.kind)
         if (commit.forkInstalled) {
           this.epochReplacements.notify(Promise.resolve(commit))
         }

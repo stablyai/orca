@@ -45,11 +45,11 @@ import {
   type AgentSessionLaunchedAccount
 } from './accounts/agent-session-account-home'
 
+import type { AgentSessionSwitchAndAccountFields } from './accounts/agent-session-account-fields'
 import type { AgentSessionRunPlacement } from './agent-session-run-placement'
 import {
   hasValidOptionalProviderSwitchFields,
-  isAgentSessionOptions,
-  type AgentSessionProviderSwitchFields
+  isAgentSessionOptions
 } from './provider-switch/agent-session-provider-switch'
 export { isAgentSessionOptions }
 export type { AgentSessionProviderConversationTitle }
@@ -122,7 +122,10 @@ export type AgentSessionLease = {
   deathEvidence: AgentSessionDeathEvidence | null
 }
 
-export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
+export type AgentSessionBotContextKeys = Partial<
+  Record<'soul' | 'memory' | 'recentChats' | 'idleItems' | 'personTurns', string>
+>
+export type AgentSessionRecord = AgentSessionSwitchAndAccountFields & {
   schemaVersion: typeof AGENT_SESSION_RECORD_SCHEMA_VERSION
   sessionId: string
   location: AgentSessionExecutionLocation
@@ -136,17 +139,6 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   /** Where the last run started (in this app or under which daemon start); read through
    *  `agentSessionRunPlacement`, which drops a malformed one. */
   lastRunPlacement?: AgentSessionRunPlacement
-  /** Optional host-written construction observation; checked independently of record readability. */
-  acquiredAccount?: unknown
-  /** The saved Claude account this chat runs on in place of its project's or group's; read
-   *  through `sessionClaudeAccountBinding`, which drops a malformed one. Absent follows the project. */
-  claudeAccount?: unknown
-  /** How many times the person picked this chat's own account; never reset, so each pick has
-   *  its own number. */
-  claudeAccountPicks?: unknown
-  /** The pick still owed: kept until no agent runs on the old account, so a send after a restart
-   *  still replaces it. Settling clears only the pick a pass observed. */
-  claudeAccountRepick?: unknown
   /** Initial launch directory in host path syntax. Floating sessions resume here; worktree/folder IDs resolve their durable location. */
   launchDirectory?: string
   /** Provider options the user chose, replayed whenever a new owner starts the session. */
@@ -180,6 +172,8 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   forkedFrom?: AgentSessionForkedFrom
   /** Key of the host-owned instructions this provider context was confirmed to hold; absent: unknown. */
   instructionsKey?: string
+  /** Keys of home files, recent-chats digest, idle-item notes, and person-turn count this provider context holds. */
+  botContextKeys?: AgentSessionBotContextKeys
   lease: AgentSessionLease
   createdAt: number
   updatedAt: number

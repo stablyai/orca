@@ -32,7 +32,7 @@ export function resolveWindowsCliShell(
 
 export function quoteCliCommandArgument(value: string): string {
   // Why: a leading `@` is PowerShell splatting, so it never stays bare.
-  if (/^[a-zA-Z0-9._:/-][a-zA-Z0-9._:/@-]*$/.test(value)) {
+  if (/^[a-zA-Z0-9._:/-][a-zA-Z0-9._:/@+-]*$/.test(value)) {
     return value
   }
   if (process.platform === 'win32') {

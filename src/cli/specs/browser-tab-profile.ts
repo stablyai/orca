@@ -23,6 +23,12 @@ export const BROWSER_TAB_PROFILE_COMMAND_SPECS: CommandSpec[] = withBrowserPageT
     allowedFlags: [...GLOBAL_FLAGS, 'profile']
   },
   {
+    path: ['tab', 'profile', 'set-default'],
+    summary: 'Set the default browser profile for new tabs',
+    usage: 'orca tab profile set-default --profile <id> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'profile']
+  },
+  {
     path: ['tab', 'profile', 'set'],
     summary: 'Switch a browser tab to a different browser profile',
     usage: 'orca tab profile set (--page <id> | --worktree <selector>) --profile <id> [--json]',

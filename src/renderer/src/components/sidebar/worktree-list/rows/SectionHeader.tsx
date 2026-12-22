@@ -26,11 +26,7 @@ import { canCollapseSectionHeader, getSidebarHeaderVisual } from './header-visua
 import { resolveProjectGroupHeaderColor } from './project-header-color'
 import { ProjectHeaderActions } from './ProjectHeaderActions'
 import * as GroupClaudeAccount from './ProjectGroupClaudeAccount'
-import {
-  getProjectGroupHeaderPaddingLeft,
-  PINNED_SECTION_HEADER_PADDING_LEFT,
-  WORKTREE_SECTION_HEADER_PADDING_LEFT
-} from './indentation'
+import * as Indentation from './indentation'
 import {
   FolderPathStatusIndicator,
   isFolderWorkspaceCreateDisabled
@@ -140,8 +136,8 @@ export function renderWorktreeSectionHeaderRow(
   const isPinnedHeader = row.key === PINNED_GROUP_KEY
   // Why: Pinned drops its glyph, so it gets its own inset and a muted, lighter title.
   const sectionPaddingLeft = isPinnedHeader
-    ? PINNED_SECTION_HEADER_PADDING_LEFT
-    : WORKTREE_SECTION_HEADER_PADDING_LEFT
+    ? Indentation.PINNED_SECTION_HEADER_PADDING_LEFT
+    : Indentation.WORKTREE_SECTION_HEADER_PADDING_LEFT
   const headerTitleTone = isPinnedHeader ? 'font-medium text-muted-foreground' : 'font-semibold'
   const headerVisual = getSidebarHeaderVisual(row.icon, ctx.workspaceStatuses, t)
   const label = translateWorkspaceStatusHeaderLabel(
@@ -177,7 +173,6 @@ export function renderWorktreeSectionHeaderRow(
       role="presentation"
       data-worktree-virtual-row
       data-worktree-virtual-row-key={String(vItem.key)}
-      data-worktree-virtual-row-start={vItem.start}
       data-worktree-sticky-header=""
       data-worktree-sticky-header-active={isActiveStickyHeader ? '' : undefined}
       data-index={vItem.index}
@@ -194,7 +189,7 @@ export function renderWorktreeSectionHeaderRow(
             )
           : 'absolute top-0'
       )}
-      {...getStickyHeaderRowProps(isActiveStickyHeader, vItem.start, args.stickyPush)}
+      {...getStickyHeaderRowProps(vItem, isActiveStickyHeader, args.stickyPush)}
     >
       <ProjectHeaderHostTooltip label={label} context={hostContext}>
         <RepoHeaderMenuScope
@@ -264,7 +259,7 @@ export function renderWorktreeSectionHeaderRow(
               // Why: non-project headers like "All" are flat-list labels; don't reserve project hierarchy indent.
               paddingLeft:
                 isRepoHeader || isProjectGroupHeader
-                  ? getProjectGroupHeaderPaddingLeft(row.projectGroupDepth ?? 0)
+                  ? Indentation.getProjectGroupHeaderPaddingLeft(row.projectGroupDepth ?? 0)
                   : sectionPaddingLeft
             }}
             onDragOver={
@@ -364,7 +359,9 @@ export function renderWorktreeSectionHeaderRow(
                     hostId={projectGroupHostIdForHeader}
                     onDelete={ctx.onDeleteProjectGroup}
                   />
-                  {isRepoHeader ? <RepoScanUnavailableIndicator repo={row.repo!} /> : null}
+                  {isRepoHeader ? (
+                    <RepoScanUnavailableIndicator repo={row.repo!} headerHostId={row.hostId} />
+                  ) : null}
                 </div>
                 <GroupClaudeAccount.GroupClaudeAccountLine row={row} />
               </div>
