@@ -119,7 +119,7 @@ export async function assertExplicitWorkerUsable(args: {
 }): Promise<void> {
   const chat = chatAssigneeOf(args.terminal)
   if (args.senderGrantRunId) {
-    refuseGrantedRunCoordinator(args.runtime, args.db, args.terminal, chat, args.senderGrantRunId)
+    refuseGrantedRunCoordinator(args.runtime, args.db, args.terminal, args.senderGrantRunId)
   }
   await (chat
     ? assertExplicitWorkerChatUsable({ ...args, chat })
@@ -127,13 +127,13 @@ export async function assertExplicitWorkerUsable(args: {
 }
 
 /** A granted sender acts beside the Run's coordinators, so it cannot assign one of them a Dispatch. */
-function refuseGrantedRunCoordinator(
+export function refuseGrantedRunCoordinator(
   runtime: Pick<OrcaRuntimeService, 'getTerminalPaneKey'>,
   db: OrchestrationDb,
   terminal: OrchestrationParty,
-  chat: OrcaSessionId | null,
   runId: string
 ): void {
+  const chat = chatAssigneeOf(terminal)
   const target = chat
     ? { orcaSessionId: chat, paneKey: null, terminalHandle: null }
     : {

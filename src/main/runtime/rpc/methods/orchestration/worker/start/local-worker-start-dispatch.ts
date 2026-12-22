@@ -13,6 +13,7 @@ import { qualifyLiveWorkerFollowUp } from './admission/worker-start-authority'
 import { prepareRetainedWorkerChat } from '../follow-up/worker-follow-up-placement'
 import { assertWorkerFollowUpUnclaimed } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import type { WorkerEffect } from './placement/worker-placement-topology'
+import { refuseGrantedRunCoordinator } from './placement/explicit-worker-terminal-validation'
 
 export function createLocalWorkerStartDispatch(
   {
@@ -27,7 +28,8 @@ export function createLocalWorkerStartDispatch(
     orchestrationMutation,
     helperCreator,
     followUp,
-    chatLineage
+    chatLineage,
+    senderGrantRunId
   }: Parameters<typeof startLocalWorker>[0],
   {
     params,
@@ -49,6 +51,15 @@ export function createLocalWorkerStartDispatch(
     launchReceipt: OrchestrationWorkerLaunchReceipt
   }
 ) {
+  if (senderGrantRunId && params.terminal) {
+    // Preflight awaited, so the target may have joined the shared Run since the first check.
+    refuseGrantedRunCoordinator(
+      runtime,
+      db,
+      resolveDispatchAssigneeParty(params.terminal, db),
+      senderGrantRunId
+    )
+  }
   const retainedRun = followUp?.retainedChat ? bindRun() : undefined
   if (retainedRun && followUp) {
     qualifyLiveWorkerFollowUp(
