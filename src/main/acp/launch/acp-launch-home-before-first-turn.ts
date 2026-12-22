@@ -4,11 +4,21 @@ import {
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentLaunchPartResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
-import { profileHome } from '../../antigravity/profiles/antigravity-profile-session'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import { selectAcpHostAccountHome } from './acp-launch-command'
 import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
 import type { AcpLaunchInvocationDeps } from './acp-structured-launch-resolution'
+
+export async function acpLaunchHome(
+  spec: AcpLaunchSpec,
+  home: AgentSessionAccountHome,
+  deps: Pick<AcpLaunchInvocationDeps, 'dataDirectory' | 'resolveCommandSettings'>
+): Promise<AgentSessionAccountHome> {
+  const backend = spec.hostBackend
+  return backend?.launchHome
+    ? backend.launchHome(home, deps.dataDirectory, deps.resolveCommandSettings?.() ?? {})
+    : home
+}
 
 type LaunchBasis = Parameters<StructuredAgentLaunchPartResolver<unknown>>[0]
 
@@ -25,8 +35,7 @@ export async function homeBeforeFirstTurn(
   if (
     !backend?.followsSelectionBeforeFirstTurn ||
     record.providerHandleChain.length > 0 ||
-    !backend.pins(record.accountHome) ||
-    (agentSpec.agent === 'antigravity' && profileHome(record.accountHome))
+    !backend.pins(record.accountHome)
   ) {
     return null
   }
@@ -58,7 +67,7 @@ export async function acpChatHomeNow(
       ),
     commandSettings: () => deps.resolveCommandSettings?.() ?? {}
   }
-  return (
+  const home =
     (await homeBeforeFirstTurn(agentSpec, record, basis, deps.dataDirectory)) ?? record.accountHome
-  )
+  return acpLaunchHome(agentSpec, home, deps)
 }

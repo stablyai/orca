@@ -5,7 +5,11 @@ import { hasCode, statSafe, syncCopy, isLiveStore, prepareLogin } from './antigr
 // settings, plugin data, MCP credentials and installation identity, plus recoverable lazy migration
 // from canonical stores.
 
-import { ensurePrivateSlot, isProfilePath } from './profiles/antigravity-profile-session'
+import {
+  chatHistorySource,
+  ensurePrivateSlot,
+  isProfilePath
+} from './profiles/antigravity-profile-session'
 import { copyProfileLogin } from './profiles/antigravity-slot-credentials'
 import * as fs from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
@@ -100,7 +104,7 @@ export const antigravitySessionSlotDir = (dataDirectory: string, sessionId: stri
 /** Resolves `--app-data-dir` for `agy` (joined beneath `--gemini-dir` even when absolute). */
 export function resolveAntigravitySessionSlot(dataDir: string, sessionId: string, gemini: string) {
   const [desired, resolvedGemini] = [
-    resolve(antigravitySessionSlotDir(isProfilePath(gemini) ? gemini : dataDir, sessionId)),
+    resolve(antigravitySessionSlotDir(dataDir, sessionId)),
     resolve(gemini)
   ]
   const rel = relative(resolvedGemini, desired)
@@ -180,12 +184,16 @@ export async function prepareAntigravitySessionStore(input: {
     !(await hasCommittedAntigravityConversationDb(slotDir, id)) &&
     !(await hasCommittedAntigravityConversationDb(input.canonicalAppDataDir, id)) &&
     (!live || !(await isOwnedElsewhere(id)))
-  const preSlotSource =
-    input.resumeNativeId && !input.sourceSlotDir && (await canAdoptFromSlot(input.resumeNativeId))
-      ? await findAntigravitySlotForConversation(input.dataDirectory, input.resumeNativeId, {
+  const findSource = (id: string) =>
+    live && input.isGoogleLogin
+      ? chatHistorySource({ data: input.dataDirectory, user: input.userHome, id }, assertCurrent)
+      : findAntigravitySlotForConversation(input.dataDirectory, id, {
           ...input,
           excludeSlotDir: slotDir
         })
+  const preSlotSource =
+    resumeNativeId && !input.sourceSlotDir && (await canAdoptFromSlot(resumeNativeId))
+      ? await findSource(resumeNativeId)
       : null
   const canon = input.canonicalAppDataDir
   const managed = isProfilePath(geminiDir)

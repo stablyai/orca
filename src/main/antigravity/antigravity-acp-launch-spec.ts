@@ -3,7 +3,7 @@
 
 import { forceFileStorage, hostEnv } from './agy-discovery-home'
 import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
-import { agySessionHome, profileAcpSpec, profileHome } from './profiles/antigravity-profile-session'
+import { agyLaunchHome, profileAcpSpec, profileHome } from './profiles/antigravity-profile-session'
 import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import {
@@ -175,7 +175,7 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
         return prepareAntigravityOverrideAuth(env, config, purpose)
       }
       if (agyProfileRoutingEnabled()) {
-        return
+        return savedChatAuthIsPersonal(config) ? { key: '', target: '' } : undefined
       }
       if (purpose !== 'listing') {
         await clearStaleAgyOverrideAuthState(env, config, envToDelete)
@@ -322,8 +322,9 @@ export const ANTIGRAVITY_LAUNCH_SPEC = {
     otherSpecs: [ANTIGRAVITY_AGY_ORCA_HOME_LAUNCH_SPEC],
     select: async (input) =>
       antigravityChatRunsOnAgyHome(input.settings.antigravityChatAuth)
-        ? agySessionHome(input.stateDirectory, input.homePath)
+        ? host.antigravityHostAccountHome(input.homePath)
         : antigravityAgyOrcaAccountHome(input.stateDirectory),
+    launchHome: agyLaunchHome,
     // A key coming or going decides whether key chats and their listings run.
     selectionRevision: antigravityAgyOrcaHomeRevision,
     onSelectionChanged: onAntigravityAgyOrcaHomeChanged

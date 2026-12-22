@@ -23,6 +23,7 @@ import * as slots from './antigravity-session-slot-lookup'
 import * as migration from './antigravity-session-migration'
 import {
   antigravityCanonicalAppDataDir,
+  antigravitySessionSlotDir,
   prepareAntigravitySessionStore,
   resolveAntigravitySessionSlot
 } from './antigravity-session-store'
@@ -52,10 +53,9 @@ async function resolveAgyStoreContext(input: StoreInput | CopyInput) {
     if (id !== undefined && !isSafeAntigravityConversationId(id)) {
       throw new Error('Invalid Antigravity conversation ID')
     }
-    const slotFor = (h: string) => resolveAntigravitySessionSlot(data, sessionId, h).slotDir
     const store = antigravityCanonicalAppDataDir(profile, false)
     let sourceSlotDir = store
-    if (id && !(await committed(slotFor(profile), id))) {
+    if (id && !(await committed(antigravitySessionSlotDir(data, sessionId), id))) {
       const transcriptPath = 'sessionId' in input && input.adoptedTranscript
       if (transcriptPath) {
         const path = await transcripts.admitTranscriptPath({ store, transcriptPath })
@@ -66,9 +66,8 @@ async function resolveAgyStoreContext(input: StoreInput | CopyInput) {
         }
         sourceSlotDir = source
       } else {
-        const prev = slotFor(join(userHome, '.gemini'))
-        const q = { profile, data, user: userHome, id, prev }
-        sourceSlotDir = await profiles.profileHistorySource(q, assertCurrent)
+        const q = { data, user: userHome, id }
+        sourceSlotDir = (await profiles.chatHistorySource(q, assertCurrent)) ?? store
       }
     }
     return {
@@ -252,6 +251,17 @@ export const ANTIGRAVITY_SESSION_STORE_HOOKS: Pick<
     const { appDataArg } = resolveAntigravitySessionSlot(dataDirectory, sessionId, ctx.geminiDir)
     const store = await prepareAntigravitySessionStore({ ...input, ...ctx })
     const { slotDir, commitMigration, discardMigration } = store
+    const id = input.resumeNativeId
+    if (
+      id &&
+      agyProfileRoutingEnabled() &&
+      !ctx.isOrcaOwnedHome &&
+      ctx.isGoogleLogin &&
+      !(await committed(slotDir, id)) &&
+      !(await input.mayBeUnsaved?.())
+    ) {
+      throw new Error('Missing Antigravity conversation database')
+    }
     const live = slotDir === ctx.canonicalAppDataDir
     if (isLiveStore(ctx) && !live) {
       forceFileStorage(input.env)
