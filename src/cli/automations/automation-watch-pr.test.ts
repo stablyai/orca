@@ -3,6 +3,8 @@ import { COMMAND_SPECS } from '../specs/index'
 import { normalizeCommandPositionals, parseArgs } from '../arguments/args'
 import { specPaths } from '../discovery/command-spec'
 import type { RuntimeClient } from '../runtime/client'
+import { BOTS_ITEM_WAITING_CAPABILITY } from '../../shared/bot-runtime-capabilities'
+import { makeTestBotItem } from '../../shared/bots/bot-item.test-fixture'
 import { AUTOMATION_HANDLERS } from './automations'
 
 const NOW = Date.parse('2030-01-01T12:00:00.000Z')
@@ -77,6 +79,61 @@ describe('automations watch-pr', () => {
     const params = await watchPr([PR, '--bot', 'ranger'], { ciFinished: false })
     expect(params.on).toMatchObject(rules(['ci_passed', 'ci_failed', ...OTHER_RULES]))
     expect(params.on).toHaveLength(8)
+  })
+
+  it('links the wait to --item through the bot item API', async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+    const paths = COMMAND_SPECS.flatMap((spec) => specPaths(spec))
+    const parsed = normalizeCommandPositionals(
+      COMMAND_SPECS,
+      parseArgs(
+        ['automations', 'watch-pr', PR, '--bot', 'ranger', '--item', '7'],
+        paths,
+        COMMAND_SPECS
+      )
+    )
+    const calls: [string, Record<string, unknown> | undefined][] = []
+    const call = vi.fn(async (method: string, params?: Record<string, unknown>) => {
+      calls.push([method, params])
+      if (method === 'bots.list') {
+        return {
+          result: {
+            bots: [{ id: 'bot-a', name: 'ranger', agent: 'claude', github: { login: 'octo' } }],
+            threadReplies: true,
+            githubEvents2: true,
+            githubCiFinished: true
+          }
+        }
+      }
+      if (method === 'status.get') {
+        return { result: { capabilities: [BOTS_ITEM_WAITING_CAPABILITY] } }
+      }
+      if (method === 'bots.items.show' || method === 'bots.items.link') {
+        return { result: { item: makeTestBotItem(7) } }
+      }
+      if (method === 'automation.create') {
+        return { result: { automation: { id: 'a1', ...params } } }
+      }
+      return { result: {} }
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the CLI path only calls client.call and reads isRemote.
+    const client = { call, isRemote: false } as unknown as RuntimeClient
+    vi.spyOn(process.stdout, 'write').mockReturnValue(true)
+
+    await AUTOMATION_HANDLERS['automations watch-pr']({
+      flags: parsed.flags,
+      client,
+      cwd: '/',
+      json: true
+    })
+
+    expect(calls.filter(([method]) => method === 'bots.items.link')).toEqual([
+      [
+        'bots.items.link',
+        expect.objectContaining({ item: '7', refs: ['automation:new'], check: true })
+      ],
+      ['bots.items.link', expect.objectContaining({ item: '7', refs: ['automation:a1'] })]
+    ])
   })
 
   it('marks a plain chat target for caller binding on older hosts', async () => {
