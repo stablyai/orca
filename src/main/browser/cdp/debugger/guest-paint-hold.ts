@@ -42,8 +42,8 @@ export function holdPaintUntilCdpCaptureSettles<T>(
 
 const pendingRepaints = new WeakSet<WebContents>()
 
-export function tryInvalidateGuest(webContents: WebContents, holdPaint?: CapturePaintHold): void {
-  if (!holdPaint) {
+export function tryInvalidateGuest(webContents: WebContents, readPixel = false): void {
+  if (!readPixel) {
     try {
       webContents.invalidate()
     } catch {
@@ -51,16 +51,17 @@ export function tryInvalidateGuest(webContents: WebContents, holdPaint?: Capture
     }
     return
   }
-  // Hidden webviews can ignore invalidate(). Read one pixel without changing the clip or keeping the display awake.
+  // The clipped request already holds paint. Its auxiliary read must not keep the page awake.
   if (pendingRepaints.has(webContents)) {
     return
   }
   pendingRepaints.add(webContents)
   const done = (): boolean => pendingRepaints.delete(webContents)
-  void holdPaintUntilSettled(holdPaint, () =>
-    webContents.capturePage(
-      { x: 0, y: 0, width: 1, height: 1 },
-      { stayHidden: true, stayAwake: false }
-    )
-  ).then(done, done)
+  try {
+    void webContents
+      .capturePage({ x: 0, y: 0, width: 1, height: 1 }, { stayHidden: true, stayAwake: false })
+      .then(done, done)
+  } catch {
+    done()
+  }
 }

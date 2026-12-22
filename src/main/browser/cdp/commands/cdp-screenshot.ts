@@ -172,9 +172,11 @@ export function captureUntilDrawn(
       const webview = !webContents.isDestroyed() && webContents.getType() === 'webview'
       const repaint = (): void => {
         clearProbes()
-        const hold = webview ? holdPaint : undefined
         probes = FRAME_PROBE_OFFSETS_MS.map((ms) =>
-          setTimeout(() => !settled && checkAccess() && tryInvalidateGuest(webContents, hold), ms)
+          setTimeout(
+            () => !settled && checkAccess() && tryInvalidateGuest(webContents, webview),
+            ms
+          )
         )
       }
       // Prime at the same clip so CopyFromSurface does not read a stale y=0 frame, and serialize
