@@ -44,9 +44,12 @@ async function callWorkspaceCleanup<TResult>(
       error.code === 'runtime_timeout' &&
       method === 'workspaceCleanup.runNow'
     ) {
+      const pairingHint = client.environmentSelector
+        ? ' The report looks up server names in your current pairings.'
+        : ''
       throw new RuntimeClientError(
         'runtime_timeout',
-        `Timed out waiting for the cleanup run. It may still be running on the host. Check \`orca workspace cleanup report${serverFlag ? ` ${serverFlag}` : ''}\`.`
+        `Timed out waiting for the cleanup run. It may still be running on the host. Check \`orca workspace cleanup report${serverFlag ? ` ${serverFlag}` : ''}\`.${pairingHint}`
       )
     }
     throw error

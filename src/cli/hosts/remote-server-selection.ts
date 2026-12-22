@@ -5,8 +5,10 @@ import { isLocalEnvironmentSelector, LOCAL_ENVIRONMENT } from './local-environme
 export type RemoteServerSelection = { label: string; flag?: string }
 
 function environmentFlag(value: string): string {
-  // A separate argument starting with -- is parsed as another option.
-  return `--environment${value.startsWith('--') ? '=' : ' '}${quoteCliCommandArgument(value)}`
+  // Keep flag-like names in one argument, including dotted names in PowerShell.
+  return value.startsWith('--')
+    ? quoteCliCommandArgument(`--environment=${value}`)
+    : `--environment ${quoteCliCommandArgument(value)}`
 }
 
 export function describeRemoteServerSelection(
