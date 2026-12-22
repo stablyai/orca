@@ -236,6 +236,40 @@ export function MobileBotRowView({
   const reduceMotion = useReduceMotion()
   const t = useMobileTranslation()
   const { titleMark, spokenTitle } = useMobileBotRowPin(pinned, title, givenTitleMark)
+  const details = (
+    <View style={styles.main}>
+      <View style={styles.titleRow}>
+        <Text
+          numberOfLines={1}
+          style={[
+            styles.title,
+            titleMark ? styles.titleMarked : null,
+            unread && styles.unread,
+            dimmed && styles.titleDimmed
+          ]}
+        >
+          {title}
+        </Text>
+        {titleMark ? (
+          <>
+            {titleMark}
+            <View style={styles.fill} />
+          </>
+        ) : null}
+        {titleTrailing}
+      </View>
+      <View style={styles.activity}>
+        {previewLeading}
+        <Text
+          numberOfLines={1}
+          style={[styles.preview, dimmed && styles.previewDimmed, asking && styles.previewAsking]}
+        >
+          {previewBold ? <BoldMatches text={preview} ranges={previewBold} /> : preview}
+        </Text>
+        {age ? <Text style={styles.age}>{age}</Text> : null}
+      </View>
+    </View>
+  )
   return (
     <Pressable
       onPress={onPress}
@@ -277,42 +311,7 @@ export function MobileBotRowView({
         >
           {divider ? <View style={styles.divider} /> : null}
           <View style={[styles.avatar, avatarDimmed && styles.avatarDimmed]}>{avatar}</View>
-          <View style={styles.main}>
-            <View style={styles.titleRow}>
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.title,
-                  titleMark ? styles.titleMarked : null,
-                  unread && styles.unread,
-                  dimmed && styles.titleDimmed
-                ]}
-              >
-                {title}
-              </Text>
-              {titleMark ? (
-                <>
-                  {titleMark}
-                  <View style={styles.fill} />
-                </>
-              ) : null}
-              {titleTrailing}
-            </View>
-            <View style={styles.activity}>
-              {previewLeading}
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.preview,
-                  dimmed && styles.previewDimmed,
-                  asking && styles.previewAsking
-                ]}
-              >
-                {previewBold ? <BoldMatches text={preview} ranges={previewBold} /> : preview}
-              </Text>
-              {age ? <Text style={styles.age}>{age}</Text> : null}
-            </View>
-          </View>
+          {details}
         </MotionView>
       )}
     </Pressable>

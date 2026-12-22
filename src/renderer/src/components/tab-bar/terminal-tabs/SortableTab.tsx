@@ -3,7 +3,6 @@ import { chatPaneAddressTabId } from '../../../../../shared/agent-session/view/s
 import React, { useCallback, useEffect } from 'react'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { Minimize2 } from 'lucide-react'
-import { piTerminalTabLabel } from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import { stripLeadingAgentTitleDecoration } from '../../../../../shared/agent-status/title/agent-title-decoration'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { basename } from '@/lib/path'
@@ -108,14 +107,8 @@ export default function SortableTab({
   const shellForIcon = tab.shellOverride
 
   // Why: with a provider icon shown, strip the agent's own leading glyph so the tab doesn't show two icons for one agent.
-  const piLabel =
-    tab.title === signalTitle && !tab.customTitle
-      ? piTerminalTabLabel(tab, tabAgent, tab.title)?.label
-      : undefined
   const displayTitle =
-    tab.customTitle ??
-    piLabel ??
-    (tabAgent ? stripLeadingAgentTitleDecoration(tab.title) : tab.title)
+    tab.customTitle ?? (tabAgent ? stripLeadingAgentTitleDecoration(tab.title) : tab.title)
 
   // Why: no transform/transition/opacity so tabs stay anchored during drag, only the insertion bar moves (see TabBar.tsx).
   const {
@@ -135,7 +128,7 @@ export default function SortableTab({
     setRenameInputElement
   } = useSortableTabRename({
     tabId: tab.id,
-    title: piLabel ?? tab.title,
+    title: tab.title,
     customTitle: tab.customTitle,
     onSetCustomTitle,
     renamable: closable
@@ -165,7 +158,6 @@ export default function SortableTab({
   // Why: carry the tab's resolved leading icon into the drag overlay so dragged tabs match their resting avatar and status.
   const { attributes, listeners, setNodeRef } = useSortableTabDrag(tab.id, {
     ...dragData,
-    label: piLabel ?? dragData.label,
     agent: tabAgent,
     leadingIcon
   })
@@ -211,9 +203,7 @@ export default function SortableTab({
       data-agent-activity-status={activityStatus}
       data-bot-home={isBotHome ? '' : undefined}
       // The drag handle's describedby owns the description, so the names join the tab's name.
-      aria-label={
-        identityDetail ? `${tabTitle}, ${identityDetail}` : piLabel ? tabTitle : undefined
-      }
+      aria-label={identityDetail ? `${tabTitle}, ${identityDetail}` : undefined}
       {...attributes}
       {...dragListeners}
       className={`w-full group relative flex items-center h-pill px-2 text-xs cursor-pointer select-none ${getDropIndicatorClasses(dropIndicator ?? null)} ${getTabRootStateClasses(isActive)}`}

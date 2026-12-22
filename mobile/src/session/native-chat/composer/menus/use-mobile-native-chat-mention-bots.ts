@@ -6,7 +6,9 @@ import {
   BOTS_MOBILE_RUNTIME_CAPABILITY
 } from '../../../../../../src/shared/bot-runtime-capabilities'
 import type { BotChatRow } from '../../../../../../src/shared/bots/bot-chat-row'
+import { botHostKey } from '../../../../../../src/shared/bots/bot-host-key'
 import { botMentionOffersChat } from '../../../../../../src/shared/bots/bot-mention-context'
+import { orderActiveHostMentionBots } from '../../../../../../src/shared/bots/bot-mention-targets'
 import { botTemplateText } from '../../../../../../src/shared/bots/bot-template-text'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useListedHostBots } from '../../../../bots/host-bot-store'
@@ -23,7 +25,7 @@ import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMobileBotCardHost } from '../../transcript/bot-cards/mobile-bot-card-host'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
 
-export const mentionBotKey = (hostKey: string, botId: string): string => `${hostKey}\0${botId}`
+export const mentionBotKey = botHostKey
 
 export type MentionBotTarget = {
   client: RpcClient | null
@@ -138,8 +140,7 @@ export function useMobileNativeChatMentionBots(
       }
     })
     // The chat's own bot leads, for its other chats, only where chats can be picked.
-    const own = listed.filter((bot) => bot.own && chatPicks)
-    return [...own, ...listed.filter((bot) => !bot.own)]
+    return orderActiveHostMentionBots(listed, selfId, chatPicks)
   }, [listing, hostKey, selfId, chatPicks, purposes, t])
 
   // `@` lists what the shared store holds; a chat opened before any screen read the host's bots reads them once.
