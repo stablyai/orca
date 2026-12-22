@@ -1,4 +1,5 @@
 import { dirname, join } from 'node:path'
+import { rm } from 'node:fs/promises'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 
@@ -16,6 +17,15 @@ type ReportState = { lastReportedGap: string | null }
 
 function stateFile(dataFile: string): string {
   return join(dirname(dataFile), 'orca-secret-protection.json')
+}
+
+// A skipped report cannot confirm recovery. The next real assessment must warn even if it matches the old one.
+export function invalidateSecretProtectionReport({ dataFile, log }: ReportOptions): void {
+  void rm(stateFile(dataFile), { force: true }).catch((error: unknown) => {
+    ;(log ?? console.warn)(
+      `[secrets] could not reset the protection report state: ${String(error)}`
+    )
+  })
 }
 
 function readState(path: string): ReportState | null {

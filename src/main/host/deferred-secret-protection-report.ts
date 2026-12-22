@@ -1,7 +1,10 @@
 import { isBrowserEngineSidecarLaunch } from '../runtime/rpc/callers/browser-engine-sidecar-launch'
 import { readLinuxBackend } from './electron-secret-store'
 import { runAfterFirstWindowShown } from '../startup/main-window/first-window-deferral'
-import { reportSecretProtectionGap } from './secret-protection-report'
+import {
+  invalidateSecretProtectionReport,
+  reportSecretProtectionGap
+} from './secret-protection-report'
 
 /** Defer diagnostic keyring probes: locked Linux keyrings can block startup for 76s (STA-5765). */
 
@@ -21,12 +24,16 @@ export function scheduleSecretProtectionGapReport({
   /** Development profiles are disposable/isolated and must not trigger OS keychain UI. */
   skipInDevelopment?: boolean
 }): void {
-  // This diagnostic can prompt to unlock a Linux keyring that a headless browser cannot answer.
+  if (skipInDevelopment && !options.force) {
+    return
+  }
+  // The headless browser cannot answer a GNOME unlock prompt.
   if (
     !options.force &&
-    (skipInDevelopment ||
-      (isBrowserEngineSidecarLaunch() && readLinuxBackend() === 'gnome_libsecret'))
+    isBrowserEngineSidecarLaunch() &&
+    readLinuxBackend() === 'gnome_libsecret'
   ) {
+    invalidateSecretProtectionReport(options)
     return
   }
 

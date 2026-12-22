@@ -1,10 +1,38 @@
-import { DBUS_DAEMON, type DbusSessionConnection } from './dbus-session-connection'
+import { DBUS_DAEMON, openSessionBus, type DbusSessionConnection } from './dbus-session-connection'
 import { dbusString, dbusStringArray } from './dbus-wire-types'
 
 export const SECRET_SERVICE = {
   destination: 'org.freedesktop.secrets',
   path: '/org/freedesktop/secrets',
   interface: 'org.freedesktop.Secret.Service'
+}
+
+// A passwordless collection can report Locked until opened. Never invoke the returned Prompt.
+export async function openDefaultCollectionWithoutPrompt(): Promise<
+  'unlocked' | 'locked' | 'unavailable'
+> {
+  const deadline = Date.now() + 1500
+  const connection = await openSessionBus(deadline).catch(() => null)
+  if (!connection) {
+    return 'unavailable'
+  }
+  try {
+    const [items, prompt] = await connection.call({
+      ...SECRET_SERVICE,
+      member: 'Unlock',
+      signature: 'ao',
+      body: [['/org/freedesktop/secrets/aliases/default']],
+      timeoutMs: deadline - Date.now()
+    })
+    if (dbusString(prompt) !== '/') {
+      return 'locked'
+    }
+    return dbusStringArray(items).length === 1 ? 'unlocked' : 'unavailable'
+  } catch {
+    return 'unavailable'
+  } finally {
+    connection.close()
+  }
 }
 
 export type UnlockResult = { items: string[]; dismissed: boolean; prompted: boolean }
