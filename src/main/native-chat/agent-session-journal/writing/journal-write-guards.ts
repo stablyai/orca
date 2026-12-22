@@ -7,7 +7,8 @@ export class AgentSessionJournalError extends Error {
       | 'journal_stale_fence'
       | 'journal_closed'
       | 'journal_submission_exists'
-      | 'journal_row_rejected',
+      | 'journal_row_rejected'
+      | 'journal_position_diverged',
     message: string,
     options?: ErrorOptions
   ) {

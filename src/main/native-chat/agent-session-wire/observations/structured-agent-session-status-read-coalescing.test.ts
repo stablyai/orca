@@ -432,4 +432,164 @@ describe('status observer and work read coalescing', () => {
     await oldPublish
     expect(feed.readPublished('chat-reopen')?.status).toBe('idle')
   })
+
+  it('fails readWorkSql after 4 mismatched reads while recovering when handle advances', async () => {
+    const fake = createFakeJournal()
+    const projections = new StructuredAgentSessionJournalProjections()
+    const capture = () => ({ authority: makeAuthority(), contextId: null })
+    fake.setSequence(1)
+    fake.journal.reads.work = vi.fn(async (input: JournalSqlWorkRead) =>
+      makeWorkResult(2, input.authority)
+    )
+
+    await expect(projections.readWorkSql(fake.journal, capture)).rejects.toMatchObject({
+      name: 'AgentSessionJournalError',
+      code: 'journal_position_diverged'
+    })
+    expect(fake.journal.reads.work).toHaveBeenCalledTimes(4)
+
+    const recovering = createFakeJournal()
+    let calls = 0
+    recovering.setSequence(1)
+    recovering.journal.reads.work = vi.fn(async (input: JournalSqlWorkRead) => {
+      calls += 1
+      if (calls === 1) {
+        recovering.setSequence(2)
+      }
+      return makeWorkResult(2, input.authority)
+    })
+    const result = await projections.readWorkSql(recovering.journal, capture)
+    expect(result?.cursor.sequence).toBe(2)
+    expect(recovering.journal.reads.work).toHaveBeenCalledTimes(2)
+  })
+
+  it('stops status publish retries after 4 diverged observer reads and logs status-read once', async () => {
+    const fake = createFakeJournal()
+    fake.setSequence(1)
+    fake.journal.reads.observer = vi.fn(async (input: JournalObserverRead) =>
+      makeObserverResult(2, input.authority)
+    )
+    const warnLog = vi.fn()
+    const sessions = new Map<string, StatusFeedSession>([
+      [
+        'chat-diverged',
+        {
+          journal: fake.journal,
+          params: {
+            provider: 'claude',
+            location: {
+              executionHostId: 'local',
+              wslDistro: null,
+              workspaceId: 'ws-1',
+              workspaceKind: 'git-worktree'
+            }
+          }
+        }
+      ]
+    ])
+    const feed = new StructuredAgentSessionStatusFeed({
+      sessions,
+      getConversation: () => null,
+      now: () => 10_000,
+      logger: { warn: warnLog, error: vi.fn() }
+    })
+
+    await feed.publish('chat-diverged', fake.journal)
+
+    expect(fake.journal.reads.observer).toHaveBeenCalledTimes(4)
+    expect(warnLog).toHaveBeenCalledTimes(1)
+    expect(warnLog.mock.calls[0]?.[0]).toBe('reading chat status failed')
+    expect(warnLog.mock.calls[0]?.[1]).toMatchObject({
+      scope: 'status-read',
+      sessionId: 'chat-diverged',
+      error: expect.objectContaining({
+        name: 'AgentSessionJournalError',
+        code: 'journal_position_diverged'
+      })
+    })
+  })
+
+  it('resets readWorkSql and readSql mismatch budgets when live position advances between backoff attempts', async () => {
+    const workFake = createFakeJournal()
+    const projections = new StructuredAgentSessionJournalProjections()
+    const capture = () => ({ authority: makeAuthority(), contextId: null })
+    let workDbSequence = 2
+    let workOpeningCalls = 0
+    workFake.setSequence(1)
+    workFake.journal.openingCursor = () => {
+      workOpeningCalls += 1
+      if (workOpeningCalls === 6) {
+        queueMicrotask(() => {
+          workFake.setSequence(2)
+          workDbSequence = 3
+        })
+      }
+      return { epoch: 'epoch-1', sequence: 0 }
+    }
+    workFake.journal.reads.work = vi.fn(async (input: JournalSqlWorkRead) =>
+      makeWorkResult(workDbSequence, input.authority)
+    )
+
+    await expect(projections.readWorkSql(workFake.journal, capture)).rejects.toMatchObject({
+      name: 'AgentSessionJournalError',
+      code: 'journal_position_diverged'
+    })
+    expect(workFake.journal.reads.work).toHaveBeenCalledTimes(7)
+
+    const statusFake = createFakeJournal()
+    let statusDbSequence = 2
+    let observerCalls = 0
+    let scheduledAdvance = false
+    statusFake.setSequence(1)
+    statusFake.journal.openingCursor = () => {
+      if (observerCalls === 3 && !scheduledAdvance) {
+        scheduledAdvance = true
+        queueMicrotask(() => {
+          statusFake.setSequence(2)
+          statusDbSequence = 3
+        })
+      }
+      return { epoch: 'epoch-1', sequence: 0 }
+    }
+    statusFake.journal.reads.observer = vi.fn(async (input: JournalObserverRead) => {
+      observerCalls += 1
+      return makeObserverResult(statusDbSequence, input.authority)
+    })
+    const warnLog = vi.fn()
+    const feed = new StructuredAgentSessionStatusFeed({
+      sessions: new Map<string, StatusFeedSession>([
+        [
+          'chat-backoff-advance',
+          {
+            journal: statusFake.journal,
+            params: {
+              provider: 'claude',
+              location: {
+                executionHostId: 'local',
+                wslDistro: null,
+                workspaceId: 'ws-1',
+                workspaceKind: 'git-worktree'
+              }
+            }
+          }
+        ]
+      ]),
+      getConversation: () => null,
+      now: () => 10_000,
+      logger: { warn: warnLog, error: vi.fn() }
+    })
+
+    await feed.publish('chat-backoff-advance', statusFake.journal)
+
+    expect(statusFake.journal.reads.observer).toHaveBeenCalledTimes(7)
+    expect(warnLog).toHaveBeenCalledTimes(1)
+    expect(warnLog.mock.calls[0]?.[1]).toMatchObject({
+      scope: 'status-read',
+      sessionId: 'chat-backoff-advance',
+      error: expect.objectContaining({
+        name: 'AgentSessionJournalError',
+        code: 'journal_position_diverged'
+      })
+    })
+  })
 })

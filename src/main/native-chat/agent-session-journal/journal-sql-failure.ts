@@ -134,7 +134,8 @@ function restoreFailure(error: JournalSqlFailure): Error {
         code === 'journal_stale_fence' ||
         code === 'journal_closed' ||
         code === 'journal_submission_exists' ||
-        code === 'journal_row_rejected'
+        code === 'journal_row_rejected' ||
+        code === 'journal_position_diverged'
       ) {
         return new AgentSessionJournalError(code, error.message)
       }

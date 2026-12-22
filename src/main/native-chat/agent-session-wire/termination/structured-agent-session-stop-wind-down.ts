@@ -29,13 +29,20 @@ export type StructuredAgentSessionStopWindDown = {
   settled?: (failedOn?: JournalStopFailedOn) => void
 }
 
+type StopWindDownJournal = Pick<
+  AgentSessionTurnContext['journal'],
+  'cursor' | 'appendLifecycleBatch' | 'appendItem'
+> & {
+  reads: Pick<AgentSessionTurnContext['journal']['reads'], 'item'>
+}
+
 /** Queue in the Stop’s tick to exclude intervening input; failures revise its note.
  * Unproven closes retain the child, and later agent operations join that close. */
 export async function endStoppedStructuredAgentSession(
-  ctx: Pick<
-    AgentSessionTurnContext,
-    'sessionId' | 'adapter' | 'journal' | 'fence' | 'currentWork' | 'readWork'
-  >,
+  ctx: Pick<AgentSessionTurnContext, 'sessionId' | 'fence' | 'currentWork' | 'readWork'> & {
+    adapter: Pick<AgentSessionTurnContext['adapter'], 'awaitStoppedRequestEnd'>
+    journal: StopWindDownJournal
+  },
   windDown: StructuredAgentSessionStopWindDown,
   stopChild: () => Promise<void>,
   onError: (error: unknown) => void
@@ -59,7 +66,12 @@ export async function endStoppedStructuredAgentSession(
     if (windDown.outcome?.errors.length === 0) {
       windDown.outcome.errors.push(error)
     }
-    const { activeTurnId } = await readContextStructuredAgentSessionTurn(ctx)
+    const activeTurnId = await readContextStructuredAgentSessionTurn(ctx)
+      .then((turn) => turn.activeTurnId)
+      .catch((readError: unknown) => {
+        onError(readError)
+        return null
+      })
     failedOn =
       activeTurnId !== null
         ? { turnId: activeTurnId }
@@ -136,7 +148,9 @@ function stopNotice(
 
 /** Revise only while work runs; ended work took the Stop regardless of child exit. */
 async function reviseStopNoteUnconfirmed(
-  ctx: Pick<AgentSessionTurnContext, 'journal' | 'fence' | 'currentWork' | 'readWork'>,
+  ctx: Pick<AgentSessionTurnContext, 'fence' | 'currentWork' | 'readWork'> & {
+    journal: StopWindDownJournal
+  },
   identity: AgentJournalItemIdentity
 ): Promise<void> {
   const live = await readContextStructuredAgentSessionTurn(ctx)

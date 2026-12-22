@@ -1,19 +1,26 @@
 import {
   copyJournalWorkAuthority,
   copyJournalCurrentWorkAuthority,
+  sameJournalCurrentWorkAuthority,
   sameJournalWorkAuthority
 } from '../../agent-session-journal/journal-observer-read'
 import {
-  journalSqlWorkAnswerIsCurrent,
+  captureJournalLivePosition,
+  classifyJournalSqlReadOutcome,
+  JournalPositionMismatchGuard,
   readJournalSqlWorkFrame
 } from '../../agent-session-journal/journal-sql-work-answer'
 import type { JournalSqlWorkResult } from '../../agent-session-journal/journal-work-read'
 import type { JournalDomainHistoryWork } from '../../agent-session-journal/journal-domain-history-page'
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
-import type { JournalWorkAuthority } from '../../agent-session-journal/journal-observer-read'
-import { sameJournalCursor } from '../../agent-session-journal/replay/journal-cursor'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalLatestStop } from '../../agent-session-journal/context-epochs/journal-stop-turn-end'
+import {
+  buildStatusProjectionEntry,
+  currentProjectionEntry,
+  readCurrentWorkSql,
+  type CapturedWork,
+  type ProjectionEntry
+} from './structured-agent-session-status-projection-entry'
 import {
   withHostTurnEnd,
   type StructuredAgentSessionJournalProjection,
@@ -32,19 +39,6 @@ export {
   type StructuredAgentSessionTurnEndPolicy
 }
 
-type ProjectionEntry =
-  | {
-      kind: 'full'
-      projection: StructuredAgentSessionJournalProjection
-      rawState: StructuredAgentSessionStatusState
-      botSession: boolean
-      physicalCursor: AgentJournalCursor
-      savedStop: JournalLatestStop | null
-    }
-  | { kind: 'work-only'; answer: JournalSqlWorkResult; contextId: string | null }
-
-type CapturedWork = { authority: JournalWorkAuthority; contextId: string | null }
-
 export class StructuredAgentSessionJournalProjections {
   // Key by journal lifetime; task-progress frames must not rescan unchanged conversations.
   private readonly byJournal = new WeakMap<SqlAgentSessionJournal, ProjectionEntry>()
@@ -62,22 +56,7 @@ export class StructuredAgentSessionJournalProjections {
   }
 
   private currentEntry(journal: SqlAgentSessionJournal): ProjectionEntry | undefined {
-    const entry = this.byJournal.get(journal)
-    const projection = entry?.kind === 'full' ? entry.projection : entry?.answer.cursor
-    const authority = entry?.kind === 'full' ? entry.projection.authority : entry?.answer.authority
-    const physicalCursor =
-      entry?.kind === 'full' ? entry.physicalCursor : entry?.answer.physicalCursor
-    return entry &&
-      authority &&
-      projection &&
-      physicalCursor &&
-      !journal.isClosed &&
-      sameJournalCursor(projection, journal.cursor()) &&
-      sameJournalCursor(physicalCursor, journal.physicalCursor()) &&
-      authority.handle === journal.observationHandle() &&
-      sameJournalCursor(authority.openedThrough, journal.openingCursor())
-      ? entry
-      : undefined
+    return currentProjectionEntry(this.byJournal.get(journal), journal)
   }
 
   currentSql(
@@ -114,27 +93,7 @@ export class StructuredAgentSessionJournalProjections {
     journal: SqlAgentSessionJournal,
     captured: CapturedWork
   ): JournalSqlWorkResult | undefined {
-    const authority = copyJournalCurrentWorkAuthority(captured.authority)
-    const entry = this.currentEntry(journal)
-    const answer: JournalSqlWorkResult | undefined =
-      entry?.kind === 'work-only'
-        ? entry.contextId === captured.contextId
-          ? entry.answer
-          : undefined
-        : entry?.projection.work &&
-            entry.projection.contextId === captured.contextId &&
-            entry.projection.authority
-          ? {
-              cursor: { epoch: entry.projection.epoch, sequence: entry.projection.sequence },
-              physicalCursor: entry.physicalCursor,
-              authority: copyJournalCurrentWorkAuthority(entry.projection.authority),
-              result: { kind: 'state', state: entry.projection.work }
-            }
-          : undefined
-    return answer &&
-      journalSqlWorkAnswerIsCurrent(journal, () => captured.authority, authority, answer)
-      ? answer
-      : undefined
+    return readCurrentWorkSql(this.currentEntry(journal), journal, captured)
   }
 
   /** Narrow work and full status occupy the same validated per-journal entry. */
@@ -143,10 +102,11 @@ export class StructuredAgentSessionJournalProjections {
     capture: () => CapturedWork | null,
     signal?: AbortSignal
   ) {
+    const guard = new JournalPositionMismatchGuard(sameJournalCurrentWorkAuthority)
     for (;;) {
       signal?.throwIfAborted()
       const captured = capture()
-      if (!captured) {
+      if (!captured || journal.isClosed) {
         this.byJournal.delete(journal)
         return null
       }
@@ -154,27 +114,47 @@ export class StructuredAgentSessionJournalProjections {
       if (answer) {
         return answer
       }
+      const before = captureJournalLivePosition(journal)
       const authority = copyJournalCurrentWorkAuthority(captured.authority)
       const result = await this.pendingWork.read(
         journal,
-        JSON.stringify([journal.cursor(), journal.physicalCursor(), captured.contextId, authority]),
+        JSON.stringify([before.cursor, before.physicalCursor, captured.contextId, authority]),
         (readSignal) =>
           journal.reads.work({ authority, operation: { kind: 'state' } }, { signal: readSignal }),
         signal
       )
       if (!result) {
+        guard.reset()
         continue
       }
       signal?.throwIfAborted()
       const recaptured = capture()
-      if (!recaptured) {
+      if (!recaptured || journal.isClosed) {
         this.byJournal.delete(journal)
         return null
       }
-      if (
-        recaptured.contextId !== captured.contextId ||
-        !journalSqlWorkAnswerIsCurrent(journal, () => recaptured.authority, authority, result)
-      ) {
+      const outcome = classifyJournalSqlReadOutcome({
+        journal,
+        before,
+        beforeAuthority: authority,
+        liveAuthority: recaptured.authority,
+        answer: result,
+        sameAuthority: sameJournalCurrentWorkAuthority,
+        extraLiveUnchanged: recaptured.contextId === captured.contextId
+      })
+      if (outcome !== 'current') {
+        if (outcome === 'live_changed') {
+          guard.reset()
+        } else {
+          await guard.onUnchangedMismatch({
+            sessionId: journal.identity?.sessionId ?? 'unknown',
+            before,
+            authority,
+            contextId: captured.contextId,
+            observed: result,
+            signal
+          })
+        }
         continue
       }
       this.remember(journal, recaptured, result, captured.contextId)
@@ -233,9 +213,10 @@ export class StructuredAgentSessionJournalProjections {
     observed?: (projection: StructuredAgentSessionJournalProjection) => void,
     turnEnd?: StructuredAgentSessionTurnEndPolicy
   ): Promise<StructuredAgentSessionJournalProjection | null> {
+    const guard = new JournalPositionMismatchGuard(sameJournalWorkAuthority)
     for (;;) {
       const captured = capture()
-      if (!captured) {
+      if (!captured || journal.isClosed) {
         if (!journal.isClosed) {
           invalidated()
         }
@@ -247,12 +228,12 @@ export class StructuredAgentSessionJournalProjections {
         return currentProjection
       }
       const contextId = captured.contextId
+      const before = captureJournalLivePosition(journal)
       const authority = copyJournalWorkAuthority(captured.authority)
-      const cursor = journal.cursor()
       const priorEntry = this.byJournal.get(journal)
       const prior = priorEntry?.kind === 'full' ? priorEntry.projection : undefined
       const sameContext =
-        prior?.epoch === cursor.epoch && prior.contextId === contextId ? prior : undefined
+        prior?.epoch === before.cursor.epoch && prior.contextId === contextId ? prior : undefined
       const input = {
         authority,
         start: sameContext?.submissionCount ?? 0,
@@ -261,57 +242,46 @@ export class StructuredAgentSessionJournalProjections {
         ...(turnEnd?.botSession ? { botSession: true as const } : {})
       }
       const key = JSON.stringify({
-        cursor,
-        physicalCursor: journal.physicalCursor(),
+        cursor: before.cursor,
+        physicalCursor: before.physicalCursor,
         contextId,
         input
       })
       const result = await this.pending.read(journal, key, () => journal.reads.observer(input))
       if (!result) {
+        guard.reset()
         continue
       }
       const current = capture()
-      if (
-        !current ||
-        journal.isClosed ||
-        !sameJournalCursor(result.cursor, journal.cursor()) ||
-        !sameJournalCursor(result.physicalCursor, journal.physicalCursor()) ||
-        authority.handle !== journal.observationHandle() ||
-        !sameJournalCursor(authority.openedThrough, journal.openingCursor()) ||
-        current.contextId !== contextId ||
-        !sameJournalWorkAuthority(current.authority, authority) ||
-        !sameJournalWorkAuthority(result.authority, authority)
-      ) {
-        invalidated()
+      const outcome = classifyJournalSqlReadOutcome({
+        journal,
+        before,
+        beforeAuthority: authority,
+        liveAuthority: current?.authority ?? null,
+        answer: result,
+        sameAuthority: sameJournalWorkAuthority,
+        extraLiveUnchanged: current?.contextId === contextId
+      })
+      if (outcome === 'live_changed' || !current) {
+        if (!journal.isClosed) {
+          invalidated()
+        }
         return null
       }
-      const projection: StructuredAgentSessionJournalProjection = {
-        ...result.cursor,
-        lastActivityAt: result.lastActivityAt,
-        contextId,
-        fence: authority.record?.currentFence,
-        liveFence: result.work.liveFence,
-        workRevision: authority.operationalRevision,
-        stopRevision: authority.stopRevision,
-        usageLimitCut: result.usageLimitCut,
-        signedOutContinue: result.signedOutContinue ?? null,
-        state: withHostTurnEnd(result.state, turnEnd?.quietEnd, result.usageLimitCut !== null),
-        ...result.indicators,
-        authority,
-        work: result.work
+      if (outcome === 'diverged') {
+        await guard.onUnchangedMismatch({
+          sessionId: journal.identity?.sessionId ?? 'unknown',
+          before,
+          authority,
+          contextId,
+          observed: result
+        })
+        continue
       }
-      const stop = authority.stop
-      const savedStop = stop && { sequence: stop.sequence, event: stop.event }
-      this.byJournal.set(journal, {
-        kind: 'full',
-        projection,
-        rawState: result.state,
-        botSession: turnEnd?.botSession === true,
-        physicalCursor: result.physicalCursor,
-        savedStop
-      })
-      observed?.(projection)
-      return projection
+      const built = buildStatusProjectionEntry({ result, authority, contextId, turnEnd })
+      this.byJournal.set(journal, built.entry)
+      observed?.(built.projection)
+      return built.projection
     }
   }
 }
