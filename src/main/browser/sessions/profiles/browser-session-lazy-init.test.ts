@@ -17,7 +17,8 @@ const mockState = vi.hoisted(() => ({
   awaitProxies: vi.fn(),
   isProxyReady: vi.fn(),
   restoreCookies: vi.fn(),
-  restoreOutcome: vi.fn()
+  restoreOutcome: vi.fn(),
+  unreadReason: vi.fn()
 }))
 
 vi.mock('../partition-policies/browser-session-partition-policies', () => ({
@@ -44,7 +45,7 @@ vi.mock('../../cookies/session-restore/browser-session-cookie-restore', () => ({
 vi.mock('../../cookies/session-restore/browser-session-cookie-save-now', () => ({
   readSessionCookieRestoreDetail: () => ({
     outcome: mockState.restoreOutcome(),
-    unreadReason: null
+    unreadReason: mockState.unreadReason()
   })
 }))
 
@@ -85,6 +86,7 @@ describe('BrowserSessionLazyInitializer invariants', () => {
     mockState.isProxyReady.mockReturnValue(true)
     mockState.restoreCookies.mockResolvedValue(undefined)
     mockState.restoreOutcome.mockReturnValue('complete')
+    mockState.unreadReason.mockReturnValue(null)
   })
 
   afterEach(() => {
@@ -186,6 +188,85 @@ describe('BrowserSessionLazyInitializer invariants', () => {
     mockState.restoreOutcome.mockReturnValueOnce('complete')
     await expect(initializer.ensureInitialized(PROFILE.partition)).resolves.toBeUndefined()
     expect(initializer.needsInitialization(PROFILE.partition)).toBe(false)
+  })
+
+  it('settles unread keychain snapshots only when allowUnreadKeychain is enabled and still rejects other unread causes', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      for (const reason of ['keychain_locked', 'keychain_unavailable'] as const) {
+        mockState.restoreOutcome.mockReturnValue('unread')
+        mockState.unreadReason.mockReturnValue(reason)
+
+        // Default (desktop) callers still fail closed so the UI can guide unlocking.
+        const desktop = createInitializer()
+        await expect(desktop.ensureInitialized(PROFILE.partition)).rejects.toThrow(
+          `browser_session_cookie_restore_unread:${reason}`
+        )
+        expect(desktop.needsInitialization(PROFILE.partition)).toBe(true)
+
+        // Serve mode configures allowUnreadKeychain once on reset and settles navigation without retrying,
+        // while cookie-only callers (imports, copies) still fail closed until a full clear.
+        const serve = createInitializer()
+        serve.reset(true)
+        serve.deferIfUnmaterialized(PROFILE.partition)
+        await expect(
+          serve.ensureInitialized(PROFILE.partition, {
+            readiness: 'navigation',
+            waitForCookieRestore: true
+          })
+        ).resolves.toBeUndefined()
+        expect(serve.needsInitialization(PROFILE.partition)).toBe(false)
+        await expect(
+          serve.ensureInitialized(PROFILE.partition, { waitForCookieRestore: true })
+        ).rejects.toThrow(`browser_session_cookie_restore_unread:${reason}`)
+        // A background clear retry that recovers the snapshot also unblocks cookie-only callers.
+        mockState.restoreOutcome.mockReturnValue('complete')
+        mockState.unreadReason.mockReturnValue(null)
+        await expect(
+          serve.ensureInitialized(PROFILE.partition, { waitForCookieRestore: true })
+        ).resolves.toBeUndefined()
+        // Explicit clear recovery still works even without a background retry.
+        mockState.restoreOutcome.mockReturnValue('unread')
+        mockState.unreadReason.mockReturnValue(reason)
+        const serveCleared = createInitializer()
+        serveCleared.reset(true)
+        serveCleared.deferIfUnmaterialized(PROFILE.partition)
+        await expect(
+          serveCleared.ensureInitialized(PROFILE.partition, {
+            readiness: 'navigation',
+            waitForCookieRestore: true
+          })
+        ).resolves.toBeUndefined()
+        await expect(
+          serveCleared.ensureInitialized(PROFILE.partition, {
+            readiness: 'cookies',
+            allowUnreadSnapshot: true
+          })
+        ).resolves.toBeUndefined()
+        serveCleared.markCookiesCleared(PROFILE.partition)
+        await expect(
+          serveCleared.ensureInitialized(PROFILE.partition, { waitForCookieRestore: true })
+        ).resolves.toBeUndefined()
+      }
+
+      // Non-keychain unread failures stay fatal even with allowUnreadKeychain enabled.
+      for (const reason of ['invalid_rows', 'unsupported_format', 'io_error'] as const) {
+        mockState.restoreOutcome.mockReturnValue('unread')
+        mockState.unreadReason.mockReturnValue(reason)
+        const serve = createInitializer()
+        serve.reset(true)
+        serve.deferIfUnmaterialized(PROFILE.partition)
+        await expect(
+          serve.ensureInitialized(PROFILE.partition, {
+            readiness: 'navigation',
+            waitForCookieRestore: true
+          })
+        ).rejects.toThrow(`browser_session_cookie_restore_unread:${reason}`)
+        expect(serve.needsInitialization(PROFILE.partition)).toBe(true)
+      }
+    } finally {
+      warn.mockRestore()
+    }
   })
 
   it('keeps a materialized partition fenced while a clear resolves a failed restore', async () => {
