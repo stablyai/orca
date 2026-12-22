@@ -14,8 +14,8 @@ import { ListGroup, SectionHeader } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../components/sheets/ConfirmModal'
 import type { Translate } from '../i18n/mobile-i18n'
-import { getUiIntlLocale } from '../i18n/ui-intl-locale'
-import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { getUiIntlLocale, intlLocaleFor } from '../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { useBackClaim } from '../navigation/use-back-claim'
 import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -107,6 +107,7 @@ export function MobileBotWhoCanAskPage(props: {
   showToast: (message: string, durationMs?: number) => void
 }) {
   const t = useMobileTranslation()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { bot, access, client } = props
   const { applyBot } = props.routeBot
   const [removing, setRemoving] = useState<BotMember | null>(null)
@@ -320,7 +321,7 @@ export function MobileBotWhoCanAskPage(props: {
                       outdated.map((entry) => entry.service ?? CONNECTOR_SOURCE_NAMES[entry.kind])
                     )
                   ],
-                  getUiIntlLocale()
+                  intlLocale
                 )
               })}
             />
