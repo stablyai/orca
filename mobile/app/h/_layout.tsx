@@ -3,6 +3,7 @@ import { View, PanResponder, Platform, type HostInstance } from 'react-native'
 import { useGlobalSearchParams, usePathname, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { takeBotCleanupWarning } from '../../src/bots/bot-cleanup-warning'
+import { useAppActive } from '../../src/hooks/use-now'
 import { useMobileTranslation } from '../../src/i18n/use-mobile-translation'
 import { TransientToast, useTransientToast } from '../../src/components/feedback/TransientToast'
 import { themedStyleSheet, useThemedStyles } from '../../src/theme/themed-styles'
@@ -41,17 +42,23 @@ function clampSidebarToWindow(width: number, windowWidth: number): number {
 }
 
 // The session unmounts on deletion and the workspace list can be embedded or web-hosted.
-function BotCleanupWarning() {
+function BotCleanupWarning({ indexShown }: { indexShown: boolean }) {
   const { hostId, googleSetupCleanup } = useGlobalSearchParams<{
     hostId?: string
     googleSetupCleanup?: string
   }>()
+  const ready = useAppActive() && indexShown
   const { bottom } = useSafeAreaInsets()
   const router = useRouter()
   const t = useMobileTranslation()
   const { message, showToast } = useTransientToast()
   useEffect(() => {
-    if (hostId && googleSetupCleanup && takeBotCleanupWarning(hostId, googleSetupCleanup)) {
+    if (
+      ready &&
+      hostId &&
+      googleSetupCleanup &&
+      takeBotCleanupWarning(hostId, googleSetupCleanup)
+    ) {
       router.setParams({ googleSetupCleanup: '' })
       showToast(
         t(
@@ -60,7 +67,7 @@ function BotCleanupWarning() {
         )
       )
     }
-  }, [googleSetupCleanup, hostId, router, showToast, t])
+  }, [googleSetupCleanup, hostId, ready, router, showToast, t])
   return <TransientToast message={message} bottomInset={bottom} />
 }
 
@@ -213,7 +220,7 @@ export default function HostGroupLayout() {
             </HostAreaServingContext.Provider>
           </View>
         </View>
-        {routeShown && !detailHasContent ? <BotCleanupWarning key={hostId} /> : null}
+        <BotCleanupWarning key={hostId} indexShown={routeShown && !detailHasContent} />
         <MobileDictationPillLayer />
       </MobileDictationHostProvider>
     </HostProtocolGate>
