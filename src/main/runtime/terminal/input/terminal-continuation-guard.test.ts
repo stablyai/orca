@@ -1,3 +1,4 @@
+import { pendingInputs } from './terminal-pending-input.test-fixture'
 import * as frames from './terminal-move-screen.test-fixture'
 import { expect, it } from 'vitest'
 import { OrcaRuntimeService } from '../../orca-runtime'
@@ -111,7 +112,9 @@ it.each([
   ['driving', '\x1b[200~paste\x1b[201~', 'draft'],
   ['driving', '\r', 'draft'],
   ['orchestration', 'notice', null],
-  ['launch', 'start', null]
+  ['launch', 'start', null],
+  ['launch', '\x1b[200~paste\x1b[201~', 'draft'],
+  ['orchestration', '\x1b[200~paste\x1b[201~', 'draft']
 ] as const)('uses %s input %s on a fresh process with no screen', async (kind, data, reason) => {
   const { runtime } = terminal('claude', 65, '')
   const facts = runtime.terminalRunFacts
@@ -127,12 +130,12 @@ it.each([
   }
 })
 
-it('trusts a confirmed turn until the next typed input, even without a screen', async () => {
-  const { runtime } = terminal('codex', 65, '')
+function confirmedTurn(agent: 'claude' | 'codex', isReattach: boolean) {
+  const { runtime } = terminal(agent, 120, '')
   const facts = runtime.terminalRunFacts
   const at = 1_700_000_000_000
   const paneKey = 'tab:11111111-1111-4111-8111-111111111111'
-  facts.recordSpawnCommit({ id: 'pty', incarnationId: 'inc', isReattach: true })
+  facts.recordSpawnCommit({ id: 'pty', incarnationId: 'inc', isReattach })
   Object.assign(runtime, {
     readHookRowJoinForPty: () => ({
       handles: [],
@@ -140,7 +143,7 @@ it('trusts a confirmed turn until the next typed input, even without a screen', 
       hookRows: [
         {
           paneKey,
-          agentType: 'codex',
+          agentType: agent,
           state: 'working',
           receivedAt: at + 1,
           stateStartedAt: at + 1,
@@ -151,8 +154,40 @@ it('trusts a confirmed turn until the next typed input, even without a screen', 
       ]
     })
   })
+  return { runtime, facts, at }
+}
+
+it.each(pendingInputs)(
+  'checks $name before trusting input history',
+  async ({ agent, name, lines, draft, expected }) => {
+    const { runtime, facts, at } = confirmedTurn(agent, false)
+    if (name !== 'prefill') {
+      facts.recordInput(
+        'pty',
+        'driving',
+        name === 'ctrlJ' ? '\n' : name === 'twoNotesCtrlN' ? '\x0e' : '\r',
+        at
+      )
+    }
+    Object.assign(runtime, {
+      readCurrentTerminalWaitScreen: async () => ({ lines, draft: draft ?? undefined, sequence: 1 })
+    })
+    try {
+      expect((await runtime.prepareMoveInputCheck('pty'))()).toBe(expected)
+      facts.delete('pty')
+      expect((await runtime.prepareMoveInputCheck('pty'))()).toBe(expected)
+    } finally {
+      await runtime.onPtyExit('pty', 0)
+    }
+  }
+)
+
+it('trusts a confirmed turn until the next typed input, even without a screen', async () => {
+  const { runtime, facts, at } = confirmedTurn('codex', true)
   try {
     expect((await runtime.prepareMoveInputCheck('pty'))()).toBe('screen_unavailable')
+    facts.recordInput('pty', 'driving', '\n', at)
+    expect((await runtime.prepareMoveInputCheck('pty'))()).toBe('draft')
     facts.recordInput('pty', 'driving', '\r', at)
     expect((await runtime.prepareMoveInputCheck('pty'))()).toBeNull()
     facts.recordInput('pty', 'driving', '\x1b[A', at + 2)

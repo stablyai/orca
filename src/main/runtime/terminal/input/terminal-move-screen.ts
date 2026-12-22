@@ -5,14 +5,30 @@ import {
 import { isStockPlaceholder } from '../../../../shared/terminal/input/terminal-composer-stock-placeholder'
 import { showsAgentDialog } from '../wait/claude-open-dialog-hold'
 
-type Input = 'empty' | 'draft' | 'unknown'
+type Input = 'empty' | 'draft' | 'unknown' | 'later-page'
 
 const CODEX_QUESTION = /enter to submit (?:answer|all)/i
 const CODEX_APPROVAL = /press enter to confirm or esc to cancel/i
 const CLAUDE_QUESTION = /^Ask(?: · | {2,}.+ +Submit$)/
-const CLAUDE_APPROVAL = /Do you want to proceed\?/i
+const CLAUDE_APPROVAL = /Do you want to (?:proceed|create .+?)\?/i
 const OPTION = /^[\u276f\u203a]\s+\d+\. /
-const FREE_ANSWER = /^(?:\u276f\s+)?\d+\. Type something(?: else)?\.?$/
+const FREE_ANSWER = /^(?:\u276f\s+)?\d+\. (?:\[ \] )?Type something(?: else)?\.?$/
+
+const PENDING_INPUT =
+  /^(?:• Queued follow-up inputs|draft stashed|⚠ Pre-filled prompt|Press up to edit queued messages)/i
+const APPROVAL_CHOICES = [
+  /^Yes, and always allow access to .+ from this project$/,
+  /^Yes, and switch to auto mode · auto mode handles these prompts for you$/,
+  /^Yes, and switch to accept edits \(auto-approve file edits and common file commands\) for this session \(shift\+tab\)$/
+]
+
+function permissionRows(rows: string[]) {
+  return rows
+    .join(' ')
+    .split(/(?:❯ |› )?\d+\. /)
+    .slice(1)
+    .map((option) => option.trim())
+}
 
 function dialog(rows: string[]): Input | null {
   const footer = rows.slice(-4).join(' ')
@@ -20,14 +36,24 @@ function dialog(rows: string[]): Input | null {
   if (CODEX_QUESTION.test(footer)) {
     const header = rows.findLast((row) => /^Question \d+\//.test(row))
     const counts = header?.match(/^Question \d+\/(\d+) \((\d+) unanswer/)
-    return counts && counts[1] === counts[2] && selected !== -1 && /tab to add notes/i.test(footer)
-      ? 'empty'
-      : 'draft'
+    if (
+      !counts ||
+      counts[1] !== counts[2] ||
+      selected === -1 ||
+      !/tab to add notes/i.test(footer)
+    ) {
+      return 'draft'
+    }
+    return header?.startsWith('Question 1/') ? 'empty' : 'later-page'
   }
   if (CODEX_APPROVAL.test(footer)) {
-    return selected !== -1 && /^\u203a 1\. Yes, proceed \(y\)$/.test(rows[selected]!)
+    const choices = permissionRows(rows.slice(selected))
+    return choices[0] === 'Yes, proceed (y)' &&
+      choices.at(-1) ===
+        'No, and tell Codex what to do differently (esc) Press enter to confirm or esc to cancel' &&
+      choices.slice(1, -1).every((choice) => /^Yes, and don't ask again .+ \(p\)$/.test(choice))
       ? 'empty'
-      : 'unknown'
+      : 'draft'
   }
   if (selected === -1) {
     return null
@@ -45,7 +71,12 @@ function dialog(rows: string[]): Input | null {
       : 'draft'
   }
   if (CLAUDE_APPROVAL.test(body.join(' '))) {
-    return /^\u276f 1\. Yes$/.test(rows[selected]!) && /tab to amend/i.test(footer)
+    const options = permissionRows(
+      body.slice(body.findIndex((line) => CLAUDE_APPROVAL.test(line)) + 1)
+    )
+    return options[0] === 'Yes' &&
+      options.at(-1) === 'No tab to amend · esc to cancel' &&
+      options.slice(1, -1).every((option) => APPROVAL_CHOICES.some((choice) => choice.test(option)))
       ? 'empty'
       : 'draft'
   }
@@ -63,6 +94,9 @@ function visibleRows(lines: readonly string[]) {
 /** Projected snapshots may omit the cursor, including on an unfocused alternate screen. */
 export function moveScreenInput(lines: readonly string[], agent: string | null): Input {
   const rows = visibleRows(lines)
+  if (rows.some((row) => PENDING_INPUT.test(row))) {
+    return 'draft'
+  }
   const hold = dialog(rows)
   if (hold) {
     return hold
