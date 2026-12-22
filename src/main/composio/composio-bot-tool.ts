@@ -8,6 +8,7 @@ import {
 } from '../../shared/composio/composio-apps'
 import { freeBotToolName, type BotToolServer } from '../../shared/bot-tools'
 import { addBotTool, takenAgentToolNames, type BotToolsHome } from '../bots/bot-tools-host'
+import { assertBotHomePresent } from '../bots/bot-home'
 import { changeBotToolServers, readBotToolServers } from '../bots/bot-tools-file'
 import {
   newBotToolCredentialId,
@@ -56,6 +57,8 @@ export async function ensureComposioTool({
   botId: string
   call: <T>(work: (api: ComposioApi) => Promise<T>) => Promise<T>
 }): Promise<{ sessionId: string; changed: boolean }> {
+  // Before a session is made at Composio for a tool that could not be saved.
+  await assertBotHomePresent(cli.folder)
   const servers = await readBotToolServers(cli.folder)
   const owned = composioToolOf(cli.folder, servers)
   // A tool the host didn't save as this bot's names a session nobody vouched for: it gets a new one.

@@ -8,7 +8,6 @@ import { describeObservedSkillFile } from '../../skills/package-archive/skill-pa
 import { writeSkillTarGzip } from '../../skills/package-archive/skill-package-tar'
 import { makeTestBot } from '../bot.test-fixture'
 import { useBotToolCredentialsRoot } from '../bot-tool-credentials'
-import { InvalidArgumentError } from '../../runtime/rpc/core'
 import { readBotPackageArchive } from './bot-package-archive'
 import {
   BOT_TRANSPORT_MANIFEST_PATH,
@@ -384,10 +383,10 @@ describe('what a bot export may read', () => {
     )
   })
 
-  it('uses the SOUL.md refusal when the bot home is missing', async () => {
+  it('says the folder is missing when the whole home is gone', async () => {
     await expect(
       readBotShareable({ bot, home: join(root, 'missing-home'), automations: [] })
-    ).rejects.toBeInstanceOf(InvalidArgumentError)
+    ).rejects.toThrow("The bot's folder is missing. Put it back, then try again.")
   })
 
   it.skipIf(process.platform === 'win32')(

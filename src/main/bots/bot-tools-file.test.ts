@@ -1,4 +1,12 @@
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -20,6 +28,7 @@ import { sessionMcpLaunchTools } from '../mcp-servers/session-mcp-launch'
 import {
   botOwnTools,
   botToolsPath,
+  changeBotToolEntries,
   changeBotToolServers,
   currentBotToolsRevision,
   readBotToolServers,
@@ -59,6 +68,20 @@ const relay = {
 }
 
 describe("a bot's tools file", () => {
+  it('never remakes a home that is gone, while the host list still makes its own folder', async () => {
+    const root = tempDir('bot-tools-gone-')
+    const home = join(root, 'home')
+    await expect(
+      changeBotToolServers(home, () => [{ ...notion, headers: { authorization: SECRET } }])
+    ).rejects.toThrow("The bot's folder is missing. Put it back, then try again.")
+    expect(existsSync(home)).toBe(false)
+    expect(existsSync(botToolCredentialsPath(home))).toBe(false)
+
+    const hostList = join(root, 'host-list')
+    await changeBotToolEntries(hostList, () => [{ server: notion }])
+    expect(await readBotToolServers(hostList)).toEqual([notion])
+  })
+
   it("gives a session in the bot's home its servers and the bot's token", async () => {
     const folder = tempDir('bot-tools-file-')
     await writeBotToolServers(folder, [notion])

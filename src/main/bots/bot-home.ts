@@ -15,6 +15,7 @@ import { getDiskBaselineSignature } from '../../shared/file-write/disk-baseline-
 import { writeLocalTextFileWithDiskPrecondition } from '../filesystem/local-file-io/local-disk-write-precondition'
 import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
+import { InvalidArgumentError } from '../runtime/rpc/rpc-argument-errors'
 import { profileStateRoot, type ProfileStatePaths } from './profile-state-root'
 
 type BotFileStamp = { size: number; mtimeMs: number; ctimeMs?: number; ino?: number }
@@ -287,6 +288,16 @@ export async function writeBotHome(
     if ((await fs.readText(path)) !== file.text) {
       await fs.writeText(path, file.text)
     }
+  }
+}
+
+/** Refuses an edit of a saved bot whose home is gone: remaking it would leave an empty bot in its place. */
+export async function assertBotHomePresent(
+  folder: string,
+  fs: Pick<BotHomeFilesystem, 'fileMissing'> = localBotHomeFilesystem
+): Promise<void> {
+  if (await fs.fileMissing(folder)) {
+    throw new InvalidArgumentError("The bot's folder is missing. Put it back, then try again.")
   }
 }
 
