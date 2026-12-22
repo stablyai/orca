@@ -70,6 +70,7 @@ import {
   WorkerApprovalsUnsubscribeParams
 } from '../orchestration/orchestration-crew'
 import { PeerRunCancelParams } from '../orchestration/remote-owned-wire'
+import { RenewPhonePassParamsSchema } from '../phone-pass-contract'
 import {
   OrcadDeclareClientParamsSchema,
   OrcadPeerDesktopsParamsSchema
@@ -564,9 +565,9 @@ import {
 import {
   PRCommentReaction,
   PrForBranch,
-  PullRequest,
   PullRequestCheckDetails,
   PullRequestChecks,
+  PullRequestComments,
   PullRequestFileContents,
   PullRequestFileViewed,
   RerunPullRequestChecks,
@@ -587,6 +588,7 @@ import {
 } from './github/github-pull-request-update-params'
 import {
   GitHubRepoIssueSource,
+  RepoIdentityRead,
   RepoIssueCommandRead,
   RepoLabelsParams,
   RepoSelector,
@@ -983,6 +985,7 @@ import {
   GitDiff,
   GitFilePath,
   GitHistory,
+  GitLocalBranches,
   GitRefs,
   GitResolveConflict,
   GitSequencer,
@@ -1013,7 +1016,9 @@ import {
 import {
   GitTaskFolderCommitMember,
   GitTaskFolderMember,
-  GitTaskFolderMemberDiff
+  GitTaskFolderMemberDiff,
+  GitTaskFolderPushMember,
+  GitTaskFolderStatus
 } from './source-control/git-task-folder-params'
 import {
   AddIssueComment,
@@ -1026,7 +1031,7 @@ import {
   JobTrace,
   MergeMr,
   MergeRequestsList,
-  RepoSelector as RepoSelectorOfGitlabParams,
+  RepoReadWithWslWake,
   ResolveMRDiscussion,
   RetryJob,
   UpdateIssue as UpdateIssueOfGitlabParams,
@@ -1593,6 +1598,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.lark.connectManual': BotLarkConnectManual,
   'bots.lark.disconnect': BotLarkDisconnect,
   'bots.lark.exportDiagnostics': BotLarkAppId,
+  'bots.lark.hearsApps': BotLarkAppId,
   'bots.lark.people': BotLarkPeople,
   'bots.lark.pollQr': BotLarkQrSession,
   'bots.lark.startQr': BotLarkStartQr,
@@ -1960,7 +1966,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.generatePullRequestFields': GitGeneratePullRequestFields,
   'git.history': GitHistory,
   'git.localBaseBranchSyncStatus': GitLocalBaseBranchSyncOperation,
-  'git.localBranches': WorktreeSelectorOfGitCoreParams,
+  'git.localBranches': GitLocalBranches,
   'git.mutationInFlight': WorktreeSelectorOfGitCoreParams,
   'git.pull': GitTargetedRemote,
   'git.push': GitPush,
@@ -1981,7 +1987,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.taskFolderCommitMember': GitTaskFolderCommitMember,
   'git.taskFolderMemberDiff': GitTaskFolderMemberDiff,
   'git.taskFolderPushMember': GitTaskFolderMember,
-  'git.taskFolderStatus': WorktreeSelectorOfGitCoreParams,
+  'git.taskFolderPushReviewedMember': GitTaskFolderPushMember,
+  'git.taskFolderStatus': GitTaskFolderStatus,
   'git.undoLocalBaseBranchSync': GitLocalBaseBranchSyncOperation,
   'git.unstage': GitFilePath,
   'git.upstreamStatus': GitUpstreamStatusParams,
@@ -2001,7 +2008,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'github.mergePR': MergePr,
   'github.prCheckDetails': PullRequestCheckDetails,
   'github.prChecks': PullRequestChecks,
-  'github.prComments': PullRequest,
+  'github.prComments': PullRequestComments,
   'github.prFileContents': PullRequestFileContents,
   'github.prForBranch': PrForBranch,
   'github.project.addIssueCommentBySlug': SlugIssueComment,
@@ -2023,8 +2030,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'github.rateLimit': RateLimit,
   'github.removePRReviewers': RemovePrReviewers,
   'github.repoIssueSource': GitHubRepoIssueSource,
-  'github.repoSlug': RepoSelector,
-  'github.repoUpstream': RepoSelector,
+  'github.repoSlug': RepoIdentityRead,
+  'github.repoUpstream': RepoIdentityRead,
   'github.requestPRReviewers': RequestPrReviewers,
   'github.rerunPRChecks': RerunPullRequestChecks,
   'github.resolveReviewThread': ReviewThread,
@@ -2046,16 +2053,16 @@ export const RPC_PARAMS_BY_METHOD = {
   'gitlab.createIssue': CreateIssueOfGitlabParams,
   'gitlab.diagnoseAuth': EmptyParams,
   'gitlab.jobTrace': JobTrace,
-  'gitlab.listAssignableUsers': RepoSelectorOfGitlabParams,
+  'gitlab.listAssignableUsers': RepoReadWithWslWake,
   'gitlab.listIssues': IssuesListOfGitlabParams,
-  'gitlab.listLabels': RepoSelectorOfGitlabParams,
+  'gitlab.listLabels': RepoReadWithWslWake,
   'gitlab.listMRs': MergeRequestsList,
   'gitlab.listWorkItems': WorkItemsListOfGitlabParams,
   'gitlab.mergeMR': MergeMr,
   'gitlab.rateLimit': GitLabRateLimit,
   'gitlab.resolveMRDiscussion': ResolveMRDiscussion,
   'gitlab.retryJob': RetryJob,
-  'gitlab.todos': RepoSelectorOfGitlabParams,
+  'gitlab.todos': RepoReadWithWslWake,
   'gitlab.updateIssue': UpdateIssueOfGitlabParams,
   'gitlab.updateMR': UpdateMr,
   'gitlab.updateMRReviewers': UpdateMrReviewers,
@@ -2353,6 +2360,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'pairing.pairedDesktop.revokeMobile': PairedDesktopRevokeMobileParamsSchema,
   'pairing.provisionRelay': PairingProvisionRelayParamsSchema,
   'pairing.registerDeviceKey': RegisterDeviceKeyParamsSchema,
+  'pairing.renewPhonePass': RenewPhonePassParamsSchema,
   'pairing.revokeDevice': PairingRevokeDeviceParamsSchema,
   'plugins.catalogAdd': PluginCatalogAddParams,
   'plugins.catalogList': null,

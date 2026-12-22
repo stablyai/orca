@@ -3,6 +3,7 @@ import { formatNativeChatFileReference } from '../native-chat/input/composer/age
 import {
   botGroupAudience,
   botGroupQuotedReplyDraft,
+  botGroupReplyDraft,
   botGroupReplyMentions
 } from './bot-group-mentions'
 import { BotFailureError } from './bot-failure-copy'
@@ -19,6 +20,29 @@ const group: Pick<BotGroup, 'members' | 'replyMode'> = {
   ],
   replyMode: { kind: 'bot', botId: 'bot-bob' }
 }
+
+it.each([
+  ['https://x.org/@Alice', false],
+  ['www.example.org?to=@everyone', false],
+  ['example.org#@everyone', false],
+  ['[profile](https://example.org/@Alice) and @Alice', true],
+  ['@Alice see example.org/@everyone', true]
+])('%j addresses Alice: %s', (text, addressed) => {
+  expect(botGroupAudience(text, group, bots)).toEqual([addressed ? 'bot-alice' : 'bot-bob'])
+  expect(botGroupReplyMentions(text, group, bots, 'bot-bob')).toEqual(
+    addressed ? [{ id: 'bot-alice', start: text.lastIndexOf('@Alice') }] : []
+  )
+})
+
+it.each(['@Alice/@Bob please check', '@Alice#@Bob'])('%j reads a glued mention', (text) => {
+  expect(botGroupReplyMentions(text, group, bots, 'bot-carol')).toEqual([
+    { id: 'bot-alice', start: 0 },
+    { id: 'bot-bob', start: 7 }
+  ])
+  expect(() => botGroupAudience(text, group, bots)).toThrow(
+    new BotFailureError('groupMentionUnavailable')
+  )
+})
 
 describe('file references beside quoted prose', () => {
   it.each([
@@ -66,6 +90,25 @@ describe('file references beside quoted prose', () => {
   })
 })
 
+it('keeps a header reply addressed to the shorter name without losing extra mentions', () => {
+  const roster = [
+    { id: 'bot-alice', name: 'Code' },
+    { id: 'bot-bob', name: 'Code Review' }
+  ]
+  const reply = botGroupReplyDraft('bot-alice', 'review this patch', group, roster)
+  expect(botGroupAudience(reply, group, roster)).toEqual(['bot-alice'])
+  expect(reply).toBe('@Code, review this patch')
+  const typedLater = `${botGroupReplyDraft('bot-alice', '', group, roster)}review this patch`
+  expect(botGroupAudience(typedLater, group, roster)).toEqual(['bot-alice'])
+  const remoteMembers = [{ environmentId: 'host', botId: 'other', name: 'Code,' }]
+  const room = { ...group, remoteMembers }
+  const collision = botGroupReplyDraft('bot-alice', 'review this patch', room, roster)
+  expect(botGroupAudience(collision, room, roster)).toEqual(['bot-alice'])
+  const extra = botGroupReplyDraft('bot-alice', 'ask @Code Review', group, roster)
+  expect(extra).toBe('@Code, ask @Code Review')
+  expect(botGroupAudience(extra, group, roster)).toEqual(['bot-alice', 'bot-bob'])
+})
+
 describe('botGroupQuotedReplyDraft', () => {
   it('leaves a draft that mentions someone as typed', () => {
     expect(botGroupQuotedReplyDraft('bot-alice', '@Bob take this one', group, bots)).toBe(
@@ -83,16 +126,17 @@ describe('botGroupQuotedReplyDraft', () => {
     expect(botGroupQuotedReplyDraft('bot-alice', 'why?', group, bots.slice(1))).toBe('why?')
   })
 
-  it('refuses a draft whose start would turn the name into another member', () => {
+  it('addresses the quoted member past a longer name, and refuses a name two members share', () => {
     const roomBots = [...bots, { id: 'bot-alice-bot', name: 'Alice Bot' }]
     const room = {
       ...group,
       members: [...group.members, { botId: 'bot-alice-bot', sessionId: 'session-alice-bot' }]
     }
-    expect(botGroupQuotedReplyDraft('bot-alice', 'Bot, are you there?', room, roomBots)).toBe(null)
-    expect(botGroupQuotedReplyDraft('bot-alice', 'are you there?', room, roomBots)).toBe(
-      '@Alice are you there?'
-    )
+    const reply = '@Alice, Bot, are you there?'
+    expect(botGroupQuotedReplyDraft('bot-alice', 'Bot, are you there?', room, roomBots)).toBe(reply)
+    expect(botGroupAudience(reply, room, roomBots)).toEqual(['bot-alice'])
+    const sharedName = [...bots, { id: 'bot-alice-bot', name: 'Alice' }]
+    expect(botGroupQuotedReplyDraft('bot-alice', 'why?', room, sharedName)).toBe(null)
   })
 })
 

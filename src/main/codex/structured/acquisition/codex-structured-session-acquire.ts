@@ -1,5 +1,6 @@
 import { agentSessionAccountHomePath } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
+import { codexAcquireReplayAccount } from '../launch/codex-structured-launch-account'
 import { codexRunAccount } from '../launch/codex-structured-launch-resolution'
 import {
   CODEX_STRUCTURED_HANDLE_NAMESPACE,
@@ -9,49 +10,34 @@ import type {
   AgentSessionAcquisition,
   StructuredAgentSessionAcquireInput
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import {
-  closeFailedCodexAcquisition,
-  codexAcquisitionExitFailure,
-  codexAcquisitionOutcomeLost,
-  stopSupersededCodexAcquisition
-} from './codex-structured-acquisition-lifecycle'
+import * as acqLifecycle from './codex-structured-acquisition-lifecycle'
 import { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
 import { createCodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
 import { createCodexSessionJournalTranslator } from '../session-lifecycle/codex-structured-session-journal'
-import {
-  codexConnectionOpener,
-  opensSharedCodexServer,
-  prepareCodexConnectionLaunch
-} from './codex-structured-connection-opener'
+import * as connOpener from './codex-structured-connection-opener'
 import { codexSpawnedProcessIdentity } from './codex-structured-owner-identity'
-import {
-  closeCodexPublishedSession,
-  handleCodexSessionExit
-} from '../session-lifecycle/codex-structured-session-close'
+import * as sessionClose from '../session-lifecycle/codex-structured-session-close'
 import { openCodexStructuredSession } from '../session-lifecycle/codex-structured-session-start'
-import {
-  assertCodexConnectionOpen,
-  mintCodexAcquisitionGeneration,
-  type CodexAcquisitionRegistry,
-  type CodexAcquisitionAttempt,
-  type CodexSession,
-  type CodexStructuredSessionAdapterDeps
-} from '../session-lifecycle/codex-structured-session-state'
+import * as sessionState from '../session-lifecycle/codex-structured-session-state'
 import type { CodexStructuredSessionTeardown } from '../session-lifecycle/codex-structured-session-teardown'
 import type { CodexStructuredNotificationRetry } from '../session-lifecycle/codex-structured-notification-retry'
 import type { deliverCodexServerRequest } from '../session-lifecycle/codex-structured-provider-events'
 import { codexAcquisitionNotificationHandler } from './codex-structured-acquisition-notification'
-import { codexStartFailure } from '../../app-server/codex-startup-outcome'
+import {
+  codexStartFailure,
+  codexUnsentAcquireFailure
+} from '../../app-server/codex-startup-outcome'
 import { codexEchoedSend } from '../journal/codex-structured-journal-translation-turns'
+import * as authRetirement from '../launch/codex-auth-retirement'
 
 export async function acquireCodexStructuredSession(input: {
   input: StructuredAgentSessionAcquireInput
-  deps: CodexStructuredSessionAdapterDeps
-  sessions: Map<string, CodexSession>
-  acquisitions: CodexAcquisitionRegistry
+  deps: sessionState.CodexStructuredSessionAdapterDeps
+  sessions: Map<string, sessionState.CodexSession>
+  acquisitions: sessionState.CodexAcquisitionRegistry
   notificationRetries: CodexStructuredNotificationRetry
   deliver: (
-    acquisition: CodexAcquisitionAttempt['window'],
+    acquisition: sessionState.CodexAcquisitionAttempt['window'],
     sessionId: string,
     event: () => unknown,
     retainedBytes?: number
@@ -89,7 +75,7 @@ export async function acquireCodexStructuredSession(input: {
   )
   let account: AgentSessionAccountKind | undefined
   // Frame row identities include this generation.
-  const acquisitionGeneration = mintCodexAcquisitionGeneration(deps)
+  const acquisitionGeneration = sessionState.mintCodexAcquisitionGeneration(deps)
   acquisitions.endings.admit(sessionId, acquisitionGeneration)
   // Codex ending on its own before acquire returns; acquire fails with it, not a generic error.
   let exitedOnItsOwn: Error | undefined
@@ -106,12 +92,15 @@ export async function acquireCodexStructuredSession(input: {
     dispatchEchoes,
     subagentExecutions,
     prompts: acquisition.prompts,
-    connection: () => acquisition.connection
+    connection: () => acquisition.connection,
+    onAuthFailure: () =>
+      authRetirement.noteCodexAcquisitionAuthFailure(sessions, sessionId, acquisition)
   })
+  let launchHome: Awaited<ReturnType<typeof codexAcquireReplayAccount>> | undefined
   let sharedServer = (): boolean => false
   const spawnIdentity = codexSpawnedProcessIdentity(acquireInput, deps, () => sharedServer())
   try {
-    await stopSupersededCodexAcquisition({
+    await acqLifecycle.stopSupersededCodexAcquisition({
       sessionId,
       registry: acquisitions,
       replacement: attempt,
@@ -119,7 +108,7 @@ export async function acquireCodexStructuredSession(input: {
     })
     acquisitions.assertCurrent(sessionId, attempt)
     if (
-      !(await closeCodexPublishedSession(
+      !(await sessionClose.closeCodexPublishedSession(
         sessions,
         sessionId,
         deps.onEvent,
@@ -129,12 +118,19 @@ export async function acquireCodexStructuredSession(input: {
       throw new Error(`codex app-server for session ${sessionId} could not be stopped`)
     }
     acquisitions.assertCurrent(sessionId, attempt)
-    const launch = await prepareCodexConnectionLaunch(deps.resolveLaunch, acquireInput, start)
+    const launch = await connOpener.prepareCodexConnectionLaunch(
+      deps.resolveLaunch,
+      acquireInput,
+      start
+    )
     acquisitions.assertCurrent(sessionId, attempt)
+    launchHome = await codexAcquireReplayAccount(launch, acquireInput)
+    acquisitions.assertCurrent(sessionId, attempt)
+    authRetirement.recordCodexAttemptAuthLaunch(attempt, launch.codexHome)
     const startup = { attempt, signal: acquireInput.signal, start }
-    const open = codexConnectionOpener(deps, sessionId, launch, startup)
+    const open = connOpener.codexConnectionOpener(deps, sessionId, launch, startup)
     // Read at spawn: a Windows shared open can fall back to the chat's own server.
-    sharedServer = () => opensSharedCodexServer(open)
+    sharedServer = () => connOpener.opensSharedCodexServer(open)
     const connection = await open(
       {
         command: launch.command,
@@ -199,8 +195,8 @@ export async function acquireCodexStructuredSession(input: {
                   attempt.cancelled && attempt.requestedClose !== false
                     ? 'requested-close'
                     : 'unexpected-exit',
-                failure: codexAcquisitionExitFailure(error, attempt.cancelled),
-                ...codexAcquisitionOutcomeLost(error, acquisition.connection),
+                failure: acqLifecycle.codexAcquisitionExitFailure(error, attempt.cancelled),
+                ...acqLifecycle.codexAcquisitionOutcomeLost(error, acquisition.connection),
                 observedAt: deps.now?.() ?? Date.now()
               })
             }
@@ -208,7 +204,7 @@ export async function acquireCodexStructuredSession(input: {
               attempt.exitProven = true
               attempt.exitError = error
             }
-            handleCodexSessionExit({
+            sessionClose.handleCodexSessionExit({
               sessions,
               sessionId,
               connection: acquisition.connection,
@@ -240,7 +236,7 @@ export async function acquireCodexStructuredSession(input: {
     if (connection.closed && exitedOnItsOwn) {
       throw exitedOnItsOwn
     }
-    assertCodexConnectionOpen(connection, sessionId)
+    sessionState.assertCodexConnectionOpen(connection, sessionId)
     attempt.acquisitionGeneration = acquisitionGeneration
     let disposed = false
     attempt.dispose = () => {
@@ -255,6 +251,9 @@ export async function acquireCodexStructuredSession(input: {
       translator?.dispose()
     }
     const launchAccount = codexRunAccount(launch, connection)
+    if (launchAccount.kind === 'kept') {
+      authRetirement.resetKeptCodexAttemptAuth(attempt)
+    }
     attempt.open = (openInput) => {
       const codexHome =
         launchAccount.kind === 'kept'
@@ -285,13 +284,14 @@ export async function acquireCodexStructuredSession(input: {
     }
     return { process, acquisitionGeneration, launchAccount }
   } catch (error) {
+    const failure = codexUnsentAcquireFailure(error, launchHome)
     acquisitions.endings.retire(sessionId, acquisitionGeneration)
     if (sessions.get(sessionId)?.connection !== acquisition.connection) {
-      return await closeFailedCodexAcquisition({
+      return await acqLifecycle.closeFailedCodexAcquisition({
         sessionId,
         registry: acquisitions,
         attempt,
-        cause: error,
+        cause: failure,
         dispose: () => {
           unbindReadingControl?.()
           translator?.dispose()
@@ -299,7 +299,7 @@ export async function acquireCodexStructuredSession(input: {
       })
     }
     acquisitions.deleteIfCurrent(sessionId, attempt)
-    throw error
+    throw failure
   } finally {
     attempt.finish()
   }

@@ -18,14 +18,19 @@ const FIRST_SIGHTING_RETRY_MS = 60_000
 export class DeviceRegistrySightings extends DeviceRegistryStore {
   /** First sightings this session, kept even when their persist failed. */
   protected readonly seenDeviceIds = new Set<string>()
+  /** Offers made `separate`, this session: after a restart an unused one is any old offer. */
+  protected readonly separateOfferIds = new Set<string>()
   private readonly pendingFirstPairingNotifications = new Set<string>()
   /** Dirty generation of the newest urgent change queued during a flush; stale once persisted. */
   private queuedUrgentGeneration = 0
   private readonly queuedTimestampOnlyDeviceIds = new Set<string>()
 
-  /** A paired client's offers only when `createdByDeviceId` is given; the owner's call sees every one. */
+  /** A paired client's offers only when `createdByDeviceId` is given; the owner's call sees every one
+   *  but a `separate` offer. */
   listPendingDevices(scope: DeviceScope, createdByDeviceId?: string): DeviceEntry[] {
-    const offers = pendingPairingOffers(this.devices, scope, this.seenDeviceIds)
+    const offers = pendingPairingOffers(this.devices, scope, this.seenDeviceIds).filter(
+      (offer) => !this.separateOfferIds.has(offer.deviceId)
+    )
     return createdByDeviceId === undefined
       ? offers
       : offers.filter((offer) => offer.createdByDeviceId === createdByDeviceId)
