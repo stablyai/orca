@@ -28,8 +28,9 @@ import { ChildStdioMcpTransport, logChildStderr } from './child-stdio-mcp-transp
 import { prepareLinuxFdClosingLaunch } from '../../daemon/launch/daemon-fd-closing-exec'
 import { answerNoSession, answerSessionGone, cut } from './shared-mcp-http-answers'
 import { SharedMcpResourceSubscriptions } from './shared-mcp-resource-subscriptions'
-import { WaitingToolCalls } from './shared-mcp-elicitation'
-import { abortAll, initializeChild, McpPeer, minLoggingLevel } from './shared-mcp-peer'
+import { ForwardedRequests } from './shared-mcp-elicitation'
+import { SharedMcpChildPeer } from './shared-mcp-child-peer'
+import { abortAll, initializeChild, minLoggingLevel } from './shared-mcp-peer'
 import {
   closeAgentSession,
   evictIdleSessionsOverCap,
@@ -62,11 +63,11 @@ export class SharedMcpStartFailed extends Error {
 export class SharedMcpProcess {
   /** Settles once the child answered initialize; rejects when it couldn't start. */
   readonly ready: Promise<void>
-  private readonly client = new McpPeer()
+  private readonly client = new SharedMcpChildPeer()
   /** The child's answer to Orca's initialize, which every agent session is introduced with. */
   private child: InitializeResult | null = null
   private readonly sessions = new Map<string, AgentSession>()
-  private readonly toolCalls = new WaitingToolCalls()
+  private readonly forwarded = new ForwardedRequests()
   private readonly subscriptions = new SharedMcpResourceSubscriptions((id) => this.sessions.has(id))
   private process: ChildProcessWithoutNullStreams | null = null
   /** Settles once its child has exited, or at once if it never started one. */
@@ -104,7 +105,7 @@ export class SharedMcpProcess {
       if (request.method !== 'elicitation/create') {
         throw new McpError(ErrorCode.MethodNotFound, `Orca doesn't relay ${request.method}`)
       }
-      return this.toolCalls.relayElicitation(request, extra.signal, CALL_TIMEOUT_MS)
+      return this.forwarded.relayElicitation(request, extra.signal, CALL_TIMEOUT_MS)
     }
     this.client.onerror = (error) => {
       if (!this.stopped) {
@@ -288,18 +289,18 @@ export class SharedMcpProcess {
     // while it waits on a resource's first subscribe.
     const cancelled = (): void => session.transport.closeSSEStream(extra.requestId)
     signal.addEventListener('abort', cancelled, { once: true })
-    const reply =
-      this.subscriptions.forward(
-        request,
-        session.transport.sessionId ?? '',
-        () => this.client.passOn(request, extra, undefined, CALL_TIMEOUT_MS),
-        { signal, unsubscribe: (uri) => this.unsubscribeChild(uri) }
-      ) ?? this.client.passOn(request, extra, signal, CALL_TIMEOUT_MS)
-    const tracked =
-      request.method === 'tools/call'
-        ? this.toolCalls.track({ session, extra, signal }, reply)
-        : reply
-    return tracked.finally(() => signal.removeEventListener('abort', cancelled))
+    return this.forwarded
+      .track(
+        { session, extra, signal },
+        (watch) =>
+          this.subscriptions.forward(
+            request,
+            session.transport.sessionId ?? '',
+            () => this.client.passOn(request, extra, undefined, CALL_TIMEOUT_MS, watch),
+            { signal, unsubscribe: (uri) => this.unsubscribeChild(uri) }
+          ) ?? this.client.passOn(request, extra, signal, CALL_TIMEOUT_MS, watch)
+      )
+      .finally(() => signal.removeEventListener('abort', cancelled))
   }
 
   private ended(session: AgentSession): void {

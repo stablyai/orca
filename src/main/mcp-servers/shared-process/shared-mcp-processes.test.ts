@@ -31,12 +31,13 @@ import { SharedMcpProcesses } from './shared-mcp-processes'
 // A stdio MCP server whose one tool names the process that answered and its MARK env; it logs the
 // resource subscriptions it's asked for. Its ask tool elicits a name and answers with the reply (its
 // ask-url tool does so in url mode, if the client declared it); it logs how each of its elicitations
-// ended. Its hold tool never answers. With LINGER it outlives SIGTERM and its stdin ending.
+// ended. Its hold tool answers once the release tool is called, and prompts never answer. With LINGER it outlives SIGTERM and its stdin ending.
 const SERVER = `
 require('node:fs').appendFileSync(process.argv[2], process.pid + '\\n')
 if (process.env.LINGER) { process.on('SIGTERM', () => {}); setInterval(() => {}, 60_000) }
 let buf = ''
 let canUrl = false
+const held = []
 const pending = new Map()
 const send = (m) => process.stdout.write(JSON.stringify(m) + '\\n')
 process.stdin.on('data', (c) => {
@@ -46,7 +47,9 @@ process.stdin.on('data', (c) => {
     if (m.method === 'notifications/cancelled') require('node:fs').appendFileSync(process.argv[2] + '.cancelled', 'cancelled\\n')
     if (m.id === undefined) continue
     if (m.method === undefined) { require('node:fs').appendFileSync(process.argv[2] + '.answers', (m.error ? 'error' : m.result.action) + '\\n'); const asked = pending.get(m.id); pending.delete(m.id); if (asked !== undefined) send({ jsonrpc: '2.0', id: asked, result: { content: [{ type: 'text', text: m.error ? 'error' : m.result.action + ':' + JSON.stringify(m.result.content ?? {}) }] } }); continue }
-    if (m.method === 'tools/call' && m.params.name === 'hold') continue
+    if (m.method === 'tools/call' && m.params.name === 'hold') { held.push(m.id); continue }
+    if (m.method === 'tools/call' && m.params.name === 'release') for (const id of held.splice(0)) send({ jsonrpc: '2.0', id, error: { code: 0, message: 'Request cancelled' } })
+    if (m.method === 'prompts/get') { require('node:fs').appendFileSync(process.argv[2] + '.prompts', 'get\\n'); continue }
     if (m.method === 'initialize') canUrl = !!m.params.capabilities.elicitation?.url
     if (m.method === 'tools/call' && m.params.name === 'ask-url' && canUrl) { pending.set('ask-' + m.id, m.id); send({ jsonrpc: '2.0', id: 'ask-' + m.id, method: 'elicitation/create', params: { mode: 'url', message: 'Sign in', url: 'https://example.com/auth', elicitationId: 'e1' } }); continue }
     if (m.method === 'tools/call' && m.params.name === 'ask') { pending.set('ask-' + m.id, m.id); send({ jsonrpc: '2.0', id: 'ask-' + m.id, method: 'elicitation/create', params: { message: 'Name?', requestedSchema: { type: 'object', properties: { name: { type: 'string' } } } } }); continue }
@@ -245,7 +248,9 @@ describe('SharedMcpProcesses', () => {
     const reader = call.body!.getReader()
     let seen = ''
     while (!seen.includes('elicitation/create')) {
-      seen += new TextDecoder().decode((await reader.read()).value)
+      const chunk = await reader.read()
+      expect(chunk.done).toBe(false)
+      seen += new TextDecoder().decode(chunk.value)
     }
     dropped.abort()
     await reader.cancel().catch(() => {})
@@ -282,6 +287,15 @@ describe('SharedMcpProcesses', () => {
     await expect.poll(() => existsSync(join(dir, 'pids.cancelled')), POLL).toBe(true)
 
     // The child's request could be the held call's, so only that call's own agent may see it.
+    expect(await ask(b)).toBe('error')
+    expect(await ask(a)).toBe('accept:{"name":"a"}')
+    // Answered at last, so nothing of a's is running any more.
+    await ask(a, 'release')
+    expect(await ask(b)).toBe('accept:{"name":"b"}')
+
+    // Any request can make the child ask, not only a tool call; its own agent's may overlap.
+    void a.getPrompt({ name: 'p' }).catch(() => {})
+    await expect.poll(() => existsSync(join(dir, 'pids.prompts')), POLL).toBe(true)
     expect(await ask(b)).toBe('error')
     expect(await ask(a)).toBe('accept:{"name":"a"}')
     await Promise.all([a.close(), b.close()])

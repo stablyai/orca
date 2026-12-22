@@ -1,4 +1,4 @@
-// Relays an elicitation the child raises while a tool call waits on it to that call's agent.
+// Relays an elicitation the child raises while a request waits on it to that request's agent.
 import {
   ErrorCode,
   McpError,
@@ -9,12 +9,13 @@ import {
   type Result
 } from '@modelcontextprotocol/sdk/types.js'
 import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js'
+import type { ChildRequestWatch } from './shared-mcp-child-peer'
 import type { AgentSession } from './shared-mcp-session'
 
-export type ToolCall = {
+type ForwardedRequest = {
   session: AgentSession
   extra: RequestHandlerExtra<Request, Notification>
-  /** Aborts when the call's agent cancels it or its HTTP request ends, unlike `extra.signal` alone. */
+  /** Aborts when its agent cancels it or its HTTP request ends, unlike `extra.signal` alone. */
   signal: AbortSignal
 }
 
@@ -37,49 +38,61 @@ function supportsElicitationMode(capabilities: ClientCapabilities | null, mode: 
   return elicitation[requested] !== undefined
 }
 
-/** The tool calls waiting on the child, so a request it sends mid-call can reach that call's agent. */
-export class WaitingToolCalls {
-  private readonly calls = new Set<ToolCall>()
-  /** Sessions, ended ones too, with a call the child may still work on though nobody waits. */
-  private readonly unfinished = new Set<string | undefined>()
+/** The agents' requests the child may be working on, any of which can be what it asks a person about. */
+export class ForwardedRequests {
+  private readonly waiting = new Set<ForwardedRequest>()
+  /** Cancelled or timed-out ones: a child needn't stop for either, so each counts until answered. */
+  private readonly unfinished = new Set<{ sessionId: string | undefined }>()
 
-  async track(call: ToolCall, reply: Promise<Result>): Promise<Result> {
-    this.calls.add(call)
+  async track(
+    request: ForwardedRequest,
+    send: (watch: ChildRequestWatch) => Promise<Result>
+  ): Promise<Result> {
+    const mark = { sessionId: request.session.transport.sessionId }
+    let owed = false
+    this.waiting.add(request)
     try {
-      return await reply
+      return await send({
+        sent: () => {
+          owed = true
+        },
+        answered: () => {
+          owed = false
+          this.unfinished.delete(mark)
+        }
+      })
     } catch (error) {
-      // A child needn't stop for a cancel or a timeout, nor say when it did.
-      const timedOut = error instanceof McpError && error.code === ErrorCode.RequestTimeout
-      if (call.signal.aborted || timedOut) {
-        this.unfinished.add(call.session.transport.sessionId)
+      if (owed) {
+        this.unfinished.add(mark)
       }
       throw error
     } finally {
-      this.calls.delete(call)
+      this.waiting.delete(request)
     }
   }
 
-  /** Sends the child's `elicitation/create` to the agent of the one tool call that can have asked. */
+  /** Sends the child's `elicitation/create` to the one agent whose request can have asked. */
   relayElicitation(
     { method, params }: Request,
     childSignal: AbortSignal,
     timeout: number
   ): Promise<Result> {
-    // The child can't say which call asks, so any other agent's call it may be working on refuses it.
-    const [call, ...others] = this.calls
+    const request = [...this.waiting].at(-1)
+    const sessionId = request?.session.transport.sessionId
+    // The child can't say which request asks, so another agent's possible one refuses it.
     if (
-      !call ||
-      others.length > 0 ||
-      [...this.unfinished].some((id) => id !== call.session.transport.sessionId) ||
-      !supportsElicitationMode(call.session.capabilities(), params?.mode)
+      !request ||
+      [...this.waiting].some((other) => other.session !== request.session) ||
+      [...this.unfinished].some((mark) => mark.sessionId !== sessionId) ||
+      !supportsElicitationMode(request.session.capabilities(), params?.mode)
     ) {
       throw new McpError(
         ErrorCode.InvalidRequest,
         'No single agent that supports this elicitation mode is waiting on this server'
       )
     }
-    return call.extra.sendRequest({ method, ...(params ? { params } : {}) }, ResultSchema, {
-      signal: AbortSignal.any([childSignal, call.signal]),
+    return request.extra.sendRequest({ method, ...(params ? { params } : {}) }, ResultSchema, {
+      signal: AbortSignal.any([childSignal, request.signal]),
       timeout
     })
   }
