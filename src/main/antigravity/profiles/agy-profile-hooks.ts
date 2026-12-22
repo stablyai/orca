@@ -1,3 +1,4 @@
+import type { ProfileAccounts } from './antigravity-profile-metadata'
 import assert from 'node:assert/strict'
 import type { BigIntStats } from 'node:fs'
 import { stat } from 'node:fs/promises'
@@ -198,7 +199,7 @@ export function createProfileHooks(configStatus: typeof Hooks.configStatus) {
     const { profileAccounts } = await import('./antigravity-profile-accounts.js')
     const data = getProfileUserDataPath()
     const store = profileAccounts(data)
-    let state
+    let state: ProfileAccounts | null
     try {
       state = mode === 'status' ? await store.load() : await store.read()
     } catch {
