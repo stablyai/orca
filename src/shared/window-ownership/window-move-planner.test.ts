@@ -139,29 +139,29 @@ describe('shared window move planner', () => {
     const newWindow: WindowMoveAction = { action: 'new-window' }
 
     const cases: readonly [WindowClaim, string | null, string | undefined, WindowMoveAction][] = [
-      // Bot on Main -> new-window, claim into bot windows, refuse main/ws/proj/tab
+      // Bot on Main -> new-window, claim into bot or workspace windows, refuse main/proj/tab
       [botMain, null, MAIN_WINDOW_KEY, newWindow],
       [botMain, MAIN_WINDOW_KEY, MAIN_WINDOW_KEY, refuse('same_window')],
       [botMain, 'win-bot-solo', MAIN_WINDOW_KEY, claim('win-bot-solo')],
       [botMain, 'win-bot-multi', MAIN_WINDOW_KEY, claim('win-bot-multi')],
-      [botMain, 'win-ws-solo', MAIN_WINDOW_KEY, refuse('incompatible_target')],
+      [botMain, 'win-ws-solo', MAIN_WINDOW_KEY, claim('win-ws-solo')],
       [botMain, 'win-proj', MAIN_WINDOW_KEY, refuse('incompatible_target')],
       [botMain, 'win-tab', MAIN_WINDOW_KEY, refuse('incompatible_target')],
-      // Sole bot -> refuse new-window, release to Main, claim into other bot window
+      // Sole bot -> refuse new-window, release to Main, claim into other bot or workspace window
       [botSolo, null, 'win-bot-solo', refuse('already_sole_claim')],
       [botSolo, MAIN_WINDOW_KEY, 'win-bot-solo', release('win-bot-solo', MAIN_WINDOW_KEY)],
       [botSolo, 'win-bot-multi', 'win-bot-solo', claim('win-bot-multi')],
       [botSolo, 'win-bot-solo', 'win-bot-solo', refuse('same_window')],
-      [botSolo, 'win-ws-solo', 'win-bot-solo', refuse('incompatible_target')],
+      [botSolo, 'win-ws-solo', 'win-bot-solo', claim('win-ws-solo')],
       // Multi-claim bot -> tear off, release to Main, or claim into other bot window
       [botMultiA, null, 'win-bot-multi', newWindow],
       [botMultiA, MAIN_WINDOW_KEY, 'win-bot-multi', release('win-bot-multi', MAIN_WINDOW_KEY)],
       [botMultiA, 'win-bot-solo', 'win-bot-multi', claim('win-bot-solo')],
-      // Workspace on Main -> new-window, claim into workspace windows, refuse bot/proj/tab
+      // Workspace on Main -> new-window, claim into workspace or bot windows, refuse proj/tab
       [wsMain, null, MAIN_WINDOW_KEY, newWindow],
       [wsMain, 'win-ws-solo', MAIN_WINDOW_KEY, claim('win-ws-solo')],
       [wsMain, 'win-ws-multi', MAIN_WINDOW_KEY, claim('win-ws-multi')],
-      [wsMain, 'win-bot-solo', MAIN_WINDOW_KEY, refuse('incompatible_target')],
+      [wsMain, 'win-bot-solo', MAIN_WINDOW_KEY, claim('win-bot-solo')],
       [wsMain, 'win-proj', MAIN_WINDOW_KEY, refuse('incompatible_target')],
       [wsMain, 'win-tab', MAIN_WINDOW_KEY, refuse('incompatible_target')],
       // Sole workspace -> refuse new-window, release to Main, claim into other workspace window
@@ -223,6 +223,12 @@ describe('shared window move planner', () => {
         label: 'Main Window',
         action: 'release',
         releaseWindowKey: 'win-bot'
+      },
+      {
+        kind: 'workspace',
+        windowKey: 'win-ws',
+        label: 'ws-solo',
+        action: 'claim'
       },
       {
         kind: 'bot',
@@ -313,6 +319,20 @@ describe('shared window move planner', () => {
         kind: 'bot',
         windowKey: 'win-bot-multi',
         label: 'bot-multi-a, bot-multi-b',
+        action: 'claim',
+        disabled: true
+      },
+      {
+        kind: 'workspace',
+        windowKey: 'win-ws-solo',
+        label: 'ws-solo',
+        action: 'claim',
+        disabled: true
+      },
+      {
+        kind: 'workspace',
+        windowKey: 'win-ws-multi',
+        label: 'ws-multi-a, ws-multi-b',
         action: 'claim',
         disabled: true
       }

@@ -13,6 +13,7 @@ import {
   encodeWindowOwnershipPayload,
   hasMembershipClaim,
   isFloatingTerminalWindowClaim,
+  persistedKindForWindowClaims,
   type ClaimItemIdentity,
   type WindowClaim,
   type WindowClaims,
@@ -298,7 +299,11 @@ export class WindowOwnershipState {
       claims[0]?.kind === 'group'
         ? persistedParentOf(this, claims[0], roots, windowKey)
         : sharedParentWindowKeyOfClaims(claims, this.currentWindowClaims(), roots, windowKey)
-    ports.persistence.setWindowPayload(windowKey, payload, { parentWindowKey })
+    const kind = persistedKindForWindowClaims(claims)
+    ports.persistence.setWindowPayload(windowKey, payload, {
+      parentWindowKey,
+      ...(kind !== undefined ? { kind } : {})
+    })
   }
 
   updateWindowView(

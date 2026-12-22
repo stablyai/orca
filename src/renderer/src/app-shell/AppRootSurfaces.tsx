@@ -29,7 +29,7 @@ import { MacosUpdateRequirementHost } from '../components/macos-update-requireme
 import { shouldRenderPetOverlay } from '../components/pet/pet-overlay-visibility'
 import {
   isSecondaryAppWindow,
-  isSingleWorkspaceWindow
+  useWindowSupportsStatusBar
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -107,6 +107,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
   const petEnabled = useAppStore(surfaceSettings.selectAppRootSurfacePetEnabled)
   const telemetryOptedIn = useAppStore(surfaceSettings.selectAppRootSurfaceTelemetryOptedIn)
   const statusBarVisible = useAppStoreKey('statusBarVisible')
+  const supportsStatusBar = useWindowSupportsStatusBar()
   const persistedUIReady = useAppStoreKey('persistedUIReady')
   useWorkspaceDialogPreloads(persistedUIReady)
   const petVisible = useAppStoreKey('petVisible')
@@ -141,7 +142,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
           </OverlayBoundary>
         </Suspense>
       ) : null}
-      {statusBarVisible && !isSingleWorkspaceWindow() ? (
+      {statusBarVisible && supportsStatusBar ? (
         <Suspense fallback={<div className="h-6 min-h-[24px] shrink-0 bg-shell-frame" />}>
           <OverlayBoundary
             boundaryId="overlay.status-bar"

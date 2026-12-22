@@ -143,7 +143,7 @@ export type WindowOwnershipPersistencePort = {
   setWindowPayload(
     windowKey: string,
     payload: WindowOwnershipPayload,
-    options?: { parentWindowKey?: string }
+    options?: { parentWindowKey?: string; kind?: 'project' | 'bot' | 'workspace' | 'tab' }
   ): void
   clearWindowPayload(windowKey: string): void
 }

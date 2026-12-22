@@ -183,11 +183,11 @@ describe('window-drop-highlight', () => {
 
     try {
       expect(probe(main, 900, [{ claim: WS_A }])).toEqual({ 'win-ws': 'allowed' })
-      expect(probe(main, 1700, [{ claim: WS_A }])).toEqual({ 'win-bot': 'refused' })
+      expect(probe(main, 1700, [{ claim: WS_A }])).toEqual({ 'win-bot': 'allowed' })
       expect(probe(main, 2500, [{ claim: WS_A }])).toEqual({ 'win-proj': 'refused' })
       expect(probe(main, 3300, [{ claim: WS_A }])).toEqual({ 'win-tab': 'refused' })
       expect(probe(main, 1700, [{ claim: BOT_A }])).toEqual({ 'win-bot': 'allowed' })
-      expect(probe(main, 900, [{ claim: BOT_A }])).toEqual({ 'win-ws': 'refused' })
+      expect(probe(main, 900, [{ claim: BOT_A }])).toEqual({ 'win-ws': 'allowed' })
 
       expect(probe(ws, 200, [{ claim: WS_B }])).toEqual({ [MAIN_WINDOW_KEY]: 'allowed' })
       expect(probe(ws, 2500, [{ claim: WS_CHILD }])).toEqual({ 'win-proj': 'allowed' })
@@ -289,11 +289,11 @@ describe('window-drop-highlight', () => {
 
       bot.win.emit('focus')
       coordinator.update(main.entry, { x: 900, y: 200 })
-      expect(bot.sent).toEqual(['refused'])
+      expect(bot.sent).toEqual(['allowed'])
 
       ws.win.emit('focus')
       coordinator.update(main.entry, { x: 900, y: 200 })
-      expect(bot.sent).toEqual(['refused', null])
+      expect(bot.sent).toEqual(['allowed', null])
       expect(ws.sent).toEqual(['allowed'])
 
       const companion = addWindow({
@@ -352,19 +352,18 @@ describe('window-drop-highlight', () => {
       kind: 'workspace',
       bounds: { x: 800, y: 0, width: 800, height: 600 }
     })
-    const bot = addWindow({
-      windowKey: 'win-bot',
-      kind: 'bot',
+    const proj = addWindow({
+      windowKey: 'win-proj',
+      kind: 'project',
       bounds: { x: 1600, y: 0, width: 800, height: 600 }
     })
     const snapshot: WindowOwnershipSnapshot = {
       claims: [
         { windowKey: 'win-ws', claims: [WS_B] },
-        { windowKey: 'win-bot', claims: [BOT_B] }
+        { windowKey: 'win-proj', claims: [PROJ_A] }
       ],
       ownerByWorkspace: {
-        [workspaceIdentityOf(HOST, WS_B.workspaceKey)]: 'win-ws',
-        [workspaceIdentityOf(HOST, BOT_B.homeWorkspaceKey)]: 'win-bot'
+        [workspaceIdentityOf(HOST, WS_B.workspaceKey)]: 'win-ws'
       }
     }
     const coordinator = createWindowDropHighlightCoordinator({
@@ -375,7 +374,7 @@ describe('window-drop-highlight', () => {
       const label = { kind: 'name', name: 'Release Notes' } as const
       coordinator.update(main.entry, { x: 5000, y: 200, items: [{ claim: WS_A }], label })
       expect(ws.sent).toEqual([])
-      expect(bot.sent).toEqual([])
+      expect(proj.sent).toEqual([])
 
       coordinator.update(main.entry, { x: 900, y: 200 })
       coordinator.update(main.entry, { x: 950, y: 250 })
@@ -383,13 +382,13 @@ describe('window-drop-highlight', () => {
 
       coordinator.update(main.entry, { x: 1700, y: 200 })
       expect(ws.sent).toEqual(['allowed', null])
-      expect(bot.sent).toEqual(['refused'])
+      expect(proj.sent).toEqual(['refused'])
       // Only the window that accepts the drop learns what is dragged.
       expect(ws.labels).toEqual([label])
-      expect(bot.labels).toEqual([])
+      expect(proj.labels).toEqual([])
 
       coordinator.update(main.entry, { x: 5000, y: 200 })
-      expect(bot.sent).toEqual(['refused', null])
+      expect(proj.sent).toEqual(['refused', null])
 
       coordinator.update(main.entry, { x: 900, y: 200 })
       coordinator.clearFromSender(ws.win.webContents.id)
@@ -398,7 +397,7 @@ describe('window-drop-highlight', () => {
       expect(ws.sent.at(-1)).toBeNull()
 
       coordinator.update(main.entry, { x: 1700, y: 200, items: [{ claim: WS_A }] })
-      bot.win.closeNow()
+      proj.win.closeNow()
       coordinator.update(main.entry, { x: 900, y: 200 })
       expect(ws.sent.at(-1)).toBe('allowed')
 

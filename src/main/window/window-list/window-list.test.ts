@@ -786,4 +786,49 @@ describe('window list persistence and sequenced restore', () => {
       'tab'
     ])
   })
+
+  it('persists updated kind metadata when a sidebar window changes primary claim kind and honors filter kind overrides on restore', async () => {
+    const profileDir = mkdtempSync(join(tmpdir(), 'orca-window-list-kind-sync-'))
+    const coordinator = new AppWindowListCoordinator({ saveDebounceMs: 10 })
+    try {
+      await coordinator.initialize(profileDir)
+      const mainWin = new FakeBrowserWindow({ x: 0, y: 0, width: 1200, height: 800 })
+      const secondaryWin = new FakeBrowserWindow({ x: 100, y: 100, width: 960, height: 700 })
+      registerAppWindow(asBrowserWindow(mainWin), {
+        kind: 'main',
+        restore: 'window-list',
+        windowKey: 'main'
+      })
+      registerAppWindow(asBrowserWindow(secondaryWin), {
+        kind: 'bot',
+        restore: 'window-list',
+        windowKey: 'win-mixed'
+      })
+
+      coordinator.setWindowPayload('win-mixed', { v: 1 }, { kind: 'workspace' })
+      expect(coordinator.snapshot().find((row) => row.windowKey === 'win-mixed')?.kind).toBe(
+        'workspace'
+      )
+
+      const plan = planWindowRestore(
+        [
+          {
+            windowKey: 'win-mixed',
+            kind: 'bot',
+            bounds: { x: 100, y: 100, width: 960, height: 700 },
+            display: { id: 1 }
+          }
+        ],
+        {
+          supportedSecondaryKinds: new Set(['project', 'bot', 'workspace', 'tab']),
+          filter: () => ({ restorable: true, kind: 'workspace', payload: { v: 1 } })
+        }
+      )
+      expect(plan.secondaries).toHaveLength(1)
+      expect(plan.secondaries[0].kind).toBe('workspace')
+    } finally {
+      coordinator.dispose()
+      rmSync(profileDir, { recursive: true, force: true })
+    }
+  })
 })

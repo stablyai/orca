@@ -587,4 +587,86 @@ describe('project-window sidebar scoping from O1 snapshot (§3b)', () => {
       'b-child'
     ])
   })
+
+  it('dedups bot workers under Projects in mixed windows while always showing directly moved bot-created workspaces', () => {
+    const botHomeKey = folderWorkspaceKey('bot-home-1')
+    const botHomeIdentity = workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, botHomeKey)
+    const botWorker = makeWorktree('a-bot-worker', 'repo-a')
+    const movedBotWorker = makeWorktree('a-moved-worker', 'repo-a')
+    const movedWorkerChild = makeWorktree('a-moved-child', 'repo-a')
+    const plainWorkspace = makeWorktree('a-plain', 'repo-a')
+
+    const lineageById = {
+      'a-bot-worker': makeLineage('a-bot-worker', botHomeKey),
+      'a-moved-worker': makeLineage('a-moved-worker', botHomeKey),
+      'a-moved-child': makeLineage('a-moved-child', 'a-moved-worker')
+    }
+    const lineageParentIdentities: SidebarLineageParentIdentities = new Map([
+      [getWorktreeHostIdentity(botWorker), botHomeIdentity],
+      [getWorktreeHostIdentity(movedBotWorker), botHomeIdentity],
+      [getWorktreeHostIdentity(movedWorkerChild), getWorktreeHostIdentity(movedBotWorker)]
+    ])
+
+    const snapshot: WindowOwnershipSnapshot = {
+      claims: [
+        {
+          windowKey: 'win-mixed',
+          windowNumber: 2,
+          claims: [
+            {
+              kind: 'bot',
+              hostId: LOCAL_EXECUTION_HOST_ID,
+              homeWorkspaceKey: botHomeKey,
+              botId: 'bot-1'
+            },
+            {
+              kind: 'workspace',
+              hostId: LOCAL_EXECUTION_HOST_ID,
+              workspaceKey: 'a-moved-worker'
+            },
+            {
+              kind: 'workspace',
+              hostId: LOCAL_EXECUTION_HOST_ID,
+              workspaceKey: 'a-plain'
+            }
+          ]
+        }
+      ],
+      ownerByWorkspace: {
+        [botHomeIdentity]: 'win-mixed',
+        [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'a-bot-worker')]: 'win-mixed',
+        [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'a-moved-worker')]: 'win-mixed',
+        [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'a-moved-child')]: 'win-mixed',
+        [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'a-plain')]: 'win-mixed'
+      }
+    }
+
+    const rows = buildProjectWindowRows({
+      repos: [repoA],
+      worktrees: [botWorker, movedBotWorker, movedWorkerChild, plainWorkspace],
+      lineageById,
+      lineageParentIdentities,
+      projectWindowScope: {
+        kind: 'workspace',
+        windowKey: 'win-mixed',
+        hostId: LOCAL_EXECUTION_HOST_ID,
+        workspaceKey: 'a-moved-worker',
+        workspaceKeys: ['a-moved-worker', 'a-plain'],
+        workspaceTargets: [
+          { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: 'a-moved-worker' },
+          { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: 'a-plain' }
+        ],
+        botHomeIdentities: [botHomeIdentity],
+        repoId: 'repo-a',
+        repoTargets: [{ hostId: LOCAL_EXECUTION_HOST_ID, repoId: 'repo-a' }],
+        snapshot
+      }
+    })
+
+    const shownIds = rows.filter((r) => r.type === 'item').map((r) => r.worktree.id)
+    expect(shownIds).toContain('a-moved-worker')
+    expect(shownIds).toContain('a-moved-child')
+    expect(shownIds).toContain('a-plain')
+    expect(shownIds).not.toContain('a-bot-worker')
+  })
 })

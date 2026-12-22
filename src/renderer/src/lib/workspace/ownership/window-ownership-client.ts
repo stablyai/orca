@@ -17,17 +17,12 @@ import type {
   WindowMoveDestinationsResult
 } from '../../../../../shared/window-ownership/window-ownership-contracts'
 import {
-  canHidePoppedOut,
   currentWindowKey,
-  currentWindowKind,
   isBotWindow,
   isMainWindow,
   isProjectWindow,
-  isSecondaryAppWindow,
-  isSetWindow,
-  isSingleWorkspaceWindow,
-  isTabWindow,
-  isWorkspaceWindow
+  isSecondarySidebarWindow,
+  isTabWindow
 } from './window-ownership-identity'
 import {
   botClaimsForWindowKey,
@@ -50,21 +45,8 @@ import {
   type WindowMoveDestinationsOptions
 } from './window-move-client'
 
-export {
-  canHidePoppedOut,
-  currentWindowKey,
-  currentWindowKind,
-  isBotWindow,
-  isMainWindow,
-  isProjectWindow,
-  isSecondaryAppWindow,
-  isSetWindow,
-  isSingleWorkspaceWindow,
-  isTabWindow,
-  isWorkspaceWindow,
-  workspaceIdentityForRenderer,
-  workspaceRefForRenderer
-}
+export * from './window-ownership-identity'
+export { workspaceIdentityForRenderer, workspaceRefForRenderer }
 
 export {
   claimWindowItem,
@@ -109,17 +91,21 @@ export function useWindowOwnershipSnapshot(): WindowOwnershipSnapshot {
   )
 }
 
-/** The workspace a workspace or tab window draws, from its primary claim. */
+/** The workspace a tab or secondary sidebar window draws, from its primary tab or first workspace claim. */
 export function currentWindowWorkspaceRef(
   snapshot: WindowOwnershipSnapshot = currentSnapshot
 ): WindowWorkspaceRef | null {
-  if (!isSingleWorkspaceWindow()) {
+  if (isTabWindow()) {
+    const claim = primaryClaimForCurrentWindow(snapshot)
+    return claim?.kind === 'group'
+      ? { hostId: claim.hostId, workspaceKey: claim.workspaceKey }
+      : null
+  }
+  if (!isSecondarySidebarWindow()) {
     return null
   }
-  const claim = primaryClaimForCurrentWindow(snapshot)
-  return claim?.kind === 'workspace' || claim?.kind === 'group'
-    ? { hostId: claim.hostId, workspaceKey: claim.workspaceKey }
-    : null
+  const claim = workspaceClaimsForWindowKey(currentWindowKey(), snapshot)[0]
+  return claim ? { hostId: claim.hostId, workspaceKey: claim.workspaceKey } : null
 }
 
 /** Tab windows other than this one holding groups of this workspace; empty when none is popped out. */
@@ -157,7 +143,7 @@ export function useCurrentWindowProjectClaim(): ProjectWindowClaim | null {
 export const currentWindowBotClaims = (
   snapshot: WindowOwnershipSnapshot = currentSnapshot
 ): readonly BotWindowClaim[] =>
-  isBotWindow() ? botClaimsForWindowKey(currentWindowKey(), snapshot) : []
+  isSecondarySidebarWindow() ? botClaimsForWindowKey(currentWindowKey(), snapshot) : []
 
 export const useCurrentWindowBotClaims = (): readonly BotWindowClaim[] => {
   const snapshot = useWindowOwnershipSnapshot()
@@ -167,7 +153,18 @@ export const useCurrentWindowBotClaims = (): readonly BotWindowClaim[] => {
 export const currentWindowWorkspaceClaims = (
   snapshot: WindowOwnershipSnapshot = currentSnapshot
 ): readonly WorkspaceWindowClaim[] =>
-  isWorkspaceWindow() ? workspaceClaimsForWindowKey(currentWindowKey(), snapshot) : []
+  isSecondarySidebarWindow() ? workspaceClaimsForWindowKey(currentWindowKey(), snapshot) : []
+
+/** Whether this window renders the bottom status bar: main, project, or any sidebar window holding bots. */
+export const useWindowSupportsStatusBar = (): boolean => {
+  const snapshot = useWindowOwnershipSnapshot()
+  return (
+    isMainWindow() ||
+    isProjectWindow() ||
+    (isSecondarySidebarWindow() &&
+      (ownershipSnapshotHydrated ? currentWindowBotClaims(snapshot).length > 0 : isBotWindow()))
+  )
+}
 
 export const currentWindowProjectScope = (
   snapshot: WindowOwnershipSnapshot = currentSnapshot
