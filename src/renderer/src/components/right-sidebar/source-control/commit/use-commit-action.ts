@@ -1,4 +1,4 @@
-import { useTaskFolderMemberReview } from '../panel/task-folder-member-review'
+import { useTaskFolderMemberReview, type MemberProof } from '../panel/task-folder-member-review'
 import { GIT_GRAPH_REFRESH_EVENT } from '@/lib/source-control/graph/git-graph-refresh-event'
 import { hostCopyCodedText } from '@/lib/host-copy/host-copy-text'
 import type { GitCommitOutcome } from '../../../../../../shared/host-copy/host-copy'
@@ -56,6 +56,7 @@ export function useSourceControlCommitAction({
       messageOverride?: string,
       options?: {
         skipStagedSnapshotCheck?: boolean
+        memberProof?: MemberProof
         skipActiveConflictCheck?: boolean
         target?: SourceControlOperationTarget
       }
@@ -93,7 +94,7 @@ export function useSourceControlCommitAction({
           try {
             const commitResult =
               memberReview && memberReview.memberRootPath === target.worktreePath
-                ? await memberReview.commit(message)
+                ? await memberReview.commit(message, options?.memberProof)
                 : await commitRuntimeGit(
                     {
                       // Route commits through workspace ownership rather than focused runtime.

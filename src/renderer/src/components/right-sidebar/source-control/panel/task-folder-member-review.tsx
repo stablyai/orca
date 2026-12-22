@@ -13,12 +13,17 @@ import { useTaskFolderStatus } from './use-task-folder-status'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 
-const MemberReview = createContext<{
+export type MemberProof = { token: string | undefined; refresh: () => Promise<string> }
+
+type MemberReviewActions = {
   memberRootPath: string
-  commit: (message: string) => Promise<{ success: true }>
-  push: (options: Parameters<typeof pushTaskFolderMember>[3]) => Promise<void>
+  capture?: () => MemberProof
+  scheduleStatus?: () => void
+  commit: (message: string, run?: MemberProof) => Promise<{ success: true }>
+  push: (options: Parameters<typeof pushTaskFolderMember>[3], run?: MemberProof) => Promise<void>
   refreshAndPush: (options: Parameters<typeof pushTaskFolderMember>[3]) => Promise<void>
-} | null>(null)
+}
+const MemberReview = createContext<MemberReviewActions | null>(null)
 
 export const useTaskFolderMemberReview = () => useContext(MemberReview)
 
@@ -78,6 +83,7 @@ function RoutedMemberReview({
     stale,
     failure,
     loadStatus,
+    scheduleStatus,
     refreshStatus,
     refreshing,
     invalidateStatus,
@@ -91,58 +97,72 @@ function RoutedMemberReview({
       proof.current = { snapshot, token: expected }
     }
   }, [snapshot, expected, isCurrentSnapshot])
-  const value = useMemo(
-    () => ({
+  const value = useMemo<MemberReviewActions>(() => {
+    const refresh = async (): Promise<string> => {
+      const next = await getTaskFolderStatus(
+        route,
+        {
+          workspaceRoot: task.taskFolderRoot ?? task.path,
+          members: [member],
+          memberRootPath: member.checkoutPath
+        },
+        true
+      )
+      const current = next.repositories.find((repo) => repo.rootPath === member.checkoutPath)
+      if (!current?.statusToken || current.error) {
+        throw new Error(current?.error ?? 'Repository could not be verified. Refresh and retry.')
+      }
+      return current.statusToken
+    }
+    const token = (run?: MemberProof) =>
+      run ? run.token : failure || stale ? undefined : proof.current.token
+    return {
       memberRootPath: member.checkoutPath,
-      commit: (message) => {
+      scheduleStatus,
+      capture: () => ({ token: token(), refresh }),
+      commit: (message, run) => {
         invalidateStatus()
         return commitTaskFolderMember(route, {
           memberRootPath: member.checkoutPath,
           message,
-          expectedStatus: failure || stale ? undefined : proof.current.token,
+          expectedStatus: token(run),
           stageAllIfIndexEmpty: false
         })
           .then((result) => {
             invalidateStatus()
             proof.current.token = result.statusToken
+            if (run) {
+              run.token = result.statusToken
+            }
             return { success: true as const }
           })
           .finally(loadStatus)
       },
-      push: async (options) => {
-        await pushTaskFolderMember(
-          route,
-          member.checkoutPath,
-          failure || stale ? undefined : proof.current.token,
-          options
-        ).finally(loadStatus)
+      push: async (options, run) => {
+        await pushTaskFolderMember(route, member.checkoutPath, token(run), options).finally(
+          loadStatus
+        )
       },
       refreshAndPush: async (options) => {
         invalidateStatus()
-        const next = await getTaskFolderStatus(
-          route,
-          {
-            workspaceRoot: task.taskFolderRoot ?? task.path,
-            members: [member],
-            memberRootPath: member.checkoutPath
-          },
-          true
+        const statusToken = await refresh()
+        proof.current.token = statusToken
+        await pushTaskFolderMember(route, member.checkoutPath, statusToken, options).finally(
+          loadStatus
         )
-        const current = next.repositories.find((repo) => repo.rootPath === member.checkoutPath)
-        if (!current?.statusToken || current.error) {
-          throw new Error(current?.error ?? 'Repository could not be verified. Refresh and retry.')
-        }
-        proof.current.token = current.statusToken
-        await pushTaskFolderMember(
-          route,
-          member.checkoutPath,
-          current.statusToken,
-          options
-        ).finally(loadStatus)
       }
-    }),
-    [member, route, task.taskFolderRoot, task.path, failure, stale, loadStatus, invalidateStatus]
-  )
+    }
+  }, [
+    member,
+    route,
+    task.taskFolderRoot,
+    task.path,
+    failure,
+    stale,
+    loadStatus,
+    scheduleStatus,
+    invalidateStatus
+  ])
   const verificationError =
     failure?.kind === 'failed'
       ? failure.reason

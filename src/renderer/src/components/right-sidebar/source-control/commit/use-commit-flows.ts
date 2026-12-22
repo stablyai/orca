@@ -1,4 +1,6 @@
-import { useCallback } from 'react'
+import { shouldForcePushWithLeaseForUpstream } from '../../../../../../shared/git/remotes/git-upstream-status'
+import { useCallback, useEffect, useRef } from 'react'
+import { useTaskFolderMemberReview } from '../panel/task-folder-member-review'
 import type { SourceControlPanelFoundation } from '../panel/use-panel-foundation'
 import { useSourceControlCreatePrIntentCommitMessage } from '../review/use-create-pr-intent-commit-message'
 import { useSourceControlConflictAbort } from '../sync/use-conflict-abort'
@@ -41,6 +43,40 @@ export function useSourceControlCommitFlows(foundation: SourceControlPanelFounda
     updateCommitMessageGenerationRecord,
     worktreePath
   } = foundation
+
+  const review = useTaskFolderMemberReview()
+  const { activeGitStatusHead: head, gitStatusLoaded } = foundation
+  const { staged } = grouped
+  const previous = useRef<{ head: typeof head; branchName: string; staged: typeof staged } | null>(
+    null
+  )
+  useEffect(() => {
+    if (!gitStatusLoaded || !review || review.memberRootPath !== worktreePath) {
+      previous.current = null
+      return
+    }
+    const last = previous.current
+    previous.current = { head, branchName, staged }
+    const { createPrIntentRun, isCommitting } = operationStore.getState()
+    if (!last || createPrIntentRun || isCommitting) {
+      return
+    }
+    const indexChanged =
+      last.staged !== staged &&
+      (last.staged.length !== staged.length ||
+        staged.some((entry, index) => {
+          const old = last.staged[index]
+          return (
+            entry.path !== old.path ||
+            entry.oldPath !== old.oldPath ||
+            entry.indexOid !== old.indexOid ||
+            entry.status !== old.status
+          )
+        }))
+    if (last.head !== head || last.branchName !== branchName || indexChanged) {
+      review.scheduleStatus?.()
+    }
+  }, [gitStatusLoaded, head, branchName, staged, review, worktreePath, operationStore])
 
   const commitAction = useSourceControlCommitAction({
     activeRepoTarget,
@@ -86,7 +122,7 @@ export function useSourceControlCommitFlows(foundation: SourceControlPanelFounda
     getCreatePrIntentOperationTarget,
     operationStore
   })
-  const remoteActionRunner = useSourceControlRemoteActionRunner({
+  const { runRemoteAction } = useSourceControlRemoteActionRunner({
     activeRepoTarget,
     activeWorktree,
     activeWorktreeId,
@@ -95,7 +131,6 @@ export function useSourceControlCommitFlows(foundation: SourceControlPanelFounda
     fastForwardBranch,
     fetchBranch,
     grouped,
-    handleCommit,
     operationStore,
     pullBranch,
     pushBranch,
@@ -103,11 +138,31 @@ export function useSourceControlCommitFlows(foundation: SourceControlPanelFounda
     refreshActiveGitStatusAfterMutation,
     refreshBranchCompareRef,
     refreshGitHistoryRef,
-    remoteStatus,
-    remoteStatusForActions,
     syncBranch,
     worktreePath
   })
+  // Run remote follow-ups only after commit succeeds.
+  const runCompoundCommitAction = useCallback(
+    async (remoteKind: 'push' | 'sync'): Promise<void> => {
+      const memberProof =
+        review && review.memberRootPath === worktreePath ? review.capture?.() : undefined
+      const ok = await handleCommit(undefined, { memberProof })
+      if (!ok) {
+        return
+      }
+      // Commit & Force Push retains remoteKind push; select the explicit lease-force path.
+      if (
+        remoteKind === 'push' &&
+        shouldForcePushWithLeaseForUpstream(remoteStatusForActions ?? remoteStatus)
+      ) {
+        await runRemoteAction('force_push', { memberProof })
+        return
+      }
+      await runRemoteAction(remoteKind, { memberProof })
+    },
+    [handleCommit, remoteStatus, remoteStatusForActions, runRemoteAction, review, worktreePath]
+  )
+
   const conflictAbort = useSourceControlConflictAbort({
     activeRepoTarget,
     activeWorktreeId,
@@ -144,7 +199,8 @@ export function useSourceControlCommitFlows(foundation: SourceControlPanelFounda
     handleCompleteMerge,
     ...commitMessageGeneration,
     ...createPrIntentCommitMessage,
-    ...remoteActionRunner,
+    runRemoteAction,
+    runCompoundCommitAction,
     ...conflictAbort,
     ...rebaseContinue
   }

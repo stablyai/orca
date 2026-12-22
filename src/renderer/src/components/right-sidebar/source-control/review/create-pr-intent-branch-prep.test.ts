@@ -1,7 +1,52 @@
 import { expect, it, vi } from 'vitest'
 import { runCreatePrIntentBranchPrep } from './create-pr-intent-branch-prep'
+import { createCreatePrIntentRunSnapshot } from './create-pr-intent-run-snapshot'
 
 type PrepInput = Parameters<typeof runCreatePrIntentBranchPrep>[0]
+
+it('rejects a replaced staged blob across a task fast-forward before auto-staging another file', async () => {
+  let first = true
+  const snapshot = createCreatePrIntentRunSnapshot({
+    initialEntries: [],
+    initialUpstreamStatus: undefined,
+    operationTarget: { worktreeId: 'wt', worktreePath: '/repo', target: { kind: 'local' } },
+    memberProof: { token: 'reviewed', refresh: async () => 'new' },
+    runIsCurrent: () => true,
+    setIsExecutingBulk: () => {},
+    token: {
+      repoId: 'repo',
+      worktreeId: 'wt',
+      worktreePath: '/repo',
+      branch: 'topic',
+      provider: 'github',
+      pinnedCopy: null,
+      startedAt: 0
+    },
+    refreshGitStatusForCreatePrIntent: async () => {
+      const before = first
+      first = false
+      return {
+        status: {
+          head: before ? 'old' : 'new',
+          branch: 'refs/heads/topic',
+          conflictOperation: 'unknown' as const,
+          entries: [
+            {
+              area: 'staged' as const,
+              status: 'modified' as const,
+              path: 'a',
+              indexOid: before ? 'a1' : 'b2'
+            },
+            { area: 'untracked' as const, status: 'untracked' as const, path: 'c' }
+          ]
+        },
+        upstreamStatus: { hasUpstream: true, ahead: 0, behind: before ? 1 : 0 }
+      }
+    }
+  })
+  await expect(snapshot.refreshIntentSnapshot()).resolves.toBe(true)
+  await expect(snapshot.refreshIntentSnapshot('fast-forward')).rejects.toThrow(/changed/)
+})
 
 it('stops before staging when the fast-forward left the local edits in the stash', async () => {
   const runRemoteAction = vi.fn(async () => ({ status: 'ok' as const, autostashConflict: true }))

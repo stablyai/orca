@@ -79,7 +79,7 @@ export async function runCreatePrIntentBranchPrep({
       })
       return false
     }
-    if (!(await refreshIntentSnapshot())) {
+    if (!(await refreshIntentSnapshot('fast-forward'))) {
       return false
     }
   }
@@ -143,6 +143,7 @@ export async function runCreatePrIntentBranchPrep({
     )
   })
   const committed = await handleCommit(message, {
+    memberProof: snapshot.memberProof,
     skipStagedSnapshotCheck: true,
     skipActiveConflictCheck: true,
     target: operationTarget
@@ -153,7 +154,7 @@ export async function runCreatePrIntentBranchPrep({
   if (!committed) {
     // Failed hooks may rewrite tracked files; restage their outputs so Create PR retries retain those changes.
     if (await refreshIntentSnapshot()) {
-      await stageLatestIntentPaths()
+      await stageLatestIntentPaths('recovery')
     }
     if (abortIfStale()) {
       return false

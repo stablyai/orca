@@ -1,5 +1,6 @@
 import { useSourceControlScope } from '../panel/worktree-scope'
 import { useCallback } from 'react'
+import { useTaskFolderMemberReview } from '../panel/task-folder-member-review'
 import { translate } from '@/i18n/i18n'
 import { createCreatePrIntentRunToken } from './create-pr-intent-flow'
 import { resolveWorktreeGitCopyNow } from '@/lib/workspace/ownership/worktree-git-copy'
@@ -78,6 +79,7 @@ export function useSourceControlCreatePrIntentRun({
   worktreePath: string | null
 }): { runCreatePrIntent: (options?: CreatePrIntentRunOptions) => Promise<void> } {
   const scope = useSourceControlScope()
+  const memberReview = useTaskFolderMemberReview()
   const runCreatePrIntent = useCallback(
     async (options?: CreatePrIntentRunOptions): Promise<void> => {
       if (
@@ -111,6 +113,10 @@ export function useSourceControlCreatePrIntentRun({
       })
       const operationTarget = getCreatePrIntentOperationTarget(token)
       const snapshot = createCreatePrIntentRunSnapshot({
+        memberProof:
+          memberReview?.memberRootPath === operationTarget.worktreePath
+            ? memberReview.capture?.()
+            : undefined,
         initialEntries: entries,
         initialUpstreamStatus: remoteStatus,
         operationTarget,
@@ -194,6 +200,7 @@ export function useSourceControlCreatePrIntentRun({
       isExecutingBulk,
       isGenerating,
       isRemoteOperationActive,
+      memberReview,
       operationStore,
       prGenerating,
       readHostedReviewCreationEligibilityForIntent,

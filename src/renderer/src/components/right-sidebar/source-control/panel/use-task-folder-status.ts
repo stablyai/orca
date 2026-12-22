@@ -43,10 +43,11 @@ export function useTaskFolderStatus(
   const invalidateStatus = useCallback(() => {
     generation.current++
   }, [])
-  const refresh = useRef<((wake: boolean) => void) | null>(null)
-  const loadStatus = useCallback(() => refresh.current?.(false), [])
+  const refresh = useRef<((reason: 'event' | 'load' | 'wake') => void) | null>(null)
+  const loadStatus = useCallback(() => refresh.current?.('load'), [])
+  const scheduleStatus = useCallback(() => refresh.current?.('event'), [])
   // The user's Refresh or Retry: it may start members' stopped WSL distros (E9).
-  const refreshStatus = useCallback(() => refresh.current?.(true), [])
+  const refreshStatus = useCallback(() => refresh.current?.('wake'), [])
 
   useEffect(() => {
     if (!enabled) {
@@ -168,14 +169,6 @@ export function useTaskFolderStatus(
         schedule()
       }
     }
-    const repoChange = ({ repoId }: { repoId: string }): void => {
-      if (member.repoId === repoId) {
-        schedule()
-      }
-    }
-    const bridge = environment === null ? window.api?.worktrees : undefined
-    const stopHead = bridge?.onHeadIdentitiesChanged?.(repoChange)
-    const stopMetadata = bridge?.onGitStatusMetadataChanged?.(repoChange)
     const onVisibilityChange = (): void => {
       if (isWindowVisible() && !aggregateHost) {
         void read('event')
@@ -185,14 +178,12 @@ export function useTaskFolderStatus(
     window.addEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, fileChange)
     window.addEventListener(ORCA_EDITOR_FILE_SAVED_EVENT, save)
     window.addEventListener(ORCA_TERMINAL_COMMAND_FINISHED_EVENT, command)
-    refresh.current = (wake) => void read(wake ? 'wake' : 'load')
+    refresh.current = (reason) => (reason === 'event' ? schedule() : void read(reason))
     loadStatus()
     return () => {
       disposed = true
       refresh.current = null
       clearTimeout(timer)
-      stopHead?.()
-      stopMetadata?.()
       document.removeEventListener('visibilitychange', onVisibilityChange)
       window.removeEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, fileChange)
       window.removeEventListener(ORCA_EDITOR_FILE_SAVED_EVENT, save)
@@ -205,6 +196,7 @@ export function useTaskFolderStatus(
     stale,
     failure,
     loadStatus,
+    scheduleStatus,
     refreshStatus,
     refreshing,
     invalidateStatus,

@@ -122,14 +122,15 @@ export function pushTaskFolderMember(
       ...options
     })
   }
+  const needsOptions = options.pushTarget || options.forceWithLease || options.setUpstream
   return callRuntimeRpc(
     route.target,
-    'git.taskFolderPushReviewedMember',
+    needsOptions ? 'git.taskFolderPushReviewedMember' : 'git.taskFolderPushMember',
     {
       worktree: toRuntimeWorktreeSelector(route.worktreeId),
       memberRootPath,
       expectedStatus,
-      ...options
+      ...(needsOptions ? options : {})
     },
     // Pushes wait on the network and credential helpers.
     { timeoutMs: 120_000 }

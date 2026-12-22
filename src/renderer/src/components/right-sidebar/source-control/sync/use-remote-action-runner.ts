@@ -1,14 +1,14 @@
-import { useTaskFolderMemberReview } from '../panel/task-folder-member-review'
+import { useTaskFolderMemberReview, type MemberProof } from '../panel/task-folder-member-review'
+import { appStoreActions } from '@/store/actions'
+import { useAppStore } from '@/store'
 import { useCallback } from 'react'
 import { sourceControlConnectionId, useSourceControlScope } from '../panel/worktree-scope'
 import { isSyncPushStageError } from '@/lib/source-control/remote/source-control-remote-error'
-import { shouldForcePushWithLeaseForUpstream } from '../../../../../../shared/git/remotes/git-upstream-status'
 import {
   captureSourceControlRecoveryEntrySnapshot,
   type SourceControlActionError,
   type SourceControlRecoveryStatusEntry
 } from './action-error'
-import type { SourceControlCommitAction } from '../commit/use-commit-action'
 import type { SourceControlOperationTarget } from '../listing/operation-target'
 import type { SourceControlFileListing } from '../listing/use-file-listing'
 import type { SourceControlStoreActions } from '../listing/use-store-actions'
@@ -46,7 +46,6 @@ export function useSourceControlRemoteActionRunner({
   fastForwardBranch,
   fetchBranch,
   grouped,
-  handleCommit,
   operationStore,
   pullBranch,
   pushBranch,
@@ -54,8 +53,6 @@ export function useSourceControlRemoteActionRunner({
   refreshActiveGitStatusAfterMutation,
   refreshBranchCompareRef,
   refreshGitHistoryRef,
-  remoteStatus,
-  remoteStatusForActions,
   syncBranch,
   worktreePath
 }: {
@@ -67,7 +64,6 @@ export function useSourceControlRemoteActionRunner({
   fastForwardBranch: SourceControlStoreActions['fastForwardBranch']
   fetchBranch: SourceControlStoreActions['fetchBranch']
   grouped: SourceControlFileListing['grouped']
-  handleCommit: SourceControlCommitAction['handleCommit']
   operationStore: SourceControlWorktreeOperationState['operationStore']
   pullBranch: SourceControlStoreActions['pullBranch']
   pushBranch: SourceControlStoreActions['pushBranch']
@@ -75,8 +71,6 @@ export function useSourceControlRemoteActionRunner({
   refreshActiveGitStatusAfterMutation: SourceControlStatusRefresh['refreshActiveGitStatusAfterMutation']
   refreshBranchCompareRef: React.RefObject<() => Promise<void>>
   refreshGitHistoryRef: React.RefObject<() => Promise<void>>
-  remoteStatus: SourceControlWorktreeContext['remoteStatus']
-  remoteStatusForActions: SourceControlWorktreeContext['remoteStatus']
   syncBranch: SourceControlStoreActions['syncBranch']
   worktreePath: string | null
 }) {
@@ -87,6 +81,7 @@ export function useSourceControlRemoteActionRunner({
       kind: SourceControlRemoteActionKind,
       options?: {
         target?: SourceControlOperationTarget
+        memberProof?: MemberProof
         baseRef?: string | null
       }
     ): Promise<RunRemoteActionResult> => {
@@ -102,6 +97,15 @@ export function useSourceControlRemoteActionRunner({
             }
           : null)
       if (!target) {
+        return { status: 'skipped' }
+      }
+      const memberPush =
+        (kind === 'publish' || kind === 'push' || kind === 'force_push') &&
+        memberReview?.memberRootPath === target.worktreePath
+      if (
+        memberPush &&
+        useAppStore.getState().remoteOperations.some((op) => op.worktreeId === target.worktreeId)
+      ) {
         return { status: 'skipped' }
       }
       const sequence = operationStore.getState().remoteActionSequence + 1
@@ -128,23 +132,33 @@ export function useSourceControlRemoteActionRunner({
         async () => {
           try {
             if (kind === 'publish' || kind === 'push' || kind === 'force_push') {
-              await (memberReview && memberReview.memberRootPath === target.worktreePath
-                ? memberReview.push({
-                    pushTarget: target.pushTarget,
-                    forceWithLease: kind === 'force_push',
-                    setUpstream: kind === 'publish'
-                  })
-                : pushBranch(
-                    target.worktreeId,
-                    target.worktreePath,
-                    kind === 'publish',
-                    target.connectionId,
-                    target.pushTarget,
-                    {
-                      ...(kind === 'force_push' ? { forceWithLease: true } : {}),
-                      runtimeTarget: target.target
-                    }
-                  ))
+              if (memberPush && memberReview) {
+                const end = appStoreActions.beginRemoteOperation(kind, target.worktreeId)
+                await runWithFinally(
+                  () =>
+                    memberReview.push(
+                      {
+                        pushTarget: target.pushTarget,
+                        forceWithLease: kind === 'force_push',
+                        setUpstream: kind === 'publish'
+                      },
+                      options?.memberProof
+                    ),
+                  end
+                )
+              } else {
+                await pushBranch(
+                  target.worktreeId,
+                  target.worktreePath,
+                  kind === 'publish',
+                  target.connectionId,
+                  target.pushTarget,
+                  {
+                    ...(kind === 'force_push' ? { forceWithLease: true } : {}),
+                    runtimeTarget: target.target
+                  }
+                )
+              }
               retireOrcaRebaseMarker()
               return { status: 'ok' }
             }
@@ -281,27 +295,7 @@ export function useSourceControlRemoteActionRunner({
     ]
   )
 
-  // Run remote follow-ups only after commit succeeds.
-  const runCompoundCommitAction = useCallback(
-    async (remoteKind: 'push' | 'sync'): Promise<void> => {
-      const ok = await handleCommit()
-      if (!ok) {
-        return
-      }
-      // Commit & Force Push retains remoteKind push; select the explicit lease-force path.
-      if (
-        remoteKind === 'push' &&
-        shouldForcePushWithLeaseForUpstream(remoteStatusForActions ?? remoteStatus)
-      ) {
-        await runRemoteAction('force_push')
-        return
-      }
-      await runRemoteAction(remoteKind)
-    },
-    [handleCommit, remoteStatus, remoteStatusForActions, runRemoteAction]
-  )
-
-  return { runCompoundCommitAction, runRemoteAction }
+  return { runRemoteAction }
 }
 
 export type SourceControlRemoteActionRunner = ReturnType<typeof useSourceControlRemoteActionRunner>
