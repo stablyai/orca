@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { isFocusInOverlayOwner } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useAppStore } from '../../../store/index'
 import { isTabCreateMenuOpen, useTabCreateMenuOpenBodyFlag } from './use-tab-create-menu-body-flag'
@@ -75,7 +76,7 @@ export function useTabBarCreateMenuShell(): TabBarCreateMenuShell {
           if (latest.activeTabType !== activeTabType || latest.activeTabId !== activeTabId) {
             return false
           }
-          if (!isTabCreateMenuOpen()) {
+          if (!isTabCreateMenuOpen() && !isFocusInOverlayOwner()) {
             return true
           }
           deferToReopenedMenu(activeTabId, shouldFocus)

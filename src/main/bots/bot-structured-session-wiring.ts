@@ -8,6 +8,7 @@ import { BoundedMap } from '../../shared/collections/bounded-map'
 import type { KnownPairedBotRoster } from './paired-bot-rosters'
 import type { StructuredAgentSessionRuntimeDeps } from '../runtime/agent-session/installation/structured-agent-session-runtime-contract'
 import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
+import { createBotContextClearedHook } from './bot-home-clear'
 import type { botEffectiveLaunchOptions } from './bot-start-options'
 import type { NewChatPermissionSettings } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { BotChatRow } from '../../shared/bots/bot-chat-row'
@@ -68,8 +69,8 @@ export function botStructuredSessionWiring(
       getSettings?: () => Parameters<typeof botEffectiveLaunchOptions>[0] &
         NewChatPermissionSettings
     } & BotProjectRuntimeEnvStore
-    /** First-run setup's end, each bot's MEMORY.md, and owner Home Chat composer-switch default sync. */
-    bots: Pick<BotController, 'endFirstRun' | 'memory' | 'setHome'>
+    /** First-run setup's end, each bot's MEMORY.md, and what a Home Chat's switch or clear saves. */
+    bots: Pick<BotController, 'endFirstRun' | 'memory' | 'setHome' | 'homeCleared'>
     /** The bot's chats as a turn end reads them. */
     chats: BotChatJournal
     /** Which worker a turn's conversation handed its code work to. */
@@ -109,6 +110,7 @@ export function botStructuredSessionWiring(
     | 'reportSessionLinkedSkills'
     | 'prepareSessionLaunch'
     | 'onProviderSwitched'
+    | 'onContextCleared'
     | 'resolveDefaultTargetSelection'
     | 'configuredPermissionMode'
     | 'turnContext'
@@ -232,6 +234,7 @@ export function botStructuredSessionWiring(
       onSessionObserved: ownSkills.noteSession,
       getSettings: () => deps.store().getSettings?.() ?? {}
     }),
+    onContextCleared: createBotContextClearedHook({ ...deps, botOfRecord }),
     // Every session: a bot's own tools in its home, and the host's MCP servers where they're on.
     resolveSessionToolServers: async (record, launchDirectory, relays, spawnToken) => {
       // Looked up once, so the tools and the keys go to the same bot.

@@ -6,7 +6,10 @@ import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import type { ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { isDurableDaemonScopeSupported } from '../process-scopes/daemon-cgroup-scope'
-import { DAEMON_EXIT_ENDPOINT_OCCUPIED } from '../endpoint/publication/daemon-endpoint-ownership'
+import {
+  daemonEndpointUnavailableReasonForExit,
+  parseDaemonEndpointUnavailableReason
+} from '../endpoint/publication/daemon-endpoint-ownership'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import {
   resolveAotDaemonExecutablePath,
@@ -15,10 +18,8 @@ import {
   usesBunAotForDaemonChild,
   type DaemonChildSpawnOptions
 } from './daemon-launched-child-spawn'
-import {
-  recordBunAotFallback,
-  startBunAotHelperHealthProbe
-} from '../../runtime/bun-aot-runtime-health'
+import { recordClassifiedDaemonBunAotFallback } from '../../runtime/bun-aot-circuit-breaker'
+import { startBunAotHelperHealthProbe } from '../../runtime/bun-aot-runtime-health'
 import { parseDaemonReadyIdentity } from '../endpoint/identity/daemon-ready-identity'
 import { unlinkOwnedDaemonPidFile, type DaemonProcessHandle } from './daemon-spawner'
 import { takeLastDaemonExit, watchLaunchedDaemonExit } from './daemon-exit-record'
@@ -107,6 +108,7 @@ export async function launchDaemonChild(
   for (;;) {
     signal?.throwIfAborted()
     const attemptedBunAot = usesBunAotForDaemonChild(directOptions)
+    const attemptStartedAt = performance.now()
     try {
       return await launchDaemonChildInEitherScope(directOptions, scopeSupported, signal)
     } catch (error) {
@@ -122,7 +124,7 @@ export async function launchDaemonChild(
         '[daemon] Bun AOT launch failed; falling back to standard runtime:',
         error instanceof Error ? error.message : String(error)
       )
-      recordBunAotFallback('daemon', 'launch_failed')
+      recordClassifiedDaemonBunAotFallback(error, attemptStartedAt)
       directOptions = { ...directOptions, disableDesktopBunAot: true, launchNonce: randomUUID() }
     }
   }
@@ -188,7 +190,7 @@ async function launchDaemonChildAttempt(
   }
 
   let launchedIdentity: DaemonEndpointIdentity | null = null
-  let endpointOccupied = false
+  let endpointUnavailableReason: 'occupied' | 'lost' | 'inconclusive' | null = null
   const startupSignal = new Promise<void>((resolve, reject) => {
     let timer: ReturnType<typeof setTimeout> | undefined
     let settled = false
@@ -238,10 +240,9 @@ async function launchDaemonChildAttempt(
       }
       const type = 'type' in msg ? msg.type : undefined
       if (type === 'endpoint-unavailable') {
-        // Preserve the endpoint-race outcome so the launcher can adopt the winner.
-        const reason = 'reason' in msg && typeof msg.reason === 'string' ? msg.reason : 'occupied'
-        endpointOccupied = reason === 'occupied'
-        void fail(new Error(`Daemon could not take the endpoint: ${reason}`))
+        const reason = 'reason' in msg ? parseDaemonEndpointUnavailableReason(msg.reason) : null
+        endpointUnavailableReason = reason ?? 'inconclusive'
+        void fail(new Error(`Daemon could not take the endpoint: ${endpointUnavailableReason}`))
         return
       }
       if (type === 'ready') {
@@ -254,14 +255,9 @@ async function launchDaemonChildAttempt(
           void fail(new Error('Daemon readiness identity is incomplete'))
           return
         }
-        launchedIdentity = {
-          ...readyIdentity,
-          launchNonce
-        }
+        launchedIdentity = { ...readyIdentity, launchNonce }
         settled = true
-        // Release listeners so they do not retain the launch closure.
         cleanupStartupListeners()
-        // Release parent event-loop references while the detached daemon keeps running.
         releaseStderr()
         child.disconnect()
         child.unref()
@@ -270,22 +266,18 @@ async function launchDaemonChildAttempt(
         resolve()
       }
     }
-
-    function onStartupError(err: Error): void {
-      void fail(err)
-    }
-
+    const onStartupError = (err: Error): void => void fail(err)
     function onStartupExit(code: number | null): void {
-      if (code === DAEMON_EXIT_ENDPOINT_OCCUPIED) {
-        // Exit may settle this wait before the occupied-endpoint IPC notification arrives.
-        endpointOccupied = true
-      }
+      endpointUnavailableReason = daemonEndpointUnavailableReasonForExit(
+        code,
+        endpointUnavailableReason
+      )
       void fail(new Error(`Daemon exited during startup with code ${code}`))
     }
-
-    timer = setTimeout(() => {
-      void fail(new Error('Daemon startup timed out'))
-    }, resolveDaemonStartupTimeoutMs(options.startupTimeoutMs))
+    timer = setTimeout(
+      () => void fail(new Error('Daemon startup timed out')),
+      resolveDaemonStartupTimeoutMs(options.startupTimeoutMs)
+    )
 
     child.on('message', onReadyMessage)
     child.on('error', onStartupError)
@@ -295,8 +287,8 @@ async function launchDaemonChildAttempt(
   try {
     await startupSignal
   } catch (error) {
-    if (endpointOccupied) {
-      throw new DaemonEndpointUnavailableError('occupied', { cause: error })
+    if (endpointUnavailableReason) {
+      throw new DaemonEndpointUnavailableError(endpointUnavailableReason, { cause: error })
     }
     throw error
   }
