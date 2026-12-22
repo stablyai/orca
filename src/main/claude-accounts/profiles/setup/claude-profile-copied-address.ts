@@ -159,7 +159,7 @@ export async function checkCopiedAddress(
         const captured = await shell().catch(() => null)
         // Revalidate ownership, personal folders and settings after the login shell ran.
         return captured
-          ? checkCopiedAddress(profile, dataRoot, userHome, captured, defaults)
+          ? await checkCopiedAddress(profile, dataRoot, userHome, captured, defaults)
           : 'retry'
       }
       found ||= custom
