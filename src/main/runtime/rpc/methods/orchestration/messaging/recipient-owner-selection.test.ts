@@ -120,7 +120,7 @@ describe('ownerRunHasReader', () => {
     ...fields
   })
 
-  it('is false for an unbound Run or one still bound to the closed chat itself', () => {
+  it('is false for an unbound Run, a stale session binding, or one still bound to the closed chat itself', () => {
     expect(
       ownerRunHasReader(
         run({
@@ -130,11 +130,27 @@ describe('ownerRunHasReader', () => {
         CLOSED_CHAT
       )
     ).toBe(false)
+    expect(
+      ownerRunHasReader(
+        run({ coordinator_orca_session_id_generation: 1, consumer_generation: 2 }),
+        OTHER_CHAT
+      )
+    ).toBe(false)
     expect(ownerRunHasReader(run(), CLOSED_CHAT)).toBe(false)
   })
 
-  it('is true when another chat or terminal coordinates the Run', () => {
+  it('is true when another chat, a pane-only coordinator, or a terminal coordinates the Run', () => {
     expect(ownerRunHasReader(run(), OTHER_CHAT)).toBe(true)
+    expect(
+      ownerRunHasReader(
+        run({
+          coordinator_orca_session_id: null,
+          coordinator_orca_session_id_generation: null,
+          coordinator_pane_key: 'tab:pane'
+        }),
+        CLOSED_CHAT
+      )
+    ).toBe(true)
     expect(
       ownerRunHasReader(
         run({ coordinator_orca_session_id: null, coordinator_handle: 'term_1' }),
