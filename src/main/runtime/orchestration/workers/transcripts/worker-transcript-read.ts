@@ -10,6 +10,8 @@ import {
 import { decodeClaudeTranscriptLine } from '../../../../native-chat/transcript-decoding/transcript-line-decoders-claude'
 import { decodeOmpTranscriptLine } from '../../../../native-chat/transcript-decoding/transcript-line-decoders-omp'
 import {
+  MAX_WORKER_TRANSCRIPT_RESPONSE_BYTES,
+  WIRE_SIZE_CLIPPED_WARNING,
   boundWorkerTranscriptMessages,
   boundWorkerTranscriptNewest,
   clampWorkerTranscriptLimit
@@ -113,6 +115,14 @@ function expandOversizedLeadingGroup(
     for (const warning of single.warnings) {
       warnings.add(warning)
     }
+  }
+  // The whole frame must ship at once, so an overrun can only be reported, never trimmed.
+  const bytes = kept.reduce(
+    (sum, message) => sum + Buffer.byteLength(JSON.stringify(message), 'utf8') + 1,
+    2
+  )
+  if (bytes > MAX_WORKER_TRANSCRIPT_RESPONSE_BYTES) {
+    warnings.add(WIRE_SIZE_CLIPPED_WARNING)
   }
   return { messages: kept, limited: true, warnings: [...warnings] }
 }

@@ -12,7 +12,7 @@ import {
   readTranscriptSlice,
   transcriptFileStat
 } from '../transcript-filesystem/wsl-transcript-fs-access'
-import { lineGroupStart } from '../transcript-decoding/transcript-line-groups'
+import { lineGroupPageStart, lineGroupStart } from '../transcript-decoding/transcript-line-groups'
 import { transcriptFallbackId } from './transcript-fallback-id'
 import { inTranscriptFileOrder } from './transcript-file-order'
 import { splitTranscriptStreamLines } from './transcript-stream-lines'
@@ -193,7 +193,16 @@ export async function readZstdNativeChatTranscriptTailFile<L = NativeChatTurnLif
       if (caching && lineOffset > MAX_CACHE_BYTES) {
         caching = false
         hasEarlier = limit > 0 && entries.length > cap
-        entries = limit > 0 ? entries.slice(-cap) : []
+        // Keep the page's line groups whole so the cursor cannot skip siblings.
+        entries =
+          limit > 0
+            ? entries.slice(
+                lineGroupPageStart(
+                  entries.map((e) => e.offset),
+                  cap
+                )
+              )
+            : []
       }
       if (!rawLine.terminated && !includeTrailing) {
         continue
