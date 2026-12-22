@@ -47,8 +47,7 @@ const row = (owner: Bot): React.JSX.Element => (
 export const generating = defineFixture({
   width: 300,
   setup: () => {
-    // The run reads the bot's picture revision first.
-    stubBots([idle, making], undefined, { results: { 'bots.avatar.read': { revision: 0 } } })
+    stubBots([idle, making])
     Reflect.set(window.api, 'avatarGeneration', {
       capability: async () => ({ agents: [] }),
       generate: () => new Promise(() => {}),

@@ -143,14 +143,6 @@ const making: Bot = { ...bot, id: 'perf-generating' }
 export const generating = defineFixture({
   width: 420,
   setup: () => {
-    const runtime: unknown = window.api.runtime
-    Reflect.set(window.api, 'runtime', {
-      ...(typeof runtime === 'object' ? runtime : {}),
-      call: async ({ method }: { method: string }) =>
-        method === 'bots.avatar.read'
-          ? { ok: true, result: { revision: 0 } }
-          : { ok: false, error: { code: 'runtime_error', message: method } }
-    })
     Reflect.set(window.api, 'avatarGeneration', {
       capability: async () => ({ agents: [] }),
       generate: () => new Promise(() => {}),
