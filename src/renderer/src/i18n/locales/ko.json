@@ -35503,10 +35503,10 @@
       "keep": "유지",
       "keepFailed": "앱 레일을 저장하지 못했습니다. 다시 시도하세요.",
       "keptTitle": "앱 레일과 활동 센터가 켜졌습니다",
-      "keptDescription": "설정 › 실험적에서 언제든지 변경하거나 끌 수 있습니다.",
+      "keptDescription": "설정에서 언제든지 변경하거나 끌 수 있습니다.",
       "openSettings": "설정 열기",
       "declinedTitle": "앱 레일이 꺼진 상태로 유지됩니다",
-      "declinedDescription": "앱 레일은 설정 › 실험적에서 언제든지 켤 수 있습니다."
+      "declinedDescription": "앱 레일은 설정 › 모양에서 언제든지 켤 수 있습니다."
     }
   },
   "chats": {
