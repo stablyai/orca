@@ -7052,6 +7052,7 @@
         "closedNextRun": "Sessão fechada quando a próxima execução começou",
         "closedWaiting": "Sessão fechada após aguardar você",
         "closedIdle": "Sessão fechada após ficar ociosa",
+        "closed": "Sessão fechada",
         "settingsDefault": "Padrão das Configurações",
         "idlePolicy": "Ociosa: {{value}}",
         "waitingPolicy": "Aguardando você: {{value}}",

@@ -181,7 +181,8 @@ export function AutomationDetail(props: {
         {automation.bot ? null : (
           <ListRow
             title={t('automations.mobile.runSession.policyRow', 'Close run session')}
-            value={mobileRunSessionPolicyText(automation.runSessionClose, t, intlLocale)}
+            subtitle={mobileRunSessionPolicyText(automation.runSessionClose, t, intlLocale)}
+            subtitleLines={4}
           />
         )}
       </SettingsSection>

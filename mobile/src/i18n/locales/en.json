@@ -9509,6 +9509,7 @@
         "closedNextRun": "Session closed when the next run started",
         "closedWaiting": "Session closed after waiting for you",
         "closedIdle": "Session closed after being idle",
+        "closed": "Session closed",
         "settingsDefault": "Settings default",
         "idlePolicy": "Idle: {{value}}",
         "waitingPolicy": "Waiting for you: {{value}}",

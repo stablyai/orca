@@ -6874,6 +6874,7 @@
         "closedNextRun": "次の実行の開始時にセッションを閉じました",
         "closedWaiting": "あなたを待った後にセッションを閉じました",
         "closedIdle": "アイドル後にセッションを閉じました",
+        "closed": "セッションを閉じました",
         "settingsDefault": "設定の既定値",
         "idlePolicy": "アイドル：{{value}}",
         "waitingPolicy": "あなたを待機中：{{value}}",

@@ -79,11 +79,13 @@ function typedSinceFirstSight(sessionId: string): boolean {
 export function observeRunChat(run: RunChat): ObservedRunSession {
   const live = liveSession(run.chatSessionId)
   const work = getStructuredAgentSessionHost()?.publishedWork(live)
+  // Without a published state a saved idle or waiting timer stands, as for a terminal run.
+  const saved = run.session?.phase === 'idle' || run.session?.phase === 'waiting'
   const phase = work?.working
     ? 'working'
     : work?.actionablePrompts.length
       ? 'waiting'
-      : work || isFinalAutomationRunStatus(run.status)
+      : work || (!saved && isFinalAutomationRunStatus(run.status))
         ? 'idle'
         : null
   return { phase, since: null, typedByUser: typedSinceFirstSight(live) }
@@ -125,7 +127,7 @@ export function automationRunChats(
       }
       const live = liveSession(run.chatSessionId)
       // A tab replaced meanwhile is not this run's to close: its session stays tracked. A message
-      // or a viewer that arrived while the tab was hidden keeps the agent running.
+      // or a viewer before the tab goes keeps both; one after it went keeps the agent running.
       let kept = false
       const committed = await closeChatTab(runtime, live, () => host, {
         onlyIfClosed: true,

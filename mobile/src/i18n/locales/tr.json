@@ -6878,6 +6878,7 @@
         "closedNextRun": "Sonraki çalıştırma başlayınca oturum kapatıldı",
         "closedWaiting": "Sizi bekledikten sonra oturum kapatıldı",
         "closedIdle": "Boşta kaldıktan sonra oturum kapatıldı",
+        "closed": "Oturum kapatıldı",
         "settingsDefault": "Ayarlar varsayılanı",
         "idlePolicy": "Boşta: {{value}}",
         "waitingPolicy": "Sizi bekliyor: {{value}}",

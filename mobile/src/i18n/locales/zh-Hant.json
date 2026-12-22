@@ -6874,6 +6874,7 @@
         "closedNextRun": "下一次執行開始時已關閉工作階段",
         "closedWaiting": "等待你逾時後已關閉工作階段",
         "closedIdle": "閒置後已關閉工作階段",
+        "closed": "已關閉工作階段",
         "settingsDefault": "設定中的預設值",
         "idlePolicy": "閒置：{{value}}",
         "waitingPolicy": "等待你：{{value}}",

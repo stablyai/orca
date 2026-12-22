@@ -7226,6 +7226,7 @@
         "closedNextRun": "Сессия закрыта при запуске следующего прогона",
         "closedWaiting": "Сессия закрыта после ожидания вас",
         "closedIdle": "Сессия закрыта после простоя",
+        "closed": "Сессия закрыта",
         "settingsDefault": "Из настроек",
         "idlePolicy": "Простой: {{value}}",
         "waitingPolicy": "Ждёт вас: {{value}}",

@@ -112,7 +112,7 @@ export function AutomationRunSessionCloseField({
               )
             : t(
                 'auto.components.automations.runSession.closePreviousHint',
-                'Each new run closes the previous run’s session first, so a time longer than the gap between runs has no effect.'
+                'Each new run first closes earlier finished runs’ sessions that are idle or waiting for you and that no one is viewing.'
               )}
         </p>
       </div>

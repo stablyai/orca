@@ -6874,6 +6874,7 @@
         "closedNextRun": "下一次运行开始时已关闭会话",
         "closedWaiting": "等待你超时后已关闭会话",
         "closedIdle": "空闲后已关闭会话",
+        "closed": "已关闭会话",
         "settingsDefault": "设置中的默认值",
         "idlePolicy": "空闲：{{value}}",
         "waitingPolicy": "等待你：{{value}}",

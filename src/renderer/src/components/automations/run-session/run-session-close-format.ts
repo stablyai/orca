@@ -78,12 +78,15 @@ export function formatRunSessionOutcome(
       'Session closed when the next run started'
     )
   }
-  return session.closedReason === 'waiting'
-    ? t(
-        'auto.components.automations.runSession.closedWaiting',
-        'Session closed after waiting for you'
-      )
-    : t('auto.components.automations.runSession.closedIdle', 'Session closed after being idle')
+  if (session.closedReason === 'waiting') {
+    return t(
+      'auto.components.automations.runSession.closedWaiting',
+      'Session closed after waiting for you'
+    )
+  }
+  return session.closedReason === 'idle'
+    ? t('auto.components.automations.runSession.closedIdle', 'Session closed after being idle')
+    : t('auto.components.automations.runSession.closed', 'Session closed')
 }
 
 /** An automation's own choice, e.g. "Idle 2h · Waiting for you: Settings default". */

@@ -41,7 +41,7 @@ export function AutomationsSettingsPane({
         title={t('auto.components.settings.automations.runSessionsTitle', 'Run sessions')}
         description={t(
           'auto.components.settings.automations.runSessionsDescription',
-          'When a finished run’s terminal or chat closes, unless the automation sets its own times. Unless the automation keeps it, each new run also closes the previous run’s terminal or chat first, so a time longer than the gap between runs has no effect there. Run history keeps the output.'
+          'When a finished run’s terminal or chat closes, unless the automation sets its own times. Unless the automation keeps them, each new run also first closes earlier finished runs’ idle or waiting terminals and chats that no one is viewing. Run history keeps the output.'
         )}
       >
         <AutomationRunSessionCloseSetting

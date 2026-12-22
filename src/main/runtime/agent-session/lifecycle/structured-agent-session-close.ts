@@ -244,14 +244,16 @@ async function retireClosedChatTabs(
 }
 
 /** Bookkeeping cannot invalidate native proof or reach a surface created after admission.
- *  `background`: the chat keeps working with no tab, so it stays open. */
+ *  `background`: the chat keeps working with no tab, so it stays open. `keep`: asked as the hide
+ *  commits; true keeps the tab. */
 export async function retireCapturedStructuredSessionSurface(
   host: StructuredAgentSessionHost,
   sessionId: string,
   surface: StructuredSessionSurface | null,
   runtime?: StructuredSessionSurfaceRuntime,
   background = false,
-  requireInstalledHost = false
+  requireInstalledHost = false,
+  keep?: () => boolean
 ): Promise<{ committed: boolean; error?: unknown }> {
   const current = (hidden = false) =>
     (!requireInstalledHost || getStructuredAgentSessionHost() === host) &&
@@ -267,7 +269,7 @@ export async function retireCapturedStructuredSessionSurface(
       deferHiddenNotice: true,
       ...(background ? { background } : {}),
       check: () => {
-        if (!current()) {
+        if (!current() || keep?.()) {
           throw obsolete
         }
       }

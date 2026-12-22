@@ -27,6 +27,13 @@ export function runOwnHandle(runtime: RunOwnHandleRuntime, run: AutomationRun): 
     : null
 }
 
+/** Close the run's pane; true only once its PTY stopped or a durable kill will stop it, so a PTY
+ *  still live or unverifiable stays tracked and the next sweep stops it again. */
+async function closeRunPane(runtime: OrcaRuntimeService, handle: string): Promise<boolean> {
+  const close = await runtime.closeTerminal(handle)
+  return close.ptyStopVerdict === undefined || close.pendingKillRecorded === true
+}
+
 export function createRuntimeRunTerminalRetention(
   service: AutomationService,
   store: Store,
@@ -86,8 +93,7 @@ export function createRuntimeRunTerminalRetention(
         return false
       }
       // Pane-scoped, so a person's split in the run's tab keeps running; the tab goes with its last pane.
-      await runtime.closeTerminal(handle)
-      return true
+      return closeRunPane(runtime, handle)
     },
     recordRunSession: (run, session, closed) => recordRunSession(service, run, session, closed),
     terminalClientUse: (run) => {
@@ -114,8 +120,7 @@ export function createRuntimeRunTerminalRetention(
         return false
       }
       // Preserve user-created splits in the same tab.
-      await runtime.closeTerminal(handle)
-      return true
+      return closeRunPane(runtime, handle)
     },
     // Shared workspaces must close run panes rather than accumulate sleeping tabs.
     runOwnsWorkspace: (run) => {
@@ -173,7 +178,11 @@ export function createRuntimeRunTerminalRetention(
           ? (run.error ?? 'The agent exited without reporting completion.')
           : run.error,
         ...(keepPane ? {} : { terminalSessionId: null, terminalPaneKey: null }),
-        terminalPtyId: null
+        terminalPtyId: null,
+        // A closed pane leaves no timer running; a slept one stays resumable.
+        ...(!keepPane && run.session && run.session.phase !== 'closed'
+          ? { session: { phase: 'closed' as const, since: Date.now() } }
+          : {})
       })
     }
   })

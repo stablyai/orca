@@ -6878,6 +6878,7 @@
         "closedNextRun": "Sitzung beim Start des nächsten Laufs geschlossen",
         "closedWaiting": "Sitzung nach Warten auf dich geschlossen",
         "closedIdle": "Sitzung nach Untätigkeit geschlossen",
+        "closed": "Sitzung geschlossen",
         "settingsDefault": "Standard aus Einstellungen",
         "idlePolicy": "Untätig: {{value}}",
         "waitingPolicy": "Wartet auf dich: {{value}}",

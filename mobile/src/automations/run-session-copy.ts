@@ -71,9 +71,12 @@ export function mobileRunSessionText(
       'Session closed when the next run started'
     )
   }
-  return session.closedReason === 'waiting'
-    ? t('automations.mobile.runSession.closedWaiting', 'Session closed after waiting for you')
-    : t('automations.mobile.runSession.closedIdle', 'Session closed after being idle')
+  if (session.closedReason === 'waiting') {
+    return t('automations.mobile.runSession.closedWaiting', 'Session closed after waiting for you')
+  }
+  return session.closedReason === 'idle'
+    ? t('automations.mobile.runSession.closedIdle', 'Session closed after being idle')
+    : t('automations.mobile.runSession.closed', 'Session closed')
 }
 
 /** An automation's own choice, e.g. "Idle: 2h · Waiting for you: Settings default". */

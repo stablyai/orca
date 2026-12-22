@@ -6880,6 +6880,7 @@
         "closedNextRun": "다음 실행이 시작될 때 세션을 닫음",
         "closedWaiting": "응답을 기다린 뒤 세션을 닫음",
         "closedIdle": "유휴 상태 후 세션을 닫음",
+        "closed": "세션을 닫음",
         "settingsDefault": "설정 기본값",
         "idlePolicy": "유휴: {{value}}",
         "waitingPolicy": "응답 대기: {{value}}",
