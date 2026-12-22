@@ -29,6 +29,12 @@ import {
   type BackendRuntimeCoreIpcHostParams,
   type BackendCoreIpcHostSendChannel
 } from '../../shared/backend/backend-runtime-contract'
+import {
+  BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
+  BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
+  BackendRuntimeControlInvokeParamsSchema,
+  BackendRuntimeControlNotifyParamsSchema
+} from '../../shared/backend/backend-control-lane'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/orchestration/orchestration-runtime-capabilities'
 import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { setNetworkProxySettingsSource } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
@@ -195,8 +201,17 @@ export async function startDesktopBackendRuntimeHost(args: {
         const invoke = BackendRuntimeCoreIpcInvokeParamsSchema.parse(params)
         return coreIpcHost.invoke(invoke, signal)
       }
+      if (method === BACKEND_RUNTIME_CONTROL_INVOKE_METHOD) {
+        const invoke = BackendRuntimeControlInvokeParamsSchema.parse(params)
+        return coreIpcHost.invoke(invoke, signal)
+      }
       if (method === BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD) {
         const notify = BackendRuntimeCoreIpcNotifyParamsSchema.parse(params)
+        coreIpcHost.notify(notify)
+        return null
+      }
+      if (method === BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD) {
+        const notify = BackendRuntimeControlNotifyParamsSchema.parse(params)
         coreIpcHost.notify(notify)
         return null
       }
