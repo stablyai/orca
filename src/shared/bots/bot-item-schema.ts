@@ -189,8 +189,7 @@ export const BotItemSchema: z.ZodType<BotItem, unknown> = lazyZodSchema(() =>
       z.looseObject({
         eventId: z.string(),
         sessionId: z.string(),
-        read: z.literal(true).optional(),
-        turnAt: z.number().optional()
+        read: z.literal(true).optional()
       })
     ),
     closeNote: z.string().nullable(),

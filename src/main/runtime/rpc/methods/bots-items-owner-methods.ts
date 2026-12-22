@@ -13,7 +13,6 @@ import {
   BotItemsOwnerSnooze,
   BotItemsOwnerStatus
 } from '../../../../shared/rpc-contract/bots-items-params'
-import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { botItemCommentMail } from '../../../bots/bot-item-comment-mail'
 import { BotItemError } from '../../../bots/bot-item-error'
 import { readOwnerStatusCloseInputs } from '../../../bots/bot-item-passive-wake'
@@ -77,11 +76,7 @@ const SHOW = defineMethod({
       botItems.views([record], false, true, itemsViewerOf(context)),
       botItems.eventsBefore(record.uid, 0, RECENT_EVENTS)
     ])
-    const commentMail = botItemCommentMail(
-      recent,
-      context.runtime.getOrchestrationDb(),
-      getStructuredAgentSessionHost()
-    )
+    const commentMail = botItemCommentMail(recent, context.runtime.getOrchestrationDb())
     const [item] = botItemsForClient(views, context)
     if (commentMail && item) {
       item.commentMail = commentMail

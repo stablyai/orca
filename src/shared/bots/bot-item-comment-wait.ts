@@ -6,12 +6,11 @@ import type { BotItem, BotItemEvent } from './bot-items'
 import { usageLimitStopOf, usageLimitStopText } from './bot-usage-limit-stop'
 
 /** The owner's newest comment as its chat has it: `sessionId`, the chat it was mailed to; `read` once the
- *  agent took it in; `turnAt`, when the running reply it joined midway began. */
+ *  agent took it in. Which reply has it, the chat's status says. */
 export type BotItemCommentMail = {
   eventId: string
   sessionId: string
   read?: true
-  turnAt?: number
 }
 
 type CommentEvent = Pick<BotItemEvent, 'actor' | 'data'> & { kind: string }
@@ -58,10 +57,7 @@ export function botItemCommentWaitText(
     return null
   }
   const owned = chat.hostExecutionOwned === true
-  const inReply =
-    owned &&
-    (chat.openedByItemEvents?.includes(mail.eventId) === true ||
-      (mail.turnAt !== undefined && chat.statusStartedAt === mail.turnAt))
+  const inReply = owned && chat.replyItemEvents?.includes(mail.eventId) === true
   if (mail.read && !inReply) {
     // The reply that had it ended.
     return null

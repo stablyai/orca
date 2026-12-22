@@ -212,7 +212,7 @@ export class StructuredAgentSessionStatusFeed {
       state: projection.state,
       stopping: projection.stopping,
       compacting: this.deps.compacting?.(sessionId) === true,
-      opener: projection.work?.activeTurnOpener?.body,
+      replyItemEvents: projection.work?.activeTurnItemEvents,
       usageLimitContinue: switchHeld ? undefined : usageLimitContinue,
       runningPermissionMode: this.deps.runningPermissionMode?.(sessionId),
       childWork: this.childWorkFields(sessionId, session.params.provider),

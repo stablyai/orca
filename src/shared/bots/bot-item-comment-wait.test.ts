@@ -10,9 +10,8 @@ import {
 const NOW = 100_000
 const SENT = 50_000
 const waiting = { eventId: 'e3', sessionId: 'home' }
-const joined = { ...waiting, read: true, turnAt: 40_000 } as const
 const read = { ...waiting, read: true } as const
-const opened = { openedByItemEvents: ['e2', 'e3'] }
+const has = { replyItemEvents: ['e2', 'e3'] }
 
 function text(
   mail: Parameters<typeof botItemCommentWaitText>[0],
@@ -30,14 +29,15 @@ it('says only what the host knows about the chat that has the comment', () => {
   expect(text(waiting, running(40_000, { compacting: true }))).toBe('Compacting the chat…')
   // An idle chat can compact before the reply to this comment starts.
   expect(text(waiting, running(60_000, { compacting: true }))).toBe('Compacting the chat…')
-  // The reply has it: joined midway, or opened by it, even before the item's next read says so.
-  expect(text(joined, running(40_000))).toBe('Working on this…')
-  expect(text(joined, running(40_000, { compacting: true }))).toBe('Compacting the chat…')
-  expect(text(waiting, running(60_000, opened))).toBe('Working on this…')
-  expect(text(read, running(60_000, opened))).toBe('Working on this…')
+  // The reply has it: joined midway, opened by it, or a later one the agent kept it for, even before
+  // the item's next read says so.
+  expect(text(read, running(40_000, has))).toBe('Working on this…')
+  expect(text(read, running(40_000, { ...has, compacting: true }))).toBe('Compacting the chat…')
+  expect(text(waiting, running(60_000, has))).toBe('Working on this…')
+  expect(text(read, running(60_000, has))).toBe('Working on this…')
   const asks = { status: 'attention', hostExecutionOwned: true } as const
   expect(text(waiting, asks)).toBe('Waiting for you in the chat')
-  expect(text(read, { ...asks, ...opened })).toBe('Waiting for you in the chat')
+  expect(text(read, { ...asks, ...has })).toBe('Waiting for you in the chat')
   const starting = { hostExecutionOwned: true, hostExecutionPhase: 'starting' } as const
   expect(text(waiting, { status: 'working', ...starting })).toBe('Starting up…')
   const usageLimitContinue = { turnItemId: 't', resetsAt: NOW + 1, state: 'off' } as const
@@ -56,11 +56,10 @@ it('says nothing when the host does not know', () => {
     { status: 'attention', hostExecutionOwned: true },
     { status: 'working', hostExecutionOwned: true, hostExecutionPhase: 'starting' }
   ] as const) {
-    expect(text(joined, later)).toBeNull()
     expect(text(read, later)).toBeNull()
   }
   // Orca restarted or lost contact: the saved status has no live owner.
-  expect(text(read, { status: 'working', ...opened })).toBeNull()
+  expect(text(read, { status: 'working', ...has })).toBeNull()
   expect(text(waiting, { status: 'attention' })).toBeNull()
   expect(text(waiting, undefined)).toBeNull()
   // An older host sends no `commentMail`; an earlier read still names the comment before this one.

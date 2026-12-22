@@ -8,12 +8,14 @@ import {
   botItemCommentWaitText
 } from '../../../../../shared/bots/bot-item-comment-wait'
 import {
+  createBotItemCommentWaitHoldHook,
   createBotItemSendingCueHook,
   SENDING_CUE_DELAY_MS
 } from '../../../../../shared/bots/bot-item-pending-comment-row'
 import { useSessionFeed } from '../../native-chat/session/status/structured-agent-session-status-hooks'
 
 const useBotItemSendingCue = createBotItemSendingCueHook({ useEffect, useState })
+const useBotItemCommentWaitHold = createBotItemCommentWaitHoldHook({ useEffect, useState })
 
 /** What the chat that has this comment is doing, a second after it was sent. */
 export function useBotItemCommentWait(
@@ -35,5 +37,5 @@ export function useBotItemCommentWait(
   const text = useSyncExternalStore(subscribe, () =>
     botItemCommentWaitText(mail, comment.at, feed.getSnapshot().get(sessionId), now, t)
   )
-  return shown ? text : null
+  return useBotItemCommentWaitHold(shown ? text : null)
 }

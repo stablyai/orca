@@ -266,8 +266,8 @@ export type AgentSessionStatusSummary = {
   stopping?: true
   /** The agent is compacting its conversation, while its turn or a send waits on it. Older hosts omit it. */
   compacting?: true
-  /** The item events (`e41`) whose mail opened the running reply. Older hosts omit it. */
-  openedByItemEvents?: readonly string[]
+  /** The item events (`e41`) whose mail the running reply has. Older hosts omit it. */
+  replyItemEvents?: readonly string[]
   /** The agent asked a question its turn does not wait on (Codex's async question), and the person
    *  has not answered it yet. Turn status is unchanged; only the lead state shows it. Older hosts omit it. */
   awaitsAnswer?: true
