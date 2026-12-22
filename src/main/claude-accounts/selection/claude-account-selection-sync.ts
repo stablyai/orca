@@ -25,7 +25,7 @@ async function applyClaudeSelectionOrRestore(
 ): Promise<void> {
   try {
     saveSettings(pointer(change.next))
-    await runtimeAuth.syncForCurrentSelection(target)
+    await runtimeAuth.syncForCurrentSelection(target, true)
   } catch (error) {
     try {
       saveSettings(pointer(change.previous))

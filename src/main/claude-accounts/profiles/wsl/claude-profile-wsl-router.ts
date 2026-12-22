@@ -1,3 +1,5 @@
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { needsAddressRepair } from '../setup/claude-profile-copied-address'
 import { lstat, readFile } from 'node:fs/promises'
 import { posix } from 'node:path'
 import {
@@ -120,13 +122,12 @@ export class ClaudeWslProfileRouter {
       })
       return
     }
-    const needsSetup = profile && !(await hasAddressMarker(distro, profile))
-    if (profile && needsSetup) {
-      await this.setUp(distro, home, profile.accountId)
+    if (profile) {
+      await checkGuestAddress(distro, home, profile)
     }
     await writePointer(distro, this.pointerIn(home), profile?.home ?? '')
     // Create missing or covered folders so the account can sign in separately.
-    if (selected && !needsSetup) {
+    if (selected) {
       this.setUpInBackground(distro, home, selected.accountId)
     }
   }
@@ -140,10 +141,10 @@ export class ClaudeWslProfileRouter {
   /** Wait for initial setup; later refreshes run in the background. */
   async prepareLaunch(distro: string): Promise<ClaudeRuntimeAuthPreparation> {
     const { home, selected, profile } = await this.resolve(distro)
-    if (
-      profile &&
-      (!(await hasMarker(distro, profile)) || !(await hasAddressMarker(distro, profile)))
-    ) {
+    if (profile) {
+      await checkGuestAddress(distro, home, profile)
+    }
+    if (profile && !(await hasMarker(distro, profile))) {
       await this.setUp(distro, home, profile.accountId).catch((error: unknown) => {
         console.warn('[claude-profile] WSL account setup failed:', error)
         throw claudeProfileSetupFailed()
@@ -260,10 +261,20 @@ async function guestStat(distro: string, linuxPath: string) {
   return lstat(toWindowsWslPath(linuxPath, distro)).catch(() => null)
 }
 
-async function hasAddressMarker(distro: string, profile: ClaudeProfileDescriptor) {
-  return (
-    await guestStat(distro, posix.join(posix.dirname(profile.home), 'address-checked.json'))
-  )?.isFile()
+async function checkGuestAddress(distro: string, home: string, profile: ClaudeProfileDescriptor) {
+  const candidate = needsAddressRepair(toWindowsWslPath(profile.home, distro))
+  if (await withTimeout(candidate, 500, false)) {
+    const repair = runWslSetup(distro, home, profile.accountId, true)
+    if (
+      !(await withTimeout(
+        repair.then(() => true),
+        2100,
+        false
+      ))
+    ) {
+      throw claudeProfileSetupFailed()
+    }
+  }
 }
 
 async function hasMarker(distro: string, profile: ClaudeProfileDescriptor): Promise<boolean> {
@@ -308,14 +319,14 @@ export async function runWslClaudeStagingScript(
 }
 
 /** Run guest setup with the pinned Node runtime. */
-const runWslSetup: WslSetup = async (distro, home, accountId) => {
+async function runWslSetup(distro: string, home: string, accountId: string, addressOnly = false) {
   // Successful setup is silent; warnings produce a report and refusal exits nonzero.
   const report = await runWslGuestNodeHelper({
     distro,
     helperFilename: WSL_CLAUDE_PROFILE_HELPER_FILENAME,
     helperLabel: 'Claude account',
-    helperArgs: [home, distro, accountId],
-    timeoutMs: 120_000
+    helperArgs: [home, distro, accountId, ...(addressOnly ? ['address'] : [])],
+    timeoutMs: addressOnly ? 2000 : 120_000
   })
   if (report) {
     console.warn('[claude-profile] WSL account setup was incomplete:', report)

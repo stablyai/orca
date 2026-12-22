@@ -110,9 +110,16 @@ export class ClaudeRuntimeAuthService {
     }
   }
 
-  async syncForCurrentSelection(target?: ClaudeAccountSelectionTarget): Promise<void> {
+  async syncForCurrentSelection(
+    target?: ClaudeAccountSelectionTarget,
+    requirePointer = false
+  ): Promise<void> {
     await this.serializeMutation(async () => {
       const wsl = this.wslRouteFor(target)
+      if (wsl && requirePointer) {
+        await wsl.router.publish(wsl.distro)
+        return
+      }
       await (wsl ? this.publishWsl(wsl.router, wsl.distro) : this.router.publish())
     })
   }

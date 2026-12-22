@@ -46,7 +46,7 @@ export async function prepareClaudeTerminalEnv(
   if (!claudeLaunch && target.runtime !== 'wsl') {
     await installed?.publish().catch((error: unknown) => {
       if (isAgentSessionPreSpawnError(error) && error.reason === 'claudeAccountSetupFailed') {
-        throw error
+        console.warn('[claude-profile] Could not set aside the custom API address')
       }
     })
   }

@@ -1,4 +1,4 @@
-import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
+import { ClaudeAddressWriteError } from '../../claude-accounts/profiles/routing/claude-profile-launch-errors'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   isLegacyAgentSessionAccountHome,
@@ -15,10 +15,6 @@ import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
-import {
-  usageLimitContinueIdentity,
-  type HostUsageLimitCut
-} from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import {
   hasClaudeNonSubscriptionSettingsEnv,
@@ -28,6 +24,8 @@ import { recordManagedSourceCooldowns } from './automatic-switch-source-recordin
 import { claudeRecoveryLogin } from './next-account-sign-in'
 import { resolveNextHostAccountLogged } from './next-account-resolution'
 import {
+  automaticSwitchCutIdentity,
+  type AutomaticAccountSwitchRequest,
   MANAGED_ACCOUNT_LANES,
   provenManagedSwitchCooldown,
   type AutomaticAccountSwitchCut,
@@ -55,12 +53,7 @@ import {
 
 export { sameAutomaticSwitchSettings, type AccountSwitchSettings, type ManagedAccountLane }
 export type { AutomaticAccountSwitchCut }
-export type AutomaticAccountSwitchRequest = {
-  provider: OrderedAccountProvider
-  cuts: readonly AutomaticAccountSwitchCut[]
-  isCurrent: (cut: AutomaticAccountSwitchCut) => boolean
-  commitAtCut: <T>(cut: AutomaticAccountSwitchCut, run: () => Promise<T>) => Promise<T | undefined>
-}
+export { automaticSwitchCutIdentity, type AutomaticAccountSwitchRequest }
 export type AccountSwitchStatePatch = Pick<
   AutomaticAccountSwitchSettings,
   'accountCooldowns' | 'automaticAccountSwitchHandledCuts' | 'accountFallbackCooldowns'
@@ -84,11 +77,6 @@ type Deps = {
   ) => Promise<{ activeAccountId: string | null } | undefined> | undefined
   now: () => number
 }
-
-export const automaticSwitchCutIdentity = (
-  id: string,
-  cut: Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt'>
-): string => `${id}:${usageLimitContinueIdentity(cut)}`
 
 export async function switchAccountAfterLimit(
   { provider, cuts, isCurrent, commitAtCut }: AutomaticAccountSwitchRequest,
@@ -205,16 +193,16 @@ export async function switchAccountAfterLimit(
       throw superseded
     }
   }
-  try {
-    const covered =
-      active && router && !('managedHomePath' in active)
-        ? (await bound(claudeRecoveryLogin(router, launchEnv)(active))).covered
-        : false
+  const unavailable = new Set<string>()
+  const observations = deps.rateLimits?.cachedAccountUsage(provider, true)
+  const attempt = async (covered: boolean): Promise<AutomaticAccountSwitchResult | undefined> => {
+    assertCurrent()
     const next = await bound(
       resolveNextHostAccountLogged({
         provider,
         settings: deps.settings(),
-        observations: deps.rateLimits?.cachedAccountUsage(provider, true),
+        observations,
+        unavailable,
         cooldowns: settings.accountCooldowns?.[provider],
         launchEnv,
         activeAccount: { id, home: launch.path, coveredBySystemDefault: covered },
@@ -237,7 +225,7 @@ export async function switchAccountAfterLimit(
     if ('reason' in next) {
       return reasonResult(next.reason)
     }
-    return await commitAtCut(trigger, async () => {
+    const result = await commitAtCut(trigger, async () => {
       if (!current() || deps.now() >= deadlineAt) {
         return
       }
@@ -282,6 +270,10 @@ export async function switchAccountAfterLimit(
           return undefined
         }
         settled = true
+        if (provider === 'claude' && error instanceof ClaudeAddressWriteError && sameHost()) {
+          unavailable.add(next.candidate.id)
+          return undefined
+        }
         if (error !== superseded) {
           throw error
         }
@@ -292,6 +284,14 @@ export async function switchAccountAfterLimit(
         }
       }
     })
+    return unavailable.has(next.candidate.id) ? attempt(covered) : result
+  }
+  try {
+    const covered =
+      active && router && !('managedHomePath' in active)
+        ? (await bound(claudeRecoveryLogin(router, launchEnv)(active))).covered
+        : false
+    return await attempt(covered)
   } catch (error) {
     if (error !== superseded) {
       throw error

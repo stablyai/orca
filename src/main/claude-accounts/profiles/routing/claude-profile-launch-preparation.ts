@@ -1,6 +1,5 @@
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { lstat } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { needsAddressRepair } from '../setup/claude-profile-copied-address'
 import {
   isHookStartupQuitting,
   pendingAgentHookBirthProof
@@ -15,7 +14,7 @@ import { existsSync } from 'node:fs'
 import { removeClaudeAccountFolder } from '../../sign-in/claude-account-folder'
 import { claudeProfileMarkerPath, type ClaudeProfileDescriptor } from '../claude-profile-paths'
 import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
-import { claudeProfileSetupFailed } from './claude-profile-launch-errors'
+import { ClaudeAddressWriteError, claudeProfileSetupFailed } from './claude-profile-launch-errors'
 import { isDirectory } from '../claude-profile-homes'
 
 /** First construction requires setup; a prepared profile keeps its existing bounded refresh behavior. */
@@ -90,23 +89,18 @@ export class ClaudeProfileSetup {
   ) {}
 
   async checkAddress(profile: ClaudeProfileDescriptor): Promise<void> {
-    const marker = join(dirname(profile.home), 'address-checked.json')
-    const checked = lstat(marker).then(
-      () => true,
-      () => false
-    )
-    if (await withTimeout(checked, 500, true)) {
+    if (!(await withTimeout(needsAddressRepair(profile.home), 500, false))) {
       return
     }
     await this.envReady
-    if (this.removalLock.wait(profile.accountId)) {
+    if (this.router.shellCredential() || this.removalLock.wait(profile.accountId)) {
       return
     }
     const run = this.args.runSetup ?? runClaudeProfileSetupInWorker
     const job = { ...this.job(profile), hooks: false, claudeVersion: undefined, addressOnly: true }
     const report = await withTimeout(run(job, undefined, 2000), 2100, null)
     if (report?.outcome === 'refused' && report.surfaces['settings.json'] === 'failed') {
-      throw claudeProfileSetupFailed()
+      throw new ClaudeAddressWriteError()
     }
   }
 

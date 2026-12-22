@@ -3,17 +3,20 @@ import type * as ClaudeAccountFolder from '../../sign-in/claude-account-folder'
 import type { ClaudeProfileRouterSettings } from '../routing/claude-profile-router'
 import { ClaudeWslProfileRouter } from './claude-profile-wsl-router'
 
-const { getWslHomeAsync, readClaudeFolderLoginAsync, lstat } = vi.hoisted(() => ({
+const { getWslHomeAsync, readClaudeFolderLoginAsync, lstat, readFile, guest } = vi.hoisted(() => ({
   getWslHomeAsync: vi.fn(),
   readClaudeFolderLoginAsync: vi.fn(),
+  readFile: vi.fn(),
+  guest: vi.fn(),
   lstat: vi.fn()
 }))
 
 vi.mock('node:fs/promises', () => ({
   lstat,
-  readFile: vi.fn()
+  readFile
 }))
 
+vi.mock('../../../wsl/execution/wsl-runner', () => ({ runWslProcess: guest }))
 vi.mock('../../../wsl/discovery/distro-catalog', () => ({
   getWslHomeAsync,
   listRunningWslDistrosAsync: vi.fn(async () => [])
@@ -64,6 +67,32 @@ describe('ClaudeWslProfileRouter readingAccount attribution', () => {
     getWslHomeAsync.mockReset().mockResolvedValue('\\\\wsl.localhost\\Ubuntu\\home\\alice')
     readClaudeFolderLoginAsync.mockReset()
     lstat.mockReset().mockResolvedValue({ isDirectory: () => true })
+  })
+
+  it('publishes the selected guest home even if ordinary refresh fails', async () => {
+    let pointer = '/previous'
+    readClaudeFolderLoginAsync.mockResolvedValue({ email: SAVED_ACCOUNT.email })
+    lstat.mockRejectedValue(Object.assign(new Error('missing'), { code: 'ENOENT' }))
+    readFile.mockImplementation(async () => pointer)
+    guest.mockImplementation(async ({ input }) => {
+      pointer = input
+      return { code: 0, stdout: '' }
+    })
+    const router = new ClaudeWslProfileRouter({
+      dataRoot: '/data',
+      getSettings: () => ({
+        claudeManagedAccounts: [SAVED_ACCOUNT],
+        activeClaudeManagedAccountId: null,
+        activeClaudeManagedAccountIdsByRuntime: { host: null, wsl: { ubuntu: 'acct-1' } },
+        disabledTuiAgents: [],
+        agentStatusHooksEnabled: false
+      }),
+      runSetup: async () => {
+        throw new Error('refresh unavailable')
+      }
+    })
+    await router.publish('Ubuntu')
+    expect(pointer).toBe('/home/alice/.local/share/orca/claude-profiles/acct-1/home')
   })
 
   it('stamps the saved account id when reusing a matching System default login', async () => {

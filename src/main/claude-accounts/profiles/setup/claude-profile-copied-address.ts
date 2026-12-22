@@ -67,6 +67,18 @@ async function read(file: string) {
   return { value, env, stat }
 }
 
+// Only dispatch a worker for a candidate. Setup still marks ordinary accounts in the background.
+export async function needsAddressRepair(home: string): Promise<boolean> {
+  if (await lstat(join(dirname(home), 'address-checked.json')).catch(() => null)) {
+    return false
+  }
+  const current = await read(join(home, 'settings.json'))
+  const state = await read(join(home, '.claude.json'))
+  const saved = await read(join(dirname(home), 'address-pending.json'))
+  const address = current.env.ANTHROPIC_BASE_URL ?? state.env.ANTHROPIC_BASE_URL
+  return isCustomAnthropicBaseUrl(address) && (!saved.stat || saved.value.address === address)
+}
+
 export async function checkCopiedAddress(home: string, shellCredential: boolean): Promise<boolean> {
   const file = join(home, 'settings.json')
   const marker = join(dirname(home), 'address-checked.json')

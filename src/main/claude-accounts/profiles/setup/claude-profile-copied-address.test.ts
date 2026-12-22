@@ -1,4 +1,8 @@
 import {
+  installClaudeProfileRouter,
+  prepareClaudeTerminalEnv
+} from '../routing/claude-profile-installed-router'
+import {
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -50,6 +54,7 @@ beforeEach(() => {
   f = fixture()
 })
 afterEach(() => {
+  installClaudeProfileRouter(undefined)
   vi.restoreAllMocks()
   rmSync(f.dataRoot, { recursive: true, force: true })
 })
@@ -117,10 +122,11 @@ it.each([false, true])('serializes sync and repair in either order (%s)', async 
   })
 })
 
-it('rechecks on the first launch without a shell credential before the refresh starts', async () => {
-  const env: NodeJS.ProcessEnv = { ANTHROPIC_API_KEY: 'present' }
-  const observed: string[] = []
-  const router = new ClaudeProfileRouter({
+function launchRouter(
+  env: NodeJS.ProcessEnv,
+  runSetup: NonNullable<ConstructorParameters<typeof ClaudeProfileRouter>[0]['runSetup']>
+) {
+  return new ClaudeProfileRouter({
     dataRoot: f.dataRoot,
     userHome: f.userHome,
     env,
@@ -141,12 +147,60 @@ it('rechecks on the first launch without a shell credential before the refresh s
       disabledTuiAgents: [],
       agentStatusHooksEnabled: false
     }),
-    runSetup: async (job) => {
-      if (!job.addressOnly) {
-        observed.push(f.read())
-      }
-      return provisionClaudeAccountProfile({ ...job, installHooks: null })
+    runSetup
+  })
+}
+
+it('opens a plain terminal on a failed repair but refuses a managed Claude launch and retries', async () => {
+  let fail = true
+  const router = launchRouter({}, async (job) => {
+    if (fail && job.addressOnly) {
+      return { outcome: 'refused', warnings: [], surfaces: { 'settings.json': 'failed' } }
     }
+    return provisionClaudeAccountProfile({ ...job, installHooks: null })
+  })
+  installClaudeProfileRouter(router)
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  await expect(
+    prepareClaudeTerminalEnv({ TERM: 'xterm' }, { runtime: 'host' }, false)
+  ).resolves.toMatchObject({ TERM: 'xterm' })
+  expect(warn.mock.calls.flat().join(' ')).not.toContain(address)
+  await expect(router.prepareLaunch()).rejects.toMatchObject({ reason: 'claudeAccountSetupFailed' })
+  fail = false
+  await router.prepareLaunch()
+  expect(f.read()).toBe('')
+})
+
+it('never dispatches address work for a shell key, invalid input or a different pending value', async () => {
+  const env: NodeJS.ProcessEnv = { ANTHROPIC_API_KEY: 'present' }
+  const attempts: string[] = []
+  const router = launchRouter(env, async (job) => {
+    if (job.addressOnly) {
+      attempts.push(job.profile.accountId)
+    }
+    return { outcome: 'prepared', warnings: [], surfaces: {} }
+  })
+  await router.prepareLaunch()
+  delete env.ANTHROPIC_API_KEY
+  writeFileSync(f.file, '{')
+  await router.prepareLaunch()
+  f.write()
+  writeFileSync(
+    join(dirname(f.marker), 'address-pending.json'),
+    JSON.stringify({ address: 'https://other.invalid' })
+  )
+  await router.prepareLaunch()
+  expect(attempts).toEqual([])
+})
+
+it('rechecks on the first launch without a shell credential before the refresh starts', async () => {
+  const env: NodeJS.ProcessEnv = { ANTHROPIC_API_KEY: 'present' }
+  const observed: string[] = []
+  const router = launchRouter(env, async (job) => {
+    if (!job.addressOnly) {
+      observed.push(f.read())
+    }
+    return provisionClaudeAccountProfile({ ...job, installHooks: null })
   })
   await router.prepareLaunch()
   expect(f.read()).toBe(address)
