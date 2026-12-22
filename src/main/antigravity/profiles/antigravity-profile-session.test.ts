@@ -622,3 +622,97 @@ it.skipIf(process.platform === 'win32')(
     }
   }
 )
+
+it('checks the first private login for chats, Google method detection and pictures', async () => {
+  const { antigravityAgySignIn, noteAgyLoginChanged } = await import('../antigravity-chat-route')
+  const { detectAntigravityChatAuth } = await import('../antigravity-chat-auth-detect')
+  const { antigravityAvatarSignIn } =
+    await import('../../avatar-generation/antigravity-avatar-sign-in')
+  const { data, home, external, add } = await terminalFixture()
+  const env = { HOME: home, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' }
+  const check = async (ready: boolean) => {
+    const config = { method: 'oauth-personal' } as const
+    const detected = await detectAntigravityChatAuth({
+      config: () => config,
+      launchEnv: async () => ({ ...env, AGY_LLM_GATEWAY_URL: 'https://example.invalid' }),
+      apiKeyStatus: async () => ({ saved: false, inEnvironment: false })
+    })
+    expect.soft(detected.googleSignIn.personal).toBe(ready)
+    expect.soft(detected.gateway?.available).toBe(false)
+    expect.soft(detected.agySignedOut).toBe(!ready)
+    expect.soft(await antigravityAvatarSignIn(env)).toBe(ready ? 'ready' : 'signed-out')
+    const input = {
+      command: join(data, 'bin', 'agy'),
+      homePath: home,
+      env,
+      envToDelete: [],
+      stateDirectory: data,
+      settings: {},
+      startsProgram: false
+    }
+    expect.soft(await antigravityAgySignIn(input)).toBe(ready ? 'signedIn' : 'signedOut')
+  }
+  noteAgyLoginChanged()
+  await add('first', 1)
+  await check(true)
+  await mk(join(external, 'antigravity-cli'))
+  await fs.writeFile(join(external, 'antigravity-cli', token), credential('other'), { mode: 0o600 })
+  await profileAccounts().edit((s) => ({
+    accounts: s.accounts.map((a) => ({ ...a, needsReauth: true }))
+  }))
+  await check(false)
+  const { publishAgyLoginStoreChange } = await import('../agy-login-store-snapshot')
+  const { antigravityChatSignIn } = await import('../antigravity-chat-account')
+  await publishAgyLoginStoreChange(undefined, () => true, { slotLogin: 'present' })
+  expect(antigravityChatSignIn.get().value.auth).toBe('signedOut')
+  noteAgyLoginChanged()
+})
+
+it('drops a computer login answer when a saved account is picked during detection', async () => {
+  const { detectAntigravityChatAuth } = await import('../antigravity-chat-auth-detect')
+  const { home, add } = await terminalFixture()
+  await add('a', 1)
+  await profileAccounts().select(null)
+  const detected = await detectAntigravityChatAuth({
+    config: () => null,
+    launchEnv: async () => ({ HOME: home }),
+    apiKeyStatus: async () => ({ saved: false, inEnvironment: false }),
+    agyLogin: async () => {
+      await profileAccounts().select('a')
+      return false
+    },
+    agyGateway: async () => true
+  })
+  expect(detected.googleSignIn.personal).toBe(true)
+  expect(detected.gateway?.available).toBe(false)
+  expect(detected.agySignedOut).toBe(false)
+})
+
+it('keeps a rejection until a later reply or a fresh login on the same account', async () => {
+  const { profileSignedOut } = await import('./agy-profile-service')
+  const { profileAccepted } =
+    await import('../../rate-limits/providers/antigravity/antigravity-profile-usage')
+  const { selectedAgySignIn } = await import('./agy-launch-selection')
+  const { home, add } = await terminalFixture()
+  const dir = await add('a', 1)
+  const read = () => selectedAgySignIn(home)
+  await profileSignedOut('a', 3)
+  expect(await read()).toBe('signedOut')
+  await profileAccepted('a', 1, 2)
+  expect(await read()).toBe('signedOut')
+  await profileAccepted('a', 1, 4)
+  expect(await read()).toBe('signedIn')
+  await profileSignedOut('a', 5)
+  const login = await profileAccounts().login('a')
+  const file = join(dir, 'antigravity-cli', token)
+  await fs.writeFile(file, credential('a', 2))
+  await login.save(login.account!, login.account)
+  expect(await read()).toBe('signedIn')
+  const expired = JSON.parse(credential('a', 2))
+  expired.token.expiry = '2020-01-01T00:00:00Z'
+  await fs.writeFile(file, JSON.stringify(expired))
+  expect(await read()).toBe('signedIn')
+  delete expired.token.refresh_token
+  await fs.writeFile(file, JSON.stringify(expired))
+  expect(await read()).toBe('signedOut')
+})

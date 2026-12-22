@@ -29,6 +29,9 @@ export const selectedRow = (s: ProfileAccounts) => s.byId.get(s.selectedAccountI
 const cache = generationCache<ProfileAccounts>()
 const cold = new InFlightPromiseDedupe<ProfileAccounts>(0)
 const limit = 4 * 1024 * 1024
+let known: { data: string; ids: Set<string> } | undefined
+export const mayBeRejected = (id: string) =>
+  known?.data !== getProfileUserDataPath() || known.ids.has(id)
 const evidence = generationCache<[string, number, number][]>()
 const repairs = new InFlightPromiseDedupe<ProfileAccounts>(0)
 export const SIGN_IN_AGAIN = 'Sign in again to use this Antigravity account.'
@@ -68,21 +71,27 @@ export function profileAccounts(data = getProfileUserDataPath()) {
     paths.writeAntigravityHostPointer(data, d, { unavailable: u })
   const signedOut = async (): Promise<[string, number, number][]> =>
     (await privateEntry(join(root, '.locks'))) ? accountLedger(root, ledgerAt) : []
-  async function ledgerAt(ledger: string, state?: ProfileAccounts, id?: string, at = 0) {
+  type Observation = { id: string; at: number; accepted?: boolean }
+  async function ledgerAt(ledger: string, state?: ProfileAccounts, event?: Observation) {
+    const previous = known
     const e = await privateEntry(ledger)
     const parse = async () => {
       const rows = JSON.parse(await paths.readPrivate(ledger, e!, limit))
       return z.array(z.tuple([z.string(), z.number(), z.number()])).parse(rows)
     }
     const old = e ? await evidence(ledger, e, parse) : []
-    const next = state ? old.filter(([k, t]) => state.byId.get(k)?.updatedAt === t) : old
-    const index = next.findIndex(([key]) => key === id)
-    if (state && id && at > (next[index]?.[2] ?? -1)) {
-      next[index === -1 ? next.length : index] = [id, state.byId.get(id)!.updatedAt, at]
+    const keep = ([id, time, at]: [string, number, number]) =>
+      state?.byId.get(id)?.updatedAt === time && (id !== event?.id || at >= event.at)
+    const next = state ? old.filter(keep) : old
+    if (state && event && !event.accepted && !next.some(([id]) => id === event.id)) {
+      next.push([event.id, state.byId.get(event.id)!.updatedAt, event.at])
     }
     const write = () =>
       writeFileDurable(durableWriteTempPath(ledger), ledger, JSON.stringify(next), 0o600)
     await (!isDeepStrictEqual(old, next) && write())
+    if (state || previous === known) {
+      known = { data, ids: new Set(next.map(([key]) => key)) }
+    }
     return next
   }
   async function publish(state: ProfileAccounts, force = false, sync = false) {

@@ -5,6 +5,7 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { AntigravityAccountSelectParams } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
 import type { AntigravityAccountSelectResult } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { getAntigravityAccountService } from '../../../../antigravity/native-account-host'
+import { noteAgyLoginChanged } from '../../../../antigravity/antigravity-chat-route'
 import { antigravityChatSignIn } from '../../../../antigravity/antigravity-chat-account'
 import { antigravitySignInHoldsNativeLogin } from '../../../../antigravity/antigravity-chat-sign-in'
 import { duringAccountSelection } from '../../../../antigravity/agy-restart-selection'
@@ -36,6 +37,13 @@ type SelectionRuntime = Pick<
   AgyLaunchSettingsRuntime
 type AccountSelect = z.infer<typeof AntigravityAccountSelectParams>
 type SavedSelect = AccountSelect & { accountId: string }
+
+AGY_HOST_SELECTION.onChanged((committed) => {
+  if (agyProfileRoutingEnabled() && committed()) {
+    noteAgyLoginChanged()
+    antigravityChatSignIn.set({ ...antigravityChatSignIn.get().value, auth: 'unknown' })
+  }
+})
 
 function dismissAntigravityQuotaStops(runtime: OrcaRuntimeService): void {
   const store = runtime.requireStore?.()

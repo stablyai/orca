@@ -1,3 +1,4 @@
+import { isAgyCredentialSignedIn } from './profiles/agy-launch-selection'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionProviderHandleChainHead } from '../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type {
@@ -125,13 +126,7 @@ export const isAgyAccountCoolingDown = (
   now: number
 ): boolean => agyCooldownUntil(cooldowns, accountId, group, now) !== undefined
 
-export const isAgyCredentialSignedIn = (
-  parsed: Pick<AntigravityNativeCredential, 'refreshToken' | 'accessTokenExpiresAt'>,
-  now: number
-): boolean =>
-  Boolean(parsed.refreshToken) ||
-  parsed.accessTokenExpiresAt === null ||
-  parsed.accessTokenExpiresAt > now
+export { isAgyCredentialSignedIn }
 
 export function readAgySwitchBackups(
   vault: AntigravityAccountVault,
