@@ -1,0 +1,169 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { OrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import { testOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import {
+  mintStructuredWorkerHandle,
+  mintStructuredWorkerPaneKey,
+  structuredWorkerProcessIncarnation
+} from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
+import { RpcDispatcher } from '../../../dispatcher'
+import {
+  ADDRESS_X,
+  createSessionCallerHarness,
+  idOf,
+  orchestrationRequest,
+  resultOf,
+  SESSION_X,
+  SESSION_Y,
+  sessionRecord,
+  type SessionCallerHarness,
+  WORKSPACE_X
+} from '../../../orchestration/callers/session.test-fixture'
+import { ORCHESTRATION_SEND_METHODS } from './send-methods'
+
+const hostRef = vi.hoisted((): { current: object | null } => ({ current: null }))
+vi.mock(
+  '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry',
+  () => ({
+    getStructuredAgentSessionHost: () => hostRef.current,
+    onStructuredAgentSessionHostChanged: () => () => {}
+  })
+)
+
+const SESSION_CHILD = testOrcaSessionId('2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f')
+
+describe('orchestration.send omitting --to from a nested worker', () => {
+  let h: SessionCallerHarness
+  let sendDispatcher: RpcDispatcher
+  let runId: string
+
+  function setupRunningWorker(
+    sessionId: OrcaSessionId,
+    creatorSessionId: OrcaSessionId,
+    requiredCreatorDispatchId?: string
+  ): { dispatchId: string; handle: string } {
+    const handle = mintStructuredWorkerHandle()
+    h.records.set(sessionId, sessionRecord(sessionId))
+    const { dispatch } = h.db.createStartingWorkerDispatch({
+      taskSpec: 'Nested question routing',
+      taskRunId: runId,
+      creator: { kind: 'session', orcaSessionId: creatorSessionId },
+      maxDepth: 3,
+      startOptions: { agent: 'claude' },
+      runtimeEpoch: h.runtime.getRuntimeId(),
+      ...(requiredCreatorDispatchId ? { requiredCreatorDispatchId } : {})
+    })
+    h.db.prepareStartingWorkerAuthority({
+      dispatchId: dispatch.id,
+      handle,
+      paneKey: mintStructuredWorkerPaneKey(sessionId),
+      processIncarnation: structuredWorkerProcessIncarnation(sessionId),
+      hostScope: JSON.stringify({ kind: 'local', hostId: 'local' }),
+      worktreeId: WORKSPACE_X,
+      setupState: 'not_applicable',
+      effects: [],
+      terminalOwnership: 'created'
+    })
+    h.db.db
+      .prepare('UPDATE dispatch_contexts SET assignee_orca_session_id = ? WHERE id = ?')
+      .run(sessionId, dispatch.id)
+    h.db.markWorkerDispatchReady(dispatch.id)
+    return { dispatchId: dispatch.id, handle }
+  }
+
+  function sendOmittingTo(
+    worker: { handle: string; sessionId: OrcaSessionId },
+    type: 'question' | 'handoff',
+    subject: string
+  ) {
+    return sendDispatcher.dispatch(
+      orchestrationRequest(
+        'orchestration.send',
+        { from: worker.handle, type, subject, body: 'Need the coordinator to act.' },
+        { sessionId: worker.sessionId }
+      )
+    )
+  }
+
+  beforeEach(async () => {
+    h = createSessionCallerHarness(hostRef)
+    h.records.set(SESSION_X, sessionRecord(SESSION_X))
+    runId = idOf(
+      resultOf(
+        await h.dispatch(
+          orchestrationRequest(
+            'orchestration.runCreate',
+            { from: ADDRESS_X, objective: 'Nested question mailbox' },
+            { sessionId: SESSION_X }
+          )
+        )
+      ).run
+    )
+    sendDispatcher = new RpcDispatcher({
+      runtime: h.runtime,
+      methods: ORCHESTRATION_SEND_METHODS
+    })
+  })
+
+  afterEach(() => {
+    h.close()
+    vi.restoreAllMocks()
+  })
+
+  it('routes a nested worker question with omitted --to to the live creator Dispatch', async () => {
+    const parent = setupRunningWorker(SESSION_Y, SESSION_X)
+    const child = setupRunningWorker(SESSION_CHILD, SESSION_Y, parent.dispatchId)
+    expect(h.db.getDispatchContextById(child.dispatchId)?.creator_dispatch_id).toBe(
+      parent.dispatchId
+    )
+
+    const receipt = resultOf(
+      await sendOmittingTo(
+        { handle: child.handle, sessionId: SESSION_CHILD },
+        'question',
+        'Need clarification'
+      )
+    ) as { message: { to_handle: string } }
+
+    expect(receipt.message.to_handle).toBe(`dispatch:${parent.dispatchId}`)
+    expect(h.db.getUnreadMessages(`dispatch:${parent.dispatchId}`).map((m) => m.subject)).toEqual([
+      'Need clarification'
+    ])
+    expect(h.db.getUnreadMessages(`run:${runId}`).map((m) => m.subject)).not.toContain(
+      'Need clarification'
+    )
+  })
+
+  it('keeps a top-level worker question with omitted --to on the Run mailbox', async () => {
+    const worker = setupRunningWorker(SESSION_Y, SESSION_X)
+    const receipt = resultOf(
+      await sendOmittingTo(
+        { handle: worker.handle, sessionId: SESSION_Y },
+        'question',
+        'Top-level question'
+      )
+    ) as { message: { to_handle: string } }
+
+    expect(receipt.message.to_handle).toBe(`run:${runId}`)
+    expect(h.db.getUnreadMessages(`run:${runId}`).map((m) => m.subject)).toContain(
+      'Top-level question'
+    )
+  })
+
+  it('keeps a nested worker handoff with omitted --to on the Run mailbox', async () => {
+    const parent = setupRunningWorker(SESSION_Y, SESSION_X)
+    const child = setupRunningWorker(SESSION_CHILD, SESSION_Y, parent.dispatchId)
+    const receipt = resultOf(
+      await sendOmittingTo(
+        { handle: child.handle, sessionId: SESSION_CHILD },
+        'handoff',
+        'Need a new owner'
+      )
+    ) as { message: { to_handle: string } }
+
+    expect(receipt.message.to_handle).toBe(`run:${runId}`)
+    expect(
+      h.db.getUnreadMessages(`dispatch:${parent.dispatchId}`).map((m) => m.subject)
+    ).not.toContain('Need a new owner')
+  })
+})

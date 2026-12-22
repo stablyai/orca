@@ -10,14 +10,15 @@ export function federatedMessageNamesOnlyHome(
   )
 }
 
-/** Reports about the worker's own task; gates and handoffs stay with the Run's coordinator. */
+/** Reports and questions about the worker's own task; gates and handoffs stay with the Run's coordinator. */
 export function isDispatchReportType(type: MessageType | undefined): boolean {
   return (
     type === undefined ||
     type === 'worker_done' ||
     type === 'heartbeat' ||
     type === 'escalation' ||
-    type === 'status'
+    type === 'status' ||
+    type === 'question'
   )
 }
 
