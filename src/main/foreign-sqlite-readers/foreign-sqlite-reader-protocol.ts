@@ -1,6 +1,7 @@
 // Keep this Electron-free so both worker and main-process clients can import it.
 
 import type { BrowserHistorySqliteFormat } from './browser-history-result'
+import type { OpenCodeChildFactsQuery } from './opencode-child-facts-result'
 import type { OpenCodeSessionCursor } from './opencode-binder-sessions-result'
 import type { OpenCodePromptFailureQuery } from './opencode-prompt-failure-result'
 
@@ -20,6 +21,11 @@ type OpenCodeBinderSessionsRequest = {
 type OpenCodePromptFailureRequest = OpenCodePromptFailureQuery & {
   id: number
   kind: 'openCodePromptFailure'
+}
+
+type OpenCodeChildFactsRequest = OpenCodeChildFactsQuery & {
+  id: number
+  kind: 'openCodeChildFacts'
 }
 
 type OpenCodeGoCredentialRequest = {
@@ -177,6 +183,7 @@ export type ForeignSqliteReaderRequest =
   | CursorProfileRequest
   | OpenCodeBinderSessionsRequest
   | OpenCodePromptFailureRequest
+  | OpenCodeChildFactsRequest
   | OpenCodeGoCredentialRequest
   | CodexStateThreadInfoRequest
   | CodexThreadGoalStatusRequest

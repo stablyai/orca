@@ -1,0 +1,43 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, expect, it } from 'vitest'
+import SyncDatabase from '../../sqlite/sync-database'
+import { readOpenCodeChildFacts } from './opencode-child-facts'
+
+const directory = mkdtempSync(join(tmpdir(), 'orca-opencode-child-facts-'))
+const dbPath = join(directory, 'opencode.db')
+
+beforeAll(() => {
+  const db = new SyncDatabase(dbPath)
+  db.exec(`
+    CREATE TABLE session_v2 (id TEXT PRIMARY KEY, model TEXT, tokens_input INTEGER,
+      tokens_output INTEGER, tokens_reasoning INTEGER, tokens_cache_read INTEGER,
+      tokens_cache_write INTEGER);
+    CREATE TABLE session_message (session_id TEXT, seq INTEGER, type TEXT, data TEXT);
+    INSERT INTO session_v2 VALUES
+      ('explicit', '{"id":"model-a","providerID":"p","variant":"high"}', 1001, 333, 7, 95000, 3659),
+      ('fallback', NULL, 1, 0, 0, 0, 0),
+      ('blank', '{"id":"model-b","providerID":"p","variant":"default"}', 0, 0, 0, 0, 0),
+      ('corrupt', '{', 2, 0, 0, 0, 0);
+    INSERT INTO session_message VALUES
+      ('fallback', 1, 'assistant', '{"model":{"id":"model-old","providerID":"p"}}'),
+      ('fallback', 2, 'assistant', '{"model":{"id":"model-new","providerID":"p"}}'),
+      ('fallback', 3, 'assistant', '{'),
+      ('fallback', 4, 'user', '{"model":{"id":"model-user","providerID":"p"}}');
+  `)
+  db.close()
+})
+
+afterAll(() => rmSync(directory, { recursive: true, force: true }))
+
+it('reads each child’s model, chosen effort and token total, omitting what OpenCode lacks', () => {
+  const sessionIds = ['explicit', 'fallback', 'blank', 'corrupt', 'missing']
+  const facts = readOpenCodeChildFacts({ dbPath, sessionIds })
+  expect(facts.toSorted((a, b) => a.sessionId.localeCompare(b.sessionId))).toEqual([
+    { sessionId: 'blank', model: 'model-b' },
+    { sessionId: 'corrupt', totalTokens: 2 },
+    { sessionId: 'explicit', model: 'model-a', effort: 'high', totalTokens: 100_000 },
+    { sessionId: 'fallback', model: 'model-new', totalTokens: 1 }
+  ])
+})

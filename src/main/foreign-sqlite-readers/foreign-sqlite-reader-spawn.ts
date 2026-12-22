@@ -10,6 +10,12 @@ import type {
 } from './browser-history-result'
 import type { CursorDesktopProfileReadResult } from './cursor-profile-result'
 import { ForeignSqliteReaderClient } from './foreign-sqlite-reader-client'
+import { ForeignSqliteReaderLane } from './foreign-sqlite-reader-lane'
+import {
+  parseOpenCodeChildFacts,
+  type OpenCodeChildFacts,
+  type OpenCodeChildFactsQuery
+} from './opencode-child-facts-result'
 import { FOREIGN_SQLITE_READER_ENTRY_FILENAME } from './foreign-sqlite-reader-entry-path'
 import type { BinderSessionRow, OpenCodeSessionCursor } from './opencode-binder-sessions-result'
 import type { OpenCodeGoStoredCredentialRead } from './opencode-go-credential-result'
@@ -37,6 +43,15 @@ const sharedClient = new ForeignSqliteReaderClient({
   workerFactory: defaultWorkerFactory
 })
 
+const childFactsLane = new ForeignSqliteReaderLane<OpenCodeChildFacts[]>(
+  'openCodeChildFacts',
+  parseOpenCodeChildFacts,
+  () => [],
+  ForeignSqliteReaderLane.settingsFactory({ workerFactory: defaultWorkerFactory })(
+    'openCodeChildFacts'
+  )
+)
+
 export function readCursorDesktopProfile(dbPath: string): Promise<CursorDesktopProfileReadResult> {
   return sharedClient.readCursorProfile(dbPath)
 }
@@ -50,6 +65,13 @@ export function readOpenCodePromptFailure(
 ): Promise<OpenCodePromptFailureResult> {
   // Prompt recovery holds the prompt lock. All disk access must fit the reader's deadline.
   return sharedClient.readOpenCodePromptFailure(query)
+}
+
+export function readOpenCodeChildFactsFromWorker(
+  query: OpenCodeChildFactsQuery
+): Promise<OpenCodeChildFacts[]> {
+  const key = JSON.stringify([query.dbPath, query.sessionIds])
+  return childFactsLane.read(key, (id) => ({ id, kind: 'openCodeChildFacts', ...query }))
 }
 
 export function readCodexStateThreadInfoFromWorker(
