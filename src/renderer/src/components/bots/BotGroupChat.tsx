@@ -1,3 +1,4 @@
+import { BotGroupStart } from './BotGroupChatStart'
 import { botTarget, callBotRpc } from '@/lib/bot-hosts'
 import { botGroupReplyDraft } from '../../../../shared/bots/bot-group-mentions'
 import { BotGroupTranscriptOwner, useBotGroupFileContexts } from './BotGroupTranscriptOwner'
@@ -209,11 +210,11 @@ export function BotGroupChat({
       }
       writeNativeChatDraftCache(
         roomScope,
-        botGroupReplyDraft(botId, readNativeChatDraftCache(roomScope), group, bots)
+        botGroupReplyDraft(botId, readNativeChatDraftCache(roomScope), group, localBots)
       )
       composerRef.current?.focus()
     },
-    [roomScope, group, bots]
+    [roomScope, group, localBots]
   )
 
   const { jumpToLatest, scrollMessageToTop } = follow
@@ -245,6 +246,7 @@ export function BotGroupChat({
                 key={turn.sessionId}
                 target={botTarget(group)}
                 turn={turn}
+                chosen={turn.sessionId === chosenId}
                 visible={isVisible}
                 report={report}
               />
@@ -286,15 +288,13 @@ export function BotGroupChat({
                       {t('bots.groups.loadingGroup', 'Loading group…')}
                     </p>
                   ) : messages.length === 0 && !pendingRow ? (
-                    <div className="py-12 text-center">
-                      <h2 className="text-sm font-medium text-chat-foreground">{group?.name}</h2>
-                      <p className="mt-2 text-sm text-chat-foreground-faint">
-                        {t(
-                          'bots.groups.startAConversationWithThisGroupMentionBots',
-                          'Start a conversation with this group. Mention bots with @Name or @everyone.'
-                        )}
-                      </p>
-                    </div>
+                    <BotGroupStart
+                      room={room}
+                      group={data.group}
+                      bots={localBots}
+                      scope={roomScope}
+                      focus={() => composerRef.current?.focus()}
+                    />
                   ) : (
                     <BotGroupMessageList
                       messages={messages}
@@ -351,7 +351,11 @@ export function BotGroupChat({
             paneKey={roomScope}
             draftScopeKey={roomScope}
             targetPtyId={null}
-            agent={readers.find((reader) => reader.sessionId === chosenId)?.agent ?? 'claude'}
+            agent={
+              chosen?.agent ??
+              readers.find((reader) => reader.sessionId === chosenId)?.agent ??
+              'claude'
+            }
             structuredTransport={transport}
             room={room}
             isWorking={working}

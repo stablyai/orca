@@ -1,9 +1,11 @@
 import { acpBeforeResumeReplacementReason } from '../launch/acp-conversation-backend-contract'
+import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { takeAcpKeptVersionSkip } from '../launch/acp-launch-version'
 import { acpKeptToolsDiffer, acpLaunchNote } from './acp-kept-launch-permission'
 import {
   launchRelayedProviderProcess,
   type ProviderRelayLaunch,
+  type ProviderRelayWorkMarkers,
   type RelayedProviderProcess
 } from '../../provider-relay/app-provider-relays'
 import { readProcessStartTimeMs } from '../../runtime/agent-session/ownership/agent-session-process-identity-probe'
@@ -74,6 +76,21 @@ export function acpKeptLaunchStale(
   )
 }
 
+export function acpRelayLaunchIdentity(
+  spec: Pick<AcpLaunchSpec, 'agent' | 'fullAccessEnv'>,
+  launch: Pick<AcpStructuredLaunch, 'fullAccess' | 'toolsKey'>,
+  launchAccountKey?: string
+): { markers: ProviderRelayWorkMarkers; note: string } {
+  const envGrant = launch.fullAccess && spec.fullAccessEnv !== undefined
+  return {
+    markers: acpRelayWorkMarkers(spec.agent, envGrant),
+    note: withAccountNote(
+      acpLaunchNote(launch.fullAccess, launch.toolsKey, envGrant),
+      launchAccountKey
+    )
+  }
+}
+
 /**
  * Starts a chat's agent under the terminal daemon, or reattaches the one it kept running, so it
  * outlives a restart. Null: relaying isn't available here, and the caller launches as today. A
@@ -124,16 +141,11 @@ export async function launchRelayedAcpAgent(
   // Answers to this app's own requests pass a reattach's hold; everything else waits for the chat.
   let floor = Number.POSITIVE_INFINITY
   const { turns, continuation, ackFloor } = acpRelayFloors(Boolean(spec.dialect.childSessionStop))
+  const { markers, note } = acpRelayLaunchIdentity(spec, launch, input.launchAccountKey)
   const relay: ProviderRelayLaunch = {
     chatKey: input.acquire.identity.sessionId,
-    markers: { ...acpRelayWorkMarkers(spec.agent), ackFloor, continuation },
-    keep: {
-      ...acpRelayKeep(spec.dialect),
-      note: withAccountNote(
-        acpLaunchNote(launch.fullAccess, launch.toolsKey),
-        input.launchAccountKey
-      )
-    },
+    markers: { ...markers, ackFloor, continuation },
+    keep: { ...acpRelayKeep(spec.dialect), note },
     passWhileHeld: (line) => isJsonRpcAnswerAbove(line, floor),
     // Without its program only the kept agent can run.
     ...(appBound || launch.kept === 'only' ? { only: 'reattach' as const } : {})

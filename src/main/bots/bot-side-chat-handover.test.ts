@@ -232,6 +232,7 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
     const notified: [string, string][] = []
     const baseRt = {
       ensureStructuredAgentSessionHost: async () => {},
+      reconcileStructuredQuestionAttention: () => {},
       bots: { list: () => [bot], setHome: vi.fn() },
       chatTabPeople: () => [],
       chatTabPersonOf: () => 'no-one' as const,
@@ -320,6 +321,45 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
       notice?.body?.includes('Watch PR #42')
     ]).toEqual([BOT_SIDE_CHAT_NOTICE_SENDER, 'status', true, true, true, true])
     expect(notified).toEqual([[formatOrcaSessionAddress(HOME), 'status']])
+  })
+
+  it('posts a close notice for an open chat-address peer question with no Runs or items, and stays silent once it is answered', async () => {
+    tmpDir = mkdtempSync(join(tmpdir(), 'orca-side-chat-questions-'))
+    const d = (db = new OrchestrationDb(join(tmpDir, 'orchestration.db')))
+    const bot = makeBot(HOME)
+    setStructuredAgentSessionHost(makeFakeHost(new Map([[SIDE, botRecord(SIDE)]])))
+    const sent = d.admitBotRequest({
+      rootKey: 'rk-q1',
+      fromBotId: bot.id,
+      toBotId: 'bot-peer',
+      purpose: 'question',
+      depth: 0,
+      record: '{}',
+      message: {
+        id: 'msg_open_q_1',
+        from: formatOrcaSessionAddress(SIDE),
+        to: formatOrcaSessionAddress(OTHER_CHAT),
+        subject: 'Need a decision',
+        type: 'question',
+        priority: 'normal'
+      }
+    })
+    expect(sent.kind).toBe('sent')
+    const runtime = asRuntime({
+      bots: { list: () => [bot] },
+      getExistingOrchestrationDb: () => d,
+      getOrchestrationDb: () => d,
+      botItems: { existingStore: async () => null },
+      listAutomations: () => [],
+      notifyMessageArrived: vi.fn()
+    })
+    const close = () =>
+      handOverBotChatToHome(runtime, bot, { sessionIds: [SIDE], chatId: SIDE, reason: 'closed' })
+    expect(await close()).toEqual({ handedOver: false, targetSessionId: HOME, notified: true })
+    const [notice] = messagesFor(d, HOME)
+    expect(JSON.parse(notice!.payload!).questionMessageIds).toEqual(['msg_open_q_1'])
+    d.recordBotRequestOutcome('msg_open_q_1', 'answered')
+    expect(await close()).toEqual({ handedOver: false, targetSessionId: null, notified: false })
   })
 
   it('stays silent when deleting a finished side chat, unbinds non-bot chats, and still retargets automations if notice posting throws', async () => {
@@ -471,6 +511,7 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
       },
       closeChat: (id) => closeReplacedBotChat(runtime, id),
       handOverRuns: (b, of, prev, next) => handOverReplacedBotChatRuns(runtime, b, prev, next, of),
+      moveRunChat: async () => {},
       dropUnreadMail: async () => {}
     })
     const nextHome = await sessions.reset(bot.id, 'owner')

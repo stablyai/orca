@@ -38,12 +38,16 @@ type TranscriptPoll = {
 }
 
 export abstract class AgentHookServerStatusRetries extends AgentHookServerStatusUpdate {
+  protected abstract acceptsHook(source: AgentHookSource, body: unknown, paneKey?: string): boolean
+
   private observedLocalHook?: { accepted: boolean; receivedAt?: number }
   private readonly claudeHelperKills = new ClaudeHelperKillPoller(this.state, {
-    current: (paneKey) => this.state.lastStatusByPaneKey.get(paneKey),
-    publish: (event) => {
-      this.applyRestatedStatus(event)
+    current: (paneKey) => {
+      const row = this.state.lastStatusByPaneKey.get(paneKey)
+      const body = { payload: { transcript_path: row?.providerSession?.transcriptPath } }
+      return this.acceptsHook('claude', body, paneKey) ? row : undefined
     },
+    publish: (event) => this.applyRestatedStatus(event),
     listening: () =>
       this.server?.listening === true && this.statusHooksEnabled && this.ownerStateInitialized
   })
@@ -156,9 +160,6 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
     original: EnrichedAgentHookEventPayload,
     delayMs?: number
   ): void {
-    if (source === 'claude') {
-      return
-    }
     // Nested CLIs inherit pane keys; another provider must not clear this transcript poll.
     if (source !== 'codex' && source !== 'muse') {
       return
@@ -216,10 +217,12 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
   }
 
   // Recheck ownership at callback time; newer events supersede this payload even if children remain.
-  private ownsTranscriptPoll(paneKey: string, { original }: TranscriptPoll): boolean {
+  private ownsTranscriptPoll(paneKey: string, { original, source, body }: TranscriptPoll): boolean {
     return (
       paneKey === original.paneKey &&
       Boolean(this.server) &&
+      this.statusHooksEnabled &&
+      this.acceptsHook(source, body, paneKey) &&
       this.state.lastStatusByPaneKey.get(original.paneKey) === original
     )
   }
@@ -304,6 +307,8 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
       | EnrichedAgentHookEventPayload
       | undefined
     if (
+      !this.statusHooksEnabled ||
+      !this.acceptsHook(source, body, original.paneKey) ||
       !current ||
       (requireExactOriginal && current !== original) ||
       current.payload.agentType !== original.payload.agentType ||

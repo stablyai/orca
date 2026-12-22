@@ -22,6 +22,7 @@ import type {
 } from './structured-mailbox-pointer-host-contract'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
 import { OrchestrationStructuredMailboxPointerDelivery } from './structured-mailbox-pointer-delivery'
+import { STRUCTURED_MAIL_COALESCE_MS } from '../structured-mail/structured-mail-coalesce'
 import { StructuredMailOverdue } from '../structured-mail/structured-mail-overdue'
 import { ORCHESTRATION_READINESS_TIMEOUT_MS } from '../../../../../shared/orchestration/orchestration-timing-budgets'
 import { structuredMailMessage } from '../structured-mail/structured-mail-source'
@@ -254,6 +255,37 @@ describe('structured mail: one turn per wake', () => {
     })
   })
 
+  it('an FYI to an idle chat waits for its burst; an action message right after starts it at once', async () => {
+    const delivery = lane(db, chat)
+    const fyi = send('fyi')
+    delivery.deliverForHandle(MAILBOX)
+    await drain()
+    expect(chat.handed()).toEqual([])
+    const question = send('need an answer', 'question')
+    delivery.deliverForHandle(MAILBOX)
+    await drain()
+    expect(chat.handed()).toEqual([[fyi, question]])
+    // The deferral's own timer then finds nothing left to send.
+    await drain(STRUCTURED_MAIL_COALESCE_MS)
+    expect(chat.handed()).toEqual([[fyi, question]])
+  })
+
+  it('an FYI alone starts the idle chat after the window; a working chat gets it at once', async () => {
+    const delivery = lane(db, chat)
+    const fyi = send('fyi')
+    delivery.deliverForHandle(MAILBOX)
+    await drain(STRUCTURED_MAIL_COALESCE_MS - 1)
+    expect(chat.handed()).toEqual([])
+    await drain(1)
+    expect(chat.handed()).toEqual([[fyi]])
+
+    chat.idle = false
+    const later = send('fyi 2')
+    delivery.deliverForHandle(MAILBOX)
+    await drain()
+    expect(chat.handed()).toEqual([[fyi], [later]])
+  })
+
   it('a working chat gets the ready messages as one card', async () => {
     chat.idle = false
     const delivery = lane(db, chat)
@@ -350,6 +382,21 @@ describe('structured mail: one turn per wake', () => {
     answer(null)
     await drain()
     expect(chat.handed()).toEqual([[fyi, report]])
+  })
+
+  it('a chat that starts working during the window gets the waiting FYIs at once', async () => {
+    const delivery = lane(db, chat)
+    const first = send('fyi 1')
+    delivery.deliverForHandle(MAILBOX)
+    await drain()
+    expect(chat.handed()).toEqual([])
+    // A person starts a turn; the next FYI's pass must not keep waiting.
+    chat.idle = false
+    const second = send('fyi 2')
+    delivery.deliverForHandle(MAILBOX)
+    await drain()
+    // A working chat takes them in at its next step, as one card.
+    expect(chat.handed()).toEqual([[first, second]])
   })
 
   it.each(['before', 'unjoined', 'after'] as const)(

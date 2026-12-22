@@ -83,6 +83,19 @@ function markdownAfterTypingBesideImage(content: string, typed: string): string 
 }
 
 describe('rich markdown round trip', () => {
+  it.each([
+    ['./Setup Guide.md', './Setup%20Guide.md'],
+    ['./Setup Guide).md', './Setup%20Guide\\).md'],
+    ['./Setup (draft).md', './Setup%20(draft).md'],
+    ['./Setup\\\\(draft).md', './Setup\\\\(draft).md']
+  ])('saves a link to %s as a destination that reads back', (href, saved) => {
+    expect(roundTripMarkdown(`See [the guide](<${href}>).`)).toBe(`See [the guide](${saved}).`)
+    expect(roundTripMarkdown(`See [the guide](${saved}).`)).toBe(`See [the guide](${saved}).`)
+    expect(roundTripMarkdown(`[ref]: <${href}>\n\nSee [the guide][ref].`)).toBe(
+      `See [the guide](${saved}).`
+    )
+  })
+
   it('keeps typed backticks inside code next to a linked code span', () => {
     const saved = markdownAfterTextReplace(
       'Use [`key`](https://example.org)`value`.',
