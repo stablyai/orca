@@ -125,9 +125,10 @@ export function openCodeDiscoveryConfigLocations(
   const overrides = new Map<string, AgentMcpConfigLocation>()
   for (const file of locations) {
     const path = key(file)
-    if (overrides.get(path)?.scope !== 'project') {
-      overrides.set(path, file)
-    }
+    const previous = overrides.get(path)
+    // The at-rest tray takes the last entry for a server name.
+    overrides.delete(path)
+    overrides.set(path, previous?.scope === 'project' ? previous : file)
   }
   for (const file of project) {
     overrides.delete(key(file))

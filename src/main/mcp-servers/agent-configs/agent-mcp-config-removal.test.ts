@@ -105,19 +105,27 @@ describe('agent MCP config discovery and move', () => {
     ).toEqual(['project'])
   })
 
-  it('keeps an OpenCode config read-only when a user override aliases a project override', async () => {
+  it('keeps an aliased OpenCode project config read-only at its last position', async () => {
     const projectPath = join(home, 'project')
-    const file = join('cfg', 'opencode.json')
-    write(join('project', file), '{"mcp":{"local":{"type":"local","command":["echo"]}}}')
+    const config = (enabled: boolean) =>
+      JSON.stringify({ mcp: { local: { type: 'local', command: ['echo'], enabled } } })
+    write('project/cfg/opencode.json', config(true))
+    write('project/cfg/opencode.jsonc', config(false))
     const servers = await readAgentMcpServers(
       'opencode',
       {
         ...context(),
-        env: { OPENCODE_CONFIG_DIR: './cfg', OPENCODE_CONFIG: join(projectPath, file) }
+        env: {
+          OPENCODE_CONFIG_DIR: './cfg',
+          OPENCODE_CONFIG: join(projectPath, 'cfg', 'opencode.json')
+        }
       },
       { projectPath }
     )
-    expect(servers.map((row) => row.source.scope)).toEqual(['project'])
+    expect(servers.map(({ source }) => [source.scope, source.disabled])).toEqual([
+      ['project', true],
+      ['project', false]
+    ])
   })
 
   it('lists every agent’s own servers, merged by name and URL, without Orca’s own entries', async () => {
