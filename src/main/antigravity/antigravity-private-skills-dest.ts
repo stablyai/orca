@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type { Stats } from 'node:fs'
-import { chmod, lstat, mkdir, opendir, rename, rmdir, unlink, writeFile } from 'node:fs/promises'
+import { chmod, lstat, mkdir, rename, rmdir, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { openDirectory } from '../../shared/open-directory'
 import { openPinnedSubdirectory } from './antigravity-orca-home-config-sync'
 
 export type SkillTree = { dirs: Set<string>; files: Map<string, Buffer>; truncated: boolean }
@@ -60,7 +61,7 @@ async function retryChmod<T>(dir: string, repair: boolean, b: DestBudget, fn: ()
 
 async function scanDir(dir: string, opt: boolean, b: DestBudget, on: DirVisitor) {
   const g = <T>(p: Promise<T>) => (opt ? p.catch(ignoreMissing) : p)
-  const h = b.remaining > 0 ? await g(opendir(dir)) : (takeOp(b), null)
+  const h = b.remaining > 0 ? await g(openDirectory(dir)) : (takeOp(b), null)
   if (!h) {
     return false
   }

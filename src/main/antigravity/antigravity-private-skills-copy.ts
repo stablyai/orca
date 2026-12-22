@@ -1,11 +1,12 @@
 import { constants, type Dirent } from 'node:fs'
-import { lstat, open, opendir } from 'node:fs/promises'
+import { lstat, open } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import {
   LOCAL_READ_OPEN_FLAGS,
   readLocalFileBounded
 } from '../filesystem/local-file-io/local-regular-file-read'
 import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
+import { openDirectory } from '../../shared/open-directory'
 import { openPinnedSubdirectory } from './antigravity-orca-home-config-sync'
 import * as dest from './antigravity-private-skills-dest'
 
@@ -60,7 +61,7 @@ async function collectSkillTree(rootDir: string): Promise<dest.SkillTree> {
       out.truncated = true
       return
     }
-    const handle = await opendir(dir).catch(onErr)
+    const handle = await openDirectory(dir).catch(onErr)
     if (!handle) {
       return
     }

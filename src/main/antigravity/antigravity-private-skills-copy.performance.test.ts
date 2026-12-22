@@ -8,27 +8,34 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { copyAntigravityUserSkills } from './antigravity-private-skills-copy'
 import * as dm from './antigravity-private-skills-dest'
 
-// [opendir, dirReads, readdir, fileOpens, unlink, rm, writeFile, rename, live, peak, rmdir, visits]
+// [openDirectory, dirReads, readdir, fileOpens, unlink, rm, writeFile, rename, live, peak, rmdir, visits]
 const c = vi.hoisted(() => Array<number>(12).fill(0))
 const [dirs, hooks] = vi.hoisted((): [string[], { w: Error | null }] => [[], { w: null }])
 const real = (p: string) => (fs.existsSync(p) ? fs.realpathSync(p) : p)
 
-vi.mock('node:fs/promises', async (importOriginal) => {
-  const a = await importOriginal<typeof FsPromises>()
-  const dirFlag = fs.constants.O_DIRECTORY ?? 0
-  const track = <T extends { close: () => Promise<void> }>(h: T): T => {
-    let open = ((c[8] += 1), (c[9] = Math.max(c[9], c[8])), true)
-    const cl = h.close.bind(h)
-    return ((h.close = () => (open && ((open = false), (c[8] -= 1)), cl())), h)
-  }
+const track = <T extends { close: () => Promise<void> }>(h: T): T => {
+  let open = ((c[8] += 1), (c[9] = Math.max(c[9], c[8])), true)
+  const cl = h.close.bind(h)
+  return ((h.close = () => (open && ((open = false), (c[8] -= 1)), cl())), h)
+}
+vi.mock('../../shared/open-directory', async (importOriginal) => {
+  const a = await importOriginal<typeof import('../../shared/open-directory')>()
   return {
     ...a,
-    opendir: async (...x) => {
-      const h = track(((c[0] += 1), dirs.push(real(String(x[0]))), await a.opendir(...x)))
+    openDirectory: async (path: string) => {
+      const h = track(((c[0] += 1), dirs.push(real(path)), await a.openDirectory(path)))
       const rd = h.read.bind(h)
       const read = () => ((c[1] += 1), rd()).then((e) => (e && (c[11] += 1), e))
       return (vi.spyOn(h, 'read').mockImplementation(read), h)
-    },
+    }
+  }
+})
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const a = await importOriginal<typeof FsPromises>()
+  const dirFlag = fs.constants.O_DIRECTORY ?? 0
+  return {
+    ...a,
     open: async (...x) => (
       typeof x[1] === 'number' && dirFlag !== 0 && (x[1] & dirFlag) !== 0 ? 0 : (c[3] += 1),
       track(await a.open(...x))
@@ -44,6 +51,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 
 const FOLDERS = [[['skills'], ['skills']]] as const
 const [Q0, Q1] = ['.skills.quarantine.0', '.skills.quarantine.1']
+const listings = (opens: number) => (process.platform === 'win32' ? opens : 0)
 const POSIX = process.platform !== 'win32' && process.getuid?.() !== 0
 const [roots, locked]: [string[], string[]] = [[], []]
 const { readdirSync: ls, writeFileSync: wf } = fs
@@ -80,15 +88,18 @@ describe('copyAntigravityUserSkills operation-count bounds (N vs 10N)', () => {
     const exp = (t: Pair, v: readonly number[]) =>
       run(t).then(() => expect(c.slice(0, 8)).toEqual([...v]))
     for (const [n, cold, warm] of [
-      [100, [2, 102, 0, 100, 0, 0, 100, 100], [2, 202, 0, 200, 0, 0, 0, 0]],
-      [1000, [1, 257, 0, 256, 0, 0, 256, 256], [1, 257, 0, 512, 0, 0, 0, 0]]
+      [100, [2, 102, listings(2), 100, 0, 0, 100, 100], [2, 202, listings(2), 200, 0, 0, 0, 0]],
+      [1000, [1, 257, listings(1), 256, 0, 0, 256, 256], [1, 257, listings(1), 512, 0, 0, 0, 0]]
     ] as const) {
       const [a, b] = [pair(), pair()]
       seed(a.ss, n, 'f', 'a')
       await exp(a, cold)
       await exp(a, warm)
       seed(b.ss, n, 'big', big)
-      await exp(b, [...cold.slice(0, 6), 0, 0])
+      // Windows rejects oversized files by lstat before open. POSIX checks the open descriptor.
+      const opens = process.platform === 'win32' ? 0 : cold[3]
+      await exp(b, [...cold.slice(0, 3), opens, 0, 0, 0, 0])
+      expect(ls(b.ds)).toEqual([])
     }
     const z = pair()
     await sync((wf(join(z.ss, 'empty.md'), ''), z))
@@ -100,11 +111,11 @@ describe('copyAntigravityUserSkills operation-count bounds (N vs 10N)', () => {
     const [s100, t] = [pair(), pair()]
     seed(s100.ds, 100, 'stale', 's')
     await run(s100)
-    expect(c.slice(0, 8)).toEqual([2, 102, 0, 0, 100, 0, 0, 0])
+    expect(c.slice(0, 8)).toEqual([2, 102, listings(2), 0, 100, 0, 0, 0])
     const [CAP, QCAP] = [dm.MAX_DEST_OPS, dm.MAX_QUARANTINE_SIBLINGS]
     const ok = () => {
       const bad = opened(t.d) || c[4] > CAP || qList(t.d).length > QCAP
-      expect([c[2], c[5], c[8], bad]).toEqual([0, 0, 0, false])
+      expect([c[2], c[5], c[8], bad]).toEqual([listings(c[0]), 0, 0, false])
     }
     seed(t.d, 255, 'unrelated', 'u')
     for (let r = 0; r < 10; r += 1) {
@@ -112,7 +123,7 @@ describe('copyAntigravityUserSkills operation-count bounds (N vs 10N)', () => {
       const p = run(t)
       await (r < 2 ? p : r === 2 ? expect(p).rejects.toThrow() : p.catch(() => undefined))
       if (r === 0) {
-        expect(c.slice(0, 8)).toEqual([2, 130, 0, 0, 128, 0, 0, 1])
+        expect(c.slice(0, 8)).toEqual([2, 130, listings(2), 0, 128, 0, 0, 1])
       }
       ok()
     }
@@ -135,7 +146,7 @@ describe('copyAntigravityUserSkills operation-count bounds (N vs 10N)', () => {
     wf(join(mix.ss, 'a'), 'new')
     wf(join(mix.ss, 'b0/file'), 'x')
     await expect(run(mix)).rejects.toThrow()
-    expect([c[2], c[5], c[8], c[4] <= dm.MAX_DEST_OPS]).toEqual([0, 0, 0, true])
+    expect([c[2], c[5], c[8], c[4] <= dm.MAX_DEST_OPS]).toEqual([listings(c[0]), 0, 0, true])
     for (const n of [253, 256]) {
       const sh = pair()
       seed(sh.ss, n, 'v', 'ok')
@@ -204,7 +215,17 @@ describe('copyAntigravityUserSkills operation-count bounds (N vs 10N)', () => {
       await sync(t)
       reset()
       await Promise.all(Array.from({ length: n }, () => sync(t)))
-      expect([...c.slice(0, 8), c[8]], `concurrency ${n}`).toEqual([4, 44, 0, 40, 0, 0, 0, 0, 0])
+      expect([...c.slice(0, 8), c[8]], `concurrency ${n}`).toEqual([
+        4,
+        44,
+        listings(4),
+        40,
+        0,
+        0,
+        0,
+        0,
+        0
+      ])
     }
   })
 })
