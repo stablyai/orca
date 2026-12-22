@@ -9,7 +9,7 @@ import {
   resolveInboundAttachments,
   type InboundAttachmentItem
 } from '../external-conversations/connector-inbound-attachments'
-import { canIncludeLocalGroupAttachments } from '../local-connectors/admission'
+import { canIncludeLocalGroupAttachments } from '../local-connectors/sender-role'
 import { formatLarkMessageRef } from './lark-action-refs'
 import { replyLarkNote } from './lark-bridge-delivery'
 import {

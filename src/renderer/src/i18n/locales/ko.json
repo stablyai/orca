@@ -1533,7 +1533,8 @@
         "automation": "자동화 삭제",
         "title": "확인",
         "running": "실행 중인 채팅 또는 터미널 닫기",
-        "chat": "채팅 삭제"
+        "chat": "채팅 삭제",
+        "phone": "휴대폰 제거"
       },
       "pages": {
         "folder": "워크스페이스 폴더",
@@ -10251,12 +10252,10 @@
         "MobilePane": {
           "dd3cd78d04": "Orca 모바일로 스캔",
           "ee56f1c7e4": "모바일 종료 후 터미널 크기",
-          "3939fd062c": "기기의 연결 권한을 해제하면 즉시 연결이 끊어집니다.",
+          "3939fd062c": "휴대폰을 제거하면 즉시 연결이 끊어집니다.",
           "254a6d09e4": "페어링됨",
           "e778ecb209": "또는 모바일 앱에 다음 코드를 붙여넣으세요.",
           "310924ad2c": "Orca 모바일 앱으로 이 코드를 스캔하세요. 각 코드는 고유한 기기 토큰을 생성합니다.",
-          "870e1b5ca5": "기기의 연결 권한을 해제하지 못했습니다.",
-          "2e3dd0bc29": "기기의 연결 권한을 해제했습니다.",
           "711231348f": "페어링 코드를 복사하지 못했습니다.",
           "e3c427e020": "QR 코드를 생성하지 못했습니다.",
           "d714614dbf": "네트워크 인터페이스를 새로고침하지 못했습니다.",
@@ -10265,8 +10264,8 @@
           "c474aa09d8": "1분 후",
           "aa1263e881": "휴대폰 크기로 유지(기본값)",
           "6436e56546": "모바일 페어링을 위한 QR 코드",
-          "1b1b70279a": "아직 페어링된 기기가 없습니다.",
-          "1592afcc7a": "아직 페어링된 기기가 없습니다. Orca 모바일 앱으로 QR 코드를 스캔하세요.",
+          "1b1b70279a": "아직 페어링된 휴대폰이 없습니다.",
+          "1592afcc7a": "아직 페어링된 휴대폰이 없습니다. Orca 모바일 앱으로 QR 코드를 스캔하세요.",
           "pairingQrError": "이 페어링 코드를 QR 코드로 표시할 수 없습니다. 대신 코드를 복사해 Orca Mobile에 붙여넣으세요.",
           "pairingCodeReady": "페어링 코드 준비됨",
           "copyPairingCode": "페어링 코드 복사",
@@ -10275,7 +10274,7 @@
           "codeRefreshesAutomatically": "코드는 자동으로 새로고침됩니다. 복사한 코드는 최대 10분 동안 사용할 수 있습니다.",
           "legacyEncryption": "이전 암호화 방식을 사용합니다. 이 기기에서 Orca 앱을 업데이트하세요.",
           "olderPairingMethod": "이전 페어링 방식을 사용 중입니다. 이 휴대폰의 Orca 앱을 업데이트하세요.",
-          "5f539ff331": "페어링된 기기"
+          "5f539ff331": "페어링된 휴대폰"
         },
         "MobileSettingsPane": {
           "b5a2ed83ff": "앱스토어",
@@ -10286,7 +10285,9 @@
           "installIntro": "Orca Mobile은",
           "installOutro": "에서 설치한 뒤 아래에서 페어링하세요.",
           "androidApkLabel": "Android APK",
-          "49089c92b3": "Orca Mobile 버튼 표시"
+          "49089c92b3": "Orca Mobile 버튼 표시",
+          "signInOutro": "에서 설치한 뒤 아래에서 로그인하거나 페어링하세요.",
+          "accountAccessNote": "내 계정에 로그인된 휴대폰은 이 컴퓨터를 열 수 있습니다."
         },
         "NotificationsPane": {
           "2772d2f257": "알림을 발생시킨 워크트리가 이미 화면에 보이면 알림을 건너뜁니다.",
@@ -17782,8 +17783,8 @@
           "0d9b33299e": "앱을 다운로드하세요.",
           "92ddfdfa1f": "1/2단계",
           "ff48d9d520": "다른 기기와 페어링",
-          "f9cbf4bb53": "기기 연결 권한 해제",
-          "34f878d04f": "{{value0}} 연결 권한 해제",
+          "f9cbf4bb53": "휴대폰 제거",
+          "34f878d04f": "{{value0}} 제거",
           "94829abdb1": "페어링됨",
           "266c18c105": "Orca Mobile을 열어 중단한 부분부터 다시 시작하거나 다른 기기를 페어링하세요.",
           "5410d55d79": "Orca 모바일",
@@ -17820,8 +17821,6 @@
           "6a66e38943": "페어링 코드를 복사하지 못했습니다.",
           "3c1f7168bb": "페어링 코드가 복사되었습니다.",
           "4c8bd11c1a": "페어링 코드를 생성하지 못했습니다.",
-          "4e1eb5d55c": "기기의 연결 권한을 해제하지 못했습니다.",
-          "255372e6e8": "기기의 연결 권한을 해제했습니다.",
           "diagnosticsCopyFailed": "진단을 복사하지 못했습니다."
         },
         "MobilePageToolbar": {
@@ -17950,32 +17949,38 @@
           "dismiss": "닫기",
           "revokedTitle": "액세스 취소됨",
           "revokedOfferBody": "이 페어링 링크는 더 이상 사용할 수 없습니다.",
-          "revokedDeviceBody": "{{deviceName}}의 연결이 해제되었으며 더 이상 연결할 수 없습니다.",
           "cliMobileTitle": "모바일 페어링 링크 생성됨",
           "cliRuntimeTitle": "원격 액세스 링크 생성됨",
-          "pairedMobileTitle": "휴대폰 페어링됨",
+          "pairedMobileTitle": "휴대폰 연결됨",
           "pairedRuntimeTitle": "원격 클라이언트 페어링됨",
-          "cliBadge": "CLI",
-          "localBadge": "이 컴퓨터",
-          "relayBadge": "릴레이",
           "cliBody": "이 컴퓨터의 명령줄에서 생성되었습니다. 직접 <code>orca pair</code>를 실행하지 않았다면 액세스를 취소하세요.",
-          "pairedLoopbackBody": "{{deviceName}}이(가) 이 컴퓨터에서 연결되었습니다. 예상한 연결이 아니라면 액세스를 취소하세요.",
-          "pairedPublicBody": "{{deviceName}}이(가) 외부 네트워크에서 연결되었습니다. 예상한 연결이 아니라면 액세스를 취소하세요.",
           "pairedRelayBody": "{{deviceName}}이(가) Orca Relay를 통해 연결되었습니다.",
           "pairedLocalNetworkBody": "{{deviceName}}이(가) 로컬 네트워크에서 연결되었습니다.",
           "revokeError": "액세스를 취소하지 못했습니다. 설정을 열어 연결된 기기를 확인하세요.",
           "manage": "관리",
           "revoking": "액세스 취소 중…",
           "revoke": "액세스 취소",
-          "publicBadge": "외부 네트워크",
           "defaultDeviceName": "기기",
-          "tailnetBadge": "Tailnet",
           "pairedTailnetBody": "{{deviceName}}이(가) Tailnet을 통해 연결되었습니다.",
-          "okay": "확인"
+          "okay": "확인",
+          "accountPhoneBody": "{{deviceName}}이(가) Orca 계정으로 연결되었습니다.",
+          "cliManageBody": "이 컴퓨터의 명령줄에서 생성되었습니다. 직접 <code>orca pair</code>를 실행하지 않았다면 관리를 선택하세요.",
+          "loopbackManageBody": "{{deviceName}}이(가) 이 컴퓨터에서 연결되었습니다. 예상하지 못한 연결이라면 관리를 선택하세요.",
+          "publicManageBody": "{{deviceName}}이(가) 외부 네트워크에서 연결되었습니다. 예상하지 못한 연결이라면 관리를 선택하세요."
         },
         "MobilePairingLocalPathSwitch": {
           "label": "로컬 경로",
           "relayOnly": "Relay 전용: 페어링해도 이 컴퓨터가 Wi‑Fi 또는 Tailscale 네트워크에 열리지 않습니다."
+        },
+        "phoneRemoval": {
+          "title": "{{deviceName}}을(를) 제거할까요?",
+          "description": "Orca에서 로그아웃되며 더 이상 내 컴퓨터를 열 수 없습니다.",
+          "remove": "제거",
+          "removedHere": "이 컴퓨터에서 제거됨",
+          "stillSignedIn": "아직 휴대폰을 로그아웃하지 못해 다른 컴퓨터는 계속 열 수 있습니다. Orca가 계속 시도합니다.",
+          "pairedDescription": "다시 페어링할 때까지 연결할 수 없습니다.",
+          "removed": "휴대폰 제거됨",
+          "notRemoved": "휴대폰을 제거하지 못했습니다"
         }
       },
       "gitlab": {
@@ -34845,7 +34850,9 @@
         "noMatchWithGroupsDetail": "{{name}} 참여 그룹과 {{org}}에서 확인된 사용자가 여기에 표시됩니다.",
         "outsidersWithGroups": "{{groups}} 그룹 밖의 {{org}} 나머지 사용자에게는 소유자 또는 초대된 사람만 질문할 수 있다고 안내됩니다.",
         "groupNoteOne": "{{groups}} 그룹의 모든 사람이 해당 그룹에서 @{{name}} 멘션으로 질문할 수 있습니다. 다이렉트 메시지를 보내거나 작업을 승인할 수는 없습니다.",
-        "groupNoteMany": "{{groups}} 그룹의 모든 사람이 해당 그룹들에서 @{{name}} 멘션으로 질문할 수 있습니다. 다이렉트 메시지를 보내거나 작업을 승인할 수는 없습니다."
+        "groupNoteMany": "{{groups}} 그룹의 모든 사람이 해당 그룹들에서 @{{name}} 멘션으로 질문할 수 있습니다. 다이렉트 메시지를 보내거나 작업을 승인할 수는 없습니다.",
+        "hearAppsFeishu": "{{names}}의 멘션을 받으려면 <permissions>Feishu 권한</permissions>에서 “Receive mentions from other bots and users” 권한을 켜세요",
+        "hearAppsLark": "{{names}}의 멘션을 받으려면 <permissions>Lark 권한</permissions>에서 “Receive mentions from other bots and users” 권한을 켜세요"
       },
       "connection": {
         "diagnosticsCopied": "진단 정보가 클립보드에 복사되었습니다",

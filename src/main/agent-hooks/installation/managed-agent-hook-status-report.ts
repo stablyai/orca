@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { EventEmitter } from 'node:events'
 import type {
   AgentHookInstallStatus,
@@ -120,4 +121,59 @@ export function skippedStatus(
     detail,
     skipReason
   }
+}
+
+export const pluginAgents = ['opencode', 'opencode2', 'pi', 'omp'] as const
+type Agent = (typeof pluginAgents)[number]
+type Write = (report: (error: unknown) => void) => void
+export type PluginFiles = Partial<Record<Agent, { path: string; write: Write }>>
+export const waitingPlugins = new Map<string, PluginFiles>()
+// A preflight may be cancelled or lose its id to another spawn.
+export const preparingPlugins = new AsyncLocalStorage<PluginFiles>()
+
+export function rememberPlugin(id: string, agent: Agent, path: string, write: Write) {
+  const pending = preparingPlugins.getStore()
+  const files = pending ?? waitingPlugins.get(id) ?? {}
+  files[agent] = { path, write }
+  if (!pending) {
+    waitingPlugins.set(id, files)
+  }
+}
+
+export function installPluginAgents(agents: readonly Agent[], allowed?: (agent: Agent) => boolean) {
+  const results: AgentHookInstallStatus[] = []
+  for (const agent of agents) {
+    const installed = new Map<string, boolean>()
+    let failure: AgentHookInstallStatus | undefined
+    for (const [id, files] of waitingPlugins) {
+      const target = files[agent]
+      if (!target || allowed?.(agent) === false) {
+        continue
+      }
+      const { path, write } = target
+      if (!installed.has(path)) {
+        installed.set(path, true)
+        const report = (error: unknown) => {
+          installed.set(path, false)
+          failure ??= { ...errorStatus(agent, error), failureKind: 'write' }
+        }
+        try {
+          write(report)
+        } catch (error) {
+          report(error)
+        }
+      }
+      if (installed.get(path)) {
+        delete files[agent]
+        if (!Object.keys(files).length) {
+          waitingPlugins.delete(id)
+        }
+      }
+    }
+    const success = { agent, managedHooksPresent: true, configPath: '', detail: null }
+    if (installed.size) {
+      results.push(failure ?? { ...success, state: 'installed' })
+    }
+  }
+  return results
 }

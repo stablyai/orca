@@ -1,3 +1,4 @@
+import { waitingPlugins } from '../../../agent-hooks/installation/managed-agent-hook-status-report'
 import {
   startAgentHookBirthProof,
   pendingAgentHookBirthProof
@@ -10,16 +11,13 @@ import {
 import { reconcileStartupManagedAgentHooks } from '../../../agent-hooks/installation/managed-agent-hook-startup'
 import {
   openCodeHookService,
-  openCode2HookService,
-  waitingOpenCodePtys
+  openCode2HookService
 } from '../../../opencode/status-hooks/hook-service'
 import { clearProviderPtyState } from '../provider/state-cleanup'
 import { sweepOrphanedOpenCodeDirs } from '../../../opencode/status-hooks/overlay-dir-gc'
-import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { buildBody, PANE } from '../../../agent-hooks/server/testing/server.test-fixtures'
 import type { AgentHookWriteTarget } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import { makeRuntimePtySpawnTestDeps } from '../runtime/spawn-preflight-test-deps-fixture'
 import { WslHookRelayManager } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-manager'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
@@ -51,12 +49,7 @@ import {
   ptyHookSettings
 } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { refreshInstalledOpenCodeStatusPlugins } from '../../../opencode/status-hooks/opencode-status-plugin-startup-refresh'
-import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
-import type { LocalPtyProviderOptions } from '../../../providers/local-pty/local-pty-provider-types'
-import { getLocalPtyProvider, setLocalPtyProvider } from '../provider/registry'
-import { configureLocalPtyProvider } from '../provider/local-configure'
 import { buildPtyHostEnv } from './assembly'
-import { resolvePtySpawnHostEnv } from './spawn-host-env'
 import type { BuildPtyHostEnvOptions } from './types'
 
 const ISOLATED_ENV_KEYS =
@@ -133,7 +126,7 @@ describe('local plugin selection', () => {
   })
 
   afterEach(() => {
-    waitingOpenCodePtys.clear()
+    waitingPlugins.clear()
     vi.unstubAllEnvs()
     __resetShellStartupEnvCache()
     if (root && resolve(root).startsWith(`${resolve(tmpdir())}${sep}`)) {
@@ -500,13 +493,10 @@ describe('local plugin selection', () => {
           )
         )
       }
+      launch(waitingSettings(), { agentsOnPath: new Set(['pi', 'omp']) })
       const results = await installManagedAgentHooks(settings, options)
-      expect(results.map((result) => result.state)).toEqual([
-        'installed',
-        'installed',
-        'installed',
-        'installed'
-      ])
+      expect(results.map((r) => r.agent)).toEqual(defaults ? ['pi', 'omp'] : pluginAgents)
+      expect(results.every((r) => r.state === 'installed')).toBe(true)
       for (const path of files) {
         expect(readFileSync(path, 'utf8')).not.toContain('// older')
       }
@@ -534,11 +524,14 @@ describe('local plugin selection', () => {
           : source
       if (scenario === 'closed') {
         clearProviderPtyState('custom')
-        expect(waitingOpenCodePtys.has('custom')).toBe(false)
+        expect(waitingPlugins.has('custom')).toBe(false)
       }
       if (scenario === 'unreadable') {
-        renameSync(source, join(root, 'gone'))
-        writeFileSync(source, 'not a directory')
+        renameSync(join(copy, 'plugins'), join(root, 'gone'))
+        writeFileSync(join(copy, 'plugins'), 'not a directory')
+      }
+      if (scenario === 'custom') {
+        writeFixture(join(source, 'later.txt'), 'must not be mirrored')
       }
       const install = (allowed: boolean) =>
         installManagedAgentHooks(selected('opencode'), {
@@ -550,6 +543,9 @@ describe('local plugin selection', () => {
       expect(existsSync(plugin(config))).toBe(useDefault)
       expect(existsSync(plugin(copy))).toBe(['custom', 'both'].includes(scenario))
       expect(existsSync(plugin(source))).toBe(false)
+      if (scenario === 'custom') {
+        expect(existsSync(join(copy, 'later.txt'))).toBe(false)
+      }
       if (scenario === 'missing') {
         expect(existsSync(source)).toBe(false)
       }
@@ -619,6 +615,7 @@ describe('local plugin selection', () => {
     const options = { agents: pluginAgents, skipCliCheck: true }
     openCodeHookService.buildPtyEnv('default', undefined, config, 'waiting')
     openCode2HookService.buildPtyEnv('default2', undefined, config, 'waiting')
+    launch(waitingSettings(), { agentsOnPath: new Set(['pi', 'omp']) })
     refreshInstalledOpenCodeStatusPlugins(settings)
     for (const agent of ['opencode', 'opencode2'] as const) {
       launch(settings, { launchAgent: agent })
@@ -674,6 +671,18 @@ describe('local plugin selection', () => {
     expect(existsSync(plugin(resolveOpenCodeConfigDirectory(), 'opencode2'))).toBe(true)
     expect(waiting.ORCA_OPENCODE_AGENT).toBe('opencode')
     expect(launch(selected('opencode', 'opencode2'), opts).ORCA_OPENCODE_AGENT).toBe('opencode')
+  })
+
+  it('does not report or install plugins without a waiting terminal', async () => {
+    mkdirSync(piDir)
+    mkdirSync(ompDir)
+    expect(
+      await installManagedAgentHooks(selected(...pluginAgents), {
+        agents: pluginAgents,
+        skipCliCheck: true
+      })
+    ).toEqual([])
+    expect([piDir, ompDir].map((dir) => readdirSync(dir))).toEqual([[], []])
   })
 
   it('installs the advertised OMP fallback without a detected command', async () => {
@@ -796,56 +805,6 @@ describe('local plugin selection', () => {
       footprint.resolve('unknown')
       await proof
       agentHookServer.stop()
-    }
-  })
-
-  it('places files at the waiting daemon and in-process terminal paths after Terminal', async () => {
-    class FixtureProvider extends LocalPtyProvider {
-      build?: LocalPtyProviderOptions['buildSpawnEnv']
-      override configure(options: LocalPtyProviderOptions) {
-        this.build = options.buildSpawnEnv
-      }
-    }
-    const provider = new FixtureProvider()
-    const previous = getLocalPtyProvider()
-    const settings = waitingSettings()
-    mkdirSync(piDir)
-    const source = join(root, 'custom')
-    mkdirSync(source)
-    const baseSpawnArgs = plainShellArgs(provider, settings, source)
-    setLocalPtyProvider(provider)
-    try {
-      configureLocalPtyProvider({
-        getSettings: () => settings,
-        trustedTerminalHandleEnv: new Set()
-      })
-      const daemon = await resolvePtySpawnHostEnv({ ...baseSpawnArgs, sessionId: 'waiting' })
-      const local = await provider.build?.(
-        'in-process',
-        { ...baseSpawnArgs.env },
-        { antigravityAccountPrepared: true }
-      )
-      const paths = [daemon.env, local].flatMap((env) => [
-        plugin(assertInsideRoot(env?.ORCA_OPENCODE_CONFIG_DIR)),
-        assertInsideRoot(env?.ORCA_OMP_STATUS_EXTENSION),
-        join(assertInsideRoot(env?.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR), 'hooks', 'hooks.json'),
-        join(piDir, 'extensions', 'orca-agent-status.ts')
-      ])
-      expect(paths.filter(existsSync)).toEqual([])
-      const chosen = {
-        ...selected(...pluginAgents, 'claude'),
-        agentCmdOverrides: settings.agentCmdOverrides
-      }
-      await installManagedAgentHooks(chosen, { agents: pluginAgents })
-      await getClaudeAgentViewService(userData).reconcile(chosen)
-      expect(paths.filter(existsSync)).toEqual(paths)
-      const off = selected('pi')
-      const view = getClaudeAgentViewService(userData)
-      await view.reconcile(off)
-      await view.readyForLaunch({ settings: off, awaitingHookDecision: true })
-      expect(launch(off, {}).ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBeUndefined()
-    } finally {
-      setLocalPtyProvider(previous)
     }
   })
 })

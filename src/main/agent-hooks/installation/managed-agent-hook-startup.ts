@@ -16,7 +16,8 @@ import {
   type BirthProofStore
 } from './agent-hook-birth-proof'
 import { recordManagedHookInstallFailure } from './install-telemetry'
-import { BARE_SHELL_PLUGIN_AGENTS, hydrateAgentCliShellPath } from './local-agent-cli-presence'
+import { pluginAgents } from './managed-agent-hook-status-report'
+import { hydrateAgentCliShellPath } from './local-agent-cli-presence'
 import type { installManagedAgentHooks } from './managed-agent-hook-controls'
 
 type StartupHookSettings = NonNullable<Parameters<typeof installManagedAgentHooks>[0]>
@@ -40,7 +41,7 @@ export function reconcileStartupManagedAgentHooks(host: {
       }
       // Desktop Codex has its own startup pass, including the selected account.
       const agents = phase
-        ? [...AGENT_HOOK_TARGETS, ...BARE_SHELL_PLUGIN_AGENTS].filter(
+        ? [...AGENT_HOOK_TARGETS, ...pluginAgents].filter(
             (agent) => agent !== 'codex' && isAgentStatusHooksEnabledForAgent(settings, agent)
           )
         : undefined

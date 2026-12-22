@@ -1,3 +1,4 @@
+import * as hooks from '../../agent-hooks/installation/managed-agent-hook-status-report'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { join } from 'node:path'
 import {
@@ -43,6 +44,7 @@ import { writeCanonicalOpenCodePluginAtomically } from '../../../shared/agent-la
 import { OPENCODE_MARKER } from '../../agent-hooks/installation/opencode-pi-plugin-hook-files'
 import { writeOpenCodePluginConfig } from './opencode-plugin-config-writer'
 
+type Ownership = 'canonical' | 'overlay'
 type OpenCodeHookVariant = {
   pluginFileName: string
   legacyHooksDir: string
@@ -52,9 +54,6 @@ type OpenCodeHookVariant = {
   installsTuiPlugin?: boolean
   tuiOnlyDirectory?: string
 }
-
-type WaitingPty = [OpenCodeHookService, string | undefined, string | undefined]
-export const waitingOpenCodePtys = new Map<string, WaitingPty>()
 
 export class OpenCodeHookService {
   private readonly config: OpenCodeHookVariant
@@ -77,13 +76,14 @@ export class OpenCodeHookService {
   }
 
   clearPty(id: string): void {
-    waitingOpenCodePtys.delete(id)
+    hooks.waitingPlugins.delete(id)
   }
 
   installIntoSourceOverlay(
     directory: string,
     sourceConfigDir: string,
-    owner: OpenCodeHookService
+    owner: OpenCodeHookService,
+    managed = false
   ): 'unmatched' | 'installed' | 'failed' {
     if (directory !== owner.getSourceOverlayDir(sourceConfigDir)) {
       return 'unmatched'
@@ -91,46 +91,60 @@ export class OpenCodeHookService {
     try {
       for (const path of [owner.getOverlayRoot(), directory, join(directory, 'plugins')]) {
         if (!isSafeDescendCandidate(lstatSync(path))) {
-          return 'failed'
+          throw Object.assign(new Error('Invalid plugin directory'), { path, code: 'ENOTDIR' })
         }
       }
-      this.writePluginToDirectory(directory, 'overlay')
+      this.writePlugin(directory, 'overlay', managed)
       owner.configDirGc.reference(directory)
       return 'installed'
-    } catch {
+    } catch (error) {
+      if (managed) {
+        throw error
+      }
       return 'failed'
     }
+  }
+
+  remember(id: string, source: string | undefined, home: string) {
+    const path = source ? this.getSourceOverlayDir(source) : home
+    hooks.rememberPlugin(id, this === openCode2HookService ? 'opencode2' : 'opencode', path, () => {
+      if (!source) {
+        this.writePlugin(path, 'canonical', true)
+      } else if (existsSync(source)) {
+        this.installIntoSourceOverlay(path, source, this, true)
+      }
+    })
   }
 
   buildPtyEnv(
     ptyId: string,
     existingConfigDir?: string | undefined,
     defaultConfigDir?: string,
-    mode: 'waiting' | 'managed' | 'legacy' = 'legacy',
-    report?: (error: unknown) => void
+    mode: 'waiting' | 'managed' | 'legacy' = 'legacy'
   ): Record<string, string> {
     if (typeof ptyId !== 'string' || !ptyId || ptyId.length > 1024) {
       return existingConfigDir ? { OPENCODE_CONFIG_DIR: existingConfigDir } : {}
     }
 
-    if (mode === 'waiting') {
-      waitingOpenCodePtys.set(ptyId, [this, existingConfigDir, defaultConfigDir])
-    } else {
-      this.refreshLegacySharedPlugin(mode === 'managed')
+    if (mode === 'legacy') {
+      this.refreshLegacySharedPlugin()
     }
 
+    const prepare = (dir: string, source?: string) => {
+      if (mode === 'waiting') {
+        this.remember(ptyId, source, dir)
+      } else {
+        this.writePlugin(dir, source ? 'overlay' : 'canonical', mode === 'managed')
+      }
+    }
     if (!existingConfigDir || existingConfigDir === this.getSharedConfigDir()) {
       try {
-        if (mode !== 'waiting') {
-          const dir = defaultConfigDir ?? resolveOpenCodeConfigDirectory()
-          this.writePluginToDirectory(dir, 'canonical', mode === 'managed')
-        }
-      } catch (error) {
-        report?.(error)
-      }
+        prepare(defaultConfigDir ?? resolveOpenCodeConfigDirectory())
+      } catch {}
       return {}
     }
-    if (!existsSync(existingConfigDir) && !this.config.tuiOnlyDirectory) {
+    const present = existsSync(existingConfigDir)
+    if (!present && !this.config.tuiOnlyDirectory) {
       return { OPENCODE_CONFIG_DIR: existingConfigDir }
     }
     const overlayDir = this.getSourceOverlayDir(existingConfigDir)
@@ -142,18 +156,19 @@ export class OpenCodeHookService {
           return { OPENCODE_CONFIG_DIR: existingConfigDir }
         }
       }
-      if (existsSync(existingConfigDir)) {
+      if (present) {
         this.mirrorUserConfig(existingConfigDir, overlayDir)
       }
-      if (mode !== 'waiting') {
-        this.writePluginToDirectory(overlayDir, 'overlay', mode === 'managed')
-      }
+      prepare(overlayDir, existingConfigDir)
       this.configDirGc.reference(overlayDir)
       return { OPENCODE_CONFIG_DIR: overlayDir }
-    } catch (error) {
-      report?.(error)
+    } catch {
       return { OPENCODE_CONFIG_DIR: existingConfigDir }
     }
+  }
+
+  private hasPlugin(dir: string) {
+    return existsSync(join(dir, 'plugins', this.pluginFileName))
   }
 
   // Refresh pre-1.4.209 server-only plugins for future loads; running services may retain cached modules.
@@ -163,27 +178,28 @@ export class OpenCodeHookService {
     }
     const pluginsDir = join(this.getSharedConfigDir(), 'plugins')
     const pluginPath = join(pluginsDir, this.pluginFileName)
+    const repair = (write: () => void) => writeLegacyOpenCodePluginWithAclRetry(pluginPath, write)
     try {
-      const installed = this.readPlugin(pluginPath)
       if (managed) {
-        this.checkPluginOwnership(pluginsDir)
+        if (this.hasPlugin(this.getSharedConfigDir())) {
+          repair(() => this.writePlugin(this.getSharedConfigDir(), 'canonical', true))
+        }
+        return
       }
+      const installed = this.readPlugin(pluginPath)
       const source = this.config.pluginSource()
       // Old-directory services must find the TUI copy or they report under the starter pane.
       writeLegacyOpenCodePluginWithAclRetry(
         join(pluginsDir, openCodeTuiPluginDirName(this.pluginFileName), 'tui.js'),
-        () => this.writeTuiPlugin(pluginsDir, source)
+        () => this.writeTui(pluginsDir, source, 'canonical')
       )
       if (installed !== source) {
-        writeLegacyOpenCodePluginWithAclRetry(pluginPath, () =>
-          writeCanonicalOpenCodePluginAtomically(pluginPath, source)
-        )
+        repair(() => writeCanonicalOpenCodePluginAtomically(pluginPath, source))
       }
     } catch (error) {
-      if (error instanceof Error && 'code' in error) {
-        if (error.code === 'ENOENT' || (managed && error.code === 'EEXIST')) {
-          return
-        }
+      const code = error instanceof Error && 'code' in error ? error.code : undefined
+      if (code === 'ENOENT' || (managed && code === 'EEXIST')) {
+        return
       }
       console.warn('[OpenCode] Failed to repair legacy status plugin:', pluginPath, error)
     }
@@ -198,11 +214,11 @@ export class OpenCodeHookService {
       : []
     const configDir = resolveOpenCodeConfigDirectory()
     for (const dir of [configDir, ...overlays]) {
-      if (!existsSync(join(dir, 'plugins', this.pluginFileName))) {
+      if (!this.hasPlugin(dir)) {
         continue
       }
       try {
-        this.writePluginToDirectory(dir, dir === configDir ? 'canonical' : 'overlay', managed)
+        this.writePlugin(dir, dir === configDir ? 'canonical' : 'overlay', managed)
       } catch (error) {
         console.warn('[OpenCode] Failed to refresh status plugin:', dir, error)
       }
@@ -285,30 +301,18 @@ export class OpenCodeHookService {
     writeOpenCodeOverlayManifest(overlayDir, nextManifest)
   }
 
-  private readPlugin = (path: string) => readFileSync(path, 'utf8')
-
-  private checkPluginOwnership(dir: string): void {
-    const name = this.pluginFileName
-    for (const path of [join(dir, name), join(dir, openCodeTuiPluginDirName(name), 'tui.js')]) {
-      try {
-        if (!this.readPlugin(path).includes(OPENCODE_MARKER)) {
-          throw Object.assign(new Error('Plugin already exists'), { path, code: 'EEXIST' })
-        }
-      } catch (error) {
-        if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
-          throw error
-        }
-      }
+  private writeTui(dir: string, source: string, ownership: Ownership, managed = false) {
+    if (this.config.installsTuiPlugin) {
+      const guard = managed ? { read: this.readPlugin, marker: OPENCODE_MARKER } : undefined
+      writeOpenCodeTuiPlugin(dir, this.pluginFileName, source, ownership, guard)
     }
   }
 
-  private writePluginToDirectory(
-    configDir: string,
-    ownership: 'canonical' | 'overlay',
-    managed = false
-  ): void {
+  private readPlugin = (path: string) => readFileSync(path, 'utf8')
+
+  private writePlugin(configDir: string, ownership: Ownership, managed = false): void {
     if (managed) {
-      this.checkPluginOwnership(join(configDir, 'plugins'))
+      return this.writeTui(join(configDir, 'plugins'), this.config.pluginSource(), ownership, true)
     }
     writeOpenCodePluginConfig({
       configDir,
@@ -318,12 +322,6 @@ export class OpenCodeHookService {
       installsTuiPlugin: this.config.installsTuiPlugin === true,
       tuiOnlyDirectory: this.config.tuiOnlyDirectory
     })
-  }
-
-  private writeTuiPlugin(pluginsDir: string, source: string): void {
-    if (this.config.installsTuiPlugin) {
-      writeOpenCodeTuiPlugin(pluginsDir, this.pluginFileName, source)
-    }
   }
 }
 

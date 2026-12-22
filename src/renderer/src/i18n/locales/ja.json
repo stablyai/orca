@@ -810,7 +810,8 @@
         "automation": "オートメーションを削除するとき",
         "title": "確認",
         "running": "実行中のチャットまたはターミナルを閉じるとき",
-        "chat": "チャットの削除"
+        "chat": "チャットの削除",
+        "phone": "スマートフォンを削除するとき"
       },
       "pages": {
         "folder": "ワークスペースフォルダー",
@@ -10290,12 +10291,10 @@
         "MobilePane": {
           "dd3cd78d04": "Orca モバイルでスキャン",
           "ee56f1c7e4": "モバイルを離れた後のターミナルサイズ",
-          "3939fd062c": "デバイスを取り消すと、デバイスはすぐに切断されます。",
+          "3939fd062c": "スマートフォンを削除すると、すぐに切断されます。",
           "254a6d09e4": "ペアリング済み",
           "e778ecb209": "または、次のコードをモバイルアプリに貼り付けます。",
           "310924ad2c": "Orca モバイルアプリでこのコードをスキャンします。各コードは一意のデバイストークンを作成します。",
-          "870e1b5ca5": "デバイスの取り消しに失敗しました",
-          "2e3dd0bc29": "デバイスが取り消されました",
           "711231348f": "ペアリングコードのコピーに失敗しました",
           "e3c427e020": "QRコードの生成に失敗しました",
           "d714614dbf": "ネットワークインターフェースの更新に失敗しました",
@@ -10304,8 +10303,8 @@
           "c474aa09d8": "1分後",
           "aa1263e881": "スマートフォンサイズを維持（デフォルト）",
           "6436e56546": "モバイルペアリング用のQRコード",
-          "1b1b70279a": "まだデバイスがペアリングされていません。",
-          "1592afcc7a": "まだデバイスがペアリングされていません。 Orca モバイルアプリで QR コードをスキャンします。",
+          "1b1b70279a": "まだスマートフォンがペアリングされていません。",
+          "1592afcc7a": "まだスマートフォンがペアリングされていません。 Orca モバイルアプリで QR コードをスキャンします。",
           "pairingQrError": "このペアリングコードを QR コードとして表示できませんでした。代わりに Orca Mobile にコピーしてください。",
           "pairingCodeReady": "ペアリングコードの準備完了",
           "copyPairingCode": "ペアリングコードをコピーする",
@@ -10314,7 +10313,7 @@
           "codeRefreshesAutomatically": "コードは自動的に更新されます。コピーしたコードは最大10分間有効です。",
           "legacyEncryption": "古い暗号化方式を使用しています。このデバイスの Orca アプリを更新してください。",
           "olderPairingMethod": "古いペアリング方式を使用しています。このスマートフォンの Orca アプリを更新してください。",
-          "5f539ff331": "ペアリングされたデバイス"
+          "5f539ff331": "ペアリングされたスマートフォン"
         },
         "MobileSettingsPane": {
           "b5a2ed83ff": "アプリストア",
@@ -10325,7 +10324,9 @@
           "installIntro": "Orca Mobile は",
           "installOutro": "からインストールし、以下でペアリングしてください。",
           "androidApkLabel": "Android APK",
-          "49089c92b3": "Orca Mobile ボタンを表示"
+          "49089c92b3": "Orca Mobile ボタンを表示",
+          "signInOutro": "からインストールし、以下でサインインまたはペアリングしてください。",
+          "accountAccessNote": "アカウントにサインインしているスマートフォンは、このコンピューターを開けます。"
         },
         "NotificationsPane": {
           "2772d2f257": "トリガー元のワークツリーがすでに表示されている場合は、通知をスキップします。",
@@ -17782,8 +17783,8 @@
           "0d9b33299e": "アプリをダウンロード。",
           "92ddfdfa1f": "ステップ 1/2",
           "ff48d9d520": "別のデバイスをペアリングする",
-          "f9cbf4bb53": "デバイスを取り消します",
-          "34f878d04f": "{{value0}}を取り消す",
+          "f9cbf4bb53": "スマートフォンを削除",
+          "34f878d04f": "{{value0}}を削除",
           "94829abdb1": "ペアリング済み",
           "266c18c105": "Orca Mobile を開いて中断したところから再開するか、別のデバイスをペアリングします。",
           "5410d55d79": "Orca モバイル",
@@ -17820,8 +17821,6 @@
           "6a66e38943": "ペアリングコードのコピーに失敗しました",
           "3c1f7168bb": "ペアリングコードをコピーしました",
           "4c8bd11c1a": "ペアリングコードの生成に失敗しました",
-          "4e1eb5d55c": "デバイスの取り消しに失敗しました",
-          "255372e6e8": "デバイスが取り消されました",
           "diagnosticsCopyFailed": "診断情報のコピーに失敗しました"
         },
         "MobilePageToolbar": {
@@ -17950,32 +17949,38 @@
           "dismiss": "閉じる",
           "revokedTitle": "アクセス権を取り消しました",
           "revokedOfferBody": "このペアリングリンクは使用できなくなりました。",
-          "revokedDeviceBody": "{{deviceName}} を切断しました。今後は接続できません。",
           "cliMobileTitle": "モバイルペアリングリンクを作成しました",
           "cliRuntimeTitle": "リモートアクセスリンクを作成しました",
-          "pairedMobileTitle": "スマートフォンをペアリングしました",
+          "pairedMobileTitle": "スマートフォンが接続しました",
           "pairedRuntimeTitle": "リモートクライアントをペアリングしました",
-          "cliBadge": "CLI",
-          "localBadge": "このコンピューター",
-          "relayBadge": "Relay",
           "cliBody": "このコンピューターのコマンドラインから作成されました。<code>orca pair</code> を実行した覚えがない場合は取り消してください。",
-          "pairedLoopbackBody": "{{deviceName}} がこのコンピューターから接続しました。心当たりがない場合はアクセス権を取り消してください。",
-          "pairedPublicBody": "{{deviceName}} が外部ネットワークから接続しました。心当たりがない場合はアクセス権を取り消してください。",
           "pairedRelayBody": "{{deviceName}} が Orca Relay 経由で接続しました。",
           "pairedLocalNetworkBody": "{{deviceName}} がローカルネットワーク上で接続しました。",
           "revokeError": "アクセス権を取り消せませんでした。接続済みデバイスを確認するには設定を開いてください。",
           "manage": "管理",
           "revoking": "取り消し中…",
           "revoke": "取り消す",
-          "publicBadge": "外部ネットワーク",
           "defaultDeviceName": "デバイス",
-          "tailnetBadge": "Tailnet",
           "pairedTailnetBody": "{{deviceName}} が Tailnet 経由で接続しました。",
-          "okay": "OK"
+          "okay": "OK",
+          "accountPhoneBody": "{{deviceName}} が Orca アカウントで接続しました。",
+          "cliManageBody": "このコンピューターのコマンドラインから作成されました。<code>orca pair</code> を実行した覚えがない場合は、「管理」を選択してください。",
+          "loopbackManageBody": "{{deviceName}} がこのコンピューターから接続しました。心当たりがない場合は、「管理」を選択してください。",
+          "publicManageBody": "{{deviceName}} が外部ネットワークから接続しました。心当たりがない場合は、「管理」を選択してください。"
         },
         "MobilePairingLocalPathSwitch": {
           "label": "ローカル経路",
           "relayOnly": "Relay のみ：ペアリングしても、このコンピューターを Wi‑Fi や Tailscale ネットワークに公開しません。"
+        },
+        "phoneRemoval": {
+          "title": "{{deviceName}} を削除しますか？",
+          "description": "Orca からサインアウトされ、コンピューターを開けなくなります。",
+          "remove": "削除",
+          "removedHere": "このコンピューターから削除しました",
+          "stillSignedIn": "スマートフォンをまだサインアウトできていないため、ほかのコンピューターは引き続き開けます。Orca は再試行を続けます。",
+          "pairedDescription": "もう一度ペアリングするまで接続できません。",
+          "removed": "スマートフォンを削除しました",
+          "notRemoved": "スマートフォンを削除できませんでした"
         }
       },
       "gitlab": {
@@ -34905,7 +34910,9 @@
         "noMatchWithGroupsDetail": "{{name}} が参加しているグループと、{{org}} で認識したユーザーがここに表示されます。",
         "outsidersWithGroups": "{{org}} で {{groups}} に所属していない他のユーザーには、オーナーまたは招待された人だけが質問できると案内されます。",
         "groupNoteOne": "{{groups}} のメンバーは誰でも、そのグループで {{name}} を @メンションして質問できます。DM の送信や操作の承認はできません。",
-        "groupNoteMany": "{{groups}} のメンバーは誰でも、各グループで {{name}} を @メンションして質問できます。DM の送信や操作の承認はできません。"
+        "groupNoteMany": "{{groups}} のメンバーは誰でも、各グループで {{name}} を @メンションして質問できます。DM の送信や操作の承認はできません。",
+        "hearAppsFeishu": "{{names}} からのメンションを受け取るには、<permissions>Feishu の権限設定</permissions>で「Receive mentions from other bots and users」を有効にしてください",
+        "hearAppsLark": "{{names}} からのメンションを受け取るには、<permissions>Lark の権限設定</permissions>で「Receive mentions from other bots and users」を有効にしてください"
       },
       "connection": {
         "diagnosticsCopied": "診断情報をクリップボードにコピーしました",
