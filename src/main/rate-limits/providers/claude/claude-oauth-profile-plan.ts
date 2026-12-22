@@ -27,6 +27,10 @@ const planByTokenDigest = new Map<string, CachedPlan>()
 const planByRefreshTokenHash = new Map<string, CachedPlan>()
 const retryAfterByTokenDigest = new Map<string, number>()
 const lookupsInFlight = new Map<string, Promise<void>>()
+// Start order of the lookup that last answered for each login: an older token's lookup that ends
+// later never replaces the newer answer, and a newer one that fails or skips blocks nothing.
+const answeredLookupByRefreshTokenHash = new Map<string, number>()
+let lookupsStarted = 0
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
@@ -90,13 +94,26 @@ async function lookupProfilePlan(
   }
 }
 
-function evictOldest(map: Map<string, unknown>): void {
-  if (map.size >= MAX_CACHED_PROFILES) {
-    for (const key of map.keys()) {
-      map.delete(key)
+// Updating a key evicts nothing and moves it to the newest place; only a new key evicts the oldest.
+function setNewest<T>(map: Map<string, T>, key: string, value: T): void {
+  if (map.has(key)) {
+    map.delete(key)
+  } else if (map.size >= MAX_CACHED_PROFILES) {
+    for (const oldest of map.keys()) {
+      map.delete(oldest)
       break
     }
   }
+  map.set(key, value)
+}
+
+// Only the latest-started lookup of a login that answered changes the login's plan.
+function claimLoginAnswer(refreshTokenHash: string, lookupOrder: number): boolean {
+  if ((answeredLookupByRefreshTokenHash.get(refreshTokenHash) ?? 0) > lookupOrder) {
+    return false
+  }
+  setNewest(answeredLookupByRefreshTokenHash, refreshTokenHash, lookupOrder)
+  return true
 }
 
 function rememberPlan(
@@ -104,7 +121,8 @@ function rememberPlan(
   refreshTokenHash: string | undefined,
   planType: string | typeof SKIPPED | typeof UNKNOWN | undefined,
   credentialPlan: string | undefined,
-  now: number
+  now: number,
+  lookupOrder: number
 ): void {
   if (planType === SKIPPED) {
     return
@@ -112,24 +130,21 @@ function rememberPlan(
   if (planType === UNKNOWN) {
     // The profile answered, so the plan confirmed before no longer holds: the credential's shows.
     planByTokenDigest.delete(digest)
-    if (refreshTokenHash) {
+    if (refreshTokenHash && claimLoginAnswer(refreshTokenHash, lookupOrder)) {
       planByRefreshTokenHash.delete(refreshTokenHash)
     }
   } else if (planType) {
     const cached = { planType, expiresAt: now + PROFILE_TTL_MS, credentialPlan }
-    evictOldest(planByTokenDigest)
-    planByTokenDigest.set(digest, cached)
-    if (refreshTokenHash) {
-      evictOldest(planByRefreshTokenHash)
-      planByRefreshTokenHash.set(refreshTokenHash, cached)
+    setNewest(planByTokenDigest, digest, cached)
+    if (refreshTokenHash && claimLoginAnswer(refreshTokenHash, lookupOrder)) {
+      setNewest(planByRefreshTokenHash, refreshTokenHash, cached)
     }
     retryAfterByTokenDigest.delete(digest)
     return
   }
   // A failure only schedules a retry; it never replaces a plan that is still fresh. An unknown plan
   // waits the same pause before it is asked again.
-  evictOldest(retryAfterByTokenDigest)
-  retryAfterByTokenDigest.set(digest, now + FAILED_PROFILE_RETRY_MS)
+  setNewest(retryAfterByTokenDigest, digest, now + FAILED_PROFILE_RETRY_MS)
 }
 
 // A bare Max keeps a Max tier the credential already names (Ultra), otherwise a stale plan is replaced.
@@ -137,6 +152,16 @@ function planForCredential(planType: string, credentialPlan: string | undefined)
   return planType.toLowerCase() === 'max' && credentialPlan && MAX_TIER_PLAN.test(credentialPlan)
     ? credentialPlan
     : planType
+}
+
+// A bare Max and a Max with its tier name the same plan; two tiers, or two plans, differ.
+function isSamePlan(a: string | undefined, b: string | undefined): boolean {
+  if (a === b) {
+    return true
+  }
+  const bare = (plan: string | undefined) => plan?.toLowerCase() === 'max'
+  const tiered = (plan: string | undefined) => Boolean(plan && MAX_TIER_PLAN.test(plan))
+  return (bare(a) && tiered(b)) || (tiered(a) && bare(b))
 }
 
 /** Returns the last plan Claude's OAuth profile confirmed for this token or its login; when that is missing or older than a day, starts one background lookup. The usage path never waits on it. */
@@ -160,15 +185,16 @@ export function readClaudeProfilePlanType(
   // Carried or past a day, a plan confirmed while the credential named another one predates a
   // plan change: the credential's plan shows until a lookup confirms the new one.
   const plan =
-    kept && kept.credentialPlan === credentialPlan
+    kept && isSamePlan(kept.credentialPlan, credentialPlan)
       ? planForCredential(kept.planType, credentialPlan)
       : undefined
   if (lookupsInFlight.has(digest) || (retryAfterByTokenDigest.get(digest) ?? 0) > now) {
     return plan
   }
+  const lookupOrder = ++lookupsStarted
   const lookup = lookupProfilePlan(token, account, signal, shouldSkip)
     .then((planType) =>
-      rememberPlan(digest, refreshTokenHash, planType, credentialPlan, Date.now())
+      rememberPlan(digest, refreshTokenHash, planType, credentialPlan, Date.now(), lookupOrder)
     )
     .finally(() => lookupsInFlight.delete(digest))
   lookupsInFlight.set(digest, lookup)
@@ -184,4 +210,5 @@ export function clearClaudeProfilePlanCacheForTest(): void {
   planByRefreshTokenHash.clear()
   retryAfterByTokenDigest.clear()
   lookupsInFlight.clear()
+  answeredLookupByRefreshTokenHash.clear()
 }

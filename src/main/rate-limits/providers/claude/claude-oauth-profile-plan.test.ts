@@ -259,3 +259,117 @@ it('shows the credential’s plan once it names another plan than at confirmatio
     vi.useRealTimers()
   }
 })
+
+it("keeps the login's newer answer when an older token's lookup ends later", async () => {
+  const answers = new Map<string, (response: Response | Error) => void>()
+  request.mockImplementation(async (_url, token: string, options) => {
+    if (options.shouldAbortBeforeSend()) {
+      throw new DOMException('Request aborted before send', 'AbortError')
+    }
+    return new Promise<Response>((resolve, reject) =>
+      answers.set(token, (answer) => (answer instanceof Error ? reject(answer) : resolve(answer)))
+    )
+  })
+  const login = (token: string, refreshTokenHash: string) =>
+    readClaudeProfilePlanType(token, undefined, undefined, undefined, undefined, refreshTokenHash)
+  // A held-back lookup writes nothing, so only the login's record can answer.
+  const loginPlan = (refreshTokenHash: string) =>
+    readClaudeProfilePlanType(
+      'token-probe',
+      undefined,
+      undefined,
+      undefined,
+      () => true,
+      refreshTokenHash
+    )
+  // The newer token's own record shows its answer has been remembered.
+  const answerFirst = async (token: string, answer: Response) => {
+    answers.get(token)!(answer)
+    await vi.waitFor(() => expect(readClaudeProfilePlanType(token)).toBe('max_20x'))
+  }
+  const answerLast = async (token: string, answer: Response) => {
+    answers.get(token)!(answer)
+    await claudeProfilePlanLookupsForTest()
+  }
+  // The newer token answers first; the older one ends later with another plan.
+  login('token-v1', 'refresh-f')
+  login('token-v2', 'refresh-f')
+  await answerFirst('token-v2', profile('claude_max', 'default_claude_max_20x'))
+  await answerLast('token-v1', profile('claude_pro', 'default_claude_ai'))
+  expect(loginPlan('refresh-f')).toBe('max_20x')
+  // The late lookup still updates its own token's record.
+  expect(readClaudeProfilePlanType('token-v1')).toBe('pro')
+  // A late answer with a plan it does not know does not drop the login's newer plan either.
+  login('token-w1', 'refresh-g')
+  login('token-w2', 'refresh-g')
+  await answerFirst('token-w2', profile('claude_max', 'default_claude_max_20x'))
+  await answerLast('token-w1', profile('claude_free', 'default_claude_ai'))
+  expect(loginPlan('refresh-g')).toBe('max_20x')
+  // A newer lookup that fails does not hold back the older lookup's answer.
+  login('token-x1', 'refresh-h')
+  login('token-x2', 'refresh-h')
+  answers.get('token-x2')!(new Error('offline'))
+  await answerLast('token-x1', profile('claude_pro', 'default_claude_ai'))
+  expect(loginPlan('refresh-h')).toBe('pro')
+})
+
+it('updates a remembered login at capacity without evicting another, and moves it to the newest', async () => {
+  request.mockImplementation(async (_url, token: string, options) => {
+    if (options.shouldAbortBeforeSend()) {
+      throw new DOMException('Request aborted before send', 'AbortError')
+    }
+    return token === 'token-updated'
+      ? profile('claude_max', 'default_claude_max_5x')
+      : profile('claude_pro', 'default_claude_ai')
+  })
+  const remember = async (token: string, refreshTokenHash: string) => {
+    readClaudeProfilePlanType(token, undefined, undefined, undefined, undefined, refreshTokenHash)
+    await claudeProfilePlanLookupsForTest()
+  }
+  const loginPlan = (refreshTokenHash: string) =>
+    readClaudeProfilePlanType(
+      'token-probe',
+      undefined,
+      undefined,
+      undefined,
+      () => true,
+      refreshTokenHash
+    )
+  for (let i = 0; i < 64; i += 1) {
+    await remember(`token-cap-${i}`, `refresh-cap-${i}`)
+  }
+  // A refreshed access token of an existing login updates that login's record.
+  await remember('token-updated', 'refresh-cap-1')
+  expect(loginPlan('refresh-cap-1')).toBe('max_5x')
+  expect(loginPlan('refresh-cap-0')).toBe('pro')
+  // New logins evict the oldest records, never the one just updated.
+  await remember('token-cap-64', 'refresh-cap-64')
+  await remember('token-cap-65', 'refresh-cap-65')
+  expect(loginPlan('refresh-cap-0')).toBeUndefined()
+  expect(loginPlan('refresh-cap-2')).toBeUndefined()
+  expect(loginPlan('refresh-cap-1')).toBe('max_5x')
+  expect(loginPlan('refresh-cap-3')).toBe('pro')
+})
+
+it('treats a bare Max credential and a Max tier as one plan, but two tiers or two plans as different', async () => {
+  request.mockImplementation(async () => profile('claude_max', 'default_claude_max_20x'))
+  readClaudeProfilePlanType('token-y1', undefined, 'max_20x', undefined, undefined, 'refresh-i')
+  await claudeProfilePlanLookupsForTest()
+  request.mockImplementation(async () => profile('claude_max', 'default_claude_max_5x'))
+  readClaudeProfilePlanType('token-z1', undefined, 'max_5x', undefined, undefined, 'refresh-j')
+  await claudeProfilePlanLookupsForTest()
+  request.mockReset()
+  request.mockRejectedValue(new Error('offline'))
+  // The credential dropped only the tier: the confirmed name stays.
+  expect(
+    readClaudeProfilePlanType('token-y2', undefined, 'max', undefined, undefined, 'refresh-i')
+  ).toBe('max_20x')
+  // Another tier, or another plan, is a plan change: the credential's plan shows.
+  expect(
+    readClaudeProfilePlanType('token-z2', undefined, 'max_20x', undefined, undefined, 'refresh-j')
+  ).toBeUndefined()
+  expect(
+    readClaudeProfilePlanType('token-y3', undefined, 'pro', undefined, undefined, 'refresh-i')
+  ).toBeUndefined()
+  await claudeProfilePlanLookupsForTest()
+})
