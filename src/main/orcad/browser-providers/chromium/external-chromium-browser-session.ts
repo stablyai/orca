@@ -108,7 +108,7 @@ export class ExternalChromiumBrowserSession {
     private readonly agentBrowserPath: string,
     private readonly launch: ExternalChromiumLaunch,
     private readonly statePath: string,
-    private readonly onLaunch?: () => void
+    private readonly onLaunch?: (relaunched: boolean) => void
   ) {
     this.identity = createHash('sha256')
       .update(`${statePath}:${launch.provider}`)
@@ -205,16 +205,6 @@ export class ExternalChromiumBrowserSession {
     } catch {
       // Closing an already-dead browser is complete cleanup.
     }
-  }
-
-  async selectPage(agentPageId: string): Promise<{ switched: boolean; tab?: AgentBrowserTab }> {
-    const tab = (await this.readTabs()).find((candidate) => candidate.tabId === agentPageId)
-    // Selecting any tab, even the active one, discards the refs of the last snapshot.
-    if (tab?.active) {
-      return { switched: false, tab }
-    }
-    await this.run(['tab', agentPageId])
-    return { switched: true, tab }
   }
 
   async readTabs(signal?: AbortSignal): Promise<AgentBrowserTab[]> {

@@ -1,4 +1,3 @@
-import { agentBrowserOfflineChange } from '../../../browser/agent-browser/protocol/agent-browser-offline'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { RuntimeBrowserCommandHost } from '../../../runtime/browser/commands/browser-command-contracts'
@@ -42,9 +41,8 @@ export class ExternalChromiumBrowserProcess {
   private available = false
 
   constructor(agentBrowserPath: string, launch: ExternalChromiumLaunch, statePath: string) {
-    this.session = new ExternalChromiumBrowserSession(agentBrowserPath, launch, statePath, () =>
-      this.tabs.resetOffline()
-    )
+    const onLaunch = (relaunched: boolean): void => this.tabs.resetOffline(relaunched)
+    this.session = new ExternalChromiumBrowserSession(agentBrowserPath, launch, statePath, onLaunch)
     this.tabs = new ExternalChromiumTabRegistry(
       this.session,
       (agentPageId) => this.childFrameScopedPages.delete(agentPageId),
@@ -156,7 +154,7 @@ export class ExternalChromiumBrowserProcess {
     }
 
     const page = await this.tabs.resolveTargetPage(host, params)
-    const { switched, tab: selectedTab } = await this.session.selectPage(page.agentPageId)
+    const { switched, tab: selectedTab } = await this.tabs.selectPage(page.agentPageId)
     if (switched) {
       this.childFrameScopedPages.clear()
     }
@@ -286,22 +284,23 @@ export class ExternalChromiumBrowserProcess {
       const files: unknown[] = Array.isArray(params.files) ? params.files : []
       await assertUploadFilesExist(files.map(String))
     }
-    const command = externalChromiumCommandArguments(method, params, this.tabs.isOffline(page))
+    const command = externalChromiumCommandArguments(method, params, this.tabs.offlineMode(page))
     if (!command) {
       throw new BrowserError(
         'browser_command_unavailable',
         `${method} is not supported by this browser provider.`
       )
     }
+    const toggled = method === 'browserSetOffline' && params.state == null
     const result = await runExternalChromiumCommandTrackingFrame(
       session,
       this.childFrameScopedPages,
       this.heldButtons,
       page.agentPageId,
       method,
-      command
+      command,
+      (offline) => this.tabs.recordOfflineChange(page, offline, toggled)
     )
-    this.tabs.recordOfflineChange(page, await agentBrowserOfflineChange(command, result))
     return normalizeExternalChromiumCommandResult(method, params, result)
   }
 }

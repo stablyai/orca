@@ -1,3 +1,5 @@
+import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+
 // agent-browser reads global options anywhere in argv and has no "--", so argv cannot carry
 // user values. `batch` parses commands from stdin without that scan.
 export const AGENT_BROWSER_BATCH_ARGS = ['batch', '--json'] as const
@@ -9,22 +11,19 @@ export function agentBrowserBatchInput(...commands: readonly (readonly string[])
 
 export type AgentBrowserEnvelope = { success?: boolean; data?: unknown; error?: string }
 
+type OnBrowserLaunch = (relaunched: boolean) => void
+
 type AgentBrowserBatchEntry = { result?: unknown }
 
 /** Parses --json output; Orca's own one-command batch reply becomes the single-command envelope. */
 export function parseAgentBrowserJsonOutput(
   stdout: string,
   { cliArgv = false }: { cliArgv?: boolean } = {},
-  onBrowserLaunch?: () => void
+  onBrowserLaunch?: OnBrowserLaunch
 ): AgentBrowserEnvelope {
   const parsed = JSON.parse(stdout)
-  // A fresh helper reuses tab IDs. A settings relaunch reapplies emulation.
-  const lifecycle = (Array.isArray(parsed) ? parsed[0]?.result : parsed?.data)?.lifecycle
-  if (lifecycle?.launched === true && lifecycle.relaunchedBrowser !== true) {
-    onBrowserLaunch?.()
-  }
   if (!Array.isArray(parsed)) {
-    return withoutDaemonLifecycle(parsed)
+    return withoutDaemonLifecycle(parsed, onBrowserLaunch)
   }
   // An argv `batch` is the caller's own (`exec batch`); its steps report their own failures.
   if (cliArgv) {
@@ -32,29 +31,38 @@ export function parseAgentBrowserJsonOutput(
       success: true,
       data: parsed.map((entry: AgentBrowserBatchEntry) => ({
         ...entry,
-        result: withoutLifecycle(entry?.result)
+        result: withoutLifecycle(entry?.result, onBrowserLaunch)
       }))
     }
   }
   const [entry] = parsed
-  return withoutDaemonLifecycle({
-    success: entry?.success,
-    data: entry?.result,
-    error: entry?.error
-  })
+  return withoutDaemonLifecycle(
+    {
+      success: entry?.success,
+      data: entry?.result,
+      error: entry?.error
+    },
+    onBrowserLaunch
+  )
 }
 
-function withoutDaemonLifecycle(envelope: AgentBrowserEnvelope): AgentBrowserEnvelope {
-  const data = withoutLifecycle(envelope?.data)
+function withoutDaemonLifecycle(
+  envelope: AgentBrowserEnvelope,
+  onBrowserLaunch?: OnBrowserLaunch
+): AgentBrowserEnvelope {
+  const data = withoutLifecycle(envelope?.data, onBrowserLaunch)
   return data === envelope?.data ? envelope : { ...envelope, data }
 }
 
 // agent-browser 0.31+ adds its daemon's launch bookkeeping to every reply; it is not page data.
-function withoutLifecycle(data: unknown): unknown {
+function withoutLifecycle(data: unknown, onBrowserLaunch?: OnBrowserLaunch): unknown {
   if (!data || typeof data !== 'object' || Array.isArray(data) || !('lifecycle' in data)) {
     return data
   }
-  const { lifecycle: _lifecycle, ...rest } = data
+  const { lifecycle, ...rest } = data
+  if (onBrowserLaunch && isRecord(lifecycle) && lifecycle.launched === true) {
+    onBrowserLaunch(lifecycle.relaunchedBrowser === true)
+  }
   return rest
 }
 

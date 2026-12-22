@@ -1,4 +1,9 @@
 import { resolvePassthroughFrameScopeEffect } from '../../../browser/agent-browser/observation/agent-browser-snapshot-dom-fallback'
+import {
+  agentBrowserOfflineChange,
+  type AgentBrowserOfflineState,
+  timedOutOfflineWrite
+} from '../../../browser/agent-browser/protocol/agent-browser-offline'
 import type { ExternalChromiumBrowserSession } from './external-chromium-browser-session'
 import {
   updateHeldButtonsFromPassthroughExec,
@@ -85,11 +90,17 @@ export async function runExternalChromiumCommandTrackingFrame(
   heldButtons: ExternalChromiumHeldButtonsState,
   agentPageId: string,
   method: string,
-  command: string[]
+  command: string[],
+  recordOfflineChange: (offline: AgentBrowserOfflineState) => void
 ): Promise<unknown> {
   const isExec = method === 'browserExec'
   try {
     const result = await session.run(command, { cliArgv: isExec })
+    // A snapshot masking probe can launch a new helper and reset emulation.
+    const offline = await agentBrowserOfflineChange(command, result)
+    if (offline !== undefined) {
+      recordOfflineChange(offline)
+    }
     if (isExec) {
       updateExternalChromiumChildFrameScope(scopedPages, agentPageId, command, result)
       updateHeldButtonsFromPassthroughExec(heldButtons, command, result)
@@ -97,6 +108,9 @@ export async function runExternalChromiumCommandTrackingFrame(
     }
     return result
   } catch (error) {
+    if (await timedOutOfflineWrite(command, error)) {
+      recordOfflineChange('unknown')
+    }
     if (isExec) {
       updateExternalChromiumChildFrameScope(scopedPages, agentPageId, command, undefined, true)
     }

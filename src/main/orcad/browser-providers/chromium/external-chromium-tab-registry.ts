@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { RuntimeBrowserCommandHost } from '../../../runtime/browser/commands/browser-command-contracts'
+import type { AgentBrowserOfflineState } from '../../../browser/agent-browser/protocol/agent-browser-offline'
 import { BrowserError } from '../../../browser/browser-error'
 import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
 import type {
@@ -12,6 +13,7 @@ import {
   externalChromiumTabInfo,
   type ExternalChromiumPageRecord
 } from './external-chromium-tab-projection'
+type OfflineSetting = { value: AgentBrowserOfflineState; targetId?: string }
 const AgentBrowserCreatedTab = lazyZodSchema(() => z.object({ tabId: z.string().min(1) }))
 
 export class ExternalChromiumTabRegistry {
@@ -19,8 +21,8 @@ export class ExternalChromiumTabRegistry {
   private readonly pagesByAgentId = new Map<string, ExternalChromiumPageRecord>()
   private readonly activePageIdByWorktree = new Map<string, string>()
   private initialAgentPageId: string | null = null
-  private offlinePages = new WeakSet<ExternalChromiumPageRecord>()
-  private newTabOffline = false
+  private offlinePages = new WeakMap<ExternalChromiumPageRecord, OfflineSetting>()
+  private newTabOffline: AgentBrowserOfflineState = false
 
   constructor(
     private readonly session: ExternalChromiumBrowserSession,
@@ -32,24 +34,51 @@ export class ExternalChromiumTabRegistry {
     this.initialAgentPageId = agentPageId
   }
 
-  resetOffline(): void {
-    this.offlinePages = new WeakSet()
-    this.newTabOffline = false
+  resetOffline(relaunched = false): void {
+    this.offlinePages = new WeakMap()
+    // A settings relaunch reapplies the last explicit emulation setting.
+    if (!relaunched) {
+      this.newTabOffline = false
+    }
   }
 
-  isOffline(page: ExternalChromiumPageRecord): boolean {
-    return this.offlinePages.has(page)
+  async selectPage(agentPageId: string): Promise<{ switched: boolean; tab?: AgentBrowserTab }> {
+    let selected: AgentBrowserTab | undefined
+    for (const tab of await this.session.readTabs()) {
+      if (tab.tabId === agentPageId) {
+        selected = tab
+      }
+      const page = this.pagesByAgentId.get(tab.tabId)
+      const previous = page && this.offlinePages.get(page)
+      if (!page || !tab.targetId || previous?.targetId === tab.targetId) {
+        continue
+      }
+      // Failed first steps can lose launch metadata while the helper reuses its tab IDs.
+      if (previous?.targetId) {
+        this.resetOffline()
+      }
+      this.offlinePages.set(page, { targetId: tab.targetId, value: this.offlineMode(page) })
+    }
+    // Selecting even the active tab discards the last snapshot's refs.
+    if (!selected?.active) {
+      await this.session.run(['tab', agentPageId])
+    }
+    return { switched: !selected?.active, tab: selected }
   }
 
-  recordOfflineChange(page: ExternalChromiumPageRecord, offline: boolean | undefined): void {
-    if (offline === undefined) {
-      return
+  offlineMode(page: ExternalChromiumPageRecord): AgentBrowserOfflineState {
+    return this.offlinePages.get(page)?.value ?? this.newTabOffline
+  }
+
+  recordOfflineChange(
+    page: ExternalChromiumPageRecord,
+    offline: AgentBrowserOfflineState,
+    toggled = false
+  ): void {
+    if (toggled && offline === false && this.offlineMode(page) !== true) {
+      throw new BrowserError('browser_error', 'The browser restarted. Retry on the current page.')
     }
-    if (offline) {
-      this.offlinePages.add(page)
-    } else {
-      this.offlinePages.delete(page)
-    }
+    this.offlinePages.set(page, { targetId: this.offlinePages.get(page)?.targetId, value: offline })
     // agent-browser applies the last explicit setting to newly created tabs too.
     this.newTabOffline = offline
   }
@@ -97,7 +126,7 @@ export class ExternalChromiumTabRegistry {
     if (this.initialAgentPageId) {
       agentPageId = this.initialAgentPageId
       this.initialAgentPageId = null
-      await this.session.selectPage(agentPageId)
+      await this.selectPage(agentPageId)
       await this.session.run(['open', url])
     } else {
       agentPageId = AgentBrowserCreatedTab.parse(await this.session.run(['tab', 'new', url])).tabId
@@ -184,7 +213,7 @@ export class ExternalChromiumTabRegistry {
     if (!page || (worktreeId && page.worktreeId !== worktreeId)) {
       throw new BrowserError('browser_tab_not_found', 'Browser tab was not found in this worktree.')
     }
-    if ((await this.session.selectPage(page.agentPageId)).switched) {
+    if ((await this.selectPage(page.agentPageId)).switched) {
       this.onTabSwitched?.()
     }
     this.setActivePage(page)
