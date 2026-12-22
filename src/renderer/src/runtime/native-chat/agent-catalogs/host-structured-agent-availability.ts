@@ -29,6 +29,9 @@ type Resource = {
 }
 
 const NOT_READY: HostStructuredAgentAvailability = { state: 'pending' }
+/** An older paired host never publishes once a chat check fails or waits on a dead folder. The stream
+ *  stays open, so a late roster still counts. */
+const FIRST_FRAME_DEADLINE_MS = 30_000
 const resources = new Map<string, Resource>()
 const listeners = new Set<() => void>()
 
@@ -49,6 +52,7 @@ function open(key: string, resource: Resource, target: RuntimeClientTarget): voi
   resource.first = promise
   let unsubscribe: (() => void) | null = null
   const close = (): void => {
+    clearTimeout(firstFrameDeadline)
     resource.close = null
     settled()
     unsubscribe?.()
@@ -56,19 +60,25 @@ function open(key: string, resource: Resource, target: RuntimeClientTarget): voi
   // Only this open's stream, while its entry is current, may publish or be lost.
   const live = (): boolean => resources.get(key) === resource && resource.close === close
   const settle = (byAgent: ReadonlyMap<string, AgentSessionAgentAvailability>): void => {
+    clearTimeout(firstFrameDeadline)
     settled()
     resource.model = { state: 'received', byAgent }
     publish()
   }
+  const stopWaiting = (): void => {
+    settled()
+    if (resource.model.state === 'pending') {
+      resource.model = { state: 'unavailable' }
+      publish()
+    }
+  }
   const lose = (): void => {
     if (live()) {
       close()
-      if (resource.model.state === 'pending') {
-        resource.model = { state: 'unavailable' }
-        publish()
-      }
+      stopWaiting()
     }
   }
+  const firstFrameDeadline = setTimeout(stopWaiting, FIRST_FRAME_DEADLINE_MS)
   resource.close = close
   void subscribeRuntimeRpc(
     target,

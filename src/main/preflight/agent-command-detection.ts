@@ -6,11 +6,32 @@ import {
   getPreflightWslTarget,
   type PreflightRuntimeContext
 } from '../ipc/preflight/preflight-runtime-target'
+import type { PathFolderGuard } from '../ipc/command-path/command-path-reads'
 import { findCommandsOnLocalPath } from '../ipc/command-path/command-path-resolver'
 import { buildLocalPreflightEnv } from '../ipc/preflight/preflight-local-env'
 import { withWindowsDiscoveryPath } from '../pty/environment/windows-app-path'
 import { readGuestWindowsDriveMounts } from '../wsl/filesystem/wsl-guest-windows-drive-path'
 import { hasPathSeparatorToken } from '../../shared/agent-launch/installation/managed-agent-command-token'
+
+/** What agent scans last found on this computer. */
+const lastFoundCommands = new Set<string>()
+
+/** A folder that stopped answering says nothing about its commands, so they stay as last found. */
+function keepUnansweredCommands(
+  commands: readonly string[],
+  found: Set<string>,
+  sawSilence: boolean
+): void {
+  for (const command of commands) {
+    if (found.has(command)) {
+      lastFoundCommands.add(command)
+    } else if (!sawSilence) {
+      lastFoundCommands.delete(command)
+    } else if (lastFoundCommands.has(command)) {
+      found.add(command)
+    }
+  }
+}
 
 export async function detectAgentCommandsOnHost(
   commands: readonly string[],
@@ -18,6 +39,8 @@ export async function detectAgentCommandsOnHost(
     connectionId?: string | null
     context?: PreflightRuntimeContext
     useCachedPathOnly?: boolean
+    /** For agent lists; a launch waits for a slow folder instead. */
+    silentFolders?: PathFolderGuard
   } = {}
 ): Promise<Set<string>> {
   if (options.connectionId) {
@@ -35,7 +58,8 @@ export async function detectAgentCommandsOnHost(
       : undefined
   // Bounded directory scans avoid repeated probes for missing commands (#34636).
   const onPathCommands = await findCommandsOnLocalPath(commands, {
-    env: withWindowsDiscoveryPath(await buildLocalPreflightEnv(undefined, envOptions))
+    env: withWindowsDiscoveryPath(await buildLocalPreflightEnv(undefined, envOptions)),
+    silentFolders: options.silentFolders
   })
   // A path was already checked directly; the install-dir fallback would count any absolute path as found.
   const missedCommands = commands.filter(
@@ -49,10 +73,17 @@ export async function detectAgentCommandsOnHost(
     guestMounts.length > 0
       ? (await buildLocalPreflightEnv(guestMounts, envOptions))?.PATH
       : undefined,
-    { skipPathSearch: true, useCachedCodexAppDirs: options.useCachedPathOnly }
+    {
+      skipPathSearch: true,
+      useCachedCodexAppDirs: options.useCachedPathOnly,
+      silentFolders: options.silentFolders
+    }
   )
   const foundCommands = new Set(
     commands.filter((cmd) => onPathCommands.has(cmd) || installDirCommands.has(cmd))
   )
+  if (options.silentFolders) {
+    keepUnansweredCommands(commands, foundCommands, options.silentFolders.sawSilence)
+  }
   return foundCommands
 }

@@ -85,6 +85,32 @@ describe("this computer's agent inventory", () => {
     expect(detectAgents).toHaveBeenCalledTimes(1)
   })
 
+  // WSL lists get no background refresh, so a cached [] would show the failure until a manual Refresh.
+  it('asks again for an empty list whose refresh failed', async () => {
+    const detectAgents = vi.fn(async (): Promise<string[]> => [])
+    vi.stubGlobal('window', {
+      api: {
+        preflight: {
+          detectAgents,
+          refreshAgents: async () => {
+            throw new Error('PATH probe failed')
+          }
+        }
+      }
+    })
+    await useAppStore.getState().ensureDetectedAgents()
+    await useAppStore.getState().refreshDetectedAgents()
+    expect(useAppStore.getState().readLocalAgentInventory().state).toBe('failed')
+
+    detectAgents.mockResolvedValueOnce(['claude'])
+    await useAppStore.getState().ensureDetectedAgents()
+    expect(useAppStore.getState().readLocalAgentInventory()).toEqual({
+      ids: ['claude'],
+      state: 'successful',
+      lastAttemptFailed: false
+    })
+  })
+
   // After the toggle a newer enabled refresh owns the legacy fields; the older complete one must not end its spinner.
   it('leaves the legacy refresh state to a newer enabled refresh when a complete refresh spans a toggle', async () => {
     const answers: ((result: { agents: string[]; pathSource: string }) => void)[] = []
@@ -189,7 +215,8 @@ describe("this computer's agent inventory", () => {
     // Cached agents stay available (not wiped or marked refused/failed) and immediate reopen cools down.
     expect(useAppStore.getState().readLocalAgentInventory()).toEqual({
       ids: ['claude', 'codex'],
-      state: 'successful'
+      state: 'successful',
+      lastAttemptFailed: false
     })
     expect(useAppStore.getState().readLocalAgentInventoryRefusal()).toBeNull()
     await useAppStore.getState().refreshDetectedAgentsIfStale()

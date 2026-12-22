@@ -1,7 +1,8 @@
+import type * as FsPromises from 'node:fs/promises'
 import { chmod, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 // Exercise Windows filename folding through source listings on case-sensitive hosts.
 vi.mock('./command-path-directory-worker-client', async () => ({
@@ -9,10 +10,36 @@ vi.mock('./command-path-directory-worker-client', async () => ({
     (await import('./command-path-directory')).readDetectionDirectory
   )
 }))
+// Reads on a dead network mount never answer, and four of them hold every filesystem thread.
+const DEAD_MOUNT = '/mnt/dead-mount'
+const SLOW_FOLDER = 'spun-down-disk'
+const slowAnswer = vi.hoisted(() => Promise.withResolvers<void>())
+vi.mock('node:fs/promises', async (importActual) => {
+  const actual = await importActual<typeof FsPromises>()
+  let stuck = 0
+  return {
+    ...actual,
+    stat: async (target: string) => {
+      if (target.includes(SLOW_FOLDER)) {
+        await slowAnswer.promise
+      }
+      stuck += target.startsWith(DEAD_MOUNT) ? 1 : 0
+      return stuck >= 4 || target.startsWith(DEAD_MOUNT)
+        ? new Promise(() => {})
+        : actual.stat(target)
+    }
+  }
+})
+import {
+  resolveCliCommandAsync,
+  withCliCommandLookupPass
+} from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import { createSilentFolderGuard } from './command-path-reads'
 import {
   findCommandsOnLocalPath,
   isCommandOnLocalPath,
-  resolveCommandOnLocalPath
+  resolveCommandOnLocalPath,
+  type ResolveCommandOptions
 } from './command-path-resolver'
 
 describe('isCommandOnLocalPath', () => {
@@ -139,6 +166,96 @@ describe('win32 PATH lookup', () => {
     )
     await expect(resolveCommandOnLocalPath('planted', withPath)).resolves.toBeNull()
     await expect(findCommandsOnLocalPath(['planted'], withPath)).resolves.toEqual(new Set())
+  })
+})
+
+// #54120: agents on answering folders are listed; the silent mount costs one wait, not every lookup.
+describe.skipIf(process.platform === 'win32')('findCommandsOnLocalPath silent PATH entries', () => {
+  let answering = ''
+  beforeAll(async () => {
+    answering = await mkdtemp(path.join(tmpdir(), 'cmd-batch-answering-'))
+    await writeFile(path.join(answering, 'pi'), '#!/bin/sh\n')
+    await chmod(path.join(answering, 'pi'), 0o755)
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+  afterAll(async () => {
+    await rm(answering, { recursive: true, force: true })
+  })
+
+  it('finds commands past folders that never answer', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const pathEnv = [...['a', 'b', 'c', 'd'].map((dir) => `${DEAD_MOUNT}/${dir}`), answering].join(
+      ':'
+    )
+    const lookUp = () =>
+      findCommandsOnLocalPath(['pi', 'claude'], {
+        platform: 'linux',
+        silentFolders: createSilentFolderGuard(),
+        env: { PATH: pathEnv }
+      })
+    // The chat roster checks every agent at once, on the same threads.
+    const guard = createSilentFolderGuard()
+    const roster = withCliCommandLookupPass(
+      () =>
+        Promise.all(
+          ['claude', 'codex', 'droid', 'goose', 'pi'].map((command) =>
+            resolveCliCommandAsync(command, {
+              platform: 'linux',
+              pathEnv,
+              installDirAllowed: () => false
+            })
+          )
+        ),
+      guard
+    )
+
+    const first = lookUp()
+    for (let second = 0; second < 30; second += 1) {
+      // The answering folder's reads are real; a fake second never passes without one finishing.
+      await readdir(answering)
+      await vi.advanceTimersByTimeAsync(1_000)
+    }
+    await expect(first).resolves.toEqual(new Set(['pi']))
+    await expect(roster).resolves.toEqual([
+      'claude',
+      'codex',
+      'droid',
+      'goose',
+      path.join(answering, 'pi')
+    ])
+    expect(guard.sawSilence).toBe(true)
+    await expect(lookUp()).resolves.toEqual(new Set(['pi']))
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('PATH lookups on a slow folder', () => {
+  let root = ''
+  beforeAll(async () => {
+    root = await mkdtemp(path.join(tmpdir(), 'cmd-slow-'))
+    await mkdir(path.join(root, SLOW_FOLDER))
+    await writeFile(path.join(root, SLOW_FOLDER, 'git'), '#!/bin/sh\n', { mode: 0o755 })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+  afterAll(async () => {
+    await rm(root, { recursive: true, force: true })
+  })
+
+  it('waits for the answer instead of calling git missing', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const options: ResolveCommandOptions = {
+      platform: 'linux',
+      env: { PATH: path.join(root, SLOW_FOLDER) }
+    }
+    const single = isCommandOnLocalPath('git', options)
+    const batch = findCommandsOnLocalPath(['git'], options)
+    await vi.advanceTimersByTimeAsync(60_000)
+    slowAnswer.resolve()
+    await expect(single).resolves.toBe(true)
+    await expect(batch).resolves.toEqual(new Set(['git']))
   })
 })
 

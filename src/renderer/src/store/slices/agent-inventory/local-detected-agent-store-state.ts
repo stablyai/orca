@@ -1,4 +1,5 @@
 import type { AppState } from '../../types'
+import type { LocalAgentInventoryOutcome } from './local-agent-inventory-outcome'
 import type {
   PathSource,
   ShellHydrationFailureReason
@@ -36,10 +37,7 @@ export type LocalAgentInventoryLifecycle = {
 }
 
 export type LocalDetectedAgentState = {
-  readLocalAgentInventory: (worktreeId?: string | null) => {
-    ids: TuiAgent[] | null
-    state: 'pending' | 'successful' | 'failed'
-  }
+  readLocalAgentInventory: (worktreeId?: string | null) => LocalAgentInventoryOutcome
   detectedAgentIds: TuiAgent[] | null
   isDetectingAgents: boolean
   isRefreshingAgents: boolean

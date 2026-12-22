@@ -1,5 +1,6 @@
 import { accessSync, constants, readFileSync, readdirSync, statSync } from 'node:fs'
 import { access, readdir, readFile, stat } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import {
   hasNativeExecutableMagic,
   isNativeExecutable,
@@ -27,12 +28,23 @@ export type CliFsRead =
 export type CliFsReadResult = boolean | string | string[] | null
 export type CliFsReads<T> = Generator<CliFsRead, T, CliFsReadResult>
 
+/** Skips folders that never answer, such as a dead network mount, so one walk can't hold every
+ *  filesystem thread. Agent lists and health checks pass one. A launch never does: a program in a
+ *  slow folder would read as missing. */
+export type SilentFolderGuard = {
+  /** The read's answer, or null when its folder or the read itself stays silent. */
+  read(folder: string, key: string, read: () => Promise<CliFsReadResult>): Promise<CliFsReadResult>
+  /** Something went unanswered, so what was not found may only be unreachable. */
+  readonly sawSilence: boolean
+}
+
 export type AsyncCliFsReadOptions = {
   signal?: AbortSignal
   /** Preserve synchronous resolver precedence when moving an existing caller off-thread. */
   skipWindowsAppExecutionAliases?: boolean
   /** Passive revalidation must reuse cached Windows Codex app dirs without spawning reg.exe. */
   useCachedCodexAppDirs?: boolean
+  silentFolders?: SilentFolderGuard
 }
 
 /** Sync resolvers skip the WindowsApps alias fallback because it would add synchronous I/O. */
@@ -55,7 +67,15 @@ export function isRunnableCommand(platform: NodeJS.Platform, candidate: string):
 export async function isRunnableCommandAsync(
   platform: NodeJS.Platform,
   candidate: string,
-  { signal, skipWindowsAppExecutionAliases }: AsyncCliFsReadOptions = {}
+  options: AsyncCliFsReadOptions = {}
+): Promise<boolean> {
+  return (await readAsync({ kind: 'runnable', platform, path: candidate }, options)) === true
+}
+
+async function statRunnableCommand(
+  platform: NodeJS.Platform,
+  candidate: string,
+  { signal, skipWindowsAppExecutionAliases }: AsyncCliFsReadOptions
 ): Promise<boolean> {
   signal?.throwIfAborted()
   try {
@@ -104,7 +124,24 @@ async function isNativeExecutableAsync(path: string): Promise<boolean> {
   return hasNativeExecutableMagic(await readFileHead(path, NATIVE_EXECUTABLE_HEAD_BYTES))
 }
 
-async function readAsync(
+function readAsync(read: CliFsRead, options: AsyncCliFsReadOptions): Promise<CliFsReadResult> {
+  const { silentFolders, skipWindowsAppExecutionAliases } = options
+  if (!silentFolders || read.kind === 'codex-app-dirs') {
+    return readUnguarded(read, options)
+  }
+  const kind =
+    read.kind === 'runnable'
+      ? `${read.kind}:${read.platform}:${skipWindowsAppExecutionAliases === true}`
+      : read.kind
+  // Other walks may share this read, so one caller's abort must not end it.
+  return silentFolders.read(
+    read.kind === 'dirs' ? read.path : dirname(read.path),
+    `${kind}:${read.path}`,
+    () => readUnguarded(read, { ...options, signal: undefined })
+  )
+}
+
+async function readUnguarded(
   read: CliFsRead,
   options: AsyncCliFsReadOptions
 ): Promise<CliFsReadResult> {
@@ -113,7 +150,7 @@ async function readAsync(
   try {
     switch (read.kind) {
       case 'runnable':
-        return await isRunnableCommandAsync(read.platform, read.path, options)
+        return await statRunnableCommand(read.platform, read.path, options)
       case 'file': {
         if (!(await stat(read.path)).isFile()) {
           return null

@@ -9,6 +9,7 @@ import {
   type TuiAgentDetectionCommand
 } from '../../shared/agent-launch/catalog/tui-agent-detection-commands'
 import { hydrateShellPathForAgentDetection } from '../ipc/command-path/agent-detection-shell-path'
+import { createSilentFolderGuard } from '../ipc/command-path/command-path-reads'
 import {
   getPreflightWslTarget,
   type PreflightRuntimeContext
@@ -116,8 +117,10 @@ export async function detectInstalledAgents(
       ...[...overrides.values()].map((probe) => probe.command)
     ])
   ]
+  const silentFolders = createSilentFolderGuard()
   const found = await detectAgentCommandsOnHost(probeCommands, {
     context,
+    silentFolders,
     ...(options?.useCachedPathOnly ? { useCachedPathOnly: true } : {})
   })
   const detected = resolveDetectedTuiAgentIds(commands, found, runtime)
@@ -138,6 +141,10 @@ export async function detectInstalledAgents(
     ) {
       detected.push(id)
     }
+  }
+  if (detected.length === 0 && silentFolders.sawSilence) {
+    // An empty list would claim nothing is installed.
+    throw new Error('No agents found, and some folders never answered')
   }
   return detected
 }

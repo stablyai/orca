@@ -94,7 +94,9 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
         }
         return inflightRefresh
       }
-      if (existing != null && !lifecycle.failedDetectContextKeys.has(contextKey)) {
+      // An empty list kept through a failed refresh is no answer; a kept list of agents still is.
+      const failedEmpty = existing?.length === 0 && lifecycle.keptThroughFailure.has(existing)
+      if (existing != null && !failedEmpty && !lifecycle.failedDetectContextKeys.has(contextKey)) {
         if (!isolatedInventory) {
           lifecycle.detectedContextKey = contextKey
           const state = get()

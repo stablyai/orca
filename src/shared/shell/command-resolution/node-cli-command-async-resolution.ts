@@ -1,7 +1,11 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { homedir } from 'node:os'
 import { PromiseSettlementWaiters } from '../../concurrency/promise-settlement-waiters'
-import { runCliFsReadsAsync, type AsyncCliFsReadOptions } from './cli-fs-reads'
+import {
+  runCliFsReadsAsync,
+  type AsyncCliFsReadOptions,
+  type SilentFolderGuard
+} from './cli-fs-reads'
 import {
   cliCommandLookup,
   cliRuntimePathPairing,
@@ -23,6 +27,7 @@ type PassLookupEntry<T> = {
 
 type CliCommandLookupPass = {
   open: boolean
+  silentFolders?: SilentFolderGuard
   cliEntries: Map<string, PassLookupEntry<string>>
   executableEntries: Map<string, PassLookupEntry<string | null>>
 }
@@ -117,9 +122,13 @@ function runWithLookupPass<T>(
 }
 
 /** Share identical CLI lookups within one availability refresh pass; nothing survives after `work` settles. */
-export async function withCliCommandLookupPass<T>(work: () => Promise<T>): Promise<T> {
+export async function withCliCommandLookupPass<T>(
+  work: () => Promise<T>,
+  silentFolders?: SilentFolderGuard
+): Promise<T> {
   const pass: CliCommandLookupPass = {
     open: true,
+    silentFolders,
     cliEntries: new Map(),
     executableEntries: new Map()
   }
@@ -132,6 +141,12 @@ export async function withCliCommandLookupPass<T>(work: () => Promise<T>): Promi
   }
 }
 
+/** The guard of the refresh pass this runs in; none for a launch. */
+export function activePassSilentFolders(): SilentFolderGuard | undefined {
+  const pass = activeLookupPass.getStore()
+  return pass?.open ? pass.silentFolders : undefined
+}
+
 /** resolveCliCommand with every filesystem read off the event loop. */
 export function resolveCliCommandAsync(
   commandName: string,
@@ -140,7 +155,11 @@ export function resolveCliCommandAsync(
   const pass = activeLookupPass.getStore()
   if (pass?.open) {
     return runWithLookupPass(pass.cliEntries, commandName, options, (signal) =>
-      runCliFsReadsAsync(cliCommandLookup(commandName, options), { ...options, signal })
+      runCliFsReadsAsync(cliCommandLookup(commandName, options), {
+        ...options,
+        signal,
+        silentFolders: pass.silentFolders
+      })
     )
   }
   return runCliFsReadsAsync(cliCommandLookup(commandName, options), options)
@@ -154,7 +173,11 @@ export function resolveExecutableCommandAsync(
   const pass = activeLookupPass.getStore()
   if (pass?.open) {
     return runWithLookupPass(pass.executableEntries, command, options, (signal) =>
-      runCliFsReadsAsync(executableCommandLookup(command, options), { ...options, signal })
+      runCliFsReadsAsync(executableCommandLookup(command, options), {
+        ...options,
+        signal,
+        silentFolders: pass.silentFolders
+      })
     )
   }
   return runCliFsReadsAsync(executableCommandLookup(command, options), options)
