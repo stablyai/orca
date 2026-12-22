@@ -1,0 +1,66 @@
+import { createElement } from 'react'
+import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { afterEach, expect, it, vi } from 'vitest'
+import {
+  useMobileNativeChatTailFollow,
+  type MobileNativeChatTailFollow
+} from './use-mobile-native-chat-tail-follow'
+
+vi.mock('react-native', () => ({ Platform: { OS: 'web' } }))
+
+let renderer: ReactTestRenderer | null = null
+afterEach(() => {
+  act(() => renderer?.unmount())
+  renderer = null
+})
+
+function mount() {
+  let tail: MobileNativeChatTailFollow | null = null
+  const Probe = ({ turnLive }: { turnLive: boolean }) => {
+    tail = useMobileNativeChatTailFollow({ hasItems: true, scopeKey: 'chat', turnLive })
+    return null
+  }
+  act(() => {
+    renderer = create(createElement(Probe, { turnLive: false }))
+  })
+  const eased: string[] = []
+  act(() =>
+    tail!.pageListProps.ref({
+      scrollToEnd: () => eased.push('jump'),
+      scrollToOffset: () => {},
+      easeToEnd: () => eased.push('ease'),
+      expectSentRow: () => eased.push('expect')
+    })
+  )
+  const setLive = (turnLive: boolean) =>
+    act(() => renderer!.update(createElement(Probe, { turnLive })))
+  return { tail: () => tail!, eased, setLive }
+}
+
+it('keeps a pinned send unfollowed until its turn settles, then follows a reader left at the end', async () => {
+  const { tail, eased, setLive } = mount()
+  await act(async () => {
+    await tail().sendWithPin(async () => {
+      tail().pageListProps.onSendPinned()
+      return true
+    })
+  })
+  expect(eased).toEqual(['expect'])
+  expect(tail().pageListProps.isFollowing()).toBe(false)
+
+  // Reaching the end by hand while the reply streams must not start following it.
+  setLive(true)
+  act(() => tail().pageListProps.onEndDistance(0, true))
+  expect(tail().pageListProps.isFollowing()).toBe(false)
+
+  setLive(false)
+  expect(tail().pageListProps.isFollowing()).toBe(true)
+
+  // A send the list never pinned follows the tail, eased.
+  act(() => tail().pageListProps.onEndDistance(400, true))
+  await act(async () => {
+    await tail().sendWithPin(async () => true)
+  })
+  expect(eased.at(-1)).toBe('ease')
+  expect(tail().pageListProps.isFollowing()).toBe(true)
+})
