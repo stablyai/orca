@@ -43,7 +43,7 @@ import type { GitDiffContentOptions } from '../../git/source-control/diffs/git-b
 export type LocalGitProviderOptions = GitRuntimeOptions & {
   diffContent?: GitDiffContentOptions
   /** Shared symlinks Git cannot ignore. Lazy: only status and stage-all read the repo config. */
-  getSharedLinkPaths?: () => readonly string[]
+  getSharedLinkPaths?: () => Promise<readonly string[]>
 }
 
 /** Methods needing extra local inputs, such as repo paths or pinned diffs, retain their existing call sites. */
@@ -66,17 +66,17 @@ const remoteRebaseModule = () => import('../../git/remotes/remote-rebase')
 const rebaseContinueModule = () => import('../../git/source-control/mutations/rebase-continue')
 
 export function createLocalGitProvider(options: LocalGitProviderOptions = {}): LocalGitProvider {
-  const { getSharedLinkPaths = () => [], diffContent, ...base } = options
+  const { getSharedLinkPaths, diffContent, ...base } = options
   const interactive = { ...base, admissionTier: 'interactive' as const }
   return {
-    getStatus: (worktreePath, statusOptions) => {
+    getStatus: async (worktreePath, statusOptions) => {
       // Shared directory symlinks do not match Git directory-only ignore rules.
-      const sharedLinkPaths = getSharedLinkPaths()
-      return getStatus(worktreePath, {
+      const sharedLinkPaths = await getSharedLinkPaths?.()
+      return await getStatus(worktreePath, {
         ...statusOptions,
         ...base,
         admissionTier: statusOptions?.admissionTier ?? 'status',
-        ...(sharedLinkPaths.length > 0 ? { sharedLinkPaths } : {})
+        ...(sharedLinkPaths?.length ? { sharedLinkPaths } : {})
       })
     },
     getSubmoduleStatus: (worktreePath, submodulePath, area = 'unstaged') =>
@@ -120,7 +120,7 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
       if (scope) {
         await stageWorktreeChanges(worktreePath, scope, {
           ...interactive,
-          sharedLinkPaths: getSharedLinkPaths()
+          sharedLinkPaths: scope === 'all' ? await getSharedLinkPaths?.() : undefined
         })
         return
       }

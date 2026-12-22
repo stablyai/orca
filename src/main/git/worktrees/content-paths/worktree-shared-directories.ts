@@ -2,91 +2,50 @@ import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { checkIgnoredPaths } from '../../source-control/ignores/check-ignored-paths'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
-import { loadHooks, loadHooksAsync } from '../../../workspace-hooks/hooks'
+import { loadHooksAsync } from '../../../workspace-hooks/hooks'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 
 const CONFIGURED_SHARED_DIRECTORIES_CACHE_TTL_MS = 30_000
-export const MAX_CONFIGURED_SHARED_DIRECTORIES_CACHE_ENTRIES = 512
+const MAX_CONFIGURED_SHARED_DIRECTORIES_CACHE_ENTRIES = 512
 // Bound filesystem fan-out while overlapping independent probes.
 const SHARED_DIRECTORY_STAT_CONCURRENCY = 8
-const configuredSharedDirectoriesByRepoPath = new Map<
+const configuredByRepoPath = new Map<
   string,
-  { directories: string[]; expiresAt: number }
+  { directories: Promise<readonly string[]>; expiresAt: number }
 >()
 
-function setCachedConfiguredWorktreeSharedDirectories(
-  repoPath: string,
-  configured: string[],
-  expiresAt: number
-): void {
-  configuredSharedDirectoriesByRepoPath.set(repoPath, {
-    directories: configured,
-    expiresAt
+function configuredSharedDirectories(repoPath: string): Promise<readonly string[]> {
+  const cached = configuredByRepoPath.get(repoPath)
+  const now = Date.now()
+  configuredByRepoPath.delete(repoPath)
+  if (cached && cached.expiresAt > now) {
+    configuredByRepoPath.set(repoPath, cached)
+    return cached.directories
+  }
+  // Share the pending read as well as the parsed names. A late read cannot replace a newer entry.
+  const directories = loadHooksAsync(repoPath).then(
+    (hooks) => hooks?.worktree?.sharedDirectories ?? []
+  )
+  configuredByRepoPath.set(repoPath, {
+    directories,
+    expiresAt: now + CONFIGURED_SHARED_DIRECTORIES_CACHE_TTL_MS
   })
-  while (
-    configuredSharedDirectoriesByRepoPath.size > MAX_CONFIGURED_SHARED_DIRECTORIES_CACHE_ENTRIES
-  ) {
-    const oldest = configuredSharedDirectoriesByRepoPath.keys().next()
-    if (oldest.done || oldest.value === repoPath) {
-      break
+  if (configuredByRepoPath.size > MAX_CONFIGURED_SHARED_DIRECTORIES_CACHE_ENTRIES) {
+    const oldest = configuredByRepoPath.keys().next()
+    if (!oldest.done) {
+      configuredByRepoPath.delete(oldest.value)
     }
-    configuredSharedDirectoriesByRepoPath.delete(oldest.value)
   }
+  return directories
 }
 
-/** Return the cached readonly names; removal needs them before existence/ignore filtering drops shared links. */
-export function getConfiguredWorktreeSharedDirectories(repoPath: string): readonly string[] {
-  const cached = configuredSharedDirectoriesByRepoPath.get(repoPath)
-  const now = Date.now()
-  if (cached && cached.expiresAt > now) {
-    configuredSharedDirectoriesByRepoPath.delete(repoPath)
-    configuredSharedDirectoriesByRepoPath.set(repoPath, cached)
-    return cached.directories
-  }
-  const configured = loadHooks(repoPath)?.worktree?.sharedDirectories ?? []
-  setCachedConfiguredWorktreeSharedDirectories(
-    repoPath,
-    configured,
-    now + CONFIGURED_SHARED_DIRECTORIES_CACHE_TTL_MS
-  )
-  return configured
-}
-
-export async function getConfiguredWorktreeSharedDirectoriesAsync(
-  repoPath: string
-): Promise<readonly string[]> {
-  const cached = configuredSharedDirectoriesByRepoPath.get(repoPath)
-  const now = Date.now()
-  if (cached && cached.expiresAt > now) {
-    configuredSharedDirectoriesByRepoPath.delete(repoPath)
-    configuredSharedDirectoriesByRepoPath.set(repoPath, cached)
-    return cached.directories
-  }
-  const configured = (await loadHooksAsync(repoPath))?.worktree?.sharedDirectories ?? []
-  setCachedConfiguredWorktreeSharedDirectories(
-    repoPath,
-    configured,
-    now + CONFIGURED_SHARED_DIRECTORIES_CACHE_TTL_MS
-  )
-  return configured
-}
-
-/** Configured link candidates; pair with findExistingWorktreeSymlinkPaths to preserve user-owned regular files. */
-export function getWorktreeSharedLinkPaths(repo: Pick<Repo, 'path' | 'symlinkPaths'>): string[] {
-  return Array.from(
-    new Set([...(repo.symlinkPaths ?? []), ...getConfiguredWorktreeSharedDirectories(repo.path)])
-  )
-}
-
+/** Removal needs the configured names even when their targets have already gone away. */
 export async function getWorktreeSharedLinkPathsAsync(
   repo: Pick<Repo, 'path' | 'symlinkPaths'>
 ): Promise<string[]> {
   return Array.from(
-    new Set([
-      ...(repo.symlinkPaths ?? []),
-      ...(await getConfiguredWorktreeSharedDirectoriesAsync(repo.path))
-    ])
+    new Set([...(repo.symlinkPaths ?? []), ...(await configuredSharedDirectories(repo.path))])
   )
 }
 
@@ -141,6 +100,10 @@ export async function resolveWorktreeSharedDirectories(
           `[worktree-shared-directories] Skipping "${relativePath}": only gitignored directories can be shared`
         )
       }
+    }
+    // Status and Stage All must recognize links created since the last cached read.
+    if (ignored.size) {
+      configuredByRepoPath.delete(repoPath)
     }
     return existing.filter((relativePath) => ignored.has(relativePath)).sort()
   } catch (error) {
