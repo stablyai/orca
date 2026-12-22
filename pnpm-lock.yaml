@@ -209,7 +209,7 @@ patchedDependencies:
   '@tiptap/markdown@3.31.3': 4fe6aebb0d868ea9e8977f371bd088e96d5018ea8cf83a7ae3f3f924b87ee7cf
   '@vscode/tree-sitter-wasm@0.3.1': 5d0ec04c18c7d6ca0ee781618004b2c3743533ca3e630f64196a5c0623db4ecd
   '@vscode/windows-process-tree@0.8.0': 9bde21e5eff4174a1f4268161f90d3fecf0e303f42774b3b6ac1abe03ced57f3
-  '@xterm/addon-image@0.10.0-beta.335': 0e59fbda613df16cdfeaeca8b8d812c87dd612b585ce0a417a41f0848a9ef003
+  '@xterm/addon-image@0.10.0-beta.335': 7ba33a9676ba5afbadd30f3f8ff0c6b561dded9ef7a5bf9eb25d5137c91cb435
   '@xterm/addon-ligatures@0.11.0-beta.334': 47405b9994b5acf1b4e90b49250358c1ca03649854d59560e7732b72fe336920
   '@xterm/addon-search@0.17.0-beta.334': e6064766fd7c283b0b7036915fafa0a7713d03bd7eb17db39b2ff52cdc53483b
   '@xterm/addon-serialize@0.15.0-beta.334': 03a1ea85bd8076a84120cda3713f82f78cb799d160febcb76af6aed83381e386
@@ -431,7 +431,7 @@ importers:
         version: 0.12.0-beta.336(@xterm/xterm@6.1.0-beta.340(patch_hash=77401cb0c872422cbeb28ed6ad70ddc94789a58c9900d3d2fc31305f6425cbcd))
       '@xterm/addon-image':
         specifier: 0.10.0-beta.335
-        version: 0.10.0-beta.335(patch_hash=0e59fbda613df16cdfeaeca8b8d812c87dd612b585ce0a417a41f0848a9ef003)(@xterm/xterm@6.1.0-beta.340(patch_hash=77401cb0c872422cbeb28ed6ad70ddc94789a58c9900d3d2fc31305f6425cbcd))
+        version: 0.10.0-beta.335(patch_hash=7ba33a9676ba5afbadd30f3f8ff0c6b561dded9ef7a5bf9eb25d5137c91cb435)(@xterm/xterm@6.1.0-beta.340(patch_hash=77401cb0c872422cbeb28ed6ad70ddc94789a58c9900d3d2fc31305f6425cbcd))
       '@xterm/addon-ligatures':
         specifier: 0.11.0-beta.334
         version: 0.11.0-beta.334(patch_hash=47405b9994b5acf1b4e90b49250358c1ca03649854d59560e7732b72fe336920)(@xterm/xterm@6.1.0-beta.340(patch_hash=77401cb0c872422cbeb28ed6ad70ddc94789a58c9900d3d2fc31305f6425cbcd))
@@ -10976,7 +10976,7 @@ snapshots:
     dependencies:
       '@xterm/xterm': 6.1.0-beta.340(patch_hash=77401cb0c872422cbeb28ed6ad70ddc94789a58c9900d3d2fc31305f6425cbcd)
 
-  '@xterm/addon-image@0.10.0-beta.335(patch_hash=0e59fbda613df16cdfeaeca8b8d812c87dd612b585ce0a417a41f0848a9ef003)(@xterm/xterm@6.1.0-beta.340(patch_hash=77401cb0c872422cbeb28ed6ad70ddc94789a58c9900d3d2fc31305f6425cbcd))':
+  '@xterm/addon-image@0.10.0-beta.335(patch_hash=7ba33a9676ba5afbadd30f3f8ff0c6b561dded9ef7a5bf9eb25d5137c91cb435)(@xterm/xterm@6.1.0-beta.340(patch_hash=77401cb0c872422cbeb28ed6ad70ddc94789a58c9900d3d2fc31305f6425cbcd))':
     dependencies:
       '@xterm/xterm': 6.1.0-beta.340(patch_hash=77401cb0c872422cbeb28ed6ad70ddc94789a58c9900d3d2fc31305f6425cbcd)
 
