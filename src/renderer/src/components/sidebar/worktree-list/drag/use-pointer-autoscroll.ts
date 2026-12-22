@@ -23,8 +23,7 @@ export function useWorktreePointerDragAutoscroll(args: {
     worktreePointerDragRef,
     pointerAutoscrollFrameIdRef,
     pointerAutoscrollLastFrameTimeRef,
-    cancelWorktreePointerAutoscroll,
-    clearWorktreeDrag
+    cancelWorktreePointerAutoscroll
   } = runtime
 
   const runFrame = useCallback(
@@ -55,18 +54,16 @@ export function useWorktreePointerDragAutoscroll(args: {
         supersedeVirtualizedScrollAnchorRestore(container, autoscroll.scrollTop)
         container.scrollTop = autoscroll.scrollTop
         requestVirtualizedScrollAnchorRecord(container)
+        scheduleWorktreePointerDragFrame(drag)
         if (!session.refreshWorktreeDragSession()) {
-          clearWorktreeDrag()
           return
         }
-        scheduleWorktreePointerDragFrame(drag)
       }
 
       pointerAutoscrollFrameIdRef.current = window.requestAnimationFrame(runFrame)
     },
     [
       cancelWorktreePointerAutoscroll,
-      clearWorktreeDrag,
       markScrollMovement,
       pointerAutoscrollFrameIdRef,
       pointerAutoscrollLastFrameTimeRef,

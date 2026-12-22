@@ -97,6 +97,21 @@ function clearInsertionLine(args: WorktreePointerDragFrameArgs): void {
   )
 }
 
+/** A card that changed group mid-drag has no slot to go back to, but can still leave this window. */
+function loseListPlace(args: WorktreePointerDragFrameArgs): void {
+  const { drag, ctx } = args
+  const listed = ctx
+    .getWorktreeDragGroups()
+    .some(({ worktreeIds }) => worktreeIds.includes(drag.worktreeKey))
+  if (!listed || !window.api?.ownership?.dropTarget) {
+    ctx.clearWorktreeDrag()
+    return
+  }
+  drag.windowOnly = true
+  clearWorkspaceKanbanSidebarDropTargetVisual()
+  clearInsertionLine(args)
+}
+
 export function flushWorktreePointerDragFrame(args: WorktreePointerDragFrameArgs): void {
   placeWorktreePointerDrag(args)
   args.onPlaced?.()
@@ -128,7 +143,7 @@ function placeWorktreePointerDrag(args: WorktreePointerDragFrameArgs): void {
     return
   }
   if (!ctx.refreshWorktreeDragSession()) {
-    ctx.clearWorktreeDrag()
+    loseListPlace(args)
     return
   }
   // Expose the board drop target when dragging starts, before the pointer reaches the sidebar edge.

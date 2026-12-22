@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect } from 'react'
 import type React from 'react'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { hasWorkspaceKanbanSidebarDropBoard } from '../../workspace-board/drag/workspace-kanban-sidebar-drop'
 import {
@@ -195,11 +194,8 @@ export function useWorktreePointerDrag(args: {
         return
       }
       const groupKey = session.groupKeyByRowKey.get(rowKey)
-      // Folder rows have no reorder group, but can still move between desktop windows.
-      const windowOnly =
-        !groupKey &&
-        Boolean(window.api?.ownership?.dropTarget) &&
-        parseWorkspaceKey(worktreeId)?.type === 'folder'
+      // Folder rows and pinned copies have no reorder group, but can still move between desktop windows.
+      const windowOnly = !groupKey && Boolean(window.api?.ownership?.dropTarget)
       const sourceGroupKey = windowOnly ? rowKey : groupKey
       const container = scrollRef.current
       if (!sourceGroupKey || !container) {
