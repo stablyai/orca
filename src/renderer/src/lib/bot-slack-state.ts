@@ -7,6 +7,7 @@ import {
   type ConnectorBotSlackStateResponse
 } from '../../../shared/connector-bot-slack-contract'
 import { botSlackApps } from '../../../shared/bot-types'
+import { slackOrcaWorkspace } from '../../../shared/bots/slack-orca-setup'
 import { hostConnectorAccount, useHostConnectorAccount } from './signed-in-orca-account'
 import { followProviderReturn } from './browser-return-watch'
 import {
@@ -54,7 +55,7 @@ const setupOf = (view: BotSlackView, bot: BotRef): ConnectionSetup => {
   if (missing) {
     return 'unfinished'
   }
-  return teams.every(({ state }) => state === 'not_created')
+  return teams.every(({ state }) => state === 'not_created') && !slackOrcaWorkspace(view.slack)
     ? 'none'
     : teams.every((team) => team.state === 'installed' && !team.updateNeeded && !team.postAsPending)
       ? 'done'
@@ -283,7 +284,8 @@ export function useBotSlack(
   const view = useShownBotSlack(ref)
   const following =
     (typeof awaitInstall === 'function' ? awaitInstall(view) : awaitInstall) ||
-    (view.status === 'ready' && everyTeam(view.slack).some(awaitsInstall))
+    (view.status === 'ready' &&
+      (everyTeam(view.slack).some(awaitsInstall) || slackOrcaWorkspace(view.slack) !== null))
   useEffect(
     () => (ref && following ? follow(ref, returnUrl) : undefined),
     [ref, following, returnUrl]

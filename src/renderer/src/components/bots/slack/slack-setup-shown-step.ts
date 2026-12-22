@@ -2,18 +2,26 @@
 // state says how that approval went.
 import { slackTeamState, useBotSlack, type BotSlackView } from '@/lib/bot-slack-state'
 import type { Bot } from '../../../../../shared/bot-types'
+import { slackOrcaShown } from '../../../../../shared/bots/slack-orca-setup'
+import type { ConnectorBotSlackStateResponse } from '../../../../../shared/connector-bot-slack-contract'
 import { slackInstallState } from './slack-install-link'
 import type { BotSlackSetupStep } from './slack-setup-step'
 
 export function slackSetupShownStep(
   step: BotSlackSetupStep,
-  outcome: { installed: boolean; otherUser: boolean; uncertain: boolean; expired: boolean }
+  outcome: { installed: boolean; otherUser: boolean; uncertain: boolean; expired: boolean },
+  slack: ConnectorBotSlackStateResponse | null
 ): BotSlackSetupStep {
   if (step.kind === 'prepare') {
     if (outcome.installed) {
       return { kind: 'installed', teamId: step.teamId }
     }
     return outcome.uncertain ? { kind: 'uncertain', teamId: step.teamId } : step
+  }
+  if (step.kind === 'orca') {
+    return outcome.installed
+      ? { kind: 'installed', teamId: step.teamId }
+      : slackOrcaShown(step, slack)
   }
   if (step.kind !== 'waiting' && step.kind !== 'ready') {
     return step

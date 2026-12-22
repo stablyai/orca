@@ -1,6 +1,12 @@
 // Each step of one run of "Add <bot> to Slack", as the setup hook tracks it and the dialog draws it.
 import { botSlackApps, type Bot } from '../../../../../shared/bot-types'
 import { readHostBots } from '@/lib/bot-catalog'
+import {
+  slackOrcaStart,
+  slackSetupTeamIds,
+  type SlackAddingStep,
+  type SlackOrcaStep
+} from '../../../../../shared/bots/slack-orca-setup'
 import { otherSlackTeams } from '../../../../../shared/bots/bot-slack-setup-teams'
 import {
   slackTeamState,
@@ -20,6 +26,8 @@ export type BotSlackSetupStep =
       update: boolean
       handOff?: boolean
       sharedAccountId?: string
+      /** Orca is allowed there, yet Slack wants this bot approved by itself. */
+      ownApproval?: true
     }
   /**
    * `teamId`: the workspace whose token lapsed. `mine`: that token is this desktop's own Orca
@@ -33,9 +41,13 @@ export type BotSlackSetupStep =
       teamId?: string
       mine?: boolean
       unsure?: true
+      /** Connect only this bot was chosen. */
+      only?: true
     }
   /** `handOff`: this desktop's own Orca account creates the app. */
   | { kind: 'setting-up'; handOff?: boolean }
+  | SlackAddingStep
+  | SlackOrcaStep
   /** A paired computer's bot: its app is made; Slack's page opens only on Approve in Slack. */
   | { kind: 'ready'; teamId: string; link: SlackInstallLink }
   /** `returnUrl`: where Slack's page sends the browser back, read at once on landing. */
@@ -65,6 +77,15 @@ export type BotSlackSetupStep =
       detail?: string
     }
 
+/** How one setup is sent. */
+export type SlackSetUpOptions = {
+  sharedAccountId?: string
+  only?: true
+  unasked?: true
+  /** The waiting step whose Continue in Slack was pressed: a paired computer's opens at once too. */
+  orca?: SlackOrcaStep
+}
+
 export async function initialSlackSetupStep(
   bot: Bot,
   state: ConnectorBotSlackStateResponse,
@@ -75,23 +96,34 @@ export async function initialSlackSetupStep(
 ): Promise<BotSlackSetupStep> {
   // Add a connector on a bot already in Slack means another workspace.
   if (resume === undefined && teamId === undefined && botSlackApps(bot).length > 0) {
-    const teamIds = otherSlackTeams(readHostBots(bot.hostId), bot)
+    const teamIds = slackSetupTeamIds(state, otherSlackTeams(readHostBots(bot.hostId), bot))
     return teamIds.length > 0
       ? { kind: 'pick', teamIds }
       : { kind: 'token', reconnect: false, error: null }
   }
   const target = resume ?? teamId
+  const left = slackOrcaStart(state, target)
+  if (left) {
+    return left
+  }
   const slack = slackTeamState(state, target)
   if (slack.state === 'installed' && !slack.updateNeeded && !slack.updateAvailable) {
     return { kind: 'installed', teamId: slack.teamId }
   }
   const chooseWorkspace = async (): Promise<BotSlackSetupStep> => {
-    const { teamIds, sharedAccountId } = await setupTeams(bot, target, signal)
+    const { teamIds: known, sharedAccountId } = await setupTeams(bot, target, signal)
+    const teamIds = slackSetupTeamIds(state, known)
     if (teamIds.length > 1) {
       return { kind: 'pick', teamIds, sharedAccountId }
     }
     return teamIds[0]
-      ? { kind: 'prepare', teamId: teamIds[0], update: false, handOff, sharedAccountId }
+      ? (slackOrcaStart(state, teamIds[0]) ?? {
+          kind: 'prepare',
+          teamId: teamIds[0],
+          update: false,
+          handOff,
+          sharedAccountId
+        })
       : { kind: 'token', reconnect: false, error: null }
   }
   switch (slack.state) {
@@ -126,6 +158,7 @@ export function refusedSlackSetupStep(
   bot: Bot,
   teamId: string,
   sharedAccountId: string | undefined,
+  only: true | undefined,
   result: Extract<BotSlackResult<unknown>, { ok: false }>
 ): BotSlackSetupStep {
   if (result.error !== 'grant_expired') {
@@ -139,5 +172,12 @@ export function refusedSlackSetupStep(
   }
   // Other bots' workspaces may have no token saved under this account.
   const unsure = slackAppMadeIn(bot, teamId) ? {} : { unsure: true as const }
-  return { kind: 'token', reconnect: true, error: null, teamId, ...unsure }
+  return {
+    kind: 'token',
+    reconnect: true,
+    error: null,
+    teamId,
+    ...unsure,
+    ...(only ? { only } : {})
+  }
 }

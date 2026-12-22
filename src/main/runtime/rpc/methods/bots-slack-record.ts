@@ -1,7 +1,9 @@
 // Local bot Slack app record writes, guarded against concurrent account switches and replacements.
 import {
   BOT_SLACK_DESKTOP_ERRORS,
-  type BotSlackResult
+  slackTeamState,
+  type BotSlackResult,
+  type ConnectorBotSlackStateResponse
 } from '../../../../shared/connector-bot-slack-contract'
 import {
   botSlackApps,
@@ -21,6 +23,7 @@ function nextSlackApps(bot: Pick<Bot, 'slack' | 'slackApps'>, set: BotSlackApp):
 
 export type SlackRecordChange =
   | { set: BotSlackApp }
+  | { pending: string }
   | {
       remove: string | undefined
       expected: readonly BotSlackLink[]
@@ -57,9 +60,20 @@ export async function recordSlack(
           }
           return !inSnapshot
         })
-        return next.length === apps.length ? null : { slackApps: next }
+        const done =
+          bot.slackPending !== undefined &&
+          (change.remove === undefined || change.remove === bot.slackPending)
+        return next.length === apps.length && !done
+          ? null
+          : { slackApps: next, ...(done ? { slackPending: undefined } : {}) }
       }
-      return { slackApps: nextSlackApps(bot, change.set) }
+      if ('pending' in change) {
+        return bot.slackPending === change.pending ? null : { slackPending: change.pending }
+      }
+      return {
+        slackApps: nextSlackApps(bot, change.set),
+        ...(bot.slackPending === change.set.teamId ? { slackPending: undefined } : {})
+      }
     })
   } catch (cause) {
     if (!(cause instanceof Error && cause.message === 'bot_not_found')) {
@@ -68,4 +82,18 @@ export async function recordSlack(
     }
   }
   return error === undefined ? { ok: true, value: undefined } : { ok: false, error }
+}
+
+/** Orca adds a bot in the cloud after its person allowed it, maybe with this app closed: its app is
+ *  recorded by the first read that shows it. */
+export async function recordAddedSlack(
+  runtime: Pick<OrcaRuntimeService, 'bots'>,
+  botId: string,
+  state: BotSlackResult<ConnectorBotSlackStateResponse>
+): Promise<void> {
+  const teamId = runtime.bots.list().find((bot) => bot.id === botId)?.slackPending
+  const team = state.ok && teamId !== undefined ? slackTeamState(state.value, teamId) : null
+  if (team?.state === 'created' || team?.state === 'installed') {
+    await recordSlack(runtime, botId, { set: { appId: team.appId, teamId: team.teamId } })
+  }
 }
