@@ -70,8 +70,8 @@ const MOBILE_BOT_CARDS: NativeChatPhoneBotCardRenderers<
       fontScale={fontScale}
     />
   ),
-  toolAdded: (added, { fontScale }) => (
-    <MobileBotToolAddedCard added={added} fontScale={fontScale} />
+  toolAdded: (added, { timestamp, fontScale }) => (
+    <MobileBotToolAddedCard added={added} timestamp={timestamp} fontScale={fontScale} />
   ),
   webhook: (directive, { fontScale }) => (
     <MobileBotWebhookCard directive={directive} fontScale={fontScale} />

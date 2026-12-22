@@ -330,10 +330,10 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
         { ...this.layoutFollowUps, onPaneMoved: (move) => rekeyMovedPaneOwners(this, move) },
         { ...this.layoutCommandRun(command), ...run }
       )
-    // Order sleep/wake after previously accepted hook statuses.
+    // Order sleep/wake/restartPane after previously accepted hook statuses.
     return this.answerLayoutWrite(
       () =>
-        ['sleep', 'wake'].includes(command.type)
+        ['sleep', 'wake', 'restartPane'].includes(command.type)
           ? this.inResumeRecordOrder(apply)
           : this.recordingLayoutClose(command, () => placing?.then(apply) ?? apply()),
       'workspace' in command ? this.ownerWindowKeyForWorkspaceKey(command.workspace) : undefined

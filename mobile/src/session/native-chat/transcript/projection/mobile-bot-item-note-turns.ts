@@ -19,16 +19,17 @@ function hidden(message: NativeChatMessage): NativeChatMessage {
 }
 
 /** The first note carrying every member's entries, the same object while its members are. */
-function merged(members: readonly NativeChatMessage[]): NativeChatMessage {
-  const first = members[0]!
+function merged(rows: readonly NativeChatMessage[], indices: readonly number[]): NativeChatMessage {
+  const first = rows[indices[0]!]!
   const last = mergedRows.get(first)
   if (
     last &&
-    last.members.length === members.length &&
-    last.members.every((member, index) => member === members[index])
+    last.members.length === indices.length &&
+    last.members.every((member, index) => member === rows[indices[index]!])
   ) {
     return last.row
   }
+  const members = indices.map((index) => rows[index]!)
   const note = first.botItemNote!
   const row = {
     ...first,
@@ -51,30 +52,45 @@ export function foldBotTurnNotes<T extends readonly NativeChatMessage[]>(
   turnKeys: readonly (string | undefined)[]
 ): T | NativeChatMessage[] {
   const rows = foldBotItemNotes(messages, turnKeys)
+  // foldBotItemNotes returns messages unchanged only when no row carries a botItemNote or item mail.
+  if (rows === messages || rows.length < 2) {
+    return rows
+  }
   const groups = new Map<string, number[]>()
+  let hasMerge = false
   let segment = 0
-  rows.forEach((row, index) => {
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index]!
     if (isPersonMessage(row)) {
-      segment++
+      segment += 1
     }
     const note = row.botItemNote
     if (note?.by !== 'bot' || note.run) {
-      return
+      continue
     }
     // Notes for different owning bots keep their own cards.
     const key = `${segment}|${turnKeys[index] ?? ''}|${note.owner?.botId ?? ''}`
-    groups.set(key, [...(groups.get(key) ?? []), index])
-  })
-  let out: NativeChatMessage[] | null = null
+    const indices = groups.get(key)
+    if (indices) {
+      indices.push(index)
+      hasMerge = true
+    } else {
+      groups.set(key, [index])
+    }
+  }
+  if (!hasMerge) {
+    return rows
+  }
+  const out = rows.slice()
   for (const indices of groups.values()) {
     if (indices.length < 2) {
       continue
     }
-    out ??= [...rows]
-    out[indices[0]!] = merged(indices.map((index) => rows[index]!))
-    for (const index of indices.slice(1)) {
+    out[indices[0]!] = merged(rows, indices)
+    for (let i = 1; i < indices.length; i += 1) {
+      const index = indices[i]!
       out[index] = hidden(rows[index]!)
     }
   }
-  return out ?? rows
+  return out
 }

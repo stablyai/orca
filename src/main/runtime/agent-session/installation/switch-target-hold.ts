@@ -7,6 +7,7 @@ import type {
 import * as dE from '../../../../shared/agent-accounts/next-account-in-order'
 import * as codec from '../../../../shared/agent-accounts/account-cooldown-codec'
 import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
+import { overageCarriesTurns } from '../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { effectiveProviderCooldowns } from '../../../../shared/settings/account-fallback-cooldowns'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
@@ -150,10 +151,31 @@ export async function selectedAccountRoom(
     }
     return reading?.status === 'ok' && Date.now() - reading.updatedAt <= STALE_THRESHOLD_MS
   }
-  if (!fresh()) {
+  const ready = () => {
+    if (!fresh() || !reading) {
+      return false
+    }
+    const { updatedAt, session, weekly, monthly, fableWeekly, buckets, extraUsage } = reading
+    if (overageCarriesTurns(extraUsage)) {
+      return true
+    }
+    const now = Date.now()
+    const windows =
+      provider === 'antigravity' ? (buckets ?? []) : [session, weekly, monthly, fableWeekly]
+    // A spent window that reset since this reading needs the selection's refreshed usage.
+    return !windows.some(
+      (window) =>
+        window &&
+        window.usedPercent >= 100 &&
+        window.resetsAt !== null &&
+        updatedAt < window.resetsAt &&
+        window.resetsAt <= now
+    )
+  }
+  if (!ready()) {
     const { promise, resolve } = Promise.withResolvers<void>()
     const off = service.onUsageRevision(() => {
-      if (!current() || fresh()) {
+      if (!current() || ready()) {
         resolve()
       }
     })
