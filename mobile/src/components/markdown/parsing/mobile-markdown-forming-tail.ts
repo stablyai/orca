@@ -3,22 +3,20 @@ import type { Token } from '../blocks/mobile-markdown-code-nodes'
 /** A block's words when it has none yet: nothing, a task box, or emphasis markers still opening. */
 const NO_WORDS = /^(?:\[[ xX]?\]?)?[ \t*_`~]*$/
 
-/** How many trailing rows start outside inline code: those after the last code that wraps a line. */
-function rowsAfterWrappedCode(rows: readonly string[], children: readonly Token[]): number {
+/** An escaped character, an inline code span, or backticks that open none, read in order as
+ *  markdown-it does; only a span has the group. */
+const BACKTICKS = /\\.|(`+)(?!`).*?[^`]\1(?!`)|`+/gs
+
+/** How many trailing rows of a paragraph start after the last inline code that wraps a line. */
+function rowsAfterWrappedCode(content: string): number {
   let after = 0
-  for (const child of children.toReversed()) {
-    if (child.type === 'softbreak' || child.type === 'hardbreak') {
-      after += 1
-    } else if (child.type === 'code_inline') {
-      // Code on one row is there as typed, less the space markdown-it trims from each side.
-      const row = rows[rows.length - 1 - after] ?? ''
-      const { markup, content } = child
-      if (!row.includes(markup + content) && !row.includes(`${markup} ${content}`)) {
-        return after
-      }
+  for (const match of content.matchAll(BACKTICKS)) {
+    if (match[1] && match[0].includes('\n')) {
+      after = match.index + match[0].length
     }
   }
-  return rows.length
+  const rows = content.slice(after).split('\n').length
+  return after === 0 ? rows : rows - 1
 }
 
 /** The last block's lines without what would draw raw before it forms: a paragraph's trailing
@@ -63,13 +61,13 @@ export function withoutFormingTail(
   if (holder.type === 'paragraph_open') {
     // A paragraph's content has one line per source line, so its trailing rows map back.
     const rows = content.split('\n')
-    const loose = rowsAfterWrappedCode(rows, inline?.children ?? [])
     let pipes = 0
-    while (pipes < loose && rows[rows.length - 1 - pipes]!.trimStart().startsWith('|')) {
+    while (pipes < rows.length && rows[rows.length - 1 - pipes]!.trimStart().startsWith('|')) {
       pipes += 1
     }
-    if (pipes > 0) {
-      return lines.slice(0, end - pipes)
+    const held = pipes > 0 ? Math.min(pipes, rowsAfterWrappedCode(content)) : 0
+    if (held > 0) {
+      return lines.slice(0, end - held)
     }
   }
   // A wordless paragraph is a forming item only inside a list; on its own, `[x]` is text.

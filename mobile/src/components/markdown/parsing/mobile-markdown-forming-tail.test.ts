@@ -59,9 +59,11 @@ describe('forming tail while a reply grows', () => {
 
   it('keeps a pipe line inside inline code, and holds back a table after it', () => {
     expect(drawn('`a\n|b`', true).text).toBe('a |b\n')
-    expect(drawn('`a\nb`\n| A | B |', true).text).not.toContain('|')
-    expect(drawn('`x`\n| A | B |', true).text).not.toContain('|')
-    expect(drawn('`a\nb`\n| `x` | B |', true).text).not.toContain('|')
+    expect(drawn('`a\nb`\n| A | B |', true).text).toBe('a b\n')
+    expect(drawn('`x`\n| A | B |', true).text).toBe('x\n')
+    expect(drawn('`a\nb`\n| `x` | B |', true).text).toBe('a b\n')
+    expect(drawn('`a\n|b` and `a |b`', true).text).toBe('a |b\n and \na |b\n')
+    expect(drawn('`` a\nb ``\n| `` x` `` | B |', true).text).toBe('a b\n')
     expect(drawn('`x` and `a\n| b`', true).text).toContain('a | b')
   })
 
