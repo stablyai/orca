@@ -64,6 +64,10 @@ export function readJournalDomainTurnAttribution(
   }
 }
 
+/** The messages a turn has so far; one handed over but not yet taken in is not among them. */
+export const readJournalDomainTurnMessages = (scope: JournalSqlScope, turnId: string) =>
+  readJournalDomainTurnAttribution(scope, turnId, Number.MAX_SAFE_INTEGER).messages ?? []
+
 /** Whether a turn's opener or any send steered into it carries a delivery or continuation claim for
  *  `conversation`; stops at the first match and returns only the boolean across the reader boundary. */
 export function readJournalDomainTurnAnswersConversation(
