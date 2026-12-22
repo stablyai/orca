@@ -35796,7 +35796,6 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "Move back",
-      "moveBackToMain": "Move to main window",
       "moveBackToProject": "Move back to project window",
       "moveBackToBot": "Move back to bot window"
     },

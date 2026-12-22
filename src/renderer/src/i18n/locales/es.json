@@ -36514,7 +36514,6 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "Devolver",
-      "moveBackToMain": "Mover a la ventana principal",
       "moveBackToProject": "Devolver a la ventana del proyecto",
       "moveBackToBot": "Devolver a la ventana del bot"
     },

@@ -35851,7 +35851,6 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "Zurückverschieben",
-      "moveBackToMain": "Ins Hauptfenster verschieben",
       "moveBackToProject": "Zurück ins Projektfenster verschieben",
       "moveBackToBot": "Zurück ins Bot-Fenster verschieben"
     },

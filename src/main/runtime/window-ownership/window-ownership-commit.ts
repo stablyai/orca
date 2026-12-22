@@ -12,15 +12,16 @@ import {
   type WindowOwnershipView,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
-import type {
-  WorkspaceOwnerChange,
-  WorkspaceOwnerDiff
+import {
+  transferBatchesOf,
+  type WorkspaceOwnerChange,
+  type WorkspaceOwnerDiff
 } from '../../../shared/window-ownership/window-owner-resolution'
 import type {
   ClaimRefusalCode,
   TransferReason
 } from '../../../shared/window-ownership/window-ownership-contracts'
-import { buildTransferBatches, sendOwnershipMovedNotices } from './window-ownership-commit-notices'
+import { sendOwnershipMovedNotices } from './window-ownership-commit-notices'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 import {
@@ -102,7 +103,6 @@ export function commitOwnershipTransferSync(params: {
   readonly skipCloseWindows?: boolean
   readonly quiescedWorkspacesBySource?: ReadonlyMap<string, ReadonlySet<WorkspaceIdentity>>
   readonly skipQuiesceForWindows?: ReadonlySet<string>
-  readonly allowReQuiesce?: boolean
   /** Set when running inside a layout write (§6.1): that write publishes the frame. */
   readonly insideLayoutWrite?: boolean
   /** Re-resolve holders of these workspaces even when no claim changed (a layout command moved tabs across owners). */
@@ -134,8 +134,19 @@ export function commitOwnershipTransferSync(params: {
       change.toWindowKey === MAIN_WINDOW_KEY ||
       (ports.windows.isLive(change.toWindowKey) && !state.closingWindows.has(change.toWindowKey))
   )
+  // Main can close while sources are saving; releasing into it then would leave nothing showing the work.
+  if (
+    params.reason === 'release' &&
+    ports.windows.openMainWindow &&
+    !state.frozenForQuit &&
+    !ports.windows.isLive(MAIN_WINDOW_KEY) &&
+    applicableChanges.some((change) => change.toWindowKey === MAIN_WINDOW_KEY)
+  ) {
+    deliverHeldInputToCurrentOwners(state, ports, params.heldInputByPty, deliveredHeldPtys)
+    return { ok: false, code: 'target_failed' }
+  }
   // If re-planning exposed a newly-affected live source, quiesce it before committing (R4).
-  if (params.allowReQuiesce && params.quiescedWorkspacesBySource) {
+  if (params.quiescedWorkspacesBySource) {
     const unquiescedChanges = applicableChanges.filter((change) => {
       if (
         params.skipQuiesceForWindows?.has(change.fromWindowKey) ||
@@ -149,7 +160,7 @@ export function commitOwnershipTransferSync(params: {
       return { ok: false, code: 'needs_quiesce', unquiescedChanges }
     }
   }
-  const applicableBatches = buildTransferBatches(applicableChanges)
+  const applicableBatches = transferBatchesOf(applicableChanges)
   const applicableDiff: WorkspaceOwnerDiff = {
     changes: applicableChanges,
     batches: applicableBatches

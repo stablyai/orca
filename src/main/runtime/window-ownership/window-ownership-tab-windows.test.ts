@@ -777,6 +777,19 @@ describe('tab windows (stage 2 §11 file 3)', () => {
     h.assertInvariants()
   })
 
+  it('says a split workspace may have a group chat open only when it does', async () => {
+    const without = harness()
+    await without.popOut(without.b)
+    expect(without.service.claimsSnapshot().splitByWorkspace?.[WS_ID]?.[0]?.mayHaveRoom).toBe(
+      undefined
+    )
+    const withRoom = harness({
+      more: () => [{ type: 'openRoomTab', workspace: WS, botGroupId: 'group-1' }]
+    })
+    await withRoom.popOut(withRoom.b)
+    expect(withRoom.service.claimsSnapshot().splitByWorkspace?.[WS_ID]?.[0]?.mayHaveRoom).toBe(true)
+  })
+
   it('refuses popping out a bot locked Home tab via claimTab, claimGroup, and moveTabs (B7)', async () => {
     const h = harness({
       more: () => [

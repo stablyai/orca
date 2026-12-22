@@ -253,7 +253,7 @@ export async function transferClaimsToWindow(params: {
       locked,
       quiesceTimeoutMs,
       targetWindowKey,
-      commit: ({ heldInputByPty, deliveredHeldPtys, quiescedWorkspacesBySource, allowReQuiesce }) =>
+      commit: ({ heldInputByPty, deliveredHeldPtys, quiescedWorkspacesBySource }) =>
         commitOwnershipTransferSync({
           state,
           ports,
@@ -274,8 +274,7 @@ export async function transferClaimsToWindow(params: {
                   )
                 })
               : undefined,
-          quiescedWorkspacesBySource,
-          allowReQuiesce
+          quiescedWorkspacesBySource
         })
     })
 
