@@ -74,9 +74,9 @@ const plainText = (value: string): boolean =>
   !marksCoverText(value) &&
   stripHiddenPromptCharacters(value).removed === null
 
-// Long dashes, Arabic ligatures, cuneiform and a few signs: one alone is up to nine columns wide.
+// Long dashes, Arabic ligatures, cuneiform, hieroglyphs and a few signs: one alone is up to nine columns wide.
 const VERY_WIDE =
-  /[\u0bf5\u0c60\u0f12\u0fd0\u102a\u2e3a\u2e3b\ua9c1-\ua9c5\ufd50-\ufdff\u{100cc}-\u{100ce}\u{11310}\u{131c0}\u{11fc0}-\u{11fff}\u{12000}-\u{1254f}]/u
+  /[\u0bf5\u0c60\u0f12\u0fd0\u102a\u17d8\u2e3a\u2e3b\ua9c1-\ua9c5\ufd50-\ufdff\u{100c6}\u{100cc}-\u{100ce}\u{11310}\u{13000}-\u{1342f}\u{11fc0}-\u{11fff}\u{12000}-\u{1254f}]/u
 
 const columnsOf = (text: string): number =>
   Array.from(text).reduce(

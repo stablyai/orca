@@ -12,7 +12,11 @@ const MAX_DIALOG_ROWS = 30
 /** A reply's subject is another agent's text and a path is the disk's, so neither may add a line. */
 function displayLine(value: string): string {
   const line = toSafeDisplayLine(value)
-  const characters = Array.from(marksCoverText(line) ? line.replace(/\p{M}/gu, '') : line)
+  // Letter by letter, so one covering mark doesn't cost the line its vowel signs.
+  const trimmed = line.replace(/(?:^|\P{M})[\p{M}\u200c\u200d]+/gu, (letter) =>
+    marksCoverText(letter) ? letter.replace(/\p{M}/gu, '') : letter
+  )
+  const characters = Array.from(marksCoverText(trimmed) ? trimmed.replace(/\p{M}/gu, '') : trimmed)
   return characters.length > MAX_LINE
     ? `${characters.slice(0, MAX_LINE).join('')}…`
     : characters.join('')

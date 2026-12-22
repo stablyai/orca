@@ -59,7 +59,7 @@ vi.mock(
 )
 
 // Runs right after a real line reaches the log, as a change made during the write would.
-const logged = vi.hoisted((): { run: () => void } => ({ run: () => {} }))
+const logged = vi.hoisted((): { run: () => void | Promise<void> } => ({ run: () => {} }))
 vi.mock('./orchestration-bridge-audit', async (importOriginal) => {
   const audit = await importOriginal<typeof AuditLog>()
   return {
@@ -68,7 +68,7 @@ vi.mock('./orchestration-bridge-audit', async (importOriginal) => {
       const write = audit.orchestrationBridgeAuditLog(file)
       return async (event) => {
         await write(event)
-        logged.run()
+        await logged.run()
       }
     }
   }
@@ -138,6 +138,7 @@ describe('what the model may send', () => {
     ['more marks than a script stacks', { subject: 'กิ่้๊๋์' }],
     ['a pile parted by joiners', { body: `\u0628${'\u0610\u200c'.repeat(9)}` }],
     ['wide Burmese letters', { body: '\u102a'.repeat(100) }],
+    ['hieroglyphs', { body: '\u{130cf}'.repeat(100) }],
     ['letters struck out', { body: 'd\u0336e\u0336l' }],
     ['a ring around a letter', { body: 'a\u20dd' }],
     ['a keycap ring on a letter', { body: 'a\u20e3' }],
@@ -198,6 +199,15 @@ it("drops marks that would cover the dialog from another agent's subject", () =>
     { type: 'reply', subject: `Re${'\u033f\u030f\u030b'.repeat(9)}: hi`, body: 'Yes' }
   )
   expect(detail).toContain('Subject: Re: hi\n')
+})
+
+it('keeps the other vowel signs when it drops a covering mark from a subject', () => {
+  const { detail } = sendOnceQuestion(
+    { workspacePath: '/w' },
+    { bot: { name: 'Que' } },
+    { type: 'reply', subject: 'Re: नमस्ते x\u0336', body: 'Yes' }
+  )
+  expect(detail).toContain('Subject: Re: नमस्ते x\n')
 })
 
 it.each(['Prêt\u00a0!', 'Prêt\u202f?', '請問\u3000多謝'])(
@@ -469,6 +479,22 @@ describe('the approval', () => {
     await vi.waitFor(() => expect(signal.aborted).toBe(true))
     answer('allowed')
     await vi.waitFor(() => expect(f.audit()).toContain('client_disconnected'))
+    expect(f.rows()).toHaveLength(0)
+  })
+
+  it('sends nothing for a client that goes away while the approval is logged', async () => {
+    const { call } = await open()
+    const client = new AbortController()
+    // The abort reaches the bridge as a closed connection, so the log write waits for that.
+    logged.run = async () => {
+      client.abort()
+      await vi.waitFor(() => expect(f.asked[0]!.signal.aborted).toBe(true))
+    }
+    const sending = call('orca_send_message', message(), client.signal).catch(() => 'gone')
+    ;(await nextQuestion()).answer('allowed')
+    expect(await sending).toBe('gone')
+    await vi.waitFor(() => expect(outcomes()).toEqual(['authorized', 'refused']))
+    expect(f.audit()).toContain('client_disconnected')
     expect(f.rows()).toHaveLength(0)
   })
 
