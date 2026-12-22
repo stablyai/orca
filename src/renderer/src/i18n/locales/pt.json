@@ -33287,6 +33287,8 @@
     },
     "cloudSignIn": {
       "eventsHostChat": "Eventos do {{source}} exigem que {{host}} esteja conectado ao Orca Cloud. Vou salvar esta regra assim que estiver.",
+      "webhooksPairedWebChat": "Webhooks exigem login no Orca. Em {{host}}, execute `orca auth login` e depois avise {{bot}}.",
+      "eventsPairedWebChat": "Eventos do {{source}} exigem login no Orca. Em {{host}}, execute `orca auth login` e depois avise {{bot}}.",
       "signIn": "Entrar",
       "webhooksHostChat": "Webhooks exigem que {{host}} esteja conectado ao Orca Cloud. Vou criá-lo assim que estiver.",
       "webhooksNotReaching": "O Orca Cloud não está chegando a {{name}}, então ainda não pode criar webhooks.",

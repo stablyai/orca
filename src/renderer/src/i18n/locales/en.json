@@ -33967,6 +33967,8 @@
       "eventsChat": "{{source}} events need Orca Cloud sign-in. I’ll save this rule once you’re in.",
       "webhooksHostChat": "Webhooks need {{host}} signed in to Orca Cloud. I’ll make it once it is.",
       "eventsHostChat": "{{source}} events need {{host}} signed in to Orca Cloud. I’ll save this rule once it is.",
+      "webhooksPairedWebChat": "Webhooks need Orca sign-in. On {{host}}, run `orca auth login`, then tell {{bot}}.",
+      "eventsPairedWebChat": "{{source}} events need Orca sign-in. On {{host}}, run `orca auth login`, then tell {{bot}}.",
       "webhooksNotReaching": "Orca Cloud isn’t reaching {{name}}, so it can’t make webhooks yet.",
       "discord": "Discord connects through Orca Cloud. Sign in to Orca to continue."
     },

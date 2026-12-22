@@ -32254,6 +32254,8 @@
     },
     "cloudSignIn": {
       "eventsHostChat": "{{source}} olayları için {{host}} üzerinde Orca Cloud oturumu açılması gerekiyor. Oturum açıldığında bu kuralı kaydedeceğim.",
+      "webhooksPairedWebChat": "Webhook'lar için Orca oturumu açılması gerekiyor. {{host}} üzerinde `orca auth login` komutunu çalıştırın, ardından {{bot}} botuna haber verin.",
+      "eventsPairedWebChat": "{{source}} olayları için Orca oturumu açılması gerekiyor. {{host}} üzerinde `orca auth login` komutunu çalıştırın, ardından {{bot}} botuna haber verin.",
       "signIn": "Oturum aç",
       "webhooksHostChat": "Webhook'lar için {{host}} üzerinde Orca Cloud oturumu açılması gerekiyor. Oturum açıldığında onu oluşturacağım.",
       "webhooksNotReaching": "Orca Cloud {{name}} botuna ulaşamıyor, bu yüzden henüz webhook oluşturamıyor.",

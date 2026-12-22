@@ -34640,6 +34640,8 @@
       "eventsChat": "Los eventos de {{source}} requieren iniciar sesión en Orca Cloud. Guardaré esta regla cuando hayas iniciado sesión.",
       "webhooksHostChat": "Los webhooks necesitan que {{host}} tenga la sesión iniciada en Orca Cloud. Lo crearé cuando la tenga.",
       "eventsHostChat": "Los eventos de {{source}} necesitan que {{host}} tenga la sesión iniciada en Orca Cloud. Guardaré esta regla cuando la tenga.",
+      "webhooksPairedWebChat": "Los webhooks necesitan iniciar sesión en Orca. En {{host}}, ejecuta `orca auth login` y luego avisa a {{bot}}.",
+      "eventsPairedWebChat": "Los eventos de {{source}} necesitan iniciar sesión en Orca. En {{host}}, ejecuta `orca auth login` y luego avisa a {{bot}}.",
       "webhooksNotReaching": "Orca Cloud no consigue conectarse con {{name}}, así que aún no puede crear webhooks.",
       "discord": "Discord se conecta a través de Orca Cloud. Inicia sesión en Orca para continuar."
     },

@@ -33563,6 +33563,8 @@
       "botOff": "Вы вышли из Orca · Slack, события и общий доступ выключены",
       "accessRequests": "Для запросов доступа нужен вход в Orca.",
       "eventsHostChat": "Для событий {{source}} нужен вход в Orca Cloud на {{host}}. Я сохраню это правило, как только вход будет выполнен.",
+      "webhooksPairedWebChat": "Для вебхуков нужен вход в Orca. На {{host}} выполните `orca auth login`, затем сообщите {{bot}}.",
+      "eventsPairedWebChat": "Для событий {{source}} нужен вход в Orca. На {{host}} выполните `orca auth login`, затем сообщите {{bot}}.",
       "signIn": "Войти",
       "slack": "Slack подключается через Orca Cloud. Войдите в Orca, чтобы продолжить.",
       "github": "GitHub подключается через Orca Cloud. Войдите в Orca, чтобы продолжить.",

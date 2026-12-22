@@ -273,6 +273,24 @@ function ServerNotice({
   const line = (text: string): React.JSX.Element => (
     <p>{lead ? joinSentences([lead, text]) : text}</p>
   )
+  const linkedTo = state.kind === 'signed-out' ? state.linkedTo : null
+  const withLinkedAccount = (text: string): string => {
+    if (!linkedTo || linkedTo.email === '') {
+      return text
+    }
+    const owner =
+      linkedTo.email === null
+        ? t(
+            'bots.host.notice.linksBelongElsewhere',
+            '{{name}}’s connectors belong to another Orca account.',
+            { name }
+          )
+        : t('bots.host.notice.linksBelong', '{{name}}’s connectors belong to {{email}}.', {
+            name,
+            email: linkedTo.email
+          })
+    return joinSentences([text, owner])
+  }
   const signInButton = (label: string): React.JSX.Element | null =>
     signInFromHere === null ? null : signInFromHere !== 'start' ? (
       <BotHostSignInBlocked hostId={hostId} host={host} why={signInFromHere} />
@@ -344,27 +362,11 @@ function ServerNotice({
         )
       case 'signed-out':
         if (pairedWeb) {
-          const linkedAccount =
-            state.linkedTo?.email === null
-              ? t(
-                  'bots.host.notice.linksBelongElsewhere',
-                  '{{name}}’s connectors belong to another Orca account.',
-                  { name }
-                )
-              : state.linkedTo?.email
-                ? t('bots.host.notice.linksBelong', '{{name}}’s connectors belong to {{email}}.', {
-                    name,
-                    email: state.linkedTo.email
-                  })
-                : ''
           return line(
-            joinSentences(
-              [
-                t('bots.host.notice.pairedWebSignedOut', pairedWebSignedOutNotice('{{host}}'), {
-                  host
-                }),
-                linkedAccount
-              ].filter(Boolean)
+            withLinkedAccount(
+              t('bots.host.notice.pairedWebSignedOut', pairedWebSignedOutNotice('{{host}}'), {
+                host
+              })
             )
           )
         }
@@ -372,23 +374,8 @@ function ServerNotice({
           <>
             {lead
               ? line(
-                  joinSentences(
-                    [
-                      t('bots.host.notice.signedOut', '{{host}} is signed out of Orca.', { host }),
-                      state.linkedTo?.email === null
-                        ? t(
-                            'bots.host.notice.linksBelongElsewhere',
-                            '{{name}}’s connectors belong to another Orca account.',
-                            { name }
-                          )
-                        : state.linkedTo?.email
-                          ? t(
-                              'bots.host.notice.linksBelong',
-                              '{{name}}’s connectors belong to {{email}}.',
-                              { name, email: state.linkedTo.email }
-                            )
-                          : ''
-                    ].filter(Boolean)
+                  withLinkedAccount(
+                    t('bots.host.notice.signedOut', '{{host}} is signed out of Orca.', { host })
                   )
                 )
               : line(

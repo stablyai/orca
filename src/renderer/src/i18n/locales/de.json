@@ -33879,6 +33879,8 @@
       "eventsChat": "{{source}}-Ereignisse erfordern eine Orca-Cloud-Anmeldung. Ich speichere diese Regel, sobald du angemeldet bist.",
       "webhooksHostChat": "Für Webhooks muss {{host}} bei Orca Cloud angemeldet sein. Ich erstelle ihn, sobald das der Fall ist.",
       "eventsHostChat": "Für {{source}}-Ereignisse muss {{host}} bei Orca Cloud angemeldet sein. Ich speichere diese Regel, sobald das der Fall ist.",
+      "webhooksPairedWebChat": "Für Webhooks ist eine Orca-Anmeldung nötig. Führe auf {{host}} `orca auth login` aus und sag dann {{bot}} Bescheid.",
+      "eventsPairedWebChat": "Für {{source}}-Ereignisse ist eine Orca-Anmeldung nötig. Führe auf {{host}} `orca auth login` aus und sag dann {{bot}} Bescheid.",
       "webhooksNotReaching": "Orca Cloud erreicht {{name}} nicht. Deshalb lassen sich noch keine Webhooks erstellen.",
       "discord": "Discord wird über Orca Cloud verbunden. Melde dich bei Orca an, um fortzufahren."
     },

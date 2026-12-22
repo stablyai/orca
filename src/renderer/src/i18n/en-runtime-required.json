@@ -1979,6 +1979,14 @@
       "remoteUnknown": "Delivery unknown",
       "unavailableBot": "Unavailable bot"
     },
+    "host": {
+      "notice": {
+        "pairedWebSignedOut": "{{host}} is signed out of Orca. On {{host}}, run `orca auth login`."
+      },
+      "signIn": {
+        "pairedWeb": "On {{host}}, run `orca auth login`."
+      }
+    },
     "hover": {
       "itemsNeedYou_one": "{{count}} item it flagged for you",
       "itemsNeedYou_other": "{{count}} items it flagged for you",

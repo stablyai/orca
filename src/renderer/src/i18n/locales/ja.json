@@ -34067,6 +34067,8 @@
       "eventsChat": "{{source}} のイベントには Orca Cloud へのサインインが必要です。サインインしたらこのルールを保存します。",
       "webhooksHostChat": "Webhook には {{host}} の Orca Cloud へのサインインが必要です。サインインしたら作成します。",
       "eventsHostChat": "{{source}} のイベントには {{host}} の Orca Cloud へのサインインが必要です。サインインしたらこのルールを保存します。",
+      "webhooksPairedWebChat": "Webhook には Orca へのサインインが必要です。{{host}} で `orca auth login` を実行してから、{{bot}} に知らせてください。",
+      "eventsPairedWebChat": "{{source}} のイベントには Orca へのサインインが必要です。{{host}} で `orca auth login` を実行してから、{{bot}} に知らせてください。",
       "webhooksNotReaching": "Orca Cloud から {{name}} に接続できないため、まだ Webhook を作成できません。",
       "discord": "Discord には Orca Cloud 経由で接続します。続行するには Orca にサインインしてください。"
     },

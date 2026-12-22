@@ -33254,6 +33254,8 @@
       "eventsChat": "{{source}} 事件需要登录 Orca Cloud。你登录后，我就会保存这条规则",
       "webhooksHostChat": "Webhook 需要 {{host}} 登录 Orca Cloud。它登录后，我就会创建它",
       "eventsHostChat": "{{source}} 事件需要 {{host}} 登录 Orca Cloud。它登录后，我就会保存这条规则",
+      "webhooksPairedWebChat": "Webhook 需要登录 Orca。在 {{host}} 上运行 `orca auth login`，然后告诉 {{bot}}。",
+      "eventsPairedWebChat": "{{source}} 事件需要登录 Orca。在 {{host}} 上运行 `orca auth login`，然后告诉 {{bot}}。",
       "webhooksNotReaching": "Orca Cloud 无法连接到 {{name}}，因此暂时无法创建 Webhook",
       "discord": "Discord 通过 Orca Cloud 连接。请登录 Orca 以继续。"
     },
