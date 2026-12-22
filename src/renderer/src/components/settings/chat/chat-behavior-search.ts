@@ -15,11 +15,11 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
     targetSectionId: NATIVE_CHAT_RESUME_SETTING_SECTION_ID,
     title: translate(
       'auto.components.settings.ExperimentalPane.nativeChat.resumeTitle',
-      'Resume running chats on restart'
+      'Resume running agents on restart'
     ),
     description: translate(
       'auto.components.settings.ExperimentalPane.nativeChat.resumeCopy',
-      'Resume chats that were working when Orca quit or updated.'
+      'Continue interrupted chats when Orca restarts. After this computer reboots, also reopen supported terminal agents and ask those that were working to continue.'
     ),
     keywords: [
       ...translateSearchKeyword('components.settings.nativeChat.resumeSearchUpdate', 'update'),
@@ -134,7 +134,7 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
     title: translate('components.settings.nativeChat.linkPreviewsTitle', 'Link previews'),
     description: translate(
       'components.settings.nativeChat.linkPreviewsCopy',
-      'Hover to preview a link. The site can see Orca’s request.'
+      'Hover over web links in chat or the terminal to preview them. The site can see Orca’s request.'
     ),
     keywords: [
       ...translateSearchKeyword(

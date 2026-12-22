@@ -41,7 +41,7 @@ export function RuntimeServersPageProvider({
     const trigger = addTriggerRef.current
     addTriggerRef.current = null
     const target = trigger?.isConnected ? trigger : addButtonRef.current
-    if (!event.defaultPrevented && target?.isConnected) {
+    if (target?.isConnected) {
       event.preventDefault()
       target.focus()
     }

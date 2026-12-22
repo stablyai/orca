@@ -3,6 +3,7 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../agent-session/journal/agent-session-journal-types'
+import { structuredAgentSessionCommandTurn } from '../agent-session/view/structured-agent-session-command-turn-identity'
 import { structuredAgentTurnAnchors } from '../native-chat/transcript/turns/native-chat-turn-membership'
 import {
   botGroupSendOperation,
@@ -26,7 +27,7 @@ const submissionIndexes = new WeakMap<
   ReadonlyMap<string, AgentJournalSubmission>
 >()
 
-function indexedSubmissionOf(snapshot: GroupJournal, operationId: string) {
+export function indexedSubmissionOf(snapshot: GroupJournal, operationId: string) {
   // A queued card sent again keeps its id; its latest attempt is the one that counts.
   let index = submissionIndexes.get(snapshot.submissions)
   if (!index) {
@@ -246,7 +247,7 @@ export const botGroupOrcaContinue = (
 
 /** The group operation of the newest turn through this one that a message opened: a turn the agent
  *  opened on its own, as a background task's end wakes it, or Orca's continue opened, continues
- *  the one before it. */
+ *  the one before it, past any compaction. */
 export function botGroupLatestOperation(
   snapshot: GroupJournal,
   turnItemId: string,
@@ -256,7 +257,8 @@ export function botGroupLatestOperation(
   const turns = [...anchors.keys()]
   for (let at = turns.lastIndexOf(turnItemId); at >= 0; at--) {
     const submission = turnSubmission(snapshot, turns[at], anchors)
-    if (submission && !botGroupOrcaContinue(submission)) {
+    const command = submission && structuredAgentSessionCommandTurn(submission.clientMessageId)
+    if (submission && !botGroupOrcaContinue(submission) && command?.itemId !== turns[at]) {
       return takesOver
         ? botGroupTurnOperation(snapshot, turns[at], anchors, takesOver)
         : botGroupSendOperation(submission)

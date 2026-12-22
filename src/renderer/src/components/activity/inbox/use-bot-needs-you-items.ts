@@ -119,6 +119,11 @@ export function isBotNeedsYouItemsReadCurrent(bot: BotRef, read: BotNeedsYouItem
   )
 }
 
+export function currentBotNeedsYouItems(bot: BotRef): BotNeedsYouItemsRead | null {
+  const read = needsYouItemsRead.snapshot(botRefKey(bot))
+  return read && isBotNeedsYouItemsReadCurrent(bot, read) ? read : null
+}
+
 /** The bot's Needs you items as Activity last read them, without subscribing; null until read. */
 export function botNeedsYouItemsLastRead(bot: BotRef): readonly BotItem[] | null {
   return needsYouItemsRead.snapshot(botRefKey(bot))?.items ?? null

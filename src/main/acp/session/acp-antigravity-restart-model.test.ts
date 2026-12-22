@@ -632,11 +632,11 @@ describe('Antigravity keeps chat model across session restarts', () => {
       fence: chat.rig.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence
     })
     expect(await poisonedTurn.result).toMatchObject({ ok: true })
-    await eventually(async () => {
+    await eventually(() => {
       expect(chat.agents).toHaveLength(2)
-      expect(
-        chat.rig.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)?.child
-      ).toBeNull()
+      const session = chat.rig.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)
+      expect(session?.lastEndedChild?.startedFor).toBe(poisonedTurn.id)
+      expect(session?.child).toBeNull()
     })
 
     await chat.sendAndComplete('Turn 3 after poisoned replacement')

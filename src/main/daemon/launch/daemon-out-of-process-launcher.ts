@@ -4,6 +4,7 @@ import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment
 import * as childSpawn from './daemon-launched-child-spawn'
 import { beginDaemonAdoption, holdDaemonAdoptionLease } from './daemon-endpoint-adoption'
 import * as preflightGuard from './daemon-preflight-guard'
+import { createLaunchGuard } from './daemon-guard-liveness'
 import type { DaemonClient } from '../transport/client/daemon-client'
 import { createPreservedDaemonHandle } from './daemon-preserved-handle'
 import { LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS } from '../../startup/pty-startup/first-window-startup-services'
@@ -103,9 +104,8 @@ export function createOutOfProcessLauncher(
           startupTimeoutMs,
           spawnAdmission
         }
-        const assertNoLiveGuard = () =>
-          preflightGuard.assertNoLiveGuardBeforeSpawn(getKnownOwner, onIncumbentReplaced)
-        const guardLive = (check?: boolean) => (check ? assertNoLiveGuard() : undefined)
+        const guard = createLaunchGuard(leaseBase, getKnownOwner, onIncumbentReplaced, signal)
+        const guardLive = (check?: boolean) => (check ? guard.assertNoLive() : undefined)
         const spawnDaemonProcess = async (
           overrides: Partial<typeof launchParams> & {
             macLabelSuffix?: string
@@ -135,7 +135,7 @@ export function createOutOfProcessLauncher(
               macLaunchdLabelSuffix: overrides.macLabelSuffix,
               stagedMacHandover: overrides.stagedMacHandover,
               entryFileName: policy.entryFileName,
-              beforeSpawn: overrides.checkLiveGuard ? assertNoLiveGuard : undefined,
+              beforeSpawn: overrides.checkLiveGuard ? guard.assertNoLive : undefined,
               onLiveOwnerObserved: overrides.stagedMacHandover ? undefined : onLiveOwnerObserved
             },
             overrides.macDeadlineMs,
@@ -171,7 +171,7 @@ export function createOutOfProcessLauncher(
               extractedGeneration: overrides.gen ?? undefined,
               fdClosingExec,
               rustPtyHostBin,
-              beforeSpawn: overrides.checkLiveGuard ? assertNoLiveGuard : undefined
+              beforeSpawn: overrides.checkLiveGuard ? guard.assertNoLive : undefined
             },
             signal
           )
@@ -251,7 +251,7 @@ export function createOutOfProcessLauncher(
         if (preservedHandle) {
           return preservedHandle
         }
-        assertNoLiveGuard()
+        await guard.settle()
 
         const launchGeneration = await refreshAppImageGeneration()
         if (generation && 'fallback' in generation) {

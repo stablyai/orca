@@ -53,6 +53,7 @@ import {
 
 import { openWithReadyStructuredAgentSessionChild } from './structured-agent-session-operation-child'
 
+import type { RestartAccountCheck } from '../providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
 import '../options/structured-agent-session-options-read'
 import { recordStructuredAgentSessionOptionIntent } from '../options/structured-agent-session-option-intent'
@@ -75,6 +76,7 @@ export function sendStructuredAgentSessionTurn(
     userSend?: true
     /** Host-origin personal text, including launch prompts; other agents carry from instead. */
     personsMessage?: true
+    restartAccount?: RestartAccountCheck
     beforeRun?: () => void | Promise<void>
     /** The journal has the message: called as soon as its admission commits. */
     admitted?: () => void | Promise<void>
@@ -147,6 +149,8 @@ export function cancelStructuredAgentSessionTurn(
   if (params.scope) {
     const { sessionId } = params.envelope
     noteBackgroundStopRequested(sessionId)
+    const stopAll = () =>
+      context.stopAgent(sessionId, { cause: 'evict', evictedBy: 'stop-all', resting: true })
     return mutateStructuredAgentSession(
       context,
       caller,
@@ -163,10 +167,7 @@ export function cancelStructuredAgentSessionTurn(
         // At rest, Stop all can end unlisted work with its agent.
         ...(params.taskId === undefined
           ? {
-              unlisted: {
-                present: () => context.childWorkIncomplete(sessionId),
-                stop: () => context.stopAgent(sessionId, { cause: 'evict', resting: true })
-              }
+              unlisted: { present: () => context.childWorkIncomplete(sessionId), stop: stopAll }
             }
           : {})
       }),
