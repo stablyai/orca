@@ -44,7 +44,15 @@ export function deletionCheckFailed(t: Translate): AccountNotice {
   }
 }
 
-/** A deletion that may have happened, so trying again is not the next step; nothing when it surely did not. */
+/** The failures that come before anything is deleted. */
+const NOTHING_CHANGED: readonly (string | undefined)[] = [
+  'email_mismatch',
+  'rate_limited',
+  'reconnect_required',
+  'unconfigured'
+]
+
+/** A deletion that may have happened, so trying again is not the next step; null when it surely did not. */
 export function deletionDoubt(
   result: Extract<AccountDeletionStartResult, { status: 'started_with_problem' | 'failed' }>,
   t: Translate
@@ -55,10 +63,10 @@ export function deletionDoubt(
       message: t('account.delete.startedMessage', 'Email help@stably.ai if you need help.')
     }
   }
-  return ['unknown_outcome', 'already_frozen'].includes(result.errorCode ?? '')
-    ? {
+  return NOTHING_CHANGED.includes(result.errorCode)
+    ? null
+    : {
         title: t('account.delete.unsureTitle', 'Couldn’t confirm deletion'),
         message: t('account.delete.unsureMessage', 'Email help@stably.ai before you try again.')
       }
-    : null
 }

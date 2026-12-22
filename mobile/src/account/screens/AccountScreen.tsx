@@ -6,7 +6,7 @@ import { ConfirmModal } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { SettingsScreen, SettingsSection } from '../../settings/settings-screen-frame'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { phoneAccount, usePhoneAccountState } from '../phone-account'
+import { accountOn, phoneAccount, usePhoneAccountState } from '../phone-account'
 import { AccountDeleteSheet, type AccountDeletionStep } from './AccountDeleteSheet'
 import { deletionBlocker, deletionCheckFailed, deletionDoubt } from './account-deletion-messages'
 import { useLeaveForHome } from './use-leave-for-home'
@@ -16,13 +16,14 @@ export function AccountScreen() {
   const router = useRouter()
   const colors = useMobileColors()
   const largeText = useWindowDimensions().fontScale > 1.3
-  const account = usePhoneAccountState()?.account
+  const state = usePhoneAccountState()
+  const account = accountOn(state)?.account
   const [busy, setBusy] = useState<'sign-out' | 'delete' | null>(null)
   const [askingSignOut, setAskingSignOut] = useState(false)
   const [deletion, setDeletion] = useState<AccountDeletionStep | null>(null)
   // A deletion signs the phone out before its sheet has said how it went.
   const email = deletion?.email ?? account?.email
-  useLeaveForHome(!email)
+  useLeaveForHome(!email && state !== 'unknown')
   if (!email) {
     return null
   }
@@ -33,8 +34,8 @@ export function AccountScreen() {
     setBusy(null)
   }
   const askToDelete = async () => {
-    const result = await phoneAccount.previewDeletion()
-    if (result.status !== 'ok') {
+    const result = await phoneAccount.previewDeletion().catch(() => null)
+    if (result?.status !== 'ok') {
       setDeletion({ email, notice: deletionCheckFailed(t) })
       return
     }
@@ -46,7 +47,10 @@ export function AccountScreen() {
   }
   const startDeletion = async (typed: string) => {
     setDeletion({ email })
-    const result = await phoneAccount.startDeletion(typed)
+    // A call that breaks off may still have reached the service.
+    const result = await phoneAccount
+      .startDeletion(typed)
+      .catch((error) => ({ status: 'failed' as const, error: String(error) }))
     if (result.status === 'blocked') {
       return askToDelete()
     }
@@ -82,7 +86,9 @@ export function AccountScreen() {
               'Computers you paired with a QR code stay on this phone.'
             )}
             confirmLabel={t('account.signOut.action', 'Sign out')}
-            onConfirm={() => void run('sign-out', phoneAccount.signOut)}
+            onConfirm={() =>
+              void run('sign-out', () => phoneAccount.signOut().catch(() => undefined))
+            }
             onCancel={() => setAskingSignOut(false)}
           />
           <AccountDeleteSheet
