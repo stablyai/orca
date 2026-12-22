@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { link, stat } from 'node:fs/promises'
+import { link, rename, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import {
@@ -92,6 +92,46 @@ export async function copyCodexRolloutWithoutOverwrite(
       await removeStagedCopy(temporaryPath)
     } catch (error) {
       // Codex ignores .tmp files; cleanup failure must not invalidate a successful publication.
+      console.warn('[codex-rollout-copy] Failed to remove staged copy:', temporaryPath, error)
+    }
+  }
+}
+
+/**
+ * Replaces `targetPath` with a link or staged copy of `sourcePath` via atomic rename, so a failed
+ * or interrupted copy leaves both `sourcePath` and the existing `targetPath` intact.
+ */
+export async function replaceCodexRolloutAtomically(
+  sourcePath: string,
+  targetPath: string
+): Promise<void> {
+  const temporaryPath = join(dirname(targetPath), `.orca-replace-${randomUUID()}.tmp`)
+  let copied = false
+  try {
+    try {
+      await link(sourcePath, temporaryPath)
+    } catch {
+      const source = await stat(sourcePath, { bigint: true })
+      await stageRolloutCopy(source, sourcePath, temporaryPath)
+      copied = true
+    }
+    try {
+      await rename(temporaryPath, targetPath)
+    } catch (error) {
+      if (
+        !copied ||
+        process.platform !== 'darwin' ||
+        errnoCodeOrUnknown(error) !== 'EPERM' ||
+        !(await clearDarwinFileFlags(temporaryPath))
+      ) {
+        throw error
+      }
+      await rename(temporaryPath, targetPath)
+    }
+  } finally {
+    try {
+      await removeStagedCopy(temporaryPath)
+    } catch (error) {
       console.warn('[codex-rollout-copy] Failed to remove staged copy:', temporaryPath, error)
     }
   }
