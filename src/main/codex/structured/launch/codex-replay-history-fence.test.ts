@@ -1,4 +1,4 @@
-import * as rollouts from '../../history/rollouts/codex-store-rollout'
+import { checkNamedReturn, changeLoginDuringLookup } from './codex-named-return.test-fixture'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { OrcaRuntimeWithStructuredSessionAccountHome as AccountRuntime } from '../../../runtime/session-tabs/chat/structured-session-account-home'
 import { syncSystemCodexResourcesIntoManagedHome } from '../../configuration/homes/codex-home-paths'
@@ -66,7 +66,7 @@ it.each(['rules', 'reauth', 'named'])('fences replay before home writes: %s', as
   const thread = '01a1873b-dd61-7641-926c-60dddd810887'
   const dated = join('sessions', '2026', '12', '21')
   const rollout = join(dated, `rollout-2026-12-21T00-00-00-${thread}.jsonl`)
-  const contents = `{"type":"session_meta","payload":{"id":"${thread}"}}\n`
+  const contents = `{"type":"session_meta","payload":{"id":"${thread}"}}\n{"message":"A"}\n`
   await mkdir(dirname(join(from, rollout)), { recursive: true })
   await writeFile(join(from, rollout), contents)
   if (mode !== 'named') {
@@ -189,11 +189,12 @@ it.each(['rules', 'reauth', 'named'])('fences replay before home writes: %s', as
       prepare(undefined, launchEnv, { ...context, pollWindowsSandboxMarker: false }, targetAccount)
     const start = (
       accountId: string | null,
-      accountFence?: Awaited<ReturnType<typeof codexReplayAccount>>
+      accountFence?: Awaited<ReturnType<typeof codexReplayAccount>>,
+      current = () => true
     ) =>
       prepareLaunch(
         resolve,
-        { ...input, accountFence, targetAccount: { accountId, current: () => true } },
+        { ...input, accountFence, targetAccount: { accountId, current } },
         undefined
       )
     const original = await codexReplayAccount({ codexHome: from, cwd: root })
@@ -211,18 +212,7 @@ it.each(['rules', 'reauth', 'named'])('fences replay before home writes: %s', as
     await expect(start('C')).rejects.toSatisfy(isLaunchAccountFenced)
     await expect(readFile(join(c, rollout))).rejects.toMatchObject({ code: 'ENOENT' })
     delete projectEnv.OPENAI_SPIFFE_ID
-    const find = rollouts.findCodexStoreRollout
-    const lookup = vi
-      .spyOn(rollouts, 'findCodexStoreRollout')
-      .mockImplementationOnce(async (...args) => {
-        const path = await find(...args)
-        const other = createCodexAuthJson('other@synthetic.test', 'C', 'swap')
-        await writeFile(join(c, 'auth.json'), other)
-        return path
-      })
-    await expect(start('C')).rejects.toSatisfy(isLaunchAccountFenced)
-    lookup.mockRestore()
-    await expect(readFile(join(c, rollout))).rejects.toMatchObject({ code: 'ENOENT' })
+    await changeLoginDuringLookup(c, rollout, () => start('C'))
     managed('C')
     const next = await start('C')
     expect(next.env?.CODEX_HOME).toBe(c)
@@ -233,9 +223,11 @@ it.each(['rules', 'reauth', 'named'])('fences replay before home writes: %s', as
       accountHome: { path: c }
     })
     expect(await readFile(join(c, rollout), 'utf8')).toBe(contents)
-    record.accountHome = agentSessionAccountHome(CODEX_STRUCTURED_AGENT, c)
-    expect((await start('A')).env?.CODEX_HOME).toBe(from)
-    expect(await readFile(join(from, rollout), 'utf8')).toBe(contents)
+    record.launchedAccount = {
+      fence: record.lease.runtimeFence,
+      accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, c)
+    }
+    await checkNamedReturn(from, c, rollout, contents, (current) => start('A', undefined, current))
     await writeFile(
       join(systemHome, 'auth.json'),
       createCodexAuthJson('system@synthetic.test', 'system', 'synthetic')

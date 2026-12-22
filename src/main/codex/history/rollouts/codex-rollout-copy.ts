@@ -1,5 +1,6 @@
-import { randomUUID } from 'node:crypto'
-import { link, stat } from 'node:fs/promises'
+import { createReadStream } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import { link, lstat, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import {
@@ -32,15 +33,14 @@ export function isHardLinkUnsupportedError(error: unknown): boolean {
  */
 export async function linkStagedRollout(
   temporaryPath: string,
-  targetPath: string,
-  stillWanted?: undefined,
-  checkNamed?: () => Promise<void>
+  targetPath: string
 ): Promise<'copied' | 'existing'>
 /** `stillWanted` is checked again before a retry, which follows an awaited flag clear: `refused` once it fails. */
 export async function linkStagedRollout(
   temporaryPath: string,
   targetPath: string,
-  stillWanted: () => boolean
+  stillWanted: () => boolean,
+  checkNamed?: () => Promise<void>
 ): Promise<'copied' | 'existing' | 'refused'>
 export async function linkStagedRollout(
   temporaryPath: string,
@@ -87,13 +87,28 @@ export async function linkStagedRollout(
 export async function copyCodexRolloutWithoutOverwrite(
   sourcePath: string,
   targetPath: string,
+  assertCurrent?: () => void,
   checkNamed?: () => Promise<void>
 ): Promise<'copied' | 'existing'> {
   const temporaryPath = join(dirname(targetPath), `.orca-backfill-${randomUUID()}.tmp`)
   const source = await stat(sourcePath, { bigint: true })
   try {
+    assertCurrent?.()
     await stageRolloutCopy(source, sourcePath, temporaryPath, checkNamed)
-    return await linkStagedRollout(temporaryPath, targetPath, undefined, checkNamed)
+    assertCurrent?.()
+    const result = await linkStagedRollout(
+      temporaryPath,
+      targetPath,
+      () => {
+        assertCurrent?.()
+        return true
+      },
+      checkNamed
+    )
+    if (result === 'refused') {
+      throw new Error('Rollout installation cancelled')
+    }
+    return result
   } finally {
     try {
       await removeStagedCopy(temporaryPath)
@@ -102,4 +117,28 @@ export async function copyCodexRolloutWithoutOverwrite(
       console.warn('[codex-rollout-copy] Failed to remove staged copy:', temporaryPath, error)
     }
   }
+}
+
+export async function assertMatchingExistingTarget(
+  sourcePath: string,
+  targetPath: string
+): Promise<void> {
+  const [sourceStat, targetStat] = await Promise.all([lstat(sourcePath), lstat(targetPath)])
+  if (
+    !targetStat.isFile() ||
+    targetStat.isSymbolicLink() ||
+    sourceStat.size !== targetStat.size ||
+    ((sourceStat.dev !== targetStat.dev || sourceStat.ino !== targetStat.ino) &&
+      (await fileDigest(sourcePath)) !== (await fileDigest(targetPath)))
+  ) {
+    throw new Error('A different rollout already occupies the real-home target path.')
+  }
+}
+
+async function fileDigest(filePath: string): Promise<string> {
+  const hash = createHash('sha256')
+  for await (const chunk of createReadStream(filePath)) {
+    hash.update(chunk as Buffer)
+  }
+  return hash.digest('hex')
 }

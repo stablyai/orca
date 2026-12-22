@@ -1,3 +1,6 @@
+import type { StructuredAgentLaunchBasis } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
+import { mergeSessionEnvironment } from '../../../runtime/agent-session/environment/structured-session-child-env'
+import { resolveProviderChildEnv } from '../../../provider-process/provider-process-launch'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   requireLegacyAgentSessionAccountHome,
@@ -5,6 +8,7 @@ import {
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { CodexPreparedLaunchAccount } from '../../../codex/structured/launch/codex-structured-launch-account'
 import {
+  codexEnvironmentOverridesLogin,
   codexUsesHostCredentials,
   readCodexHomeFile
 } from '../../../codex/structured/launch/codex-configured-launch-defaults'
@@ -247,5 +251,16 @@ export function namedPreparation(record: AgentSessionRecord, targetAccount?: Tar
         ? { home, route: 'system', checkNamed }
         : { home, route: 'managed', accountId: id, checkNamed }
     }
+  }
+}
+
+export async function checkNamedEnvironment(
+  basis: StructuredAgentLaunchBasis,
+  environment: Record<string, string>
+): Promise<void> {
+  const session = await basis.sessionEnv?.(basis.record)
+  const { env } = mergeSessionEnvironment(session ?? null, environment, [])
+  if (codexEnvironmentOverridesLogin(resolveProviderChildEnv({ env }, process.env))) {
+    throw launchAccountFencedError()
   }
 }
