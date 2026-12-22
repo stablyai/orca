@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { OrchestrationDb } from '../orchestration-db'
-import { observeWorkerEnd } from '../../workers/lifecycle/worker-exit-observation'
+import {
+  observeTerminalWorkerExit,
+  observeWorkerEnd
+} from '../../workers/lifecycle/worker-exit-observation'
 
 let db: OrchestrationDb
 beforeEach(() => {
@@ -31,7 +34,11 @@ function readyWorkerOnLastAttempt() {
   })
   db.markWorkerDispatchReady(dispatch.id)
   db.db.prepare('UPDATE dispatch_contexts SET failure_count = 2 WHERE id = ?').run(dispatch.id)
-  return { dispatch, dispatchId: dispatch.id, taskId: task.id }
+  const fresh = db.getDispatchContextById(dispatch.id)
+  if (!fresh) {
+    throw new Error(`Expected dispatch ${dispatch.id}`)
+  }
+  return { dispatch: fresh, dispatchId: dispatch.id, taskId: task.id }
 }
 
 describe('reconcileMissingWorkerTerminal', () => {
@@ -72,12 +79,29 @@ describe('observeWorkerEnd', () => {
   }
 
   it.each([
-    ['stale-epoch stopping (process exited)', () => {}, true, 'released'],
-    ['stop_unknown (process exited)', markStopUnknown, true, 'released'],
-    ['stop_unknown (process alive)', markStopUnknown, false, 'not_requested']
+    ['stale-epoch stopping (certified exit)', () => {}, true, true, 'worker:1', 'released'],
+    ['stop_unknown (certified exit)', markStopUnknown, true, true, 'worker:1', 'released'],
+    ['stop_unknown (uncertified exit)', markStopUnknown, true, false, 'worker:1', 'not_requested'],
+    [
+      'stop_unknown (mismatched incarnation)',
+      markStopUnknown,
+      true,
+      true,
+      'worker:2',
+      'not_requested'
+    ],
+    ['stop_unknown (missing incarnation)', markStopUnknown, true, true, null, 'not_requested'],
+    ['stop_unknown (process alive)', markStopUnknown, false, undefined, 'worker:1', 'not_requested']
   ] as const)(
     'settles live exit for %s without tripping the circuit breaker',
-    (_label, enterPending, processExited, expectedRelease) => {
+    (
+      _label,
+      enterPending,
+      processExited,
+      processDeathCertified,
+      processIncarnation,
+      expectedRelease
+    ) => {
       const { dispatch, dispatchId, taskId } = readyWorkerOnLastAttempt()
       db.beginWorkerStop(dispatchId, 'epoch_before_restart')
       enterPending(dispatchId)
@@ -90,8 +114,10 @@ describe('observeWorkerEnd', () => {
           error: 'worker process exited',
           options: { workerProcessExited: true },
           processExited,
+          ...(processDeathCertified !== undefined ? { processDeathCertified } : {}),
+          processIncarnation,
           gone: { reason: 'exited', lastOutput: undefined },
-          fence: 'worker:1',
+          fence: processIncarnation ?? 'term_worker',
           from: 'term_worker'
         },
         deps
@@ -104,7 +130,10 @@ describe('observeWorkerEnd', () => {
         last_failure: 'stopped'
       })
       expect(db.getTask(taskId)?.status).toBe('blocked')
-      expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe(expectedRelease)
+      expect(db.getWorkerTerminalResourceByOwner(dispatchId)).toMatchObject({
+        release_state: expectedRelease,
+        ownership_state: expectedRelease === 'released' ? 'released' : 'owned'
+      })
       const retry = db.createStartingWorkerDispatch({
         creator: { kind: 'system' },
         maxDepth: 10,
@@ -115,4 +144,70 @@ describe('observeWorkerEnd', () => {
       expect(retry.dispatch.failure_count).toBe(2)
     }
   )
+
+  it('keeps same-epoch stopping pending on uncertified or mismatched exits until certified bound exit', () => {
+    const { dispatch, dispatchId } = readyWorkerOnLastAttempt()
+    db.beginWorkerStop(dispatchId, 'epoch_current')
+    const fire = (processDeathCertified: boolean, processIncarnation: string | null) =>
+      observeWorkerEnd(
+        db,
+        'epoch_current',
+        dispatch,
+        {
+          error: 'worker process exited',
+          options: { workerProcessExited: true },
+          processExited: true,
+          processDeathCertified,
+          processIncarnation,
+          gone: { reason: 'exited', lastOutput: undefined },
+          fence: processIncarnation ?? 'term_worker',
+          from: 'term_worker'
+        },
+        deps
+      )
+
+    fire(false, 'worker:1')
+    fire(true, 'worker:2')
+    expect(db.getWorkerDispatch(dispatchId)?.state).toBe('stopping')
+    expect(db.getWorkerTerminalResourceByOwner(dispatchId)).toMatchObject({
+      release_state: 'not_requested',
+      ownership_state: 'owned'
+    })
+
+    fire(true, 'worker:1')
+    expect(db.getWorkerDispatch(dispatchId)?.state).toBe('stopped')
+    expect(db.getWorkerTerminalResourceByOwner(dispatchId)).toMatchObject({
+      release_state: 'released',
+      ownership_state: 'released'
+    })
+  })
+
+  it('defers release on uncertified observeTerminalWorkerExit until a later certified exit', () => {
+    const { dispatchId } = readyWorkerOnLastAttempt()
+    db.beginWorkerStop(dispatchId, 'epoch_before_restart')
+    markStopUnknown(dispatchId)
+    const exit = (processDeathCertified: boolean) => ({
+      handle: 'term_worker',
+      paneKey: 'tab_worker:leaf_worker',
+      processIncarnation: 'worker:1',
+      error: 'worker process exited',
+      options: { workerProcessExited: true },
+      processExited: true,
+      processDeathCertified,
+      gone: { reason: 'exited' as const, lastOutput: undefined }
+    })
+
+    expect(observeTerminalWorkerExit(db, 'epoch_after_restart', exit(false), deps)).toBe(true)
+    expect(db.getWorkerDispatch(dispatchId)?.state).toBe('stopped')
+    expect(db.getWorkerTerminalResourceByOwner(dispatchId)).toMatchObject({
+      release_state: 'not_requested',
+      ownership_state: 'owned'
+    })
+
+    expect(observeTerminalWorkerExit(db, 'epoch_after_restart', exit(true), deps)).toBe(false)
+    expect(db.getWorkerTerminalResourceByOwner(dispatchId)).toMatchObject({
+      release_state: 'released',
+      ownership_state: 'released'
+    })
+  })
 })

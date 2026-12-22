@@ -69,11 +69,14 @@ export function observeTerminalWorkerExit(
 function releaseExitedStoppedOrAbandonedWorkerTerminal(
   db: OrchestrationDb,
   processIncarnation: string,
-  notify: WorkerTurnStopReportDeps['notify']
+  notify: WorkerTurnStopReportDeps['notify'],
+  expectedOwnerDispatchId?: string
 ): void {
   const resource = db.getWorkerTerminalResourceByProcessIncarnation?.(processIncarnation)
   if (
     !resource ||
+    (expectedOwnerDispatchId !== undefined &&
+      resource.owner_dispatch_id !== expectedOwnerDispatchId) ||
     resource.ownership_state !== 'owned' ||
     isStructuredWorkerHandle(resource.terminal_handle) ||
     !(
@@ -102,7 +105,12 @@ function releaseExitedStoppedOrAbandonedWorkerTerminal(
   }
 }
 
-export type WorkerEnd = Pick<TerminalWorkerExit, 'error' | 'options' | 'processExited' | 'gone'> & {
+export type WorkerEnd = Pick<
+  TerminalWorkerExit,
+  'error' | 'options' | 'processExited' | 'processDeathCertified' | 'gone'
+> & {
+  /** The ended process incarnation when known; never falls back to a terminal handle. */
+  processIncarnation?: string | null
   /** The process or provider that ended. */
   fence: string
   from: string
@@ -117,11 +125,28 @@ export function observeWorkerEnd(
   end: WorkerEnd,
   deps: WorkerTurnStopReportDeps
 ): void {
-  // Only this runtime's in-flight stop waits for process exit; stop_unknown or a prior runtime's stop settles now without tripping the circuit breaker.
+  // Only this runtime's in-flight stop waits for certified bound-process exit; stop_unknown or a prior runtime's stop settles now without tripping the circuit breaker.
   const state = db.getWorkerDispatch?.(dispatch.id)
   if (isWorkerStopRequested(state?.state)) {
-    if (end.processExited || state?.state !== 'stopping' || state.runtime_epoch !== runtimeId) {
-      db.settleWorkerStop(dispatch.id, { releaseTerminal: end.processExited })
+    const certifiedIncarnation =
+      end.processExited && end.processDeathCertified === true && end.processIncarnation
+        ? end.processIncarnation
+        : null
+    const certifiedBoundExit =
+      certifiedIncarnation !== null &&
+      dispatch.process_incarnation !== null &&
+      certifiedIncarnation === dispatch.process_incarnation
+    if (certifiedBoundExit || state?.state !== 'stopping' || state.runtime_epoch !== runtimeId) {
+      // Keep dispatch settlement separate from terminal release; release custody only on certified death of the bound process.
+      db.settleWorkerStop(dispatch.id, { releaseTerminal: false })
+      if (certifiedIncarnation) {
+        releaseExitedStoppedOrAbandonedWorkerTerminal(
+          db,
+          certifiedIncarnation,
+          deps.notify,
+          dispatch.id
+        )
+      }
       bounceUnreadWorkerMail(db, dispatch.id, 'worker was stopped', deps.notify, 'stopped')
     }
     deps.usageLimitStall?.release(dispatch.id)
