@@ -715,3 +715,23 @@ it.each(['availability', 'combined'])(
     expect(allowed()).toBe(false)
   }
 )
+
+it.skipIf(process.platform === 'win32')(
+  'keeps login-only homes private when a hook is found there',
+  async () => {
+    const dir = makeTempDir('orca-birth-existing-')
+    const shell = join(dir, 'shell')
+    mkdirSync(join(dir, 'hooks'))
+    writeFileSync(join(dir, 'hooks', 'orca-status.json'), '{}')
+    writeFileSync(shell, `#!/bin/sh\nexport GROK_HOME="${dir}" KIRO_HOME="${dir}"\neval "$2"\n`, {
+      mode: 0o755
+    })
+    vi.stubEnv('SHELL', shell)
+    vi.stubEnv('GROK_HOME', undefined)
+    vi.stubEnv('KIRO_HOME', undefined)
+    const store = createAsyncTestStore(dir)
+    await startAgentHookBirthProof(store, { rootTrace: 'absent' })
+    expect(store.getSettings().agentHookAdmission).toBeUndefined()
+    expect([process.env.GROK_HOME, process.env.KIRO_HOME]).toEqual([undefined, undefined])
+  }
+)

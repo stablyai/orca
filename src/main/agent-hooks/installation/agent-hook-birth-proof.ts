@@ -89,7 +89,10 @@ const waiting: AdmissionPatch = {
   agentHookAdmission: { ...AGENT_HOOK_BIRTH_ADMISSION, autoOff: true }
 }
 
-async function commitAdmission(store: BirthProofStore, birth: boolean): Promise<void> {
+async function commitAdmission(
+  store: BirthProofStore,
+  birthEnv?: NodeJS.ProcessEnv
+): Promise<void> {
   const patch = { ...waiting }
   const barrier = pendingProof
   let decided = false
@@ -99,7 +102,7 @@ async function commitAdmission(store: BirthProofStore, birth: boolean): Promise<
       shouldUpdate: (current) => {
         if (
           isHookStartupQuitting(store) ||
-          (birth
+          (birthEnv
             ? current.agentHookAdmission !== undefined
             : readAgentHookAdmissionPhase(current) !== 'waiting')
         ) {
@@ -113,10 +116,15 @@ async function commitAdmission(store: BirthProofStore, birth: boolean): Promise<
             ? { version: 3, phase: 'awaiting_launch' }
             : { version: 3, phase: 'settled', autoOff: true }
         }
-        return birth || decided
+        return !!birthEnv || decided
       },
       // Listeners must see the committed decision without the tentative-write hold.
       onCommitted: () => {
+        for (const name of ['GROK_HOME', 'KIRO_HOME'] as const) {
+          if (birthEnv?.[name] && !process.env[name]) {
+            process.env[name] = birthEnv[name]
+          }
+        }
         if (pendingProof === barrier) {
           pendingProof = null
         }
@@ -124,12 +132,12 @@ async function commitAdmission(store: BirthProofStore, birth: boolean): Promise<
     })
   } catch (error) {
     // A failed first write must not expose the legacy default to startup owners.
-    if (birth && !store.getSettings?.().agentHookAdmission && !isHookStartupQuitting(store)) {
+    if (birthEnv && !store.getSettings?.().agentHookAdmission && !isHookStartupQuitting(store)) {
       store.updateSettings?.(waiting)
     }
     throw error
   }
-  if (birth && !decided && setupClosed(store)) {
+  if (birthEnv && !decided && setupClosed(store)) {
     await advanceAgentHookAdmission(store)
   }
 }
@@ -143,7 +151,7 @@ export function advanceAgentHookAdmission(store: BirthProofStore): Promise<void>
   ) {
     return null
   }
-  return trackAgentHookBirthProof(Promise.resolve().then(() => commitAdmission(store, false)))
+  return trackAgentHookBirthProof(Promise.resolve().then(() => commitAdmission(store)))
 }
 
 export type BirthProofAdoptOptions = { signal: AbortSignal; timeoutMs: number }
@@ -217,6 +225,7 @@ export function startAgentHookBirthProof(
   ) {
     return null
   }
+  const env = { ...process.env }
   const waitMs = options.waitMs ?? FOOTPRINT_WAIT_MS
   const adoptHomes =
     options.adoptLoginShellHomes ??
@@ -224,13 +233,16 @@ export function startAgentHookBirthProof(
       ? undefined
       : async (adoptOptions: BirthProofAdoptOptions) =>
           (await import('./agent-home-login-shell')).adoptLoginShellAgentHomesForBirthProof(
-            process.env,
+            env,
             adoptOptions
           ))
   const readFootprint =
     options.readFootprint ??
     (async (footprintOptions: LocalAgentHookFootprintOptions) =>
-      (await import('./local-agent-hook-footprint')).readLocalAgentHookFootprint(footprintOptions))
+      (await import('./local-agent-hook-footprint')).readLocalAgentHookFootprint({
+        ...footprintOptions,
+        env
+      }))
   return trackAgentHookBirthProof(
     withinWait(
       (signal, deadline) =>
@@ -239,7 +251,7 @@ export function startAgentHookBirthProof(
     ).then(async (footprint) => {
       console.log(`[agent-hooks] new-profile check: existing hooks ${footprint}`)
       if (footprint === 'absent' && !isHookStartupQuitting(store)) {
-        await commitAdmission(store, true)
+        await commitAdmission(store, env)
       }
     })
   )
