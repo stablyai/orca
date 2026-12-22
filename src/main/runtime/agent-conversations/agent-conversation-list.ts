@@ -14,6 +14,11 @@ import { structuredAgentSessionIdFromTabId } from '../../../shared/agent-session
 import { resolveLineageRunningSession } from '../orchestration/addressing/session-lineage/structured-session-lineage'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import type { ResolvedAgentConversation } from './agent-conversation-address'
+import {
+  chatNativeSessionId,
+  terminalNativeSessionId,
+  type NativeSessionIdOf
+} from './agent-conversation-native-id'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { connectionEvidenceHostId } from '../workspaces/process-listing/runtime-worktree-summary-paths'
 import { runtimeWorktreeAgentRowNames } from '../workspaces/process-listing/runtime-worktree-agent-rows'
@@ -24,7 +29,8 @@ import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent
 /** `worktree.ps` agent rows as one flat list of chats and terminal agents, oldest state first. */
 export function projectAgentConversationList(
   ps: RuntimeWorktreePsResult,
-  filter: { worktreeId?: string; state?: AgentStatusState } = {}
+  filter: { worktreeId?: string; state?: AgentStatusState } = {},
+  nativeSessionIdOf: NativeSessionIdOf = () => null
 ): AgentListResult {
   const agents: AgentConversationRow[] = []
   for (const worktree of ps.worktrees) {
@@ -35,11 +41,19 @@ export function projectAgentConversationList(
       if (filter.state && row.state !== filter.state) {
         continue
       }
+      const orcaSessionId = row.orcaSessionId ?? null
+      // A chat's pane key leads with its tab id.
+      const kind = structuredAgentSessionIdFromTabId(row.paneKey) === null ? 'terminal' : 'chat'
       agents.push({
-        orcaSessionId: row.orcaSessionId ?? null,
-        // A chat's pane key leads with its tab id.
-        kind: structuredAgentSessionIdFromTabId(row.paneKey) === null ? 'terminal' : 'chat',
+        orcaSessionId,
+        kind,
         agent: row.agentType,
+        nativeSessionId: nativeSessionIdOf({
+          kind,
+          orcaSessionId,
+          paneKey: row.paneKey,
+          ...(row.providerSessionId ? { providerSessionId: row.providerSessionId } : {})
+        }),
         state: row.state,
         worktreeId: worktree.worktreeId,
         workspace: worktree.displayName,
@@ -120,6 +134,10 @@ export async function agentConversationPlaces(
       orcaSessionId,
       kind: resolved.kind,
       agent: status.agentType ?? null,
+      nativeSessionId:
+        resolved.kind === 'chat'
+          ? chatNativeSessionId(resolved.store, orcaSessionId)
+          : terminalNativeSessionId([status], orcaSessionId),
       state: status.state,
       worktreeId,
       ...(runtime.getWorkspaceLabel(worktreeId, hostId) ?? { workspace: worktreeId }),
