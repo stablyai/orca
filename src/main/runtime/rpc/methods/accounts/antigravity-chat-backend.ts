@@ -1,4 +1,5 @@
 import { isAbsolute } from 'node:path'
+import { agyProfileRoutingEnabled } from '../../../../../shared/shell/launch/agents/agy-shell-function'
 import type {
   AntigravityAccountState,
   AntigravityAccountTarget
@@ -58,9 +59,11 @@ async function hostChatRoute(
     return { agy: false as const, orcaHome }
   }
   const agy = input === undefined ? await hostAgyInput(runtime) : input
+  const revision = agyProfileRoutingEnabled() ? AGY_HOST_SELECTION.selectionRevision() : null
   const isCurrent = () =>
     Boolean(
       agy &&
+      (revision === null || revision === AGY_HOST_SELECTION.selectionRevision()) &&
       antigravityLaunchSettingsSignature(runtime.requireStore().getSettings()) ===
         antigravityLaunchSettingsSignature(agy.settings)
     )
