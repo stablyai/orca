@@ -8,9 +8,6 @@ import { PLUGIN_EVENT_PAYLOAD_SCHEMAS } from '../../../shared/plugins/events/plu
 import {
   createPanelMessageBudget,
   measureStructuredCloneMessage,
-  STRUCTURED_CLONE_MAX_DEPTH,
-  STRUCTURED_CLONE_MAX_OBJECTS,
-  type StructuredCloneRefusal,
   type PanelMessageBudget
 } from '../../../shared/plugins/frames/plugin-panel-message-budget'
 import {
@@ -33,6 +30,7 @@ import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import type { PluginWorkerHandle } from '../workers/parent-process/plugin-host-process-types'
 import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
 import type { PluginRuntimeDelegate } from '../workers/host-api/plugin-host-service-bindings'
+import { panelRefusalReason } from './plugin-panel-refusal-reason'
 import { readPluginWorkspaceChange } from '../runtime/plugin-runtime-binding'
 import {
   pluginFrameEventPayload,
@@ -336,20 +334,6 @@ export class PluginPanelBridge {
       this.postBudgets.set(pluginKey, budget)
     }
     return budget
-  }
-}
-
-function panelRefusalReason(reason: StructuredCloneRefusal | null): string | null {
-  switch (reason) {
-    case 'objects':
-      return `has more than ${STRUCTURED_CLONE_MAX_OBJECTS.toLocaleString('en-US')} objects`
-    case 'depth':
-      return `exceeds ${STRUCTURED_CLONE_MAX_DEPTH} levels of nesting`
-    case 'unsupported':
-      return 'contains an unsupported value'
-    case 'bytes':
-    case null:
-      return null
   }
 }
 
