@@ -65,7 +65,13 @@ export function resourceReconciliationSnapshots(
 ): CodexSettingsBaseline[] {
   return reconcile
     ? [
-        { ...baseline, resourceReconciliationPending: true },
+        {
+          ...baseline,
+          resourceReconciliationPending:
+            baseline.resourceReconciliationPending ||
+            (baseline.resourceSourceHomeKey !== undefined &&
+              baseline.resourceSourceHomeKey !== baseline.sourceHomeKey)
+        },
         {
           ...baseline,
           resourceSourceHomeKey: baseline.sourceHomeKey ?? '',

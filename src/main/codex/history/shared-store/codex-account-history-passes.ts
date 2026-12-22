@@ -1,4 +1,10 @@
-import { resolveHistoryPassTarget, type HistoryPassTarget } from './codex-history-store-state'
+import {
+  isSettledHistoryPassCurrent,
+  HISTORY_PASS_MOVE_OUTCOMES,
+  resolveHistoryPassTarget,
+  type HistoryPassOptions,
+  type HistoryPassTarget
+} from './codex-history-store-state'
 import type * as HistoryLinks from './codex-account-history-links'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { basename, dirname, join } from 'node:path'
@@ -11,7 +17,8 @@ import {
 import {
   hasIncompleteHostCodexIndexHeal,
   isCodexAccountHistoryWorkStopping,
-  requestHostCodexIndexHeal
+  requestHostCodexIndexHeal,
+  resumeHostCodexIndexHeals
 } from './codex-account-history-index'
 import type {
   CodexHistoryImportRunner,
@@ -20,32 +27,13 @@ import type {
 
 import { CodexHistoryPassRequests } from './codex-history-pass-queue'
 import { WRITER_LOCKS } from './codex-thread-writer-locks'
-import {
-  CodexHistoryMoveReport,
-  type CodexHistoryMoveOutcome
-} from '../../../telemetry/codex-history-move-telemetry'
+import { CodexHistoryMoveReport } from '../../../telemetry/codex-history-move-telemetry'
 import { isLinkedDirectory } from '../../../filesystem/merged-directory-link'
 import { CodexAccountCopiesCleanupRun } from './codex-account-copies-cleanup-run'
-
-type PassOptions = {
-  forLaunch?: boolean
-  stillWanted?: () => boolean
-  beforePass?: () => Promise<void>
-}
 
 const BUSY_RETRY_MS = 5 * 60_000
 // Retries start outside any pass's trace, so each is its own trace instead of nesting forever.
 const inRootContext = AsyncLocalStorage.snapshot()
-
-// Pass outcomes of a home that should be shared, as the move telemetry counts them.
-const MOVE_OUTCOMES: Record<string, CodexHistoryMoveOutcome> = {
-  shared: 'moved',
-  busy: 'busy',
-  'no-helper': 'no_lock_helper',
-  private: 'refused',
-  incomplete: 'incomplete',
-  failed: 'failed'
-}
 
 /**
  * Host account history passes, one at a time (homes merging into one store at once would race on
@@ -87,7 +75,7 @@ export class CodexAccountHistoryPasses {
   }
 
   private readonly requests = new CodexHistoryPassRequests()
-  private readonly settledThisRun = new Map<string, boolean>()
+  private readonly settledThisRun = new Map<string, string | false>()
   // When a home's lock folder last failed to link (another volume, a user's own link, a full
   // disk): a pass starts the helper again only after the busy retry's interval.
   private readonly lockFolderFailedAt = new Map<string, number>()
@@ -111,6 +99,7 @@ export class CodexAccountHistoryPasses {
                     return await job()
                   } finally {
                     this.activePasses -= 1
+                    resumeHostCodexIndexHeals()
                   }
                 }),
               waitForLaunches: () => this.requests.whenNoLaunchWaiting('host'),
@@ -132,7 +121,11 @@ export class CodexAccountHistoryPasses {
   private readonly copiesCleanup = new CodexAccountCopiesCleanupRun({
     passRunning: () => this.activePasses > 0,
     homes: () => this.listedSharedHomes,
-    moveOutcome: (home) => (this.isPreparedForLaunch(home, true) ? 'moved' : null),
+    moveOutcome: (home) =>
+      typeof this.settledThisRun.get(normalizeHome(home)) === 'string' &&
+      !this.requests.has(normalizeHome(home))
+        ? 'moved'
+        : null,
     markerPath: () =>
       join(getOrcaUserDataPath(), 'codex-account-history', 'copies-cleanup-sent.json')
   })
@@ -141,13 +134,19 @@ export class CodexAccountHistoryPasses {
     started: (): number => this.startedPasses
   }
 
-  isPreparedForLaunch(accountHome: string, shared: boolean): boolean {
+  async isPreparedForLaunch(accountHome: string, shared: boolean): Promise<boolean> {
     const key = normalizeHome(accountHome)
-    return this.settledThisRun.get(key) === shared && !this.requests.has(key)
+    const ready = await isSettledHistoryPassCurrent(
+      accountHome,
+      getSystemCodexHomePath(),
+      shared,
+      this.settledThisRun.get(key)
+    )
+    return ready && !this.requests.has(key)
   }
 
   /** `forLaunch`: a launch waits on it, so it goes ahead of queued background passes. */
-  run(accountHome: string, shared: boolean, options: PassOptions = {}): Promise<void> {
+  run(accountHome: string, shared: boolean, options: HistoryPassOptions = {}): Promise<void> {
     const key = normalizeHome(accountHome)
     if (shared && this.busyRetries.has(key) && !this.requests.has(key)) {
       // Found busy and nothing queued for it: its retry looks again within five minutes. A launch
@@ -167,7 +166,8 @@ export class CodexAccountHistoryPasses {
         }
         const target = await resolveHistoryPassTarget(accountHome, getSystemCodexHomePath(), shared)
         const { storeHome, indexPendingDir } = target
-        if (this.settledThisRun.get(key) === shared) {
+        const settled = shared ? normalizeHome(storeHome) : false
+        if (this.settledThisRun.get(key) === settled) {
           // Moves are done; only index work a stopped or failed heal left behind is retried.
           if (indexPendingDir && hasIncompleteHostCodexIndexHeal(indexPendingDir)) {
             requestHostCodexIndexHeal(indexPendingDir, storeHome, this.passProgress)
@@ -180,6 +180,7 @@ export class CodexAccountHistoryPasses {
           await this.runPass(key, target, { forLaunch, beforePass })
         } finally {
           this.activePasses -= 1
+          resumeHostCodexIndexHeals()
           // A refused pass can also have paused an in-flight heal.
           if (indexPendingDir) {
             requestHostCodexIndexHeal(indexPendingDir, storeHome, this.passProgress)
@@ -234,7 +235,7 @@ export class CodexAccountHistoryPasses {
   private async runPass(
     key: string,
     target: HistoryPassTarget,
-    options: PassOptions
+    options: HistoryPassOptions
   ): Promise<void> {
     const { accountHome, shared } = target
     // A pass may move files in that home's folders: no copy is deleted beside it.
@@ -249,7 +250,7 @@ export class CodexAccountHistoryPasses {
       span.setAttribute('outcome', result)
       return result
     })
-    const moveOutcome = shared ? MOVE_OUTCOMES[outcome] : undefined
+    const moveOutcome = shared ? HISTORY_PASS_MOVE_OUTCOMES[outcome] : undefined
     if (moveOutcome) {
       this.moveReport.record(key, moveOutcome)
       // A retry, or a home a later launch added, can complete the listing; a launch's own pass
@@ -306,7 +307,7 @@ export class CodexAccountHistoryPasses {
         onWarning
       })
       if (result === 'shared') {
-        this.settledThisRun.set(key, true)
+        this.settledThisRun.set(key, normalizeHome(storeHome))
       }
       if (result === 'busy' || result === 'no-helper') {
         this.retryWhenIdle(key, accountHome)

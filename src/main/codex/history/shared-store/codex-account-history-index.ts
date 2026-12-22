@@ -10,7 +10,12 @@ import { listCodexIndexPendingRollouts } from './codex-account-history-links'
 
 let stopping = false
 const hostHealsByPendingDir = new Map<string, Promise<void>>()
-const rerunRequested = new Set<string>()
+type HostHealRequest = {
+  pendingDir: string
+  storeHome: string
+  passes: { isPaused: () => boolean; started: () => number }
+}
+const pendingRequests = new Map<string, HostHealRequest>()
 // Stores whose last heal stopped or failed with work left; a later launch retries them.
 const incompleteHeals = new Set<string>()
 
@@ -109,15 +114,32 @@ export function requestHostCodexIndexHeal(
   storeHome: string,
   passes: { isPaused: () => boolean; started: () => number }
 ): void {
-  const { isPaused } = passes
   const key = normalizeRuntimePathForComparison(pendingDir)
-  if (stopping || isPaused()) {
+  if (stopping) {
     return
   }
-  if (hostHealsByPendingDir.has(key)) {
-    rerunRequested.add(key)
+  pendingRequests.set(key, { pendingDir, storeHome, passes })
+  if (passes.isPaused()) {
+    incompleteHeals.add(key)
+  }
+  resumeHostCodexIndexHeals()
+}
+
+export function resumeHostCodexIndexHeals(): void {
+  if (stopping) {
     return
   }
+  for (const [key, request] of pendingRequests) {
+    if (!request.passes.isPaused() && !hostHealsByPendingDir.has(key)) {
+      pendingRequests.delete(key)
+      startHostCodexIndexHeal(key, request)
+    }
+  }
+}
+
+function startHostCodexIndexHeal(key: string, request: HostHealRequest): void {
+  const { pendingDir, storeHome, passes } = request
+  const { isPaused } = passes
   const startedAtRequest = passes.started()
   const task = listCodexIndexPendingRollouts(pendingDir)
     .then((rolloutNames) =>
@@ -142,6 +164,11 @@ export function requestHostCodexIndexHeal(
         incompleteHeals.delete(key)
       } else {
         incompleteHeals.add(key)
+        if (isPaused() || passes.started() !== startedAtRequest) {
+          if (!pendingRequests.has(key)) {
+            pendingRequests.set(key, request)
+          }
+        }
       }
     })
     .catch((error: unknown) => {
@@ -150,9 +177,7 @@ export function requestHostCodexIndexHeal(
     })
     .finally(() => {
       hostHealsByPendingDir.delete(key)
-      if (rerunRequested.delete(key)) {
-        requestHostCodexIndexHeal(pendingDir, storeHome, passes)
-      }
+      resumeHostCodexIndexHeals()
     })
   hostHealsByPendingDir.set(key, task)
 }
@@ -161,7 +186,7 @@ export const _internals = {
   reset: (): void => {
     stopping = false
     hostHealsByPendingDir.clear()
-    rerunRequested.clear()
+    pendingRequests.clear()
     incompleteHeals.clear()
   }
 }

@@ -4,12 +4,42 @@ import { basename, dirname, join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { getOrcaUserDataPath } from '../../configuration/homes/codex-home-paths'
 import { codexHomeStateKey } from '../../configuration/homes/codex-home-state'
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import type { CodexHistoryMoveOutcome } from '../../../telemetry/codex-history-move-telemetry'
+
+export const HISTORY_PASS_MOVE_OUTCOMES: Record<string, CodexHistoryMoveOutcome> = {
+  shared: 'moved',
+  busy: 'busy',
+  'no-helper': 'no_lock_helper',
+  private: 'refused',
+  incomplete: 'incomplete',
+  failed: 'failed'
+}
 
 export type HistoryPassTarget = {
   accountHome: string
   storeHome: string
   shared: boolean
   indexPendingDir?: string
+}
+
+export type HistoryPassOptions = {
+  forLaunch?: boolean
+  stillWanted?: () => boolean
+  beforePass?: () => Promise<void>
+}
+
+export async function isSettledHistoryPassCurrent(
+  accountHome: string,
+  storeHome: string,
+  shared: boolean,
+  settled: string | false | undefined
+): Promise<boolean> {
+  if (!shared) {
+    return settled === false
+  }
+  const target = await resolveHistoryPassTarget(accountHome, storeHome, true)
+  return !!target.indexPendingDir && settled === normalizeRuntimePathForComparison(target.storeHome)
 }
 
 export async function resolveHistoryPassTarget(

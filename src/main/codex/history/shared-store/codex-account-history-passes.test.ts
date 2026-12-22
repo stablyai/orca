@@ -1,10 +1,29 @@
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import * as stateDb from '../index/codex-state-db-off-main'
-import { hasIncompleteHostCodexIndexHeal } from './codex-account-history-index'
+import {
+  _internals,
+  hasIncompleteHostCodexIndexHeal,
+  requestHostCodexIndexHeal
+} from './codex-account-history-index'
 import { CodexAccountHistoryPasses } from './codex-account-history-passes'
+
+afterEach(() => {
+  _internals.reset()
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
+})
 
 it('resumes a paused index heal when the next history pass is refused', async () => {
   const root = await mkdtemp(join(tmpdir(), 'codex-history-pass-'))
@@ -45,6 +64,90 @@ it('resumes a paused index heal when the next history pass is refused', async ()
     resume.resolve()
     lookup.mockRestore()
     vi.unstubAllEnvs()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('reconciles settled shared accounts when the selected home alias resolves to another store', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'codex-history-retarget-')))
+  const first = join(root, 'first')
+  const second = join(root, 'second')
+  const alias = join(root, 'selected')
+  const account = join(root, 'account')
+  try {
+    await Promise.all([first, second, account].map((path) => mkdir(path)))
+    await symlink(first, alias, 'junction')
+    await mkdir(join(first, 'sessions'), { recursive: true })
+    await writeFile(join(first, 'sessions', 'private-history'), 'original')
+    if (process.platform === 'win32') {
+      await writeFile(join(account, '.orca-managed-home'), 'account-1\n')
+    }
+    vi.stubEnv('CODEX_HOME', alias)
+    vi.stubEnv('ORCA_USER_DATA_PATH', root)
+    const passes = new CodexAccountHistoryPasses({
+      sharedHomes: () => [account],
+      wslHomeCount: () => 0
+    })
+    await passes.run(account, true, { forLaunch: true })
+    expect(await passes.isPreparedForLaunch(account, true)).toBe(true)
+    expect(await realpath(join(account, 'sessions'))).toBe(join(first, 'sessions'))
+    await rm(alias)
+    await symlink(second, alias, 'junction')
+    expect(await passes.isPreparedForLaunch(account, true)).toBe(false)
+    await passes.run(account, true, { forLaunch: true })
+    expect(await passes.isPreparedForLaunch(account, true)).toBe(true)
+    expect(await realpath(join(account, 'sessions'))).toBe(join(second, 'sessions'))
+    expect(await realpath(join(account, 'thread-writer-locks'))).toBe(
+      join(second, 'thread-writer-locks')
+    )
+    expect(await readFile(join(first, 'sessions', 'private-history'), 'utf8')).toBe('original')
+    expect(await readdir(join(second, 'sessions'))).toEqual([])
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('drains a paused store’s pending index repair after another store’s host pass becomes idle', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'codex-history-deferred-heal-')))
+  const pending = join(root, 'pending-first')
+  const store = join(root, 'first')
+  const id = '0199a1b2-c3d4-7e5f-8a9b-000000000002'
+  const marker = `rollout-2026-01-01T10-00-00-${id}.jsonl`
+  const started = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  vi.stubEnv('CODEX_HOME', join(root, 'second'))
+  vi.stubEnv('ORCA_USER_DATA_PATH', root)
+  const lookup = vi
+    .spyOn(stateDb, 'readCodexStateDbIndexedThreadsOffMain')
+    .mockImplementation(async (home) => {
+      expect(home).toBe(store)
+      return { kind: 'ok', indexedIds: [id] }
+    })
+  try {
+    await mkdir(pending)
+    await writeFile(join(pending, marker), '')
+    const passes = new CodexAccountHistoryPasses({ sharedHomes: () => null, wslHomeCount: () => 0 })
+    const pass = passes.run(join(root, 'account'), false, {
+      forLaunch: true,
+      beforePass: async () => {
+        started.resolve()
+        await release.promise
+      }
+    })
+    await started.promise
+    requestHostCodexIndexHeal(pending, store, { isPaused: () => true, started: () => 1 })
+    let paused = true
+    const progress = { isPaused: () => paused, started: () => 1 }
+    requestHostCodexIndexHeal(pending, store, progress)
+    expect(hasIncompleteHostCodexIndexHeal(pending)).toBe(true)
+    paused = false
+    release.resolve()
+    await pass
+    await vi.waitFor(async () => expect(await readdir(pending)).toEqual([]))
+    expect(lookup).toHaveBeenCalled()
+    expect(hasIncompleteHostCodexIndexHeal(pending)).toBe(false)
+  } finally {
+    release.resolve()
     await rm(root, { recursive: true, force: true })
   }
 })

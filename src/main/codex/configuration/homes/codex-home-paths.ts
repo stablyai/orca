@@ -121,10 +121,11 @@ function linkSystemCodexResource(
 ): void {
   const sourcePath = join(systemHomePath, entryName)
   const targetPath = join(managedHomePath, entryName)
-  const copyPaths = { sourcePath, targetPath, managedHomePath, entryName }
+  const observeSource = (path = sourcePath) => observeResolvedPathEntry(path)
+  const copyPaths = { sourcePath, targetPath, managedHomePath, entryName, observeSource }
   const instructions = entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY
   // Distinguish unreadable sources from absent ones before deleting a managed copy.
-  const sourceObservation = observeResolvedPathEntry(sourcePath)
+  const sourceObservation = observeSource()
   if (sourceObservation.kind === 'indeterminate') {
     assertResourceMigration(changingResource, false)
     return

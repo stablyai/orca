@@ -55,7 +55,7 @@ export async function prepareHostManagedAccountLaunch(deps: {
   initialStableHome: VerifiedStableHostLaunchHome | null
   getSelfContainedAccount: () => CodexManagedAccount | null
   isHistoryShared: () => boolean
-  isPreparedForLaunch: (homePath: string, shared: boolean) => boolean
+  isPreparedForLaunch: (homePath: string, shared: boolean) => Promise<boolean>
   ensureHistoryPrepared?: (homePath: string) => Promise<void>
   resolveSelfContainedHomeAsync: (
     account: CodexManagedAccount
@@ -93,7 +93,7 @@ export async function prepareHostManagedAccountLaunch(deps: {
     }
     if (
       options.reusePreparedLaunch &&
-      !deps.isPreparedForLaunch(account.managedHomePath, deps.sharedBefore)
+      !(await deps.isPreparedForLaunch(account.managedHomePath, deps.sharedBefore))
     ) {
       throw launchAccountFencedError()
     }
@@ -140,7 +140,7 @@ export async function prepareHostManagedAccountLaunch(deps: {
     const currentShared = deps.isHistoryShared()
     if (
       options?.reusePreparedLaunch &&
-      !deps.isPreparedForLaunch(account.managedHomePath, currentShared)
+      !(await deps.isPreparedForLaunch(account.managedHomePath, currentShared))
     ) {
       throw launchAccountFencedError()
     }
@@ -154,14 +154,14 @@ export async function prepareHostManagedAccountLaunch(deps: {
     if (
       options?.reusePreparedLaunch &&
       (deps.isHistoryShared() !== currentShared ||
-        !deps.isPreparedForLaunch(account.managedHomePath, currentShared))
+        !(await deps.isPreparedForLaunch(account.managedHomePath, currentShared)))
     ) {
       throw launchAccountFencedError()
     }
     if (
       deps.ensureHistoryPrepared &&
       resolved.kind === 'owned' &&
-      !deps.isPreparedForLaunch(resolved.homePath, currentShared)
+      !(await deps.isPreparedForLaunch(resolved.homePath, currentShared))
     ) {
       const historyKey = `${resolved.homePath}\0${currentShared}`
       if (!ensuredHistory.has(historyKey)) {

@@ -11,11 +11,14 @@ import {
   writeFileSync
 } from 'node:fs'
 import type * as NodeFs from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { spawnProcess } from '@orca/process-host'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { digestFileContent } from '../../../filesystem/file-content-observation'
 import { codexHomeStateKey } from '../homes/codex-home-state'
+import { snapshotCodexRuntimeSettingsBaseline } from './config-settings-promotion'
 import { syncSystemConfigIntoManagedCodexHome } from './codex-config-mirror'
 import { assertCodexLaunchSource, readCodexSettingsBaseline } from './config-settings-baseline'
 
@@ -447,3 +450,50 @@ it('keeps corrupt copy ownership pending rather than acknowledging it as private
   expect(readFileSync(join(runtime, 'AGENTS.md'), 'utf8')).toBe('instructions A')
   expect(readCodexSettingsBaseline(runtime)?.resourceReconciliationPending).toBe(true)
 })
+
+it('recovers an interrupted same-home refresh without discarding a private directory copy', async () => {
+  const target = join(runtime, 'plugins')
+  deniedSymlink.target = target
+  mkdirSync(join(first, 'plugins'))
+  writeFileSync(join(first, 'plugins', 'plugin'), 'A')
+  expect(sync(first)).toBe(true)
+  writeFileSync(join(target, 'plugin'), 'private')
+  expect(
+    snapshotCodexRuntimeSettingsBaseline(runtime, {
+      systemHomePath: first,
+      existingBaseline: readCodexSettingsBaseline(runtime)!,
+      reconcileResources: () => {
+        throw new Error('Refresh interrupted before acknowledgment')
+      }
+    })
+  ).toBe(false)
+  await expect(
+    assertCodexLaunchSource({ runtimeHomePath: runtime, systemHomePath: first })
+  ).resolves.toBeUndefined()
+  expect(sync(first)).toBe(true)
+  expect(readFileSync(join(target, 'plugin'), 'utf8')).toBe('private')
+})
+
+it.skipIf(process.platform === 'win32')(
+  'keeps legacy instruction ownership pending when the original source is a FIFO',
+  async () => {
+    seedInstructionCopy(false)
+    const source = join(first, 'AGENTS.md')
+    rmSync(source)
+    execFileSync('mkfifo', [source])
+    const writer = spawnProcess({
+      program: process.execPath,
+      args: ['-e', `require('node:fs').writeFileSync(${JSON.stringify(source)}, 'instructions A')`],
+      stdio: 'ignore'
+    })
+    const closed = new Promise((resolve) => writer.once('close', resolve))
+    try {
+      expect(sync(second)).toBe(false)
+      expect(readFileSync(join(runtime, 'AGENTS.md'), 'utf8')).toBe('instructions A')
+      expect(readCodexSettingsBaseline(runtime)?.resourceReconciliationPending).toBe(true)
+    } finally {
+      writer.kill()
+      await closed
+    }
+  }
+)

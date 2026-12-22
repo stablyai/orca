@@ -77,7 +77,7 @@ export async function prepareNamedCodexLaunchHome(
     settings: () => GlobalSettings
     resolve: (account: CodexManagedAccount) => Promise<CodexSelfContainedManagedHomeResolution>
     managedAccountsRoot: string
-    prepared: (home: string, shared: boolean) => boolean
+    prepared: (home: string, shared: boolean) => Promise<boolean>
     prepareHistory: (home: string, shared: boolean, check: () => Promise<void>) => Promise<void>
   }
 ): Promise<string | null> {
@@ -164,7 +164,7 @@ export async function prepareNamedCodexLaunchHome(
     if (account) {
       const contents = await readLogin()
       requireLaunch(contents && matchesNamedCodexLogin(contents, account))
-      requireLaunch(!options.reusePreparedLaunch || deps.prepared(home, shared))
+      requireLaunch(!options.reusePreparedLaunch || (await deps.prepared(home, shared)))
     } else {
       const login = await systemLogin()
       requireLaunch(

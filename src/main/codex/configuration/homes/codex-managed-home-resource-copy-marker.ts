@@ -1,5 +1,13 @@
 import { digestFileContent } from '../../../filesystem/file-content-observation'
-import { type BigIntStats, mkdirSync, readFileSync, rmdirSync, rmSync, unlinkSync } from 'node:fs'
+import {
+  type BigIntStats,
+  type Stats,
+  mkdirSync,
+  readFileSync,
+  rmdirSync,
+  rmSync,
+  unlinkSync
+} from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { parseWslUncPath, toLinuxPath } from '../../../../shared/file-access/wsl-paths'
@@ -43,6 +51,7 @@ export type CodexResourceCopyPaths = {
   targetPath: string
   managedHomePath: string
   entryName: string
+  observeSource: (path: string) => CodexPathObservation<Stats>
 }
 export type CodexResourceCopyOwnership = boolean | { digest: string } | null
 
@@ -208,9 +217,13 @@ export function targetIsOwnedFallbackCopy(
         if (!sameSource && !legacyResourceLinkMatches(original, entryName, previousSourceKey)) {
           return null
         }
+        const source = paths.observeSource(original)
+        if (source.kind !== 'present' || !source.value.isFile()) {
+          return null
+        }
       }
-      const paths = recorded.digest ? [targetPath] : [targetPath, original]
-      const [digest, originalDigest] = paths.map((path) => digestFileContent(readFileSync(path)))
+      const files = recorded.digest ? [targetPath] : [targetPath, original]
+      const [digest, originalDigest] = files.map((path) => digestFileContent(readFileSync(path)))
       if (recorded.digest) {
         return digest === recorded.digest ? { digest } : false
       }
