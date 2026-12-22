@@ -32,7 +32,7 @@ type ActiveAgentsProps = {
   hosts: readonly HostProfile[]
   /** No section sits above it. */
   first: boolean
-  /** A computer's first read is still out. */
+  /** A connected computer's first read is still out, or a dialing one is still in its grace. */
   pending: boolean
   /** Fills the rows not in yet while pending; a card of its own when no row is. */
   placeholder: ReactNode
@@ -41,8 +41,10 @@ type ActiveAgentsProps = {
 
 /**
  * Feed's short list of agents waiting on the user or working, those waiting first. While a computer's
- * first read is out, placeholders keep the rows' room; once every read is in it shows the rows, or one
- * "Nothing running" row, so Computers below never move.
+ * first read is out, placeholders keep the rows' room; once the reads are in it shows the rows, or one
+ * "Nothing running" row, so Computers below don't move. A computer still dialing after the others have
+ * answered and a short grace has passed doesn't hold the room: its rows join when they arrive, which
+ * can grow the section then. The recorded preview follows those rows, so the next launch keeps room.
  */
 export const MobileHomeActiveAgents = memo(function MobileHomeActiveAgents(
   props: ActiveAgentsProps

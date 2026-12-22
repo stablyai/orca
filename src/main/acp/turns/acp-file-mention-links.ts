@@ -2,7 +2,26 @@ import { realpath, stat } from 'node:fs/promises'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { nativeChatTextAttachmentParts } from '../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionPrependedContext } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import type { ContentBlock } from '../generated/acp-protocol.generated'
+
+/** The person's own text, without the context Orca prepended ahead of it. */
+export function ownMentionTexts(
+  blocks: AgentJournalMessageItem['blocks'],
+  prependedContext: AgentSessionPrependedContext | undefined
+): string[] {
+  const leading = prependedContext && 'blocks' in prependedContext ? prependedContext.blocks : 0
+  const merged =
+    prependedContext && 'textChars' in prependedContext ? prependedContext.textChars : 0
+  return blocks
+    .slice(leading)
+    .flatMap((block, index) =>
+      block.type === 'text'
+        ? [index === 0 && merged > 0 ? block.text.slice(merged) : block.text]
+        : []
+    )
+}
 
 const TRAILING_PUNCTUATION = /[.,;:!?)\]}`"'*]+$/
 

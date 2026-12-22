@@ -7,6 +7,7 @@ export type NewBrowserTabPopupRequest = {
   disposition: string
   postBody?: Electron.PostBody | null
   features?: string
+  referrer?: Electron.Referrer
 }
 
 export function isUnnamedBrowserPopupFrame(frameName: string): boolean {
@@ -14,7 +15,7 @@ export function isUnnamedBrowserPopupFrame(frameName: string): boolean {
 }
 
 // Keep named and OAuth popups attached to their opener; tab conversion returns null to the page.
-export function isNewBrowserTabPopupIntent(details: NewBrowserTabPopupRequest): boolean {
+function isNewBrowserTabPopupIntent(details: NewBrowserTabPopupRequest): boolean {
   return (
     isBrowserTabPopupRequest(details) &&
     !isBlankBrowserPopupUrl(details.url) &&
@@ -54,20 +55,34 @@ export function waitsForPopupOpener(
 
 // Reopening by URL drops the opener and POST body. Featureless new-window opens (e.g. Shift+Click or
 // OpenURL guest paths) behave like tabs when opener-less; explicit popup features stay popups.
-export function isBrowserTabPopupRequest(details: {
-  frameName: string
-  disposition: string
-  postBody?: Electron.PostBody | null
-  features?: string
-}): boolean {
+// Named targets (e.g. target="listing_123" with rel="noopener") also belong in tabs once proven opener-less,
+// except OAuth authorization URLs which keep their popup window.
+function isBrowserTabPopupRequest(
+  details: NewBrowserTabPopupRequest,
+  allowNamedOpenerlessTab = false
+): boolean {
+  const allowedFrame =
+    isUnnamedBrowserPopupFrame(details.frameName) ||
+    (allowNamedOpenerlessTab && !isOAuthAuthorizationUrl(details.url))
   return (
-    isUnnamedBrowserPopupFrame(details.frameName) &&
+    allowedFrame &&
     (details.disposition === 'foreground-tab' ||
       details.disposition === 'background-tab' ||
       (details.disposition === 'new-window' &&
         !hasExplicitBrowserPopupWindowFeatures(details.features))) &&
     !details.postBody
   )
+}
+
+export function shouldAnswerPopupAsBrowserTab(
+  details: NewBrowserTabPopupRequest,
+  observed: ObservedBrowserGuestGesture | null,
+  childOpener: Electron.WebFrameMain | null | undefined,
+  options?: { allowViewerPopup?: boolean; allowNamedOpenerlessTab?: boolean }
+): boolean {
+  return childOpener === undefined
+    ? isNewBrowserTabPopupIntent(details) && !waitsForPopupOpener(details, observed, options)
+    : childOpener === null && isBrowserTabPopupRequest(details, options?.allowNamedOpenerlessTab)
 }
 
 export function isBlankBrowserPopupUrl(rawUrl: string): boolean {

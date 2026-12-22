@@ -1,6 +1,7 @@
-import { geminiAppCommand } from '../../gemini-app/gemini-app-launch'
 // Which program an ACP chat runs: its Command setting, Orca's managed release, PATH, or a host backend.
 
+import { geminiAppCommand } from '../../gemini-app/gemini-app-launch'
+import { acpCommandContext, type AcpCommandOptions } from './acp-command-context'
 import { delimiter, isAbsolute } from 'node:path'
 import { resolveCliCommandAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { homedir } from 'node:os'
@@ -10,8 +11,7 @@ import { hasExplicitTuiLaunchCommand } from '../../../shared/agent-launch/startu
 import {
   resolveStructuredAgentCommand,
   resolveStructuredAgentCommandAsync,
-  type StructuredAgentCommand,
-  type StructuredAgentCommandSettings
+  type StructuredAgentCommand
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import { isAgentSessionPreSpawnError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
@@ -29,6 +29,10 @@ import {
   withoutWindowsDriveMountDirs
 } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { STRUCTURED_CHILD_ENV_TO_DELETE } from '../../runtime/agent-session/environment/structured-session-child-env'
+import {
+  inheritWindowsDiscoveryPath,
+  readWindowsDiscoveryPath
+} from '../../pty/environment/windows-app-path'
 import type {
   AcpHostBackendInput,
   AcpHostBackendSettings,
@@ -44,33 +48,16 @@ const withCommandSettingArgs = (spec: AcpLaunchSpec, resolved: StructuredAgentCo
 export function resolveAcpLaunchCommand(
   spec: AcpLaunchSpec,
   env: Readonly<Record<string, string>>,
-  options: {
-    commandSettings?: StructuredAgentCommandSettings
-    resolveCommand?: typeof resolveCliCommand
-    homePath?: string
-    dataDirectory: string | null
-  }
+  options: AcpCommandOptions<typeof resolveCliCommand>
 ): StructuredAgentCommand & { version?: string } {
   if (spec.agent === 'gemini-app') {
     return { command: geminiAppCommand(), prefixArgs: [] }
   }
-  const homePath = env.HOME ?? env.USERPROFILE ?? options.homePath ?? homedir()
-  const pathEnv = [env.PATH ?? env.Path, ...spec.installDirectories({ env, homePath })]
-    .filter((entry): entry is string => Boolean(entry))
-    .join(delimiter)
-  const settings = spec.ignoreAgentCommandSetting ? {} : (options.commandSettings ?? {})
+  const { homePath, pathEnv, settings, stock } = acpCommandContext(spec, env, options)
   const resolve = (searchPath: string) =>
     withCommandSettingArgs(
       spec,
-      resolveStructuredAgentCommand(
-        spec.agent,
-        settings,
-        { pathEnv: searchPath, homePath },
-        {
-          command: spec.command,
-          ...(options.resolveCommand ? { resolve: options.resolveCommand } : {})
-        }
-      )
+      resolveStructuredAgentCommand(spec.agent, settings, { pathEnv: searchPath, homePath }, stock)
     )
   const { managedRuntime } = spec
   if (!managedRuntime || hasExplicitTuiLaunchCommand(settings, spec.agent)) {
@@ -91,21 +78,12 @@ export function resolveAcpLaunchCommand(
 export async function resolveAcpLaunchCommandAsync(
   spec: AcpLaunchSpec,
   env: Readonly<Record<string, string>>,
-  options: {
-    commandSettings?: StructuredAgentCommandSettings
-    resolveCommand?: typeof resolveCliCommandAsync
-    homePath?: string
-    dataDirectory: string | null
-  }
+  options: AcpCommandOptions<typeof resolveCliCommandAsync>
 ): Promise<StructuredAgentCommand & { version?: string }> {
   if (spec.agent === 'gemini-app') {
     return { command: geminiAppCommand(), prefixArgs: [] }
   }
-  const homePath = env.HOME ?? env.USERPROFILE ?? options.homePath ?? homedir()
-  const pathEnv = [env.PATH ?? env.Path, ...spec.installDirectories({ env, homePath })]
-    .filter((entry): entry is string => Boolean(entry))
-    .join(delimiter)
-  const settings = spec.ignoreAgentCommandSetting ? {} : (options.commandSettings ?? {})
+  const { homePath, pathEnv, settings, stock } = acpCommandContext(spec, env, options)
   const resolve = async (searchPath: string) =>
     withCommandSettingArgs(
       spec,
@@ -113,10 +91,7 @@ export async function resolveAcpLaunchCommandAsync(
         spec.agent,
         settings,
         { pathEnv: searchPath, homePath },
-        {
-          command: spec.command,
-          ...(options.resolveCommand ? { resolve: options.resolveCommand } : {})
-        }
+        stock
       )
     )
   const { managedRuntime } = spec
@@ -158,12 +133,14 @@ export function selectAcpHostAccountHomeForCatalog(
   settings: AcpHostBackendSettings,
   now = Date.now()
 ): Promise<AgentSessionAccountHome | null> {
+  const pathEnv = readWindowsDiscoveryPath(shellEnv) ?? shellEnv.PATH ?? shellEnv.Path
+  const homeEnv = shellEnv.HOME ?? shellEnv.USERPROFILE
   const key = JSON.stringify([
     stateDirectory,
     settings,
     spec.hostBackend?.selectionRevision?.(),
-    shellEnv.PATH ?? shellEnv.Path,
-    shellEnv.HOME ?? shellEnv.USERPROFILE
+    pathEnv,
+    homeEnv
   ])
   const remembered = catalogSelections.get(spec.agent)
   if (remembered?.key === key && now - remembered.at < CATALOG_SELECTION_MS) {
@@ -211,7 +188,7 @@ export async function findHostProgram(
   }
 ): Promise<string | null> {
   const homePath = env.HOME ?? env.USERPROFILE
-  const path = env.PATH ?? env.Path ?? null
+  const path = readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path ?? null
   const combinedPath =
     installDirectories.length > 0
       ? [path, ...installDirectories].filter(Boolean).join(delimiter)
@@ -249,6 +226,7 @@ export async function acpHostBackendInput(
     return null
   }
   const env = { ...shellEnv }
+  inheritWindowsDiscoveryPath(shellEnv, env)
   const envToDelete = [
     ...STRUCTURED_CHILD_ENV_TO_DELETE,
     ...(backend.spec.scrubEnvironment?.(env, inherited) ?? [])

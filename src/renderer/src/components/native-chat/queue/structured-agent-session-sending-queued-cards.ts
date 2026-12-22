@@ -84,14 +84,16 @@ export function pendingQueueSendsOnTheirWay(
   isWorking: boolean,
   submissions: readonly AgentJournalSubmission[]
 ): StructuredAgentSessionPendingSend[] {
-  if (!isWorking) {
+  if (!isWorking || pending.length === 0) {
     return []
   }
-  const recorded = new Set([
-    ...heldIds,
-    ...handedOffQueuedMessageIds(submissions),
-    ...submissions.map((submission) => submission.clientMessageId)
-  ])
+  const recorded = handedOffQueuedMessageIds(submissions)
+  for (const id of heldIds) {
+    recorded.add(id)
+  }
+  for (const submission of submissions) {
+    recorded.add(submission.clientMessageId)
+  }
   return pending.filter(
     (entry) =>
       entry.phase === 'sending' &&

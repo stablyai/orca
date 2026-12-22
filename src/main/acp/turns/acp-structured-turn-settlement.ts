@@ -197,7 +197,11 @@ export function settleAcpUnexpectedError(
 export function settleAcpEndedTurns(
   deps: Pick<AcpStructuredTurnsDeps, 'dialect' | 'lane' | 'modelRefusal' | 'now'>,
   sink: AcpTurnSettlementSink,
-  inFlight: { active: AcpInFlightTurn | null; steering: readonly AcpInFlightTurn[] },
+  inFlight: {
+    active: AcpInFlightTurn | null
+    steering: readonly AcpInFlightTurn[]
+    steerStop: AgentJournalNotAnswered | undefined
+  },
   reason: string,
   cause: Error | undefined
 ): void {
@@ -208,7 +212,7 @@ export function settleAcpEndedTurns(
   for (const { entry, opened } of entries) {
     const { send } = entry
     if (entry.settled?.ok) {
-      sink.accept(send.clientMessageId)
+      sink.accept(send.clientMessageId, undefined, opened ? undefined : inFlight.steerStop)
     } else if (cause instanceof AcpAuthRequiredError) {
       if (opened) {
         settleAcpActiveAgentFailure(deps, sink, send, cause)

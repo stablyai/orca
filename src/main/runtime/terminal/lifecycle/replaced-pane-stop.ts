@@ -1,3 +1,8 @@
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { SPLIT_PANE_START_TIMEOUT_MS } from '../launch/terminal-split-wait-timeout'
+import { capturePaneRestartWorker, paneDispatch } from './pane-restart-worker'
+import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
+import type { PaneRestartOwner } from '../../orchestration/workers/restart-resume/restart-resume-holds'
 import { RuntimePtyExitWorkerObservation } from './pty-exit-worker-observation'
 import {
   isProvenProcessExit,
@@ -29,11 +34,44 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
 
   abstract waitForPtyExitRecord(ptyId: string, timeoutMs: number): Promise<boolean>
 
+  isPaneReplacing(worktreeId: string, tabId: string, leafId: string): boolean {
+    return !!this.paneStarter().replacement(worktreeId, makePaneKey(tabId, leafId))
+  }
+
+  /** Only a drag waits. A worker or conversation still waiting for its first report needs this tab. */
+  pendingPaneMove(worktreeId: string, tabId: string, leafId: string, ptyId: string | null) {
+    const paneKey = makePaneKey(tabId, leafId)
+    const starter = this.paneStarter()
+    const owner = starter.replacement(worktreeId, paneKey)
+    if (!owner) {
+      return undefined
+    }
+    return withTimeout(owner.result, SPLIT_PANE_START_TIMEOUT_MS, null).then((pty) => {
+      if (
+        !pty ||
+        (ptyId && ptyId !== owner.replaces && ptyId !== pty.id) ||
+        this.isPtyStopRequested(pty.id) ||
+        starter.replacement(worktreeId, paneKey) ||
+        this.terminalWorkerRestartResume.holdsPane(paneKey) ||
+        this.agentSessionResumeClaims.holdsPty(pty.id)
+      ) {
+        return null
+      }
+      return pty.id
+    })
+  }
+
   /** Stops the terminals a layout command replaces before its write; false keeps their bindings. */
   protected stopLayoutCommandTerminals(
     command: WindowLayoutCommand,
     ptyIds: readonly string[]
   ): boolean {
+    if (
+      (command.type === 'restartPane' || command.type === 'startPane') &&
+      this.paneStarter().replacement(command.workspace, command.paneKey)
+    ) {
+      return false
+    }
     return stopReplacedTerminals(ptyIds, (ptyId) => {
       this.forgetRestoredPaneStart(ptyId)
       const verdict = this.getPtyLivenessVerdict(ptyId)
@@ -154,18 +192,50 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
     return this.readPaneAgentIdentity(paneKey, saved)?.status.agentType === 'codex'
   }
 
+  paneRestartDispatchId(paneKey: string) {
+    if (!this._orchestrationDb) {
+      return undefined
+    }
+    try {
+      return this._orchestrationDb.getActiveDispatchForPane(paneKey)?.id ?? null
+    } catch {
+      // A dispatch visible at restart still vetoes the move.
+      return null
+    }
+  }
+
+  capturePaneRestartWorker(pane: AutomaticSwitchTerminalPane) {
+    const { pty, paneKey } = pane
+    return capturePaneRestartWorker(
+      {
+        db: () => this._orchestrationDb,
+        handle: (id) => this.handleByPtyId.get(id),
+        process: (id) => {
+          const inc = this.ptysById.get(id)?.incarnationId
+          return inc ? `${id}:${inc}` : null
+        },
+        replayAgentExit: () => this.observeWorkerAgentExit(paneKey),
+        resume: this.terminalWorkerRestartResume,
+        hold: (owner) =>
+          pty.incarnationId
+            ? this.holdWorkerAcrossRestart(pty, pty.incarnationId, paneKey, owner)
+            : null
+      },
+      pane
+    )
+  }
+
   private holdWorkerAcrossRestart(
     pty: RuntimePtyWorktreeRecord,
     incarnationId: string,
-    paneKey: string
-  ): (() => void) | undefined {
+    paneKey: string,
+    owner?: PaneRestartOwner
+  ): (() => void) | null | undefined {
     const { ptyId } = pty
     const db = this._orchestrationDb
     const known = this.handleByPtyId.get(ptyId)
     // Read before any handle is issued: most restarted panes run no worker.
-    const dispatch = known
-      ? db?.getActiveDispatchForTerminal(known, paneKey)
-      : db?.getActiveDispatchForPane(paneKey)
+    const dispatch = paneDispatch(db, known, paneKey)
     // A restored pane's handle is issued on first use, as the killed agent's end hook would.
     const handle = dispatch ? (known ?? this.getTerminalHandleForPaneKey(paneKey)) : null
     if (!dispatch || !handle) {
@@ -184,7 +254,8 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
           terminalLastOutput(
             this.ptysById.get(ptyId)?.incarnationId === incarnationId ? pty : undefined
           )
-        )
+        ),
+      owner
     )
   }
 }

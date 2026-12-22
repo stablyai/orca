@@ -30,7 +30,7 @@ import { acpAgentName } from '../session/acp-structured-agent-definitions'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import { acpSessionAcceptsImages } from '../protocol/acp-image-capability'
 import type { ContentBlock } from '../generated/acp-protocol.generated'
-import { acpFileMentionLinks } from './acp-file-mention-links'
+import { acpFileMentionLinks, ownMentionTexts } from './acp-file-mention-links'
 
 // Reserve space for the JSON-RPC envelope around the prompt blocks.
 const ACP_PROMPT_LINE_BUDGET = ACP_MAX_LINE_BYTES - 64 * 1024
@@ -128,7 +128,8 @@ async function imageBlock(
 export async function acpPromptBlocks(
   body: AgentJournalMessageItem,
   acceptsImages: boolean,
-  mentionRoot?: string
+  mentionRoot?: string,
+  mentionTexts?: readonly string[]
 ): Promise<ContentBlock[]> {
   // Reserve later text and file references before allocating image capacity.
   const blocks: ContentBlock[] = body.blocks.map((block) => {
@@ -139,7 +140,8 @@ export async function acpPromptBlocks(
     return { type: 'text', text: path ? formatNativeChatFileReference(path) : '' }
   })
   if (mentionRoot !== undefined) {
-    const texts = body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
+    const texts =
+      mentionTexts ?? body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
     blocks.push(
       ...(await acpFileMentionLinks(texts, mentionRoot, ACP_PROMPT_PER_ATTACHMENT_MAX_BYTES))
     )
@@ -293,7 +295,8 @@ export async function acpDispatchPrompt(
     const blocks = await acpPromptBlocks(
       withEscapedCommands(body, prependedContext, session.spec.dialect.escapeContextCommands),
       await acpSessionAcceptsImages(session),
-      session.spec.dialect.linksFileMentions ? session.cwd : undefined
+      session.spec.dialect.linksFileMentions ? session.cwd : undefined,
+      prependedContext ? ownMentionTexts(body.blocks, prependedContext) : undefined
     )
     return session.spec.dialect.gluesTextBlocks
       ? separatedTextBlocks(

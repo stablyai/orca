@@ -111,7 +111,7 @@ export function automationDraftLaunchSetup(
     (currentAutomation
       ? (automationCanonicalLaunchSetup(currentAutomation).extraAgentArgs ?? '')
       : '')
-  return surface === 'chat' || currentAutomation?.surface === 'chat'
+  return currentAutomation === null || surface === 'chat' || currentAutomation.surface === 'chat'
     ? {
         launchSetupPatch: {
           surface,
@@ -138,6 +138,7 @@ export function automationCopyLaunchSetup(
     current ?? undefined
   )
   const canonical = automationCanonicalLaunchSetup(copied)
+  const surface = current ? (canonical.surface ?? 'terminal') : canonical.surface
   if (!hasModernAutomationLaunchSetup(canonical)) {
     const patch = current ? updates.launchSetupPatch : input.launchSetupPatch
     const modernIntent =
@@ -150,11 +151,11 @@ export function automationCopyLaunchSetup(
       return input
     }
     const { extraAgentArgs: _extras, launchSetupPatch: _patch, ...rest } = input
-    return input.launchSetupPatch || canonical.surface !== undefined
+    return input.launchSetupPatch || surface !== undefined
       ? {
           ...rest,
           launchSetupPatch: {
-            ...(canonical.surface !== undefined ? { surface: canonical.surface } : {}),
+            ...(surface !== undefined ? { surface } : {}),
             arguments: { kind: 'legacy-extras', value: canonical.extraAgentArgs ?? '' }
           }
         }
@@ -169,5 +170,8 @@ export function automationCopyLaunchSetup(
     return input
   }
   const { extraAgentArgs: _extras, ...rest } = input
-  return { ...rest, launchSetupPatch: { copy: canonical } }
+  return {
+    ...rest,
+    launchSetupPatch: { copy: { ...canonical, ...(surface !== undefined ? { surface } : {}) } }
+  }
 }
