@@ -38,6 +38,8 @@ type Inputs = {
   keptWhileUnreadsOnly: ReadonlySet<string>
   /** Keeps opened rows listed under Unreads after they turn read; marking a row read lets it go. */
   keepListed: (keys: readonly string[]) => void
+  /** Drops cleared rows from the kept set. */
+  forgetListed: (keys: readonly string[]) => void
   openedKey: string | null
   setOpened: (entry: ActivityInboxEntry | null) => void
   setPopoverItem: (item: null) => void
@@ -81,11 +83,12 @@ export function useActivityInboxActions(inputs: Inputs) {
   }, [])
 
   const clear = useCallback((entries: readonly ActivityInboxEntry[]): boolean => {
-    const { openedKey, setOpened, itemsByBot } = ref.current
+    const { openedKey, setOpened, itemsByBot, forgetListed } = ref.current
     const cleared = entries.filter(isActivityInboxEntryClearable)
     if (clearActivityInboxEntries(cleared, itemsByBot) === 0) {
       return false
     }
+    forgetListed(cleared.map((entry) => entry.key))
     // The opened row would otherwise come back as a kept, gone row.
     if (cleared.some((entry) => entry.key === openedKey)) {
       setOpened(null)
