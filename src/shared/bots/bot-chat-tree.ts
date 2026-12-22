@@ -255,11 +255,11 @@ export function botOwnChatTree<
   const moved = rooms.flatMap((chat) => chat.finished)
   const merged: BotChatTreeChat = {
     ...home,
-    running: [...home.running, ...rooms.flatMap((chat) => chat.running)].toSorted(
+    running: [...home.running, ...rooms.flatMap((chat) => chat.running)].sort(
       (a, b) => Number(b.state === 'needs-you') - Number(a.state === 'needs-you')
     ),
     runningTotal: rooms.reduce((sum, chat) => sum + chat.runningTotal, home.runningTotal),
-    finished: [...home.finished, ...moved].toSorted(
+    finished: [...home.finished, ...moved].sort(
       (a, b) => (b.settledAt ?? b.startedAt) - (a.settledAt ?? a.startedAt)
     ),
     finishedTotal: home.finishedTotal + moved.length,

@@ -514,16 +514,28 @@
   justify-content: center;
   cursor: grab;
   opacity: 0;
-  background: color-mix(in srgb, var(--orca-pane-title-fg) 36%, transparent);
   transform: translateX(-50%);
   transition: opacity 150ms ease;
 }
 
+.pane-title-drag-handle::before {
+  content: '';
+  position: absolute;
+  width: 30px;
+  height: 16px;
+  border: 1px solid var(--orca-pane-title-fg);
+  border-radius: 9999px;
+}
+
 .pane-title-drag-handle::after {
-  content: '...';
-  font-size: 10px;
-  line-height: 1;
-  letter-spacing: 0;
+  content: '';
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow:
+    -4px 0 currentColor,
+    4px 0 currentColor;
   color: var(--orca-pane-title-button-hover-fg);
 }
 

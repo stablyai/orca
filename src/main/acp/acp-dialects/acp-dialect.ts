@@ -7,6 +7,7 @@ import type {
 import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { AgentSessionProviderRetry } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionInteractionMode } from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
+import type { AgentJournalPlanApprovalSubject } from '../../../shared/agent-session/journal/agent-session-journal-approval-subject'
 import type {
   AgentJournalThreadGoal,
   AgentJournalToolCallItem
@@ -297,6 +298,8 @@ export type AcpDialect = AcpHiddenCommands & {
   /** The call's own input already shows its edits, so its `diffCount` diff items would show each file twice. */
   diffRepeatsCall?(call: AgentJournalToolCallItem, diffCount: number): boolean
   toolName?(update: ToolCallUpdate): string | undefined
+  /** The plan a permission request asks to approve; its card shows the plan instead of a tool call. */
+  planApproval?(toolCall: ToolCallUpdate): AgentJournalPlanApprovalSubject | undefined
   toolBackgroundTasks?(
     update: ToolCallUpdate,
     tool: AgentJournalToolCallItem,

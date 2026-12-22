@@ -16,12 +16,14 @@ export type TelegramSentAnswerProgress = {
   chunksSent: number
   posted: boolean
   updatedAt: number
+  lastHandledMessageId?: number
 }
 
 export type TelegramSeenPerson = {
   userId: string
   name: string
   username?: string
+  seenInDm?: boolean
   lastSeenAt: number
 }
 
@@ -34,6 +36,7 @@ export type TelegramTrackedThread = {
   rootMessageId?: number
   messageIds: number[]
   updatedAt: number
+  lastHandledMessageId?: number
 }
 
 export type TelegramBotRuntimeState = {
@@ -178,7 +181,10 @@ function parseThreads(raw: unknown): Record<string, TelegramTrackedThread> {
         messageIds: Array.isArray(v.messageIds)
           ? v.messageIds.filter((n): n is number => typeof n === 'number')
           : [],
-        updatedAt: typeof v.updatedAt === 'number' ? v.updatedAt : 0
+        updatedAt: typeof v.updatedAt === 'number' ? v.updatedAt : 0,
+        ...(typeof v.lastHandledMessageId === 'number'
+          ? { lastHandledMessageId: v.lastHandledMessageId }
+          : {})
       }
     }
   }
@@ -196,6 +202,7 @@ function parsePeople(raw: unknown): Record<string, TelegramSeenPerson> {
         userId: v.userId,
         name: v.name,
         ...(typeof v.username === 'string' ? { username: v.username } : {}),
+        ...(typeof v.seenInDm === 'boolean' ? { seenInDm: v.seenInDm } : {}),
         lastSeenAt: typeof v.lastSeenAt === 'number' ? v.lastSeenAt : 0
       }
     }

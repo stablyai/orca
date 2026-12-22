@@ -7,7 +7,6 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type Ref } fro
 import { ArrowUp } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useImeEnterGestureOwnership } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { NativeChatComposerPrimaryButton } from '../../native-chat/composer/controls/NativeChatComposerPrimaryButton'
 import { NativeChatAttachButton } from '../../native-chat/composer/controls/NativeChatAttachButton'
@@ -63,6 +62,7 @@ import {
 import { cn } from '@/lib/class-names'
 import { useBotItemCommentStacked } from './use-bot-item-comment-stacked'
 import { BotItemCommentRoom, useBotItemCommentPickers } from './bot-item-comment-pickers'
+import { useBotItemHostOffline } from './bot-item-offline-context'
 import type { useBotItemQuestionSteps } from './use-bot-item-question-steps'
 import {
   useBotItemCommentAttachments,
@@ -248,7 +248,8 @@ function BotItemCommentField({
   // The thumbnails' order numbers their pills, as in chat.
   const imageRow = useMemo(() => images.map(({ id }) => id), [images])
   const pending = nativeChatImageSendBlock(images).holdsSend || attachments.pastedTextSaving
-  const sendDisabled = useBotHostOffline(bot.hostId) || empty || pending || mentions.sendHeld
+  const offline = useBotItemHostOffline(bot.hostId)
+  const sendDisabled = offline || empty || pending || mentions.sendHeld
   const sendComment = (): void => {
     if (sendDisabled || !admitNativeChatPastedText(scopeKey, draft, setNotice)) {
       return
@@ -271,15 +272,14 @@ function BotItemCommentField({
       setNotice(botItemHeldAnswersLimitNotice(t, result))
       return
     }
-    const cleared = clearNativeChatComposerDraftIfUnchanged(scopeKey, submitted)
-    if (cleared) {
+    if (clearNativeChatComposerDraftIfUnchanged(scopeKey, submitted)) {
       attachments.clearImageAttachments()
-    }
-    if (result) {
-      if (cleared) {
+      if (result) {
         // The next question must not undo the clear and inherit this answer.
         input.current?.clearValueAndResetUndoHistory?.()
       }
+    }
+    if (result) {
       onHeld?.(result.heldAskId)
     }
     setNotice(null)
@@ -306,7 +306,7 @@ function BotItemCommentField({
     dispatchPickerCommand: picker.completeItem,
     dismissPicker: picker.dismiss,
     interrupt: undefined,
-    send: () => send(),
+    send: offline ? () => {} : () => send(),
     setActiveSuggestion: picker.navigateSuggestion,
     setDraft,
     setCaret
@@ -427,7 +427,7 @@ function BotItemCommentField({
           <NativeChatComposerPrimaryButton
             aria-label={t('bots.items.comment.submit', 'Comment')}
             disabled={sendDisabled}
-            onClick={() => send()}
+            onClick={offline ? undefined : send}
           >
             <ArrowUp className="size-4" />
           </NativeChatComposerPrimaryButton>

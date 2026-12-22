@@ -187,8 +187,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
           record,
           context.requireStore().getSettings().antigravityChatAuth
         ),
-      prepareLaunchAccountHome: (record, launchDirectory) =>
-        context.prepareStructuredAgentLaunchAccountHome(record, launchDirectory),
+      prepareLaunchAccountHome: (record, launchDirectory, accountFence) =>
+        context.prepareStructuredAgentLaunchAccountHome(record, launchDirectory, accountFence),
       prepareSelectedCodexHomeForChat: () => context.prepareSelectedCodexHomeForChat(),
       codexSystemDefaultHomeSelected: () => context.codexSystemDefaultHomeSelected(),
       onRequestFailure: (failure) => context.onStructuredRequestFailureForErrorMail(failure),
@@ -233,8 +233,18 @@ export async function ensureRuntimeStructuredAgentSessionHost(
           openExistingDb: () => context.getExistingOrchestrationDb()
         }),
       // Re-read dispatch ownership each sweep; absence of a database cannot keep the worker alive.
-      hasOpenDispatch: (record) =>
-        structuredWorkerOwesWork(context.getOrchestrationDbIfAvailable(), record),
+      hasOpenDispatch: (record, settlement) => {
+        const db = context.getOrchestrationDbIfAvailable()
+        if (!db || !structuredWorkerOwesWork(db, record)) {
+          return false
+        }
+        if (settlement) {
+          const revision = db.workerStatusRevision
+          settlement.dispatchBlocked = () =>
+            context.getOrchestrationDbIfAvailable() === db && db.workerStatusRevision === revision
+        }
+        return true
+      },
       hasActiveWorkerDispatch: (sessionId) =>
         structuredChatHasActiveDispatch(context.getExistingOrchestrationDb(), sessionId),
       // Workers fall back to Ask when a CLI meets its launch floor and only predates Auto; regular chats keep the upgrade prompt.
