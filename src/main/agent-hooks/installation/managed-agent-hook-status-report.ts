@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events'
 import type {
   AgentHookInstallStatus,
   AgentHookTarget
@@ -12,6 +13,9 @@ import type { GlobalSettings } from '../../../shared/settings/global-settings-ty
 type HookReportSettings = Partial<
   Pick<GlobalSettings, 'agentStatusHooksEnabled' | 'disabledTuiAgents' | 'agentHookAdmission'>
 > | null
+
+/** Emits a data-free 'changed' once any managed hook write settles; listeners re-read the disk. */
+export const managedAgentHookEvents = new EventEmitter()
 
 const lastInstallOutcomes = new Map<AgentHookTarget, AgentHookInstallStatus>()
 

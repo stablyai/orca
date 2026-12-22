@@ -7,7 +7,7 @@ import type { DeviceRegistry } from './pairing/device-registry'
 import type { BotShareDeviceStore } from './pairing/bot-share-device-store'
 import type { DesktopPairingNotification } from '../../../../shared/remote-runtime/pairing/desktop-pairing-notification'
 import type { DeviceScope } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { TokenDeviceEntry } from './pairing/device-entry'
+import type { AccountPhone, TokenDeviceEntry } from './pairing/device-entry'
 import type { E2EEKeypair } from './pairing/e2ee-keypair'
 import type { MobileSocketWiring } from '../mobile/mobile-socket-wiring'
 import type {
@@ -264,8 +264,9 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     createdByDeviceId?: string
     // Pre-allocated id for automatic Relay offers whose invite mints before persisting to orca-devices.json.
     deviceId?: string
-    separate?: boolean
     httpsOnly?: boolean // Tightens only; caller can never loosen the persisted setting.
+    // A new offer beside any other (PendingOfferOptions).
+    accountPhone?: AccountPhone
   }): PairingOfferUnavailable | CreatedPairingOffer {
     const prerequisites = this.validatePairingOfferPrerequisites(args)
     if (!prerequisites.available) {
@@ -284,13 +285,13 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
         {
           offerTtlMs: args.offerTtlMs,
           createdByDeviceId: args.createdByDeviceId,
-          separate: args.separate,
+          accountPhone: args.accountPhone,
           ...(args.deviceId ? { deviceId: args.deviceId } : {})
         }
       ] as const
       device = args.rotate
         ? deviceRegistry.rotatePendingDevice(...argsList)
-        : args.separate
+        : args.accountPhone
           ? deviceRegistry.addDevice(...argsList)
           : deviceRegistry.getOrCreatePendingDevice(...argsList)
     } catch (error) {

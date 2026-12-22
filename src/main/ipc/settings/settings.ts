@@ -20,6 +20,7 @@ import {
   withEffectiveSharedCodexServersSetting
 } from '../../codex/app-server/shared-servers/codex-shared-server-rollout'
 import { registerSettingsGetSyncHandler } from './settings-get-sync-handler'
+import { managedAgentHookEvents } from '../../agent-hooks/installation/managed-agent-hook-status-report'
 
 const registryRoot = getRuntimeEnvironmentRegistryRoot
 
@@ -37,6 +38,16 @@ export function registerSettingsHandlers(
     for (const window of BrowserWindow.getAllWindows()) {
       if (!window.isDestroyed()) {
         window.webContents.send('agentAwake:changed', status)
+      }
+    }
+  })
+
+  managedAgentHookEvents.on('changed', () => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      try {
+        window.webContents.send('agentHooks:changed')
+      } catch {
+        // A closing window must not fail the hook change or hide it from the others.
       }
     }
   })
@@ -162,6 +173,18 @@ export function registerSettingsHandlers(
       applySessionSearchSettingsChange(before, result)
     }
     return readSettledSettings()
+  })
+
+  ipcMain.handle('settings:set-agent-hook-enabled', async (_event, args: unknown) => {
+    const { setAgentHookRow } =
+      await import('../../agent-hooks/installation/agent-hook-enable-result')
+    return setAgentHookRow(store, args)
+  })
+
+  ipcMain.handle('settings:get-agent-hook-rows', async (_event, agents: unknown) => {
+    const { readAgentHookRows } =
+      await import('../../agent-hooks/installation/agent-hook-enable-result')
+    return readAgentHookRows(store, agents)
   })
 
   ipcMain.handle(
