@@ -5,6 +5,8 @@ import { LoaderCircle, Send } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { TabsContent } from '@/components/ui/tabs'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
+import { diffLineClass } from '@/lib/diff-line-class'
 import type { GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
 import type { GitLabItemDialogState } from './use-gitlab-item-dialog-state'
 import type { GitLabReviewActions } from './use-gitlab-review-actions'
@@ -129,8 +131,12 @@ export function GitLabFilesTab({ item, state, reviewActions }: Props) {
                   </div>
                 </div>
                 {file.diff ? (
-                  <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words px-3 py-2 font-mono text-[11px] leading-4 text-foreground scrollbar-sleek">
-                    {file.diff}
+                  <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words py-2 font-mono text-[11px] leading-4 scrollbar-sleek">
+                    {file.diff.split('\n').map((diffLine, index) => (
+                      <div key={index} className={cn('px-3', diffLineClass(diffLine))}>
+                        {diffLine || ' '}
+                      </div>
+                    ))}
                   </pre>
                 ) : (
                   <div className="px-3 py-3 text-xs text-muted-foreground">
