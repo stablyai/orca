@@ -109,10 +109,13 @@ export class OpenCodeHookService {
     const path = source ? this.getSourceOverlayDir(source) : home
     hooks.rememberPlugin(id, this === openCode2HookService ? 'opencode2' : 'opencode', path, () => {
       if (!source) {
-        this.writePlugin(path, 'canonical', true)
-      } else if (existsSync(source)) {
-        this.installIntoSourceOverlay(path, source, this, true)
+        return this.writePlugin(path, 'canonical', true)
       }
+      if (!existsSync(source)) {
+        return 'missing'
+      }
+      this.installIntoSourceOverlay(path, source, this, true)
+      return undefined
     })
   }
 

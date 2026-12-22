@@ -1,6 +1,4 @@
-import { ptyHookSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
-import { installManagedAgentHooks } from '../../../agent-hooks/installation/managed-agent-hook-controls'
-import { pluginAgents } from '../../../agent-hooks/installation/managed-agent-hook-status-report'
+import * as hooks from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { restorePluginFolders } from '../host-env/opencode-config'
 import { readTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import {
@@ -44,8 +42,6 @@ import {
   pendingPtyIdBySerializerGeneration,
   rendererSerializerReadiness
 } from './serializer-state'
-
-let pluginInstallPending = false
 
 export async function completePaneAdoption(
   args: StablePaneSpawnContext & {
@@ -242,26 +238,9 @@ export async function completePaneAdoption(
       pendingPtyIdBySerializerGeneration.set(pending.gen, result.id)
     }
     const native = result.wslDistro === null || (!result.wslDistro && process.platform !== 'win32')
-    if (native && initial && ptyHookSettings(() => initial, false).awaitingHookDecision) {
-      const current = () =>
-        ptyHookSettings(() => args.store?.getSettings(), false).options().allowLocalHook
+    if (native && initial && hooks.ptyHookSettings(() => initial, false).awaitingHookDecision) {
       void restorePluginFolders(result.id, initial, result.launchAgent)
-        .then(async (files) => {
-          if (pluginInstallPending || !pluginAgents.some((a) => files?.[a] && current()?.(a))) {
-            return
-          }
-          pluginInstallPending = true
-          await new Promise<void>((resolve) => setImmediate(resolve))
-          // A pane discovered after this pass reads the map needs its own pass.
-          pluginInstallPending = false
-          const agents = pluginAgents.filter((a) => current()?.(a))
-          if (agents.length) {
-            await installManagedAgentHooks(args.store?.getSettings(), {
-              agents,
-              shouldContinue: (a) => current()?.(a) === true
-            })
-          }
-        })
+        .then((files) => hooks.catchUpPlugins(files, () => args.store?.getSettings()))
         .catch(() => {})
     }
     return {

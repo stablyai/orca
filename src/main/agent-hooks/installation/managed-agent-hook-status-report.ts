@@ -125,15 +125,16 @@ export function skippedStatus(
 
 export const pluginAgents = ['opencode', 'opencode2', 'pi', 'omp'] as const
 type Agent = (typeof pluginAgents)[number]
-type Write = (report: (error: unknown) => void) => void
+type Write = (report: (error: unknown) => void) => void | 'missing'
 export type PluginFiles = Partial<Record<Agent, { path: string; write: Write }>>
 export const waitingPlugins = new Map<string, PluginFiles>()
 // A preflight may be cancelled or lose its id to another spawn.
-export const preparingPlugins = new AsyncLocalStorage<PluginFiles>()
+export type PluginPreparation = { files: PluginFiles; publish?: (id: string) => void }
+export const preparingPlugins = new AsyncLocalStorage<PluginPreparation>()
 
 export function rememberPlugin(id: string, agent: Agent, path: string, write: Write) {
   const pending = preparingPlugins.getStore()
-  const files = pending ?? waitingPlugins.get(id) ?? {}
+  const files = pending?.files ?? waitingPlugins.get(id) ?? {}
   files[agent] = { path, write }
   if (!pending) {
     waitingPlugins.set(id, files)
@@ -145,6 +146,7 @@ export function installPluginAgents(agents: readonly Agent[], allowed?: (agent: 
   for (const agent of agents) {
     const installed = new Map<string, boolean>()
     let failure: AgentHookInstallStatus | undefined
+    let missing = false
     for (const [id, files] of waitingPlugins) {
       const target = files[agent]
       if (!target || allowed?.(agent) === false) {
@@ -158,7 +160,10 @@ export function installPluginAgents(agents: readonly Agent[], allowed?: (agent: 
           failure ??= { ...errorStatus(agent, error), failureKind: 'write' }
         }
         try {
-          write(report)
+          if (write(report) === 'missing') {
+            missing = true
+            installed.set(path, false)
+          }
         } catch (error) {
           report(error)
         }
@@ -171,7 +176,7 @@ export function installPluginAgents(agents: readonly Agent[], allowed?: (agent: 
       }
     }
     const success = { agent, managedHooksPresent: true, configPath: '', detail: null }
-    if (installed.size) {
+    if (failure || (installed.size && !missing)) {
       results.push(failure ?? { ...success, state: 'installed' })
     }
   }
