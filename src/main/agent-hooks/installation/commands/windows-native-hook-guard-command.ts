@@ -3,7 +3,7 @@ import { getSystem32ExePath } from '../../../windows/windows-command-paths'
 import { MANAGED_HOOK_TIMEOUT_SECONDS } from '../configuration/hook-config-schema'
 import type { HookCommandConfig } from '../configuration/hook-config-schema'
 
-// A leading redirection keeps /c from stripping quotes; /v:off keeps `!` literal.
+// Starting `/c` with `(` or `2>nul` keeps cmd from stripping quotes; `/v:off` keeps `!` literal.
 const CMD_FLAGS = ['/d', '/v:off', '/c'] as const
 const CMD_PREFIX = [...CMD_FLAGS, '2>nul'] as const
 // A launch failure (missing, quarantined, policy-blocked exe) must read as a neutral hook reply.
@@ -22,25 +22,19 @@ const GUARDABLE_PATH = /^[A-Za-z]:\\[^"<>|?*\p{Cc}]+$/u
 const CMD_ESCAPE = /[()&^,;=]|%(?![()&^,;=])/g
 const AGENT_NAME = /^[a-z0-9-]+$/
 
-/**
- * The host's spawner quotes an argument exactly when it holds whitespace, so a spaced path
- * reaches cmd quoted (and its exe sees one argv[0]); an unspaced one needs carets instead.
- */
+/** Spaced paths are quoted by the host spawner; unspaced paths need cmd carets instead. */
 export function toCmdPathArgument(path: string): string | null {
   if (!GUARDABLE_PATH.test(path)) {
     return null
   }
   if (/[ \t]/.test(path)) {
-    // cmd expands %VAR% even inside quotes, where a caret cannot break the name.
     return path.includes('%') ? null : path
   }
-  // `%^` defeats %VAR% expansion: the caret breaks the name lookup, then cmd drops it.
   return path.replace(CMD_ESCAPE, (char) => (char === '%' ? '%^' : `^${char}`))
 }
 
-function fromCmdPathArgument(argument: string): string {
-  return /[ \t]/.test(argument) ? argument : argument.replace(/\^(.)/g, '$1')
-}
+const fromCmdPathArgument = (argument: string): string =>
+  /[ \t]/.test(argument) ? argument : argument.replace(/\^(.)/g, '$1')
 
 /** Exec form keeps cmd.exe the parser whatever shell the host would pick for a string hook. */
 export function buildWindowsNativeHookGuard(
@@ -55,7 +49,14 @@ export function buildWindowsNativeHookGuard(
   return {
     type: 'command',
     command: getSystem32ExePath('cmd.exe', env),
-    args: [...CMD_PREFIX, pathArgument, agent, ...NEUTRAL_REPLY],
+    args: [
+      ...GUARDED_EXIST_PREFIX,
+      pathArgument,
+      '(2>nul',
+      pathArgument,
+      agent,
+      ...GUARDED_NEUTRAL_SUFFIX
+    ],
     timeout: MANAGED_HOOK_TIMEOUT_SECONDS
   }
 }
@@ -78,7 +79,7 @@ function parseGuardedPair(
   return toCmdPathArgument(exePath) === pathArg ? { exePath, agent } : null
 }
 
-/** Recovers the exe path and agent from a guard entry (current or v-next pane-guarded), or null otherwise. */
+/** Recovers the exe path and agent from a guard entry (current or legacy), or null otherwise. */
 export function parseWindowsNativeHookGuard(
   command: string,
   args: readonly string[]

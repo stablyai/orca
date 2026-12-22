@@ -1,6 +1,6 @@
 import { agentSessionAccountHomePath } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
-import { codexReplayAccount } from '../launch/codex-structured-launch-account'
+import { codexAcquireReplayAccount } from '../launch/codex-structured-launch-account'
 import { codexRunAccount } from '../launch/codex-structured-launch-resolution'
 import {
   CODEX_STRUCTURED_HANDLE_NAMESPACE,
@@ -96,7 +96,7 @@ export async function acquireCodexStructuredSession(input: {
     onAuthFailure: () =>
       authRetirement.noteCodexAcquisitionAuthFailure(sessions, sessionId, acquisition)
   })
-  let launchHome: ReturnType<typeof codexReplayAccount> | undefined
+  let launchHome: Awaited<ReturnType<typeof codexAcquireReplayAccount>> | undefined
   let sharedServer = (): boolean => false
   const spawnIdentity = codexSpawnedProcessIdentity(acquireInput, deps, () => sharedServer())
   try {
@@ -124,7 +124,8 @@ export async function acquireCodexStructuredSession(input: {
       start
     )
     acquisitions.assertCurrent(sessionId, attempt)
-    launchHome = codexReplayAccount(launch)
+    launchHome = await codexAcquireReplayAccount(launch, acquireInput)
+    acquisitions.assertCurrent(sessionId, attempt)
     authRetirement.recordCodexAttemptAuthLaunch(attempt, launch.codexHome)
     const startup = { attempt, signal: acquireInput.signal, start }
     const open = connOpener.codexConnectionOpener(deps, sessionId, launch, startup)
