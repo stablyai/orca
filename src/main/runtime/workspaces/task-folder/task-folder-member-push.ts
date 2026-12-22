@@ -172,6 +172,6 @@ export async function pushFoundCompanionMember(
   return {
     branch: destinationBranch,
     remote: effectiveRemote,
-    compareUrl: remoteUrl ? buildComparePrUrl(remoteUrl, destinationBranch) : null
+    compareUrl: remoteUrl ? buildComparePrUrl(remoteUrl, destinationBranch, gitOptions) : null
   }
 }
