@@ -180,8 +180,6 @@ async function readGeneratedImage(
 export async function runAvatarImageAgent(input: {
   agent: AvatarImageAgent
   prompt: string
-  /** The user's own words in `prompt`, kept out of logs. */
-  description: string
   env: NodeJS.ProcessEnv | undefined
   signal: AbortSignal
 }): Promise<AvatarRunOutcome> {
@@ -310,7 +308,7 @@ export async function runAvatarImageAgent(input: {
     if (image) {
       return { ok: true, image }
     }
-    const failure = avatarRunFailure(agent, exit, input.description)
+    const failure = avatarRunFailure(agent, exit)
     if (exit.code !== 0) {
       return { ok: false, error: failure }
     }

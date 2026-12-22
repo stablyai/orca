@@ -5,12 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as fileCredentials from '../antigravity/native-file-credentials'
 import * as linuxCredentials from '../antigravity/native-linux-credentials'
 import * as macCredentials from '../antigravity/native-macos-credentials'
+import { avatarRunFailure } from './avatar-image-agent-output'
 import { runAvatarImageAgent } from './avatar-image-agent-run'
 import { probeAvatarGenerationCapability } from './avatar-generation-capability'
 
 vi.mock('electron', () => ({ app: { getPath: () => join(tmpdir(), 'orca-no-such-data') } }))
 
-const DESCRIPTION = 'a friendly fox'
 let root: string
 let env: NodeJS.ProcessEnv
 
@@ -65,8 +65,14 @@ describe.skipIf(process.platform === 'win32')('Antigravity sign-in before a pict
     expect(await status()).toBe('ready')
   })
 
-  it('stays signed out for a bare GEMINI_API_KEY, which agy ignores', async () => {
-    expect(await status({ GEMINI_API_KEY: 'example' })).toBe('signed-out')
+  it.each([
+    'GEMINI_API_KEY',
+    'ANTIGRAVITY_GEMINI_DIR',
+    'ANTIGRAVITY_APP_DATA_DIR',
+    'JETSKI_OAUTH_TOKEN'
+  ])('is ready when %s may sign agy in some other way', async (name) => {
+    expect(await status({ [name]: 'example' })).toBe('ready')
+    expect(await status({ [name]: '' })).toBe('signed-out')
   })
 
   it('is ready for a unified login that a selected account writes', async () => {
@@ -79,7 +85,7 @@ describe.skipIf(process.platform === 'win32')('Antigravity sign-in before a pict
     expect(await status({ AGY_LLM_GATEWAY_URL: 'https://gateway.example.com' })).toBe('ready')
     expect(await status({ AGY_ADC_AUTH: '1' })).toBe('ready')
     await settings({ auth: { type: 'gemini-api-key' } })
-    expect(await status({ GEMINI_API_KEY: 'example' })).toBe('ready')
+    expect(await status()).toBe('ready')
     await settings({})
     expect(await status()).toBe('signed-out')
     await write('.gemini/config/config.json', '{"gateway":{"url":"https://gateway.example.com"}}')
@@ -132,8 +138,7 @@ describe.skipIf(process.platform === 'win32')('a failed Antigravity picture run'
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const outcome = await runAvatarImageAgent({
       agent: 'antigravity',
-      prompt: `Subject: ${DESCRIPTION}`,
-      description: DESCRIPTION,
+      prompt: 'Subject: a friendly fox',
       env,
       signal: new AbortController().signal
     })
@@ -143,38 +148,40 @@ describe.skipIf(process.platform === 'win32')('a failed Antigravity picture run'
     `error: failed\nAGY_ERROR: ${JSON.stringify({ short_error: words, retryable: false })}\n`
 
   it.each([
-    ['INVALID_ARGUMENT (code 400): API key not valid. Please pass a valid API key.', 'signed-out'],
-    ['UNAUTHENTICATED: Request had invalid authentication credentials.', 'signed-out'],
-    ['PERMISSION_DENIED (code 403): Not available in your region', 'failed'],
-    ['RESOURCE_EXHAUSTED (code 429): Too many requests', 'usage-limit'],
-    ['UNAVAILABLE (code 503): dial tcp: connection refused', 'failed']
-  ])('reads %s as %s and logs it', async (words, error) => {
-    const { outcome, logged } = await run(agyError(words))
+    [
+      'INVALID_ARGUMENT (code 400)',
+      'API key not valid. Please pass a valid API key.',
+      'signed-out'
+    ],
+    ['UNAUTHENTICATED (code 16)', 'Request had invalid credentials.', 'signed-out'],
+    ['PERMISSION_DENIED (code 403)', 'Not available in your region', 'failed'],
+    ['RESOURCE_EXHAUSTED (code 429)', 'Too many requests', 'usage-limit'],
+    ['UNAVAILABLE (code 503)', 'dial tcp: connection refused', 'failed']
+  ])('logs only %s for "%s" and reads it as %s', async (known, words, error) => {
+    const { outcome, logged } = await run(agyError(`${known}: ${words}`))
     expect(outcome).toEqual({ ok: false, error })
-    expect(logged).toContain(words)
-    expect(logged).toContain('exit 3')
+    expect(logged).toBe(`[avatar-generation] Antigravity made no image (exit 3): ${known}`)
   })
 
-  it('logs no key, token, email, sign-in link, reply or description', async () => {
-    const key = `AIza${'Example0'.repeat(5)}`
+  it('logs none of an error without a known status', async () => {
     const { logged } = await run(
       agyError(
-        `denied for jane@example.com key ${key} Bearer abc.def at https://accounts.google.com/o/oauth2/auth?client_id=1`
+        'blocked "a RED_DRAGON fox" RED_DRAGON (code 403) INTERNAL AIzaShortKey123 jane@corp accounts.google.com/o/oauth2/auth?state=xyz'
       )
     )
-    expect(logged).toContain('denied for')
-    expect(logged).not.toMatch(/jane|AIza|abc\.def|google\.com|client_id/)
+    expect(logged).toBe('[avatar-generation] Antigravity made no image (exit 3): no known status')
+  })
+})
 
-    const reply = JSON.stringify({
-      event: 'result',
-      result: { status: 'ERROR', response: 'I drew nothing', error: 'model overloaded' }
-    })
-    const fromResult = await run('', reply)
-    expect(fromResult.logged).toContain('model overloaded')
-    expect(fromResult.logged).not.toContain('I drew nothing')
-
-    const echoed = await run(agyError('blocked prompt: "Subject: a friendly f..."'))
-    expect(echoed.logged).toContain('withheld')
-    expect(echoed.logged).not.toMatch(/friendly/)
+describe('a failed Codex or Grok picture run', () => {
+  it.each([
+    [
+      'codex',
+      'WARN mcp server "docs" failed to start: rpc error: code = Unauthenticated desc = token missing'
+    ],
+    ['codex', 'ERROR MCP client for search failed: API key expired.'],
+    ['grok', 'proxy error: upstream returned UNAUTHENTICATED']
+  ] as const)('does not ask %s to sign in for "%s"', (agent, stderr) => {
+    expect(avatarRunFailure(agent, { code: 1, stdout: '', stderr })).toBe('failed')
   })
 })
