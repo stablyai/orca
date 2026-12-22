@@ -66,12 +66,18 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
   // The stored times are when a connection began; one that just ended was seen now.
   const lastSeen = (host: HostCatalogEntry) =>
     Math.max(host.lastConnected, props.hostLastConnected[host.id] ?? 0, droppedAt[host.id] ?? 0)
-  const isAway = (host: HostCatalogEntry) =>
-    props.now - lastSeen(host) > AWAY_AFTER_MS &&
-    classifyHomeHostConnection(host, props, t).state !== 'connected'
-  const away = hosts.filter(isAway)
+  const active: HostCatalogEntry[] = []
+  const away: HostCatalogEntry[] = []
+  for (const host of hosts) {
+    if (props.now - lastSeen(host) > AWAY_AFTER_MS && props.hostStates[host.id] !== 'connected') {
+      away.push(host)
+    } else {
+      active.push(host)
+    }
+  }
   // One row needs no fold, and a list with nothing else would hide every computer.
-  const folds = away.length > 1 && away.length < hosts.length
+  const folds = away.length > 1 && active.length > 0
+  const shown = folds ? active : hosts
   const row = (host: HostCatalogEntry, folded = false) => (
     <MobileHomeHostRow
       key={host.id}
@@ -105,7 +111,7 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
         />
       ) : null}
       {props.placeholderHidden ? props.placeholder : null}
-      {hosts.filter((host) => !folds || !away.includes(host)).map((host) => row(host))}
+      {shown.map((host) => row(host))}
       {folds ? (
         <>
           <Pressable

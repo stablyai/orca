@@ -1,6 +1,7 @@
 import type { Nodes, Root, RootContent } from 'mdast'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useWordFadeAllowed, WORD_FADE_MS } from './mobile-markdown-fade-in'
+import { mobileMarkdownSettledCount } from './mobile-markdown-growing-tree'
 
 /** The text drawn in the last fade window, in counted characters of the whole drawing. */
 export type MobileMarkdownWordFade = {
@@ -15,8 +16,16 @@ const FADE_WINDOW_MS = WORD_FADE_MS + 40
 
 type Sample = { at: number; length: number }
 
-/** Finished blocks keep their nodes while the text grows, so each is counted once. */
-const blockLengths = new WeakMap<RootContent, number>()
+type SettledPrefixTotal = {
+  count: number
+  lastBlock: RootContent
+  length: number
+}
+
+type FadeState = {
+  samples: Sample[] | null
+  prefix: SettledPrefixTotal | null
+}
 
 /** The characters the fade counts, in reading order: text and inline code, links' labels included. */
 function fadedLength(node: Nodes): number {
@@ -32,14 +41,45 @@ function fadedLength(node: Nodes): number {
   return length
 }
 
-function blockLength(node: RootContent): number {
-  const known = blockLengths.get(node)
-  if (known !== undefined) {
-    return known
+/** Total counted characters in `root`, advancing from the prior settled prefix without re-walking
+ *  earlier blocks when `root` continues the same append-only parse. */
+function rootFadedLength(
+  root: Root,
+  cachedPrefix: SettledPrefixTotal | null
+): { length: number; prefix: SettledPrefixTotal | null } {
+  const settledCount = mobileMarkdownSettledCount(root)
+  let start = 0
+  let length = 0
+  let prefix: SettledPrefixTotal | null = null
+  if (settledCount > 0) {
+    // A settled node comes from one parse on one fixed prefix, so `lastBlock` identity implies the whole prefix matches.
+    const canReuse =
+      cachedPrefix !== null &&
+      cachedPrefix.count <= settledCount &&
+      root.children[cachedPrefix.count - 1] === cachedPrefix.lastBlock
+    if (canReuse && cachedPrefix.count === settledCount) {
+      length = cachedPrefix.length
+      prefix = cachedPrefix
+    } else {
+      if (canReuse) {
+        start = cachedPrefix.count
+        length = cachedPrefix.length
+      }
+      for (let index = start; index < settledCount; index += 1) {
+        length += fadedLength(root.children[index]!)
+      }
+      prefix = {
+        count: settledCount,
+        lastBlock: root.children[settledCount - 1]!,
+        length
+      }
+    }
+    start = settledCount
   }
-  const length = fadedLength(node)
-  blockLengths.set(node, length)
-  return length
+  for (let index = start; index < root.children.length; index += 1) {
+    length += fadedLength(root.children[index]!)
+  }
+  return { length, prefix }
 }
 
 /** Records where each node ending after `from` starts, walking back from `end`; returns where
@@ -85,18 +125,15 @@ export function useMobileMarkdownWordFade(
   const on = useWordFadeAllowed() && enabled
   // The drawn length at each commit, back to the last one before the window as of the last commit,
   // so a word keeps its span for the window and at most one step more.
-  const samples = useRef<Sample[] | null>(null)
+  const state = useRef<FadeState>({ samples: null, prefix: null })
   const fade = useMemo(() => {
     // Once text has grown, the settled draw keeps its last words' spans, so none pops mid-fade.
     // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
-    const history = samples.current
+    const { samples: history, prefix: cachedPrefix } = state.current
     if (!on || (!growing && history === null)) {
-      return { length: undefined, fading: undefined }
+      return { length: undefined, fading: undefined, prefix: null }
     }
-    let length = 0
-    for (const block of root.children) {
-      length += blockLength(block)
-    }
+    const { length, prefix } = rootFadedLength(root, cachedPrefix)
     // Each commit's text fades as one span: its words mount together, so they would fade as one.
     const steps: number[] = []
     for (const sample of history ?? [{ length }]) {
@@ -105,22 +142,23 @@ export function useMobileMarkdownWordFade(
       }
     }
     if (length <= steps[0]!) {
-      return { length, fading: undefined }
+      return { length, fading: undefined, prefix }
     }
     const starts = new Map<Nodes, number>()
     markFading(root, length, steps[0]!, starts)
-    return { length, fading: { starts, steps } }
+    return { length, fading: { starts, steps }, prefix }
   }, [root, growing, on])
   useLayoutEffect(() => {
+    state.current.prefix = fade.prefix
     if (fade.length === undefined) {
       // Reduce Motion came on: the next draw with it off starts over, so drawn words stay put.
-      samples.current = null
+      state.current.samples = null
       return
     }
     const now = performance.now()
-    const history = samples.current
+    const history = state.current.samples
     if (history === null) {
-      samples.current = [{ at: -Infinity, length: fade.length }]
+      state.current.samples = [{ at: -Infinity, length: fade.length }]
       return
     }
     // A closing marker (`**`) stops counting as text: what follows the shorter drawing is new.
