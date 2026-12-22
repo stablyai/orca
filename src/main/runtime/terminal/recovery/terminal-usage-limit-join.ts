@@ -1,3 +1,4 @@
+import type { PaneRestartWorker } from '../lifecycle/pane-restart-worker'
 import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { cutCooldownResetAt } from '../../../../shared/settings/host-owned-settings'
 import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
@@ -84,6 +85,7 @@ export const UNMOVED: TerminalLimitSwitchOutcome = { outcome: 'unmoved' }
 
 export async function continueLimitedTerminal(
   args: Omit<Parameters<typeof runTerminalSwitch>[0], 'hostLaunchHome' | 'onward'> & {
+    worker?: PaneRestartWorker
     onward: ActiveTerminalOnward | null
     inFlightMap: Map<AutomaticSwitchProvider, InFlightTerminalSwitch>
     pendingOnwardByPane: Map<string, PendingTerminalOnward>
@@ -168,6 +170,7 @@ export async function continueLimitedTerminal(
     account,
     limit,
     mover: deps.paneMover(),
+    worker: args.worker,
     deps,
     deadline,
     isCurrent,

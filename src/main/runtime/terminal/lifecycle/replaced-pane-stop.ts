@@ -167,6 +167,7 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
           const inc = this.ptysById.get(id)?.incarnationId
           return inc ? `${id}:${inc}` : null
         },
+        replayAgentExit: () => this.observeWorkerAgentExit(paneKey),
         resume: this.terminalWorkerRestartResume,
         hold: (owner) =>
           pty.incarnationId

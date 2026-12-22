@@ -60,6 +60,7 @@ export type TerminalWorkerRestartResumeDeps = {
 
 export type PaneRestartOwner = {
   exited: boolean
+  agentExited?: boolean
   canBind: (process: string) => boolean | 'pending'
   ownsExit: () => boolean
   settled: (bound: boolean) => void
@@ -93,6 +94,15 @@ export abstract class RestartResumeHolds {
   private readonly reopening = new Set<string>()
   /** Dispatches this start resumed: the restart's own stop report leaves them to their new terminal. */
   protected readonly resumed = new Set<string>()
+
+  deferAgentExit(dispatchId: string): boolean {
+    const worker = this.held.get(dispatchId)
+    const owner = worker?.restart?.owner
+    if (owner && !owner.exited) {
+      owner.agentExited = true
+    }
+    return !!worker
+  }
 
   /** Marks an already-held in-place worker on `paneKey` so `continueResumedWorker` does not double-prompt. */
   skipContinueForHeldPane(paneKey: string): void {

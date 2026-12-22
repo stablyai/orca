@@ -1,3 +1,6 @@
+import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
+import type { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
+import { TerminalUsageLimit } from './terminal-usage-limit'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import type { AutomaticTerminalRuntime } from '../../session-lifecycle/projection/automatic-terminal-adapters'
@@ -82,3 +85,26 @@ export const makeMockRuntime = (
     forgetAgyInvocation: () => {},
     ...overrides
   }) as unknown as AutomaticTerminalRuntime
+
+export function observeTerminalLimit(
+  adapter: AutomaticSwitchAdapter,
+  mover: AutomaticPaneMover,
+  paneKey: string
+) {
+  const row = makeRow({ paneKey, agentType: adapter.provider })
+  const trigger = new TerminalUsageLimit({
+    isSwitchingEnabled: () => true,
+    adapters: () => new Map([[adapter.provider, adapter]]),
+    paneMover: () => mover,
+    hostLaunchHome: async () => ({
+      variable: adapter.provider === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR',
+      path: '/tmp/a'
+    }),
+    readHookRow: () => row,
+    phaseOf: () => 'done',
+    readCooldowns: () => undefined,
+    now: Date.now
+  })
+  trigger.observe(movedToDone({ paneKey: row.paneKey }))
+  return trigger.awaitLimitSwitch(row.paneKey, row.stateStartedAt)
+}

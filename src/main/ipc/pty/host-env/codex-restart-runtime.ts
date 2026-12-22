@@ -197,11 +197,6 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
     release
   })
   const runStop = async () => {
-    const refusal = checkBeforeStop()
-    if (refusal) {
-      preStopRefusal = refusal
-      return false
-    }
     releasePaneCreate = ptyController.claimStablePaneCreate?.({
       worktreeId: pty.worktreeId,
       connectionId: null,
@@ -210,6 +205,11 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
     })
     if (args.worker?.acquire() === false) {
       preStopRefusal = 'busy'
+      return false
+    }
+    const refusal = checkBeforeStop()
+    if (refusal) {
+      preStopRefusal = refusal
       return false
     }
     const settleStop = args.intentionalPtyStops.mark(

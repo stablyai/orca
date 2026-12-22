@@ -38,7 +38,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       providerSession: AgentProviderSessionMetadata | null
       followupPrompt?: string
       followupBeforePaste?: (ptyId: string) => Promise<string | undefined>
-      assertBeforeCreate?: () => void
+      sameAccount?: () => boolean
       assertBeforeFollowup?: () => void
       worker?: PaneRestartWorker
       alreadyAtRest?: boolean
@@ -244,7 +244,9 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
             ...(seedCapture.historySeed ? { historySeed: seedCapture.historySeed } : {}),
             reopensPane: true,
             onPtySpawnDispatched: () => {
-              session.assertBeforeCreate?.()
+              if (session.sameAccount?.() === false) {
+                throw new Error('pane_restart_account_changed')
+              }
               worker?.assertCreate()
               dispatched = true
             },
@@ -274,7 +276,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         return stopped ? await failedStart() : { ok: false, reason: 'stop_failed' }
       } finally {
         try {
-          worker?.finish(stopped, replacement)
+          worker?.finish(stopped, replacement, session.sameAccount)
         } finally {
           releaseRestart?.()
         }

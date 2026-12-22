@@ -182,6 +182,9 @@ export class TerminalUsageLimit {
     const terminal = adapter.terminal!
     const now = this.deps.now()
     const deadline = now + (this.deps.attemptTimeoutMs ?? WAIT)
+    const capture = this.deps.paneMover().capturePaneRestartWorker
+    const initial = capture && terminal.paneForKey?.(paneKey)
+    const worker = initial ? capture(initial) : undefined
     const resolved = await outcomes.findTerminalLimitPane(
       terminal,
       paneKey,
@@ -197,6 +200,14 @@ export class TerminalUsageLimit {
       if (resolved.timedOut && retryWarm) {
         void resolved.warm?.then((ready) => ready && retryWarm(entry)).catch(() => undefined)
       }
+      return UNMOVED
+    }
+    if (
+      initial &&
+      (initial.pty.ptyId !== pane.pty.ptyId ||
+        initial.pty.incarnationId !== pane.pty.incarnationId ||
+        initial.session?.id !== pane.session?.id)
+    ) {
       return UNMOVED
     }
     const onwardAccount = resolveTerminalOnwardAccount(pending ?? undefined, adapter, pane, account)
@@ -215,6 +226,7 @@ export class TerminalUsageLimit {
       this.deps.now() < deadline &&
       isTerminalPaneCurrent(this.deps, isAgentPaneIdlePhase, terminal, pane, entry.stateStartedAt)
     return continueLimitedTerminal({
+      worker: worker ?? capture?.(pane),
       inFlightMap: this.inFlightSwitchByProvider,
       pendingOnwardByPane: this.pendingOnwardByPane,
       row,

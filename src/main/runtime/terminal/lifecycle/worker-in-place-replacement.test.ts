@@ -1,3 +1,7 @@
+import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
+import { observeTerminalLimit, NOW } from '../recovery/terminal-usage-limit.test-fixture'
+import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
 import type { OwnedMobileTerminalCreateOptions } from '../launch/mobile-terminal-create'
 import { rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -29,7 +33,7 @@ const SESSION_ID = 'claude-session-1'
 
 function seedReadyWorker(
   db: OrchestrationDb,
-  options: { retained?: boolean; presence?: 'working' | 'resting' } = {}
+  options: { agent?: 'claude' | 'codex'; retained?: boolean; presence?: 'working' | 'resting' } = {}
 ): string {
   const run = db.createRun({
     objective: 'replace in place',
@@ -41,7 +45,7 @@ function seedReadyWorker(
     creator: { kind: 'system' },
     maxDepth: Number.MAX_SAFE_INTEGER,
     taskId: task.id,
-    startOptions: { topology: 'current', agent: 'claude' }
+    startOptions: { topology: 'current', agent: options.agent ?? 'claude' }
   })
   db.prepareStartingWorkerAuthority({
     dispatchId: dispatch.id,
@@ -62,7 +66,7 @@ function seedReadyWorker(
     )
     .run(
       JSON.stringify({
-        agent: 'claude',
+        agent: options.agent ?? 'claude',
         providerSession: { key: 'session_id', id: SESSION_ID },
         connectionId: null
       }),
@@ -78,7 +82,8 @@ function seedReadyWorker(
 async function replacePaneWithNewProcess(
   runtime: OrcaRuntimeService,
   nextPtyId: string,
-  nextIncarnationId: string
+  nextIncarnationId: string,
+  launchAgent: 'claude' | 'codex' = 'claude'
 ): Promise<void> {
   registerBoundPty(runtime, nextPtyId, WORKTREE_ID, null, {
     tabId: TAB_ID,
@@ -86,7 +91,7 @@ async function replacePaneWithNewProcess(
     incarnationId: nextIncarnationId,
     agentLaunchAuthority: {
       launchToken: `launch-${nextPtyId}`,
-      launchAgent: 'claude'
+      launchAgent
     }
   })
   await runtime.syncWindowGraph(1, {
@@ -590,110 +595,261 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
     }
   })
 
-  it.each(['stop', 'missing session', 'reassignment', 'failed create', 'success'] as const)(
-    'protects the original dispatch during a quota restart with %s',
-    async (scenario) => {
-      const db = new OrchestrationDb(':memory:')
-      try {
-        const { runtime } = await createRuntime(db, { launchAgent: 'claude' })
-        const dispatchId = seedReadyWorker(db, { presence: 'working' })
-        if (scenario === 'missing session') {
-          db.db.prepare('UPDATE worker_terminal_resources SET resume_session = NULL').run()
+  it('refuses a worker assigned by a paired host before stopping', async () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const { runtime } = await createRuntime(db, { launchAgent: 'claude' })
+      db.createRemoteDispatchAttachment({
+        runId: 'run-home',
+        dispatchId: 'ctx_paired',
+        taskId: 'task_paired',
+        homePeerFingerprint: 'home',
+        protocolVersion: 3,
+        runtimeEpoch: 'e',
+        mutationReceipt: {
+          callerFingerprint: 'home',
+          requestId: 'r',
+          method: 'orchestration.federationAttachStart',
+          payloadHash: 'h'
         }
-        const prompts: string[] = []
-        const deps = runtime.restartResume['deps']
-        vi.spyOn(deps, 'waitForAgentReady').mockResolvedValue(true)
-        vi.spyOn(deps, 'sendPrompt').mockImplementation(async (_, prompt) => {
-          prompts.push(prompt)
-          return true
+      })
+      db.prepareRemoteAttachmentAuthority({
+        dispatchId: 'ctx_paired',
+        paneKey: PANE_KEY,
+        processIncarnation: `${PTY_ID}:mailbox-incarnation`,
+        worktreeId: WORKTREE_ID,
+        terminalHandle: TERMINAL_HANDLE,
+        setupState: 'ready',
+        effects: []
+      })
+      db.recordRemoteAttachmentStage({
+        dispatchId: 'ctx_paired',
+        stage: 'input_accepted',
+        state: 'ready'
+      })
+      const worker = runtime.capturePaneRestartWorker({
+        agent: 'claude',
+        pty: runtime['ptysById'].get(PTY_ID)!,
+        paneKey: PANE_KEY,
+        session: { key: 'session_id', id: SESSION_ID }
+      })
+      expect([worker.eligible(), worker.acquire()]).toEqual([false, false])
+    } finally {
+      db.close()
+    }
+  })
+
+  it.each([
+    ['stop', 'untouched'],
+    ['missing session', 'untouched'],
+    ['reassignment', 'untouched'],
+    ['failed create', 'failed'],
+    ['success', 'continued'],
+    ['codex', 'continued'],
+    ['deadline before stop', 'untouched'],
+    ['deadline during stop', 'continued'],
+    ['deadline after stop', 'continued'],
+    ['deadline during spawn', 'continued'],
+    ['deadline awaiting bind', 'continued'],
+    ['failed stop after exit', 'failed'],
+    ['settled during switch', 'untouched'],
+    ['reassigned while warming', 'untouched'],
+    ['reused id', 'failed'],
+    ['account changed during spawn', 'failed']
+  ] as const)('quota restart with %s leaves the worker %s', async (scenario, expected) => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      vi.useFakeTimers({ now: NOW })
+      const agent = scenario === 'codex' || scenario === 'deadline after stop' ? 'codex' : 'claude'
+      const { runtime } = await createRuntime(db, { launchAgent: agent })
+      let account = 'a'
+      const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 91_000))
+      if (agent === 'codex') {
+        runtime['ptyController']!.prepareCodexAccountRestart = async ({ beforeStop, stop }) => {
+          beforeStop?.()
+          await stop()
+          if (scenario === 'deadline after stop') {
+            await pause()
+          }
+          return { release: () => {} }
+        }
+      }
+      const dispatchId = seedReadyWorker(db, { agent, presence: 'working' })
+      if (scenario === 'missing session') {
+        db.db.prepare('UPDATE worker_terminal_resources SET resume_session = NULL').run()
+      }
+      if (scenario === 'deadline before stop') {
+        const resume = runtime.restartResume
+        const hold = resume.holdAcrossPaneRestart.bind(resume)
+        vi.spyOn(resume, 'holdAcrossPaneRestart').mockImplementation((...args) => {
+          const rollback = hold(...args)
+          vi.setSystemTime(NOW + 91_000)
+          return rollback
         })
-        const exits: string[] = []
-        let heldBeforeExit = false
-        runtime['ptyController']!.stopAndWait = async (id) => {
-          heldBeforeExit = runtime.restartResume.isHeld(dispatchId)
-          exits.push(id)
-          await runtime.onPtyExit(id, 0, 'mailbox-incarnation', { hostExitConfirmed: true })
-          return true
+      }
+      const prompts: string[] = []
+      const deps = runtime.restartResume['deps']
+      vi.spyOn(deps, 'waitForAgentReady').mockResolvedValue(true)
+      vi.spyOn(deps, 'sendPrompt').mockImplementation(async (_, prompt) => {
+        prompts.push(prompt)
+        return true
+      })
+      const exits: string[] = []
+      let heldBeforeExit = false
+      runtime['ptyController']!.stopAndWait = async (id) => {
+        heldBeforeExit = runtime.restartResume.isHeld(dispatchId)
+        exits.push(id)
+        if (scenario === 'failed stop after exit') {
+          runtime.observeWorkerAgentExit(PANE_KEY)
+          return false
         }
-        Object.assign(runtime, {
-          deliverStartupFollowup: async (
-            _handle: string,
-            followup: NonNullable<OwnedMobileTerminalCreateOptions['startupFollowup']>
-          ) => {
+        if (scenario === 'deadline during stop') {
+          await pause()
+        }
+        await runtime.onPtyExit(id, 0, 'mailbox-incarnation', { hostExitConfirmed: true })
+        return true
+      }
+      Object.assign(runtime, {
+        deliverStartupFollowup: async (
+          _handle: string,
+          followup: NonNullable<OwnedMobileTerminalCreateOptions['startupFollowup']>
+        ) => {
+          try {
             followup.assertBeforePromptWrite?.()
-            prompts.push(followup.prompt)
-            return true
-          },
-          resolveTerminalWorkspaceLaunchScope: async () => ({}),
-          resolveMobileSessionResumeCommand: async () => ({
-            command: `claude --resume ${SESSION_ID}`
-          }),
-          isProviderSessionLiveInAnotherPane: async () => false,
-          captureAgentRestartHistorySeed: async () => {
-            if (scenario === 'stop') {
-              db.beginWorkerStop(dispatchId, runtime.getRuntimeId())
-            }
-            if (scenario === 'reassignment') {
+          } catch {
+            return false
+          }
+          prompts.push(followup.prompt)
+          return true
+        },
+        resolveTerminalWorkspaceLaunchScope: async () => ({}),
+        resolveMobileSessionResumeCommand: async () => ({
+          command: `${agent} --resume ${SESSION_ID}`
+        }),
+        isProviderSessionLiveInAnotherPane: async () => false,
+        captureAgentRestartHistorySeed: async () => {
+          if (scenario === 'stop') {
+            db.beginWorkerStop(dispatchId, runtime.getRuntimeId())
+          }
+          if (scenario === 'reassignment') {
+            db.completeDispatch(dispatchId)
+            seedReadyWorker(db)
+          }
+          return { busy: false }
+        },
+        createRuntimeOwnedMobileSessionTerminal: async (
+          _home: string,
+          _active: boolean,
+          _surface: unknown,
+          opts: OwnedMobileTerminalCreateOptions
+        ) => {
+          opts.onPtySpawnDispatched?.()
+          if (scenario === 'failed create') {
+            throw new Error('spawn_failed')
+          }
+          if (scenario === 'deadline during spawn') {
+            await pause()
+          }
+          if (scenario === 'account changed during spawn') {
+            account = 'c'
+          }
+          await replacePaneWithNewProcess(runtime, 'pty-new', 'inc-new', agent)
+          const terminal = {
+            handle: runtime.getTerminalHandleForPaneKey(PANE_KEY)!,
+            ptyId: 'pty-new',
+            incarnationId: 'inc-new',
+            worktreeId: WORKTREE_ID,
+            title: null
+          }
+          opts.onPtyCreated?.('pty-new', terminal)
+          runtime['deliverTerminalStartupFollowup'](
+            terminal,
+            { startupFollowup: opts.startupFollowup },
+            false
+          )
+          if (scenario === 'reused id') {
+            await replacePaneWithNewProcess(runtime, 'pty-new', 'inc-other')
+          }
+          if (scenario === 'deadline awaiting bind') {
+            void pause().then(() => reportResumedAgent(runtime))
+          } else {
+            reportResumedAgent(runtime)
+          }
+          return { tab: { status: 'ready', ptyId: 'pty-new' } }
+        }
+      })
+      const pane = {
+        agent,
+        pty: runtime['ptysById'].get(PTY_ID)!,
+        paneKey: PANE_KEY,
+        session: { key: 'session_id', id: SESSION_ID }
+      } as const
+      const mover = new AutomaticPaneMover({
+        capturePaneRestartWorker: (p) => runtime.capturePaneRestartWorker(p),
+        isSwitchingEnabled: () => true,
+        continuesAfterUsageLimit: () => true,
+        phaseOf: () => 'done',
+        restartRefusalBeforeStop: () => null,
+        restartAgentPaneInPlace: (...args) => runtime.restartAgentPaneInPlace(...args)
+      })
+      const adapter: AutomaticSwitchAdapter = {
+        provider: agent,
+        label: agent,
+        after: () => 0,
+        idle: () => true,
+        stateKey: () => account,
+        terminal: {
+          warm: async () => {
+            if (scenario === 'reassigned while warming') {
               db.completeDispatch(dispatchId)
               seedReadyWorker(db)
             }
-            return { busy: false }
+            return true
           },
-          createRuntimeOwnedMobileSessionTerminal: async (
-            _home: string,
-            _active: boolean,
-            _surface: unknown,
-            opts: OwnedMobileTerminalCreateOptions
-          ) => {
-            opts.onPtySpawnDispatched?.()
-            if (scenario === 'failed create') {
-              throw new Error('spawn_failed')
-            }
-            await replacePaneWithNewProcess(runtime, 'pty-new', 'inc-new')
-            const terminal = {
-              handle: runtime.getTerminalHandleForPaneKey(PANE_KEY)!,
-              ptyId: 'pty-new',
-              worktreeId: WORKTREE_ID,
-              title: null
-            }
-            opts.onPtyCreated?.('pty-new', terminal)
-            runtime['deliverTerminalStartupFollowup'](
-              terminal,
-              { startupFollowup: opts.startupFollowup },
-              false
-            )
-            reportResumedAgent(runtime)
-            return { tab: { status: 'ready', ptyId: 'pty-new' } }
+          agents: [agent],
+          resumes: true,
+          panes: async () => [pane],
+          paneForKey: () => pane,
+          paneAccount: () => 'a',
+          hostAccount: () => account,
+          limit: () => ({ resetsAt: NOW + 120_000 })
+        },
+        switch: async ({ cuts }) => {
+          if (scenario === 'settled during switch') {
+            db.completeDispatch(dispatchId)
           }
-        })
-        const result = await runtime.restartAgentPaneInPlace(PTY_ID, {
-          agent: 'claude',
-          providerSession: { key: 'session_id', id: SESSION_ID },
-          alreadyAtRest: true,
-          useSelectedAccount: true,
-          followupPrompt: 'Continue'
-        })
-        expect(runtime.restartResume.isHeld(dispatchId)).toBe(false)
-        if (scenario === 'success') {
-          expect(heldBeforeExit).toBe(true)
-          expect(result.ok && (await result.followupAccepted)).toBe(true)
-          expect(db.getDispatchContextById(dispatchId)?.process_incarnation).toBe('pty-new:inc-new')
-          expect(prompts).toEqual(['Continue'])
-        } else if (scenario === 'failed create') {
-          expect(exits).toEqual([PTY_ID])
-          expect(db.getDispatchContextById(dispatchId)?.status).toBe('failed')
-        } else {
-          expect(exits).toEqual([])
-          expect(prompts).toEqual([])
-          expect(result).toEqual({ ok: false, reason: 'busy' })
-          if (scenario === 'stop') {
-            await runtime.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', { hostExitConfirmed: true })
-            expect(db.getWorkerDispatch(dispatchId)?.state).toBe('stopped')
-          }
+          account = 'b'
+          return { ...cuts[0], movedTo: 'B' }
         }
-      } finally {
-        db.close()
       }
+      const outcome = observeTerminalLimit(adapter, mover, PANE_KEY)
+      await vi.advanceTimersByTimeAsync(92_000)
+      const result = await outcome
+      expect(runtime.restartResume.isHeld(dispatchId)).toBe(false)
+      expect(account).not.toBe('a')
+      if (expected === 'continued') {
+        expect(heldBeforeExit).toBe(true)
+        expect(db.getDispatchContextById(dispatchId)?.process_incarnation).toBe('pty-new:inc-new')
+        expect(prompts).toEqual([NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE])
+        expect(result).toEqual({ outcome: 'moved', continued: true })
+      } else if (expected === 'failed') {
+        expect(exits).toEqual([PTY_ID])
+        expect(db.getDispatchContextById(dispatchId)?.status).toBe('failed')
+        expect(prompts).toEqual([])
+      } else {
+        expect(exits).toEqual([])
+        expect(prompts).toEqual([])
+        expect(result).toEqual({ outcome: 'unmoved' })
+        if (scenario === 'deadline before stop') {
+          expect(db.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
+        }
+        if (scenario === 'stop') {
+          await runtime.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', { hostExitConfirmed: true })
+          expect(db.getWorkerDispatch(dispatchId)?.state).toBe('stopped')
+        }
+      }
+    } finally {
+      db.close()
     }
-  )
+  })
 })

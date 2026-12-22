@@ -10,6 +10,7 @@ type Host = {
   db: () => OrchestrationDb | null
   handle: (ptyId: string) => string | undefined
   process: (ptyId: string) => string | null
+  replayAgentExit: () => void
   resume: TerminalWorkerRestartResume
   hold: (owner: PaneRestartOwner) => (() => void) | null | undefined
 }
@@ -29,6 +30,7 @@ export function capturePaneRestartWorker(host: Host, pane: AutomaticSwitchTermin
   const { pty, paneKey, session, agent } = pane
   const db = host.db()
   const read = (id: string) => paneDispatch(host.db(), host.handle(id), paneKey)
+  const remote = db?.findActiveRemoteAttachmentForPane(paneKey)
   const expected = read(pty.ptyId)
   const lost = pty.incarnationId && `${pty.ptyId}:${pty.incarnationId}`
   let created: string | undefined
@@ -37,8 +39,13 @@ export function capturePaneRestartWorker(host: Host, pane: AutomaticSwitchTermin
   let bound: boolean | undefined
   let finished = false
   let resumed: string | undefined
+  let createdProcess: string | undefined
+  let sameAccount: (() => boolean) | undefined
   const ready = expected ? Promise.withResolvers<boolean>() : undefined
   const current = (successor?: string) => {
+    if (remote || host.db()?.findActiveRemoteAttachmentForPane(paneKey)) {
+      return false
+    }
     const dispatch = read(successor ?? pty.ptyId)
     if (!expected) {
       return !dispatch
@@ -79,7 +86,13 @@ export function capturePaneRestartWorker(host: Host, pane: AutomaticSwitchTermin
         observed = process
         return 'pending'
       }
-      return !!created && process === host.process(created) && current()
+      return (
+        !!created &&
+        process === createdProcess &&
+        process === host.process(created) &&
+        sameAccount?.() !== false &&
+        current()
+      )
     },
     settled: (ok) => {
       bound = ok
@@ -92,6 +105,9 @@ export function capturePaneRestartWorker(host: Host, pane: AutomaticSwitchTermin
   return {
     eligible,
     dispatched: !!expected,
+    get stopStarted() {
+      return !!rollback
+    },
     acquire() {
       if (finished || rollback || !eligible()) {
         return false
@@ -130,24 +146,35 @@ export function capturePaneRestartWorker(host: Host, pane: AutomaticSwitchTermin
           agentProviderSessionsEqual(agent, result.resumeProviderSession, session ?? undefined))
       ) {
         resumed = id
+        createdProcess = result.incarnationId ? `${id}:${result.incarnationId}` : undefined
       }
     },
     assertPrompt() {
-      if ((expected && (!bound || !created)) || !current(created)) {
+      if (
+        (expected && (!bound || !created || host.process(created) !== createdProcess)) ||
+        !current(created)
+      ) {
         throw new Error('pane_restart_dispatch_changed')
       }
     },
-    finish(stopped: boolean, replacement?: string) {
+    finish(stopped: boolean, replacement?: string, accountCurrent?: () => boolean) {
       if (finished) {
         return
       }
       finished = true
-      created = resumed === replacement ? replacement : undefined
+      sameAccount = accountCurrent
+      created =
+        replacement && resumed === replacement && createdProcess === host.process(replacement)
+          ? replacement
+          : undefined
       if (!rollback) {
         return
       }
       if (!stopped && !owner.exited) {
         rollback()
+        if (owner.agentExited && owner.ownsExit() && host.process(pty.ptyId) === lost) {
+          host.replayAgentExit()
+        }
       } else {
         host.resume.releaseReplacedPane(paneKey, created ? session!.id : null, owner)
       }
