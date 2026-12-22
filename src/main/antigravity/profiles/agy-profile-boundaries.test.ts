@@ -1,3 +1,4 @@
+import * as backend from '../native-credential-backend'
 import * as native from '../native-file-credentials'
 import { resolveAgyProfileLaunch } from './agy-profile-launch'
 import { stripAntigravitySessionSlotDir } from '../antigravity-session-slot-cleanup'
@@ -73,6 +74,7 @@ afterEach(async () => {
 })
 
 it('copies the desktop unified login for Business and naming without publishing changes', async () => {
+  vi.spyOn(backend, 'readAntigravityHostKeyring').mockResolvedValue(null)
   vi.spyOn(native, 'antigravityUsesFileStoreAsync').mockImplementation(
     async (env) => env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE === '1'
   )
