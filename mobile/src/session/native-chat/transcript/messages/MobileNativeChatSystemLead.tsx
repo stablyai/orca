@@ -1,10 +1,8 @@
 import { parsePullRequestBotPost } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-pull-request-bot-post'
 import * as Chat from '../../../../../../src/shared/native-chat/native-chat-types'
 import { CODEX_BROWSER_COMPLETION_PRESENTATION } from '../../../../../../src/shared/agent-session/journal/codex-browser-completion'
-import {
-  PULL_REQUEST_BOT_POST_PRESENTATION,
-  PULL_REQUEST_EVENT_PRESENTATION
-} from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-pull-request-event'
+import { PULL_REQUEST_BOT_POST_PRESENTATION } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-pull-request-bot-post-presentation'
+import { PULL_REQUEST_EVENT_PRESENTATION } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import {
   PI_GOAL_EVENT_PRESENTATION,
   readPiGoalEventFrame
