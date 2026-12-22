@@ -197,7 +197,10 @@ export async function checkCopiedAddress(
           (await read(file)).raw === raw
       })
     }
-  } catch {
-    return found ? 'failed' : 'done'
+  } catch (error) {
+    if (found) {
+      return 'failed'
+    }
+    return error instanceof SyntaxError ? 'done' : 'retry'
   }
 }

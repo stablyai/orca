@@ -113,7 +113,7 @@ export class ClaudeProfileRouter {
         const defaults = getSettings().agentDefaultEnv?.claude
         return checkCopiedAddress(this.describe(id), dataRoot, this.userHome, this.env, defaults)
       })
-      .catch(() => 'done')
+      .catch(() => 'retry')
     this.checks.set(id, job)
     void job.then((status) => {
       if (status !== 'done' && this.checks.get(id) === job) {
