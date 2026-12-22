@@ -252,9 +252,6 @@ export class PRWatchService {
       return
     }
     await this.sweepGoneChats(false)
-    if (this.stopped) {
-      return
-    }
     const rollup = observedPRCheckRollup(outcome)
     if (rollup) {
       await this.deliveries.recordHead(
@@ -266,6 +263,7 @@ export class PRWatchService {
       return
     }
     const settled = prWatchSettled(pr)
+    const reopened = !settled && this.reviewScans.isSettling(prKey, watch)
     void this.reviewScans
       .start(
         prKey,
@@ -273,24 +271,26 @@ export class PRWatchService {
         settled,
         () => this.activeWatch(prKey),
         (complete, isLatest) =>
-          this.updateWatches(async () => {
-            if (!isLatest() || this.stopped || this.chatWatches.get(prKey) !== watch) {
-              return
-            }
-            if (complete || !this.activeWatch(prKey)) {
-              return this.endChatWatch(prKey)
-            }
-            refresh.schedulePRWatchRead(
-              { prKey },
-              watch.candidate,
-              this.now() + PR_REVIEW_READ_INTERVAL_MS
-            )
-          })
+          orderPRWatchOutcome(this.outcomes, prKey, () =>
+            this.updateWatches(async () => {
+              if (!isLatest() || this.stopped || this.chatWatches.get(prKey) !== watch) {
+                return
+              }
+              if (complete || !this.activeWatch(prKey)) {
+                return this.endChatWatch(prKey)
+              }
+              refresh.schedulePRWatchRead(
+                { prKey },
+                watch.candidate,
+                this.now() + PR_REVIEW_READ_INTERVAL_MS
+              )
+            })
+          )
       )
       .catch(this.failed)
     return this.updateWatches(async () => {
       if (this.activeWatch(prKey) === watch) {
-        await this.earlierHeads.afterCurrentRead(prKey, watch.candidate, outcome)
+        await this.earlierHeads.afterCurrentRead(prKey, watch.candidate, outcome, reopened)
       }
     })
   }

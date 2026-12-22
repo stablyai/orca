@@ -475,17 +475,12 @@ it('retains the queued read when a settled PR reopens during its scan', async ()
 
   await withSettledWatch(
     async ({ database, db, queue, queueKey, prKey, reads, outcome, setNow }) => {
-      const candidate = queue.get(queueKey)?.candidate
-      if (!candidate) {
-        throw new Error('Expected the original candidate')
-      }
       queue.delete(queueKey)
       reads(outcome)
       await started.promise
 
       try {
         setNow(postTime + 1)
-        schedulePRWatchEntry(queue, { prKey }, candidate, postTime + 1, false)
         reads({ ...outcome, fetchedAt: postTime + 1, pr: { ...outcome.pr, state: 'open' } })
         await vi.waitFor(() => expect(queue.get(queueKey)?.dueAt).toBeGreaterThan(postTime + 1))
         scan.resolve({

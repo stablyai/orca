@@ -43,7 +43,8 @@ export class PREarlierHeadJobs {
   async afterCurrentRead(
     prKey: string,
     candidate: GitHubPRRefreshCandidate,
-    outcome: Extract<PRRefreshOutcome, { kind: 'found' }>
+    outcome: Extract<PRRefreshOutcome, { kind: 'found' }>,
+    reopened: boolean
   ): Promise<void> {
     await (outcome.pr.state === 'merged' || outcome.pr.state === 'closed'
       ? this.deps.database.write({ kind: 'delete-moved', prKey })
@@ -51,7 +52,7 @@ export class PREarlierHeadJobs {
     const plan = prWatchReadPlan(outcome)
     const dueAt = plan && prWatchPlanDueAt(plan)
     if (!this.stopped && plan && dueAt !== null) {
-      schedulePRWatchRead({ prKey }, candidate, dueAt, { defer: true, plan })
+      schedulePRWatchRead({ prKey }, candidate, dueAt, { defer: !reopened, plan })
     }
   }
 

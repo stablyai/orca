@@ -97,15 +97,20 @@ export function deliverPendingPullRequestEvents(input: DeliveryInput): Promise<v
     return waitForDelivery(running, input)
   }
   const state: PendingDelivery = { again: false, checksWaiters: new Set(), done: Promise.resolve() }
-  const checksReady = () => {
-    state.checksWaiters.forEach((ready) => ready())
-    state.checksWaiters.clear()
+  const captureChecksWaiters = () => {
+    const waiters = [...state.checksWaiters]
+    return () => {
+      for (const ready of waiters) {
+        state.checksWaiters.delete(ready)
+        ready()
+      }
+    }
   }
   state.done = (async () => {
     try {
       do {
         state.again = false
-        await drain(input, checksReady)
+        await drain(input, captureChecksWaiters)
       } while (state.again)
     } finally {
       draining.delete(input.sessionId)
@@ -138,7 +143,7 @@ function waitForDelivery(
   })
 }
 
-async function drain(input: DeliveryInput, checksReady: () => void): Promise<void> {
+async function drain(input: DeliveryInput, captureChecksWaiters: () => () => void): Promise<void> {
   const { database, journal, sessionId, fence } = input
   if (database.readOnly) {
     return
@@ -147,6 +152,7 @@ async function drain(input: DeliveryInput, checksReady: () => void): Promise<voi
     if (database.isClosed || input.signal?.aborted || !(await canAppendBetweenTurns(journal))) {
       return
     }
+    const checksReady = captureChecksWaiters()
     const delivery = await database.read({ kind: 'oldest-delivery', chatId: sessionId })
     if (!delivery || delivery.verdict === 'review-post') {
       checksReady()

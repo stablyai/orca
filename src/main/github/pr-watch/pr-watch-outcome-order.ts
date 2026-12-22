@@ -42,6 +42,11 @@ export class PRReviewScanQueue {
     private readonly owe: (chatIds: string[]) => void
   ) {}
 
+  isSettling(prKey: string, watch: PRReviewWatch): boolean {
+    const scan = this.newest.get(prKey)
+    return scan?.watch === watch && scan.settled
+  }
+
   start(
     prKey: string,
     watch: PRReviewWatch,
