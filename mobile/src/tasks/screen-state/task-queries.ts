@@ -32,12 +32,27 @@ import {
   taskStreamStorage
 } from './task-query-storage'
 
+export type LinearStatusWorkspaceFields = {
+  selectedWorkspaceId?: string | null
+  activeWorkspaceId?: string | null
+  workspaces?: readonly { id: string }[]
+}
+
+export function resolveLinearStatusWorkspaceId(
+  status: LinearStatusWorkspaceFields | null | undefined
+): string | null {
+  return (
+    status?.selectedWorkspaceId ?? status?.activeWorkspaceId ?? status?.workspaces?.[0]?.id ?? null
+  )
+}
+
 // What the Tasks screen opens on: settings, resume state and provider availability, read in one batch.
 export type TaskHydration = {
   settings: RuntimeTaskSettings
   ui: { taskResumeState?: TaskResumeState; trustedOrcaHooks?: PersistedTrustedOrcaHooks } | null
   glabInstalled: boolean
   linearConnected: boolean
+  linearWorkspaceId?: string | null
 }
 
 export const taskHydrationQuery = defineHostQuery<typeof NO_INPUT, TaskHydration>({
@@ -54,6 +69,8 @@ export const taskHydrationQuery = defineHostQuery<typeof NO_INPUT, TaskHydration
     const ui = taskUiStateRead.interpret(uiReply)
     const preflight = taskPreflightRead.interpret(preflightReply)
     const linear = taskLinearStatusRead.interpret(linearReply)
+    const linearConnected = linear.accepted && linear.value?.connected === true
+    const linearWorkspaceId = linearConnected ? resolveLinearStatusWorkspaceId(linear.value) : null
     return {
       settings: settings.accepted
         ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Preserve the established response shape at this boundary.
@@ -64,7 +81,8 @@ export const taskHydrationQuery = defineHostQuery<typeof NO_INPUT, TaskHydration
           ((ui.value as TaskHydration['ui'] | undefined) ?? null)
         : null,
       glabInstalled: preflight.accepted && preflight.value?.glab?.installed === true,
-      linearConnected: linear.accepted && linear.value?.connected === true
+      linearConnected,
+      linearWorkspaceId
     }
   },
   gcTime: 10 * 60_000,
@@ -140,6 +158,19 @@ export function patchTaskHydration(
   queryClient.setQueryData<TaskHydration>(
     hostQueryKey(hostId, taskHydrationQuery.family, TASKS_TARGET, NO_INPUT),
     (kept) => kept && patch(kept)
+  )
+}
+
+/** Keeps the cached hydration's Linear workspace in sync with live status reads without bumping write guards. */
+export function syncTaskHydrationLinearWorkspace(
+  queryClient: QueryClient,
+  hostId: string,
+  linearWorkspaceId: string | null
+): void {
+  queryClient.setQueryData<TaskHydration>(
+    hostQueryKey(hostId, taskHydrationQuery.family, TASKS_TARGET, NO_INPUT),
+    (kept) =>
+      kept && kept.linearWorkspaceId !== linearWorkspaceId ? { ...kept, linearWorkspaceId } : kept
   )
 }
 
