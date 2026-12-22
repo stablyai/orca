@@ -4,15 +4,19 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Worker } from 'node:worker_threads'
 import { buildSync } from 'esbuild'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import {
   getAppEnvironment,
   hasAppEnvironment,
   setAppEnvironment
 } from '../../../../shared/app-lifecycle/app-environment'
-import { codexProjectTrustWorkerData } from './codex-project-trust-worker-spawn'
 import type { CodexProjectTrustWorkerRequest } from './codex-project-trust-worker-protocol'
+import type * as WorkerSpawn from './codex-project-trust-worker-spawn'
 
+// The test setup mocks this module so no test spawns the real worker; this one builds its own.
+const { codexProjectTrustWorkerData } = await vi.importActual<typeof WorkerSpawn>(
+  './codex-project-trust-worker-spawn'
+)
 let root = ''
 let worker: Worker | null = null
 const previousEnvironment = hasAppEnvironment() ? getAppEnvironment() : null
