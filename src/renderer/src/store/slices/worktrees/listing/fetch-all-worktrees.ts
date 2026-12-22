@@ -1,3 +1,5 @@
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { getWorktreeRemovalAmbiguousError } from './worktree-slice-constants'
 import { translate } from '@/i18n/i18n'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import { isStaleWorktreeCatalogPublication } from './worktree-catalog-version-state'
@@ -68,7 +70,10 @@ export function createFetchAllWorktrees(
             repoId: repo.id,
             path: repo.path,
             requestedAfter,
-            error,
+            error:
+              error instanceof RuntimeRpcCallError && error.code === 'selector_ambiguous'
+                ? getWorktreeRemovalAmbiguousError()
+                : error,
             connectionId: getRepoSshConnectionId(repo)
           }
           return isCurrentRefreshFailure(get(), failure) ? { ...failed, refresh, failure } : failed
@@ -133,11 +138,22 @@ export function createFetchAllWorktrees(
             refresh: metadata.refresh,
             purgeRemovedWorktrees
           })
+          const reason = !refresh.result.authoritative && refresh.result.unavailableReason
           if (outcome !== 'applied') {
-            return failed
+            // Paired scans cannot attribute fallback metadata to one of two copies on the same server.
+            return reason &&
+              outcome === 'not-current' &&
+              authority.runtimeAuthority &&
+              !isStaleWorktreeCatalogPublication(
+                get(),
+                repo.id,
+                hostId,
+                refresh.result.catalogVersion
+              )
+              ? rejected(getWorktreeRemovalAmbiguousError())
+              : failed
           }
           metadata.settle((id, fetchOptions) => get().fetchWorktrees(id, fetchOptions))
-          const reason = !refresh.result.authoritative && refresh.result.unavailableReason
           return reason ? rejected(reason, refresh) : { repoId: repo.id, hostId, refresh }
         } catch (err) {
           if (!notifyRuntimeScopeForbiddenIfNeeded(err)) {
