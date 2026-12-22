@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Copy, ExternalLink, Globe } from 'lucide-react-native'
 import { ActionSheetModal, type ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import { openExternalLink } from '../../platform/external-links/external-link'
@@ -18,6 +18,8 @@ export function MobileLinkActionSheet(props: {
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
   const [visible, setVisible] = useState(true)
+  // Two presses can arrive before the closing render commits.
+  const closing = useRef(false)
   const [copied, setCopied] = useState(false)
   const actions: ActionSheetAction[] = []
   if (openInOrca) {
@@ -25,8 +27,7 @@ export function MobileLinkActionSheet(props: {
       id: 'openInOrca',
       label: t('session.linkActionSheet.openInOrca', 'Open in Orca browser'),
       icon: Globe,
-      closeBeforePress: true,
-      onPress: () => openInOrca(url)
+      onPress: () => !closing.current && openInOrca(url)
     })
   }
   actions.push(
@@ -35,8 +36,7 @@ export function MobileLinkActionSheet(props: {
       id: 'openInBrowser',
       label: t('session.linkActionSheet.openInBrowser', 'Open in system browser'),
       icon: ExternalLink,
-      closeBeforePress: true,
-      onPress: () => openExternalLink(url)
+      onPress: () => !closing.current && openExternalLink(url)
     },
     {
       id: 'copyLink',
@@ -57,7 +57,10 @@ export function MobileLinkActionSheet(props: {
       visible={visible}
       title={url}
       actions={actions}
-      onClose={() => setVisible(false)}
+      onClose={() => {
+        closing.current = true
+        setVisible(false)
+      }}
       onAfterClose={onClose}
     />
   )
