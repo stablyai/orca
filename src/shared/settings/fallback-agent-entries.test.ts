@@ -1,0 +1,97 @@
+import { expect, it } from 'vitest'
+import {
+  fallbackEntryTarget,
+  readSharedFallbackEntries,
+  sharedFallbackSettingWrite
+} from './fallback-agent-entries'
+import { parseFallbackEntryList } from './fallback-agent-entry-spec'
+import { FALLBACK_AGENT_CHOICES } from './shared-fallback-agents'
+
+const parse = (raw: string) => parseFallbackEntryList(raw, FALLBACK_AGENT_CHOICES)
+
+it('reads agent names and entries: known agents and models, one of each, at most five', () => {
+  expect(
+    readSharedFallbackEntries({
+      sharedFallbackAgents: [
+        'codex',
+        'future-agent',
+        'codex',
+        'gemini',
+        'grok',
+        'kimi',
+        'kiro',
+        'goose'
+      ]
+    })
+  ).toEqual(['codex', 'gemini', 'grok', 'kimi', 'kiro'].map((agent) => ({ agent })))
+  expect(readSharedFallbackEntries({})).toEqual([])
+  expect(
+    readSharedFallbackEntries({
+      sharedFallbackAgents: ['claude', 'gemini'],
+      sharedFallbackEntries: [
+        { agent: 'claude', model: 'opus', effort: 'nope' },
+        { agent: 'claude', model: 'opus' },
+        { agent: 'claude', model: 'haiku', effort: 'high' },
+        { agent: 'gemini', model: 'not-a-gemini-model' },
+        'gemini'
+      ]
+    })
+  ).toEqual([
+    // An effort the model does not offer is cleared; a model the agent lacks drops its entry.
+    { agent: 'claude', model: 'opus' },
+    { agent: 'claude', model: 'haiku' },
+    { agent: 'gemini' }
+  ])
+})
+
+it('saves entries with the agent names an older host reads, and lets names alone win', () => {
+  const entries = [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'claude' }, 'codex']
+  expect(sharedFallbackSettingWrite({ sharedFallbackEntries: entries })).toEqual({
+    sharedFallbackAgents: ['claude', 'codex'],
+    sharedFallbackEntries: [
+      { agent: 'claude', model: 'opus', effort: 'high' },
+      { agent: 'claude' },
+      { agent: 'codex' }
+    ]
+  })
+  expect(sharedFallbackSettingWrite({ sharedFallbackAgents: ['codex', 'codex'] })).toEqual({
+    sharedFallbackAgents: ['codex'],
+    sharedFallbackEntries: []
+  })
+})
+
+it('parses agent[:model[@effort]] and keeps ":" and "@" inside model ids', () => {
+  expect(parse('claude:opus@high, claude:sonnet codex')).toEqual({
+    entries: [
+      { agent: 'claude', model: 'opus', effort: 'high' },
+      { agent: 'claude', model: 'sonnet' },
+      { agent: 'codex' }
+    ]
+  })
+  expect(parse('opencode:ollama/qwen3:8b,opencode:vertex/model@20250514')).toEqual({
+    entries: [
+      { agent: 'opencode', model: 'ollama/qwen3:8b' },
+      { agent: 'opencode', model: 'vertex/model@20250514' }
+    ]
+  })
+  expect(parse('nope:opus')).toMatchObject({ unknownAgent: 'nope' })
+  expect(parse('gemini:opus')).toMatchObject({ error: expect.stringContaining('no model "opus"') })
+  expect(parse('claude:haiku@high')).toMatchObject({
+    error: expect.stringContaining('does not offer effort "high"')
+  })
+  expect(parse('claude:')).toMatchObject({ error: expect.stringContaining('names no model') })
+  expect(parse('claude:opus,claude:opus')).toMatchObject({
+    error: 'List each agent and model once.'
+  })
+  expect(parse('codex,gemini,grok,kimi,kiro,goose')).toMatchObject({
+    error: 'List at most 5 fallback agents.'
+  })
+})
+
+it('builds the move target from the entry, with no options for the default model', () => {
+  expect(fallbackEntryTarget({ agent: 'codex' })).toEqual({ agent: 'codex' })
+  expect(fallbackEntryTarget({ agent: 'claude', model: 'opus', effort: 'high' })).toEqual({
+    agent: 'claude',
+    options: { model: 'opus', effort: 'high' }
+  })
+})

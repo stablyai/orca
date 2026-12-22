@@ -31,5 +31,11 @@ it('lets the owner’s CLI set a bot’s fallback mode and refuses a teammate', 
   await expect(
     updateBot({ botId: 'bot-1', updates: { fallbackMode: 'off' } }, teammate)
   ).rejects.toThrow('Only the owner changes fallback agents.')
-  expect(saved.fallbackMode).toBe('own')
+  await expect(
+    updateBot(
+      { botId: 'bot-1', updates: { fallbackEntries: [{ agent: 'claude', model: 'opus' }] } },
+      teammate
+    )
+  ).rejects.toThrow('Only the owner changes fallback agents.')
+  expect([saved.fallbackMode, saved.fallbackAgents]).toEqual(['own', ['codex']])
 })

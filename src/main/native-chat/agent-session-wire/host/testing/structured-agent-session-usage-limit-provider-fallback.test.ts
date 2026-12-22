@@ -1,6 +1,7 @@
 import { afterEach, expect, it } from 'vitest'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionHostDeps } from '../structured-agent-session-host-types'
+import type { UsageLimitFallbackEntry } from '../../recovery/structured-agent-session-usage-limit-fallback-types'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION
@@ -25,12 +26,13 @@ afterEach(async () => rig?.dispose())
 /** A claude chat with fallback agents [codex], stopped by `fail` well before its reset. */
 async function limitedChat(
   fail: (journal: Parameters<typeof appendUsageLimitedTurn>[0], fence: number) => Promise<void>,
-  fallbackAgents: readonly ('codex' | 'gemini')[] = ['codex']
+  fallbackAgents: readonly ('codex' | 'gemini' | UsageLimitFallbackEntry)[] = ['codex']
 ) {
   const events: string[] = []
   const usageLimitProviderFallback: StructuredAgentSessionHostDeps['usageLimitProviderFallback'] = {
-    candidates: () => fallbackAgents,
-    begin: (id, to) => events.push(`begin ${id} ${to}`),
+    candidates: () =>
+      fallbackAgents.map((step) => (typeof step === 'string' ? { agent: step } : step)),
+    begin: (id, to) => events.push(`begin ${id} ${to.agent}`),
     abort: (id) => events.push(`abort ${id}`)
   }
   rig = await createQueuedMessageTestRig({
@@ -67,6 +69,28 @@ it('continues a usage-limited chat on its next fallback agent before the limit r
   expect((await journal.reads.pendingSubmissions()).map(({ origin }) => origin)).toEqual(['host'])
   await host.usageLimitContinue.tick()
   expect((await journal.reads.pendingSubmissions()).length).toBeLessThanOrEqual(1)
+})
+
+it('moves a chat onto its fallback entry’s model and effort', async () => {
+  const { host, store } = await limitedChat(
+    (journal, fence) => appendUsageLimitedTurn(journal, { fence, resetsAt: RESET }),
+    [{ agent: 'codex', model: 'gpt-5.5', effort: 'high' }]
+  )
+  await host.usageLimitContinue.tick()
+  await eventually(() => expect(store.getRecord(SESSION)?.provider).toBe('codex'))
+  expect(store.getRecord(SESSION)?.options).toMatchObject({ model: 'gpt-5.5', effort: 'high' })
+})
+
+it('moves a chat onto another model of its own agent', async () => {
+  const { host, store, events } = await limitedChat(
+    (journal, fence) => appendUsageLimitedTurn(journal, { fence, resetsAt: RESET }),
+    [{ agent: 'claude', model: 'sonnet' }]
+  )
+  await host.usageLimitContinue.tick()
+  expect(events).toEqual([`begin ${SESSION} claude`])
+  await eventually(() =>
+    expect(store.getRecord(SESSION)?.options).toMatchObject({ model: 'sonnet' })
+  )
 })
 
 it('leaves a chat with no fallback agent waiting for its reset', async () => {

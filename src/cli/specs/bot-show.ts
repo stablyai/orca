@@ -5,11 +5,11 @@ export const BOT_SHOW_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['bot', 'show'],
     summary:
-      'Show a bot’s agent, its fallback mode and agents in order, and the last agent a usage limit moved it to',
+      'Show a bot’s agent, its fallback mode and agents in order with each one’s model and effort, and the last agent a usage limit moved it to',
     usage: 'orca bot show --bot <name> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'bot'],
     notes: [
-      'Set the fallback with `orca bot set --bot <name> --fallback <shared|none|agent,agent…>`. The shared list is edited in Orca Settings.'
+      'Set the fallback with `orca bot set --bot <name> --fallback <shared|none|agent[:model[@effort]],…>`. The shared list is edited in Orca Settings.'
     ]
   }
 ]

@@ -1,6 +1,11 @@
 // A chat whose owner lists fallback agents moves to the next one when its agent hits a usage limit.
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import {
+  fallbackEntryKey,
+  fallbackEntryTarget,
+  isCurrentFallbackEntry
+} from '../../../../shared/settings/fallback-agent-entries'
 import { AgentSessionPreDispatchError } from '../operations/structured-agent-session-operation-settlement'
 import { RestartContinuationSupersededError } from './structured-agent-session-restart-continuation'
 import {
@@ -27,7 +32,7 @@ export type UsageLimitFallbackAttempt = {
   count: number
   at: number
   sent?: true
-  /** Agents whose move this cut's host refused; the next attempt tries the agent after them. */
+  /** Entries whose move this cut's host refused; the next attempt tries the one after them. */
   refused?: readonly string[]
 }
 
@@ -68,13 +73,14 @@ export async function sendUsageLimitProviderFallback(args: {
     return 'waiting'
   }
   const refused = prior?.refused ?? []
+  const runsOn = { agent: record.provider, model: record.options?.model }
   const to = fallback
     .candidates(record)
     .find(
-      (agent) =>
-        agent !== record.provider &&
-        !refused.includes(agent) &&
-        deps.canSwitchTo?.(record, agent) !== false
+      (entry) =>
+        !isCurrentFallbackEntry(entry, runsOn) &&
+        !refused.includes(fallbackEntryKey(entry)) &&
+        deps.canSwitchTo?.(record, entry.agent) !== false
     )
   if (!to) {
     // Kept once anything was refused, so a later pass does not start the list over.
@@ -92,7 +98,7 @@ export async function sendUsageLimitProviderFallback(args: {
     at: now,
     ...(refused.length ? { refused } : {})
   }
-  const target: StructuredAgentSessionTargetSelection = { agent: to }
+  const target: StructuredAgentSessionTargetSelection = fallbackEntryTarget(to)
   try {
     const mutation = await usageLimitContinueMutation({
       sessionId: id,
@@ -116,7 +122,9 @@ export async function sendUsageLimitProviderFallback(args: {
           attemptIdentity(read) !== identity ||
           !current ||
           !isMovableCut(deps, current, read) ||
-          !fallback.candidates(current).includes(to)
+          !fallback
+            .candidates(current)
+            .some((entry) => fallbackEntryKey(entry) === fallbackEntryKey(to))
         ) {
           throw new RestartContinuationSupersededError()
         }
@@ -133,7 +141,10 @@ export async function sendUsageLimitProviderFallback(args: {
       attempts.delete(id)
       return 'waiting'
     }
-    return failedAttempt(deps, attempts, id, { ...attempt, refused: [...refused, to] })
+    return failedAttempt(deps, attempts, id, {
+      ...attempt,
+      refused: [...refused, fallbackEntryKey(to)]
+    })
   } catch (error) {
     if (error instanceof RestartContinuationSupersededError) {
       fallback.abort(id)

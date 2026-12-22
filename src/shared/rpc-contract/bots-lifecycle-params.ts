@@ -25,7 +25,10 @@ import {
 import { SettableBotAvatar } from './bot-avatar-params'
 import { BotAvatarColorSchema } from '../bots/avatars/bot-avatar-color'
 import { BotStoredOutfitSchema } from '../bots/avatars/bot-avatar-outfit'
-import { HANDED_WORKSPACES_MAX, HandedWorkspaceSchema } from '../bots/workspaces/bot-made-for-workspaces'
+import {
+  HANDED_WORKSPACES_MAX,
+  HandedWorkspaceSchema
+} from '../bots/workspaces/bot-made-for-workspaces'
 import { BotProposalSchema, BotProposalSeedSchema } from '../bots/create/bot-proposal'
 import { BotLookAroundSchema } from '../bots/look-around/bot-look-around'
 import { BotLaunchSchema } from '../bots/chats/bot-launch'
@@ -34,6 +37,7 @@ import {
   BotOfferAnswerUpdateSchema
 } from '../bots/requests/bot-offer-answers'
 import { BOT_FALLBACK_AGENTS_MAX, BOT_FALLBACK_MODES } from '../bots/bot-fallback-agents'
+import { BotFallbackEntriesUpdateSchema } from '../bots/bot-fallback-entry-schema'
 import {
   ClientWriteId,
   OptionalBoolean,
@@ -193,6 +197,9 @@ export const BotUpdate = lazyZodSchema(() =>
         fallbackMode: z.enum(BOT_FALLBACK_MODES).optional(),
         /** Its own ordered fallback agents, used in `own` mode; empty clears them. */
         fallbackAgents: z.array(z.enum(BOT_AGENTS)).max(BOT_FALLBACK_AGENTS_MAX).optional(),
+        /** The own list with models and efforts; sent only when an entry needs it. Wins over
+         *  `fallbackAgents`, which the host derives from it. */
+        fallbackEntries: BotFallbackEntriesUpdateSchema.optional(),
         avatar: SettableBotAvatar.optional(),
         /** The mascot revision visible when its color or outfit was picked. */
         lookAtEpoch: z.uuid().optional(),

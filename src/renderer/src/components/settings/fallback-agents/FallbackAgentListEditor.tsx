@@ -1,4 +1,5 @@
-// An ordered, editable fallback-agent list: add, remove, and move up or down, all by keyboard too.
+// An ordered, editable fallback list: add, remove, move up or down and pick each row's model and
+// effort, all by keyboard too.
 import { useEffect, useRef } from 'react'
 import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -12,31 +13,36 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/class-names'
+import { FALLBACK_AGENTS_MAX } from '../../../../../shared/settings/shared-fallback-agents'
 import {
-  FALLBACK_AGENTS_MAX,
-  type FallbackAgentId
-} from '../../../../../shared/settings/shared-fallback-agents'
+  fallbackEntryKey,
+  isCurrentFallbackEntry,
+  type FallbackAgentEntry
+} from '../../../../../shared/settings/fallback-agent-entries'
 import {
-  addFallbackAgent,
+  addFallbackEntry,
   addableFallbackAgents,
-  moveFallbackAgent,
-  removeFallbackAgent
+  moveFallbackEntry,
+  removeFallbackEntry,
+  setFallbackEntryEffort,
+  setFallbackEntryModel
 } from './fallback-agent-list-edit'
+import { FallbackEntryChoices } from './FallbackEntryChoices'
 
-type Focus = { agent: FallbackAgentId; control: 'up' | 'down' | 'remove' } | 'add' | null
+type Focus = { index: number; control: 'up' | 'down' | 'remove' } | 'add' | null
 
 export function FallbackAgentListEditor({
   value,
   onChange,
   disabled = false,
-  skippedAgent,
+  skipped,
   label
 }: {
-  value: readonly FallbackAgentId[]
-  onChange: (next: FallbackAgentId[]) => void
+  value: readonly FallbackAgentEntry[]
+  onChange: (next: FallbackAgentEntry[]) => void
   disabled?: boolean
-  /** Listed but passed over, as a bot's own primary agent is. */
-  skippedAgent?: FallbackAgentId
+  /** Listed but passed over, as a bot's own primary agent on its model is. */
+  skipped?: { agent: string; model?: string }
   label: string
 }): React.JSX.Element {
   const t = useTranslate()
@@ -52,7 +58,7 @@ export function FallbackAgentListEditor({
     if (focus === 'add') {
       addRef.current?.focus()
     } else if (focus) {
-      const row = listRef.current?.querySelector<HTMLElement>(`[data-agent="${focus.agent}"]`)
+      const row = listRef.current?.querySelector<HTMLElement>(`[data-index="${focus.index}"]`)
       const button = row?.querySelector<HTMLButtonElement>(`[data-control="${focus.control}"]`)
       ;(button && !button.disabled
         ? button
@@ -61,7 +67,7 @@ export function FallbackAgentListEditor({
     }
   }, [value])
 
-  const change = (next: FallbackAgentId[], focus: Focus): void => {
+  const change = (next: FallbackAgentEntry[], focus: Focus): void => {
     focusAfter.current = focus
     onChange(next)
   }
@@ -77,80 +83,108 @@ export function FallbackAgentListEditor({
         </p>
       ) : (
         <ol ref={listRef} aria-label={label} className="flex min-w-0 flex-col gap-1">
-          {value.map((agent, index) => {
+          {value.map((entry, index) => {
+            const { agent } = entry
             const name = botAgentLabel(agent)
-            const skipped = agent === skippedAgent
+            const isSkipped = skipped !== undefined && isCurrentFallbackEntry(entry, skipped)
             return (
               <li
-                key={agent}
-                data-agent={agent}
-                className="flex min-h-8 min-w-0 items-center gap-2 rounded-md border border-border/50 bg-muted/35 py-0.5 pr-0.5 pl-2 text-[13px]"
+                key={fallbackEntryKey(entry)}
+                data-index={index}
+                className="flex min-h-8 min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md border border-border/50 bg-muted/35 py-0.5 pr-0.5 pl-2 text-[13px]"
               >
-                <span className="w-4 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
-                  {index + 1}
-                </span>
-                <AgentIcon agent={agent} size={14} />
-                <span className={cn('min-w-0 flex-1 truncate', skipped && 'text-muted-foreground')}>
-                  {name}
-                  {skipped ? (
-                    <span
-                      className="ml-1.5 text-xs"
-                      title={t(
-                        'settings.fallbackAgents.skippedTitle',
-                        'The primary agent is skipped'
-                      )}
-                    >
-                      {t('settings.fallbackAgents.skippedShort', '(skipped)')}
-                    </span>
-                  ) : null}
-                </span>
-                <Button
-                  type="button"
-                  size="icon-xs"
-                  variant="ghost"
-                  data-control="up"
-                  disabled={disabled || index === 0}
-                  aria-label={t('settings.fallbackAgents.moveUp', 'Move {{agent}} up', {
-                    agent: name
-                  })}
-                  onClick={() =>
-                    change(moveFallbackAgent(value, index, -1), { agent, control: 'up' })
-                  }
-                >
-                  <ArrowUp />
-                </Button>
-                <Button
-                  type="button"
-                  size="icon-xs"
-                  variant="ghost"
-                  data-control="down"
-                  disabled={disabled || index === value.length - 1}
-                  aria-label={t('settings.fallbackAgents.moveDown', 'Move {{agent}} down', {
-                    agent: name
-                  })}
-                  onClick={() =>
-                    change(moveFallbackAgent(value, index, 1), { agent, control: 'down' })
-                  }
-                >
-                  <ArrowDown />
-                </Button>
-                <Button
-                  type="button"
-                  size="icon-xs"
-                  variant="ghost"
-                  data-control="remove"
-                  disabled={disabled}
-                  aria-label={t('settings.fallbackAgents.remove', 'Remove {{agent}}', {
-                    agent: name
-                  })}
-                  onClick={() => {
-                    const next = removeFallbackAgent(value, agent)
-                    const neighbor = next[Math.min(index, next.length - 1)]
-                    change(next, neighbor ? { agent: neighbor, control: 'remove' } : 'add')
-                  }}
-                >
-                  <X />
-                </Button>
+                {/* The pickers wrap under the name where the row is too narrow for both. */}
+                <div className="flex min-w-[8rem] flex-1 items-center gap-2">
+                  <span className="w-4 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
+                    {index + 1}
+                  </span>
+                  <AgentIcon agent={agent} size={14} />
+                  <span
+                    className={cn('min-w-0 flex-1 truncate', isSkipped && 'text-muted-foreground')}
+                  >
+                    {name}
+                    {isSkipped ? (
+                      <span
+                        className="ml-1.5 text-xs"
+                        title={t(
+                          'settings.fallbackAgents.skippedTitle',
+                          'The primary agent is skipped'
+                        )}
+                      >
+                        {t('settings.fallbackAgents.skippedShort', '(skipped)')}
+                      </span>
+                    ) : null}
+                  </span>
+                </div>
+                <div className="ml-auto flex items-center gap-1">
+                  <FallbackEntryChoices
+                    list={value}
+                    index={index}
+                    agentName={name}
+                    disabled={disabled}
+                    onModel={(model) => change(setFallbackEntryModel(value, index, model), null)}
+                    onEffort={(effort) =>
+                      change(setFallbackEntryEffort(value, index, effort), null)
+                    }
+                  />
+                  <Button
+                    type="button"
+                    size="icon-xs"
+                    variant="ghost"
+                    data-control="up"
+                    disabled={disabled || index === 0}
+                    aria-label={t('settings.fallbackAgents.moveUp', 'Move {{agent}} up', {
+                      agent: name
+                    })}
+                    onClick={() =>
+                      change(moveFallbackEntry(value, index, -1), {
+                        index: index - 1,
+                        control: 'up'
+                      })
+                    }
+                  >
+                    <ArrowUp />
+                  </Button>
+                  <Button
+                    type="button"
+                    size="icon-xs"
+                    variant="ghost"
+                    data-control="down"
+                    disabled={disabled || index === value.length - 1}
+                    aria-label={t('settings.fallbackAgents.moveDown', 'Move {{agent}} down', {
+                      agent: name
+                    })}
+                    onClick={() =>
+                      change(moveFallbackEntry(value, index, 1), {
+                        index: index + 1,
+                        control: 'down'
+                      })
+                    }
+                  >
+                    <ArrowDown />
+                  </Button>
+                  <Button
+                    type="button"
+                    size="icon-xs"
+                    variant="ghost"
+                    data-control="remove"
+                    disabled={disabled}
+                    aria-label={t('settings.fallbackAgents.remove', 'Remove {{agent}}', {
+                      agent: name
+                    })}
+                    onClick={() => {
+                      const next = removeFallbackEntry(value, index)
+                      change(
+                        next,
+                        next.length
+                          ? { index: Math.min(index, next.length - 1), control: 'remove' }
+                          : 'add'
+                      )
+                    }}
+                  >
+                    <X />
+                  </Button>
+                </div>
               </li>
             )
           })}
@@ -174,7 +208,7 @@ export function FallbackAgentListEditor({
             {addable.map((agent) => (
               <DropdownMenuItem
                 key={agent}
-                onSelect={() => change(addFallbackAgent(value, agent), 'add')}
+                onSelect={() => change(addFallbackEntry(value, agent), 'add')}
               >
                 <AgentIcon agent={agent} size={14} />
                 {botAgentLabel(agent)}

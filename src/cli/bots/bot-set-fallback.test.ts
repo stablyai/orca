@@ -18,12 +18,14 @@ it('sets and shows a bot’s fallback mode: shared, its own list, or off', async
     ? `\\\\.\\pipe\\orca-bot-fallback-${randomUUID()}`
     : join(profile, 'runtime.sock')
   const runtimeId = 'bot-fallback-test-runtime'
-  let bot: Pick<Bot, 'id' | 'name' | 'agent' | 'fallbackMode' | 'fallbackAgents' | 'lastFallback'> =
-    {
-      id: 'bot:fixture',
-      name: 'Fixture bot',
-      agent: 'claude'
-    }
+  let bot: Pick<
+    Bot,
+    'id' | 'name' | 'agent' | 'fallbackMode' | 'fallbackAgents' | 'fallbackEntries' | 'lastFallback'
+  > = {
+    id: 'bot:fixture',
+    name: 'Fixture bot',
+    agent: 'claude'
+  }
   const seen: BotUpdateParams['updates'][] = []
   let settingsFail = false
   const server = createServer((socket) => {
@@ -39,8 +41,19 @@ it('sets and shows a bot’s fallback mode: shared, its own list, or off', async
       if (request.method === 'bots.update') {
         const updates = request.params!.updates
         seen.push(updates)
-        const { fallbackMode: _mode, fallbackAgents: _list, ...rest } = bot
-        bot = { ...rest, ...botFallbackFields(updates.fallbackMode, updates.fallbackAgents) }
+        const {
+          fallbackMode: _mode,
+          fallbackAgents: _list,
+          fallbackEntries: _entries,
+          ...rest
+        } = bot
+        bot = {
+          ...rest,
+          ...botFallbackFields(
+            updates.fallbackMode,
+            updates.fallbackEntries ?? updates.fallbackAgents
+          )
+        }
       }
       if (request.method === 'settings.get' && settingsFail) {
         const error = { code: 'internal_error', message: 'Fixture settings unavailable' }
@@ -97,7 +110,27 @@ it('sets and shows a bot’s fallback mode: shared, its own list, or off', async
     expect(process.exitCode).toBe(1)
     await run('bot', 'set', '--fallback', 'nope')
     expect(process.exitCode).toBe(1)
+    await run('bot', 'set', '--fallback', 'gemini:opus')
+    expect(process.exitCode).toBe(1)
+    await run('bot', 'set', '--fallback', 'claude:haiku@high')
+    expect(process.exitCode).toBe(1)
     expect(seen).toHaveLength(1)
+
+    expect(await run('bot', 'set', '--fallback', 'claude:opus@high,claude:sonnet,codex')).toContain(
+      'fallback agents: its own list (in order, after claude): claude:opus@high, claude:sonnet, codex.'
+    )
+    expect(seen.at(-1)).toEqual({
+      fallbackMode: 'own',
+      fallbackAgents: ['claude', 'codex'],
+      fallbackEntries: [
+        { agent: 'claude', model: 'opus', effort: 'high' },
+        { agent: 'claude', model: 'sonnet' },
+        { agent: 'codex' }
+      ]
+    })
+    expect(JSON.parse(await run('bot', 'show', '--json')).result).toMatchObject({
+      effectiveFallbackAgents: ['claude:opus@high', 'claude:sonnet', 'codex']
+    })
 
     expect(await run('bot', 'set', '--fallback', 'none')).toContain(
       'fallback agents: off, so a usage limit never moves its chat off claude.'
