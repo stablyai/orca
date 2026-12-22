@@ -30,6 +30,7 @@ type OwnApprovalStep = { kind: 'prepare'; teamId: string; update: false; ownAppr
 const ADDING_POLL_MS = 3_000
 // Longer than the cloud takes to add a bot, even one whose adding broke off.
 const ADDING_POLL_FOR_MS = 5 * 60_000
+const NO_ANSWER = 'slack_unavailable'
 
 const ownApproval = (teamId: string): OwnApprovalStep => ({
   kind: 'prepare',
@@ -130,7 +131,7 @@ export async function settleSlackSetup(
       return { step: { kind: 'orca', teamId, already: false, link: value } }
     }
     if (Date.now() >= until) {
-      return { ok: false, error: 'slack_unavailable' }
+      return { ok: false, error: NO_ANSWER }
     }
     options.onAdding()
     await new Promise((resolve) => setTimeout(resolve, ADDING_POLL_MS))
