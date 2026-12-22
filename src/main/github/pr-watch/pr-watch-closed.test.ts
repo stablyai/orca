@@ -290,6 +290,46 @@ it('preserves saved CI data on upgrade and delivers old and new CI lines alongsi
   }
 })
 
+it('sweeps close-only chat rows left by a rollback without treating delivered rows as owed', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-pr-close-rollback-'))
+  let domain: JournalSqlDatabase | undefined
+  try {
+    domain = await openWatchDatabase(root)
+    const db = new Database(journalDomainDatabasePath(root))
+    try {
+      // The old build removed the deleted chats' legacy rows and ignored this table.
+      db.exec(`INSERT INTO pr_close_deliveries (chat_id, pr_key, closed_at, item_id) VALUES
+        ('deleted-pending', 'github.com/stablyai/orca#42', 500, NULL),
+        ('deleted-delivered', 'github.com/stablyai/orca#42', 500, 'notice'),
+        ('live-pending', 'github.com/stablyai/orca#42', 500, NULL),
+        ('live-delivered', 'github.com/stablyai/orca#42', 500, 'notice');`)
+      const database = prWatchStorage(domain)
+      const service = new PRWatchService({
+        database,
+        chatExists: (chatId) => chatId.startsWith('live-'),
+        chatWorkspace: async () => null,
+        openJournal: () => null,
+        chatFence: () => 1,
+        logger: { warn: vi.fn() }
+      })
+      try {
+        await service.start()
+        expect(
+          db.prepare('SELECT chat_id FROM pr_close_deliveries ORDER BY chat_id').all()
+        ).toEqual([{ chat_id: 'live-delivered' }, { chat_id: 'live-pending' }])
+        expect(await database.read({ kind: 'owed-chats' })).toEqual(['live-pending'])
+      } finally {
+        service.stop()
+      }
+    } finally {
+      db.close()
+    }
+  } finally {
+    await domain?.close()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
 it('delivers CI when SQLite rejects the close notice and retries the close', async () => {
   const root = mkdtempSync(join(tmpdir(), 'orca-pr-close-write-failure-'))
   const domain = await openWatchDatabase(root)

@@ -187,7 +187,8 @@ export function readPRWatchChatIds(db: Database.Database): string[] {
     db
       .prepare(
         `SELECT chat_id FROM pr_chat_actions UNION SELECT chat_id FROM pr_event_deliveries
-          UNION SELECT chat_id FROM pr_pending_actions`
+          UNION SELECT chat_id FROM pr_pending_actions
+          UNION SELECT chat_id FROM pr_close_deliveries`
       )
       .all(),
     'chat_id'
