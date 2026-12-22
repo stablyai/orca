@@ -7,6 +7,7 @@ import {
   UsageCallParams
 } from '../../shared/backend/backend-service-contract'
 import { BACKEND_RUNTIME_RPC_LIMITS } from '../../shared/backend/backend-runtime-contract'
+import { setDesktopCoreOwnerForProcess } from '../../shared/backend/desktop-core-owner-switch'
 import { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
 import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { agentTokenUsageDailySchema } from '../../shared/telemetry/schemas/telemetry-agent-token-usage-schema'
@@ -81,6 +82,7 @@ const bootstrapDeadline =
 
 function stop(): Promise<void> {
   stopping ??= (async () => {
+    clearTimeout(bootstrapDeadline)
     const deadline = setTimeout(() => process.exit(1), ORCAD_SHUTDOWN_DEADLINE_MS)
     abort.abort(new Error('Backend is stopping.'))
     documents.closeAll()
@@ -140,6 +142,9 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
     throw new Error('Backend contract is unsupported.')
   }
   const isRuntime = config.services.includes('runtime')
+  if (isRuntime) {
+    setDesktopCoreOwnerForProcess('backend')
+  }
   const progress = (stage: string): void => {
     if (isRuntime && !stopping) {
       parent!.postMessage({ type: 'startup-progress', incarnation, stage })
@@ -268,7 +273,12 @@ parent.on('message', (event) => {
   for (const extra of surplus) {
     extra.close()
   }
-  if (message?.type === 'bootstrap' && port) {
+  if (message?.type === 'stop') {
+    port?.close()
+    void stop()
+    return
+  }
+  if (message?.type === 'bootstrap' && port && !stopping) {
     startup = bootstrap(message.config, port)
     void startup.catch((error: unknown) => {
       const code = error instanceof Error && 'code' in error ? ` (${String(error.code)})` : ''

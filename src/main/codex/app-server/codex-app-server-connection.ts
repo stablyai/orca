@@ -323,8 +323,8 @@ export function spawnCodexAppServerConnection(
 export function spawnRelayedCodexAppServerConnection(
   relayAs: CodexAppServerRelayAs
 ): typeof spawnCodexAppServerConnection {
-  return (launch, handlers = {}) =>
-    connectCodexAppServer(launch, handlers, spawnProcess, false, relayAs)
+  return (launch, handlers = {}, spawnImpl = spawnProcess) =>
+    connectCodexAppServer(launch, handlers, spawnImpl, false, relayAs)
 }
 
 export function openCodexAppServerConnection(

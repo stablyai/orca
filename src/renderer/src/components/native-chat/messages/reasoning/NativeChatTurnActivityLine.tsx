@@ -17,12 +17,11 @@ import { NativeChatCompactionRow } from '../notices/NativeChatCompactionRow'
 import { describeNativeChatRetryStatus } from '../../../../../../shared/native-chat/transcript/turns/native-chat-retry-status'
 import {
   describeNativeChatActiveTurnLabel,
+  formatNativeChatDuration,
   type NativeChatActiveTurnLabel
 } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
-import {
-  NativeChatReasoningBody,
-  NativeChatReasoningChevron
-} from './NativeChatReasoningDisclosure'
+import { NativeChatReasoningBody } from './NativeChatReasoningDisclosure'
+import { NativeChatTimelineRightSlot } from '../events/native-chat-timeline-row'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useRetryCountdownSeconds } from './use-retry-countdown-seconds'
@@ -47,7 +46,9 @@ function retryStatusLabel(
   remainingSeconds: number,
   t: Translate = translate
 ): string {
-  const { key, params } = describeNativeChatRetryStatus(retry, remainingSeconds)
+  const { key, params } = describeNativeChatRetryStatus(retry, remainingSeconds, (seconds) =>
+    formatNativeChatDuration(seconds, t)
+  )
   switch (key) {
     case 'rateLimitedRetryingInAttempts':
       return t(
@@ -215,7 +216,7 @@ export function NativeChatTurnActivityLine({
     <Collapsible open={open} onOpenChange={disclosure.setOpen}>
       {/* Keep one live region so label changes announce; overlay its trigger and place reasoning outside it. */}
       <div
-        className="group/reasoning relative flex min-h-6 items-center gap-1.5 text-sm leading-relaxed text-chat-foreground-faint"
+        className="group/timeline-row relative flex min-h-6 items-center gap-1.5 text-sm leading-relaxed text-chat-foreground-faint"
         data-native-chat-turn-activity="true"
         data-state={open ? 'open' : 'closed'}
         aria-live="polite"
@@ -248,7 +249,7 @@ export function NativeChatTurnActivityLine({
         )}
         {reasoning ? (
           <>
-            <NativeChatReasoningChevron />
+            <NativeChatTimelineRightSlot kind="chevron" open={open} className="ms-0 size-3.5" />
             <CollapsibleTrigger asChild>
               <button
                 type="button"

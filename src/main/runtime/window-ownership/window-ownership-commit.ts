@@ -173,6 +173,7 @@ export function commitOwnershipTransferSync(params: {
     !params.forceHolderSync
   ) {
     deliverHeldInputToCurrentOwners(state, ports, params.heldInputByPty, deliveredHeldPtys)
+    state.rememberAppliedClaims(plan.claimByWorkspace, plan.diff)
     return { ok: true, appliedChanges: [] }
   }
 
@@ -271,6 +272,7 @@ export function commitOwnershipTransferSync(params: {
     state.holderByPty.set(ptyId, to)
     movedPtys.push({ ptyId, fromWindowKey: from })
   }
+  state.rememberAppliedClaims(plan.claimByWorkspace, plan.diff)
   // Deliver any remaining heldInput for PTYs whose ownership settled on their current owner.
   deliverHeldInputToCurrentOwners(state, ports, params.heldInputByPty, deliveredHeldPtys)
 

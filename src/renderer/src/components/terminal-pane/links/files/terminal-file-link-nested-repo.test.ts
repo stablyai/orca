@@ -1,6 +1,6 @@
 // Real git: a diff header names its path from the root of the repository git ran in.
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, normalize } from 'node:path'
 import { Terminal } from '@xterm/headless'
@@ -14,6 +14,7 @@ import { useAppStore } from '@/store'
 import { removeTree } from '../../../../../../shared/file-write/windows-transient-lock-removal'
 import { composeWorktreeId } from '../../../../../../shared/worktree/id'
 import { openFilePathLinkAtBufferPosition } from './terminal-file-link-hit-testing'
+import { repoRootFileLinkHost } from './terminal-file-link-repo-root'
 import { createFilePathLinkProvider, type LinkHandlerDeps } from './terminal-link-handlers'
 import {
   startTerminalPathExistsProbe,
@@ -116,6 +117,29 @@ async function hoverablePane(cwd: string, rows: string[]) {
 const hover = (provider: ILinkProvider, row: number) =>
   new Promise<ILink[] | undefined>((resolve) => provider.provideLinks(row, resolve))
 
+function agePathAnswers(cache: TerminalPathExistsCache): void {
+  const aged = startTerminalPathExistsProbe(0)
+  for (const [key, entry] of Array.from(cache)) {
+    writeTerminalPathExistence(cache, key, entry.exists, aged)
+  }
+}
+
+async function openHoveredLinks(
+  provider: ILinkProvider,
+  row: number,
+  terminal: Terminal,
+  deps: Awaited<ReturnType<typeof hoverablePane>>['deps']
+): Promise<void> {
+  for (const link of (await hover(provider, row)) ?? []) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: activation reads only these MouseEvent fields.
+    link.activate(cmdClick as unknown as MouseEvent, link.text)
+    // The click fallback reads what the hover above asked the host.
+    openFilePathLinkAtBufferPosition(terminal.buffer.active, link.range.start, terminal.cols, deps)
+  }
+}
+
+const openedPaths = () => openDetectedFilePath.mock.calls.map(([path]) => normalize(String(path)))
+
 beforeEach(() => {
   openDetectedFilePath.mockClear()
   pathsExist.mockClear()
@@ -146,22 +170,10 @@ it.each([
   expect(headers).toHaveLength(3)
   const { terminal, deps, provider } = await hoverablePane(cwd, headers)
   for (const row of [1, 2, 3]) {
-    const links = await hover(provider, row)
-    for (const link of links ?? []) {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: activation reads only these MouseEvent fields.
-      link.activate(cmdClick as unknown as MouseEvent, link.text)
-      // The click fallback reads what the hover above asked the host.
-      openFilePathLinkAtBufferPosition(
-        terminal.buffer.active,
-        link.range.start,
-        terminal.cols,
-        deps
-      )
-    }
+    await openHoveredLinks(provider, row, terminal, deps)
   }
-  const opened = openDetectedFilePath.mock.calls.map(([path]) => normalize(String(path)))
   // `diff --git` names the file twice, `---` and `+++` once each; each is hovered, then clicked.
-  expect(opened).toEqual(Array(8).fill(join(app, file)))
+  expect(openedPaths()).toEqual(Array(8).fill(join(app, file)))
 })
 
 it.each([
@@ -185,11 +197,7 @@ it('asks an aged missing .git again only alongside a header re-check', async () 
   const { provider, deps } = await hoverablePane(join(app, 'src'), rows)
   await hover(provider, 1)
   await hover(provider, 2)
-  // Missing answers older than their 10 s lifetime.
-  const aged = startTerminalPathExistsProbe(0)
-  for (const [key] of [...deps.pathExistsCache].filter(([, entry]) => !entry.exists)) {
-    writeTerminalPathExistence(deps.pathExistsCache, key, false, aged)
-  }
+  agePathAnswers(deps.pathExistsCache)
   const marker = join(app, 'src', '.git')
   pathsExist.mockClear()
   // The header was found from the workspace root, so its re-hover leaves the `.git` answer as is.
@@ -201,4 +209,24 @@ it('asks an aged missing .git again only alongside a header re-check', async () 
   expect(pathsExist.mock.calls[0][0]).toEqual(
     expect.arrayContaining([marker, join(app, 'src', 'missing.ts')])
   )
+})
+
+it('click reuses an expired .git marker until hover re-probes it as removed', async () => {
+  const nested = join(app, 'src')
+  const marker = join(nested, '.git')
+  const { terminal, deps, provider } = await hoverablePane(nested, ['+++ b/src/app.ts'])
+  mkdirSync(marker)
+  try {
+    await hover(provider, 1)
+  } finally {
+    rmSync(marker, { recursive: true, force: true })
+  }
+  agePathAnswers(deps.pathExistsCache)
+  pathsExist.mockClear()
+  const host = { cwd: nested, worktreeId, worktreePath: app }
+  expect(repoRootFileLinkHost(host, deps.pathExistsCache)?.cwd).toBe(nested)
+  await openHoveredLinks(provider, 1, terminal, deps)
+  expect(pathsExist.mock.calls).toEqual([[expect.arrayContaining([marker])]])
+  expect(repoRootFileLinkHost(host, deps.pathExistsCache)?.cwd).toBe(app)
+  expect(openedPaths()).toEqual(Array(2).fill(join(app, 'src', 'app.ts')))
 })
