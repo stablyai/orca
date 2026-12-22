@@ -4,14 +4,14 @@ import { sideChatPaneKey } from '../../bots/mobile-bot-row-line'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import { botAskCount, feedAskRows, feedAskText } from '../feed-ask-rows'
-import type { useFeedAsks } from '../use-feed-asks'
+import type { FeedAsk } from '../use-feed-asks'
 import { useOpenFeedAsk } from '../use-open-feed-ask'
 import type { HomeBotRow } from './home-bot-rows'
 import type { HomeBotAskLine } from './MobileHomeBotListRow'
 
 /** Each asking bot's line for the Bots tab, by row key, in Feed's words and with Feed's taps. */
 export function useHomeBotAskLines(input: {
-  needsYou: Pick<ReturnType<typeof useFeedAsks>, 'asks'>
+  asks: readonly FeedAsk[]
   rows: readonly HomeBotRow[]
   now: number
   onOpenBot: (row: HomeBotRow, paneKey?: string) => void
@@ -20,8 +20,7 @@ export function useHomeBotAskLines(input: {
   askCount: number
 } {
   const t = useMobileTranslation()
-  const { rows, now, onOpenBot } = input
-  const { asks } = input.needsYou
+  const { asks, rows, now, onOpenBot } = input
   // A bot's chat asking: open the bot on that chat.
   const openChat = useCallback(
     (agent: AgentListRow) => {

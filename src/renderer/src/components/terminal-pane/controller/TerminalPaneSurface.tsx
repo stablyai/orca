@@ -27,6 +27,7 @@ import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { useWslHostStartCardReplacesPaneError } from '../pty-transport/recovery/wsl/use-wsl-host-stopped-pane'
 import { terminalPaneMenuAddToChat } from '../clipboard/terminal-pane-menu-copy-actions'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
@@ -274,6 +275,7 @@ export function TerminalPaneSurface({
             onContinueAgentSessionInNewSession={contextMenu.onContinueAgentSessionInNewSession}
             onForkAgentSession={() => void contextMenu.onForkAgentSession()}
             canToggleNativeChat={contextMenuCanToggleChat}
+            draftPaneKey={contextMenu.menuPane && makePaneKey(tabId, contextMenu.menuPane.leafId)}
             isNativeChatView={contextMenuIsChatView}
             onToggleNativeChat={handleContextMenuToggleNativeChat}
             canResumeInNewNativeChat={contextMenuCanResumeInChat}
