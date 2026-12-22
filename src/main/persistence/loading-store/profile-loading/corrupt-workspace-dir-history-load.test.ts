@@ -1,6 +1,7 @@
 import {
   closeTestStores,
   createStore,
+  makeRepo,
   testState,
   writeDataFile
 } from '../../persistence-test-harness'
@@ -14,6 +15,7 @@ import {
   computeWorktreePath,
   getWorktreePathSettings
 } from '../../../ipc/worktrees/paths/worktree-logic'
+import { buildDetectedCatalogWorktrees } from '../../../ipc/worktrees/listing/ssh-worktree-fallback'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -102,5 +104,40 @@ describe('loading a corrupt workspace directory history (#14016)', () => {
     store.updateSettings({ workspaceDir: '/srv/worktrees' })
     store.updateSettings({ workspaceDir: ' \t' })
     expect(newWorktreePath()).toBe(defaultWorktreePath)
+  })
+
+  it('keeps worktrees a blank workspace directory put in the repo visible (#23896)', async () => {
+    const repo = makeRepo({
+      path: '/repos/app',
+      externalWorktreeVisibility: 'hide',
+      externalWorktreeVisibilityLegacy: true
+    })
+    const worktreeAt = (path: string) => ({
+      path,
+      head: 'abc',
+      branch: 'refs/heads/fix',
+      isBare: false,
+      isMainWorktree: false
+    })
+    writeProfileSettings({ workspaceDir: '', nestWorkspaces: true })
+
+    for (let load = 0; load < 3; load += 1) {
+      const store = await createStore()
+      expect(store.getSettings().workspaceDirHistory).toEqual([{ path: '', nestWorkspaces: true }])
+      const listed = buildDetectedCatalogWorktrees(
+        store,
+        repo,
+        [worktreeAt('/repos/app/app/fix'), worktreeAt('/elsewhere/fix')],
+        { persist: false }
+      )
+      expect(listed.map(({ ownership, visible }) => ({ ownership, visible }))).toEqual([
+        { ownership: 'unknown-legacy', visible: true },
+        { ownership: 'external', visible: false }
+      ])
+      // The first pass saves the repair, so later loads read the default path back.
+      store.updateSettings({ nestWorkspaces: true })
+      store.flush()
+      await closeTestStores()
+    }
   })
 })

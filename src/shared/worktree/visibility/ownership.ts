@@ -145,6 +145,10 @@ export function classifyWorktreeOwnership(args: {
     return 'unknown-legacy'
   }
 
+  if (isInsideRepoWithBlankWorkspaceDirHistory(args)) {
+    return 'unknown-legacy'
+  }
+
   if (canClassifyAsExternal(args.worktree.path, args.knownOrcaLayouts)) {
     // An Orca-shaped path alone cannot prove creation; users can git worktree add there.
     return 'external'
@@ -251,6 +255,18 @@ function isUnderFlatOrUntrustedOrcaRoot(
     }
   }
   return false
+}
+
+/** A blank workspaceDir used to put worktrees in the repo; hiding them as external reads as lost work (#23896). */
+function isInsideRepoWithBlankWorkspaceDirHistory(args: {
+  repo: Pick<Repo, 'path'>
+  worktree: Pick<Worktree, 'path'>
+  settings: Pick<GlobalSettings, 'workspaceDirHistory'>
+}): boolean {
+  return (
+    (args.settings.workspaceDirHistory ?? []).some((layout) => !layout.path.trim()) &&
+    relativePathInsideRoot(args.repo.path, args.worktree.path) !== null
+  )
 }
 
 function canClassifyAsExternal(
