@@ -831,6 +831,7 @@ describe('the share guard', () => {
         'botShare.revokePhone',
         'pairing.getEndpoints',
         'pairing.provisionRelay',
+        'pairing.renewPhonePass',
         'status.get',
         'bots.activity',
         'bots.discord.state',
