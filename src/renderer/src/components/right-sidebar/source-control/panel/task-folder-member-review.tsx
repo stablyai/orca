@@ -15,6 +15,7 @@ import { useTranslate } from '@/i18n/use-translate'
 
 const MemberReview = createContext<{
   memberRootPath: string
+  onStatusChange?: () => void
   commit: (message: string) => Promise<{ success: true }>
   push: (options: Parameters<typeof pushTaskFolderMember>[3]) => Promise<void>
   refreshAndPush: (options: Parameters<typeof pushTaskFolderMember>[3]) => Promise<void>
@@ -26,11 +27,15 @@ export function TaskFolderMemberReview({
   task,
   hostId,
   member,
+  isAnchor,
+  platform,
   children
 }: {
   task: Worktree
   hostId: ExecutionHostId
   member: TaskFolderMemberCheckout
+  isAnchor: boolean
+  platform: NodeJS.Platform | undefined
   children: ReactNode
 }) {
   const route = useMemo(() => {
@@ -47,7 +52,13 @@ export function TaskFolderMemberReview({
     [member.checkoutPath]
   )
   return route ? (
-    <RoutedMemberReview route={route} task={task} member={member}>
+    <RoutedMemberReview
+      route={route}
+      task={task}
+      member={member}
+      isAnchor={isAnchor}
+      platform={platform}
+    >
       {children}
     </RoutedMemberReview>
   ) : (
@@ -65,15 +76,20 @@ function RoutedMemberReview({
   route,
   task,
   member,
+  isAnchor,
+  platform,
   children
 }: {
   route: TaskFolderSourceControlRoute
   task: Worktree
   member: TaskFolderMemberCheckout
+  isAnchor: boolean
+  platform: NodeJS.Platform | undefined
   children: ReactNode
 }) {
   const t = useTranslate()
   const {
+    onStatusChange,
     snapshot,
     stale,
     failure,
@@ -82,7 +98,7 @@ function RoutedMemberReview({
     refreshing,
     invalidateStatus,
     isCurrentSnapshot
-  } = useTaskFolderStatus(route, task.taskFolderRoot ?? task.path, member)
+  } = useTaskFolderStatus(route, task.taskFolderRoot ?? task.path, member, isAnchor, platform)
   const reviewed = snapshot?.repositories.find((repo) => repo.rootPath === member.checkoutPath)
   const expected = !failure && !stale && !reviewed?.error ? reviewed?.statusToken : undefined
   const proof = useRef({ snapshot, token: expected })
@@ -94,6 +110,7 @@ function RoutedMemberReview({
   const value = useMemo(
     () => ({
       memberRootPath: member.checkoutPath,
+      onStatusChange: isAnchor ? onStatusChange : undefined,
       commit: (message) => {
         invalidateStatus()
         return commitTaskFolderMember(route, {
@@ -141,7 +158,18 @@ function RoutedMemberReview({
         ).finally(loadStatus)
       }
     }),
-    [member, route, task.taskFolderRoot, task.path, failure, stale, loadStatus, invalidateStatus]
+    [
+      member,
+      route,
+      task.taskFolderRoot,
+      task.path,
+      failure,
+      stale,
+      loadStatus,
+      invalidateStatus,
+      onStatusChange,
+      isAnchor
+    ]
   )
   const verificationError =
     failure?.kind === 'failed'
