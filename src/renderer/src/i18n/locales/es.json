@@ -36715,5 +36715,24 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "La distribución de WSL '{{distro}}' no se está ejecutando.",
     "startAndRetry": "Iniciar y reintentar"
+  },
+  "agentHooks": {
+    "removeFailedTitle": "No se pudieron quitar los hooks de CLI para {{agent}}",
+    "removeFailedTitleCount": "No se pudieron quitar los hooks de CLI para {{n}} agentes",
+    "tryAgain": "Reintentar",
+    "copyPath": "Copiar ruta",
+    "copyPaths": "Copiar rutas",
+    "liveStatusFailedTitle": "No se pudo activar el estado en vivo para {{agent}}",
+    "liveStatusFailedTitleCount": "No se pudo activar el estado en vivo para {{n}} agentes",
+    "liveStatusFailedBody": "Corrige el error de sintaxis en el <file>archivo de configuración de {{agent}}</file> y vuelve a intentarlo.",
+    "liveStatusFailedBodyMany": "Corrige los errores de sintaxis en sus <file>archivos de configuración</file> y vuelve a intentarlo.",
+    "failedPermission": "Orca no tiene permiso para modificar el <file>archivo de configuración de {{agent}}</file>.",
+    "failedPermissionMany": "Orca no tiene permiso para modificar sus <file>archivos de configuración</file>.",
+    "failedRead": "Orca no pudo leer el <file>archivo de configuración de {{agent}}</file>.",
+    "failedReadMany": "Orca no pudo leer sus <file>archivos de configuración</file>.",
+    "failedDiskFull": "Tu disco está lleno.",
+    "failedNotFound": "Orca no pudo encontrar {{agent}} en este equipo.",
+    "failedVersion": "Esta versión de {{agent}} no es compatible con el estado en vivo.",
+    "failedSave": "Orca no pudo guardar tu configuración."
   }
 }

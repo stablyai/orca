@@ -37376,5 +37376,24 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "Дистрибутив WSL «{{distro}}» не запущен.",
     "startAndRetry": "Запустить и повторить"
+  },
+  "agentHooks": {
+    "removeFailedTitle": "Не удалось удалить CLI-хуки для {{agent}}",
+    "removeFailedTitleCount": "Не удалось удалить CLI-хуки для агентов: {{n}}",
+    "tryAgain": "Повторить",
+    "copyPath": "Копировать путь",
+    "copyPaths": "Копировать пути",
+    "liveStatusFailedTitle": "Не удалось включить живой статус для {{agent}}",
+    "liveStatusFailedTitleCount": "Не удалось включить живой статус для агентов: {{n}}",
+    "liveStatusFailedBody": "Исправьте синтаксическую ошибку в <file>файле настроек {{agent}}</file> и повторите попытку.",
+    "liveStatusFailedBodyMany": "Исправьте синтаксические ошибки в их <file>файлах настроек</file> и повторите попытку.",
+    "failedPermission": "У Orca нет разрешения на изменение <file>файла настроек {{agent}}</file>.",
+    "failedPermissionMany": "У Orca нет разрешения на изменение их <file>файлов настроек</file>.",
+    "failedRead": "Orca не удалось прочитать <file>файл настроек {{agent}}</file>.",
+    "failedReadMany": "Orca не удалось прочитать их <file>файлы настроек</file>.",
+    "failedDiskFull": "Ваш диск заполнен.",
+    "failedNotFound": "Orca не удалось найти {{agent}} на этом компьютере.",
+    "failedVersion": "Эта версия {{agent}} не поддерживает живой статус.",
+    "failedSave": "Orca не удалось сохранить ваши настройки."
   }
 }

@@ -1,4 +1,5 @@
 import { BrowserWindow, ipcMain, nativeTheme } from 'electron'
+import { AGENT_HOOK_NOTICE_CHANNEL } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
@@ -140,7 +141,7 @@ export function registerSettingsHandlers(
       import('./settings-set-handler'),
       import('./settings-update-side-effects')
     ])
-    const { sanitizedArgs, before, result } = await handleSettingsSet(
+    const { sanitizedArgs, before, result, hookResult } = await handleSettingsSet(
       store,
       agentAwakeService,
       event,
@@ -159,6 +160,19 @@ export function registerSettingsHandlers(
         applySideEffects: applySettingsUpdateSideEffects
       }
     )
+    if (hookResult) {
+      const { noteAgentHookSettingsEdit } =
+        await import('../../agent-hooks/installation/first-cli-launch-hook-notice')
+      const turnedOn = sanitizedArgs.agentStatusHooksEnabled === true
+      const finish = noteAgentHookSettingsEdit(store, before, result, turnedOn)
+      void hookResult.then((statuses) =>
+        finish(statuses, (next) => {
+          if (!event.sender.isDestroyed()) {
+            event.sender.send(AGENT_HOOK_NOTICE_CHANNEL, next)
+          }
+        })
+      )
+    }
     if ('appIcon' in sanitizedArgs && before.appIcon !== result.appIcon) {
       const { applyAppIcon } = await import('../../window/desktop-integration/app-icon')
       applyAppIcon(result.appIcon)
