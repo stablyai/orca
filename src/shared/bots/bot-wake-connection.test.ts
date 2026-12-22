@@ -53,6 +53,7 @@ const BOT_FIELD_WAKE_CLASSIFICATION: Record<keyof Bot, 'wake' | 'other'> = {
   lookAround: 'other',
   tidyUp: 'other',
   itemsStale: 'other',
+  chatContext: 'other',
   itemsSeen: 'other',
   itemsCleared: 'other',
   itemsSeenBy: 'other',

@@ -19,8 +19,7 @@ import type {
 
 export type { BotActiveWorkTurn }
 import { type BotItemAccess, botItemListScope } from './bot-item-access'
-import type { BotWorkAddress } from './bot-work-store'
-import { chatRoot } from './bot-unanswered-question-note'
+import { activeWorkersOf } from './bot-active-work-workers'
 
 const FRESH_MS = 15_000
 const MAX_CACHE_ENTRIES = 128
@@ -289,15 +288,6 @@ const scopeKey = ({ items, workers, chatIds }: BotActiveWorkScope): string =>
     ...(chatIds ? [chatIds] : [])
   ])
 
-/** With `chatIds`, only workers a turn of those chats started (a chat records its workers under
- *  the session it ran in, so a /clear successor's are matched by their root too). */
-const startedIn = (chatIds: readonly string[] | undefined) =>
-  chatIds
-    ? (address: BotWorkAddress) =>
-        address.source === 'chat' &&
-        (chatIds.includes(address.externalId) || chatIds.includes(chatRoot(address.externalId)))
-    : undefined
-
 /** The runtime's reads for a turn of one of `botId`'s chats. */
 export function readBotActiveWork(
   runtime: OrcaRuntimeService,
@@ -325,8 +315,7 @@ export function readBotActiveWork(
         ...(options?.skipCounts ? { skipCounts: true } : {})
       }),
     views: (items) => runtime.botItems.views(items),
-    workers: async () =>
-      scope.workers ? runtime.botWork.listActive(botId, startedIn(scope.chatIds)) : [],
+    workers: () => activeWorkersOf(runtime, botId, scope),
     staleDays,
     turn,
     ...(scope.chatIds ? { ownChat: true } : {})

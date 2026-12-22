@@ -72,6 +72,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   workers = []
+  dispatchLinks = {}
   items.dispose()
   db.close()
   rmSync(directory, { recursive: true, force: true })
@@ -86,15 +87,29 @@ const runtime = () =>
         list: async (query: Parameters<BotItemsStore['list']>[0]) => items.list(query)
       }),
       views: async (records: BotItemRecord[]) =>
-        records.map((record) => ({ ...record, links: [], wait: null, chat: { id: record.chatId } }))
+        records.map((record) => ({
+          ...record,
+          links: dispatchLinks[record.title]
+            ? [{ kind: 'dispatch' as const, ref: dispatchLinks[record.title]! }]
+            : [],
+          wait: null,
+          chat: { id: record.chatId }
+        }))
     },
     botWork: {
-      listActive: async (_botId: string, keep?: (address: BotWorkAddress) => boolean) =>
-        workers.filter(({ address }) => !keep || keep(address)).map(({ summary }) => summary)
+      listActive: async (
+        _botId: string,
+        keep?: (address: BotWorkAddress, dispatchId: string) => boolean
+      ) =>
+        workers
+          .filter(({ address, summary }) => !keep || keep(address, summary.dispatchId))
+          .map(({ summary }) => summary)
     }
   }) as never
 
 let workers: { address: BotWorkAddress; summary: BotWorkerSummary }[] = []
+// Item title -> the dispatch it links, as the item views report it.
+let dispatchLinks: Record<string, string> = {}
 const worker = (chatId: string, title: string) => ({
   address: { source: 'chat' as const, externalId: chatId },
   summary: {
@@ -320,4 +335,27 @@ it("narrows only an owner chat's context to its own items or nothing, and leaves
   const teammate = await turnText(TEAMMATE_CHAT, undefined, { chatContext: 'none' })
   expect(teammate).toContain('Teammate report draft')
   expect(teammate).not.toContain('your owner set this chat')
+})
+
+it('keeps, for an own chat, a worker another chat started when it is linked to one of its items', async () => {
+  // Newer items push the linked one past what the read lists, so only the worker can show it.
+  for (let n = 0; n < 13; n++) {
+    items.add(
+      {
+        ownerBotId: BOT,
+        chatId: OWNER_CHAT,
+        source: { kind: 'home', title: null },
+        actsForAccounts: null,
+        title: `Newer item ${n}`,
+        status: 'working',
+        links: []
+      },
+      { kind: 'bot', botId: BOT, chatId: OWNER_CHAT }
+    )
+  }
+  workers = [worker(OTHER_OWNER_CHAT, 'Linked worker'), worker(OTHER_OWNER_CHAT, 'Stranger')]
+  dispatchLinks = { 'Owner invite delay': 'dispatch-Linked worker' }
+  const own = await turnText(OWNER_CHAT, undefined, { chatContext: 'own' })
+  expect(own).toContain('Linked worker')
+  expect(own).not.toContain('Stranger')
 })

@@ -137,10 +137,10 @@ export class BotWorkRecord {
   private async listRows(
     botId: string,
     mode: BotWorkReadMode,
-    keep?: (address: BotWorkAddress) => boolean
+    keep?: (address: BotWorkAddress, dispatchId: string) => boolean
   ): Promise<BotWorkerSummary[]> {
     const live = await this.deps.store().liveRows(botId)
-    const rows = keep ? live.filter((row) => keep(row.address)) : live
+    const rows = keep ? live.filter((row) => keep(row.address, row.dispatchId)) : live
     if (rows.length === 0) {
       return []
     }
@@ -219,7 +219,7 @@ export class BotWorkRecord {
    *  skipping remote workspace RPCs and workspaces of rows active-work never shows. */
   listActive(
     botId: string,
-    keep?: (address: BotWorkAddress) => boolean
+    keep?: (address: BotWorkAddress, dispatchId: string) => boolean
   ): Promise<BotWorkerSummary[]> {
     return this.listRows(botId, 'active', keep)
   }
