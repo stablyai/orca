@@ -22,6 +22,7 @@ import { installOrcaServerSignIn } from '../../orca-profiles/orca-server-sign-in
 import { installGoogleConnect } from '../../google/google-connect-slot'
 import { setBotToolSignInBrowser } from '../../bots/tool-oauth/bot-tool-sign-in-browser-slot'
 import { createDesktopStatusBarVisibilitySource } from '../../window/window-list/window-status-bar-visibility'
+import { listLiveDaemonPtyIds } from '../../daemon/providers/lifecycle/daemon-provider-state'
 
 export type DesktopAccountServiceDeps = {
   store: Store
@@ -43,7 +44,10 @@ export async function initializeMainProcessAccountServices(
     isQuitting
   )
   const services = createProviderAccountServices(store, {
-    codexAccountLifecycle: { onHostSystemDefaultSelected: core.codexSessionMigration.requestRun },
+    codexAccountLifecycle: {
+      onHostSystemDefaultSelected: core.codexSessionMigration.requestRun,
+      listLiveCodexPtyIds: listLiveDaemonPtyIds
+    },
     setClaudeStatusLineListener: (listener) =>
       agentHookServer.setClaudeStatusLineListener(listener),
     statusBarVisibility: createDesktopStatusBarVisibilitySource(),

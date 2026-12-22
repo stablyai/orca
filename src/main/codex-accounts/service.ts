@@ -31,6 +31,7 @@ import type {
 import { toCodexManagedAccountSummary } from './account-management/codex-account-service-types'
 import { CODEX_LOGIN_CANCELLED_MESSAGE } from '../../shared/agent-accounts/codex/codex-auth-errors'
 import type { HostAccountSignInChannel } from '../../shared/agent-accounts/host-account-sign-in-types'
+import { pruneCodexPaneAccountsForRemovedAccount } from '../codex/configuration/homes/codex-pane-account-registry'
 
 async function killLoginProcessTree(
   child: CodexLoginChild,
@@ -112,7 +113,9 @@ export class CodexAccountService {
           validate
         ),
       removeManagedHome: this.managedHomes.safeRemove.bind(this.managedHomes),
-      discardResetAttempts: (accountId) => this.resetCredits.discardForRemovedAccount(accountId)
+      discardResetAttempts: (accountId) => this.resetCredits.discardForRemovedAccount(accountId),
+      pruneRemovedAccountPanes: (accountId) =>
+        pruneCodexPaneAccountsForRemovedAccount(accountId, lifecycle.listLiveCodexPtyIds)
     })
     this.registration = new CodexAccountRegistration({
       store,

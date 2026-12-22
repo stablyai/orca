@@ -48,6 +48,7 @@ type CodexAccountSelectionDependencies = {
   ) => ResolvedCodexIdentity
   removeManagedHome: (candidatePath: string, expectedAccountId: string) => Promise<void>
   discardResetAttempts: (accountId: string) => Promise<void>
+  pruneRemovedAccountPanes?: (accountId: string) => Promise<void>
 }
 
 export class CodexAccountSelection {
@@ -123,6 +124,11 @@ export class CodexAccountSelection {
     } catch (error) {
       // Removal already succeeded; retain the ledger's safety guards if cleanup fails.
       console.warn('[codex-accounts] Removed account, but credit ledger cleanup failed:', error)
+    }
+    try {
+      await this.dependencies.pruneRemovedAccountPanes?.(accountId)
+    } catch (error) {
+      console.warn('[codex-accounts] Removed account, but pane registry cleanup failed:', error)
     }
     if (selectionChanged) {
       const accountTarget = getCodexSelectionTargetForAccount(account)

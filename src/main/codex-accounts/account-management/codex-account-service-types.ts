@@ -30,6 +30,7 @@ export type CodexAccountServiceLifecycle = {
     accountId: string
     codexHome: string
   }) => Promise<void> | void
+  listLiveCodexPtyIds?: (ptyIds: readonly string[]) => Promise<readonly string[] | null>
 }
 
 export type ManagedCodexHomeLocation = {

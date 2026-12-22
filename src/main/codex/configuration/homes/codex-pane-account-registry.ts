@@ -4,6 +4,11 @@ import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesy
 import { dirname, join } from 'node:path'
 import { getOrcaUserDataPath } from './codex-home-paths'
 import { CodexPaneAccountRegistryMutations } from './codex-pane-account-registry-mutations'
+import {
+  isAuthoritativeCodexPaneAccountRegistry,
+  isRetainedManagedHostCodexPaneRecord,
+  parseCodexPaneAccountRegistry
+} from './codex-pane-account-registry-parse'
 import type {
   CodexPaneAccountRecord,
   CodexPaneAccountRegistryFile,
@@ -30,7 +35,7 @@ function readRegistryOrNull(): CodexPaneAccountRegistryFile | null {
     if (!isDefinitiveAbsence(error)) {
       return null
     }
-    cachedRegistry = parseRegistry(null)
+    cachedRegistry = parseCodexPaneAccountRegistry(null)
     return cachedRegistry
   }
   return cacheRegistryJson(rawRegistry)
@@ -39,8 +44,8 @@ function readRegistryOrNull(): CodexPaneAccountRegistryFile | null {
 function cacheRegistryJson(rawRegistry: string): CodexPaneAccountRegistryFile {
   // Cache salvaged/corrupt parse results; rereading unchanged bytes cannot recover more state.
   const parsedRegistry = parseRegistryJson(rawRegistry)
-  cachedRegistryIsAuthoritative = isAuthoritativeRegistry(parsedRegistry)
-  cachedRegistry = parseRegistry(parsedRegistry)
+  cachedRegistryIsAuthoritative = isAuthoritativeCodexPaneAccountRegistry(parsedRegistry)
+  cachedRegistry = parseCodexPaneAccountRegistry(parsedRegistry)
   if (!cachedRegistryIsAuthoritative) {
     cachedRegistry.legacyWslAttributionUnknown = true
   }
@@ -74,74 +79,6 @@ function readRegistryOrThrow(): CodexPaneAccountRegistryFile {
     throw new Error('Codex pane account registry could not be read')
   }
   return registry
-}
-
-function isAuthoritativeRegistry(parsed: unknown): boolean {
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    return false
-  }
-  const panes = (parsed as Partial<CodexPaneAccountRegistryFile>).panes
-  const version = (parsed as Partial<CodexPaneAccountRegistryFile>).version
-  const legacyWslAttributionUnknown = (parsed as Partial<CodexPaneAccountRegistryFile>)
-    .legacyWslAttributionUnknown
-  return (
-    version === 2 &&
-    Boolean(panes) &&
-    typeof panes === 'object' &&
-    !Array.isArray(panes) &&
-    Object.values(panes).every(isPaneAccountRecord) &&
-    (legacyWslAttributionUnknown === undefined || legacyWslAttributionUnknown === true)
-  )
-}
-
-function parseRegistry(parsed: unknown): CodexPaneAccountRegistryFile {
-  const empty: CodexPaneAccountRegistryFile = { version: 2, panes: {} }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    return empty
-  }
-  const panes = (parsed as Partial<CodexPaneAccountRegistryFile>).panes
-  if (!panes || typeof panes !== 'object' || Array.isArray(panes)) {
-    return empty
-  }
-  if ((parsed as Partial<CodexPaneAccountRegistryFile>).legacyWslAttributionUnknown === true) {
-    empty.legacyWslAttributionUnknown = true
-  }
-  for (const [ptyId, record] of Object.entries(panes)) {
-    if (isPaneAccountRecord(record)) {
-      const homeRoute = readPaneHomeRoute(record.homeRoute)
-      empty.panes[ptyId] = {
-        selectionKey: record.selectionKey,
-        accountId: record.accountId,
-        ...(homeRoute ? { homeRoute } : {})
-      }
-    }
-  }
-  return empty
-}
-
-function isPaneAccountRecord(value: unknown): value is CodexPaneAccountRecord {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return false
-  }
-  const record = value as Partial<CodexPaneAccountRecord>
-  return (
-    (record.selectionKey === 'host' ||
-      (typeof record.selectionKey === 'string' && /^wsl:.+/.test(record.selectionKey))) &&
-    (record.accountId === null || typeof record.accountId === 'string')
-  )
-}
-
-// Older builds called shared-home panes with pane-local CODEX_HOME 'custom-home'.
-function readPaneHomeRoute(value: unknown): CodexPaneHomeRoute | undefined {
-  if (value === 'custom-home') {
-    return 'shared-home'
-  }
-  return value === 'real-home' ||
-    value === 'shared-home' ||
-    value === 'account-home' ||
-    value === 'wsl-home'
-    ? value
-    : undefined
 }
 
 function writeRegistry(registry: CodexPaneAccountRegistryFile): boolean {
@@ -197,7 +134,7 @@ export async function warmCodexPaneAccounts(): Promise<void> {
   if (!cachedRegistry) {
     await (registryReadInFlight ??= warmRegistryAsync())
   }
-  if (cachedRegistry && mutations.getPendingRegistry()) {
+  if (cachedRegistry && cachedRegistryIsAuthoritative && mutations.getPendingRegistry()) {
     await mutations.flushAsync(getRegistryPath(), () => (cachedRegistryIsAuthoritative = true))
   }
 }
@@ -223,7 +160,7 @@ function warmRegistryAsync(): Promise<void> {
       },
       (error: unknown) => {
         if (registryReadInFlight === read && !cachedRegistry && isDefinitiveAbsence(error)) {
-          cachedRegistry = parseRegistry(null)
+          cachedRegistry = parseCodexPaneAccountRegistry(null)
         }
       }
     )
@@ -295,14 +232,24 @@ export function hasAnyRecordedLegacyWslCodexPane(): boolean {
 export const getCachedAuthoritativeCodexPaneRegistry = (): CodexPaneAccountRegistryFile | null =>
   cachedRegistry && cachedRegistryIsAuthoritative ? cachedRegistry : null
 
-export function hasRecordedManagedHostCodexPane(): boolean {
-  return Object.values(readRegistry().panes).some(
-    (record) =>
-      record.selectionKey === 'host' &&
-      (record.homeRoute === undefined ||
-        record.homeRoute === 'shared-home' ||
-        (record.homeRoute === 'account-home' && record.accountId !== null))
+export function hasRecordedManagedHostCodexPane(existingAccountIds?: ReadonlySet<string>): boolean {
+  return Object.values(readRegistry().panes).some((record) =>
+    isRetainedManagedHostCodexPaneRecord(record, existingAccountIds)
   )
+}
+
+export async function pruneCodexPaneAccountsForRemovedAccount(
+  accountId: string,
+  listLivePtyIds?: (ptyIds: readonly string[]) => Promise<readonly string[] | null>
+): Promise<void> {
+  await warmCodexPaneAccounts()
+  await mutations.pruneRemovedAccount({
+    accountId,
+    registryPath: getRegistryPath(),
+    getAuthoritativeRegistry: getCachedAuthoritativeCodexPaneRegistry,
+    listLivePtyIds,
+    onWritten: () => (cachedRegistryIsAuthoritative = true)
+  })
 }
 
 /** livePtyIds must be authoritative daemon inventory. */

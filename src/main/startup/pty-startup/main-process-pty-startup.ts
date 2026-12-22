@@ -133,6 +133,13 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
   agentHookServer.setTmuxManagedPtyResolver(
     createLocalTmuxManagedPtyResolver(installLocalHookRootEvidence(agentHookServer))
   )
+  const existingCodexAccountIds = (): ReadonlySet<string> | undefined => {
+    if (!state.store) {
+      return undefined
+    }
+    const accounts = state.store.getSettings().codexManagedAccounts
+    return Array.isArray(accounts) ? new Set(accounts.map((account) => account.id)) : undefined
+  }
   const runDaemonPtyProviderStartup = async (
     options: Partial<DeferredDaemonInitContext> & { signal: AbortSignal; lazy: boolean }
   ): Promise<void> => {
@@ -166,9 +173,9 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
       options.onCommitted?.()
     }
     // Retained shells keep their launch-time Codex home despite routing changes.
-    const { hasRetainedManagedHostPane, hasAnyRetainedCodexPane } =
-      await inspectRecordedRetainedCodexPanes()
-    if (state.core.codexRuntimeHome && hasAnyRetainedCodexPane) {
+    const { hasRetainedManagedHostPane, hasAnyRetainedCodexPane, hasRemovedAccountPane } =
+      await inspectRecordedRetainedCodexPanes(existingCodexAccountIds())
+    if (state.core.codexRuntimeHome && (hasAnyRetainedCodexPane || hasRemovedAccountPane)) {
       const livePtyIds = await listLiveDaemonPtyIds()
       if (livePtyIds) {
         reconcileCodexPaneAccountsWithLivePtys(livePtyIds)
@@ -216,7 +223,8 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
       const launchSignal = getHostDaemonLaunchSignal()
       const hasRetainedCodexPane =
         !state.isServeMode && state.store !== null
-          ? (await inspectRecordedRetainedCodexPanes()).hasAnyRetainedCodexPane
+          ? (await inspectRecordedRetainedCodexPanes(existingCodexAccountIds()))
+              .hasAnyRetainedCodexPane
           : false
       const deferStartup = await shouldDeferDesktopDaemonStartup({
         isServeMode: state.isServeMode,

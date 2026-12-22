@@ -64,3 +64,64 @@ it('refreshes usage for a saved selection whose runtime auth sync throws', async
   expect(store.getSettings().activeCodexManagedAccountId).toBe('account-a')
   expect(refreshedWhileSelected).toEqual(['account-a'])
 })
+
+it('prunes dead pane bindings for a removed account while preserving live panes', async () => {
+  const previousUserDataPath = process.env.ORCA_USER_DATA_PATH
+  process.env.ORCA_USER_DATA_PATH = testState.userDataDir
+  const { _internals, getCodexPaneAccount, recordCodexPaneAccount } =
+    await import('../../codex/configuration/homes/codex-pane-account-registry')
+  _internals.resetCache()
+  try {
+    const home = createManagedAuth(
+      testState.userDataDir,
+      'account-a',
+      createCodexAuthJson('a@example.test', 'acct-a', 'a')
+    )
+    const store = createStore(
+      createSettings({
+        activeCodexManagedAccountId: 'account-a',
+        codexManagedAccounts: [
+          createCodexAccountRecord('account-a', 'a@example.test', 'acct-a', home)
+        ]
+      })
+    )
+    const rateLimits = {
+      evictInactiveCodexCache: () => {},
+      deleteAccountReadings: () => {},
+      refreshForCodexAccountChange: async () => {}
+    }
+    const { CodexRuntimeHomeService } = await import('../runtime-home-service')
+    const { CodexAccountService } = await import('../service')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: account code reads only getSettings and updateSettings, which the double implements; Store is a class.
+    const accountStore = store as unknown as Store
+    const service = new CodexAccountService(
+      accountStore,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: remove calls only evictInactiveCodexCache, deleteAccountReadings, and refreshForCodexAccountChange; RateLimitService is a class.
+      rateLimits as unknown as RateLimitService,
+      new CodexRuntimeHomeService(accountStore),
+      { listLiveCodexPtyIds: async () => ['live-a'] }
+    )
+    recordCodexPaneAccount('dead-a', {
+      selectionKey: 'host',
+      accountId: 'account-a',
+      homeRoute: 'account-home'
+    })
+    recordCodexPaneAccount('live-a', {
+      selectionKey: 'host',
+      accountId: 'account-a',
+      homeRoute: 'account-home'
+    })
+
+    await service.removeAccount('account-a')
+
+    expect(getCodexPaneAccount('dead-a')).toBeNull()
+    expect(getCodexPaneAccount('live-a')).toMatchObject({ accountId: 'account-a' })
+  } finally {
+    _internals.resetCache()
+    if (previousUserDataPath === undefined) {
+      delete process.env.ORCA_USER_DATA_PATH
+    } else {
+      process.env.ORCA_USER_DATA_PATH = previousUserDataPath
+    }
+  }
+})

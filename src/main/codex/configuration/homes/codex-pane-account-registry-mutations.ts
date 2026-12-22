@@ -27,6 +27,11 @@ export class CodexPaneAccountRegistryMutations {
   constructor(private readonly dependencies: MutationStoreDependencies) {}
 
   record(ptyId: string, record: CodexPaneAccountRecord | null): void {
+    this.stage(ptyId, record)
+    this.flush()
+  }
+
+  private stage(ptyId: string, record: CodexPaneAccountRecord | null): void {
     this.writeEpoch += 1
     this.hadWriteSinceReset = true
     this.pending.delete(ptyId)
@@ -38,7 +43,73 @@ export class CodexPaneAccountRegistryMutations {
         console.warn('[codex-pane-accounts] Dropped oldest pending registry mutation at capacity')
       }
     }
-    this.flush()
+  }
+
+  async pruneRemovedAccount(args: {
+    accountId: string
+    registryPath: string
+    getAuthoritativeRegistry: () => CodexPaneAccountRegistryFile | null
+    listLivePtyIds?: (ptyIds: readonly string[]) => Promise<readonly string[] | null>
+    onWritten: () => void
+  }): Promise<void> {
+    await this.waitForFlush()
+    const registry = args.getAuthoritativeRegistry()
+    if (!registry) {
+      return
+    }
+    const candidateRecords = new Map<string, CodexPaneAccountRecord>()
+    for (const ptyId of [...Object.keys(registry.panes), ...this.pending.keys()]) {
+      const effective = this.pending.has(ptyId) ? this.pending.get(ptyId) : registry.panes[ptyId]
+      if (effective && effective.accountId === args.accountId) {
+        candidateRecords.set(ptyId, effective)
+      }
+    }
+    const candidateIds = [...candidateRecords.keys()]
+    if (candidateIds.length === 0 || !args.listLivePtyIds) {
+      return
+    }
+    const livePtyIds = await args.listLivePtyIds(candidateIds)
+    if (!livePtyIds) {
+      return
+    }
+    await this.waitForFlush()
+    const currentRegistry = args.getAuthoritativeRegistry()
+    if (!currentRegistry) {
+      return
+    }
+    const liveSet = new Set(livePtyIds)
+    let staged = false
+    for (const ptyId of candidateIds) {
+      if (liveSet.has(ptyId)) {
+        continue
+      }
+      const effective = this.pending.has(ptyId)
+        ? this.pending.get(ptyId)
+        : currentRegistry.panes[ptyId]
+      // Skip if a concurrent spawn/teardown replaced the record observed before listLivePtyIds.
+      if (effective !== candidateRecords.get(ptyId)) {
+        continue
+      }
+      if (!(ptyId in currentRegistry.panes)) {
+        this.pending.delete(ptyId)
+        this.writeEpoch += 1
+        if (this.pending.size === 0 && !this.needsPersistence) {
+          this.clearRetryState()
+        }
+      } else {
+        this.stage(ptyId, null)
+        staged = true
+      }
+    }
+    if (staged) {
+      await this.flushAsync(args.registryPath, args.onWritten)
+    }
+  }
+
+  private async waitForFlush(): Promise<void> {
+    while (this.flushInFlight) {
+      await this.flushInFlight
+    }
   }
 
   flush(): void {
