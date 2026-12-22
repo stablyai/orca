@@ -476,7 +476,11 @@ it.each('command,model,other,mixed,edit,approval,stop,detached,opening,bound car
   }
 )
 
-it.each('ended,changed,provider changed,replacement,refused,lost,Pi settling,Pi retry'.split(','))(
+it.each(
+  'ended,changed,provider changed,replacement,unconfirmed,refused,lost,Pi settling,Pi retry'.split(
+    ','
+  )
+)(
   'keeps an admitted batch bound through enqueue when the turn or reply is %s',
   async (scenario) => {
     const finish = await seedQueue(['one', 'two'].map(hostTestMessage))
@@ -543,7 +547,8 @@ it.each('ended,changed,provider changed,replacement,refused,lost,Pi settling,Pi 
         )
         return outcome.state === 'admitted' ? settled.promise : outcome
       }
-      const activeTurnIds = new Set([scenario === 'provider changed' ? 'B' : batch.liveTurnId])
+      const turnId = scenario === 'provider changed' ? 'B' : batch.liveTurnId
+      const activeTurnIds = new Set([turnId])
       const request = async (method: string, params?: { expectedTurnId?: string }) => {
         writes.push([method, params?.expectedTurnId])
         activeTurnIds.clear()
@@ -556,6 +561,8 @@ it.each('ended,changed,provider changed,replacement,refused,lost,Pi settling,Pi 
         threadId: 'thread',
         options: new Map(),
         activeTurnIds,
+        admittedProgram:
+          scenario === 'unconfirmed' ? undefined : { turnId, program: 'standard' as const },
         dispatchEchoes: createCodexDispatchEchoes(),
         turnOpenWaits: createCodexTurnOpenWaits(),
         connection: { request }
