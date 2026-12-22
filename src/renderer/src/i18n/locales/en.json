@@ -24264,6 +24264,22 @@
         "checks_other": "{{count}} checks",
         "last-check": "Last goal check"
       },
+      "piGoal": {
+        "label": "Goal",
+        "statusLabel": "Status",
+        "objectiveLabel": "Goal",
+        "usageLabel": "Usage",
+        "tokenUsage": "{{used}} / {{budget}} tokens",
+        "status": {
+          "active": "active",
+          "continuation": "continuing",
+          "paused": "paused",
+          "resumed": "resumed",
+          "cleared": "cleared",
+          "budgetLimited": "budget reached",
+          "complete": "achieved"
+        }
+      },
       "fileLinks": {
         "notFound": "File not found: {{value0}}",
         "unverifiable": "Couldn't check {{value0}}: {{value1}}",
@@ -25822,6 +25838,7 @@
       }
     },
     "agentSessionContinuation": {
+      "notRevealed": "Orca found the terminal but could not open it. Check the destination workspace and try again.",
       "openTerminal": "Open terminal",
       "wakeNotice": "Opening a sleeping terminal will wake it.",
       "notLocated": "Could not locate the terminal. Check the original connection and workspace.",

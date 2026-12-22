@@ -19,8 +19,15 @@ import { createdTerminalLeafId } from '../web-runtime-terminal-identity'
 function navigationAt(worktreeId: string) {
   const state = useAppStore.getState()
   const tabId = resolveWebSessionVisibleTabId(state, worktreeId)
+  // The destination's own tab and pane are checked separately, including our requested focus.
+  const activeTab =
+    state.activeWorktreeId && state.activeWorktreeId !== worktreeId
+      ? resolveWebSessionVisibleTabId(state, state.activeWorktreeId)
+      : null
   return {
     workspace: state.activeWorktreeId,
+    activeTab,
+    activeLeaf: activeTab ? state.terminalLayoutsByTabId[activeTab]?.activeLeafId : undefined,
     host: state.activeWorkspaceExecutionHostId,
     tabId,
     leafId: tabId ? state.terminalLayoutsByTabId[tabId]?.activeLeafId : undefined
@@ -34,16 +41,20 @@ export function captureHandoffReveal(owner: WebSessionIntentOwner, worktreeId: s
   return async (
     terminal: CreatedAgentTerminalIdentity,
     eligible: () => boolean
-  ): Promise<boolean | 'navigation-cancelled'> => {
+  ): Promise<boolean | 'navigation-cancelled' | 'not-revealed'> => {
     if (!terminal.tabId || owner.pairingRevision === undefined) {
-      return false
+      return 'not-revealed'
     }
     const tabId = webTerminalMirroredTabId(terminal.tabId)
     const leafId = createdTerminalLeafId(terminal)
     let moved = false
     const navigationCurrent = () => {
       const now = navigationAt(worktreeId)
-      const sameWorkspace = now.workspace === initial.workspace && now.host === initial.host
+      const sameWorkspace =
+        now.workspace === initial.workspace &&
+        now.host === initial.host &&
+        now.activeTab === initial.activeTab &&
+        now.activeLeaf === initial.activeLeaf
       const atDestination = now.workspace === worktreeId && now.host === host
       const samePane = now.tabId === initial.tabId && now.leafId === initial.leafId
       const atTarget = now.tabId === tabId && (!leafId || now.leafId === leafId)
@@ -52,7 +63,7 @@ export function captureHandoffReveal(owner: WebSessionIntentOwner, worktreeId: s
     }
     const current = () => navigationCurrent() && eligible()
     if (!current()) {
-      return moved ? 'navigation-cancelled' : false
+      return moved ? 'navigation-cancelled' : 'not-revealed'
     }
     const revealed = await revealRecoveredHandoff(
       owner,
@@ -62,7 +73,7 @@ export function captureHandoffReveal(owner: WebSessionIntentOwner, worktreeId: s
       current,
       initial.tabId
     ).catch(() => false)
-    return !revealed && !navigationCurrent() ? 'navigation-cancelled' : revealed
+    return revealed || (navigationCurrent() ? 'not-revealed' : 'navigation-cancelled')
   }
 }
 

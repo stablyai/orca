@@ -53,6 +53,15 @@ export function notifyStartUnconfirmed(
         if (!receipt.findAfterReconnect || found === 'navigation-cancelled') {
           return
         }
+        if (found === 'not-revealed') {
+          toast.warning(
+            translate(
+              'components.agentSessionContinuation.notRevealed',
+              'Orca found the terminal but could not open it. Check the destination workspace and try again.'
+            )
+          )
+          return
+        }
         if (!found) {
           toast.warning(
             translate(

@@ -53,6 +53,43 @@ export async function callFromWindow(
   settingsReader?: RemoteServerPolicySettingsReader,
   readDesktopConnectorAccount: () => string | null = () => null
 ): Promise<RuntimeRpcResponse<unknown>> {
+  const isTerminalCreate =
+    args.method === 'terminal.createAgentSession' || args.method === 'session.tabs.createTerminal'
+  const create = isTerminalCreate ? { dispatched: false } : undefined
+  try {
+    return await runWindowCall(
+      getUserDataPath,
+      recordAnswer,
+      args,
+      settingsReader,
+      readDesktopConnectorAccount,
+      create
+    )
+  } catch (error) {
+    // Environment resolution and account preparation can reject before any frame is sent.
+    if (!create || create.dispatched || (error instanceof Error && error.name === 'AbortError')) {
+      throw error
+    }
+    return {
+      id: args.method,
+      ok: false,
+      error: {
+        code: 'runtime_error',
+        message: error instanceof Error ? error.message : String(error),
+        data: { notDispatched: true }
+      }
+    }
+  }
+}
+
+async function runWindowCall(
+  getUserDataPath: () => string,
+  recordAnswer: RecordRuntimeEnvironmentAnswer | undefined,
+  args: WindowCallArgs,
+  settingsReader: RemoteServerPolicySettingsReader | undefined,
+  readDesktopConnectorAccount: () => string | null,
+  create: { dispatched: boolean } | undefined
+): Promise<RuntimeRpcResponse<unknown>> {
   const slackSetup =
     args.method === BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD
       ? getCompiledSchema(BotSlackSetUpForAccount).safeParse(args.params)
@@ -65,13 +102,8 @@ export async function callFromWindow(
     }
   }
   const environment = await resolveEnvironment(getUserDataPath(), args.selector)
-  const isTerminalCreate =
-    args.method === 'terminal.createAgentSession' || args.method === 'session.tabs.createTerminal'
   if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
-    return manuallyDisconnectedResponse(
-      environment,
-      isTerminalCreate ? 'not-dispatched' : undefined
-    )
+    return manuallyDisconnectedResponse(environment, create ? 'not-dispatched' : undefined)
   }
   let callParams = slackSetup?.data ?? args.params
   let expectedPairingRevision = args.expectedEnvironmentPairingRevision
@@ -130,7 +162,6 @@ export async function callFromWindow(
       _meta: { runtimeId: environment.runtimeId }
     }
   }
-  let dispatched = false
   let response: RuntimeRpcResponse<unknown>
   try {
     response = await callPairedRuntimeEnvironment(
@@ -142,9 +173,9 @@ export async function callFromWindow(
       expectedPairingRevision,
       rendererOrchestrationEnvelope(args.method, accounts.params, args.orchestrationRequestId),
       {
-        onDispatched: isTerminalCreate
+        onDispatched: create
           ? () => {
-              dispatched = true
+              create.dispatched = true
             }
           : undefined,
         prepareGuard: slackSetup
@@ -162,9 +193,11 @@ export async function callFromWindow(
   } catch (error) {
     const failure = runtimeEnvironmentCallFailure(environment, args.method, error)
     if (failure) {
-      if (isTerminalCreate) {
+      if (create) {
         // A client-side failure after dispatch cannot prove that the host refused the create.
-        failure.error.data = dispatched ? { createUnconfirmed: true } : { notDispatched: true }
+        failure.error.data = create.dispatched
+          ? { createUnconfirmed: true }
+          : { notDispatched: true }
       }
       return failure
     }
@@ -176,7 +209,7 @@ export async function callFromWindow(
     return response
   }
   // A one-shot request can finish after disconnect. Do not expose the stale host's payload.
-  if (!isTerminalCreate) {
+  if (!create) {
     return manuallyDisconnectedResponse(environment)
   }
   return manuallyDisconnectedResponse(

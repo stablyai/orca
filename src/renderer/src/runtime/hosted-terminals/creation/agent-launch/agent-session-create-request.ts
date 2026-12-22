@@ -114,8 +114,11 @@ export function guardAgentCreate(
           )
         }
         const answer = await lookup(original, current)
-        if (!answer?.ok || !current()) {
+        if (!answer?.ok) {
           return false
+        }
+        if (!current()) {
+          return 'not-revealed'
         }
         const { terminal } = readCreatedAgentTerminalIdentity(answer.result)
         return reveal(terminal, current)

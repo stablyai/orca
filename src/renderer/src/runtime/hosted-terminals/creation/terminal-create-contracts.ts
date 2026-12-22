@@ -59,7 +59,9 @@ export type CreateWebRuntimeSessionTerminalArgs = {
 }
 
 export type HandoffReceipt = {
-  findAfterReconnect?: (stillEligible: () => boolean) => Promise<boolean | 'navigation-cancelled'>
+  findAfterReconnect?: (
+    stillEligible: () => boolean
+  ) => Promise<boolean | 'navigation-cancelled' | 'not-revealed'>
   createUnconfirmed: boolean
   contextNotSent: boolean
   draftPending: boolean

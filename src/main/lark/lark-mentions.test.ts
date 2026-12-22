@@ -116,6 +116,20 @@ describe('Feishu/Lark tags in what a bot writes', () => {
     expect(card.text).toBe(`@Nora @${OUTSIDER} @all @all @nora example.com use <\u200bat>`)
   })
 
+  it('tags only people in the chat when a refused card goes out as text', async () => {
+    // In the chat but unknown to the company, so Lark refuses the card.
+    const h = await start([{ openId: 'ou_partner', name: 'Kim' }])
+    await answer(
+      h,
+      `<@ou_partner> <@${SAM}> <@${OUTSIDER}|Nora> <@all> \`<at user_id="all"></at>\``
+    )
+    const reply = h.server.ops.at(-1)
+    expect(reply).toMatchObject({ kind: 'reply', msgType: 'text', replyInThread: true })
+    expect(JSON.parse(reply?.content ?? '{}')).toEqual({
+      text: `<at user_id="ou_partner">Kim</at> <at user_id="${SAM}">Sam</at> @Nora @all \`@all\``
+    })
+  })
+
   const TAG = `<@${SAM}>`
   const NATIVE = `<at id=${SAM}></at>`
   it.each([
