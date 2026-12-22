@@ -1,6 +1,6 @@
 import { withFolderSetupSupportWarning } from './folder-setup-support-warning'
 import { resolveCliSetupCreateFields } from './worktree-setup-approval'
-import { withWorktreeSelectorRecovery } from './worktree-selector-recovery'
+import { withWorktreeSelectorRecovery, worktreeListCommand } from './worktree-selector-recovery'
 import { cliCaller } from '../automations/automation-caller-chat'
 import type {
   RuntimeWorktreeListResult,
@@ -244,10 +244,10 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     })
     const result = await withWorktreeSelectorRecovery(
       pending,
-      parentSelector
+      parentSelector && !parentFields.crossStoreParent
         ? [
             `Orca could not find the worktree selector "${worktree}" or the parent selector "${parentSelector}". The server did not identify which selector failed.`,
-            'Check both selectors with orca worktree show --worktree <selector> --json.'
+            `Check both selectors with \`${worktreeListCommand(followUpServerFlag(flags))}\`.`
           ]
         : []
     )

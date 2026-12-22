@@ -45,6 +45,10 @@ function suggestForms(selector: string): string[] {
     : [`id:${selector}::<absolute-path>`, `name:${selector}`, `branch:${selector}`]
 }
 
+export function worktreeListCommand(flag?: string): string {
+  return `orca worktree ps${flag ? ` ${flag}` : ''} --json`
+}
+
 export function worktreeSelectorRecovery(
   selector: string,
   errorData?: unknown,
@@ -65,7 +69,7 @@ export function worktreeSelectorRecovery(
   }
   const suggestions = suggestForms(selector)
   const flag = context.worktreeServerFlag ?? context.remoteServer?.flag
-  const command = `orca worktree ps${flag ? ` ${flag}` : ''} --json`
+  const command = worktreeListCommand(flag)
   const destination = flag
     ? ''
     : context.remoteServer
