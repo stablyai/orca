@@ -30,10 +30,7 @@ import { profileCredential } from './antigravity-profile-credential'
 import * as profiles from './antigravity-profile-paths'
 
 const { selectedAgyProfile, rejectAgyDirectoryOverrides, pinnedProfile } = launch
-export async function agySessionHome(
-  data: string,
-  userHome: string
-): Promise<Home> {
+export async function agySessionHome(data: string, userHome: string): Promise<Home> {
   const profile = agyProfileRoutingEnabled() ? await selectedAgyProfile(data, userHome) : null
   return profile
     ? { variable: 'GEMINI_HOME', path: profile.profileDir }
@@ -182,10 +179,10 @@ export function profileAcpSpec(base: AcpLaunchSpec, profile: string, name?: stri
     launchGate: agyProfileRoutingEnabled() ? base.launchGate : undefined,
     launchAccount: {
       atLaunch: async () => id,
-      current: () => id,
-      target: () => id,
+      current: fn,
+      target: fn,
       spawned: agyProfileRoutingEnabled() ? AGY_HOST_SELECTION.spawned : undefined,
-      launchedId: () => id
+      launchedId: fn
     },
     account: {
       pin: { accountHomeVariable: home.variable },
