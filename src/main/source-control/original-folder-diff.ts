@@ -41,9 +41,13 @@ async function resolveOriginalFolderDiff(
     .getProjectHostSetups?.()
     .find((entry) => entry.repoId === repo.id && entry.hostId === LOCAL_EXECUTION_HOST_ID)
   const project = setup && store.getProjects?.().find((p) => p.id === setup.projectId)
-  const file = resolve(root, paths.filePath)
+  if (!project?.members?.some((member) => member.kind === 'git')) {
+    return paths
+  }
+  const realRoot = await realpath(root)
+  const file = resolve(realRoot, paths.filePath)
   let owner: string | undefined
-  for (const member of project?.members ?? []) {
+  for (const member of project.members) {
     if (member.kind !== 'git') {
       continue
     }
@@ -55,11 +59,15 @@ async function resolveOriginalFolderDiff(
     if (!source || !isAbsolute(source)) {
       continue
     }
-    const candidate = resolve(source)
+    // A symlinked project can record members under either spelling of its root.
+    const sourcePath = resolve(source)
+    const candidate = isDescendantOrEqualExact(sourcePath, root)
+      ? resolve(realRoot, relative(root, sourcePath))
+      : sourcePath
     if (
-      relative(root, candidate) !== '' &&
+      relative(realRoot, candidate) !== '' &&
       relative(candidate, file) !== '' &&
-      isDescendantOrEqualExact(candidate, owner ?? root) &&
+      isDescendantOrEqualExact(candidate, owner ?? realRoot) &&
       isDescendantOrEqualExact(file, candidate)
     ) {
       owner = candidate
@@ -69,16 +77,13 @@ async function resolveOriginalFolderDiff(
     return paths
   }
 
-  const oldFile = paths.oldPath && resolve(root, paths.oldPath)
+  const oldFile = paths.oldPath && resolve(realRoot, paths.oldPath)
   if (oldFile && (oldFile === owner || !isDescendantOrEqualExact(oldFile, owner))) {
     throw new Error('The previous file path is outside the member repository')
   }
   // A stale member path must not follow a replacement link or borrow an ancestor's Git index.
-  const [realRoot, realOwner] = await Promise.all([realpath(root), realpath(owner)])
-  if (
-    relative(resolve(realRoot, relative(root, owner)), realOwner) !== '' ||
-    !(await hasGitMarker(realOwner))
-  ) {
+  const realOwner = await realpath(owner)
+  if (relative(owner, realOwner) !== '' || !(await hasGitMarker(realOwner))) {
     throw new Error('The project member is no longer a Git checkout inside this folder')
   }
   return {

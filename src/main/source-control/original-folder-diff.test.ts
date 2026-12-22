@@ -6,10 +6,12 @@ import { expect, it } from 'vitest'
 import { getDiff } from '../git/source-control/diffs/file-diff'
 import { readFolderAwareDiff, type FolderDiffCatalog } from './original-folder-diff'
 
-it('reads the staged rename from its project member and refuses a redirected checkout', async () => {
+it('allows a symlinked project root but refuses a redirected member checkout', async () => {
   const base = await realpath(await mkdtemp(join(tmpdir(), 'orca-folder-diff-')))
   const root = join(base, 'project')
-  const checkout = join(root, 'api')
+  const physicalRoot = join(base, 'on-disk')
+  const checkout = join(physicalRoot, 'api')
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir'
   const owner = {
     id: 'folder',
     displayName: 'project',
@@ -56,7 +58,7 @@ it('reads the staged rename from its project member and refuses a redirected che
       owner,
       {
         worktreePath: root,
-        filePath: 'api/new name.txt',
+        filePath: 'api/src/new name.txt',
         staged: true,
         gitOptions: {}
       },
@@ -70,17 +72,18 @@ it('reads the staged rename from its project member and refuses a redirected che
       { cwd: checkout, stdio: 'pipe' }
     )
   try {
-    await mkdir(checkout, { recursive: true })
+    await mkdir(join(checkout, 'src'), { recursive: true })
+    await symlink(physicalRoot, root, linkType)
     git('init')
     git('config', 'diff.renames', 'true')
-    await writeFile(join(checkout, 'original.txt'), 'before')
-    git('add', 'original.txt')
+    await writeFile(join(checkout, 'src', 'original.txt'), 'before')
+    git('add', 'src/original.txt')
     git('commit', '--no-gpg-sign', '-m', 'base')
-    git('mv', 'original.txt', 'new name.txt')
+    git('mv', 'src/original.txt', 'src/new name.txt')
     expect(await read()).toMatchObject({ originalContent: 'before', modifiedContent: 'before' })
     const moved = join(base, 'elsewhere')
     await rename(checkout, moved)
-    await symlink(moved, checkout, process.platform === 'win32' ? 'junction' : 'dir')
+    await symlink(moved, checkout, linkType)
     await expect(read()).rejects.toThrow(/no longer a Git checkout/)
   } finally {
     await rm(base, { recursive: true, force: true })
