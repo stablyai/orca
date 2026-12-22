@@ -428,6 +428,41 @@ describe('nativeChatSelectionText and copyNativeChatSelection', () => {
     expect(copy.prevented).toBe(false)
     expect(outSel.getRangeAt(0).endContainer).toBe(outside)
   })
+
+  it('preserves Markdown links in nativeChatSelectionText and fallback copy plain text', () => {
+    const root = document.createElement('div')
+    root.innerHTML = `
+      <div class="msg">
+        <p>See <a href="#orca-native-chat-file=%2FUsers%2Fgzy%2Fmy%20file.ts%3A12">my file.ts</a>, <a href="https://example.com/docs">docs</a>, <a data-orca-bot-item="42">item 42</a>, and <a href="javascript:alert(1)">unsafe</a><br></p>
+      </div>
+      <div class="next"><p>Next</p></div>
+    `
+    document.body.append(root)
+
+    const p = root.querySelector('.msg p')!
+    const nextP = root.querySelector('.next p')!
+    const range = document.createRange()
+    range.setStart(p.firstChild!, 0)
+    range.setEnd(nextP.firstChild!, 0)
+
+    const sel = setDocumentSelection(range, 'See my file.ts, docs, item 42, and unsafe\n\n')
+    expect(nativeChatSelectionText(sel, root)).toBe(
+      'See [my file.ts](file:///Users/gzy/my%20file.ts#L12), [docs](https://example.com/docs), [item 42](item:42), and unsafe\n'
+    )
+
+    // When clamping drops the trailing <br>, copyNativeChatSelection uses fallbackText with '' html;
+    // the fallback plain text must still preserve the restored Markdown links.
+    const copy = makeCopyEvent(p)
+    vi.spyOn(sel, 'toString')
+      .mockReturnValueOnce('See my file.ts, docs, item 42, and unsafe\n\n')
+      .mockReturnValueOnce('See my file.ts, docs, item 42, and unsafe')
+    copyNativeChatSelection(copy.event, root)
+    expect(copy.prevented).toBe(true)
+    expect(copy.data.get('text/html')).toBe('')
+    expect(copy.data.get('text/plain')).toBe(
+      'See [my file.ts](file:///Users/gzy/my%20file.ts#L12), [docs](https://example.com/docs), [item 42](item:42), and unsafe\n'
+    )
+  })
 })
 
 describe('readNativeChatQuotableSelection', () => {

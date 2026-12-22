@@ -103,6 +103,7 @@ export function createNativeChatItemLinkExtension(
       <a
         role="link"
         tabIndex={0}
+        data-orca-bot-item={String(number)}
         className="cursor-pointer underline"
         onClick={open}
         onKeyDown={(event: KeyboardEvent) => {

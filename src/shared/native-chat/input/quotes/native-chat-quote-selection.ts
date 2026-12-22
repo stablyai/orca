@@ -4,6 +4,7 @@ import {
   serializeVisibleRangeText,
   trimZeroOverlapFormulaEndpoints
 } from '../../../markdown/markdown-math-selection'
+import { applyMarkdownLinksFromRange } from '../../links/native-chat-markdown-link-restore'
 import {
   clampSelectionForCopy,
   trimmedOvershootSelectionText
@@ -89,14 +90,19 @@ export function nativeChatSelectionText(selection: Selection, root: Element): st
     const bounded = root.contains(range.commonAncestorContainer)
       ? range
       : (boundedRangeInRoot(range, root) ?? range)
-    return serializeVisibleRangeText(bounded, root)
+    return applyMarkdownLinksFromRange(
+      bounded,
+      root,
+      serializeVisibleRangeText(bounded, root),
+      SECRET_SELECTOR
+    )
   }
   if (!range) {
     return selection.toString()
   }
   const math = readMathSelectionText(selection, root)
   if (math !== null) {
-    return math
+    return applyMarkdownLinksFromRange(range, root, math, SECRET_SELECTOR)
   }
   const formulaTrim = trimZeroOverlapFormulaEndpoints(range)
   if (formulaTrim) {
@@ -109,10 +115,16 @@ export function nativeChatSelectionText(selection: Selection, root: Element): st
     const bounded = root.contains(trimmed.commonAncestorContainer)
       ? trimmed
       : (boundedRangeInRoot(trimmed, root) ?? trimmed)
-    return serializeVisibleRangeText(bounded, root)
+    return applyMarkdownLinksFromRange(
+      bounded,
+      root,
+      serializeVisibleRangeText(bounded, root),
+      SECRET_SELECTOR
+    )
   }
   const raw = selection.toString()
-  return trimmedOvershootSelectionText(selection, root, raw) ?? raw
+  const text = trimmedOvershootSelectionText(selection, root, raw) ?? raw
+  return applyMarkdownLinksFromRange(range, root, text, SECRET_SELECTOR)
 }
 
 /** Handles `copy` in a transcript: extracts TeX for math, or clamps range overshoot so native copy keeps CRLF and HTML. */
@@ -153,9 +165,12 @@ export function copyNativeChatSelection(
     })
   }
   if (fallbackText !== null) {
+    const linkedText = activeRange
+      ? applyMarkdownLinksFromRange(activeRange, root, fallbackText, SECRET_SELECTOR)
+      : fallbackText
     event.clipboardData.setData(
       'text/plain',
-      toNativePlainClipboardText(fallbackText, root.ownerDocument)
+      toNativePlainClipboardText(linkedText, root.ownerDocument)
     )
     // Never write raw `cloneContents()` HTML: it would include unselected/secret DOM nodes inside the range.
     event.clipboardData.setData('text/html', '')
