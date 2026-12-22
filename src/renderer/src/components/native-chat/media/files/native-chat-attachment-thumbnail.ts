@@ -26,23 +26,25 @@ async function load(path: string, target: RuntimeClientTarget | null): Promise<s
   }
   const read = createChatAttachmentReader(target)
   const ranges: string[] = []
+  const parts: Uint8Array<ArrayBuffer>[] = []
   for await (const range of attachmentBase64Ranges(
     (request) => read(request),
     path,
     NATIVE_CHAT_THUMBNAIL_MAX_BYTES
   )) {
     ranges.push(range.base64)
+    // Decoding a whole large file at once overflows the stack.
+    parts.push(attachmentTextBytes(range.base64))
   }
-  // Ranges join into one base64 string, as the attachment preview's image and PDF viewers take them.
-  const base64 = ranges.join('')
+  const bytes = new Uint8Array(await new Blob(parts).arrayBuffer())
   if (kind === 'image') {
     // A small file can still declare a picture too large to decode.
-    assertRasterImagePreviewWithinLimits(attachmentTextBytes(base64), preview.mimeType)
+    assertRasterImagePreviewWithinLimits(bytes, preview.mimeType)
     // A data URL needs no release, so evicting it from the cache can never break a card showing it.
-    return `data:${preview.mimeType};base64,${base64}`
+    return `data:${preview.mimeType};base64,${ranges.join('')}`
   }
   const { renderPdfFirstPage } = await import('./native-chat-pdf-first-page')
-  return renderPdfFirstPage(attachmentTextBytes(base64), THUMBNAIL_WIDTH)
+  return renderPdfFirstPage(bytes, THUMBNAIL_WIDTH)
 }
 
 /** A picture of a stored chat attachment: the image itself, or a PDF's first page. */

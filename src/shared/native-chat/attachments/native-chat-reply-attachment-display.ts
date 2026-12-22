@@ -6,10 +6,12 @@ import { commentMarkdownParsePlugins } from '../../comment-markdown-parse-plugin
 import {
   blankTextRanges,
   isChatAttachmentStorePath,
-  nativeChatAttachmentDisplay
+  nativeChatAttachmentDisplay,
+  nativeChatTextAttachmentParts
 } from './native-chat-text-attachment-references'
 
 const STORE_DIR = AGENT_SESSION_ATTACHMENTS_DIR_NAME.toLowerCase()
+const REPLY_SCAN = { sentencePunctuation: true }
 
 let parser: ReturnType<typeof createParser> | null = null
 function createParser() {
@@ -23,9 +25,11 @@ function createParser() {
 }
 
 type Range = [number, number]
-const HTML_CODE = /<(pre|code)(?:\s[^<>]*)?>[\s\S]*?(?:<\/\1\s*>|$)/gi
+/** HTML code and hidden comments, unless escaped. Attribute lengths are bounded to keep the scan linear. */
+const HTML_CODE_OR_COMMENT =
+  /(?<!\\)(?:<!--[\s\S]*?(?:-->|$)|<(pre|code)(?:\s(?:"[^"]{0,500}"|'[^']{0,500}'|[^"'<>]){0,500})?>[\s\S]*?(?:<\/\1\s*>|$))/gi
 
-/** Code as the transcript draws it (indented, in quotes and lists, or HTML), and each emphasis with its markers. */
+/** Text no file is read from: code as the transcript draws it and hidden comments. Also each emphasis with its markers. */
 function scanMarkdown(markdown: string): {
   code: Range[]
   emphasis: { outer: Range; inner: Range }[]
@@ -63,7 +67,7 @@ function scanMarkdown(markdown: string): {
   parser ??= createParser()
   collect(parser.parse(markdown))
   const prose = blankTextRanges(markdown, code)
-  for (const match of prose.matchAll(HTML_CODE)) {
+  for (const match of prose.matchAll(HTML_CODE_OR_COMMENT)) {
     code.push([match.index, match.index + match[0].length])
   }
   return { code: code.sort((a, b) => a[0] - b[0]), emphasis }
@@ -71,23 +75,27 @@ function scanMarkdown(markdown: string): {
 
 /** Drops the markers of emphasis around a stored path: they are neither its name nor whole without it. */
 function withoutPathEmphasis(text: string, { code, emphasis }: ReturnType<typeof scanMarkdown>) {
-  const prose = blankTextRanges(text, code).toLowerCase()
-  const markers = emphasis
-    .filter(({ outer }) => {
-      const inside = prose.slice(...outer)
-      const at = inside.indexOf('@')
-      return at !== -1 && inside.includes(STORE_DIR, at)
-    })
-    .flatMap(({ outer, inner }): Range[] => [
-      [outer[0], inner[0]],
-      [inner[1], outer[1]]
-    ])
-    .sort((a, b) => a[0] - b[0])
+  const prose = blankTextRanges(text, code)
+  const markers: { range: Range; gap?: string }[] = []
+  for (const { outer, inner } of emphasis) {
+    const parts = nativeChatTextAttachmentParts(
+      prose.slice(...inner),
+      true,
+      isChatAttachmentStorePath,
+      REPLY_SCAN
+    )
+    if (parts.some((part) => part.path)) {
+      // `**@path**-next`: without the marker, the text would join the name.
+      const gap = parts.at(-1)?.path && /^[^\s.,;:!?)\]*_~]/.test(text.slice(outer[1])) ? ' ' : ''
+      markers.push({ range: [outer[0], inner[0]] }, { range: [inner[1], outer[1]], gap })
+    }
+  }
+  markers.sort((a, b) => a.range[0] - b.range[0])
   let kept = ''
   let cursor = 0
-  for (const [start, end] of markers) {
-    kept += text.slice(cursor, start)
-    cursor = end
+  for (const { range, gap = '' } of markers) {
+    kept += text.slice(cursor, range[0]) + gap
+    cursor = range[1]
   }
   return kept + text.slice(cursor)
 }
@@ -102,7 +110,7 @@ export function nativeChatReplyAttachmentDisplay(text: string): { text: string; 
   const scan = scanMarkdown(text)
   const plain = withoutPathEmphasis(text, scan)
   const display = nativeChatAttachmentDisplay(plain, isChatAttachmentStorePath, {
-    sentencePunctuation: true,
+    ...REPLY_SCAN,
     codeRanges: plain === text ? scan.code : scanMarkdown(plain).code
   })
   return display.paths.length > 0 ? display : { text, paths: [] }

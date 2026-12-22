@@ -19,6 +19,8 @@ describe('nativeChatReplyAttachmentDisplay', () => {
     ['a pre HTML block', `<pre>\n@${STORED}\n</pre>`],
     ['an inline HTML code span', `Saved <code>@${STORED}</code> here`],
     ['an HTML code span with attributes', `Saved <CODE class="x">see @${STORED} now</CODE> here`],
+    ['an HTML code span with a quoted <', `<code title="a < b">see @${STORED} now</code> here`],
+    ['a hidden HTML comment', `Done.\n\n<!-- source: @${STORED} -->\n\nBye`],
     ['code after a byte order mark', `\uFEFF> ~~~\n> @${STORED}\n> ~~~`]
   ])('leaves a stored path in %s as text', (_name, text) => {
     expect(nativeChatReplyAttachmentDisplay(text)).toEqual({ text, paths: [] })
@@ -44,6 +46,28 @@ describe('nativeChatReplyAttachmentDisplay', () => {
     [`**Read \`@${STORED}\`** then @${STORED}`, `**Read \`@${STORED}\`** then`]
   ])('cards an emphasized path without its markers: %s', (text, shown) => {
     expect(nativeChatReplyAttachmentDisplay(text)).toEqual({ text: shown, paths: [STORED] })
+  })
+
+  it('separates text that follows an emphasized path directly', () => {
+    expect(nativeChatReplyAttachmentDisplay(`See **@${STORED}**—next`)).toEqual({
+      text: 'See —next',
+      paths: [STORED]
+    })
+  })
+
+  it('keeps emphasis that holds no stored path', () => {
+    const bold = '**See @/components/button.tsx in agent-session-attachments**'
+    expect(nativeChatReplyAttachmentDisplay(`${bold} and @${STORED}`)).toEqual({
+      text: `${bold} and`,
+      paths: [STORED]
+    })
+  })
+
+  it('cards a path after an escaped HTML code opener', () => {
+    expect(nativeChatReplyAttachmentDisplay(`See \\<code> here.\n\n@${STORED}`)).toEqual({
+      text: 'See \\<code> here.',
+      paths: [STORED]
+    })
   })
 
   it('keeps emphasis characters that belong to the file name', () => {
