@@ -105,6 +105,7 @@ function requestEndsWithPrompt(method: string, params: unknown): boolean {
 }
 
 export const HERMES_ACP_DIALECT: AcpDialect = {
+  probesModelEfforts: 'on-demand',
   steerCommand: {
     receipt(text) {
       // Match Python's 80-code-point preview, including astral characters and line breaks.
