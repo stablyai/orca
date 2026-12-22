@@ -2,7 +2,6 @@ import { isSafeGitRefName } from '../../../shared/git/status/git-status-upstream
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { withRepositoryGitCause } from '../../git/repository-git-cause'
 import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
-import { probeExactRefsViaForEachRef } from '../../git/refs/resolution/exact-ref-probe'
 import {
   gitExecOptions,
   type LocalGitExecOptions
@@ -14,6 +13,7 @@ import {
 } from '../../git/remotes/remote-name-listing'
 import {
   mayNameRemoteBranch,
+  probeLocalExactCommitRef,
   resolveWorktreeBaseCommitOid
 } from '../../git/worktrees/creation/worktree-base-ref-probe'
 import type { RemoteFetchResult, RemoteTrackingBase } from './runtime-remote-fetch-controller'
@@ -98,23 +98,33 @@ export async function resolveRemoteOnlyBase(
     return null
   }
   const remotes = (await listCachedRemoteNames(repoPath, null, gitOptions)) ?? []
-  const candidates = remotes.map((remote) => trackingBaseOn(remote, branch))
-  const { presentRefs } = await probeExactRefsViaForEachRef(
-    (args) => gitExecFileAsync(args, gitExecOptions(repoPath, gitOptions)),
-    candidates.map(({ ref }) => ref)
+  // A single-branch clone can have the fork's tracking ref before it has origin's.
+  const remote = remotes.includes('origin') ? 'origin' : remotes[0]
+  if (!remote) {
+    return null
+  }
+  if (remote !== 'origin' && remotes.length > 1) {
+    throw new Error(
+      `Choose a remote for base branch "${branch}", for example "${remote}/${branch}".`
+    )
+  }
+  const base = trackingBaseOn(remote, branch)
+  if (remote.startsWith('-') || !isSafeGitRefName(base.ref)) {
+    return null
+  }
+  if (remotes.some((name) => name !== remote && base.base.startsWith(`${name}/`))) {
+    throw new Error(
+      `Several remotes share the tracking ref "${base.ref}". Choose a different base.`
+    )
+  }
+  const info = await probeLocalExactCommitRef(repoPath, base.ref, gitOptions)
+  if (info.status === 'present') {
+    return base
+  }
+  if (info.status === 'absent' && (await refresh(base)).ok) {
+    return base
+  }
+  throw new Error(
+    `Could not verify base "${base.base}". Choose a base branch and remote explicitly.`
   )
-  const present = candidates.filter(({ ref }) => presentRefs.includes(ref))
-  const origin = candidates.find(({ remote }) => remote === 'origin')
-  if (present.length === 0) {
-    // Pushed since the last fetch, or outside a single-branch clone's refspec.
-    return origin && (await refresh(origin)).ok ? origin : null
-  }
-  if (origin && present.includes(origin)) {
-    return origin
-  }
-  if (present.length > 1) {
-    const names = present.map(({ base }) => base).join(', ')
-    throw new Error(`Base branch "${branch}" is on several remotes. Use one of: ${names}.`)
-  }
-  return present[0]
 }
