@@ -38,6 +38,8 @@ export type DetectedWorktreeRefreshOptions = BackgroundRuntimeRefreshOptions & {
   // Why a callback: staleness is judged against the client's live applied version, which a
   // create or remove reply can advance while the listing is in flight.
   isStaleCatalogPublication?: (result: DetectedWorktreeListResult) => boolean
+  // A reconnect retry has its own generation, even if the provider rejects without a result.
+  onRuntimeAttempt?: (authority: NonNullable<WorktreeCatalogAuthority['runtimeAuthority']>) => void
   // Start a new listing instead of joining one in flight (it may predate a published metadata write).
   forceFresh?: boolean
 }

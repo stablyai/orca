@@ -1,11 +1,16 @@
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import { isStaleWorktreeCatalogPublication } from './worktree-catalog-version-state'
-import type { WorktreeSliceGet, WorktreeSliceSet } from './worktree-slice-types'
+import type {
+  WorktreeSliceGet,
+  WorktreeSliceSet,
+  WorktreeCatalogAuthority
+} from './worktree-slice-types'
 import {
   getRepoExecutionHostId,
   getRepoSshConnectionId,
   parseExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
+import { isCurrentDetectedWorktreeRefresh } from './detected-worktree-refresh-admission'
 import { getCurrentDirectSshAuthority } from './direct-ssh-authority'
 import { getRepoKind } from '../../../../../../shared/repository/repo-kind'
 import {
@@ -48,10 +53,15 @@ export function createFetchAllWorktrees(
       async (repo): Promise<WorktreeRefreshResult> => {
         const hostId = getRepoExecutionHostId(repo)
         const failed = { repoId: repo.id, hostId, refresh: null }
-        const rejected = (error: unknown) => ({
-          ...failed,
-          failure: { error, connectionId: getRepoSshConnectionId(repo) }
-        })
+        const authority: WorktreeCatalogAuthority = { executionHostId: hostId }
+        const rejected = (error: unknown, refresh: WorktreeRefreshResult['refresh'] = null) =>
+          isCurrentDetectedWorktreeRefresh(get(), authority)
+            ? {
+                ...failed,
+                refresh,
+                failure: { ...authority, error, connectionId: getRepoSshConnectionId(repo) }
+              }
+            : failed
         try {
           const requestStartedState = get()
           const requestStartedWorktrees = selectWorktreesByRepo(requestStartedState)[repo.id]
@@ -63,6 +73,7 @@ export function createFetchAllWorktrees(
             parsedHost?.kind === 'ssh'
               ? (getCurrentDirectSshAuthority(requestStartedState, hostId) ?? undefined)
               : undefined
+          authority.directSshAuthority = directSshAuthority
           if (parsedHost?.kind === 'ssh' && !directSshAuthority) {
             await fetchKnownSshWorktreesForRepo(set, repo.id, parsedHost.id)
             return failed
@@ -76,6 +87,9 @@ export function createFetchAllWorktrees(
             reuseRecentCompatibilityFailure: true,
             directSshAuthority,
             connectionId: repo.connectionId,
+            onRuntimeAttempt: (runtime) => {
+              authority.runtimeAuthority = runtime
+            },
             knownWorktreeIds: getKnownWorktreeIdsForPurge(requestStartedState, repo.id, hostId),
             isStaleCatalogPublication: (result) =>
               isStaleWorktreeCatalogPublication(
@@ -100,10 +114,12 @@ export function createFetchAllWorktrees(
             refresh: metadata.refresh,
             purgeRemovedWorktrees
           })
-          if (outcome === 'applied') {
-            metadata.settle((id, fetchOptions) => get().fetchWorktrees(id, fetchOptions))
+          if (outcome !== 'applied') {
+            return failed
           }
-          return outcome === 'applied' ? { repoId: repo.id, hostId, refresh } : failed
+          metadata.settle((id, fetchOptions) => get().fetchWorktrees(id, fetchOptions))
+          const reason = !refresh.result.authoritative && refresh.result.unavailableReason
+          return reason ? rejected(reason, refresh) : { repoId: repo.id, hostId, refresh }
         } catch (err) {
           if (!notifyRuntimeScopeForbiddenIfNeeded(err)) {
             console.error(`Failed to fetch worktrees for repo ${repo.id}:`, err)

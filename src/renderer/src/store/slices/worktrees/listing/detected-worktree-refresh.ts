@@ -154,6 +154,8 @@ async function listDetectedWorktreesForRuntimeRepoOnce(
   const key = detectedWorktreeRefreshKey(repoId, options)
   const connectionGeneration = getEnvironmentSshStateGeneration(environmentId)
   const runtimeConnectionGeneration = getRuntimeEnvironmentConnectionGeneration(environmentId)
+  const runtimeAuthority = { environmentId, connectionGeneration, runtimeConnectionGeneration }
+  options.onRuntimeAttempt?.(runtimeAuthority)
   let refresh = options.forceFresh ? undefined : runtimeDetectedWorktreeRefreshesInFlight.get(key)
   if (!refresh) {
     refresh = listDetectedWorktreesForRepo({ kind: 'environment', environmentId }, repoId, {
@@ -184,11 +186,7 @@ async function listDetectedWorktreesForRuntimeRepoOnce(
       result,
       repoKind: result.repoKind ?? options.repoKind,
       executionHostId: options.executionHostId,
-      runtimeAuthority: {
-        environmentId,
-        connectionGeneration,
-        runtimeConnectionGeneration
-      }
+      runtimeAuthority
     }
   } finally {
     if (runtimeDetectedWorktreeRefreshesInFlight.get(key) === refresh) {

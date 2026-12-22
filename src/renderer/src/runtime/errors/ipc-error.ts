@@ -145,6 +145,9 @@ export function readIpcErrorDetail(error: unknown): string | undefined {
 }
 
 export function readIpcErrorDetailOrName(error: unknown): string {
+  if (typeof error === 'string') {
+    return unwrapIpcErrorMessage(error) ?? error
+  }
   return readIpcErrorDetail(error) ?? (error instanceof Error ? error.name : String(error))
 }
 

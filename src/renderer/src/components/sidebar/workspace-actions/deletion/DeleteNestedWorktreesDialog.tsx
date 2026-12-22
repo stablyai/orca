@@ -12,6 +12,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { DialogCancel } from '@/components/ui/dialog-parts'
+import { isCurrentDetectedWorktreeRefresh } from '@/store/slices/worktrees/listing/detected-worktree-refresh-admission'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
 import { isPathInsideOrEqual } from '../../../../../../shared/file-access/cross-platform-path'
@@ -29,6 +30,8 @@ import { runWithFinally } from '@/lib/run-with-finally'
 import { resolveExactWorktreeRoute } from '@/lib/workspace/ownership/worktree-owner-route'
 import {
   canonicalExecutionHostId,
+  getRepoSshConnectionId,
+  getRepoExecutionHostId,
   getSshTargetIdForExecutionHost,
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
@@ -112,7 +115,13 @@ export function DeleteNestedWorktreesDialog({
     const listingHost = via
       ? toRuntimeExecutionHostId(via)
       : canonicalExecutionHostId(owner.hostId ?? LOCAL_EXECUTION_HOST_ID)
-    const connectionId = getSshTargetIdForExecutionHost(owner.hostId)
+    const owners = state.repos.filter(
+      (repo) =>
+        repo.id === repoId && canonicalExecutionHostId(getRepoExecutionHostId(repo)) === listingHost
+    )
+    const connectionId =
+      getSshTargetIdForExecutionHost(owner.hostId) ??
+      (owners.length === 1 ? getRepoSshConnectionId(owners[0]) : undefined)
     const nestedRows = plan.slice(0, -1).flatMap((item) => {
       const row = getWorktreeOnHostFromState(state, `${repoId}::${item.path}`, hostId)
       return row ? [row] : []
@@ -166,7 +175,7 @@ export function DeleteNestedWorktreesDialog({
                 canonicalExecutionHostId(entry.hostId) === listingHost &&
                 entry.failure?.connectionId === connectionId
             )?.failure
-            if (failure) {
+            if (failure && isCurrentDetectedWorktreeRefresh(useAppStore.getState(), failure)) {
               description = readIpcErrorDetailOrName(failure.error)
             }
           } catch (failure) {
