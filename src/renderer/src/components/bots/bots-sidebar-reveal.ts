@@ -219,7 +219,7 @@ export function useBotsSidebarReveal(
       beforeRevealRef.current()
       const store = useAppStore.getState()
       const preserveFolds = keyboardBot ? store.collapsedGroups : undefined
-      const plan = planBotsRevealTarget(target, entriesRef.current, preserveFolds)
+      const plan = planBotsRevealTarget(target, entriesRef.current, preserveFolds, listRef.current)
       for (const key of plan.toUnfold) {
         if (store.collapsedGroups.has(key)) {
           store.toggleCollapsedGroup(key)
@@ -261,7 +261,7 @@ export function useBotsSidebarReveal(
     return () => {
       window.removeEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, onRequest)
     }
-  }, [attempt, finish, stop])
+  }, [attempt, finish, listRef, stop])
 
   const pending = useAppStoreFields(['activeView', 'pendingRevealWorktree'], (state) =>
     state.activeView === 'terminal' ? state.pendingRevealWorktree : null

@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useTranslate } from '@/i18n/use-translate'
 import { SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import { useAppStore } from '@/store'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { readSidebarRevealTarget } from './sidebar-reveal-target-state'
+import { isPendingBotsReveal } from './worktree-list/navigation/bots-pending-reveal'
+import { FOCUS_SIDEBAR_PROJECTS_EVENT } from './worktree-list/navigation/focus-workspace-surface'
 
 type SectionTab = 'projects' | 'bots'
 const TAB_STORAGE_KEY = 'orca.sidebar.sectionTab.v1'
@@ -25,52 +28,64 @@ function saveTab(tab: SectionTab): void {
   }
 }
 
+function readPendingTab(): SectionTab | undefined {
+  const { pendingRevealWorktree, pendingRevealSidebarRow } = useAppStore.getState()
+  if (pendingRevealSidebarRow) {
+    return 'projects'
+  }
+  if (pendingRevealWorktree) {
+    return isPendingBotsReveal(pendingRevealWorktree) ? 'bots' : 'projects'
+  }
+  return undefined
+}
+
 export function SidebarSectionTabs({
   projects,
   bots
 }: Record<SectionTab, ReactNode>): React.JSX.Element {
   const t = useTranslate()
-  const [tab, setTab] = useState(readSavedTab)
+  const [tab, setTab] = useState(() => readPendingTab() ?? readSavedTab())
 
-  const selectTab = useCallback((next: SectionTab): void => {
-    setTab(next)
-    saveTab(next)
-  }, [])
+  useEffect(() => saveTab(tab), [tab])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const showRevealSection = (event: Event): void => {
       const section =
         event instanceof CustomEvent && event.detail?.target?.type === 'sidebar-row'
           ? 'projects'
           : readSidebarRevealTarget().section
       if (section === 'projects' || section === 'bots') {
-        selectTab(section)
+        setTab(section)
       }
     }
+    const showProjects = (): void => flushSync(() => setTab('projects'))
     const unsubscribe = subscribeAppStoreKeys(
       ['pendingRevealWorktree', 'pendingRevealSidebarRow'],
       () => {
-        const { pendingRevealWorktree, pendingRevealSidebarRow } = useAppStore.getState()
-        if (pendingRevealWorktree || pendingRevealSidebarRow) {
-          selectTab('projects')
+        const section = readPendingTab()
+        if (section) {
+          setTab(section)
         }
       }
     )
+    window.addEventListener(FOCUS_SIDEBAR_PROJECTS_EVENT, showProjects)
     window.addEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, showRevealSection)
     return () => {
       unsubscribe()
+      window.removeEventListener(FOCUS_SIDEBAR_PROJECTS_EVENT, showProjects)
       window.removeEventListener(
         SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT,
         showRevealSection
       )
     }
-  }, [selectTab])
+  }, [])
 
   return (
     <Tabs
-      className="min-h-30 flex-1"
+      data-sidebar-tabs-list=""
+      className="isolate min-h-30 flex-1"
       value={tab}
-      onValueChange={(value) => selectTab(value === 'bots' ? 'bots' : 'projects')}
+      onValueChange={(value) => setTab(value === 'bots' ? 'bots' : 'projects')}
     >
       <TabsList
         size="segmented"
@@ -84,15 +99,10 @@ export function SidebarSectionTabs({
         {(['projects', 'bots'] as const).map((section) => (
           <div
             key={section}
-            data-inactive={tab !== section ? '' : undefined}
-            className="absolute inset-0 flex flex-col data-[inactive]:opacity-0"
+            inert={tab !== section}
+            className="absolute inset-0 flex flex-col inert:opacity-0"
           >
-            <TabsContent
-              value={section}
-              forceMount
-              inert={tab !== section}
-              className="flex min-h-0 flex-col"
-            >
+            <TabsContent value={section} forceMount className="flex min-h-0 flex-col">
               <div className="worktree-sidebar-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto">
                 {section === 'projects' ? projects : bots}
               </div>

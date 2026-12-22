@@ -42,7 +42,7 @@ import {
   runWorktreeContextMenuDeleteIntent,
   type WorktreeContextMenuDeleteIntent
 } from '../../workspace-actions/context-menu/worktree-context-menu-delete-intent'
-import { focusProjects } from './focus-workspace-surface'
+import { FOCUS_SIDEBAR_PROJECTS_EVENT, focusProjects } from './focus-workspace-surface'
 
 export { withKeyboardPreview } from './worktree-keyboard-cycle'
 
@@ -220,6 +220,7 @@ export function useWorktreeListKeyboardNavigation(onPendingFocus?: () => void) {
       const shortcut = readWorktreeListShortcut(e)
       if (shortcut === 'focus') {
         dropPreview()
+        window.dispatchEvent(new Event(FOCUS_SIDEBAR_PROJECTS_EVENT))
         if (onPendingFocus) {
           onPendingFocus()
         } else {

@@ -8,6 +8,8 @@ import {
   focusRuntimeTerminalSurface
 } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 
+export const FOCUS_SIDEBAR_PROJECTS_EVENT = 'orca:focus-sidebar-projects'
+
 export function focusActiveWorkspaceSurfaceFromSidebar(list: HTMLElement): void {
   const state = useAppStore.getState()
   const tab = state.activeWorktreeId ? state.getActiveTab(state.activeWorktreeId) : null
@@ -43,7 +45,11 @@ export function focusProjects(list: () => HTMLElement | null): void {
     element?.setAttribute('data-keyboard-navigation', '')
   }
   const { collapsedGroups, toggleCollapsedGroup } = useAppStore.getState()
-  if (unfoldProjectsSectionForReveal({ collapsedGroups, toggleGroup: toggleCollapsedGroup })) {
+  const unfolded = unfoldProjectsSectionForReveal(
+    { collapsedGroups, toggleGroup: toggleCollapsedGroup },
+    list()
+  )
+  if (unfolded) {
     requestAnimationFrame(focus)
   } else {
     focus()
