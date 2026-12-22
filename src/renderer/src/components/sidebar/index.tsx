@@ -27,7 +27,7 @@ import { ActivityThreadCollapseContext } from '@/components/activity/thread-list
 import { useSidebarProjectDrop } from './project-admission/drop/useSidebarProjectDrop'
 import { SidebarProjectDropOverlay } from './project-admission/drop/SidebarProjectDropOverlay'
 import { useWorkspaceBoardPanel } from './workspace-board/surface/useWorkspaceBoardPanel'
-import { useWorkspaceRevealBodyRedirect } from './worktree-list/navigation/use-workspace-reveal-body-redirect'
+import { useActivityViewToggle } from './worktree-list/navigation/use-workspace-reveal-body-redirect'
 import { resolveLeftSidebarStyleVariables } from '@/app-shell/appearance/left-sidebar-appearance'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import {
@@ -151,13 +151,15 @@ function Sidebar({
   const drawerCoversSeam =
     workspaceBoardRenderedOpen || (showAgentDashboard && agentDashboardDrawerOpen)
 
-  useWorkspaceRevealBodyRedirect(sidebarOpen && sidebarBody === 'agents')
   const sidebarProjectsFirst = useAppStoreKey('sidebarProjectsFirst')
   const sidebarThreadsPosition = useAppStoreKey('sidebarThreadsPosition')
   const sectionOrder = sidebarSectionOrder({ sidebarProjectsFirst, sidebarThreadsPosition })
   const botsEnabled = useAppStoreFields(['settings', 'orcaProfileAuthStatus'], selectBotsEnabled)
   const sectionsVisible = sidebarSectionVisibility(settings, botsEnabled)
-  const mainList = !setScoped && sidebarBody !== 'agents'
+  const agentsActive = sidebarBody === 'agents'
+  const hasProjectsBell = !activityInbox && sectionsVisible.projects
+  const toggleActivity = useActivityViewToggle(agentsActive, sidebarOpen, hasProjectsBell)
+  const mainList = !setScoped && !agentsActive
   const botsShown = mainList && sectionsVisible.bots
   const threadsEnabled = !setScoped && sectionsVisible.threads
   const threadsShown = mainList && sectionsVisible.threads
@@ -201,6 +203,7 @@ function Sidebar({
   const header = (
     <SidebarHeader
       hideActivityBell={bellBySearch}
+      onToggleActivity={toggleActivity}
       activityInbox={activityInbox}
       activityBadgeTarget={setAgentBadgeTarget}
       activityTooltipTarget={setAgentBadgeTooltipTarget}
@@ -226,7 +229,7 @@ function Sidebar({
         <ActivityThreadCollapseContext.Provider value={agentsCollapseState}>
           <SidebarActivityBody
             inbox={activityInbox}
-            active={sidebarBody === 'agents'}
+            active={agentsActive}
             readFilter={agentReadFilter}
             setReadFilter={appStoreActions.setAgentsReadFilter}
             groupBy={agentGroupBy}
@@ -241,7 +244,7 @@ function Sidebar({
           />
         </ActivityThreadCollapseContext.Provider>
       )}
-      {sidebarBody !== 'agents' && (
+      {!agentsActive && (
         <>
           {projectsCollapsed ? null : (
             <>
@@ -342,7 +345,7 @@ function Sidebar({
                     />
                   ) : (
                     <>
-                      {!rowsMounted || (activityInbox && sidebarBody === 'agents') ? null : (
+                      {!rowsMounted || (activityInbox && agentsActive) ? null : (
                         <SidebarNav
                           searchAccessory={
                             bellBySearch ? (

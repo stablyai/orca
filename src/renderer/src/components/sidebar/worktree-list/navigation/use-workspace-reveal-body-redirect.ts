@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { readSidebarRevealTarget } from '@/components/sidebar/sidebar-reveal-target-state'
 import {
+  requestScrollToCurrentWorkspaceReveal,
   SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT,
   type ScrollToCurrentWorkspaceRevealRequestDetail
 } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
@@ -137,11 +138,39 @@ export function useHeldWorkspaceRevealRequest(
   }, [readTarget])
 }
 
-export function useWorkspaceRevealBodyRedirect(agentsBodyShowing: boolean): void {
+function useWorkspaceRevealBodyRedirect(agentsBodyShowing: boolean): void {
   const release = useHeldWorkspaceRevealRequest(agentsBodyShowing ? 'agents' : null)
   useEffect(() => {
     if (!agentsBodyShowing) {
       release()
     }
   }, [agentsBodyShowing, release])
+}
+
+// Keep the entry target above the header, which unmounts when the sidebar is collapsed.
+export function useActivityViewToggle(
+  agentsActive: boolean,
+  sidebarOpen: boolean,
+  hasProjectsBell: boolean
+): () => void {
+  useWorkspaceRevealBodyRedirect(agentsActive && sidebarOpen)
+  const active = agentsActive && hasProjectsBell
+  const entryKey = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    entryKey.current = active ? sidebarRevealTargetKey(readSidebarRevealTarget()) : null
+  }, [active])
+
+  return useCallback(() => {
+    if (!active) {
+      appStoreActions.setSidebarBody('agents')
+      return
+    }
+    const target = readSidebarRevealTarget()
+    if (target.section === 'projects' && sidebarRevealTargetKey(target) !== entryKey.current) {
+      requestScrollToCurrentWorkspaceReveal()
+    }
+    if (useAppStore.getState().sidebarBody === 'agents') {
+      appStoreActions.setSidebarBody('workspaces')
+    }
+  }, [active])
 }
