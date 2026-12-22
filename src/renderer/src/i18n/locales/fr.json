@@ -33068,6 +33068,13 @@
         "label": "Rechercher des éléments",
         "placeholder": "Rechercher des éléments…",
         "noMatches": "Aucun élément ne correspond à « {{query}} »."
+      },
+      "commentWait": {
+        "working": "Travaille dessus…",
+        "busy": "Termine autre chose…",
+        "compacting": "Compacte le chat…",
+        "starting": "Démarre…",
+        "attention": "Vous attend dans le chat"
       }
     },
     "search": {
@@ -36183,10 +36190,10 @@
       "keep": "Conserver",
       "keepFailed": "Impossible d’enregistrer la Barre d'application. Réessayez.",
       "keptTitle": "La Barre d'application et le Centre d'activité sont activés",
-      "keptDescription": "Vous pouvez les modifier ou les désactiver à tout moment dans Paramètres › Expérimental.",
+      "keptDescription": "Vous pouvez les modifier ou les désactiver à tout moment dans Paramètres.",
       "openSettings": "Ouvrir les paramètres",
       "declinedTitle": "La Barre d'application reste désactivée",
-      "declinedDescription": "Vous pouvez activer la Barre d'application à tout moment dans Paramètres › Expérimental."
+      "declinedDescription": "Vous pouvez activer la Barre d'application à tout moment dans Paramètres › Apparence."
     }
   },
   "chats": {
@@ -36771,6 +36778,11 @@
     "failedDiskFull": "Votre disque est plein.",
     "failedNotFound": "Orca n’a pas trouvé {{agent}} sur cet ordinateur.",
     "failedVersion": "Cette version de {{agent}} ne prend pas en charge le statut en direct.",
-    "failedSave": "Orca n’a pas pu enregistrer vos paramètres."
+    "failedSave": "Orca n’a pas pu enregistrer vos paramètres.",
+    "noticeTitle": "Le statut en direct des agents est activé",
+    "noticeBody": "Orca a configuré des hooks CLI pour que vous puissiez voir quand les agents travaillent, attendent votre réponse ou ont terminé.",
+    "noticeSettingsLink": "Paramètres › Agents",
+    "turnOff": "Désactiver",
+    "gotIt": "Compris"
   }
 }

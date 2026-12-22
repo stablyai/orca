@@ -2,9 +2,15 @@ import { HTML_BLOCK_TAG } from '../../../../../src/shared/markdown/markdown-code
 import { closesFence, openingFence } from './markdown-code-fence'
 import { isTableSeparator } from './markdown-table-rows'
 
+// Keep a lazy underline as paragraph text without rewriting the contents of a possible code span.
+export type ListBlockLine = string | { literal: string }
+export const listLineText = (line: ListBlockLine) =>
+  typeof line === 'string' ? line : line.literal
+
 /** One list line, with its marker read and its nesting resolved against the lines around it. */
 export type ParsedListItem = {
   indent: number
+  extraIndent?: number
   ordered: boolean
   orderedNumber: number | null
   /** Whether the item's checkbox is ticked, or null when it is not a task at all. */
@@ -13,14 +19,14 @@ export type ParsedListItem = {
   /** Indent of the leftmost wrapped line, measured from the marker's content column; negative for a lazy one. */
   wrapIndent?: number
   /** The item's own lines, first included, when they hold a fence or a block after a blank line. */
-  blockSource?: string
+  blockSource?: ListBlockLine[]
   /** A nested item with a blank line above it, written back so its list stays loose. */
   blankBefore?: boolean
   children: ListChild[]
 }
 
 /** An item's blocks after one of its nested lists, kept in order among its children. */
-export type BlocksAfterList = { blocksAfterList: string }
+export type BlocksAfterList = { blocksAfterList: ListBlockLine[] }
 
 export type ListChild = ParsedListItem | BlocksAfterList
 
@@ -37,10 +43,16 @@ export function isThematicBreak(line: string): boolean {
   return /^\s*([-*_])[ \t]*(?:\1[ \t]*){2,}$/.test(line)
 }
 
+export const SETEXT_UNDERLINE = /^ {0,3}(?:=+|-+)[ \t]*$/
+
 export const HEADING_LINE = /^ {0,3}(#{1,6})[^\S\r\n\u2028\u2029]+([\s\S]+)$/
 
 /** Whether this line starts its own block instead of continuing a paragraph or table. */
-export function isBlockStart(line: string): boolean {
+export function isBlockStart(line: string, inParagraph = false): boolean {
+  // Only a list starting at one can interrupt a paragraph.
+  if (inParagraph && /^\s*(?!0*1[.)])\d+[.)]/.test(line)) {
+    return false
+  }
   const heading = line.match(HEADING_LINE)
   return (
     Boolean(heading && heading[2]!.trim()) ||
@@ -64,7 +76,7 @@ function unescapeBulletRuleText(text: string): string {
   return text.startsWith('\\') && bulletReadsAsRule(text) ? text.slice(1) : text
 }
 
-// An indented rule inside a list stays an item, as before: an item here cannot hold a rule, so reading one would split the list.
+// Only an item's owner knows if an indented rule belongs to its blocks.
 export function parseListLine(line: string): ParsedListItem | null {
   const match = line.match(/^(\s*)((?:[-*+])|(?:\d+[.)]))[^\S\r\n\u2028\u2029]+([\s\S]+)$/)
   if (!match || (!match[1] && isThematicBreak(line))) {
@@ -118,14 +130,17 @@ function removeIndentation(line: string, width: number): string {
   return ' '.repeat(Math.max(0, removed - width)) + line.slice(index)
 }
 
-// Headings, quotes, rules and tables end the item's blocks, so they keep reading as they did before.
-function endsItemBlocks(content: string, next: string): boolean {
+export function startsItemBlock(content: string, next: string, allowSetext = false): boolean {
+  if (leadingIndentWidth(content) >= 4) {
+    return false
+  }
   const line = content.trimStart()
   const heading = line.match(HEADING_LINE)
   return (
     Boolean(heading && heading[2]!.trim()) ||
     line.startsWith('>') ||
     isThematicBreak(line) ||
+    (allowSetext && SETEXT_UNDERLINE.test(content)) ||
     isTableSeparator(line, next)
   )
 }
@@ -137,7 +152,7 @@ export const HTML_BLOCK_OPEN = new RegExp(
 )
 
 // Whether a line starts a block, so it cannot continue the paragraph above it as a wrapped or lazy line.
-function interruptsParagraph(line: string, next: string): boolean {
+function interruptsParagraph(line: string, next: string, width = Infinity): boolean {
   const text = line.trim()
   return (
     !text ||
@@ -145,16 +160,17 @@ function interruptsParagraph(line: string, next: string): boolean {
     openingFence(text) !== null ||
     HTML_BLOCK_OPEN.test(text) ||
     /^(?:[-*+]|\d+[.)])$/.test(text) ||
-    endsItemBlocks(text, next)
+    (leadingIndentWidth(line) < width + 4 && startsItemBlock(text, next))
   )
 }
 
-// Blocks join the item when one holds a fence or follows a blank line; else only wrapped lines do.
+// Wrapped text alone uses the inline reader.
 function listItemBlocks(
   lines: string[],
   startIndex: number,
-  item: ParsedListItem
-): { source: string; nextIndex: number } | null {
+  item: ParsedListItem,
+  followsQuote: (line: number) => boolean
+): { source: ListBlockLine[]; nextIndex: number } | null {
   const width = markerContentColumn(lines[startIndex] ?? '')
   if (
     width === null ||
@@ -163,7 +179,7 @@ function listItemBlocks(
   ) {
     return null
   }
-  return readItemBlocks(lines, startIndex, width, item.text)
+  return readItemBlocks(lines, startIndex, width, item.text, followsQuote)
 }
 
 // Lines indented to `width` after `startIndex` join `first` as blocks; the after-list read starts here too.
@@ -171,12 +187,14 @@ function readItemBlocks(
   lines: string[],
   startIndex: number,
   width: number,
-  first: string
-): { source: string; nextIndex: number } | null {
-  const body = [first]
+  first: string,
+  followsQuote: (line: number) => boolean
+): { source: ListBlockLine[]; nextIndex: number } | null {
+  const body: ListBlockLine[] = [first]
   let fence = openingFence(first)
-  let hasBlocks = fence !== null
-  let paragraphOpen = false
+  let hasBlocks = fence !== null || (!first && followsQuote(startIndex + 1))
+  let paragraphOpen = Boolean(first.trim()) && !fence && !isBlockStart(first)
+  let table = false
   let index = startIndex + 1
   let end = index
   while (index < lines.length) {
@@ -184,30 +202,28 @@ function readItemBlocks(
     if (!line.trim()) {
       body.push(fence ? removeIndentation(line, width) : '')
       paragraphOpen = false
+      table = false
       index += 1
       if (fence) {
         end = index
       }
       continue
     }
-    // A lazy line continues a paragraph that follows a blank line; the first paragraph's wraps are read elsewhere.
-    const lazy = leadingIndentWidth(line) < width
-    if (
-      lazy &&
-      (!hasBlocks || !paragraphOpen || interruptsParagraph(line, lines[index + 1] ?? ''))
-    ) {
+    // A lazy line can continue only an open paragraph.
+    const indent = leadingIndentWidth(line)
+    const lazy = indent < width
+    if (lazy && (!paragraphOpen || interruptsParagraph(line, lines[index + 1] ?? ''))) {
       break
     }
     const content = lazy ? line.trimStart() : removeIndentation(line, width)
-    if (
-      !fence &&
-      (parseListLine(line) ||
-        endsItemBlocks(content, removeIndentation(lines[index + 1] ?? '', width)))
-    ) {
+    if (!fence && parseListLine(line)) {
       break
     }
-    hasBlocks ||= !fence && !(lines[index - 1] ?? '').trim()
-    body.push(content)
+    const next = removeIndentation(lines[index + 1] ?? '', width)
+    const startsBlock = !fence && !lazy && startsItemBlock(content, next, true)
+    table = !fence && content.includes('|') && (table || isTableSeparator(content, next))
+    hasBlocks ||= startsBlock || (!fence && !(lines[index - 1] ?? '').trim())
+    body.push(lazy && SETEXT_UNDERLINE.test(content) ? { literal: content } : content)
     const inFence = fence !== null
     if (fence) {
       if (closesFence(content, fence.fence)) {
@@ -217,14 +233,19 @@ function readItemBlocks(
       fence = openingFence(content)
       hasBlocks ||= fence !== null
     }
-    paragraphOpen = !inFence && !fence
+    paragraphOpen =
+      !inFence &&
+      !fence &&
+      !table &&
+      (paragraphOpen || indent < width + 4) &&
+      (!startsBlock || (content.trimStart().startsWith('>') && !followsQuote(index + 1)))
     index += 1
     end = index
   }
   if (!hasBlocks) {
     return null
   }
-  return { source: body.slice(0, end - startIndex).join('\n'), nextIndex: end }
+  return { source: body.slice(0, end - startIndex), nextIndex: end }
 }
 
 // A wrapped line keeps its indent, so one the source left outside the item (a front matter key) stays out.
@@ -235,7 +256,7 @@ function joinWrappedLines(lines: string[], startIndex: number, item: ParsedListI
     return index
   }
   for (; index < lines.length; index += 1) {
-    if (interruptsParagraph(lines[index] ?? '', lines[index + 1] ?? '')) {
+    if (interruptsParagraph(lines[index] ?? '', lines[index + 1] ?? '', width)) {
       break
     }
   }
@@ -251,7 +272,8 @@ function joinWrappedLines(lines: string[], startIndex: number, item: ParsedListI
 // Parse contiguous list run with stack: indent can drop several levels and caller needs end index to resume block parsing.
 export function parseListTree(
   lines: string[],
-  startIndex: number
+  startIndex: number,
+  followsQuote: (line: number) => boolean
 ): { items: ListChild[]; nextIndex: number } {
   type ListLevel = {
     indent: number
@@ -270,8 +292,13 @@ export function parseListTree(
     }
     const line = lines[next] ?? ''
     const item = parseListLine(line)
-    // CommonMark §5.2: a block indented under an item after a blank line follows its nested list.
-    let depth = item || next === index ? 0 : stack.length - 1
+    // Fences and other paragraph interruptions can follow a nested list without a blank line.
+    const followsList =
+      next !== index ||
+      followsQuote(next) ||
+      openingFence(line.trimStart()) ||
+      startsItemBlock(line.trimStart(), lines[next + 1] ?? '')
+    let depth = followsList && !item ? stack.length - 1 : 0
     while (depth > 0 && stack[depth]!.column > leadingIndentWidth(line)) {
       depth -= 1
     }
@@ -279,11 +306,13 @@ export function parseListTree(
     // This reader nests a sub-list short of the owner's content too, but CommonMark does not.
     const afterList =
       owner.item && (stack[depth + 1]?.indent ?? -1) >= owner.column
-        ? readItemBlocks(lines, next - 1, owner.column, '')
+        ? readItemBlocks(lines, next - 1, owner.column, '', followsQuote)
         : null
     if (afterList) {
       stack.length = depth + 1
-      owner.children.push({ blocksAfterList: afterList.source.slice(1) })
+      owner.children.push({
+        blocksAfterList: next > index ? afterList.source : afterList.source.slice(1)
+      })
       index = afterList.nextIndex
       continue
     }
@@ -304,9 +333,13 @@ export function parseListTree(
     if (stack.length === 1 && listKind(item) === 'ul') {
       item.text = unescapeBulletRuleText(item.text)
     }
-    stack[stack.length - 1]!.children.push(item)
+    const ownerLevel = stack.at(-1)!
+    if (item.indent > ownerLevel.column && item.indent <= ownerLevel.column + 3) {
+      item.extraIndent = item.indent - ownerLevel.column
+    }
+    ownerLevel.children.push(item)
     stack.push({ indent: item.indent, column, item, children: item.children })
-    const blocks = listItemBlocks(lines, index, item)
+    const blocks = listItemBlocks(lines, index, item, followsQuote)
     if (blocks) {
       item.blockSource = blocks.source
     }

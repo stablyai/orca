@@ -2,6 +2,7 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import {
   AUTOMATION_RUN_FAILURE_COPY as EN,
+  automationRunBlockedPrompt,
   type AutomationRunFailureCode
 } from '../../../../../shared/automations/history/automation-run-failure-copy'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
@@ -253,9 +254,6 @@ function isAutomationRunFailureCode(code: unknown): code is AutomationRunFailure
   return typeof code === 'string' && Object.hasOwn(COPY, code)
 }
 
-// Main records a blocked agent as "Automation agent is blocked: <reason>." with no code.
-const BLOCKED_AGENT_ERROR = /^Automation agent is blocked: ([a-z0-9-]+)\.?$/
-
 /** Old records and older hosts omit the code; newer hosts may send unknown codes. Both show `error`. */
 export function automationRunErrorText(
   run: Pick<AutomationRun, 'error' | 'errorCode' | 'errorParams'>,
@@ -266,8 +264,8 @@ export function automationRunErrorText(
     return null
   }
   if (!isAutomationRunFailureCode(run.errorCode)) {
-    const blocked = BLOCKED_AGENT_ERROR.exec(run.error)
-    return blocked ? blockedAgentText(blocked[1], agentLabel) : run.error
+    const blocked = automationRunBlockedPrompt(run.error)
+    return blocked ? blockedAgentText(blocked, agentLabel) : run.error
   }
   return COPY[run.errorCode](run.errorParams) ?? run.error
 }

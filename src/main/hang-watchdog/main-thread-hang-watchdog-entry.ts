@@ -148,14 +148,11 @@ export function runWatchdog(
   }
   const monotonicNow =
     deps?.monotonicNow ?? (process.platform === 'linux' ? () => performance.now() : undefined)
-  const wasSuspendedSince =
-    process.platform === 'darwin' ? (sinceMs: number) => power.suspendedSince(sinceMs) : undefined
   const loop = createHangWatchdogDetectionLoop({
     timeoutMs: config.timeoutMs,
     checkIntervalMs: config.checkIntervalMs,
     now: () => Date.now(),
     monotonicNow,
-    wasSuspendedSince,
     stallMs: config.stallMs,
     onStallDetected: (durationMs) => {
       const startedAt = Date.now() - durationMs

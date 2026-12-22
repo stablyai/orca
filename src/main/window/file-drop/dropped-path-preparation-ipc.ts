@@ -3,7 +3,9 @@ import type {
   PrepareDroppedPathsRequest,
   PreparedDroppedPaths
 } from '../../../shared/file-import/native-file-drop-preparation'
-import type { DroppedPathPreparationDeps } from './dropped-path-preparation'
+import type { AgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store'
+import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
+import { abortWhenRendererGone } from '../../ipc/renderer-requests/renderer-lifetime-abort'
 import { isFullTrustWindowSender } from '../app-window-registry'
 
 type DroppedPathPreparer = (
@@ -11,7 +13,8 @@ type DroppedPathPreparer = (
 ) => PreparedDroppedPaths | Promise<PreparedDroppedPaths>
 
 let installed = false
-let activeAttachmentStore: DroppedPathPreparationDeps['localChatAttachmentStore'] | undefined
+type LoadChatStore = () => Promise<AgentSessionAttachmentStore | null>
+let active: { store: RuntimeStore; load: LoadChatStore }
 let modulesPromise: Promise<{
   createQueueForSender: (sender: WebContents) => DroppedPathPreparer
 }> | null = null
@@ -21,20 +24,18 @@ function getModules() {
     modulesPromise = Promise.all([
       import('./dropped-path-preparation'),
       import('./dragged-temp-file-copy'),
-      import('./darwin-user-temp-dir'),
-      import('../../ipc/renderer-requests/renderer-lifetime-abort')
+      import('./darwin-user-temp-dir')
     ]).then(
       ([
         { createDroppedPathPreparationQueue, windowDragTempCopyLane },
         { getDragTempCopyRoot },
-        { getDarwinUserTempDir },
-        { abortWhenRendererGone }
+        { getDarwinUserTempDir }
       ]) => ({
         createQueueForSender: (sender: WebContents) =>
           createDroppedPathPreparationQueue(
             {
               platform: process.platform,
-              localChatAttachmentStore: activeAttachmentStore,
+              localChatAttachmentStore: active.load,
               getCopyEnvironment: async () => ({
                 platform: process.platform,
                 sourceTempRoot: await getDarwinUserTempDir(),
@@ -51,14 +52,26 @@ function getModules() {
 }
 
 /** Process-scoped dropped-path IPC: installed once, survives main-window close, accepts any full window. */
-export function registerDroppedPathPreparation(
-  localChatAttachmentStore?: DroppedPathPreparationDeps['localChatAttachmentStore']
-): void {
-  activeAttachmentStore = localChatAttachmentStore
+export function registerDroppedPathPreparation(store: RuntimeStore, load: LoadChatStore): void {
+  active = { store, load }
   if (installed) {
     return
   }
   installed = true
+  ipcMain.removeHandler('fs:storeLocalChatImage')
+  ipcMain.handle('fs:storeLocalChatImage', async (event, path: string, remainingMs: number) => {
+    if (!isFullTrustWindowSender(event.sender)) {
+      throw new Error('Chat images must come from a full app window')
+    }
+    const { store, load } = active
+    const lifetime = abortWhenRendererGone(event.sender)
+    try {
+      const { storeLocalChatImage } = await import('./local-chat-image')
+      return await storeLocalChatImage(path, store, load, lifetime.signal, remainingMs)
+    } finally {
+      lifetime.dispose()
+    }
+  })
   const prepareChannel = 'fs:prepareDroppedPaths'
   ipcMain.removeHandler(prepareChannel)
   ipcMain.handle(

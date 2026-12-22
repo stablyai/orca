@@ -1,10 +1,9 @@
 import { translate } from '@/i18n/i18n'
 import { AUTOMATION_RUN_FAILURE_COPY as EN } from '../../../../../shared/automations/history/automation-run-failure-copy'
 
-// Why: the reason is an internal detector id; people need to know what the agent is waiting for.
-export function blockedAgentText(reason: string, agentLabel: string | undefined): string {
-  const kind = reason.replace(/^(agent|codex)-/, '')
-  switch (kind) {
+// Why: the prompt is an internal detector id; people need to know what the agent is waiting for.
+export function blockedAgentText(prompt: string, agentLabel: string | undefined): string {
+  switch (prompt) {
     case 'trust-workspace':
       return agentLabel
         ? translate(

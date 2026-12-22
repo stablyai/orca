@@ -14,10 +14,7 @@ import {
   BACKEND_DESKTOP_STATE_HOST_SEND_CHANNELS,
   BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS
 } from './backend-desktop-state-ipc-channels'
-import {
-  BACKEND_WINDOW_GRAPH_IPC_INVOKE_CHANNELS,
-  BACKEND_WINDOW_GRAPH_IPC_NOTIFY_CHANNELS
-} from './backend-window-graph-ipc-channels'
+import { BACKEND_WINDOW_GRAPH_IPC_INVOKE_CHANNELS } from './backend-window-graph-ipc-channels'
 import {
   BACKEND_TERMINAL_INVOKE_CHANNELS,
   BACKEND_TERMINAL_NOTIFY_CHANNELS
@@ -26,6 +23,14 @@ import {
   BACKEND_WINDOW_HOST_CORE_CHANNEL,
   BackendWindowHostActionSchema
 } from './backend-window-host-contract'
+import {
+  BACKEND_RENDERER_NOTIFY_CHANNELS,
+  BACKEND_RUNTIME_CONTROL_NOTIFY_CHANNELS,
+  BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL,
+  backendIpcInvokeParamsSchema,
+  backendIpcNotifyParamsSchema,
+  isBackendRuntimeControlInvokeChannel
+} from './backend-control-lane'
 
 /** Single error code returned when a forwarded desktop runtime call or stream loses its backend. */
 export const BACKEND_RUNTIME_UNAVAILABLE_CODE = 'backend_unavailable'
@@ -37,7 +42,6 @@ export const BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD = 'runtime-cleanup.connec
 export const BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD = 'runtime-terminal.invoke'
 export const BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD = 'runtime-terminal.notify'
 export const BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD = 'runtime-ipc.invoke'
-export const BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD = 'runtime-ipc.notify'
 export const BACKEND_RUNTIME_CORE_IPC_HOST_METHOD = 'runtime-ipc.host'
 export const BACKEND_RUNTIME_JIRA_IMAGE_METHOD = 'runtime-ipc.jiraImage'
 
@@ -86,8 +90,6 @@ export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
 
 export type BackendCoreIpcInvokeChannel = (typeof BACKEND_CORE_IPC_INVOKE_CHANNELS)[number]
 
-export const BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL = 'app:stageBeforeUnloadCheckpoint' as const
-
 /** Control-peer invoke channels accepted by the backend core IPC host (includes main-only channels). */
 export const BACKEND_CONTROL_IPC_INVOKE_CHANNELS = [
   ...BACKEND_CORE_IPC_INVOKE_CHANNELS,
@@ -95,22 +97,9 @@ export const BACKEND_CONTROL_IPC_INVOKE_CHANNELS = [
   BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL
 ] as const
 
-/** One-way notify channels forwarded from Electron main to the desktop backend. */
-export const BACKEND_RENDERER_NOTIFY_CHANNELS = [
-  'agentStatus:drop',
-  'agentStatus:reconcileEndedProcess',
-  'agentStatus:dropByTabPrefix',
-  'agentStatus:retirePaneAuthority',
-  'agentStatus:restorePaneAuthority',
-  'agentStatus:transferPaneAuthority',
-  'agentStatus:listVerdicts'
-] as const
+export { BACKEND_RENDERER_NOTIFY_CHANNELS }
 
-export const BACKEND_CORE_IPC_NOTIFY_CHANNELS = [
-  ...BACKEND_RENDERER_NOTIFY_CHANNELS,
-  'window:visibility',
-  ...BACKEND_WINDOW_GRAPH_IPC_NOTIFY_CHANNELS
-] as const
+export const BACKEND_CORE_IPC_NOTIFY_CHANNELS = BACKEND_RUNTIME_CONTROL_NOTIFY_CHANNELS
 
 export type BackendCoreIpcNotifyChannel = (typeof BACKEND_CORE_IPC_NOTIFY_CHANNELS)[number]
 
@@ -213,40 +202,24 @@ export type BackendRuntimeTerminalInvokeParams = z.infer<
   typeof BackendRuntimeTerminalInvokeParamsSchema
 >
 
-function ipcParams<const T extends readonly string[]>(channels: T) {
-  return lazyZodSchema(() =>
-    z.object({
-      channel: z.enum(channels),
-      args: z.array(z.unknown()).max(4),
-      senderId: z.number().int().nonnegative()
-    })
-  )
-}
-export const BackendRuntimeTerminalNotifyParamsSchema = ipcParams(BACKEND_TERMINAL_NOTIFY_CHANNELS)
+export const BackendRuntimeTerminalNotifyParamsSchema = backendIpcNotifyParamsSchema(
+  BACKEND_TERMINAL_NOTIFY_CHANNELS
+)
 export type BackendRuntimeTerminalNotifyParams = z.infer<
   typeof BackendRuntimeTerminalNotifyParamsSchema
 >
-export const BackendRuntimeCoreIpcInvokeParamsSchema = lazyZodSchema(() =>
-  z.object({
-    channel: z.enum(BACKEND_CONTROL_IPC_INVOKE_CHANNELS),
-    args: z.array(z.unknown()).max(4),
-    senderId: z.number().int().nonnegative(),
-    senderWindow: z
-      .object({
-        windowKey: z.string().min(1),
-        kind: z.enum(['main', 'workspace', 'tab', 'project', 'bot']),
-        windowId: z.number().int().positive().optional()
-      })
-      .optional()
-  })
+export const BackendRuntimeCoreIpcInvokeParamsSchema = backendIpcInvokeParamsSchema(
+  BACKEND_CONTROL_IPC_INVOKE_CHANNELS,
+  (ch) => !isBackendRuntimeControlInvokeChannel(ch)
 )
 export type BackendRuntimeCoreIpcInvokeParams = z.infer<
   typeof BackendRuntimeCoreIpcInvokeParamsSchema
 >
-export const BackendRuntimeCoreIpcNotifyParamsSchema = ipcParams(BACKEND_CORE_IPC_NOTIFY_CHANNELS)
-export type BackendRuntimeCoreIpcNotifyParams = z.infer<
-  typeof BackendRuntimeCoreIpcNotifyParamsSchema
->
+export type BackendRuntimeCoreIpcNotifyParams = {
+  channel: BackendCoreIpcNotifyChannel
+  args: unknown[]
+  senderId: number
+}
 
 export const JiraImageGrantSnapshotSchema = lazyZodSchema(() =>
   z
