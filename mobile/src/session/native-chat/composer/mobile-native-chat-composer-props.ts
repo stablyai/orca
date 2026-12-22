@@ -52,6 +52,7 @@ export type MobileNativeChatComposerProps = MobileNativeChatMicProps & {
   onRemoveAttachment?: (id: string) => void
   isAttaching?: boolean
   disabled?: boolean
+  readOnly?: boolean
   /** The desktop is out: typing and Send (which queues) still work; attaching and dictation can't. */
   offline?: boolean
   /** Only Send is unavailable; typing, dictation and attachments still edit the draft. */
