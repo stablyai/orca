@@ -798,7 +798,8 @@
       "removeFile": "{{name}} 제거",
       "removeImage": "이미지 제거",
       "uploadingFile": "{{name}} 업로드 중",
-      "uploadingImage": "이미지 업로드 중"
+      "uploadingImage": "이미지 업로드 중",
+      "imageNumber": "이미지 #{{number}}"
     },
     "composerPlaceholder": {
       "waitingForTerminal": "터미널 대기 중…"

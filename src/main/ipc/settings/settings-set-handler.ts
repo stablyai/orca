@@ -4,7 +4,7 @@ import {
   pendingAgentHookBirthProof
 } from '../../agent-hooks/installation/agent-hook-birth-proof'
 import { prepareAgentCliConsent } from '../../agent-cli-update/agent-cli-consent'
-import { nativeTheme, type IpcMainInvokeEvent } from 'electron'
+import type { IpcMainInvokeEvent } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { AgentAwakeService } from '../../power/agent-awake-service'
@@ -31,14 +31,25 @@ import {
 import { resolveAiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
 import { normalizeGiteaApiBaseUrlSetting } from '../../../shared/source-control/gitea-settings'
 import { normalizeDefaultWorktreeHostId } from '../../../shared/execution-host/default-worktree-host'
-import { applySettingsUpdateSideEffects } from './settings-update-side-effects'
+
+export type SettingsSetHostEffects = {
+  confirmDisablePasswordReauth?: () => Promise<boolean>
+  onThemeChanged?: (theme: GlobalSettings['theme']) => void
+  applySideEffects?: (args: {
+    store: Store
+    sanitizedArgs: Partial<GlobalSettings>
+    before: GlobalSettings
+    result: GlobalSettings
+  }) => Promise<void> | void
+}
 
 export async function handleSettingsSet(
   store: Store,
   _agentAwakeService: AgentAwakeService | undefined,
   event: { sender: Pick<IpcMainInvokeEvent['sender'], 'id'> },
   args: Partial<GlobalSettings>,
-  pendingRailSaves?: Set<Promise<GlobalSettings>>
+  pendingRailSaves?: Set<Promise<GlobalSettings>>,
+  hostEffects?: SettingsSetHostEffects
 ): Promise<{
   sanitizedArgs: Partial<GlobalSettings>
   before: GlobalSettings
@@ -137,13 +148,9 @@ export async function handleSettingsSet(
     )
   }
   if (sanitizedArgs.browserPasswordsFillRequiresReauth === false) {
-    const { confirmBrowserPasswordOwner } =
-      await import('../../browser-passwords/browser-password-reauth')
     if (
       store.getSettings().browserPasswordsFillRequiresReauth !== true ||
-      !(await confirmBrowserPasswordOwner('turn off saved password fill authentication', {
-        always: true
-      }))
+      !(await hostEffects?.confirmDisablePasswordReauth?.())
     ) {
       delete sanitizedArgs.browserPasswordsFillRequiresReauth
     }
@@ -211,10 +218,10 @@ export async function handleSettingsSet(
   const saved = hooks?.finish(result)
   const before = saved?.before ?? initial
   if (args.theme) {
-    nativeTheme.themeSource = store.getSettings().theme
+    hostEffects?.onThemeChanged?.(store.getSettings().theme)
   }
   // Enter side effects synchronously after persisting so proxy request barriers activate before yielding.
-  await applySettingsUpdateSideEffects({
+  await hostEffects?.applySideEffects?.({
     store,
     sanitizedArgs,
     managedHooksDispatched: !!saved,
