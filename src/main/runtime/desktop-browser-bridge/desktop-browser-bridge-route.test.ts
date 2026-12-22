@@ -466,6 +466,8 @@ describe('routeDesktopBrowserBridgeRpc multi-desktop routing', () => {
     })
     registry.setUnroutedReason('conn-und-ctrl', 'host', 'shared-row')
     await fails(snap({ page: 'page-und' }), DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE)
+    registry.setUnroutedReason('conn-und-ctrl', 'host', peerUnd)
+    await fails(snap({ page: 'page-und' }), DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE)
     registry.setUnroutedReason('conn-und-ctrl', null)
     await ok(snap({ page: 'page-und' }), 'conn-und-2')
     undeclaredRelaunched.detach()

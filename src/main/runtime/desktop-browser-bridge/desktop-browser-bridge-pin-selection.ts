@@ -162,10 +162,13 @@ export function selectDesktopBrowserBridgeAttachment<
         return uniqueDesktopBridgeAttachment(declaredMatching)
       }
     }
+    const detachedLegacyUnroutedTarget = fallbackRequesterPeer
+      ? unroutedPeer
+      : pageOwner?.pairedDeviceId
     const canFallbackDetachedLegacy =
       minLegacyAttachedSeq !== undefined &&
       allowLegacyFallback &&
-      unrouted.latestReason(unroutedPeer) === null
+      unrouted.latestReason(detachedLegacyUnroutedTarget) === null
     if (canFallbackDetachedLegacy && fallbackRequesterPeer) {
       const freshResolved = resolved.filter(
         (item) =>
