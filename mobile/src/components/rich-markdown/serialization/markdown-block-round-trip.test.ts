@@ -172,4 +172,17 @@ describe('rich-markdown block round-trip boundaries', () => {
       }
     }
   })
+
+  it('saves every block Chrome nests in a div or a heading as its own block', () => {
+    const note = surface('')
+    // Enter below a list ended with its button wraps the rest of the note.
+    note.editor.innerHTML =
+      '<ul><li><p>call hotel</p></li></ul>after<div>more<br>\n<h2>Costs</h2>\n<table><thead><tr><th>item</th><th>eur</th></tr></thead><tbody><tr><td>train</td><td>40</td></tr></tbody></table>\n<blockquote><p>remember passport</p></blockquote>\n<hr>\n<p>See you.</p></div>'
+    expect(currentMarkdown(note.scope)).toBe(
+      '- call hotel\n\nafter\n\nmore\n\n## Costs\n\n| item | eur |\n| --- | --- |\n| train | 40 |\n\n> remember passport\n\n---\n\nSee you.'
+    )
+    // The bullet button over a heading and the paragraph below it.
+    note.editor.innerHTML = '<h2><ul><li>Costs</li><li>train 40</li></ul></h2>'
+    expect(currentMarkdown(note.scope)).toBe('- Costs\n- train 40')
+  })
 })

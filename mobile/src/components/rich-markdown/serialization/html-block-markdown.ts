@@ -11,6 +11,12 @@ import {
 import { holdsUnownedList, listMarkdown } from './html-list-markdown'
 import { escapeParagraphLines } from './markdown-paragraph-escape'
 
+const BLOCKS = 'h1,h2,h3,h4,h5,h6,blockquote,pre,ul,ol,table,hr'
+const WRAPPERS =
+  'p,div,address,article,aside,dd,details,dl,dt,figcaption,figure,footer,header,li,main,nav,section,summary'
+const NESTED_BLOCKS = `${WRAPPERS},${BLOCKS}`
+const MARKS = 'a,b,code,del,em,i,s,strike,strong'
+
 // A line after a typed blank line opens a paragraph on reload, so its indent is spelled as an entity or it reads as code.
 function paragraphMarkdown(nodes: Iterable<Node>, escapeBlockStarts = true): string {
   const indentOffsets: number[] = []
@@ -30,7 +36,18 @@ function paragraphMarkdown(nodes: Iterable<Node>, escapeBlockStarts = true): str
   return escapeParagraphLines(text, escapeBlockStarts, indentOffsets)
 }
 
-function* paragraphCodeNodes(element: Element): Generator<Node | null> {
+// Opening a mark or link drops its formatting or address, so only a list inside is worth that.
+function isWrapper(element: Element): boolean {
+  if (element.matches(BLOCKS)) {
+    return false
+  }
+  return element.matches(MARKS)
+    ? holdsUnownedList(element)
+    : element.matches(WRAPPERS) || element.querySelector(NESTED_BLOCKS) !== null
+}
+
+/** An element's nodes with every wrapper opened, and null where one starts or ends. */
+function* unwrappedNodes(element: Element): Generator<Node | null> {
   const pending: (Node | null)[] = []
   const pushChildren = (parent: Node) => {
     for (let index = parent.childNodes.length - 1; index >= 0; index -= 1) {
@@ -43,7 +60,7 @@ function* paragraphCodeNodes(element: Element): Generator<Node | null> {
   pushChildren(element)
   while (pending.length) {
     const node = pending.pop() ?? null
-    if (node instanceof Element && /^(p|div)$/i.test(node.tagName)) {
+    if (node instanceof Element && isWrapper(node)) {
       yield null
       pending.push(null)
       pushChildren(node)
@@ -53,101 +70,47 @@ function* paragraphCodeNodes(element: Element): Generator<Node | null> {
   }
 }
 
-function hasParagraphCodeBlock(element: Element): boolean {
-  for (const node of paragraphCodeNodes(element)) {
-    if (node instanceof Element && node.tagName.toLowerCase() === 'pre') {
-      return true
-    }
-  }
-  return false
-}
-
-// WebKit 26.4/Chromium 147 insertUnorderedList nests ul inside p; serialize surrounding inline runs and list as separate blocks or typed list markers vanish. Leave DOM unchanged.
-function blocksAroundLists(
+// Buttons and pastes nest blocks in a p or div; written inline, their words would run together.
+function nestedBlocksMarkdown(
   element: Element,
-  preserveCode = false,
-  escapeBlockStarts = true
+  legacyChildIndent: boolean,
+  escapeBlockStarts: boolean
 ): string {
-  const blocks: string[] = []
-  let inline: Node[] = []
-  const flushInline = () => {
-    const markdown = paragraphMarkdown(inline, escapeBlockStarts)
-    if (markdown) {
-      blocks.push(markdown)
-    }
-    inline = []
-  }
-  const containsLists = !preserveCode || holdsUnownedList(element)
-  const nodes = preserveCode ? paragraphCodeNodes(element) : Array.from(element.childNodes)
-  for (const child of nodes) {
-    if (child === null) {
-      flushInline()
-      continue
-    }
-    if (!(child instanceof Element)) {
-      inline.push(child)
-      continue
-    }
-    const tag = child.tagName.toLowerCase()
-    if (preserveCode && tag === 'pre') {
-      flushInline()
-      blocks.push(blockMarkdown(child))
-      continue
-    }
-    if (tag === 'ul' || tag === 'ol') {
-      flushInline()
-      blocks.push(listMarkdown(child, blockMarkdown))
-      continue
-    }
-    if (containsLists && holdsUnownedList(child)) {
-      flushInline()
-      blocks.push(blocksAroundLists(child, false, escapeBlockStarts))
-      continue
-    }
-    inline.push(child)
-  }
-  flushInline()
-  return blocks.filter(Boolean).join('\n\n')
-}
-
-function quoteMarkdown(element: Element, legacyChildIndent: boolean): string {
   const blocks: string[] = []
   let gap = ''
   const push = (markdown: string, tight = false) => {
-    blocks.push(gap, markdown)
-    gap = tight ? '\n' : '\n\n'
+    if (markdown.trim()) {
+      blocks.push(gap, markdown)
+      gap = tight ? '\n' : '\n\n'
+    }
   }
   let inline: Node[] = []
   const flushInline = () => {
-    const markdown = paragraphMarkdown(inline, false)
-    if (markdown) {
-      push(markdown)
-    }
+    push(paragraphMarkdown(inline, escapeBlockStarts))
     inline = []
   }
-  for (const child of element.childNodes) {
-    if (
-      child instanceof Element &&
-      /^(p|div|h[1-6]|blockquote|pre|ul|ol|table|hr)$/.test(child.tagName.toLowerCase())
-    ) {
+  for (const child of unwrappedNodes(element)) {
+    if (child === null) {
       flushInline()
-      const markdown = blockMarkdown(child, legacyChildIndent, false)
-      if (markdown.trim()) {
-        push(markdown, child.hasAttribute('data-setext-tight'))
-      }
+    } else if (child instanceof Element && child.matches(BLOCKS)) {
+      flushInline()
+      push(blockMarkdown(child, legacyChildIndent), child.hasAttribute('data-setext-tight'))
     } else {
       inline.push(child)
     }
   }
   flushInline()
-  return blocks
-    .join('')
+  return blocks.join('')
+}
+
+function quoteMarkdown(element: Element, legacyChildIndent: boolean): string {
+  return nestedBlocksMarkdown(element, legacyChildIndent, false)
     .split('\n')
     .map((line) => (line ? `> ${line}` : '>'))
     .join('\n')
 }
 
-function headingCodeMarkdown(element: Element): string {
+function headingBlocksMarkdown(element: Element): string {
   const prefix = '#'.repeat(Number(element.tagName.slice(1)))
   const blocks: string[] = []
   let inline: Node[] = []
@@ -159,7 +122,7 @@ function headingCodeMarkdown(element: Element): string {
     inline = []
   }
   for (const child of Array.from(element.childNodes)) {
-    if (child instanceof Element && child.tagName.toLowerCase() === 'pre') {
+    if (child instanceof Element && child.matches(BLOCKS)) {
       flushInline()
       blocks.push(blockMarkdown(child))
     } else {
@@ -193,18 +156,10 @@ export function blockMarkdown(
   }
   const tag = node.tagName.toLowerCase()
   if (/^h[1-6]$/.test(tag)) {
-    if (Array.from(node.children).some((child) => child.tagName.toLowerCase() === 'pre')) {
-      return headingCodeMarkdown(node)
+    if (Array.from(node.children).some((child) => child.matches(BLOCKS))) {
+      return headingBlocksMarkdown(node)
     }
     return headingMarkdown(node, inlineChildren(node))
-  }
-  if (tag === 'p' || tag === 'div') {
-    if (node.querySelector('pre') && hasParagraphCodeBlock(node)) {
-      return blocksAroundLists(node, true, escapeBlockStarts)
-    }
-    return holdsUnownedList(node)
-      ? blocksAroundLists(node, false, escapeBlockStarts)
-      : paragraphMarkdown(node.childNodes, escapeBlockStarts)
   }
   if (tag === 'blockquote') {
     return quoteMarkdown(node, legacyChildIndent)
@@ -239,5 +194,7 @@ export function blockMarkdown(
   if (tag === 'img') {
     return inlineMarkdown(node)
   }
-  return paragraphMarkdown(node.childNodes, escapeBlockStarts)
+  return node.querySelector(NESTED_BLOCKS)
+    ? nestedBlocksMarkdown(node, legacyChildIndent, escapeBlockStarts)
+    : paragraphMarkdown(node.childNodes, escapeBlockStarts)
 }
