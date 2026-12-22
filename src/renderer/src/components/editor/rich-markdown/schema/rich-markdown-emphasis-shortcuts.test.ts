@@ -5,14 +5,14 @@ import { createRichMarkdownEditorCodec } from '../document/rich-markdown-source-
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
 import { createRichMarkdownExtensions } from './rich-markdown-extensions'
 
-function withEditor<T>(run: (editor: Editor) => void, read: (editor: Editor) => T): T {
+function withEditor<T>(run: (editor: Editor) => void, read: (editor: Editor) => T, source = ''): T {
   const codec = createRichMarkdownEditorCodec()
   const element = document.createElement('div')
   document.body.append(element)
   const editor = new Editor({
     element,
     extensions: createRichMarkdownExtensions({ codec }),
-    content: encodeRawMarkdownHtmlForRichEditor('', codec),
+    content: encodeRawMarkdownHtmlForRichEditor(source, codec),
     contentType: 'markdown'
   })
   try {
@@ -38,6 +38,29 @@ function type(editor: Editor, text: string): void {
       editor.view.dispatch(insert())
     }
   }
+}
+
+function readUnderlined(editor: Editor): string {
+  let underlined = ''
+  editor.state.doc.descendants((node) => {
+    if (node.marks.some((mark) => mark.type.name === 'underline')) {
+      underlined += node.text ?? ''
+    }
+  })
+  return underlined
+}
+
+/** What an underline on `words` saves as, and what is underlined once that is reopened. */
+function reopenedUnderline(line: string, words: string): string[] {
+  const from = line.indexOf(words) + 1
+  const underline = (editor: Editor) =>
+    editor
+      .chain()
+      .setTextSelection({ from, to: from + words.length })
+      .toggleUnderline()
+      .run()
+  const saved = withEditor(underline, readMarkdown, line)
+  return [saved, withEditor(() => {}, readUnderlined, saved)]
 }
 
 function typed(text: string): string {
@@ -80,5 +103,30 @@ describe('rich markdown emphasis shortcuts', () => {
       'timeout = 60 * 60 * 24 and a ** b ** c done'
     )
     expect(pasted('a *word* and **strong** here')).toBe('a *word* and **strong** here')
+  })
+
+  it('reopens `++` as an underline only where the editor writes one', () => {
+    for (const line of [
+      'Supports C++14 and C++17 compilers.',
+      'Use g++ or clang++, C++/C++11 or `c++` and libstdc++ here.',
+      'for (i++, j++) and a[i]++, b[j]++ and the ++i and ++j operators',
+      'see ++x and `y++` in [C++ docs](http://localhost/)',
+      '支持C++14和C++17，C++和C++11'
+    ]) {
+      expect(withEditor(() => {}, readUnderlined, line)).toBe('')
+      expect(withEditor(() => {}, readMarkdown, line)).toBe(line)
+    }
+    expect(reopenedUnderline('say brave words now', 'brave words')).toEqual([
+      'say ++brave words++ now',
+      'brave words'
+    ])
+    expect(reopenedUnderline('unbelievable', 'believ')).toEqual(['un++believ++able', 'believ'])
+    expect(reopenedUnderline('unbelievable luck', 'lievable luck')).toEqual([
+      'unbe++lievable luck++',
+      'lievable luck'
+    ])
+    expect(reopenedUnderline('say (yes), ok', '(yes)')).toEqual(['say ++(yes)++, ok', '(yes)'])
+    expect(reopenedUnderline('中文下划线中文', '下划线')).toEqual(['中文++下划线++中文', '下划线'])
+    expect(reopenedUnderline('grade A+ now', 'A+')).toEqual(['grade ++A+++ now', 'A+'])
   })
 })
