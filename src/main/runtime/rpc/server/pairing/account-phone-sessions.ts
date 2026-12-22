@@ -97,6 +97,8 @@ export class AccountPhoneSessions {
       return { revoked: revoke(device) }
     }
     const signedOut = phones.remove(accountPhone)
+    // Not every caller waits for it.
+    signedOut.catch((error: unknown) => console.warn('[phone-access] sign-out failed', error))
     return { revoked: !devices().some((each) => each.deviceId === deviceId), signedOut }
   }
 

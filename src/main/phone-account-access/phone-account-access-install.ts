@@ -6,6 +6,7 @@ import { mainSessionFetch } from '../network/main-session-fetch'
 import type { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { AccountPhonesStore } from './account-phones-store'
+import { phoneSignOutUrl } from './leave-account'
 import { SignedInPhones } from './signed-in-phones'
 import { PhoneAccountAccess } from './phone-account-access'
 import { PhonePassVerifier } from './phone-pass-verifier'
@@ -41,7 +42,7 @@ export async function signOutPhone(
   const { result } = await requestWithSignIn({
     method: 'POST',
     call,
-    url: `${origin}/v1/desktop/auth/sessions/${encodeURIComponent(sessionId)}/revoke`,
+    url: phoneSignOutUrl(origin, sessionId),
     schema: z.unknown(),
     fetchImpl,
     timeoutMs: SIGN_OUT_TIMEOUT_MS

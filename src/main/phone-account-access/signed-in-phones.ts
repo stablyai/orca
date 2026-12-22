@@ -4,9 +4,14 @@ import { MAX_REMOVED_SESSIONS } from '../../shared/connector-computer-contract'
 import type { AccountPhone } from '../runtime/rpc/server/pairing/device-entry'
 import type { AccountPhonesStore } from './account-phones-store'
 
+// The sign-in service tries a failed email again no sooner than this.
+const REPORT_AGAIN_MS = 60_000
+
 export class SignedInPhones {
   // As Orca Cloud last listed them; the ones removed here are in the store.
   private listed: readonly string[] = []
+  // When each phone was last reported, on the clock that doesn't step.
+  private readonly reportedAt = new Map<string, number>()
 
   constructor(
     private readonly deps: {
@@ -45,7 +50,6 @@ export class SignedInPhones {
       this.deps.forgetPhones(null)
     }
     this.listed = listed
-    this.deps.store.listedAsEnded(listed)
     // A removal whose cleanup failed is tried again.
     const ended = this.sessionIds()
     if (ended.length > 0) {
@@ -90,17 +94,21 @@ export class SignedInPhones {
     return first
   }
 
-  /** The sign-in service emails the person once per phone. Asked each time the phone is let in, until
-   *  it says that is done. */
+  /** The sign-in service emails the person once per phone. Asked when the phone is let in, at most
+   *  once a minute, until it says that is done. */
   async letIn({ accountId, sessionId }: AccountPhone): Promise<void> {
     const { reportOpened, signedInAccount, store } = this.deps
     await store.load()
+    const now = performance.now()
     if (
-      signedInAccount() === accountId &&
-      !store.wasTold('emailed', sessionId) &&
-      (await reportOpened(sessionId)) &&
-      !store.wasTold('emailed', sessionId)
+      signedInAccount() !== accountId ||
+      store.wasTold('emailed', sessionId) ||
+      now - (this.reportedAt.get(sessionId) ?? -Infinity) < REPORT_AGAIN_MS
     ) {
+      return
+    }
+    this.reportedAt.set(sessionId, now)
+    if (await reportOpened(sessionId)) {
       store.noteTold('emailed', sessionId)
     }
   }

@@ -5,7 +5,7 @@ import type {
 import { hasAllowedOrgMembership } from '../../../shared/orca-profiles/orca-managed-auth-gate'
 import { hostCopyEnglish, type HostCopyCode } from '../../../shared/host-copy/host-copy'
 import { getManagedPolicyState } from '../managed-policy/managed-policy-state'
-import { unlistComputer } from '../../phone-account-access/unlist-computer'
+import { leaveAccount } from '../../phone-account-access/leave-account'
 import type { OrcaCloudAuthConfig } from '../cloud-auth/profile-cloud-auth-config'
 import { revokeOrcaCloudSession } from '../cloud-auth/profile-cloud-client'
 import {
@@ -147,9 +147,13 @@ function installExchangedSession(args: CommitArgs): CloudSessionCommitOutcome {
   }
   markCloudConnectAttemptLinked(attempt)
   if (replaced.status === 'found' && replaced.session.refreshToken !== exchange.refreshToken) {
-    // The same account keeps this computer on its phones' list.
-    const switched = previousCloud?.userId !== exchange.cloud.userId
-    revokeInBackground(config, replaced.session, switched ? userDataPath : null)
+    revokeInBackground(
+      config,
+      replaced.session,
+      previousCloud?.userId !== exchange.cloud.userId
+        ? leaveAccount(userDataPath, config, previousCloud, replaced.session)
+        : undefined
+    )
   }
   return { status: 'committed', list }
 }
@@ -203,9 +207,9 @@ function readPublishedList(
 function revokeInBackground(
   config: OrcaCloudAuthConfig,
   session: OrcaCloudSession,
-  unlistFrom: string | null = null
+  first?: Promise<void>
 ): void {
-  void Promise.resolve(unlistFrom === null ? undefined : unlistComputer(unlistFrom, session))
+  void Promise.resolve(first)
     .then(() => revokeOrcaCloudSession(config, session))
     .catch(() => console.warn('[orca-account] Could not revoke an unused sign-in'))
 }

@@ -1,5 +1,5 @@
-// What this computer keeps, across restarts, of phones opened by sign-in: the ones removed here, until
-// Orca Cloud lists them as ended, and the ones already told of, in a notice and by email.
+// What this computer keeps, across restarts, of phones opened by sign-in: the ones removed here,
+// and the ones already told of, in a notice and by email.
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import * as z from 'zod'
@@ -8,7 +8,8 @@ import { writeSecureFileAsync } from '../../shared/secure-storage/secure-file-as
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 
 const FILENAME = 'orca-account-phones.json'
-const MAX_TOLD = 500
+// Of each, the newest.
+const MAX_KEPT = 500
 
 const Saved = lazyZodSchema(() =>
   z.object({
@@ -40,7 +41,8 @@ export class AccountPhonesStore {
       .then(
         ({ removed, announced, emailed }) => {
           this.unreadable = false
-          this.removed.unshift(...removed)
+          const again = this.removedSessionIds()
+          this.removed.unshift(...removed.filter((phone) => !again.includes(phone.sessionId)))
           this.told.announced.unshift(...announced)
           this.told.emailed.unshift(...emailed)
         },
@@ -64,7 +66,7 @@ export class AccountPhonesStore {
   /** Removed at once in memory; resolves once it is saved. */
   remove({ accountId, sessionId }: { accountId: string; sessionId: string }): Promise<void> {
     if (!this.removedSessionIds().includes(sessionId)) {
-      this.removed.push({ accountId, sessionId, signedOut: false })
+      this.removed = [...this.removed, { accountId, sessionId, signedOut: false }].slice(-MAX_KEPT)
     }
     return this.save()
   }
@@ -85,23 +87,12 @@ export class AccountPhonesStore {
     return this.save()
   }
 
-  /** Orca Cloud lists these as ended from now on, so this file need not. */
-  listedAsEnded(sessionIds: readonly string[]): void {
-    const kept = this.removed.filter(
-      (phone) => !phone.signedOut || !sessionIds.includes(phone.sessionId)
-    )
-    if (kept.length < this.removed.length) {
-      this.removed = kept
-      void this.save()
-    }
-  }
-
   wasTold(how: 'announced' | 'emailed', sessionId: string): boolean {
     return this.told[how].includes(sessionId)
   }
 
   noteTold(how: 'announced' | 'emailed', sessionId: string): void {
-    this.told[how] = [...this.told[how], sessionId].slice(-MAX_TOLD)
+    this.told[how] = [...this.told[how], sessionId].slice(-MAX_KEPT)
     void this.save()
   }
 

@@ -3,9 +3,9 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { OrcaCloudSession } from '../orca-profiles/cloud-session/profile-cloud-session-store'
+import { AccountPhonesStore } from './account-phones-store'
+import { leaveAccount } from './leave-account'
 import { reportPhoneOpened, signOutPhone } from './phone-account-access-install'
-import { unlistComputer } from './unlist-computer'
 
 vi.mock('../../shared/app-lifecycle/app-environment', () => ({
   getAppEnvironment: () => ({ isPackaged: () => true })
@@ -80,18 +80,33 @@ it('reports an opened phone until the sign-in service says its email is done', a
   })
 })
 
-it('takes the computer off the list with the ending sign-in, only with the switch on, and never fails', async () => {
-  const session = (flags: Record<string, boolean>): OrcaCloudSession => ({
-    accessToken: 'mine',
-    refreshToken: 'refresh',
-    expiresAt: 1,
-    capabilities: { flags, refreshedAt: 1 }
-  })
-  await unlistComputer(root, session({}), fetchImpl)
+it('leaves an account with the ending sign-in: off the list, its waiting phones signed out, no other’s', async () => {
+  const phones = new AccountPhonesStore(root)
+  await phones.remove({ accountId: 'ada', sessionId: 'rtf_waiting' })
+  await phones.remove({ accountId: 'ada', sessionId: 'rtf_done' })
+  await phones.signedOut('rtf_done')
+  await phones.remove({ accountId: 'bob', sessionId: 'rtf_bob' })
+  const leave = (flags: Record<string, boolean>) =>
+    leaveAccount(
+      root,
+      { apiBaseUrl: 'https://login.example.test' },
+      { userId: 'ada' },
+      {
+        accessToken: 'mine',
+        refreshToken: 'refresh',
+        expiresAt: 1,
+        capabilities: { flags, refreshedAt: 1 }
+      },
+      fetchImpl
+    )
+  await leave({})
   expect(requests).toEqual([])
   reply = () => {
     throw new TypeError('fetch failed')
   }
-  await unlistComputer(root, session({ 'mobile.signInWithPass': true }), fetchImpl)
-  expect(requests).toEqual(['DELETE https://connector.orca.dev/v1/computers/this Bearer mine'])
+  await leave({ 'mobile.signInWithPass': true })
+  expect(requests.toSorted()).toEqual([
+    'DELETE https://connector.orca.dev/v1/computers/this Bearer mine',
+    'POST https://login.example.test/v1/desktop/auth/sessions/rtf_waiting/revoke Bearer mine'
+  ])
 })

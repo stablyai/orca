@@ -59,6 +59,7 @@ const profile = { ...createDefaultLocalOrcaProfile(1), cloud: identity }
 let root = ''
 let server: OrcaRuntimeRpcServer
 let access: PhoneAccountAccess
+let accessWith: (phones: SignedInPhones) => PhoneAccountAccess
 let asks: PendingComputerOpen[]
 let removed: string[]
 let answers: ComputerOpenAnswer[]
@@ -174,23 +175,25 @@ beforeEach(async () => {
       }
     }
   }
-  access = new PhoneAccountAccess({
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: it only calls what the stand-in has.
-    cloud: cloud as unknown as ConstructorParameters<typeof PhoneAccountAccess>[0]['cloud'],
-    kind: 'desktop',
-    computer: () => ({
-      name: 'Studio Mac',
-      platform: 'darwin',
-      publicKey: server.getE2EEPublicKey() ?? ''
-    }),
-    onComputerReady: () => () => {},
-    passes: new PhonePassVerifier({ origin: AUTH, fetchImpl: authFetch }),
-    mintCode: (name, proved) => server.createAccountPhoneOffer(name, proved),
-    discardCode: (deviceId) => server.discardPendingMobilePairingDevice(deviceId),
-    endPhones: () => server.endAccountPhones(),
-    linkedAccount: () => linked,
-    phones
-  })
+  accessWith = (kept) =>
+    new PhoneAccountAccess({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: it only calls what the stand-in has.
+      cloud: cloud as unknown as ConstructorParameters<typeof PhoneAccountAccess>[0]['cloud'],
+      kind: 'desktop',
+      computer: () => ({
+        name: 'Studio Mac',
+        platform: 'darwin',
+        publicKey: server.getE2EEPublicKey() ?? ''
+      }),
+      onComputerReady: () => () => {},
+      passes: new PhonePassVerifier({ origin: AUTH, fetchImpl: authFetch }),
+      mintCode: (name, proved) => server.createAccountPhoneOffer(name, proved),
+      discardCode: (deviceId) => server.discardPendingMobilePairingDevice(deviceId),
+      endPhones: () => server.endAccountPhones(),
+      linkedAccount: () => linked,
+      phones: kept
+    })
+  access = accessWith(phones)
   runtime.phoneAccess = access
 })
 
@@ -414,6 +417,34 @@ describe('a phone opened by sign-in, once connected', () => {
     expect(await qr.status()).toBe('ok')
   })
 
+  it('stays out after a restart, whether it shows its pass or asks for a code first', async () => {
+    await openPhone()
+    const [row] = rows()
+    await server.revokeMobileDevice(row.deviceId)
+    access.stop()
+    // Not read yet, as after a real start.
+    access = accessWith(signedInPhones())
+    access.start()
+    expect(await access.renew(row.accountPhone!, pass())).toBe('phone_removed')
+
+    access.stop()
+    access = accessWith(signedInPhones())
+    answers = []
+    asks = [{ ...openAsk(), requestId: 'open-2' }]
+    access.start()
+    await vi.advanceTimersByTimeAsync(1)
+    await io(() => answers.length > 0)
+    expect(answers).toEqual([{ v: 1, state: 'refused', reason: 'phone_removed' }])
+  })
+
+  it('is marked in the list that `orca pair devices` shows', async () => {
+    const mine = await openPhone()
+    await mine.status()
+    await (await qrPhone()).status()
+    const { devices } = server['listPairingDevices']()
+    expect(devices.map(({ signedIn }) => signedIn).toSorted()).toEqual([true, undefined])
+  })
+
   it('removes a phone paired by QR from this computer only', async () => {
     await openPhone()
     await qrPhone()
@@ -455,6 +486,9 @@ describe('a phone opened by sign-in, once connected', () => {
     await mine.status()
     expect(email.asked).toEqual(['rtf_phone'])
     await mine.renew(pass({ sid: 'rtf_other' }))
+    expect(email.asked).toHaveLength(1)
+    await mine.renew(pass())
+    await later(MINUTE_MS)
     expect(email.asked).toHaveLength(1)
     email.works = true
     await mine.renew(pass())

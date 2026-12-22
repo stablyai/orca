@@ -53,22 +53,21 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
             (isPairedMobileDevice(device) && !isSupersededMobileTokenRow(device, devices))
         )
         .sort((a, b) => b.pairedAt - a.pairedAt)
-        .map(({ deviceId, name, scope, pairedAt, lastSeenAt }) => ({
+        .map(({ deviceId, name, scope, pairedAt, lastSeenAt, accountPhone }) => ({
           deviceId,
           name,
           scope,
           pairedAt,
-          lastSeenAt: lastSeenAt > 0 ? lastSeenAt : null
+          lastSeenAt: lastSeenAt > 0 ? lastSeenAt : null,
+          ...(accountPhone ? { signedIn: true } : {})
         }))
     }
   }
 
   protected revokePairingDevice(deviceId: string): PairingRevokeDeviceResult {
     const device = this.readPairingDevices().find((d) => d.deviceId === deviceId)
-    if (!device) {
-      return { status: 'not_found' }
-    }
-    return { status: this.accountPhones.remove(device).revoked ? 'revoked' : 'cleanup_failed' }
+    const revoked = device && this.accountPhones.remove(device).revoked
+    return { status: revoked ? 'revoked' : device ? 'cleanup_failed' : 'not_found' }
   }
 
   protected readPairingDevices(): readonly DeviceEntry[] {

@@ -32,7 +32,7 @@ import {
   createDevCloudLinkedOrcaProfile,
   selectDevOrcaCloudOrg
 } from './profile-cloud-dev-service'
-import { unlistComputer } from '../../phone-account-access/unlist-computer'
+import { leaveAccount } from '../../phone-account-access/leave-account'
 import { getOrcaProfileAuthStatusFromProfile } from './profile-cloud-auth-status'
 import { selectCloudOrg } from '../cloud-org/profile-cloud-org-selection'
 import {
@@ -171,7 +171,7 @@ export async function signOutCurrentOrcaProfile(
   // Fence before network I/O so in-flight refreshes cannot save after sign-out.
   invalidateCloudSessionChanges(active.profile.id, userDataPath)
   if (!isOrcaCloudDevAuthEnabled() && configState.configured && session.status === 'found') {
-    await unlistComputer(userDataPath, session.session)
+    await leaveAccount(userDataPath, configState.config, active.profile.cloud, session.session)
     await revokeOrcaCloudSession(configState.config, session.session).catch(() => undefined)
   }
   if (connectAttempts.cloudConnectLinkEpoch() > signOutEpoch) {
