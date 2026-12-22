@@ -1,5 +1,8 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { parseCodebuddyTurnUsage } from './codebuddy-turn-usage'
+import { parseCodebuddyTurnUsage, readCodebuddyTurnUsage } from './codebuddy-turn-usage'
 
 const line = (rawUsage: unknown, role = 'assistant') =>
   JSON.stringify({ type: 'message', role, providerData: { rawUsage } })
@@ -47,4 +50,30 @@ it('rejects negative token counts and keeps zero counts valid', () => {
     completionTokens: 0,
     totalTokens: 0
   })
+})
+
+it('reads the session transcript from the launch config directory asynchronously', async () => {
+  const configDir = await mkdtemp(join(tmpdir(), 'codebuddy-usage-'))
+  const sessionId = '11111111-2222-3333-4444-555555555555'
+  try {
+    const bucket = join(configDir, 'projects', 'bucket')
+    await mkdir(bucket, { recursive: true })
+    await writeFile(
+      join(bucket, `${sessionId}.jsonl`),
+      `${line({ credit: 1, prompt_tokens: 10, completion_tokens: 2, total_tokens: 12 })}\n`
+    )
+    expect(await readCodebuddyTurnUsage(sessionId, { CODEBUDDY_CONFIG_DIR: configDir })).toEqual({
+      credit: 1,
+      promptTokens: 10,
+      completionTokens: 2,
+      totalTokens: 12
+    })
+    expect(
+      await readCodebuddyTurnUsage('00000000-0000-0000-0000-000000000000', {
+        CODEBUDDY_CONFIG_DIR: configDir
+      })
+    ).toBeUndefined()
+  } finally {
+    await rm(configDir, { recursive: true, force: true })
+  }
 })

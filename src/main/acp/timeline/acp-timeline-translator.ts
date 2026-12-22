@@ -34,8 +34,10 @@ import type { AcpTextDrop } from './acp-turn-messages'
 import type { PendingAcpFailureNotice } from './acp-provisional-failure-notices'
 import type { NativeChatSubagentState } from '../../../shared/native-chat/native-chat-types'
 
-export type AcpTimelineTranslatorOptions = {
-  sessionId: string
+/** Disk billing is optional; settle the turn without it rather than wait on a stalled mount. */
+const TURN_USAGE_READ_TIMEOUT_MS = 1000
+
+export type AcpTimelineTranslatorOptions = {  sessionId: string
   dialect?: AcpDialect
   agentName?: string
   onTextDropped?: (drop: AcpTextDrop) => void
@@ -143,16 +145,28 @@ export class AcpTimelineTranslator {
   /** Whether the agent has an async per-turn usage reader to consult before settling a prompt. */
   hasTurnUsageReader = (): boolean => this.dialect.turnUsage !== undefined
 
-  /** Read the turn's on-disk billing off the main thread's synchronous path; failures stay silent. */
+  /** Read the turn's on-disk billing without blocking settlement; failures and stalls stay silent. */
   async readTurnUsage(): Promise<AcpTurnEnding['turnUsage']> {
     const read = this.dialect.turnUsage
     if (!read) {
       return undefined
     }
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timeout = new Promise<undefined>((resolve) => {
+      timer = setTimeout(() => resolve(undefined), TURN_USAGE_READ_TIMEOUT_MS)
+      timer.unref?.()
+    })
     try {
-      return await read(this.providerSessionId, this.options.launchEnv)
+      const pending = Promise.resolve()
+        .then(() => read(this.providerSessionId, this.options.launchEnv))
+        .catch(() => undefined)
+      return await Promise.race([pending, timeout])
     } catch {
       return undefined
+    } finally {
+      if (timer !== undefined) {
+        clearTimeout(timer)
+      }
     }
   }
 
