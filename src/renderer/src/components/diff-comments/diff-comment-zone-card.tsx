@@ -1,4 +1,3 @@
-import { DiffCommentAgentStatus } from './DiffCommentAgentStatus'
 import type { GitHubImageIntake } from '@/components/github/use-github-image-uploads'
 import type { DiffCommentOwner } from '@/store/slices/diff-comments/diff-comment-owner'
 import type { RefObject } from 'react'
@@ -7,8 +6,12 @@ import { formatDiffComments } from '../../../../shared/file-review/diff-comments
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { DiffCommentDeliverySnapshot } from '@/store/slices/diff-comments/create-diff-comments-slice'
 import { DiffCommentCard } from './DiffCommentCard'
-import { DiffCommentDraftCard, type DiffCommentDraftCardProps } from './DiffCommentDraftCard'
-import type { FactoryTargets } from './diff-comment-factory-target'
+import { DiffCommentDraftCard } from './DiffCommentDraftCard'
+import { factoryCommentFooter } from '../quibo-extensions/factory-comment-footer'
+import type {
+  FactoryDraftSubmit,
+  FactoryTargetLoader
+} from '../quibo-extensions/use-factory-draft-target'
 import type { DecoratedDiffComment } from './decorated-diff-comment'
 import {
   NotesSendMenu,
@@ -89,16 +92,7 @@ export function renderDiffCommentZoneCard(
     <TranslationScopeProvider>
       <TooltipProvider>
         <DiffCommentCard
-          footer={
-            comment.factory && worktreeId ? (
-              <DiffCommentAgentStatus
-                factory={comment.factory}
-                filePath={comment.filePath}
-                worktreeId={worktreeId}
-                onContentResize={() => resizeZone(comment.id)}
-              />
-            ) : null
-          }
+          footer={factoryCommentFooter(comment, worktreeId, () => resizeZone(comment.id))}
           lineNumber={comment.lineNumber}
           startLine={comment.startLine}
           body={comment.body}
@@ -158,8 +152,8 @@ export type DiffCommentDraftCardContext = {
   onBodyChange?: (body: string) => void
   resizeZone: () => void
   onCancel: () => void
-  onSubmit: DiffCommentDraftCardProps['onSubmit']
-  loadTargets?: () => Promise<FactoryTargets | null>
+  onSubmit: FactoryDraftSubmit
+  loadTargets?: FactoryTargetLoader
 }
 
 export function renderDiffCommentDraftCard(

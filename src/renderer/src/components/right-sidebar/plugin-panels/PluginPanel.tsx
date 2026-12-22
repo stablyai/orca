@@ -7,7 +7,7 @@ import {
   usablePluginFrameGuest,
   type PluginFrameElement
 } from '../../plugins/frames/plugin-frame-element'
-import { PluginDeclarativePanel } from './declarative/PluginDeclarativePanel'
+import { QuiboDeclarativePanel } from '../../quibo-extensions/QuiboDeclarativePanel'
 import { usePluginFrameHost } from '../../plugins/frames/use-plugin-frame-host'
 import { usePluginFrameEntry } from '../../plugins/frames/use-plugin-frame-entry'
 import {
@@ -19,9 +19,6 @@ import {
   usePluginPanelsStore
 } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { useTranslate } from '@/i18n/use-translate'
-import { Button } from '@/components/ui/button'
-import { FACTORY_GLANCE_TAB_KEY } from '@/components/factory-page/quibo-factory-view'
-import { appStoreActions } from '@/store/actions'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 type PluginPanelProps = {
@@ -167,46 +164,33 @@ function PluginPanel({
   }
 
   if (declarative) {
-    const view =
-      guest && panelFrameKey ? (
-        <PluginDeclarativePanel
-          surface={surface}
-          // A dev save keeps the panel (last good tree, memory atoms) and swaps only its guest.
-          key={guest.dev ? `${tabKey}:dev` : panelFrameKey}
-          tabKey={tabKey}
-          hotReload={guest.dev === true}
-          panelId={panel.id}
-          title={panel.title}
-          guest={guest}
-          frameKey={panelFrameKey}
-          sessionToken={entry.sessionToken}
-          onUnresponsive={markUnresponsive}
-          onGuestGone={remountGone}
-        />
-      ) : (
-        <PluginPanelMessage>
-          {isWebClientLocation()
-            ? t(
-                'auto.components.right.sidebar.PluginPanel.needsDesktop',
-                'This panel runs only in the Quibo desktop app.'
-              )
-            : t(
-                'auto.components.right.sidebar.PluginPanel.needsIsolatedFrames',
-                'This panel is not available: it needs isolated plugin frames, which are turned off.'
-              )}
-        </PluginPanelMessage>
-      )
-    return surface === 'sidebar' && tabKey === FACTORY_GLANCE_TAB_KEY ? (
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div className="shrink-0 border-b border-border p-2">
-          <Button size="sm" className="w-full" onClick={appStoreActions.openFactoryPage}>
-            {t('app.factoryPage.open', 'Open Factory')}
-          </Button>
-        </div>
-        {view}
-      </div>
+    return guest && panelFrameKey ? (
+      <QuiboDeclarativePanel
+        surface={surface}
+        // A dev save keeps the panel (last good tree, memory atoms) and swaps only its guest.
+        panelKey={guest.dev ? `${tabKey}:dev` : panelFrameKey}
+        tabKey={tabKey}
+        hotReload={guest.dev === true}
+        panelId={panel.id}
+        title={panel.title}
+        guest={guest}
+        frameKey={panelFrameKey}
+        sessionToken={entry.sessionToken}
+        onUnresponsive={markUnresponsive}
+        onGuestGone={remountGone}
+      />
     ) : (
-      view
+      <QuiboDeclarativePanel tabKey={tabKey} surface={surface} message={PluginPanelMessage}>
+        {isWebClientLocation()
+          ? t(
+              'auto.components.right.sidebar.PluginPanel.needsDesktop',
+              'This panel runs only in the Quibo desktop app.'
+            )
+          : t(
+              'auto.components.right.sidebar.PluginPanel.needsIsolatedFrames',
+              'This panel is not available: it needs isolated plugin frames, which are turned off.'
+            )}
+      </QuiboDeclarativePanel>
     )
   }
 

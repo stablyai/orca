@@ -3,8 +3,6 @@ import type { GitHubImageIntake } from '@/components/github/use-github-image-upl
 import type { editor as monacoEditor } from 'monaco-editor'
 import type { DraftZoneEntry } from './diff-comment-view-zone-entry'
 
-export type DiffCommentDraft = DraftZoneEntry['draft']
-
 export type UseDiffCommentDraftZoneArgs = {
   editor: monacoEditor.ICodeEditor | null
   monacoModelIdentity?: string
@@ -19,12 +17,4 @@ export type UseDiffCommentDraftZoneArgs = {
   filePath?: string
   worktreeId?: string
   commentOwner?: DiffCommentOwner | null
-}
-
-export type DiffCommentDraftZoneHandle = {
-  disposeDraftZone: (focusEditor?: boolean) => void
-  isDraftOpen: () => boolean
-  onAddCommentClickRef: React.RefObject<
-    (args: { lineNumber: number; startLine?: number; top: number }) => void
-  >
 }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { ArrowDown, ArrowUp, ArrowUpDown, Check } from 'lucide-react'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
-import { cn } from '@/lib/class-names'
+import { PluginTableRowToneDot } from '../../quibo-extensions/PluginTableRowToneDot'
 import { useTranslate } from '@/i18n/use-translate'
 import type { PluginDeclarativeProps } from '../../../../../shared/plugins/declarative/plugin-declarative-catalog'
 import { usePluginDeclarativeHostValue } from './plugin-declarative-host-value'
@@ -16,20 +16,6 @@ import {
 
 type TableProps = PluginDeclarativeProps<'Table'>
 type Column = TableProps['columns'][number]
-function RowToneDot({ tone }: { tone: TableProps['rows'][number]['tone'] }) {
-  if (!tone || tone === 'neutral') {
-    return null
-  }
-  return <span aria-hidden className={cn('mr-1.5 size-1.5 shrink-0 rounded-full', DOTS[tone])} />
-}
-
-const DOTS = {
-  success: 'bg-status-success',
-  warning: 'bg-status-warning',
-  danger: 'bg-destructive',
-  accent: 'bg-primary'
-}
-
 type Cell = TableProps['rows'][number]['cells'][string]
 
 const ROW_HEIGHT = 32
@@ -315,7 +301,7 @@ export function PluginDeclarativeTable({
                       data-align={column.align ?? 'start'}
                       className="flex min-w-0 items-center px-2 text-foreground data-[align=center]:justify-center data-[align=end]:justify-end data-[align=end]:tabular-nums"
                     >
-                      {columnIndex === 0 ? <RowToneDot tone={row.tone} /> : null}
+                      {columnIndex === 0 && <PluginTableRowToneDot tone={row.tone} />}
                       <CellValue value={row.cells[column.key]} />
                     </div>
                   ))}

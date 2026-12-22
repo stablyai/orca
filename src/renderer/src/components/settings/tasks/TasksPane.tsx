@@ -10,13 +10,15 @@ import {
 } from '../../../../../shared/work-items/task-providers'
 import { JiraIcon } from '@/components/icons/JiraIcon'
 import { LinearIcon } from '@/components/icons/LinearIcon'
-import { NotionIcon } from '@/components/icons/NotionIcon'
 import { Button } from '@/components/ui/button'
+import {
+  NOTION_TASK_PROVIDER_META,
+  QuiboNotionTaskSetup
+} from '../../quibo-extensions/QuiboNotionTaskSource'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { CodeHostSetupSteps } from './TaskSourceCodeHostSetup'
 import { JiraSetupSteps } from './TaskSourceJiraSetup'
 import { TaskSourceLinearSetup } from './TaskSourceLinearSetup'
-import { NotionSetupSteps } from './TaskSourceNotionSetup'
 import { TaskSourceProviderCard } from './TaskSourceProviderCard'
 import {
   getStalledVisibleTaskProviders,
@@ -97,18 +99,7 @@ const PROVIDER_META: Record<
     },
     Icon: ({ className }) => <JiraIcon className={className} />
   },
-  notion: {
-    get label() {
-      return translate('auto.components.settings.TasksPane.notion', 'Notion')
-    },
-    get description() {
-      return translate(
-        'auto.components.settings.TasksPane.notionDescription',
-        'Show Notion in Tasks.'
-      )
-    },
-    Icon: ({ className }) => <NotionIcon className={className} />
-  }
+  notion: NOTION_TASK_PROVIDER_META
 }
 
 export function TasksPane({
@@ -241,13 +232,11 @@ export function TasksPane({
                   onOpenIntegrations={() => openIntegrations(JIRA_INTEGRATION_SECTION_ID)}
                 />
               ) : provider === 'notion' ? (
-                <NotionSetupSteps
+                <QuiboNotionTaskSetup
                   target={hostScope.target}
-                  connected={readiness.connected}
-                  checking={readiness.checking}
-                  visible={visible}
+                  readiness={readiness}
                   canHide={canHide}
-                  onToggleVisible={() => toggleProvider('notion')}
+                  onToggleProvider={toggleProvider}
                 />
               ) : (
                 <CodeHostSetupSteps

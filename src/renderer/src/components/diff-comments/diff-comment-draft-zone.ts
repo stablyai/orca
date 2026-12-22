@@ -1,10 +1,6 @@
-import type {
-  DiffCommentDraft,
-  DiffCommentDraftZoneHandle,
-  UseDiffCommentDraftZoneArgs
-} from './diff-comment-draft-zone-types'
 import { useCallback, useEffect, useRef } from 'react'
 import { renderDiffCommentDraftCard } from './diff-comment-zone-card'
+import type { UseDiffCommentDraftZoneArgs } from './diff-comment-draft-zone-types'
 import { factoryCreateComment, factoryTargetLoader } from './diff-comment-factory-target'
 import { remapDiffCommentDraft } from './diff-comment-draft-remap'
 import { useEditorScopedDraftProtection } from './active-diff-comment-drafts'
@@ -26,7 +22,17 @@ import {
   type DraftZoneEntry
 } from './diff-comment-view-zone-entry'
 
-export type { DiffCommentDraft, UseDiffCommentDraftZoneArgs, DiffCommentDraftZoneHandle }
+export type DiffCommentDraft = DraftZoneEntry['draft']
+
+export type { UseDiffCommentDraftZoneArgs }
+
+export type DiffCommentDraftZoneHandle = {
+  disposeDraftZone: (focusEditor?: boolean) => void
+  isDraftOpen: () => boolean
+  onAddCommentClickRef: React.RefObject<
+    (args: { lineNumber: number; startLine?: number; top: number }) => void
+  >
+}
 
 export function useDiffCommentDraftZone({
   editor,

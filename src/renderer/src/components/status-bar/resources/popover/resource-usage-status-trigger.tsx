@@ -5,6 +5,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import {
+  TerminalRamLabel,
+  terminalRamIconTone,
+  type TerminalRamProps
+} from '../../../quibo-extensions/QuiboTerminalRam'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../../composition/status-bar-context-menu-policy'
 
 export function focusResourceManagerTrigger(): void {
@@ -19,10 +24,9 @@ export function renderResourceUsageStatusTrigger(
     commitToneClass,
     triggerSessionCount,
     orphanCount,
-    terminalMemoryLabel,
-    ramOverWarning,
     resourceManagerTooltipLines,
-    onIntent
+    onIntent,
+    ...ram
   }: {
     daemonUnreachable: boolean
     resourceManagerAriaLabel: string
@@ -30,14 +34,13 @@ export function renderResourceUsageStatusTrigger(
     commitToneClass: string | null
     triggerSessionCount: number | null
     orphanCount: number
-    terminalMemoryLabel?: string | null
-    ramOverWarning?: boolean
     resourceManagerTooltipLines: { id: string; text: string; emphasized: boolean }[]
     /** Hover or focus: load the popover body before the click that opens it. */
     onIntent?: () => void
-  },
+  } & TerminalRamProps,
   t: Translate = translate
 ): React.JSX.Element {
+  const iconTone = terminalRamIconTone(ram, commitToneClass)
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -65,30 +68,14 @@ export function renderResourceUsageStatusTrigger(
                 aria-hidden="true"
               />
             ) : null}
-            <Activity
-              className={cn(
-                'size-3',
-                ramOverWarning
-                  ? 'text-status-warning-text'
-                  : (commitToneClass ?? 'text-muted-foreground')
-              )}
-            />
+            <Activity className={cn('size-3', iconTone ?? 'text-muted-foreground')} />
             <span className="text-[11px] tabular-nums text-muted-foreground empty:hidden">
               {triggerSessionCount}
               {orphanCount > 0 && (
                 <span className="ml-0.5 text-status-warning-text">({orphanCount})</span>
               )}
             </span>
-            {terminalMemoryLabel && (
-              <span
-                className={cn(
-                  'text-[11px] tabular-nums',
-                  ramOverWarning ? 'text-status-warning-text' : 'text-muted-foreground'
-                )}
-              >
-                {terminalMemoryLabel}
-              </span>
-            )}
+            <TerminalRamLabel {...ram} />
             {daemonUnreachable && (
               <AlertTriangle
                 className="size-3 text-yellow-500"
