@@ -15,6 +15,7 @@ import {
   ADDRESS_X,
   createSessionCallerHarness,
   idOf,
+  isRecord,
   orchestrationRequest,
   resultOf,
   SESSION_X,
@@ -35,6 +36,14 @@ vi.mock(
 )
 
 const SESSION_CHILD = testOrcaSessionId('2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f')
+
+function sentToHandle(receipt: Record<string, unknown>): string {
+  const message = receipt.message
+  if (!isRecord(message) || typeof message.to_handle !== 'string') {
+    throw new Error(`expected a sent message, got ${JSON.stringify(receipt)}`)
+  }
+  return message.to_handle
+}
 
 describe('orchestration.send omitting --to from a nested worker', () => {
   let h: SessionCallerHarness
@@ -153,9 +162,9 @@ describe('orchestration.send omitting --to from a nested worker', () => {
         'question',
         'Need clarification'
       )
-    ) as { message: { to_handle: string } }
+    )
 
-    expect(receipt.message.to_handle).toBe(`dispatch:${parent.dispatchId}`)
+    expect(sentToHandle(receipt)).toBe(`dispatch:${parent.dispatchId}`)
     expect(h.db.getUnreadMessages(`dispatch:${parent.dispatchId}`).map((m) => m.subject)).toEqual([
       'Need clarification'
     ])
@@ -172,9 +181,9 @@ describe('orchestration.send omitting --to from a nested worker', () => {
         'question',
         'Top-level question'
       )
-    ) as { message: { to_handle: string } }
+    )
 
-    expect(receipt.message.to_handle).toBe(`run:${runId}`)
+    expect(sentToHandle(receipt)).toBe(`run:${runId}`)
     expect(h.db.getUnreadMessages(`run:${runId}`).map((m) => m.subject)).toContain(
       'Top-level question'
     )
@@ -189,9 +198,9 @@ describe('orchestration.send omitting --to from a nested worker', () => {
         'handoff',
         'Need a new owner'
       )
-    ) as { message: { to_handle: string } }
+    )
 
-    expect(receipt.message.to_handle).toBe(`run:${runId}`)
+    expect(sentToHandle(receipt)).toBe(`run:${runId}`)
     expect(
       h.db.getUnreadMessages(`dispatch:${parent.dispatchId}`).map((m) => m.subject)
     ).not.toContain('Need a new owner')
