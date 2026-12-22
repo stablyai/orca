@@ -21,7 +21,6 @@ import { useForceReconnect } from '../../transport/connection/host-client-hooks'
 import { connectionRetryAction } from '../../transport/connection/connection-retry-action'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
-import { MOBILE_BRIDGE_MAX_FRAME_BYTES } from '../../../../src/shared/mobile-bridge/mobile-bridge-frame-bytes'
 import { useMobileCopyFeedback } from '../../platform/clipboard/use-mobile-copy-feedback'
 import { triggerError } from '../../platform/haptics/haptics'
 import { chatTextAttachmentName } from '../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
@@ -40,7 +39,10 @@ import { filePreviewStylesSheet } from '../preview/mobile-file-preview-styles'
 import { spacing } from '../../theme/mobile-theme'
 import type { MobileFilePreviewRouteParams } from '../preview/mobile-file-preview-route'
 import { AttachmentTextScrollView } from './AttachmentTextScrollView'
-import { formatAttachmentPreviewError } from './MobileChatAttachmentPreview'
+import {
+  exceedsAttachmentClipboardFrame,
+  formatAttachmentPreviewError
+} from './MobileChatAttachmentPreview'
 import { useRetryOnReadyResource } from '../preview/use-mobile-file-preview-load'
 import {
   TEXT_ATTACHMENT_HOST_UPDATE_ERROR,
@@ -187,10 +189,7 @@ export function MobileChatAttachmentDocumentPreview({
     if (state.status !== 'ready' || state.truncated || state.content.length === 0) {
       return
     }
-    if (
-      new TextEncoder().encode(JSON.stringify({ value: state.content })).length + 4096 >
-      MOBILE_BRIDGE_MAX_FRAME_BYTES
-    ) {
+    if (exceedsAttachmentClipboardFrame(state.content)) {
       triggerError()
       showToast(
         t(
@@ -282,7 +281,7 @@ export function MobileChatAttachmentDocumentPreview({
         <MobileMarkdown
           content={withFrontMatterAsCode(state.content)}
           textScale={MOBILE_MARKDOWN_DOCUMENT_SCALE}
-          onOpenFile={openFile}
+          onOpenFile={params.confined === '1' ? undefined : openFile}
         />
       </ScrollView>
     )

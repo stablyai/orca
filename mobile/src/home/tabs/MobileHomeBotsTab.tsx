@@ -24,10 +24,8 @@ import type { ForceReconnect } from '../../transport/connection/rpc-client-conte
 import type { HomeBotRow, HomeBotsUnavailable } from '../bots/home-bot-rows'
 import { homeBotsNotice } from '../bots/home-bots-notice'
 import { HomeBotsReadFailure } from '../bots/HomeBotsReadFailure'
-import { homeBotRowsByComputer, MobileHomeBotRows, spansComputers } from '../bots/MobileHomeBotRow'
-import { homeListStylesSheet } from '../home-list-styles'
+import { MobileHomeBotList } from '../bots/MobileHomeBotRow'
 import { useHomeNewGroup } from '../bots/use-home-new-group'
-import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import {
   MobileSharedAgentRequestRows,
   useSharedAgentRequests
@@ -39,9 +37,13 @@ import {
   homeBotsFilterCount,
   MobileHomeBotsBottomBar
 } from './MobileHomeBotsBottomBar'
+import { homeBotFolders } from '../bots/home-bot-folders'
 import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
+import { FeedSkeletonRows } from './MobileHomeFeedTab'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+
+const LOADING_ROWS = Array.from({ length: 7 }, () => 64)
 
 /** Every bot on every paired computer and the servers they relay, needs-you first. */
 export function MobileHomeBotsTab(props: {
@@ -60,7 +62,6 @@ export function MobileHomeBotsTab(props: {
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const list = useThemedStyles(homeListStylesSheet)
   const t = useMobileTranslation()
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const { data } = props
@@ -158,13 +159,12 @@ export function MobileHomeBotsTab(props: {
   )
   const { rows } = data.bots
   const listedRows = useWhileActive(rows, props.active)
+  const folderSource = useWhileActive(data.bots.folderSource, props.active)
+  const folders = useMemo(() => homeBotFolders(folderSource), [folderSource])
   const shown = useMemo(
-    () => filterHomeBotRows(listedRows, query, filter),
-    [listedRows, query, filter]
+    () => filterHomeBotRows(listedRows, query, filter, folders),
+    [listedRows, query, filter, folders]
   )
-  const computers = useMemo(() => homeBotRowsByComputer(shown), [shown])
-  // Grouping follows every listed bot, not the matches, so typing never swaps the rows' wrappers.
-  const grouped = useMemo(() => spansComputers(listedRows), [listedRows])
   const searchable = props.active && rows.length > 0
   // Without its bar (no bots, or another tab), the tab covers nothing above the tab bar.
   useEffect(() => {
@@ -176,7 +176,14 @@ export function MobileHomeBotsTab(props: {
     return (
       <>
         {header}
-        <MobileStateView loading title={t('home.bots.loading', 'Loading bots…')} />
+        <View
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityLabel={t('home.bots.loading', 'Loading bots…')}
+          style={styles.loading}
+        >
+          <FeedSkeletonRows kind="bots" heights={LOADING_ROWS} card plain revealed pulse={false} />
+        </View>
       </>
     )
   }
@@ -324,24 +331,15 @@ export function MobileHomeBotsTab(props: {
                     : undefined
                 }
               />
-            ) : grouped ? (
-              computers.map((computer, index) => (
-                <View key={computer.placeKey}>
-                  <MobileHomeSectionHeading
-                    title={computer.label}
-                    count={computer.rows.length}
-                    first={index === 0}
-                  />
-                  <View style={list.group}>
-                    <MobileHomeBotRows rows={computer.rows} grouped onOpen={props.onOpenBot} />
-                  </View>
-                </View>
-              ))
-            ) : shown.length > 0 ? (
-              <View style={[list.group, styles.onlyGroup]}>
-                <MobileHomeBotRows rows={shown} grouped onOpen={props.onOpenBot} />
-              </View>
             ) : null}
+            <MobileHomeBotList
+              rows={shown}
+              listedRows={listedRows}
+              folders={folders}
+              query={query}
+              narrowed={narrowed}
+              onOpen={props.onOpenBot}
+            />
             {narrowed ? null : (
               <>
                 {notice.lines.length > 0 ? (
@@ -403,6 +401,6 @@ function HomeBotsUpdateRows(props: { entries: readonly HomeBotsUnavailable[] }) 
 const stylesSheet = themedStyleSheet(() => ({
   // Grouped like the Feed's Bots section: inset groups on the grey page.
   content: { paddingHorizontal: layout.screenInset },
-  onlyGroup: { marginTop: spacing.sm },
+  loading: { paddingHorizontal: layout.screenInset, paddingTop: spacing.sm },
   empty: { flexGrow: 1 }
 }))

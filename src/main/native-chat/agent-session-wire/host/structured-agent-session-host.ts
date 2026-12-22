@@ -34,7 +34,7 @@ export class StructuredAgentSessionHost {
     delivery: () => this.conversationDelivery,
     opened: (id) => usageLimit.opened(this.usageLimitContinue, this.queued, id),
     workChanged: (id) => this.runtimeState.refreshActivity(id),
-    logger: () => this.deps.logger,
+    deps: () => this.deps,
     now: () => this.now(),
     observeRows: () =>
       this.rewindCheckpoints.wrapObserveCommittedRows(this.deps.observeCommittedRows)
@@ -205,6 +205,7 @@ export class StructuredAgentSessionHost {
   isSessionTabVisible = this.tabs.isSessionTabVisible
   getPersistedVisibleSessionTabIndex = this.tabs.getPersistedVisibleSessionTabIndex
   getSessionTabId = this.tabs.getSessionTabId
+  finishHiddenSessionTabs = this.tabs.finishHiddenSessionTabs
   showSessionTabs = this.tabs.showSessionTabs
   setSessionTabVisibility = this.tabs.setSessionTabVisibility
   notifySessionTabHidden = this.tabs.notifySessionTabHidden

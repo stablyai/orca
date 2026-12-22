@@ -111,7 +111,15 @@ function read(
           db,
           operation.sessionId,
           operation.conversation,
-          operation.turnStartedAt
+          operation.turnStartedAt,
+          operation.account !== undefined || operation.excludeDeliveryIds?.length
+            ? {
+                ...(operation.account === undefined ? {} : { account: operation.account }),
+                ...(operation.excludeDeliveryIds?.length
+                  ? { excludeDeliveryIds: operation.excludeDeliveryIds }
+                  : {})
+              }
+            : undefined
         )
       }
     case 'connector-replies-owed':

@@ -14,15 +14,19 @@ import {
 } from './electron-notification-chosen-sound'
 import { retainNotificationUntilRelease } from '../ipc/notifications/native-notification-lifecycle'
 import {
-  type NotificationClickRoute,
+  type OwnerNoticeClickTarget,
   openNotificationClickRoute,
-  resolveChatNoticeClickRoute
+  resolveOwnerNoticeClickTarget
 } from '../ipc/notifications/notification-click-route'
+import { screencastHostDisplay } from '../browser/cdp/screencast/browser-screencast-host-scale'
+import { routeBotOpenInMain } from '../window/ownership/bot-open-routing'
 
-function openOnClick(notification: Notification, route: NotificationClickRoute): void {
+function openOnClick(notification: Notification, target: OwnerNoticeClickTarget): void {
   const click = (): void => {
     release()
-    void openNotificationClickRoute(route)
+    void (target.kind === 'bot'
+      ? routeBotOpenInMain(target.request)
+      : openNotificationClickRoute(target.route))
   }
   // Retained so the click listener outlives garbage collection until the banner leaves.
   const release = retainNotificationUntilRelease(notification, () => {
@@ -36,15 +40,15 @@ function openOnClick(notification: Notification, route: NotificationClickRoute):
 export const electronRuntimeDesktopSurface: RuntimeDesktopSurface = {
   translateNotification: translateMain,
   isAwayForMobileNotifications: () => readDesktopAwayState(powerMonitor),
-  showNotification: ({ title, body, sound, worktreeId, paneKey }) => {
+  showNotification: ({ title, body, sound, worktreeId, paneKey, botId }) => {
     if (!Notification.isSupported()) {
       return false
     }
-    const clickRoute = resolveChatNoticeClickRoute(worktreeId, paneKey)
+    const clickTarget = resolveOwnerNoticeClickTarget({ worktreeId, paneKey, botId })
     const show = ({ silent, play }: ChosenNotificationSound): void => {
       const notification = new Notification({ title, body, silent })
-      if (clickRoute) {
-        openOnClick(notification, clickRoute)
+      if (clickTarget) {
+        openOnClick(notification, clickTarget)
       }
       showDesktopNotification(notification)
       play?.()
@@ -70,6 +74,7 @@ export const electronRuntimeDesktopSurface: RuntimeDesktopSurface = {
     }
   },
   ...electronRendererWindows,
+  ...screencastHostDisplay,
   holdDisplayAwake: () => holdPowerSaveBlocker('prevent-display-sleep'),
   readScreenState: () => {
     // The shortest display-sleep setting is a minute, so a shorter idle can't mean a sleeping display.

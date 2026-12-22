@@ -1,3 +1,4 @@
+import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import React, { useState } from 'react'
 import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
 import { Trash2, Users } from 'lucide-react'
@@ -82,6 +83,7 @@ export function BotGroupRow({
   }
   return (
     <BotSidebarRow
+      entryKey={botSidebarEntryKey(group)}
       avatar={
         <BotGroupFaces faces={botGroupFaces(members, botRefKey)} className="size-8" slot={32} />
       }
@@ -104,7 +106,11 @@ export function BotGroupRow({
           return
         }
         void openBotGroup(group)
-          .then(onOpen)
+          .then((roomId) => {
+            if (roomId !== null) {
+              onOpen()
+            }
+          })
           .catch((error: unknown) => toast.error(botErrorText(error)))
       }}
       onRename={async (name) => {
