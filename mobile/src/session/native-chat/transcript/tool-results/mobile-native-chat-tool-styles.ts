@@ -246,8 +246,6 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
     marginLeft: TRANSCRIPT_TEXT_INDENT,
     marginTop: spacing.sm,
     marginBottom: spacing.sm,
-    maxHeight: 288,
-    flexGrow: 0,
     paddingHorizontal: 0,
     paddingVertical: 0,
     overflow: 'hidden'
