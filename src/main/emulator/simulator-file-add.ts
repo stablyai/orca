@@ -61,7 +61,7 @@ export async function addFileToSimulator(
   const partial = join(downloads, `.${randomUUID()}.partial`)
   try {
     await copyFile(filePath, partial)
-    // Named after the copy, so an overlapping drop of the same file is already listed.
+    // Named after the copy, so a file saved meanwhile on the device is already listed.
     const name = await freeFileName(basename(filePath), await readdir(downloads))
     await link(partial, join(downloads, name))
     return { kind: 'files', name }

@@ -2,6 +2,7 @@ import { stat } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { droppedFileRefusal, lowerCaseExtension } from '../../shared/emulator/emulator-added-file'
 import { emulatorFailureText } from '../../shared/emulator/emulator-failure-copy'
+import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { deconflictCopyName } from '../../shared/file-import/import-copy-name'
 import { EmulatorError } from './emulator-errors'
 
@@ -39,6 +40,13 @@ export async function readDroppedFileType(filePath: string): Promise<DroppedFile
     return 'image'
   }
   return VIDEO_EXTENSIONS.has(extension) ? 'video' : 'other'
+}
+
+const addsByDevice = new Map<string, Promise<void>>()
+
+/** One add at a time per device: overlapping ones could pick the same free name. */
+export function runDeviceAdd<T>(deviceId: string, add: () => Promise<T>): Promise<T> {
+  return runKeyedSerializedOperation(addsByDevice, deviceId, add)
 }
 
 /** A name no listed file has; devices ignore case and may ignore Unicode composition. */

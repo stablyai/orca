@@ -14,6 +14,7 @@ import {
   readWorkspaceFileDragSource
 } from '@/lib/files/drop/workspace-file-drag'
 import { emulatorRuntimeTarget } from '@/lib/simulator/runtime/emulator-runtime-target'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { addFilesToEmulator, boundedLines } from './add-files-to-emulator'
 
@@ -26,8 +27,25 @@ type EmulatorFileDropArgs = {
   isActive: boolean
 }
 
+type DropDestination = { deviceId: string; target: () => RuntimeClientTarget }
+
+/** Resolved once, so a queued drop cannot follow the workspace to another computer. */
+function captureTarget(worktreeId: string): () => RuntimeClientTarget {
+  try {
+    const target = emulatorRuntimeTarget(worktreeId)
+    return () => target
+  } catch (error) {
+    return () => {
+      throw error
+    }
+  }
+}
+
 /** Why an Orca drag cannot be added, or null. Its files must be on the computer running the device. */
-function explorerDragRefusal(worktreeId: string, dataTransfer: DataTransfer): string | null {
+function explorerDragRefusal(
+  captured: () => RuntimeClientTarget,
+  dataTransfer: DataTransfer
+): string | null {
   const source = readWorkspaceFileDragSource(dataTransfer)
   if (!source) {
     return translate(
@@ -36,7 +54,7 @@ function explorerDragRefusal(worktreeId: string, dataTransfer: DataTransfer): st
     )
   }
   try {
-    const target = emulatorRuntimeTarget(worktreeId)
+    const target = captured()
     const deviceHost =
       target.kind === 'environment' ? toRuntimeExecutionHostId(target.environmentId) : 'local'
     return source.executionHostId === deviceHost
@@ -90,9 +108,15 @@ export function useEmulatorFileDrop({
   }, [])
 
   const add = useCallback(
-    (paths: string[], fromThisComputer: boolean, device: string, failures: string[] = []) =>
+    (
+      paths: string[],
+      fromThisComputer: boolean,
+      { deviceId: device, target }: DropDestination,
+      failures: string[] = []
+    ) =>
       addFilesToEmulator({
         worktreeId,
+        target,
         deviceId: device,
         deviceName: deviceName ?? device,
         paths,
@@ -101,7 +125,7 @@ export function useEmulatorFileDrop({
     [deviceName, report, worktreeId]
   )
 
-  const ref = useOsFileDropOwner<string | null | undefined>(rootRef, {
+  const ref = useOsFileDropOwner<DropDestination | null>(rootRef, {
     consumer: 'main-reader',
     sequence,
     // A queued drop still runs after its pane closes, as explorer drags do; `report` then toasts.
@@ -110,7 +134,7 @@ export function useEmulatorFileDrop({
     // The device shown at drop time, even if the pane switches while earlier files copy.
     captureDestination: () => {
       setFailed(null)
-      return deviceId
+      return deviceId ? { deviceId, target: captureTarget(worktreeId) } : null
     },
     onDrop: ({ paths, failures }, { destination }) => {
       const rejected = failures.map(
@@ -120,7 +144,7 @@ export function useEmulatorFileDrop({
         return
       }
       if (paths.length === 0) {
-        report(destination, rejected)
+        report(destination.deviceId, rejected)
         return
       }
       return add(paths, true, destination, rejected)
@@ -147,12 +171,13 @@ export function useEmulatorFileDrop({
       report(deviceId, [getWorkspaceFileDragRejectionMessage(dragged.reason)])
       return
     }
-    const refusal = explorerDragRefusal(worktreeId, event.dataTransfer)
+    const target = captureTarget(worktreeId)
+    const refusal = explorerDragRefusal(target, event.dataTransfer)
     if (refusal) {
       report(deviceId, [refusal])
       return
     }
-    enqueueDrop(sequence, () => add(dragged.paths, false, deviceId))
+    enqueueDrop(sequence, () => add(dragged.paths, false, { deviceId, target }))
   }
 
   const error = failed ? boundedLines(failed.lines) : null

@@ -1,19 +1,21 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { emulatorErrorText } from '@/lib/simulator/launch/emulator-error-copy'
-import { emulatorRuntimeTarget } from '@/lib/simulator/runtime/emulator-runtime-target'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { EmulatorAddedFile } from '../../../../../shared/emulator/emulator-added-file'
 import { getRuntimePathBasename } from '../../../../../shared/file-access/cross-platform-path'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { stageFileOnServer, type ServerCopy } from './stage-files-on-server'
 
-// Longer than the device side's transfer limit plus its short commands, so the host reports first.
-const ADD_FILE_TIMEOUT_MS = 15 * 60_000
+// Two of the device side's transfer limits plus its short commands: an add can wait behind another.
+const ADD_FILE_TIMEOUT_MS = 25 * 60_000
 // A drop can hold hundreds of files; past this the messages would bury the device.
 const MAX_LISTED_LINES = 5
 
 export type EmulatorFileDrop = {
   worktreeId: string
+  /** The computer that ran the device at drop time; throws when that was unclear. */
+  target: () => RuntimeClientTarget
   deviceId: string
   deviceName: string
   paths: string[]
@@ -62,7 +64,7 @@ export async function addFilesToEmulator(drop: EmulatorFileDrop): Promise<string
     )
     let copy: ServerCopy | null = null
     try {
-      const target = emulatorRuntimeTarget(drop.worktreeId)
+      const target = drop.target()
       if (target.kind === 'environment' && drop.fromThisComputer) {
         copy = await stageFileOnServer(drop.worktreeId, target.environmentId, source)
       }

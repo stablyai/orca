@@ -1,5 +1,6 @@
 import { EmulatorError, emulatorErrorCodedMessage } from '../emulator-errors'
 import { addFileToAndroid } from '../android/android-file-add'
+import { runDeviceAdd } from '../emulator-dropped-file'
 import type { EmulatorAddedFile } from '../../../shared/emulator/emulator-added-file'
 import {
   emulatorCodedMessage,
@@ -237,7 +238,7 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
 
   async addFile(deviceId: string, filePath: string): Promise<EmulatorAddedFile> {
     return this.withSerial(deviceId, (sdk, serial) =>
-      addFileToAndroid(this.runner, sdk, serial, filePath)
+      runDeviceAdd(serial, () => addFileToAndroid(this.runner, sdk, serial, filePath))
     )
   }
 

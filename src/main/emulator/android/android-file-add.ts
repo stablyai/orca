@@ -33,15 +33,32 @@ export async function addFileToAndroid(
   const name = await freeDeviceName(runner, sdk, serial, folder, basename(filePath))
   const saved = `${folder}${name}`
   ensureAdbOk(await transfer(sdk.adb, ['-s', serial, 'push', filePath, saved]), 'adb push')
-  // Android 17 leaves a pushed file pending, hidden from gallery apps, until it is scanned.
-  const scan = ['content', 'call', '--method', 'scan_file', '--uri', 'content://media', '--arg']
-  const scanned = await runner(sdk.adb, ['-s', serial, 'shell', ...scan, quotePosixShell(saved)])
-  // `content` exits 0 when the provider fails and only says so on stderr.
-  const failed = scanned.code !== 0 || /Error while accessing provider/i.test(scanned.stderr)
-  if (failed && type !== 'other') {
+  const scanned = await scanPushedFile(runner, sdk, serial, saved)
+  if (!scanned && type !== 'other') {
     throw new EmulatorError('emulator_error', emulatorFailureText('mediaScanFailed', { name }))
   }
   return { kind: type === 'other' ? 'files' : 'photos', name }
+}
+
+/** Android 17 hides a pushed file from gallery apps until it is scanned, and Android 9 never lists it. */
+async function scanPushedFile(
+  runner: AndroidCommandRunner,
+  sdk: AndroidSdkPaths,
+  serial: string,
+  path: string
+): Promise<boolean> {
+  const shell = (...args: string[]) => runner(sdk.adb, ['-s', serial, 'shell', ...args])
+  const level = Number((await shell('getprop', 'ro.build.version.sdk')).stdout)
+  // The provider's scan_file takes a path only from Android 11 on.
+  if (level > 0 && level < 30) {
+    const uri = `file://${path.split('/').map(encodeURIComponent).join('/')}`
+    const action = 'android.intent.action.MEDIA_SCANNER_SCAN_FILE'
+    return (await shell('am', 'broadcast', '-a', action, '-d', quotePosixShell(uri))).code === 0
+  }
+  const scan = ['content', 'call', '--method', 'scan_file', '--uri', 'content://media', '--arg']
+  const scanned = await shell(...scan, quotePosixShell(path))
+  // `content` exits 0 when the provider fails and only says so on stderr.
+  return scanned.code === 0 && !/Error while accessing provider/i.test(scanned.stderr)
 }
 
 /** `adb push` overwrites silently, so a taken name gets a copy suffix first. */

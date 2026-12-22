@@ -1,7 +1,8 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
+import { AndroidEmulatorBackend } from '../backends/android-emulator-backend'
 import { addFileToAndroid } from './android-file-add'
 import type { AndroidCommandRunner } from './android-command-runner'
 
@@ -49,4 +50,26 @@ it('treats a decomposed accented name as the same file', async () => {
   const device = deviceWith({ stdout: 'Resum\u00e9.pdf\n', stderr: '', code: 0 })
   await addFileToAndroid(device.runner, sdk, 'emulator-1', accented)
   expect(device.pushed).toEqual(['/sdcard/Download/Resume\u0301 copy.pdf'])
+})
+
+it('gives overlapping adds of one file name different names', async () => {
+  const onDevice: string[] = []
+  const runner: AndroidCommandRunner = async (_binary, args) => {
+    if (args.includes('push')) {
+      // Slow enough that an unqueued second add lists the folder first.
+      for (let read = 0; read < 20; read++) {
+        await stat(file)
+      }
+      onDevice.push(basename(args.at(-1) ?? ''))
+    }
+    const stdout = args.includes('devices')
+      ? 'List of devices attached\nemulator-1\tdevice\n'
+      : args.includes('ls')
+        ? onDevice.join('\n')
+        : ''
+    return { stdout, stderr: '', code: 0 }
+  }
+  const backend = new AndroidEmulatorBackend({ runner, sdk })
+  await Promise.all([backend.addFile('emulator-1', file), backend.addFile('emulator-1', file)])
+  expect(onDevice).toEqual(['Report.pdf', 'Report copy.pdf'])
 })

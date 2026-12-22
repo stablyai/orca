@@ -24,6 +24,7 @@ import {
 } from '../serve-sim-helper-processes'
 import type { EmulatorAddedFile } from '../../../shared/emulator/emulator-added-file'
 import { addFileToSimulator } from '../simulator-file-add'
+import { runDeviceAdd } from '../emulator-dropped-file'
 import type { EmulatorBridgeOptions } from '../emulator-bridge-types'
 import { sendEmulatorGestureSequence, type EmulatorGesturePoint } from '../emulator-gesture-sender'
 import { parseServeSimDetachedSession } from '../serve-sim-detached-session'
@@ -175,7 +176,8 @@ export class IosEmulatorBackend implements EmulatorBackend {
   }
 
   async addFile(deviceId: string, filePath: string): Promise<EmulatorAddedFile> {
-    return addFileToSimulator(await this.resolveDeviceId(deviceId), filePath)
+    const udid = await this.resolveDeviceId(deviceId)
+    return runDeviceAdd(udid, () => addFileToSimulator(udid, filePath))
   }
 
   restoreHardwareKeyboardLayout = (deviceId: string): Promise<void> =>
