@@ -222,6 +222,7 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
       hostCapabilities: args.hostCapabilities,
       isTabChatView,
       isWorking: activeTurn.isWorking,
+      terminalTurnActive: terminalTurn.turnActive,
       reportedStatus: activeSessionTab?.agentStatus,
       structured: {
         optionPickerRequest: structuredNativeChat.optionPickerRequest,

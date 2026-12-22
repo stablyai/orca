@@ -35,6 +35,7 @@ type ComposerSessionOptionsArgs = Pick<
   | 'onSwitchToTerminal'
   | 'structuredTransport'
   | 'isWorking'
+  | 'turnActive'
 > &
   Pick<
     Parameters<typeof useNativeChatSessionOptionCommand>[0],
@@ -53,7 +54,8 @@ export function useNativeChatComposerSessionOptions({
   onSwitchToTerminal,
   paneKey,
   structuredTransport,
-  isWorking = false
+  isWorking = false,
+  turnActive = isWorking
 }: ComposerSessionOptionsArgs): {
   /** What a PTY command send needs from the session options. */
   ptyCommandRouting: {
@@ -80,7 +82,7 @@ export function useNativeChatComposerSessionOptions({
     dispatchCommand: dispatch,
     onAgentPicker: onSwitchToTerminal,
     paneKey,
-    isWorking
+    isWorking: turnActive
   })
   const structuredSurface = structuredTransport?.optionsSurface ?? null
   const structured = useNativeChatTurnNotedOptionPicks({

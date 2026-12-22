@@ -48,6 +48,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       canSend = true,
       unavailableHint,
       isWorking = false,
+      turnActive,
       isStopping = false,
       afterStop,
       onStop,
@@ -218,13 +219,12 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       onSubmitted,
       readTerminalDraft: launchSeed?.readTerminalDraft
     }
-    const workspace = { terminalTabId, structuredTransport, isWorking }
+    const workspace = { terminalTabId, structuredTransport, isWorking, turnActive, paneKey }
     const sessionOptions = useNativeChatComposerSessionOptions({
       ...ptyCommandTarget,
       ...workspace,
       targetPtyId,
-      onSwitchToTerminal,
-      paneKey
+      onSwitchToTerminal
     })
 
     // What every send does to the box once it takes the draft.

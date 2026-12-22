@@ -60,6 +60,8 @@ export function useMobileNativeChatSessionOptionController(args: {
   hostCapabilities?: readonly string[] | null
   isTabChatView: (tabId: string) => boolean
   isWorking: boolean
+  /** The terminal turn still runs, approval and question waits included; held picks wait for it. */
+  terminalTurnActive?: boolean
   /** The terminal agent's status row: its model, live effort and session, as desktop reads them. */
   reportedStatus?: Pick<AgentStatusEntry, 'model' | 'modelSwitchCommand' | 'providerSession'> | null
   structured: {
@@ -134,7 +136,7 @@ export function useMobileNativeChatSessionOptionController(args: {
     reportedModel: reportedStatus?.model ?? null,
     reportedEffort: reportedStatus?.providerSession?.effort,
     reportingSessionId: reportedStatus?.providerSession?.id,
-    isWorking,
+    isWorking: args.terminalTurnActive ?? isWorking,
     dispatchCommand,
     onAgentPicker: handleAgentPicker,
     onOptionError: args.onOptionError

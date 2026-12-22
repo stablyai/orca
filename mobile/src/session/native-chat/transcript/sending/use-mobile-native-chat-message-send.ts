@@ -277,6 +277,10 @@ export function useMobileNativeChatMessageSend(args: {
         return 'rejected'
       }
       try {
+        // The wait for the lock can outlast a tab switch; the command was meant for the old tab.
+        if (terminal && handleRef.current !== terminal) {
+          return 'rejected'
+        }
         if (agentRef.current === 'codex') {
           if (!client || !terminal || !enabled) {
             return 'rejected'

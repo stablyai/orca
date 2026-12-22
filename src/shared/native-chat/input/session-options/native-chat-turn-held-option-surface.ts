@@ -1,4 +1,4 @@
-import type { SessionOptionDescriptor } from '../native-chat-session-options'
+import type { SessionOptionDescriptor, SessionOptionValue } from '../native-chat-session-options'
 import { setBoundedScopeCacheEntry } from '../composer/native-chat-scope-cache'
 import type { NativeChatPtySessionOptionsSurface } from './native-chat-pty-session-options'
 import { NativeChatHeldPickDeferredError } from './native-chat-session-option-dispatch'
@@ -22,8 +22,8 @@ const dropsByScope = new Map<string, number>()
 type ScopeTurn = {
   working: boolean
   sending: NativeChatTurnOptionPicks
-  /** The chat's surfaces that are shown; each republishes when a pick settles. */
-  shown: Set<() => void>
+  /** The chat's shown surfaces, by republish; each republishes when a pick settles. */
+  shown: Map<() => void, NativeChatPtySessionOptionsSurface>
 }
 const turnsByScope = new Map<string, ScopeTurn>()
 
@@ -35,7 +35,7 @@ function scopeTurn(scopeKey: string): ScopeTurn {
   const turn: ScopeTurn = {
     working: false,
     sending: NO_NATIVE_CHAT_TURN_OPTION_PICKS,
-    shown: new Set()
+    shown: new Map()
   }
   setBoundedScopeCacheEntry(turnsByScope, scopeKey, turn)
   return turn
@@ -114,9 +114,17 @@ export function holdNativeChatOptionPicksDuringTurns(args: {
   inner.subscribe(publish)
   const publishShown = (): void => {
     publish()
-    for (const republish of turn.shown) {
+    for (const republish of turn.shown.keys()) {
       if (republish !== publish) {
         republish()
+      }
+    }
+  }
+  // Each surface holds its own copy of the chat's record, so the others adopt what this one set.
+  const shareSettled = (id: string, value: SessionOptionValue): void => {
+    for (const [republish, other] of turn.shown) {
+      if (republish !== publish) {
+        other.reportSessionOptions({ [id]: value })
       }
     }
   }
@@ -159,6 +167,7 @@ export function holdNativeChatOptionPicksDuringTurns(args: {
       }
       try {
         await inner.setOption(id, pick.value)
+        shareSettled(id, pick.value)
       } catch (error) {
         // A chat left while the write waited takes its picks with it.
         if (tookDrop()) {
@@ -218,7 +227,7 @@ export function holdNativeChatOptionPicksDuringTurns(args: {
     getSnapshot: () => snapshot,
     subscribe: (listener) => {
       listeners.add(listener)
-      turn.shown.add(publish)
+      turn.shown.set(publish, inner)
       return () => {
         listeners.delete(listener)
         if (listeners.size === 0) {

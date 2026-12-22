@@ -57,7 +57,7 @@ function withValue(
 
 /**
  * held: the lane keeps the pick until the turn ends, so it is shown in place of the live value.
- * sending: a held pick on its way after the turn, shown in place until the agent settles it.
+ * sending: a held pick on its way after the turn, shown in place and locked until the agent settles it.
  * noted: the lane already took the pick for the next turn, so only a live value matching it is marked.
  */
 export function markNativeChatTurnOptionPicks(
@@ -77,7 +77,8 @@ export function markNativeChatTurnOptionPicks(
       return { ...withValue(descriptor, pick.value), appliesAfterTurn: true }
     }
     if (lane === 'sending') {
-      return withValue(descriptor, pick.value)
+      // Locked like a direct pick being saved, so a new pick cannot be typed ahead of this one.
+      return { ...withValue(descriptor, pick.value), settable: false }
     }
     return descriptor.kind.currentValue === pick.value
       ? { ...descriptor, appliesAfterTurn: true }

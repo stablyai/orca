@@ -108,9 +108,12 @@ describe('native chat turn-held option picks', () => {
     await vi.waitFor(() => expect(dispatch).toHaveBeenCalledTimes(1))
 
     const rebuilt = create(dispatch)
+    rebuilt.surface.subscribe(() => {})
     expect(rebuilt.surface.sendingHeldPick()).toBe('model')
+    expect(rebuilt.model()?.settable).toBe(false)
     finish?.()
     await vi.waitFor(() => expect(rebuilt.surface.sendingHeldPick()).toBeNull())
+    expect(rebuilt.model()).toMatchObject({ kind: { currentValue: 'sonnet' } })
   })
 
   it('holds the rest of the picks again when a turn starts while they are typed', async () => {
