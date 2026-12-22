@@ -30,9 +30,9 @@ describe('groupBotTreeWorkers', () => {
     expect(
       Object.fromEntries(groups.map((g) => [g.workerId, g.dispatches.map((d) => d.id)]))
     ).toEqual({
-      first: ['first', 'followUp', 'reused'],
-      terminal: ['terminal', 'terminalAgain'],
-      neighbour: ['neighbour']
+      'orca_session_id:s2': ['first', 'followUp', 'reused'],
+      'tab:a': ['terminal', 'terminalAgain'],
+      'tab:b': ['neighbour']
     })
   })
 })

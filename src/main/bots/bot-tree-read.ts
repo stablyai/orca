@@ -117,10 +117,8 @@ export async function readBotTree(
     }
     const items = botTreeItems(db, itemsByBot.get(bot.id) ?? [], chats, rootOf)
 
-    const shownChains = new Set(
-      shownGroups.flatMap((group) =>
-        group.dispatches[0]!.botId === bot.id ? [group.workerId] : []
-      )
+    const shownDispatchIds = shownGroups.flatMap((group) =>
+      group.dispatches[0]!.botId === bot.id ? group.dispatches.map((dispatch) => dispatch.id) : []
     )
     // Closed items list only beside a shown worker, unless everything was asked for.
     const kept = items.filter(
@@ -128,11 +126,13 @@ export async function readBotTree(
         everything ||
         !['done', 'canceled'].includes(entry.item.status) ||
         entry.item.problems.length > 0 ||
-        [...entry.chains].some((chain) => shownChains.has(chain))
+        shownDispatchIds.some((id) => entry.linkedDispatchIds.has(id))
     )
     const listed = [...chats.values()].map((chat) => {
       const workers = (workersByChat.get(`${prefix}${chat.chatId}`) ?? []).map((worker) => {
-        const linked = items.filter((entry) => entry.chains.has(worker.workerId))
+        const linked = items.filter((entry) =>
+          worker.dispatchIds.some((id) => entry.linkedDispatchIds.has(id))
+        )
         return {
           ...worker,
           itemIds: linked.map((entry) => entry.item.id),

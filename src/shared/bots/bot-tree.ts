@@ -1,5 +1,6 @@
 // `orca bot tree`: bots, their chats, the workers each chat started and the items linked to them.
 // Every join is by id (session, pane, Dispatch, follow-up chain), never by title.
+import { ORCA_SESSION_ADDRESS_PREFIX } from '../agent-session/identity/orca-session-address-prefix'
 import type { BotItemStatus } from './bot-items'
 
 export const BOT_TREE_FINISHED_SHOWN = 2
@@ -127,6 +128,7 @@ export type BotTreeDispatchIdentity = {
 }
 
 export type BotTreeWorkerGroup<T extends BotTreeDispatchIdentity> = {
+  /** The latest chat session, else terminal pane; a Dispatch id only when it has neither. */
   workerId: string
   /** Oldest first. */
   dispatches: T[]
@@ -170,7 +172,12 @@ export function groupBotTreeWorkers<T extends BotTreeDispatchIdentity>(
   }
   return [...groups.values()].map((members) => {
     const sorted = members.toSorted((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
-    return { workerId: sorted[0]!.chainRootId, dispatches: sorted }
+    const session = sorted.findLast((entry) => entry.sessionId)?.sessionId
+    const pane = sorted.findLast((entry) => entry.paneKey)?.paneKey
+    const workerId = session
+      ? `${ORCA_SESSION_ADDRESS_PREFIX}${session}`
+      : (pane ?? sorted[0]!.chainRootId)
+    return { workerId, dispatches: sorted }
   })
 }
 

@@ -106,13 +106,13 @@ export function itemOnlyDispatches(
   })
 }
 
-/** Each item as the tree shows it, with the follow-up chains its Dispatch links belong to. */
+/** Each item as the tree shows it, with every Dispatch its links reach. */
 export function botTreeItems(
   db: Db,
   views: readonly BotItem[],
   chats: ReadonlyMap<string, BotTreeChat>,
   rootOf: (sessionId: string) => string
-): { item: BotTreeItem; chains: ReadonlySet<string> }[] {
+): { item: BotTreeItem; linkedDispatchIds: ReadonlySet<string> }[] {
   const rootDispatch = (id: string) => lineageAncestors(db, id).at(-1) ?? id
   return views.map((view) => {
     const dispatchLinks = view.links.flatMap((link) => (link.kind === 'dispatch' ? [link] : []))
@@ -139,6 +139,9 @@ export function botTreeItems(
       dispatchIds: dispatchLinks.map((link) => link.latest ?? link.ref),
       problems
     }
-    return { item, chains: new Set(dispatchLinks.map((link) => rootDispatch(link.ref))) }
+    const linkedDispatchIds = new Set(
+      dispatchLinks.flatMap((link) => [rootDispatch(link.ref), link.ref, link.latest ?? link.ref])
+    )
+    return { item, linkedDispatchIds }
   })
 }
