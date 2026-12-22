@@ -2,7 +2,8 @@
 import {
   assertBotItemCloseAllowed,
   automationBlocksBotItemClose,
-  inspectBotItemCloseGuard
+  inspectBotItemCloseGuard,
+  readCallerAutomationRun
 } from '../../../bots/bot-item-close-guard'
 import { assertBotItemCloseForceArgs, linkWords } from '../../../bots/bot-items-input'
 import type { BotItemRecord } from '../../../bots/bot-items-schema'
@@ -41,14 +42,11 @@ export async function checkBotItemCloseGuard(args: {
     context.signal
   )
   context.signal?.throwIfAborted()
+  const callerRun =
+    openWork.automations.length > 0 ? await readCallerAutomationRun(writer.sessionId) : null
   const blocking = openWork.automations.filter((automation) => {
     try {
-      return automationBlocksBotItemClose(
-        context.runtime.showAutomation(automation.ref),
-        context.runtime.listAutomationRuns(automation.ref),
-        writer.actor.chatId,
-        (id) => botItems.chatRootOf(id)
-      )
+      return automationBlocksBotItemClose(context.runtime.showAutomation(automation.ref), callerRun)
     } catch {
       return true
     }
