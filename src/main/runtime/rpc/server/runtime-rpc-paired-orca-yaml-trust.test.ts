@@ -2,7 +2,7 @@ import '../dispatch/testing/unused-default-rpc-methods.test-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { parsePairingCode } from '../../../../shared/remote-runtime/pairing/pairing'
@@ -45,7 +45,7 @@ afterEach(async () => {
 
 it('enforces person-only atomic orca.yaml hook trust mutations and blocks non-person self-approval', async () => {
   const root = mkdtempSync(join(tmpdir(), 'orca-paired-hooks-trust-'))
-  cleanups.push(() => rmSync(root, { recursive: true, force: true }))
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }))
 
   const store = createSqliteTestStore(Store, { dataFile: join(root, 'state.json') })
   const repoA = {
@@ -176,7 +176,7 @@ it('enforces person-only atomic orca.yaml hook trust mutations and blocks non-pe
 
 it('durably persists paired desktop ui.mutateOrcaHookTrust over WebSocket across restart and rolls back on disk failure', async () => {
   const root = mkdtempSync(join(tmpdir(), 'orca-paired-hooks-ws-e2e-'))
-  cleanups.push(() => rmSync(root, { recursive: true, force: true }))
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }))
   const dataFile = join(root, 'state.json')
   const repo = {
     id: 'repo-remote-1',
