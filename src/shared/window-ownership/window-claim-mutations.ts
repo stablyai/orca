@@ -138,8 +138,6 @@ export function admitsClaim(claims: readonly WindowClaim[], claim: WindowClaim):
   return claims[0]?.kind === 'project' && claimItemIdentity(claims[0]) === claimItemIdentity(claim)
 }
 
-/** True when `existing` in another window conflicts with assigning `incoming` (same item, or a bot claim
- * evicting a workspace claim on the bot's home so a bot can never split across two windows — K1). */
 /** Insert or replace `incoming` claims on one window, evicting conflicting claims and keeping a non-floating primary. */
 export function upsertWindowClaims(
   existing: readonly WindowClaim[],

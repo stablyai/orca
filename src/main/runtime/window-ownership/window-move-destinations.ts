@@ -4,7 +4,10 @@ import {
   parseWindowClaim
 } from '../../../shared/window-ownership/window-claims'
 import { planWindowMoveDestinations } from '../../../shared/window-ownership/window-move-planner'
-import { ownerByWorkspaceRecord } from '../../../shared/window-ownership/window-owner-resolution'
+import {
+  indexClaimOwners,
+  ownerByWorkspaceRecord
+} from '../../../shared/window-ownership/window-owner-resolution'
 import type { WindowMoveDestinationsResult } from '../../../shared/window-ownership/window-ownership-contracts'
 import { resolveClaimReleaseOwner } from '../../../shared/window-ownership/window-release-owners'
 import { describeOwnedWindowTitle, mainWindowLabelFor } from './window-ownership-listing'
@@ -49,8 +52,7 @@ export function computeWindowMoveDestinations(
   const releaseOwnerWindowKey =
     validation.ok && directWindowKey && directWindowKey !== MAIN_WINDOW_KEY && existingClaim
       ? resolveClaimReleaseOwner(
-          windows,
-          directWindowKey,
+          indexClaimOwners(windows),
           existingClaim,
           state.computeRootsForClaims(ports, windows)
         )

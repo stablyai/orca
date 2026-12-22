@@ -1,5 +1,4 @@
-import type { WorkspaceMembershipRoots } from './project-membership-roots'
-import { releaseWindowClaims } from './window-claim-mutations'
+import { isNonProjectWorkspaceRow, type WorkspaceMembershipRoots } from './project-membership-roots'
 import {
   MAIN_WINDOW_KEY,
   isFloatingTerminalWindowClaim,
@@ -8,29 +7,21 @@ import {
   type WindowClaims,
   type WorkspaceIdentity
 } from './window-claims'
-import { desiredOwners } from './window-owner-resolution'
+import { indexClaimOwners, ownerAbove, type ClaimOwnerIndex } from './window-owner-resolution'
 
-/**
- * Where `claim` lands if only its direct claim on `windowKey` is released.
- * Uses the same desired-owner resolver as main's reconciler.
- */
+/** Where `claim` lands if only its own claim is released: with what encloses it, else in Main. */
 export function resolveClaimReleaseOwner(
-  windowClaims: readonly WindowClaims[],
-  windowKey: string,
+  owners: ClaimOwnerIndex,
   claim: WindowClaim,
   membershipRoots: WorkspaceMembershipRoots
 ): string {
   if (claim.kind === 'project' || claim.kind === 'group' || isFloatingTerminalWindowClaim(claim)) {
     return MAIN_WINDOW_KEY
   }
-  const workspaceKey = claim.kind === 'bot' ? claim.homeWorkspaceKey : claim.workspaceKey
-  const identity = workspaceIdentityOf(claim.hostId, workspaceKey)
-  const released = releaseWindowClaims(windowClaims, windowKey, claim).windows
-  return (
-    desiredOwners(released, [{ id: workspaceKey, hostId: claim.hostId }], membershipRoots).get(
-      identity
-    ) ?? MAIN_WINDOW_KEY
-  )
+  const id = claim.kind === 'bot' ? claim.homeWorkspaceKey : claim.workspaceKey
+  const identity = workspaceIdentityOf(claim.hostId, id)
+  const followsProject = !isNonProjectWorkspaceRow({ id })
+  return ownerAbove(identity, owners, membershipRoots, { followsProject }) ?? MAIN_WINDOW_KEY
 }
 
 /**
@@ -41,25 +32,13 @@ export function releaseOwnersByWorkspaceOf(
   windowClaims: readonly WindowClaims[],
   membershipRoots: WorkspaceMembershipRoots
 ): Map<WorkspaceIdentity, string> {
+  const index = indexClaimOwners(windowClaims)
   const owners = new Map<WorkspaceIdentity, string>()
-  for (const entry of windowClaims) {
-    if (!entry.windowKey || entry.windowKey === MAIN_WINDOW_KEY) {
-      continue
-    }
-    for (const claim of entry.claims) {
-      if (
-        claim.kind === 'project' ||
-        claim.kind === 'group' ||
-        isFloatingTerminalWindowClaim(claim)
-      ) {
-        continue
-      }
-      const workspaceKey = claim.kind === 'bot' ? claim.homeWorkspaceKey : claim.workspaceKey
-      const identity = workspaceIdentityOf(claim.hostId, workspaceKey)
-      const owner = resolveClaimReleaseOwner(windowClaims, entry.windowKey, claim, membershipRoots)
-      if (owner !== MAIN_WINDOW_KEY) {
-        owners.set(identity, owner)
-      }
+  for (const claim of windowClaims.flatMap((entry) => entry.claims)) {
+    const owner = resolveClaimReleaseOwner(index, claim, membershipRoots)
+    if (owner !== MAIN_WINDOW_KEY && claim.kind !== 'project') {
+      const id = claim.kind === 'bot' ? claim.homeWorkspaceKey : claim.workspaceKey
+      owners.set(workspaceIdentityOf(claim.hostId, id), owner)
     }
   }
   return owners
