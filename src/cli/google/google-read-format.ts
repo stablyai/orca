@@ -156,6 +156,8 @@ export function formatGmailSearch(
 }
 
 export function formatGmailRead(view: GmailReadView, ref: string, serverFlag?: string): string {
+  const firstAttachment = view.messages.find((message) => message.attachments.length)
+    ?.attachments[0]
   // The reader budgets headers and attachment lines into its page, so this needs no cap.
   const messages = view.messages.map((message) => {
     const headers = [
@@ -174,7 +176,7 @@ export function formatGmailRead(view: GmailReadView, ref: string, serverFlag?: s
       ...part,
       ...message.attachments.map(
         (file) =>
-          `[Orca: attachment ${file.ref}: ${inlineUntrusted(file.name, 120)}${file.type ? `, ${file.type}` : ''}${file.size === undefined ? '' : `, ${formatFileSize(file.size)}`}; --download ${file.ref} saves it]`
+          `[Orca: attachment ${file.ref}: ${inlineUntrusted(file.name, 120)}${file.type ? `, ${file.type}` : ''}${file.size === undefined ? '' : `, ${formatFileSize(file.size)}`}]`
       )
     ].join('\n')
   })
@@ -182,6 +184,11 @@ export function formatGmailRead(view: GmailReadView, ref: string, serverFlag?: s
     `${view.ref} in ${view.account}, times in ${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
     untrustedContent('subject', sliceAtCodeUnitLimit(view.subject, 1_000) || '(no subject)'),
     ...messages,
+    ...(firstAttachment
+      ? [
+          `Save an attachment: ${resolveInvokedCliCommand()} gmail read --download ${quoteCliCommandArgument(firstAttachment.ref)}${accountFlag(view.account, serverFlag)}`
+        ]
+      : []),
     ...(view.nextOffset !== undefined
       ? [
           `More: ${resolveInvokedCliCommand()} gmail read ${quoteCliCommandArgument(ref)} --offset ${view.nextOffset}${accountFlag(view.account, serverFlag)}`
