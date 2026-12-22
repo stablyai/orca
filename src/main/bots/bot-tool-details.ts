@@ -9,7 +9,7 @@ import {
 } from '../../shared/bot-tools'
 import { readBotToolsSnapshot } from './bot-tools-file'
 import {
-  botToolCredentialHeaderNames,
+  botToolCredentialsReader,
   readBotToolCredential,
   readBotToolOAuth
 } from './bot-tool-credentials'
@@ -31,22 +31,31 @@ export function botToolDetailsOf(
 ): BotToolDetails {
   const masked = (values: Record<string, string> | undefined) =>
     Object.keys(values ?? {}).map((key) => ({ key, configured: true }))
+  if (!('url' in server)) {
+    return {
+      version,
+      server: {
+        name: server.name,
+        command: server.command,
+        args: server.args,
+        env: masked(server.env)
+      }
+    }
+  }
+  const credential = server.credential
+  const reader = credential ? botToolCredentialsReader(folder) : null
+  const saved = credential ? reader?.credential(credential) : null
   return {
     version,
-    server:
-      'url' in server
-        ? {
-            name: server.name,
-            url: server.url,
-            transport: 'http',
-            headers: server.credential
-              ? botToolCredentialHeaderNames(folder, server.credential).map((key) => ({
-                  key,
-                  configured: true
-                }))
-              : masked(server.headers)
-          }
-        : { name: server.name, command: server.command, args: server.args, env: masked(server.env) }
+    server: {
+      name: server.name,
+      url: server.url,
+      transport: 'http',
+      headers: credential
+        ? Object.keys(saved?.headers ?? {}).map((key) => ({ key, configured: true }))
+        : masked(server.headers),
+      ...(credential && reader?.unreadable(credential) ? { credentialUnreadable: true } : {})
+    }
   }
 }
 

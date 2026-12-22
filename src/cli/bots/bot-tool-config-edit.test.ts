@@ -1,4 +1,12 @@
-import { expect, it } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it, vi } from 'vitest'
+import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
+import {
+  changeBotToolCredentials,
+  useBotToolCredentialsRoot
+} from '../../main/bots/bot-tool-credentials'
 import { botToolDetailsOf, resolveBotToolInput } from '../../main/bots/bot-tool-details'
 import { applyBotToolConfigEdit, parseBotToolConfigEdit } from './bot-tool-config-edit'
 
@@ -35,4 +43,51 @@ it('keeps omitted masked values through an edit and removes only explicit nulls'
     args: ['--stdio'],
     env: { TOKEN: 'saved-token', Mode: 'new' }
   })
+})
+
+it('fails closed when a saved credential cannot open on this host', () => {
+  const root = mkdtempSync(join(tmpdir(), 'bot-tool-config-edit-'))
+  const folder = join(root, 'bot-home')
+  const url = 'https://notes.example/mcp'
+  const credential = 'cred-unreadable'
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const sealWith = (keychain: string) =>
+    setSecretStore({
+      isEncryptionAvailable: () => true,
+      encryptString: (text) => Buffer.from(`${keychain}:${text}`, 'utf8'),
+      decryptString: (cipher) => {
+        const text = cipher.toString('utf8')
+        if (!text.startsWith(`${keychain}:`)) {
+          throw new Error('another keychain')
+        }
+        return text.slice(keychain.length + 1)
+      },
+      describeProtectionGap: () => null
+    })
+  try {
+    useBotToolCredentialsRoot(root)
+    sealWith('old-keychain')
+    changeBotToolCredentials(
+      folder,
+      new Map([[credential, { url, headers: { Authorization: 'saved-token' } }]])
+    )
+    const server = { name: 'notes', url, transport: 'http' as const, credential }
+    expect(botToolDetailsOf(folder, server, '').server).toMatchObject({
+      headers: [{ key: 'Authorization', configured: true }]
+    })
+
+    sealWith('new-keychain')
+    const unreadable = botToolDetailsOf(folder, server, '')
+    expect(unreadable.server).toMatchObject({ headers: [], credentialUnreadable: true })
+    for (const text of ['{"headers":{"X-Other":"new"}}', '{"headers":{"Authorization":null}}']) {
+      expect(() =>
+        applyBotToolConfigEdit(unreadable.server, parseBotToolConfigEdit(text), 'darwin')
+      ).toThrow('The bot’s saved tool credentials are unreadable. Re-enter the tool’s values.')
+    }
+  } finally {
+    useBotToolCredentialsRoot(null)
+    _resetSecretStoreForTests()
+    warn.mockRestore()
+    rmSync(root, { recursive: true, force: true })
+  }
 })

@@ -8,6 +8,7 @@ import {
   type BotToolSecretInput
 } from '../../shared/bot-tools'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { botFailure, botFailureEnglish } from '../../shared/bots/bot-failure-copy'
 
 const ConfigEdit = lazyZodSchema(() => {
   const value = z.string().min(1).max(4096).nullable()
@@ -44,6 +45,9 @@ export function applyBotToolConfigEdit(
   const editingHeaders = 'headers' in edit
   if (remote !== editingHeaders) {
     throw invalidConfig('Use headers for URL tools and env for command tools.')
+  }
+  if (remote && server.credentialUnreadable) {
+    throw invalidConfig(botFailureEnglish(botFailure('toolCredentialsUnreadable')))
   }
   const keyOf = (key: string) => (remote || platform === 'win32' ? key.toLowerCase() : key)
   const edits = Object.entries(editingHeaders ? edit.headers : edit.env)
