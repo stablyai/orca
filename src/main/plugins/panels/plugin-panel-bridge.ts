@@ -156,11 +156,17 @@ export class PluginPanelBridge {
     if (!plugin?.manifest.main) {
       throw new PluginHostCallError('unavailable', 'this plugin has no worker to answer requests')
     }
+    // Taken before the wait: a session that closes meanwhile drops its lifetime, and a later read
+    // would make a fresh one that never aborts.
+    const signal = request.signal ?? this.lifetime(request.caller.id).signal
     let worker: PluginWorkerHandle
     try {
       worker = await this.deps.ensureWorker(plugin)
     } catch (error) {
       throw new PluginHostCallError('unavailable', errorMessage(error))
+    }
+    if (signal.aborted) {
+      throw new PluginHostCallError('cancelled', `${request.name} was cancelled`)
     }
     let output: unknown
     try {
@@ -169,7 +175,7 @@ export class PluginPanelBridge {
         input: request.input,
         panel: request.caller,
         timeoutMs: request.timeoutMs ?? PLUGIN_PANEL_REQUEST_DEFAULT_TIMEOUT_MS,
-        signal: request.signal ?? this.lifetime(request.caller.id).signal
+        signal
       })
     } catch (error) {
       const code =
