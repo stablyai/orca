@@ -97,11 +97,11 @@ async function readSignIn(data: string, home: string): Promise<Answer> {
     return 'unknown'
   }
   const { rejectedProfiles } =
-    await import('../../rate-limits/providers/antigravity/antigravity-profile-usage')
+    await import('../../rate-limits/providers/antigravity/antigravity-profile-usage.js')
   if ((await rejectedProfiles())(row)) {
     return 'signedOut'
   }
-  const { isAgyCredentialSignedIn } = await import('../agy-quota-group')
+  const { isAgyCredentialSignedIn } = await import('../agy-quota-group.js')
   const login = row.pending
     ? await pendingLogins(data, state, true)(row.id)
     : (await readManagedLogin(state, row.id, home, data, false)).login
