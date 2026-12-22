@@ -122,18 +122,23 @@ function lookupSource(
 ): FirstWorkContextSource {
   return async () => {
     const controller = new AbortController()
+    const { signal } = controller
+    const prompt = folderRetryPrompt(incarnation)
     const deadlineAt = Date.now() + FIRST_WORK_RETRY_LOOKUP_DEADLINE_MS
     let timer: ReturnType<typeof setTimeout> | undefined
     const expired = new Promise<FirstWorkContextResolution>((resolve) => {
       timer = setTimeout(() => {
-        attempt.expireLookup()
+        // Stop the read without expiring a retry that can still use its failed prompt.
+        if (!prompt) {
+          attempt.expireLookup()
+        }
         controller.abort()
-        resolve(unreadable)
+        resolve(prompt ? { kind: 'context', context: { firstPrompt: prompt } } : unreadable)
       }, FIRST_WORK_RETRY_LOOKUP_DEADLINE_MS)
     })
     try {
       return await Promise.race([
-        lookupContext(worktreeId, incarnation, attempt, controller.signal, deadlineAt, deps),
+        lookupContext(worktreeId, incarnation, attempt, signal, deadlineAt, deps, prompt),
         expired
       ])
     } finally {
@@ -148,14 +153,14 @@ async function lookupContext(
   attempt: FirstWorkAttempt,
   signal: AbortSignal,
   deadlineAt: number,
-  deps: FirstWorkRetryDeps
+  deps: FirstWorkRetryDeps,
+  prompt: string | undefined
 ): Promise<FirstWorkContextResolution> {
-  const prompt = folderRetryPrompt(incarnation)
   const createdAt = deps.getWorkspaceCreatedAt(worktreeId)
   if (createdAt !== undefined) {
     const native = await leaseNativeFirstMessageRead(
       incarnation,
-      () => attempt.isCurrent(),
+      () => !signal.aborted && attempt.isCurrent(),
       (stillWanted) => readNativeFirstMessage(deps.nativeReads(worktreeId), createdAt, stillWanted)
     )
     if (native.kind === 'unreadable' && !prompt) {
