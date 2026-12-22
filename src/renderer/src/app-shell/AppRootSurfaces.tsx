@@ -3,7 +3,6 @@ import { LazyBackgroundService } from './LazyBackgroundService'
 import { OnboardingLanguageLoading } from '../components/onboarding/OnboardingLanguageLoading'
 import { useLanguageReadiness } from '../i18n/language-readiness'
 import { memo, Suspense } from 'react'
-import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { createPortal } from 'react-dom'
 import { useTranslate } from '@/i18n/use-translate'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -60,6 +59,7 @@ import {
   FeatureWallModal,
   FloatingTerminalPanel,
   NativeChatAccountUsageDialog,
+  NativeChatResumeToasts,
   NodeDistMirrorDialog,
   NonGitFolderDialog,
   OnboardingFlow,
@@ -72,19 +72,9 @@ import {
   SetupGuideTelemetryObserver,
   SshPassphraseDialog,
   StatusBar,
-  WorkspaceCleanupDialog
+  WorkspaceCleanupDialog,
+  WorkspaceCleanupSetupDialog
 } from './root-surfaces/app-root-lazy-surfaces'
-
-// Headless toast driver over async-loaded restart offers.
-const NativeChatResumeToasts = lazyWithRetry(() =>
-  import('../components/native-chat-recovery/toast/NativeChatResumeToastHost').then((module) => ({
-    default: module.NativeChatResumeToasts
-  }))
-)
-const WorkspaceCleanupSetupDialog = lazyWithRetry(
-  () => import('../components/settings/workspace-cleanup/WorkspaceCleanupSetupDialog'),
-  { reloadKey: 'workspace-cleanup-setup-dialog' }
-)
 
 /** Keep root overlays in stable sibling order; fetch gated chunks only when their surfaces can appear. Memoized so active-workspace App renders skip every root overlay. */
 export const AppRootSurfaces = memo(function AppRootSurfaces({
@@ -112,7 +102,9 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
   const persistedUIReady = useAppStoreKey('persistedUIReady')
   useWorkspaceDialogPreloads(persistedUIReady)
   const petVisible = useAppStoreKey('petVisible')
-  const shouldMountUpdateCard = useAppStoreKey('updateStatus', shouldMountUpdateCardForStatus)
+  const shouldMountUpdateCard = useAppStoreKey('updateStatus', (updateStatus) =>
+    shouldMountUpdateCardForStatus(updateStatus)
+  )
   const activeContextualTourId = useAppStoreKey('activeContextualTourId')
   const hasSshCredentialRequest = useAppStoreKey(
     'sshCredentialQueue',
