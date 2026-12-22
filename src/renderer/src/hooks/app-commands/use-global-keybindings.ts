@@ -283,7 +283,7 @@ export function useGlobalKeybindings(args: {
         }
         return
       }
-      consumedKeyCode = null
+      consumedKeyCode = e.code === consumedKeyCode ? null : consumedKeyCode
       if (detected || e.doubleTapModifier) {
         // No key/modifier flags: synthetic input matches only DoubleTap bindings.
         dispatchShortcutInput({
