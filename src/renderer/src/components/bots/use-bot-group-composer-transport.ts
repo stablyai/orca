@@ -9,7 +9,8 @@ import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client
 import { BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import type { Bot } from '../../../../shared/bot-types'
 import { botFailure, botFailureText } from '../../../../shared/bots/bot-failure-copy'
-import { botGroupQuotedReplyDraft } from '../../../../shared/bots/bot-group-mentions'
+import { botGroupCompactCommand } from '../../../../shared/bots/bot-group-compact-command'
+import { botGroupQuotedReplyDraft, roomMentions } from '../../../../shared/bots/bot-group-mentions'
 import type { BotGroup, BotGroupMessage } from '../../../../shared/bots/bot-group'
 import {
   discardBotItemPendingUpload,
@@ -25,6 +26,7 @@ import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '../native-chat/drafts/native-chat-
 import { botErrorText } from './bot-presentation'
 import type { BotGroupSession } from './BotGroupSessionReader'
 import { useBotHostLabel } from './use-bot-host-label'
+import { useBotGroupCommands } from './use-bot-group-commands'
 import {
   type BotGroupPendingPost,
   type PendingUploadControl,
@@ -152,6 +154,7 @@ export function useBotGroupComposerTransport(props: {
     BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY,
     true
   )
+  const commands = useBotGroupCommands(group, bots)
   // An unknown paired-host capability still blocks `images` until verified, but never blames host version.
   const hostTakesAttachments = runtimeEnvironmentId === null || remoteCapability === 'supported'
   const hostName = hostLabel ?? t('bots.items.comment.thisServer', 'This server')
@@ -193,10 +196,13 @@ export function useBotGroupComposerTransport(props: {
     capturePresentation: chosen?.capturePresentation ?? (() => () => true),
     addressReply: (text, botId) => {
       const sent = group && botId ? botGroupQuotedReplyDraft(botId, text, group, bots) : text
-      return sent === null
-        ? { error: botFailureText(botFailure('groupMentionAmbiguous'), t) }
-        : { text: sent }
+      if (sent === null) {
+        return { error: botFailureText(botFailure('groupMentionAmbiguous'), t) }
+      }
+      const command = group && botGroupCompactCommand(sent, roomMentions(sent, group, bots))
+      return { text: sent, ...(command ? { command: true } : {}) }
     },
+    ...commands,
     acceptsImages,
     worktreeId: group && folderWorkspaceKey(group.folderWorkspaceId),
     optionsSurface: chosen?.optionSurface ?? NO_OPTIONS,
@@ -297,18 +303,6 @@ export function useBotGroupComposerTransport(props: {
         setPendingIfActive(messageId, { id: messageId, text, images, upload: 'uploading' })
       }
     },
-    // A second slash in the first token indicates a path. Command arguments may contain paths too.
-    dispatchCommand: async (text) =>
-      /^\/[^\s/]*(?:\s|$)/.test(text)
-        ? {
-            handled: true,
-            accepted: false,
-            error: t(
-              'bots.groups.useEachBotSNativeSessionForCommands',
-              'Use each bot’s native session for commands.'
-            )
-          }
-        : { handled: false, accepted: false, error: null },
     onError: (error) => {
       if (error !== null && suppressNextSyntheticErrorRef.current) {
         suppressNextSyntheticErrorRef.current = false
