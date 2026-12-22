@@ -91,8 +91,8 @@ function requestedScope(server: BotToolAuthServer): string | undefined {
 }
 
 /**
- * Registers Orca, naming `scope` unless `declaresNoScope`. A server that answers a scoped
- * registration with an OAuth error (e.g. `invalid_client_metadata`) is registered without one.
+ * Registers Orca for `scope`. A server that answers a scoped registration with an OAuth error
+ * (e.g. `invalid_client_metadata`) is registered without one, as before scopes were sent.
  */
 async function registerOrcaClient(
   server: BotToolAuthServer,
@@ -112,13 +112,9 @@ async function registerOrcaClient(
       fetchFn
     })
   try {
-    if (declaresNoScope(server.metadata)) {
-      // A default scope it answers with is no limit on what sign-in may ask for.
-      return { ...(await register()), scope: undefined }
-    }
     return withRegisteredScope(await register(scope), scope)
   } catch (error) {
-    if (!scope || declaresNoScope(server.metadata) || !(error instanceof OAuthError)) {
+    if (!scope || !(error instanceof OAuthError)) {
       throw new BotToolSignInError('unsupported')
     }
   }
@@ -164,6 +160,7 @@ export async function beginBotToolSignIn(
   const fetchFn = fetchFor(entry.url, signal)
   const stored = entry.record
   const wanted = requestedScope(need)
+  const declaresNone = declaresNoScope(need.metadata)
   // A registration is reused only for the issuer and exact redirect it was made for, and only if it
   // holds every scope now wanted.
   let client: OAuthClientInformationMixed | undefined =
@@ -171,11 +168,11 @@ export async function beginBotToolSignIn(
     stored.issuer &&
     sameIssuer(stored.issuer, need.issuer) &&
     stored.redirectUri === redirectUri &&
-    registrationCovers(stored.client, wanted, declaresNoScope(need.metadata))
+    registrationCovers(stored.client, wanted, declaresNone)
       ? stored.client
       : undefined
   const { startAuthorization } = await import('@modelcontextprotocol/sdk/client/auth.js')
-  client ??= await registerOrcaClient(need, redirectUri, wanted, fetchFn)
+  client ??= await registerOrcaClient(need, redirectUri, declaresNone ? undefined : wanted, fetchFn)
   const scope = authorizableScope(client, wanted)
   const state = randomBytes(32).toString('base64url')
   let started: Awaited<ReturnType<typeof StartAuthorizationFn>>
