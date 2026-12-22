@@ -17,7 +17,7 @@ export function QuiboSourceActionButton({
   }
   const hint = t(
     'quibo.shell.pickComputerFirst',
-    'Pick the computer this came from in the top bar, then try again.'
+    'Pick the computer this came from in the status bar, then try again.'
   )
   return (
     <Tooltip>

@@ -1,6 +1,8 @@
 // The CDP smoke steps that need the second fake computer (quibo-cdp-smoke-computer.mjs).
 const POLL_MS = 100
-const NEEDS_YOU_NAV = '[data-testid="quibo-nav-needs-you"]'
+/** Needs you has no place in the sidebar; the bell leads to it. */
+export const BELL = '[data-testid="quibo-bell"]'
+const BELL_SEE_ALL = '[data-testid="quibo-bell-see-all"]'
 export const HOME_VIEW = '[data-testid="quibo-control-room-home"]'
 export const COMPUTER_SWITCHER = '[data-testid="quibo-computer-switcher"]'
 
@@ -47,16 +49,28 @@ export const APPROVE_STEP = {
   received: [{ orgName: 'Globex Labs', approvalId: 'ga1', decision: 'approved' }]
 }
 
+/** Resolves to true once the bell's “See all” was clicked. */
+export function buildOpenNeedsYouExpression() {
+  return `(async () => {
+    const seeAll = () => document.querySelector('${BELL_SEE_ALL}')
+    if (!seeAll()) document.querySelector('${BELL}')?.click()
+    const until = Date.now() + 10_000
+    while (!seeAll()) {
+      if (Date.now() > until) return false
+      await new Promise((resolve) => setTimeout(resolve, ${POLL_MS}))
+    }
+    seeAll().click()
+    return true
+  })()`
+}
+
 export function buildSelectComputerExpression(step) {
   return `(async () => {
     document.querySelector('[data-testid="quibo-nav-home"]')?.click()
-    // Radix menus open on pointerdown, not on click.
-    document.querySelector(${JSON.stringify(COMPUTER_SWITCHER)}).dispatchEvent(
-      new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 })
-    )
+    document.querySelector(${JSON.stringify(COMPUTER_SWITCHER)}).click()
     const until = Date.now() + 10_000
     for (;;) {
-      const hit = [...document.querySelectorAll('[role="menuitem"]')].find((node) =>
+      const hit = [...document.querySelectorAll('[data-testid^="quibo-computer-option-"]')].find((node) =>
         node.textContent.trim().startsWith(${JSON.stringify(step.label)}))
       if (hit) {
         hit.click()
@@ -70,7 +84,7 @@ export function buildSelectComputerExpression(step) {
 
 export function buildApproveExpression(step) {
   return `(async () => {
-    document.querySelector(${JSON.stringify(NEEDS_YOU_NAV)}).click()
+    if (!(await ${buildOpenNeedsYouExpression()})) return false
     const isApprove = (node) => node.textContent.trim() === 'Approve'
     const until = Date.now() + 10_000
     for (;;) {

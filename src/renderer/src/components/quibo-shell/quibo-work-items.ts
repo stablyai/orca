@@ -73,6 +73,11 @@ function itemIdentity({ computerId, snapshot }: SnapshotOrigin, id: string): str
   return UUID.test(id) ? id.toLowerCase() : JSON.stringify([computerId, snapshot.org.name, id])
 }
 
+/** The same rule for a sourced item, whose key names its computer; `id` may be of its ticket. */
+export function engineItemIdentity(item: { key: string; id: string }, id: string): string {
+  return UUID.test(id) ? id.toLowerCase() : `${item.key.slice(0, -item.id.length)}${id}`
+}
+
 function dedupe<T>(
   entries: readonly { identity: string; item: T }[],
   isBetter: (candidate: T, current: T) => boolean

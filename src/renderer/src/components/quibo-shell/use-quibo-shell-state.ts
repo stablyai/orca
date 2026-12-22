@@ -16,7 +16,6 @@ import { useQuiboShellActions } from './use-quibo-shell-actions'
 import { withWaitingAgents } from './quibo-waiting-agents'
 import {
   collectQuiboWorkItems,
-  countNeedsYou,
   withFleetNeedsYouCounts,
   type QuiboLoadedSnapshot
 } from './quibo-work-items'
@@ -295,9 +294,6 @@ export function useQuiboShellState() {
     setSection,
     snapshot: live.snapshot,
     workItems,
-    needsYouCount: activeComputer.isAllMachines
-      ? countNeedsYou(workItems)
-      : (activeOrg?.needsYouCount ?? 0),
     health: live.health,
     healthChecking: connection === 'connected' ? healthChecking : connection === 'connecting',
     fleet,

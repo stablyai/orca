@@ -1,4 +1,8 @@
 // Prepares the running app for the checks, and gives back the screen its user had open.
+import {
+  BELL,
+  buildOpenNeedsYouExpression
+} from '../../../config/scripts/quibo-cdp-smoke-machine-steps.mjs'
 import { waitUntilReady } from '../../../config/scripts/quibo-cdp-smoke-ready.mjs'
 
 const HOME_NAV = '[data-testid="quibo-nav-home"]'
@@ -43,6 +47,10 @@ export async function openSidebar(page, timeoutMs) {
     }
   }
   const { nav } = await page.evaluate(readShellState)
+  const inNeedsYou = await page.evaluate(
+    (bell) => document.querySelector(bell)?.getAttribute('aria-current') === 'page',
+    BELL
+  )
   return async () => {
     if (before.org) {
       await click(page, `[data-testid="${before.org}"]`)
@@ -51,7 +59,9 @@ export async function openSidebar(page, timeoutMs) {
       // More may have closed when the smoke left Automations.
       await click(page, '[data-testid="quibo-nav-more"][data-state="closed"]')
     }
-    await click(page, nav ? `[data-testid="${nav}"]` : HOME_NAV)
+    await (inNeedsYou
+      ? page.evaluate(buildOpenNeedsYouExpression())
+      : click(page, nav ? `[data-testid="${nav}"]` : HOME_NAV))
     if (collapsed) {
       await click(page, SIDEBAR_TOGGLE)
     }

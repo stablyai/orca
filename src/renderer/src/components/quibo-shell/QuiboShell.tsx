@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { toggleWorktreePaletteFromShortcut } from '@/hooks/app-commands/settings-sidebar-ipc-bridge'
 import { appStoreActions } from '@/store/actions'
@@ -10,6 +10,7 @@ import { QuiboAgentsView, type QuiboSessionTab } from './QuiboAgentsView'
 import { QuiboAppsView, type QuiboApp } from './QuiboAppsView'
 import { QuiboFactoryView } from './QuiboFactoryView'
 import { QuiboAddOrganisationDialogs } from './QuiboAddOrganisationDialogs'
+import { QuiboNotificationBell } from './QuiboNotificationBell'
 import { QuiboOrgRail } from './QuiboOrgRail'
 import { openCloudSession, teleportCloudSession } from './quibo-cloud-session-actions'
 import { openCheckedUrl } from './quibo-https-url'
@@ -24,6 +25,7 @@ import { useNotionSprintCounts } from './use-notion-sprint-counts'
 import { QUIBO_SHELL_THEME_VARS, type QuiboComputerOption } from './quibo-shell-types'
 import { formatComputerName, QuiboTopBar } from './QuiboTopBar'
 import { useQuiboAddOrganisation } from './use-quibo-add-organisation'
+import { useQuiboAttention } from './use-quibo-attention'
 import { useQuiboCloudSessions } from './use-quibo-cloud-sessions'
 import { useQuiboOrgNotion } from './use-quibo-org-notion'
 import { useQuiboSettingsNavigation } from './use-quibo-settings-navigation'
@@ -62,11 +64,6 @@ export function QuiboShell({
   const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useQuiboSidebarCollapsed()
   useQuiboSettingsReturn(state.section, activeView, setSection)
   const openSettings = useQuiboSettingsNavigation(state.section, state.target, setSection)
-  // Each Budgets request remounts the Pipeline section on Costs; leaving it forgets the request.
-  const [costsRequest, setCostsRequest] = useState(0)
-  if (costsRequest !== 0 && state.section !== 'factory') {
-    setCostsRequest(0)
-  }
   const selectOrg = (name: string): void => {
     state.selectOrg(name)
     if (state.section === 'settings') {
@@ -272,6 +269,12 @@ export function QuiboShell({
     : Boolean(state.snapshot?.notionConnected)
   const sprintCounts = useNotionSprintCounts(state.target, orgNotion, state.lastSyncedAt)
 
+  const { attention, factoryRequest, needsYouRequest, openFactory, openItem } = useQuiboAttention(
+    state,
+    sessionTabs,
+    handleSelectSession
+  )
+
   return (
     <div
       data-quibo-shell=""
@@ -279,14 +282,19 @@ export function QuiboShell({
       style={QUIBO_SHELL_THEME_VARS as React.CSSProperties}
     >
       <QuiboTopBar
-        computers={state.computers}
-        activeComputer={state.activeComputer}
-        onSelectComputer={state.selectComputer}
-        onOpenSettings={() => openSettings()}
         onOpenSearch={openSearch}
         sidebarCollapsed={sidebarCollapsed}
         onToggleSidebar={toggleSidebar}
-        health={state.health}
+        bell={
+          <QuiboNotificationBell
+            attention={attention}
+            activeOrgName={state.activeOrg?.name ?? null}
+            showComputer={Boolean(state.activeComputer.isAllMachines) && state.fleet.length > 1}
+            active={state.section === 'needs-you'}
+            onOpenItem={openItem}
+            onSeeAll={() => setSection('needs-you')}
+          />
+        }
       />
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
@@ -313,10 +321,7 @@ export function QuiboShell({
               onSelectOrg: selectOrg,
               onOpenSettings: openSettings,
               onOpenApps: () => setSection('apps'),
-              onOpenBudgets: () => {
-                setCostsRequest((request) => request + 1)
-                setSection('factory')
-              }
+              onOpenBudgets: () => openFactory('costs')
             }}
             section={state.section}
             onSelectSection={state.setSection}
@@ -324,7 +329,6 @@ export function QuiboShell({
             health={state.health}
             healthChecking={state.healthChecking}
             lastSyncedAt={state.lastSyncedAt}
-            needsYouCount={state.needsYouCount}
             runningSessionsCount={runningSessionsCount}
             waitingAgentsCount={waitingAgentsCount}
             openTasksCount={state.activeOrg?.openTasksCount ?? 0}
@@ -338,6 +342,7 @@ export function QuiboShell({
         >
           <QuiboShellContent
             state={state}
+            needsYouRequest={needsYouRequest}
             addActions={addOrganisation.actions}
             notion={orgNotion}
             sprintCounts={sprintCounts}
@@ -346,8 +351,9 @@ export function QuiboShell({
             waitingAgentCount={waitingAgentsCount}
             factorySlot={
               <QuiboFactoryView
-                key={costsRequest}
-                initialTab={costsRequest > 0 ? 'costs' : 'pipeline'}
+                key={factoryRequest.id}
+                initialTab={factoryRequest.tab}
+                initialSearch={factoryRequest.search}
                 state={state}
                 activeOrg={state.activeOrg}
                 repos={hostRepos}
@@ -395,7 +401,11 @@ export function QuiboShell({
       </div>
 
       <QuiboStatusBar
+        computers={state.computers}
         activeComputer={state.activeComputer}
+        fleet={state.fleet}
+        onSelectComputer={state.selectComputer}
+        onOpenRemoteHosts={() => openSettings('servers')}
         health={state.health}
         notionConnected={
           orgNotion.organisationId ? Boolean(orgNotion.status?.connected) : undefined

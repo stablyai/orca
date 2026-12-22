@@ -35,7 +35,7 @@ export function useQuiboShellActions(refreshItem: (item: QuiboActedItem) => Prom
           ok: false,
           error: t(
             'quibo.shell.pickComputerFirst',
-            'Pick the computer this came from in the top bar, then try again.'
+            'Pick the computer this came from in the status bar, then try again.'
           )
         }
       }
@@ -70,7 +70,7 @@ export function useQuiboShellActions(refreshItem: (item: QuiboActedItem) => Prom
           ok: false,
           error: t(
             'quibo.shell.pickComputerFirst',
-            'Pick the computer this came from in the top bar, then try again.'
+            'Pick the computer this came from in the status bar, then try again.'
           )
         }
       }

@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { QuiboControlRoomHome } from './QuiboControlRoomHome'
-import { QuiboNeedsYouView } from './QuiboNeedsYouView'
+import { QuiboNeedsYouView, type QuiboNeedsYouRequest } from './QuiboNeedsYouView'
 import { QuiboNoOrgWelcome } from './QuiboNoOrgWelcome'
 import { QuiboWelcomeNotionStep } from './QuiboNotionSetup'
 import { QuiboTasksView } from './QuiboTasksView'
@@ -17,6 +17,7 @@ type HomeProps = React.ComponentProps<typeof QuiboControlRoomHome>
 
 type QuiboShellContentProps = {
   state: QuiboShellState
+  needsYouRequest: QuiboNeedsYouRequest | null
   addActions: QuiboAddActions
   notion: ReturnType<typeof useQuiboOrgNotion>
   sprintCounts: HomeProps['sprintCounts']
@@ -45,6 +46,7 @@ const openExternal = (url: string): void => {
 /** The active section's view. Agents renders nothing here: QuiboShell keeps its terminal mounted. */
 export function QuiboShellContent({
   state,
+  needsYouRequest,
   addActions,
   notion,
   sprintCounts,
@@ -123,6 +125,7 @@ export function QuiboShellContent({
     />
   ) : state.section === 'needs-you' ? (
     <QuiboNeedsYouView
+      request={needsYouRequest}
       activeOrg={state.activeOrg}
       snapshot={state.snapshot}
       workItems={state.workItems}

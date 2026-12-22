@@ -4,7 +4,6 @@ import {
   CheckSquare,
   ChevronRight,
   Home,
-  Inbox,
   KeyRound,
   LayoutGrid,
   Workflow,
@@ -33,7 +32,6 @@ type QuiboSidebarProps = {
   health: QuiboMachineHealth | null
   healthChecking: boolean
   lastSyncedAt: number | null
-  needsYouCount: number
   runningSessionsCount: number
   /** Agents that wait for a person; the counts above leave them out. */
   waitingAgentsCount?: number
@@ -69,7 +67,6 @@ export function QuiboSidebar({
   health,
   healthChecking,
   lastSyncedAt,
-  needsYouCount,
   runningSessionsCount,
   waitingAgentsCount = 0,
   openTasksCount
@@ -88,17 +85,6 @@ export function QuiboSidebar({
       id: 'home',
       label: t('quibo.shell.nav.home', 'Home'),
       icon: <Home className="size-3.5 shrink-0" />
-    },
-    {
-      id: 'needs-you',
-      label: t('quibo.shell.nav.needsYou', 'Needs you'),
-      icon: <Inbox className="size-3.5 shrink-0" />,
-      badge:
-        needsYouCount > 0 ? (
-          <span className="inline-flex h-[18px] min-w-[20px] items-center justify-center rounded-full border border-[#f59e0b]/30 bg-[#f59e0b]/15 px-1.5 font-mono text-[11px] font-medium text-[#f59e0b]">
-            {needsYouCount}
-          </span>
-        ) : undefined
     },
     {
       id: 'tasks',

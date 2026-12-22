@@ -1,7 +1,7 @@
 // The CDP smoke step where the item waiting in an org that is not selected is swapped for another
 // one, so the org's count stays the same and only its marker changes.
 import { control } from './quibo-cdp-smoke-fault-steps.mjs'
-import { computerUrl } from './quibo-cdp-smoke-machine-steps.mjs'
+import { buildOpenNeedsYouExpression, computerUrl } from './quibo-cdp-smoke-machine-steps.mjs'
 import { sleep } from './quibo-cdp-smoke-ready.mjs'
 
 const OLD_ITEM = 'Merge PR #77 into main'
@@ -46,7 +46,7 @@ async function swapOtherOrgItem({ evaluate, waitUntilReady, emulateFocus, timeou
   // A hidden window polls four times slower; this only tells the page it has focus.
   await emulateFocus(true)
   try {
-    await evaluate(`document.querySelector('[data-testid="quibo-nav-needs-you"]').click()`)
+    await evaluate(buildOpenNeedsYouExpression())
     const notReady = await waitUntilReady(
       () => evaluate(queueExpression(SELECTED, OLD_ITEM, NEW_ITEM)),
       timeoutMs

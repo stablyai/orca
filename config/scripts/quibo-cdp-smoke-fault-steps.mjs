@@ -1,6 +1,8 @@
 // The CDP smoke steps where the second fake computer is slow to report its health, then goes away.
 import {
   ALL_MACHINES_STEP,
+  BELL,
+  buildOpenNeedsYouExpression,
   buildSelectComputerExpression,
   computerUrl
 } from './quibo-cdp-smoke-machine-steps.mjs'
@@ -11,7 +13,7 @@ const CHECKING_WATCH_MS = 3_000
 // The app only reports a lost link after its own reconnect attempts, about 20 s in.
 const LINK_CHANGE_TIMEOUT_MS = 60_000
 /** What the app logs for a computer it cannot reach; an error only when nothing was dropped. */
-const UNREACHABLE = /Could not connect to the remote Quibo runtime/
+const UNREACHABLE = /Could not connect to the remote (Orca|Quibo) runtime/
 
 // Page-side helpers shared by the expressions below.
 const PAGE = `
@@ -20,7 +22,7 @@ const PAGE = `
   const dots = () => ['[data-testid="machine-health-card-smoke-mini"]', '[data-testid="quibo-fleet-tree"] .mb-2:nth-child(2)']
     .map((root) => document.querySelector(root + ' .size-2.rounded-full'))
     .map((dot) => dot ? getComputedStyle(dot).backgroundColor : 'none').join(' / ')
-  const badge = () => textOf(document.querySelector('[data-testid="quibo-nav-needs-you"]')).replace(/\\D+/g, '')
+  const badge = () => textOf(document.querySelector('${BELL}')).replace(/\\D+/g, '')
   const shows = (text) => document.body.innerText.includes(text)
   // Either the second computer's own seeded reading, or no reading at all.
   const isOwnReading = (text) =>
@@ -195,7 +197,7 @@ async function dropSecondMachine({ evaluate, waitUntilReady, reload, timeoutMs }
           if (shows(${JSON.stringify(REMOTE_ITEM)})) return 'its approval is still on Home'
           if (!shows(${JSON.stringify(LOCAL_ITEM)})) return 'first computer’s item left the list'
           if (!card('local').endsWith('Engine online')) return 'first card: ' + card('local')
-          if (badge() !== '2') return 'Needs you badge: ' + badge()
+          if (badge() !== '2') return 'bell count: ' + badge()
           const org = [...document.querySelectorAll('[data-testid^="quibo-org-tile-"]')]
             .map(textOf).find((text) => /^GL \\d/.test(text))
           return org ? 'its organisation keeps a badge: ' + org : null
@@ -206,7 +208,7 @@ async function dropSecondMachine({ evaluate, waitUntilReady, reload, timeoutMs }
   if (stillThere) {
     return stillThere
   }
-  await evaluate(goTo('needs-you'))
+  await evaluate(buildOpenNeedsYouExpression())
   const inQueue = await waitUntilReady(
     () =>
       evaluate(

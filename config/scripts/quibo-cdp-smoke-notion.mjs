@@ -6,11 +6,16 @@ import { buildBoardSteps } from './quibo-cdp-smoke-notion-board.mjs'
 import { HOME_VIEW, THIS_COMPUTER_STEP } from './quibo-cdp-smoke-machine-steps.mjs'
 
 // The host sync's own mapping. Core is a CommonJS TypeScript package, so plain Node needs its tsx.
+// Loaded on first use: tsx does not load under Bun, which runs the smoke's unit tests.
 const corePackage = fileURLToPath(new URL('../../src/packages/quibo/package.json', import.meta.url))
-const { columnForNotionTask } = createRequire(corePackage)('tsx/cjs/api').require(
-  './src/tickets/notion-sync.ts',
-  corePackage
-)
+let notionSync
+const columnForNotionTask = (task) => {
+  notionSync ??= createRequire(corePackage)('tsx/cjs/api').require(
+    './src/tickets/notion-sync.ts',
+    corePackage
+  )
+  return notionSync.columnForNotionTask(task)
+}
 
 const DATA_SOURCE = 'Smoke Sprint Board'
 const PAGE_SIZE = 3
@@ -100,7 +105,7 @@ export const NOTION_STEPS = [
     name: 'Notion computer',
     kind: 'machine',
     label: 'smoke-mini',
-    subtitle: 'connected via network',
+    subtitle: '127.0.0.1',
     view: HOME_VIEW,
     // Notion's five tasks, not the engine's four tickets.
     lines: ['5 total', 'Source: Notion', 'Not started\n2', 'Done\n1']

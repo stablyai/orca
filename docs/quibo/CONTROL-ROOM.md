@@ -11,10 +11,10 @@ The screenshots use invented data.
 
 | Area                | What it does                                                                                                                    |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Top bar             | Switch computer, search with `Cmd+K` (`Ctrl+K` on Windows and Linux; clicking **Jump to…** does nothing yet), CPU and memory.   |
+| Top bar             | Search with **Jump to…** or `Cmd+K` (`Ctrl+K` on Windows and Linux), and the [bell](#bell).                                     |
 | Org rail (far left) | One tile per organisation. An amber number means that many items need you. **+** adds an organisation; the gear opens Settings. |
-| Sidebar             | The six screens and the projects. Hide or show it with `Cmd+B` (`Ctrl+B`).                                                      |
-| Status bar (bottom) | Short live facts. Click one to open its screen.                                                                                 |
+| Sidebar             | The screens of the organisation. Hide or show it with `Cmd+B` (`Ctrl+B`).                                                       |
+| Status bar (bottom) | Short live facts, and the [computer list](#switch-computer). Click one to open its screen.                                      |
 
 Data refreshes about every 10 seconds, and more slowly when the window is not in focus. **Refresh**
 updates it now.
@@ -32,9 +32,19 @@ A summary of the selected organisation:
 - **Recent automations**: scheduled jobs on this computer.
 - **Machine health**: see [Health card](#health-card).
 
+### Bell
+
+The bell in the top bar counts what needs attention, and lists it in up to three groups:
+
+- **Approvals and questions**: the same tickets as [Needs you](#needs-you). Click one to open it there.
+- **Waiting agents**: agents that hold a ticket and wait. Click one to open its terminal, or its Pipeline row.
+- **Failed CI**: open pull requests with failed checks. Click one to open its Pipeline row.
+
+A ticket is listed once, in the first group that fits. When a computer could not be read, the bell says so.
+
 ### Needs you
 
-Everything that waits for a person.
+Everything that waits for a person. Open it with **See all** in the bell, or from Home.
 
 ![Needs you, with one approval and one ticket for its owner](images/control-room-needs-you.png)
 
@@ -179,19 +189,19 @@ Open it with the gear at the bottom of the org rail. **Back to app** returns you
 - **Plugins > Quibo Factory**: the organisations and their engines.
 - **AI Provider Accounts**: agent accounts and usage limits.
 - **Remote hosts**: other computers. It has two lists:
-  - **Remote Quibo servers**: computers that run Quibo. These appear in the computer switcher.
-  - **SSH hosts**: machines used over SSH. These do not appear in the switcher.
+  - **Remote Quibo servers**: computers that run Quibo. These appear in the computer list.
+  - **SSH hosts**: machines used over SSH. These do not appear in that list.
 
 ![Settings, Remote hosts](images/control-room-remote-servers.png)
 
 ### All Machines
 
-Pick **All Machines** in the computer switcher to see every computer at once. Home then adds up the
+Pick **All Machines** in the computer list to see every computer at once. Home then adds up the
 tickets and approvals, and shows one health card per computer. Click a card title to go to that computer.
 
 ![Home with All Machines selected](images/control-room-all-machines.png)
 
-Home, **Needs you**, its badges, **Factory** and the Fleet Tree combine computers. An item that two computers get
+Home, **Needs you**, the bell, **Factory** and the Fleet Tree combine computers. An item that two computers get
 from the same engine is listed and counted once. Approve and Resume act on the computer the item came
 from. **Health** also lists computers that do not answer. **Costs** and **Self-evals** show each computer on
 its own, because computers that share a database list the same sessions and tickets. **Tasks** uses a single
@@ -201,14 +211,14 @@ computer: the first remote one, or this one if there is none.
 
 ### Status bar
 
-| Item                                                    | Meaning                                   | Click opens          |
-| ------------------------------------------------------- | ----------------------------------------- | -------------------- |
-| **Used 75% CPU**                                        | CPU of the selected computer              | Home, and refreshes  |
-| **40% 5h · 20% 7d**                                     | Claude limits used. Hidden when unknown.  | AI Provider Accounts |
-| Computer name and address                               | The selected computer                     | Home                 |
-| **Engine**, **Checking…**, **Engine offline**           | See below                                 | Home, and refreshes  |
-| **Notion synced**, **Checking Notion…**, **Notion off** | Whether this organisation has Notion      | Tasks                |
-| **2 agents**                                            | Same live count as Workers / Agents badge | Agents               |
+| Item                                                    | Meaning                                                                                                                                                                                     | Click opens          |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| **CPU 75% · RAM 40% free**                              | Resources of the selected computer; with **All Machines**, of the one with the least free RAM. Amber under 30% free. Hide it with **Resource usage** in Settings > Appearance > Status bar. | The computer list    |
+| **40% 5h · 20% 7d**                                     | Claude limits used. Hidden when unknown.                                                                                                                                                    | AI Provider Accounts |
+| Computer name                                           | The selected computer, with its address when it is remote                                                                                                                                   | The computer list    |
+| **Engine**, **Checking…**, **Engine offline**           | See below                                                                                                                                                                                   | Home, and refreshes  |
+| **Notion synced**, **Checking Notion…**, **Notion off** | Whether this organisation has Notion                                                                                                                                                        | Tasks                |
+| **2 agents**                                            | Same live count as Workers / Agents badge                                                                                                                                                   | Agents               |
 
 ### Health card
 
@@ -261,9 +271,8 @@ Quibo on that computer. **+** also has **Connect another computer**.
 
 ### Switch computer
 
-Click the computer name in the top bar and pick one.
-
-![Computer switcher](images/control-room-switcher.png)
+Click the computer name in the status bar and pick one. The list also shows each computer's CPU, RAM,
+swap and disk, and warns when less than 30% of its RAM is free.
 
 To add a computer:
 
@@ -293,7 +302,7 @@ owner, press **Resume** in **Needs you**.
 ### Approve
 
 1. Select the computer and the organisation.
-2. Open **Needs you** and press **Review** to read the ticket.
+2. Click the bell, pick the item, and press **Review** to read the ticket.
 3. Press **Approve** or **Reject**.
 
 No **Approve** button? The token in use belongs to a computer with **Run agents** on, and that token
@@ -302,7 +311,7 @@ cannot approve. Use a computer where it is off. See
 
 ### Find a stuck ticket
 
-1. Look in **Needs you**. Most stopped tickets wait there, with the reason.
+1. Look in the bell. Most stopped tickets wait there, with the reason.
 2. Open **Tasks**, choose **In progress** and look at **Edited**. An old time is a hint, not proof: a
    long step can be quiet.
 3. Open **Agents**. In the Fleet Tree, a running ticket should also have a `◆` line. Without one, no

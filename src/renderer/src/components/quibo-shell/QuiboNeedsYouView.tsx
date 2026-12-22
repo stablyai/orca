@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -10,7 +10,11 @@ import { checkedHttpsUrl, openCheckedUrl } from './quibo-https-url'
 import type { QuiboSourcedApproval, QuiboSourcedTicket, QuiboWorkItems } from './quibo-work-items'
 import type { QuiboOrgSnapshot, QuiboOrgSummary } from '../../../../shared/quibo/control-room-types'
 
+/** An item to show; a new object asks again, also for the same item. */
+export type QuiboNeedsYouRequest = { key: string }
+
 type QuiboNeedsYouViewProps = {
+  request?: QuiboNeedsYouRequest | null
   activeOrg: QuiboOrgSummary | null
   snapshot: QuiboOrgSnapshot | null
   workItems: QuiboWorkItems
@@ -27,6 +31,7 @@ type QuiboNeedsYouViewProps = {
 }
 
 export function QuiboNeedsYouView({
+  request = null,
   activeOrg,
   snapshot,
   workItems,
@@ -41,6 +46,27 @@ export function QuiboNeedsYouView({
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [rejectingId, setRejectingId] = useState<string | null>(null)
   const { approvals, gateTickets } = workItems
+  const [shownRequest, setShownRequest] = useState<QuiboNeedsYouRequest | null>(null)
+  if (request !== shownRequest) {
+    setShownRequest(request)
+    setExpandedId(request?.key ?? null)
+  }
+  const requestedRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    requestedRef.current?.scrollIntoView({ block: 'nearest' })
+    requestedRef.current?.focus({ preventScroll: true })
+  }, [request])
+  const rowProps = (key: string): React.ComponentProps<'div'> => {
+    const requested = request?.key === key
+    return {
+      ref: requested ? requestedRef : undefined,
+      tabIndex: requested ? -1 : undefined,
+      'aria-current': requested || undefined,
+      className: `flex shrink-0 flex-col gap-2.5 rounded-[10px] border bg-[#131316] p-4 outline-none ${
+        requested ? 'border-ring' : 'border-[#232327]'
+      }`
+    }
+  }
 
   return (
     <div
@@ -107,10 +133,7 @@ export function QuiboNeedsYouView({
           {approvals.map((item) => {
             const isExpanded = expandedId === item.key
             return (
-              <div
-                key={item.key}
-                className="flex flex-col gap-2.5 rounded-[10px] border border-[#232327] bg-[#131316] p-4"
-              >
+              <div key={item.key} {...rowProps(item.key)}>
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 text-[13.5px] font-semibold text-[#ececef]">
@@ -180,10 +203,7 @@ export function QuiboNeedsYouView({
             const isExpanded = expandedId === ticket.key
             const prUrl = checkedHttpsUrl(ticket.facts?.prUrl)
             return (
-              <div
-                key={ticket.key}
-                className="flex flex-col gap-2.5 rounded-[10px] border border-[#232327] bg-[#131316] p-4"
-              >
+              <div key={ticket.key} {...rowProps(ticket.key)}>
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 text-[13.5px] font-semibold text-[#ececef]">

@@ -75,6 +75,7 @@ const FACTORY_TABS: readonly FactoryTab[] = [
 export type QuiboFactoryViewProps = Omit<QuiboPipelineTabProps, 'activeOrg' | 'state'> & {
   activeOrg: QuiboOrgSummary | null
   initialTab?: 'pipeline' | 'costs'
+  initialSearch?: string
   state: QuiboPipelineTabProps['state'] & Pick<QuiboShellState, 'orgsLoading'>
 }
 
@@ -82,13 +83,17 @@ export type QuiboFactoryViewProps = Omit<QuiboPipelineTabProps, 'activeOrg' | 's
 export function QuiboFactoryView({
   activeOrg,
   initialTab = PIPELINE,
+  initialSearch = '',
   ...props
 }: QuiboFactoryViewProps): React.JSX.Element {
   const t = useTranslate()
   const [tab, setTab] = useState<string>(initialTab)
-  const [found, setFound] = useState<{ scope: string; search: string } | null>(null)
   const { activeComputer, orgsLoading } = props.state
   const scope = JSON.stringify([activeComputer.id, activeOrg?.name])
+  const [found, setFound] = useState<{ scope: string; search: string } | null>({
+    scope,
+    search: initialSearch
+  })
   return (
     <div
       data-testid="quibo-factory-view"

@@ -4573,12 +4573,9 @@
         "apps_other": "{{count}} apps"
       },
       "statusBar": {
-        "openHealth": "Open machine health & refresh",
-        "cpuUsed": "Used <strong>{{percent}}%</strong> CPU",
         "openAccounts": "Open AI Provider Accounts",
         "claudeFiveHour": "<strong>{{fiveHour}}%</strong> 5h",
         "claudeFiveHourAndWeek": "<strong>{{fiveHour}}%</strong> 5h · {{week}}% 7d",
-        "viewHost": "View host overview",
         "refreshEngine": "Refresh engine status",
         "openTasks": "Open Tasks board",
         "notionSynced": "Notion synced",
@@ -4586,8 +4583,7 @@
         "notionOff": "Notion off",
         "openAgents": "Open Agents terminal",
         "agents_one": "{{count}} agent",
-        "agents_other": "{{count}} agents",
-        "cpuPending": "CPU <pending></pending>"
+        "agents_other": "{{count}} agents"
       },
       "tasks": {
         "previewError": "Could not load this ticket preview right now. Try refreshing.",
@@ -4604,10 +4600,7 @@
         "hideSidebarShortcut": "Hide sidebar ({{shortcut}})",
         "showSidebar": "Show sidebar",
         "hideSidebar": "Hide sidebar",
-        "computers": "Computers",
-        "manageServers": "Manage remote servers…",
-        "jumpTo": "Jump to…",
-        "health": "CPU {{cpu}}% · {{free}} GB free"
+        "jumpTo": "Jump to…"
       },
       "notice": {
         "approved": "Approved.",
@@ -4615,7 +4608,7 @@
         "launchedTicket": "Launched ticket."
       },
       "orgsError": "Could not reach the selected computer. Make sure Quibo is running there and try again.",
-      "pickComputerFirst": "Pick the computer this came from in the top bar, then try again.",
+      "pickComputerFirst": "Pick the computer this came from in the status bar, then try again.",
       "factory": {
         "tabPipeline": "Pipeline",
         "loading": "Loading tickets…",
@@ -4913,6 +4906,34 @@
         "notifications": "Notifications",
         "shortcuts": "Keyboard shortcuts",
         "accounts": "AI Provider Accounts"
+      },
+      "bell": {
+        "approvals": "Approvals and questions",
+        "waiting": "Waiting agents",
+        "failedCi": "Failed CI",
+        "ciFailed": "CI failed",
+        "prCiFailed": "PR #{{number}} · CI failed",
+        "agentWaits": "Its agent is waiting",
+        "needsOwner": "Waiting for a person",
+        "unread": "Could not read everything from {{computers}}. Items may be missing.",
+        "older": "{{computers}} runs an older Quibo. Waiting agents or failed CI may be missing.",
+        "labelCount": "Notifications: {{value}}",
+        "labelUnread": "Notifications: could not be read",
+        "label": "Notifications",
+        "title": "Needs your attention",
+        "seeAll": "See all"
+      },
+      "resources": {
+        "ram": "RAM",
+        "ramUsage": "{{used}} / {{total}} GB used · {{free}} GB ({{freePercent}}%) free",
+        "pressure": "RAM pressure: pause agents or free some memory",
+        "unread": "Could not read its resources",
+        "offline": "Offline, so its resources are unknown",
+        "title": "Computers and resources",
+        "remoteHosts": "Remote hosts settings…",
+        "open": "Show computers and resources",
+        "compact": "CPU {{cpu}}% · RAM {{free}}% free",
+        "compactPending": "CPU and RAM <pending></pending>"
       }
     },
     "ticket": {

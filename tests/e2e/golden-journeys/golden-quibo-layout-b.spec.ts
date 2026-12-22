@@ -50,8 +50,14 @@ test('Layout B: control room, launch from Tasks, resume and approve in Needs you
     })
 
     await test.step('Resume launches the ticket and it leaves Needs you', async () => {
-      await page.getByTestId('quibo-nav-needs-you').click()
-      await expect(needsYou.getByText('Rotate staging API keys')).toBeVisible()
+      const bell = page.getByTestId('quibo-bell')
+      await expect(bell).toHaveText('2')
+      await bell.click()
+      await page
+        .getByTestId('quibo-bell-popover')
+        .getByRole('button', { name: 'Rotate staging API keys' })
+        .click()
+      await expect(needsYou.locator('[aria-current]')).toContainText('Rotate staging API keys')
       await needsYou.getByRole('button', { name: 'Resume', exact: true }).click()
       await expect(needsYou.getByText('Launched ticket.')).toBeVisible()
       await expect(needsYou.getByText('Rotate staging API keys')).toBeHidden()
@@ -63,7 +69,8 @@ test('Layout B: control room, launch from Tasks, resume and approve in Needs you
     })
 
     await test.step('Approving the pending approval empties Needs you', async () => {
-      await page.getByTestId('quibo-nav-needs-you').click()
+      await page.getByTestId('quibo-bell').click()
+      await page.getByTestId('quibo-bell-see-all').click()
       await expect(needsYou.getByText('Merge PR #42 into main')).toBeVisible()
       await needsYou.getByRole('button', { name: 'Approve', exact: true }).click()
       await expect(needsYou.getByText('Approved.', { exact: true })).toBeVisible()

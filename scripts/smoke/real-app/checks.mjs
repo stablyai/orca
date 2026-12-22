@@ -64,7 +64,7 @@ async function checkWorkers({ page, timeoutMs }) {
     return fail(home)
   }
   if (!(await isThisComputer(page))) {
-    return skip('select “This computer” in the top bar: its engine is the one compared')
+    return skip('select “This computer” in the status bar: its engine is the one compared')
   }
   let live = null
   const mismatch = await waitUntilReady(async () => {
@@ -230,7 +230,7 @@ async function checkTasks({ page, timeoutMs, settleMs }) {
     return fail(home)
   }
   if (!(await isThisComputer(page))) {
-    return skip('select “This computer” in the top bar: its Notion tasks are the ones compared')
+    return skip('select “This computer” in the status bar: its Notion tasks are the ones compared')
   }
   // The app lists Notion tasks only for this organisation (QuiboTasksView).
   const hasNotionOrg = await page.evaluate(() => {

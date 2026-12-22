@@ -26,7 +26,9 @@ import {
 import {
   ALL_MACHINES_STEP,
   APPROVE_STEP,
+  BELL,
   buildApproveExpression,
+  buildOpenNeedsYouExpression,
   buildSelectComputerExpression,
   checkReceived,
   COMPUTER_SWITCHER,
@@ -212,6 +214,9 @@ function layoutBTargetSelector(step) {
   if (step.kind === 'machine') {
     return COMPUTER_SWITCHER
   }
+  if (step.id === 'needs-you') {
+    return BELL
+  }
   return step.kind === 'org'
     ? '[data-testid^="quibo-org-tile-"]'
     : `[data-testid="quibo-nav-${step.id}"]`
@@ -240,7 +245,7 @@ export function buildTargetPendingExpression(step) {
     if (document.querySelector('[data-quibo-org-rail][aria-busy="true"]')) return 'orgs still loading'
     return document.querySelector(${JSON.stringify(step.more ? MORE_TOGGLE : layoutBTargetSelector(step))})
       ? null
-      : ${JSON.stringify(PENDING_TARGET[step.kind] ?? `${step.name} nav item not found`)}
+      : ${JSON.stringify(PENDING_TARGET[step.kind] ?? `${step.name} button not found`)}
   })()`
 }
 
@@ -301,6 +306,9 @@ export function buildClickExpression(step) {
   }
   if (step.kind === 'task') {
     return buildSelectTaskExpression(step)
+  }
+  if (step.id === 'needs-you') {
+    return buildOpenNeedsYouExpression()
   }
   if (step.kind === 'org' || step.kind === 'nav') {
     return `(async () => {

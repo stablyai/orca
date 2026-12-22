@@ -330,7 +330,6 @@ function Sample({
         health={null}
         healthChecking={false}
         lastSyncedAt={null}
-        needsYouCount={0}
         runningSessionsCount={0}
         openTasksCount={0}
       />
