@@ -10,6 +10,7 @@ import {
 } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { readBotsEnabled } from '@/lib/bot-catalog'
 import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
+import { tellBotLinkItem } from '@/lib/agent-session/open/bot-link-item-outcome'
 import { useBotLinkItemTarget } from '@/lib/agent-session/open/bot-link-item-target'
 import { focusTerminal } from '@/lib/agent-session/open/open-located-agent-message-sender'
 import { PLUGIN_OPEN_CHAT_TIMEOUT_MS } from '../../../../../shared/plugins/view/plugin-view-protocol'
@@ -72,7 +73,7 @@ it('reports what the opened chat says about the message', async () => {
   await vi.waitFor(() => expect(useBotLinkItemTarget.getState().target).not.toBeNull())
   const { target } = useBotLinkItemTarget.getState()
   expect(target).toMatchObject({ sessionId: 'current', itemId: 'm-1' })
-  target!.settled!('not_found')
+  tellBotLinkItem(target!, 'not_found')
   expect(await reply).toEqual({ requestId: 'r', ok: true, message: 'not_found' })
 })
 

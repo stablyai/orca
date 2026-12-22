@@ -3,11 +3,8 @@ import type { Bot } from '../../shared/bot-types'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
 import { formatConnectorFileLines } from '../../shared/connectors/connector-file-line'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
-import {
-  canIncludeLocalGroupAttachments,
-  localConnectorContextItem,
-  localSenderRole
-} from '../local-connectors/admission'
+import { localConnectorContextItem } from '../local-connectors/admission'
+import { canIncludeLocalGroupAttachments, localSenderRole } from '../local-connectors/sender-role'
 import { formatTelegramMessageRef } from './telegram-action-refs'
 import type { TelegramMessage } from './telegram-api-types'
 import { listTelegramAttachments, type TelegramAttachmentEntry } from './telegram-media'

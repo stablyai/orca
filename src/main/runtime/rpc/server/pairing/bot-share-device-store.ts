@@ -27,6 +27,8 @@ export type BotShareDevice = BotShareGrant & {
   deviceId: string
   /** `runtime`: the teammate's desktop; `mobile`: a phone that desktop provisioned (`parentDeviceId`). */
   scope: DeviceScope
+  /** A phone that accepted with its own sign-in: chat and nothing else (phone-chat-methods.ts). */
+  chatOnly?: true
   devicePublicKeyB64: string
   pairedAt: number
   relayBinding?: RelayDeviceBinding
@@ -43,6 +45,10 @@ export type BotShareDeviceLookup =
   // The file can't be read (or wasn't whole), which proves nothing absent.
   | { kind: 'unavailable' }
 
+// How a chat-only phone's scope is saved: builds from before it can't read the row, so they refuse the
+// device (as unavailable, so it keeps its key) and write the row back as it is.
+const PHONE_CHAT_SCOPE = 'phone-chat'
+
 const NonEmpty = lazyZodSchema(() => z.string().min(1))
 const BotShareDeviceRow = lazyZodSchema(() =>
   z.looseObject({
@@ -51,7 +57,7 @@ const BotShareDeviceRow = lazyZodSchema(() =>
     accountId: NonEmpty,
     // Legacy rows from older builds may carry `name`; accept and drop on save.
     name: z.unknown().optional(),
-    scope: z.enum(['runtime', 'mobile']),
+    scope: z.enum(['runtime', 'mobile', PHONE_CHAT_SCOPE]),
     devicePublicKeyB64: z.string().refine(isDevicePublicKeyB64),
     pairedAt: z.number().finite(),
     relayBinding: z.unknown().optional(),
@@ -69,9 +75,17 @@ function parseRow(value: unknown): BotShareDevice | null {
   if (!row.success) {
     return null
   }
-  const { relayBinding, name: _legacyName, ...rest } = row.data
+  const { relayBinding, name: _legacyName, ...saved } = row.data
+  const { scope } = saved
+  const rest: BotShareDevice =
+    scope === PHONE_CHAT_SCOPE ? { ...saved, scope: 'mobile', chatOnly: true } : { ...saved, scope }
   const binding = validRelayBinding(relayBinding, rest.deviceId)
   return binding ? { ...rest, relayBinding: binding } : rest
+}
+
+function savedRow(device: BotShareDevice): unknown {
+  const { chatOnly, ...row } = device
+  return chatOnly ? { ...row, scope: PHONE_CHAT_SCOPE } : row
 }
 
 export class BotShareDeviceStore {
@@ -250,7 +264,7 @@ export class BotShareDeviceStore {
       if (!next) {
         return
       }
-      const devices = [...next, ...this.unparsedRows]
+      const devices = [...next.map(savedRow), ...this.unparsedRows]
       await writeSecureFileAsync(this.path, JSON.stringify({ v: 1, devices }, null, 2), {
         durable: true
       })

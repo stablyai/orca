@@ -1,5 +1,5 @@
 import { useNativeChatStructuredSessionController } from './use-native-chat-structured-session-controller'
-import { useBotLinkPrompt } from '@/lib/agent-session/open/bot-link-item-target'
+import { useToldBotLinkPrompt as useBotLinkPrompt } from '@/lib/agent-session/open/bot-link-item-outcome'
 import { NativeChatPairedServerAskStack } from './paired-server-asks/NativeChatPairedServerAskStack'
 import { NativeChatUsageLimitActionsProvider } from './usage/NativeChatUsageLimitActions'
 import { NativeChatStructuredDockFooter } from './pane/dock/NativeChatStructuredDockFooter'

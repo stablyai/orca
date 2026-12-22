@@ -13,7 +13,7 @@ import {
   activateAiVaultStructuredSession,
   openDesktopStructuredSession
 } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
-import { targetBotLinkItem } from '@/lib/agent-session/open/bot-link-item-target'
+import { targetBotLinkItemAndTell } from '@/lib/agent-session/open/bot-link-item-outcome'
 import {
   focusTerminal,
   showLookupFailure
@@ -131,7 +131,7 @@ function messageOutcome(
   return new Promise((resolve) => {
     const wait = Math.max(0, Math.min(JUMP_REPLY_MS, answerBy - Date.now()))
     const timer = setTimeout(() => resolve('unknown'), wait)
-    targetBotLinkItem(chatSessionId, messageId, (outcome) => {
+    targetBotLinkItemAndTell(chatSessionId, messageId, (outcome) => {
       clearTimeout(timer)
       resolve(outcome)
     })

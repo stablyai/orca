@@ -35,6 +35,7 @@ const MAX_NAME_LENGTH = 64
 const APP_ROLE = ', another app your owner lets ask you (not a person, not your owner)'
 // Source-assigned ids only: a value with anything else is left out rather than escaped.
 const SOURCE_ID = /^[A-Za-z0-9._/#-]+$/
+const DISCORD_USER_ID = /^\d{17,19}$/
 const LABEL = /^\[Orca: [^\n]*\]$/
 const OPENER = /^<{3,}$/
 
@@ -74,12 +75,16 @@ function personText(
   person: { userId: string; name?: string | undefined }
 ): string {
   const name = shownPersonName(person.name)
-  if (source === 'slack') {
+  if (source === 'slack' || (source === 'lark' && person.userId.startsWith('ou_'))) {
     const id = sourceId(person.userId)
     if (id === null) {
       return name ?? 'someone'
     }
-    return name === null ? `<@${id}>` : `<@${id}|${name}>`
+    return name === null || (source === 'lark' && name === id) ? `<@${id}>` : `<@${id}|${name}>`
+  }
+  // Discord's tag takes no label.
+  if (source === 'discord' && DISCORD_USER_ID.test(person.userId)) {
+    return name === null ? `<@${person.userId}>` : `${name} (<@${person.userId}>)`
   }
   // A GitHub name is the login.
   return name === null ? 'someone' : source === 'github' ? `@${name}` : name

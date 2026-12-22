@@ -5,6 +5,7 @@ import {
   useBotLinkItemTarget,
   consumeBotLinkItem
 } from '@/lib/agent-session/open/bot-link-item-target'
+import { tellBotLinkItem } from '@/lib/agent-session/open/bot-link-item-outcome'
 import type { HistoryJumpResult, NativeChatHistoryJumpTarget } from './use-native-chat-history-jump'
 
 /** Opens the message a bot link names once this chat is shown and read: its row, or the live end
@@ -49,11 +50,11 @@ export function useNativeChatBotLinkJump({
         scrollToBottom()
         return
       }
-      const onShown = () => linkTarget.settled?.('shown')
+      const onShown = () => tellBotLinkItem(linkTarget, 'shown')
       startHistoryJump({ kind: 'item', id: itemId, onShown }, (result) => {
         // Found is not shown yet: a folded row still has to mount, and the person may scroll away first.
         if (result !== 'landed') {
-          linkTarget.settled?.(result === 'missing' ? 'not_found' : 'unknown')
+          tellBotLinkItem(linkTarget, result === 'missing' ? 'not_found' : 'unknown')
         }
         if (useBotLinkItemTarget.getState().target !== linkTarget) {
           return
