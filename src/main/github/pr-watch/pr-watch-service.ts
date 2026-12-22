@@ -19,6 +19,7 @@ import {
 import { PREarlierHeadJobs } from './pr-earlier-head-jobs'
 import { PREventDeliveryTrigger } from './pr-event-delivery'
 import { isCommitInPRHead, resolvePRCommitSha } from './pr-head-check-read'
+import { createPRWatchHeadRecorder } from './pr-watch-head-recorder'
 import { PRPendingActionResume } from './pr-pending-action-resume'
 import type { PRVerifiedAction } from './pr-pending-action-types'
 import { finishesPRActionCall, type PRPendingActionRow } from './pr-pending-actions'
@@ -37,6 +38,7 @@ export class PRWatchService {
   private readonly resume: PRPendingActionResume
   private readonly earlierHeads: PREarlierHeadJobs
   private readonly deliveries: PREventDeliveryTrigger
+  private readonly applyHeadRead: ReturnType<typeof createPRWatchHeadRecorder>
   private stopObserving: (() => void) | null = null
   private readonly outcomes = new Map<string, Promise<unknown>>()
   private readonly updateWatches = createPRWatchUpdateQueue()
@@ -45,6 +47,8 @@ export class PRWatchService {
 
   constructor(private readonly deps: PRWatchServiceDeps) {
     this.now = deps.now ?? Date.now
+    this.deliveries = new PREventDeliveryTrigger(deps)
+    this.applyHeadRead = createPRWatchHeadRecorder(deps, this.deliveries, () => this.stopped)
     this.resume = new PRPendingActionResume({
       ...deps,
       repositories: async ({ repoPath, connectionId, wslDistro }) =>
@@ -68,7 +72,6 @@ export class PRWatchService {
       logger: deps.logger,
       now: this.now
     })
-    this.deliveries = new PREventDeliveryTrigger(deps)
   }
 
   async start(): Promise<void> {
@@ -201,11 +204,7 @@ export class PRWatchService {
         refresh.schedulePRWatchRead({ prKey }, candidate, dueAt)
       }
     }
-    if (known) {
-      install()
-    } else {
-      await this.updateWatches([prKey], install)
-    }
+    return known ? install() : this.updateWatches([prKey], install)
   }
 
   private inOrder<T>(key: string, run: () => Promise<T>): Promise<T> {
@@ -294,35 +293,6 @@ export class PRWatchService {
         refresh.schedulePRWatchRead({ prKey }, active.candidate, nextDueAt, { defer: true, plan })
       }
     })
-  }
-
-  private async applyHeadRead(
-    prKey: string,
-    headSha: string,
-    rollup: readonly unknown[],
-    isCurrentHead: boolean,
-    observedAt = this.now()
-  ): Promise<boolean> {
-    if (this.stopped) {
-      return false
-    }
-    const written = await this.deps.database.write({
-      kind: 'head',
-      read: {
-        prKey,
-        headSha,
-        rollup,
-        isCurrentHead,
-        observedAt
-      }
-    })
-    if (this.stopped) {
-      return written.final
-    }
-    for (const chatId of written.chatIds) {
-      this.deliveries.owe(chatId, this.deps.openJournal(chatId))
-    }
-    return written.final
   }
 
   private async sweepGoneChats(force: boolean): Promise<void> {
