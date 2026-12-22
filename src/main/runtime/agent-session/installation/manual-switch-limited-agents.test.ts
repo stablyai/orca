@@ -1,8 +1,16 @@
+import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
+import { createRootDispatch } from '../../orchestration/db/root-dispatch-test-fixture'
+import {
+  createRuntime,
+  PANE_KEY,
+  PTY_ID,
+  WORKTREE_ID,
+  TERMINAL_HANDLE
+} from '../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { createEmptyRateLimitState } from '../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
 import { Store } from '../../../persistence/loading-store/store'
 import { HostAccountMutationQueue } from '../../../providers/accounts/host-account-mutation-queue'
-import { StructuredAgentSessionUsageLimitContinue } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue'
 import { credential, harness } from '../../../antigravity/native-account-test-fixtures'
 import * as native from '../../../antigravity/native-account-host'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
@@ -16,12 +24,9 @@ import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
 import { createQueuedMessageTestRig } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import {
   HOST_TEST_NOW as NOW,
-  hostTestRestingOptionsRecord,
-  HOST_TEST_RESTING_OPTIONS_CREATED_LINKS,
   HOST_TEST_SESSION as SESSION
 } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { appendUsageLimitedTurn } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
-import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import * as registry from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { indexAccountUsageObservations } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
@@ -39,7 +44,6 @@ beforeEach(() => {
 })
 
 const query = { provider: 'codex' as const, accountId: 'b' }
-const choice = { provider: 'codex', switchedAt: NOW, usable: () => true, current: () => true }
 
 const window = { usedPercent: 10, resetsAt: null, windowMinutes: 300, resetDescription: null }
 const healthy = { status: 'ok' as const, error: null, weekly: null, session: window }
@@ -48,7 +52,7 @@ function observations(provider: 'claude' | 'codex') {
   const usageMetadata = { readingAccount }
   return indexAccountUsageObservations({ ...healthy, provider, updatedAt: NOW, usageMetadata }, [])
 }
-function setup(auto: boolean) {
+function setup(auto: boolean, existing?: OrcaRuntimeService) {
   installFakeAppEnvironment({ getPath: () => '/tmp/orca-limited-agent-fixture' })
   const settings = {
     ...getDefaultSettings('/tmp'),
@@ -58,8 +62,10 @@ function setup(auto: boolean) {
     automaticAccountSwitchFloors: { codex: 0 }
   }
   const store = partialRuntimeStore({ getSettings: () => settings })
-  const runtime = new OrcaRuntimeService(store)
-  vi.spyOn(runtime, 'getExistingOrchestrationDb')
+  const runtime = existing ?? new OrcaRuntimeService(store)
+  if (existing) {
+    vi.spyOn(existing.requireStore(), 'getSettings').mockReturnValue(settings)
+  }
   const usage = new RateLimitService()
   vi.spyOn(runtime, 'getUsageRateLimits').mockReturnValue(usage)
   vi.spyOn(usage, 'cachedAccountUsage').mockReturnValue(observations('codex'))
@@ -81,13 +87,9 @@ function setup(auto: boolean) {
   const onMove = vi.fn<(id: string) => void>()
   const phaseOf = (key: string) => (key === 'busy' ? 'working' : 'done')
   vi.spyOn(runtime.agentTransitions, 'phaseOf').mockImplementation(phaseOf)
-  const workers = new Map<string, 'completed' | 'dispatched'>()
   vi.spyOn(runtime.agentTransitions, 'latestRow').mockImplementation((paneKey) =>
     makeRow({
       paneKey,
-      orchestration: workers.has(paneKey)
-        ? { taskId: 'task', dispatchId: 'dispatch', dispatchStatus: workers.get(paneKey) }
-        : undefined,
       agentType: 'codex',
       mainAgent: {
         state: 'done',
@@ -97,22 +99,24 @@ function setup(auto: boolean) {
       }
     })
   )
-  switched.paneMover = new AutomaticPaneMover({
-    isSwitchingEnabled: () => auto,
-    phaseOf,
-    restartRefusalBeforeStop: () => null,
-    restartAgentPaneInPlace: async (ptyId, args, _current, beforeStop) => {
-      if (!beforeStop(makePty(ptyId))) {
-        return { ok: false, reason: 'busy' }
+  if (!existing) {
+    switched.paneMover = new AutomaticPaneMover({
+      isSwitchingEnabled: () => auto,
+      phaseOf,
+      restartRefusalBeforeStop: () => null,
+      restartAgentPaneInPlace: async (ptyId, args, _current, beforeStop) => {
+        if (!beforeStop(makePty(ptyId))) {
+          return { ok: false, reason: 'busy' }
+        }
+        onMove(ptyId)
+        args.assertBeforeFollowup?.()
+        sent.push([ptyId, args.providerSession?.id, args.followupPrompt?.split(' ')[0]].join('/'))
+        return { ok: true, ptyId: `${ptyId}-new`, followupAccepted: Promise.resolve(true) }
       }
-      onMove(ptyId)
-      args.assertBeforeFollowup?.()
-      sent.push([ptyId, args.providerSession?.id, args.followupPrompt?.split(' ')[0]].join('/'))
-      return { ok: true, ptyId: `${ptyId}-new`, followupAccepted: Promise.resolve(true) }
-    }
-  })
+    })
+  }
   settings.automaticAccountSwitchFloors = { codex: 200 }
-  return { settings, runtime, sent, terminal, panes, usage, workers, onMove }
+  return { settings, runtime, sent, terminal, panes, usage, onMove }
 }
 
 it('resumes only a checked conversation and leaves the manual floor in place for its siblings', async () => {
@@ -137,14 +141,11 @@ it('resumes only a checked conversation and leaves the manual floor in place for
 })
 
 it.each([100, 1000])(
-  'discovers, continues, and stops on supersession in O(1) scans across %i worker and user panes',
+  'discovers, continues, and stops on supersession in O(1) scans across %i panes without an orchestration database',
   async (n) => {
-    const { runtime, terminal, panes, sent, onMove, settings, workers } = setup(false)
+    const { runtime, terminal, panes, sent, onMove, settings } = setup(false)
     const batch: AutomaticSwitchTerminalPane[] = Array.from({ length: n }, (_, i) => {
       const id = String(i)
-      if (i % 2 === 0) {
-        workers.set(id, 'dispatched')
-      }
       return { ...panes[0], paneKey: id, pty: makePty(id), session: { key: 'session_id', id } }
     })
     const scan = vi.fn(async () => batch)
@@ -154,11 +155,9 @@ it.each([100, 1000])(
     expect(result.agents).toHaveLength(n)
     expect(result.agents.every((a) => a.eligible)).toBe(true)
     expect(scan).toHaveBeenCalledTimes(1)
-    expect(runtime.getExistingOrchestrationDb).not.toHaveBeenCalled()
     const selection = { switchedAt: 200, cutIds: result.agents.map((a) => a.cutId) }
     await usageLimitedAgents(runtime, query, selection)
     expect(sent).toHaveLength(n)
-    expect(runtime.getExistingOrchestrationDb).not.toHaveBeenCalled()
     const reads = vi.spyOn(runtime.getAutomaticSwitchRuntime(), 'readCooldowns')
     onMove.mockImplementationOnce(() => settings.automaticAccountSwitchFloors.codex++)
     await usageLimitedAgents(runtime, query, selection)
@@ -167,7 +166,7 @@ it.each([100, 1000])(
 )
 
 it.each([false, true])(
-  'includes dispatched chat and terminal orchestration workers when auto-switch is %s while keeping un-resumable panes excluded',
+  'includes background chats and resumable terminals when auto-switch is %s while keeping un-resumable panes excluded',
   async (auto) => {
     let selected = 'a'
     const home = () => ({ variable: 'CODEX_HOME' as const, path: `/homes/${selected}` })
@@ -205,15 +204,15 @@ it.each([false, true])(
         const stopped = await host.usageLimitContinue.selected.list('codex', NOW + 1000, () => true)
         expect(stopped.map((row) => row.eligible)).toEqual([true])
       })
-      const { runtime, settings, workers, sent } = setup(auto)
+      const { runtime, settings, sent } = setup(auto)
       const hostRead = vi.spyOn(registry, 'getStructuredAgentSessionHost').mockReturnValue(host)
       try {
         settings.automaticAccountSwitchFloors = { codex: NOW + 1000 }
-        workers.set('one', 'dispatched')
-        workers.set('two', 'completed')
-        workers.set('unknown', 'dispatched')
-        workers.set(chatPaneKey(SESSION), 'dispatched')
         if (!auto) {
+          const db = new OrchestrationDb(':memory:')
+          runtime.setOrchestrationDb(db)
+          const task = taskFor(db)
+          const chat = createRootDispatch(db, task.id, `orca_session_id:${SESSION}`)
           const result = await usageLimitedAgents(runtime, query)
           expect(result.action).toBe('offer')
           expect(result.agents.filter((a) => a.eligible).map((a) => a.id)).toEqual([
@@ -222,6 +221,13 @@ it.each([false, true])(
             'two'
           ])
           expect(result.agents.find((a) => a.id === 'unknown')?.eligible).toBe(false)
+          db.completeDispatch(chat.id)
+          await usageLimitedAgents(runtime, query, {
+            switchedAt: result.switchedAt,
+            cutIds: [result.agents[0].cutId]
+          })
+          expect(await journal.reads.pendingSubmissions()).toHaveLength(0)
+          result.agents = (await usageLimitedAgents(runtime, query)).agents
           const scan = vi.spyOn(runtime.getAutomaticSwitchRuntime().paneMover.holders, 'scan')
           vi.spyOn(host.usageLimitContinue.selected, 'list').mockImplementationOnce(async () => {
             settings.automaticAccountSwitchFloors.codex++
@@ -234,11 +240,11 @@ it.each([false, true])(
             switchedAt: result.switchedAt,
             cutIds: result.agents.map((a) => a.cutId)
           })
+          db.close()
         } else {
           await usageLimitedAgents(runtime, query, { switchedAt: NOW + 1000 })
         }
         expect(sent).toEqual(['one/one/Continue', 'two/two/Continue'])
-        expect(runtime.getExistingOrchestrationDb).not.toHaveBeenCalled()
       } finally {
         hostRead.mockRestore()
       }
@@ -408,162 +414,155 @@ it.each(['claude', 'codex', 'antigravity'] as const)(
   }
 )
 
-it.each([100, 1000])(
-  'bounds scans and pending cold restarts when a session becomes shared among %i live PTYs',
-  async (n) => {
-    const { runtime, settings, panes, terminal, usage, sent, onMove } = setup(true)
-    vi.spyOn(runtime, 'watchPtyChanges').mockImplementation((listener) => {
-      onMove.mockImplementation((id) => {
-        if (id === '0') {
-          byId.set('extra', { ...byId.get('1')!, paneKey: 'extra', pty: makePty('extra') })
-          listener('extra')
-        }
-        byId.set(id, { ...byId.get(id)!, pty: makePty(`${id}-new`) })
-        listener(id)
-        listener(`${id}-new`)
-      })
-      return () => {}
-    })
-    const ids = Array.from({ length: n }, (_, j) => String(j))
-    const byId = new Map(
-      ids.map((id) => [
-        id,
-        { ...panes[0], paneKey: id, pty: makePty(id), session: { key: 'session_id' as const, id } }
-      ])
-    )
-    const scan = vi.fn(async () => [...byId.values()])
-    terminal.panes = scan
-    terminal.paneForKey = (id) => byId.get(id) ?? null
-    let visits = 0
-    terminal.ptyIds = function* () {
-      for (const pane of byId.values()) {
-        visits++
-        yield pane.pty.ptyId
+it.each([100, 1000])('bounds scans when a session becomes shared among %i live PTYs', async (n) => {
+  const { runtime, settings, panes, terminal, usage, sent, onMove } = setup(true)
+  vi.spyOn(runtime, 'watchPtyChanges').mockImplementation((listener) => {
+    onMove.mockImplementation((id) => {
+      if (id === '0') {
+        byId.set('extra', { ...byId.get('1')!, paneKey: 'extra', pty: makePty('extra') })
+        listener('extra')
       }
-    }
-    settings.codexManagedAccounts = ids.map((id) => ({
+      byId.set(id, { ...byId.get(id)!, pty: makePty(`${id}-new`) })
+      listener(id)
+      listener(`${id}-new`)
+    })
+    return () => {}
+  })
+  const ids = Array.from({ length: n }, (_, j) => String(j))
+  const byId = new Map(
+    ids.map((id) => [
       id,
-      email: id,
-      managedHomePath: id,
-      createdAt: 1,
-      updatedAt: 1,
-      lastAuthenticatedAt: 1
-    }))
-    const result = await usageLimitedAgents(runtime, query)
-    expect(result).toMatchObject({ action: 'continue', agents: [] })
-    expect(scan).not.toHaveBeenCalled()
-    await usageLimitedAgents(runtime, query, { switchedAt: 200 })
-    expect([
-      sent.length,
-      scan.mock.calls.length,
-      visits,
-      vi.mocked(usage.cachedAccountUsage).mock.calls.length
-    ]).toEqual([n - 1, 2, 2 * n + 1, 1])
-    expect(sent).not.toContain('1/1/Continue')
+      { ...panes[0], paneKey: id, pty: makePty(id), session: { key: 'session_id' as const, id } }
+    ])
+  )
+  const scan = vi.fn(async () => [...byId.values()])
+  terminal.panes = scan
+  terminal.paneForKey = (id) => byId.get(id) ?? null
+  let visits = 0
+  terminal.ptyIds = function* () {
+    for (const pane of byId.values()) {
+      visits++
+      yield pane.pty.ptyId
+    }
+  }
+  settings.codexManagedAccounts = ids.map((id) => ({
+    id,
+    email: id,
+    managedHomePath: id,
+    createdAt: 1,
+    updatedAt: 1,
+    lastAuthenticatedAt: 1
+  }))
+  const result = await usageLimitedAgents(runtime, query)
+  expect(result).toMatchObject({ action: 'continue', agents: [] })
+  expect(scan).not.toHaveBeenCalled()
+  await usageLimitedAgents(runtime, query, { switchedAt: 200 })
+  expect([
+    sent.length,
+    scan.mock.calls.length,
+    visits,
+    vi.mocked(usage.cachedAccountUsage).mock.calls.length
+  ]).toEqual([n - 1, 2, 2 * n + 1, 1])
+  expect(sent).not.toContain('1/1/Continue')
+})
 
-    const { controller, active, readCount } = chatBatch(ids)
+function taskFor(db: OrchestrationDb) {
+  const { id } = db.createRun({
+    objective: 'pick',
+    coordinatorHandle: 'term_coord',
+    coordinatorPaneKey: null
+  })
+  return db.createTask({ spec: 'work', runId: id })
+}
+
+it.each(['stop', 'direct', 'missing', 'reassigned', 'held'])(
+  'guards a selected terminal dispatch during %s',
+  async (scenario) => {
+    const db = new OrchestrationDb(':memory:')
     try {
-      await controller.selected.enqueue(choice)
-      expect([readCount(), active.size]).toEqual([3, 2])
-      for (let pass = 2; pass <= 8; pass++) {
-        await controller.tick()
-        expect(active.size).toBe(Math.min(12, 2 * pass))
+      const { runtime } = await createRuntime(db, { launchAgent: 'codex' })
+      const { panes } = setup(false, runtime)
+      const processIncarnation = `${PTY_ID}:mailbox-incarnation`
+      const session = { key: 'session_id', id: 'one' } as const
+      panes.splice(0, panes.length, {
+        agent: 'codex',
+        paneKey: PANE_KEY,
+        pty: runtime['ptysById'].get(PTY_ID)!,
+        session
+      })
+      const taskId = taskFor(db).id
+      const dispatch =
+        scenario === 'direct'
+          ? createRootDispatch(db, taskId, TERMINAL_HANDLE, PANE_KEY, undefined, processIncarnation)
+          : db.createStartingWorkerDispatch({
+              taskId,
+              creator: { kind: 'system' },
+              maxDepth: 10,
+              startOptions: { topology: 'current', agent: 'codex' }
+            }).dispatch
+      const dispatchId = dispatch.id
+      if (scenario !== 'direct') {
+        db.prepareStartingWorkerAuthority({
+          dispatchId,
+          handle: TERMINAL_HANDLE,
+          paneKey: PANE_KEY,
+          processIncarnation,
+          worktreeId: WORKTREE_ID,
+          setupState: 'not_applicable',
+          effects: [],
+          terminalOwnership: 'created'
+        })
+        db.markWorkerDispatchReady(dispatchId)
+        if (scenario !== 'missing') {
+          db.db
+            .prepare('UPDATE worker_terminal_resources SET resume_session = ?')
+            .run(JSON.stringify({ agent: 'codex', providerSession: session, connectionId: null }))
+        }
+      }
+      const exits: string[] = []
+      const controller = runtime['ptyController']!
+      controller.prepareCodexAccountRestart = async ({ beforeStop, stop }) => {
+        beforeStop?.()
+        await stop()
+        return { release: () => {} }
+      }
+      controller.stopAndWait = async (id) => {
+        exits.push(id)
+        await runtime.onPtyExit(id, 0, 'mailbox-incarnation', { hostExitConfirmed: true })
+        return true
+      }
+      Object.assign(runtime, {
+        resolveTerminalWorkspaceLaunchScope: async () => ({}),
+        resolveMobileSessionResumeCommand: async () => ({ command: 'codex resume one' }),
+        isProviderSessionLiveInAnotherPane: async () => false,
+        captureAgentRestartHistorySeed: async () => {
+          if (scenario === 'stop') {
+            db.beginWorkerStop(dispatchId, runtime.getRuntimeId())
+          }
+          return { busy: false }
+        },
+        createRuntimeOwnedMobileSessionTerminal: async () => {
+          throw new Error('end after exit')
+        }
+      })
+      const held = runtime.restartResume['held']
+      const scans = vi.spyOn(held, 'values')
+      const offer = await usageLimitedAgents(runtime, query)
+      if (scenario === 'reassigned') {
+        db.completeDispatch(dispatchId)
+      }
+      await usageLimitedAgents(runtime, query, {
+        switchedAt: offer.switchedAt,
+        cutIds: offer.agents.map((a) => a.cutId)
+      })
+      expect(exits).toEqual(scenario === 'held' ? [PTY_ID] : [])
+      expect(offer.agents).toHaveLength(['direct', 'missing'].includes(scenario) ? 0 : 1)
+      expect(scans).not.toHaveBeenCalled()
+      if (!exits.length) {
+        await runtime.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', { hostExitConfirmed: true })
       }
     } finally {
-      controller.dispose()
+      db.close()
     }
   }
 )
-
-function chatBatch(ids: string[], defer = new Set<string>()) {
-  const sends: string[] = []
-  const active = new Set<string>()
-  const record = (id: string) => ({
-    ...hostTestRestingOptionsRecord(id),
-    providerHandleChain: HOST_TEST_RESTING_OPTIONS_CREATED_LINKS
-  })
-  let reads = 0
-  const controller = new StructuredAgentSessionUsageLimitContinue({
-    sessions: new Map(),
-    now: () => NOW,
-    agentBusy: (id) => active.has(id),
-    hasLiveAgent: () => false,
-    serialize: async (_id, run) => run(),
-    publish: () => {},
-    readLoadedCut: async () => null,
-    readUsageLimitCandidates: async () => null,
-    readSavedCut: async (id) => {
-      reads++
-      const accountHome = { variable: 'CODEX_HOME' as const, path: '/homes/a' }
-      return {
-        turnItemId: id,
-        fence: 1,
-        chain: 0,
-        resetsAt: NOW + 60000,
-        turnEndedAt: NOW - 1,
-        launchAccount: { fence: 1, accountId: 'a', accountHome }
-      }
-    },
-    host: {
-      logger: { warn: () => {}, error: () => {} },
-      launchAccountHome: async () => ({ variable: 'CODEX_HOME', path: '/homes/b' }),
-      store: {
-        hostId: 'local',
-        getRecord: record,
-        listVisibleSessionIds: () => ids,
-        listBackgroundSessionIds: () => [],
-        isSessionTabVisible: () => true,
-        isSessionInBackground: () => false,
-        cancelUsageLimitContinue: async (id) => record(id),
-        clearUsageLimitContinueCancel: async (id) => record(id)
-      }
-    },
-    send: async ({ envelope: { sessionId: id }, beforeRun }) => {
-      if (defer.has(id)) {
-        active.add(id)
-      }
-      await beforeRun?.()
-      sends.push(id)
-      active.add(id)
-      return {
-        ok: true,
-        replayed: false,
-        fence: 1,
-        cursor: { epoch: 'test', sequence: 1 },
-        value: { clientMessageId: id, queued: { messageId: id, position: 1, state: 'waiting' } }
-      }
-    }
-  })
-  return { controller, active, sends, readCount: () => reads }
-}
-
-it('drains untouched selections first and retries busy chats when room returns', async () => {
-  const ids = ['one', 'two', 'three', 'four']
-  const defer = new Set(ids.slice(0, 2))
-  const { controller, sends, active } = chatBatch([...ids, 'max'], defer)
-  try {
-    const selected = controller.selected
-    const list = () => selected.list('codex', NOW, choice.current)
-    await list()
-    const cuts = (await list()).map((row) => row.cutId)
-    controller['attempts'].set('max', { identity: cuts[4].replace('max:', ''), count: 5, at: 0 })
-    expect((await list()).map((row) => row.id)).toEqual(ids)
-    let room = true
-    await selected.enqueue({ ...choice, cutIds: new Set(cuts.slice(0, 3)), usable: () => room })
-    expect(active.size).toBe(2)
-    active.clear()
-    await selected.enqueue({ ...choice, cutIds: new Set(cuts.slice(3)) })
-    expect(sends).toEqual(['three', 'four'])
-    defer.clear()
-    active.clear()
-    room = false
-    await controller.tick()
-    expect(sends).toEqual(['three', 'four'])
-    room = true
-    await controller.tick()
-    expect(selected['pending'].has('max')).toBe(false)
-    expect(sends.sort()).toEqual(ids.sort())
-  } finally {
-    controller.dispose()
-  }
-})

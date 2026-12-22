@@ -232,6 +232,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
   protected override getOwnershipWorkspaceRows = () => this.workspaceRows
   protected override getOwnershipPairedServerRows = () => this.pairedServerRows
 
+  readonly openedOrchestrationDb = () => this._orchestrationDb
   readonly watchPtyChanges = this.terminalIdentity.watchPtyChanges
   private readonly chatAvailability = new LazyStructuredAgentAvailability(() => this.store, this)
 

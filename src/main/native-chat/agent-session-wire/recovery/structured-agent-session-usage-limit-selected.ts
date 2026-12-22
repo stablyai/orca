@@ -11,6 +11,7 @@ type Context = Pick<Send, 'deps' | 'holds' | 'attempts' | 'cold'> & {
   tick: () => Promise<void>
 }
 type Selection = {
+  assignment?: (id: string) => unknown[]
   provider: string
   switchedAt: number
   current: () => boolean
@@ -46,7 +47,13 @@ export class SelectedAccountChats {
     await this.context.tick()
   }
 
-  private row(id: string, read: chain.HostUsageLimitCut, provider: string, switchedAt: number) {
+  private row(
+    id: string,
+    read: chain.HostUsageLimitCut,
+    provider: string,
+    switchedAt: number,
+    assignment?: Selection['assignment']
+  ) {
     const { deps, holds, attempts, available } = this.context
     const { host, now } = deps
     const record = host.store.getRecord(id)
@@ -73,6 +80,7 @@ export class SelectedAccountChats {
       !attempt?.unconfirmed &&
       cuts.usageLimitCutContinuable(host, id, cut, true) &&
       holds.movedAndDue(id, cut, now())
+    const owners = assignment?.(id)
     return {
       id,
       source: launch.accountId ?? null,
@@ -80,12 +88,17 @@ export class SelectedAccountChats {
       title: record.conversationName,
       model: record.options?.model,
       group: undefined,
-      cutId: `${id}:${chain.attemptIdentity(read)}`,
+      cutId: `${id}:${chain.attemptIdentity(read)}${owners?.length ? JSON.stringify(owners) : ''}`,
       eligible
     }
   }
 
-  async list(provider: string, switchedAt: number, current: () => boolean) {
+  async list(
+    provider: string,
+    switchedAt: number,
+    current: () => boolean,
+    assignment?: Selection['assignment']
+  ) {
     const { deps, cold, activeCut, holds } = this.context
     const open = this.open(provider)
     await cold.readUnread(open)
@@ -104,7 +117,7 @@ export class SelectedAccountChats {
         continue
       }
       await holds.attribute(id, deps.host, read, deps.now())
-      const row = this.row(id, read, provider, switchedAt)
+      const row = this.row(id, read, provider, switchedAt, assignment)
       if (row) {
         chats.push(row)
       }
@@ -124,10 +137,12 @@ export class SelectedAccountChats {
       }
     }
     const eligible: Send['eligible'] = (key, read): read is send.UsageLimitContinueSendCut => {
-      const row = current() && this.row(key, read, provider, switchedAt)
-      return (
-        !!row && row.eligible && (!cutIds || cutIds.has(row.cutId)) && usable(row.source, row.model)
-      )
+      const row = current() && this.row(key, read, provider, switchedAt, selection.assignment)
+      if (row && cutIds && !cutIds.has(row.cutId)) {
+        finish()
+        return false
+      }
+      return !!row && row.eligible && usable(row.source, row.model)
     }
     if (!cut || !eligible(id, cut)) {
       if (!cut || !current() || (this.context.attempts.get(id)?.count ?? 0) >= 5) {

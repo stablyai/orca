@@ -1,3 +1,5 @@
+import { chatWorkerDispatches } from '../../orchestration/workers/turn-stops/chat-worker-error-escalation'
+import { loadOrchestrationDbClassIfPresent } from '../../orchestration/db/orchestration-db-class'
 import { selectedAccountRoom } from './switch-target-hold'
 import { basename } from 'node:path'
 import type { OrcaRuntimeService as Runtime } from '../../orca-runtime'
@@ -51,6 +53,13 @@ async function stoppedTerminals(
     if (!limit || limit.cause === 'prediction-denied' || at > switchedAt) {
       return []
     }
+    const worker = runtime.capturePaneRestartWorker(pane)
+    if (!worker.eligible()) {
+      return []
+    }
+    const dispatch =
+      worker.dispatchId &&
+      runtime.openedOrchestrationDb()?.getDispatchContextById(worker.dispatchId)
     const source = terminal.paneAccount(pane)
     const eligible =
       isLocalLivePty(pty) &&
@@ -70,7 +79,15 @@ async function stoppedTerminals(
         model: row.model,
         group: limit.group,
         eligible,
-        cutId: JSON.stringify([paneKey, pty.ptyId, pty.incarnationId, session?.id, at]),
+        cutId: JSON.stringify([
+          paneKey,
+          pty.ptyId,
+          pty.incarnationId,
+          session?.id,
+          at,
+          worker.dispatchId,
+          dispatch && dispatch.consumer_generation
+        ]),
         run: async (selected: () => boolean) => {
           const deadline = Date.now() + movePane.TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS
           const cd = readCooldowns(provider)
@@ -81,6 +98,7 @@ async function stoppedTerminals(
           const move = await paneMover.movePane(provider, terminal, pane, {
             target,
             deadline,
+            worker,
             selected: true,
             canContinue: selected,
             isCurrent: () =>
@@ -155,12 +173,28 @@ export async function usageLimitedAgents(
   if (!current()) {
     return result
   }
+  if (!runtime.openedOrchestrationDb()) {
+    await loadOrchestrationDbClassIfPresent({})
+    runtime.getExistingOrchestrationDbForReceipts()
+  }
+  const assignment = (id: string) => {
+    const db = runtime.openedOrchestrationDb()
+    return db
+      ? chatWorkerDispatches(id, db).map(({ dispatch }) => [
+          dispatch.id,
+          dispatch.consumer_generation,
+          dispatch.capability_revoked_at
+        ])
+      : []
+  }
   const selected = getStructuredAgentSessionHost()?.usageLimitContinue.selected
   const cutIds = choice?.cutIds && new Set(choice.cutIds)
   if (choice) {
-    await selected?.enqueue({ provider, switchedAt, current, usable, cutIds })
+    await selected?.enqueue({ provider, switchedAt, current, usable, cutIds, assignment })
   }
-  const chats = choice ? [] : ((await selected?.list(provider, switchedAt, current)) ?? [])
+  const chats = choice
+    ? []
+    : ((await selected?.list(provider, switchedAt, current, assignment)) ?? [])
   if (!current()) {
     return result
   }
