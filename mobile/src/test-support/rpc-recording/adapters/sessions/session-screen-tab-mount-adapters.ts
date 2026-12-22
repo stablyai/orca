@@ -32,7 +32,7 @@ export function sessionScreenTabMountAdapters(
           mountFixture<Parameters<typeof useCreate>[0]>({
             worktreeId: WORKSPACE,
             client,
-            creatingBrowser: creatingBrowser !== null,
+            tabSwitchSeqRef: { current: 0 },
             setCreatingBrowser: (value) => {
               creatingBrowser = typeof value === 'function' ? value(creatingBrowser) : value
             },

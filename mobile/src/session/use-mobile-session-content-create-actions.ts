@@ -26,7 +26,7 @@ export function useMobileSessionContentCreateActions(
   const {
     worktreeId,
     client,
-    creatingBrowser,
+    tabSwitchSeqRef,
     setCreatingBrowser,
     creatingMarkdown,
     setCreatingMarkdown,
@@ -42,6 +42,7 @@ export function useMobileSessionContentCreateActions(
     fetchPendingBrowserSessionTabs
   } = scope
   const mountedRef = useRef(true)
+  const browserCreateInFlight = useRef(false)
   useEffect(() => {
     mountedRef.current = true
     return () => {
@@ -111,7 +112,7 @@ export function useMobileSessionContentCreateActions(
   }
 
   async function handleCreateBrowser(rawUrl = 'about:blank', profileId?: string): Promise<boolean> {
-    if (!client || creatingBrowser) {
+    if (!client || browserCreateInFlight.current) {
       return false
     }
     // Read capability via ref so pre-probe taps and old callbacks see the current host facts.
@@ -138,9 +139,10 @@ export function useMobileSessionContentCreateActions(
     markPhoneOpenedBrowserPage(worktreeId, provisionalPageId)
     // The renderer can publish a link tab long before its guest registers. A blank tab needs address focus.
     const isLink = !isBlankBrowserUrl(url)
-    if (isLink) {
-      pendingBrowserFocusPageIdRef.current = provisionalPageId
-    }
+    const blankSwitchSeq = isLink ? null : tabSwitchSeqRef.current
+    pendingBrowserFocusPageIdRef.current = isLink ? provisionalPageId : null
+    // A second tap can arrive before the busy state renders.
+    browserCreateInFlight.current = true
     setCreatingBrowser({ pageId: provisionalPageId, isLink })
     setCreateError('')
     let responseReceived = false
@@ -184,14 +186,18 @@ export function useMobileSessionContentCreateActions(
       }
       if (created.browserPageId) {
         const createdPageId = created.browserPageId
-        // A blank tab has nothing to show yet, so its address field takes the first tap's place.
-        if (!isLink) {
-          markNewBrowserTabForAddressFocus(createdPageId)
-        }
-        // If the snapshot already published this tab before the create reply landed, focus it directly without extra list RPCs.
         const publishedTab = sessionTabsRef?.current?.find(
           (tab) => tab.type === 'browser' && tab.browserPageId === createdPageId
         )
+        if (!isLink) {
+          markNewBrowserTabForAddressFocus(createdPageId)
+          if (tabSwitchSeqRef.current !== blankSwitchSeq) {
+            if (!publishedTab) {
+              void fetchSessionTabs()
+            }
+            return true
+          }
+        }
         if (publishedTab) {
           pendingBrowserFocusPageIdRef.current = null
           switchSessionTabRef?.current?.(publishedTab)
@@ -233,8 +239,9 @@ export function useMobileSessionContentCreateActions(
       showToast(message, 1800)
       return false
     } finally {
+      browserCreateInFlight.current = false
       if (mountedRef.current) {
-        setCreatingBrowser((current) => (current?.pageId === provisionalPageId ? null : current))
+        setCreatingBrowser(null)
       }
     }
   }
