@@ -16,7 +16,8 @@ import {
 } from './mobile-native-chat-reading-place'
 import {
   useMobileNativeChatTailFollow,
-  type MobileNativeChatListHandle
+  type MobileNativeChatListHandle,
+  type MobileNativeChatTailFollow
 } from './use-mobile-native-chat-tail-follow'
 
 type Listener = (event: Event) => void
@@ -233,17 +234,20 @@ export function PageListTestHarness({
   rows,
   resolveRow,
   header = null,
-  onFollowing
+  onFollowing,
+  onTail
 }: {
   scope: string
   rows: readonly NativeChatMessage[]
   resolveRow?: Parameters<typeof MobileNativeChatPageList>[0]['resolveRow']
   header?: ReactElement | null
   onFollowing?: (isFollowing: () => boolean) => void
+  onTail?: (tail: MobileNativeChatTailFollow) => void
 }): ReactElement {
   const tail = useMobileNativeChatTailFollow({ scopeKey: scope, hasItems: rows.length > 0 })
   useLayoutEffect(() => {
     onFollowing?.(tail.pageListProps.isFollowing)
+    onTail?.(tail)
   })
   const rowKeys = useRef({
     scope,

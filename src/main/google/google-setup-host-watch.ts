@@ -1,6 +1,7 @@
 // What a Google setup run needs from the host that runs its agent, desktop or server: the key taken
 // as its download lands and client-page text withheld, wherever the page's browser runs. Each host
 // installs this once with its own browser adapter (in-process Electron or out-of-process engine).
+import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { setPageTextWithheld } from '../browser/agent-browser/agent-browser-withheld-page-text'
 import type { StandingDownloadClaimResolver } from '../browser/guest-lifecycle/manager/downloads/browser-manager-download-creation'
@@ -36,23 +37,27 @@ export function installGoogleSetupHostWatch(
   runtime: OrcaRuntimeService,
   browser?: GoogleSetupHostBrowser
 ): () => void {
+  const bots = createBotLookupIndex(() => runtime.bots.list())
   const botWorkspace = (botId: string): string | null => {
-    const bot = runtime.bots.list().find((entry) => entry.id === botId)
+    const bot = bots.byId(botId)
     return bot ? folderWorkspaceKey(bot.folderWorkspaceId) : null
   }
   const deps: GoogleSetupKeyDownloadDeps = {
-    runs: () => googleSetupRuns().list(),
+    runs: (view) => googleSetupRuns().list(view),
+    saved: (id) => googleSetupRuns().withSavedKeyRun(id, (run) => run),
     botWorkspace,
-    importKey: async (text, live) => {
+    importKey: async (text, live, run) => {
       const connect = await resolveGoogleConnect()
       if (!connect) {
         throw new Error("Google isn't available on this computer.")
       }
-      if (!live()) {
-        return false
-      }
-      await connect.importClient(text)
-      return true
+      return googleSetupRuns().withSavedKeyRun(run.botId, async (saved) => {
+        if (!saved || !live()) {
+          return false
+        }
+        await connect.importClient(text)
+        return true
+      })
     },
     keyArrived: async ({ botId, id }) => {
       const { answerGoogleSetupCard } = await import('../runtime/rpc/methods/bots-google-setup')
@@ -74,19 +79,29 @@ export function installGoogleSetupHostWatch(
       })
     )
   } else if (browser) {
+    const runs = googleSetupRuns()
+    const alreadyLoaded = runs.isLoaded()
     stopEngineDownloadWatch = watchGoogleSetupEngineDownloads(
       deps,
       { downloadsDir: browser.engineDownloadsDir, workspaceOfPage: workspaceOfPage! },
       {
-        onChange: (listener) => googleSetupRuns().onChange(listener),
-        onForget: (listener) => googleSetupRuns().onForget(listener)
+        onChange: (listener) => runs.onChange(listener, 'on-load'),
+        onForget: (listener) => runs.onForget(listener),
+        syncOnInstall: alreadyLoaded
       }
     )
+    if (!alreadyLoaded && runtime.bots.list().length > 0) {
+      // Load saved runs off the startup path; onChange replays them once ready or after recovery.
+      void runs
+        .load()
+        .catch((error) => console.warn('[bots] could not preload Google setup', error))
+    }
   }
   setClientDownloadClaimant(googleSetupClientDownloadClaimant(deps))
   setOwnBrowserPageWorkspace(workspaceOfPage)
   // Keeps Google's OAuth client page out of click effects on in-process and out-of-process tabs.
-  setPageTextWithheld((page) => googleSetupWithholdsPageText(deps.runs, page, deps.botWorkspace))
+  const pageRuns = () => googleSetupRuns().list('with-pending')
+  setPageTextWithheld((page) => googleSetupWithholdsPageText(pageRuns, page, deps.botWorkspace))
   return () => {
     if (browser && 'setStandingDownloadClaim' in browser) {
       browser.setStandingDownloadClaim(null)

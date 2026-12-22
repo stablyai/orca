@@ -87,6 +87,7 @@ export type HomeBotRow =
     })
 
 export const NO_AGENTS: readonly HomeAgentEntry[] = []
+export const NO_ACCESS_REQUESTS: readonly ConnectorAccessRequest[] = []
 
 /** One home by the host it runs on: a relayed host's worktree id can equal one of the computer's own. */
 export function homeAgentsKey(executionHost: ExecutionHostId, worktreeId: string): string {
@@ -182,9 +183,10 @@ export function botRow(
   },
   t: Translate
 ): HomeBotRow {
-  const accessRequests = asks.access.filter(
-    (request) => request.botId === bot.id && request.expiresAt > now
-  )
+  const accessRequests =
+    asks.access.length === 0
+      ? NO_ACCESS_REQUESTS
+      : asks.access.filter((request) => request.botId === bot.id && request.expiresAt > now)
   const othersWork = asks.own?.others
   const facts = {
     paused: bot.paused,
