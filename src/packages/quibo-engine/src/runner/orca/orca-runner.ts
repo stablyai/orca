@@ -8,6 +8,7 @@ import {
   type SessionState
 } from '../../contracts'
 import { stopSessionLeftovers } from '../leftover-processes'
+import { endPermissionWait, mayStillClear } from '../permission-grace'
 import { keepResult, runUsageOf } from '../session-usage'
 import { cleanupSession } from './cleanup-session'
 import { writeDefinitions } from './definition-files'
@@ -19,7 +20,7 @@ import { requirePrompt } from './require-prompt'
 import { orcaRunnerOptions } from './runner-options'
 import { createSessionRecords, type SessionRecord } from './session-records'
 import { inspect, probeTerminal, readTail } from './session-inspection'
-import { stateOf, ticketBranch, ticketSlug, toSession } from './session-view'
+import { agentOf, stateOf, ticketBranch, ticketSlug, toSession } from './session-view'
 import { crashedRun, interruptedRun, waitingRun } from './agent-question'
 import { usageLimitOutcome } from './usage-limit-message'
 import { preparedPrompt, type RunWorkspace } from './workspace-dependencies'
@@ -201,13 +202,7 @@ export function createOrcaRunnerWith(
     if (!listed) {
       return null
     }
-    const agent = listed.worktrees
-      .find((entry) => entry.worktreeId === record.worktreeId)
-      ?.agents.find(
-        (entry) =>
-          !entry.restoredUnconfirmed &&
-          (entry.address === record.terminalHandle || entry.paneKey === record.paneKey)
-      )
+    const agent = agentOf(listed.worktrees, record)
     const limited = usageLimitOutcome(
       agent?.lastAssistantMessage ?? '',
       new Date(),
@@ -222,7 +217,12 @@ export function createOrcaRunnerWith(
         : finish(record, agent.lastAssistantMessage ?? '')
     }
     if (agent?.state === 'blocked' || agent?.state === 'waiting') {
-      return waitingRun(agent)
+      // Nothing can clear the prompt of an exited terminal.
+      const mayClear = state !== 'dead' && (await mayStillClear(setup(), record, agent))
+      return mayClear ? null : waitingRun(agent)
+    }
+    if (agent) {
+      await endPermissionWait(setup(), record)
     }
     return state === 'dead' ? crashedRun(agent) : null
   }

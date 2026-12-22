@@ -37,6 +37,8 @@ export const orcaRunnerOptions = z.strictObject({
       }
     }, 'hostTimeZone must be an IANA time zone')
     .optional(),
+  /** How long one permission prompt may stay open before the run counts as blocked. */
+  permissionGraceMs: z.number().int().nonnegative().default(180_000),
   pollMs: z.number().int().positive().default(5000)
 })
 

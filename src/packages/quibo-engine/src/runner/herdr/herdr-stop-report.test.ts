@@ -97,7 +97,12 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('what a stopped Herdr run tells its 
         runner: 'herdr',
         options: {
           dispatcher: { machineId: 'host' },
-          herdrRunner: { stateDir: join(root, 'state'), cliPath: 'herdr', pollMs: 20 }
+          herdrRunner: {
+            stateDir: join(root, 'state'),
+            cliPath: 'herdr',
+            pollMs: 20,
+            permissionGraceMs: 0
+          }
         }
       },
       clock: { now: () => new Date('2026-12-21T12:00:00Z') }
