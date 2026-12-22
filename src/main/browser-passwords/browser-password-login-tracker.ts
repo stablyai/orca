@@ -24,8 +24,9 @@ type Attempt = {
   startedAt: number
   // submitted: still on the same document, and only the form going away counts as success (an
   // in-page route change alone doesn't, as in Chromium); navigating: a cross-document load
-  // started; loaded: the next document is ready and we wait to see if the form comes back.
-  stage: 'submitted' | 'navigating' | 'loaded'
+  // started. After commit, wait for the next document to load and check for a returning form.
+  stage: 'submitted' | 'navigating' | 'repeated' | 'committed' | 'loaded'
+  navigationUrl?: string
   cancelTimer: (() => void) | null
 }
 
@@ -54,6 +55,15 @@ function actionEndpointOf(action: string): string {
   } catch {
     return action
   }
+}
+
+function sameLogin(a: BrowserPasswordGuestCapture, b: BrowserPasswordGuestCapture): boolean {
+  return (
+    a.formSignature === b.formSignature &&
+    a.username === b.username &&
+    a.password === b.password &&
+    a.newPassword === b.newPassword
+  )
 }
 
 function hasSecret(capture: BrowserPasswordGuestCapture): boolean {
@@ -94,6 +104,15 @@ export class BrowserPasswordLoginTracker {
       return
     }
     this.submittedInDocument = true
+    // A second Enter can restart the request, or the site can ignore it and finish the first.
+    if (
+      (this.attempt?.stage === 'navigating' || this.attempt?.stage === 'repeated') &&
+      this.attempt.origin === origin &&
+      sameLogin(this.attempt.capture, capture)
+    ) {
+      this.attempt.stage = 'repeated'
+      return
+    }
     this.startAttempt(origin, capture, 'submitted')
     this.schedule(BROWSER_PASSWORD_SAME_DOCUMENT_FAILURE_MS, () => {
       if (this.attempt?.stage === 'submitted') {
@@ -103,32 +122,36 @@ export class BrowserPasswordLoginTracker {
   }
 
   navigationStarted(rendererInitiated: boolean, url?: string): void {
-    const submitted = this.attempt?.stage === 'submitted' ? this.attempt.capture : null
+    // Electron can start an unrelated load without emitting did-fail-load for a superseded POST.
+    if (this.attempt?.stage === 'navigating') {
+      return this.dropAttempt()
+    }
+    const submitted =
+      this.attempt?.stage === 'submitted' || this.attempt?.stage === 'repeated'
+        ? this.attempt.capture
+        : null
     const typed = this.pendingCapture?.capture
     if (
       submitted &&
-      typed &&
-      (submitted.formSignature !== typed.formSignature ||
-        submitted.username !== typed.username ||
-        submitted.password !== typed.password ||
-        submitted.newPassword !== typed.newPassword)
+      (this.attempt?.stage === 'repeated' || (typed && !sameLogin(submitted, typed)))
     ) {
-      // A redirect alone cannot confirm the other account. Keep only an unambiguous submission.
+      // A redirect alone cannot confirm an ignored Enter or a competing login.
       const endpoint = rendererInitiated && url ? actionEndpointOf(url) : null
       const submittedAction = submitted.action ?? submitted.documentAction
-      const typedAction = typed.action ?? typed.documentAction
+      const typedAction = typed?.action ?? typed?.documentAction
       if (
         !endpoint ||
-        !submittedAction ||
-        actionEndpointOf(submittedAction) !== endpoint ||
-        !typedAction ||
-        actionEndpointOf(typedAction) === endpoint
+        // A submitter or page handler can override the form action on both requests.
+        (url !== this.attempt?.navigationUrl &&
+          (!submittedAction || actionEndpointOf(submittedAction) !== endpoint)) ||
+        (typed && (!typedAction || actionEndpointOf(typedAction) === endpoint))
       ) {
         return this.dropAttempt()
       }
     }
     if (this.attempt && (this.attempt.stage === 'submitted' || rendererInitiated)) {
       this.attempt.stage = 'navigating'
+      this.attempt.navigationUrl = rendererInitiated ? url : undefined
       this.cancelTimer()
       return
     }
@@ -144,17 +167,19 @@ export class BrowserPasswordLoginTracker {
   navigated(httpStatus: number): void {
     this.submittedInDocument = false
     this.lastSameDocSuccess = null
-    if (this.attempt?.stage !== 'navigating') {
-      return
+    // A committed request cannot confirm a different submission that never started navigating.
+    if (
+      (this.attempt?.stage !== 'navigating' && this.attempt?.stage !== 'repeated') ||
+      httpStatus >= 400
+    ) {
+      return this.dropAttempt()
     }
-    if (httpStatus >= 400) {
-      this.dropAttempt()
-    }
+    this.attempt.stage = 'committed'
   }
 
   /** The next document is parsed; from here it has a moment to show the same form again. */
   documentReady(): void {
-    if (this.attempt?.stage === 'navigating') {
+    if (this.attempt?.stage === 'committed') {
       this.awaitSettle()
     }
   }
@@ -176,11 +201,7 @@ export class BrowserPasswordLoginTracker {
 
   formGone(formSignature: string): void {
     const attempt = this.attempt
-    if (
-      attempt &&
-      attempt.stage !== 'navigating' &&
-      attempt.capture.formSignature === formSignature
-    ) {
+    if (attempt?.stage === 'submitted' && attempt.capture.formSignature === formSignature) {
       this.succeed()
     }
   }

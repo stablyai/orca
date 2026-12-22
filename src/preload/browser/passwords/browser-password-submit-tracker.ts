@@ -105,6 +105,7 @@ export function createBrowserPasswordSubmitTracker(
   let lastGesture: { signature: string; values: string; at: number } | null = null
   let watched: WatchedSubmission | null = null
   let passwordStep: string | undefined
+  let pendingLeave: AbortController | undefined
 
   const clearWatched = (): void => {
     if (watched?.settleTimer !== null && watched?.settleTimer !== undefined) {
@@ -201,7 +202,7 @@ export function createBrowserPasswordSubmitTracker(
       source: source === 'navigate' ? 'submit' : source
     }
     context.port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.submitted, payload)
-    if (!hasSecretValue(capture)) {
+    if (!hasSecretValue(capture) || source === 'navigate') {
       return
     }
     passwordStep = form.parsed.username ? undefined : form.signature
@@ -225,10 +226,7 @@ export function createBrowserPasswordSubmitTracker(
   return {
     onEdit(input) {
       lastGesture = null
-      if (
-        watched?.reportedGone &&
-        performance.now() - watched.submittedAt >= SAME_DOCUMENT_RETRACTION_MS
-      ) {
+      if (watched && performance.now() - watched.submittedAt >= SAME_DOCUMENT_RETRACTION_MS) {
         clearWatched()
       } else if (watched && isWatchedFieldEdit(context.scanner, input, watched.snapshot)) {
         reportFormReturned(watched)
@@ -242,28 +240,30 @@ export function createBrowserPasswordSubmitTracker(
     },
     onNavigate(event) {
       // Native form.submit() skips the submit event. A redirect or link has no source form.
-      if (!event.isTrusted) {
+      if (!event.isTrusted || event.destination.sameDocument) {
         return
       }
-      if (watched && !event.destination.sameDocument) {
+      pendingLeave?.abort()
+      lastGesture = null
+      if (watched) {
         // The page can redirect before the latest edit reaches the login tracker.
         context.flushTyped()
       }
       if (event.sourceElement instanceof HTMLFormElement) {
-        const previous = watched
-        reportRoot(formRootOf(event.sourceElement), 'navigate')
-        const current = watched
-        if (current && current !== previous) {
-          event.signal.addEventListener(
-            'abort',
-            () => {
-              if (watched === current) {
-                reportFormReturned(current)
-              }
-            },
-            { once: true }
-          )
-        }
+        // Only a real departure counts. A page can cancel or handle this navigation in place.
+        const root = formRootOf(event.sourceElement)
+        const entry = window.navigation?.currentEntry
+        pendingLeave = new AbortController()
+        const signal = AbortSignal.any([event.signal, pendingLeave.signal])
+        window.addEventListener(
+          'beforeunload',
+          (leaving) => {
+            if (leaving.isTrusted && window.navigation?.currentEntry === entry) {
+              reportRoot(root, 'navigate')
+            }
+          },
+          { capture: true, once: true, signal }
+        )
       }
     },
     onKeyDown(event) {

@@ -86,6 +86,9 @@ export function isWatchedFieldEdit(
   if (original?.isConnected && root !== original) {
     return false
   }
+  if (root === original && snapshot.fields.every((field) => field.deref()?.isConnected)) {
+    return false
+  }
   // Confirm the field belongs to a credential form before retracting a login on a remount.
   if (root !== original || !snapshot.isFormRoot) {
     const name = input.name || input.id
@@ -101,6 +104,7 @@ export function isWatchedFieldEdit(
   const form = scanner.scanFormOf(input)
   return (
     form !== null &&
+    hasVisibleCredentialField(form) &&
     fieldRoleOf(form, input) !== null &&
     isSamePasswordFormKind(form.parsed.kind, snapshot.summary.kind) &&
     matchesWatchedForm(scanner, form, snapshot)
