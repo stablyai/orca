@@ -1,6 +1,13 @@
 import { getStructuredAgentSessionTabsByPaneKey } from '@/components/native-chat/session/status/structured-agent-session-tabs'
 import type { AppState } from '../../types'
 import type { WorkspaceCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+import { remoteRowContextsFor } from '@/runtime/agent-orchestration/remote-row-orchestration'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import { getPtyExecutionHost } from '../../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
+import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import {
   getWorkspaceCleanupCandidateIdentity,
@@ -58,6 +65,34 @@ export type WorkspaceCleanupAgentEvidence = {
   finishedAgentCount: number | null
 }
 
+type DispatchesByTab = Map<string, { key: string; leafId: string }[]>
+type Contexts = AppState['runtimeAgentOrchestrationByPaneKey']
+const dispatchCache = new WeakMap<Contexts, DispatchesByTab>()
+
+function activeDispatchesByTab(contexts: Contexts | undefined): DispatchesByTab | undefined {
+  if (!contexts) {
+    return undefined
+  }
+  const cached = dispatchCache.get(contexts)
+  if (cached) {
+    return cached
+  }
+  const result: DispatchesByTab = new Map()
+  for (const [key, context] of Object.entries(contexts)) {
+    if (context.dispatchStatus !== 'pending' && context.dispatchStatus !== 'dispatched') {
+      continue
+    }
+    const pane = parsePaneKey(key)
+    if (pane) {
+      const list = result.get(pane.tabId) ?? []
+      list.push({ key, leafId: pane.leafId })
+      result.set(pane.tabId, list)
+    }
+  }
+  dispatchCache.set(contexts, result)
+  return result
+}
+
 /** Missing ownership remains a refusal, rather than becoming another host's agent or idle. */
 export function getWorkspaceCleanupAgentEvidence(
   state: AppState,
@@ -65,6 +100,13 @@ export function getWorkspaceCleanupAgentEvidence(
 ): Map<string, WorkspaceCleanupAgentEvidence> {
   const evidence = new Map<string, WorkspaceCleanupAgentEvidence>()
   let hostIndex: ReturnType<typeof buildActivityTabHostIndex> | undefined
+  const hosts = () => (hostIndex ??= buildActivityTabHostIndex(state.unifiedTabsByWorktree))
+  const local = activeDispatchesByTab(state.runtimeAgentOrchestrationByPaneKey)
+  const remote = activeDispatchesByTab(remoteRowContextsFor(state))
+  const sources = [local, remote].filter((source) => source?.size)
+  const representedTabs = state.unifiedTabsByWorktree
+    ? getStructuredAgentSessionTabsByPaneKey(state.unifiedTabsByWorktree)
+    : undefined
   const candidatesByWorktreeId = new Map<string, WorkspaceCleanupCandidate[]>()
   for (const candidate of candidates) {
     const group = candidatesByWorktreeId.get(candidate.worktreeId) ?? []
@@ -75,11 +117,44 @@ export function getWorkspaceCleanupAgentEvidence(
     candidatesByWorktreeId.set(candidate.worktreeId, group)
   }
   for (const [worktreeId, worktreeCandidates] of candidatesByWorktreeId) {
+    const tabs = state.tabsByWorktree[worktreeId] ?? []
+    const panes = new Map<string, ExecutionHostId | undefined>()
+    // A live Dispatch outlasts a dropped status row. A sibling's PTY cannot keep a dead worker live.
+    for (const source of sources) {
+      for (const tab of tabs) {
+        const jobs = source?.get(tab.id)
+        if (!jobs) {
+          continue
+        }
+        const ptys = state.ptyIdsByTabId[tab.id] ?? (tab.ptyId ? [tab.ptyId] : [])
+        const layout = state.terminalLayoutsByTabId?.[tab.id]
+        const leaves = new Set(collectLeafIds(layout?.root))
+        const live = new Set(ptys)
+        const tabHost = hosts().get(worktreeId)?.get(tab.id)
+        for (const { key, leafId } of jobs) {
+          const ptyId =
+            layout?.ptyIdsByLeafId?.[leafId] ??
+            (leaves.size === 1 && ptys.length === 1 ? ptys[0] : undefined)
+          if (!leaves.has(leafId) || !ptyId || !live.has(ptyId)) {
+            continue
+          }
+          const ptyHost = getPtyExecutionHost(ptyId)
+          const hostId =
+            ptyHost === 'foreign' || (tabHost && ptyHost && tabHost !== ptyHost)
+              ? undefined
+              : (tabHost ?? ptyHost ?? undefined)
+          if (
+            !hostId ||
+            (parseExecutionHostId(hostId)?.kind === 'runtime') === (source === remote)
+          ) {
+            panes.set(key, hostId)
+          }
+        }
+      }
+    }
     const rows = buildWorktreeAgentRows({
-      tabs: state.tabsByWorktree[worktreeId] ?? [],
-      representedTabs: state.unifiedTabsByWorktree
-        ? getStructuredAgentSessionTabsByPaneKey(state.unifiedTabsByWorktree)
-        : undefined,
+      tabs,
+      representedTabs,
       entries: selectLiveAgentStatusEntriesForWorktree(state, worktreeId),
       runtimePaneTitlesByTabId: state.runtimePaneTitlesByTabId,
       ptyIdsByTabId: state.ptyIdsByTabId,
@@ -92,13 +167,14 @@ export function getWorkspaceCleanupAgentEvidence(
       rows.filter((row) => row.rowSource !== 'subagent').map((row) => [row.paneKey, row])
     )
     for (const row of rows) {
-      const isLive = row.state === 'working' || row.state === 'blocked' || row.state === 'waiting'
+      const dispatched = row.rowSource !== 'subagent' && panes.has(row.paneKey)
+      const isLive =
+        dispatched || row.state === 'working' || row.state === 'blocked' || row.state === 'waiting'
       if (!isLive && (row.state !== 'done' || row.rowSource === 'subagent')) {
         continue
       }
       // Synthetic children display work owned by their actual parent pane.
       const owner = row.rowSource === 'subagent' ? owners.get(row.activationPaneKey ?? '') : row
-      hostIndex ??= buildActivityTabHostIndex(state.unifiedTabsByWorktree)
       const leafId = owner && parsePaneKey(owner.paneKey)?.leafId
       const ptyIds = (owner && state.ptyIdsByTabId[owner.tab.id]) ?? []
       const ptyId =
@@ -113,9 +189,19 @@ export function getWorkspaceCleanupAgentEvidence(
             { worktreeId, tab: owner.tab },
             owner.entry,
             ptyId,
-            hostIndex
+            hosts()
           )
         : undefined
+      recordAgent(hostId ?? (dispatched ? panes.get(row.paneKey) : undefined), isLive)
+      if (dispatched) {
+        panes.delete(row.paneKey)
+      }
+    }
+    for (const hostId of panes.values()) {
+      recordAgent(hostId, true)
+    }
+
+    function recordAgent(hostId: ExecutionHostId | undefined, isLive: boolean): void {
       for (const candidate of worktreeCandidates) {
         const identity = getWorkspaceCleanupCandidateIdentity(candidate)
         const candidateHost = resolveWorkspaceCleanupRemovalHostId(candidate)
