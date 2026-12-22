@@ -1,3 +1,4 @@
+import { checkSavedAccounts, checkCopiedAddress } from '../setup/claude-profile-copied-address'
 import {
   claudeAccountUsagePreparation,
   claudeHostLaunchEnv,
@@ -55,6 +56,7 @@ export type ClaudeProfileRouterSettings = Pick<
   | 'activeClaudeManagedAccountId'
   | 'activeClaudeManagedAccountIdsByRuntime'
   | 'agentStatusHooksEnabled'
+  | 'agentDefaultEnv'
   | 'agentHookAdmission'
   | 'disabledTuiAgents'
 >
@@ -66,6 +68,7 @@ export class ClaudeProfileRouter {
   private readonly homesCache: ClaudeProfileHomesCache
   private env: NodeJS.ProcessEnv
   private readonly envReady: Promise<unknown>
+  private readonly checks = new Map<string, Promise<string>>()
   /** False until the login shell's CLAUDE_CONFIG_DIR is known. */
   shellEnvResolved: boolean
   constructor(
@@ -96,6 +99,30 @@ export class ClaudeProfileRouter {
           }
         })
     this.setup = new profileLifecycle.ClaudeProfileSetup(args, this, this.envReady, this.homesCache)
+    void this.envReady
+      .then(() => checkSavedAccounts(this))
+      .catch(() => console.warn('[claude-profile] Could not check saved accounts'))
+  }
+
+  checkAddress(id: string): Promise<string> {
+    const existing = this.checks.get(id)
+    if (existing) {
+      return existing
+    }
+    const job = this.envReady
+      .then(() => {
+        const { dataRoot, getSettings } = this.args
+        const defaults = getSettings().agentDefaultEnv?.claude
+        return checkCopiedAddress(this.describe(id), dataRoot, this.userHome, this.env, defaults)
+      })
+      .catch(() => 'retry')
+    this.checks.set(id, job)
+    void job.then((status) => {
+      if (status !== 'done' && this.checks.get(id) === job) {
+        this.checks.delete(id)
+      }
+    })
+    return job
   }
 
   /** Registered from the start of an account's removal, so no pane publishes a live pointer then. */
@@ -201,15 +228,27 @@ export class ClaudeProfileRouter {
     }
     // Login changes since publication can change the route.
     await this.writePointer()
-    const profile = this.routedProfile(claudePin.revalidatedPin(this, pinned, this.removalLock))
-    if (profile) {
-      await profileLifecycle.prepareClaudeProfileForLaunch(
-        profile,
-        (value) => this.setup.setUp(value),
-        this.args.refreshWaitMs
-      )
+    const pin = claudePin.revalidatedPin(this, pinned, this.removalLock)
+    let profile = this.routedProfile(pin)
+    while (profile) {
+      const id = profile.accountId
+      const error = await this.prepareManagedLaunch(profile).catch((error: unknown) => error)
+      profile = this.routedProfile(pin)
+      if (profile?.accountId === id) {
+        if (error) {
+          throw error
+        }
+        break
+      }
     }
     return this.preparation(pinned)
+  }
+
+  private prepareManagedLaunch(profile: ClaudeProfileDescriptor, explicit = false) {
+    const setup = this.setup.setUp(profile)
+    const check = this.checkAddress(profile.accountId)
+    const wait = explicit ? null : this.args.refreshWaitMs
+    return profileLifecycle.prepareClaudeProfileForLaunch(profile, setup, check, wait)
   }
 
   /** Public so pinned launches can name an account's folder and its pointer. */
@@ -217,8 +256,12 @@ export class ClaudeProfileRouter {
     return this.describe(accountId).home
   }
 
-  async prepareAccount(accountId: string): Promise<string> {
+  async prepareAccount(accountId: string, purpose: 'launch' | 'setup' = 'setup'): Promise<string> {
     const profile = this.describe(accountId)
+    if (purpose === 'launch') {
+      await this.prepareManagedLaunch(profile, true)
+      return profile.home
+    }
     const report = await this.setup.setUp(profile).catch(() => null)
     if (report?.outcome !== 'prepared') {
       throw new Error(CLAUDE_PROFILE_SETUP_FAILED_MESSAGE)
@@ -228,7 +271,8 @@ export class ClaudeProfileRouter {
 
   /** Wait for setup before deleting so it cannot recreate the folder or race junction unlinking. */
   removeAccount(accountId: string): Promise<void> {
-    return this.setup.removeAccount(accountId)
+    const pending = this.checks.get(accountId)
+    return this.setup.removeAccount(accountId, pending).finally(() => this.checks.delete(accountId))
   }
 
   /** A legacy snapshot records copy-based account switching. */
