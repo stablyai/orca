@@ -13,11 +13,10 @@ import {
 } from '../../../../../shared/browser/runtime/runtime-browser-screencast-contracts'
 import {
   clearGuestViewportMetrics,
-  readGuestDeviceMetricsEpoch,
+  effectiveGuestMetricsEpoch,
   sendGuestCdpCommand,
   viewerOwnsViewport
 } from '../../../cdp/debugger/guest-cdp-command'
-import { guestMetricsToken } from '../../../cdp/debugger/guest-cdp-input-scale'
 import { touchEmulationParams } from '../../../cdp/input/guest-touch-emulation'
 import { BrowserManagerAgentViewport } from './browser-manager-agent-viewport'
 
@@ -48,15 +47,13 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
         }
       }
       if (options?.restorePreset && guest) {
-        const token = guestMetricsToken(guest)
-        const current = (epoch: number): boolean =>
+        const epoch = effectiveGuestMetricsEpoch(guest)
+        const current = (): boolean =>
           this.screencastHostViewportGen.get(guest) === restoreGen &&
-          (readGuestDeviceMetricsEpoch(guest) === epoch ||
-            (token !== undefined && guestMetricsToken(guest) === token))
-        const queuedEpoch = readGuestDeviceMetricsEpoch(guest)
+          effectiveGuestMetricsEpoch(guest) === epoch
         await this.enqueueViewportOp(browserPageId, async () => {
           // A replacement stream or later CDP write supersedes the queued restore.
-          if (!current(queuedEpoch)) {
+          if (!current()) {
             return false
           }
           const preset = this.viewportPresetByTabId.get(browserPageId)
@@ -66,11 +63,10 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
           this.viewportScrollStateByTabId.delete(browserPageId)
           const restore = (): Promise<boolean> =>
             this.doSetViewportOverrideImpl(browserPageId, preset.requested, guestWebContentsId, {
-              keepUserAgent: this.agentViewportByTabId.get(browserPageId)?.keepUserAgent
+              keepUserAgent: this.agentViewportByTabId.get(browserPageId)?.keepUserAgent,
+              metricsOnly: true
             })
-          const first = restore()
-          const epoch = readGuestDeviceMetricsEpoch(guest)
-          return (await first) || (current(epoch) && restore())
+          return (await restore()) || (current() && restore())
         }).catch(() => false)
       }
       return delivered
@@ -202,7 +198,11 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
     browserTabId: string,
     override: BrowserViewportOverride | null,
     expectedWebContentsId: number | undefined,
-    { errors, keepUserAgent }: { errors?: string[]; keepUserAgent?: boolean } = {}
+    {
+      errors,
+      keepUserAgent,
+      metricsOnly
+    }: { errors?: string[]; keepUserAgent?: boolean; metricsOnly?: boolean } = {}
   ): Promise<boolean> {
     const webContentsId = this.webContentsIdByTabId.get(browserTabId)
     if (!webContentsId || webContentsId !== expectedWebContentsId) {
@@ -261,6 +261,10 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
         webContentsId,
         keepUserAgent ? null : override
       )
+    }
+    // A viewer changes only metrics. Leave newer touch and identity settings alone on disconnect.
+    if (metricsOnly) {
+      return metricsApplied
     }
     const touchApplied = await step('touch emulation', () =>
       dbg.sendCommand(

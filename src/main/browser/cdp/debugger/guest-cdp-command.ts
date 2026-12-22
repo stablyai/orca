@@ -38,14 +38,24 @@ const VIEWPORT_CHANGING_CDP_METHODS: ReadonlySet<string> = new Set([
 ])
 
 // Tracks every viewport/device-metrics mutation on a guest so screencast caches invalidate across writers.
-const guestDeviceMetricsEpoch = new WeakMap<WebContents, number>()
+const guestDeviceMetricsEpoch = new WeakMap<WebContents, { attempt: number; effective: number }>()
 
 export function readGuestDeviceMetricsEpoch(guest: WebContents): number {
-  return guestDeviceMetricsEpoch.get(guest) ?? 0
+  return guestDeviceMetricsEpoch.get(guest)?.attempt ?? 0
+}
+
+// A rejected write invalidates frame caches but does not displace a queued desktop restore.
+export function effectiveGuestMetricsEpoch(guest: WebContents): number {
+  return guestDeviceMetricsEpoch.get(guest)?.effective ?? 0
 }
 
 export function bumpGuestDeviceMetricsEpoch(guest: WebContents): number {
-  const next = readGuestDeviceMetricsEpoch(guest) + 1
+  return beginGuestMetricsWrite(guest).attempt
+}
+
+function beginGuestMetricsWrite(guest: WebContents): { attempt: number; effective: number } {
+  const attempt = readGuestDeviceMetricsEpoch(guest) + 1
+  const next = { attempt, effective: attempt }
   guestDeviceMetricsEpoch.set(guest, next)
   return next
 }
@@ -136,10 +146,14 @@ export function sendGuestCdpCommand(
           new BrowserError('browser_cdp_error', 'A connected viewer controls the page viewport.')
         )
       }
-      bumpGuestDeviceMetricsEpoch(guest)
+      const previous = guestDeviceMetricsEpoch.get(guest)
+      const write = beginGuestMetricsWrite(guest)
       return changeOffscreenPageViewport(guest, () => {
         assertRemoteCliPageAccess(guest.id)
-        return submitViewportCommand(guest, method, params, send, sessionId)
+        return submitViewportCommand(guest, method, params, send, sessionId).catch((error) => {
+          write.effective = previous?.effective ?? 0
+          throw error
+        })
       })
     })
   }

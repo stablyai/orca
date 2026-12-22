@@ -71,8 +71,6 @@ function rememberScale(guest: WebContents, state: Scale): void {
   guest.debugger.once('detach', state.detach)
   recoverGuestCdpScale(guest)
 }
-// Pending metrics supersede earlier writes. Rejected commands restore the prior token.
-export const guestMetricsToken = (guest: WebContents): object | undefined => scales.get(guest)
 export const guestOwner = (guest: WebContents): Owner | undefined => scales.get(guest)?.owner
 export function ownsGuestCdpMetrics(guest: WebContents, owner: Owner): boolean {
   const current = scales.get(guest)

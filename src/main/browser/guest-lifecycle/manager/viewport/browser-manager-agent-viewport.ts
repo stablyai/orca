@@ -1,7 +1,11 @@
 import { webContents } from 'electron'
 import type { BrowserViewportOverride } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { onElectronDebuggerLeaseDetached } from '../../../cdp/debugger/electron-debugger-lease'
-import { runOutsideRemoteCliBrowserScope } from '../../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
+import {
+  remoteCliBrowserScopeWorkspaceId,
+  runOutsideRemoteCliBrowserScope,
+  assertRemoteCliBrowserAccess
+} from '../../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { sendGuestCdpCommand } from '../../../cdp/debugger/guest-cdp-command'
 import { BrowserManagerDevTools } from '../devtools/browser-manager-devtools'
 import type { HeldAgentViewport } from './browser-manager-viewport-scroll-state'
@@ -39,25 +43,41 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
       options?.source ?? 'user'
     )
     const expectedWebContentsId = this.webContentsIdByTabId.get(browserTabId)
-    const previous = this.viewportPresetByTabId.get(browserTabId)
-    if (expectedWebContentsId !== undefined) {
-      // Record intent now for panning; update applied metrics only after CDP accepts them.
-      this.viewportPresetByTabId.set(browserTabId, {
-        guestWebContentsId: expectedWebContentsId,
-        requested: override,
-        applied: previous?.guestWebContentsId === expectedWebContentsId ? previous.applied : null
-      })
+    const recordRequest = (): void => {
+      const previous = this.viewportPresetByTabId.get(browserTabId)
+      if (expectedWebContentsId !== undefined) {
+        // Record intent now for panning; update applied metrics only after CDP accepts them.
+        this.viewportPresetByTabId.set(browserTabId, {
+          guestWebContentsId: expectedWebContentsId,
+          requested: override,
+          applied: previous?.guestWebContentsId === expectedWebContentsId ? previous.applied : null
+        })
+      }
+      // Discard stale wheel bounds until the renderer re-reports them; a same-size request never would.
+      if (
+        previous?.requested?.width !== override?.width ||
+        previous?.requested?.height !== override?.height
+      ) {
+        this.viewportScrollStateByTabId.delete(browserTabId)
+      }
     }
-    // Discard stale wheel bounds until the renderer re-reports them; a same-size request never would.
-    if (
-      previous?.requested?.width !== override?.width ||
-      previous?.requested?.height !== override?.height
-    ) {
-      this.viewportScrollStateByTabId.delete(browserTabId)
+    const remote = remoteCliBrowserScopeWorkspaceId() !== undefined
+    if (!remote) {
+      recordRequest()
     }
-    return this.enqueueViewportOp(browserTabId, () =>
-      this.runViewportRequest(browserTabId, requestedOverride, expectedWebContentsId, options)
-    )
+    return this.enqueueViewportOp(browserTabId, () => {
+      if (remote) {
+        // The SSH host can detach while this request waits behind a local viewport operation.
+        assertRemoteCliBrowserAccess(expectedWebContentsId)
+        recordRequest()
+      }
+      return this.runViewportRequest(
+        browserTabId,
+        requestedOverride,
+        expectedWebContentsId,
+        options
+      )
+    })
   }
 
   protected abstract doSetViewportOverrideImpl(
