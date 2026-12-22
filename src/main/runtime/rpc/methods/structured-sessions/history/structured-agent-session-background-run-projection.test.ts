@@ -28,7 +28,9 @@ function run(id: string, ended: boolean, failed: number, others: number): AgentC
     stoppable: !ended,
     invocation: { invocationId: id, generation: 1 },
     workflow: {
-      phases: [{ index: 1, title: 'Check', total: failed + others, done: others, failed }],
+      phases: [
+        { index: 1, title: 'Check', total: failed + others, done: others, failed, queued: 0 }
+      ],
       agents
     }
   }
@@ -88,7 +90,13 @@ it('sends run data only to readers of it, and never lets a large run cost other 
   const sent = newer.children![0]
   // Every failure and five others.
   expect(sent.workflow!.agents).toHaveLength(12)
-  expect(workflowRunView(sent)).toEqual(workflowRunView(state.children![0]))
+  // What the phone shows first and counts is what the host saw; only the expandable rest is shorter.
+  const shown = (view: AgentChildWorkView) => {
+    const { phases, ...run } = workflowRunView(view)!
+    return { ...run, phases: phases.map(({ rest: _rest, ...phase }) => phase) }
+  }
+  expect(shown(sent)).toEqual(shown(state.children![0]))
+  expect(workflowRunView(sent)!.phases[0].rest).toHaveLength(7)
 
   const rows = Array.from({ length: 8 }, (_, index) => `run-${index}`)
   for (const ended of [false, true]) {

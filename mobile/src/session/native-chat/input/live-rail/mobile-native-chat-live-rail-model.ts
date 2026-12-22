@@ -19,6 +19,8 @@ export type LiveRailWorkflow = {
   /** Why a failed run failed, as the provider said it. */
   error: string | null
   startedAt: number
+  /** What its running row says of itself when it waits on something. */
+  waiting: boolean
   /** Its running row, which keeps the Stop it has as a task; null once it ended. */
   task: LiveRailTask | null
 }

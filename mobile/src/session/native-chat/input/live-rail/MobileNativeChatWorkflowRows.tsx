@@ -9,6 +9,7 @@ import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styl
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { mobileBackgroundTaskSay } from '../tasks/mobile-background-task-copy'
 import type {
+  WorkflowRunAgent,
   WorkflowRunAgentState,
   WorkflowRunPhase,
   WorkflowRunPhaseState
@@ -63,12 +64,37 @@ function failedWords(t: Translate, count: number): string {
   return t('chat.liveRail.failedCount', '{{count}} failed', { count })
 }
 
+function Agent({ agent }: { agent: WorkflowRunAgent }) {
+  const t = useMobileTranslation()
+  const styles = useThemedStyles(stylesSheet)
+  return (
+    <View style={styles.agent}>
+      <Mark state={agent.state} />
+      <View style={styles.words}>
+        <View style={styles.line}>
+          <Text style={styles.agentLabel} numberOfLines={1}>
+            {agent.label}
+          </Text>
+          <Text style={styles.meta}>{stateWord(t, agent.state)}</Text>
+        </View>
+        {agent.error ? (
+          <Text style={styles.red} selectable>
+            {agent.error}
+          </Text>
+        ) : null}
+      </View>
+    </View>
+  )
+}
+
 function Phase({ phase }: { phase: WorkflowRunPhase }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const [chosen, setChosen] = useState<boolean | null>(null)
+  const [showAll, setShowAll] = useState(false)
   const open = chosen ?? phase.autoOpen
+  const unlisted = phase.hidden - phase.rest.length
   const Chevron = open ? ChevronDown : ChevronRight
   const title =
     phase.index === null
@@ -101,29 +127,30 @@ function Phase({ phase }: { phase: WorkflowRunPhase }) {
         </Text>
         {phase.failed ? <Text style={styles.red}>{failedWords(t, phase.failed)}</Text> : null}
       </Pressable>
-      {open
-        ? phase.agents.map((agent) => (
-            <View key={agent.index} style={styles.agent}>
-              <Mark state={agent.state} />
-              <View style={styles.words}>
-                <View style={styles.line}>
-                  <Text style={styles.agentLabel} numberOfLines={1}>
-                    {agent.label}
-                  </Text>
-                  <Text style={styles.meta}>{stateWord(t, agent.state)}</Text>
-                </View>
-                {agent.error ? (
-                  <Text style={styles.red} selectable>
-                    {agent.error}
-                  </Text>
-                ) : null}
-              </View>
-            </View>
-          ))
-        : null}
-      {open && phase.hidden > 0 ? (
+      {open ? phase.agents.map((agent) => <Agent key={agent.index} agent={agent} />) : null}
+      {open && phase.rest.length > 0 ? (
+        <>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showAll }}
+            style={({ pressed }) => [styles.moreButton, pressed && styles.pressed]}
+            onPress={() => setShowAll(!showAll)}
+          >
+            {showAll ? (
+              <ChevronDown size={14} color={colors.textMuted} />
+            ) : (
+              <ChevronRight size={14} color={colors.textMuted} />
+            )}
+            <Text style={styles.meta}>
+              {t('chat.liveRail.workflowMore', '+{{count}} more', { count: phase.rest.length })}
+            </Text>
+          </Pressable>
+          {showAll ? phase.rest.map((agent) => <Agent key={agent.index} agent={agent} />) : null}
+        </>
+      ) : null}
+      {open && unlisted > 0 ? (
         <Text style={styles.more}>
-          {t('chat.liveRail.workflowMore', '+{{count}} more', { count: phase.hidden })}
+          {t('chat.liveRail.workflowNotListed', '{{count}} more not listed', { count: unlisted })}
         </Text>
       ) : null}
     </View>
@@ -152,7 +179,19 @@ export function MobileNativeChatWorkflowRows({
       : run.state === 'stopped' || run.state === 'unknown'
         ? stateWord(t, run.state)
         : null
-  const progress = [`${run.done}/${run.total}`, ending].filter(Boolean).join(' · ')
+  const waiting = workflow.waiting ? mobileBackgroundTaskSay(t)('stateWaiting') : null
+  // A running run reads as its current phase, with that phase's counts.
+  const current = run.current
+  const position = current
+    ? t('chat.liveRail.workflowPhasePosition', 'Phase {{position}}/{{phases}}', {
+        position: current.position,
+        phases: current.count
+      })
+    : null
+  const { done, total } = current ?? run
+  const progress = [waiting, position, current?.title, `${done}/${total}`, ending]
+    .filter(Boolean)
+    .join(' · ')
   const failed = run.failed ? failedWords(t, run.failed) : null
   const mark: MarkState = run.state === 'done' && run.failed ? 'failed' : run.state
   const Chevron = open ? ChevronDown : ChevronRight
@@ -167,9 +206,12 @@ export function MobileNativeChatWorkflowRows({
           accessibilityState={{ expanded: open }}
           accessibilityLabel={[
             workflow.title,
+            waiting,
+            position,
+            current?.title,
             t('chat.liveRail.workflowProgress', '{{done}} of {{total}} dispatched agents done', {
-              done: run.done,
-              total: run.total
+              done,
+              total
             }),
             ending,
             failed
@@ -256,6 +298,13 @@ const stylesSheet = themedStyleSheet((colors) => ({
     fontSize: 13,
     paddingLeft: spacing.xl,
     paddingBottom: spacing.xs
+  },
+  moreButton: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingLeft: spacing.xl
   },
   mark: { width: 8, height: 8, borderRadius: 4, marginTop: 5 }
 }))

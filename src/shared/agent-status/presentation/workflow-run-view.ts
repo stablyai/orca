@@ -118,6 +118,10 @@ function agentState(
   }
 }
 
+function runningCount(counts: AgentChildWorkWorkflowCounts): number {
+  return counts.total - counts.done - counts.failed - counts.queued
+}
+
 function phaseState(
   phase: AgentChildWorkWorkflowCounts & { agents: WorkflowRunAgent[] },
   run: WorkflowRunState
@@ -132,7 +136,8 @@ function phaseState(
     }
     return phase.done === phase.total || ended ? 'done' : run
   }
-  if (phase.agents.some((agent) => agent.state === 'running')) {
+  // Counted, not read off the list: a size-bound reader may carry only the failures.
+  if (runningCount(phase) > 0) {
     return 'running'
   }
   if (phase.total > 0 && phase.done === phase.total) {
@@ -156,9 +161,7 @@ function countAgents(agents: AgentChildWorkWorkflowAgent[]): AgentChildWorkWorkf
 function currentPhase(
   phases: AgentChildWorkWorkflow['phases']
 ): WorkflowRunView['current'] | undefined {
-  const running = phases.findLastIndex(
-    (phase) => phase.total - phase.done - phase.failed - phase.queued > 0
-  )
+  const running = phases.findLastIndex((phase) => runningCount(phase) > 0)
   const at = running !== -1 ? running : phases.findLastIndex((phase) => phase.total > 0)
   if (at === -1) {
     return undefined
@@ -213,8 +216,7 @@ export function workflowRunView(
       rest: agents.slice(WORKFLOW_RUN_PHASE_AGENT_LIMIT),
       hidden: total - shown.length,
       state: phaseState({ total, done, failed, queued, agents }, state),
-      autoOpen:
-        failed > 0 || agents.some((agent) => agent.state === 'running' && state === 'running')
+      autoOpen: failed > 0 || (state === 'running' && runningCount({ ...group, failed }) > 0)
     }
   })
   const current = state === 'running' ? currentPhase(workflow.phases) : undefined

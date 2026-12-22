@@ -207,8 +207,8 @@ export function withoutAgentChildWorkWorkflows<T extends { workflow?: AgentChild
 }
 
 /** For size-bound readers: every failed agent, and at most `perPhase` others in each phase, the
- *  running ones first. Phase counts keep counting every agent; agents outside a phase stay, being
- *  counted from the list itself. */
+ *  running ones first. The counts keep counting every agent. An older host counts no agents outside
+ *  a phase, so those then stay, being counted from the list itself. */
 export function trimAgentChildWorkWorkflowAgents<T extends { workflow?: AgentChildWorkWorkflow }>(
   views: T[],
   { perPhase }: { perPhase: number }
@@ -218,12 +218,13 @@ export function trimAgentChildWorkWorkflowAgents<T extends { workflow?: AgentChi
     if (!view.workflow) {
       return view
     }
-    const listed = new Map<number, number>()
+    const counted = view.workflow.unphased !== undefined
+    const listed = new Map<number | undefined, number>()
     const kept = new Set(
       [...view.workflow.agents]
         .sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state))
         .filter((agent) => {
-          if (agent.phaseIndex === undefined || agent.state === 'failed') {
+          if ((agent.phaseIndex === undefined && !counted) || agent.state === 'failed') {
             return true
           }
           const count = listed.get(agent.phaseIndex) ?? 0

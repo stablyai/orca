@@ -257,7 +257,9 @@ function workflowRuns(
 ): LiveRailWorkflow[] {
   const rows = new Map(tasks.map((task) => [task.row.id, task]))
   return [...running, ...ended].flatMap((view) => {
-    const run = workflowRunView(view)
+    const task = rows.get(view.id) ?? null
+    // A running row that can no longer vouch for its run takes the tree's marks with it.
+    const run = workflowRunView(view, { unverifiable: task?.row.displayState === 'unverifiable' })
     return run
       ? [
           {
@@ -266,7 +268,8 @@ function workflowRuns(
             run,
             error: run.state === 'failed' ? (view.lastMessage ?? null) : null,
             startedAt: view.firstObservedAt,
-            task: rows.get(view.id) ?? null
+            waiting: task?.row.displayState === 'waiting',
+            task
           }
         ]
       : []

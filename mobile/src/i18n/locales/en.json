@@ -5362,7 +5362,9 @@
       "workflowProgress": "{{done}} of {{total}} dispatched agents done",
       "workflowCount_one": "{{count}} workflow",
       "workflowCount_other": "{{count}} workflows",
-      "workflowPhaseNumber": "Phase {{number}}"
+      "workflowPhaseNumber": "Phase {{number}}",
+      "workflowNotListed": "{{count}} more not listed",
+      "workflowPhasePosition": "Phase {{position}}/{{phases}}"
     },
     "liveLine": {
       "waitingOnCommands_one": "Waiting on {{count}} command",
