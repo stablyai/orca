@@ -76,7 +76,7 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
       listMobile: () => listPairedDesktopMobileDevices(this.readPairingDevices(), device.deviceId),
       revokeMobile: (deviceId) =>
         revokePairedDesktopMobileDevice(this.readPairingDevices(), device.deviceId, deviceId, (d) =>
-          this.revokeDeviceEntry(d)
+          this.revokeDevicesNow([d])
         )
     }
   }
