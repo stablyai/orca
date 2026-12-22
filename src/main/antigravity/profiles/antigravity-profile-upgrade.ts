@@ -104,6 +104,19 @@ async function stage(data: string, row: legacy.StoredAntigravityAccount) {
 }
 type State = ProfileAccounts
 type Commit = (change: (s: State) => Promise<State>) => Promise<State>
+export async function clearInterruptedFill(data: string, id: string, tx: Commit) {
+  const dir = paths.antigravityProfileDir(data, id)
+  return withProfileLock(dirname(dir), dir, () =>
+    tx(async (state) => {
+      const row = state.byId.get(id)
+      if (row?.pending && !row.retiring && !(await paths.pendingCommit(dir, id))) {
+        await rm(dir, { force: true, recursive: true })
+      }
+      return state
+    })
+  )
+}
+
 export async function fillProfile(
   data: string,
   id: string,

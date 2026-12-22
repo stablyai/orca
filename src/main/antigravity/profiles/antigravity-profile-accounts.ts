@@ -193,7 +193,7 @@ export function profileAccounts(data = getProfileUserDataPath()) {
       return metadata.parse({ revision: randomUUID(), accounts: [], selectedAccountId: null })
     })
     if (id && start.byId.get(id)?.pending) {
-      await fill(id, true).catch(() => {})
+      await fill(id, true).catch(() => migration.clearInterruptedFill(data, id, tx))
       start = (await load()) ?? start
     }
     const expected = id ? account(start, id) : undefined
