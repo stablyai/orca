@@ -167,13 +167,13 @@ function scheduleAccountRepair(): void {
 }
 
 async function runUntilSettled(): Promise<HookResult> {
+  let result: HookStatus = undefined
   for (;;) {
     rerun = false
     const realHomeLaunch = realHomeLaunchRequested
     realHomeLaunchRequested = false
-    let result: HookStatus
     try {
-      result = await reconcileOnce(realHomeLaunch)
+      result = await reconcileOnce(realHomeLaunch, result)
     } catch (error) {
       console.warn('[codex-hook-reconcile] Codex hook reconcile failed:', error)
       result = errorStatus('codex', error)
@@ -187,14 +187,15 @@ async function runUntilSettled(): Promise<HookResult> {
   }
 }
 
-async function reconcileOnce(realHomeLaunch: boolean): Promise<HookStatus> {
+async function reconcileOnce(realHomeLaunch: boolean, previous: HookStatus): Promise<HookStatus> {
   const current = config
   if (!current?.isEnabled()) {
     current?.onDisabled?.()
     return
   }
   if (!realHomeLaunch && resolveHome(current).kind !== 'real') {
-    return
+    // Nothing ran for the real home, so its last failure still stands.
+    return previous
   }
   findingCodexAnswer = true
   let answer: CodexHookAnswer | null
