@@ -132,7 +132,7 @@ export function AgentCliAutoUpdateOptInCard({
         <p className="mt-1 text-xs text-[var(--notice-description)]">
           {t(
             'settings.agents.cliUpdateCheck.description',
-            'Update supported local CLIs between sessions'
+            'Auto-update native Claude Code installs on macOS and Linux; update other CLIs manually'
           )}
         </p>
         {saveState === 'failed' ? (
