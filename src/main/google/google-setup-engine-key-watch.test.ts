@@ -345,7 +345,7 @@ describe('watchGoogleSetupEngineDownloads', () => {
     emitTabsChanged()
 
     // Re-opening page-a with the same page id re-arms the watch without any run onChange event.
-    // Closing and reopening page-a while importKey commits still completes keyArrived for run-a.
+    // Closing page-a while importKey commits (even if it stays closed) still completes keyArrived for run-a.
     holdNextImport = true
     openPages.set('page-a', FOLDER_A)
     emitTabsChanged()
@@ -353,8 +353,6 @@ describe('watchGoogleSetupEngineDownloads', () => {
     writeFileSync(join(downloadsDir, 'client_secret_a.json'), keyA)
     await expect.poll(() => releaseImport !== null).toBe(true)
     openPages.delete('page-a')
-    emitTabsChanged()
-    openPages.set('page-a', FOLDER_A)
     emitTabsChanged()
     releaseImport!()
     await expect.poll(() => arrived).toEqual(['run-b', 'run-a'])

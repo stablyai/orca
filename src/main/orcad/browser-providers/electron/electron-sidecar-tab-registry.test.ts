@@ -36,8 +36,10 @@ it('notifies onTabsChanged with post-mutation state across register, replacement
   const page = tabs.register('sidecar-1', 'public-1', 'workspace-a')
   // Replacing an existing public id with a new sidecar page emits once after maps are updated.
   const replaced = tabs.register('sidecar-2', 'public-1', 'workspace-b')
-  // Deleting an already-evicted entry or deleting twice is a no-op.
+  // Deleting an already-evicted entry must not touch the replacement or notify.
   tabs.delete(page)
+  expect(tabs.find('public-1')?.worktreeId).toBe('workspace-b')
+  expect(snapshots).toEqual([['public-1:workspace-a'], ['public-1:workspace-b']])
   tabs.delete(replaced)
   tabs.delete(replaced)
   tabs.register('sidecar-3', 'public-3', 'workspace-a')

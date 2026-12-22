@@ -1,5 +1,5 @@
 import { stat } from 'node:fs/promises'
-import type { GoogleSetupRun } from '../../shared/google/google-setup-run'
+import { googleSetupAwaitsKey, type GoogleSetupRun } from '../../shared/google/google-setup-run'
 import { googleKeyFileStamp } from './google-key-download-watch'
 
 export const ENGINE_UNWATCHABLE_REASON =
@@ -10,6 +10,18 @@ export const isOnClientStep = (run: GoogleSetupRun): boolean =>
 
 export const sameEngineKeyTarget = (a: GoogleSetupRun | undefined, b: GoogleSetupRun): boolean =>
   Boolean(a && a.id === b.id && a.browserPageId === b.browserPageId && a.projectId === b.projectId)
+
+export const runStillAwaitsKey = (
+  runs: readonly GoogleSetupRun[],
+  target: GoogleSetupRun
+): boolean =>
+  runs.some(
+    (r) =>
+      r.id === target.id &&
+      r.botId === target.botId &&
+      r.projectId === target.projectId &&
+      googleSetupAwaitsKey(r)
+  )
 
 export const keyFileIdentity = async (filePath: string): Promise<string | null> => {
   const info = await stat(filePath).catch(() => null)

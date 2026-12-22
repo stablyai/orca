@@ -15,6 +15,7 @@ import {
   isOnClientStep,
   keyFileIdentity,
   pickEngineKeyTarget,
+  runStillAwaitsKey,
   sameEngineKeyTarget
 } from './google-setup-engine-key-target'
 import type { GoogleSetupKeyDownloadDeps } from './google-setup-key-download'
@@ -165,15 +166,15 @@ export function watchGoogleSetupEngineDownloads(
             console.error('[google-setup] could not delete the imported key download', e)
           )
         }
-        if (!disposed && isTargetLive(target)) {
+        if (!disposed && runStillAwaitsKey(deps.runs(), target)) {
           await deps
             .keyArrived(target)
             .catch((e: unknown) =>
               console.warn('[google-setup] could not report the key download', e)
             )
-          if (sameEngineKeyTarget(armed.get(target.botId), target)) {
-            dropBot(target.botId)
-          }
+        }
+        if (sameEngineKeyTarget(armed.get(target.botId), target)) {
+          dropBot(target.botId)
         }
       }
     } catch (error) {
