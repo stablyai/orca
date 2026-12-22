@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   loadNativeChatAttachmentThumbnail,
   nativeChatThumbnailKind
 } from './native-chat-attachment-thumbnail'
+import { NativeChatMarkdownImageOwnerContext } from '../images/native-chat-markdown-image-owner'
 import { cn } from '@/lib/class-names'
 
 /** Fills its card's picture area; stays empty while loading or when the file can't be drawn. */
@@ -19,7 +20,12 @@ export function NativeChatAttachmentThumbnail({
 }): React.JSX.Element | null {
   const key = JSON.stringify([path, target])
   const [picture, setPicture] = useState<{ key: string; url: string } | null>(null)
+  const visible = useContext(NativeChatMarkdownImageOwnerContext)?.isVisible ?? true
   useEffect(() => {
+    // A pane being prepared must not read files before it shows.
+    if (!visible) {
+      return
+    }
     let live = true
     // A new but equal target re-runs this as a cache hit, and the same picture sets no state.
     loadNativeChatAttachmentThumbnail(path, target).then(
@@ -31,7 +37,7 @@ export function NativeChatAttachmentThumbnail({
     return () => {
       live = false
     }
-  }, [key, path, target, onUnavailable])
+  }, [key, path, target, visible, onUnavailable])
   return picture?.key === key ? (
     <img
       src={picture.url}

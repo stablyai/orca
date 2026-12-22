@@ -98,7 +98,8 @@ export function isAttachmentCardPath(path: string): boolean {
   )
 }
 
-function blankRanges(text: string, ranges: MarkdownFenceRanges): string {
+/** The text with these ranges, sorted by start, turned to spaces, so offsets still match. */
+export function blankTextRanges(text: string, ranges: MarkdownFenceRanges): string {
   if (ranges.length === 0) {
     return text
   }
@@ -129,8 +130,8 @@ function scanAttachmentParts(
     return null
   }
   // Code quotes `@/alias` imports; blank fences then code spans so those aren't taken for files.
-  const known = options.codeRanges ? blankRanges(text, options.codeRanges) : text
-  let prose = blankRanges(known, getMarkdownFenceRanges(known))
+  const known = options.codeRanges ? blankTextRanges(text, options.codeRanges) : text
+  let prose = blankTextRanges(known, getMarkdownFenceRanges(known))
   if (prose.includes('`')) {
     const runs = indexBacktickRuns(prose)
     const chunks: string[] = []

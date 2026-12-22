@@ -16,6 +16,9 @@ describe('nativeChatReplyAttachmentDisplay', () => {
     ['a top-level fence', `~~~\n@${STORED}\n~~~`],
     ['an unclosed fence', `\`\`\`\n@${STORED}`],
     ['a code span', `Read \`@${STORED}\` first`],
+    ['a pre HTML block', `<pre>\n@${STORED}\n</pre>`],
+    ['an inline HTML code span', `Saved <code>@${STORED}</code> here`],
+    ['an HTML code span with attributes', `Saved <CODE class="x">see @${STORED} now</CODE> here`],
     ['code after a byte order mark', `\uFEFF> ~~~\n> @${STORED}\n> ~~~`]
   ])('leaves a stored path in %s as text', (_name, text) => {
     expect(nativeChatReplyAttachmentDisplay(text)).toEqual({ text, paths: [] })
@@ -29,6 +32,26 @@ describe('nativeChatReplyAttachmentDisplay', () => {
       text: 'The report:',
       paths: [STORED]
     })
+  })
+
+  it.each([
+    [`**@${STORED}**`, ''],
+    [`Made **@${STORED}**.`, 'Made.'],
+    [`_@${STORED}_ and ~~@${STORED}~~`, 'and'],
+    [`***@${STORED}*** is **ready**`, 'is **ready**'],
+    [`**Report: @${STORED}** is ready`, 'Report: is ready'],
+    [`**@${STORED} is ready**`, 'is ready'],
+    [`**Read \`@${STORED}\`** then @${STORED}`, `**Read \`@${STORED}\`** then`]
+  ])('cards an emphasized path without its markers: %s', (text, shown) => {
+    expect(nativeChatReplyAttachmentDisplay(text)).toEqual({ text: shown, paths: [STORED] })
+  })
+
+  it('keeps emphasis characters that belong to the file name', () => {
+    for (const name of ['__q3__.pdf', 'a*b*.pdf', 'notes_.txt']) {
+      const path = STORED.replace('report.pdf', name)
+      expect(nativeChatReplyAttachmentDisplay(`See @${path}`).paths).toEqual([path])
+      expect(nativeChatReplyAttachmentDisplay(`**@"${path}"**`).paths).toEqual([path])
+    }
   })
 
   it('tidies punctuation left by a card in replies only', () => {

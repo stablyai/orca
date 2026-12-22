@@ -2,6 +2,7 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 import { attachmentBase64Ranges } from '../../../../../../shared/agent-session/agent-session-attachment-paged-read'
 import { attachmentTextBytes } from '../../../../../../shared/attachment-text/attachment-text-source'
 import { filePreviewForPath } from '../../../../../../shared/file-preview/file-preview-kind'
+import { assertRasterImagePreviewWithinLimits } from '../../../../../../shared/file-preview/raster-image-preview-limits'
 import { createChatAttachmentReader } from '../text/native-chat-text-attachment-read'
 
 /** Larger files keep a plain card: a thumbnail is not worth reading that much from a paired host. */
@@ -35,6 +36,8 @@ async function load(path: string, target: RuntimeClientTarget | null): Promise<s
   // Ranges join into one base64 string, as the attachment preview's image and PDF viewers take them.
   const base64 = ranges.join('')
   if (kind === 'image') {
+    // A small file can still declare a picture too large to decode.
+    assertRasterImagePreviewWithinLimits(attachmentTextBytes(base64), preview.mimeType)
     // A data URL needs no release, so evicting it from the cache can never break a card showing it.
     return `data:${preview.mimeType};base64,${base64}`
   }
