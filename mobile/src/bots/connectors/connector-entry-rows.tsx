@@ -386,6 +386,9 @@ export function connectorRows(input: ConnectorRowsInput): ReactNode[] {
           />
         )
         break
+      // oxlint-disable-next-line typescript/switch-exhaustiveness-check -- a new connector must fail the type check here, not vanish.
+      default:
+        entry satisfies never
     }
   }
   return rows
