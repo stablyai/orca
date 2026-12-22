@@ -31,6 +31,7 @@ type LayoutTabFields = {
   isPinned?: boolean
   viewMode?: 'terminal' | 'chat'
   isPreview?: boolean
+  sourceControlOwnerHostId?: ExecutionHostId
   agentSessionAgent?: AgentType
 }
 
@@ -141,6 +142,18 @@ export function paneKeyOf(terminalTabId: string, leafId: string): string {
 }
 
 export function tabsInOrder(workspace: WorkspaceLayout): LayoutTab[] {
-  const byId = new Map(workspace.tabs.map((tab) => [tab.id, tab]))
-  return workspace.groups.flatMap((group) => group.tabOrder.flatMap((id) => byId.get(id) ?? []))
+  const byId = new Map<string, LayoutTab>()
+  for (const tab of workspace.tabs) {
+    byId.set(tab.id, tab)
+  }
+  const ordered: LayoutTab[] = []
+  for (const group of workspace.groups) {
+    for (const id of group.tabOrder) {
+      const tab = byId.get(id)
+      if (tab) {
+        ordered.push(tab)
+      }
+    }
+  }
+  return ordered
 }

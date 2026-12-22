@@ -4,6 +4,10 @@ import {
   parseChromeExtensionUrl
 } from '../../../../shared/browser/extensions/browser-extension-url'
 import {
+  BROWSER_EXTENSION_ACTIVE_TABS_EVENT,
+  BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE
+} from '../../../../shared/browser/extensions/browser-extension-channels'
+import {
   BROWSER_EXTENSION_API_CALL_URL,
   BROWSER_EXTENSION_API_EVENTS_URL,
   decodeBrowserExtensionWireJson,
@@ -13,6 +17,7 @@ import type { BrowserExtensionCaller } from './browser-extension-namespace-regis
 import {
   ensureWorkerContext,
   getHostSessionState,
+  readBrowserExtensionActiveTabIds,
   type HostSessionState,
   type WorkerContext
 } from './browser-extension-contexts'
@@ -57,7 +62,11 @@ function startTask(worker: Electron.ServiceWorkerMain | null): Electron.StartTas
   }
 }
 
-function openEventStream(context: WorkerContext, headers: HeadersInit): Response {
+function openEventStream(
+  sess: Electron.Session,
+  context: WorkerContext,
+  headers: HeadersInit
+): Response {
   const encoder = new TextEncoder()
   let stream: WorkerEventStream | null = null
   const body = new ReadableStream<Uint8Array>({
@@ -75,6 +84,11 @@ function openEventStream(context: WorkerContext, headers: HeadersInit): Response
       }
       stream = opened
       attachWorkerEventStream(context, opened)
+      opened.send({
+        namespace: BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE,
+        event: BROWSER_EXTENSION_ACTIVE_TABS_EVENT,
+        args: [readBrowserExtensionActiveTabIds(sess)]
+      })
     },
     // Why: the worker stopping cancels its fetch, which is how main learns events must queue.
     cancel() {
@@ -191,7 +205,7 @@ async function handleExtensionWorkerRequest(
   const context = ensureWorkerContext(state, extension.id, `${origin}/`)
   const url = request.url.replace(/\/$/, '')
   if (url === BROWSER_EXTENSION_API_EVENTS_URL) {
-    return openEventStream(context, headers)
+    return openEventStream(sess, context, headers)
   }
   if (url !== BROWSER_EXTENSION_API_CALL_URL) {
     return refuse(404)

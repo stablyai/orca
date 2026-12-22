@@ -2,7 +2,11 @@ import React, { useCallback, useMemo, useState } from 'react'
 
 import { DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE } from '../../../../../../shared/agent-status/presentation/agent-activity-display-mode'
 import { getWorktreeCardDetails } from '../../../../../../shared/worktree/row-display/card-properties'
-import { getWorkspacePortsByWorktreeId } from '@/lib/workspace-ports/workspace-port-groups'
+import { workspacePortScanKeyForTarget } from '@/lib/workspace-ports/workspace-port-scan-requests'
+import {
+  getWorkspacePortsByWorktreeId,
+  workspacePortTargetForWorktree
+} from '@/lib/workspace-ports/workspace-port-groups'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -51,6 +55,8 @@ export function useWorktreeCardFoundation({
   const drawnCardStyle = selectDrawnWorktreeCardStyle({ settings, worktreeCardsIntroChoice })
   const newCardStyle = drawnCardStyle !== 'classic' && !compactLine
   const newCardStyleV2 = drawnCardStyle === 'v2' && !compactLine
+  // A compact line keeps its own layout but takes the Minimal card's borderless active paint.
+  const v2ActivePaint = drawnCardStyle === 'v2' && compactLine
   const compactWorktreeCards = compactLine || settings?.compactWorktreeCards === true
   const cardDetails = useMemo(
     () => getWorktreeCardDetails(cardProps, { compactWorktreeCards, newCardStyle }),
@@ -165,11 +171,10 @@ export function useWorktreeCardFoundation({
     'remoteBranchConflictByWorktreeId',
     (map) => map[worktree.id]
   )
-  const workspacePorts = useAppStoreKey('workspacePortScan', (scan) => {
-    const scanResult = scan?.result
-    return scanResult
-      ? (getWorkspacePortsByWorktreeId(scanResult).get(worktree.id) ?? EMPTY_WORKSPACE_PORTS)
-      : EMPTY_WORKSPACE_PORTS
+  const workspacePortTarget = workspacePortTargetForWorktree(worktree, repo)
+  const workspacePorts = useAppStoreKey('workspacePortScansByKey', (scans) => {
+    const scan = workspacePortTarget && scans[workspacePortScanKeyForTarget(workspacePortTarget)]
+    return getWorkspacePortsByWorktreeId(scan).get(worktree.id) ?? EMPTY_WORKSPACE_PORTS
   })
 
   const hostStatus = useWorktreeCardHostStatus({ worktree, repo, settings })
@@ -193,6 +198,7 @@ export function useWorktreeCardFoundation({
     hasProjectGroups,
     newCardStyle,
     newCardStyleV2,
+    v2ActivePaint,
     compactCards,
     cardDetails,
     handleEditIssue,
@@ -204,6 +210,7 @@ export function useWorktreeCardFoundation({
     conflictOperation,
     remoteBranchConflict,
     workspacePorts,
+    workspacePortTarget,
     ...hostStatus,
     titleRenaming,
     setTitleRenaming

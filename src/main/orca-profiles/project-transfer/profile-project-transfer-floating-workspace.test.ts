@@ -107,9 +107,17 @@ describe('project transfer into a profile keeps its floating workspace choice', 
 
   it('leaves an existing target without App rail or Activity Center choices to the loader, which keeps them off', async () => {
     const { persisted, loaded } = await transferThenLoad(existingTarget({}))
+    expect(Object.hasOwn(persisted, 'showPluginsButton')).toBe(false)
+    expect(loaded.showPluginsButton).toBe(false)
     expect(Object.hasOwn(persisted, 'experimentalAppRail')).toBe(false)
     expect(Object.hasOwn(persisted, 'experimentalActivityCenter')).toBe(false)
     expect([loaded.experimentalAppRail, loaded.experimentalActivityCenter]).toEqual([false, false])
+  })
+
+  it('leaves an existing target without a workspace cleanup policy to the loader, which keeps bot workspace cleanup off', async () => {
+    const { persisted, loaded } = await transferThenLoad(existingTarget({}))
+    expect(Object.hasOwn(persisted, 'workspaceCleanupPolicy')).toBe(false)
+    expect(loaded.workspaceCleanupPolicy?.botWorkspaces.enabled).toBe(false)
   })
 
   it("keeps an existing target's saved Mobile item choice", async () => {
@@ -147,11 +155,13 @@ describe('project transfer into a profile keeps its floating workspace choice', 
       worktreeCardStyleInSettings: false,
       experimentalAppRail: true,
       experimentalActivityCenter: true,
+      showPluginsButton: true,
       showMobileButton: false,
       nativeChatMarkNewMessages: false,
       floatingWorkspaceInSettings: false,
       floatingTerminalEnabled: false
     })
+    expect(loaded.workspaceCleanupPolicy?.botWorkspaces.enabled).toBe(true)
     expect(ui).toMatchObject({
       worktreeCardsIntroNoticeSeen: true,
       worktreeCardsUpdateNoticeSeen: true,

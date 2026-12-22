@@ -1,10 +1,10 @@
-import { useLayoutEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { ChevronRight, ExternalLink, Minus } from 'lucide-react'
 import type {
   LinuxPackageInstallInstructions,
   LinuxPackageInstallRecovery
 } from '../../../../../shared/updater/update-status-types'
-import { UpdateErrorCardContent } from './UpdateErrorCardContent'
+import { Button } from '../../ui/button'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { linuxPackageCommandUnavailableText } from '@/app-shell/updates/updater-message-copy'
@@ -39,18 +39,6 @@ export function LinuxPackageInstallRecoveryCard({
 }) {
   const t = useTranslate()
   // Translate on render so persisted-language hydration cannot leave the card frozen in English.
-  const TITLE = t(
-    'auto.components.LinuxPackageInstallRecoveryCard.53e1559f99',
-    'Manual Install Required'
-  )
-  const SUMMARY = t(
-    'auto.components.LinuxPackageInstallRecoveryCard.a7ac6ec78b',
-    'Orca downloaded the system package. Quit Orca before finishing the update from a terminal.'
-  )
-  const EXPLAINER = t(
-    'auto.components.LinuxPackageInstallRecoveryCard.82c6dbea00',
-    'Copy the command, quit Orca, and run it in a system terminal on the computer where Orca is installed. Reopen Orca after it finishes.'
-  )
   const AGENT_NOTE = t(
     'auto.components.LinuxPackageInstallRecoveryCard.53c4b8e148',
     'No usable authentication agent answered the privileged install request.'
@@ -60,10 +48,20 @@ export function LinuxPackageInstallRecoveryCard({
     'Orca checks the downloaded file against the release metadata at the moment it builds this command. The system package itself is not signature-checked, and Orca cannot vouch for the file after that point.'
   )
   const CHECKING_LABEL = t(
-    'auto.components.LinuxPackageInstallRecoveryCard.c732bcbf8f',
-    'Checking package...'
+    'auto.components.LinuxPackageInstallRecoveryCard.checking',
+    'Checking...'
   )
+  const SHOW_PACKAGE_LABEL = t(
+    'auto.components.LinuxPackageInstallRecoveryCard.showPackage',
+    'Show package'
+  )
+  const [showDetails, setShowDetails] = useState(false)
+  const detailId = useId()
   const [pendingAction, setPendingAction] = useState<'copy' | 'show' | null>(null)
+  const [copied, setCopied] = useState<{
+    recovery: LinuxPackageInstallRecovery
+    file: string
+  } | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   // No trusted sudo/package manager means no safe install command.
   const [commandUnavailable, setCommandUnavailable] = useState(false)
@@ -78,6 +76,7 @@ export function LinuxPackageInstallRecoveryCard({
     if (pendingAction) {
       return
     }
+    setCopied(null)
     setPendingAction('copy')
     setActionError(null)
     void (async () => {
@@ -104,7 +103,7 @@ export function LinuxPackageInstallRecoveryCard({
       try {
         await window.api.ui.writeClipboardText(instructions.command)
         if (isCurrentRecovery()) {
-          toast.success(copiedNote(instructions.packageFileName))
+          setCopied({ recovery, file: instructions.packageFileName })
         }
       } catch (error) {
         // Clipboard failure does not invalidate the command or remove Copy.
@@ -139,34 +138,17 @@ export function LinuxPackageInstallRecoveryCard({
       })
   }
 
-  // Keep the action label stable; toast confirms the copy.
-  const copyAction = {
-    label: t('auto.components.LinuxPackageInstallRecoveryCard.55c86654b7', 'Copy Install Command'),
-    pendingLabel: CHECKING_LABEL,
-    isPending: pendingAction === 'copy',
-    disabled: pendingAction !== null,
-    onClick: handleCopyCommand
-  }
-  const showAction = {
-    label: t('auto.components.LinuxPackageInstallRecoveryCard.e3de29c86a', 'Show Package'),
-    pendingLabel: CHECKING_LABEL,
-    isPending: pendingAction === 'show',
-    disabled: pendingAction !== null,
-    onClick: handleShowPackage
-  }
-  const officialReleaseAction = releaseUrl
-    ? {
-        label: t('auto.components.UpdateCard.47126bcf57', 'Download Manually'),
-        onClick: () => {
-          setActionError(null)
-          void window.api.shell.openUrl(releaseUrl).catch((error: unknown) => {
-            if (isCurrentRecovery()) {
-              setActionError(toMessage(error))
-            }
-          })
-        }
+  const openRelease = (): void => {
+    if (!releaseUrl) {
+      return
+    }
+    setActionError(null)
+    void window.api.shell.openUrl(releaseUrl).catch((error: unknown) => {
+      if (isCurrentRecovery()) {
+        setActionError(toMessage(error))
       }
-    : undefined
+    })
+  }
 
   const detail = [
     recovery.reason === 'authentication-agent-unavailable' ? AGENT_NOTE : null,
@@ -176,18 +158,108 @@ export function LinuxPackageInstallRecoveryCard({
     .filter(Boolean)
     .join(' ')
 
+  const primaryPending = pendingAction === (commandUnavailable ? 'show' : 'copy')
+
   return (
-    <UpdateErrorCardContent
-      title={TITLE}
-      summary={SUMMARY}
-      explainer={commandUnavailable ? undefined : EXPLAINER}
-      detail={detail}
-      // Reveal becomes primary only when no safe command exists.
-      primaryAction={commandUnavailable ? showAction : copyAction}
-      secondaryAction={commandUnavailable ? undefined : showAction}
-      tertiaryAction={officialReleaseAction}
-      footnote={actionError ? { text: actionError, tone: 'destructive' } : undefined}
-      onClose={onClose}
-    />
+    <div className="flex flex-col gap-2.5 p-4">
+      <div className="flex items-start justify-between gap-3">
+        <h3 className="text-sm font-semibold">
+          {t('auto.components.LinuxPackageInstallRecoveryCard.title', 'Install update manually')}
+        </h3>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="shrink-0 min-w-[44px] min-h-[44px] -m-2"
+          onClick={onClose}
+          aria-label={t('auto.components.UpdateCard.8acbdd3961', 'Minimize to status bar')}
+        >
+          <Minus className="size-3.5" />
+        </Button>
+      </div>
+      <p role="status" className="text-xs leading-relaxed wrap-anywhere text-muted-foreground">
+        {copied?.recovery === recovery
+          ? copiedNote(copied.file)
+          : commandUnavailable
+            ? t(
+                'auto.components.LinuxPackageInstallRecoveryCard.bodyCommandUnavailable',
+                'Quit Orca, then install the package.'
+              )
+            : t(
+                'auto.components.LinuxPackageInstallRecoveryCard.body',
+                'Quit Orca, then run it in a terminal.'
+              )}
+      </p>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Button
+          variant="default"
+          size="toolbar"
+          className="aria-disabled:cursor-default"
+          // Pending buttons keep focus during long package hashing; handler guards replace native disabled.
+          aria-disabled={pendingAction !== null}
+          // Reveal becomes primary only when no safe command exists.
+          onClick={commandUnavailable ? handleShowPackage : handleCopyCommand}
+        >
+          {primaryPending
+            ? CHECKING_LABEL
+            : commandUnavailable
+              ? SHOW_PACKAGE_LABEL
+              : t('auto.components.LinuxPackageInstallRecoveryCard.copyCommand', 'Copy command')}
+        </Button>
+        {!commandUnavailable ? (
+          <Button
+            variant="outline"
+            size="toolbar"
+            className="aria-disabled:cursor-default"
+            aria-disabled={pendingAction !== null}
+            onClick={handleShowPackage}
+          >
+            {pendingAction === 'show' ? CHECKING_LABEL : SHOW_PACKAGE_LABEL}
+          </Button>
+        ) : releaseUrl ? (
+          <Button variant="outline" size="toolbar" onClick={openRelease}>
+            {t('auto.components.LinuxPackageInstallRecoveryCard.download', 'Download')}
+          </Button>
+        ) : null}
+        <Button
+          type="button"
+          variant="link-muted"
+          size="inlineText"
+          className="ml-auto min-h-[28px]"
+          onClick={() => setShowDetails((prev) => !prev)}
+          aria-expanded={showDetails}
+          aria-controls={detailId}
+        >
+          {t('auto.components.UpdateCard.3553a8672f', 'Details')}
+          <ChevronRight
+            className={`size-3 transition-transform motion-reduce:transition-none ${showDetails ? 'rotate-90' : ''}`}
+          />
+        </Button>
+      </div>
+      {actionError ? (
+        <p className="text-xs leading-relaxed text-destructive">{actionError}</p>
+      ) : null}
+      {showDetails ? (
+        <div id={detailId} className="flex flex-col gap-2 rounded-md bg-muted/40 px-3 py-2">
+          <p className="scrollbar-sleek max-h-44 overflow-y-auto break-words font-mono text-[11px] leading-relaxed text-muted-foreground">
+            {detail}
+          </p>
+          {!commandUnavailable && releaseUrl ? (
+            <Button
+              type="button"
+              variant="link-muted"
+              size="inlineText"
+              className="self-start"
+              onClick={openRelease}
+            >
+              {t(
+                'auto.components.LinuxPackageInstallRecoveryCard.downloadManually',
+                'Download manually'
+              )}
+              <ExternalLink />
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
   )
 }

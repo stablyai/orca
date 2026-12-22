@@ -26,6 +26,7 @@ import {
   shouldRouteSubscriptionBySupport,
   subscribeSupportRoutedRuntimeEnvironment
 } from './runtime-environment-support-routing'
+import { pairedDesktopInstanceId } from '../connections/paired-desktop-instance-id'
 import { prepareSharedHostOutboundParams } from '../shared-host-folder-scope'
 
 const DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS = 15_000
@@ -124,7 +125,7 @@ export async function subscribeRuntimeEnvironment(
   let markedUsed = false
   const markUsedOnce = (runtimeId: string): void => {
     // A relayed stream's answers carry its WSL host's runtime, never the paired machine's.
-    if (markedUsed || !isCurrent() || executionHost) {
+    if (markedUsed || !isCurrent() || executionHost || preparation?.background === true) {
       return
     }
     markedUsed = true
@@ -179,13 +180,21 @@ export async function subscribeRuntimeEnvironment(
           timeoutMs: effectiveTimeoutMs,
           callbacks,
           isCurrent,
-          signal
+          signal,
+          background: preparation?.background === true
         })
       }
+      const transportParams =
+        (method === 'terminal.multiplex' || method === 'terminal.subscribe') &&
+        rawParams !== null &&
+        typeof rawParams === 'object' &&
+        !Array.isArray(rawParams)
+          ? { ...rawParams, clientInstanceId: await pairedDesktopInstanceId(userDataPath) }
+          : rawParams
       return await subscribeRemoteRuntimeTransport(
         pairedConnection,
         method,
-        rawParams,
+        transportParams,
         effectiveTimeoutMs,
         callbacksWithMarkUsed,
         {

@@ -59,6 +59,10 @@ export class StructuredAgentSessionStatusSubscriptions {
   }
 
   broadcast = (event: AgentSessionStatusEvent): void => {
+    if (event.type === 'status') {
+      // A published status supersedes any prior removal tombstone for the same session.
+      this.recentlyRemoved.delete(event.session.sessionId)
+    }
     // Map iteration permits failed subscribers to remove themselves.
     for (const subscriber of this.subscribers.values()) {
       this.emit(subscriber, event)

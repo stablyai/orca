@@ -14,10 +14,7 @@ import { BrowserMemorySaverSetting } from './BrowserMemorySaverSetting'
 import { getBrowserMemorySaverSearchEntry } from './browser-memory-saver-search'
 import { BrowserUseSetup } from './use/BrowserUsePane'
 import { BrowserSearchEngineSetting } from './BrowserSearchEngineSetting'
-import { BrowserLinkRoutingSetting } from './routing/BrowserLinkRoutingSetting'
-import { BrowserLinkRoutingModifierSetting } from './routing/BrowserLinkRoutingModifierSetting'
-import { BrowserLinkRoutingBackgroundSetting } from './routing/BrowserLinkRoutingBackgroundSetting'
-import { BrowserLinkPlacementSetting } from './routing/BrowserLinkPlacementSetting'
+import { BrowserLinkRoutingGroup } from './routing/BrowserLinkRoutingGroup'
 import { BrowserTerminalLinkActionsSetting } from './routing/BrowserTerminalLinkActionsSetting'
 import { BrowserLocalhostWorktreeLabelsSetting } from './routing/BrowserLocalhostWorktreeLabelsSetting'
 import { BrowserClientHostedRemoteSetting } from './routing/BrowserClientHostedRemoteSetting'
@@ -300,33 +297,16 @@ export function BrowserPane({
 
           {showSitePermissions ? <BrowserSitePermissionsSetting /> : null}
 
-          {showLinkRouting ? (
-            <BrowserLinkRoutingSetting
-              settings={settings}
-              linkRoutingDescription={linkRoutingDescription}
-              isMac={isMac}
-              updateSettings={updateSettings}
-            />
-          ) : null}
-
-          {showLinkRoutingModifier ? (
-            <BrowserLinkRoutingModifierSetting
-              settings={settings}
-              isMac={isMac}
-              updateSettings={updateSettings}
-            />
-          ) : null}
-
-          {showLinkRoutingBackground ? (
-            <BrowserLinkRoutingBackgroundSetting
-              settings={settings}
-              updateSettings={updateSettings}
-            />
-          ) : null}
-
-          {showLinkPlacement ? (
-            <BrowserLinkPlacementSetting settings={settings} updateSettings={updateSettings} />
-          ) : null}
+          <BrowserLinkRoutingGroup
+            settings={settings}
+            linkRoutingDescription={linkRoutingDescription}
+            isMac={isMac}
+            updateSettings={updateSettings}
+            showLinkRouting={showLinkRouting}
+            showModifier={showLinkRoutingModifier}
+            showBackground={showLinkRoutingBackground}
+            showPlacement={showLinkPlacement}
+          />
         </SettingsGroup>
       ) : null}
 
@@ -358,7 +338,7 @@ export function BrowserPane({
           title={t('settings.browser.remoteBrowsing.heading', 'Remote browsing')}
           description={t(
             'settings.browser.remoteBrowsing.headingDescription',
-            'Where remote workspace pages render, and where their network traffic leaves from.'
+            'Choose where remote workspace pages render.'
           )}
         >
           {showClientHostedRemote ? (
