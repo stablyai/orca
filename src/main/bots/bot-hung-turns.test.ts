@@ -1,0 +1,70 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { ChatModelWaitJournal } from '../runtime/orchestration/workers/turn-stops/chat-model-wait-journal'
+import { createBotHungTurns } from './bot-hung-turns'
+
+beforeEach(() => vi.useFakeTimers())
+afterEach(() => vi.useRealTimers())
+
+const SESSION = 'bot-chat'
+const turn: AgentJournalRenderItem = {
+  itemId: 'turn',
+  revision: 1,
+  sequence: 1,
+  observedAt: 0,
+  turnScope: { kind: 'thread' },
+  body: { kind: 'turn', turnId: 't1', state: 'running', startedAt: 0 }
+}
+
+/** A bot chat whose turn goes silent, with the Stop in force made by `stopCaller`. */
+function hungChat(stopCaller: string) {
+  const journal: ChatModelWaitJournal = {
+    observe: (_id, onItems, onSeed) => {
+      queueMicrotask(() => {
+        onItems([turn])
+        onSeed('ready')
+      })
+      return () => {}
+    }
+  }
+  const moveUnresponsive = vi.fn(async () => 'sent' as const)
+  const cancel = vi.fn(async () => ({ ok: true }))
+  const host = {
+    cancel,
+    deps: { store: { requireWritableRecord: () => ({ lease: { runtimeFence: 1 } }) } },
+    usageLimitContinue: {
+      fallback: { hasNextAgent: () => true, mayStopHungTurn: async () => true, moveUnresponsive }
+    },
+    conversation: async () => ({
+      journal: {
+        queuedMessages: {
+          userStopInForce: async () => ({ sequence: 2, event: { caller: stopCaller } })
+        }
+      }
+    })
+  }
+  const hung = createBotHungTurns({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hung-turn stop reads only these host members.
+    host: () => host as never,
+    isBotChat: () => true,
+    journal
+  })
+  return { hung, cancel, moveUnresponsive }
+}
+
+it.each([
+  ['the watchdog’s own Stop', 'bot-chat-stall', 1],
+  ['a person’s Stop that landed first', 'desktop', 0]
+] as const)(
+  'after %s ends a hung turn, moves the chat %i time(s)',
+  async (_name, caller, moves) => {
+    const { hung, cancel, moveUnresponsive } = hungChat(caller)
+    hung.statusChanged(SESSION, 'working')
+    await vi.advanceTimersByTimeAsync(11 * 60_000)
+    expect(cancel).toHaveBeenCalledTimes(1)
+    hung.turnEnded(SESSION, 't1')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(moveUnresponsive).toHaveBeenCalledTimes(moves)
+    hung.dispose()
+  }
+)

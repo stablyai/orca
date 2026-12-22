@@ -131,6 +131,8 @@ export class BotChatStallWatch {
       return
     }
     watch.activityAt = this.now()
+    // Activity after a report starts a new silent stretch, which may be reported again.
+    watch.fired = undefined
     if (!items) {
       watch.seeding = true
       watch.turn = undefined
