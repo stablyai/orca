@@ -8,6 +8,7 @@ import {
   botGroupReplyMentions
 } from './bot-group-mentions'
 import { BotFailureError } from './bot-failure-copy'
+import { botGroupPostReach } from './bot-group-post-reach'
 import type { BotGroup } from './bot-group-schema'
 
 const bots = [
@@ -106,6 +107,14 @@ it('keeps the chosen recipient when the draft completes a longer room name', () 
   })
   expect(botGroupAudience(draft, room, bots)).toEqual(['bot-alice', 'bot-bob'])
   expect(botGroupAudience('@Alice Review this', room, bots)).toEqual(['remote:host:review'])
+  const block = botGroupReplyDraft('bot-alice', '> @Alice Review', group, bots)
+  expect(botGroupPostReach(block, 0, room, bots)).toEqual({
+    audience: ['bot-alice']
+  })
+  const picked = botGroupReplyDraft('bot-alice', '', room, bots)
+  expect(botGroupPostReach(`${picked}    /compact example`, 0, room, bots)).toEqual({
+    audience: ['bot-alice']
+  })
   const quoted = botGroupQuotedReplyDraft('bot-alice', 'Review this', room, bots)
   expect(botGroupAudience(quoted ?? '', room, bots)).toEqual(['bot-alice'])
 })

@@ -4,16 +4,24 @@ type Named = Pick<Bot, 'id' | 'name'>
 
 /** `draft` after `@name` and a separator that no longer name in `room` continues with, so neither
  *  the draft nor words typed later complete that name. */
-export function addressBotReply(name: string, draft: string, room: readonly Named[]): string {
+export function addressBotReply(
+  name: string,
+  draft: string,
+  room: readonly Named[],
+  kind: 'picked' | 'quoted'
+): string {
   const continues = (mark: string) => {
     const opening = `${name}${mark}`.toLocaleLowerCase()
     return room.some((member) => member.name.toLocaleLowerCase().startsWith(opening))
   }
-  if (!continues(' ')) {
-    return `@${name} ${draft}`
+  const longer = continues(' ')
+  // A quote or indented example must keep its line start. Preserve the newline fallback for later typing too.
+  if ((longer && continues(',')) || /^(?:[ \t]*>| {4}| {0,3}\t)/u.test(draft)) {
+    return `@${name}\n${draft}`
   }
-  // Names may hold spaces and commas, but never a line break.
-  return `@${name}${continues(',') ? '\n' : ', '}${draft}`
+  return kind === 'picked'
+    ? botGroupMentionToken(name) + draft
+    : `@${name}${longer ? ', ' : ' '}${draft}`
 }
 
 // Tabs separate words in the parser and cannot appear in local or paired bot names.
