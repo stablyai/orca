@@ -21,6 +21,7 @@ export function useMobileTasksLinearItemActions<
     | 'client'
     | 'commentSendNotice'
     | 'detailPayload'
+    | 'invalidateTaskStreams'
     | 'linearCommentDraft'
     | 'linearSubIssueTitle'
     | 'requestDetailRefresh'
@@ -35,6 +36,7 @@ export function useMobileTasksLinearItemActions<
   const {
     claimPublication,
     client,
+    invalidateTaskStreams,
     linearCommentDraft,
     linearSubIssueTitle,
     tryBeginMutation,
@@ -204,6 +206,7 @@ export function useMobileTasksLinearItemActions<
           url: result.url ?? ''
         }
         setLinearSubIssueTitle('')
+        invalidateTaskStreams?.({ provider: 'linear' })
         setDetailPayload((current) =>
           current?.provider === 'linear'
             ? {
@@ -228,7 +231,7 @@ export function useMobileTasksLinearItemActions<
         finish()
       }
     },
-    [client, linearSubIssueTitle, tryBeginMutation]
+    [client, invalidateTaskStreams, linearSubIssueTitle, tryBeginMutation]
   )
   return {
     ...model,

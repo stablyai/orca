@@ -66,7 +66,13 @@ export function forYouSections(
   const seen = new Set<string>()
   for (const section of ['review', 'mine', 'assigned'] as const) {
     const items = streams
-      .flatMap((stream) => stream.items.filter((item) => sectionOf(stream, item) === section))
+      .flatMap((stream) =>
+        stream.items.filter(
+          (item) =>
+            sectionOf(stream, item) === section &&
+            !(item.provider === 'linear' && LINEAR_CLOSED.has(item.source.state.type))
+        )
+      )
       .filter((item) => matches(item, words))
     for (const item of [...items.filter(reviewIsStuck), ...items]) {
       const key = item.provider === 'gitlabTodo' ? item.source.targetUrl : item.key
