@@ -125,8 +125,12 @@ export function createBrowserScreencastEmulatedViewport(deps: {
     guestViewSize = null
     return options
       .setHostViewport(nextSize, restorePreset ? { restorePreset: true } : undefined)
-      .then(() => undefined)
-      .catch(() => undefined)
+      .catch(() => false)
+      .then((delivered) => {
+        if (delivered === false && lastHostViewportSize === nextSize) {
+          lastHostViewportSize = null
+        }
+      })
   }
 
   const restoreRollbackViewport = (): void => {
@@ -309,20 +313,17 @@ export function createBrowserScreencastEmulatedViewport(deps: {
       released = true
       pendingHostRollback = false
       failedHostViewportSize = null
-      if (lastHostViewportSize !== null || hostViewportTouched) {
-        const pending = syncHostViewport(null, 'release')
-        if (!pending) {
-          return undefined
-        }
-        return new Promise<void>((resolve) => {
-          const timer = setTimeout(resolve, SCREENCAST_HOST_RELEASE_TIMEOUT_MS)
-          void pending.finally(() => {
-            clearTimeout(timer)
-            resolve()
-          })
-        })
+      const pending = syncHostViewport(null, 'release')
+      if (!pending) {
+        return
       }
-      return undefined
+      return new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, SCREENCAST_HOST_RELEASE_TIMEOUT_MS)
+        void pending.finally(() => {
+          clearTimeout(timer)
+          resolve()
+        })
+      })
     }
   }
 }

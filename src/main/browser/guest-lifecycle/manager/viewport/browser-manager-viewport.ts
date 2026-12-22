@@ -13,6 +13,7 @@ import {
 } from '../../../../../shared/browser/runtime/runtime-browser-screencast-contracts'
 import {
   clearGuestViewportMetrics,
+  readGuestDeviceMetricsEpoch,
   sendGuestCdpCommand,
   viewerOwnsViewport
 } from '../../../cdp/debugger/guest-cdp-command'
@@ -44,24 +45,27 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
         }
       }
       if (options?.restorePreset && guest) {
-        await this.enqueueViewportOp(browserPageId, () => {
-          // Check ownership at execution time so a replacement stream cannot be clobbered by a queued restore.
-          if (this.screencastHostViewportGen.get(guest) !== restoreGen) {
-            return Promise.resolve(false)
+        const current = (epoch: number): boolean =>
+          this.screencastHostViewportGen.get(guest) === restoreGen &&
+          readGuestDeviceMetricsEpoch(guest) === epoch
+        const queuedEpoch = readGuestDeviceMetricsEpoch(guest)
+        await this.enqueueViewportOp(browserPageId, async () => {
+          // A replacement stream or later CDP write supersedes the queued restore.
+          if (!current(queuedEpoch)) {
+            return false
           }
           const preset = this.viewportPresetByTabId.get(browserPageId)
           if (preset?.guestWebContentsId !== guestWebContentsId || preset.requested === null) {
-            return Promise.resolve(false)
+            return false
           }
           this.viewportScrollStateByTabId.delete(browserPageId)
-          return this.doSetViewportOverrideImpl(
-            browserPageId,
-            preset.requested,
-            guestWebContentsId,
-            {
+          const restore = (): Promise<boolean> =>
+            this.doSetViewportOverrideImpl(browserPageId, preset.requested, guestWebContentsId, {
               keepUserAgent: this.agentViewportByTabId.get(browserPageId)?.keepUserAgent
-            }
-          )
+            })
+          const first = restore()
+          const epoch = readGuestDeviceMetricsEpoch(guest)
+          return (await first) || (current(epoch) && restore())
         }).catch(() => false)
       }
       return true
