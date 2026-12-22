@@ -462,7 +462,8 @@
       "removeFile": "Retirer {{name}}",
       "uploadingImage": "Envoi de l'image",
       "removeImage": "Retirer l'image",
-      "uploadingFile": "Envoi de {{name}}"
+      "uploadingFile": "Envoi de {{name}}",
+      "imageNumber": "Image #{{number}}"
     },
     "composerPlaceholder": {
       "waitingForTerminal": "En attente du terminal…"
@@ -470,7 +471,9 @@
     "diffCard": {
       "copyDiff": "Copier la différence",
       "diffGap": "Lignes non affichées",
-      "diffTruncated": "Diff tronqué"
+      "diffTruncated": "Diff tronqué",
+      "linesAdded": "Lignes ajoutées",
+      "linesRemoved": "Lignes supprimées"
     },
     "hostStatus": {
       "continuedOutside": "Poursuivi en dehors de ce chat.",
@@ -1809,7 +1812,10 @@
     "unknown": "Inconnu",
     "waitingForHost": "En attente de l'hôte…",
     "connectingToHost": "Connexion à l'hôte…",
-    "loading": "Chargement…"
+    "loading": "Chargement…",
+    "listSeparator": ", ",
+    "listAnd": "{{head}} et {{last}}",
+    "listOr": "{{head}} ou {{last}}"
   },
   "components": {
     "accountsSnapshot": {
@@ -6573,6 +6579,7 @@
       "setupSubtitle": "Choisissez si vous souhaitez exécuter le setup de {{name}} avant de créer cet espace de travail.",
       "setupTitle": "Exécuter le script de setup ?",
       "skipSetupAndCreate": "Créer sans configuration",
+      "loadApprovalsFailed": "Impossible de charger les approbations actuelles du fichier orca.yaml.",
       "trustFailed": "Échec de l'approbation du script de setup."
     },
     "worktreeCreateRetry": {
@@ -7489,7 +7496,7 @@
       "offlineSeenJustNow": "Hors ligne · vu à l'instant",
       "seenAgo": "Vu il y a {{ago}}",
       "seenJustNow": "Vu à l'instant",
-      "clear": "Effacer",
+      "clearAll": "Tout effacer",
       "idle": "Inactif",
       "results": "Résultats",
       "needYouCount_one": "{{count}} nécessite votre attention",
@@ -9256,8 +9263,9 @@
       "groupAttachFailed": "Impossible de joindre les fichiers. Renvoyez dans un instant.",
       "groupMentionAmbiguous": "Corrigez la mention de bot ambiguë avant d’envoyer.",
       "groupMentionUnavailable": "Corrigez la mention de bot indisponible ou ambiguë avant d’envoyer.",
-      "groupReplierNotMember": "Choisissez un membre actuel du salon dans Réponses du salon.",
+      "groupReplierNotMember": "Choisissez d’abord un membre du salon sous « Réponses : ».",
       "groupMailNeverStarted": "Ce message n’a jamais lancé de tour.",
+      "groupRemoteCompact": "{{name}} s’exécute sur {{host}}, il est donc impossible de le compacter d’ici.",
       "groupRemoteUnreachable": "Impossible de joindre {{host}}. {{detail}}",
       "groupRemoteUnreachableRetry": "Impossible de joindre {{host}}. {{detail}} Publiez à nouveau pour réessayer.",
       "composioKeyCantCreateSessions": "Cette clé Composio ne peut pas créer de sessions. Elle a besoin de {{permission}}.",
@@ -10530,7 +10538,15 @@
     "filteredTitle": "Aucun espace de travail ne correspond à ces filtres",
     "clearFilters": "Réinitialiser les filtres",
     "emptyBody": "Créez un espace de travail et il apparaîtra ici.",
-    "search": "Rechercher des espaces de travail"
+    "search": "Rechercher des espaces de travail",
+    "simple": {
+      "children_many": "{{count}} espaces de travail enfants",
+      "children_one": "{{count}} espace de travail enfant",
+      "children_other": "{{count}} espaces de travail enfants",
+      "more": "{{count}} de plus",
+      "pullRequest": "Pull request {{state}}",
+      "showFewer": "Afficher moins"
+    }
   },
   "crashReport": {
     "sent": "Rapport de plantage envoyé.",

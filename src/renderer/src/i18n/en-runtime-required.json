@@ -1882,10 +1882,11 @@
       "groupPeerTooOld": "Update Orca on {{host}} to add its bots to a group.",
       "groupPostFromHost": "To post in a group with bots on other computers, use {{host}}.",
       "groupRelayedWslHost": "Bots on another computer's WSL host can only be in a group with bots on that same host.",
+      "groupRemoteCompact": "{{name}} runs on {{host}}, so it can't be compacted from here.",
       "groupRemoteUnreachable": "Couldn't reach {{host}}. {{detail}}",
       "groupRemoteUnreachableRetry": "Couldn't reach {{host}}. {{detail}} Post again to retry.",
       "groupReplierGone": "Choose a current member in Room replies.",
-      "groupReplierNotMember": "Choose a current room member in Room replies.",
+      "groupReplierNotMember": "Choose a room member under Replies: first.",
       "groupRequestUnverifiable": "The original queued group request cannot be verified.",
       "groupTurnInactive": "This group request or member is no longer active.",
       "itemsReadOnly": "This Orca is older than the one that last changed your items. Update Orca to edit them.",
@@ -4099,12 +4100,6 @@
       "deleteUntrackedFilesDescription_other": "This will permanently delete these {{count}} untracked files. This cannot be undone.",
       "unstagedFilesIncludingUntrackedDescription_one": "This will revert unstaged changes and permanently delete any untracked files among {{count}} file. This cannot be undone.",
       "unstagedFilesIncludingUntrackedDescription_other": "This will revert unstaged changes and permanently delete any untracked files among these {{count}} files. This cannot be undone."
-    },
-    "multiRepo": {
-      "selectedCount_one": "1 file selected",
-      "selectedCount_other": "{{count}} files selected",
-      "stagedCount_one": "{{count}} staged only",
-      "stagedCount_other": "{{count}} staged only"
     },
     "textGeneration": {
       "errors": {

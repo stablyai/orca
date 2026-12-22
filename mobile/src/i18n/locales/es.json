@@ -462,7 +462,8 @@
       "removeFile": "Quitar {{name}}",
       "removeImage": "Quitar imagen",
       "uploadingFile": "Subiendo {{name}}",
-      "uploadingImage": "Subiendo imagen"
+      "uploadingImage": "Subiendo imagen",
+      "imageNumber": "Imagen #{{number}}"
     },
     "composerPlaceholder": {
       "waitingForTerminal": "Esperando a la terminal…"
@@ -470,7 +471,9 @@
     "diffCard": {
       "copyDiff": "Copiar diff",
       "diffGap": "Líneas no mostradas",
-      "diffTruncated": "Diff truncado"
+      "diffTruncated": "Diff truncado",
+      "linesAdded": "Líneas añadidas",
+      "linesRemoved": "Líneas eliminadas"
     },
     "hostStatus": {
       "continuedOutside": "Continuado fuera de este chat.",
@@ -1809,7 +1812,10 @@
     "unknown": "Desconocido",
     "waitingForHost": "Esperando al host…",
     "connectingToHost": "Conectando con el host…",
-    "loading": "Cargando…"
+    "loading": "Cargando…",
+    "listSeparator": ", ",
+    "listAnd": "{{head}} y {{last}}",
+    "listOr": "{{head}} o {{last}}"
   },
   "components": {
     "accountsSnapshot": {
@@ -6573,6 +6579,7 @@
       "setupSubtitle": "{{name}} requiere que decidas si ejecutar la configuración antes de crear este espacio de trabajo.",
       "setupTitle": "¿Ejecutar script de configuración?",
       "skipSetupAndCreate": "Crear sin configuración",
+      "loadApprovalsFailed": "No se pudieron cargar las aprobaciones actuales de orca.yaml.",
       "trustFailed": "No se pudo marcar el script de configuración como de confianza."
     },
     "worktreeCreateRetry": {
@@ -7489,7 +7496,7 @@
       "offlineSeenJustNow": "Sin conexión · visto ahora mismo",
       "seenAgo": "Visto hace {{ago}}",
       "seenJustNow": "Visto ahora mismo",
-      "clear": "Limpiar",
+      "clearAll": "Limpiar todo",
       "idle": "Inactivo",
       "results": "Resultados",
       "needYouCount_one": "{{count}} requiere tu atención",
@@ -9256,8 +9263,9 @@
       "groupAttachFailed": "No se pudieron adjuntar los archivos. Vuelve a enviar en un momento.",
       "groupMentionAmbiguous": "Corrige la mención de bot ambigua antes de enviar.",
       "groupMentionUnavailable": "Corrige la mención de bot no disponible o ambigua antes de enviar.",
-      "groupReplierNotMember": "Elige un miembro actual de la sala en Respuestas de la sala.",
+      "groupReplierNotMember": "Primero elige un miembro de la sala en «Respuestas:».",
       "groupMailNeverStarted": "Este mensaje nunca inició un turno.",
+      "groupRemoteCompact": "{{name}} se ejecuta en {{host}}, así que no se puede compactar desde aquí.",
       "groupRemoteUnreachable": "No se pudo contactar con {{host}}. {{detail}}",
       "groupRemoteUnreachableRetry": "No se pudo contactar con {{host}}. {{detail}} Publica de nuevo para reintentarlo.",
       "composioKeyCantCreateSessions": "Esta clave de Composio no puede crear sesiones. Necesita {{permission}}.",
@@ -10530,7 +10538,15 @@
     "filteredTitle": "Ningún espacio de trabajo coincide con estos filtros",
     "clearFilters": "Borrar filtros",
     "emptyBody": "Crea un espacio de trabajo y aparecerá aquí.",
-    "search": "Buscar espacios de trabajo"
+    "search": "Buscar espacios de trabajo",
+    "simple": {
+      "children_many": "{{count}} espacios de trabajo hijos",
+      "children_one": "{{count}} espacio de trabajo hijo",
+      "children_other": "{{count}} espacios de trabajo hijos",
+      "more": "{{count}} más",
+      "pullRequest": "Pull request {{state}}",
+      "showFewer": "Mostrar menos"
+    }
   },
   "crashReport": {
     "sent": "Informe de fallo enviado.",

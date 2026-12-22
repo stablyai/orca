@@ -798,7 +798,8 @@
       "removeFile": "{{name}} 제거",
       "removeImage": "이미지 제거",
       "uploadingFile": "{{name}} 업로드 중",
-      "uploadingImage": "이미지 업로드 중"
+      "uploadingImage": "이미지 업로드 중",
+      "imageNumber": "이미지 #{{number}}"
     },
     "composerPlaceholder": {
       "waitingForTerminal": "터미널 대기 중…"
@@ -806,7 +807,9 @@
     "diffCard": {
       "copyDiff": "차이점 복사",
       "diffGap": "표시되지 않는 줄",
-      "diffTruncated": "변경 일부 생략"
+      "diffTruncated": "변경 일부 생략",
+      "linesAdded": "추가된 줄 수",
+      "linesRemoved": "삭제된 줄 수"
     },
     "hostStatus": {
       "continuedOutside": "이 채팅 밖에서 이어졌습니다.",
@@ -1178,10 +1181,10 @@
       "empty": "작업 없음",
       "finished": "{{task}} 완료됨",
       "inProgress": "진행 중",
-      "pending": "보류 중",
+      "pending": "대기 중",
       "progress": "작업 {{total}}개 중 {{completed}}개 완료",
       "removed": "{{task}} 삭제됨",
-      "reset": "보류 중으로 표시됨: {{task}}",
+      "reset": "대기 중으로 표시됨: {{task}}",
       "showAll": "전체 작업 목록",
       "started": "{{task}} 시작됨",
       "taskStatus": "{{status}}: {{task}}",
@@ -1754,7 +1757,10 @@
     "unknown": "알 수 없음",
     "waitingForHost": "호스트 대기 중…",
     "connectingToHost": "호스트에 연결 중…",
-    "loading": "불러오는 중…"
+    "loading": "불러오는 중…",
+    "listSeparator": ", ",
+    "listAnd": "{{head}} 및 {{last}}",
+    "listOr": "{{head}} 또는 {{last}}"
   },
   "components": {
     "accountsSnapshot": {
@@ -6408,6 +6414,7 @@
       "setupSubtitle": "{{name}}의 워크스페이스를 만들려면 먼저 설정 스크립트 실행 여부를 선택해야 합니다.",
       "setupTitle": "설정 스크립트를 실행하시겠습니까?",
       "skipSetupAndCreate": "설정 없이 만들기",
+      "loadApprovalsFailed": "현재 orca.yaml 승인 상태를 불러오지 못했습니다.",
       "trustFailed": "설정 스크립트 신뢰 설정에 실패했습니다."
     },
     "worktreeCreateRetry": {
@@ -6744,7 +6751,7 @@
       "weekdays": "평일",
       "weekly": "주간",
       "cadence": "반복 주기",
-      "day": "일",
+      "day": "요일",
       "host": "호스트",
       "pending": "대기 중",
       "starting": "시작 중",
@@ -7312,7 +7319,7 @@
       "offlineSeenJustNow": "오프라인 · 방금 확인",
       "seenAgo": "{{ago}} 전 확인",
       "seenJustNow": "방금 확인",
-      "clear": "지우기",
+      "clearAll": "모두 지우기",
       "idle": "유휴",
       "results": "결과",
       "needYouCount_one": "{{count}}개 확인 필요",
@@ -9573,8 +9580,9 @@
       "groupAttachFailed": "파일을 첨부하지 못했습니다. 잠시 후 다시 보내세요.",
       "groupMentionAmbiguous": "보내기 전에 모호한 봇 멘션을 수정하세요.",
       "groupMentionUnavailable": "보내기 전에 사용할 수 없거나 모호한 봇 멘션을 수정하세요.",
-      "groupReplierNotMember": "답장 설정에서 현재 그룹 멤버를 선택하세요.",
+      "groupReplierNotMember": "먼저 ‘답장:’에서 그룹 멤버를 선택하세요.",
       "groupMailNeverStarted": "이 메일은 턴을 시작하지 못했습니다.",
+      "groupRemoteCompact": "{{name}}은(는) {{host}}에서 실행되므로 여기에서 압축할 수 없습니다.",
       "groupRemoteUnreachable": "{{host}}에 연결할 수 없었습니다. {{detail}}",
       "groupRemoteUnreachableRetry": "{{host}}에 연결할 수 없었습니다. {{detail}} 다시 시도하려면 다시 게시하세요.",
       "googleAccountsChanged": "계정 목록을 연 뒤 봇의 Google 계정이 바뀌었습니다. 확인하고 다시 저장하세요.",
@@ -10226,7 +10234,7 @@
     "repos": "저장소",
     "conflict": "충돌",
     "new": "추적되지 않음",
-    "both": "스테이징 + 미스테이징",
+    "both": "스테이징됨 + 안 됨",
     "staged": "스테이징됨",
     "modified": "스테이징 안 됨",
     "noDiff": "텍스트 미리보기 없음",
@@ -10313,7 +10321,14 @@
     "filteredTitle": "이 필터와 일치하는 워크스페이스가 없습니다",
     "clearFilters": "필터 지우기",
     "emptyBody": "워크스페이스를 만들면 여기에 표시됩니다.",
-    "search": "워크스페이스 검색"
+    "search": "워크스페이스 검색",
+    "simple": {
+      "children_one": "하위 워크스페이스 {{count}}개",
+      "children_other": "하위 워크스페이스 {{count}}개",
+      "more": "{{count}}개 더",
+      "pullRequest": "풀 리퀘스트 {{state}}",
+      "showFewer": "간단히 보기"
+    }
   },
   "crashReport": {
     "sent": "크래시 보고서가 전송되었습니다.",

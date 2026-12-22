@@ -470,7 +470,8 @@
       "removeFile": "Удалить {{name}}",
       "removeImage": "Удалить изображение",
       "uploadingFile": "Загрузка {{name}}",
-      "uploadingImage": "Загрузка изображения"
+      "uploadingImage": "Загрузка изображения",
+      "imageNumber": "Изображение №{{number}}"
     },
     "composerPlaceholder": {
       "waitingForTerminal": "Ожидание терминала…"
@@ -478,7 +479,9 @@
     "diffCard": {
       "copyDiff": "Копировать изменения",
       "diffGap": "Пропущенные строки",
-      "diffTruncated": "Изменения показаны не полностью"
+      "diffTruncated": "Изменения показаны не полностью",
+      "linesAdded": "Добавлено строк",
+      "linesRemoved": "Удалено строк"
     },
     "hostStatus": {
       "continuedOutside": "Разговор продолжен вне этого чата.",
@@ -1860,7 +1863,10 @@
       "title": "Ничего не найдено",
       "clearSearch": "Очистить поиск"
     },
-    "loading": "Загрузка…"
+    "loading": "Загрузка…",
+    "listSeparator": ", ",
+    "listAnd": "{{head}} и {{last}}",
+    "listOr": "{{head}} или {{last}}"
   },
   "components": {
     "accountsSnapshot": {
@@ -6656,6 +6662,7 @@
       "setupSubtitle": "Перед созданием рабочего пространства для {{name}} выберите, запускать ли скрипт настройки.",
       "setupTitle": "Запустить скрипт настройки?",
       "skipSetupAndCreate": "Создать без настройки",
+      "loadApprovalsFailed": "Не удалось загрузить текущие одобрения orca.yaml.",
       "trustFailed": "Не удалось добавить скрипт настройки в доверенные."
     },
     "worktreeCreateRetry": {
@@ -9217,8 +9224,9 @@
       "groupAttachFailed": "Не удалось прикрепить файлы. Отправьте ещё раз чуть позже.",
       "groupMentionAmbiguous": "Исправьте неоднозначное упоминание бота перед отправкой.",
       "groupMentionUnavailable": "Исправьте недоступное или неоднозначное упоминание бота перед отправкой.",
-      "groupReplierNotMember": "Выберите текущего участника комнаты в разделе «Ответы в комнате».",
+      "groupReplierNotMember": "Сначала выберите участника комнаты в разделе «Ответы:».",
       "groupMailNeverStarted": "Это письмо так и не запустило ход.",
+      "groupRemoteCompact": "{{name}} работает на {{host}}, поэтому сжать его контекст отсюда нельзя.",
       "groupRemoteUnreachable": "Не удалось связаться с {{host}}. {{detail}}",
       "groupRemoteUnreachableRetry": "Не удалось связаться с {{host}}. {{detail}} Опубликуйте ещё раз, чтобы повторить попытку.",
       "composioKeyCantCreateSessions": "Этот ключ Composio не может создавать сессии. Требуется разрешение {{permission}}.",
@@ -10342,7 +10350,7 @@
       "offlineSeenJustNow": "Не в сети · был только что",
       "seenAgo": "Был {{ago}} назад",
       "seenJustNow": "Был только что",
-      "clear": "Убрать",
+      "clearAll": "Убрать все",
       "idle": "В ожидании",
       "results": "Результаты",
       "needYouCount_one": "{{count}} ждёт вас",
@@ -10743,7 +10751,16 @@
     "filteredTitle": "Нет рабочих пространств с такими фильтрами",
     "clearFilters": "Сбросить фильтры",
     "emptyBody": "Создайте рабочее пространство, и оно появится здесь.",
-    "search": "Поиск рабочих пространств"
+    "search": "Поиск рабочих пространств",
+    "simple": {
+      "children_few": "{{count}} дочерних рабочих пространства",
+      "children_many": "{{count}} дочерних рабочих пространств",
+      "children_one": "{{count}} дочернее рабочее пространство",
+      "children_other": "{{count}} дочерних рабочих пространства",
+      "more": "Ещё {{count}}",
+      "pullRequest": "Пул-реквест {{state}}",
+      "showFewer": "Свернуть"
+    }
   },
   "crashReport": {
     "sent": "Отчёт о сбое отправлен.",

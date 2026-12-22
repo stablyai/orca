@@ -109,6 +109,7 @@ export function runWorktreeDeleteWithToast(
             }),
           worktreeId,
           executionHostId: target.executionHostId,
+          dismissWhenRowRemoved: true,
           worktreeName,
           nestedRemovalTarget: route ? target : undefined,
           onNestedDeleted: () => options.onForceDeleted?.(target),
@@ -159,7 +160,7 @@ export function runWorktreeDeleteWithToast(
             'auto.components.sidebar.delete.worktree.flow.ae57cbf6e4',
             'Failed to delete workspace'
           ),
-          { description: error, ...(fallbackAction ? { action: fallbackAction } : {}) }
+          { description: shownError, ...(fallbackAction ? { action: fallbackAction } : {}) }
         )
       }
     )
