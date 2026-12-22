@@ -15,15 +15,7 @@ import type { resolveCommandOnLocalPath } from '../../../ipc/command-path/comman
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
 import type { AntigravityCredentialSlot } from '../../../antigravity/native-credential-slot'
-import {
-  ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS,
-  ANTIGRAVITY_USAGE_TIMEOUT_MS,
-  ANTIGRAVITY_VERSION_ARGS,
-  ANTIGRAVITY_VERSION_TIMEOUT_MS,
-  antigravityCommandName,
-  antigravityUsageArgsForVersion,
-  parseAntigravityVersionOutput
-} from './antigravity-usage-command'
+import * as usageCommand from './antigravity-usage-command'
 import {
   antigravityUsageCancelled as cancelled,
   antigravityUsageFailed as failed,
@@ -128,7 +120,7 @@ async function readAntigravityUsage(
   if (options.signal?.aborted) {
     return cancelled(now())
   }
-  const command = antigravityCommandName()
+  const command = usageCommand.antigravityCommandName()
   const wslLabel = `WSL (${wsl?.wslDistro ?? 'default distro'})`
   const location = wsl ? `in ${wslLabel}` : 'on this machine'
   const notFound = (): ProviderRateLimits =>
@@ -190,7 +182,7 @@ async function readAntigravityUsage(
       const { signal, explicitRefresh } = options
       const result = await profileUsage(hostRunner, signal, undefined, explicitRefresh)
       if (result === 'sign-in-hold') {
-        return signInHold(ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS, now())
+        return signInHold(usageCommand.ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS, now())
       }
       if (result === false) {
         return unavailable(
@@ -238,8 +230,8 @@ async function readAntigravityUsage(
   } else {
     // WSL runs cannot cheaply stat the guest binary; recheck before spending quota on /usage.
     const versionRun = await (runWslVersion ?? run)(
-      ANTIGRAVITY_VERSION_ARGS,
-      ANTIGRAVITY_VERSION_TIMEOUT_MS
+      usageCommand.ANTIGRAVITY_VERSION_ARGS,
+      usageCommand.ANTIGRAVITY_VERSION_TIMEOUT_MS
     )
     if (options.signal?.aborted) {
       return cancelled(now())
@@ -253,7 +245,7 @@ async function readAntigravityUsage(
         ? wslLoginEnvUnavailable(wslLabel, now())
         : notFound()
     }
-    detectedVersion = parseAntigravityVersionOutput(versionRun)
+    detectedVersion = usageCommand.parseAntigravityVersionOutput(versionRun)
   }
   const versionGate = gateAntigravityUsageVersion(detectedVersion, activeSlot, now())
   if (!versionGate.ok) {
@@ -271,8 +263,8 @@ async function readAntigravityUsage(
     return beforeBlocked
   }
   const result = await run(
-    antigravityUsageArgsForVersion(versionGate.version),
-    ANTIGRAVITY_USAGE_TIMEOUT_MS
+    usageCommand.antigravityUsageArgsForVersion(versionGate.version),
+    usageCommand.ANTIGRAVITY_USAGE_TIMEOUT_MS
   )
 
   return classifyUsage(result, runtimeKey, now, options.signal, wsl ? wslLabel : undefined)
@@ -305,7 +297,7 @@ function classifyUsage(
     (result.timedOut || result.code !== 0) &&
     stderrShowsInteractiveSignIn(result.stderr)
   ) {
-    return signInHold(ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS, now())
+    return signInHold(usageCommand.ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS, now())
   }
   if (result.timedOut) {
     return timedOut(now())

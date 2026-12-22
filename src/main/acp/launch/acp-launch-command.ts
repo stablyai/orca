@@ -22,17 +22,9 @@ import {
   copyBesidePinnedMembersAsync,
   resolveInstalledRuntimeReleaseAsync
 } from '../../node-runtime/managed-runtime-release-async'
-import {
-  isUnderWindowsDriveMount,
-  isWslGuestProcessAsync,
-  readGuestWindowsDriveMountsAsync,
-  withoutWindowsDriveMountDirs
-} from '../../wsl/filesystem/wsl-guest-windows-drive-path'
+import * as wsl from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { STRUCTURED_CHILD_ENV_TO_DELETE } from '../../runtime/agent-session/environment/structured-session-child-env'
-import {
-  inheritWindowsDiscoveryPath,
-  readWindowsDiscoveryPath
-} from '../../pty/environment/windows-app-path'
+import * as windows from '../../pty/environment/windows-app-path'
 import type {
   AcpHostBackendInput,
   AcpHostBackendSettings,
@@ -50,7 +42,7 @@ const acpSearchPath = (
   homePath: string
 ): string =>
   [
-    readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path,
+    windows.readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path,
     ...spec.installDirectories({ env, homePath })
   ]
     .filter((entry): entry is string => Boolean(entry))
@@ -162,7 +154,7 @@ export function selectAcpHostAccountHomeForCatalog(
   settings: AcpHostBackendSettings,
   now = Date.now()
 ): Promise<AgentSessionAccountHome | null> {
-  const pathEnv = readWindowsDiscoveryPath(shellEnv) ?? shellEnv.PATH ?? shellEnv.Path
+  const pathEnv = windows.readWindowsDiscoveryPath(shellEnv) ?? shellEnv.PATH ?? shellEnv.Path
   const homeEnv = shellEnv.HOME ?? shellEnv.USERPROFILE
   const key = JSON.stringify([
     stateDirectory,
@@ -189,7 +181,7 @@ function stripWslDriveMountDirs(
 ): string | null {
   if (guestMounts.length > 0) {
     const value = pathValue ?? process.env.PATH ?? null
-    return value === null ? null : withoutWindowsDriveMountDirs(value, guestMounts)
+    return value === null ? null : wsl.withoutWindowsDriveMountDirs(value, guestMounts)
   }
   if (!isWslGuest) {
     return pathValue
@@ -217,14 +209,15 @@ export async function findHostProgram(
   }
 ): Promise<string | null> {
   const homePath = env.HOME ?? env.USERPROFILE
-  const path = readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path ?? null
+  const path = windows.readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path ?? null
   const combinedPath =
     installDirectories.length > 0
       ? [path, ...installDirectories].filter(Boolean).join(delimiter)
       : path
-  const guestMounts = options?.guestWindowsDriveMounts ?? (await readGuestWindowsDriveMountsAsync())
+  const guestMounts =
+    options?.guestWindowsDriveMounts ?? (await wsl.readGuestWindowsDriveMountsAsync())
   const isWslGuest =
-    options?.isWslGuest ?? (guestMounts.length > 0 || (await isWslGuestProcessAsync(env)))
+    options?.isWslGuest ?? (guestMounts.length > 0 || (await wsl.isWslGuestProcessAsync(env)))
   const resolve = options?.resolveCommand ?? resolveCliCommandAsync
   const resolved = await resolve(command, {
     pathEnv: stripWslDriveMountDirs(combinedPath, guestMounts, isWslGuest),
@@ -234,7 +227,7 @@ export async function findHostProgram(
     return null
   }
   if (guestMounts.length > 0) {
-    return isUnderWindowsDriveMount(resolved, guestMounts) ? null : resolved
+    return wsl.isUnderWindowsDriveMount(resolved, guestMounts) ? null : resolved
   }
   return isWslGuest && WINDOWS_DRIVE_MOUNT.test(resolved) ? null : resolved
 }
@@ -255,7 +248,7 @@ export async function acpHostBackendInput(
     return null
   }
   const env = { ...shellEnv }
-  inheritWindowsDiscoveryPath(shellEnv, env)
+  windows.inheritWindowsDiscoveryPath(shellEnv, env)
   const envToDelete = [
     ...STRUCTURED_CHILD_ENV_TO_DELETE,
     ...(backend.spec.scrubEnvironment?.(env, inherited) ?? [])
