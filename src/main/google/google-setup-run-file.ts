@@ -84,19 +84,26 @@ export class GoogleSetupRunFile {
     private readonly readSync: () => string
   ) {}
 
+  private handleReadError(error: unknown): void {
+    if (error instanceof SyntaxError || error instanceof z.ZodError) {
+      console.warn('[bots] invalid Google setup runs file')
+    } else if (!isDefinitiveAbsence(error)) {
+      this.readFailed = true
+      return
+    }
+    this.runs ??= {}
+  }
+
   all(): Runs {
-    if (!this.runs) {
-      // A failed async load must not send the download watch back to synchronous I/O.
-      if (this.readFailed) {
-        return {}
-      }
+    // An unreadable profile must stay retryable and never be overwritten as empty.
+    if (!this.runs && !this.readFailed) {
       try {
         this.runs = FileSchema.parse(JSON.parse(this.readSync())).runs
-      } catch {
-        this.runs = {}
+      } catch (error) {
+        this.handleReadError(error)
       }
     }
-    return this.runs
+    return this.runs ?? {}
   }
 
   /** Wait only for this bot's decisions. Receipt retries must not block setup reads. */
@@ -115,14 +122,11 @@ export class GoogleSetupRunFile {
           this.runs ??= runs
         },
         (error: unknown) => {
-          if (error instanceof SyntaxError || error instanceof z.ZodError) {
-            console.warn('[bots] invalid Google setup runs file')
-          } else if (!isDefinitiveAbsence(error)) {
-            this.readFailed = true
+          this.handleReadError(error)
+          if (!this.runs) {
             this.loading = null
             throw error
           }
-          this.runs ??= {}
         }
       )
     return this.loading

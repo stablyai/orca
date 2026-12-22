@@ -209,7 +209,7 @@ describe('writing the waiting card again', () => {
     expect(restarted.get(bot)?.cardWrites).toEqual({})
   })
 
-  it('deletes one bot without losing other runs across streamed file chunks', async () => {
+  it('preserves a large profile when a read fails before deleting one bot', async () => {
     const file = join(dir, 'runs.json')
     const rows = Array.from({ length: 250 }, (_, index) => {
       const botId = `bot-${index}`
@@ -225,7 +225,11 @@ describe('writing the waiting card again', () => {
       ]
     })
     writeFileSync(file, JSON.stringify({ runs: Object.fromEntries(rows) }))
-    await runs.forget('bot-15')
+    let target = dir
+    const recovering = new GoogleSetupRuns(() => target)
+    expect(recovering.list()).toEqual([])
+    target = file
+    await recovering.forget('bot-15')
     const restarted = new GoogleSetupRuns(() => file)
     await restarted.load()
     expect(restarted.list()).toHaveLength(249)
