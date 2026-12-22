@@ -81,6 +81,7 @@ it.each(['opencode', 'opencode2', 'pi', 'omp'] as const)(
       ]) {
         applyHookSettings(server, settings)
         reply = Promise.withResolvers<Response>()
+        expect(server.getStatusSnapshotForPane(PANE)).toEqual([])
         await send(settings === on ? 'fresh' : 'disabled')
         expect((await reply.promise).status).toBe(204)
         expect(server.getStatusSnapshotForPane(PANE)).toHaveLength(settings === on ? 1 : 0)
