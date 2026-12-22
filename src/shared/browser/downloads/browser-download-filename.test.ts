@@ -45,6 +45,11 @@ it('fits a long download name, and its numbered copies, within the saving platfo
   expect(
     buildBrowserDownloadCollisionCandidate(windowsName, 1, downloadFilenameLimit('win32'))
   ).toBe(`${'文'.repeat(243)} (1).tar.gz`)
+  const script = normalizeBrowserDownloadFilename(`${'文'.repeat(300)}.USER.js`, 'win32')
+  expect(script).toBe(`${'文'.repeat(246)}.USER.js`)
+  expect(buildBrowserDownloadCollisionCandidate(script, 1, downloadFilenameLimit('win32'))).toBe(
+    `${'文'.repeat(242)} (1).USER.js`
+  )
   expect(normalizeIncomingDownloadFilename(`..${'a'.repeat(300)} .pdf`, 'linux')).toBe(
     `${'a'.repeat(249)}.pdf`
   )

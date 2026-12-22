@@ -120,9 +120,10 @@ function describeUsageLimitNextStep(
     limit?.resetsAt !== undefined
       ? `the limit resets at ${at(limit.resetsAt)}`
       : 'the agent gave no reset time'
-  return [
-    `Orca has not scheduled a continue for this worker (${reset}). To move the task, ${move}, or wait until the limit resets.`
-  ]
+  const status = limit?.mayContinue
+    ? `Its terminal or account is not ready yet, so Orca could not switch it now (${reset}). If automatic switching has an account with usage left, the worker may continue by itself later. Check on it before giving the task to another agent.`
+    : `Orca has not scheduled a continue for this worker (${reset}).`
+  return [`${status} To move the task, ${move}, or wait until the limit resets.`]
 }
 
 export function describeStop(stop: WorkerTurnStop, context: StopContext): string {

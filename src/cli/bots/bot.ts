@@ -118,6 +118,7 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
     const result = await callBots<BotChatsResult>(client, 'bots.chats', {
+      excludeWorkers: true,
       ...callerChat(),
       ...(botId ? { botId } : {}),
       ...(flags.has('all') ? { all: true } : {})

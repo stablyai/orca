@@ -47,6 +47,14 @@ export class AcpSubagents {
   private readonly pending: AgentChildWorkEvidence[] = []
   private openCount = 0
 
+  acknowledgeStop(id: string): void {
+    const subagent = this.known.get(id)
+    if (subagent && subagent.ended === undefined) {
+      subagent.ended = 'stopped'
+      this.openCount -= 1
+    }
+  }
+
   /** Include settled subagents so they cannot be reclassified as background tasks. */
   has(id: string): boolean {
     return this.known.has(id)

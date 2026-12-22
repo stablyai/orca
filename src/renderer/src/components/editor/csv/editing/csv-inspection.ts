@@ -37,9 +37,10 @@ export function csvSourceRow(viewRow: number, inspectionRows: readonly number[] 
   return viewRow === 0 ? 0 : inspectionRows ? (inspectionRows[viewRow - 1] ?? -1) : viewRow
 }
 
-type CsvInspectionView = {
+export type CsvInspectionView = {
   document: CsvTextDocument | null
   inspectionRows: readonly number[] | null
+  locallyAppliedSource?: string
 }
 
 /** Changing the delimiter can split a quoted multiline record or merge fields. */
@@ -59,15 +60,19 @@ function sameCsvRecord(before: CsvTextDocument, after: CsvTextDocument, index: n
 /** Keep a selected record attached to its source row as the view changes. */
 export function remapCsvInspectionSelection(
   selection: CsvCellSelection | null,
-  { document: before, inspectionRows: previous }: CsvInspectionView,
+  { document: before, inspectionRows: previous, locallyAppliedSource }: CsvInspectionView,
   { document: after, inspectionRows: next }: CsvInspectionView
 ): CsvCellSelection | null {
-  if (!selection) {
+  if (!selection || !before || !after) {
+    return null
+  }
+  // A replacement can put a different record at the same source row.
+  if (before.source !== after.source && after.source !== locallyAppliedSource) {
     return null
   }
   const { firstRow, lastRow, lastColumn } = csvSelectionBounds(selection)
-  if (before?.delimiter !== after?.delimiter) {
-    if (!before || !after || before.source !== after.source || lastColumn >= after.columnCount) {
+  if (before.delimiter !== after.delimiter) {
+    if (before.source !== after.source || lastColumn >= after.columnCount) {
       return null
     }
     for (let row = firstRow; row <= lastRow; row++) {
