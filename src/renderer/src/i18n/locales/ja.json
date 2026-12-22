@@ -2606,7 +2606,7 @@
       "preloadApi": {
         "attachFileAgain": "ファイルをもう一度添付してください。",
         "attachmentOverLimit": "「{{fileName}}」はチャット添付の上限（{{maxMb}} MB）を超えています",
-        "cliManagedOnServer": "CLI 登録は Web ブラウザーではなく Orca サーバー上で管理されます。"
+        "cliManagedOnServer": "CLI 登録は Web ブラウザではなく Orca サーバー上で管理されます。"
       }
     },
     "store": {
@@ -2988,7 +2988,7 @@
               "3de6371df3": "Agent 起動コマンドを構築できませんでした。",
               "67e103dd60": "ワークスペースは作成されましたが、アクティブ化できませんでした。",
               "19c7683acf": "選択した Agent は利用できません。ワークスペースの Agent 設定を確認して、もう一度お試しください。",
-              "8bc45efdbc": "プルリクエストを読み込めませんでした。開けることを確認して、もう一度お試しください。",
+              "8bc45efdbc": "PR を読み込めませんでした。開けることを確認して、もう一度お試しください。",
               "agent": {
                 "ceeeb509b5": "Agent の起動に時間がかかりすぎました。ワークスペースの準備はできています。Agent がアイドル状態になったら {{value0}} を貼り付けてください。"
               }
@@ -3230,8 +3230,8 @@
             "postUpdatePrompt": "{{value0}} で、変更内容と検証方法を添えた完了報告を Linear Issue に投稿します。",
             "moveStateSummary": "作業の進行に合わせて、Linear のワークフロー状態を進めます。",
             "moveStatePrompt": "変更の準備ができたので、{{value0}} で Linear Issue を In Review に移動します。",
-            "attachPrSummary": "プルリクエストまたは MR を作成したら Linear の Issue にリンクします。",
-            "attachPrPrompt": "{{value0}} を使って、このプルリクエストまたは MR をリンク済みの Linear Issue に添付してください。",
+            "attachPrSummary": "PR または MR を作成したら Linear の Issue にリンクします。",
+            "attachPrPrompt": "{{value0}} を使って、この PR または MR をリンク済みの Linear Issue に添付してください。",
             "triageFollowupsSummary": "担当者・優先度・見積もりを設定し、親子関係を持つフォローアップチケットを登録します。",
             "triageFollowupsPrompt": "{{value0}} で Linear Issue をトリアージし（優先度と見積もりを設定）、先送りしたクリーンアップ用に親子関係を持つフォローアップチケットを作成します。"
           }
@@ -3256,8 +3256,8 @@
         "cookie": {
           "import": {
             "toast": {
-              "undecryptableAppBound": "Orca は、このブラウザの Cookie の {{value0}} を復号化できません。アプリバインド暗号化が使用されているためです。 「ファイルから…」を使用して、ファイルから Cookie をインポートできます。",
-              "undecryptableAppBoundMixed": "Orca は、このブラウザの Cookie の {{value0}} を解読できません。このブラウザの Cookie はアプリバインドの暗号化を使用しているためです。 {{value1}} 件以上は別の理由で復号化できませんでした。 「ファイルから…」を使用して、ファイルから Cookie をインポートできます。",
+              "undecryptableAppBound": "Orca は、アプリバインド暗号化が使用されているため、このブラウザの Cookie のうち {{value0}} 件を復号できません。「Cookie ファイル…」から Cookie をインポートできます。",
+              "undecryptableAppBoundMixed": "Orca は、アプリバインド暗号化が使用されているため、このブラウザの Cookie のうち {{value0}} 件を復号できません。ほかに {{value1}} 件を別の理由で復号できませんでした。「Cookie ファイル…」から Cookie をインポートできます。",
               "undecryptableKeyring_one": "システムキーリングが利用できないため、{{value0}} 件の Cookie を復号化できませんでした。ログインキーリングのロックを解除し (または gnome-keyring などのシークレットサービスプロバイダーをインストールし)、再度インポートします。",
               "undecryptableKeyring_other": "システムキーリングが利用できないため、{{value0}} 件の Cookie を復号化できませんでした。ログインキーリングのロックを解除し (または gnome-keyring などのシークレットサービスプロバイダーをインストールし)、再度インポートします。",
               "undecryptableKeyringMixed_one": "システムキーリングが利用できないため、{{value0}} 件の Cookie を復号化できませんでした。ほかに {{value1}} 件の Cookie を別の理由で復号できませんでした。ログインキーリングのロックを解除し (または gnome-keyring などのシークレットサービスプロバイダーをインストールし)、再度インポートします。",
@@ -3275,7 +3275,7 @@
               "locationClientHosted": "{{value0}} 用にこのデバイスに保存しました。",
               "locationRemoteHost": "{{value0}} で読み取り、保存しました。",
               "googleCookiesSkippedLocal": "Google Cookie はインポートされませんでした。このプロファイルを使用して Orca でブラウザを開き、Google にサインインします。",
-              "googleCookiesSkippedClientHosted": "Google Cookie はインポートされませんでした。このプロファイルを使用して {{value0}} ワークスペースのブラウザタブを開き、このデバイスで開きます。次に、Google にサインインします。",
+              "googleCookiesSkippedClientHosted": "Google Cookie はインポートされませんでした。このプロファイルで {{value0}} ワークスペースのブラウザタブを開き（このデバイス上で開きます）、Google にサインインしてください。",
               "googleCookiesSkippedRemoteWorkspace": "Google Cookie はインポートされませんでした。このプロファイルを使用して {{value0}} ワークスペースのブラウザタブを開き、Google にサインインします。",
               "secretToolMissing": "secret-tool がインストールされていないため、Orca は {{browser}} の暗号化された Cookie のうち {{count}} 件を読み取れませんでした。libsecret-tools (またはお使いのディストリビューションの同等パッケージ) をインストールして、もう一度インポートしてください。",
               "cookieKeyLocked": "システムキーリングへのアクセスがロックまたは拒否されたため、Orca は {{browser}} の暗号化された Cookie のうち {{count}} 件を読み取れませんでした。ログインキーリングのロックを解除し、確認が表示されたらアクセスを許可してから、もう一度インポートしてください。",
@@ -3346,7 +3346,7 @@
       },
       "dropSkipReason": {
         "missing": "元のパスにもう存在しません。",
-        "symlink": "シンボリックリンクは接続できません。",
+        "symlink": "シンボリックリンクは添付できません。",
         "permissionDenied": "アクセスが拒否されました。",
         "unsupported": "サポートされていないファイル形式です。"
       },
@@ -3642,7 +3642,7 @@
         }
       },
       "workspacePortBrowserOpen": {
-        "systemBrowserHint": "{{shortcut}}を押しながらクリックするとシステムブラウザーで開きます",
+        "systemBrowserHint": "{{shortcut}} を押しながらクリックするとシステムブラウザで開きます",
         "tooltip": "{{label}}。{{hint}}"
       },
       "worktreePaletteEvidence": {
@@ -3851,7 +3851,7 @@
         "dismiss": "閉じる",
         "folderAccessTitle": "ターミナルが{{folder}}を読み取ることができません",
         "folderAccessDescription": "macOS はこのフォルダーからの Orca のターミナルサービスをブロックしているため、修正されるまでそこで実行されるコマンドは失敗する可能性があります。",
-        "folderAccessFix": "修理"
+        "folderAccessFix": "修正"
       },
       "ipcEvents": {
         "sshManagedServer": {
@@ -4105,7 +4105,7 @@
         "007423f585": "差分コンテンツは利用できません。",
         "a7eb4f4916": "から",
         "21f8dde18a": "インラインコメント",
-        "7a7204417f": "ライン",
+        "7a7204417f": "行",
         "ceb08a733d": "ファイル",
         "85a8170279": "コメントはまだありません。",
         "14423484db": "説明はありません。",
@@ -4226,7 +4226,7 @@
         "4f2fddc2b7": "説明はありません。"
       },
       "LinearIssueTextEditor": {
-        "947ba2d6f4": "保存する",
+        "947ba2d6f4": "で保存",
         "04d73b72dc": "Issue のタイトル",
         "1e08a1ec80": "タイトルは必須です"
       },
@@ -4361,7 +4361,7 @@
         "hostConnectionFailed": "接続に失敗しました",
         "defaultBranchUpdateFailed": "プロジェクトのデフォルトブランチを更新できませんでした。再試行。",
         "setLocation": "プロジェクトの場所を設定する",
-        "setLocationOnHost": "プロジェクトの場所を {{host}} に設定します",
+        "setLocationOnHost": "{{host}} でプロジェクトの場所を設定",
         "setLocationTooltip": "フォルダーを選択するか、このプロジェクトを {{host}} にクローンします。",
         "connect": "接続",
         "reconnect": "再接続",
@@ -4966,7 +4966,7 @@
         "8acbdd3961": "ステータスバーに最小化する",
         "17412483da": "インストール可能",
         "47126bcf57": "手動でダウンロードする",
-        "3553a8672f": "最後のエラー",
+        "3553a8672f": "詳細",
         "90559b14e3": "これにより、再起動後にプロセス全体の Electron ネットワークスイッチがオンになります。 HTTP/2 アップデートのダウンロードを拒否する企業の VPN またはプロキシに使用します。",
         "558842597d": "アップデートをダウンロード中",
         "f58b5c57a6": "新規：",
@@ -5528,12 +5528,12 @@
         "cleanup": {
           "WorkspaceCleanupDialog": {
             "bbb1ab6a6f": "{{value0}} を選択",
-            "7eee951968": "作業場の安全性の確認",
+            "7eee951968": "ワークスペースをスキャン中",
             "191f0bc98e": "閉じる",
             "662b8ec3f8": "ワークスペースのクリーンアップスキャンに失敗しました",
-            "0e2d235c63": "非アクティブなワークスペースのスキャン準備完了",
-            "4a35c08764": "レビュー",
-            "47123d0108": "非アクティブなワークスペースをスキャンしています。これを閉じて戻ってきても構いません。",
+            "0e2d235c63": "ワークスペースのスキャンが完了しました",
+            "4a35c08764": "確認",
+            "47123d0108": "ワークスペースの情報を収集しています。このまま閉じて後で戻ることができます。",
             "mergedStatus": "マージ済み",
             "74f6c16279": "戻る"
           },
@@ -7276,7 +7276,7 @@
           "SourceControlActionVariableChips": {
             "1b77798d5f": "変数",
             "6b921a0ac2": "例",
-            "4bf6d88039": "（空の）",
+            "4bf6d88039": "（空）",
             "7377483644": "このワークスペース"
           }
         }
@@ -9363,7 +9363,7 @@
           "stepAllow": "「ファイルとフォルダ」で Orca を許可する",
           "openSystemSettings": "システム設定を開く",
           "stepRestart": "Orca のターミナルサービスを再起動",
-          "restartConsequence": "ターミナルを開くと Agent が再起動します。",
+          "restartConsequence": "開いているターミナルと Agent は再起動されます。",
           "restarting": "再起動中…",
           "restart": "再起動",
           "restartFailed": "再起動に失敗しました。 「設定」→「ターミナル」→「セッションの管理」から再試行してください。",
@@ -17533,7 +17533,7 @@
           "217beb0658": "GitHub",
           "4983ae7433": "Personal API キーを使用して Linear アクセスを追加します。フルアクセスキーは、キーの所有者がアクセスできるすべてのチームを表示できます。",
           "d6e5dba05a": "サインイン",
-          "0b4a7d23ab": "サインインする",
+          "0b4a7d23ab": "サインイン中",
           "linearWorkspacesLinkedSingular": "{{count}} 個のワークスペースがリンクされました。いつでも別のワークスペースを追加したり、制限付きキーを置き換えたりできます。",
           "linearWorkspacesLinkedPlural": "{{count}} 個のワークスペースがリンクされました。いつでも別のワークスペースを追加したり、制限付きキーを置き換えたりできます。"
         },
@@ -17563,7 +17563,7 @@
           "ae3b00ca82": "GitHub タスクをセットアップする",
           "ff92d15436": "Orca は、Agent の作業が完了したとき、またはサポートが必要になったときに通知します。",
           "b054332836": "通知を設定する",
-          "f396db9f20": "まるで家にいるような気分にさせてくれる",
+          "f396db9f20": "自分好みにカスタマイズ",
           "198b148b3c": "デフォルトの Agent を選択",
           "windowsTerminalTitle": "Windows ターミナルの既定値を設定",
           "windowsTerminalSubtitle": "新規ペインで使う既定のシェルと、ターミナルでの右クリックの動作を選びます。",
@@ -17728,7 +17728,7 @@
           },
           "SetProjectLocationDialog": {
             "title": "プロジェクトの場所を設定する",
-            "description": "{{project}} が {{host}} に住んでいる場所を選択してください。",
+            "description": "{{host}} 上の {{project}} の場所を選択してください。",
             "browseFolder": "フォルダーを参照",
             "browseFolderHelp": "このホスト上の既存のチェックアウトまたはフォルダーを使用します。",
             "cloneFromUrl": "URL からクローン",
@@ -18033,11 +18033,11 @@
           "FloatingTerminalToggleButton": {
             "3b04b065b5": "フローティングワークスペースを表示",
             "4cb418b991": "フローティングワークスペースを表示、新規アクティビティ",
-            "5785dd9148": "フローティングワークスペースを最小限に抑える"
+            "5785dd9148": "フローティングワークスペースを最小化"
           },
           "FloatingTerminalWindowControls": {
             "2f6054342c": "最小化",
-            "1bbaa0302f": "フローティングワークスペースを最小限に抑える",
+            "1bbaa0302f": "フローティングワークスペースを最小化",
             "3f4ca29961": "フローティングワークスペースを最大化する",
             "1c79cba25d": "フローティングワークスペースを復元する",
             "648352c51f": "フローティングワークスペースで {{value0}} を開く",
@@ -19643,7 +19643,7 @@
                     },
                     "results": {
                       "title": "結果を見つける",
-                      "body": "実行には、オートメーションがいつ実行されたか、何が起こったか、およびその出力を検査する場所が表示されます。"
+                      "body": "「実行」では、オートメーションがいつ実行されたか、何が起きたか、出力をどこで確認できるかが表示されます。"
                     }
                   },
                   "client": {
@@ -19725,11 +19725,11 @@
                     },
                     "filter": {
                       "title": "必要な作業だけに絞り込む",
-                      "body": "プリセットと検索で issues、レビュー、merge requests、タスクを絞り込みます。"
+                      "body": "プリセットと検索で Issue、レビュー、MR、タスクを絞り込みます。"
                     },
                     "start": {
                       "title": "作業アイテムから始める",
-                      "body": "タスク、issue、レビュー、merge request で開始または開くを押すと、そのコンテキストをワークスペースに取り込めます。"
+                      "body": "タスク、Issue、レビュー、または MR で「開始」または「オープン」を使うと、そのコンテキストをワークスペースに取り込めます。"
                     }
                   },
                   "floating": {
@@ -20831,7 +20831,7 @@
           "unavailable": "PR チェックはフォルダーワークスペースでのみ表示されます。",
           "refresh": "PR チェックを更新",
           "emptyTitle": "紐づくワークツリーはまだありません",
-          "emptyCopy": "このフォルダーワークスペースにワークツリーを添付すると、ここに PR チェックが表示されます。",
+          "emptyCopy": "このフォルダーワークスペースにワークツリーが紐づくと、ここに PR チェックが表示されます。",
           "openReviewExternally": "{{value0}} を外部で開く",
           "showDetails": "{{value0}} の PR チェック詳細を表示",
           "hideDetails": "{{value0}} の PR チェック詳細を非表示",
@@ -21024,7 +21024,7 @@
           "signout": {
             "confirm": {
               "title": "Orca からログアウトしますか？",
-              "description": "このデバイスで Orca からログアウトします。ローカルのプロジェクトとワークツリーには影響しません。",
+              "description": "再度サインインするまで、アーティファクトと Orca Relay は利用できなくなります。ローカルのプロジェクトとワークツリーには影響しません。",
               "cancel": "キャンセル",
               "action": "サインアウト"
             }
@@ -21291,7 +21291,7 @@
         "labelsAtIdLimit": "絞り込める上限（{{value0}} 件のチームラベル）に達しています。上限を超えて選択した項目は除外されます。"
       },
       "WorktreeBaseFallbackDialog": {
-        "title": "ローカル拠点から作るワークスペース",
+        "title": "ローカルのベース参照からワークスペースを作成しました",
         "description": "リモート追跡参照「{{value0}}」が利用できないため、Orca は代わりにローカルの「{{value1}}」を使用しました。このワークスペースには、最新のリモート変更が含まれていない可能性があります。",
         "dismiss": "了解"
       },
@@ -21769,7 +21769,7 @@
         "timedOut": "GitLab ジョブのログの読み込みがタイムアウトしました。"
       },
       "githubCheckDetailsTimeout": {
-        "timedOut": "ロードチェックの詳細がタイムアウトしました。"
+        "timedOut": "チェックの詳細の読み込みがタイムアウトしました。"
       },
       "gitlabIpcTimeout": {
         "timedOut": "GitLab との通信でタイムアウトになりました。"
