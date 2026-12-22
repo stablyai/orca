@@ -60,11 +60,14 @@ function mount(main: Partial<typeof window.api.settings> = {}) {
       <Toaster />
     </TooltipProvider>
   )
-  const fail = (failed: AgentHookInstallStatus[]) =>
+  const fail = (
+    failed: AgentHookInstallStatus[],
+    agents: AgentHookEdit['agents'] = failed.map((status) => status.agent)
+  ) =>
     act(async () =>
       notify({
         kind: 'settled',
-        agents: failed.map((status) => status.agent),
+        agents,
         failed,
         enabled: true,
         origin: 'master'
@@ -213,6 +216,34 @@ it('Try again never turns hooks back on after the user turned them off', async (
   // Sonner draws a new toast on the next timer.
   await act(() => new Promise<void>((resolve) => setTimeout(resolve)))
   expect(screen.queryAllByRole('alertdialog')).toEqual([])
+})
+
+it('offers a failed save again only until the next saved hook choice, and never clears it for an older success', async () => {
+  const settings = { ...getDefaultSettings('/qa'), agentStatusHooksEnabled: false }
+  const choose = (choice: Partial<typeof settings>): Promise<void> =>
+    act(async () => useAppStore.setState({ settings: { ...settings, ...choice } }))
+  useAppStore.setState({ settings, detectedAgentIds: ['claude', 'codex'] })
+  const save = Promise.withResolvers<never>()
+  const { fail } = mount({ set: () => save.promise })
+  // Off from the command line keeps the switch off but drops the automatic mark, and a change can be undone.
+  const automatic = { version: 3, phase: 'settled', autoOff: true } as const
+  await choose({ agentHookAdmission: automatic })
+  const late = setAllAgentHooks(true)
+  await choose({ agentHookAdmission: { version: 3, phase: 'settled' } })
+  await choose({ agentHookAdmission: automatic })
+  save.reject(new Error('disk I/O error'))
+  await act(() => late)
+  await act(() => new Promise<void>((resolve) => setTimeout(resolve)))
+  expect(screen.queryAllByRole('alertdialog')).toEqual([])
+
+  await act(() => setAllAgentHooks(true))
+  await screen.findByRole('alertdialog', {
+    name: 'Couldn’t turn on live status for Claude and Codex'
+  })
+  await fail([], ['claude', 'codex'])
+  expect(screen.getAllByRole('alertdialog')).toHaveLength(1)
+  await choose({ agentHookAdmission: { version: 3, phase: 'settled' } })
+  await waitFor(() => expect(screen.queryAllByRole('alertdialog')).toEqual([]))
 })
 
 it('keeps another agent’s late failure but not one a newer edit replaced', async () => {

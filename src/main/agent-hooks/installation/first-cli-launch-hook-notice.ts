@@ -121,11 +121,7 @@ export function firstLocalCliHookListener(
   return isAwaitingLaunch(settings) ? noteFirstLocalCliHook : undefined
 }
 
-/**
- * A desktop Settings edit that installed or removed hooks. Call when it commits; the returned step takes its result.
- * A global switch from Chat to CLI that installed every targeted agent shows the notice; any switch to CLI
- * and the main switch report which agents failed.
- */
+/** Call when a desktop Settings edit that installed or removed hooks commits; the returned step takes its result. */
 export function noteAgentHookSettingsEdit(
   store: FirstCliLaunchStore,
   before: NoticeSettings,

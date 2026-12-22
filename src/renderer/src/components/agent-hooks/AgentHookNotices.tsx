@@ -10,7 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { normalizeAgentHookWriteTarget } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHookEdit } from '../../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
@@ -38,7 +38,6 @@ function openAgentStatusHooksSetting(): void {
 
 function CliHooksOnCard(): React.JSX.Element {
   const t = useTranslate()
-  const turnOff = (): void => void setAllAgentHooks(false)
   return (
     <div data-toast-card className={CARD_CLASS}>
       <div role="status">
@@ -59,7 +58,12 @@ function CliHooksOnCard(): React.JSX.Element {
             {t('agentHooks.noticeSettingsLink', 'Settings › Agents')}
           </Button>
           <div className="ml-auto flex gap-2">
-            <Button type="button" variant="secondary" size="sm" onClick={turnOff}>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => void setAllAgentHooks(false)}
+            >
               {t('agentHooks.turnOff', 'Turn off')}
             </Button>
             <Button type="button" size="sm" onClick={() => toast.dismiss(NOTICE_TOAST_ID)}>
@@ -78,7 +82,7 @@ type FailedAgentHook = { agent: TuiAgent } & Partial<Omit<AgentHookInstallStatus
 /** Nothing failed by name when the main switch did not save before any agent was detected. */
 type AgentHookFailure = Omit<AgentHookEdit, 'agents'> & { failed: FailedAgentHook[] }
 
-// The agents each unanswered edit still speaks for: a newer edit takes its agents, the main switch takes all.
+// The agents each unanswered edit still speaks for: a newer edit takes its agents, a newly saved choice takes all.
 const pendingEdits = new Set<Set<TuiAgent>>()
 
 let shownFailure: (AgentHookFailure & { id: string | number }) | null = null
@@ -104,16 +108,22 @@ function dismissFailure(): void {
   }
 }
 
-/** A newer edit or a later success of these agents drops them from the toast. */
+/** A newer edit or a later success of these agents drops them from the toast; an unsaved edit goes as a whole. */
 function retireFailure(agents: readonly TuiAgent[]): void {
-  const failed = shownFailure?.failed.filter(({ agent }) => !agents.includes(agent))
-  if (shownFailure && failed?.length !== shownFailure.failed.length) {
-    return failed?.length ? showFailure({ ...shownFailure, failed }) : dismissFailure()
+  if (shownFailure) {
+    const { failed, retry } = shownFailure
+    const left = failed.filter(({ agent }) => retry === 'saved' && !agents.includes(agent))
+    return left.length ? showFailure({ ...shownFailure, failed: left }) : dismissFailure()
   }
 }
 
 function settleEdit(agents: readonly TuiAgent[], failure: AgentHookFailure): void {
-  return failure.failed.length ? showFailure(failure) : retireFailure(agents)
+  if (failure.failed.length) {
+    showFailure(failure)
+  } else if (shownFailure?.retry === 'saved') {
+    // A success says nothing about a later save that failed.
+    retireFailure(agents)
+  }
 }
 
 function tryAgain({ failed, enabled, origin, retry }: AgentHookFailure): void {
@@ -131,9 +141,7 @@ function tryAgain({ failed, enabled, origin, retry }: AgentHookFailure): void {
 /** Turns these agents' hooks on or off and shows one toast for those that failed. */
 export async function editAgentHooks(edit: AgentHookEdit): Promise<void> {
   const { agents, enabled, origin } = edit
-  for (const older of pendingEdits) {
-    agents.forEach((agent) => older.delete(agent))
-  }
+  pendingEdits.forEach((older) => agents.forEach((agent) => older.delete(agent)))
   const pending = new Set(agents)
   pendingEdits.add(pending)
   retireFailure(agents)
@@ -143,13 +151,15 @@ export async function editAgentHooks(edit: AgentHookEdit): Promise<void> {
     failed = (await window.api.settings.setAgentHookEnabled?.(edit)) ?? []
   } catch (error) {
     console.error('Failed to save agent hooks:', error)
+    if (!pendingEdits.has(pending)) {
+      return
+    }
     failed = agents.map((agent) => ({ agent }))
     retry = edit.retry ?? 'unsaved'
   }
-  if (pendingEdits.delete(pending)) {
-    failed = failed.filter(({ agent }) => pending.has(agent))
-    settleEdit([...pending], { failed, enabled, origin, retry })
-  }
+  pendingEdits.delete(pending)
+  failed = failed.filter(({ agent }) => pending.has(agent))
+  settleEdit([...pending], { failed, enabled, origin, retry })
 }
 
 /** The main switch: main reports failed installs and removals, so only a failed save is handled here. */
@@ -180,10 +190,7 @@ export async function setAllAgentHooks(enabled: boolean): Promise<void> {
 function CopySettingsPaths({
   paths,
   children
-}: {
-  paths: string[]
-  children?: React.ReactNode
-}): React.JSX.Element {
+}: React.PropsWithChildren<{ paths: string[] }>): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const { copyText, status } = useClipboardTextCopyFeedback(paths.join('\n'))
@@ -235,10 +242,11 @@ function failureCause(failed: FailedAgentHook): FailureCause | undefined {
 /** One sentence when every agent failed for the same known cause; otherwise the title stands alone. */
 function failureBody(failed: FailedAgentHook[], vars: { agent: string }, t: Translate) {
   const [cause, ...otherCauses] = new Set(failed.map(failureCause))
-  if (!cause || otherCauses.length) {
+  const many = failed.length > 1
+  const single = cause === 'not_found' || cause === 'version'
+  if (!cause || otherCauses.length || (many && single)) {
     return null
   }
-  const many = failed.length > 1
   let fileSentence: string
   switch (cause) {
     case 'save':
@@ -246,13 +254,13 @@ function failureBody(failed: FailedAgentHook[], vars: { agent: string }, t: Tran
     case 'disk_full':
       return t('agentHooks.failedDiskFull', 'Your disk is full.')
     case 'not_found':
-      return many
-        ? null
-        : t('agentHooks.failedNotFound', 'Orca couldn’t find {{agent}} on this computer.', vars)
+      return t('agentHooks.failedNotFound', 'Orca couldn’t find {{agent}} on this computer.', vars)
     case 'version':
-      return many
-        ? null
-        : t('agentHooks.failedVersion', 'This {{agent}} version doesn’t support live status.', vars)
+      return t(
+        'agentHooks.failedVersion',
+        'This {{agent}} version doesn’t support live status.',
+        vars
+      )
     case 'parse':
       fileSentence = many
         ? t(
@@ -348,21 +356,30 @@ function FailedCard(failure: AgentHookFailure): React.JSX.Element {
 
 /** Root-mounted: the notice at the first CLI launch and after a global switch to CLI, and the failures main reports. */
 export function AgentHookNotices(): null {
-  // The store holds committed settings only, so a rolled-back save keeps the notices.
-  const hooksOff = useAppStoreKey(
-    'settings',
-    (settings) => settings?.agentStatusHooksEnabled === false
-  )
   useEffect(() => {
-    if (hooksOff) {
-      toast.dismiss(NOTICE_TOAST_ID)
-    }
-    pendingEdits.clear()
-    // Main can report what this change failed to do before the store shows it, so only the opposite goes.
-    if (shownFailure?.enabled === hooksOff) {
-      dismissFailure()
-    }
-  }, [hooksOff])
+    // The store holds committed settings only, so a rolled-back save changes nothing here.
+    let saved = useAppStore.getState().settings
+    return subscribeAppStoreKeys(['settings'], () => {
+      const was = saved
+      saved = useAppStore.getState().settings
+      const off = saved?.agentStatusHooksEnabled === false
+      const switched = off !== (was?.agentStatusHooksEnabled === false)
+      if (
+        !switched &&
+        JSON.stringify(saved?.agentHookAdmission) === JSON.stringify(was?.agentHookAdmission)
+      ) {
+        return
+      }
+      pendingEdits.clear()
+      if (off) {
+        toast.dismiss(NOTICE_TOAST_ID)
+      }
+      // Main can report what this change failed to do before the store shows it, so only the opposite goes.
+      if (shownFailure?.retry === 'unsaved' || (switched && shownFailure?.enabled === off)) {
+        dismissFailure()
+      }
+    })
+  }, [])
   useEffect(
     () =>
       window.api.settings.onAgentHookNotice?.((notice) => {
