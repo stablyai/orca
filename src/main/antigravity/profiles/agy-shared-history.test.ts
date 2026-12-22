@@ -1,3 +1,4 @@
+import { savedAntigravityHistoryDirs } from '../../ai-vault/discovery/ai-vault-scan-roots'
 import * as fs from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -136,27 +137,30 @@ it('uses saved terminal indexes only for missing folders in shared history', asy
     join(profile, 'antigravity-cli/history.jsonl'),
     [row('first', '/saved'), row('second', '/other')].join('\n')
   )
-  await withAntigravityWorkspaceScan({ discoveries: [] }, async ({ resolver }) => {
-    const lookup = async (sessionId: string) =>
-      (
-        await resolver.enrich(
-          {
-            agent: 'antigravity',
-            sessionId,
-            cwd: null,
-            filePath: join(
-              sharedAgyHistory(),
-              'brain',
+  await withAntigravityWorkspaceScan(
+    { discoveries: [], profileDirs: await savedAntigravityHistoryDirs() },
+    async ({ resolver }) => {
+      const lookup = async (sessionId: string) =>
+        (
+          await resolver.enrich(
+            {
+              agent: 'antigravity',
               sessionId,
-              '.system_generated/logs/transcript.jsonl'
-            )
-          },
-          path
-        )
-      ).cwd
-    expect(await lookup('first')).toBe('/shared')
-    expect(await lookup('second')).toBe('/other')
-  })
+              cwd: null,
+              filePath: join(
+                sharedAgyHistory(),
+                'brain',
+                sessionId,
+                '.system_generated/logs/transcript.jsonl'
+              )
+            },
+            path
+          )
+        ).cwd
+      expect(await lookup('first')).toBe('/shared')
+      expect(await lookup('second')).toBe('/other')
+    }
+  )
 })
 it('publishes a terminal copy through the shared store directory links', async () => {
   const { stageAntigravitySessionMigration } = await import('../antigravity-session-migration')
