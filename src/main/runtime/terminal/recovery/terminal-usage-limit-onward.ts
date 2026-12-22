@@ -23,11 +23,12 @@ import {
   type TerminalLimitSwitchOutcome,
   type TerminalUsageLimitDeps
 } from './terminal-usage-limit-detect'
-import { isEquivalentPaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { paneIdentityKey } from '../../../../shared/workspace-layout/stable-pane-id'
 
 export type PendingTerminalOnward = {
   provider: AutomaticSwitchProvider
   originalCut: AutomaticAccountSwitchCut['cut']
+  originalId: string
   cutId: string
   ptyId: string
   incarnationId: string | null | undefined
@@ -49,30 +50,24 @@ export function takeTerminalOnward(
   adapter: { provider: AutomaticSwitchProvider; terminal?: unknown } | undefined,
   limit?: AutomaticSwitchTerminalLimit | null
 ): ActiveTerminalOnward | null {
-  let pendingKey = paneKey
-  let pending = map.get(paneKey)
-  if (!pending) {
-    for (const [key, value] of map) {
-      if (isEquivalentPaneKey(key, paneKey)) {
-        pendingKey = key
-        pending = value
-        break
-      }
-    }
+  // Authority transfer removes the working row before the replacement row arrives.
+  if (!row || !map.size) {
+    return null
   }
+  const key = paneIdentityKey(paneKey)
+  const pending = map.get(key)
   if (!pending) {
     return null
   }
-  map.delete(pendingKey)
+  map.delete(key)
   if (
-    !row ||
     !adapter?.terminal ||
-    row?.turnEndDisposition === 'ambiguous' ||
+    row.turnEndDisposition === 'ambiguous' ||
     pending.provider !== adapter.provider
   ) {
     return null
   }
-  const err = row?.mainAgent?.outcome === 'failure' ? row.mainAgent.failure?.error : undefined
+  const err = row.mainAgent?.outcome === 'failure' ? row.mainAgent.failure?.error : undefined
   const isSignedOut =
     (adapter.provider === 'claude' && err === 'authentication_failed') ||
     (adapter.provider === 'codex' && err === 'unauthorized') ||
@@ -109,7 +104,8 @@ export function rememberTerminalOnward<
   },
   previousPty: { ptyId: string; incarnationId?: string | null },
   sourceAccountId: string | null,
-  originalCut: AutomaticAccountSwitchCut['cut']
+  originalCut: AutomaticAccountSwitchCut['cut'],
+  originalId = `terminal:${paneKey}`
 ): void {
   const replaced = terminal.paneForKey?.(paneKey)
   const isNewIncarnation =
@@ -120,18 +116,16 @@ export function rememberTerminalOnward<
   if (typeof acct !== 'string' || acct === sourceAccountId) {
     return
   }
-  for (const key of map.keys()) {
-    if (isEquivalentPaneKey(key, paneKey)) {
-      map.delete(key)
-    }
-  }
+  const key = paneIdentityKey(paneKey)
+  map.delete(key)
   if (map.size >= 64) {
     map.delete(map.keys().next().value!)
   }
-  map.set(paneKey, {
+  map.set(key, {
     provider,
     originalCut,
-    cutId: automaticSwitchCutIdentity(`terminal:${paneKey}`, originalCut),
+    originalId,
+    cutId: automaticSwitchCutIdentity(originalId, originalCut),
     ptyId: replaced!.pty.ptyId,
     incarnationId: replaced!.pty.incarnationId,
     sessionId: replaced!.session?.id,
@@ -150,7 +144,8 @@ export function maybeRememberTerminalOnward(
   cut: AutomaticAccountSwitchCut['cut'],
   outcome: TerminalLimitSwitchOutcome,
   latestStamp: number | undefined,
-  startStamp: number
+  startStamp: number,
+  originalId: string
 ): void {
   if (
     outcome.outcome !== 'moved' ||
@@ -159,7 +154,7 @@ export function maybeRememberTerminalOnward(
   ) {
     return
   }
-  rememberTerminalOnward(map, paneKey, provider, terminal, pty, source, cut)
+  rememberTerminalOnward(map, paneKey, provider, terminal, pty, source, cut, originalId)
 }
 
 export function withTerminalOnwardCut(
@@ -174,6 +169,7 @@ export function withTerminalOnwardCut(
   const { signedOutAt, cause, resetsAt } = onward
   return {
     ...base,
+    id: onward.originalId,
     cut: originalCut,
     launchedAccountId: onwardAccountId,
     onward: {

@@ -42,14 +42,13 @@ export function parsePaneKey(
   return { tabId, leafId, stablePaneId: leafId }
 }
 
-// Leaf UUIDs survive pane break-out; exact match also supports legacy/unparseable keys.
+// Keep even a bare legacy UUID distinct from a live tab's leaf.
+export function paneIdentityKey(paneKey: string): string {
+  return parsePaneKey(paneKey)?.leafId ?? `legacy:${paneKey}`
+}
+
 export function isEquivalentPaneKey(a: string, b: string): boolean {
-  if (a === b) {
-    return true
-  }
-  const aLeaf = parsePaneKey(a)?.leafId
-  const bLeaf = parsePaneKey(b)?.leafId
-  return Boolean(aLeaf && bLeaf && aLeaf === bLeaf)
+  return a === b || paneIdentityKey(a) === paneIdentityKey(b)
 }
 
 export function parseLegacyNumericPaneKey(

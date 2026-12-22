@@ -197,9 +197,9 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
   /** The hook store names the held session in its pane, from a row since the claim. */
   private hookStoreReportsResumeHold(hold: AgentSessionResumeHold): boolean {
     // Why since the claim: the pane's earlier agent may have named the same session.
-    return (this.getAgentProviderSessionRowsForPaneFn?.(hold.paneKey) ?? []).some(
+    return this.getAgentRowsForProviderSession(hold.agent, hold.providerSession).some(
       (row) =>
-        row.paneKey === hold.paneKey &&
+        isEquivalentPaneKey(row.paneKey, hold.paneKey) &&
         agentProviderSessionsEqual(hold.agent, row.providerSession, hold.providerSession) &&
         (row.evidenceObservedAt ?? row.receivedAt) >= hold.claimedAt
     )

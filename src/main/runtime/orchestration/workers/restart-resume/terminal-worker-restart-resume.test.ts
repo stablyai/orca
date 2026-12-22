@@ -57,7 +57,7 @@ function lostWorker(presence: 'working' | 'resting' | 'prompt', index = 0): stri
 function owner(
   overrides: {
     reopen?: () => Promise<{ handle: string } | null>
-    handleForPane?: () => string
+    handleForPane?: () => string | null
     sendPrompt?: () => Promise<boolean | { withheldFor: 'terminal-input' }>
     reportResting?: () => Promise<void>
     waitForAgentReady?: () => Promise<boolean>
@@ -66,7 +66,8 @@ function owner(
     offersChanged?: () => void
     resumeWorkOnRestart?: boolean | (() => boolean)
     paneConversation?: 'own' | 'other' | 'unknown'
-    paneSessions?: () => string[]
+    livePane?: () => string
+    paneSessions?: (key: string) => string[]
     setTimer?: (run: () => void, delayMs: number) => { cancel: () => void }
   } = {}
 ) {
@@ -84,7 +85,7 @@ function owner(
     decideHeldRest: overrides.decideHeldRest ?? (() => {}),
     offersChanged: overrides.offersChanged ?? (() => {}),
     terminalAuthority: () => ({
-      paneKey: 'tab_new:leaf_new',
+      paneKey: overrides.livePane?.() ?? 'tab_new:leaf_new',
       processIncarnation: 'pty-new:22222222-2222-4222-8222-222222222222'
     }),
     handleForPane: overrides.handleForPane ?? (() => 'term_resumed'),
@@ -351,6 +352,41 @@ describe('TerminalWorkerRestartResume', () => {
       .prepare("UPDATE worker_dispatches SET state = 'stopping' WHERE dispatch_id = ?")
       .run(dispatchId)
     expect(owner().resume.holdForReopen(dispatchId, vi.fn())).toBe(false)
+  })
+
+  it.each([false, true])('binds the replacement after launch with a tab move = %s', (move) => {
+    const dispatchId = lostWorker('resting')
+    const leaf = '11111111-1111-4111-8111-111111111111'
+    let paneKey = `old:${leaf}`
+    const { resume } = owner({ livePane: () => paneKey })
+    expect(resume.holdAcrossPaneRestart(dispatchId, paneKey, 'pty-old:lost', vi.fn())).toBeTruthy()
+    resume.releaseReplacedPane(paneKey, 'thread-1')
+    if (move) {
+      paneKey = `new:${leaf}`
+    }
+    resume.observePaneAgents([{ paneKey, sessionId: 'thread-1' }])
+    expect(db!.getDispatchContextById(dispatchId)).toMatchObject({
+      assignee_pane_key: paneKey,
+      process_incarnation: 'pty-new:22222222-2222-4222-8222-222222222222'
+    })
+    expect(resume.isHeld(dispatchId)).toBe(false)
+  })
+
+  it('rechecks the moved pane when its report preceded replacement registration', () => {
+    const dispatchId = lostWorker('resting')
+    const leaf = '11111111-1111-4111-8111-111111111111'
+    let registered = false
+    const paneKey = `new:${leaf}`
+    const { resume } = owner({
+      handleForPane: () => (registered ? 'term_resumed' : null),
+      livePane: () => paneKey,
+      paneSessions: (key) => (key === `new:${leaf}` ? ['thread-1'] : [])
+    })
+    resume.holdAcrossPaneRestart(dispatchId, `old:${leaf}`, 'pty-old:lost', vi.fn())
+    resume.observePaneAgents([{ paneKey, sessionId: 'thread-1' }])
+    registered = true
+    resume.recheckHeldPanes()
+    expect(db!.getDispatchContextById(dispatchId)?.assignee_pane_key).toBe(paneKey)
   })
 
   it('binds a pane started again in place only to the worker’s own conversation', async () => {

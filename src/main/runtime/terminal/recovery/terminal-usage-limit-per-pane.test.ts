@@ -28,7 +28,11 @@ import {
   NOW
 } from './terminal-usage-limit.test-fixture'
 import { TerminalUsageLimit } from './terminal-usage-limit'
-import { takeTerminalOnward, type PendingTerminalOnward } from './terminal-usage-limit-onward'
+import {
+  rememberTerminalOnward,
+  takeTerminalOnward,
+  type PendingTerminalOnward
+} from './terminal-usage-limit-onward'
 import { createPersistedPaneAccountOps } from '../identity/terminal-pane-account-match'
 import {
   isTerminalPaneAccountsWarm,
@@ -330,21 +334,22 @@ it('preserves onward account walks and holder uniqueness after a pane moves tabs
   const leaf = '65d25c4b-e211-4572-ba1d-58df10dbb08f'
   const oldPane = `tab-old:${leaf}`
   const newPane = `tab-new:${leaf}`
-  const pending = new Map<string, PendingTerminalOnward>([
-    [
-      oldPane,
-      {
-        provider: 'codex',
-        originalCut: { chain: 0, turnItemId: '1', turnEndedAt: NOW - 2000 },
-        cutId: `terminal:${oldPane}`,
-        ptyId: 'pty-2',
-        incarnationId: 'inc-2',
-        accountId: 'acct-b',
-        sourceAccountId: 'acct-a',
-        sessionId: 'sess-1'
-      }
-    ]
-  ])
+  const pending = new Map<string, PendingTerminalOnward>()
+  rememberTerminalOnward(
+    pending,
+    oldPane,
+    'codex',
+    {
+      paneForKey: () => ({
+        pty: { ptyId: 'pty-2', incarnationId: 'inc-2' },
+        session: { id: 'sess-1' }
+      }),
+      paneAccount: () => 'acct-b'
+    },
+    { ptyId: 'pty-1' },
+    'acct-a',
+    { chain: 0, turnItemId: '1', turnEndedAt: NOW - 2000 }
+  )
   const signedOutRow = makeRow({
     agentType: 'codex',
     paneKey: newPane,
