@@ -1,3 +1,4 @@
+import { isHostShuttingDown } from '../../../../startup/quit/host-shutdown-state'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinator-orca-session'
 import { structuredMailboxCustody } from '../routing/structured-session-mail-target'
@@ -55,10 +56,20 @@ export class OrchestrationMailboxNotificationCoordinator<
 
   /** Mail restored across a restart, offered only to a chat whose agent already runs. */
   deliverRestoredForHandle(handle: string): Promise<void> {
+    const delivery = this.deps.structuredPointerDelivery
+    // Only a reply still owed to this chat may start it, even within the current pass.
     offerRestoredMailOnlyToRunningAgent(handle)
-    return (
-      this.deps.structuredPointerDelivery?.deliverRestoredForHandle(handle) ?? Promise.resolve()
-    )
+    if (!delivery?.hasArrival(handle)) {
+      return delivery?.deliverRestoredForHandle(handle) ?? Promise.resolve()
+    }
+    const db = this.deps.getDb()
+    return delivery.afterPass(handle, () => {
+      if (!db || db.isClosed || db !== this.deps.getDb() || isHostShuttingDown()) {
+        return Promise.resolve()
+      }
+      offerRestoredMailOnlyToRunningAgent(handle)
+      return delivery.deliverRestoredForHandle(handle)
+    })
   }
 
   deliverForTerminal(
@@ -100,7 +111,12 @@ export class OrchestrationMailboxNotificationCoordinator<
     )
   }
 
-  notifyMessageArrived(handle: string, messageType?: string, escalationId?: string): void {
+  notifyMessageArrived(
+    handle: string,
+    messageType?: string,
+    escalationId?: string,
+    messageId?: string
+  ): void {
     const { mailboxHandle, forwarded, directTypes } = this.resolveArrivedMailboxes(handle)
     this.notifyForwarded(forwarded)
     if (!mailboxHandle) {
@@ -124,6 +140,9 @@ export class OrchestrationMailboxNotificationCoordinator<
       queueMicrotask(() => {
         try {
           this.deps.deliverForHandle(mailboxHandle, reservedTypes)
+          if (messageId) {
+            this.deps.structuredPointerDelivery?.noteArrival(mailboxHandle, messageId)
+          }
         } catch (error) {
           this.retryFailedNotification(mailboxHandle, escalationId, error)
         }
@@ -260,10 +279,7 @@ export class OrchestrationMailboxNotificationCoordinator<
     forwarded: RoutedOrchestrationMailbox[]
     directTypes?: string[]
   } {
-    if (handle.startsWith('run:') || handle.startsWith('dispatch:')) {
-      return { mailboxHandle: handle, forwarded: [] }
-    }
-    if (!this.deps.getDb()) {
+    if (handle.startsWith('run:') || handle.startsWith('dispatch:') || !this.deps.getDb()) {
       return { mailboxHandle: handle, forwarded: [] }
     }
     if (!this.deps.hasTerminalHandle(handle)) {

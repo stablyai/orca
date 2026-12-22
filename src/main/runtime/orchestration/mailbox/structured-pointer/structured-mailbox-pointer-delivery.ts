@@ -24,11 +24,7 @@ import { StructuredMailSettledState } from '../structured-mail/structured-mail-s
 import * as mailCustody from '../structured-mail/structured-mail-custody'
 import { settleStructuredMailSends } from '../structured-mail/structured-mail-settlement'
 
-export type StructuredPointerTarget = {
-  sessionId: string
-  /** Direct peer mail has no Dispatch; that absence must not prevent worker nudges. */
-  dispatchId: string | null
-}
+export type { StructuredPointerTarget } from './structured-mailbox-pointer-host-contract'
 
 export class OrchestrationStructuredMailboxPointerDelivery<
   TWaiter extends OrchestrationMessageWaiter
@@ -56,10 +52,12 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     failed: (mailbox) => this.forgetSettled(mailbox)
   })
   readonly afterPass = this.passes.afterPass
+  readonly noteArrival = (to: string, id: string): void => this.startRetry.timers.arrived(to, id)
+  readonly hasArrival = this.passes.hasArrival
   private readonly hold = new StructuredMailWorkingHold(() => this.admission, this.parking)
 
   constructor(private readonly deps: StructuredPointerDeliveryDependencies<TWaiter>) {
-    const { getDb, resolveStructuredTarget: resolve, host, startRetryDelaysMs } = deps
+    const { getDb, resolveStructuredTarget: resolve, host, startRetryDelaysMs: delays } = deps
     this.authority = new mailCustody.StructuredMailAuthority({ ...deps, resolve })
     const recheck = (mailboxHandle: string) => {
       this.settledState.invalidate(mailboxHandle)
@@ -67,7 +65,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       return 'park' as const
     }
     this.overdue = new StructuredMailOverdue(recheck, getDb)
-    this.startRetry = new StructuredMailStartRetry(recheck, startRetryDelaysMs, host, getDb)
+    this.startRetry = new StructuredMailStartRetry(recheck, delays, host, deps, this.passes)
     this.admission = {
       deps,
       authority: this.authority,
@@ -206,6 +204,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
   }
 
   private async pass(mailboxHandle: string, reservedTypes?: ReadonlySet<string>): Promise<void> {
+    this.startRetry.timers.beginPass(mailboxHandle, reservedTypes)
     const senderSnapshot = this.deps.senderSnapshotReader?.() ?? this.deps.senderSnapshot
     let currentReservedTypes = reservedTypes
     // Each message is offered to each owner once per pass; one it no longer owes waits for an edge.
