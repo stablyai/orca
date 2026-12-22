@@ -1,6 +1,6 @@
 import { Copy, ExternalLink, FolderOpen, Link2 } from 'lucide-react'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import type { TerminalContextMenuLinkTarget } from './terminal-context-menu-link-target'
 
 type TerminalContextMenuLinkActionsProps = {
@@ -17,26 +17,27 @@ export function TerminalContextMenuLinkActions({
   onCopyLinkTarget,
   onRevealLinkTarget
 }: TerminalContextMenuLinkActionsProps): React.JSX.Element {
+  const t = useTranslate()
   return (
     <>
       <DropdownMenuItem onSelect={onOpenLinkTarget}>
         {linkTarget.kind === 'http' ? <ExternalLink /> : <Link2 />}
         {linkTarget.kind === 'http'
-          ? translate('auto.components.terminal.pane.TerminalContextMenu.openLink', 'Open Link')
-          : translate('auto.components.terminal.pane.TerminalContextMenu.openPath', 'Open Path')}
+          ? t('auto.components.terminal.pane.TerminalLinkActionPopover.openLink', 'Open link')
+          : t('auto.components.terminal.pane.TerminalLinkActionPopover.openFile', 'Open file')}
       </DropdownMenuItem>
       <DropdownMenuItem onSelect={onCopyLinkTarget}>
         <Copy />
         {linkTarget.kind === 'http'
-          ? translate('auto.components.terminal.pane.TerminalContextMenu.copyLink', 'Copy Link')
-          : translate('auto.components.terminal.pane.TerminalContextMenu.copyPath', 'Copy Path')}
+          ? t('auto.components.terminal.pane.TerminalLinkActionPopover.copyLink', 'Copy link')
+          : t('auto.components.editor.EditorPanelHeader.7c08a1f990', 'Copy Path')}
       </DropdownMenuItem>
       {linkTarget.kind === 'file' && onRevealLinkTarget ? (
         <DropdownMenuItem onSelect={onRevealLinkTarget}>
           <FolderOpen />
-          {translate(
-            'auto.components.terminal.pane.TerminalContextMenu.revealInFileManager',
-            'Reveal in File Manager'
+          {t(
+            'auto.components.settings.KeybindingsFileActions.c322555264',
+            'Reveal in file manager'
           )}
         </DropdownMenuItem>
       ) : null}

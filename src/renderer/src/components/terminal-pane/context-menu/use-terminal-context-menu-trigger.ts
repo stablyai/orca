@@ -15,7 +15,10 @@ type UseTerminalContextMenuTriggerDeps = {
     source: Extract<TerminalPasteSource, 'context-menu' | 'right-click'>
   ) => Promise<void>
   // Returns true when the click is on a link and the menu should win over right-click paste.
-  prepareContextMenu?: (event: React.MouseEvent<HTMLElement>, clickedPaneId: number | null) => boolean
+  prepareContextMenu?: (
+    event: React.MouseEvent<HTMLElement>,
+    clickedPaneId: number | null
+  ) => boolean
 }
 
 type TerminalContextMenuTrigger = {

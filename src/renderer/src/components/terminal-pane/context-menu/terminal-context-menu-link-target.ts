@@ -74,7 +74,7 @@ export function resolveTerminalContextMenuLinkTarget(
   event: Pick<MouseEvent, 'clientX' | 'clientY'>,
   deps: ResolveTerminalContextMenuLinkTargetDeps
 ): TerminalContextMenuLinkTarget | null {
-  const position = getTerminalBufferPositionForMouseEvent(terminal, event as MouseEvent)
+  const position = getTerminalBufferPositionForMouseEvent(terminal, event)
   if (!position) {
     return null
   }

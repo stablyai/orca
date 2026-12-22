@@ -1,3 +1,4 @@
+import type { Terminal } from '@xterm/xterm'
 import { describe, expect, it, vi } from 'vitest'
 import {
   getTerminalContextMenuLinkCopyText,
@@ -48,6 +49,9 @@ describe('getTerminalContextMenuLinkCopyText', () => {
   })
 })
 
+// The hit-testing calls are mocked, so only the fields the resolver reads itself exist here.
+const terminal: Terminal = Object.assign(Object.create(null), { cols: 80, buffer: { active: {} } })
+
 describe('resolveTerminalContextMenuLinkTarget', () => {
   it('retains the clicked pane host for HTTP link actions', async () => {
     linkMocks.getPosition.mockReturnValue({ x: 1, y: 1 })
@@ -58,8 +62,8 @@ describe('resolveTerminalContextMenuLinkTarget', () => {
 
     expect(
       resolveTerminalContextMenuLinkTarget(
-        { cols: 80, buffer: { active: {} } } as never,
-        {} as never,
+        terminal,
+        { clientX: 1, clientY: 1 },
         {
           startupCwd: '/repo',
           worktreeId: 'repo::/repo',
@@ -91,8 +95,8 @@ describe('resolveTerminalContextMenuLinkTarget', () => {
 
     expect(
       resolveTerminalContextMenuLinkTarget(
-        { cols: 80, buffer: { active: {} } } as never,
-        {} as never,
+        terminal,
+        { clientX: 1, clientY: 1 },
         {
           startupCwd: '/repo',
           worktreeId: 'repo::/repo',
@@ -137,8 +141,8 @@ describe('resolveTerminalContextMenuLinkTarget', () => {
 
     expect(
       resolveTerminalContextMenuLinkTarget(
-        { cols: 80, buffer: { active: {} } } as never,
-        {} as never,
+        terminal,
+        { clientX: 1, clientY: 1 },
         { startupCwd: '/repo', worktreeId: 'repo::/repo', worktreePath: '/repo', pathExistsCache }
       )
     ).toMatchObject({ absolutePath: '/repo/src/main.ts' })
