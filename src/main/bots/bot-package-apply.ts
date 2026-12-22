@@ -36,7 +36,7 @@ export type BotPackageApply = {
 }
 
 export type BotPackageApplyDeps = {
-  bots: Pick<BotController, 'delete'>
+  bots: Pick<BotController, 'discardUnfinished'>
   filesystem: BotHomeFilesystem
   botsRoot: () => string
   /** Makes one of the bot's schedules, turned off. */
@@ -70,7 +70,7 @@ export async function applyBotPackage(
     }
     return await finish(bot)
   } catch (error) {
-    await deps.bots.delete({ botId: bot.id, deleteFolder: true }).catch((cleanup: unknown) => {
+    await deps.bots.discardUnfinished(bot.id).catch((cleanup: unknown) => {
       const why = (value: unknown) => (value instanceof Error ? value.message : String(value))
       throw new Error(
         `${why(error)} Orca couldn't remove the partly made bot "${bot.name}" (${why(cleanup)}). Delete it from Bots to try again.`,

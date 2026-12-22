@@ -16,14 +16,18 @@ import { assertBotNotProtected } from './bot-protection'
  *  the controller's queue, so it may take its time; the bot can't be protected meanwhile. */
 export type BotBeforeDelete = (bot: Bot) => Promise<void>
 
-/** The saved record, once it passes the delete's checks; run inside the queue. */
+/** The saved record, once it passes the delete's checks; run inside the queue. A bot whose
+ *  making failed (`unfinished`) goes even when protected, so a half-made bot never stays. */
 export async function checkBotDelete(
   deps: BotControllerDependencies,
   { botId, deleteFolder }: BotDeleteParams,
-  includePending: boolean
+  includePending: boolean,
+  unfinished = false
 ): Promise<Bot> {
   const bot = requireStoredBot(requireBotStore(deps.getStore()), botId, includePending)
-  assertBotNotProtected(bot)
+  if (!unfinished) {
+    assertBotNotProtected(bot)
+  }
   if (deleteFolder) {
     await assertBotOwnsHome(deps.filesystem, botHomeFolder(bot, deps.botsRoot()), botId)
   }
@@ -35,11 +39,12 @@ export async function deleteStoredBot(
   deps: BotControllerDependencies,
   params: BotDeleteParams,
   includePending: boolean,
-  forgetAvatarUpload: (botId: string) => void
+  forgetAvatarUpload: (botId: string) => void,
+  unfinished = false
 ): Promise<{ deleted: boolean }> {
   const { botId, deleteFolder } = params
   const store = requireBotStore(deps.getStore())
-  const bot = await checkBotDelete(deps, params, includePending)
+  const bot = await checkBotDelete(deps, params, includePending, unfinished)
   const folderPath = botHomeFolder(bot, deps.botsRoot())
   // First, so none starts a run in a workspace being torn down; a failure leaves the bot to retry.
   await deps.deleteBotAutomations(botId)
@@ -121,4 +126,17 @@ export async function deleteBot(
   } finally {
     deleting.end(bot.id)
   }
+}
+
+/** Removes a bot whose making failed, home folder and all, even if it was protected meanwhile. */
+export function discardUnfinishedBot(
+  { deps, serialize, forgetAvatarUpload }: BotDeleteContext,
+  botId: string,
+  includePending: boolean
+): Promise<{ deleted: boolean }> {
+  const params = { botId, deleteFolder: true }
+  return serialize(
+    () => deleteStoredBot(deps, params, includePending, forgetAvatarUpload, true),
+    botId
+  )
 }

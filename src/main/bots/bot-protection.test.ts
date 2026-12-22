@@ -7,6 +7,7 @@ import type { RpcContext } from '../runtime/rpc/core'
 import { deleteBotHandler } from '../runtime/rpc/methods/bots-delete-cleanup'
 import { updateBot } from '../runtime/rpc/methods/bots-update'
 import { BotController } from './bot-controller'
+import { applyBotPackage } from './bot-package-apply'
 import type { BotHomeFilesystem } from './bot-home'
 import { makeTestBot } from './bot.test-fixture'
 
@@ -59,7 +60,7 @@ function controllerWith(initial: Bot) {
     deleteFolderWorkspace: vi.fn(async () => undefined),
     deleteBotAutomations: vi.fn(async () => undefined)
   })
-  return { bots, records, removeBot }
+  return { bots, records, removeBot, filesystem }
 }
 
 describe('protected bots', () => {
@@ -162,5 +163,26 @@ describe('protected bots', () => {
     await expect(updateBot(params, teammate)).rejects.toThrow(refusal)
     await expect(updateBot(params, agent)).rejects.toThrow(refusal)
     expect(records[0]?.protected).toBe(true)
+  })
+
+  it('discards a bot whose making failed even if it was protected meanwhile', async () => {
+    const made = makeTestBot({ id: 'bot-1', name: 'Reviewer' })
+    const { bots, removeBot, filesystem } = controllerWith(made)
+    const setup = { connectors: [], toolsToSignIn: [], schedulesOff: [], eventsSuggested: [] }
+    const pkg = { files: [], tools: [], schedules: [], setup }
+
+    const install = applyBotPackage(
+      { bots, filesystem, botsRoot: () => 'bots', createPausedSchedule: vi.fn() },
+      made,
+      pkg,
+      async (bot) => {
+        await bots.update(bot.id, { protected: true })
+        throw new Error('install failed')
+      }
+    )
+
+    await expect(install).rejects.toThrow('install failed')
+    expect(removeBot).toHaveBeenCalledOnce()
+    expect(bots.list()).toHaveLength(0)
   })
 })

@@ -57,7 +57,7 @@ describe('a shared bot created by a client from before shared looks', () => {
     const create = vi.fn<BotController['create']>().mockRejectedValue(new Error('stop'))
     const made = createBotFromShare(
       {
-        bots: { create, delete: vi.fn(), setAvatarImage: vi.fn() },
+        bots: { create, discardUnfinished: vi.fn(), setAvatarImage: vi.fn() },
         filesystem: localBotHomeFilesystem,
         botsRoot: () => '',
         createPausedSchedule: vi.fn(),

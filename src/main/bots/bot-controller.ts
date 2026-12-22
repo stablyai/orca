@@ -43,7 +43,13 @@ import { withoutBotHandover } from './bot-side-chat-handover'
 import { newBotRecord } from './bot-new-record'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import type { BotHomeOf } from '../../shared/bots/bot-home-of'
-import { type BotBeforeDelete, BotDeletionsInFlight, deleteBot } from './bot-delete'
+import {
+  type BotBeforeDelete,
+  BotDeletionsInFlight,
+  type BotDeleteContext,
+  deleteBot,
+  discardUnfinishedBot
+} from './bot-delete'
 
 /** Where a new bot came from, kept on its record. */
 export type BotOrigin = Partial<Pick<Bot, 'sharedFrom' | 'templateId'>>
@@ -181,7 +187,7 @@ export class BotController {
   readonly offers = botOfferCreation({
     queue: (work) => this.serialize(() => work(requireBotStore(this.deps.getStore()))),
     makeBot: (store, input, origin, checkpoint) => this.makeBot(store, input, origin, checkpoint),
-    deleteBot: (botId) => this.delete({ botId, deleteFolder: true }, true),
+    deleteBot: (botId) => this.discardUnfinished(botId, true),
     notify: () => this.deps.notifyBotsWritten(true)
   })
   readonly createFromOffer = this.offers.local
@@ -329,17 +335,22 @@ export class BotController {
     includePending = false,
     beforeDelete?: BotBeforeDelete
   ): Promise<{ deleted: boolean }> {
-    return deleteBot(
-      {
-        deps: this.deps,
-        deleting: this.deleting,
-        serialize: (work, botId) => this.serialize(work, botId),
-        forgetAvatarUpload: (botId) => this.avatarUploads.forget(botId)
-      },
-      params,
-      includePending,
-      beforeDelete
-    )
+    return deleteBot(this.deleteContext(), params, includePending, beforeDelete)
+  }
+
+  /** An install's or offer's rollback: removes a bot whose making failed, home folder and all,
+   *  even if it was protected meanwhile, so a half-made bot never stays. */
+  discardUnfinished(botId: string, includePending = false): Promise<{ deleted: boolean }> {
+    return discardUnfinishedBot(this.deleteContext(), botId, includePending)
+  }
+
+  private deleteContext(): BotDeleteContext {
+    return {
+      deps: this.deps,
+      deleting: this.deleting,
+      serialize: (work, botId) => this.serialize(work, botId),
+      forgetAvatarUpload: (botId) => this.avatarUploads.forget(botId)
+    }
   }
 
   private serialize<T>(work: () => Promise<T>, suppressBotId?: string): Promise<T> {

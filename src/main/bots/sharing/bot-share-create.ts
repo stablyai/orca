@@ -19,7 +19,7 @@ export type BotShareCreateParams = BotCreateParams & {
 }
 
 export type BotShareCreateDeps = BotPackageApplyDeps & {
-  bots: Pick<BotController, 'create' | 'delete' | 'setAvatarImage'>
+  bots: Pick<BotController, 'create' | 'discardUnfinished' | 'setAvatarImage'>
   /** The reviewed content, once the link is checked to still serve it; throws the receive errors. */
   reviewed: (reviewId: string) => Promise<BotRecipientContent>
 }
