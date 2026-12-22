@@ -147,6 +147,7 @@ function isKeptOnlyWorkspaceCleanupRun(run: WorkspaceCleanupRun): boolean {
   return (
     run.error === undefined &&
     run.chatHistory === undefined &&
+    run.appStorage === undefined &&
     run.counts.removed === 0 &&
     run.counts.archived === 0 &&
     run.counts.failed === 0
