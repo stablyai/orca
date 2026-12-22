@@ -25,24 +25,42 @@ it('makes up only for rows that leave above the first one on screen, and gives i
   expect(scrollTopAfter(NO_LIFTED_ROWS, lift(150))).toBe(2400)
 })
 
-it('puts a list that stopped short at the top back where it was', () => {
+it.each([
+  // Row 0 leaves above the top; row 1 is the first on screen.
+  [
+    0,
+    [
+      [0, 6],
+      [0, 1, 6],
+      [0, 6]
+    ]
+  ],
+  [30, [[0]]],
+  [60, [[1]]],
+  // Near the end the shorter list also cuts the scroll off, before any scroll event says so.
+  [450, [[0], [0, 19], [0]]]
+])('puts a list scrolled to %i back after rows leave and return', (start, lifts) => {
   const scroller = document.createElement('div')
   const content = document.createElement('div')
-  let top = 0
-  content.getBoundingClientRect = () => new DOMRect(0, -top, 200, 200 * 48)
-  Object.defineProperty(scroller, 'scrollTop', {
-    get: () => top,
-    set: (value: number) => {
-      top = Math.max(0, value)
+  let top = start
+  let rows = 20
+  const clamped = () => Math.max(0, Math.min(top, rows * 48 - 480))
+  Object.defineProperties(scroller, {
+    clientHeight: { value: 480 },
+    scrollHeight: { get: () => rows * 48 },
+    scrollTop: {
+      get: () => (top = clamped()),
+      set: (value: number) => {
+        top = value
+      }
     }
   })
+  content.getBoundingClientRect = () => new DOMRect(0, -clamped(), 200, rows * 48)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook reads only these fields
   const virtualizer = {
     scrollElement: scroller,
-    get scrollOffset() {
-      return top
-    },
-    options: { count: 200 },
+    scrollOffset: start,
+    options: { count: 20 },
     itemSizeCache: new Map()
   } as unknown as Virtualizer<HTMLDivElement, Element>
   const { rerender } = renderHook(
@@ -56,21 +74,9 @@ it('puts a list that stopped short at the top back where it was', () => {
       }),
     { initialProps: { lifted: NO_LIFTED_ROWS } }
   )
-  rerender({ lifted: lift(0, 6) })
-  rerender({ lifted: lift(0, 1, 6) })
-  rerender({ lifted: lift(0, 6) })
-  rerender({ lifted: NO_LIFTED_ROWS })
-  expect(top).toBe(0)
-  // Only 30 of row 0's 48 could be taken up.
-  top = 30
-  rerender({ lifted: lift(0) })
-  expect(top).toBe(0)
-  rerender({ lifted: NO_LIFTED_ROWS })
-  expect(top).toBe(30)
-  // Row 0 is on screen again once row 1, the first one before, has left.
-  top = 60
-  rerender({ lifted: lift(1) })
-  expect(top).toBe(12)
-  rerender({ lifted: NO_LIFTED_ROWS })
-  expect(top).toBe(60)
+  for (const lifted of [...lifts.map((keys) => lift(...keys)), NO_LIFTED_ROWS]) {
+    rows = 20 - lifted.size
+    rerender({ lifted })
+  }
+  expect(scroller.scrollTop).toBe(start)
 })

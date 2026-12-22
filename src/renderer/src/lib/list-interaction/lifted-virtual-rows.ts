@@ -86,12 +86,13 @@ export function useLiftedRowsScroll<TItem extends Element>(args: {
           scroller.getBoundingClientRect().top +
           scroller.scrollTop
       })
+    // The shorter list may already have cut the live offset off.
+    const known = virtualizer.scrollOffset ?? 0
+    const cutOff = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1
+    const from = cutOff ? Math.max(known, scroller.scrollTop) : scroller.scrollTop
     // Worked out from the full list, so rows coming back undo exactly what their leaving did.
     const whole =
-      scroller.scrollTop === last.current.scrollTop
-        ? last.current.whole
-        : // The browser may already have clamped the live offset to the shorter list.
-          topWith(before, NO_LIFTED_ROWS, virtualizer.scrollOffset ?? scroller.scrollTop)
+      from === last.current.scrollTop ? last.current.whole : topWith(before, NO_LIFTED_ROWS, from)
     const scrollTop = Math.max(0, topWith(NO_LIFTED_ROWS, lifted, whole))
     content.style.minHeight = ''
     // Jump, rather than slide, to the new slots.
@@ -109,6 +110,8 @@ export function useLiftedRowsScroll<TItem extends Element>(args: {
       }
     }
     onScrolled?.(scroller)
+    // Its own scroll event may come after the next change.
+    virtualizer.scrollOffset = scroller.scrollTop
     last.current = {
       scrollTop: scroller.scrollTop,
       whole: lifted.size > 0 ? whole : scroller.scrollTop
