@@ -115,13 +115,14 @@ async function createHarness() {
         isNewThread: true,
         context: []
       }),
-    /** Tells one activity 3 seconds after the last and returns the edits it made. */
+    /** Tells one activity `gapMs` after the last and returns the edits it made. */
     tell: async (
       target: TelegramConversationTarget,
       text: string,
-      steps?: ConnectorTurnActivityStep[]
+      steps?: ConnectorTurnActivityStep[],
+      gapMs = 3_000
     ) => {
-      now += 3_000
+      now += gapMs
       const before = fake.recordedCalls.length
       const calls = edit.mock.calls.length
       emit({
@@ -201,6 +202,8 @@ it('makes no edit when nothing changed, and sends the plan again after Telegram 
   await h.ask(DM, 11)
   expect(await h.tell(DM, 'Running tests', PLAN)).toHaveLength(1)
   expect(await h.tell(DM, 'Running tests', PLAN)).toHaveLength(0)
+  // The 3-second source timer can land a millisecond early; that plan must not be lost.
+  expect(await h.tell(DM, 'Running tests', PLAN.slice(0, 2), 2_999)).toHaveLength(1)
 
   h.fake.injectNextError(TOKEN, 'editMessageText', {
     status: 429,

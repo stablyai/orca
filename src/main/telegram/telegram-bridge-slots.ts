@@ -62,7 +62,8 @@ export function createTelegramTurnUi(p: {
   }
   const ui: TelegramTurnUi = new LocalTurnUi<TelegramSlotMeta, TelegramStatusRef>({
     now,
-    activityThrottleMs: statusThrottleMs ?? 3_000,
+    // Activity already comes 3 s apart; an equal gate drops one that lands a millisecond early.
+    activityThrottleMs: statusThrottleMs ?? 2_500,
     statusKey: (botId, ref) => `${botId}:${ref.chatId}:${ref.messageId}`,
     onSlotStart: (slot) => {
       const { client, target } = slot.meta
