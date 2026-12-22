@@ -1,3 +1,4 @@
+import { stat } from 'node:fs/promises'
 import { isEquivalentPaneKey } from '../../orchestration/db/pane-key-match'
 import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
@@ -54,16 +55,8 @@ export async function inspectManualPaneMove(input: Probe): Promise<Refusal | Man
   return result.ok ? result.value : refuse('timeout')
 }
 
-async function probe({
-  runtime,
-  mover,
-  terminal,
-  pane,
-  holders,
-  target,
-  deadline,
-  isCurrent
-}: Probe): Promise<Refusal | ManualPaneMove> {
+async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
+  const { runtime, mover, terminal, pane, holders, target, deadline, isCurrent } = input
   const { agent, pty, paneKey } = pane
   const { ptyId, incarnationId, worktreeId } = pty
   if (agent !== 'claude' && agent !== 'codex' && agent !== 'antigravity') {
@@ -83,6 +76,14 @@ async function probe({
   }
   if (!pane.session?.id.trim()) {
     return refuse('unknown_session')
+  }
+  // SessionStart can name an empty Claude pane before the first turn creates its transcript.
+  if (agent === 'claude') {
+    const path = pane.session.transcriptPath
+    const file = path && (await stat(path).catch(() => null))
+    if (!file || !file.isFile() || !file.size) {
+      return refuse('unknown_session')
+    }
   }
   if (pane.cannotFollow) {
     return refuse('cannot_follow')
@@ -145,7 +146,7 @@ async function probe({
       ? null
       : 'stale_pane'
   }
-  const reason = beforeStop() ?? (await runtime.manualPaneRestartRefusal(candidate))
+  const reason = beforeStop() ?? (await runtime.manualPaneRestartRefusal(candidate, holders))
   if (reason) {
     return refuse(reason)
   }

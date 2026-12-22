@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises'
 import { inspectManualPaneMove } from './manual-pane-move'
 import { scanAutomaticPaneHolders } from './automatic-pane-holders'
 import { makePty } from '../../terminal/recovery/terminal-usage-limit.test-fixture'
@@ -414,11 +415,13 @@ it('excludes ambiguous, stale and unresumable panes before manual interruption',
     leafId: LEAF,
     incarnationId: 'old'
   })
+  const transcriptPath = join(folder, 'conversation.jsonl')
+  await writeFile(transcriptPath, JSON.stringify({ type: 'user', sessionId: providerSession.id }))
   const pane = {
     agent: 'claude',
     paneKey: `${TAB}:${LEAF}`,
     pty: runtime['ptysById'].get(RUNNING)!,
-    session: providerSession
+    session: { ...providerSession, transcriptPath }
   } as const
   let live = pane
   const terminal = {

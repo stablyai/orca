@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises'
 import { claudePermission65 } from '../input/terminal-move-screen.test-fixture'
 import { setupMove, emptyComposer } from './manual-pane-move.test-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -47,6 +48,7 @@ afterEach(() => {
 })
 
 it.each([
+  ['no turn', 'rest', 'rest', 'untouched', 'none', 'unknown_session'],
   ['lost reply', 'working', 'working', 'stopped', 'none', 'create_failed'],
   ['claim throws', 'working', 'working', 'untouched', 'none', 'preflight_failed'],
   ['history throws', 'working', 'working', 'untouched', 'none', 'history_unavailable'],
@@ -84,6 +86,13 @@ it.each([
       scenario,
       initial
     )
+    if (agent === 'claude') {
+      const transcriptPath = join(temporaryDirectories[0], 'session.jsonl')
+      if (scenario !== 'no turn') {
+        await writeFile(transcriptPath, JSON.stringify({ type: 'user', sessionId: SESSION_ID }))
+      }
+      Object.assign(pane.session, { transcriptPath })
+    }
     let phase: AgentPhase = initial
     const mover = new AutomaticPaneMover({
       isSwitchingEnabled: () => false,
@@ -223,8 +232,8 @@ it.each([
       isCurrent: () => current,
       deadline: 1_800_000_004_000
     })
-    if (scenario === 'unholdable') {
-      expect(offer).toEqual({ moved: false, reason: 'worker_unavailable' })
+    if (scenario === 'unholdable' || scenario === 'no turn') {
+      expect(offer).toEqual({ moved: false, reason })
       expect(exits).toEqual([])
       return
     }
