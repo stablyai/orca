@@ -88,7 +88,13 @@ export async function readSessionWorkers(
   options: { connectorOnly?: boolean } & DispatchWorkersReadOptions = {}
 ): Promise<OrchestrationSessionWorker[]> {
   const db = runtime.getOrchestrationDb()
-  const ids = db.listDispatchIdsCreatedBySession(session, ORCHESTRATION_SESSION_WORKERS_LIMIT)
+  // Every open Dispatch plus the newest history limit; readDispatchWorkers orders them newest first.
+  const ids = db
+    .listDispatchesCreatedByAny(
+      { orcaSessionIds: [session], paneKeys: [] },
+      ORCHESTRATION_SESSION_WORKERS_LIMIT
+    )
+    .map((dispatch) => dispatch.id)
   return readDispatchWorkers(
     runtime,
     options.connectorOnly
