@@ -510,15 +510,16 @@ orca skills update --all
 
 ## Account (host-local runtime)
 
-On a headless host running Orca (`orca serve` or the desktop app), add managed Claude/Codex accounts when the remote client cannot use **Add account** (remote runtime scope disables that button):
+On a headless host running Orca (`orca serve` or the desktop app), add managed Claude, Codex and Antigravity accounts when the remote client cannot use **Add account** (remote runtime scope disables that button):
 
 ```bash
 orca account list
 orca account add                 # Claude by default
 orca account add --agent codex
+orca account add --agent antigravity
 ```
 
-`account add` runs `claude login` / `codex login` in **this** terminal on the host, then registers the captured credentials with the local runtime. Codex uses device authorization so the browser can finish on another machine. Run these on the machine that owns the accounts — not through a client-only remote session.
+`account add` runs `claude login` / `codex login` in **this** terminal on the host, then registers the captured credentials with the local runtime. Codex uses device authorization so the browser can finish on another machine. Antigravity signs the host's `agy` in to another Google account: open the printed link on any device, such as a phone, then paste back the code Google shows, or the address of the page you land on, before the printed time (5 minutes). agy's current login is saved first, so both accounts stay. Run these on the machine that owns the accounts — not through a client-only remote session.
 
 Switch which saved account new agents launch with, for any provider with saved accounts (Claude, Codex, OpenCode, Devin, Antigravity):
 
