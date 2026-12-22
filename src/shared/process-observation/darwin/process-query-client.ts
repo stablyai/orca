@@ -173,12 +173,17 @@ export function createProcessQueryClient(
     return decodePathBody(response.body)
   }
 
+  const isTableStalled = (): boolean =>
+    monotonicNow() < scanQuarantinedUntil || tableLane.abandonedCount() > 0
+  const isPathStalled = (): boolean => pathLane.abandonedCount() > 0 || quarantinedPathPids.size > 0
+
   return {
     isOutOfProcessHelper: true,
-    isTableStalled: () => monotonicNow() < scanQuarantinedUntil || tableLane.abandonedCount() > 0,
-    isPathStalled: () => pathLane.abandonedCount() > 0,
-    isTableWarmingUp: () => tableLane.isWarmingUp(),
-    isPathWarmingUp: () => pathLane.isWarmingUp(),
+    hasEverStarted: () => tableLane.hasEverStarted() || pathLane.hasEverStarted(),
+    isTableStalled,
+    isPathStalled,
+    isTableWarmingUp: () => tableLane.isWarmingUp() && !isTableStalled(),
+    isPathWarmingUp: () => pathLane.isWarmingUp() && !isPathStalled(),
     readProcessTable,
     readProcessCwd: (pid) => readPath(OP_READ_CWD, pid),
     readProcessPath: (pid) => readPath(OP_READ_PATH, pid),

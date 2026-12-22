@@ -50,6 +50,8 @@ export type LibprocQuery = {
 export type LibprocAddon = {
   /** True when backed by the out-of-process `orca-process-query` helper (never fall back to ps/lsof on stall). */
   isOutOfProcessHelper?: boolean
+  /** True once at least one helper worker has completed its startup handshake. */
+  hasEverStarted?: () => boolean
   /** True when the table lane has an active scan quarantine or unreaped abandoned worker. */
   isTableStalled?: () => boolean
   /** True when the path lane has an unreaped abandoned worker. */
@@ -135,7 +137,7 @@ function createHelperBackedAddon(): LibprocAddon {
     if (!isProcessQueryUnavailableError(error)) {
       return null
     }
-    if (client.isTableStalled?.() || client.isPathStalled?.()) {
+    if (client.hasEverStarted?.() || client.isTableStalled?.() || client.isPathStalled?.()) {
       return null
     }
     if (!helperUnavailable) {

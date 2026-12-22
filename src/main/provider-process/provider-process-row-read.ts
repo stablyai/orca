@@ -117,6 +117,9 @@ async function readDarwinProcessRow(pid: number, preciseOnly: boolean): Promise<
       // Older native readers still have the bounded ps fallback.
     }
   }
+  if (addon?.isTableStalled?.()) {
+    return 'unverifiable'
+  }
   return preciseOnly ? readProviderExecProcessRow(pid, deadline) : readPsProcessRow(pid)
 }
 

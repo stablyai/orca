@@ -134,6 +134,9 @@ async function isPidProvenForeignUser(pid: number): Promise<boolean> {
         // Fall through to the budgeted /bin/ps lookup.
       }
     }
+    if (addon?.isTableStalled?.()) {
+      return false
+    }
     const stdout = await readPsStdoutBudgeted(['-p', String(pid), '-o', 'uid='], {
       env: psLocaleEnvironment() ?? process.env,
       timeoutMs: FOREIGN_UID_LOOKUP_TIMEOUT_MS,

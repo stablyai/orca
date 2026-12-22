@@ -30,6 +30,7 @@ export function createProcessQueryWorkerLane(options: WorkerLaneOptions): Proces
   let generation = 0
   let nextReqId = 1
   let starting = false
+  let everReady = false
   let disposed = false
   let active: ActiveLaneWorker | null = null
   let inflight: PendingLaneRequest | null = null
@@ -207,6 +208,7 @@ export function createProcessQueryWorkerLane(options: WorkerLaneOptions): Proces
     await runWorkerHandshake(worker, nextReqId++, helloTimeoutMs, dispatchOnWorker, (pqErr) =>
       teardownActive(myGen, pqErr, false)
     )
+    everReady = true
     return worker
   }
 
@@ -286,7 +288,8 @@ export function createProcessQueryWorkerLane(options: WorkerLaneOptions): Proces
         void pump()
       }),
     abandonedCount: () => abandonedWorkers.size,
-    isWarmingUp: () => starting,
+    isWarmingUp: () => starting && !everReady,
+    hasEverStarted: () => everReady,
     dispose: () => {
       disposed = true
       process.off('exit', onParentExit)
