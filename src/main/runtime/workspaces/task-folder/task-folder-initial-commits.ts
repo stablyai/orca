@@ -28,15 +28,14 @@ async function needsInitialCommit(
     }
   }
   // An orphan checkout or a clone missing its remote HEAD may still have a usable base.
-  const ref = await runTaskFolderGit(repoPath, [
-    'for-each-ref',
-    '--count=1',
-    '--format=%(refname)',
-    'refs/heads',
-    'refs/remotes',
-    'refs/tags'
+  const commit = await runTaskFolderGit(repoPath, [
+    'rev-list',
+    '-1',
+    '--branches',
+    '--remotes',
+    '--tags'
   ])
-  return !ref
+  return !commit
 }
 
 export async function assertTaskFolderInitialCommits(
@@ -54,7 +53,7 @@ export async function assertTaskFolderInitialCommits(
   const empty = names.filter(Boolean)
   if (empty.length) {
     throw new Error(
-      `No commits yet in ${empty.join(', ')}. Make an initial commit in each empty repository or leave it out of this workspace, then retry.`
+      `No local commits in ${empty.join(', ')}. Fetch existing history, make an initial commit, or leave these repositories out of the workspace and retry.`
     )
   }
 }
