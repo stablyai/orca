@@ -146,7 +146,7 @@ export type RuntimeStore = {
   removeSparsePreset?: Store['removeSparsePreset']
   getMobileClientTabSelections?: Store['getMobileClientTabSelections']
   setMobileClientTabSelections?: Store['setMobileClientTabSelections']
-  getSettings(): {
+  getSettings(): Pick<GlobalSettings, 'learnFromClosedBotChats'> & {
     agentCliUpdateMode?: GlobalSettings['agentCliUpdateMode']
     checkAgentCliUpdates?: boolean
     agentCliAutoUpdatePromptSeen?: boolean
@@ -240,7 +240,6 @@ export type RuntimeStore = {
     skillsPageAvailable?: GlobalSettings['skillsPageAvailable']
     worktreeCardStyleInSettings?: GlobalSettings['worktreeCardStyleInSettings']
     botsEnabled?: GlobalSettings['botsEnabled']
-    learnFromClosedBotChats?: GlobalSettings['learnFromClosedBotChats']
     worktreeCardDetailsRow?: GlobalSettings['worktreeCardDetailsRow']
     compactWorktreeCards?: GlobalSettings['compactWorktreeCards']
     minimaxGroupId?: GlobalSettings['minimaxGroupId']
