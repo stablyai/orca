@@ -9,7 +9,7 @@ export type SessionState = {
   // Only routes confirmed by the current helper.
   activeInterceptPatterns: Set<string>
   rawRoutes?: Set<string>
-  // Only the last batch can lose its acknowledgement before a failed enable stops.
+  // New additions whose cleanup still needs confirmation.
   unconfirmedRoutes?: Set<string>
   activeCapture: boolean
   // Revalidate after queue delay, when the tab may have disappeared.

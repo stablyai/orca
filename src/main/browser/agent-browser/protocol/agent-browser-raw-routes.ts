@@ -1,4 +1,5 @@
 import { setImmediate } from 'node:timers/promises'
+import { unconfirmedBatchStep } from './agent-browser-batch-command'
 import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import {
   extractBatchSteps,
@@ -13,20 +14,34 @@ export async function recordRawRoutes(
   pending?: Set<string>,
   firstStep = 0
 ): Promise<void> {
-  function note([verb, action, operand]: readonly string[]): void {
+  const owed = new Set<string>()
+  if (command[0] === 'batch' && pending?.size) {
+    for (const pattern of pending) {
+      owed.add(pattern)
+      if (owed.size % 1024 === 0) {
+        await setImmediate()
+      }
+    }
+  }
+  function note([verb, action, operand]: readonly string[], uncertain = false): void {
     if (verb !== 'network') {
       return
     }
     const pattern = operand?.toWellFormed()
-    if (action === 'route' && pattern) {
+    if (uncertain && action === 'route') {
+      if (pattern && owed.has(pattern)) {
+        pending?.add(pattern)
+      }
+    } else if (action === 'route' && pattern) {
       pending?.delete(pattern)
       installed.add(pattern)
     } else if (action === 'unroute') {
+      const cleared = uncertain ? undefined : pending
       if (pattern === undefined) {
         installed.clear()
-        pending?.clear()
+        cleared?.clear()
       } else {
-        pending?.delete(pattern)
+        cleared?.delete(pattern)
         installed.delete(pattern)
       }
     }
@@ -40,18 +55,24 @@ export async function recordRawRoutes(
     if (index && index % 1024 === 0) {
       await setImmediate()
     }
+    if (index < firstStep || !isRecord(step)) {
+      continue
+    }
+    const uncertain = unconfirmedBatchStep(step)
     if (
-      index < firstStep ||
-      !isRecord(step) ||
-      step.success !== true ||
-      !isRecord(step.result) ||
-      (typeof step.result.unrouted !== 'string' && typeof step.result.routed !== 'string')
+      !uncertain &&
+      (step.success !== true ||
+        !isRecord(step.result) ||
+        (typeof step.result.unrouted !== 'string' && typeof step.result.routed !== 'string'))
     ) {
       continue
     }
     if (!Array.isArray(step.command)) {
       batch ??= extractBatchSteps(command)
     }
-    note(resolveBatchOutcomeTokens(step, index, batch?.rawSteps ?? [], batch?.nonEmptySteps ?? []))
+    note(
+      resolveBatchOutcomeTokens(step, index, batch?.rawSteps ?? [], batch?.nonEmptySteps ?? []),
+      uncertain
+    )
   }
 }

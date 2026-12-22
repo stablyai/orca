@@ -1,11 +1,7 @@
 import { setImmediate } from 'node:timers/promises'
 import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { BrowserError } from '../../browser-error'
-import {
-  UnreadableAgentBrowserReply,
-  lostAgentBrowserReply,
-  unconfirmedBatchStep
-} from './agent-browser-batch-command'
+import { unconfirmedAgentBrowserReply, unconfirmedBatchStep } from './agent-browser-batch-command'
 import {
   BATCH_OPTIONS,
   parseBatchStepTokens
@@ -60,15 +56,7 @@ export async function unconfirmedOfflineWrite(
   args: readonly string[],
   error: unknown
 ): Promise<boolean> {
-  if (
-    !(error instanceof BrowserError) ||
-    (!(error instanceof UnreadableAgentBrowserReply) &&
-      error.code !== 'browser_timeout' &&
-      !lostAgentBrowserReply(error.message))
-  ) {
-    return false
-  }
-  return containsOfflineWrite(args)
+  return unconfirmedAgentBrowserReply(error) && containsOfflineWrite(args)
 }
 
 // Read the helper's acknowledgement. navigator.onLine also reflects host connectivity.

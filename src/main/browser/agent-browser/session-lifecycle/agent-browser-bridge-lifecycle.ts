@@ -1,7 +1,7 @@
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 import { classifyErrorCode } from '../helper-process/agent-browser-command-errors'
 import { agentBrowserBatchInput } from '../protocol/agent-browser-batch-command'
-import { applyInterceptPatterns } from '../protocol/agent-browser-intercept'
+import { syncPageRoutes } from '../protocol/agent-browser-page-routes'
 import type { SessionState } from './agent-browser-session-state'
 import { CdpWsProxy } from '../../cdp/transport/cdp-ws-proxy'
 import { BrowserError } from '../../browser-error'
@@ -51,7 +51,6 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
     const session = this.requireLiveSession(key)
     const assertCurrent = () => this.requireLiveSession(key, session)
     const enabled = this.pageInterceptPatterns.get(key) ?? new Set<string>()
-    const active = session.activeInterceptPatterns
     const run = (commands: string[][]): Promise<unknown> => {
       assertCurrent()
       throwIfSignalAborted(signal)
@@ -62,52 +61,11 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
         stdinText: agentBrowserBatchInput(...commands)
       })
     }
-    const prefix = 'Route update failed. Retry or run orca intercept disable. '
+    const prefix = 'Routes may be incomplete. Retry or run orca intercept disable. '
     const commandError = (message: string) =>
       this.createCommandError(key, prefix + message, classifyErrorCode(message))
-    if (session.unconfirmedRoutes?.size) {
-      await applyInterceptPatterns('unroute', session.unconfirmedRoutes, run, commandError)
-      session.unconfirmedRoutes = undefined
-    }
-    await applyInterceptPatterns(
-      'route',
-      next ?? enabled,
-      run,
-      commandError,
-      (pattern) => {
-        assertCurrent()
-        active.add(pattern)
-        enabled.add(pattern)
-        this.pageInterceptPatterns.set(key, enabled)
-      },
-      active,
-      (patterns) => {
-        const unknown = (p: string) => !enabled.has(p) && !session.rawRoutes?.has(p)
-        session.unconfirmedRoutes = new Set(patterns.filter(unknown))
-      }
-    )
-    if (next && enabled.size > next.size) {
-      await applyInterceptPatterns(
-        'unroute',
-        enabled,
-        run,
-        commandError,
-        (pattern) => {
-          assertCurrent().activeInterceptPatterns.delete(pattern)
-          session.rawRoutes?.delete(pattern)
-        },
-        next,
-        (patterns) => patterns.forEach((pattern) => active.delete(pattern))
-      )
-    }
-    // A partial replay can cross the idle deadline after skipping previously installed globs.
-    if (assertCurrent().activeInterceptPatterns.size < (next ?? enabled).size) {
-      throw this.createCommandError(
-        key,
-        'The browser helper restarted while installing routes. Retry the command or run orca intercept disable.',
-        'browser_error'
-      )
-    }
+    await syncPageRoutes(session, enabled, next, run, commandError)
+    assertCurrent()
     if (next) {
       this.pageInterceptPatterns.set(key, next)
     }

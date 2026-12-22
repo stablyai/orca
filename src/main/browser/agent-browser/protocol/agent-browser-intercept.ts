@@ -74,6 +74,9 @@ export async function applyInterceptPatterns(
   let skipped = 0
   for (const pattern of patterns) {
     if (installed?.has(pattern)) {
+      if (action === 'route') {
+        onConfirmed?.(pattern)
+      }
       if (++skipped % 1024 === 0) {
         await setImmediate()
       }
@@ -84,9 +87,7 @@ export async function applyInterceptPatterns(
       await flush()
     }
   }
-  if (batch.length) {
-    await flush()
-  }
+  return batch.length ? flush() : undefined
 }
 
 async function visitSteps(

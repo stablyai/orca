@@ -139,6 +139,9 @@ export async function runExternalChromiumCommandTrackingFrame(
     }
     return normalizeExternalChromiumCommandResult(method, params, result)
   } catch (error) {
+    if (awaitingReply && (isExec || method === 'browserInterceptDisable')) {
+      await intercepts.onFailure(command, error)
+    }
     if (awaitingReply && (await unconfirmedOfflineWrite(command, error))) {
       recordOfflineChange('unknown')
     }

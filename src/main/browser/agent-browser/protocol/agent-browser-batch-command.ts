@@ -12,12 +12,21 @@ export class UnreadableAgentBrowserReply extends BrowserError {
   }
 }
 
-export function lostAgentBrowserReply(message: unknown): boolean {
+function lostAgentBrowserReply(message: unknown): boolean {
   return (
     typeof message === 'string' &&
     (message.startsWith('Browser command timed out') ||
       message.startsWith('CDP command timed out:') ||
       message.includes('the command reached the daemon but no response came back'))
+  )
+}
+
+export function unconfirmedAgentBrowserReply(error: unknown): boolean {
+  return (
+    error instanceof BrowserError &&
+    (error instanceof UnreadableAgentBrowserReply ||
+      error.code === 'browser_timeout' ||
+      lostAgentBrowserReply(error.message))
   )
 }
 

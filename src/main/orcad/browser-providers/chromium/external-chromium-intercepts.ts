@@ -1,8 +1,10 @@
 import { BrowserError } from '../../../browser/browser-error'
+import { unconfirmedAgentBrowserReply } from '../../../browser/agent-browser/protocol/agent-browser-batch-command'
 import { recordRawRoutes } from '../../../browser/agent-browser/protocol/agent-browser-raw-routes'
 import {
   interceptPatterns,
-  applyInterceptPatterns
+  forgetUnconfirmedUnroutes,
+  applyInterceptPatterns as apply
 } from '../../../browser/agent-browser/protocol/agent-browser-intercept'
 import { agentBrowserError } from './external-chromium-browser-session'
 import type { PageInputSession } from './external-chromium-page-input'
@@ -22,15 +24,24 @@ export class ExternalChromiumIntercepts {
     params: Record<string, unknown>
   ): Promise<{ enabled: true; patterns: string[] }> {
     const { patterns, unique } = await interceptPatterns(params.patterns)
+    const restart = () => agentBrowserError('The browser helper restarted. Retry the command.')
     let dispatched = false
-    const run = (commands: string[][]) => {
+    const run = async (commands: string[][]) => {
       dispatched = false
-      return session.runSteps(commands, {
+      let firstStep = 0
+      const steps = await session.runSteps(commands, {
+        onFreshLaunch: (step) => {
+          firstStep = step
+        },
         bail: true,
         onDispatch: () => {
           dispatched = true
         }
       })
+      if (firstStep) {
+        throw restart()
+      }
+      return steps
     }
     const remember = (pattern: string): void => {
       if (!this.installed.has(pattern)) {
@@ -39,7 +50,7 @@ export class ExternalChromiumIntercepts {
       }
     }
     const rollback = (): Promise<void> =>
-      applyInterceptPatterns('unroute', this.pending, run, agentBrowserError, (pattern) => {
+      apply('unroute', this.pending, run, agentBrowserError, (pattern) => {
         this.installed.delete(pattern)
         this.pending.delete(pattern)
       })
@@ -47,23 +58,14 @@ export class ExternalChromiumIntercepts {
       await rollback()
     }
     try {
-      await applyInterceptPatterns(
-        'route',
-        unique,
-        run,
-        agentBrowserError,
-        remember,
-        undefined,
-        (batch) => {
-          if (dispatched) {
-            batch.forEach(remember)
-          }
+      const unknown = (batch: string[]): void => {
+        if (dispatched) {
+          batch.forEach(remember)
         }
-      )
+      }
+      await apply('route', unique, run, agentBrowserError, remember, undefined, unknown)
       if (this.installed.size < unique.size) {
-        throw agentBrowserError(
-          'The browser helper restarted while installing routes. Retry the command.'
-        )
+        throw restart()
       }
     } catch (error) {
       try {
@@ -80,6 +82,12 @@ export class ExternalChromiumIntercepts {
     }
     this.pending.clear()
     return { enabled: true, patterns }
+  }
+
+  async onFailure(command: readonly string[], error: unknown): Promise<void> {
+    if (unconfirmedAgentBrowserReply(error)) {
+      await forgetUnconfirmedUnroutes(command, this.installed)
+    }
   }
 
   record(command: readonly string[], result: unknown, firstStep: number): Promise<void> {
