@@ -21,10 +21,12 @@ import {
 import { htmlPieces, restoreImageTokens, unindentImages } from './mobile-markdown-html-images'
 import { normalizeMobileMarkdownPreviewHtml } from './mobile-markdown-preview-html'
 import { endLinkifyUrlsAtProsePunctuation } from './markdown-linkify-prose-boundary'
+import { withoutFormingTail } from './mobile-markdown-forming-tail'
 
-// Match desktop CommonMark/GFM tables, strikethrough, autolinks, footnotes and CJK emphasis using phone-efficient parser.
+// Like desktop and GitHub, support only reference-style footnotes. Pandoc's ^[...] eats regex classes like ^[0-9] and x^[2].
 const markdown = new MarkdownIt({ html: true, linkify: true })
   .use(footnote)
+  .disable('footnote_inline')
   .use(cjkFriendly)
   .use(mobileMarkdownMath)
 // Every href parses as a link, file: included; routeMarkdownHref decides what a tap opens.
@@ -282,8 +284,9 @@ function withoutHtml(parent: Parent, nested: boolean, env: MathEnv, images: Imag
   })
 }
 
-/** The text with the markup its last top-level block leaves open closed, as desktop closes it.
- *  Only that block: a lone `*` earlier in the reply is no opener, and remend would close it. */
+/** The text with the markup its last top-level block leaves open closed, as desktop closes it,
+ *  and without a table or list item still forming there. Only that block: a lone `*` earlier in
+ *  the reply is no opener, and remend would close it. */
 function withLastBlockClosed(source: string, tokens: readonly Token[], chatMath: boolean): string {
   const last = tokens.findLast((token) => token.level === 0 && token.map)
   const lastBlock = last?.map?.[0] ?? 0
@@ -294,7 +297,10 @@ function withLastBlockClosed(source: string, tokens: readonly Token[], chatMath:
   if (tailTokens.some((token) => !mathClosed(token)) || (chatMath && /\\[[(]/.test(tail))) {
     return source
   }
-  const closed = remend(tail, { linkMode: 'text-only', katex: false })
+  const closed = remend(withoutFormingTail(lines, tailTokens, lastBlock).join('\n'), {
+    linkMode: 'text-only',
+    katex: false
+  })
   return closed === tail ? source : [...lines.slice(0, lastBlock), closed].join('\n')
 }
 

@@ -1030,14 +1030,8 @@
       "addAccountsOnComputer": "Add accounts in Orca on your computer, in Settings → Accounts.",
       "openComputerAccountsHint": "Opens this computer’s accounts"
     },
-    "activeAgents": {
-      "heading": "Active",
-      "nothingRunning": "Nothing running",
-      "seeAll": "See all agents"
-    },
     "bots": {
       "noBotsTitle": "No bots yet",
-      "seeAll": "See all bots",
       "offOneBody": "To turn them on, open Orca on {{host}} and go to Settings › Bots › Enable bots.",
       "offServerBody": "To turn them on, open Orca on {{desktop}} and go to Settings › Bots › Enable bots on {{host}}.",
       "offManyTitle": "Bots are off on your computers",
@@ -1055,10 +1049,6 @@
       "pairComputer": "Pair a computer to see its bots here.",
       "needsNewerOrca": "Bots need a newer version.",
       "search": "Search bots",
-      "filterNeedsYou": "Needs you only",
-      "filterPaused": "Paused",
-      "filterPausedLabel": "Show paused bots",
-      "clearSearchAndFilters": "Clear search and filters",
       "newGroupOn": "New group on",
       "new": "New bot or group",
       "loading": "Loading bots…",
@@ -1068,7 +1058,10 @@
       "pairTitle": "Bots on your phone",
       "firstBody": "Start with a template or describe what you want your bot to do.",
       "discoveryFailed": "Couldn’t load the servers on {{host}}.",
-      "readFailed": "Couldn’t load bots on {{host}}."
+      "readFailed": "Couldn’t load bots on {{host}}.",
+      "invites": "Invites",
+      "cantReachMany": "Can’t reach {{count}} computers. Their bots show when they’re back.",
+      "allBots": "All bots"
     },
     "computers": {
       "pairComputer": "Pair a computer"
@@ -1108,6 +1101,24 @@
       "reorderExplainer": "Drag to reorder. The top 3 show in your tab bar.",
       "saveFailed": "Could not save tab order. Previous order restored.",
       "resetOrder": "Reset"
+    },
+    "feed": {
+      "nothingNeedsYou": "Nothing needs you",
+      "moreInSessions": "{{count}} more in Sessions",
+      "ask": {
+        "plan": "Plan ready for your review",
+        "runProgram": "Wants to run {{program}}",
+        "runCommand": "Wants to run a command",
+        "browser": "Wants to use the browser",
+        "editFile": "Wants to edit {{file}}",
+        "editFiles": "Wants to edit files",
+        "readFile": "Wants to read {{file}}",
+        "lookThrough": "Wants to look through files",
+        "webSearch": "Wants to search the web",
+        "openSite": "Wants to open {{site}}",
+        "useTool": "Wants to use {{tool}}"
+      },
+      "moreWaiting": "{{count}} more waiting"
     }
   },
   "hooks": {
