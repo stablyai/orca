@@ -1,11 +1,31 @@
 import { resolveCallerPassthroughPaths } from '../../../browser/agent-browser/protocol/agent-browser-passthrough-paths'
 import { agentBrowserCookieSetArguments } from '../../../browser/agent-browser/protocol/agent-browser-cookie-set-arguments'
+import {
+  interceptPatterns,
+  routeInterceptPatterns,
+  toInterceptList
+} from '../../../browser/agent-browser/protocol/agent-browser-intercept'
+import { agentBrowserError } from './external-chromium-browser-session'
+import type { PageInputSession } from './external-chromium-page-input'
 import { agentBrowserSetMediaArguments } from '../../../browser/agent-browser/protocol/agent-browser-set-media-arguments'
 import { agentBrowserWaitArguments } from '../../../browser/agent-browser/protocol/agent-browser-wait-arguments'
 import {
   assertAgentBrowserPassthroughStaysOnPage,
   splitAgentBrowserCommandLine
 } from '../../../browser/agent-browser/protocol/agent-browser-passthrough-arguments'
+
+export async function enableExternalChromiumIntercept(
+  session: PageInputSession,
+  params: Record<string, unknown>
+): Promise<{ enabled: true; patterns: string[] }> {
+  const patterns = await interceptPatterns(params.patterns)
+  await routeInterceptPatterns(
+    patterns,
+    (commands) => session.runSteps(commands, { bail: true }),
+    agentBrowserError
+  )
+  return { enabled: true, patterns }
+}
 
 export function externalChromiumWaitCommand(
   params: Record<string, unknown>
@@ -134,8 +154,6 @@ export function externalChromiumCommandArguments(
       return ['set', 'viewport', text('width'), text('height')]
     case 'browserCookieSet':
       return agentBrowserCookieSetArguments(params)
-    case 'browserInterceptEnable':
-      return ['network', 'route', (params.patterns as string[] | undefined)?.[0] ?? '**/*']
     default:
       return null
   }
@@ -147,6 +165,10 @@ export function normalizeExternalChromiumCommandResult(
   result: unknown
 ): unknown {
   switch (method) {
+    case 'browserInterceptList':
+      return toInterceptList(result)
+    case 'browserInterceptDisable':
+      return { disabled: true }
     case 'browserClick':
       return { clicked: String(params.element) }
     case 'browserScroll':

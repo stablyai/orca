@@ -41,8 +41,8 @@ export abstract class AgentBrowserBridgeState {
   protected readonly ownsAgentBrowserSocketDirectory: boolean
   // Null disables idle-replacement detection when daemon lifetime is unbounded.
   protected readonly agentBrowserIdleTimeoutMs: number | null
-  // Restore routes after a process swap destroys the session.
-  protected readonly pendingInterceptRestore = new Map<string, string[]>()
+  // Enabled routes belong to the page and outlive any one guest or helper.
+  protected readonly pageInterceptPatterns = new Map<string, Set<string>>()
   protected readonly pendingSessionCreation = new Map<string, Promise<void>>()
   // Await the old close before reusing its session name, or it can close the replacement.
   protected readonly pendingSessionDestruction = new Map<string, Promise<void>>()

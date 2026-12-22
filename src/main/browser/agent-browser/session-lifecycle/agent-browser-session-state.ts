@@ -4,10 +4,9 @@ import type { CdpWsProxy } from '../../cdp/transport/cdp-ws-proxy'
 export type SessionState = {
   proxy: CdpWsProxy
   cdpEndpoint: string
-  initialized: boolean
   consecutiveTimeouts: number
-  // Restore these routes after a session restart.
-  activeInterceptPatterns: string[]
+  // Only routes confirmed by the current helper.
+  activeInterceptPatterns: Set<string>
   activeCapture: boolean
   // Detect idle daemon retirement from the gap between commands.
   lastCommandAt: number

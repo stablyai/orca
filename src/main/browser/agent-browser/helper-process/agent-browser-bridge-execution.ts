@@ -1,10 +1,12 @@
 import { execFile } from 'node:child_process'
+import { routeInterceptPatterns } from '../protocol/agent-browser-intercept'
 import type { WebContents } from 'electron'
 import { BrowserError } from '../../browser-error'
 import { assertTeamAllowsBrowserUse } from '../../browser-team-policy'
 import { getActiveRpcCaller } from '../../../runtime/rpc/callers/active-call'
 import { isAgentRpcCaller } from '../../../runtime/rpc/callers/rpc-caller-identity'
 import {
+  classifyErrorCode,
   isCdpProxyRejectedError,
   isTabClosedTransportError,
   pageUnavailableMessageForSession
@@ -17,7 +19,10 @@ import {
 } from '../protocol/agent-browser-batch-command'
 import { AgentBrowserBridgeTabs } from '../session-routing/agent-browser-bridge-tabs'
 import { assertRemoteCliBrowserAccess } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
-import { assertExpectedPageUrlForStep } from '../../cdp/input/browser-expected-page-url'
+import {
+  assertExpectedPageUrlForStep,
+  runWithoutExpectedPageUrl
+} from '../../cdp/input/browser-expected-page-url'
 import { ORCA_TAB_SESSION_PREFIX } from '../session-lifecycle/agent-browser-session-name'
 import {
   canSkipAgentBrowserSessionReset,
@@ -62,15 +67,12 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
   }
 
   /** Idle retirement loses daemon routes and the delta baseline; restore routes when its replacement connects. */
-  protected reinitializeIfDaemonIdledOut(sessionName: string, session: SessionState): void {
+  protected reinitializeIfDaemonIdledOut(session: SessionState): void {
     if (!this.isDaemonIdledOut(session)) {
       return
     }
-    session.initialized = false
+    session.activeInterceptPatterns.clear()
     session.hasDeltaBaseline = false
-    if (session.activeInterceptPatterns.length > 0) {
-      this.pendingInterceptRestore.set(sessionName, [...session.activeInterceptPatterns])
-    }
   }
 
   protected assertCommandAdmission(): void {
@@ -82,14 +84,26 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     }
   }
 
+  private requireLiveSession(sessionName: string, expected?: SessionState): SessionState {
+    const session = this.sessions.get(sessionName)
+    if (!session || (expected && expected !== session)) {
+      throw this.createPageUnavailableError(sessionName)
+    }
+    return session
+  }
+
   protected async execAgentBrowser(
     sessionName: string,
     commandArgs: string[],
     execOptions?: AgentBrowserExecOptions
   ): Promise<unknown> {
-    const session = this.sessions.get(sessionName)
-    if (!session) {
-      throw this.createPageUnavailableError(sessionName)
+    const session = this.requireLiveSession(sessionName)
+
+    this.reinitializeIfDaemonIdledOut(session)
+    const unroute = commandArgs[0] === 'network' && commandArgs[1] === 'unroute'
+    if (!execOptions?.interceptBatch && !unroute && this.pageInterceptPatterns.has(sessionName)) {
+      await this.syncInterceptPatterns(sessionName)
+      this.requireLiveSession(sessionName, session)
     }
 
     // The target may disappear while the command waits in the queue.
@@ -101,13 +115,7 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     // Recheck revocation before each helper spawn within a command.
     assertRemoteCliBrowserAccess(session.webContentsId)
     assertExpectedPageUrlForStep()
-    this.reinitializeIfDaemonIdledOut(sessionName, session)
     session.lastCommandAt = Date.now()
-
-    const managesInterceptRoutes =
-      commandArgs[0] === 'network' && (commandArgs[1] === 'route' || commandArgs[1] === 'unroute')
-
-    const needsInit = !session.initialized
 
     const pointAtTarget = ELEMENT_COMMANDS_WITHOUT_POINTER.has(commandArgs[0] ?? '')
     if (pointAtTarget) {
@@ -139,26 +147,47 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
       }
     }
 
-    if (needsInit) {
-      session.initialized = true
+    return translated.result
+  }
 
-      // Restore routes lost on process swap unless this command reconfigures them.
-      const pendingPatterns = managesInterceptRoutes
-        ? undefined
-        : this.pendingInterceptRestore.get(sessionName)
-      if (pendingPatterns && pendingPatterns.length > 0) {
-        this.pendingInterceptRestore.delete(sessionName)
-        try {
-          const urlPattern = pendingPatterns[0] ?? '**/*'
-          await this.runAgentBrowserCommand(sessionName, session, ['network', 'route', urlPattern])
-          session.activeInterceptPatterns = pendingPatterns
-        } catch {
-          // Route restoration must not fail an otherwise successful command.
+  protected async syncInterceptPatterns(sessionName: string, requested?: string[]): Promise<void> {
+    const session = this.requireLiveSession(sessionName)
+    const enabled = this.pageInterceptPatterns.get(sessionName) ?? new Set<string>()
+    const active = session.activeInterceptPatterns
+    const route = (patterns: Iterable<string>, installed?: ReadonlySet<string>) =>
+      routeInterceptPatterns(
+        patterns,
+        (commands) => {
+          this.requireLiveSession(sessionName, session)
+          return this.execAgentBrowser(sessionName, ['batch', '--bail'], {
+            cliArgv: true,
+            interceptBatch: true,
+            stdinText: agentBrowserBatchInput(...commands)
+          })
+        },
+        (message) => this.createCommandError(sessionName, message, classifyErrorCode(message)),
+        (pattern) => {
+          this.requireLiveSession(sessionName, session)
+          active.add(pattern)
+          enabled.add(pattern)
+          this.pageInterceptPatterns.set(sessionName, enabled)
+        },
+        installed
+      )
+    if (requested) {
+      await route(requested)
+    }
+    if (active.size < enabled.size) {
+      // Restore the page's existing routes before the first URL-guarded action.
+      try {
+        await runWithoutExpectedPageUrl(() => route(enabled, active))
+      } catch (error) {
+        // Retry missing routes on the next command unless the helper itself was retired.
+        if (this.sessions.get(sessionName) !== session) {
+          throw error
         }
       }
     }
-
-    return translated.result
   }
 
   private runAgentBrowserCommand(

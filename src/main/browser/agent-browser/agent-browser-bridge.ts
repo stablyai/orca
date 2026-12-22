@@ -23,6 +23,11 @@ import {
   resolveCallerPassthroughPaths,
   type AgentBrowserPassthroughCaller
 } from './protocol/agent-browser-passthrough-paths'
+import {
+  forgetUnroutedPatterns,
+  interceptPatterns,
+  toInterceptList
+} from './protocol/agent-browser-intercept'
 import { agentBrowserCookieSetArguments } from './protocol/agent-browser-cookie-set-arguments'
 import { AgentBrowserBridgeInteractionCommands } from './commands/agent-browser-bridge-interaction-commands'
 import { sendGuestCdpCommand } from '../cdp/debugger/guest-cdp-command'
@@ -147,18 +152,9 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
     browserPageId?: string
   ): Promise<BrowserInterceptEnableResult> {
     return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      const urlPattern = patterns?.[0] ?? '**/*'
-      const args = ['network', 'route', urlPattern]
-      const result = (await this.execAgentBrowser(
-        sessionName,
-        args
-      )) as BrowserInterceptEnableResult
-      const session = this.sessions.get(sessionName)
-      if (session) {
-        this.pendingInterceptRestore.delete(sessionName)
-        session.activeInterceptPatterns = patterns?.length ? patterns : ['*']
-      }
-      return result
+      const routes = await interceptPatterns(patterns)
+      await this.syncInterceptPatterns(sessionName, routes)
+      return { enabled: true, patterns: routes }
     })
   }
 
@@ -167,16 +163,10 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
     browserPageId?: string
   ): Promise<BrowserInterceptDisableResult> {
     return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      const result = (await this.execAgentBrowser(sessionName, [
-        'network',
-        'unroute'
-      ])) as BrowserInterceptDisableResult
-      const session = this.sessions.get(sessionName)
-      if (session) {
-        this.pendingInterceptRestore.delete(sessionName)
-        session.activeInterceptPatterns = []
-      }
-      return result
+      await this.execAgentBrowser(sessionName, ['network', 'unroute'])
+      this.pageInterceptPatterns.delete(sessionName)
+      this.sessions.get(sessionName)?.activeInterceptPatterns.clear()
+      return { disabled: true }
     })
   }
 
@@ -184,11 +174,9 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
     worktreeId?: string,
     browserPageId?: string
   ): Promise<{ requests: unknown[] }> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      return (await this.execAgentBrowser(sessionName, ['network', 'requests'])) as {
-        requests: unknown[]
-      }
-    })
+    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) =>
+      toInterceptList(await this.execAgentBrowser(sessionName, ['network', 'requests']))
+    )
   }
 
   // TODO: Per-request continue/block requires agent-browser support.
@@ -288,6 +276,14 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
         try {
           const result = await this.execAgentBrowser(sessionName, args, { cliArgv: true })
           this.notePassthroughFrameScope(sessionName, target.webContentsId, args, result)
+          const routes = this.pageInterceptPatterns.get(sessionName)
+          if (routes) {
+            const active = this.sessions.get(sessionName)?.activeInterceptPatterns
+            await forgetUnroutedPatterns(args, result, routes, active)
+            if (!routes.size && this.pageInterceptPatterns.get(sessionName) === routes) {
+              this.pageInterceptPatterns.delete(sessionName)
+            }
+          }
           return result
         } catch (error) {
           this.notePassthroughFrameScope(sessionName, target.webContentsId, args, undefined, true)

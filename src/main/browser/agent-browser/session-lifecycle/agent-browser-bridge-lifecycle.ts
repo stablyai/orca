@@ -32,18 +32,14 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
     this.retargetRouting(browserPageId, null)
     const sessionName = `${ORCA_TAB_SESSION_PREFIX}${browserPageId}`
     await this.destroySession(sessionName)
-    this.pendingInterceptRestore.delete(sessionName)
+    this.pageInterceptPatterns.delete(sessionName)
   }
 
   /** The agent routed requests or is capturing HAR on this page; freeing the page would drop both. */
   holdsPageNetworkState(browserPageId: string): boolean {
     const sessionName = `${ORCA_TAB_SESSION_PREFIX}${browserPageId}`
     const session = this.sessions.get(sessionName)
-    return (
-      session?.activeCapture === true ||
-      (session?.activeInterceptPatterns.length ?? 0) > 0 ||
-      this.pendingInterceptRestore.has(sessionName)
-    )
+    return session?.activeCapture === true || this.pageInterceptPatterns.has(sessionName)
   }
 
   async onProcessSwap(
@@ -53,11 +49,7 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
   ): Promise<void> {
     // Process swaps preserve page IDs, and so routes, but replace the guest and its session.
     const sessionName = `${ORCA_TAB_SESSION_PREFIX}${browserPageId}`
-    const session = this.sessions.get(sessionName)
     const owningWorktreeId = this.browserManager.getWorktreeIdForTab(browserPageId)
-    if (session && session.activeInterceptPatterns.length > 0) {
-      this.pendingInterceptRestore.set(sessionName, [...session.activeInterceptPatterns])
-    }
     await this.destroySession(sessionName)
     this.options.onTabsChanged?.(owningWorktreeId ?? undefined)
   }
@@ -149,9 +141,8 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
       this.sessions.set(sessionName, {
         proxy,
         cdpEndpoint,
-        initialized: false,
         consecutiveTimeouts: 0,
-        activeInterceptPatterns: [],
+        activeInterceptPatterns: new Set(),
         activeCapture: false,
         lastCommandAt: Date.now(),
         webContentsId,
@@ -201,10 +192,6 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
     this.sessions.delete(sessionName)
     session.clearChildFrameNavListener?.()
     this.pendingSessionCreation.delete(sessionName)
-    // Retirement preserves the live page's routes for its replacement session.
-    if (options.keepQueuedCommands && session.activeInterceptPatterns.length > 0) {
-      this.pendingInterceptRestore.set(sessionName, [...session.activeInterceptPatterns])
-    }
 
     if (!options.keepQueuedCommands) {
       this.rejectQueuedCommandsForClosedSession(sessionName)

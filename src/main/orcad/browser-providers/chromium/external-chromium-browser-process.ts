@@ -11,6 +11,7 @@ import {
 } from './external-chromium-browser-session'
 import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
 import {
+  enableExternalChromiumIntercept,
   externalChromiumCommandArguments,
   externalChromiumWaitCommand,
   normalizeExternalChromiumCommandResult
@@ -233,6 +234,9 @@ export class ExternalChromiumBrowserProcess {
     }
     if (method === 'browserEval') {
       return session.run(agentBrowserEvalCommand(String(params.expression ?? '')))
+    }
+    if (method === 'browserInterceptEnable') {
+      return enableExternalChromiumIntercept(session, params)
     }
     if (method === 'browserWait') {
       const { args, processTimeoutMs } = externalChromiumWaitCommand(params)
