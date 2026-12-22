@@ -17,9 +17,8 @@ import {
 } from './telegram-addressing'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import {
-  postTelegramPrompt,
+  handleTelegramPromptSeamEvent,
   resolveTelegramCallback,
-  retireTelegramPrompts,
   type PendingTelegramPrompt
 } from './telegram-bridge-delivery'
 import {
@@ -290,11 +289,7 @@ export class TelegramBridge {
     }
     if (
       client &&
-      (await this.prompts.handle(event, {
-        post: (p) => postTelegramPrompt(client, this.deps.stateStore, target, externalId, p),
-        retire: (cards, why) => retireTelegramPrompts(client, cards, why),
-        onShown: (promptId) => this.deps.seam()?.promptShown?.(event.conversation, promptId)
-      }))
+      (await handleTelegramPromptSeamEvent(this.prompts, client, this.deps, target, event))
     ) {
       return
     }

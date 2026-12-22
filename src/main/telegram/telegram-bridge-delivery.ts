@@ -1,13 +1,7 @@
-// Outbound Telegram delivery (HTML chunking, reply.md, inline buttons) and prompt & callback helpers.
-import { randomBytes } from 'node:crypto'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
-import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
+// Outbound Telegram delivery (HTML chunking, reply.md, inline buttons) and callback helpers.
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import type {
-  ConnectorPromptCards,
-  PromptCardRetirement
-} from '../external-conversations/connector-prompt-cards'
+import type { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
 import { canActOnLocalConversation } from '../local-connectors/admission'
 import type { StopTarget } from '../local-connectors/turn-ui'
 import {
@@ -17,7 +11,11 @@ import {
   type TelegramRoutedCallback
 } from './telegram-addressing'
 import { TelegramApiError, type TelegramMessage } from './telegram-api-types'
-import { buildPromptKeyboard, promptWithStatus } from './telegram-prompt-format'
+import {
+  promptWithStatus,
+  retireTelegramPrompts,
+  type PendingTelegramPrompt
+} from './telegram-prompt-format'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import {
   chunkTelegramHtml,
@@ -30,65 +28,15 @@ import {
 import { sendReplyDocument } from './telegram-media'
 import type { TelegramStateStore } from './telegram-state-store'
 
-export type PendingTelegramPrompt = {
-  token: string
-  externalId: string
-  promptId: string
-  isApproval: boolean
-  chatId: number
-  messageId: number
-  promptText: string
-  options: { id: string; label: string }[]
-}
-
 export { telegramReplyAccount } from './telegram-addressing'
-export { buildPromptKeyboard, buildStopKeyboard } from './telegram-prompt-format'
-
-export async function postTelegramPrompt(
-  client: TelegramBotApiClient,
-  stateStore: TelegramStateStore,
-  target: TelegramConversationTarget,
-  externalId: string,
-  prompt: ConnectorPrompt
-): Promise<PendingTelegramPrompt | null> {
-  if (prompt.kind === 'unsupported' || prompt.options.length === 0) {
-    return null
-  }
-  const token = randomBytes(4).toString('hex')
-  const isApproval = prompt.kind === 'approval'
-  // Outside a private chat an Orca-raised prompt shows neither its text nor its option labels.
-  const masked = prompt.raisedBy === 'orca' && !isPrivateTelegramChatId(target.chatId)
-  const text = masked
-    ? 'Needs attention in Orca.'
-    : isApproval
-      ? prompt.summary
-        ? `${prompt.tool}\n\n${prompt.summary}`
-        : `Approve ${prompt.tool}?`
-      : prompt.header
-        ? `${prompt.header}\n\n${prompt.question}`
-        : prompt.question
-  const options = prompt.options.map((o) => ({ id: o.id, label: o.label }))
-  const msg = await client.sendMessage({
-    chatId: target.chatId,
-    text: sliceAtCodeUnitLimit(text, TELEGRAM_MAX_MESSAGE_CHARS),
-    messageThreadId: target.kind === 'topic' ? target.threadId : undefined,
-    replyMarkup: masked ? undefined : buildPromptKeyboard(token, options, isApproval)
-  })
-  if (masked) {
-    return null
-  }
-  await stateStore.addMessageToThread(target.telegramBotId, externalId, msg.message_id)
-  return {
-    token,
-    externalId,
-    promptId: prompt.promptId,
-    isApproval,
-    chatId: target.chatId,
-    messageId: msg.message_id,
-    promptText: text,
-    options
-  }
-}
+export {
+  buildPromptKeyboard,
+  buildStopKeyboard,
+  handleTelegramPromptSeamEvent,
+  postTelegramPrompt,
+  retireTelegramPrompts,
+  type PendingTelegramPrompt
+} from './telegram-prompt-format'
 
 export async function resolveTelegramCallback(params: {
   cb: TelegramRoutedCallback
@@ -191,32 +139,6 @@ export async function resolveTelegramCallback(params: {
   const text = promptWithStatus(pending.promptText, `✓ ${verb} by ${cb.senderName}`)
   const { chatId, messageId } = pending
   await client.editMessageText({ chatId, messageId, text, parseMode: 'HTML' }).catch(() => {})
-}
-
-/** Prompts answered in Orca, superseded, or whose turn ended lose their buttons and say so. */
-export async function retireTelegramPrompts(
-  client: TelegramBotApiClient,
-  prompts: readonly PendingTelegramPrompt[],
-  why: PromptCardRetirement
-): Promise<void> {
-  for (const entry of prompts) {
-    const how =
-      why.kind === 'closed'
-        ? 'This prompt is no longer pending.'
-        : `✓ ${
-            why.answeredWith
-              ? `${entry.isApproval ? '' : 'Selected: '}${why.answeredWith} in Orca`
-              : 'Answered in Orca'
-          }`
-    await client
-      .editMessageText({
-        chatId: entry.chatId,
-        messageId: entry.messageId,
-        text: promptWithStatus(entry.promptText, how),
-        parseMode: 'HTML'
-      })
-      .catch(() => undefined)
-  }
 }
 
 const MEDIA_REFUSED_RE =
