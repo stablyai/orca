@@ -2958,7 +2958,8 @@
           "opencode2_label": "OpenCode 2",
           "qoder_cn_label": "Qoder CLI China",
           "minimax_code_label": "MiniMax Code",
-          "reasonix_label": "Reasonix"
+          "reasonix_label": "Reasonix",
+          "doubao_label": "Doubao"
         },
         "skill": {
           "cli": {
