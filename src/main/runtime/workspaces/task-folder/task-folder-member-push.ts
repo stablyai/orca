@@ -1,3 +1,6 @@
+import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { prepareWorktreePushTarget } from '../../../ipc/worktrees/worktree-remote'
+import { readOperationInProgress } from '../../../git/source-control/mutations/git-conflict-operation'
 import type { GitPushTarget } from '../../../../shared/worktree/types'
 import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
 import { validateGitPushTarget } from '../../../git/remotes/push-target-validation'
@@ -65,7 +68,8 @@ export async function pushFoundCompanionMember(
   member: TaskFolderMemberCheckout,
   expectedStatus: string | undefined,
   pushTarget?: GitPushTarget,
-  forceWithLease?: boolean
+  forceWithLease?: boolean,
+  setUpstream?: boolean
 ): Promise<{ branch: string; remote: string; compareUrl: string | null }> {
   await assertMemberIdentity(member)
   const runMemberGit = async (gitArgs: string[]): Promise<{ stdout: string }> => ({
@@ -76,8 +80,22 @@ export async function pushFoundCompanionMember(
     throw new Error('Cannot push detached HEAD; checkout a branch first')
   }
 
+  const status = await reviewedStatus(member, expectedStatus)
+  if (branch !== status.branch) {
+    throw new Error('The branch changed. Refresh before pushing.')
+  }
+  const gitOptions = { wslDistro: parseWslUncPath(member.checkoutPath)?.distro }
   if (pushTarget) {
-    await validateGitPushTarget(member.checkoutPath, pushTarget)
+    // Prepare the fork without changing upstream before the final reviewed status check.
+    pushTarget = pushTarget.remoteUrl
+      ? await prepareWorktreePushTarget(
+          member.checkoutPath,
+          pushTarget,
+          undefined,
+          member.repoId,
+          gitOptions
+        )
+      : await validateGitPushTarget(member.checkoutPath, pushTarget, gitOptions)
   }
   const resolution = pushTarget
     ? {
@@ -90,10 +108,6 @@ export async function pushFoundCompanionMember(
     throw new Error(resolution.message)
   }
 
-  const status = await reviewedStatus(member, expectedStatus)
-  if (branch !== status.branch) {
-    throw new Error('The branch changed. Refresh before pushing.')
-  }
   const sourceRef = `refs/heads/${branch}`
   let effectiveRemote: string
   const pushFlags: string[] = []
@@ -118,11 +132,17 @@ export async function pushFoundCompanionMember(
       pushFlags.push(`--force-with-lease=refs/heads/${resolution.requireAbsentRemoteBranch}:`)
     }
   }
+  if (setUpstream && !pushFlags.includes('-u')) {
+    pushFlags.push('-u')
+  }
   if (forceWithLease && !pushFlags.some((flag) => flag.startsWith('--force-with-lease'))) {
     pushFlags.push('--force-with-lease')
   }
   await reviewedStatus(member, expectedStatus)
   await assertMemberIdentity(member)
+  if ((await readOperationInProgress(member.checkoutPath, gitOptions)) === 'git am') {
+    throw new Error('Finish or abort the git am in progress before pushing.')
+  }
   await runTaskFolderGit(member.checkoutPath, [
     'push',
     ...pushFlags,

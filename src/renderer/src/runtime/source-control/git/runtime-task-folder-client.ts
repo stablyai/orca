@@ -102,6 +102,7 @@ export function pushTaskFolderMember(
   options: {
     pushTarget?: GitPushTarget
     forceWithLease?: boolean
+    setUpstream?: boolean
   } = {}
 ): Promise<{ branch: string; remote: string; compareUrl: string | null }> {
   if (!expectedStatus) {

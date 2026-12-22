@@ -11,6 +11,7 @@ import { openFileOfLayoutEditorView } from '../../slices/editor/tabs/open-file-l
 import type { OpenFile } from '../../slices/editor/types/open-file'
 import { editorTabLabelOf } from '../../slices/editor/tabs/editor-tab-label'
 import {
+  legacyPullRequestOwnerHost,
   buildRestoredPullRequestFrameFile,
   defaultPullRequestTabLabel,
   isEditorTabContentType
@@ -44,7 +45,7 @@ export function framedViewFiles(
                       tab.sourceControlOwnerHostId ??
                       tab.editorView.file.sourceControlOwnerHostId ??
                       ((tab.editorView.file.worktreeId ?? key) === key
-                        ? tab.executionHostId
+                        ? legacyPullRequestOwnerHost(tab.executionHostId)
                         : undefined)
                   }
                 : {})
@@ -57,7 +58,9 @@ export function framedViewFiles(
           key,
           tabLabels[key]?.[tab.id],
           tab.sourceControlOwnerHostId ??
-            (tab.entityId === `${key}::pull-request` ? tab.executionHostId : undefined)
+            (tab.entityId === `${key}::pull-request`
+              ? legacyPullRequestOwnerHost(tab.executionHostId)
+              : undefined)
         )
         const k = frameEditorFileKey(entry.owner, tab.entityId)
         if (!files.has(k)) {

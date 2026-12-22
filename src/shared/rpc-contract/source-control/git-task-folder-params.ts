@@ -39,6 +39,7 @@ export const GitTaskFolderMemberDiff = lazyZodSchema(() =>
 export const GitTaskFolderPushMember = lazyZodSchema(() =>
   GitTaskFolderMember.extend({
     pushTarget: GitPushTargetParam.optional(),
-    forceWithLease: z.boolean().optional()
+    forceWithLease: z.boolean().optional(),
+    setUpstream: z.boolean().optional()
   })
 )

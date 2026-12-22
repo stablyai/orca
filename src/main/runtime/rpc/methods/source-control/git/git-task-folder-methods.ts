@@ -91,7 +91,8 @@ export const GIT_TASK_FOLDER_METHODS = [
         memberRootPath: params.memberRootPath,
         expectedStatus: params.expectedStatus,
         pushTarget: params.pushTarget,
-        forceWithLease: params.forceWithLease
+        forceWithLease: params.forceWithLease,
+        setUpstream: params.setUpstream
       })
   }),
   defineMethod({

@@ -56,6 +56,13 @@ export function defaultPullRequestTabLabel(): string {
   return translate('pullRequestTab.title', 'Pull Request')
 }
 
+// Legacy SSH tabs can be held in the local partition while the repo catalog is unavailable.
+export function legacyPullRequestOwnerHost(
+  placement?: ExecutionHostId
+): ExecutionHostId | undefined {
+  return placement === 'local' ? undefined : placement
+}
+
 export function buildRestoredPullRequestOpenFile(
   entityId: string,
   ownerWorktreeId: string,

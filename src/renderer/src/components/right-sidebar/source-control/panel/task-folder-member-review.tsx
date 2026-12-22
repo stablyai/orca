@@ -4,16 +4,19 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   commitTaskFolderMember,
+  getTaskFolderStatus,
   pushTaskFolderMember,
   taskFolderSourceControlTarget,
   type TaskFolderSourceControlRoute
 } from '@/runtime/source-control/git/runtime-task-folder-client'
 import { useTaskFolderStatus } from './use-task-folder-status'
+import { Button } from '@/components/ui/button'
 
 const MemberReview = createContext<{
   memberRootPath: string
   commit: (message: string) => Promise<{ success: true }>
   push: (options: Parameters<typeof pushTaskFolderMember>[3]) => Promise<void>
+  refreshAndPush: (options: Parameters<typeof pushTaskFolderMember>[3]) => Promise<void>
 } | null>(null)
 
 export const useTaskFolderMemberReview = () => useContext(MemberReview)
@@ -37,7 +40,8 @@ export function TaskFolderMemberReview({
     () => ({
       memberRootPath: member.checkoutPath,
       commit: refuseUnverifiedWrite,
-      push: refuseUnverifiedWrite
+      push: refuseUnverifiedWrite,
+      refreshAndPush: refuseUnverifiedWrite
     }),
     [member.checkoutPath]
   )
@@ -68,29 +72,36 @@ function RoutedMemberReview({
   children: ReactNode
 }) {
   const members = useMemo(() => [member], [member])
-  const { snapshot, stale, failure, loadStatus } = useTaskFolderStatus(
-    route,
-    task.taskFolderRoot ?? task.path,
-    members
-  )
+  const {
+    snapshot,
+    stale,
+    failure,
+    loadStatus,
+    refreshStatus,
+    refreshing,
+    invalidateStatus,
+    isCurrentSnapshot
+  } = useTaskFolderStatus(route, task.taskFolderRoot ?? task.path, members)
   const reviewed = snapshot?.repositories.find((repo) => repo.rootPath === member.checkoutPath)
   const expected = !failure && !stale && !reviewed?.error ? reviewed?.statusToken : undefined
   const proof = useRef({ snapshot, token: expected })
   useLayoutEffect(() => {
-    if (proof.current.snapshot !== snapshot) {
+    if (proof.current.snapshot !== snapshot && isCurrentSnapshot(snapshot)) {
       proof.current = { snapshot, token: expected }
     }
-  }, [snapshot, expected])
+  }, [snapshot, expected, isCurrentSnapshot])
   const value = useMemo(
     () => ({
       memberRootPath: member.checkoutPath,
       commit: async (message) => {
+        invalidateStatus()
         const result = await commitTaskFolderMember(route, {
           memberRootPath: member.checkoutPath,
           message,
           expectedStatus: failure || stale ? undefined : proof.current.token,
           stageAllIfIndexEmpty: false
         })
+        invalidateStatus()
         proof.current.token = result.statusToken
         loadStatus()
         return { success: true as const }
@@ -103,9 +114,56 @@ function RoutedMemberReview({
           options
         )
         loadStatus()
+      },
+      refreshAndPush: async (options) => {
+        invalidateStatus()
+        const next = await getTaskFolderStatus(
+          route,
+          {
+            workspaceRoot: task.taskFolderRoot ?? task.path,
+            members
+          },
+          true
+        )
+        const current = next.repositories.find((repo) => repo.rootPath === member.checkoutPath)
+        if (!current?.statusToken || current.error) {
+          throw new Error(current?.error ?? 'Repository could not be verified. Refresh and retry.')
+        }
+        proof.current.token = current.statusToken
+        await pushTaskFolderMember(route, member.checkoutPath, current.statusToken, options)
+        loadStatus()
       }
     }),
-    [member.checkoutPath, route, failure, stale, loadStatus]
+    [
+      member.checkoutPath,
+      members,
+      route,
+      task.taskFolderRoot,
+      task.path,
+      failure,
+      stale,
+      loadStatus,
+      invalidateStatus
+    ]
   )
-  return <MemberReview.Provider value={value}>{children}</MemberReview.Provider>
+  const verificationError =
+    failure?.kind === 'failed'
+      ? failure.reason
+      : failure?.kind === 'outdated-host'
+        ? 'Update the workspace host to verify this repository.'
+        : (reviewed?.error ??
+          (snapshot && !expected && !stale ? 'Repository could not be verified.' : undefined))
+  return (
+    <MemberReview.Provider value={value}>
+      {verificationError && (
+        <div className="flex items-center gap-2 px-3 py-2 text-xs text-destructive" role="alert">
+          <span>{verificationError}</span>
+          <Button variant="link" size="sm" disabled={refreshing} onClick={refreshStatus}>
+            Retry
+          </Button>
+        </div>
+      )}
+      {children}
+    </MemberReview.Provider>
+  )
 }

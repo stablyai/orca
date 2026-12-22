@@ -193,6 +193,7 @@ export type ProjectsApi = {
   pushCompanionMember: (args: {
     pushTarget?: GitPushTarget
     forceWithLease?: boolean
+    setUpstream?: boolean
     expectedStatus?: string
     worktreeId: string
     memberRootPath: string

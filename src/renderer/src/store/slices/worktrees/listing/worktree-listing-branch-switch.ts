@@ -121,7 +121,11 @@ export function routeListingBranchSwitchesThroughGitIdentity(args: {
         // explicit detached signal expected by updateWorktreeGitIdentity.
         branch: worktree.branch === '' ? null : worktree.branch
       },
-      refreshHostId
+      !existing.hostId &&
+        !existing.runtimeOwnerEnvironmentId &&
+        current.filter((row) => row.id === existing.id).length === 1
+        ? null
+        : refreshHostId
     )
   }
   return reconciled ?? incoming

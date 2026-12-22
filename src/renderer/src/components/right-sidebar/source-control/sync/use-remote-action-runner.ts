@@ -131,7 +131,8 @@ export function useSourceControlRemoteActionRunner({
               await (memberReview && memberReview.memberRootPath === target.worktreePath
                 ? memberReview.push({
                     pushTarget: target.pushTarget,
-                    forceWithLease: kind === 'force_push'
+                    forceWithLease: kind === 'force_push',
+                    setUpstream: kind === 'publish'
                   })
                 : pushBranch(
                     target.worktreeId,
@@ -203,25 +204,19 @@ export function useSourceControlRemoteActionRunner({
               }
               return { status: 'ok' }
             }
-            if (memberReview && memberReview.memberRootPath === target.worktreePath) {
-              await pullBranch(
-                target.worktreeId,
-                target.worktreePath,
-                target.connectionId,
-                target.pushTarget,
-                { runtimeTarget: target.target }
-              )
-              await memberReview.push({ pushTarget: target.pushTarget })
-              retireOrcaRebaseMarker()
-              return { status: 'ok' }
-            }
             await syncBranch(
               target.worktreeId,
               target.worktreePath,
               target.connectionId,
               target.pushTarget,
               {
-                runtimeTarget: target.target
+                runtimeTarget: target.target,
+                ...(memberReview && memberReview.memberRootPath === target.worktreePath
+                  ? {
+                      reviewedPush: () =>
+                        memberReview.refreshAndPush({ pushTarget: target.pushTarget })
+                    }
+                  : {})
               }
             )
             retireOrcaRebaseMarker()

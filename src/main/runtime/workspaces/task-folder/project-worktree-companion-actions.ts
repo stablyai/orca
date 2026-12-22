@@ -56,22 +56,39 @@ export async function commitCompanionMember(args: {
   return onMember(member, true, async () => {
     const committedStagedOnly = await prepareReviewedCommit(member, args)
     await assertMemberIdentity(member)
+    const branch = await runTaskFolderGit(member.checkoutPath, [
+      'symbolic-ref',
+      '--quiet',
+      '--short',
+      'HEAD'
+    ]).catch(() => null)
     await runTaskFolderGit(member.checkoutPath, ['commit', '-m', trimmedMessage])
-    const hash = await runTaskFolderGit(member.checkoutPath, ['rev-parse', '--short', 'HEAD'])
+    const hash = await runTaskFolderGit(member.checkoutPath, ['rev-parse', 'HEAD'])
     const snapshot = await collectMultiRepoWorkspaceStatus({
       workspaceRoot: member.checkoutPath,
       explicitMembers: [member],
       discoverNested: false
     }).catch(() => null)
-    const currentHash = await runTaskFolderGit(member.checkoutPath, [
-      'rev-parse',
+    const currentHash = await runTaskFolderGit(member.checkoutPath, ['rev-parse', 'HEAD']).catch(
+      () => null
+    )
+    const currentBranch = await runTaskFolderGit(member.checkoutPath, [
+      'symbolic-ref',
+      '--quiet',
       '--short',
       'HEAD'
     ]).catch(() => null)
     return {
-      commitHash: hash,
+      commitHash: (
+        await runTaskFolderGit(member.checkoutPath, ['rev-parse', '--short', hash.trim()])
+      ).trim(),
       committedStagedOnly,
-      ...(currentHash === hash ? { statusToken: snapshot?.repositories[0]?.statusToken } : {})
+      ...(branch &&
+      currentBranch === branch &&
+      snapshot?.repositories[0]?.branch === branch.trim() &&
+      currentHash === hash
+        ? { statusToken: snapshot.repositories[0].statusToken }
+        : {})
     }
   })
 }
@@ -83,13 +100,20 @@ export async function pushCompanionMember(args: {
   expectedStatus?: string
   pushTarget?: GitPushTarget
   forceWithLease?: boolean
+  setUpstream?: boolean
 }): Promise<{ branch: string; remote: string; compareUrl: string | null }> {
   const member = findCompanionGitMember(args.store, args.worktreeId, args.memberRootPath)
   if (!member) {
     throw new Error('Companion repository not found in this workspace')
   }
   return onMember(member, true, () =>
-    pushFoundCompanionMember(member, args.expectedStatus, args.pushTarget, args.forceWithLease)
+    pushFoundCompanionMember(
+      member,
+      args.expectedStatus,
+      args.pushTarget,
+      args.forceWithLease,
+      args.setUpstream
+    )
   )
 }
 

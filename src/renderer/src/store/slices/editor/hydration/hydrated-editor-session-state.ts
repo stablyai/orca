@@ -18,6 +18,7 @@ import {
   shouldHydrateWithOwnedEditorFileId
 } from '../file-ids/hydrated-editor-file-ids'
 import {
+  legacyPullRequestOwnerHost,
   buildRestoredPullRequestOpenFile,
   pullRequestTabWorktreeId
 } from '../tabs/editor-tab-content-type'
@@ -201,7 +202,9 @@ export function buildHydratedEditorSessionState(
           ownerWorktreeId,
           tab.label,
           tab.sourceControlOwnerHostId ??
-            (ownerWorktreeId === worktreeId ? tab.executionHostId : undefined)
+            (ownerWorktreeId === worktreeId
+              ? legacyPullRequestOwnerHost(tab.executionHostId)
+              : undefined)
         )
       )
     }

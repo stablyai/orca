@@ -36,6 +36,16 @@ export function useTaskFolderStatus(
   const [refreshing, setRefreshing] = useState(false)
   // Changes made while disabled (e.g. the panel's own commit or push) postdate the held snapshot.
   const [stale, setStale] = useState(false)
+  const generation = useRef(0)
+  const snapshotGenerations = useRef(new WeakMap<MultiRepoWorkspaceStatusSnapshot, number>())
+  const isCurrentSnapshot = useCallback(
+    (value: MultiRepoWorkspaceStatusSnapshot | null) =>
+      value === null || snapshotGenerations.current.get(value) === generation.current,
+    []
+  )
+  const invalidateStatus = useCallback(() => {
+    generation.current++
+  }, [])
   const refresh = useRef<((wake: boolean) => void) | null>(null)
   const loadStatus = useCallback(() => refresh.current?.(false), [])
   // The user's Refresh or Retry: it may start members' stopped WSL distros (E9).
@@ -68,6 +78,7 @@ export function useTaskFolderStatus(
       timer = undefined
       queued = false
       reading = true
+      const readGeneration = generation.current
       setRefreshing(true)
       try {
         const next = await getTaskFolderStatus(
@@ -75,13 +86,14 @@ export function useTaskFolderStatus(
           { workspaceRoot: taskFolderRoot, members },
           wake
         )
-        if (!disposed) {
+        if (!disposed && readGeneration === generation.current) {
+          snapshotGenerations.current.set(next, readGeneration)
           setSnapshot(next)
           setStale(false)
           setFailure(null)
         }
       } catch (error) {
-        if (!disposed) {
+        if (!disposed && readGeneration === generation.current) {
           setFailure(
             isUnknownTaskFolderMethodError(error)
               ? { kind: 'outdated-host' }
@@ -188,5 +200,14 @@ export function useTaskFolderStatus(
     }
   }, [enabled, route, taskFolderRoot, members, loadStatus])
 
-  return { snapshot, stale, failure, loadStatus, refreshStatus, refreshing }
+  return {
+    snapshot,
+    stale,
+    failure,
+    loadStatus,
+    refreshStatus,
+    refreshing,
+    invalidateStatus,
+    isCurrentSnapshot
+  }
 }
