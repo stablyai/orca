@@ -152,7 +152,7 @@ export function wslUnlockedWorktreeScript(
     `orca_admin=$(CDPATH= cd -P -- ${quotePosixShell(gitdir)} && pwd -P) &&`,
     '[ "${orca_admin%/*}" -ef "$orca_worktrees" ] &&',
     ...VERIFY_ADMIN_BACKLINK,
-    'if orca_lock=$(LC_ALL=C stat -c %F -- "$orca_admin/locked" 2>&1); then exit 1; fi || exit 1;',
+    'if orca_lock=$(LC_ALL=C stat -c %F -- "$orca_admin/locked" 2>&1); then printf locked; exit 0; fi || exit 1;',
     'case "$orca_lock" in *\': No such file or directory\') printf unlocked ;; *) exit 1 ;; esac'
   ].join(' ')
 }

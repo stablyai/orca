@@ -283,9 +283,8 @@ async function pruneWorkspaceCleanupScanSnapshotsWithRegisteredTombstones(
       if (coalescedTargetKeys.size === 0) {
         return
       }
-      const raw = await readSidecarSnapshot(file)
-      const existing = parseSnapshot(raw)
-      if (!isRecord(raw) || !existing) {
+      const existing = parseSnapshot(await readSidecarSnapshot(file))
+      if (!existing) {
         return
       }
       const candidates = existing.candidates.filter(
@@ -297,8 +296,7 @@ async function pruneWorkspaceCleanupScanSnapshotsWithRegisteredTombstones(
       if (candidates.length === existing.candidates.length) {
         return
       }
-      // Pruning cannot certify an older snapshot's lock checks.
-      await writeSidecarSnapshot(file, { ...raw, result: { ...existing, candidates } })
+      await writeSnapshot(file, { ...existing, candidates })
     })
   } catch (error) {
     console.warn('[workspace-cleanup] failed to prune scan snapshot:', error)

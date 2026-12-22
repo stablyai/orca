@@ -1,4 +1,7 @@
-import { canReuseUnlockedListing } from '../../../workspaces/removal/worktree-removal-lock'
+import {
+  canReuseUnlockedListing,
+  probeWorktreeLock
+} from '../../../workspaces/removal/worktree-removal-lock'
 import type { OrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { ArchiveHookOverride } from '../../../../shared/worktree/removal/archive-hook-removal-gate'
 import type { ArchiveProjectStore } from '../../../workspace-hooks/archive-project-env'
@@ -9,6 +12,7 @@ import {
   assertWorktreeUnlockedForRemoval,
   createLockedWorktreeRemovalError,
   differentCheckoutAtPathError,
+  unconfirmedCheckoutAtPathError,
   PreflightWorktreeLockError,
   CheckoutIdentityRefusal,
   SUBMODULE_REMOVAL_REFUSAL
@@ -70,14 +74,17 @@ export async function runRegisteredArchiveHook(args: {
       if (!(await canReuseUnlockedListing(repo, registeredWorktree, guard.gitdir, localOptions))) {
         const rows = await listWorktreesStrict(repo.path, localOptions)
         const current = getRegisteredDeletableWorktree(repo.path, path, rows, CLIENT_REMOVAL_HOME)
-        if (current.locked) {
+        const lock = current.locked
+          ? 'locked'
+          : await probeWorktreeLock(repo, current, guard.gitdir, localOptions)
+        if (lock === 'locked') {
           throw new PreflightWorktreeLockError(
             createLockedWorktreeRemovalError(current.lockReason).message
           )
         }
         // Another repo may now own this path while the old repo still lists it as unlocked.
-        if (!(await canReuseUnlockedListing(repo, current, guard.gitdir, localOptions))) {
-          throw differentCheckoutAtPathError(path)
+        if (lock === 'unknown') {
+          throw unconfirmedCheckoutAtPathError(path)
         }
       }
       // Git can't atomically rule out a new lock. Don't run a hook in a checkout swapped during the lock check.

@@ -1,3 +1,4 @@
+import { readRepoCommonDirFromGit } from '../../git/worktrees/catalog/worktree-list-reader'
 import { lstat, realpath } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { resolveGitCommonDirectory } from '../../../shared/git/metadata/git-common-directory'
@@ -21,55 +22,67 @@ export async function canReuseUnlockedListing(
   marker?: string,
   options?: LocalWorktreeFilesystemOptions
 ): Promise<boolean> {
+  return (await probeWorktreeLock(repo, checkout, marker, options)) === 'unlocked'
+}
+
+type WorktreeLock = 'locked' | 'unlocked' | 'unknown'
+
+export async function probeWorktreeLock(
+  repo: Repo,
+  checkout: GitWorktreeInfo,
+  marker?: string,
+  options?: LocalWorktreeFilesystemOptions
+): Promise<WorktreeLock> {
   if (!marker || checkout.locked) {
-    return false
+    return 'unknown'
   }
   const gitdir = marker.slice(0, marker.lastIndexOf('#'))
   const override = options?.wslDistro?.trim() || undefined
   const distro = wslDistroForCommand(repo.path, override)
   // A WSL listing can report its drive-mounted checkout as a Windows path.
   const checkoutDistro = wslDistroForCommand(checkout.path, override ?? distro ?? undefined)
-  if (checkoutDistro?.toLowerCase() !== distro?.toLowerCase()) {
-    return false
+  if (distro && checkoutDistro?.toLowerCase() !== distro.toLowerCase()) {
+    return 'unknown'
   }
   try {
     if (distro) {
-      const status = await queryWslWorktreeAdmin(distro, [repo.path, checkout.path], (root, path) =>
+      let status = await queryWslWorktreeAdmin(distro, [repo.path, checkout.path], (root, path) =>
         wslUnlockedWorktreeScript(`${root}/.git`, path, gitdir)
       )
-      if (status !== 'locate-common-dir') {
-        return status === 'unlocked'
-      }
-      // Bare, separate and linked repositories can keep their common directory elsewhere.
-      const { stdout } = await gitExecFileAsync(['rev-parse', '--git-common-dir'], {
-        cwd: repo.path,
-        wslDistro: distro
-      })
-      const common = readGitCommonDir(stdout, repo.path)
-      return (
-        !!common &&
-        (await queryWslWorktreeAdmin(distro, [common, checkout.path], (root, path) =>
+      if (status === 'locate-common-dir') {
+        // Bare, separate and linked repositories can keep their common directory elsewhere.
+        const { stdout } = await gitExecFileAsync(['rev-parse', '--git-common-dir'], {
+          cwd: repo.path,
+          wslDistro: distro
+        })
+        const common = readGitCommonDir(stdout, repo.path)
+        if (!common) {
+          return 'unknown'
+        }
+        status = await queryWslWorktreeAdmin(distro, [common, checkout.path], (root, path) =>
           wslUnlockedWorktreeScript(root, path, gitdir)
-        )) === 'unlocked'
-      )
+        )
+      }
+      return status === 'unlocked' || status === 'locked' ? status : 'unknown'
     }
     const markerPath = resolve(checkout.path, gitdir)
     const admin = await realpath(markerPath)
     if (dirname(admin) !== join(repo.path, '.git', 'worktrees')) {
-      const common = await resolveGitCommonDirectory(repo.path)
+      const common =
+        (await resolveGitCommonDirectory(repo.path)) ?? (await readRepoCommonDirFromGit(repo.path))
       if (!common || dirname(admin) !== (await realpath(join(common, 'worktrees')))) {
-        return false
+        return 'unknown'
       }
     }
     // Keep the checkout's drive mapping when resolving a relative backlink.
     if (!(await doesLinkedWorktreeAdminMatchPath(admin, checkout.path, {}, markerPath))) {
-      return false
+      return 'unknown'
     }
     return await lstat(join(admin, 'locked')).then(
-      () => false,
-      (error: unknown) => getErrorCode(error) === 'ENOENT'
+      (): WorktreeLock => 'locked',
+      (error: unknown): WorktreeLock => (getErrorCode(error) === 'ENOENT' ? 'unlocked' : 'unknown')
     )
   } catch {
-    return false
+    return 'unknown'
   }
 }
