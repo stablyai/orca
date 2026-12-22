@@ -23,11 +23,16 @@ const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
 
 /** The program a command runs ("pnpm" for `cd app && FOO=1 pnpm test`), or null when none stands out. */
 export function commandProgram(command: string): string | null {
-  // A quoted filter can contain a pipe or an if expression of its own.
-  const unquoted = command.replace(/'[^']*(?:'|$)|"(?:\\[\s\S]|[^"\\])*(?:"|$)|\\[\s\S]/g, '""')
-  // A heredoc's body is data, even after a setup line that doesn't name a program.
-  const heredoc = unquoted.indexOf('<<')
-  const body = heredoc === -1 ? -1 : unquoted.indexOf('\n', heredoc)
+  // Quoted filters and arithmetic shifts can look like pipelines or heredocs.
+  const unquoted = command
+    .replace(
+      /"[A-Za-z]:\\[^"\n]*"(?=\s|$|&&|[;|])|'[^']*(?:'|$)|"(?:\\[\s\S]|[^"\\])*(?:"|$)|\\[\s\S]/g,
+      '""'
+    )
+    .replace(/\(\((?:[^()]|\([^()]*\))*\)\)/g, '(())')
+  // A heredoc starts on the next line. A here-string (<<<) has no body.
+  const heredoc = unquoted.search(/(?:^|[^<])<<(?!<)/)
+  const body = heredoc === -1 ? -1 : unquoted.indexOf('\n', heredoc + 2)
   const header = body === -1 ? unquoted : unquoted.slice(0, body)
   for (const part of header.split(/&&|[;|\n]/)) {
     const words = part
