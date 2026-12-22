@@ -330,13 +330,18 @@ it('sweeps close-only chat rows left by a rollback without treating delivered ro
   }
 })
 
-it('delivers CI when SQLite rejects the close notice and retries the close', async () => {
+it.each([
+  { scenario: 'SQLite rejects the close and the watch retries it', expiresDuringSweep: false },
+  { scenario: 'cleanup crosses the watch deadline', expiresDuringSweep: true }
+])('preserves accepted CI when $scenario', async ({ expiresDuringSweep }) => {
   const root = mkdtempSync(join(tmpdir(), 'orca-pr-close-write-failure-'))
   const domain = await openWatchDatabase(root)
   const database = prWatchStorage(domain)
   const db = new Database(journalDomainDatabasePath(root))
   const closedAt = '2026-12-21T14:57:34Z'
   const eventAt = Date.parse(closedAt)
+  const expiresAt = eventAt - 1_000 + 14 * 24 * 60 * 60_000
+  let now = eventAt + 2_000
   const pr = { owner: 'stablyai', repo: 'orca', number: 42 }
   const workspace: PRWatchWorkspace = {
     repoId: 'repo',
@@ -360,28 +365,39 @@ it('delivers CI when SQLite rejects the close notice and retries the close', asy
   const warn = vi.fn()
   const service = new PRWatchService({
     database,
-    chatExists: () => true,
+    chatExists: (chatId) => {
+      if (expiresDuringSweep && now >= expiresAt - 1) {
+        now = expiresAt
+        return chatId !== 'deleted'
+      }
+      return true
+    },
     chatWorkspace: async () => workspace,
     openJournal: () => journal,
     chatFence: () => 1,
     logger: { warn },
-    now: () => eventAt + 2_000
+    now: () => now
   })
   try {
-    insertPRChatAction(db, {
+    const action = {
       ...pr,
       forgeHost: 'github.com',
       chatId: 'origin',
       anchor: { itemId: 'action', revision: 1 },
-      kind: 'opened',
+      kind: 'opened' as const,
       headSha,
       observedAt: eventAt - 1_000
-    })
-    db.exec(`CREATE TABLE close_write_failure_fixture (active INTEGER);
+    }
+    insertPRChatAction(db, action)
+    if (expiresDuringSweep) {
+      insertPRChatAction(db, { ...action, chatId: 'deleted' })
+    } else {
+      db.exec(`CREATE TABLE close_write_failure_fixture (active INTEGER);
       INSERT INTO close_write_failure_fixture VALUES (1);
       CREATE TRIGGER reject_close_fixture BEFORE INSERT ON pr_close_deliveries
       WHEN EXISTS (SELECT 1 FROM close_write_failure_fixture WHERE active = 1)
       BEGIN SELECT RAISE(ABORT, 'fixture close write failed'); END;`)
+    }
     await service.start()
     refresh.schedule.mockClear()
     const observe = () =>
@@ -427,6 +443,18 @@ it('delivers CI when SQLite rejects the close notice and retries the close', asy
       provider: 'orca',
       clientMessageId: `pr-closed:github.com/stablyai/orca#42:${eventAt}`
     })
+    if (expiresDuringSweep) {
+      now = expiresAt - 1
+      observe()
+      await vi.waitFor(async () => expect(await journal.reads.hasRecordedItem(ciId)).toBe(true))
+      expect(now).toBe(expiresAt)
+      expect(db.prepare('SELECT chat_id FROM pr_event_deliveries').all()).toEqual([
+        { chat_id: 'origin' }
+      ])
+      expect(db.prepare('SELECT id FROM pr_close_deliveries').all()).toEqual([])
+      expect(refresh.schedule).not.toHaveBeenCalled()
+      return
+    }
     observe()
     await vi.waitFor(() => expect(warn).toHaveBeenCalled())
     await vi.waitFor(async () => expect(await journal.reads.hasRecordedItem(ciId)).toBe(true))

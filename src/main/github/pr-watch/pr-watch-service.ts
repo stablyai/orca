@@ -245,12 +245,13 @@ export class PRWatchService {
       return
     }
     await this.sweepGoneChats(false)
-    if (this.stopped || !this.activeCandidate(prKey)) {
+    if (this.stopped) {
       return
     }
     const retryClose =
       pr.state === 'closed' &&
       pr.closedAt &&
+      this.activeCandidate(prKey) &&
       !(await this.deliveries.recordClose(prKey, pr.closedAt, () => this.stopped))
     if (retryClose && !this.stopped) {
       refresh.schedulePRWatchRead({ prKey }, active, this.now() + CLOSE_RETRY_MS)
