@@ -188,6 +188,7 @@ export function useBotGroupComposerTransport(props: {
     worktreeId: group && folderWorkspaceKey(group.folderWorkspaceId),
     optionsSurface: chosen?.optionSurface ?? NO_OPTIONS,
     optionSnapshot: chosen?.optionSnapshot ?? [],
+    contextUsage: chosen?.contextUsage,
     sendOut,
     ...(sendBlockedReason !== null ? { sendBlockedReason } : {}),
     send: async (text, attachments, request) => {

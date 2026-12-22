@@ -3073,7 +3073,8 @@
         "automation": "Excluir uma automação",
         "title": "Confirmações",
         "running": "Fechar um chat ou terminal em execução",
-        "chat": "Excluir um chat"
+        "chat": "Excluir um chat",
+        "phone": "Remover um celular"
       },
       "pages": {
         "folder": "Pasta do espaço de trabalho",
@@ -10292,12 +10293,10 @@
         "MobilePane": {
           "dd3cd78d04": "Escanear com o Orca Mobile",
           "ee56f1c7e4": "Tamanho do terminal após sair do celular",
-          "3939fd062c": "Revogar um dispositivo o desconecta imediatamente.",
+          "3939fd062c": "Remover um celular o desconecta imediatamente.",
           "254a6d09e4": "Pareado",
           "e778ecb209": "Ou cole este código no app mobile:",
           "310924ad2c": "Escaneie este código com o app mobile do Orca. Cada código cria um token de dispositivo único.",
-          "870e1b5ca5": "Falha ao revogar o dispositivo",
-          "2e3dd0bc29": "Dispositivo revogado",
           "711231348f": "Falha ao copiar o código de pareamento",
           "e3c427e020": "Falha ao gerar o código QR",
           "d714614dbf": "Falha ao atualizar as interfaces de rede",
@@ -10306,8 +10305,8 @@
           "c474aa09d8": "Após 1 minuto",
           "aa1263e881": "Manter no tamanho do celular (padrão)",
           "6436e56546": "Código QR para pareamento mobile",
-          "1b1b70279a": "Nenhum dispositivo pareado ainda.",
-          "1592afcc7a": "Nenhum dispositivo pareado ainda. Escaneie o código QR com o app mobile do Orca.",
+          "1b1b70279a": "Nenhum celular pareado ainda.",
+          "1592afcc7a": "Nenhum celular pareado ainda. Escaneie o código QR com o app mobile do Orca.",
           "pairingQrError": "Este código de pareamento não pôde ser renderizado como código QR. Em vez disso, cole-o no Orca Mobile.",
           "pairingCodeReady": "Código de pareamento pronto",
           "copyPairingCode": "Copiar código de pareamento",
@@ -10316,7 +10315,7 @@
           "codeRefreshesAutomatically": "O código é atualizado automaticamente. Um código copiado funciona por até 10 minutos.",
           "legacyEncryption": "Usa uma criptografia mais antiga. Atualize o app Orca neste dispositivo.",
           "olderPairingMethod": "Usa um método de pareamento antigo. Atualize o app Orca neste telefone.",
-          "5f539ff331": "Dispositivos Pareados"
+          "5f539ff331": "Celulares pareados"
         },
         "SshPane": {
           "c0f1c80166": "Nenhum destino SSH configurado.",
@@ -11249,7 +11248,9 @@
           "174f4a3c6d": "Controle terminais e agentes a partir do seu celular.",
           "682293cadf": "Mostra o botão do Orca Mobile no topo da barra lateral esquerda.",
           "d4f2b65f30": "Mostra o atalho do Orca Mobile na barra lateral.",
-          "49089c92b3": "Mostrar Botão do Orca Mobile"
+          "49089c92b3": "Mostrar Botão do Orca Mobile",
+          "signInOutro": ", depois entre na sua conta ou pareie abaixo.",
+          "accountAccessNote": "Celulares conectados à sua conta podem abrir este computador."
         },
         "PrivacyDiagnosticBundleControls": {
           "dc8404a930": "Criar arquivo de diagnóstico",
@@ -20766,8 +20767,8 @@
           "0d9b33299e": "Baixe o app.",
           "92ddfdfa1f": "Etapa 1 de 2",
           "ff48d9d520": "Parear outro dispositivo",
-          "f9cbf4bb53": "Revogar dispositivo",
-          "34f878d04f": "Revogar {{value0}}",
+          "f9cbf4bb53": "Remover celular",
+          "34f878d04f": "Remover {{value0}}",
           "94829abdb1": "Pareado",
           "266c18c105": "Abra o Orca Mobile para continuar de onde você parou, ou pareie outro dispositivo.",
           "5410d55d79": "Orca Mobile",
@@ -20820,8 +20821,6 @@
           "6a66e38943": "Falha ao copiar o código de pareamento",
           "3c1f7168bb": "Código de pareamento copiado",
           "4c8bd11c1a": "Falha ao gerar o código de pareamento",
-          "4e1eb5d55c": "Falha ao revogar o dispositivo",
-          "255372e6e8": "Dispositivo revogado",
           "diagnosticsCopyFailed": "Falha ao copiar os diagnósticos"
         },
         "MobileRelayMintFailureNotice": {
@@ -20889,32 +20888,38 @@
           "dismiss": "Dispensar",
           "revokedTitle": "Acesso revogado",
           "revokedOfferBody": "Este link de pareamento não pode mais ser usado.",
-          "revokedDeviceBody": "{{deviceName}} foi desconectado e não pode mais se conectar.",
           "cliMobileTitle": "Link de pareamento móvel criado",
           "cliRuntimeTitle": "Link de acesso remoto criado",
-          "pairedMobileTitle": "Telefone pareado",
+          "pairedMobileTitle": "Celular conectado",
           "pairedRuntimeTitle": "Cliente remoto pareado",
-          "cliBadge": "CLI",
-          "localBadge": "Este computador",
-          "relayBadge": "Relay",
           "cliBody": "Criado pela linha de comando neste computador. Revogue-o se você não executou <code>orca pair</code>.",
-          "pairedLoopbackBody": "{{deviceName}} conectou-se a partir deste computador. Revogue o acesso se você não esperava isso.",
-          "pairedPublicBody": "{{deviceName}} conectou-se de uma rede externa. Revogue o acesso se você não esperava isso.",
           "pairedRelayBody": "{{deviceName}} conectou-se via Orca Relay.",
           "pairedLocalNetworkBody": "{{deviceName}} conectou-se na sua rede local.",
           "revokeError": "Não foi possível revogar o acesso. Abra Configurações para revisar os dispositivos conectados.",
           "manage": "Gerenciar",
           "revoking": "Revogando…",
           "revoke": "Revogar",
-          "publicBadge": "Rede externa",
           "defaultDeviceName": "Um dispositivo",
-          "tailnetBadge": "Tailnet",
           "pairedTailnetBody": "{{deviceName}} conectou-se pela Tailnet.",
-          "okay": "Ok"
+          "okay": "Ok",
+          "accountPhoneBody": "{{deviceName}} conectou-se com sua conta do Orca.",
+          "cliManageBody": "Criado pela linha de comando neste computador. Se você não executou <code>orca pair</code>, escolha Gerenciar.",
+          "loopbackManageBody": "{{deviceName}} conectou-se a partir deste computador. Se você não esperava por isso, escolha Gerenciar.",
+          "publicManageBody": "{{deviceName}} conectou-se a partir de uma rede externa. Se você não esperava por isso, escolha Gerenciar."
         },
         "MobilePairingLocalPathSwitch": {
           "label": "Conexão local",
           "relayOnly": "Somente Relay: o pareamento não abrirá este computador para sua rede Wi‑Fi ou Tailscale."
+        },
+        "phoneRemoval": {
+          "title": "Remover {{deviceName}}?",
+          "description": "Ele será desconectado do Orca e não poderá mais abrir seus computadores.",
+          "remove": "Remover",
+          "removedHere": "Removido deste computador",
+          "stillSignedIn": "O Orca ainda não conseguiu encerrar a sessão do celular, então ele ainda pode abrir seus outros computadores. O Orca continuará tentando.",
+          "pairedDescription": "Ele não poderá se conectar até que você o pareie novamente.",
+          "removed": "Celular removido",
+          "notRemoved": "Não foi possível remover o celular"
         }
       },
       "PullRequestConfirmation": {
@@ -35397,7 +35402,9 @@
         "noMatchWithGroupsDetail": "Aqui aparecem os grupos dos quais {{name}} participa e as pessoas que o bot já viu em {{org}}.",
         "outsidersWithGroups": "As demais pessoas de {{org}} que não fazem parte de {{groups}} são informadas de que só o proprietário e as pessoas convidadas podem fazer pedidos.",
         "groupNoteOne": "Os membros de {{groups}} podem fazer pedidos a {{name}} usando uma menção com @ nesse grupo. Não podem enviar mensagens diretas ao bot nem aprovar ações.",
-        "groupNoteMany": "Os membros de {{groups}} podem fazer pedidos a {{name}} usando uma menção com @ nesses grupos. Não podem enviar mensagens diretas ao bot nem aprovar ações."
+        "groupNoteMany": "Os membros de {{groups}} podem fazer pedidos a {{name}} usando uma menção com @ nesses grupos. Não podem enviar mensagens diretas ao bot nem aprovar ações.",
+        "hearAppsFeishu": "Para receber as menções de {{names}}, ative “Receive mentions from other bots and users” nas <permissions>permissões de Feishu</permissions>",
+        "hearAppsLark": "Para receber as menções de {{names}}, ative “Receive mentions from other bots and users” nas <permissions>permissões de Lark</permissions>"
       },
       "connection": {
         "diagnosticsCopied": "Diagnóstico copiado para a área de transferência",

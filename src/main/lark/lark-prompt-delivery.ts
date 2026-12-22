@@ -15,6 +15,7 @@ import {
   resolveLarkDeliveryTarget,
   type LarkDeliveryTarget
 } from './lark-bridge-delivery'
+import { larkMentionText } from './lark-mentions'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkPendingPrompt, LarkRouter } from './lark-router'
 import type { LarkStateStore } from './lark-state-store'
@@ -42,7 +43,10 @@ export async function postLarkPromptCard(
   }
   const rawTitle =
     prompt.kind === 'approval' ? `Approve ${prompt.tool}` : (prompt.header ?? 'Question')
-  const body = prompt.kind === 'approval' ? (prompt.summary ?? '') : prompt.question
+  const body =
+    prompt.kind === 'approval'
+      ? (prompt.summary ?? '')
+      : (await larkMentionText(client, target, prompt.question)).plain
   const card = buildPromptCard({
     promptId: prompt.promptId,
     kind: prompt.kind,
