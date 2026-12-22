@@ -37,17 +37,6 @@ export function isClaudeChildTurnEndEvent(
   return eventName === 'SubagentStop' || (eventName === 'StopFailure' && agentId !== undefined)
 }
 
-export function isClaudeSubagentLifecycleEvent(
-  eventName: unknown,
-  agentId: string | undefined
-): eventName is 'SubagentStart' | 'SubagentStop' | 'StopFailure' | 'TeammateIdle' {
-  return (
-    eventName === 'SubagentStart' ||
-    eventName === 'TeammateIdle' ||
-    isClaudeChildTurnEndEvent(eventName, agentId)
-  )
-}
-
 /** Named teammate IDs use a<name>-<hex>, one-shots a<hex>. Teammate task IDs differ, so list omission alone proves nothing. */
 export function isClaudeTeammateLifecycleId(id: string): boolean {
   const separator = id.lastIndexOf('-')

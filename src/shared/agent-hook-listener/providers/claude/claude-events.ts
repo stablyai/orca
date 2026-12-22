@@ -5,7 +5,7 @@ import {
   claudeRosterHasRestoredSnapshotSubagent,
   claudeRosterHasRuntimeWorkingSubagent,
   foldClaudeBackgroundTasksIntoRoster,
-  isClaudeSubagentLifecycleEvent,
+  isClaudeChildTurnEndEvent,
   reapUnconfirmedRestoredClaudeSubagents,
   upsertWorkingClaudeSubagent
 } from './lifecycle/claude-subagent-roster'
@@ -58,7 +58,11 @@ export function normalizeClaudeEvent(
   opensTurn = false
 ): ParsedAgentStatusPayload | null {
   const eventAgentId = readString(hookPayload, 'agent_id')
-  if (isClaudeSubagentLifecycleEvent(eventName, eventAgentId)) {
+  if (
+    eventName === 'SubagentStart' ||
+    eventName === 'TeammateIdle' ||
+    isClaudeChildTurnEndEvent(eventName, eventAgentId)
+  ) {
     return normalizeClaudeSubagentLifecycleEvent(state, eventName, paneKey, hookPayload)
   }
   voidClaimsOfReplacedClaudeSession(state, eventName, eventAgentId, paneKey, hookPayload)

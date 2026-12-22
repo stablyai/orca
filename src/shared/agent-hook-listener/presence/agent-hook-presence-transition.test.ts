@@ -11,15 +11,13 @@ function claudeHook(args: {
   sessionId?: string
   process?: typeof OWNER_PROCESS
   agentPresence?: AgentHookEventPayload['agentPresence']
-  hookEventName?: string
-  toolAgentId?: string
+  continuesOwnerSession?: true
 }): AgentHookEventPayload {
   return {
     paneKey: PANE_KEY,
     connectionId: null,
     payload: { agentType: 'claude', state: 'working', prompt: '' },
-    ...(args.hookEventName ? { hookEventName: args.hookEventName } : {}),
-    ...(args.toolAgentId ? { toolAgentId: args.toolAgentId } : {}),
+    ...(args.continuesOwnerSession ? { continuesOwnerSession: true as const } : {}),
     ...(args.sessionId ? { providerSession: { key: 'session_id', id: args.sessionId } } : {}),
     agentPresence: args.agentPresence ?? {
       agent: 'claude',
@@ -45,30 +43,62 @@ describe('previewHookPresence owner session updates', () => {
     expect(next.agentPresence?.sessionOwner).toBe(true)
   })
 
-  it('keeps the previous owner session when a Claude child lifecycle hook reports another session', () => {
-    const previous = previewHookPresence(
-      claudeHook({ sessionId: 'lead-session' }),
-      undefined
-    ).transitioned!
+  it('advances a process-less Claude owner only on an explicit same-process continuation', () => {
+    const processless = (args: {
+      sessionId?: string
+      continuesOwnerSession?: true
+    }): AgentHookEventPayload => ({
+      paneKey: PANE_KEY,
+      connectionId: null,
+      payload: { agentType: 'claude', state: 'working', prompt: '' },
+      ...(args.continuesOwnerSession ? { continuesOwnerSession: true as const } : {}),
+      ...(args.sessionId ? { providerSession: { key: 'session_id', id: args.sessionId } } : {})
+    })
+    const previous = previewHookPresence(processless({ sessionId: 'S1' }), undefined).transitioned!
+    expect(previous.agentPresence).toEqual({ agent: 'claude', session: 'S1' })
 
-    for (const child of [
-      { hookEventName: 'SubagentStart', toolAgentId: 'child-1' },
-      { hookEventName: 'SubagentStop', toolAgentId: 'child-1' },
-      { hookEventName: 'StopFailure', toolAgentId: 'child-1' },
-      { hookEventName: 'TeammateIdle' }
-    ]) {
-      const next = previewHookPresence(
-        claudeHook({ sessionId: 'child-session', ...child }),
-        previous
-      ).transitioned!
-      expect(next.agentPresence?.session).toBe('lead-session')
-    }
-
-    const lead = previewHookPresence(
-      claudeHook({ sessionId: 'next-lead-session', hookEventName: 'StopFailure' }),
+    const nonContinuation = previewHookPresence(
+      processless({ sessionId: 'S-nested' }),
       previous
     ).transitioned!
-    expect(lead.agentPresence?.session).toBe('next-lead-session')
+    expect(nonContinuation.agentPresence).toEqual({ agent: 'claude', session: 'S1' })
+
+    const continued = previewHookPresence(
+      processless({ sessionId: 'S2', continuesOwnerSession: true }),
+      previous
+    ).transitioned!
+    expect(continued.agentPresence).toEqual({ agent: 'claude', session: 'S2' })
+    expect(continued.continuesOwnerSession).toBeUndefined()
+
+    const otherAgent = previewHookPresence(
+      {
+        paneKey: PANE_KEY,
+        connectionId: null,
+        payload: { agentType: 'codex', state: 'working', prompt: '' },
+        providerSession: { key: 'session_id', id: 'codex-1' },
+        continuesOwnerSession: true
+      },
+      continued
+    ).transitioned!
+    expect(otherAgent.agentPresence).toEqual({ agent: 'claude', session: 'S2' })
+  })
+
+  it('ignores continuesOwnerSession when the owner already records a process', () => {
+    const previous = previewHookPresence(claudeHook({ sessionId: 'S1' }), undefined).transitioned!
+
+    const next = previewHookPresence(
+      {
+        paneKey: PANE_KEY,
+        connectionId: null,
+        payload: { agentType: 'claude', state: 'working', prompt: '' },
+        providerSession: { key: 'session_id', id: 'S2' },
+        continuesOwnerSession: true
+      },
+      previous
+    ).transitioned!
+
+    expect(next.agentPresence).toEqual(previous.agentPresence)
+    expect(next.continuesOwnerSession).toBeUndefined()
   })
 
   it('keeps the previous owner session when a follow-up hook omits providerSession', () => {

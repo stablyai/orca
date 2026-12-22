@@ -5,7 +5,6 @@ import { hasSeparateHookSessionAdmission, readHookSessionContext } from '../pane
 import { extractAgentProviderSession } from '../../agent-session/lifecycle/agent-session-resume'
 import { resolveAgentStatusIdentity } from '../../agent-status/identity/agent-status-identity'
 import type { HookProcessVerdict } from './hook-process-root-evidence'
-import { isClaudeSubagentLifecycleEvent } from '../providers/claude/lifecycle/claude-subagent-roster'
 
 /** Refuse before provider folds can mutate prompt, tool or child state. */
 export function isInheritedHookStatus(
@@ -157,7 +156,7 @@ export function previewHookPresence<T extends AgentHookEventPayload>(
       }
     : refused
       ? undefined
-      : transitionHookPresence(event, previousBinding, fromHook)
+      : transitionHookPresence(event, previousBinding, fromHook, context.continuesOwnerSession)
   const matched = Boolean(
     fromHook &&
     scopedSource &&
@@ -191,7 +190,8 @@ export function previewHookPresence<T extends AgentHookEventPayload>(
 function transitionHookPresence(
   incoming: AgentHookEventPayload,
   previous: AgentHookEventPayload | undefined,
-  fromHook: boolean
+  fromHook: boolean,
+  continuesOwnerSession = false
 ): AgentHookEventPayload | undefined {
   const recorded = previous?.agentPresence
   const sender = incoming.agentPresence?.process
@@ -225,16 +225,26 @@ function transitionHookPresence(
       // The owner's own hook keeps how it was recorded: a fallback is never proved by itself.
       // Scoped-session agents keep their admitted root binding; other agents follow their latest session.
       const { suspended: _suspended, session: ownerSession, ...kept } = owner
-      const keepOwnerSession =
-        hasSeparateHookSessionAdmission(owner.agent) ||
-        (owner.agent === 'claude' &&
-          isClaudeSubagentLifecycleEvent(incoming.hookEventName, incoming.toolAgentId))
-      const session = keepOwnerSession
+      const session = hasSeparateHookSessionAdmission(owner.agent)
         ? ownerSession
         : (incoming.providerSession?.id ?? ownerSession)
       return {
         ...incoming,
         agentPresence: { ...kept, ...incoming.agentPresence, ...(session ? { session } : {}) }
+      }
+    }
+    // Without a recorded process, only an explicit same-process continuation (e.g. Claude /clear)
+    // advances the owner session; arbitrary same-type hooks with a new session leave it unchanged.
+    if (
+      !owner.process &&
+      continuesOwnerSession &&
+      owner.agent === incoming.payload.agentType &&
+      !hasSeparateHookSessionAdmission(owner.agent) &&
+      incoming.providerSession?.id
+    ) {
+      return {
+        ...incoming,
+        agentPresence: { ...owner, session: incoming.providerSession.id }
       }
     }
     // Why: nested agents inherit ORCA_PANE_KEY; their hooks update status, never ownership.
