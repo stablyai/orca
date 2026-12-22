@@ -14,12 +14,20 @@ export class LarkNativeProgressApi {
   private recovery?: LarkProgressRecovery
   private timer?: ReturnType<typeof setTimeout>
   private retrying = false
+  private wakePending = false
+  private detachRecovery?: () => void
   private stopped = false
   private retryDelayMs = 5000
   constructor(private readonly transport: LarkHttpTransport) {}
 
   attach(store: LarkProgressRecovery): void {
+    this.detachRecovery?.()
     this.recovery = store
+    if (!this.stopped) {
+      this.detachRecovery = store.onRetryable(this.transport.appId, (error) =>
+        this.scheduleRetry(error)
+      )
+    }
   }
 
   recover(store: LarkProgressRecovery): void {
@@ -29,12 +37,18 @@ export class LarkNativeProgressApi {
 
   stop(): void {
     this.stopped = true
+    this.wakePending = false
+    this.detachRecovery?.()
     clearTimeout(this.timer)
     this.timer = undefined
   }
 
   private retryPending(): void {
-    if (this.stopped || this.retrying || this.timer || !this.recovery) {
+    if (this.stopped || this.timer || !this.recovery) {
+      return
+    }
+    if (this.retrying) {
+      this.wakePending = true
       return
     }
     this.retrying = true
@@ -54,6 +68,10 @@ export class LarkNativeProgressApi {
       })
       .finally(() => {
         this.retrying = false
+        if (this.wakePending) {
+          this.wakePending = false
+          this.retryPending()
+        }
       })
   }
 
@@ -122,8 +140,7 @@ export class LarkNativeProgressApi {
       this.closed(cotId)
     } catch (error) {
       if (isLarkTransientError(error)) {
-        this.recovery?.defer(this.transport.appId, cotId, reason)
-        this.scheduleRetry(error)
+        this.recovery?.defer(this.transport.appId, cotId, reason, error)
       } else {
         this.closed(cotId)
       }

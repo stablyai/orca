@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { salvagedOptional } from '../../../../src/shared/validation/zod-salvage'
 import { translate } from '../../i18n/mobile-i18n'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
@@ -24,7 +25,10 @@ const mediaStatSchema = z.looseObject({
 const mediaChunkSchema = z.looseObject({
   contentBase64: z.string().max((MOBILE_MEDIA_CHUNK_BYTES * 4) / 3),
   bytesRead: z.number().int().min(0).max(MOBILE_MEDIA_CHUNK_BYTES),
-  eof: z.boolean()
+  eof: z.boolean(),
+  size: salvagedOptional('size', z.number().int().nonnegative()),
+  mtime: salvagedOptional('mtime', z.number().finite()),
+  ctime: salvagedOptional('ctime', z.number().finite())
 })
 
 export const statRead = bindDeferredRpcOperation(

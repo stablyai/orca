@@ -1,6 +1,7 @@
 import type { AiVaultSessionTitle } from '../../ai-vault/contracts/ai-vault-session-title'
 import type { Tab } from './tab-types'
 import type { TerminalTab } from '../terminal-tab-types'
+import { parsePiCompatibleTitleLabel } from '../../agent-status/title/providers/pi-compatible-synthetic-title'
 import { isMeaningfulOpenCodeTerminalTitle } from '../../agent-status/title/providers/opencode-terminal-title'
 import {
   extractFolderTitle,
@@ -74,6 +75,23 @@ export function parsePlainShellFolderLabelOrdinal(
     : { matches: false, ordinal: null }
 }
 
+function terminalTabFolderTitle(sources: PlainShellTabFallbackSources): string {
+  const folderPath =
+    sources.startupCwd?.trim() ||
+    splitWorktreeIdForFilesystem(sources.worktreeId ?? '')?.worktreePath
+  return extractFolderTitle(folderPath)
+}
+
+export function piTerminalTabLabel(
+  tab: PlainShellTabFallbackSources,
+  agentType: string | null | undefined,
+  liveTitle: string
+): ReturnType<typeof parsePiCompatibleTitleLabel> {
+  return agentType === 'pi' || agentType === 'omp'
+    ? parsePiCompatibleTitleLabel(liveTitle, terminalTabFolderTitle(tab))
+    : null
+}
+
 function resolvePlainShellFallbackTitle(
   liveTitle: string,
   sources: PlainShellTabFallbackSources,
@@ -89,10 +107,7 @@ function resolvePlainShellFallbackTitle(
     return { title: liveTitle, isPlainShellFolder: false }
   }
   if (!sources.launchAgent) {
-    const folderPath =
-      sources.startupCwd?.trim() ||
-      splitWorktreeIdForFilesystem(sources.worktreeId ?? '')?.worktreePath
-    const folderTitle = extractFolderTitle(folderPath)
+    const folderTitle = terminalTabFolderTitle(sources)
     if (folderTitle) {
       return { title: folderTitle, isPlainShellFolder: true }
     }

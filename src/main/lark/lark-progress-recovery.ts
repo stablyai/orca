@@ -7,7 +7,17 @@ type Complete = (cotId: string, messageId: string, reason: 'done' | 'error') => 
 export class LarkProgressRecovery {
   private readonly pending = new Map<string, PendingLarkProgress>()
   private readonly busy = new WeakSet<PendingLarkProgress>()
+  private readonly retryOwners = new Map<string, (error: unknown) => void>()
   constructor(private readonly changed: () => void) {}
+
+  onRetryable(appId: string, wake: (error: unknown) => void): () => void {
+    this.retryOwners.set(appId, wake)
+    return () => {
+      if (this.retryOwners.get(appId) === wake) {
+        this.retryOwners.delete(appId)
+      }
+    }
+  }
 
   restore(entries: PendingLarkProgress[] = []): void {
     for (const entry of entries) {
@@ -43,7 +53,7 @@ export class LarkProgressRecovery {
     }
   }
 
-  defer(appId: string, cotId: string, reason: 'done' | 'error'): void {
+  defer(appId: string, cotId: string, reason: 'done' | 'error', error?: unknown): void {
     const entry = this.pending.get(pairKey(appId, cotId))
     if (!entry) {
       return
@@ -51,6 +61,7 @@ export class LarkProgressRecovery {
     this.busy.delete(entry)
     entry.reason = reason
     this.changed()
+    this.retryOwners.get(appId)?.(error)
   }
 
   purge(appId: string): void {
@@ -69,7 +80,7 @@ export class LarkProgressRecovery {
         await complete(entry.cotId, entry.messageId, entry.reason)
       } catch (error) {
         if (isLarkTransientError(error)) {
-          this.busy.delete(entry)
+          this.defer(appId, entry.cotId, entry.reason, error)
           return { error }
         }
       }

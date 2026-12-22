@@ -11,13 +11,14 @@ import { rewatchLocal } from '../external-conversations/external-conversation-wa
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { clearTrailingPatchTimer, dispatchLarkActivityPatch } from './lark-activity-patch'
 import * as nativeProgress from './lark-native-progress'
-import type { LarkCardActionEvent } from './lark-ws-events'
+import type { LarkCardActionEvent, LarkInboundMessageEvent } from './lark-ws-events'
 import { notifyLarkDispatchFailed } from './lark-bridge-delivery'
 import { isLarkQuotaExceededError } from './lark-http-transport'
 import { isLarkSendPermissionError, type LarkSendOutcome } from './lark-send-permission'
 import { prepareLarkDispatchInput } from './lark-quoted-message'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import { sendLarkFiles } from './lark-outbound-files'
+import { asLarkAsker, noteLarkTurn } from './lark-own-answers'
 import { answerLarkPrompt, handleLarkPromptSeamEvent } from './lark-prompt-delivery'
 import { LarkReplyDrainer } from './lark-reply-drainer'
 import type { LarkRestClient } from './lark-rest-client'
@@ -52,6 +53,7 @@ export type LarkBridgeDeps = {
   resolveLocalBotName?: (appId: string) => string | undefined
   resolveActorName?: (appId: string, openId: string) => string
   getRouter: () => LarkRouter
+  getInstallationId?: (appId: string) => string | undefined
   replyJournal?: () => ConnectorReplyJournal | null
   onSendOutcome?: (appId: string, outcome: LarkSendOutcome) => void
   now?: () => number
@@ -61,7 +63,6 @@ export type LarkBridgeDeps = {
 }
 
 export class LarkBridge {
-  private readonly deps: LarkBridgeDeps
   private readonly now: () => number
   private readonly patchThrottleMs: number
   private readonly turnUi: LarkTurnUi
@@ -70,8 +71,7 @@ export class LarkBridge {
   private readonly drainer: LarkReplyDrainer
   private unwatch: (() => void) | null = null
 
-  constructor(deps: LarkBridgeDeps) {
-    this.deps = deps
+  constructor(private readonly deps: LarkBridgeDeps) {
     this.now = deps.now ?? Date.now
     this.patchThrottleMs = deps.patchThrottleMs ?? DEFAULT_PATCH_THROTTLE_MS
     this.turnUi = createLarkTurnUi({
@@ -144,6 +144,8 @@ export class LarkBridge {
       replyId,
       files
     })
+
+  asAsker = (event: LarkInboundMessageEvent) => asLarkAsker(event, this.deps.getClient(event.appId))
 
   /** The message is already marked seen, so a redelivery is ignored: a failure is said, not silent. */
   dispatchInbound(routed: LarkRoutedMessage): Promise<void> {
@@ -250,13 +252,11 @@ export class LarkBridge {
     })
   }
 
-  stopProgress(event: LarkCardActionEvent) {
-    return nativeProgress.stop(this.turnUi, event, this.cancelConversation.bind(this))
-  }
+  stopProgress = (event: LarkCardActionEvent) =>
+    nativeProgress.stop(this.turnUi, event, this.cancelConversation.bind(this))
 
-  cancelConversation(appId: string, extId: string, msgId?: string, turnId?: number) {
-    return cancelLarkConversation(this.deps, this.turnUi, appId, extId, this.now(), msgId, turnId)
-  }
+  cancelConversation = (appId: string, extId: string, msgId?: string, turnId?: number) =>
+    cancelLarkConversation(this.deps, this.turnUi, appId, extId, this.now(), msgId, turnId)
 
   private async handleSeamEvent(event: ConversationSnapshot | ConversationEvent): Promise<void> {
     if (event.kind === 'snapshot' || event.conversation.source !== 'lark') {
@@ -269,6 +269,7 @@ export class LarkBridge {
     }
     if (event.kind === 'turn-started') {
       this.turnUi.bindTurnId(externalId, event.at, event.deliveryId)
+      noteLarkTurn(externalId, event, this.turnUi.turns.get(externalId))
     }
     const client = this.deps.getClient(parsed.appId)
     nativeProgress.handle(this.turnUi, client, event, this.deps.nativeProgressEnabled)

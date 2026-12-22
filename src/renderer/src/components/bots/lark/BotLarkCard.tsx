@@ -25,6 +25,7 @@ import { BotWhoCanAskInsetList } from '../BotWhoCanAskInsetList'
 import { useBotComputerLabel } from '../use-bot-host-label'
 import { CopyFieldRow } from './BotLarkSetupSteps'
 import { larkCardFace } from './bot-lark-card-face'
+import { LarkHearAppsNote } from './LarkHearAppsNote'
 import { useLarkWhoCanAsk } from './use-lark-who-can-ask'
 import {
   formatLarkPairingCommand,
@@ -380,15 +381,18 @@ export function BotLarkCard(p: {
               disabled={savingProgress}
               onChange={(enabled) => {
                 setSavingProgress(true)
-                void updateBot(bot, {
-                  larkNativeProgress: { appId: app.appId, enabled }
-                })
+                void updateBot(bot, { larkNativeProgress: { appId: app.appId, enabled } })
                   .catch((error: unknown) => toast.error(botErrorMessage(error)))
                   .finally(() => setSavingProgress(false))
               }}
             />
           )}
           <BotWhoCanAskInsetList bot={bot} service={people} />
+          <LarkHearAppsNote
+            bot={bot}
+            app={app}
+            className="mt-2 text-xs leading-5 text-muted-foreground"
+          />
         </>
       }
     >
