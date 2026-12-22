@@ -16,7 +16,7 @@ import { basename, dirname, isAbsolute, join } from 'node:path'
 import { digestFileContent } from '../../../filesystem/file-content-observation'
 import { readCodexSettingsBaseline } from '../settings/config-settings-baseline'
 import { codexHomeStateKey, codexRuntimeHomePath } from './codex-home-state'
-import { resolveCustomCodexHome } from './codex-home-override'
+import { getSystemCodexHomePath } from './codex-home-override'
 import {
   clearCopiedResourceMarker,
   markCopiedResource,
@@ -47,9 +47,7 @@ const CODEX_SYSTEM_RESOURCE_ENTRIES = [
   CODEX_GLOBAL_INSTRUCTIONS_ENTRY
 ] as const
 
-export function getSystemCodexHomePath(home = homedir(), env = process.env): string {
-  return resolveCustomCodexHome(env, process.platform, home) ?? join(home, '.codex')
-}
+export { getSystemCodexHomePath }
 
 /** Path only; use when a read-only caller must not materialize the mirror. */
 export function resolveOrcaManagedCodexHomePath(): string {

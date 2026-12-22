@@ -5,6 +5,7 @@ import {
   type CapturedFileObservation,
   type ObservedFileContent
 } from '../../../filesystem/file-content-observation'
+import { codexHookPassHome } from '../../configuration/homes/codex-home-override'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import { getCodexSettingsBaselinePath } from '../../configuration/settings/config-settings-baseline'
 import type { CodexSettingsPromotionHomes } from '../../configuration/settings/config-settings-promotion'
@@ -27,6 +28,7 @@ export type CodexHookPassRequest =
   | { mode: 'mirror'; runtimeHomePath: string }
 
 export type CodexHookPassWorkerRequest = CodexHookPassRequest & {
+  systemHomePath?: string
   /** The launch's owed config mirror, run first as the main thread used to. */
   configMirror: CodexSettingsPromotionHomes | null
   /** The caller's open observation scope, continued here; null when it has none. */
@@ -131,10 +133,13 @@ function runGuarded(request: CodexHookPassWorkerRequest): CodexHookPassWorkerRes
 export async function runCodexHookPassRequest(
   request: CodexHookPassWorkerRequest
 ): Promise<CodexHookPassWorkerResult> {
+  const home =
+    request.systemHomePath ?? request.configMirror?.systemHomePath ?? getSystemCodexHomePath()
+  const run = () => codexHookPassHome.run(home, () => runGuarded(request))
   if (!request.observation) {
-    return runGuarded(request)
+    return run()
   }
-  const observed = await withCapturedFileObservation(request.observation, () => runGuarded(request))
+  const observed = await withCapturedFileObservation(request.observation, run)
   return {
     ...observed.value,
     observation: { matches: observed.matches, files: observed.files }

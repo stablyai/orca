@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
@@ -24,4 +25,16 @@ export function resolveCustomCodexHome(
     return undefined
   }
   return matches(join(home, '.codex')) ? undefined : path
+}
+
+// A reused trust worker inherited its environment when it started, before this launch.
+export const codexHookPassHome = new AsyncLocalStorage<string>()
+
+export function getSystemCodexHomePath(home = homedir(), env?: NodeJS.ProcessEnv): string {
+  const selected = env === undefined ? codexHookPassHome.getStore() : undefined
+  return (
+    selected ??
+    resolveCustomCodexHome(env ?? process.env, process.platform, home) ??
+    join(home, '.codex')
+  )
 }

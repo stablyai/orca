@@ -11,7 +11,11 @@ import {
   readAgentStateFileSync,
   parseAgentStateJson
 } from '../agent-state-file-reader'
-import { writeFileAtomicallyIfUnchanged } from '../../../filesystem/atomic-file-publication'
+import {
+  writeFileAtomically,
+  writeFileAtomicallyIfUnchanged
+} from '../../../filesystem/atomic-file-publication'
+import type { CodexSettingsPromotionHomes } from './config-settings-promotion'
 import type { CodexRegistrationPromotion } from './config-plugin-registration-promotion'
 
 /**
@@ -271,7 +275,11 @@ export function writeCodexSettingsBaseline(
     existing = expected ?? readAgentStateFileSync(baselinePath)
   } catch (error) {
     // Preserve state that could not be read; only absent or invalid state can be replaced.
-    if (!isDefinitiveAbsence(error) && !isRebuildableBaselineError(error)) {
+    if (isRebuildableBaselineError(error)) {
+      writeFileAtomically(baselinePath, serialized, { mode: 0o600 })
+      return serialized
+    }
+    if (!isDefinitiveAbsence(error)) {
       throw error
     }
   }
@@ -289,10 +297,10 @@ export function writeCodexSettingsBaseline(
  * Drop the native-source mark a clean pass trusted once a later check finds otherwise. Skipped
  * unless the baseline still carries that mark, so a newer pass's record always wins.
  */
-export function retireCodexNativeSourceMark(runtimeHomePath: string): void {
+export async function retireCodexNativeSourceMark(runtimeHomePath: string): Promise<void> {
   const baselinePath = getCodexSettingsBaselinePath(runtimeHomePath)
-  const existing = readAgentStateFileSync(baselinePath)
-  const parsed: unknown = JSON.parse(existing)
+  const existing = await readBaselineText(baselinePath)
+  const parsed = parseAgentStateJson(existing)
   if (!isStoredSettingsBaseline(parsed) || parsed.nativeSource !== true) {
     return
   }
@@ -303,44 +311,38 @@ export function retireCodexNativeSourceMark(runtimeHomePath: string): void {
   })
 }
 
+async function readBaselineText(path: string): Promise<string> {
+  const { buffer } = await readNodeFileWithinLimit(path, MAX_AGENT_STATE_FILE_BYTES, {
+    regularFileOnly: true
+  })
+  return buffer.toString('utf8')
+}
+
 export function getCodexSettingsBaselinePath(runtimeHomePath: string): string {
   return join(runtimeHomePath, SETTINGS_BASELINE_FILE)
 }
 
 function isStoredSettingsBaseline(value: unknown): value is StoredSettingsBaseline {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+  if (!isRecord(value)) {
     return false
   }
   const candidate = value as Partial<StoredSettingsBaseline>
   return (
     (candidate.version === 1 || candidate.version === 2 || candidate.version === 3) &&
     (candidate.sourceHomeKey === undefined || typeof candidate.sourceHomeKey === 'string') &&
-    !!candidate.settings &&
-    typeof candidate.settings === 'object' &&
-    !Array.isArray(candidate.settings)
+    isRecord(candidate.settings)
   )
 }
 
 /** A failed refresh may reuse the same source, never a different home's policy. */
-export async function assertCodexLaunchSource(homes: {
-  runtimeHomePath: string
-  systemHomePath: string
-}): Promise<void> {
+export async function assertCodexLaunchSource(homes: CodexSettingsPromotionHomes): Promise<void> {
   try {
-    const { buffer } = await readNodeFileWithinLimit(
-      getCodexSettingsBaselinePath(homes.runtimeHomePath),
-      MAX_AGENT_STATE_FILE_BYTES,
-      { regularFileOnly: true }
-    )
-    const parsed = parseAgentStateJson(buffer.toString('utf8'))
-    if (
-      !isStoredSettingsBaseline(parsed) ||
-      parsed.pendingSourceChange ||
-      (parsed.sourceHomeKey ?? '') !== codexHomeStateKey(homes.systemHomePath)
-    ) {
-      throw new Error(
-        'Codex launch paused. Sync pending settings with the previous CODEX_HOME before switching.'
-      )
+    const path = getCodexSettingsBaselinePath(homes.runtimeHomePath)
+    const parsed = parseAgentStateJson(await readBaselineText(path))
+    const source = codexHomeStateKey(homes.systemHomePath)
+    const ready = isStoredSettingsBaseline(parsed) && !parsed.pendingSourceChange
+    if (!ready || (parsed.sourceHomeKey ?? '') !== source) {
+      throw new Error('Sync pending settings with the previous CODEX_HOME before launching Codex.')
     }
   } catch (error) {
     if (!isDefinitiveAbsence(error)) {

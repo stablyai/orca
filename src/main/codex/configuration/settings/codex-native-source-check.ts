@@ -19,14 +19,13 @@ export function startCodexNativeSourceCheck(runtimeHomePath: string, systemTomlP
   }
   pendingChecks.add(runtimeHomePath)
   void classifyHostSource(systemTomlPath)
-    .then((outcome) => {
-      pendingChecks.delete(runtimeHomePath)
+    .then(async (outcome) => {
       if (outcome !== 'native') {
-        retireCodexNativeSourceMark(runtimeHomePath)
+        await retireCodexNativeSourceMark(runtimeHomePath)
       }
     })
+    .finally(() => pendingChecks.delete(runtimeHomePath))
     .catch((error: unknown) => {
-      pendingChecks.delete(runtimeHomePath)
       console.warn('[codex-settings-promotion] failed to confirm the Codex config source', error)
     })
 }
