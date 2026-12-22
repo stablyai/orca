@@ -161,17 +161,6 @@ export function withPeerMailSend<R>(
     if ((on === undefined && onClient === undefined) || ctx.replayedMutationReceipt !== undefined) {
       return await send(params, ctx)
     }
-    if (
-      params.caseId !== undefined ||
-      params.actionId !== undefined ||
-      params.caseApproval !== undefined
-    ) {
-      throw new OrchestrationError(
-        'bot_case_mail_refused',
-        'Case mail is scoped to one Orca host. Remove --on or --on-client to send on this case. Nothing was sent.',
-        NOTHING_SENT
-      )
-    }
     const attested = ctx.orchestrationCompatibilityCallerAuthority
     if (onClient !== undefined) {
       return sendClientAsk({

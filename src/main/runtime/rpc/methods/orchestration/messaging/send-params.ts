@@ -68,25 +68,37 @@ export const SendParams = lazyZodSchema(() =>
       devMode: OptionalBoolean
     })
     .superRefine((params, ctx) => {
+      if (params.caseApproval !== undefined && params.caseId === undefined) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: '--approval requires --case <original item UID>.',
+          path: ['caseApproval']
+        })
+      }
+      if (params.caseId !== undefined && params.actionId === undefined) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: '--case requires --action <stable action ID>.',
+          path: ['actionId']
+        })
+      }
       if (
-        (params.caseId !== undefined && params.actionId === undefined) ||
-        (params.caseApproval !== undefined && params.caseId === undefined) ||
-        (params.actionId !== undefined &&
-          (!params.to?.startsWith('bot:') ||
-            (params.type !== 'handoff' && params.type !== 'question') ||
-            params.chat !== undefined ||
-            params.item !== undefined ||
-            params.on !== undefined ||
-            params.onClient !== undefined ||
-            params.threadId !== undefined ||
-            params.run !== undefined ||
-            params.files !== undefined ||
-            params.payload !== undefined))
+        params.actionId !== undefined &&
+        (!params.to?.startsWith('bot:') ||
+          (params.type !== 'handoff' && params.type !== 'question') ||
+          params.chat !== undefined ||
+          params.item !== undefined ||
+          params.on !== undefined ||
+          params.onClient !== undefined ||
+          params.threadId !== undefined ||
+          params.run !== undefined ||
+          params.files !== undefined ||
+          params.payload !== undefined)
       ) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message:
-            '--case requires --action; --action is for a local bot handoff or question, without an alternate chat, item, thread, or Run address.',
+            '--action is for a local bot handoff or question; do not pass --on, --on-client, or an alternate delivery target.',
           path: ['actionId']
         })
       }
