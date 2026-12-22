@@ -6,7 +6,7 @@ vi.mock('@/lib/workspace/ownership/window-ownership-client', () => ({ isMainWind
 import { createUiTaskActions } from './ui-slice-task-actions'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 
-it('stamps a new open act on every open of a GitHub item', () => {
+function setup() {
   let state: Record<string, unknown> = {
     worktreeNavHistory: [],
     worktreeNavHistoryIndex: -1,
@@ -14,6 +14,7 @@ it('stamps a new open act on every open of a GitHub item', () => {
     recordFeatureInteraction: () => {},
     recordTaskOpenAct: () => {},
     activeView: 'terminal',
+    taskPageData: {},
     settings: { defaultTaskSource: 'github' },
     taskResumeState: { githubMode: 'project' }
   }
@@ -25,8 +26,13 @@ it('stamps a new open act on every open of a GitHub item', () => {
   const actions = createUiTaskActions(set as never, (() => state) as never)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: openTaskPage only carries the item through.
   const issue = { id: 'issue-12', type: 'issue', number: 12, repoId: 'repo-a' } as GitHubWorkItem
+  return { actions, issue, read: () => state, leaveTasks: () => set({ activeView: 'terminal' }) }
+}
+
+it('stamps a new open act on every open of a GitHub item', () => {
+  const { actions, issue, read } = setup()
   const openAct = () => {
-    const data = state.taskPageData
+    const data = read().taskPageData
     return typeof data === 'object' && data !== null && 'openGitHubOpenAct' in data
       ? data.openGitHubOpenAct
       : undefined
@@ -38,4 +44,17 @@ it('stamps a new open act on every open of a GitHub item', () => {
 
   expect(first).toBeDefined()
   expect(openAct()).not.toBe(first)
+})
+
+it('resumes the open item when Tasks is reopened from another view without a request', () => {
+  const { actions, issue, read, leaveTasks } = setup()
+  actions.openTaskPage?.({ openGitHubWorkItem: issue }, { recordTasksInteraction: false })
+  const opened = read().taskPageData
+  leaveTasks()
+  actions.openTaskPage?.({}, { recordTasksInteraction: false })
+  expect(read().taskPageData).toBe(opened)
+
+  // A second click while Tasks is showing still goes to the list.
+  actions.openTaskPage?.({}, { recordTasksInteraction: false })
+  expect(read().taskPageData).toEqual({})
 })

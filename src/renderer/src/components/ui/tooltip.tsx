@@ -17,13 +17,15 @@ function TooltipProvider({
 }: React.ComponentProps<typeof TooltipPrimitive.Provider>) {
   // Labels must not stay open through pointer hover and block the controls they describe.
   return (
-    <TooltipPrimitive.Provider
-      data-slot="tooltip-provider"
-      delayDuration={delayDuration}
-      skipDelayDuration={skipDelayDuration}
-      disableHoverableContent={disableHoverableContent}
-      {...props}
-    />
+    <TooltipClosesOnLeaveContext value={disableHoverableContent}>
+      <TooltipPrimitive.Provider
+        data-slot="tooltip-provider"
+        delayDuration={delayDuration}
+        skipDelayDuration={skipDelayDuration}
+        disableHoverableContent={disableHoverableContent}
+        {...props}
+      />
+    </TooltipClosesOnLeaveContext>
   )
 }
 
@@ -32,7 +34,10 @@ type TooltipInstanceState = {
   trigger: Element | null
   /** Withdraws an open the tooltip has not rendered yet. */
   cancelOpen: (() => void) | null
+  closesOnLeave: boolean
 }
+
+const TooltipClosesOnLeaveContext = React.createContext(true)
 
 const TooltipInstanceContext = React.createContext<React.RefObject<TooltipInstanceState> | null>(
   null
@@ -47,15 +52,19 @@ function Tooltip({
   const instanceRef = React.useRef<TooltipInstanceState>({
     open: false,
     trigger: null,
-    cancelOpen: null
+    cancelOpen: null,
+    closesOnLeave: true
   })
   const [open, setOpen] = useGatedOverlayState(controlledOpen, defaultOpen, onOpenChange)
+  const providerClosesOnLeave = React.use(TooltipClosesOnLeaveContext)
+  const closesOnLeave = props.disableHoverableContent ?? providerClosesOnLeave
   const handleOpenChange = React.useCallback(
     (nextOpen: boolean) => {
+      instanceRef.current.closesOnLeave = closesOnLeave
       instanceRef.current.cancelOpen = nextOpen ? () => setOpen(false) : null
       setOpen(nextOpen)
     },
-    [setOpen]
+    [closesOnLeave, setOpen]
   )
   return (
     <TooltipInstanceContext value={instanceRef}>
@@ -73,6 +82,7 @@ function TooltipTrigger({
   ref,
   onFocus,
   onBlur,
+  onPointerLeave,
   onClickCapture,
   onClick,
   onPointerDown,
@@ -107,6 +117,14 @@ function TooltipTrigger({
         // Why: Radix drops a close that matches the last rendered `open`, so a blur in the same batch
         // as the focus that opened the tooltip would leave it open.
         if (instanceRef && !instanceRef.current.open) {
+          instanceRef.current.cancelOpen?.()
+          instanceRef.current.cancelOpen = null
+        }
+      }}
+      onPointerLeave={(event) => {
+        onPointerLeave?.(event)
+        // Hoverable content stays reachable after the pointer leaves the trigger.
+        if (instanceRef?.current.closesOnLeave && !instanceRef.current.open) {
           instanceRef.current.cancelOpen?.()
           instanceRef.current.cancelOpen = null
         }

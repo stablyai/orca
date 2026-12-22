@@ -3,6 +3,7 @@ import { taskPageShownSource } from '@/lib/work-items/task-page-shown-source'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
+import type { TaskPageData } from './ui-slice-contract-core'
 import { findPrevLiveNonTaskStackHistoryIndex } from './workspace-navigation-history'
 import { hasFeatureInteraction } from '../../../../../shared/feature-education/interactions/feature-interactions'
 import {
@@ -20,6 +21,12 @@ import { getGitHubLandingQuery } from '../../../../../shared/work-items/task-git
 import { resolveVisibleTaskProvider } from '../../../../../shared/work-items/task-providers'
 
 const LINEAR_TASK_PREFETCH_LIMIT = 36
+
+function hasOpenTaskItem(data: TaskPageData): boolean {
+  return Boolean(
+    data.openGitHubWorkItem || data.openGitLabWorkItem || data.openLinearIssue || data.openJiraIssue
+  )
+}
 
 export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
   return {
@@ -89,13 +96,20 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
         routeAppViewToMainWindow({ view: 'tasks' })
         return
       }
+      // Returning to the still-mounted page with no request resumes the item it had open.
+      const { activeView, taskPageData } = get()
+      const resumesOpenItem =
+        activeView !== 'tasks' &&
+        Object.keys(requested).length === 0 &&
+        hasOpenTaskItem(taskPageData)
       // Every open of a GitHub item is the user's act, even of the item already shown.
-      const data = requested.openGitHubWorkItem
+      const requestedData = requested.openGitHubWorkItem
         ? {
             ...requested,
             openGitHubOpenAct: nextGitHubItemOpenAct(requested.openGitHubWorkItem)
           }
         : requested
+      const data = resumesOpenItem ? taskPageData : requestedData
       if (options.recordTasksInteraction !== false) {
         const wasTasksPreviouslyInteracted = hasFeatureInteraction(
           get().featureInteractions,
