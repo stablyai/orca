@@ -6,24 +6,125 @@ import { useTranslate } from '@/i18n/use-translate'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import {
   SIDEBAR_BOTS_MIN_HEIGHT,
-  computeSidebarBotsMaxHeight
+  computeSidebarBotsMaxHeight,
+  computeSidebarSiblingHeight
 } from '../../../../shared/sidebar-bots-height'
 import { appStoreActions } from '@/store/actions'
 
 // The hook's numeric size; 0 renders the class's default 40% cap.
 const DEFAULT_CAP = 0
 const PROJECTS_LIST_SELECTOR = ':scope > [data-sidebar-projects-list]'
+const BOTS_SPLIT_SELECTOR = ':scope > [data-sidebar-bots-split]'
+const THREADS_SPLIT_SELECTOR = ':scope > [data-sidebar-threads-split]'
+
+function sectionMinimum(section: HTMLElement): number {
+  return Math.max(
+    SIDEBAR_BOTS_MIN_HEIGHT,
+    Number.parseFloat(getComputedStyle(section).minHeight) || 0
+  )
+}
+
+/** The visible Projects list and the other resizable section beside a dragged one. */
+function readNeighbors(
+  section: HTMLElement
+): { list: HTMLElement; sibling: HTMLElement | null } | null {
+  const parent = section.parentElement
+  const list = parent?.querySelector<HTMLElement>(PROJECTS_LIST_SELECTOR)
+  if (!parent || !list || list.classList.contains('hidden')) {
+    return null
+  }
+  const threads = section.hasAttribute('data-sidebar-threads-split')
+  const sibling = parent.querySelector<HTMLElement>(
+    threads ? BOTS_SPLIT_SELECTOR : THREADS_SPLIT_SELECTOR
+  )
+  return { list, sibling }
+}
+
+/** Threads fills its height; Bots is content-sized, so it grows only as far as its rows scroll. */
+function readGrowRoom(section: HTMLElement): number {
+  if (section.hasAttribute('data-sidebar-threads-split')) {
+    return Infinity
+  }
+  let room = 0
+  for (const list of section.querySelectorAll<HTMLElement>('[data-bot-sidebar-list]')) {
+    room += Math.max(0, list.scrollHeight - list.clientHeight)
+  }
+  return room
+}
+
+/** A drag's hold on the other section, which gives up height once the Projects list is gone. */
+type SiblingShare = {
+  sibling: HTMLElement
+  setHeight: (height: number | null) => void
+  sectionStart: number
+  listStart: number
+  siblingStart: number
+  siblingMin: number
+  growRoom: number
+  maxHeight: string
+  flexBasis: string
+  height: number | null
+}
+
+function startSiblingShare(section: HTMLElement): SiblingShare | null {
+  const neighbors = readNeighbors(section)
+  const sibling = neighbors?.sibling
+  if (!neighbors || !sibling) {
+    return null
+  }
+  return {
+    sibling,
+    setHeight: sibling.hasAttribute('data-sidebar-threads-split')
+      ? appStoreActions.setSidebarThreadsHeight
+      : appStoreActions.setSidebarBotsHeight,
+    sectionStart: section.offsetHeight,
+    listStart: neighbors.list.offsetHeight,
+    siblingStart: sibling.offsetHeight,
+    siblingMin: sectionMinimum(sibling),
+    growRoom: readGrowRoom(section),
+    maxHeight: sibling.style.maxHeight,
+    flexBasis: sibling.style.flexBasis,
+    height: null
+  }
+}
+
+function restoreSibling(share: SiblingShare): void {
+  share.height = null
+  share.sibling.style.maxHeight = share.maxHeight
+  share.sibling.style.flexBasis = share.flexBasis
+}
+
+function applySiblingShare(share: SiblingShare | null, size: number): void {
+  if (!share) {
+    return
+  }
+  const height = computeSidebarSiblingHeight({ size, ...share })
+  if (height === null) {
+    restoreSibling(share)
+    return
+  }
+  share.height = height
+  applyBotsCap(share.sibling, height)
+}
+
+function commitSiblingShare(share: SiblingShare | null): void {
+  if (share?.height != null) {
+    share.setHeight(share.height)
+  }
+}
 
 /** Tallest the Bots section may be dragged right now, from the Projects list's live height. */
 export function measureSidebarBotsMaxHeight(section: HTMLElement): number {
+  const neighbors = readNeighbors(section)
+  if (neighbors) {
+    const { sibling } = neighbors
+    const spare = sibling ? sibling.offsetHeight - sectionMinimum(sibling) : 0
+    return computeSidebarBotsMaxHeight(section.offsetHeight, neighbors.list.offsetHeight, spare)
+  }
   const list = section.parentElement?.querySelector<HTMLElement>(PROJECTS_LIST_SELECTOR)
-  if (list?.classList.contains('hidden') && section.hasAttribute('data-sidebar-threads-split')) {
-    const bots = section.parentElement?.querySelector<HTMLElement>(
-      ':scope > [data-sidebar-bots-split]'
-    )
-    const minimum = bots
-      ? Math.max(SIDEBAR_BOTS_MIN_HEIGHT, Number.parseFloat(getComputedStyle(bots).minHeight) || 0)
-      : 0
+  if (list && section.hasAttribute('data-sidebar-threads-split')) {
+    const bots = section.parentElement?.querySelector<HTMLElement>(BOTS_SPLIT_SELECTOR)
+    const minimum = bots ? sectionMinimum(bots) : 0
     const siblings = Array.from(section.parentElement?.children ?? [])
     const bottom = Math.max(...siblings.map((sibling) => sibling.getBoundingClientRect().bottom))
     // Spare height sits in the auto margin above Threads, or below the last section.
@@ -35,7 +136,7 @@ export function measureSidebarBotsMaxHeight(section: HTMLElement): number {
       section.offsetHeight + free + Math.max(0, (bots?.offsetHeight ?? 0) - minimum)
     )
   }
-  return computeSidebarBotsMaxHeight(section.offsetHeight, list?.offsetHeight ?? Infinity)
+  return computeSidebarBotsMaxHeight(section.offsetHeight, Infinity)
 }
 
 const SPLIT_SELECTOR = '[data-sidebar-bots-split]'
@@ -58,7 +159,7 @@ function applyUserResize(section: HTMLElement, size: number): void {
 }
 
 /** A user resize in progress: what to put back if it ends with no visible change. */
-type ResizeStart = { height: number; hold: string }
+type ResizeStart = { height: number; hold: string; share: SiblingShare | null }
 
 /** Holds the Bots section at the height search opened with, so neither the field's results nor an
  *  empty state resizes it or moves Projects. Returns the release, which hands height back to content.
@@ -161,15 +262,32 @@ export function SidebarSectionSplit({
       }
     },
     measureStartSize: (section) => {
-      dragRef.current = { height: section.offsetHeight, hold: section.style.height }
+      dragRef.current = {
+        height: section.offsetHeight,
+        hold: section.style.height,
+        share: startSiblingShare(section)
+      }
       return dragRef.current.height
     },
     measureMaxSize: measureSidebarBotsMaxHeight,
-    applyRenderedSize: (section, size) =>
-      dragRef.current ? applyUserResize(section, size) : applyBotsCap(section, size),
+    applyRenderedSize: (section, size) => {
+      if (!dragRef.current) {
+        applyBotsCap(section, size)
+        return
+      }
+      applyUserResize(section, size)
+      applySiblingShare(dragRef.current.share, size)
+    },
     onResizeEnd: (movedTo) => {
       const start = dragRef.current
       dragRef.current = null
+      if (start?.share) {
+        if (movedTo === null) {
+          restoreSibling(start.share)
+        } else {
+          commitSiblingShare(start.share)
+        }
+      }
       const section = containerRef.current
       if (!start || !section?.hasAttribute(SEARCH_HOLD_ATTRIBUTE)) {
         return
@@ -270,10 +388,7 @@ export function SidebarSectionSplit({
               return
             }
             const height = section.offsetHeight
-            const minimum = Math.max(
-              SIDEBAR_BOTS_MIN_HEIGHT,
-              Number.parseFloat(getComputedStyle(section).minHeight) || 0
-            )
+            const minimum = sectionMinimum(section)
             const nextHeight = Math.max(
               minimum,
               Math.min(
@@ -281,8 +396,10 @@ export function SidebarSectionSplit({
                 height + (event.key === 'ArrowDown' ? 8 : -8) * resizeDirection
               )
             )
-            const start = { height, hold: section.style.height }
+            const start = { height, hold: section.style.height, share: startSiblingShare(section) }
             applyUserResize(section, nextHeight)
+            applySiblingShare(start.share, nextHeight)
+            commitSiblingShare(start.share)
             persistResize(nextHeight, start)
             event.currentTarget.setAttribute('aria-valuenow', String(section.offsetHeight))
             event.currentTarget.scrollIntoView({ block: 'nearest', behavior: 'instant' })
