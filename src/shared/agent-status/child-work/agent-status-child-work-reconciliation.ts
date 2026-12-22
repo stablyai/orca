@@ -11,6 +11,7 @@ import type {
   AgentChildWorkStopAcknowledgedEvidence
 } from './agent-status-child-work-evidence'
 import {
+  applyAgentChildWorkFacts,
   applyAgentChildWorkLive,
   applyResultModel,
   settleAgentChildWork,
@@ -174,6 +175,8 @@ export function reconcileAgentChildWorkEvidence(
       applyOperation(ctx, edge)
     } else if (edge.type === 'result-model') {
       applyResultModel(ctx, edge)
+    } else if (edge.type === 'facts') {
+      applyAgentChildWorkFacts(ctx, edge)
     } else if (edge.type === 'ended') {
       applyEnded(ctx, edge)
     } else if (edge.type === 'removed') {

@@ -12,6 +12,7 @@ import type {
   AgentChildWorkRecord
 } from './agent-status-child-work'
 import type {
+  AgentChildWorkFactsEvidence,
   AgentChildWorkLiveObservation,
   AgentChildWorkResultModelEvidence
 } from './agent-status-child-work-evidence'
@@ -235,6 +236,28 @@ export function applyResultModel(
     lifetime: 'current'
   })
   counted(ctx, edge.taskId, result, 'admitted')
+}
+
+export function applyAgentChildWorkFacts(
+  ctx: AgentChildWorkEvidenceContext,
+  edge: AgentChildWorkFactsEvidence
+): void {
+  const resolution = resolveAgentChildWorkHandle(ctx, ['task_id', 'thread_id'], edge.handleId)
+  const record = resolution?.ambiguous ? undefined : resolution?.child
+  if (record?.kind !== 'agent') {
+    return
+  }
+  // Admission keeps a known fact this edge lacks, and the larger token total.
+  const result = ctx.admission.announce({
+    ...record,
+    model: edge.model,
+    effort: edge.effort,
+    totalTokens: edge.totalTokens,
+    aliases: currentAgentChildWorkAliases(ctx, record).aliases,
+    fence: record.invocation,
+    lifetime: 'current'
+  })
+  counted(ctx, edge.handleId, result, 'admitted')
 }
 
 export function settleAgentChildWork(
