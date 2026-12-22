@@ -172,7 +172,7 @@ overrides:
 pnpmfileChecksum: sha256-6l6qdgUHKyTLYIQLx/UGfGRnEiFXxIaSlGMgK4mttEw=
 
 patchedDependencies:
-  '@xterm/addon-search@0.17.0-beta.334': e6064766fd7c283b0b7036915fafa0a7713d03bd7eb17db39b2ff52cdc53483b
+  '@xterm/addon-search@0.17.0-beta.334': 47b5ecf0a54fde28696aa1cce20566cd26fcd64b8e7f661da71bf270225d2e21
   '@xterm/addon-webgl@0.20.0-beta.333': faa812df61708f22d551502fb599839db2521c07ab9d7401a554fd6ca2d75383
   braces@3.0.3: c07bb14cec04bc891e1fe529720444cc9729a25117f9aaf24253cfe3132a34fd
   deepmerge@4.3.1: 5371a4fe16a3e7446d4718575820cf706b1ccafa19d2f5eeea9225df692f07b5
@@ -217,7 +217,7 @@ importers:
         version: 3.31.3
       '@xterm/addon-search':
         specifier: 0.17.0-beta.334
-        version: 0.17.0-beta.334(patch_hash=e6064766fd7c283b0b7036915fafa0a7713d03bd7eb17db39b2ff52cdc53483b)(@xterm/xterm@6.1.0-beta.340)
+        version: 0.17.0-beta.334(patch_hash=47b5ecf0a54fde28696aa1cce20566cd26fcd64b8e7f661da71bf270225d2e21)(@xterm/xterm@6.1.0-beta.340)
       '@xterm/addon-unicode11':
         specifier: 0.10.0-beta.334
         version: 0.10.0-beta.334(@xterm/xterm@6.1.0-beta.340)
@@ -10785,7 +10785,7 @@ snapshots:
 
   '@xmldom/xmldom@0.9.12': {}
 
-  '@xterm/addon-search@0.17.0-beta.334(patch_hash=e6064766fd7c283b0b7036915fafa0a7713d03bd7eb17db39b2ff52cdc53483b)(@xterm/xterm@6.1.0-beta.340)':
+  '@xterm/addon-search@0.17.0-beta.334(patch_hash=47b5ecf0a54fde28696aa1cce20566cd26fcd64b8e7f661da71bf270225d2e21)(@xterm/xterm@6.1.0-beta.340)':
     dependencies:
       '@xterm/xterm': 6.1.0-beta.340
 
