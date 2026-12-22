@@ -33,6 +33,7 @@ import {
 import { ignoresRemoteSelection } from './dispatch/remote-selection-scope'
 import {
   isLocalEnvironmentSelector,
+  LOCAL_ENVIRONMENT,
   refuseLocalManagementSelector
 } from './hosts/local-environment-selector'
 import {
@@ -109,6 +110,7 @@ export async function runCliMain(
   }
   const json = parsed.flags.has('json')
   let environmentId: string | undefined
+  const localOnly = ignoresRemoteSelection(parsed.commandPath, parsed.flags)
 
   try {
     // Report invalid commands before runtime lookup can mask them with connection errors.
@@ -149,8 +151,7 @@ export async function runCliMain(
         '--on already names the server; drop --environment. Your own Orca reaches it.'
       )
     }
-    const ignoreRemoteSelection =
-      onCallersOrca || ignoresRemoteSelection(parsed.commandPath, parsed.flags)
+    const ignoreRemoteSelection = onCallersOrca || localOnly
     const pairingCode = ignoreRemoteSelection ? null : parsed.flags.get('pairing-code')
     const environmentSelector = ignoreRemoteSelection ? null : parsed.flags.get('environment')
     // An explicit local route suppresses ambient ORCA_ENVIRONMENT and pairing codes.
@@ -227,7 +228,11 @@ export async function runCliMain(
     reportCliError(error, json, {
       commandPath: parsed.commandPath,
       ...(typeof worktreeSelector === 'string'
-        ? { worktreeSelector, worktreeServerFlag: serverFlag }
+        ? {
+            worktreeSelector,
+            // open --new-window filters the local catalog by host without routing the command to it.
+            worktreeServerFlag: localOnly ? `--environment ${LOCAL_ENVIRONMENT}` : serverFlag
+          }
         : {}),
       ...(typeof repoSelector === 'string' ? { repoSelector } : {}),
       terminalSelector:
