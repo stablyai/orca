@@ -10,7 +10,7 @@ import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 import { announceBotToolCredentialsEnded } from './bot-tool-credential-ended'
 import {
   type Entry,
-  parseStoredFile,
+  parseStoredFile as parseFile,
   refuseUnsealedSecrets,
   sealEntry,
   serializeStoredFile,
@@ -72,8 +72,8 @@ function readFileText(path: string): string | null {
   }
 }
 
-const readSealed = (folder: string): Stored =>
-  parseStoredFile(folder, readFileText(botToolCredentialsPath(folder))).stored
+const readSealed = (folder: string) =>
+  parseFile(folder, readFileText(botToolCredentialsPath(folder)))
 
 const entryOf = (stored: Stored, id: string): Entry | null =>
   Object.hasOwn(stored, id) ? stored[id]!.entry : null
@@ -122,9 +122,8 @@ export function botToolCredentialsTransaction<T>(folder: string, work: () => Pro
 }
 
 /** One header or source credential, opened and checked against its folder and id; null for none or a sign-in. */
-export function readBotToolCredential(folder: string, id: string): BotToolCredential | null {
-  return botToolCredentialsReader(folder).credential(id)
-}
+export const readBotToolCredential = (folder: string, id: string): BotToolCredential | null =>
+  botToolCredentialsReader(folder).credential(id)
 
 /** The sign-in a credential id holds, or null when it holds none or something else. */
 export function readBotToolOAuth(folder: string, id: string): BotToolOAuthEntry | null {
@@ -145,14 +144,15 @@ export type BotToolCredentialsReader = {
  * the first id asked for, so a caller with none reads nothing. Only the entries asked for are opened.
  */
 export function botToolCredentialsReader(folder: string): BotToolCredentialsReader {
-  let sealed: Stored | undefined
-  const store = () => (sealed ??= readSealed(folder))
-  const entry = (id: string) => entryOf(store(), id)
+  let file: StoredFile | undefined
+  const store = () => (file ??= readSealed(folder))
+  const entry = (id: string) => entryOf(store().stored, id)
   return {
     credential: (id) => credentialOf(entry(id)),
     oauth: (id) => oauthOf(entry(id)),
-    unreadable: (id) => Object.hasOwn(store(), id) && entry(id) === null,
-    has: (id) => Object.hasOwn(store(), id)
+    unreadable: (id) =>
+      Object.hasOwn(store().unparsedEnvelopes, id) || store().stored[id]?.entry === null,
+    has: (id) => Object.hasOwn(store().stored, id) || Object.hasOwn(store().unparsedEnvelopes, id)
   }
 }
 
@@ -201,7 +201,7 @@ export function botToolCredentialFingerprints(
     return () => new Map()
   }
   // Let go of once the answer is made, so no opened entry outlives it.
-  let sealed: Stored | undefined = readSealed(folder)
+  let sealed: Stored | undefined = readSealed(folder).stored
   let fingerprints: Map<string, unknown> | undefined
   return () => {
     if (!fingerprints) {
@@ -226,7 +226,7 @@ export function botToolCredentialFingerprints(
 
 /** Header names only, for an editor that shows which values are saved. */
 export function botToolCredentialHeaderNames(folder: string, id: string): string[] {
-  const entry = entryOf(readSealed(folder), id)
+  const entry = entryOf(readSealed(folder).stored, id)
   return entry && entry.kind !== 'oauth' ? Object.keys(entry.headers) : []
 }
 
@@ -249,7 +249,7 @@ export function changeBotToolCredentials(
   )
   const path = botToolCredentialsPath(folder)
   const text = readFileText(path)
-  const file = parseStoredFile(folder, text)
+  const file = parseFile(folder, text)
   const current = file.stored
   for (const id of added.keys()) {
     if (entryOf(current, id)?.kind === 'oauth') {
@@ -311,7 +311,7 @@ export function commitBotToolOAuth(
 ): BotToolOAuthEntry | null | undefined {
   const path = botToolCredentialsPath(folder)
   const text = readFileText(path)
-  const file = parseStoredFile(folder, text)
+  const file = parseFile(folder, text)
   const stored = file.stored
   const existing = entryOf(stored, id)
   if (Object.hasOwn(file.unparsedEnvelopes, id)) {
@@ -362,7 +362,7 @@ export function forgetBotToolCredentials(folder: string): BotToolOAuthEntry[] {
   let ids: string[] = []
   let entries: BotToolOAuthEntry[] = []
   try {
-    const stored = readSealed(folder)
+    const stored = readSealed(folder).stored
     ids = Object.keys(stored)
     entries = Object.values(stored).flatMap((slot) => {
       const read = oauthOf(slot.entry)

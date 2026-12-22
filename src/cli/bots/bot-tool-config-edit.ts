@@ -8,7 +8,6 @@ import {
   type BotToolSecretInput
 } from '../../shared/bot-tools'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { botFailure, botFailureEnglish } from '../../shared/bots/bot-failure-copy'
 
 const ConfigEdit = lazyZodSchema(() => {
   const value = z.string().min(1).max(4096).nullable()
@@ -47,7 +46,9 @@ export function applyBotToolConfigEdit(
     throw invalidConfig('Use headers for URL tools and env for command tools.')
   }
   if (remote && server.credentialUnreadable) {
-    throw invalidConfig(botFailureEnglish(botFailure('toolCredentialsUnreadable')))
+    throw invalidConfig(
+      'The bot’s saved tool credentials are unreadable. Re-enter the tool’s values in the Orca app.'
+    )
   }
   const keyOf = (key: string) => (remote || platform === 'win32' ? key.toLowerCase() : key)
   const edits = Object.entries(editingHeaders ? edit.headers : edit.env)
@@ -58,8 +59,19 @@ export function applyBotToolConfigEdit(
   if (pending.size === 0) {
     throw invalidConfig('Provide at least one header or environment variable to update.')
   }
+  const saved = remote ? server.headers : server.env
+  const configuredKeys = new Set(
+    saved.filter(({ configured }) => configured).map(({ key }) => keyOf(key))
+  )
+  if (
+    [...pending.values()].every(
+      ({ key, value }) => value === null && !configuredKeys.has(keyOf(key))
+    )
+  ) {
+    throw invalidConfig('The edit would not change the tool.')
+  }
   const rows: BotToolSecretInput[] = []
-  for (const { key, configured } of remote ? server.headers : server.env) {
+  for (const { key, configured } of saved) {
     const change = pending.get(keyOf(key))
     if (change) {
       if (change.value !== null) {
@@ -69,7 +81,7 @@ export function applyBotToolConfigEdit(
       rows.push({ key, keep: true })
     }
   }
-  const existing = new Set((remote ? server.headers : server.env).map(({ key }) => keyOf(key)))
+  const existing = new Set(saved.map(({ key }) => keyOf(key)))
   for (const [lookup, { key, value }] of pending) {
     if (!existing.has(lookup) && value !== null) {
       rows.push({ key, value })
