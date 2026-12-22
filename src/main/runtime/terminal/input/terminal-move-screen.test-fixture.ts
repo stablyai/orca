@@ -218,3 +218,41 @@ export const codexPermissionDraft = [
   '  main',
   '                                       ⚠ 3 warnings · f2 to view'
 ]
+export const claudeMulti = [
+  '─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────',
+  '  Ask  Branch   Target   Submit',
+  '  Which branch should I use for the hotfix?',
+  '  ❯ 1. main',
+  '       The default branch',
+  '    2. release',
+  '       The release branch',
+  '    3. Type something else',
+  '  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel'
+]
+export const claudeMultiDraft = [
+  '─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────',
+  '  Ask  Branch ✔   Target   Submit',
+  '  Which target should I use?',
+  '  ❯ 1. main',
+  '       The default branch',
+  '    2. release',
+  '       The release branch',
+  '    3. Type something else',
+  '  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel'
+]
+export const codexMulti = [
+  '  Question 1/2 (2 unanswered)',
+  '  Which branch should I use for the hotfix?',
+  '  › 1. main               The default branch',
+  '    2. release            The release branch',
+  '    3. None of the above  Optionally, add details in notes (tab)',
+  '  tab to add notes | enter to submit answer | ←/→ to navigate questions | esc to interrupt'
+]
+export const codexMultiDraft = [
+  '  Question 2/2 (1 unanswered)',
+  '  Which target should I use?',
+  '  › 1. main               The default branch',
+  '    2. release            The release branch',
+  '    3. None of the above  Optionally, add details in notes (tab)',
+  '  tab to add notes | enter to submit all | ←/→ to navigate questions | esc to interrupt'
+]
