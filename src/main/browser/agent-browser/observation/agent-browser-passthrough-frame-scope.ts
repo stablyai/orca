@@ -60,7 +60,7 @@ export function extractBatchSteps(args: readonly string[]): {
   return { rawSteps, nonEmptySteps }
 }
 
-/** Resolves the parsed argv tokens for one successful `agent-browser batch` outcome entry. */
+/** Resolves the parsed argv tokens for one `agent-browser batch` outcome entry. */
 export function resolveBatchOutcomeTokens(
   outcome: Record<string, unknown>,
   outcomeIndex: number,

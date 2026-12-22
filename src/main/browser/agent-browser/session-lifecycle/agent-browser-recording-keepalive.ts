@@ -1,5 +1,10 @@
 import { isAgentBrowserReply } from '../helper-process/agent-browser-reply-error'
-import { splitAgentBrowserCommandLine } from '../protocol/agent-browser-passthrough-arguments'
+import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+import {
+  extractBatchSteps,
+  parseBatchStepTokens,
+  resolveBatchOutcomeTokens
+} from '../observation/agent-browser-passthrough-frame-scope'
 
 // agent-browser's daemon counts only commands as activity, and Orca gives it an explicit idle
 // timeout, so a take left without commands for that long would end with its daemon before
@@ -40,6 +45,8 @@ type Take = {
   endsAt: number
   admit: () => void
   unsent: number
+  // Set once Orca decides to stop the take, so a retry still stops it rather than renewing.
+  finishing?: boolean
   timer?: ReturnType<typeof setTimeout>
 }
 
@@ -49,20 +56,22 @@ export class AgentBrowserRecordingKeepalive {
   constructor(private readonly host: RecordingKeepaliveHost) {}
 
   /**
-   * A start or restart that worked or whose reply was lost, or any batch with one, may have started
-   * a take, so it starts tracking with a fresh hour. If it started nothing, tracking renews the
-   * session until that hour, when the stop finds no take and ends it. Only a standalone stop the
-   * helper answered, whether it saved or found no take, ends tracking early; an unanswered one
-   * leaves the take recording.
+   * A start or restart that worked or whose reply was lost may have started a take, so it starts
+   * tracking with a fresh hour. So does a batch, nested ones too, that may have run one: an
+   * answered batch lists the steps that ran, so a start that `--bail` skipped doesn't count. If it
+   * started nothing, tracking renews the session until that hour, when the stop finds no take and
+   * ends it. Only a standalone stop the helper answered, whether it saved or found no take, ends
+   * tracking early; an unanswered one leaves the take recording.
    */
   noteCommand(
     sessionName: string,
     args: readonly string[],
-    outcome: RecordingCommandOutcome
+    outcome: RecordingCommandOutcome,
+    result?: unknown
   ): void {
     if (args[0] === 'batch') {
-      const steps = args.slice(1).filter((step) => step !== '--bail')
-      if (steps.some((step) => startsTake(splitAgentBrowserCommandLine(step)))) {
+      // Unlike a standalone start, a batch the helper refused may still have run steps first.
+      if (batchMayStartTake(args, outcome === 'ok' ? result : undefined)) {
         this.start(sessionName)
       }
     } else if (startsTake(args)) {
@@ -132,7 +141,7 @@ export class AgentBrowserRecordingKeepalive {
       return
     }
     // A command since this was armed already reset the daemon's timer.
-    if (Date.now() < take.endsAt && this.dueAt(last) > Date.now()) {
+    if (!take.finishing && Date.now() < take.endsAt && this.dueAt(last) > Date.now()) {
       this.arm(sessionName, take)
       return
     }
@@ -190,7 +199,11 @@ export class AgentBrowserRecordingKeepalive {
     if (!this.isCurrent(sessionName, take)) {
       return null
     }
-    return Date.now() < take.endsAt && this.admits(take) ? RENEW : FINISH
+    if (!take.finishing && Date.now() < take.endsAt && this.admits(take)) {
+      return RENEW
+    }
+    take.finishing = true
+    return FINISH
   }
 
   private admits(take: Take): boolean {
@@ -206,4 +219,27 @@ export class AgentBrowserRecordingKeepalive {
 
 function startsTake(args: readonly string[]): boolean {
   return args[0] === 'record' && (args[1] === 'start' || args[1] === 'restart')
+}
+
+// A batch's reply lists the steps that ran. Without one, any start or restart in it may have run.
+function batchMayStartTake(args: readonly string[], result?: unknown): boolean {
+  const { rawSteps, nonEmptySteps } = extractBatchSteps(args)
+  if (!Array.isArray(result)) {
+    return nonEmptySteps.some((step) => mayStartTake(parseBatchStepTokens(step)))
+  }
+  return result.some((outcome, index) => {
+    const entry = isRecord(outcome) ? outcome : {}
+    const tokens = resolveBatchOutcomeTokens(entry, index, rawSteps, nonEmptySteps)
+    // A step that doesn't report failing may have run, and a nested batch that failed may still
+    // have run a start before the step that failed.
+    return entry.success !== false ? mayStartTake(tokens) : nestedBatchMayStartTake(tokens)
+  })
+}
+
+function mayStartTake(tokens: readonly string[]): boolean {
+  return startsTake(tokens) || nestedBatchMayStartTake(tokens)
+}
+
+function nestedBatchMayStartTake(tokens: readonly string[]): boolean {
+  return tokens[0] === 'batch' && batchMayStartTake(tokens)
 }

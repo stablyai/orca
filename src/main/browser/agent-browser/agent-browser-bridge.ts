@@ -272,7 +272,7 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
         try {
           const result = await this.execAgentBrowser(sessionName, args, { cliArgv: true })
           this.notePassthroughFrameScope(sessionName, target.webContentsId, args, result)
-          this.recordingKeepalive.noteCommand(sessionName, args, 'ok')
+          this.recordingKeepalive.noteCommand(sessionName, args, 'ok', result)
           return result
         } catch (error) {
           this.notePassthroughFrameScope(sessionName, target.webContentsId, args, undefined, true)

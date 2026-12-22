@@ -214,7 +214,81 @@ it('logs once and stops retrying when renewals keep failing', async () => {
   expect([pings(), warn.mock.calls.length]).toEqual([attempts, 1])
 })
 
-it('gives a take that a batch may have restarted its own hour', async () => {
+// agent-browser's `batch --json` reply: one entry per step that ran, and exit 1 if one failed.
+function batchReply(cb: ExecFileCallback, steps: { command: string[]; success: boolean }[]): void {
+  cb(steps.every((step) => step.success) ? null : new Error('exit 1'), JSON.stringify(steps), '')
+}
+
+it('gives a take that a batch restarted its own hour', async () => {
+  answers['batch --bail'] = (cb) =>
+    batchReply(cb, [
+      { command: ['get', 'title'], success: true },
+      { command: ['record', 'restart', '/tmp/next.webm'], success: true }
+    ])
+  const bridge = await startTake()
+  await vi.advanceTimersByTimeAsync(30 * 60_000)
+  await bridge.exec('batch --bail "get title" "record restart /tmp/next.webm"', undefined, PAGE)
+
+  await vi.advanceTimersByTimeAsync(30 * 60_000 + IDLE_MS)
+  expect(stops()).toBe(0)
+  await vi.advanceTimersByTimeAsync(20 * 60_000)
+  expect(stops()).toBe(1)
+})
+
+it('keeps the hour of a take when a failed batch step skipped the restart after it', async () => {
+  answers['batch --bail'] = (cb) => batchReply(cb, [{ command: ['get', 'title'], success: false }])
+  const bridge = await startTake()
+  await vi.advanceTimersByTimeAsync(30 * 60_000)
+  await bridge.exec('batch --bail "get title" "record restart /tmp/next.webm"', undefined, PAGE)
+
+  await vi.advanceTimersByTimeAsync(30 * 60_000)
+  expect(stops()).toBe(1)
+})
+
+it('gives a take that a nested batch may have restarted its own hour', async () => {
+  answers['batch batch "record restart /tmp/next.webm"'] = (cb) =>
+    batchReply(cb, [{ command: ['batch', 'record restart /tmp/next.webm'], success: true }])
+  const bridge = await startTake()
+  await vi.advanceTimersByTimeAsync(30 * 60_000)
+  await bridge.exec(`batch 'batch "record restart /tmp/next.webm"'`, undefined, PAGE)
+
+  await vi.advanceTimersByTimeAsync(30 * 60_000 + IDLE_MS)
+  expect(stops()).toBe(0)
+  await vi.advanceTimersByTimeAsync(20 * 60_000)
+  expect(stops()).toBe(1)
+})
+
+it('gives a take its own hour when a nested batch that may have restarted it failed', async () => {
+  answers['batch batch "record restart /tmp/next.webm" "get title"'] = (cb) =>
+    batchReply(cb, [
+      { command: ['batch', 'record restart /tmp/next.webm', 'get title'], success: false }
+    ])
+  const bridge = await startTake()
+  await vi.advanceTimersByTimeAsync(30 * 60_000)
+  await bridge.exec(`batch 'batch "record restart /tmp/next.webm" "get title"'`, undefined, PAGE)
+
+  await vi.advanceTimersByTimeAsync(30 * 60_000 + IDLE_MS)
+  expect(stops()).toBe(0)
+  await vi.advanceTimersByTimeAsync(20 * 60_000)
+  expect(stops()).toBe(1)
+})
+
+it('gives a take its own hour when a batch that may have restarted it lost its reply', async () => {
+  answers['batch --bail'] = EMFILE
+  const bridge = await startTake()
+  await vi.advanceTimersByTimeAsync(30 * 60_000)
+  await expect(
+    bridge.exec('batch --bail "get title" "record restart /tmp/next.webm"', undefined, PAGE)
+  ).rejects.toThrow()
+
+  await vi.advanceTimersByTimeAsync(30 * 60_000 + IDLE_MS)
+  expect(stops()).toBe(0)
+  await vi.advanceTimersByTimeAsync(20 * 60_000)
+  expect(stops()).toBe(1)
+})
+
+it('counts a batch step whose entry does not say whether it worked as a possible restart', async () => {
+  answers['batch --bail'] = (cb) => cb(null, JSON.stringify([{}, {}]), '')
   const bridge = await startTake()
   await vi.advanceTimersByTimeAsync(30 * 60_000)
   await bridge.exec('batch --bail "get title" "record restart /tmp/next.webm"', undefined, PAGE)
@@ -269,6 +343,23 @@ it('stops and saves an agent take at its next renewal once Browser Use is turned
   expect([pings(), stops()]).toEqual([0, 1])
   await vi.advanceTimersByTimeAsync(3 * IDLE_MS)
   expect([pings(), stops()]).toEqual([0, 1])
+})
+
+it('still stops a take after Browser Use is off when its first stop failed, even once it is back', async () => {
+  let allowed = true
+  setAgentBrowserUseEnabledResolver(() => allowed)
+  const bridge = await startTake((start) => runWithActiveRpcCaller({ kind: 'local-cli' }, start))
+  allowed = false
+  answerStop = EMFILE
+  // The idle check lands a minute before the daemon would retire.
+  await vi.advanceTimersByTimeAsync(IDLE_MS - 60_000)
+  expect(stops()).toBe(1)
+
+  answerStop = (cb) => reply(cb, { path: '/tmp/run.webm', fps: 30, frames: 30 })
+  allowed = true
+  await bridge.exec('get title', undefined, PAGE)
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(stops()).toBe(2)
 })
 
 it('renews a take started with --expect-url after the page navigates', async () => {
