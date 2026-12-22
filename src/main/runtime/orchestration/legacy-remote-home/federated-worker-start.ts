@@ -1,3 +1,4 @@
+import { assertServerNamesWorkers } from '../../rpc/methods/orchestration/worker/start/placement/name-placed-worker'
 import {
   workerFederationProtocol,
   type FederatedWorkerStartRequest
@@ -6,6 +7,7 @@ import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-gr
 import {
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
   ORCHESTRATION_FEDERATION_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_NAME_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_TURN_STOP_REPORTS_RUNTIME_CAPABILITY
 } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { orchestrationMigrationData } from '../../../../shared/orchestration/orchestration-rpc-contract'
@@ -92,6 +94,12 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
       `Connected server ${server.name} does not support orchestration federation.`
     )
   }
+  if (params.workerName) {
+    assertServerNamesWorkers(
+      server.name,
+      status.capabilities.includes(ORCHESTRATION_WORKER_NAME_RUNTIME_CAPABILITY)
+    )
+  }
   const launchPlan = resolveFederatedWorkerLaunchPreferences({
     params,
     createsWorktree,
@@ -128,6 +136,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
       serverName: server.name,
       worktree,
       name: params.name ?? null,
+      ...(params.workerName ? { workerName: params.workerName } : {}),
       repo: params.repo ?? null,
       baseBranch: params.baseBranch ?? null,
       terminal: params.terminal ?? null,
@@ -189,6 +198,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
             worktree: createsWorktree ? 'new-top-level' : worktree,
             ...federatedAttachParent(childParent),
             name: params.name,
+            workerName: params.workerName,
             repo: params.repo,
             baseBranch: params.baseBranch,
             displayName: params.displayName,

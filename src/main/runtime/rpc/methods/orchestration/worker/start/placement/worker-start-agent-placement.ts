@@ -16,6 +16,7 @@ import type { WorkerStartInput } from '../worker-start-input'
 import type { WorkerEffect, WorkerSetupReceipt } from './worker-placement-topology'
 import { createWorkerWorktree, type WorkerWorktreeCreationTarget } from './worker-worktree-creation'
 import { workerSurfaceFactory, type WorkerStructuredSession } from './worker-surface-factory'
+import { namePlacedWorker } from './name-placed-worker'
 import type { ReopenedWorker, WorkerFollowUp } from '../../follow-up/worker-follow-up-placement'
 import {
   joinWorkerStartWarnings,
@@ -114,7 +115,18 @@ export async function placeWorkerAgent(
       action: reopened.chat ? 'reused' : 'created',
       id: reopened.handle
     })
+    // A reopened chat keeps its own name, and the user's own tab stays as they left it.
+    const nameWarning =
+      reopened.chat || reopened.userOpened
+        ? undefined
+        : await namePlacedWorker({
+            runtime: args.runtime,
+            name: args.params.workerName,
+            terminalHandle: reopened.handle,
+            structuredSession: null
+          })
     return {
+      ...(nameWarning ? { warning: nameWarning } : {}),
       mode: args.mode,
       launch: reopened.chat ? chatWorkerReceipt(args, reopened.chatOptions) : args.launch.receipt,
       worktree: existing,
@@ -230,7 +242,17 @@ async function launchWorkerAgent(
     })
     throw error
   }
-  const warning = joinWorkerStartWarnings(created?.warning, launched.warning)
+  // An existing worktree's terminal was created under the name already.
+  const nameWarning =
+    existing && !structuredSession
+      ? undefined
+      : await namePlacedWorker({
+          runtime: args.runtime,
+          name: args.params.workerName,
+          terminalHandle: launched.outcome.handle,
+          structuredSession
+        })
+  const warning = joinWorkerStartWarnings(created?.warning, launched.warning, nameWarning)
   return {
     mode: launched.receipt,
     launch: launchedWorkerReceipt(args, structuredSession),

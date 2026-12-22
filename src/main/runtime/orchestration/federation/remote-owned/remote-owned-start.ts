@@ -1,3 +1,4 @@
+import { assertServerNamesWorkers } from '../../../rpc/methods/orchestration/worker/start/placement/name-placed-worker'
 import { coordinatorKeepOpenByDefault } from '../../../rpc/methods/orchestration/worker/start/worker-keep-open-default'
 import { botOfSession } from '../../../../bots/bot-session-tabs'
 import { createHash, randomUUID } from 'node:crypto'
@@ -6,7 +7,8 @@ import type { WorkerStartParams } from '../../../../../shared/rpc-contract/orche
 import {
   ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY,
   ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
-  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
+  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_NAME_RUNTIME_CAPABILITY
 } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { startsInChatLineage } from '../../../rpc/methods/orchestration/worker/start/worker-chat-lineage'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
@@ -121,6 +123,12 @@ export async function startRemoteOwnedWorker(
   const { params, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =
     await prepareWorkerStart(startParams, ctx)
   const server = await runtime.resolveOrchestrationWorkerServer(params.on!)
+  if (params.workerName) {
+    assertServerNamesWorkers(
+      server.name,
+      await serverSupports(runtime, server, ORCHESTRATION_WORKER_NAME_RUNTIME_CAPABILITY)
+    )
+  }
   const launch = await prepareRemoteOwnedRetryLaunch(params, server.name, () =>
     serverSupports(runtime, server, ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
   )

@@ -119,6 +119,12 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
     }
   }
 
+  /** The name a person or `--worker-name` gave a terminal; null once it is gone or unnamed. */
+  getTerminalUserTitle(handle: string): string | null {
+    const pty = this.getLivePtyForHandle(handle)
+    return pty ? this.getPtyManualTitle(pty.pty) : null
+  }
+
   /** The terminal's manual name: its saved tab's, or the rename's while no saved tab holds it. */
   protected getPtyManualTitle(pty: RuntimePtyWorktreeRecord): string | null {
     const tab = this.getWorkspaceSessionForWorktree(pty.worktreeId)?.tabsByWorktree[

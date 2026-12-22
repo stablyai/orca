@@ -19,6 +19,7 @@ export const FederationAttachStartParams = lazyZodSchema(() =>
     protocolVersion: z.union([z.literal(1), z.literal(2), z.literal(3)]),
     worktree: requiredString('Missing remote worktree selector'),
     name: OptionalString,
+    workerName: OptionalWorkerLaunchPreference,
     repo: OptionalString,
     baseBranch: OptionalString,
     displayName: OptionalString,

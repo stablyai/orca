@@ -49,6 +49,7 @@ export type WorkerFollowUpPlacement = {
   agent?: string
   model?: string
   effort?: string
+  workerName?: string
   inheritedLaunchPreferences?: true
   reopensTerminal?: true
   /** Earlier task and report, for a fresh agent that cannot reopen the conversation. */
@@ -135,6 +136,8 @@ export async function chooseWorkerFollowUpPlacement(
           worktreeId,
           agent: session.agent,
           ...inheritedLaunchPreferencesFor(session.agent, options),
+          // A rename made since the start wins over the name the worker started with.
+          ...(options.workerName ? { workerName: session.title ?? options.workerName } : {}),
           reopensTerminal: true,
           earlierWork: earlierWork(db, latest),
           reopen: (dispatchId, launchPreferences) =>
@@ -149,6 +152,7 @@ export async function chooseWorkerFollowUpPlacement(
     worktreeId,
     agent: options.agent,
     ...inheritedLaunchPreferencesFor(options.agent, options),
+    ...(options.workerName ? { workerName: session?.title ?? options.workerName } : {}),
     earlierWork: earlierWork(db, latest)
   }
 }
