@@ -1,4 +1,4 @@
-import { chmod, mkdtemp, rm, stat } from 'node:fs/promises'
+import { readFile, writeFile, chmod, mkdtemp, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest'
@@ -111,4 +111,19 @@ unix('refreshes only pending accounts and keeps a local rename through sign-in',
     needsReauth: false
   })
   expect((await store.load())?.byId.get('b')?.pending).toBeUndefined()
+})
+
+unix('keeps an explicit System default choice when the unreadable list returns', async () => {
+  const store = profileAccounts()
+  const file = join(data, 'antigravity-accounts', 'vault')
+  const bytes = await readFile(file)
+  await writeFile(file, 'damaged')
+  await expect(store.read()).rejects.toThrow('Choose System default')
+  const { state } = await store.select(null)
+  expect(state.vaultVersion).toBeUndefined()
+  expect(state.accounts).toEqual([])
+  await writeFile(file, bytes)
+  const restored = await store.read()
+  expect(restored.accounts.map((a) => a.id)).toEqual(['a', 'b'])
+  expect(restored.selectedAccountId).toBeNull()
 })
