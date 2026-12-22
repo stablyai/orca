@@ -384,8 +384,10 @@ export class SearchEngine {
           if (foundTerm[0].length > 0 && matchIndex + foundTerm[0].length <= offset && this._satisfiesWholeWord(matchIndex, searchStringLine, foundTerm[0], searchOptions)) {
             resultIndex = matchIndex;
             term = foundTerm[0];
+          } else {
+            // Orca: rewinding after an accepted match would pick its own suffix as a later match.
+            searchRegex.lastIndex = matchIndex + 1;
           }
-          searchRegex.lastIndex = matchIndex + 1;
         }
       } else {
         // Driven over the whole line from `offset` rather than over `slice(offset)`: a slice
