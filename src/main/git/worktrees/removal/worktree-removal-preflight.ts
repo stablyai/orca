@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
 import {
+  DIRTY_WORKTREE_REMOVAL_DETAIL,
   SUBMODULE_DIRTY_REMOVAL_DETAIL,
   SUBMODULE_REMOVAL_REFUSAL
 } from '../../../../shared/worktree/removal/removal'
@@ -29,9 +30,14 @@ import {
   readWorktreeSubmodules
 } from './worktree-submodule-repositories'
 
-const DIRTY_WORKTREE = 'Worktree has uncommitted or untracked changes.'
-
-export class WorktreeStatusRefusal extends Error {}
+export class WorktreeStatusRefusal extends Error {
+  constructor(
+    message: string,
+    readonly stdout?: string
+  ) {
+    super(message)
+  }
+}
 
 export async function assertWorktreeCleanForRemoval(
   worktreePath: string,
@@ -72,19 +78,23 @@ export async function assertWorktreeCleanForRemoval(
     )
     return found ? gitDir : null
   }
+  const dirtyDetail = async () =>
+    (await readSubmoduleCheckoutGitDir())
+      ? SUBMODULE_DIRTY_REMOVAL_DETAIL
+      : DIRTY_WORKTREE_REMOVAL_DETAIL
   const useNullTerminatedStatus = ignoredUntrackedPaths.length > 0
   const { stdout } = await gitExecFileAsync(
     cleanStatusArgs(useNullTerminatedStatus),
     execution
-  ).catch((error: unknown) => {
-    // Preserve the dirty refusal on truncated status, without forwarding partial filenames.
+  ).catch(async (error: unknown) => {
+    // A partial status listing is not an orphan-checkout diagnostic.
     if (
       error instanceof Error &&
       'stdout' in error &&
       typeof error.stdout === 'string' &&
       /^(?:[ MADRCUT][ MADRCUT]|\?\?) /.test(error.stdout)
     ) {
-      throw new WorktreeStatusRefusal(`${DIRTY_WORKTREE} ${error.message}`, { cause: error })
+      throw new WorktreeStatusRefusal(`${await dirtyDetail()} ${error.message}`)
     }
     throw error
   })
@@ -102,15 +112,7 @@ export async function assertWorktreeCleanForRemoval(
   }
 
   const blockingStatus = blockingEntries ? blockingEntries.join('\n') : stdout
-  if (await readSubmoduleCheckoutGitDir()) {
-    // Force Delete also destroys submodule-only commits; put that detail before stdout for the formatter.
-    throw new WorktreeStatusRefusal(`${SUBMODULE_DIRTY_REMOVAL_DETAIL}\n${blockingStatus.trim()}`)
-  }
-
-  // Render filtered entries without raw NULs or tolerated shared links.
-  throw Object.assign(new WorktreeStatusRefusal(DIRTY_WORKTREE), {
-    stdout: blockingStatus
-  })
+  throw new WorktreeStatusRefusal(await dirtyDetail(), blockingStatus)
 }
 
 /**

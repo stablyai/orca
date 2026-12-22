@@ -178,8 +178,12 @@ export async function assertRegisteredLocalWorktreePreflight(
     if (error instanceof CheckoutIdentityRefusal) {
       throw error
     }
-    // Filenames in dirty status can contain Git diagnostics such as ENOENT.
-    if (error instanceof WorktreeStatusRefusal || !isOrphanCompatiblePreflightError(error)) {
+    if (error instanceof WorktreeStatusRefusal) {
+      throw new Error(
+        [error.message, canonicalWorktreePath, error.stdout?.trim()].filter(Boolean).join('\n')
+      )
+    }
+    if (!isOrphanCompatiblePreflightError(error)) {
       throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, force))
     }
     // Git may discover orphaning after preflight; recursive fallback still requires strict PTY teardown.
