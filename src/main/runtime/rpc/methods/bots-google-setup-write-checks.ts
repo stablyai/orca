@@ -131,9 +131,20 @@ export async function refuseClientDoneWithoutKey(
   }
 }
 
-/** A bot's write applies only to the run its checks read; the owner may stop or replace it during them. */
+/** A bot's write applies only to the run its checks read; the owner may stop, stamp, or replace it during them. */
 export function requireUnchangedRun(botId: string, checked: GoogleSetupRun | null): void {
-  if (checked && googleSetupRuns().get(botId)?.id !== checked.id) {
+  if (!checked) {
+    return
+  }
+  const current = googleSetupRuns().get(botId)
+  const homeChanged =
+    (checked.home === undefined) !== (current?.home === undefined) ||
+    Boolean(checked.home && current?.home && !sameBotHome(checked.home, current.home))
+  if (
+    current?.id !== checked.id ||
+    (checked.state === 'running' && current.state !== 'running') ||
+    homeChanged
+  ) {
     throw new InvalidArgumentError(
       'This Google setup changed while Orca checked it. Run `orca bot google-setup show` and carry on from there.'
     )
