@@ -31,6 +31,10 @@ import type { ProgramStatusPresentation } from '../../../../../../shared/program
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAgentRowMenuTrigger } from '../../workspace-actions/context-menu/agent-row-menu-target'
+import {
+  AGENT_ROW_CLOSE_COVERED,
+  AgentRowCloseButton
+} from './worktree-card-agent-row-close-button'
 
 function getCompactAgentPrimary(
   agent: DashboardAgentRowData,
@@ -108,6 +112,8 @@ type CompactAgentRowProps = {
   now: number
   parentConversationDescription?: string
   onActivate: (tabId: string, paneKey: string) => void
+  /** Closes the row's session without opening it; omitted for rows whose tab close would reach other work. */
+  onClose?: (agent: DashboardAgentRowData) => void
   // Send-target mode temporarily turns compact rows into the picker, matching full agent rows.
   sendTargetStatus?: 'eligible' | 'disabled' | 'sending'
   sendTargetDisabledReason?: string
@@ -129,6 +135,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   now,
   parentConversationDescription,
   onActivate,
+  onClose,
   sendTargetStatus,
   sendTargetDisabledReason,
   onSendTargetClick,
@@ -194,15 +201,28 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   )
   const menuTrigger = useAgentRowMenuTrigger(agent, handleActivate, sendTargetStatus)
   const sendTargetRow = useAgentSendTargetRow(agent.paneKey, sendTargetStatus, onSendTargetClick)
+  const handleClose = useCallback(() => onClose?.(agent), [agent, onClose])
+  const closable = onClose !== undefined && sendTargetStatus === undefined
+  // Without a disclosure, the close button takes the timestamp's slot on hover, as full rows' dismiss does.
+  const closeSharesTimestampSlot = closable && !hasChildDisclosure
   const timestamp = shortTime ? (
     <span
       className={cn(
         'min-w-6 shrink-0 text-right text-3xs tabular-nums',
-        highlighted ? 'text-foreground/80' : 'text-muted-foreground/85'
+        highlighted ? 'text-foreground/80' : 'text-muted-foreground/85',
+        closeSharesTimestampSlot &&
+          cn('col-start-1 row-start-1 transition-opacity', AGENT_ROW_CLOSE_COVERED)
       )}
     >
       {shortTime}
     </span>
+  ) : null
+  const closeButton = closable ? (
+    <AgentRowCloseButton
+      name={shownText(primary)}
+      onClose={handleClose}
+      className={closeSharesTimestampSlot ? 'col-start-1 row-start-1' : undefined}
+    />
   ) : null
 
   // Focused fills wash out muted text; brighten the lead while preserving unread emphasis.
@@ -308,12 +328,20 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
         </>
       )}
       {hasChildDisclosure ? (
-        <DashboardAgentChildDisclosure
-          childAgentCount={childAgentCount}
-          childAgentsExpanded={childAgentsExpanded}
-          onToggleChildAgents={onToggleChildAgents}
-          timestamp={timestamp}
-        />
+        <>
+          {closeButton}
+          <DashboardAgentChildDisclosure
+            childAgentCount={childAgentCount}
+            childAgentsExpanded={childAgentsExpanded}
+            onToggleChildAgents={onToggleChildAgents}
+            timestamp={timestamp}
+          />
+        </>
+      ) : closeSharesTimestampSlot ? (
+        <span className="inline-grid shrink-0 items-center justify-items-end">
+          {timestamp}
+          {closeButton}
+        </span>
       ) : (
         timestamp
       )}

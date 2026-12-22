@@ -26949,6 +26949,10 @@
       }
     },
     "sidebar": {
+      "agentRow": {
+        "close": "關閉",
+        "closeNamed": "關閉 {{name}}"
+      },
       "agentRowMenu": {
         "open": "開啟",
         "copyId": "複製 ID"

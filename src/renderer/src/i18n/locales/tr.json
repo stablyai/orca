@@ -26888,6 +26888,10 @@
       }
     },
     "sidebar": {
+      "agentRow": {
+        "close": "Kapat",
+        "closeNamed": "{{name}} öğesini kapat"
+      },
       "agentRowMenu": {
         "open": "Aç",
         "copyId": "Kimliği kopyala"

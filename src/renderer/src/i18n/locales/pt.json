@@ -28281,6 +28281,10 @@
       }
     },
     "sidebar": {
+      "agentRow": {
+        "close": "Fechar",
+        "closeNamed": "Fechar {{name}}"
+      },
       "agentRowMenu": {
         "open": "Abrir",
         "copyId": "Copiar ID"

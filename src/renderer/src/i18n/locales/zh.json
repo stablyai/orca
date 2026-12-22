@@ -25885,6 +25885,10 @@
       }
     },
     "sidebar": {
+      "agentRow": {
+        "close": "关闭",
+        "closeNamed": "关闭 {{name}}"
+      },
       "agentRowMenu": {
         "open": "打开",
         "copyId": "复制 ID"

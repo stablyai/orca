@@ -26949,6 +26949,10 @@
       }
     },
     "sidebar": {
+      "agentRow": {
+        "close": "Schließen",
+        "closeNamed": "{{name}} schließen"
+      },
       "agentRowMenu": {
         "open": "Öffnen",
         "copyId": "ID kopieren"

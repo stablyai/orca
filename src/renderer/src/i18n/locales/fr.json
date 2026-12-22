@@ -26985,6 +26985,10 @@
       }
     },
     "sidebar": {
+      "agentRow": {
+        "close": "Fermer",
+        "closeNamed": "Fermer {{name}}"
+      },
       "agentRowMenu": {
         "open": "Ouvrir",
         "copyId": "Copier l'ID"

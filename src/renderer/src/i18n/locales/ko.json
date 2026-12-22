@@ -25870,6 +25870,10 @@
       }
     },
     "sidebar": {
+      "agentRow": {
+        "close": "닫기",
+        "closeNamed": "{{name}} 닫기"
+      },
       "agentRowMenu": {
         "open": "열기",
         "copyId": "ID 복사"

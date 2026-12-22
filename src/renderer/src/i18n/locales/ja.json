@@ -25870,6 +25870,10 @@
       }
     },
     "sidebar": {
+      "agentRow": {
+        "close": "閉じる",
+        "closeNamed": "{{name}} を閉じる"
+      },
       "agentRowMenu": {
         "open": "開く",
         "copyId": "ID をコピー"
