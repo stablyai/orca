@@ -2,16 +2,13 @@ import type { JiraAdfMediaAttrs } from '../adf-markdown'
 import { MAX_IMAGES, parseImageAttachmentMetas } from './meta'
 
 /** Thumbnail and content paths share numeric attachment IDs; retain document order. */
-export function extractAttachmentContentIdsFromHtml(html: string | undefined | null): string[] {
-  if (!html) {
-    return []
-  }
+function extractAttachmentIds(text: string): string[] {
   const ids: string[] = []
   const seen = new Set<string>()
   const pattern =
     /\/(?:rest\/api\/\d+\/attachment\/(?:content|thumbnail)|secure\/(?:attachment|thumbnail))\/(\d+)(?:\/|\b|"|'|\?)/gi
   let match: RegExpExecArray | null
-  while ((match = pattern.exec(html)) !== null) {
+  while ((match = pattern.exec(text)) !== null) {
     const id = match[1]
     if (!id || seen.has(id)) {
       continue
@@ -20,6 +17,12 @@ export function extractAttachmentContentIdsFromHtml(html: string | undefined | n
     ids.push(id)
   }
   return ids
+}
+
+export function extractAttachmentContentIdsFromHtml(html: string | undefined | null): string[] {
+  // Skip text links to an attachment: only a link with a media id has an ADF media node.
+  const mediaTags = html?.match(/<(?!a\s(?![^<>]*\sdata-media-services-id=))[^<>]+/gi) ?? []
+  return extractAttachmentIds(mediaTags.join(''))
 }
 
 /** Prefer attachment-needing media (no external https URL) for discovery fallback. */
@@ -37,12 +40,16 @@ export function selectPreferredAttachmentIds(args: {
     return { preferredIds: [], fallbackRan: false, needCount: 0 }
   }
 
-  const preferredIds = [...args.renderedHtmlIds]
+  const metas = parseImageAttachmentMetas(args.attachmentField, args.maxBytes)
+  // Media with a URL never takes a place, so a file it shows must not hold one either.
+  const urlIds = extractAttachmentIds(args.mediaAttrs.map((attrs) => attrs.url ?? '').join(' '))
+  const preferredIds = args.renderedHtmlIds.filter(
+    (id) => !urlIds.includes(id) || metas.some((meta) => meta.id === id)
+  )
   const taken = new Set(preferredIds)
   let fallbackRan = false
 
   if (needCount > preferredIds.length) {
-    const metas = parseImageAttachmentMetas(args.attachmentField, args.maxBytes)
     // Screenshots often share image.png; assign each the next unused attachment.
     for (const node of needing) {
       if (preferredIds.length >= (args.maxImages ?? MAX_IMAGES)) {

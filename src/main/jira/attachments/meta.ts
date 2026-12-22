@@ -26,10 +26,7 @@ export function isImageMimeType(mimeType: string): boolean {
   )
 }
 
-export function parseImageAttachmentMetas(
-  attachmentField: unknown,
-  maxBytes = MAX_IMAGE_BYTES
-): AttachmentMeta[] {
+function parseAttachmentMetas(attachmentField: unknown): AttachmentMeta[] {
   if (!Array.isArray(attachmentField)) {
     return []
   }
@@ -40,10 +37,7 @@ export function parseImageAttachmentMetas(
     const filename = asString(record.filename) || `attachment-${id}`
     const mimeType = asString(record.mimeType)
     const size = typeof record.size === 'number' && Number.isFinite(record.size) ? record.size : 0
-    if (!id || !isImageMimeType(mimeType)) {
-      continue
-    }
-    if (size > maxBytes) {
+    if (!id) {
       continue
     }
     const contentUrl = asString(record.content)
@@ -56,4 +50,17 @@ export function parseImageAttachmentMetas(
     })
   }
   return metas
+}
+
+export function parseImageAttachmentMetas(
+  attachmentField: unknown,
+  maxBytes = MAX_IMAGE_BYTES
+): AttachmentMeta[] {
+  return parseAttachmentMetas(attachmentField).filter(
+    (meta) => isImageMimeType(meta.mimeType) && meta.size <= maxBytes
+  )
+}
+
+export function parseFileAttachmentMetas(attachmentField: unknown): AttachmentMeta[] {
+  return parseAttachmentMetas(attachmentField).filter((meta) => !isImageMimeType(meta.mimeType))
 }
