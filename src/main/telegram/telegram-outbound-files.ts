@@ -90,7 +90,7 @@ async function readBoundedFileBlob(
   } catch {
     return null
   } finally {
-    await handle.close()
+    await handle.close().catch(() => undefined)
   }
 }
 
