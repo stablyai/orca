@@ -1,9 +1,11 @@
-import { isValidAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
-import type { PluginLockEntry } from '../../../shared/plugins/installation/plugin-install-lockfile'
+import {
+  PLUGIN_COMMIT_PATTERN,
+  type PluginLockEntry
+} from '../../../shared/plugins/installation/plugin-install-lockfile'
 import type { PluginSelfUpdateSourceFilter } from '../../../shared/plugins/workers/plugin-host-api-self-update'
 import type { GitEntry } from './plugin-git-update-candidate'
 import type { PluginService } from '../plugin-service'
-import { resolvePluginGitSource } from './plugin-git-ref-resolution'
+import { pluginVersionTagName, resolvePluginGitSource } from './plugin-git-ref-resolution'
 
 export function activeGitInstall(
   service: Pick<PluginService, 'findApprovedPlugin'>,
@@ -39,9 +41,8 @@ export function gitUpdateTags(
   entry: GitEntry,
   ref: string
 ): { current: string; candidate: string } | undefined {
-  return isVersionTagSource(entry.source)
-    ? { current: entry.source.ref, candidate: ref }
-    : undefined
+  const current = recordedVersionTag(entry.source)
+  return current === null ? undefined : { current, candidate: ref }
 }
 
 function safeRepositoryPath(path: string): boolean {
@@ -77,24 +78,24 @@ function configuredGitOrigin(url: string): string | null {
   }
 }
 
-export function isVersionTagSource(source: GitEntry['source']): boolean {
-  return source.refKind === 'tag' && isValidAppVersion(source.ref)
+function recordedVersionTag(source: GitEntry['source']): string | null {
+  return source.refKind === 'tag' ? pluginVersionTagName(source.ref) : null
 }
 
 export function matchesGitUpdateSource(
   source: GitEntry['source'],
   required: NonNullable<PluginSelfUpdateSourceFilter>
 ): boolean {
-  return isVersionTagSource(source) && configuredGitOrigin(source.url) === required.origin
+  return recordedVersionTag(source) !== null && configuredGitOrigin(source.url) === required.origin
 }
 
-/** Reconfirm the preview's version-like ref before recording its branch/tag provenance. */
-export async function resolvePreviewedVersionRef(
+/** Reconfirm the previewed ref before recording its branch/tag provenance. */
+export async function resolvePreviewedRef(
   url: string,
   ref: string,
   expectedCommit: string | undefined
 ): Promise<{ refKind?: 'tag' | 'branch'; checkoutRef: string }> {
-  if (!expectedCommit || !isValidAppVersion(ref)) {
+  if (!expectedCommit || PLUGIN_COMMIT_PATTERN.test(ref)) {
     return { checkoutRef: ref }
   }
   const resolution = await resolvePluginGitSource({ url, ref })

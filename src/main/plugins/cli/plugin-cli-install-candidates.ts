@@ -1,7 +1,4 @@
-import {
-  compareAppVersions,
-  isValidAppVersion
-} from '../../../shared/app-lifecycle/identity/app-version'
+import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
 import { findTeamPluginBlock } from '../installation/plugin-team-install-policy'
 import {
   PLUGIN_BLOCKED_CODE,
@@ -26,7 +23,10 @@ import type { PluginGitResolution } from '../../../shared/plugins/installation/p
 import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
 import type { PluginVmRecipeIdentities } from '../../../shared/plugins/approval/plugin-update-access-growth'
 import type { PluginMarketplaceInstallResult } from '../catalog/plugin-marketplace-installer'
-import { resolvePluginGitSource } from '../installation/plugin-git-ref-resolution'
+import {
+  pluginVersionTagName,
+  resolvePluginGitSource
+} from '../installation/plugin-git-ref-resolution'
 import { pluginInstallTrustError } from '../installation/plugin-install-trust'
 import {
   stagePluginGitInstall,
@@ -124,14 +124,15 @@ export async function gitUpdateCandidate(
   installedCommit: string | null,
   expected?: { ref: string; commit: string }
 ): Promise<PluginCliInstallCandidate | PluginCliSettledCandidate> {
-  const followsTags = source.refKind !== 'branch' && isValidAppVersion(source.ref)
+  const versionTag = source.refKind === 'branch' ? null : pluginVersionTagName(source.ref)
   let reason = 'Nothing newer.'
   const candidate = await gitInstallCandidate(
     host,
     {
       url: source.url,
-      ref: followsTags ? '' : source.ref,
-      requiredRefKind: source.refKind === 'branch' ? 'branch' : undefined
+      ref: versionTag === null ? source.ref : '',
+      requiredRefKind: source.refKind === 'branch' ? 'branch' : undefined,
+      followsDefaultBranch: source.ref === ''
     },
     (resolved) => {
       if (expected && (resolved.ref !== expected.ref || resolved.commit !== expected.commit)) {
@@ -142,10 +143,10 @@ export async function gitUpdateCandidate(
         return 'stop'
       }
       if (
-        followsTags &&
-        (resolved.kind !== 'latest-tag' || compareAppVersions(resolved.ref, source.ref) <= 0)
+        versionTag !== null &&
+        (resolved.kind !== 'latest-tag' || compareAppVersions(resolved.ref, versionTag) <= 0)
       ) {
-        reason = `No version newer than ${source.ref}.`
+        reason = `No version newer than ${versionTag}.`
         return 'stop'
       }
       return 'continue'
@@ -157,7 +158,10 @@ export async function gitUpdateCandidate(
 /** Pins a Git input to one commit (no ref: the newest version tag) and stages that commit. */
 export async function gitInstallCandidate(
   host: PluginCliCandidateHost,
-  input: Parameters<typeof resolvePluginGitSource>[0],
+  input: Parameters<typeof resolvePluginGitSource>[0] & {
+    /** Records an empty ref instead of pinning the default branch's commit. */
+    followsDefaultBranch?: boolean
+  },
   /** Sees the pinned ref and commit before anything downloads; 'stop' skips the download. */
   onResolved?: (resolved: PluginGitResolution) => 'stop' | 'continue'
 ): Promise<PluginCliInstallCandidate | null> {
@@ -178,7 +182,7 @@ export async function gitInstallCandidate(
   const staged = await stagePluginGitInstall({
     pluginsDir: getUserPluginsDir(host.userDataPath),
     url: input.url,
-    ref: resolution.ref,
+    ref: input.followsDefaultBranch && resolution.kind === 'default-branch' ? '' : resolution.ref,
     refKind:
       resolution.kind === 'latest-tag'
         ? 'tag'

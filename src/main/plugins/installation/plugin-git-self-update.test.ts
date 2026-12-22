@@ -456,6 +456,23 @@ it('keeps Git update results, reviews and tickets tied to the install and ticket
     expect(await updater.decide(1, reviews[2]!.reviewId, true)).toEqual({ status: 'changed' })
     expect(await updater.decide(1, reviews[3]!.reviewId, false)).toEqual({ status: 'cancelled' })
 
+    // A held review that expires during the predecessor check is not reopened.
+    const reopening = await updater.check('samples.demo', 1)
+    if (reopening.status !== 'available') {
+      throw new Error(`expected an update, got ${reopening.status}`)
+    }
+    expect(await updater.request('samples.demo', 1, reopening.candidateId, review)).toEqual({
+      status: 'review-required'
+    })
+    vi.spyOn(plugins, 'findApprovedPlugin').mockImplementationOnce((...args) => {
+      elapsed += 11 * 60_000
+      return plugins.findApprovedPlugin(...args)
+    })
+    expect(await updater.request('samples.demo', 1, reopening.candidateId, review)).toEqual({
+      status: 'changed'
+    })
+    expect(reviews).toHaveLength(5)
+
     // A ticket that expires while the review is prepared opens no review.
     const expiring = await updater.check('samples.demo', 1)
     if (expiring.status !== 'available') {
@@ -469,7 +486,7 @@ it('keeps Git update results, reviews and tickets tied to the install and ticket
     expect(await updater.request('samples.demo', 1, expiring.candidateId, review)).toEqual({
       status: 'changed'
     })
-    expect(reviews).toHaveLength(4)
+    expect(reviews).toHaveLength(5)
 
     // A cleanup failure after publishing does not turn the update into an error.
     const stageActual = vi.mocked(stageGitUpdateCandidate).getMockImplementation()!

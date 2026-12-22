@@ -148,8 +148,9 @@ export class PluginGitSelfUpdater {
       const review = this.reviews.get(pluginKey)
       if (
         review &&
-        this.isLive(review.ticket) &&
-        (await this.matchesInstalled(review.ticket.previous, owner))
+        (await this.matchesInstalled(review.ticket.previous, owner)) &&
+        // Why last: the ticket can expire while the install is read.
+        this.isLive(review.ticket)
       ) {
         if (review.ticket.candidateId !== candidateId) {
           return busy

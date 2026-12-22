@@ -135,8 +135,11 @@ Commit pins have no update action.
 
 Settings and panels follow the same Git revisions as `orca plugin update`. Branch installs
 follow the branch head, even when the manifest version stays the same. Version tags follow
-the newest version tag. An empty ref selects the newest version tag or, if there are none,
-the default branch head. A commit with unchanged plugin contents needs no update.
+the newest stable version tag; prerelease tags such as `v2.0.0-beta.1` count only when the
+repository has no stable version tag. An install recorded with an empty ref follows version tags
+the same way or, if there are none, the default branch head. Installing without a version from a
+repository that has no version tags pins the current commit; name the branch to follow it.
+A commit with unchanged plugin contents needs no update.
 
 An installed Git plugin can show an update action in its desktop panel when
 `orca.host.has('plugin.checkForUpdate')` and `orca.host.has('plugin.requestUpdate')` are both true.

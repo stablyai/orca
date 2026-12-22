@@ -8,6 +8,7 @@ import { stageGitUpdateCandidate } from './plugin-git-update-candidate'
 import { PluginGitSelfUpdater } from './plugin-git-self-update'
 import { readPluginLockfile } from './plugin-install-lockfile-store'
 import { installStagedPluginTree } from './plugin-install-staging'
+import { installPluginFromGit, type PluginInstallResult } from './plugin-install'
 import { resolvePluginGitSource } from './plugin-git-ref-resolution'
 import { checkoutPluginGitSource } from './plugin-git-repository'
 
@@ -16,18 +17,83 @@ const REPOSITORY_URL = 'ssh://git@orca.test/plugin.git'
 
 let root: string
 let commits: { branch: string; tag: string }
+let git: (...args: string[]) => string
+let commit: (content: string) => Promise<string>
+
+async function withUpdater(
+  installed: PluginInstallResult,
+  run: (updater: PluginGitSelfUpdater) => Promise<void>
+): Promise<void> {
+  if (!installed.ok) {
+    throw new Error(installed.error)
+  }
+  const { pluginKey, consentFingerprint } = installed
+  const consents = { [pluginKey]: consentFingerprint }
+  const service = new PluginService({
+    userDataPath: root,
+    hostVersion: '1.4.281',
+    isPluginSystemEnabled: () => true,
+    getDisabledPlugins: () => [],
+    getPluginConsents: () => consents,
+    getDevPluginPaths: () => []
+  })
+  try {
+    await service.refresh()
+    await run(
+      new PluginGitSelfUpdater({
+        service,
+        isCurrentWindow: () => true,
+        approve: async (key, fingerprint) => {
+          consents[key] = fingerprint
+        }
+      })
+    )
+  } finally {
+    await service.dispose()
+  }
+}
+
+async function installTagCommit(ref: string, refKind?: 'branch' | 'tag') {
+  const stagingDir = join(root, 'installed')
+  await checkoutPluginGitSource({
+    url: REPOSITORY_URL,
+    ref: commits.tag,
+    destination: stagingDir,
+    workingDirectory: root
+  })
+  return installStagedPluginTree({
+    pluginsDir: join(root, 'plugins'),
+    stagingDir,
+    hostVersion: '1.4.281',
+    source: { kind: 'git', url: REPOSITORY_URL, ref, refKind },
+    resolvedCommit: commits.tag,
+    identity: { publisher: 'samples' }
+  })
+}
+
+async function applyUpdate(updater: PluginGitSelfUpdater) {
+  const candidate = await updater.check('samples.demo', 1)
+  if (candidate.status !== 'available') {
+    throw new Error(`expected an update, got ${candidate.status}`)
+  }
+  expect(await updater.request('samples.demo', 1, candidate.candidateId, () => {})).toEqual({
+    status: 'updated',
+    version: '9007199254740992.0.0'
+  })
+  return candidate
+}
 
 describe('fully qualified plugin Git refs', () => {
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), 'orca-qualified-ref-'))
     const server = join(root, 'server')
     const identity = ['user.name=t', 'user.email=t@t', 'commit.gpgsign=false', 'tag.gpgsign=false']
-    const git = (...args: string[]): string =>
+    git = (...args) =>
       execFileSync('git', ['-C', server, ...identity.flatMap((c) => ['-c', c]), ...args], {
         encoding: 'utf8'
       }).trim()
     execFileSync('git', ['init', '--quiet', '--initial-branch=main', server])
-    const commit = async (content: string): Promise<string> => {
+    commit = async (content) => {
       await writeFile(join(server, 'source.txt'), content)
       git('add', '.')
       git('commit', '-qm', content)
@@ -98,64 +164,53 @@ describe('fully qualified plugin Git refs', () => {
   it.each([
     ['shared', 'branch', 'shared'],
     ['', undefined, 'V1.1.0'],
-    ['V1.0.0', 'tag', 'V1.1.0']
+    ['V1.0.0', 'tag', 'V1.1.0'],
+    ['refs/tags/V1.0.0', 'tag', 'V1.1.0']
   ] as const)(
     'updates changed content from "%s" without a manifest version bump',
     async (ref, refKind, expectedRef) => {
-      const pluginsDir = join(root, 'plugins')
-      const stagingDir = join(root, 'installed')
-      await checkoutPluginGitSource({
-        url: REPOSITORY_URL,
-        ref: 'main',
-        destination: stagingDir,
-        workingDirectory: root
-      })
-      const installed = await installStagedPluginTree({
-        pluginsDir,
-        stagingDir,
-        hostVersion: '1.4.281',
-        source: { kind: 'git', url: REPOSITORY_URL, ref, refKind },
-        resolvedCommit: commits.tag,
-        identity: { publisher: 'samples' }
-      })
-      if (!installed.ok) {
-        throw new Error(installed.error)
-      }
-      const consents = { 'samples.demo': installed.consentFingerprint }
-      const service = new PluginService({
-        userDataPath: root,
-        hostVersion: '1.4.281',
-        isPluginSystemEnabled: () => true,
-        getDisabledPlugins: () => [],
-        getPluginConsents: () => consents,
-        getDevPluginPaths: () => []
-      })
-      try {
-        await service.refresh()
-        const updater = new PluginGitSelfUpdater({
-          service,
-          isCurrentWindow: () => true,
-          approve: async (_key, fingerprint) => {
-            consents['samples.demo'] = fingerprint
-          }
-        })
-        const candidate = await updater.check('samples.demo', 1)
-        if (candidate.status !== 'available') {
-          throw new Error(`expected an update, got ${candidate.status}`)
-        }
-        expect(await updater.request('samples.demo', 1, candidate.candidateId, () => {})).toEqual({
-          status: 'updated',
-          version: '9007199254740992.0.0'
-        })
-        expect((await readPluginLockfile(pluginsDir)).plugins['samples.demo']).toMatchObject({
+      await withUpdater(await installTagCommit(ref, refKind), async (updater) => {
+        const { sourceTags } = await applyUpdate(updater)
+        expect(sourceTags).toEqual(
+          refKind === 'tag' ? { current: 'V1.0.0', candidate: 'V1.1.0' } : undefined
+        )
+        expect(
+          (await readPluginLockfile(join(root, 'plugins'))).plugins['samples.demo']
+        ).toMatchObject({
           source: { ref: expectedRef },
           resolvedCommit: commits.branch
         })
-      } finally {
-        await service.dispose()
-      }
+      })
     }
   )
+
+  it('keeps an empty ref following the default branch after an update', async () => {
+    git('tag', '-d', 'V1.0.0', 'V1.1.0', 'shared')
+    git('checkout', '-q', 'shared')
+    await withUpdater(await installTagCommit(''), async (updater) => {
+      await applyUpdate(updater)
+      expect(
+        (await readPluginLockfile(join(root, 'plugins'))).plugins['samples.demo']
+      ).toMatchObject({ source: { ref: '' }, resolvedCommit: commits.branch })
+      await commit('next')
+      expect((await updater.check('samples.demo', 1)).status).toBe('available')
+    })
+  })
+
+  it('follows a previewed branch after a same-name tag appears at the installed commit', async () => {
+    const installed = await installPluginFromGit({
+      pluginsDir: join(root, 'plugins'),
+      url: REPOSITORY_URL,
+      ref: 'main',
+      expectedCommit: commits.tag,
+      hostVersion: '1.4.281'
+    })
+    git('tag', 'main', commits.tag)
+    await commit('next')
+    await withUpdater(installed, async (updater) => {
+      expect((await updater.check('samples.demo', 1)).status).toBe('available')
+    })
+  })
 
   it.each([
     ['refs/heads/shared', 'branch', 'branch'],

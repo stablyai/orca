@@ -94,6 +94,12 @@ function shortRefName(ref: string, namespace: 'refs/tags/' | 'refs/heads/'): str
   return ref.startsWith(namespace) ? ref.slice(namespace.length) : null
 }
 
+/** The version tag a ref names, bare or as `refs/tags/<tag>`; a bare name may still be a branch. */
+export function pluginVersionTagName(ref: string): string | null {
+  const tag = shortRefName(ref, 'refs/tags/')
+  return tag !== null && isValidAppVersion(tag) ? tag : null
+}
+
 /** Commit SHA from `pluginGitResolveRefArgs` output, or null when missing or ambiguous. */
 export function parsePluginGitSingleRefCommit(output: string, ref: string): string | null {
   if (!ref) {
