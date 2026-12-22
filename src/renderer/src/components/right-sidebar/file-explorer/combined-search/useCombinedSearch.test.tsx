@@ -56,7 +56,7 @@ afterEach(() => {
 })
 
 /** The search field as the Files pane mounts it: keyed per worktree, opening on its initial draft. */
-function renderField(worktreeId: string, foldersPending = () => false) {
+function renderField(worktreeId: string, foldersLoading = () => false) {
   return renderHook(() => {
     const [start] = useState(() => getInitialSearchDraft(worktreeId))
     const [query, setQuery] = useState(start.text)
@@ -66,8 +66,8 @@ function renderField(worktreeId: string, foldersPending = () => false) {
       query,
       setQuery,
       nameMatches: query.trim() ? { total: 0, matches: [] } : null,
-      folderMatches: { total: 0, matches: [], pending: foldersPending() },
-      namesLoading: false,
+      folderMatches: { total: 0, matches: [] },
+      namesLoading: foldersLoading(),
       namesError: null,
       onOpenName: noop,
       onShowAllNames: noop,

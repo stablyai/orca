@@ -16,7 +16,11 @@ const state: { walks: Walk[]; runtimeConnection: string } = vi.hoisted(() => ({
 
 vi.mock('@/store/use-app-store-keys', () => ({ useAppStoreKey: () => undefined }))
 vi.mock('@/store/slices/runtime-status/views/use-runtime-status-view', () => ({
-  useRuntimeHostStatusSelector: () => state.runtimeConnection
+  useRuntimeHostStatusSelector: (_id: string, select: (entry: string) => unknown) =>
+    select(state.runtimeConnection)
+}))
+vi.mock('@/runtime/hosts/connections/runtime-host-connection-state', () => ({
+  runtimeHostConnectionStateForEntry: (entry: string) => entry
 }))
 vi.mock('@/runtime/files/reads/runtime-directory-page-client', () => ({
   readRuntimeDirectoryPage: vi.fn()
@@ -91,6 +95,21 @@ describe('useFileExplorerFolderList', () => {
     expect(state.walks.length).toBe(walksBefore + 1)
     expect(hook.result.current.loading).toBe(true)
   })
+
+  it.each(['checking', 'reconnecting', 'disconnected'])(
+    'keeps a complete walk when a runtime host goes through %s',
+    async (connection) => {
+      const hook = render({ rootPath: '/repo' })
+      await act(async () => state.walks[0].resolve({ paths: ['one'], truncated: false }))
+      state.runtimeConnection = connection
+      hook.rerender({ rootPath: '/repo' })
+      state.runtimeConnection = 'connected'
+      hook.rerender({ rootPath: '/repo' })
+
+      expect(state.walks).toHaveLength(1)
+      expect(hook.result.current).toMatchObject({ loading: false, paths: ['one'] })
+    }
+  )
 
   it('walks again on a new rescan token, but not on a plain rerender', async () => {
     const hook = render({ rootPath: '/repo', rescanToken: 0 })

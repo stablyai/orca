@@ -55,6 +55,7 @@ export function useCombinedSearch({
   folderMatches?: (NameMatchResults & { truncated?: boolean; pending?: boolean }) | null
   /** The name query was too large to list, so its empty result is not a miss. */
   nameQuerySkipped?: boolean
+  /** File or folder names still load, also when partial matches already show. */
   namesLoading: boolean
   namesError: string | null
   onOpenName: (match: NameMatch, permanent: boolean) => void
@@ -269,7 +270,7 @@ export function useCombinedSearch({
     inputRef,
     field: {
       query,
-      loading: hasQuery && (namesLoading || textPending || folderMatches?.pending === true),
+      loading: hasQuery && (namesLoading || textPending),
       caseSensitive,
       wholeWord,
       useRegex,

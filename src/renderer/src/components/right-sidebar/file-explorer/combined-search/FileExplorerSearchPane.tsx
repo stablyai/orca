@@ -9,7 +9,6 @@ import React, {
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { joinPath } from '@/lib/path'
 import { useFileExplorerFolderList } from '../panel/use-file-explorer-folder-list'
-import { useFileListOperationOwner } from '../navigation/file-explorer-operation-owner'
 import { useFileExplorerNameFilter } from '../panel/use-file-explorer-name-filter'
 import { useClearNameFilterForReveal } from '../navigation/use-clear-name-filter-for-reveal'
 import { useFileExplorerIgnoredPaths } from '../tree/use-file-explorer-ignored-paths'
@@ -28,7 +27,7 @@ import {
   type NameMatchResults
 } from './name-match-results'
 import type { NameMatchRowActions } from './use-name-match-row-actions'
-import { collectListedFolders } from './listed-folder-paths'
+import { useCachedFolderPaths } from './use-cached-folder-paths'
 import type { OpenExplorerSearchOptions } from '../selection/file-explorer-search-shortcut'
 
 export type FileExplorerSearchControl = {
@@ -122,30 +121,20 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
   // only fills in while the walk runs, fails, or stops at its cap.
   const walkComplete = !folderListing.loading && !folderListing.truncated && !folderListing.error
   const hideIgnoredFolders = !showGitIgnoredFiles && activeRepoSupportsGit
-  const listedFolderOwner = useFileListOperationOwner(activeWorktreeId)
+  const cachedFolders = useCachedFolderPaths({
+    enabled: hasQuery && !walkComplete,
+    activeWorktreeId,
+    worktreePath,
+    dirCache,
+    treeIgnoredSet,
+    hideIgnored: hideIgnoredFolders
+  })
   const listedFolders = useMemo(() => {
     if (!hasQuery) {
       return NO_FOLDERS
     }
-    return walkComplete
-      ? folderListing.paths
-      : mergeFolderPaths(
-          folderListing.paths,
-          collectListedFolders(dirCache, worktreePath, {
-            operationOwner: listedFolderOwner,
-            ignoredSet: hideIgnoredFolders ? treeIgnoredSet : undefined
-          })
-        )
-  }, [
-    dirCache,
-    folderListing.paths,
-    hasQuery,
-    hideIgnoredFolders,
-    listedFolderOwner,
-    treeIgnoredSet,
-    walkComplete,
-    worktreePath
-  ])
+    return walkComplete ? folderListing.paths : mergeFolderPaths(folderListing.paths, cachedFolders)
+  }, [cachedFolders, folderListing.paths, hasQuery, walkComplete])
   const {
     nameFilterFiles,
     nameMatches,
@@ -270,7 +259,7 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
     nameMatches: visibleNameMatches,
     folderMatches: visibleFolderMatches,
     nameQuerySkipped,
-    namesLoading: nameFilterFiles.loading,
+    namesLoading: nameFilterFiles.loading || folderListing.loading,
     namesError: nameFilterFiles.loadError,
     onOpenName: handleOpenName,
     onShowAllNames: showAllNameMatches,

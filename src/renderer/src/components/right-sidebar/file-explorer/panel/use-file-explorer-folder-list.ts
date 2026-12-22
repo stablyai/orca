@@ -61,24 +61,36 @@ export function useFileExplorerFolderList({
   const connectionStatus = useAppStoreKey('sshConnectionStates', (states) =>
     connectionId ? states.get(connectionId)?.status : undefined
   )
-  // Why: runtime owners have no connection ID, so a failed walk retries when the host reconnects.
-  const runtimeConnection = useRuntimeHostStatusSelector(
+  const runtimeConnected = useRuntimeHostStatusSelector(
     operationOwner.kind === 'runtime' ? operationOwner.environmentId : null,
-    runtimeHostConnectionStateForEntry
+    (entry) => runtimeHostConnectionStateForEntry(entry) === 'connected'
   )
+  const [reconnects, setReconnects] = useState(0)
   const key = [
     worktreeId,
     worktreePath,
     rootPath,
     ownerKey,
     connectionStatus ?? '',
-    runtimeConnection,
+    reconnects,
     rescanToken,
     showDotfiles,
     hideGitIgnored
   ].join('\n')
   const [result, setResult] = useState<(FolderListing & { key: string }) | null>(null)
   const settledKeyRef = useRef<string | null>(null)
+  const wasRuntimeConnectedRef = useRef(runtimeConnected)
+  const walkIncomplete = result?.key !== key || result.truncated
+
+  // Why: runtime owners have no connection ID, so an incomplete walk retries when the host is back.
+  // A complete walk stays, so status checks do not repeat it.
+  useEffect(() => {
+    const cameBack = runtimeConnected && !wasRuntimeConnectedRef.current
+    wasRuntimeConnectedRef.current = runtimeConnected
+    if (cameBack && enabled && walkIncomplete) {
+      setReconnects((count) => count + 1)
+    }
+  }, [enabled, runtimeConnected, walkIncomplete])
 
   useEffect(() => {
     if (!enabled || !worktreeId || !worktreePath || !rootPath) {
