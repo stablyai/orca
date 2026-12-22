@@ -1,5 +1,6 @@
 import { sleepingAgentRecordIndex } from '@/store/terminals/sleep/sleeping-agent-record-index'
 import { useAppStore } from '@/store/index'
+import { queueWorktreeActivation } from './worktree-activation-queue'
 import type { PtyListedSession } from '../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
 import {
   parsePtySessionId,
@@ -52,7 +53,6 @@ export type WorktreeAgentActivationOutcome =
   | 'empty'
   | 'blocked'
 
-const inFlightByWorktreeId = new Map<string, Promise<WorktreeAgentActivationOutcome>>()
 const WORKSPACE_SESSION_READY_TIMEOUT_MS = 30_000
 
 export function waitForWorkspaceSessionReady(): Promise<boolean> {
@@ -287,10 +287,6 @@ export function gateWorktreeAgentActivation(
   worktreeId: string,
   resumeOptions?: ResumeSleepingAgentSessionsOptions
 ): Promise<WorktreeAgentActivationOutcome> {
-  const existing = inFlightByWorktreeId.get(worktreeId)
-  if (existing) {
-    return existing
-  }
   const resume = (id: string, options?: ResumeSleepingAgentSessionsOptions): number => {
     if (!resumeOptions) {
       return resumeSleepingAgentSessionsForWorktree(id, options)
@@ -301,21 +297,17 @@ export function gateWorktreeAgentActivation(
     ])
     return resumeSleepingAgentSessionsForWorktree(id, { ...resumeOptions, skipClaimKeys })
   }
-  const gate = runWorktreeAgentActivationGate(worktreeId, {
-    getState: () => useAppStore.getState(),
-    awaitReady: waitForWorkspaceSessionReady,
-    listSessions: () =>
-      typeof window === 'undefined'
-        ? Promise.resolve([])
-        : listActivationPtySessions(useAppStore.getState(), worktreeId),
-    listSurfaceOwners: readWorktreeLiveTerminalSurfaceOwners,
-    hasStructuredSession: readWorktreeStructuredActivationInventory,
-    resume
-  }).finally(() => {
-    if (inFlightByWorktreeId.get(worktreeId) === gate) {
-      inFlightByWorktreeId.delete(worktreeId)
-    }
-  })
-  inFlightByWorktreeId.set(worktreeId, gate)
-  return gate
+  return queueWorktreeActivation(worktreeId, () =>
+    runWorktreeAgentActivationGate(worktreeId, {
+      getState: () => useAppStore.getState(),
+      awaitReady: waitForWorkspaceSessionReady,
+      listSessions: () =>
+        typeof window === 'undefined'
+          ? Promise.resolve([])
+          : listActivationPtySessions(useAppStore.getState(), worktreeId),
+      listSurfaceOwners: readWorktreeLiveTerminalSurfaceOwners,
+      hasStructuredSession: readWorktreeStructuredActivationInventory,
+      resume
+    })
+  )
 }
