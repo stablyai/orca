@@ -263,4 +263,85 @@ describe('settled turn finished-work report visibility on mobile', () => {
     expect(isFoldedAway(read(), failedTask)).toBe(false)
     expect(isFoldedAway(read(), runningHelper)).toBe(false)
   })
+
+  it('collapses settled background command rows into a single active-turn work run while keeping still-running ones visible', () => {
+    const ask = userRow('u-live-bg', 'Run checks and update files')
+    const cmd1 = assistantRow('a-live-cmd1', [
+      {
+        type: 'tool-call',
+        name: 'Bash',
+        callId: 'call-live-1',
+        input: { command: 'pnpm test' },
+        state: 'completed'
+      },
+      {
+        type: 'tool-result',
+        callId: 'call-live-1',
+        output: 'Running in background',
+        isError: false
+      }
+    ])
+    const doneBg = systemRow('s-live-done', [
+      {
+        type: 'background-task',
+        taskId: 'call-live-1',
+        parentToolUseId: 'call-live-1',
+        kind: 'command',
+        label: 'pnpm test',
+        state: 'done',
+        startedAt: 1_000,
+        settledAt: 45_000
+      }
+    ])
+    const cmd2 = assistantRow('a-live-cmd2', [
+      {
+        type: 'tool-call',
+        name: 'Read',
+        callId: 'call-live-2',
+        input: { file_path: 'src/app.ts' },
+        state: 'completed'
+      },
+      { type: 'tool-result', callId: 'call-live-2', output: 'ok', isError: false }
+    ])
+    const runningBg = systemRow('s-live-running', [
+      {
+        type: 'background-task',
+        taskId: 'call-live-2',
+        parentToolUseId: 'call-live-2',
+        kind: 'command',
+        label: 'pnpm build',
+        state: 'working',
+        startedAt: 46_000
+      }
+    ])
+
+    let latest: Disclosure | null = null
+    const messages = [ask, cmd1, doneBg, cmd2, runningBg]
+    function Probe(): null {
+      latest = useMobileNativeChatTurnDisclosure({
+        messages,
+        enabled: true,
+        isWorking: true,
+        workingStartedAt: 1_000,
+        settledTurns: new Map(),
+        scopeKey: 'reports:live-bg'
+      })
+      return null
+    }
+    act(() => {
+      tree = create(createElement(Probe))
+    })
+
+    // The settled background task row is folded away so cmd1 and cmd2 merge into one workRun.
+    expect(isFoldedAway(latest!, doneBg)).toBe(true)
+    const cmd1Index = latest!.listMessages.findIndex((row) => row.id === cmd1.id)
+    const cmd2Index = latest!.listMessages.findIndex((row) => row.id === cmd2.id)
+    expect(latest!.resolveRow(cmd1Index, cmd1).workRun?.map((row) => row.id)).toEqual([
+      cmd1.id,
+      cmd2.id
+    ])
+    expect(latest!.resolveRow(cmd2Index, cmd2).joinsWorkRun).toBe(true)
+    // Still-running background tasks remain visible in the active turn.
+    expect(isFoldedAway(latest!, runningBg)).toBe(false)
+  })
 })
