@@ -90,7 +90,7 @@ export async function openLocatedBotGroupMemberRoom(
     return {
       kind: 'opened',
       target: { sessionId: roomId, worktreeId, agent },
-      tab: { id: tab?.id ?? roomId, sessionId: roomId, agent }
+      tab: { id: tab?.id ?? roomId, sessionId: roomId, agent, room: true }
     }
   }
   return outcome === 'superseded'

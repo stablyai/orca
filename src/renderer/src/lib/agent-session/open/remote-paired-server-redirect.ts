@@ -88,7 +88,7 @@ type ResolvedRemotePeerTarget =
   | { kind: 'probe-local' }
   | { kind: 'elsewhere' }
 
-async function readLocalPeerFingerprint(signal?: AbortSignal): Promise<string | undefined> {
+export async function readLocalPeerFingerprint(signal?: AbortSignal): Promise<string | undefined> {
   try {
     const status = await callRuntimeRpc<RuntimeStatus>(
       { kind: 'local' },
