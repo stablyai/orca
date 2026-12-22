@@ -289,7 +289,7 @@ export function profileAccountState(state: ProfileAccounts): AntigravityAccountS
     selectedAccountId: state.selectedAccountId,
     activeAccountId: a?.id ?? null,
     profileAccounts: true,
-    listError: state.vaultVersion ? undefined : migration.importError(getProfileUserDataPath()),
+    listError: migration.importError(getProfileUserDataPath(), state),
     currentAccount: a && {
       email: a.email,
       subject: a.subject,
