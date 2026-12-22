@@ -1,3 +1,4 @@
+import { withBriefKeychainAccess } from './native-macos-credentials'
 import { createAntigravityHostCredentialBackend } from './native-credential-backend'
 import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 // Where agy keeps its login in a file (SSH, WSL, containers, Linux without a session bus), it reads
@@ -39,7 +40,9 @@ import {
 } from './agy-stranded-login'
 
 export async function readAgyHostLogin(home: string, slot: AntigravityCredentialSlot) {
-  const login = await createAntigravityHostCredentialBackend(home).read()
+  const login = await withBriefKeychainAccess(() =>
+    createAntigravityHostCredentialBackend(home).read()
+  )
   if (login && Boolean(login.unified) !== (slot === 'unified')) {
     throw new Error('Antigravity is switching accounts; try again in a moment.')
   }
@@ -139,7 +142,8 @@ export async function copyAgyLoginIntoAppDataDir(
   folder: string,
   userHome: string,
   google: boolean,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  deferKeyring = false
 ): Promise<boolean | 'pending'> {
   let recoveredFromSwitch = false
   let staleCopyNeedsReplacement = false
@@ -180,6 +184,11 @@ export async function copyAgyLoginIntoAppDataDir(
     // Only a missing file means agy has no login; any other read error keeps the copy as it is.
     let source = slot ? await readTarget() : null
     if (agyProfileRoutingEnabled() && slot && source === null && !keyringBypassed) {
+      // The shared chat home outlives a session. Only the disposable destination needs the secret.
+      if (deferKeyring) {
+        await settleCopiedSlot(folder, null, false)
+        return true
+      }
       const contents = await readAgyHostLogin(userHome, slot)
       source = contents ? Buffer.from(contents) : null
     }
