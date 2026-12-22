@@ -7,9 +7,13 @@ import {
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { rmSync, mkdtempSync } from 'node:fs'
 import { join } from 'node:path'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
 import { buildKnownOrcaWorkspaceLayouts } from '../../../../shared/worktree/visibility/ownership'
+import {
+  computeWorktreePath,
+  getWorktreePathSettings
+} from '../../../ipc/worktrees/paths/worktree-logic'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -78,5 +82,25 @@ describe('loading a corrupt workspace directory history (#14016)', () => {
       validLayout,
       { path: '  /srv/orca-workspaces', nestWorkspaces: false }
     ])
+  })
+
+  it('never places a worktree inside the repo for a blank workspace directory (#23896)', async () => {
+    const repo = { path: '/repos/app' }
+    const defaultWorktreePath = join(homedir(), 'orca', 'workspaces', 'app', 'fix')
+    writeProfileSettings({ workspaceDir: '', nestWorkspaces: true })
+    const store = await createStore()
+    const newWorktreePath = (): string =>
+      computeWorktreePath('fix', repo.path, getWorktreePathSettings(repo, store.getSettings()))
+
+    expect(newWorktreePath()).toBe(defaultWorktreePath)
+    // Worktrees an older build placed under /repos/app/app keep their known layout.
+    expect(buildKnownOrcaWorkspaceLayouts(store.getSettings(), repo)).toContainEqual({
+      path: '/repos/app',
+      nestWorkspaces: true
+    })
+
+    store.updateSettings({ workspaceDir: '/srv/worktrees' })
+    store.updateSettings({ workspaceDir: ' \t' })
+    expect(newWorktreePath()).toBe(defaultWorktreePath)
   })
 })
