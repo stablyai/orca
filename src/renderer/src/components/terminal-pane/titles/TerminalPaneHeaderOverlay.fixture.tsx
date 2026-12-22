@@ -16,12 +16,14 @@ import type { TerminalTab } from '../../../../../shared/workspace-layout/termina
 import TabBar from '../../tab-bar/TabBar'
 import { recordRecentTerminalImage } from '../input/recent-terminal-images'
 import type { SessionRestoredBannerReason } from '../session-restore/session-restored-banner-pane-state'
+import { computePaneTitleOverlayRect } from './pane-title-overlay-rects'
 import TerminalPaneHeaderOverlay from './TerminalPaneHeaderOverlay'
 
 const PANES_WIDTH = 688
 // The fixture frame pads its content by 16px on each side.
 const FRAME_WIDTH = PANES_WIDTH + 32
 const DIVIDER_WIDTH = 3
+const PANE_HEIGHT = 80
 const WORKTREE_ID = 'pane-header-fixture'
 const CWD = '/work/acme-web'
 const TASK = 'Fix the flaky login test'
@@ -187,7 +189,16 @@ function TabAboveItsPanes({ tab, panes }: Scene): React.JSX.Element {
           paneTitleOverlayRects={Object.fromEntries(
             panes.map(({ managed }, index) => [
               managed.id,
-              { left: index * (paneWidth + DIVIDER_WIDTH), top: 0, width: paneWidth }
+              computePaneTitleOverlayRect(
+                {
+                  left: index * (paneWidth + DIVIDER_WIDTH),
+                  top: 0,
+                  width: paneWidth,
+                  height: PANE_HEIGHT
+                },
+                { left: 0, top: 0 },
+                { left: 0, right: 0, top: 0 }
+              )
             ])
           )}
           renamingPaneId={null}
