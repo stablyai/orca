@@ -67,7 +67,7 @@ const claudeModels = [
   }),
   model('claude-sonnet-5-5', 'Sonnet 5.5', CLAUDE_EFFORTS, { supportsFastMode: true }),
   model('claude-fable-5', 'Fable 5', CLAUDE_EFFORTS),
-  model('claude-haiku-5-5', 'Haiku 5.5', CLAUDE_EFFORTS.slice(0, 3))
+  model('claude-haiku-5-5', 'Haiku 5.5', CLAUDE_EFFORTS)
 ]
 const fastTier = [{ value: 'fast', label: 'Fast' }]
 const codexModels = [

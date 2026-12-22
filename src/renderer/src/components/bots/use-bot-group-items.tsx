@@ -4,7 +4,7 @@ import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useStat
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotItem } from '../../../../shared/bots/bot-items'
+import { isOpenBotItemStatus, type BotItem } from '../../../../shared/bots/bot-items'
 import {
   botItemInChats,
   botItemsByDispatch,
@@ -13,7 +13,8 @@ import {
   type BotItemFilter,
   type BotItemGroups
 } from '../../../../shared/bots/bot-item-groups'
-import { isOpenBotItemStatus } from '../../../../shared/bots/bot-items'
+import { botGroupCountedSessions } from '../../../../shared/bots/bot-group-items-scope'
+import type { BotGroupCountedSessions } from '../../../../shared/bots/bot-group-status'
 import {
   useGroupPagedClosedItems,
   useScopedMemberNow,
@@ -51,6 +52,9 @@ type MemberRead = GroupClosedMemberRead & {
   /** Its Needs you count in the active chat scope (reader-owned asks plus Needs you items). */
   needsYou: number
   working: number
+  /** The chat sessions those two counts include, one per line. */
+  countedNeeds: string
+  countedWorking: string
   /** When it next runs something, for the header's Idle line. */
   nextAt: number | null
   /** False while a group-scoped member's chat tree has not loaded yet. */
@@ -175,6 +179,7 @@ export type BotGroupItems = {
   /** Header counts across members in the active scope. */
   needsYou: number
   working: number
+  countedSessions: BotGroupCountedSessions
   /** The soonest run among the members, and whose. */
   next: { bot: Bot; at: number } | null
   /** Open items per member in the filter's chats. */
@@ -391,6 +396,7 @@ export function useBotGroupItems(
       ),
     [reads, memberFilters]
   )
+  const countedSessions = useMemo(() => botGroupCountedSessions(reads), [reads])
   return {
     readers,
     list: {
@@ -418,6 +424,7 @@ export function useBotGroupItems(
     seenOf,
     needsYou: reads.reduce((sum, read) => sum + read.needsYou, 0),
     working: reads.reduce((sum, read) => sum + read.working, 0),
+    countedSessions,
     next,
     openCounts,
     offline: shownReads.some((read) => read.offline)
