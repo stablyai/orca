@@ -11,6 +11,7 @@ const MAX_REMOVED_SESSIONS = 200
 const Id = lazyZodSchema(() => z.string().regex(/^[A-Za-z0-9_-]{1,128}$/))
 const Name = lazyZodSchema(() => z.string().min(1).max(200))
 const Time = lazyZodSchema(() => z.number().int().nonnegative())
+const PhonePass = lazyZodSchema(() => z.string().min(1).max(4096))
 const SessionId = lazyZodSchema(() => z.string().min(1).max(256))
 // wss only; plain ws only to loopback, for local runs (the contract's WakeUrlSchema).
 const WakeUrl = lazyZodSchema(() =>
@@ -30,6 +31,8 @@ export type ComputerRefusal =
   | 'not_this_account'
   | 'failed'
   | 'expired'
+  | 'bad_pass'
+  | 'pass_expired'
 
 /** PUT `${computers}/this`: this computer, as the account's phones list it. */
 export type ComputerRegisterRequest = {
@@ -46,6 +49,7 @@ export const PendingComputerOpenSchema = lazyZodSchema(() =>
     accountId: z.string().min(1).max(128),
     sessionId: SessionId,
     sealKey: PublicKey,
+    phonePass: PhonePass.optional().catch(undefined),
     deviceName: Name.optional(),
     expiresAt: Time
   })
@@ -102,7 +106,7 @@ export const ComputersSchema = lazyZodSchema(() =>
 )
 
 /** POST `${computers}/<computer id>/open`, by a phone. */
-export type ComputerOpenAsk = { v: 1; sealKey: string; deviceName?: string }
+export type ComputerOpenAsk = { v: 1; sealKey: string; phonePass?: string; deviceName?: string }
 export const ComputerOpenAskedSchema = lazyZodSchema(() =>
   z.object({ requestId: Id, serverNow: Time, expiresAt: Time.optional() })
 )

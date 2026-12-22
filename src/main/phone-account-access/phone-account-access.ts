@@ -5,34 +5,39 @@ import {
   computerOpenPath,
   ComputerRegisterSchema,
   THIS_COMPUTER_PATH,
-  type ComputerOpenAnswer,
+  type ComputerRefusal,
   type ComputerRegisterRequest,
   type PendingComputerOpen
 } from '../../shared/connector-computer-contract'
-import { sealComputerCode } from '../../shared/bots/bot-team-share-seal'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
-import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import type { ConnectorCloud } from '../connector-cloud/connector-cloud'
 import type { ConnectorFailure } from '../connector-cloud/connector-cloud-request'
 import type { InviteWakeEvent } from '../connector-cloud/connector-invite-wake'
 import type { ConnectorRuntimeKind } from '../connector-cloud/connector-machine'
+import { connectorRetryDelayMs } from '../connector-cloud/connector-outbox'
 import {
   isTeamFeatureBlocked,
   onTeamCapabilitiesInvalidated
 } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import { isBackgroundRefreshSuspended, onSystemResume } from '../power/system-power-lifecycle'
 import type { MobilePairingOffer } from '../runtime/rpc/server/runtime-rpc-pairing-types'
+import type { AccountPhone } from '../runtime/rpc/server/pairing/device-entry'
 import { phoneOpenRefusal } from './phone-open-refusal'
+import { makePhoneCode, type MadeCode } from './phone-code'
+import type { PhonePass, PhonePassVerifier } from './phone-pass-verifier'
 import { phoneSignInOn } from './phone-sign-in-switch'
 
 // Between registers, unless the wake offer names its own; a phone is let in only within ten minutes of one.
 const REGISTER_INTERVAL_MS = 4 * 60_000
-const RETRY_BASE_MS = 60_000
+// The shared retry wait doubles from a second; six doublings in, it starts near a minute.
+const RETRY_DOUBLINGS = 6
 const RETRY_MAX_MS = 10 * 60_000
 // An answer that didn't reach the cloud goes again while its request lives (two minutes).
 const ANSWER_RETRY_MS = 10_000
 // A reopened wake socket may have missed an ask; reconnect waves reopen thousands together.
 const REOPENED_SPREAD_MS = 30_000
+// A phone that may have got a code whose reply was lost has this long past its request to use it.
+const UNKNOWN_CODE_GRACE_MS = 60_000
 
 export type PhoneAccountAccessDeps = {
   cloud: Pick<ConnectorCloud, 'signedInAccount' | 'invites'>
@@ -40,8 +45,13 @@ export type PhoneAccountAccessDeps = {
   /** Null until this computer has its pairing key. */
   computer: () => Pick<ComputerRegisterRequest, 'name' | 'platform' | 'publicKey'> | null
   onComputerReady: (listener: () => void) => () => void
-  mintCode: (deviceName: string | undefined) => Promise<MobilePairingOffer | undefined>
+  passes: Pick<PhonePassVerifier, 'verify'>
+  mintCode: (
+    deviceName: string | undefined,
+    pass: PhonePass
+  ) => Promise<MobilePairingOffer | undefined>
   discardCode: (deviceId: string) => void
+  endPhones: (removedSessionIds?: readonly string[]) => void
   random?: () => number
 }
 
@@ -54,12 +64,13 @@ export class PhoneAccountAccess {
   // Asked for while one ran: that answer may be older than what asked.
   private again = false
   private failures = 0
-  // Orca Cloud has no such route: rolled back, or the switch is off there.
-  private absent = false
   // The account and company rule being served; null while off or signed out.
   private serving: string | null = null
-  // Answers until the cloud stops listing their request, so a lost one goes again unchanged.
-  private readonly answers = new Map<string, ComputerOpenAnswer>()
+  // Codes made, by request, until the cloud stops listing it: a lost answer goes again unchanged, and
+  // a code no phone got is discarded.
+  private readonly codes = new Map<string, MadeCode>()
+  // The ended phone sign-ins, as Orca Cloud last listed them.
+  private removed: readonly string[] = []
   private stops: (() => void)[] = []
 
   constructor(private readonly deps: PhoneAccountAccessDeps) {}
@@ -94,10 +105,15 @@ export class PhoneAccountAccess {
     if (next === this.serving) {
       return
     }
+    if (this.serving !== null) {
+      this.deps.endPhones()
+    }
     this.serving = next
-    this.answers.clear()
+    for (const code of this.codes.values()) {
+      this.discardUnused(code)
+    }
+    this.codes.clear()
     this.failures = 0
-    this.absent = false
     this.clearTimer()
     if (next === null) {
       this.deps.cloud.invites.releaseComputers()
@@ -107,12 +123,11 @@ export class PhoneAccountAccess {
   }
 
   private woke(event: InviteWakeEvent): void {
-    if (event === 'closed' || this.absent) {
-      return
-    }
-    if (event === 'opened') {
+    // After sleep the first try can beat the network, so a reopened socket excuses one failure. Past
+    // that an outage waits its turn, however often the socket comes back.
+    if (event === 'opened' && this.failures <= 1) {
       this.schedule((this.deps.random ?? Math.random)() * REOPENED_SPREAD_MS)
-    } else if (this.failures === 0) {
+    } else if (event === 'shares-changed' && this.failures === 0) {
       this.schedule(0)
     }
   }
@@ -131,8 +146,10 @@ export class PhoneAccountAccess {
       this.again = true
       return
     }
-    const dueAt = Date.now() + delayMs
-    if (this.timer && this.dueAt <= dueAt) {
+    // Not the wall clock, which steps. After sleep even this one can disagree with the timer, so now
+    // always means now.
+    const dueAt = performance.now() + delayMs
+    if (this.timer && delayMs > 0 && this.dueAt <= dueAt) {
       return
     }
     this.clearTimer()
@@ -180,82 +197,140 @@ export class PhoneAccountAccess {
       return this.failed(result)
     }
     this.failures = 0
-    this.absent = false
     const { openRequests, removedSessionIds, serverNow, wake } = result.value
     void invites.offerComputers(wake?.wakeUrl ?? null)
+    this.removed = removedSessionIds
+    if (removedSessionIds.length > 0) {
+      this.deps.endPhones(removedSessionIds)
+    }
     let resendMs = 0
     for (const request of openRequests) {
       if (request.expiresAt > serverNow && this.serving === serving) {
-        resendMs = Math.max(resendMs, await this.answer(request, removedSessionIds))
-      }
-    }
-    const listed = new Set(openRequests.map((request) => request.requestId))
-    for (const requestId of this.answers.keys()) {
-      if (!listed.has(requestId)) {
-        this.answers.delete(requestId)
+        resendMs = Math.max(resendMs, await this.answer(request))
       }
     }
     // Within a sixth either way, so computers that started together drift apart.
     const jitter = 1 + ((this.deps.random ?? Math.random)() * 2 - 1) / 6
-    return resendMs || (wake?.safetyPollMs ?? REGISTER_INTERVAL_MS) * jitter
+    let nextMs = (wake?.safetyPollMs ?? REGISTER_INTERVAL_MS) * jitter
+    const listed = new Set(openRequests.map((request) => request.requestId))
+    for (const [requestId, code] of this.codes) {
+      const graceMs =
+        code.taken === 'unknown' ? code.expiresAt + UNKNOWN_CODE_GRACE_MS - serverNow : 0
+      if (graceMs > 0) {
+        nextMs = Math.min(nextMs, graceMs)
+      } else if (!listed.has(requestId)) {
+        this.discardUnused(code)
+        this.codes.delete(requestId)
+      }
+    }
+    return resendMs || nextMs
   }
 
   private failed(failure: ConnectorFailure): number {
-    this.absent = failure.status === 404
-    if (this.absent) {
-      this.failures = 1
+    // No such route: rolled back, or the switch is off there. No reopened socket excuses that.
+    if (failure.status === 404) {
+      this.failures = 2
       this.deps.cloud.invites.releaseComputers()
       return RETRY_MAX_MS
     }
-    const backoff = RETRY_BASE_MS * 2 ** this.failures++
-    return Math.min(RETRY_MAX_MS, Math.max(backoff, failure.retryAfterMs ?? 0))
+    const doublings = RETRY_DOUBLINGS + this.failures++
+    return connectorRetryDelayMs(doublings, failure, this.deps.random ?? Math.random, RETRY_MAX_MS)
+  }
+
+  private discardUnused({ deviceId, taken }: MadeCode): void {
+    if (taken !== true) {
+      this.deps.discardCode(deviceId)
+    }
+  }
+
+  /** What a connected phone's newer pass proves, or why it doesn't count. */
+  async renew(phone: AccountPhone, token: string): Promise<PhonePass | string> {
+    const pass = await this.deps.passes.verify(token)
+    if (typeof pass === 'string') {
+      return pass
+    }
+    if (pass.sessionId !== phone.sessionId || pass.phoneKey !== phone.phoneKey) {
+      return 'bad_pass'
+    }
+    return this.serving === null ? 'try_again' : (this.refusal(pass) ?? pass)
+  }
+
+  private refusal(phone: PhonePass): ComputerRefusal | null {
+    // Making a code takes time too.
+    if (phone.until <= Date.now()) {
+      return 'pass_expired'
+    }
+    return phoneOpenRefusal({
+      phone,
+      account: this.deps.cloud.signedInAccount(),
+      removedSessionIds: this.removed,
+      kind: this.deps.kind,
+      relayBlocked: relayBlocked()
+    })
   }
 
   /** How soon the answer should go again; 0 once the cloud took or settled it. */
-  private async answer(
-    request: PendingComputerOpen,
-    removedSessionIds: readonly string[]
-  ): Promise<number> {
-    const { cloud, kind, mintCode, discardCode } = this.deps
-    const refusal = () =>
-      phoneOpenRefusal({
-        request,
-        account: cloud.signedInAccount(),
-        removedSessionIds,
-        kind,
-        relayBlocked: relayBlocked()
-      })
+  private async answer(request: PendingComputerOpen): Promise<number> {
+    const { cloud, discardCode, passes } = this.deps
+    const { requestId } = request
+    const { serving } = this
+    const pass = await passes.verify(request.phonePass)
+    if (this.serving !== serving) {
+      return 0
+    }
+    if (pass === 'try_again') {
+      return ANSWER_RETRY_MS
+    }
+    let code = this.codes.get(requestId) ?? null
+    const refusal = () => {
+      if (typeof pass === 'string') {
+        return pass
+      }
+      return code && code.phoneKey !== pass.phoneKey ? 'bad_pass' : this.refusal(pass)
+    }
     let reason = refusal()
-    let answer = reason ? undefined : this.answers.get(request.requestId)
-    if (!reason && !answer) {
-      const { serving } = this
-      const offer = await mintCode(request.deviceName)
+    if (!reason && !code && typeof pass !== 'string') {
+      code = await makePhoneCode(this.deps, request, pass)
       // Signed out, switched off or ruled out while the code was made.
       reason = refusal()
-      if (offer?.available && (reason || this.serving !== serving)) {
-        discardCode(offer.deviceId)
-      }
       if (this.serving !== serving) {
+        if (code) {
+          discardCode(code.deviceId)
+        }
         return 0
       }
-      if (offer?.available && !reason) {
-        answer = {
-          v: 1,
-          state: 'opened',
-          sealedCode: sealComputerCode(NODE_PAIRED_E2EE_PRIMITIVES, {
-            sealKey: request.sealKey,
-            code: { v: 1, requestId: request.requestId, pairingUrl: offer.pairingUrl }
-          })
-        }
-        this.answers.set(request.requestId, answer)
+      if (code) {
+        this.codes.set(requestId, code)
       }
     }
+    if (reason && code) {
+      discardCode(code.deviceId)
+      this.codes.delete(requestId)
+      code = null
+    }
     const sent = await cloud.invites.callComputers(
-      computerOpenPath(request.requestId),
-      answer ?? { v: 1, state: 'refused', reason: reason ?? 'failed' },
+      computerOpenPath(requestId),
+      code?.answer ?? { v: 1, state: 'refused', reason: reason ?? 'failed' },
       z.undefined()
     )
-    const settled = sent.ok || (sent.status !== null && sent.status < 500 && sent.status !== 429)
-    return settled ? 0 : Math.max(ANSWER_RETRY_MS, sent.retryAfterMs ?? 0)
+    if (sent.ok) {
+      if (code) {
+        code.taken = true
+      }
+      return 0
+    }
+    const lost = sent.status === null || sent.status >= 500
+    if (lost || sent.status === 429) {
+      if (code && lost && code.taken === false) {
+        code.taken = 'unknown'
+      }
+      return Math.max(ANSWER_RETRY_MS, sent.retryAfterMs ?? 0)
+    }
+    // Refused for good. After a lost reply that can mean the phone already has it.
+    if (code?.taken === false) {
+      discardCode(code.deviceId)
+      this.codes.delete(requestId)
+    }
+    return 0
   }
 }
