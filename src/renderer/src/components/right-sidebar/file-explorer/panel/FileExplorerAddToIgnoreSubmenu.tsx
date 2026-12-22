@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { EyeOff, FilePlus } from 'lucide-react'
 import {
   ContextMenuItem,
@@ -9,45 +9,61 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { joinPath } from '@/lib/path'
 import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
+import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { runtimePathExists } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { IGNORE_FILE_ENTRIES, type IgnoreFileEntry } from '../mutations/file-explorer-ignore-file'
+import {
+  IGNORE_FILE_ENTRIES,
+  findIgnoreGitRoot,
+  type IgnoreFileEntry
+} from '../mutations/file-explorer-ignore-file'
+import { useIgnoreFileGitRoots } from '../mutations/useFileAddToIgnore'
 
 type FileExplorerAddToIgnoreSubmenuProps = {
+  /** The right-clicked row; `.gitignore` is offered only inside a Git checkout. */
+  nodePath: string
   onAddToIgnore: (entry: IgnoreFileEntry) => void
 }
 
 /** Probes the root ignore files once the submenu opens; a missing one is dimmed with a file-plus icon and gets created on use. */
-function AddToIgnoreEntries({ onAddToIgnore }: FileExplorerAddToIgnoreSubmenuProps) {
+function AddToIgnoreEntries({ nodePath, onAddToIgnore }: FileExplorerAddToIgnoreSubmenuProps) {
   const t = useTranslate()
   const worktree = useActiveWorktree()
   const worktreeId = worktree?.id ?? null
-  const worktreePath = worktree?.path ?? null
+  const fileRoot = workspaceFileRoot(worktree)
+  const { gitRoots } = useIgnoreFileGitRoots()
+  const gitRoot = findIgnoreGitRoot(nodePath, gitRoots)?.root ?? null
+  const entries = useMemo(
+    () =>
+      IGNORE_FILE_ENTRIES.flatMap((entry) => {
+        const root = entry.gitCheckout ? gitRoot : fileRoot
+        return root ? [{ entry, filePath: joinPath(root, entry.fileName) }] : []
+      }),
+    [gitRoot, fileRoot]
+  )
   const [missing, setMissing] = useState<ReadonlySet<string>>(new Set())
   useEffect(() => {
-    if (!worktreeId || !worktreePath) {
+    if (!worktreeId || !fileRoot) {
       return
     }
     let canceled = false
     // The submenu is local-only, so the local transport is the owner.
     const target: RuntimeClientTarget = { kind: 'local' }
-    const context = { target, worktreeId, worktreePath }
+    const context = { target, worktreeId, worktreePath: fileRoot }
     void Promise.all(
-      IGNORE_FILE_ENTRIES.map((entry) =>
-        runtimePathExists(context, joinPath(worktreePath, entry.fileName)).catch(() => true)
-      )
+      entries.map(({ filePath }) => runtimePathExists(context, filePath).catch(() => true))
     ).then((exists) => {
       if (!canceled) {
-        setMissing(new Set(IGNORE_FILE_ENTRIES.filter((_, i) => !exists[i]).map((e) => e.fileName)))
+        setMissing(new Set(entries.filter((_, i) => !exists[i]).map((e) => e.entry.fileName)))
       }
     })
     return () => {
       canceled = true
     }
-  }, [worktreeId, worktreePath])
+  }, [worktreeId, fileRoot, entries])
   return (
     <>
-      {IGNORE_FILE_ENTRIES.map((entry) => (
+      {entries.map(({ entry }) => (
         <ContextMenuItem
           key={entry.fileName}
           onSelect={() => onAddToIgnore(entry)}
@@ -70,6 +86,7 @@ function AddToIgnoreEntries({ onAddToIgnore }: FileExplorerAddToIgnoreSubmenuPro
 }
 
 export function FileExplorerAddToIgnoreSubmenu({
+  nodePath,
   onAddToIgnore
 }: FileExplorerAddToIgnoreSubmenuProps): React.JSX.Element {
   const t = useTranslate()
@@ -80,7 +97,7 @@ export function FileExplorerAddToIgnoreSubmenu({
         {t('fileExplorer.addToIgnore.label', 'Add to ignore')}
       </ContextMenuSubTrigger>
       <ContextMenuSubContent className="w-52">
-        <AddToIgnoreEntries onAddToIgnore={onAddToIgnore} />
+        <AddToIgnoreEntries nodePath={nodePath} onAddToIgnore={onAddToIgnore} />
       </ContextMenuSubContent>
     </ContextMenuSub>
   )

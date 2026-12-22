@@ -203,7 +203,7 @@ export function FileExplorerRowContextMenu({
         </ContextMenuItem>
       )}
       {onAddToIgnore && shouldShowAddToIgnoreAction(node, connectionId) && (
-        <FileExplorerAddToIgnoreSubmenu onAddToIgnore={onAddToIgnore} />
+        <FileExplorerAddToIgnoreSubmenu nodePath={node.path} onAddToIgnore={onAddToIgnore} />
       )}
       {canAddAsProject && (
         <ContextMenuItem onSelect={onAddFolderAsProject}>

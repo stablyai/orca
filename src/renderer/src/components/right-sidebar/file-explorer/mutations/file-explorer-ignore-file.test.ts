@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { appendIgnorePatterns, gitStyleIgnorePattern } from './file-explorer-ignore-file'
+import {
+  appendIgnorePatterns,
+  findIgnoreGitRoot,
+  gitStyleIgnorePattern,
+  ignoreFileGitRoots
+} from './file-explorer-ignore-file'
 
 describe('ignore file patterns', () => {
   it('builds worktree-relative patterns with a trailing slash for folders', () => {
@@ -40,5 +45,36 @@ describe('ignore file patterns', () => {
       'debug.log'
     ])
     expect(appendIgnorePatterns('!debug.log\ndebug.log\n', ['debug.log']).added).toEqual([])
+  })
+
+  it('lists the Git checkouts of a workspace, none for a plain folder', () => {
+    const members = [
+      { kind: 'git' as const, checkoutPath: '/task/app' },
+      { kind: 'folder' as const, checkoutPath: '/task/docs' }
+    ]
+    expect(ignoreFileGitRoots({ path: '/repo' }, { kind: 'git' })).toEqual(['/repo'])
+    expect(ignoreFileGitRoots({ path: '/folder' }, { kind: 'folder' })).toEqual([])
+    expect(
+      ignoreFileGitRoots({ path: '/task', taskFolderMembers: members }, { kind: 'folder' })
+    ).toEqual(['/task/app'])
+  })
+
+  it('rebases a path onto the innermost checkout that contains it', () => {
+    const roots = ['/task/app', '/task/app/vendor/lib', 'C:\\task\\api']
+    expect(findIgnoreGitRoot('/task/app/src/a.ts', roots)).toEqual({
+      root: '/task/app',
+      relativePath: 'src/a.ts'
+    })
+    expect(findIgnoreGitRoot('/task/app/vendor/lib/dist', roots)).toEqual({
+      root: '/task/app/vendor/lib',
+      relativePath: 'dist'
+    })
+    expect(findIgnoreGitRoot('C:\\task\\api\\out', roots)).toEqual({
+      root: 'C:\\task\\api',
+      relativePath: 'out'
+    })
+    expect(findIgnoreGitRoot('/task/notes.md', roots)).toBeNull()
+    expect(findIgnoreGitRoot('/task/app', roots)).toBeNull()
+    expect(findIgnoreGitRoot('/task/application/x', roots)).toBeNull()
   })
 })

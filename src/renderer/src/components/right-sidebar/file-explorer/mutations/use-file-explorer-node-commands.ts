@@ -135,7 +135,9 @@ export function useFileExplorerNodeCommands({
   const handleAddToIgnore = useCallback(
     (node: TreeNode, entry: IgnoreFileEntry) => {
       addToIgnore(
-        selectedPaths.has(node.path) && selectedNodes.length > 1 ? selectedNodes : [node],
+        selectedPaths.has(node.path) && selectedNodes.length > 1
+          ? selectedNodes.filter((selected) => !selected.outsideProject)
+          : [node],
         entry
       )
     },
