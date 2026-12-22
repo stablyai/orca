@@ -4570,7 +4570,9 @@
     "diffCard": {
       "diffTruncated": "Diff truncated",
       "diffGap": "Lines not shown",
-      "copyDiff": "Copy diff"
+      "copyDiff": "Copy diff",
+      "linesAdded": "Lines added",
+      "linesRemoved": "Lines removed"
     },
     "receipt": {
       "emptyAnswer": "Empty answer",
