@@ -26,8 +26,6 @@ type PendingMove = {
   to: UsageLimitFallbackEntry
   from?: UsageLimitFallbackFrom
   clientMessageId: string
-  /** The move is on the bot already: a later switch only claims it. */
-  recorded?: true
 }
 
 export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
@@ -44,7 +42,6 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
     if (from === undefined || !isBotAgent(from) || !isBotAgent(move.to.agent)) {
       return false
     }
-    move.recorded = true
     const lastFallback: BotLastFallback = {
       from,
       to: move.to.agent,
@@ -82,13 +79,17 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
     sent: (session, clientMessageId) => {
       const move = pending.get(session.sessionId)
       const bot = deps.botOfRecord(session)
-      if (!move || move.recorded || move.clientMessageId !== clientMessageId || !bot) {
+      // A move to another agent is recorded once its harness switch commits, when that agent runs;
+      // one to another model of the same agent never switches, so its taken send records it.
+      if (
+        !move ||
+        move.clientMessageId !== clientMessageId ||
+        move.from?.agent !== move.to.agent ||
+        !bot
+      ) {
         return
       }
-      // A move to another model of the same agent never switches harness, so nothing else ends it.
-      if (move.from?.agent === move.to.agent) {
-        pending.delete(session.sessionId)
-      }
+      pending.delete(session.sessionId)
       void record(session.sessionId, bot, move).catch((error: unknown) => {
         console.warn('[bots] the fallback move could not be recorded', bot.id, error)
       })
@@ -100,8 +101,7 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
   return {
     fallback,
     /** The chat just switched agent: whether a usage limit caused it, which is then recorded on the
-     *  bot as the agent that ran, unless its accepted send recorded it already. The bot's own agent
-     *  is never changed by it. */
+     *  bot as the agent that ran. The bot's own agent is never changed by it. */
     async switched(
       session: AgentSessionRecord,
       previousProvider: string | undefined,
@@ -116,9 +116,7 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
       if (move.to.agent !== session.provider || !bot || previousProvider === undefined) {
         return false
       }
-      return (
-        move.recorded === true || (await record(session.sessionId, bot, move, previousProvider))
-      )
+      return record(session.sessionId, bot, move, previousProvider)
     }
   }
 }

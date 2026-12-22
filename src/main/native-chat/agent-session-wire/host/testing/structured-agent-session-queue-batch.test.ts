@@ -516,3 +516,18 @@ it('reads no queue for a Send all without a teammate’s message', async () => {
   expect(appended).toHaveBeenCalledTimes(1)
   expect(listed).not.toHaveBeenCalled()
 })
+
+it('marks a bare target on the chat’s own agent as no pick, as an immediate send does', async () => {
+  const finish = await seedQueue(
+    ['one', 'two'].map(hostTestMessage),
+    () => ({ targetSelection: { agent: 'claude' } }),
+    { agent: 'claude' }
+  )
+  await finish()
+  const clientMessageId = hostTestOperationId()
+  expect(await sendAll(await snapshot(), clientMessageId)).toMatchObject({ ok: true })
+  expect(await journal().reads.submission(clientMessageId)).toMatchObject({
+    targetSelection: { agent: 'claude' },
+    defaultTarget: true
+  })
+})

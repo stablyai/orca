@@ -9,6 +9,7 @@ import {
 import { FallbackAgentListEditor } from '@/components/settings/fallback-agents/FallbackAgentListEditor'
 import { SettingsSegmentedControl } from '@/components/settings/form-controls/SettingsFormControls'
 import {
+  getHostSettingUnsupportedNote,
   getHostSettingUpdateFailedMessage,
   useHostSetting
 } from '@/components/settings/host-scope/use-host-setting'
@@ -64,6 +65,9 @@ export function BotFallbackSettings({
           ...(sharedEntries.state === 'ready' ? { sharedFallbackEntries: sharedEntries.value } : {})
         }
       : null
+  // A host from before fallback agents refuses the bot's fallback fields, so nothing here can change.
+  const unsupported = sharedAgents.state === 'unsupported'
+  const locked = controlsOff || unsupported
   const mode = botFallbackMode(bot)
   const effective = effectiveBotFallbackEntries(bot, shared)
   const ownSeedKnown = botFallbackModeUpdate(bot, 'own', shared) !== null
@@ -125,17 +129,17 @@ export function BotFallbackSettings({
             {
               value: 'shared',
               label: t('settings.bots.fallbackShared', 'Shared list'),
-              disabled: controlsOff
+              disabled: locked
             },
             {
               value: 'own',
               label: t('settings.bots.fallbackOwn', 'Own list'),
-              disabled: controlsOff || (mode !== 'own' && !ownSeedKnown)
+              disabled: locked || (mode !== 'own' && !ownSeedKnown)
             },
             {
               value: 'off',
               label: t('settings.bots.fallbackOffLabel', 'Off'),
-              disabled: controlsOff
+              disabled: locked
             }
           ]}
         />
@@ -147,11 +151,13 @@ export function BotFallbackSettings({
               agent: bot.agent,
               ...(bot.launch?.model ? { model: bot.launch.model } : {})
             }}
-            disabled={controlsOff}
+            disabled={locked}
             onChange={(next) => void update(botOwnFallbackUpdate(next))}
           />
         ) : null}
-        <p className="text-xs leading-4 text-muted-foreground">{summary}</p>
+        <p className="text-xs leading-4 text-muted-foreground">
+          {unsupported ? getHostSettingUnsupportedNote(hostLabel, t) : summary}
+        </p>
         {last ? (
           <p className="text-xs leading-4 text-muted-foreground">
             {t('settings.bots.lastFallback', 'Last moved from {{from}} to {{to}} on {{when}}.', {
