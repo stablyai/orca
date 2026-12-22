@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest'
+import type * as WindowOwnershipClient from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
 import { makePersistedUI } from '@/store/slices/ui/ui-slice-test-harness'
 import type { PersistedUIState } from '../../../../shared/orca-profiles/persisted-ui-state-types'
@@ -16,7 +17,7 @@ vi.mock('../../components/mobile/pairing/desktop-pairing-notification-subscripti
   subscribeToDesktopPairingNotifications: () => () => {}
 }))
 vi.mock('@/lib/workspace/ownership/window-ownership-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/workspace/ownership/window-ownership-client')>()),
+  ...(await importOriginal<typeof WindowOwnershipClient>()),
   isMainWindow: () => true
 }))
 

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type * as ProviderSegmentModule from './usage/StatusBarProviderSegment'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -10,7 +11,7 @@ import type { useStatusBarController } from './composition/use-status-bar-contro
 type StatusBarController = NonNullable<ReturnType<typeof useStatusBarController>>
 
 vi.mock('./usage/StatusBarProviderSegment', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./usage/StatusBarProviderSegment')>()),
+  ...(await importOriginal<typeof ProviderSegmentModule>()),
   ClippedRowProviderSegment: ({ p }: { p: ProviderRateLimits }) => (
     <span data-order-chip={p.provider} />
   )
