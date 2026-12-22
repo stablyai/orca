@@ -60,7 +60,6 @@ import type { Bot, BotAgent } from '../../shared/bot-types'
 import type { PeerServerAnswerStatus } from './orchestration/federation/peer-mail/peer-mail-relay'
 import { LazyPeerMailRelay } from './orchestration/federation/peer-mail/lazy-peer-mail-relay'
 import { watchPairedServerAskListening } from './orchestration/federation/paired-server-asks/paired-server-ask-listening'
-import { publishEveryonesActivityMarkChanges } from './client/activity-marks/teammate-activity-marks'
 import { createBotHomeTabGuard } from './window-ownership/window-bot-home-tab-lock'
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The existing Linear installer supplies the canonical prototype surface.
@@ -208,18 +207,17 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     withBotHosts((bots) => bots.publishBotViewChanges(this.store, this))
     publishNativeChatPreferenceChanges(this.store, (event) => this.emitClientEvent(event))
     publishSettingsChanges(this.store, (event) => this.emitClientEvent(event))
-    publishEveryonesActivityMarkChanges(this.store, (event) => this.emitClientEvent(event))
+    this.wireActivityMarkChanges()
     announceAgentCliUpdatesFinished((event) => this.emitClientEvent(event))
+    this.automation.promptsWithdrawn = BotHosts.settlesWithdrawnGroupTurns(this)
     withBotHosts((bots) => {
       this.botSessions = bots.botSessionHooks(this)
       this.botChatTreeIndex = bots.runtimeBotChatTreeIndex(this)
       this.automation.botChat = bots.withGroupRoomChats(this, this.automation.botChat)
+      bots.followBotPermissionDefault(this, this.store?.onSettingsChanged?.bind(this.store))
     })
     watchPairedServerAskListening(this, this.store?.onSettingsChanged?.bind(this.store))
     syncPRAutoRefreshCadence(this.store)
-    withBotHosts((bots) =>
-      bots.followBotPermissionDefault(this, this.store?.onSettingsChanged?.bind(this.store))
-    )
     this.wireWindowOwnership(() => BotHosts.localBotGroupsForOwnership(this))
     this.windowOwnership.setBotHomeTabGuard(createBotHomeTabGuard(() => this.bots))
 
@@ -293,7 +291,8 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     homeHostId: (key) => this.tryGetWorkspaceSessionHostIdForWorktree(key),
     liveTitle: (ptyId) => this.getTrackedDisplayTitleForPty(ptyId) || null,
     routeListingToken: () => this.getTwinRepoRouteListingToken(),
-    isExcludedPartition: (hostId) => this.isPureClientPartitionExcluded(hostId),
+    isExcludedPartition: (hostId) => this.isLayoutPartitionExcluded(hostId),
+    refreshRetainedSourceExclusions: (inv) => this.refreshRetainedSourcePartitionExclusions(inv),
     remoteTerminalHandle: (ptyId) => this.resolveRemotePaneTerminalHandle(ptyId),
     isQuitting: () => this.isFrozenForQuit(),
     ...this.paneFactSources()

@@ -1,6 +1,7 @@
-import { editorTabRetirement } from '../editor/tabs/editor-tab-retirement'
+import { editorTabRetirement, shouldRememberEditorTab } from '../editor/tabs/editor-tab-retirement'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../types'
+import { createDraftOverlay } from '../../status-transaction/draft-overlay'
 import {
   landsOnEmptiedWorktree,
   emptiedWorktreeLandingPatch,
@@ -217,13 +218,12 @@ export function createTabsCloseActions(
               ...(shouldDeactivateWorktree ? emptiedWorktreeLandingPatch(current, worktreeId) : {}),
               ...(!shouldDeactivateWorktree && ownsGlobalSelection(current, worktreeId)
                 ? buildActiveSurfacePatch(
-                    {
-                      ...current,
+                    createDraftOverlay(current, {
                       unifiedTabsByWorktree: nextUnifiedTabsByWorktree,
                       groupsByWorktree: nextGroupsByWorktree,
                       layoutByWorktree: nextLayoutByWorktree,
                       activeGroupIdByWorktree: nextActiveGroupIdByWorktree
-                    },
+                    }),
                     worktreeId,
                     nextActiveGroupIdByWorktree[worktreeId] ?? null
                   )
@@ -258,7 +258,7 @@ export function createTabsCloseActions(
                       set((current) =>
                         removeTabsAttention(current, [tabId], closedChatPaneTabIds(current, tab))
                       ),
-                    { tabsBefore: state }
+                    { before: state }
                   )
               }
             : {}),
@@ -295,12 +295,10 @@ function reopenChatTab(worktreeId: string, sessionId: string, agent: TuiAgent): 
     )
 }
 
-/** As the window's own reopen list: an unedited untitled placeholder or a rendered preview is not kept. */
 function editorTabReopenRecord(
   state: Pick<AppState, 'openFiles' | 'editorDrafts'>,
   tab: Pick<Tab, 'entityId'>
 ): 'user' | 'cleanup' {
   const file = state.openFiles.find((entry) => entry.id === tab.entityId)
-  const placeholder = file?.isUntitled && !file.isDirty && !state.editorDrafts[file.id]
-  return placeholder || file?.mode === 'markdown-preview' ? 'cleanup' : 'user'
+  return file && !shouldRememberEditorTab(file, state.editorDrafts) ? 'cleanup' : 'user'
 }

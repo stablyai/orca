@@ -25,7 +25,10 @@ import {
 import { useBotsStatusWorkers } from '@/lib/bot-own-work'
 import type { BotRef } from '@/lib/bot-hosts'
 import { useOrderHeldWhileEngaged } from '@/components/sidebar/worktree-list/listing/use-order-hold'
-import { getBotWorkerWorktrees } from '../../../../shared/bots/bot-homes'
+import {
+  createBotWorkerStampsLookup,
+  getBotWorkerWorktrees
+} from '../../../../shared/bots/bot-homes'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -55,6 +58,8 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
+export type BotHomeWorkerInput = { home: FolderWorkspace; bot: BotRef | null }
+
 export type BotHomeWorkersEntry = {
   own: WorktreeStatus
   /** The reader's own workers (`useBotsStatusWorkers`), whose activity orders it. */
@@ -66,7 +71,8 @@ export type BotHomeWorkersEntry = {
 /** Each home's own status and its workers' (their root workspaces), in `homes` order; a bot's
  *  workers' statuses are its viewer's own work alone, a group's all of them. */
 export function useBotHomeWorkers(
-  homes: readonly { home: FolderWorkspace; bot: BotRef | null }[]
+  homes: readonly BotHomeWorkerInput[],
+  botCount: number
 ): BotHomeWorkersEntry[] {
   const childrenByParent = useAppStoreWithHostStatuses(selectSidebarChildrenByParentIdentity)
   const stampedRows = useAppStore(selectStampedBotWorktrees)
@@ -77,24 +83,22 @@ export function useBotHomeWorkers(
   )
   const workersByHome = useMemo(() => {
     const installationIds = installationKey.split('\n')
+    const stampsFor = createBotWorkerStampsLookup(stampedRows, botCount)
     return homes.map(
       ({ home, bot }, index) =>
         getBotWorkerWorktrees(
           home,
           childrenByParent,
           bot
-            ? {
-                rows: stampedRows,
-                owner: {
-                  botId: bot.id,
-                  hostId: bot.hostId,
-                  installationId: installationIds[index] || undefined
-                }
-              }
+            ? stampsFor({
+                botId: bot.id,
+                hostId: bot.hostId,
+                installationId: installationIds[index] || undefined
+              })
             : undefined
         ).childWorktrees
     )
-  }, [homes, childrenByParent, stampedRows, installationKey])
+  }, [homes, childrenByParent, stampedRows, installationKey, botCount])
   const statusInputs = useMemo(
     () => homes.map(({ bot }, index) => ({ bot, workers: workersByHome[index]! })),
     [homes, workersByHome]

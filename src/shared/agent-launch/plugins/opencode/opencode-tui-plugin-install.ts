@@ -18,18 +18,22 @@ export function openCodeTuiPluginDirName(pluginFileName: string): string {
   return `${pluginFileName.replace(/\.js$/, '')}-tui`
 }
 
+type ManagedPlugin = { read: (path: string) => string; marker: string }
+
 /** Install the dual-context TUI copy before the server file, whose load-time check decides whether to stand down. */
 export function writeOpenCodeTuiPlugin(
   pluginsDir: string,
   pluginFileName: string,
   source: string,
-  ownership: 'canonical' | 'overlay' = 'canonical'
+  ownership: 'canonical' | 'overlay' = 'canonical',
+  managed?: ManagedPlugin
 ): void {
   writeOpenCodeTuiPluginDirectory(
     pluginsDir,
     openCodeTuiPluginDirName(pluginFileName),
     source,
-    ownership
+    ownership,
+    managed && { ...managed, pluginFileName }
   )
 }
 
@@ -70,25 +74,48 @@ export function writeOpenCodeTuiPluginDirectory(
   pluginsDir: string,
   directoryName: string,
   source: string,
-  ownership: 'canonical' | 'overlay' = 'canonical'
+  ownership: 'canonical' | 'overlay' = 'canonical',
+  managed?: ManagedPlugin & { pluginFileName: string }
 ): void {
   const dir = join(pluginsDir, directoryName)
   const entry = join(dir, 'tui.js')
   const { tuiSource, tuiBytes, isDerived } = resolveOpenCodeTuiSource(source, directoryName)
   const isCurrent =
     ownership === 'canonical' ? isInstalledOpenCodePluginCurrent : isOverlayOpenCodePluginCurrent
-  if (isCurrent(entry, tuiBytes)) {
-    if (isDerived) {
-      registerTuiPlugin(pluginsDir, entry, ownership)
-    }
-    return
+  const files = [[entry, tuiSource]]
+  if (managed) {
+    files.push([join(pluginsDir, managed.pluginFileName), source])
   }
-  mkdirSync(dir, { recursive: true })
-  const write =
-    ownership === 'canonical'
-      ? writeCanonicalOpenCodePluginAtomically
-      : writeOverlayOpenCodePluginAtomically
-  write(entry, tuiSource)
+  // Validate both destinations before changing either one.
+  const changed = files.filter(([path, expected]) => {
+    if (!managed) {
+      return !isCurrent(entry, tuiBytes)
+    }
+    try {
+      const current = managed.read(path)
+      if (current === expected) {
+        return false
+      }
+      if (!current.includes(managed.marker)) {
+        throw Object.assign(new Error('Plugin already exists'), { path, code: 'EEXIST' })
+      }
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+        throw error
+      }
+    }
+    return true
+  })
+  if (changed.length) {
+    mkdirSync(dir, { recursive: true })
+    const write =
+      ownership === 'canonical'
+        ? writeCanonicalOpenCodePluginAtomically
+        : writeOverlayOpenCodePluginAtomically
+    for (const [path, content] of changed) {
+      write(path, content)
+    }
+  }
   if (isDerived) {
     registerTuiPlugin(pluginsDir, entry, ownership)
   }

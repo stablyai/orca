@@ -282,13 +282,13 @@ const wholeFileContent = (body: AgentJournalItemBody): string | null =>
     ? (stringField(body.input, 'content') ?? stringField(body.input, 'file_text'))
     : null
 
-/** Full text this turn's completed whole-file write wrote to a home file, or null when a later or
- *  partial edit leaves the written text uncertain. */
+/** Home file edit outcome for a turn: null if untouched; `{ text }` if edited (`text` null when partial). */
 export function writtenHomeFileText(
   turn: readonly AgentJournalRenderItem[],
   folder: string,
   name: 'SOUL.md' | 'MEMORY.md'
-): string | null {
+): { text: string | null } | null {
+  let edited = false
   let written: string | null = null
   let writtenCallId: string | null = null
   for (const item of turn) {
@@ -296,6 +296,7 @@ export function writtenHomeFileText(
     if (!writesHomeFile(body, folder, name)) {
       continue
     }
+    edited = true
     if (body.kind === 'diff') {
       const owner = companionDiffCallIdForItemId(item.itemId)
       if (owner !== null && owner === writtenCallId) {
@@ -308,5 +309,5 @@ export function writtenHomeFileText(
     written = wholeFileContent(body)
     writtenCallId = written !== null && body.kind === 'tool-call' ? (body.callId ?? null) : null
   }
-  return written
+  return edited ? { text: written } : null
 }

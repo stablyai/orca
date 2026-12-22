@@ -49,7 +49,8 @@ type OrcadProfileStateStartup = {
 }
 
 export async function createOrcadProfileStateStartup(
-  userDataPath: string
+  userDataPath: string,
+  onPersistenceSaveDelayChanged?: (delayed: boolean) => void
 ): Promise<OrcadProfileStateStartup> {
   const wsl = desktopCoreWslStartup
   initOrcaProfilePaths()
@@ -61,7 +62,14 @@ export async function createOrcadProfileStateStartup(
   const { loadWslMappedDriveStartup } =
     await import('../../wsl/filesystem/wsl-mapped-drive-startup')
   const classifyProjectDrives = await loadWslMappedDriveStartup(userDataPath)
-  await wsl?.beforeStore()
+  if (wsl) {
+    await wsl.beforeStore()
+  } else {
+    // File reads only: without them the store's load sweeps can't prove a repo id unmoved and skip.
+    const { loadWslMoveFenceAndMovedChats } =
+      await import('../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-startup')
+    await loadWslMoveFenceAndMovedChats(userDataPath)
+  }
   // Real persistence avoids falsely empty RPCs; headless authority keeps automations owned by this host.
   const result = await createProfileStateStoreForStartup({
     userDataPath,
@@ -70,7 +78,8 @@ export async function createOrcadProfileStateStartup(
     profileId: profile.profile.id,
     runtime: 'orcad',
     storageAuthority: 'runtime',
-    writerIdleStopMs: orcadProfileWriterIdleStopMs()
+    writerIdleStopMs: orcadProfileWriterIdleStopMs(),
+    ...(onPersistenceSaveDelayChanged ? { onPersistenceSaveDelayChanged } : {})
   })
   const authority = {
     backend: result.backend,

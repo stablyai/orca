@@ -55,6 +55,8 @@ export type ConnectorMachine = {
   ) => Promise<boolean>
   /** A teammate's device asked to reach a bot shared with them; false once the share isn't theirs. */
   shareAccept?: (delivery: Extract<ConnectorDelivery, { kind: 'share_accept' }>) => Promise<boolean>
+  /** Whether `shareAccept` takes one from a teammate's phone with no computer. */
+  takesSharePhones?: () => boolean
   /** A teammate declined a bot shared with them; false once the share isn't theirs. */
   shareDeclined?: (
     delivery: Extract<ConnectorDelivery, { kind: 'share_declined' }>
@@ -98,6 +100,8 @@ export type ConnectorPollClientOptions = {
   wakeSocketFactory?: ConnectorWakeSocketFactory
   /** The wake socket said the account's shares changed. */
   onSharesChanged?: () => void
+  /** The cloud asked this host to re-send open Slack item-ask cards. */
+  onRefillItemAsks?: () => void
   /** The cloud stopped this client, for good. */
   onHalt?: (reason: string) => void
 }

@@ -381,7 +381,7 @@ describe('getBotWorkerWorktrees and sidebar parity (STA-24056)', () => {
     ])
   })
 
-  it('hides explicit top-level stamped rows from Projects when Hide is on, keeps them out of the agent section, and lists them under Projects when Hide is off', () => {
+  it('lists explicit top-level stamped rows and their children under the agent, hides them from Projects when Hide is on, and shows them in both when Hide is off', () => {
     const homeNova = makeFolder('fw-nova-home')
     const novaOwner: BotOwnerMatchTarget = {
       botId: NOVA_ID,
@@ -444,8 +444,21 @@ describe('getBotWorkerWorktrees and sidebar parity (STA-24056)', () => {
       owner: novaOwner
     })
     expect(new Set(tree.childWorktrees.map((w) => w.id))).toEqual(
-      new Set([childUnderHome.id, oldStampedTop.id])
+      new Set([
+        childUnderHome.id,
+        oldStampedTop.id,
+        explicitTop.id,
+        pairedExplicitTop.id,
+        explicitTopFolderRow.id
+      ])
     )
+    expect(
+      tree.lineageChildrenByParentIdentity
+        .get(getWorktreeHostIdentity(explicitTop))
+        ?.map((w) => w.id)
+    ).toEqual([explicitTopChild.id, explicitTopUnstampedChild.id])
+    expect(collectListedIdentities(tree)).not.toContain(getWorktreeHostIdentity(normalRow))
+    expect(collectListedIdentities(tree)).not.toContain(getWorktreeHostIdentity(releasedTop))
 
     const revealOwner: SidebarRevealOwner = {
       kind: 'bot',
@@ -458,27 +471,15 @@ describe('getBotWorkerWorktrees and sidebar parity (STA-24056)', () => {
       hostDown: false
     }
     const workerOwners = buildBotWorkerOwners([revealOwner], childrenByParent, allRows)
-    for (const projectRow of [
+    for (const agentRow of [
       explicitTop,
       explicitTopChild,
       explicitTopUnstampedChild,
       pairedExplicitTop,
-      explicitTopFolderRow
+      explicitTopFolderRow,
+      oldStampedTop,
+      childUnderHome
     ]) {
-      const target = resolveSidebarRevealTarget({
-        botsEnabled: true,
-        hideBotCreatedWorkspaces: true,
-        owners: [revealOwner],
-        workerOwners,
-        activeView: 'terminal',
-        activeWorkspaceId: projectRow.id,
-        activeHostId: projectRow.hostId ?? 'local',
-        frontTab: null,
-        activeIsArchived: false
-      })
-      expect(target.section).toBe('projects')
-    }
-    for (const agentRow of [oldStampedTop, childUnderHome]) {
       const target = resolveSidebarRevealTarget({
         botsEnabled: true,
         hideBotCreatedWorkspaces: true,
@@ -491,6 +492,40 @@ describe('getBotWorkerWorktrees and sidebar parity (STA-24056)', () => {
         activeIsArchived: false
       })
       expect(target.section).toBe('bots')
+      if (
+        target.section === 'bots' &&
+        (agentRow === explicitTopChild || agentRow === explicitTopUnstampedChild)
+      ) {
+        expect(target.worker?.ancestors).toEqual([
+          { id: explicitTop.id, hostId: explicitTop.hostId }
+        ])
+      }
+      const targetHideOff = resolveSidebarRevealTarget({
+        botsEnabled: true,
+        hideBotCreatedWorkspaces: false,
+        owners: [revealOwner],
+        workerOwners,
+        activeView: 'terminal',
+        activeWorkspaceId: agentRow.id,
+        activeHostId: agentRow.hostId ?? 'local',
+        frontTab: null,
+        activeIsArchived: false
+      })
+      expect(targetHideOff.section).toBe('projects')
+    }
+    for (const projectRow of [normalRow, releasedTop]) {
+      const target = resolveSidebarRevealTarget({
+        botsEnabled: true,
+        hideBotCreatedWorkspaces: true,
+        owners: [revealOwner],
+        workerOwners,
+        activeView: 'terminal',
+        activeWorkspaceId: projectRow.id,
+        activeHostId: projectRow.hostId ?? 'local',
+        frontTab: null,
+        activeIsArchived: false
+      })
+      expect(target.section).toBe('projects')
     }
 
     const repo1: Repo = {
