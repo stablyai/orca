@@ -1,3 +1,4 @@
+import { agyCredentialPresence } from './agy-credential-presence'
 import { withBriefKeychainAccess } from './native-macos-credentials'
 import { readAntigravityHostKeyring } from './native-credential-backend'
 import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
@@ -188,7 +189,13 @@ export async function copyAgyLoginIntoAppDataDir(
       // The shared chat home outlives a session. Only the disposable destination needs the secret.
       if (deferKeyring) {
         await settleCopiedSlot(folder, null, false)
-        return true
+        return (await agyCredentialPresence(userHome, {
+          env,
+          trustKeyringFallbackMarker: false,
+          requireConfirmedCredentials: true
+        })) === 'present'
+          ? true
+          : 'pending'
       }
       const contents = await readAgyHostLogin(userHome, slot)
       source = contents ? Buffer.from(contents) : null
