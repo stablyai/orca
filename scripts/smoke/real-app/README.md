@@ -12,15 +12,18 @@ pnpm smoke:real-app --app ~/Applications/Quibo.app
 
 `--app` fails the run if the port belongs to another Quibo, such as an older one in `/Applications`.
 
-| Check   | Passes when                                                                                                                     |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Home    | Home renders, with no console error then or in the page's first 30 s                                                            |
-| Workers | Home, sidebar, Agents badge and status bar all show the live count: running engine agents or open sessions, whichever is higher |
-| Agents  | every terminal pane has a dark background                                                                                       |
-| Top bar | it is `-webkit-app-region: drag`, at least 40 px of it is free to drag, and the window moves 12 px and back                     |
-| Tasks   | every task on the first page Notion returns is listed, with no error                                                            |
+| Check   | Passes when                                                                                                                                                           |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Home    | Home renders, with no console error then or in the page's first 30 s                                                                                                  |
+| Workers | Home, sidebar, Agents badge and status bar all show the live count: running engine agents or open sessions, whichever is higher                                       |
+| Agents  | every terminal pane has a dark background                                                                                                                             |
+| Top bar | it is `-webkit-app-region: drag`, at least 40 px of it is free to drag, and the window moves 12 px and back                                                           |
+| Factory | for the selected organisation, Pipeline, Costs, Self-evals and Health each get selected, stop loading and show data or a known empty or “needs a newer version” state |
+| Tasks   | every task on the first page Notion returns is listed, with no error                                                                                                  |
 
 A console error during any check fails that check. A check that cannot run is a `SKIP` with its reason, for example when no session is open or no Notion-backed organisation exists. The move is scripted, so it does not simulate a mouse drag.
+
+A Factory failure names each tab that failed. An engine or computer that is offline or cannot be read counts as an error, also when it is only one of those in All Machines. Problems that Health finds with good data, such as low disk space, do not. The smoke only selects the tabs: it presses nothing in them, so it never starts a paid agent (Evaluate, Make diagrams).
 
 ## Open dialogs
 

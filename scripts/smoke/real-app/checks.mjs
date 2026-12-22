@@ -1,7 +1,8 @@
-// The five checks. Each returns { status: 'pass' | 'fail' | 'skip', detail }.
-import { buildScreenPendingExpression } from '../../../config/scripts/quibo-cdp-smoke.mjs'
+// The checks, in the order they run. Each returns { status: 'pass' | 'fail' | 'skip', detail }.
 import { sleep, waitUntilReady } from '../../../config/scripts/quibo-cdp-smoke-ready.mjs'
+import { fail, openSection, pass, skip } from './check-helpers.mjs'
 import { describeOpenDialog, findOpenDialog } from './dialogs.mjs'
+import { checkFactory } from './factory.mjs'
 
 const AGENTS_VIEW = '[data-testid="quibo-agents-view"]'
 const TASKS_VIEW = '[data-testid="quibo-tasks-view"]'
@@ -11,23 +12,6 @@ const MAX_DARK_LUMINANCE = 0.2
 const MIN_DRAG_WIDTH_PX = 40
 // The screen follows the engine every 10 s, so a mismatch only counts once it outlasts that.
 const WORKERS_SETTLE_MS = 15_000
-
-const pass = (detail) => ({ status: 'pass', detail })
-const fail = (detail) => ({ status: 'fail', detail })
-const skip = (detail) => ({ status: 'skip', detail })
-
-async function openSection(page, id, view, timeoutMs) {
-  const clicked = await page.evaluate((testId) => {
-    const nav = document.querySelector(`[data-testid="${testId}"]`)
-    nav?.click()
-    return Boolean(nav)
-  }, `quibo-nav-${id}`)
-  if (!clicked) {
-    return `${id} nav item not found`
-  }
-  const step = { kind: 'nav', id, view }
-  return waitUntilReady(() => page.evaluate(buildScreenPendingExpression(step)), timeoutMs)
-}
 
 const isThisComputer = (page) =>
   page.evaluate(() => Boolean(document.querySelector('[data-testid="machine-health-card-local"]')))
@@ -280,5 +264,7 @@ export const CHECKS = [
   { id: 'workers', name: 'Workers count matches live agents', run: checkWorkers },
   { id: 'terminal-theme', name: 'Agents terminal pane is dark', run: checkTerminalTheme },
   { id: 'top-bar', name: 'Top bar drags the window', run: checkTopBar },
+  // Before Tasks, which may select another organisation.
+  { id: 'factory', name: 'Factory tabs load', run: checkFactory },
   { id: 'tasks', name: 'Tasks loads Notion tasks', run: checkTasks }
 ]
