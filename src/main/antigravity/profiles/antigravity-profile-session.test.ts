@@ -1,3 +1,4 @@
+import * as agyGate from '../../../shared/shell/launch/agents/agy-shell-function'
 import * as adoptionApi from '../../runtime/agent-session/ownership/structured-agent-session-create-adoption'
 import { reserveRequestFor } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach'
 import { applyAgentSessionReservation } from '../../runtime/agent-session/ownership/agent-session-reservation-admission'
@@ -145,6 +146,7 @@ it('copies an old conversation for chat, fork and terminal without changing the 
   expect(await fs.readdir(external)).not.toContain('installation_id')
 })
 it('uses the bound profile for tool configuration, discovery and disposable naming', async () => {
+  vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(true)
   const { bound, input, profileDir } = await profile('A')
   const opts = { dataDirectory, resolveEnvironment: async () => input.env }
   const bot = chat('bot', input.accountHome)

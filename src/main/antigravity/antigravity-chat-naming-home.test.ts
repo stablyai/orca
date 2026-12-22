@@ -1,3 +1,4 @@
+import * as agyGate from '../../shared/shell/launch/agents/agy-shell-function'
 import {
   chmod,
   mkdir,
@@ -149,6 +150,7 @@ describe('Antigravity chat naming', () => {
   })
 
   it("gives each run the chat home's installation_id or Orca's private ID without mutating ~/.gemini", async () => {
+    vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(true)
     const existingId = '11111111-2222-4333-8444-555555555555'
     const withHomeId = await nameChat('present', {}, undefined, {}, { installationId: existingId })
 

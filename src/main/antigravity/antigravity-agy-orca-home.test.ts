@@ -1,3 +1,4 @@
+import * as agyGate from '../../shared/shell/launch/agents/agy-shell-function'
 import {
   chmodSync,
   existsSync,
@@ -42,6 +43,7 @@ const { AcpListingRefused } = await import('../acp/discovery/acp-listing-account
 
 const folders: string[] = []
 afterEach(() => {
+  vi.restoreAllMocks()
   folders.splice(0).forEach((path) => rmSync(path, { recursive: true, force: true }))
 })
 
@@ -172,6 +174,7 @@ it("gives a Google method agy's login file and every other method none", async (
 })
 
 it('copies ~/.gemini rules and user skills privately into Orca home without writable symlinks', async () => {
+  vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(true)
   const home = folder()
   const user = folder()
   const outside = folder()
@@ -215,6 +218,7 @@ it('copies ~/.gemini rules and user skills privately into Orca home without writ
 it.skipIf(process.platform === 'win32')(
   'replaces a destination symlink and refuses a symlinked config directory outside Orca home',
   async () => {
+    vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(true)
     const home = folder()
     const user = folder()
     const outside = join(folder(), 'outside.json')

@@ -1,3 +1,4 @@
+import * as agyGate from '../../shared/shell/launch/agents/agy-shell-function'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -20,6 +21,7 @@ const { resolveAcpLaunchInvocation } =
 
 const folders: string[] = []
 afterEach(() => {
+  vi.restoreAllMocks()
   folders.splice(0).forEach((path) => rmSync(path, { recursive: true, force: true }))
   store.saved = 'saved-key'
 })
@@ -168,6 +170,7 @@ it('leaves an existing host-home chat on agy own Google login under oauth-person
 })
 
 it('leaves a persisted key method untouched on agy own home for listings and Google chats', async () => {
+  vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(true)
   const home = folder()
   const statePath = join(home, '.gemini', 'antigravity-cli', 'cache', 'acp-auth-state.json')
   mkdirSync(dirname(statePath), { recursive: true })
@@ -195,6 +198,7 @@ it('leaves a persisted key method untouched on agy own home for listings and Goo
 })
 
 it('preserves gateway env, syncs config/config.json, and clears stale override state on existing Orca-home chats under oauth-personal, while isolating non-personal methods', async () => {
+  vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(true)
   const home = folder()
   const dataDirectory = folder()
   const userConfigDir = join(home, '.gemini', 'config')
@@ -209,6 +213,7 @@ it('preserves gateway env, syncs config/config.json, and clears stale override s
   writeFileSync(staleState, '{"methodId":"gemini-api-key"}')
 
   const shell = {
+    AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1',
     PATH: '/usr/bin',
     HOME: home,
     USERPROFILE: home,

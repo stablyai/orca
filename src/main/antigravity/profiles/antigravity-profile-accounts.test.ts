@@ -218,6 +218,7 @@ unix('reports publication failure after committed login and keeps new grant', as
   expect(await paths.readAntigravityHostPointer(data)).toMatchObject({ accountId: id })
 })
 unix.each([true, false])('retains pending marker on ambiguous save (%s)', async (reauth) => {
+  vi.spyOn(gate, 'agyProfileRoutingEnabled').mockReturnValue(true)
   await (reauth && signIn('a'))
   const flow = await profileAccounts().login(reauth ? 'a' : undefined)
   let [pending, read] = ['', flow.read]

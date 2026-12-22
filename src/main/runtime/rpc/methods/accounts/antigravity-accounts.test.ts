@@ -174,6 +174,7 @@ it("selecting a WSL distro's account reads its agy login only as the switch need
 })
 
 it('a person switching the host login dismisses the quota stops up to that switch', async () => {
+  gateSpy = vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(true)
   const data = await mkdtemp(join(tmpdir(), 'agy-accounts-quota-'))
   const rootSpy = vi.spyOn(profileRoots, 'getProfileUserDataPath').mockReturnValue(data)
   const binaryPath = await realpath(process.execPath)

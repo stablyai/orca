@@ -1,3 +1,4 @@
+import * as agyGate from '../../shared/shell/launch/agents/agy-shell-function'
 import {
   chmodSync,
   existsSync,
@@ -427,6 +428,7 @@ it('reports and stamps the host settings.json model for Enterprise Orca-home lis
 })
 
 it('copies real skill directories privately without symlinks and keeps agy config migrations in each probe', async () => {
+  vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(true)
   const host = fakeHost()
   const orca = join(host.root, 'antigravity-agy-chat')
   const outside = mkdtempSync(join(tmpdir(), 'orca-agy-outside-skill-'))
@@ -480,6 +482,7 @@ it('copies real skill directories privately without symlinks and keeps agy confi
 })
 
 it('preserves other ACP arguments when replacing the home of a listing', async () => {
+  vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(true)
   const host = fakeHost()
   const folder = mkdtempSync(join(host.root, 'probe-'))
   const discovery = ANTIGRAVITY_LAUNCH_SPEC.modelDiscovery
@@ -617,6 +620,7 @@ it('copies ~/.gemini/config/config.json into personal discovery homes only and d
 })
 
 it("gives each probe Orca's private installation_id when the home has none, without mutating ~/.gemini", async () => {
+  vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(true)
   const host = fakeHost()
   const homeId = join(host.home, 'antigravity-cli', 'installation_id')
   const probeId = async () => {
