@@ -1,6 +1,6 @@
 import type { UsageReadingAccount } from './rate-limit-types'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../agent-accounts/host-system-default-usage'
-import { usageSignedOutAt } from './usage-sign-out'
+import { isCodexUsageSignInRequired } from '../../agent-accounts/codex/codex-auth-errors'
 
 type StampedReading = {
   provider: string
@@ -70,24 +70,22 @@ function readingSlot<T extends StampedReading>(
   }
 }
 
-function attemptOnly(reading: StampedReading, priorReading: StampedReading) {
-  if (
-    reading.status !== 'error' ||
-    reading.usageMetadata?.readingAccount ||
-    !priorReading.usageMetadata?.readingAccount ||
-    (priorReading.status !== 'ok' && priorReading.status !== 'error') ||
-    reading.usageMetadata?.failureKind === 'usage-unavailable' ||
-    reading.provider !== priorReading.provider
-  ) {
-    return false
-  }
-  const prior = priorReading.usageMetadata?.authProvenance
-  const attempted = reading.usageMetadata?.authProvenance
-  if (prior !== undefined && attempted !== undefined && prior !== attempted) {
-    return false
-  }
-  const signedOut = usageSignedOutAt({ ...reading, error: reading.error ?? null })
-  return signedOut === undefined || signedOut < priorReading.updatedAt
+function attemptOnly(reading: StampedReading, prior: StampedReading) {
+  const meta = reading.usageMetadata
+  const source = prior.usageMetadata
+  return (
+    reading.status === 'error' &&
+    !meta?.readingAccount &&
+    !!source?.readingAccount &&
+    reading.provider === prior.provider &&
+    meta?.failureKind !== 'missing-credentials' &&
+    meta?.failureKind !== 'usage-unavailable' &&
+    !isCodexUsageSignInRequired({ ...reading, error: reading.error ?? null }) &&
+    (meta?.signedOutAt ?? -Infinity) < prior.updatedAt &&
+    (!meta?.authProvenance ||
+      !source.authProvenance ||
+      meta.authProvenance === source.authProvenance)
+  )
 }
 
 /** Index by the slot each reading names, never by which row a roster marks selected: the

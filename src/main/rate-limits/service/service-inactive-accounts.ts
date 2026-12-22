@@ -1,3 +1,4 @@
+import { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
 import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { RateLimitServicePolling } from './service-polling'
 import {
@@ -11,7 +12,10 @@ import {
 import { startInactiveAntigravityFetch } from './service-inactive-antigravity'
 import { runInactiveClaudeAccountsCoordinator } from './service-inactive-claude-fetch'
 import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-delay'
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  ProviderRateLimits,
+  RateLimitRuntimeTarget
+} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export abstract class RateLimitServiceInactiveAccounts extends RateLimitServicePolling {
   protected abstract claudeReadsByHome(): Map<string, Promise<ProviderRateLimits>>
@@ -209,16 +213,10 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     const currentIds = new Set(accounts.map((account) => account.id))
     for (const [accountId, reading] of cache) {
       const meta = reading.usageMetadata
+      const stamp = meta?.readingAccount ?? meta?.attemptedAccount ?? meta?.authFailureAccount
       if (
         !currentIds.has(accountId) &&
-        !selected
-          .get(accountId)
-          ?.some((slot) =>
-            isSameUsageSlot(
-              slot,
-              meta?.readingAccount ?? meta?.attemptedAccount ?? meta?.authFailureAccount
-            )
-          )
+        !selected.get(accountId)?.some((slot) => isSameUsageSlot(slot, stamp))
       ) {
         cache.delete(accountId)
       }
@@ -231,27 +229,17 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     return { accounts, currentIds, pruned: cache.size + fetching.size !== size }
   }
 
-  protected retainOutgoingUsage(p: 'claude' | 'codex', outId: string) {
-    const prev = this.state[p]
-    if (!prev || !this.hasOutgoingAccountUsage(p, outId)) {
-      return
+  protected clearRedeemedCodexUsage(target: RateLimitRuntimeTarget, accountId: string | null) {
+    const id = accountId ?? hostSystemDefaultUsageId('codex', target)
+    if (id) {
+      this.evictInactiveCodexCache(id)
     }
-    const cache = p === 'claude' ? this.inactiveClaudeCache : this.inactiveCodexCache
-    const retained = cache.get(outId)
-    if (retained) {
-      const stamp = prev.usageMetadata
-      const prior = retained.usageMetadata
-      if (
-        prev.updatedAt < retained.updatedAt ||
-        !isSameUsageSlot(
-          stamp?.readingAccount ?? stamp?.attemptedAccount,
-          prior?.readingAccount ?? prior?.attemptedAccount
-        )
-      ) {
-        return
-      }
+    // Reset redemption holds the account mutation queue until the follow-up reads finish.
+    if (this.isSameCodexTarget(this.codexFetchTarget, target)) {
+      this.codexFetchGeneration++
+      this.providerUsageGate.clearSuspendedReading('codex')
+      this.updateState({ ...this.state, codex: this.withFetchingStatus(null, 'codex') })
     }
-    cache.set(outId, prev)
   }
 
   protected pruneInactiveClaudeState() {

@@ -13,10 +13,7 @@ export function retainSpentWindows(
   const account = previous.usageMetadata?.readingAccount
   if (
     !account ||
-    !isSameUsageSlot(
-      account,
-      fresh.usageMetadata?.readingAccount ?? fresh.usageMetadata?.attemptedAccount
-    ) ||
+    !isSameUsageSlot(account, fresh.usageMetadata?.attemptedAccount) ||
     usageSignedOutAt(fresh) !== undefined ||
     usageSignedOutAt(previous) !== undefined
   ) {
@@ -26,22 +23,18 @@ export function retainSpentWindows(
     window && window.usedPercent >= 100 && window.resetsAt != null && window.resetsAt > now
       ? window
       : null
-  const fableWeekly = spent(previous.fableWeekly)
-  if (fresh.status === 'ok') {
-    return fableWeekly && !fresh.fableWeekly ? { ...fresh, fableWeekly } : fresh
+  const windows = {
+    session: spent(previous.session),
+    weekly: spent(previous.weekly),
+    monthly: spent(previous.monthly),
+    fableWeekly: spent(previous.fableWeekly)
   }
-  const session = spent(previous.session)
-  const weekly = spent(previous.weekly)
-  const monthly = spent(previous.monthly)
-  if (!session && !weekly && !monthly && !fableWeekly) {
+  if (!Object.values(windows).some(Boolean)) {
     return fresh
   }
   return {
     ...fresh,
-    session,
-    weekly,
-    monthly,
-    fableWeekly,
+    ...windows,
     updatedAt: previous.updatedAt,
     extraUsage: previous.extraUsage,
     usageMetadata: { ...fresh.usageMetadata, readingAccount: account }

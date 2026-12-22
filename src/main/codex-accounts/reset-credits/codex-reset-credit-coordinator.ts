@@ -161,6 +161,7 @@ export class CodexResetCreditCoordinator {
       return this.dependencies.rateLimits.consumeCodexRateLimitResetCredit({
         idempotencyKey: randomUUID(),
         target,
+        accountId: null,
         codexHomePath: homeResolution.codexHomePath
       })
     })
@@ -208,6 +209,7 @@ export class CodexResetCreditCoordinator {
           await this.dependencies.rateLimits.consumeCodexRateLimitResetCredit({
             idempotencyKey,
             target: expectedScope.target,
+            accountId: expectedScope.accountId,
             codexHomePath: validation.managedHomePath
           })
         // Capture selection and usage before releasing the queue to the next account mutation.

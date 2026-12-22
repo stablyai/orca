@@ -220,9 +220,6 @@ export function withStoredAntigravityReading(
   source: StoredAntigravityUsageSource
 ): StoredAntigravityUsage[] {
   const previous = storedAntigravityReading(account, target)
-  if (previous && previous.updatedAt > rateLimits.updatedAt) {
-    return account.usage ?? []
-  }
   // A partial response can omit an entire model group.
   const reported = new Set(rateLimits.buckets?.map(antigravityBucketGroup))
   const retained = previous?.buckets?.filter(
@@ -232,7 +229,7 @@ export function withStoredAntigravityReading(
       b.resetsAt > rateLimits.updatedAt &&
       !reported.has(antigravityBucketGroup(b))
   )
-  if (retained?.length) {
+  if (reported.size === 1 && retained?.length) {
     rateLimits = { ...rateLimits, buckets: [...(rateLimits.buckets ?? []), ...retained] }
   }
   const normalizedTarget: RateLimitRuntimeTarget =

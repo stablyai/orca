@@ -185,8 +185,9 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
     sameTarget: boolean,
     skip?: boolean
   ): Promise<RateLimitState> {
-    if (sameTarget && outId) {
-      this.retainOutgoingUsage(p, outId)
+    const prev = this.state[p]
+    if (outId && prev && sameTarget && this.hasOutgoingAccountUsage(p, outId)) {
+      ;(p === 'claude' ? this.inactiveClaudeCache : this.inactiveCodexCache).set(outId, prev)
     }
     this.activeFailureStreakByProvider[p] = 0
     this.clearAccountObservationState(p)
@@ -249,20 +250,19 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
 
   async consumeCodexRateLimitResetCredit(options: {
     idempotencyKey: string
+    accountId: string | null
     target: RateLimitRuntimeTarget
     codexHomePath: string | null
   }): Promise<CodexRateLimitResetResult> {
     const codexTarget = normalizeCodexAccountSelectionTarget(options.target)
     const codexHomePath = options.codexHomePath
-    const scopedStateBeforeReset = await this.getState()
-    const missingWslCodexHome = codexHomePath
-      ? null
-      : this.getMissingWslCodexHomeResult(codexTarget)
-    if (missingWslCodexHome) {
+    const beforeReset = await this.getState()
+    const missing = codexHomePath ? null : this.getMissingWslCodexHomeResult(codexTarget)
+    if (missing) {
       if (this.isSameCodexTarget(this.codexFetchTarget, codexTarget)) {
         await this.fetchCodexOnly({ force: true })
       }
-      throw new Error(missingWslCodexHome.error ?? 'Codex home unavailable')
+      throw new Error(missing.error ?? 'Codex home unavailable')
     }
     try {
       const { consumeCodexRateLimitResetCredit } = await import('../providers/codex/codex-fetcher')
@@ -271,10 +271,13 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
         idempotencyKey: options.idempotencyKey,
         networkProxySettings: this.networkProxySettingsResolver?.()
       })
+      if (outcome === 'reset') {
+        this.clearRedeemedCodexUsage(codexTarget, options.accountId)
+      }
       const state = await this.fetchCodexResetResultState(
         codexTarget,
         codexHomePath,
-        scopedStateBeforeReset,
+        beforeReset,
         outcome
       )
       return { outcome, state }

@@ -89,7 +89,11 @@ export async function recordInactiveAntigravityUsageReadings(
       }
       if (input.limits?.status === 'ok') {
         const existing = storedAntigravityReading(saved, target)
-        if (!existing || existing.updatedAt < input.limits.updatedAt) {
+        if (
+          !existing ||
+          existing.updatedAt < input.limits.updatedAt ||
+          existing.updatedAt > Date.now()
+        ) {
           delete saved.signedOutAt
           saved.usage = withStoredAntigravityReading(
             saved,

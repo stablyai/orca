@@ -218,14 +218,16 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
     const attributed = stillActive
       ? withUsageReadingAccount(fresh, currentCodexHome.readingAccount)
       : fresh
-    const scopedCodex = this.applyStalePolicy(attributed, stateBeforeReset.codex)
+    const scopedCodex =
+      outcome === 'reset' ? attributed : this.applyStalePolicy(attributed, stateBeforeReset.codex)
     if (stillActive) {
       // Redemption is newer than prior reads; invalidate their generations before publishing.
       this.codexFetchGeneration += 1
       this.trackActiveFailureStreak('codex', fresh)
       this.updateState({
         ...this.state,
-        codex: this.applyStalePolicy(attributed, this.state.codex)
+        codex:
+          outcome === 'reset' ? attributed : this.applyStalePolicy(attributed, this.state.codex)
       })
     }
 

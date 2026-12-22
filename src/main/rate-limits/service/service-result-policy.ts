@@ -84,7 +84,7 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
     previous: ProviderRateLimits | null
   ): ProviderRateLimits {
     const p = fresh.provider
-    const slot = fresh.usageMetadata?.readingAccount ?? fresh.usageMetadata?.attemptedAccount
+    const slot = fresh.status === 'error' && fresh.usageMetadata?.attemptedAccount
     if (slot && (p === 'claude' || p === 'codex') && !previous?.usageMetadata?.readingAccount) {
       const id = slot.accountId ?? hostSystemDefaultUsageId(p, slot)
       const cached =
@@ -107,6 +107,21 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
     if (this.applyingApiSpend) {
       super.updateState(next)
       return
+    }
+    for (const p of ['claude', 'codex'] as const) {
+      const r = next[p]
+      if (
+        !r ||
+        r === this.state[p] ||
+        (r.status !== 'ok' && !isCodexUsageSignInRequired(r) && usageSignedOutAt(r) === undefined)
+      ) {
+        continue
+      }
+      const slot = r.usageMetadata?.readingAccount ?? r.usageMetadata?.attemptedAccount
+      const id = slot && (slot.accountId ?? hostSystemDefaultUsageId(p, slot))
+      if (id) {
+        ;(p === 'claude' ? this.inactiveClaudeCache : this.inactiveCodexCache).delete(id)
+      }
     }
     const refresh: ApiSpendProvider[] = []
     super.updateState(this.withApiSpendSlots(next, refresh))
@@ -190,9 +205,6 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
     previous: ProviderRateLimits | null
   ): ProviderRateLimits {
     if (fresh.status === 'ok') {
-      if (previous && !hasKnownProvenanceChange(previous, fresh)) {
-        fresh = retainSpentWindows(fresh, previous, Date.now())
-      }
       return {
         ...fresh,
         usageMetadata: {
@@ -207,7 +219,7 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
     if (
       fresh.status === 'unavailable' ||
       (fresh.provider === 'claude' && fresh.usageMetadata?.failureKind === 'missing-credentials') ||
-      (isCodexUsageSignInRequired(fresh) && fresh.usageMetadata?.failureKind !== 'stale-token') ||
+      isCodexUsageSignInRequired(fresh) ||
       isCodexUsageUnavailable(fresh) ||
       isClaudeNonSubscriptionUsage(fresh)
     ) {

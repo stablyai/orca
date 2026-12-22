@@ -31,13 +31,8 @@ export function selectedUsageIds(
   if (selected) {
     const saved = new Set(roster.map((a) => a.id))
     if (selection.host === null || saved.has(selection.host)) {
-      selected.set(selection.host ?? system, [
-        {
-          accountId: selection.host,
-          runtime: 'host',
-          wslDistro: null
-        }
-      ])
+      const accountId = selection.host
+      selected.set(accountId ?? system, [{ accountId, runtime: 'host', wslDistro: null }])
     }
     for (const [wslDistro, accountId] of Object.entries(selection.wsl)) {
       if (accountId && saved.has(accountId) && wslDistro !== '__default__') {
