@@ -81,7 +81,7 @@ export async function readSingleCardProgress(
   // 2. 以当前事项版本为准，交接回执不能证明任务完成。
   const store = await runtime.botItems.existingStore(false)
   const labels = {
-    planned: 'Handed off',
+    planned: 'Planned',
     working: 'In progress',
     waiting: 'Waiting',
     needs_you: 'Needs input',
@@ -110,7 +110,8 @@ export async function readSingleCardProgress(
       states.push(`Item ${item.number} · ${labels[item.status]}`)
     } else {
       unresolved = true
-      states.push('Handed off, status unknown')
+      // 保留交接占位供恢复识别，不能把未知状态写回原卡。
+      states.push('')
     }
   }
   if (!follow || follow.controller.signal.aborted) {
@@ -125,7 +126,7 @@ export async function readSingleCardProgress(
       const item = await readAssignedItem(store!, track.uid, track.owner)
       if (!item) {
         unresolved = true
-        states[index] = 'Owner changed, status unknown'
+        states[index] = ''
         active.delete(index)
       } else if (item.version > track.version) {
         track.owner = item.ownerBotId
@@ -140,7 +141,7 @@ export async function readSingleCardProgress(
       }
     }
     const status = states.join(', ')
-    if (!controller.signal.aborted && status !== last) {
+    if (!unresolved && !controller.signal.aborted && status !== last) {
       await update(status, completed === states.length)
       last = status
     }

@@ -294,13 +294,22 @@ export async function deletePendingStatusCard(
         return
       }
       const result = makeCard([])
-      const singleCardStatus = 'Turn ended without a public result.'
+      // 静默结束时保留已交付内容，不把内部状态写进群卡。
+      const singleCardStatus = current.singleCardReplies?.length
+        ? ''
+        : current.singleCardStatus || '已收到消息，暂时未能生成回复。'
       appendSingleCardResults(result, current, singleCardStatus)
-      if (
-        !(await updateOrRecallStatusCard(client, stateStore, appId, messageId, result, {
+      const delivered = await updateOrRecallStatusCard(
+        client,
+        stateStore,
+        appId,
+        messageId,
+        result,
+        {
           singleCardStatus
-        }))
-      ) {
+        }
+      )
+      if (!delivered) {
         throw new Error('Single-card settlement was not delivered')
       }
     })

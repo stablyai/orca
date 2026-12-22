@@ -213,6 +213,8 @@ it.each(singleCardDeliveryOutcomes)(
           expect(JSON.stringify(raw.patchCardMessage.mock.calls.at(-1))).toContain('Completed')
         )
         expect(JSON.stringify(raw.patchCardMessage.mock.calls)).toContain('Waiting')
+        expect(JSON.stringify(raw.patchCardMessage.mock.calls)).toContain('answer 1')
+        expect(JSON.stringify(raw.patchCardMessage.mock.calls)).not.toContain('Handed off')
       }
       expect(raw.uploadImage).toHaveBeenCalledTimes(1)
       expect(JSON.stringify(raw.replyMessage.mock.calls)).toContain('img_test_loading')
@@ -554,7 +556,8 @@ it.each(singleCardLiveUpdateAndRecoveryModes)(
             owed.push(b)
             await bridge.drainReplies(APP)
             const last = JSON.stringify(raw.patchCardMessage.mock.calls.at(-1))
-            expect(last).toContain('without a public result')
+            expect(last).not.toContain('without a public result')
+            expect(last).not.toContain('暂时未能生成回复')
             expect(last).toContain('answer 1')
             break
           }

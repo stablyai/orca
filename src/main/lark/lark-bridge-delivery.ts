@@ -72,7 +72,11 @@ export function buildConnectorAsker(
 ): ConnectorAsker {
   const name = options?.senderName ?? routed.senderName
   const tagged = larkMentionNote(routed.event, routed.app.botOpenId)
-  const note = [tagged, options?.note].filter(Boolean).join('\n')
+  // Only the routed platform mention is trusted, even when its text has been stripped.
+  const addressed = shouldUseSingleCard(routed)
+    ? '[Orca: This message directly mentioned you in Lark. Reply publicly or ask for clarification if needed.]'
+    : undefined
+  const note = [tagged, options?.note, addressed].filter(Boolean).join('\n')
   return {
     userId: routed.event.senderOpenId,
     ...(name ? { name } : {}),
@@ -175,11 +179,7 @@ export async function openLarkGroupThread(
   const singleCard = shouldUseSingleCard(routed)
   const initial = await initialLarkStatus(client, singleCard, routed.event.chatId)
   const buildInitialCard = (externalId: string) =>
-    buildStatusCard({
-      ...initial,
-      canStop: true,
-      stopValue: { action: 'stop', externalId }
-    })
+    buildStatusCard({ ...initial, canStop: true, stopValue: { action: 'stop', externalId } })
   const res = await replyPreferringThread(
     (replyInThread) =>
       client.replyMessage({

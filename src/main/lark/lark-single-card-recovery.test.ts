@@ -60,6 +60,9 @@ it.each(['partial', 'quiet', 'disabled', 'other app', 'race', 'retry'] as const)
         await bridge.drainReplies(APP)
         expect(sent.has(a.deliveryId)).toBe(true)
         expect(raw.patchCardMessage).toHaveBeenCalledTimes(2)
+        const last = JSON.stringify(raw.patchCardMessage.mock.calls.at(-1))
+        expect(last).toContain('已收到消息，暂时未能生成回复。')
+        expect(last).not.toContain('without a public result')
         return
       }
       const report = answeredRow(9, 'oc_dm', 'report:late')

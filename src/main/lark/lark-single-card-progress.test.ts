@@ -34,6 +34,7 @@ it('isolates handoffs by group, thread, root and current item owner', async () =
     const get = vi.fn(async () => current)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: One-shot reads use only the orchestration database and item lookup.
     const runtime = {
+      onClientEvent: () => vi.fn(),
       getOrchestrationDb: () => ({ db }),
       botItems: { existingStore: async () => ({ get, events: async () => [] }) }
     } as never
@@ -41,9 +42,25 @@ it('isolates handoffs by group, thread, root and current item owner', async () =
       'Item 12 · In progress'
     ])
     expect(await readSingleCardProgress(runtime, 'worker', 'other-turn')).toEqual([])
-    expect(await readSingleCardProgress(runtime, 'other-topic', 'turn')).toEqual([
-      'Handed off, status unknown'
-    ])
+    expect(await readSingleCardProgress(runtime, 'other-topic', 'turn')).toEqual([''])
+    const update = vi.fn()
+    for (const topic of ['other-topic', 'worker']) {
+      // 混合转交中已完成的事项不能代替未关联的请求宣告完成。
+      if (topic === 'worker') {
+        current.status = 'done'
+        insert.run(
+          JSON.stringify({
+            conversation: { source: 'lark', externalId: topic },
+            originPlace: { source: 'lark', placeId: 'oc_group' }
+          })
+        )
+      }
+      const controller = new AbortController()
+      await readSingleCardProgress(runtime, topic, 'turn', { controller, update })
+      expect(controller.signal.reason).toBe('unresolved')
+      expect(update).not.toHaveBeenCalled()
+    }
+    db.exec("DELETE FROM bot_requests WHERE json_extract(record,'$.item') IS NULL")
     current.status = 'needs_you'
     expect(await readSingleCardProgress(runtime, 'worker', 'turn')).toEqual([
       'Item 12 · Needs input'
@@ -51,9 +68,7 @@ it('isolates handoffs by group, thread, root and current item owner', async () =
     current.status = 'done'
     expect(await readSingleCardProgress(runtime, 'worker', 'turn')).toEqual(['Item 12 · Completed'])
     current.ownerBotId = 'other'
-    expect(await readSingleCardProgress(runtime, 'worker', 'turn')).toEqual([
-      'Handed off, status unknown'
-    ])
+    expect(await readSingleCardProgress(runtime, 'worker', 'turn')).toEqual([''])
   } finally {
     db.close()
     vi.unstubAllEnvs()

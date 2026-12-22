@@ -34,16 +34,14 @@ export async function deliverSingleCardReply(
     const success = outcome === 'answered' && !params.handoffRoot
     const label = success
       ? 'Completed'
-      : params.handoffRoot
-        ? 'Handed off'
-        : outcome === 'cancelled' || outcome === 'withdrawn'
-          ? 'Stopped'
-          : 'Unable to finish. Check Orca.'
+      : outcome === 'cancelled' || outcome === 'withdrawn'
+        ? 'Stopped'
+        : 'Unable to finish. Check Orca.'
     const title = tookMs === undefined ? label : `${label} · ${Math.round(tookMs / 1000)}s`
     const mention =
       success && !claimed.partialIds ? await reserveSingleCardMention(stateStore, card) : []
     const text =
-      claimed.partialIds && isLocalDirectDeliveryId(answerDeliveryId)
+      params.handoffRoot || (claimed.partialIds && isLocalDirectDeliveryId(answerDeliveryId))
         ? markdown
         : success
           ? `${title}\n${markdown}`

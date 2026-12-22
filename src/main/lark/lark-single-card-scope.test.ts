@@ -1,7 +1,11 @@
 import type { LarkRestClient } from './lark-rest-client'
 import { sendLarkFiles } from './lark-outbound-files'
 import { afterEach, expect, it, vi } from 'vitest'
-import { replyPreferringThread, shouldUseSingleCard } from './lark-bridge-delivery'
+import {
+  buildConnectorAsker,
+  replyPreferringThread,
+  shouldUseSingleCard
+} from './lark-bridge-delivery'
 import type { LarkRoutedMessage } from './lark-router-types'
 import {
   isSingleCardGroup,
@@ -74,13 +78,21 @@ it('matches only the selected app, bot and mentioned group', () => {
   const routed = {
     app: { appId },
     bot: { id: 'bot' },
-    event: { appId, chatId },
+    event: { appId, chatId, mentions: [] },
     isGroup: true,
-    mentionedBot: true
+    mentionedBot: true,
+    text: 'What does that mean?',
+    role: 'member',
+    teammateContext: [{ userId: 'ou_test', text: 'context' }]
   } as LarkRoutedMessage
   expect(shouldUseSingleCard(routed)).toBe(false)
   vi.stubEnv('ORCA_LARK_SINGLE_CARD_ENABLED', '1')
   expect(shouldUseSingleCard(routed)).toBe(true)
+  const asker = buildConnectorAsker(routed, { note: 'Quoted context' })
+  expect(asker.note).toContain('Quoted context\n[Orca: This message directly mentioned you')
+  expect(asker.text).toBe('What does that mean?')
+  expect(buildConnectorAsker({ ...routed, mentionedBot: false, text: '@bot' }).note).toBeUndefined()
+  expect(buildConnectorAsker({ ...routed, isGroup: false }).note).toBeUndefined()
   expect(shouldUseSingleCard({ ...routed, isGroup: false })).toBe(false)
   expect(shouldUseSingleCard({ ...routed, mentionedBot: false })).toBe(false)
   expect(shouldUseSingleCard({ ...routed, bot: { ...routed.bot, id: 'other' } })).toBe(false)
