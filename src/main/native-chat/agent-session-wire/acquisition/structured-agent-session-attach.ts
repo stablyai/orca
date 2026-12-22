@@ -216,7 +216,8 @@ function adoptedProviderHandleLink(
 ): AgentSessionProviderHandleLink {
   const { providerHandle: handle, transcriptPath } = adopt
   return {
-    linkId: agentSessionProviderHandleLinkId(handle.agent, ADOPTED_HANDLE_FENCE, handle.nativeId),
+    // The first resume shares this fence and mints its own link id from the agent name.
+    linkId: agentSessionProviderHandleLinkId('adopted', ADOPTED_HANDLE_FENCE, handle.nativeId),
     handle,
     origin: 'adopted',
     ...(handle.agent === 'antigravity' && transcriptPath

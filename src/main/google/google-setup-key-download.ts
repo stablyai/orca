@@ -18,11 +18,12 @@ import { parseGoogleClientFile } from './google-client-file'
 import { GOOGLE_KEY_FILE_NAME } from './google-key-download-watch'
 
 export type GoogleSetupKeyDownloadDeps = {
-  runs: () => GoogleSetupRun[]
+  runs: (view?: 'with-pending') => GoogleSetupRun[]
+  saved: (botId: string) => Promise<GoogleSetupRun | null>
   /** The workspace an agent's browser pages belong to. */
   botWorkspace: (botId: string) => string | null
   /** Saves the key as this host's Google app; throws why it isn't one. */
-  importKey: (text: string, live: () => boolean) => Promise<boolean>
+  importKey: (text: string, live: () => boolean, run: GoogleSetupRun) => Promise<boolean>
   keyArrived: (run: GoogleSetupRun) => Promise<unknown>
   keyRefused: (run: GoogleSetupRun, reason: string) => Promise<unknown>
 }
@@ -44,13 +45,13 @@ export function googleSetupWithholdsPageText(
   botWorkspace?: (botId: string) => string | null
 ): boolean {
   const matchesRun = (run: GoogleSetupRun): boolean => {
-    if (!run.browserPageId) {
+    if (!run.browserPageId && !page.workspaceId) {
       return false
     }
     if (page.browserPageId && run.browserPageId === page.browserPageId) {
       return true
     }
-    if (page.browserPageId && !page.unverifiedPageId) {
+    if (page.browserPageId && !page.unverifiedPageId && !page.workspaceId) {
       return false
     }
     if (page.workspaceId && botWorkspace) {
@@ -59,7 +60,8 @@ export function googleSetupWithholdsPageText(
     return true
   }
   if (page.url) {
-    return isGoogleClientsPage(page.url) && runs().some(matchesRun)
+    // A previous setup tab can still show the secret after the run moves.
+    return isGoogleClientsPage(page.url)
   }
   // Without a fresh URL from an out-of-process reply, fail closed while the setup run is active
   // (regardless of step status), and stop once the setup ends so later browsing is unaffected.
@@ -74,24 +76,25 @@ export type GoogleSetupKeyDownloadStart = {
   documentUrl: string
 }
 
-/** The one run a key download starting on this page belongs to; null when none, or more than one
- *  run names the page (a stale page pick), or the page isn't in that agent's workspace. */
+type ClaimingRun = { first: GoogleSetupRun; ids: string[] }
+
+// Capture the candidates now. A later restart in the same tab must not inherit this download.
 function claimingRun(
   deps: GoogleSetupKeyDownloadDeps,
   start: GoogleSetupKeyDownloadStart
-): GoogleSetupRun | null {
+): ClaimingRun | null {
   if (!GOOGLE_KEY_FILE_NAME.test(start.filename) || !isGoogleClientsPage(start.documentUrl)) {
     return null
   }
   const onPage = deps
-    .runs()
+    .runs('with-pending')
     .filter((run) => run.browserPageId === start.browserPageId && googleSetupAwaitsKey(run))
-  if (onPage.length !== 1) {
+  if (!onPage.length || onPage.some((other) => other.botId !== onPage[0].botId)) {
     return null
   }
   const [run] = onPage
   return start.workspaceId !== null && deps.botWorkspace(run.botId) === start.workspaceId
-    ? run
+    ? { first: run, ids: onPage.map(({ id }) => id) }
     : null
 }
 
@@ -168,7 +171,7 @@ export function googleSetupClientDownloadClaimant(
 async function readKey(
   run: GoogleSetupRun,
   file: KeyFile
-): Promise<{ text: string } | { reason: string }> {
+): Promise<{ text: string; projectId?: string } | { reason: string }> {
   const text = await file.read(GOOGLE_CLIENT_FILE_MAX_BYTES)
   if (text === null) {
     return { reason: 'the file is too large to be a Google app key.' }
@@ -180,17 +183,19 @@ async function readKey(
   if (parsed.projectId && run.projectId && parsed.projectId !== run.projectId) {
     return { reason: `the key is for project ${parsed.projectId}, not ${run.projectId}.` }
   }
-  return { text }
+  return { text, projectId: parsed.projectId }
 }
 
 /** Imports the key for the run that claimed it, if that run still waits for it; the staged copy is
  *  removed whatever happens, and a failed removal is reported, never hidden. */
 async function takeKey(
   deps: GoogleSetupKeyDownloadDeps,
-  armed: GoogleSetupRun,
+  claim: ClaimingRun,
   download: KeyFile | { reason: string; file: KeyFile }
 ): Promise<void> {
   const file = 'file' in download ? download.file : download
+  let armed = claim.first
+  let projectId = armed.projectId
   const live = (): boolean =>
     deps
       .runs()
@@ -198,17 +203,24 @@ async function takeKey(
         (run) =>
           run.id === armed.id &&
           run.browserPageId === armed.browserPageId &&
+          (!projectId || !run.projectId || run.projectId === projectId) &&
           googleSetupAwaitsKey(run)
       )
   let outcome: { ok: true } | { ok: false; reason: string } | null = null
   try {
+    const saved = await deps.saved(armed.botId)
+    if (!saved || saved.browserPageId !== armed.browserPageId || !claim.ids.includes(saved.id)) {
+      return
+    }
+    armed = saved
     const key = 'reason' in download ? download : await readKey(armed, file)
+    projectId = armed.projectId ?? ('reason' in key ? undefined : key.projectId)
     if (!live()) {
       return
     }
     if ('reason' in key) {
       outcome = { ok: false, reason: key.reason }
-    } else if (await deps.importKey(key.text, live)) {
+    } else if (await deps.importKey(key.text, live, armed)) {
       outcome = { ok: true }
     }
   } catch (error) {
