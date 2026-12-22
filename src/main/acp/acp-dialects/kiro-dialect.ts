@@ -103,6 +103,7 @@ export const KIRO_ACP_DIALECT: AcpDialect = {
   normalizeToolUpdate,
   notification: contextUsage,
   nonAuthServerError,
+  reopenRefusedKeepSession: nonAuthServerError,
   skillDescription: (command) =>
     skillMetaSchema.safeParse(command).success ? command.description : null,
   // Kiro runs user hooks only for ACP clients that opt in at initialize, as its own TUI does.

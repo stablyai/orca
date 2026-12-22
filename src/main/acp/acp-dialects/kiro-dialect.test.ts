@@ -1,11 +1,14 @@
 import { expect, it } from 'vitest'
 import { isAdmissibleAgentSessionContextUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage-schema'
 import { AgentModelCatalogUnavailableError } from '../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
+import { AgentSessionStartFailure } from '../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import { signedOutAsUnavailable } from '../discovery/acp-listing-signed-out'
 import { ACP_PROTOCOL_VERSION } from '../generated/acp-protocol.generated'
 import { acpSessionSlashCommand } from '../options/acp-session-slash-command'
 import { AcpScriptedAgent } from '../process/testing/acp-scripted-agent.test-support'
+import { FakeAcpChild } from '../process/testing/acp-scripted-connection.test-fixture'
 import { AcpSessionRuntime } from '../protocol/acp-session-runtime'
+import { reopenAcpSession } from '../session/start/acp-session-reopen-failure'
 import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 import { AcpAgentError, AcpAuthRequiredError } from '../transport/acp-errors'
 import { GENERIC_ACP_DIALECT, type AcpDialect } from './acp-dialect'
@@ -153,6 +156,41 @@ it('treats Kiro -32000 model errors with retryErrorType as provider errors rathe
   }
   expect(listingCaught).toBe(modelError.error)
   expect(listingAnswers).toEqual([])
+
+  // Reopening a saved Kiro chat on a matching -32000 model error keeps the saved session instead of replacing it.
+  const reopenAgent = new AcpScriptedAgent()
+  const reopenChild = new FakeAcpChild(
+    { command: 'kiro-cli', args: ['acp'], cwd: '/workspace', env: {} },
+    { nonAuthServerError: KIRO_ACP_DIALECT.nonAuthServerError },
+    reopenAgent
+  )
+  try {
+    const reopenOutcome = await reopenAcpSession({
+      resume: {
+        sessionId: 'sess-saved',
+        key: 'session_id:sess-saved',
+        mayBeUnsaved: async () => false,
+        lossKeys: []
+      },
+      dialect: KIRO_ACP_DIALECT,
+      cwd: '/workspace',
+      initialized: { protocolVersion: ACP_PROTOCOL_VERSION },
+      connection: reopenChild,
+      assertStarting: () => {},
+      abandoned: () => false,
+      signal: new AbortController().signal,
+      now: () => 100,
+      warn: () => {},
+      reopenIn: () => Promise.reject(modelError.error)
+    }).catch((caught: unknown) => caught)
+    expect(reopenOutcome).toBeInstanceOf(AgentSessionStartFailure)
+    if (reopenOutcome instanceof AgentSessionStartFailure) {
+      expect(reopenOutcome.cause).toBe(modelError.error)
+    }
+  } finally {
+    await reopenChild.close()
+    reopenAgent.close()
+  }
 
   // Genuine Kiro sign-outs (missing retryErrorType, or ModelRegistryUnauthenticatedError) stay AcpAuthRequiredError.
   for (const signOutCase of [
