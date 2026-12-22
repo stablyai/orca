@@ -265,6 +265,7 @@ export async function prepareWorkerStart(
   }
   if (followUp) {
     const placement = await followUp.place(() => {
+      selected.requireSenderGrant()
       if (
         helperCreator &&
         db.resolveCreatorDispatchId(

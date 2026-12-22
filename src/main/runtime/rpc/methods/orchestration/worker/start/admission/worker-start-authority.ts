@@ -45,11 +45,14 @@ type WorkerStartRunSelection = {
   senderGrantRunId?: string
 }
 
-/** The Run a start binds, plus `commitRun`, which a sender's start calls where its Dispatch commits so a revocation that returned during preflight starts nothing. */
+/** The Run a start binds, plus `commitRun`, which a sender's start calls where its Dispatch commits so a revocation that returned during preflight starts nothing; `requireSenderGrant` guards earlier effects the same way. */
 export function resolveWorkerStartRun(
   runtime: OrcaRuntimeService,
   args: WorkerStartRunArgs
-): WorkerStartRunSelection & { commitRun: () => WorkerStartRunBinding } {
+): WorkerStartRunSelection & {
+  commitRun: () => WorkerStartRunBinding
+  requireSenderGrant: () => void
+} {
   const { qualified, coordinator } = args
   const selected: WorkerStartRunSelection = qualified
     ? {
@@ -59,12 +62,16 @@ export function resolveWorkerStartRun(
       }
     : resolveUnqualifiedWorkerStartRun(runtime, args)
   const db = runtime.getOrchestrationDb()
+  const requireSenderGrant = (): void => {
+    if (selected.senderGrantRunId && coordinator) {
+      requireGrantedSenderRun(db, coordinator, selected.senderGrantRunId)
+    }
+  }
   return {
     ...selected,
+    requireSenderGrant,
     commitRun: () => {
-      if (selected.senderGrantRunId && coordinator) {
-        requireGrantedSenderRun(db, coordinator, selected.senderGrantRunId)
-      }
+      requireSenderGrant()
       return selected.bindRun()
     }
   }

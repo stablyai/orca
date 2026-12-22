@@ -119,19 +119,18 @@ export async function assertExplicitWorkerUsable(args: {
 }): Promise<void> {
   const chat = chatAssigneeOf(args.terminal)
   if (args.senderGrantRunId) {
-    refuseGrantedRunCoordinator(args.runtime, args.db, args.terminal, args.senderGrantRunId)
+    refuseGrantedRunCoordinator(args.runtime, args.db, args.terminal)
   }
   await (chat
     ? assertExplicitWorkerChatUsable({ ...args, chat })
     : assertExplicitWorkerTerminalUsable({ ...args, terminal: args.terminal.address }))
 }
 
-/** A granted sender acts beside the Run's coordinators, so it cannot assign one of them a Dispatch. */
+/** A grant covers one Run's workers, so a granted sender cannot assign a Dispatch to any Run's coordinator. */
 export function refuseGrantedRunCoordinator(
   runtime: Pick<OrcaRuntimeService, 'getTerminalPaneKey'>,
   db: OrchestrationDb,
-  terminal: OrchestrationParty,
-  runId: string
+  terminal: OrchestrationParty
 ): void {
   const chat = chatAssigneeOf(terminal)
   const target = chat
@@ -141,10 +140,11 @@ export function refuseGrantedRunCoordinator(
         paneKey: runtime.getTerminalPaneKey(terminal.address),
         terminalHandle: terminal.address
       }
-  if (db.runsBoundToCoordinator(target).some((run) => run.id === runId)) {
+  const [coordinated] = db.runsBoundToCoordinator(target)
+  if (coordinated) {
     throw new OrchestrationError(
       'terminal_is_coordinator',
-      `${terminal.address} coordinates Run ${runId}. Pass --terminal for a different agent, or omit it so worker-start creates one.`
+      `${terminal.address} coordinates Run ${coordinated.id}. Pass --terminal for a different agent, or omit it so worker-start creates one.`
     )
   }
 }

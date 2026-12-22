@@ -52,13 +52,8 @@ export function createLocalWorkerStartDispatch(
   }
 ) {
   if (senderGrantRunId && params.terminal) {
-    // Preflight awaited, so the target may have joined the shared Run since the first check.
-    refuseGrantedRunCoordinator(
-      runtime,
-      db,
-      resolveDispatchAssigneeParty(params.terminal, db),
-      senderGrantRunId
-    )
+    // Preflight awaited, so the target may have become a coordinator since the first check.
+    refuseGrantedRunCoordinator(runtime, db, resolveDispatchAssigneeParty(params.terminal, db))
   }
   const retainedRun = followUp?.retainedChat ? bindRun() : undefined
   if (retainedRun && followUp) {
