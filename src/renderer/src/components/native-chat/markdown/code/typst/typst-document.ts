@@ -1,0 +1,83 @@
+export type TypstLook = { dark: boolean; widthPx: number }
+export type TypstDrawing = { src: string; width: number; height: number }
+
+const PX_PER_PT = 4 / 3
+const MAX_SOURCE_CHARS = 100_000
+// Scripts the bundled fonts lack, which would draw as empty boxes.
+const UNDRAWN_SCRIPT =
+  /[\u0590-\u1cff\u2e80-\u9fff\ua000-\ud7ff\uf900-\ufdff\ufe70-\ufeff\u{1f000}-\u{3ffff}]/u
+
+// Text at the chat's own size, in Typst points.
+const TEXT_PT = 10.5
+
+const PALETTES = {
+  dark: {
+    fg: '#ededed',
+    muted: '#a1a1a1',
+    link: '#6cb6ff',
+    border: '#4a4a4a',
+    bg: '#171717',
+    'code-bg': '#262626',
+    red: '#ff7b72',
+    green: '#5fd38d',
+    blue: '#6cb6ff',
+    yellow: '#e3c04f',
+    orange: '#f0a35e',
+    purple: '#c9a2ff'
+  },
+  light: {
+    fg: '#1f1f1f',
+    muted: '#6b6b6b',
+    link: '#0b63c5',
+    border: '#c9c9c9',
+    bg: '#ffffff',
+    'code-bg': '#f4f4f4',
+    red: '#c62f2f',
+    green: '#1a7f45',
+    blue: '#0b63c5',
+    yellow: '#94700a',
+    orange: '#b4540a',
+    purple: '#7a3fc4'
+  }
+}
+
+export function typstDrawable(source: string): boolean {
+  return source.trim() !== '' && source.length <= MAX_SOURCE_CHARS && !UNDRAWN_SCRIPT.test(source)
+}
+
+/** The chat's own page, text and colors, which the block may override. `theme` is the dictionary
+ *  the Intelligent UI mod gives its blocks, so a reply written for it draws here too. */
+export function typstDocument(source: string, { dark, widthPx }: TypstLook): string {
+  const palette = PALETTES[dark ? 'dark' : 'light']
+  const width = `${widthPx / PX_PER_PT}pt`
+  const colors = Object.entries(palette).map(([name, hex]) => `${name}: rgb("${hex}")`)
+  const series = (['blue', 'orange', 'green', 'red', 'purple', 'yellow'] as const).map(
+    (name) => `rgb("${palette[name]}")`
+  )
+  return [
+    `#let theme = (dark: ${dark}, ${colors.join(', ')}, accent: rgb("${palette.link}"), palette: (${series.join(', ')}), width: ${width}, page-width: ${width}, height: ${widthPx * 0.5}pt, text-size: ${TEXT_PT}pt, sans: ("Geist",), mono: ("DejaVu Sans Mono",))`,
+    `#set page(width: ${width}, height: auto, margin: 1pt, fill: none)`,
+    `#set text(font: "Geist", size: ${TEXT_PT}pt, fill: theme.fg)`,
+    '#set table(stroke: 0.5pt + theme.border)',
+    '#show math.equation: set text(font: "New Computer Modern Math")',
+    '#show raw: set text(font: "DejaVu Sans Mono")',
+    source
+  ].join('\n')
+}
+
+/** Shapes left at Typst's default black stroke take the text's color, or a dark chat hides them.
+ *  Shown as an `<img>`, where an SVG runs nothing and loads nothing. */
+export function typstDrawing(
+  svg: string,
+  size: { width: number; height: number },
+  dark: boolean
+): TypstDrawing {
+  const visible = dark
+    ? svg.replaceAll(/stroke="#000(?:000)?"/g, `stroke="${PALETTES.dark.fg}"`)
+    : svg
+  return {
+    src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(visible)}`,
+    width: size.width * PX_PER_PT,
+    height: size.height * PX_PER_PT
+  }
+}
