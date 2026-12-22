@@ -29,6 +29,14 @@ export function claimTaskForStart(
       task
     )
   }
+  if (db.listGates({ taskId: task.id }).some((gate) => gate.status === 'pending')) {
+    throw taskNotStartableError(
+      db,
+      `Task ${task.id} has a pending decision gate; it cannot start until that gate is answered.`,
+      task,
+      start.retryOf
+    )
+  }
   // A move sent again retries the attempt it moved from, though its first try's start replaced the
   // Task's placement since.
   const named = start.retryOf ? getRemoteRetryPrior(db, start.retryOf) : undefined

@@ -193,6 +193,7 @@ const SidebarNav = React.memo(function SidebarNav({
               <ContextMenuTrigger asChild>
                 <button
                   type="button"
+                  data-workspace-board-dismiss=""
                   onClick={openArtifactsPage}
                   aria-current={artifactsActive ? 'page' : undefined}
                   className={cn(
@@ -222,6 +223,7 @@ const SidebarNav = React.memo(function SidebarNav({
               <ContextMenuTrigger asChild>
                 <button
                   type="button"
+                  data-workspace-board-dismiss=""
                   onClick={openSkillsPage}
                   aria-current={skillsActive ? 'page' : undefined}
                   className={cn(
@@ -251,6 +253,7 @@ const SidebarNav = React.memo(function SidebarNav({
               <ContextMenuTrigger asChild>
                 <button
                   type="button"
+                  data-workspace-board-dismiss=""
                   onClick={openAutomationsPage}
                   aria-current={automationsActive ? 'page' : undefined}
                   className={cn(
@@ -298,6 +301,7 @@ const SidebarNav = React.memo(function SidebarNav({
                 >
                   <button
                     type="button"
+                    data-workspace-board-dismiss=""
                     onClick={() => {
                       mobileOnboardingBadge.dismiss()
                       openMobilePage()

@@ -43,6 +43,7 @@ import { registerOrchestrationDbClass } from './orchestration-db-class'
 
 class OrchestrationDbCore {
   readonly crewChanges = new CrewChanges()
+  workerStatusRevision = 0
   db!: Database.Database
   // Keep the 32 MiB page cache warm across active reads and writes; shrink after 60s of idleness.
   private readonly idleShrink = new SqliteIdleShrinkTimer(60_000)
@@ -166,6 +167,7 @@ class OrchestrationDbCore {
         if (this.workerStatusNoticeSuppressedDepth > 0) {
           return
         }
+        this.workerStatusRevision++
         const effectiveChange: DispatchRowChange =
           change === 'written' && this.workerProgressOnlyNoticeDepth > 0 ? 'progress' : change
         if (dispatchId) {

@@ -47,7 +47,10 @@ export function showsFloatingRightSidebarToggle(layout: {
 }
 
 /** Whether the open sidebar's shown tab can be read: creation publishes none, so only one published before it counts there. */
-export function selectRightSidebarPanelsShown(state: AppState): boolean {
+export function selectRightSidebarPanelsShown(
+  state: Pick<AppState, 'rightSidebarOpen' | 'rightSidebarEffectiveTab'> &
+    Parameters<typeof selectWorktreeCreationSurfaceShown>[0]
+): boolean {
   return (
     state.rightSidebarOpen &&
     !(selectWorktreeCreationSurfaceShown(state) && state.rightSidebarEffectiveTab === null)

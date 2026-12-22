@@ -5,7 +5,6 @@ import {
   runtimePathsEqual
 } from './catalog/runtime-worktree-path-identity'
 import {
-  getSshTargetIdForExecutionHost,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import type { RuntimeRepoSelector } from './catalog/runtime-repo-selector'
@@ -16,7 +15,11 @@ import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { RuntimeWorkspaceCatalog } from './catalog/workspace-catalog'
 import type { ScopedWorktreeReads } from './catalog/scoped-worktree-row-resolution'
 import { resolveWorktreeMetaOwner } from '../../persistence/host-qualified-worktree-meta'
-import { resolvedWorktreeForHost, resolvedWorktreeRow } from './catalog/resolved-worktree-row'
+import {
+  resolvedWorktreeForHost,
+  resolvedWorktreeRow,
+  resolveSshWorktreeIdFallback
+} from './catalog/resolved-worktree-row'
 import { resolveWorktreeHostRouting } from './catalog/worktree-launch-host-repo'
 import {
   createRepoRowExecutionHostLookup,
@@ -60,11 +63,11 @@ export abstract class RuntimeWorkspaceSelectors extends RuntimeProjectLaunchCont
     const explicitWorktreeId = this.getValidatedExplicitWorktreeIdSelector(selector)
     // Only id selectors name a repo; scoping other selectors would hide fleet-wide ambiguity.
     if (explicitWorktreeId && !this.hasFreshResolvedWorktreeCache()) {
-      const scoped = await (reads
-        ? this.resolveExplicitWorktreeIdScoped(explicitWorktreeId, requiredHostId, reads)
-        : requiredHostId === undefined
-          ? this.resolveExplicitWorktreeIdScoped(explicitWorktreeId)
-          : this.resolveExplicitWorktreeIdScoped(explicitWorktreeId, requiredHostId))
+      const scoped = await this.resolveExplicitWorktreeIdScoped(
+        explicitWorktreeId,
+        requiredHostId,
+        reads
+      )
       if (scoped) {
         return scoped
       }
@@ -74,38 +77,31 @@ export abstract class RuntimeWorkspaceSelectors extends RuntimeProjectLaunchCont
       const worktreeId = explicitWorktreeId ?? selector.slice(3)
       const indexed = this.resolvedWorktrees.matchById(allWorktrees, worktreeId, requiredHostId)
       if (indexed !== null) {
-        const candidates = indexed.length ? indexed : this.sshIdFallback(worktreeId, requiredHostId)
-        return selectSingleWorktreeCandidate(candidates)
+        return selectSingleWorktreeCandidate(
+          indexed.length
+            ? indexed
+            : resolveSshWorktreeIdFallback(this.store, worktreeId, requiredHostId, reads)
+        )
       }
     }
     return this.matchWorktreeSelector(
       selector,
       filterWorktreesByHost(allWorktrees, requiredHostId),
       explicitWorktreeId,
-      requiredHostId
+      requiredHostId,
+      reads
     )
-  }
-
-  private sshIdFallback(id: string, requiredHostId?: ExecutionHostId): ResolvedWorktree[] {
-    if (requiredHostId !== undefined || !this.store || !splitWorktreeIdForFilesystem(id)) {
-      return []
-    }
-    const owner = resolveWorktreeMetaOwner(this.store, id)
-    const fallback =
-      owner && getSshTargetIdForExecutionHost(owner.hostId) && this.store.getWorktreeMeta(id)
-        ? this.buildResolvedWorktreeFromId(id)
-        : null
-    return fallback ? [fallback] : []
   }
 
   protected matchWorktreeSelector(
     selector: string,
     worktrees: ResolvedWorktree[],
     explicitWorktreeId = this.getValidatedExplicitWorktreeIdSelector(selector),
-    requiredHostId?: ExecutionHostId
+    requiredHostId?: ExecutionHostId,
+    reads?: ScopedWorktreeReads
   ): ResolvedWorktree {
     return selectSingleWorktreeCandidate(
-      this.matchWorktreeCandidates(selector, worktrees, explicitWorktreeId, requiredHostId)
+      this.matchWorktreeCandidates(selector, worktrees, explicitWorktreeId, requiredHostId, reads)
     )
   }
 
@@ -114,7 +110,8 @@ export abstract class RuntimeWorkspaceSelectors extends RuntimeProjectLaunchCont
     selector: string,
     worktrees: ResolvedWorktree[],
     explicitWorktreeId = this.getValidatedExplicitWorktreeIdSelector(selector),
-    requiredHostId?: ExecutionHostId
+    requiredHostId?: ExecutionHostId,
+    reads?: ScopedWorktreeReads
   ): ResolvedWorktree[] {
     let candidates: ResolvedWorktree[]
 
@@ -137,7 +134,7 @@ export abstract class RuntimeWorkspaceSelectors extends RuntimeProjectLaunchCont
         candidates = worktrees.filter((w) => worktreeIdentityKey(w.id) === comparisonKey)
       }
       if (candidates.length === 0) {
-        candidates = this.sshIdFallback(worktreeId, requiredHostId)
+        candidates = resolveSshWorktreeIdFallback(this.store, worktreeId, requiredHostId, reads)
       }
     } else if (selector.startsWith('path:')) {
       candidates = worktrees.filter((worktree) =>
