@@ -105,29 +105,32 @@ export function useManagedServerLifecycle({
       ? forceUpdateRequest
       : null
 
-  const readStatus = useCallback(async (): Promise<boolean> => {
-    // Only the latest read may publish: an older reconnect read must not clear a newer Refresh's error.
-    const readId = ++statusReadId.current
-    const read = (async (): Promise<boolean> => {
-      try {
-        const next = await api.getStatus({ selector: environment.id })
-        if (!mountedRef.current || readId !== statusReadId.current) {
-          return false
+  const readStatus = useCallback(
+    async (options?: { terminalCensus?: false }): Promise<boolean> => {
+      // Only the latest read may publish: an older reconnect read must not clear a newer Refresh's error.
+      const readId = ++statusReadId.current
+      const read = (async (): Promise<boolean> => {
+        try {
+          const next = await api.getStatus({ selector: environment.id, ...options })
+          if (!mountedRef.current || readId !== statusReadId.current) {
+            return false
+          }
+          setStatus(next)
+          setStatusError(null)
+          return true
+        } catch (error) {
+          if (!mountedRef.current || readId !== statusReadId.current) {
+            return false
+          }
+          setStatusError(readIpcErrorDetail(error) ?? String(error))
+          return true
         }
-        setStatus(next)
-        setStatusError(null)
-        return true
-      } catch (error) {
-        if (!mountedRef.current || readId !== statusReadId.current) {
-          return false
-        }
-        setStatusError(readIpcErrorDetail(error) ?? String(error))
-        return true
-      }
-    })()
-    latestStatusRead.current = read.then(() => {})
-    return read
-  }, [api, environment.id, mountedRef])
+      })()
+      latestStatusRead.current = read.then(() => {})
+      return read
+    },
+    [api, environment.id, mountedRef]
+  )
 
   const loadStatus = useCallback(async () => {
     // Never replace an active action's busy; only claim it when the row is idle.
@@ -176,8 +179,8 @@ export function useManagedServerLifecycle({
     const reachable =
       hostConnectionState === 'connected' || hostConnectionState === 'runtime-unavailable'
     if (reachable && hostConnectionState !== wasHostConnectionState.current) {
-      // A background refresh: leave busy alone so an in-flight action keeps its progress indicator.
-      void readStatus()
+      // A passive background refresh: no terminal census, so it cannot wake a stopped server, and busy stays with any in-flight action.
+      void readStatus({ terminalCensus: false })
     }
     wasHostConnectionState.current = hostConnectionState
   }, [hostConnectionState, readStatus])
