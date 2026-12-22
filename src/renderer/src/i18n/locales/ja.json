@@ -2340,10 +2340,6 @@
           "bots": "ボット",
           "items": "アイテム"
         }
-      },
-      "threadsView": {
-        "title": "スレッド表示",
-        "description": "各ワークスペースの Agent との会話をサイドバーに表示します。"
       }
     },
     "recoverServer": {

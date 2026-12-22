@@ -2340,10 +2340,6 @@
           "bots": "机器人",
           "items": "事项"
         }
-      },
-      "threadsView": {
-        "title": "对话视图",
-        "description": "在侧边栏中显示各工作区的智能体对话。"
       }
     },
     "recoverServer": {
