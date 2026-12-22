@@ -1,0 +1,53 @@
+import type { AntigravityChatSignInStatus } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
+import { antigravityChatSignIn, readAntigravityChatSignInStatus } from './antigravity-chat-account'
+import { antigravitySignInReleased, settled } from './antigravity-chat-sign-in'
+
+// Keep long polls inside typical RPC deadlines.
+const WAIT_MS = 20_000
+
+/** The host's status once it moves past `afterRevision`, or after a while. An ended flow answers
+ *  once its run lets go of agy's login, so the account it added is saved. */
+export async function waitAntigravityChatSignIn(
+  owner: string,
+  flowId: string,
+  afterRevision: number,
+  signal?: AbortSignal
+): Promise<AntigravityChatSignInStatus> {
+  const read = () => {
+    const status = readAntigravityChatSignInStatus(owner)
+    if (status.flow?.flowId !== flowId) {
+      throw new Error('This sign-in is no longer active in this client.')
+    }
+    return { ...status, flow: status.flow }
+  }
+  let release = (): void => {}
+  const bounded = new Promise<void>((resolve) => {
+    const done = (): void => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', done)
+      resolve()
+    }
+    const timer = setTimeout(done, WAIT_MS)
+    signal?.addEventListener('abort', done, { once: true })
+    release = done
+  })
+  let stopListening = (): void => {}
+  try {
+    const status = read()
+    if (status.revision <= afterRevision && !settled(status.flow.phase)) {
+      await Promise.race([
+        new Promise<void>((resolve) => (stopListening = antigravityChatSignIn.subscribe(resolve))),
+        bounded
+      ])
+    }
+    // The shown flow is the running one: a new flow can't start until this one's run ends.
+    const run = antigravitySignInReleased()
+    if (run && settled(read().flow.phase)) {
+      await Promise.race([run, bounded])
+    }
+    return read()
+  } finally {
+    stopListening()
+    release()
+  }
+}

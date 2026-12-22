@@ -11,6 +11,7 @@ import { readyAntigravityHostAcpVersion } from '../../../../antigravity/antigrav
 import { antigravityChatSignIn } from '../../../../antigravity/antigravity-chat-account'
 import { agentModelCatalogStore } from '../../../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import * as chatSignIn from '../../../../antigravity/antigravity-chat-sign-in'
+import { waitAntigravityChatSignIn } from '../../../../antigravity/antigravity-chat-sign-in-wait'
 import * as loginChange from './agy-login-change'
 import { selectAntigravityAccount } from './antigravity-account-select'
 import { prunePausedAccountsOnStore } from '../../../../../shared/settings/paused-accounts'
@@ -235,6 +236,14 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     }
   }),
   ...ANTIGRAVITY_LOGIN_METHODS,
+  defineMethod({
+    // The Subscribe stream as a long poll, for clients that cannot read streams (the CLI).
+    name: 'accounts.antigravityChatSignInWait',
+    ...notShared('accounts-admin'),
+    params: paramsSchema.AntigravityChatSignInWaitParams,
+    handler: async ({ flowId, afterRevision }, ctx) =>
+      waitAntigravityChatSignIn(signInOwner(ctx), flowId, afterRevision, ctx.signal)
+  }),
   defineMethod({
     name: 'accounts.antigravityChatSignInCancel',
     ...notShared('accounts-admin'),

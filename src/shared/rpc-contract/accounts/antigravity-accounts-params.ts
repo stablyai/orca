@@ -78,6 +78,13 @@ export const AntigravityChatSignInFlowParams = lazyZodSchema(() =>
   })
 )
 
+export const AntigravityChatSignInWaitParams = lazyZodSchema(() =>
+  z.strictObject({
+    flowId: z.string().min(1).max(64),
+    afterRevision: z.number().int().nonnegative()
+  })
+)
+
 /** Ends one `accounts.antigravityLoginSubscribe` stream on a shared connection, by its request id. */
 export const AntigravityLoginUnsubscribeParams = lazyZodSchema(() =>
   z.strictObject({
