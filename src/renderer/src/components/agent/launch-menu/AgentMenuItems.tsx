@@ -59,7 +59,8 @@ export function ProjectedAgentMenuItems({
   runLaunch,
   pickerInventory,
   onSelectPickerAgent,
-  hidePickerSearch
+  hidePickerSearch,
+  extraItems
 }: {
   disabled?: boolean
   prompt?: string
@@ -68,14 +69,18 @@ export function ProjectedAgentMenuItems({
   pickerInventory?: AgentPickerInventorySource
   onSelectPickerAgent?: (agent: AgentPickerEntry['agent']) => void
   hidePickerSearch?: boolean
+  extraItems?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const shortcutLabels = useAgentMenuShortcutLabels(prompt === undefined ? model : undefined)
+  // Why: the rows above change when agents settle; the key keeps an open submenu mounted.
+  const keyedExtraItems = <React.Fragment key="extra">{extraItems}</React.Fragment>
   if (model.state === 'loading') {
     // Why: rows fill in once when every answer is known, instead of reshuffling under the pointer.
     return (
       <>
         <AgentMenuLoadingRows count={model.placeholderCount} variant="launch" />
+        {keyedExtraItems}
         <OpenAgentSettingsMenuItem />
       </>
     )
@@ -204,6 +209,7 @@ export function ProjectedAgentMenuItems({
           )
         })
       )}
+      {keyedExtraItems}
       <OpenAgentSettingsMenuItem />
     </>
   )

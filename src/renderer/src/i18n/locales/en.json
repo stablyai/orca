@@ -36153,5 +36153,19 @@
     "failedNotFound": "Orca couldn’t find {{agent}} on this computer.",
     "failedVersion": "This {{agent}} version doesn’t support live status.",
     "failedSave": "Orca couldn’t save your settings."
+  },
+  "sessionFork": {
+    "menuItem": "Fork session into new terminal…",
+    "runningHere": "Running here",
+    "thisWorkspace": "This workspace",
+    "elsewhere": "Elsewhere on this host",
+    "notInHistory": "Not in Session History",
+    "search": "Search sessions or paste an id",
+    "loading": "Loading sessions…",
+    "noMatch": "No matching sessions",
+    "empty": "No sessions to fork",
+    "more": "{{value0}} more. Search to find them.",
+    "note": "Opens a copy in this workspace. Both sessions edit the same files.",
+    "byId": "Fork {{value0}}… with {{value1}}"
   }
 }
