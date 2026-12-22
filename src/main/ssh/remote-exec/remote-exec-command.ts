@@ -53,8 +53,8 @@ export function isUnconfirmedSshCommandTermination(
   )
 }
 
-/** stdout excludes quoted command text so classifiers see host output only. */
-type SshCommandExitError = Error & { exitCode: number; stdout: string }
+/** stdout excludes quoted command text so classifiers see host output only; output is for people and adds stderr. */
+type SshCommandExitError = Error & { exitCode: number; stdout: string; output?: string }
 
 export function isSshCommandExitError(error: unknown): error is SshCommandExitError {
   return (
@@ -83,10 +83,12 @@ export function sshCommandExitError(
   stdout: string,
   output = stdout.trim()
 ): SshCommandExitError {
-  const message = `Command "${quotedCommandForError(command)}" failed (exit ${code}): ${redactRelayInstallMarkerTokens(output)}`
+  const shownOutput = redactRelayInstallMarkerTokens(output)
+  const message = `Command "${quotedCommandForError(command)}" failed (exit ${code}): ${shownOutput}`
   return Object.assign(new Error(message), {
     exitCode: code,
-    stdout: redactRelayInstallMarkerTokens(stdout)
+    stdout: redactRelayInstallMarkerTokens(stdout),
+    output: shownOutput
   })
 }
 

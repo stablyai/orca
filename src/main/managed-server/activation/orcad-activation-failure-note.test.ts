@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { sshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
 import { RemoteInstallLockBusyError } from '../install/remote-install-lock'
@@ -147,6 +148,18 @@ describe('a fence left by this desktop failed activation', () => {
       () => 'held'
     )
     expect(await busyReason(slot)).not.toContain('last activation')
+  })
+
+  // The quoted command alone is longer than the note (#77563).
+  it('keeps what a failed remote command printed, not the command', () => {
+    const output = 'mkdir: /srv/orca: Permission denied'
+    const launch = `orcad_sd=${'x'.repeat(5_000)}`
+    expect(shortOrcadActivationFailureReason(sshCommandExitError(launch, 1, '', output))).toBe(
+      `A remote command failed (exit 1): ${output}`
+    )
+    expect(shortOrcadActivationFailureReason(sshCommandExitError('true', 1, ''))).toBe(
+      'Command "true" failed (exit 1):'
+    )
   })
 
   it('keeps only a short, redacted first line', () => {
