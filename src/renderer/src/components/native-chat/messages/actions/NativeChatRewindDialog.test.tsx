@@ -2,8 +2,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import type { AgentSessionRewindConfirmAnswer } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { AgentSessionRewindConfirmAnswer } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 import {
   createNativeChatRewindDialogController,
   NativeChatRewindDialogHost
@@ -126,5 +126,29 @@ describe('rewind dialog file choice', () => {
     await waitFor(() =>
       expect(useAppStore.getState().settings?.nativeChatRewindRestoresFiles).toBe(false)
     )
+  })
+
+  it('opens a new dialog with a confirmed choice whose save is still in flight', async () => {
+    setRemembered(true)
+    let finishSave!: () => void
+    updateSettingsOrThrow.mockImplementationOnce(async (updates) => {
+      await new Promise<void>((resolve) => {
+        finishSave = resolve
+      })
+      const settings = useAppStore.getState().settings
+      useAppStore.setState({ settings: settings && { ...settings, ...updates } })
+    })
+    const first = await openDialog()
+    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button', { name: 'Rewind' }))
+    await expect(first.answer).resolves.toEqual({ confirmed: true, restoreFiles: false })
+    cleanup()
+
+    // The store still says checked: the settings write has not published yet.
+    expect(useAppStore.getState().settings?.nativeChatRewindRestoresFiles).toBe(true)
+    await openDialog()
+    expect(filesChecked()).toBe(false)
+
+    await act(async () => finishSave())
   })
 })

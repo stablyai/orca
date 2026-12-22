@@ -17,7 +17,10 @@ import type { AgentSessionRewindCheckpointAvailability } from '../../../../../..
 import type { AgentSessionRewindConfirmAnswer } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 import { useNativeChatSlackMirrorContext } from '../../slack-mirror/native-chat-slack-mirror'
 import { sayNativeChatRewindCheckpointUnavailable } from './native-chat-rewind-copy'
-import { rememberNativeChatRewindRestoresFiles } from './native-chat-rewind-files-choice'
+import {
+  nativeChatRewindRestoresFilesStart,
+  rememberNativeChatRewindRestoresFiles
+} from './native-chat-rewind-files-choice'
 
 type PendingRewindPrompt = {
   id: number
@@ -119,7 +122,9 @@ function NativeChatRewindDialog({
     'settings',
     (settings) => settings?.nativeChatRewindRestoresFiles ?? true
   )
-  const [restoreFiles, setRestoreFiles] = useState(rememberedRestoreFiles)
+  const [restoreFiles, setRestoreFiles] = useState(() =>
+    nativeChatRewindRestoresFilesStart(rememberedRestoreFiles)
+  )
 
   useEffect(() => {
     const abortController = new AbortController()
