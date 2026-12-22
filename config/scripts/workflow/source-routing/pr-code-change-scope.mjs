@@ -111,11 +111,6 @@ const MOBILE_WEB_APP_PREFIXES = [
   'mobile/package.json',
   'mobile/pnpm-lock.yaml',
   'mobile/modules/orca-mobile-web-shell/',
-  // The page reads these directly, outside the bundler's module graph.
-  'mobile/app.json',
-  'src/shared/styles/scrollbar-sleek.css',
-  'src/shared/remote-runtime/protocol/protocol-version.ts',
-  'src/shared/mobile-web-bundle/manifest-contract.ts',
   // Chat visuals on both mobile surfaces share these CSP, shell and image-loading modules.
   'src/shared/native-chat/visuals/'
 ]

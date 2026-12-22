@@ -1,4 +1,3 @@
-import { FORKED_ENTRY_NAMES } from './forked-entry-names'
 import { WORKER_THREAD_ENTRY_NAMES } from './worker-thread-entry-names'
 import { isBuiltin } from 'node:module'
 import type { Plugin, Rollup } from 'vite'
@@ -32,9 +31,27 @@ type OutputChunk = Rollup.OutputChunk
 // A shared-chunk Electron import killed plain-Node daemons in v1.4.129-rc.1 (#7642).
 // Scan every reachable fork/worker chunk for Electron requires; smoke-load daemon-entry and CLI entries.
 
+// Plain-Node processes and CLI modules cannot load Electron's API.
+const PLAIN_NODE_ENTRY_NAMES: readonly string[] = [
+  'backend-entry',
+  'browser-extension-native-host-supervisor-entry',
+  'daemon-entry',
+  'daemon-relay-entry',
+  'parcel-watcher-process-entry',
+  // Utility process on desktop, forked child in orcad.
+  'stt-worker',
+  'utility-worker-host-entry',
+  'session-scanner-service-entry',
+  'computer-sidecar',
+  'wsl-transcript-fs-process-entry',
+  'orcad/orcad-local-serve-selection-entry',
+  // ELECTRON_RUN_AS_NODE plugin worker host; it now bundles sucrase for TypeScript workers.
+  'plugin-host-entry',
+  ...CLI_MAIN_ENTRY_NAMES
+]
+
 export const GUARDED_ENTRY_NAMES: readonly string[] = [
-  ...FORKED_ENTRY_NAMES,
-  ...CLI_MAIN_ENTRY_NAMES,
+  ...PLAIN_NODE_ENTRY_NAMES,
   ...WORKER_THREAD_ENTRY_NAMES
 ]
 
@@ -54,7 +71,7 @@ function assertEntryNamesAreRollupInputs(input: NormalizedInputOptions['input'])
     throw new Error(
       `[plain-node-entry-guard] guarded ${missing.map((name) => `"${name}"`).join(', ')} ` +
         `${missing.length === 1 ? 'is not a rollup input' : 'are not rollup inputs'} anymore. ` +
-        `Update FORKED_ENTRY_NAMES/WORKER_THREAD_ENTRY_NAMES in plain-node-entry-guard.ts to ` +
+        `Update PLAIN_NODE_ENTRY_NAMES/WORKER_THREAD_ENTRY_NAMES in plain-node-entry-guard.ts to ` +
         `the current entry names — a stale name silently stops guarding that entry.`
     )
   }
@@ -67,7 +84,7 @@ function assertEntryNamesAreRollupInputs(input: NormalizedInputOptions['input'])
       `[plain-node-entry-guard] rollup ${unguarded.length === 1 ? 'input' : 'inputs'} ` +
         `${unguarded.map((name) => `"${name}"`).join(', ')} ` +
         `${unguarded.length === 1 ? 'is' : 'are'} not registered in ` +
-        `FORKED_ENTRY_NAMES or WORKER_THREAD_ENTRY_NAMES. Every non-index main-build entry ` +
+        `PLAIN_NODE_ENTRY_NAMES or WORKER_THREAD_ENTRY_NAMES. Every non-index main-build entry ` +
         `must be guarded so it stays isolated from Electron and main-startup/main-lazy chunks.`
     )
   }

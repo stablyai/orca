@@ -90,7 +90,7 @@ export function discoverNodeServerTests(root = ROOT) {
     .sort()
 }
 
-export async function collectNodeServerInputs({ root = ROOT, entryPoints, external = [] } = {}) {
+export async function collectNodeServerInputs({ root = ROOT, entryPoints } = {}) {
   const [
     { build },
     { externalNativeAddons, ORCAD_CHILD_ENTRY_POINTS, ORCAD_LAUNCHER_ENTRY_POINT },
@@ -133,7 +133,6 @@ export async function collectNodeServerInputs({ root = ROOT, entryPoints, extern
     format: 'esm',
     splitting: true,
     packages: 'external',
-    external,
     loader: { '.svg': 'empty', '.png': 'empty', '.webp': 'empty', '.css': 'empty' },
     plugins: [workspaceSources, externalNativeAddons],
     metafile: true,

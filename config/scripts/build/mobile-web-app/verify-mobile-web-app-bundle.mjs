@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -276,9 +276,6 @@ export async function verifyMobileWebAppBundle({ bundleDir = defaultBundleDir } 
   const manifest = assertMobileWebBundleBuilt(bundleDir)
 
   const first = await buildIntoScratch()
-  if (process.env.ORCA_MOBILE_WEB_INPUTS) {
-    await writeFile(process.env.ORCA_MOBILE_WEB_INPUTS, JSON.stringify(first.inputs))
-  }
   const second = await buildIntoScratch()
   if (first.manifest.buildId !== second.manifest.buildId) {
     fail(`buildId is not reproducible: ${first.manifest.buildId} then ${second.manifest.buildId}`)
