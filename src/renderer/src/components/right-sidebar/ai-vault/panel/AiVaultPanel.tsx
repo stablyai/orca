@@ -234,22 +234,27 @@ export default function AiVaultPanel({
     sessionLimit
   })
 
-  const { filteredSessions, groups } = useAiVaultPanelSessions(sessions, listMode, group, {
-    query,
-    agents,
-    scope,
-    sort,
-    activeWorktreePaths,
-    activeProjectKey,
-    sessionProjectById,
-    projectLabelByKey,
-    hideEmptySessions,
-    alwaysHideEmptySessions,
-    searchHits,
-    titleFallback,
-    // A group room's member rows list once, in the group's home.
-    roomRows: useAiVaultGroupRoomRows()
-  })
+  const { filteredSessions, groups, loadedSessions } = useAiVaultPanelSessions(
+    sessions,
+    listMode,
+    group,
+    {
+      query,
+      agents,
+      scope,
+      sort,
+      activeWorktreePaths,
+      activeProjectKey,
+      sessionProjectById,
+      projectLabelByKey,
+      hideEmptySessions,
+      alwaysHideEmptySessions,
+      searchHits,
+      titleFallback,
+      // A group room's member rows list once, in the group's home.
+      roomRows: useAiVaultGroupRoomRows()
+    }
+  )
   const searchHitHostLabels = useMemo(
     () => (searching ? aiVaultSearchHitHostLabels(filteredSessions, hostScopeOptions, t) : null),
     [filteredSessions, hostScopeOptions, searching, t]
@@ -335,7 +340,7 @@ export default function AiVaultPanel({
             )
           : sessions.length > 0 && (
               <AiVaultSessionListBar
-                label={aiVaultSessionCountLabel(filteredSessions.length, sessions.length, t)}
+                label={aiVaultSessionCountLabel(filteredSessions.length, loadedSessions.length, t)}
                 value={sort}
                 menu={aiVaultBrowseSortMenu(t)}
                 onChange={setSort}
