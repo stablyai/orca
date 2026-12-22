@@ -32270,6 +32270,7 @@
       "toldBot": "Artık Orca Cloud'da oturum açtım.",
       "signedIn": "Orca oturumu açık",
       "continue": "Devam et",
+      "pairedWebContinue": "Oturum açtım",
       "webhooksChat": "Webhook oluşturmak için Orca Cloud oturumu gerekir. Oturum açtığınızda oluşturacağım.",
       "eventsChat": "{{source}} olayları için Orca Cloud oturumu gerekir. Oturum açtığınızda bu kuralı kaydedeceğim.",
       "discord": "Discord, Orca Cloud üzerinden bağlanır. Devam etmek için Orca'da oturum açın."
@@ -32506,6 +32507,7 @@
         "copyLink": "Bağlantıyı kopyala",
         "cancel": "İptal",
         "again": "{{host}} üzerinde yeniden oturum aç",
+        "pairedWeb": "{{host}} üzerinde `orca auth login` komutunu çalıştırın.",
         "start": "{{host}} üzerinde oturum aç",
         "trust": "{{host}} ile eşleştirilmiş herkes bu sunucudaki hesabın bağlayıcılarını kullanabilir.",
         "waitingFirstSystemBrowser": "Tarayıcınızda {{host}} için kullanılacak Orca hesabıyla oturum açın. Sayfada {{code}} kodunun göründüğünü kontrol edin.",
@@ -32531,6 +32533,7 @@
         "cantSaveNext": "{{host}} üzerinde anahtar zincirinin kilidini açın veya yeni bir zincir oluşturun. Ardından orada Orca'yı yeniden başlatıp buradan oturum açın.",
         "lapsed": "{{host}} üzerinde {{email}} için açılan Orca oturumu değişti.",
         "lapsedNoEmail": "{{host}} üzerindeki Orca oturumu değişti.",
+        "pairedWebSignedOut": "{{host}} üzerinde Orca oturumu açık değil. {{host}} üzerinde `orca auth login` komutunu çalıştırın.",
         "signedOut": "{{host}} üzerinde Orca oturumu açık değil.",
         "linksBelong": "{{name}} botunun bağlayıcıları {{email}} hesabına ait.",
         "signedOutFirst": "{{host}} üzerinde Orca oturumu açık olmadığı için {{name}} henüz Slack, Linear veya GitHub'ı kullanamıyor.",

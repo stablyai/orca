@@ -33303,6 +33303,7 @@
       "toldBot": "Agora estou conectado ao Orca Cloud.",
       "signedIn": "Conectado ao Orca",
       "continue": "Continuar",
+      "pairedWebContinue": "Já entrei",
       "webhooksChat": "Webhooks exigem login no Orca Cloud. Vou criá-lo assim que você entrar.",
       "eventsChat": "Os eventos do {{source}} exigem login no Orca Cloud. Vou salvar esta regra assim que você entrar.",
       "discord": "A conexão com o Discord é feita pelo Orca Cloud. Entre no Orca para continuar."
@@ -33618,6 +33619,7 @@
         "copyLink": "Copiar link",
         "cancel": "Cancelar",
         "again": "Fazer login em {{host}} novamente",
+        "pairedWeb": "Em {{host}}, execute `orca auth login`.",
         "start": "Entrar em {{host}}",
         "trust": "Qualquer pessoa pareada a {{host}} pode usar os conectores da conta dele.",
         "waitingFirstSystemBrowser": "Entre no seu navegador com a conta do Orca que {{host}} deve usar. Verifique se a página exibe {{code}}.",
@@ -33643,6 +33645,7 @@
         "cantSaveNext": "Desbloqueie ou configure um keychain em {{host}} e reinicie o Orca lá; depois, faça login nele por aqui.",
         "lapsed": "O login do Orca de {{host}} para {{email}} mudou.",
         "lapsedNoEmail": "O login do Orca de {{host}} mudou.",
+        "pairedWebSignedOut": "{{host}} saiu do Orca. Em {{host}}, execute `orca auth login`.",
         "signedOut": "{{host}} saiu do Orca.",
         "linksBelong": "Os conectores de {{name}} pertencem a {{email}}.",
         "signedOutFirst": "{{host}} saiu do Orca, então {{name}} ainda não pode usar o Slack, o Linear ou o GitHub.",
