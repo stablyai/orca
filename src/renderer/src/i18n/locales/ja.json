@@ -2374,6 +2374,9 @@
     "openIn": {
       "labelRequired": "このアプリを保存するには、メニューのラベルを入力してください。",
       "commandRequired": "このアプリを保存するには、ターミナルコマンドを入力してください。"
+    },
+    "sidebarSections": {
+      "projects": "プロジェクトとワークスペース"
     }
   },
   "menu": {

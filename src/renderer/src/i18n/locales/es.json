@@ -2427,6 +2427,9 @@
     "openIn": {
       "labelRequired": "Introduce una etiqueta de menú para guardar esta aplicación.",
       "commandRequired": "Introduce un comando de terminal para guardar esta aplicación."
+    },
+    "sidebarSections": {
+      "projects": "Proyectos y espacios de trabajo"
     }
   },
   "menu": {

@@ -3083,6 +3083,9 @@
     "openIn": {
       "labelRequired": "Saisissez un libellé de menu pour enregistrer cette application.",
       "commandRequired": "Saisissez une commande de terminal pour enregistrer cette application."
+    },
+    "sidebarSections": {
+      "projects": "Projets et espaces de travail"
     }
   },
   "menu": {

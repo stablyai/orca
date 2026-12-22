@@ -3452,6 +3452,9 @@
     "openIn": {
       "labelRequired": "Bu uygulamayı kaydetmek için bir menü etiketi girin.",
       "commandRequired": "Bu uygulamayı kaydetmek için bir terminal komutu girin."
+    },
+    "sidebarSections": {
+      "projects": "Projeler ve çalışma alanları"
     }
   },
   "menu": {

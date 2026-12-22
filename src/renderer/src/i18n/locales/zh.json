@@ -2374,6 +2374,9 @@
     "openIn": {
       "labelRequired": "请输入菜单标签以保存此应用。",
       "commandRequired": "请输入终端命令以保存此应用。"
+    },
+    "sidebarSections": {
+      "projects": "项目和工作区"
     }
   },
   "menu": {

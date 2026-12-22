@@ -4513,6 +4513,9 @@
     "openIn": {
       "labelRequired": "Informe um rótulo de menu para salvar este app.",
       "commandRequired": "Informe um comando de terminal para salvar este app."
+    },
+    "sidebarSections": {
+      "projects": "Projetos e espaços de trabalho"
     }
   },
   "auto": {
