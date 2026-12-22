@@ -1,3 +1,4 @@
+import { AGY_FILE_STORAGE } from '../../../antigravity/profiles/agy-file-storage'
 import { agyProfileRoutingEnabled } from '../../../../shared/shell/launch/agents/agy-shell-function'
 import { profileUsage } from './antigravity-profile-usage'
 import { createHash, randomUUID } from 'node:crypto'
@@ -117,7 +118,7 @@ export function buildInactiveAntigravityProbeEnv(
     ...env,
     HOME: privateHome,
     USERPROFILE: privateHome,
-    AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1',
+    ...AGY_FILE_STORAGE,
     ...ANTIGRAVITY_PROBE_ENV
   }
 }
