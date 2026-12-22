@@ -83,7 +83,8 @@ export async function readWorkspaceCleanupScanSnapshot(
   directory: string
 ): Promise<WorkspaceCleanupScanResult | null> {
   const file = sidecarSnapshotFile(directory, SNAPSHOT_FILE_NAME)
-  const snapshot = parseSnapshot(await readSidecarSnapshot(file))
+  const saved = parseSnapshot(await readSidecarSnapshot(file))
+  const snapshot = saved && excludeRowsPrunedDuringScan(file, saved)
   if (!snapshot) {
     return null
   }

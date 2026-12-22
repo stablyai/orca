@@ -67,7 +67,8 @@ export async function archiveProjectEnv(
         await import('../credentials/project-secrets/host-project-secret-binding-store')
       const bindings = getHostProjectSecretBindingStore()
       const generation = bindings.bindingGeneration(id)
-      bindingsCurrent = () => bindings.bindingGeneration(id) === generation
+      bindingsCurrent = () =>
+        generation !== undefined && bindings.bindingGeneration(id) === generation
       return bindings.resolveEnv(params)
     },
     timeoutMs: 3500

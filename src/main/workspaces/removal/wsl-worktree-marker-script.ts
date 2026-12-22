@@ -139,14 +139,15 @@ export function wslAdminIdentityScript(target: string, gitdir: string): string {
   ].join(' && ')
 }
 
-export function wslUnlockedWorktreeScript(
-  common: string,
-  checkout: string,
-  gitdir: string
-): string {
+export function wslUnlockedWorktreeScript(repo: string, checkout: string, gitdir: string): string {
   return [
-    `orca_worktrees=${common}/worktrees;`,
-    'if [ ! -d "$orca_worktrees" ]; then printf locate-common-dir; exit 0; fi;',
+    `orca_worktrees=${repo}/.git/worktrees;`,
+    // Resolve bare, linked and separate Git directories inside the same WSL invocation.
+    'if [ ! -d "$orca_worktrees" ]; then',
+    `CDPATH= cd -P -- ${repo} &&`,
+    'orca_common=$(unset GIT_DIR GIT_COMMON_DIR GIT_WORK_TREE; git rev-parse --git-common-dir) &&',
+    '[ -n "$orca_common" ] &&',
+    'orca_worktrees=$(CDPATH= cd -P -- "$orca_common/worktrees" && pwd -P) || exit 1; fi;',
     `orca_git=${checkout}/.git &&`,
     `CDPATH= cd -P -- ${checkout} &&`,
     `orca_admin=$(CDPATH= cd -P -- ${quotePosixShell(gitdir)} && pwd -P) &&`,

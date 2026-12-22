@@ -6,11 +6,8 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeWorktreeRemovalTarget } from './runtime-worktree-selection'
-import {
-  createLockedWorktreeRemovalError,
-  PreflightWorktreeLockError
-} from '../../../../shared/worktree/removal/removal'
-import { formatWorktreeRemovalError } from '../../../ipc/worktrees/paths/worktree-logic'
+import { assertPreflightUnlocked } from '../../../ipc/worktrees/removal/registered-local-worktree-preflight'
+import { refreshRemovalRegistration } from '../../../workspaces/removal/worktree-removal-lock'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
 import {
   isMissingPrunableWorktreeRegistration,
@@ -49,11 +46,8 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
   purgeRemovedWorktree: () => Promise<void>
   notifyWorktreesChanged: () => void
 }): Promise<RemoveWorktreeResult | null> {
-  if (!args.isArchive && args.registeredWorktree.locked) {
-    const error = createLockedWorktreeRemovalError(args.registeredWorktree.lockReason)
-    throw new PreflightWorktreeLockError(
-      formatWorktreeRemovalError(error, args.registeredWorktree.path, args.force)
-    )
+  if (!args.isArchive) {
+    assertPreflightUnlocked(args.registeredWorktree, args.force, true)
   }
   if (args.requireMissingCheckout === true) {
     if (
@@ -91,6 +85,12 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
   let removalResult: RemoveWorktreeResult
   try {
     if (!args.requireMissingCheckout) {
+      const current = await refreshRemovalRegistration(
+        args.repo,
+        args.registeredWorktree.path,
+        args.localWorktreeGitOptions
+      )
+      assertPreflightUnlocked(current, args.force, true)
       await args.stopPtys(undefined, undefined, archiveSkipped)
     }
     await assertRuntimeWorktreeRemovalTargetUnchanged(args.store, args.removalTarget)

@@ -10,7 +10,6 @@ import { runHook } from '../../../workspace-hooks/hooks'
 import { gateWorktreeRemovalOnArchiveHook } from '../../../workspaces/removal/worktree-archive-hook-gate'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
-  assertWorktreeUnlockedForRemoval,
   createLockedWorktreeRemovalError,
   differentCheckoutAtPathError,
   unconfirmedCheckoutAtPathError,
@@ -47,6 +46,18 @@ import {
   isOrphanCompatiblePreflightError
 } from '../paths/worktree-logic'
 import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
+
+export function assertPreflightUnlocked(
+  row: GitWorktreeInfo,
+  force: boolean,
+  canSkip = false
+): void {
+  if (row.locked) {
+    const error = createLockedWorktreeRemovalError(row.lockReason)
+    const message = formatWorktreeRemovalError(error, row.path, force)
+    throw canSkip ? new PreflightWorktreeLockError(message) : new Error(message)
+  }
+}
 
 export async function runRegisteredArchiveHook(args: {
   repo: Repo
@@ -151,14 +162,8 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
     )
   }
   args.beforeUnlockCheck?.(refreshed)
-  try {
-    // Archive hooks can race external Git locks; recheck before destructive teardown.
-    assertWorktreeUnlockedForRemoval(refreshed)
-  } catch (error) {
-    // A hook may already have changed the checkout. Only a pre-hook refusal is a clean skip.
-    const message = formatWorktreeRemovalError(error, canonicalWorktreePath, force)
-    throw args.canSkipLocked ? new PreflightWorktreeLockError(message) : new Error(message)
-  }
+  // After a hook has run, even a lock refusal must report failure instead of a clean skip.
+  assertPreflightUnlocked(refreshed, force, args.canSkipLocked)
   const guard = await captureAcceptedCheckoutGuard(
     canonicalWorktreePath,
     { ...localOptions, recognizeAnnexLink: true },
@@ -192,13 +197,11 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
       if (lock === 'unlocked') {
         return
       }
-      const current =
-        lock === 'unknown'
-          ? await refreshRemovalRegistration(repo, canonicalWorktreePath, localOptions)
-          : null
-      if (!current || current.locked) {
-        const error = createLockedWorktreeRemovalError(current?.lockReason)
-        throw args.canSkipLocked ? new PreflightWorktreeLockError(error.message) : error
+      const current = await refreshRemovalRegistration(repo, canonicalWorktreePath, localOptions)
+      if (lock === 'locked' || current.locked) {
+        const error = createLockedWorktreeRemovalError(current.lockReason)
+        const message = formatWorktreeRemovalError(error, canonicalWorktreePath, force)
+        throw args.canSkipLocked ? new PreflightWorktreeLockError(message) : new Error(message)
       }
     },
     removeLinkedPaths: () =>

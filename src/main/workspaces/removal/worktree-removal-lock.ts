@@ -10,8 +10,6 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import { getErrorCode } from '../../git/worktrees/worktree-operation-options'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
-import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
-import { readGitCommonDir } from '../../git/repositories/canonical-repo-key'
 import {
   queryWslWorktreeAdmin,
   type LocalWorktreeFilesystemOptions
@@ -58,23 +56,9 @@ export async function probeWorktreeLock(
   }
   try {
     if (distro) {
-      let status = await queryWslWorktreeAdmin(distro, [repo.path, checkout.path], (root, path) =>
-        wslUnlockedWorktreeScript(`${root}/.git`, path, gitdir)
+      const status = await queryWslWorktreeAdmin(distro, [repo.path, checkout.path], (root, path) =>
+        wslUnlockedWorktreeScript(root, path, gitdir)
       )
-      if (status === 'locate-common-dir') {
-        // Bare, separate and linked repositories can keep their common directory elsewhere.
-        const { stdout } = await gitExecFileAsync(['rev-parse', '--git-common-dir'], {
-          cwd: repo.path,
-          wslDistro: distro
-        })
-        const common = readGitCommonDir(stdout, repo.path)
-        if (!common) {
-          return 'unknown'
-        }
-        status = await queryWslWorktreeAdmin(distro, [common, checkout.path], (root, path) =>
-          wslUnlockedWorktreeScript(root, path, gitdir)
-        )
-      }
       return status === 'unlocked' || status === 'locked' ? status : 'unknown'
     }
     const markerPath = resolve(checkout.path, gitdir)

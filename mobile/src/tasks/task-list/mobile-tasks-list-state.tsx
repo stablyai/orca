@@ -34,12 +34,9 @@ export function mobileTasksListShowsError(model: ConnectionPresentationModel): b
     return false
   }
   if (model.provider === 'linear') {
-    return model.linearConnected && model.linearIssuesForView.length === 0
+    return model.linearIssuesForView.length === 0
   }
-  if (model.provider === 'jira') {
-    return model.jiraConnection.connected && model.sortedItems.length === 0
-  }
-  return model.sortedItems.length === 0
+  return model.displayedEntries.length === 0
 }
 
 /** The task list's loading, failed, no-match and empty bodies; null once there are rows to draw. */

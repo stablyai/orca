@@ -6,7 +6,7 @@ import {
   assertWorktreeRemovalOnline
 } from './local-worktree-removal-admission'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import { assertWorktreeUnlockedForRemoval } from '../../../../shared/worktree/removal/removal'
+import { refreshRemovalRegistration } from '../../../workspaces/removal/worktree-removal-lock'
 import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { listWorktreesStrict as listGitWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
@@ -43,7 +43,6 @@ import type {
 import { withWorktreeRemoveStageSpan } from '../../../observability/instrumentation'
 import { cleanupUnusedWorktreePushTargetRemote, notifyWorktreesChanged } from '../worktree-remote'
 import { invalidateAuthorizedRootsCache } from './registered-worktree-roots-cache'
-import { formatWorktreeRemovalError } from '../paths/worktree-logic'
 import type { RemoveWorktreeArgs } from '../ipc-context-schemas'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
@@ -54,7 +53,10 @@ import {
 } from './worktree-removal-ownership'
 import { removeFolderWorkspace } from './remove-folder-workspace'
 import { removeUnregisteredWorktree } from './remove-unregistered-worktree'
-import { runRegisteredArchiveHook } from './registered-local-worktree-preflight'
+import {
+  assertPreflightUnlocked,
+  runRegisteredArchiveHook
+} from './registered-local-worktree-preflight'
 import { removeRegisteredLocalWorktree } from './remove-registered-local-worktree'
 import { retryFailedLocalWorktreeRemoval } from './retry-failed-local-worktree-removal'
 import { retryFailedRemovalUnlessRegistered } from '../../../workspaces/removal/worktree-removal-leftover'
@@ -143,11 +145,7 @@ export async function executeWorktreeRemoval(
 
   const deleteBranch = removedMeta?.preserveBranchOnDelete !== true
 
-  try {
-    assertWorktreeUnlockedForRemoval(registeredWorktree)
-  } catch (error) {
-    throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, args.force ?? false))
-  }
+  assertPreflightUnlocked(registeredWorktree, args.force ?? false)
 
   const missingPrunableRegistration =
     args.requireMissingCheckout === true &&
@@ -184,6 +182,12 @@ export async function executeWorktreeRemoval(
       })
     try {
       if (!args.requireMissingCheckout) {
+        const current = await refreshRemovalRegistration(
+          repo,
+          canonicalWorktreePath,
+          localWorktreeGitOptions
+        )
+        assertPreflightUnlocked(current, args.force ?? false)
         await stopSessions()
       }
       removalResult = await removeStaleLocalWorktreeRegistration({

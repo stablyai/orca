@@ -12,7 +12,6 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { getEffectiveHooksAsync } from '../../../workspace-hooks/hooks'
 import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
-import { canReuseUnlockedListing } from '../../../workspaces/removal/worktree-removal-lock'
 import {
   runRegisteredArchiveHook,
   prepareRegisteredLocalWorktreeRemoval
@@ -128,7 +127,6 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
       archiveHookSkipped = { reason: 'checkout-missing' }
     } else {
       assertRuntimeWorktreeRemovalInstanceUnchanged(args.store, args.target)
-      await args.target.checkoutGuard?.verify()
       archiveHookOverride = await runRegisteredArchiveHook({
         registeredWorktree,
         repo,
@@ -156,15 +154,10 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   )
   const linkedPaths = await getWorktreeSharedLinkPathsAsync(repo)
   const reuse =
-    args.prelistedWorktrees &&
     !args.isArchive &&
     !(hooks?.scripts.archive && args.runHooks) &&
-    (await canReuseUnlockedListing(
-      repo,
-      registeredWorktree,
-      args.target.checkoutGuard?.gitdir,
-      localOptions
-    ))
+    !registeredWorktree.locked &&
+    args.target.checkoutGuard?.gitdir
   const prepared = await prepareRegisteredLocalWorktreeRemoval({
     repo,
     registeredWorktree,
