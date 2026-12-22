@@ -179,7 +179,7 @@ export function registerSharedBotHostsHandlers(args: {
       start()
     } else {
       hosts.stop()
-      args.cloud()?.invites.stop()
+      args.cloud()?.invites.releaseShares()
     }
     void hosts.ready().then(() => send(hosts.state()))
   })

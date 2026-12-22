@@ -2,6 +2,7 @@
 import { asLarkRecord, asLarkString } from './lark-http-transport'
 
 const MAX_CARD_WALK_DEPTH = 12
+const CARD_FONT = /<font\b[^>]*>|<\/font>/gi
 const CARD_CHILD_ARRAY_KEYS = ['fields', 'elements', 'columns', 'actions'] as const
 
 function extractCardNodeText(node: unknown): string {
@@ -14,7 +15,7 @@ function extractCardNodeText(node: unknown): string {
     asLarkString(rec.text) ??
     asLarkString(asLarkRecord(rec.text)?.content)
   if (text) {
-    return text
+    return text.replace(CARD_FONT, '')
   }
   if (rec.tag === 'at') {
     const name = asLarkString(rec.user_name) ?? asLarkString(rec.user_id)
@@ -77,8 +78,10 @@ export function extractLarkCardText(content: string | undefined): string {
     if (!parsed) {
       return '[card]'
     }
+    // A live event carries a card only as a picture, and the card as its bot wrote it in user_dsl.
+    const written = asLarkString(parsed.user_dsl)
     const lines: string[] = []
-    collectCardLines(parsed, lines, 0)
+    collectCardLines(written ? JSON.parse(written) : parsed, lines, 0)
     return lines.length > 0 ? lines.join('\n') : '[card]'
   } catch {
     return '[card]'

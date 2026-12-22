@@ -1,6 +1,7 @@
 // Drains filled Feishu/Lark rows from Orca's shared journal reply outbox with bounded backoff retry.
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
+import { notifyLocalLeaveLineTaken } from '../external-conversations/external-conversation-leave-lines'
 import {
   drainLocalReplies,
   localReplyText
@@ -10,6 +11,7 @@ import { dropStaleBindingReplies } from '../local-connectors/disconnect-replies'
 import { resolveLarkDeliveryTarget, type ActiveLarkTurnUi } from './lark-bridge-delivery'
 import { isLarkQuotaExceededError } from './lark-http-transport'
 import { larkReplyAccount } from './lark-message-text'
+import { larkRequests } from './lark-own-answers'
 import { runLarkOutboxSend, type LarkSendOutcome } from './lark-send-permission'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
@@ -172,8 +174,9 @@ export class LarkReplyDrainer {
           hadFailure = true
           console.warn('[lark-bridge] reply delivery failed; will retry', { appId, error })
         },
-        (_first, ids) => {
+        (first, ids) => {
           void this.deps.clearAckReactions?.(appId, ids)?.catch(() => undefined)
+          notifyLocalLeaveLineTaken('lark', first.conversation.externalId, first.fill.turnStartedAt)
         }
       )
       if (this.drainTokens.get(appId) !== token || this.pauseIfQuota(appId, client)) {
@@ -241,7 +244,8 @@ export class LarkReplyDrainer {
         fill: row.fill,
         markdown,
         replyInThreadDisabled: this.deps.replyInThreadDisabled,
-        claimed
+        claimed,
+        requests: larkRequests(externalId, deliveryIds, row.fill.turnStartedAt)
       })
       return true
     } finally {

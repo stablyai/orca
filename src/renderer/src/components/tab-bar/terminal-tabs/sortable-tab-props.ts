@@ -8,7 +8,14 @@ import type { StructuredChatTabNamingFailure } from '@/runtime/native-chat/namin
 /** What the strip draws for a terminal or native chat tab; never a source of agent identity. */
 type SortableTabModel = Pick<
   TerminalTab,
-  'id' | 'worktreeId' | 'title' | 'customTitle' | 'color' | 'shellOverride' | 'launchAgent'
+  | 'id'
+  | 'worktreeId'
+  | 'title'
+  | 'customTitle'
+  | 'color'
+  | 'shellOverride'
+  | 'launchAgent'
+  | 'startupCwd'
 >
 
 export type SortableTabProps = {

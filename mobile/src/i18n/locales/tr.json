@@ -463,7 +463,9 @@
     "diffCard": {
       "copyDiff": "Diff'i kopyala",
       "diffGap": "Gösterilmeyen satırlar",
-      "diffTruncated": "Diff kısaltıldı"
+      "diffTruncated": "Diff kısaltıldı",
+      "linesAdded": "Eklenen satır sayısı",
+      "linesRemoved": "Silinen satır sayısı"
     },
     "hostStatus": {
       "continuedOutside": "Bu sohbetin dışında devam edildi.",

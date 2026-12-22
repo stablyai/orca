@@ -463,7 +463,9 @@
     "diffCard": {
       "copyDiff": "Diff kopieren",
       "diffGap": "Nicht angezeigte Zeilen",
-      "diffTruncated": "Diff gekürzt"
+      "diffTruncated": "Diff gekürzt",
+      "linesAdded": "Hinzugefügte Zeilen",
+      "linesRemoved": "Entfernte Zeilen"
     },
     "hostStatus": {
       "continuedOutside": "Außerhalb dieses Chats fortgesetzt.",

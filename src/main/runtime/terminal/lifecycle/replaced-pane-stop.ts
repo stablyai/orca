@@ -1,3 +1,7 @@
+import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import { capturePaneRestartWorker, paneDispatch } from './pane-restart-worker'
+import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
+import type { PaneRestartOwner } from '../../orchestration/workers/restart-resume/restart-resume-holds'
 import { RuntimePtyExitWorkerObservation } from './pty-exit-worker-observation'
 import {
   isProvenProcessExit,
@@ -154,18 +158,51 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
     return this.readPaneAgentIdentity(paneKey, saved)?.status.agentType === 'codex'
   }
 
+  paneRestartDispatchId(paneKey: string) {
+    if (isHostShuttingDown()) {
+      return undefined
+    }
+    try {
+      const db = this._orchestrationDb ?? this.getExistingOrchestrationDbForReceipts()
+      return db?.getActiveDispatchForPane(paneKey)?.id ?? null
+    } catch {
+      // A dispatch visible at restart still vetoes the move.
+      return null
+    }
+  }
+
+  capturePaneRestartWorker(pane: AutomaticSwitchTerminalPane) {
+    const { pty, paneKey } = pane
+    return capturePaneRestartWorker(
+      {
+        db: () => this._orchestrationDb,
+        handle: (id) => this.handleByPtyId.get(id),
+        process: (id) => {
+          const inc = this.ptysById.get(id)?.incarnationId
+          return inc ? `${id}:${inc}` : null
+        },
+        replayAgentExit: () => this.observeWorkerAgentExit(paneKey),
+        resume: this.terminalWorkerRestartResume,
+        hold: (owner) =>
+          pty.incarnationId
+            ? this.holdWorkerAcrossRestart(pty, pty.incarnationId, paneKey, owner)
+            : null
+      },
+      pane
+    )
+  }
+
   private holdWorkerAcrossRestart(
     pty: RuntimePtyWorktreeRecord,
     incarnationId: string,
-    paneKey: string
-  ): (() => void) | undefined {
+    paneKey: string,
+    owner?: PaneRestartOwner
+  ): (() => void) | null | undefined {
     const { ptyId } = pty
     const db = this._orchestrationDb
     const known = this.handleByPtyId.get(ptyId)
     // Read before any handle is issued: most restarted panes run no worker.
-    const dispatch = known
-      ? db?.getActiveDispatchForTerminal(known, paneKey)
-      : db?.getActiveDispatchForPane(paneKey)
+    const dispatch = paneDispatch(db, known, paneKey)
     // A restored pane's handle is issued on first use, as the killed agent's end hook would.
     const handle = dispatch ? (known ?? this.getTerminalHandleForPaneKey(paneKey)) : null
     if (!dispatch || !handle) {
@@ -184,7 +221,8 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
           terminalLastOutput(
             this.ptysById.get(ptyId)?.incarnationId === incarnationId ? pty : undefined
           )
-        )
+        ),
+      owner
     )
   }
 }

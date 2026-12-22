@@ -11,12 +11,10 @@ import type { RuntimeTerminalSend } from '../../../../../shared/terminal/runtime
 import {
   assertTerminalSendExactPtyBinding,
   canonicalMobileViewportClient,
-  chatAgentPresenceGuard,
   getTerminalSendGuardRefusedReason,
-  partiallyWrittenSend,
-  trackSendWrites,
   terminalInputSourceForClient,
   isTerminalSendGuardNotWritable,
+  terminalSendAfterWrite,
   resolveMobileFloorClientId,
   validateMobileQueryReplyClientId,
   type MobileInputFloorClaimHolder
@@ -35,6 +33,7 @@ import {
   TERMINAL_INPUT_SESSION_METHOD,
   withTerminalInputSequence
 } from './terminal-send-input-sequence'
+import { chatAgentPresenceGuard, partialSend, trackWrites } from './terminal-chat-sends'
 
 // Every refused send reports the same zero-byte result, with the guard's reason when it has one.
 function refusedSend(handle: string, refusedReason?: RuntimeTerminalSend['refusedReason']) {
@@ -113,10 +112,8 @@ export const TERMINAL_SEND_METHODS = [
         // A chat pane's shell is refused when this host knows or just read that its agent left; the client holds the
         // message. An inconclusive read with no recorded exit still sends.
         const chatRefusal = await runtime.chatSendRefusal(params.terminal, params.chatInput)
-        if (
-          (leaf?.ptyId && isTerminalInputPaused(runtime, leaf.ptyId, inputSource)) ||
-          chatRefusal
-        ) {
+        const paused = leaf?.ptyId && isTerminalInputPaused(runtime, leaf.ptyId, inputSource)
+        if (paused || chatRefusal) {
           return refusedSend(params.terminal, chatRefusal)
         }
         if (
@@ -224,7 +221,9 @@ export const TERMINAL_SEND_METHODS = [
               }
             : undefined
         const answered = observeQuestionAnswerSend(params, runtime)
-        const writes = trackSendWrites(params, mobileFloorClientId, mobileFloorClaim)
+        const writes = trackWrites(
+          terminalSendAfterWrite(runtime, params, mobileFloorClientId, mobileFloorClaim)
+        )
         let result
         let acceptedPromptCheckpoint: { send: RuntimeTerminalSend } | undefined
         try {
@@ -233,6 +232,7 @@ export const TERMINAL_SEND_METHODS = [
                 inputKind: 'driving',
                 inputSource,
                 beforeWrite,
+                afterWrite: writes.afterWrite,
                 observationSignal: signal,
                 ...(orchestrationMutation
                   ? {
@@ -273,7 +273,7 @@ export const TERMINAL_SEND_METHODS = [
             return acceptedPromptCheckpoint
           }
           if (writes.any) {
-            return partiallyWrittenSend(params.terminal)
+            return partialSend(params.terminal)
           }
           const refusedReason = getTerminalSendGuardRefusedReason(error)
           if (refusedReason) {

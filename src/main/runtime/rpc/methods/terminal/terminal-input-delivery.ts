@@ -14,9 +14,12 @@ import {
   TERMINAL_INPUT_TOO_LARGE_ERROR,
   isTerminalInputTooLargeWithYield
 } from '../../../../../shared/terminal/input/terminal-input'
+import { isPersonTypedTerminalInput } from '../../../../../shared/terminal/input/terminal-untyped-input'
+import { isDesktopBrowserBridgeHostEnabled } from '../../../desktop-browser-bridge/desktop-browser-bridge-host-state'
+import { noteDesktopBrowserBridgeInputRequester } from '../../../desktop-browser-bridge/desktop-browser-bridge-requester'
+import { getActiveRpcDesktopBridgeRequester } from '../../callers/active-call'
 import type { TerminalViewportClient } from './terminal-stream-types'
 import { getTerminalInputSequenceLedger } from './terminal-input-sequence-ledger'
-import { writeUnverifiable } from '../../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 
 export function terminalInputSourceForClient(
   client: TerminalViewportClient | undefined,
@@ -128,6 +131,9 @@ export async function sendTerminalStreamInput(
     text: string
     client: TerminalViewportClient | undefined
     isMobile: boolean
+    getDesktopBridgeRequesterPeerKey?: () => string | undefined
+    isQueryReply?: boolean
+    supportsQueryReplyInputFlag?: boolean
     arrivedAt?: number
     /** Waits for the provider's handoff; one that may have written is `failed`, not `rejected`. */
     requireWriteSettlement?: boolean
@@ -164,6 +170,13 @@ export async function sendTerminalStreamInput(
     const outcome = streamInputOutcome(result)
     if (outcome === 'rejected') {
       floorClaim.current?.rollback()
+    } else if (outcome === 'delivered' && !args.isQueryReply) {
+      noteDesktopBridgeTerminalInput(
+        runtime,
+        args.terminal,
+        () => args.getDesktopBridgeRequesterPeerKey?.(),
+        { text: args.text, excludeQueryReplies: !args.supportsQueryReplyInputFlag }
+      )
     }
     return outcome
   } catch (error) {
@@ -204,21 +217,6 @@ export async function commitMobileInputFloorClaim(
   }
 }
 
-/** A chat send's check again at each write: the agent can leave while the send waits for focus or between chunks. */
-export function chatAgentPresenceGuard(
-  runtime: Pick<OrcaRuntimeService, 'chatSendRefusal'>,
-  params: { terminal: string; chatInput?: true }
-): (() => Promise<void>) | undefined {
-  if (params.chatInput !== true) {
-    return undefined
-  }
-  return async () => {
-    if (await runtime.chatSendRefusal(params.terminal, true)) {
-      throw new Error('terminal_guard_agent_exited')
-    }
-  }
-}
-
 export function getTerminalSendGuardRefusedReason(
   error: unknown
 ): 'no-agent' | 'permission' | 'approval-unseen' | 'agent-exited' | undefined {
@@ -243,6 +241,65 @@ export function isTerminalSendGuardNotWritable(error: unknown): boolean {
   return message.includes('terminal_guard_not_writable')
 }
 
+function noteDesktopBridgeTerminalInput(
+  runtime: { getRuntimeId(): string },
+  terminal: string,
+  getPeerKey: () => string | undefined,
+  input: { enter?: unknown; interrupt?: unknown; text?: string; excludeQueryReplies?: boolean }
+): void {
+  const peerKey = isDesktopBrowserBridgeHostEnabled() ? getPeerKey() : undefined
+  if (
+    peerKey &&
+    (input.enter === true ||
+      input.interrupt === true ||
+      (typeof input.text === 'string' &&
+        isPersonTypedTerminalInput(input.text, {
+          excludeQueryReplies: input.excludeQueryReplies
+        })))
+  ) {
+    noteDesktopBrowserBridgeInputRequester(runtime, { kind: 'terminal', id: terminal }, peerKey)
+  }
+}
+
+export function terminalSendAfterWrite(
+  runtime: { getRuntimeId(): string },
+  params: {
+    terminal: string
+    inputKind?: string
+    enter?: unknown
+    interrupt?: unknown
+    text?: string
+  },
+  mobileFloorClientId: string | null,
+  mobileFloorClaim: MobileInputFloorClaimHolder
+): (() => Promise<void>) | undefined {
+  const peerKey =
+    isDesktopBrowserBridgeHostEnabled() && params.inputKind !== 'query-reply'
+      ? getActiveRpcDesktopBridgeRequester()?.peerKey
+      : undefined
+  const shouldPin =
+    Boolean(peerKey) &&
+    (params.enter === true ||
+      params.interrupt === true ||
+      (typeof params.text === 'string' && isPersonTypedTerminalInput(params.text)))
+  const shouldCommitFloor = params.inputKind !== 'query-reply' && Boolean(mobileFloorClientId)
+  if (!shouldPin && !shouldCommitFloor) {
+    return undefined
+  }
+  return async () => {
+    if (shouldPin && peerKey) {
+      noteDesktopBrowserBridgeInputRequester(
+        runtime,
+        { kind: 'terminal', id: params.terminal },
+        peerKey
+      )
+    }
+    if (shouldCommitFloor) {
+      await commitMobileInputFloorClaim(mobileFloorClaim)
+    }
+  }
+}
+
 export function assertTerminalSendExactPtyBinding(
   runtime: OrcaRuntimeService,
   handle: string,
@@ -256,34 +313,4 @@ export function assertTerminalSendExactPtyBinding(
     // Fall through to the stable guarded-send result below.
   }
   throw new Error('terminal_guard_not_writable')
-}
-
-/** A send that failed after some of its bytes went out: what arrived is unknown, so it is never reported as refused. */
-export function partiallyWrittenSend(handle: string) {
-  return {
-    send: {
-      handle,
-      accepted: false,
-      bytesWritten: 0,
-      writeSettlement: writeUnverifiable('partial_write', true)
-    }
-  }
-}
-
-/** A send's afterWrite: notes that bytes went out, and commits a deliberate mobile send's floor claim. */
-export function trackSendWrites(
-  params: { inputKind?: string },
-  mobileFloorClientId: string | null | undefined,
-  claim: MobileInputFloorClaimHolder
-) {
-  const writes = {
-    any: false,
-    afterWrite: async (): Promise<void> => {
-      writes.any = true
-      if (params.inputKind !== 'query-reply' && mobileFloorClientId) {
-        await commitMobileInputFloorClaim(claim)
-      }
-    }
-  }
-  return writes
 }

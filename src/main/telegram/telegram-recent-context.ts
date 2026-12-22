@@ -3,13 +3,11 @@ import type { Bot } from '../../shared/bot-types'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
 import { formatConnectorFileLines } from '../../shared/connectors/connector-file-line'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
-import {
-  canIncludeLocalGroupAttachments,
-  localConnectorContextItem,
-  localSenderRole
-} from '../local-connectors/admission'
+import { localConnectorContextItem } from '../local-connectors/admission'
+import { canIncludeLocalGroupAttachments, localSenderRole } from '../local-connectors/sender-role'
 import { formatTelegramMessageRef } from './telegram-action-refs'
-import type { TelegramAttachmentEntry } from './telegram-media'
+import type { TelegramMessage } from './telegram-api-types'
+import { listTelegramAttachments, type TelegramAttachmentEntry } from './telegram-media'
 
 export const TELEGRAM_RECENT_CONTEXT_MAX_MESSAGES = 20
 export const TELEGRAM_RECENT_CONTEXT_MAX_RINGS = 256
@@ -37,6 +35,22 @@ export class TelegramRecentContext {
   constructor(options?: { maxMessages?: number; maxRings?: number }) {
     this.maxMessages = options?.maxMessages ?? TELEGRAM_RECENT_CONTEXT_MAX_MESSAGES
     this.maxRings = options?.maxRings ?? TELEGRAM_RECENT_CONTEXT_MAX_RINGS
+  }
+
+  pushMessage(
+    telegramBotId: string,
+    topicId: number | undefined,
+    msg: TelegramMessage,
+    sender: { id: string; name: string }
+  ): void {
+    this.push(telegramBotId, msg.chat.id, topicId, {
+      messageId: msg.message_id,
+      senderId: sender.id,
+      senderName: sender.name,
+      text: msg.text ?? msg.caption ?? '',
+      attachments: listTelegramAttachments(msg),
+      timestampSec: msg.date
+    })
   }
 
   push(
@@ -84,12 +98,15 @@ export class TelegramRecentContext {
     telegramBotId: string,
     chatId: number,
     topicId: number | undefined,
-    excludeMessageId?: number
+    excludeMessageId?: number,
+    afterMessageId?: number
   ): TelegramRecentMessage[] {
     const list = this.perBot.get(telegramBotId)?.get(ringKey(chatId, topicId)) ?? []
-    return excludeMessageId === undefined
-      ? [...list]
-      : list.filter((m) => m.messageId !== excludeMessageId)
+    return list.filter(
+      (m) =>
+        (excludeMessageId === undefined || m.messageId !== excludeMessageId) &&
+        (afterMessageId === undefined || m.messageId > afterMessageId)
+    )
   }
 
   findMessage(botId: string, chatId: number, topicId: number | undefined, messageId: number) {
@@ -103,10 +120,18 @@ export class TelegramRecentContext {
     topicId: number | undefined,
     excludeMessageId: number | undefined,
     bot: Pick<Bot, 'members'>,
-    ownerUserId: string | null | undefined
+    ownerUserId: string | null | undefined,
+    afterMessageId?: number
   ): ConnectorContextItem[] {
+    const list = this.perBot.get(telegramBotId)?.get(ringKey(chatId, topicId)) ?? []
     const chatStr = String(chatId)
-    return this.readExcluding(telegramBotId, chatId, topicId, excludeMessageId).map((m) => {
+    const items: ConnectorContextItem[] = this.readExcluding(
+      telegramBotId,
+      chatId,
+      topicId,
+      excludeMessageId,
+      afterMessageId
+    ).map((m) => {
       const files = m.attachments?.length
         ? formatConnectorFileLines(
             m.attachments.map(({ id, kind, name, mimeType: type }) => ({ id, kind, name, type })),
@@ -133,6 +158,10 @@ export class TelegramRecentContext {
         localSenderRole(bot, 'telegram', telegramBotId, ownerUserId, m.senderId)
       )
     })
+    if (afterMessageId !== undefined && !list.some((m) => m.messageId === afterMessageId)) {
+      items.unshift({ kind: 'unreadable' })
+    }
+    return items
   }
 
   migrateChat(telegramBotId: string, oldChatId: number, newChatId: number): void {
