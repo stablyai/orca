@@ -228,20 +228,20 @@ it('returns only the requested turn’s reply after identical prompts and a rest
   expect(cleared).not.toHaveProperty('reply')
 })
 
-it.each(['oversized', 'rewound'] as const)(
+it.each(['oversized', 'rewound', 'advanced', 'expired'] as const)(
   'withholds the reply when the journal is %s',
   async (fault) => {
     const { send, rig: current } = await start()
     const { chat } = receiptOf(await send(REQUEST_A, 'question'))
     await finishReply(current, chat.operationId, REQUEST_A, 'answer')
     const { readAgentSendVerdict } = await import('./agent-conversation-wait')
-    const result = await readAgentSendVerdict(
-      replyReadFault(current, fault),
-      chat,
-      true,
-      undefined,
-      true
-    )
+    const controller = new AbortController()
+    const host = replyReadFault(current, fault, controller)
+    const result = await readAgentSendVerdict(host, chat, true, controller.signal, true)
+    if (fault === 'advanced') {
+      expect(result).toEqual({ status: 'unproven', reason: 'journal_changed' })
+      return
+    }
     expect(result).toEqual(
       fault === 'rewound'
         ? { status: 'fenced', reason: 'context_replaced' }

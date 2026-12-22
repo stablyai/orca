@@ -311,7 +311,7 @@ Every agent, chat or terminal, has an Orca session ID (`orca_session_id:<id>`), 
 
 Use `orca agent wait <request-id> --reply --json` to get Orca’s reply to this message even if other messages followed. As with bot replies, Orca can join several trailing assistant paragraphs from the same turn. It excludes tool output, reasoning and subagent text. Orca returns `result.reply.text` only for a successful turn that answered this message alone. Shared turns, failures and cancellations never include a reply. Check the outcome even when the command exits 0.
 
-For a successful turn of its own, `result.reply.unavailable` explains a missing answer. Reasons include `no_text` for a quiet turn, `incomplete` for shortened records, `too_large` for text over 256 KiB when JSON encoded, and `unsupported_host` for an older host. The latest message from `agent read` may belong to another request.
+For a successful turn of its own, `result.reply.unavailable` explains a missing answer. Reasons include `no_text` for a quiet turn, `incomplete` for shortened records or a reply read that ran out of time, `too_large` for text over 256 KiB when JSON encoded, and `unsupported_host` for an older host. A chat that changes during the final check can return `unproven` with reason `journal_changed`. Repeat the wait for the same request ID. The latest message from `agent read` may belong to another request.
 
 ## Bots
 

@@ -92,6 +92,25 @@ export async function readAgentSendVerdict(
   if (!reply || done.turn !== 'own' || done.outcome !== 'success') {
     return done
   }
+  try {
+    return await readMatchedReply(host, chat, turnItemId, done, signal)
+  } catch (error) {
+    // Optional text can time out after the ordinary wait has already proved completion.
+    if (signal?.aborted) {
+      return { ...done, reply: { unavailable: 'incomplete' } }
+    }
+    throw error
+  }
+}
+
+async function readMatchedReply(
+  host: StructuredSendObservationHost,
+  chat: AgentSendChatTarget,
+  turnItemId: string,
+  done: Extract<WaitVerdict, { status: 'done' }>,
+  signal?: AbortSignal
+): Promise<WaitVerdict> {
+  const { sessionId, operationId } = chat
   // A large prose window can exceed the reader budget even for a small reply.
   const target = { sessionId, clientMessageId: operationId }
   const full = await observeStructuredSend(
@@ -133,6 +152,11 @@ export async function readAgentSendVerdict(
   ) {
     return { status: 'fenced', reason: 'context_replaced' }
   }
+  // A rewind inside a cleared context can preserve the epoch while advancing the head.
+  if (cursor.sequence !== current.journal.cursor.sequence) {
+    return { status: 'unproven', reason: 'journal_changed' }
+  }
+  signal?.throwIfAborted()
   return {
     ...done,
     reply: full ? turnReply(full.journal, turnItemId) : { unavailable: 'incomplete' }

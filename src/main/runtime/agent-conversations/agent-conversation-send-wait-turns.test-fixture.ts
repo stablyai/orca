@@ -133,10 +133,11 @@ export async function clearChat(current: QueuedMessageTestRig) {
   ).toMatchObject({ ok: true })
 }
 
-/** Keep the real journal reads except for one failed prose read or an epoch change after it. */
+/** Inject one failure or change between the evidence read and reply publication. */
 export function replyReadFault(
   current: QueuedMessageTestRig,
-  fault: 'oversized' | 'rewound'
+  fault: 'oversized' | 'rewound' | 'advanced' | 'expired',
+  controller: AbortController
 ): StructuredSendObservationHost {
   return {
     currentWork: (...args) => current.host.currentWork(...args),
@@ -152,6 +153,13 @@ export function replyReadFault(
         },
         cursor: async () => {
           const cursor = await reads.cursor()
+          if (fault === 'expired') {
+            controller.abort()
+            controller.signal.throwIfAborted()
+          }
+          if (fault === 'advanced') {
+            return { ...cursor, sequence: cursor.sequence + 1 }
+          }
           return fault === 'rewound' ? { ...cursor, epoch: 'after-rewind' } : cursor
         }
       }
