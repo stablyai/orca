@@ -36,7 +36,7 @@ export function useBotDashboardFacts(): { facts: BotDashboardFact[]; groups: rea
       ),
     [bots, groups, workspaces]
   )
-  const homeWorkers = useBotHomeWorkers(rows)
+  const homeWorkers = useBotHomeWorkers(rows, rows.length)
   const workersByHostIdentity = useMemo(
     () =>
       new Map(
@@ -63,7 +63,7 @@ export function useBotDashboardFacts(): { facts: BotDashboardFact[]; groups: rea
           ownerAsked: fact.ownerAsked,
           status: fact.status,
           paused: fact.paused,
-          down: fact.down
+          down: fact.hostDown !== null
         }),
         // A down host's cached unread mark is stale, as its row shows.
         unread: fact.unread && !isBotHostDown(fact.bot.hostId),
