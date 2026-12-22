@@ -56,7 +56,7 @@ export function useNativeChatSideChatCommand(args: {
   structuredTransport:
     | Pick<
         NativeChatStructuredComposerTransport,
-        'sessionId' | 'onError' | 'capturePresentation' | 'sideChat'
+        'sessionId' | 'onError' | 'capturePresentation' | 'sideChat' | 'harnessSwitch'
       >
     | undefined
   picker: Pick<NativeChatPickerState, 'isPickedSkill' | 'completeItem'> & {
@@ -95,7 +95,16 @@ export function useNativeChatSideChatCommand(args: {
       if (!structuredTransport || !sideChat || !command || isPickedSkill(draft)) {
         return false
       }
-      const { onError, sessionId } = structuredTransport
+      const { onError, sessionId, harnessSwitch } = structuredTransport
+      if (harnessSwitch?.pickedTargetSelection) {
+        onError(
+          translate(
+            'components.native-chat.sideChat.pendingSwitch',
+            'Side chats use the original agent. Switch back to it or send a regular message to change agents first.'
+          )
+        )
+        return true
+      }
       const draftScopeKey = structuredAgentSessionDraftScopeKey(sessionId)
       const submitted = readNativeChatComposerDraft(draftScopeKey)
       if (
