@@ -68,13 +68,16 @@ export function crossHostReader(id: symbol | null, d?: Keys | null, r?: Keys) {
 }
 export const remotePurposesCacheSizeForTests = () => pCache.size
 export const watchRelayFeed = (f: RelayHostsFeed, fn: () => void) => f.observe(fn)
+const isFresh = (at: number | null) => at !== null && Date.now() - at < 60_000
 const readP = (k: string, src: number, inst: string | null, ep?: string) => {
   const e = pCache.get(k)
-  const ok = ep === undefined || (e?.m[2] === ep && Date.now() - e.at < 60_000)
+  const ok = ep === undefined || (e?.m[2] === ep && isFresh(e.at))
   return e && e.m[0] === src && !!inst && e.m[1] === inst && ok ? e.map : undefined
 }
-const curBots = (k: string, src: number, inst: string | null, ep: string) =>
-  store.listedHostBotsEpoch(k) === ep ? store.readListedHostBotsForSource(k, src, inst) : undefined
+const curBots = (k: string, src: number, inst: string | null, ep: string, stale = false) =>
+  (stale || isFresh(store.listedHostBotsUpdatedAt(k))) && store.listedHostBotsEpoch(k) === ep
+    ? store.readListedHostBotsForSource(k, src, inst)
+    : undefined
 const verifiedInst = (k: string, src: number, raw: string | null, ep: string, off: boolean) => {
   const m = raw || off ? null : store.listedHostBotsMeta(k)
   return raw || off ? raw : m?.source === src && m.epoch === ep ? (m.installationId ?? null) : null
@@ -103,7 +106,13 @@ function projectHost(prev: StagedHost | undefined, s: Target, [bots, purposes, t
   const slice = { ...scope, byId: new Map(mentionBots.map((m) => [m.id, m])) }
   return { sig, meta, bots, purposes, t, mentionBots, slice }
 }
-export function syncCachedHost(staged: Staged, s: Target, feed: Feed, t: Translate) {
+export const reprojectScope = (st: ReturnType<typeof emptyScope>, t: Translate) =>
+  [...st.staged].reduce((ch, [k, p]) => {
+    const s = st.byKey.get(k)
+    const n = s ? projectHost(p, s, [p.bots, p.purposes, t, p.meta]) : p
+    return n !== p ? (st.staged.set(k, n), true) : ch
+  }, false)
+export function syncCachedHost(staged: Staged, s: Target, feed: Feed, t: Translate, push = false) {
   void (feed && s.exec !== L && hRead.botRelayFeeds.set(s.rpcClient, feed))
   const [k, [src, rawInst, ep]] = [s.hostKey, hostMeta(s, feed)]
   const [inst, rawPrev] = [verifiedInst(k, src, rawInst, ep, s.offline), staged.get(k)]
@@ -111,9 +120,10 @@ export function syncCachedHost(staged: Staged, s: Target, feed: Feed, t: Transla
   const wrongId = rawPrev && (rawPrev.meta[0] !== src || !inst || rawPrev.meta[1] !== inst)
   const bad = Boolean(wrongId || (rawPrev && !s.offline && !listed && rawPrev.meta[2] === ep))
   const prev = bad ? (dropHost(staged, k), undefined) : rawPrev
-  const bots = s.offline ? (prev?.bots ?? listed) : curBots(k, src, inst, ep)
+  const bots = s.offline ? (prev?.bots ?? listed) : curBots(k, src, inst, ep, push)
   const offP = prev?.purposes ?? readP(k, src, inst) ?? NO_P
-  const p = s.offline ? offP : bots?.length ? readP(k, src, inst, ep) : NO_P
+  const onP = bots?.length ? (readP(k, src, inst, ep) ?? (push ? prev?.purposes : undefined)) : NO_P
+  const p = s.offline ? offP : onP
   if (!bots || !p || !inst) {
     return { fetch: !s.offline, changed: bad, jobId: `${k}\0${src}\0${ep}` }
   }
@@ -141,17 +151,21 @@ export async function fetchAndStageHost(st: Staged, s: Target, f: Feed, gT: GetT
     }
     let p = bots.length ? readP(k, src, inst, ep) : NO_P
     if (!p) {
-      const o = await botRoster.request(s.rpcClient, { withoutChats: true }).catch(() => null)
-      if (o && w() && hRead.botListEpoch(s.rpcClient, s.exec, f) === ep) {
-        const rows = botRoster.interpret(o).bots
-        p = new Map(rows.flatMap((b) => (b.specialty ? [[b.id, b.specialty]] : [])))
-        pCache.set(k, { map: p, at: Date.now(), m: [src, inst, ep] })
+      try {
+        const o = await botRoster.request(s.rpcClient, { withoutChats: true })
+        if (w() && hRead.botListEpoch(s.rpcClient, s.exec, f) === ep) {
+          const rows = botRoster.interpret(o).bots
+          p = new Map(rows.flatMap((b) => (b.specialty ? [[b.id, b.specialty]] : [])))
+          pCache.set(k, { map: p, at: Date.now(), m: [src, inst, ep] })
+        }
+      } catch {
+        p = NO_P
       }
     }
-    const prev = st.get(k)
-    const next = w() ? projectHost(prev, s, [bots, p ?? NO_P, gT(), [src, inst, ep]]) : null
+    const [cur, prev] = [w() ? curBots(k, src, inst, ep, true) : undefined, st.get(k)]
+    const next = cur ? projectHost(prev, s, [cur, p ?? NO_P, gT(), [src, inst, ep]]) : null
     const emp = prev?.mentionBots.length ? 'flush' : 'empty'
-    return next ? (st.set(k, next), next === prev ? 'empty' : bots.length ? 'staged' : emp) : 'skip'
+    return next ? (st.set(k, next), next === prev ? 'empty' : cur?.length ? 'staged' : emp) : 'skip'
   }
   return (await lim.run(run, { wanted: w }).catch(() => undefined)) ?? 'skip'
 }

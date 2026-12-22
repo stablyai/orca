@@ -18,7 +18,8 @@ import {
   countIo,
   expectIoAtScale
 } from '../../../../../../src/shared/testing/operation-count.test-support'
-import { evictUnwatchedHostBots, publishHostBots } from '../../../../bots/host-bot-store'
+import * as hStore from '../../../../bots/host-bot-store'
+const { publishHostBots } = hStore
 import * as hRead from '../../../../bots/host-bots-read'
 import type { PhoneBot } from '../../../../bots/host-bots-operations'
 import * as roomMentions from '../../../../../../src/shared/native-chat/input/native-chat-room-mentions'
@@ -75,9 +76,9 @@ vi.mock('../../../../transport/connection/rpc-client-context-contract', () => ({
   useOptionalRpcClientContext: () => rpcState.current
 }))
 
-const stableTranslate = (_key: string, fallback?: string) => fallback ?? ''
+let curT = (_k: string, f?: string) => f ?? ''
 vi.mock('../../../../i18n/use-mobile-translation', () => ({
-  useMobileTranslation: () => stableTranslate
+  useMobileTranslation: () => curT
 }))
 vi.mock('./mobile-native-chat-recent-mentions', () => ({
   useMobileNativeChatRecentMentions: () => [],
@@ -310,21 +311,17 @@ describe('open @ menu operation-count contract (#69245)', () => {
   const runScale = async (n: number, mode: 'cold' | 'extras' | 'reopen' | 'mixed') => {
     const [id, hosts, client] = [`sc-${n}-${mode}`, makeRelayHosts(n), createFakeRpcClient()]
     const [hostKey, isR, isM] = [hRead.hostBotsKey(id), mode === 'reopen', mode === 'mixed']
-    const hasP = isR || isM
     let [inF, pk, fail1, open, sib, surv] = [0, 0, mode === 'extras', false, false, false]
-    let [sibM, sibU] = [0, 0]
-    const [sent, queue]: [string[], (() => void)[]] = [[], []]
-    const loc = makeBot('local-1', 'Local')
+    const [sent, queue, sc]: [string[], (() => void)[], [number, number]] = [[], [], [0, 0]]
+    const [loc, fp] = [makeBot('local-1', 'Local'), 'S7Bvjk46dxXSAdVz0KpCN2LlXavWGiwCJ4-lbMbSlOA']
     const rem10 = Array.from({ length: 10 }, (_, j) => makeBot(`b-${j}`, `B${j}`))
     const mkP = (i: number) => ({ hostId: `p-${id}-${i}`, client: createFakeRpcClient() })
-    const peers = hasP ? Array.from({ length: n }, (_, i) => mkP(i)) : []
-    const fp = 'S7Bvjk46dxXSAdVz0KpCN2LlXavWGiwCJ4-lbMbSlOA'
-    const sRow = { ...makePairedServers(1)[0]!, serverKey: fp }
-    if (hasP) {
-      const [c0, pub] = [makePairedCatalog(1)[0]!, 'BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=']
-      const ps = peers.map((p) => ({ ...c0, id: p.hostId, name: p.hostId, publicKeyB64: '' }))
-      catalogState.entries.splice(0, 999, { ...c0, id, publicKeyB64: pub }, ...ps)
-    }
+    const peers = isR || isM ? Array.from({ length: n }, (_, i) => mkP(i)) : []
+    const [sRow, c0] = [{ ...makePairedServers(1)[0]!, serverKey: fp }, makePairedCatalog(1)[0]!]
+    const catOf = (hId: string, k = '') => ({ ...c0, id: hId, name: hId, publicKeyB64: k })
+    const pub = 'BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc='
+    const cList = [catOf(id, pub), ...peers.map((p) => catOf(p.hostId))]
+    void ((isR || isM) && catalogState.entries.splice(0, 999, ...cList))
     const attach = (c: FakeRpcClient, pId?: string) => {
       const base = c.sendRequest.bind(c)
       c.sendRequest = (m, p, o) => {
@@ -335,13 +332,13 @@ describe('open @ menu operation-count contract (#69245)', () => {
         const fail = fail1 && t === 'runtime:srv-0' && m === 'bots.list' && !(fail1 = false)
         const inst = pId ? `inst-${pId}` : t ? `inst-${t.slice(8)}` : 'inst-desktop'
         const st = { capabilities: [...CAPABILITIES], hostDescriptor: { installationId: inst } }
-        const bots = pId || t ? rem10 : [loc]
+        const [bots, sp] = [pId || t ? rem10 : [loc], pId || t ? 'Pull request review' : 'Reviews']
         const map: Record<string, unknown> = {
           [MOBILE_RELAY_HOSTS_LIST_METHOD]: { hosts: isR ? [] : hosts },
           'status.get': st,
           'pairedServerAsks.servers': { servers: pId ? [sRow] : [] },
           'bots.list': { bots, botsEnabled: true, hideBotCreatedWorkspaces: false },
-          'bots.roster': { bots: [{ id: pId || t ? 'b-0' : 'local-1', specialty: 'Reviews' }] }
+          'bots.roster': { bots: [{ id: pId || t ? 'b-0' : 'local-1', specialty: sp }] }
         }
         const ok = () => req.resolve(rpcSuccess('r', map[m] ?? {}))
         return (queue.push(() => void (fail ? req.reject(new Error('f')) : ok())), pr)
@@ -351,20 +348,18 @@ describe('open @ menu operation-count contract (#69245)', () => {
     const [qc, h] = [new QueryClient(), createElement]
     const pOpt = { clientId: hRead.botClientId(client) }
     const pKey = hostQueryOptions(botPurposesQuery, client, id, { exec: 'local' }, pOpt).queryKey
-    if (hasP) {
+    if (isR || isM) {
       publishHostBots(hostKey, { bots: [loc], hideBotCreated: false })
       qc.setQueryData(pKey, new Map([['local-1', 'Old']]), { updatedAt: Date.now() - 5000 })
     }
     const avSpy = vi.spyOn(avatarFacts, 'mobileBotAvatarSource')
     const rkSpy = vi.spyOn(roomMentions, 'rankNativeChatRoomMembers')
-    let api!: MentionBots
     const men = { mode: 'mention', query: '', triggerKey: '@:0', start: 0, end: 1 } as const
     const tgt0 = { client, hostKey, pairedHostId: id }
+    let api!: MentionBots
     let cur = tgt0
-    const Sib = () => {
-      useMobileNativeChatMentionBots(false, tgt0)
-      return (useEffect(() => ((sibM += 1), () => void (sibU += 1)), []), null)
-    }
+    const eSib = () => ((sc[0] += 1), () => void (sc[1] += 1))
+    const Sib = () => (useMobileNativeChatMentionBots(false, tgt0), useEffect(eSib, []), null)
     const Surv = () => (useBotPurposes(client, id, 'local', true), null)
     const Probe = (p: { open: boolean; sibling: boolean; surv: boolean; cur: typeof tgt0 }) => {
       api = useMobileNativeChatMentionBots(true, p.cur)!
@@ -377,15 +372,16 @@ describe('open @ menu operation-count contract (#69245)', () => {
     const g3 = { protocolVersion: 1, minCompatibleMobileVersion: 1 }
     const g4 = { hostCapabilities: [...CAPABILITIES], hostInstallationId: 'inst-desktop' }
     const gates = { ...g1, ...g2, ...g4, hostProtocolWindow: g3 }
-    const [all, sub] = [[{ hostId: id, client }, ...peers], () => () => {}]
-    const [getState, getAllClients] = [() => 'connected', () => all]
-    const ctx = { getState, getAllClients, subscribeAllHosts: sub, subscribeHostState: sub }
-    rpcState.current = hasP ? ctx : null
+    const all = [{ hostId: id, client }, ...peers]
+    const [hS, stMap] = [new Map<string, () => void>(), new Map<string, string>()]
+    const subscribeHostState = (k: string, f: () => void) => (hS.set(k, f), () => void hS.delete(k))
+    const subscribeAllHosts = (fn: () => void) => subscribeHostState('', fn)
+    const [getState, getAllClients] = [(k: string) => stMap.get(k) ?? 'connected', () => all]
+    const ctx = { getState, getAllClients, subscribeAllHosts, subscribeHostState }
+    rpcState.current = isR || isM ? ctx : null
     const P = HostStatusGatesContext.Provider
-    const mk = () => {
-      const pv = h(P, { value: gates }, h(Probe, { open, sibling: sib, surv, cur }))
-      return h(QueryClientProvider, { client: qc }, pv)
-    }
+    const pr = () => h(P, { value: gates }, h(Probe, { open, sibling: sib, surv, cur }))
+    const mk = () => h(QueryClientProvider, { client: qc }, pr())
     let r!: ReactTestRenderer
     act(() => void (r = create(mk())))
     const drain = async (stop?: () => boolean) => {
@@ -396,22 +392,25 @@ describe('open @ menu operation-count contract (#69245)', () => {
     }
     const upd = () => act(() => r.update(mk()))
     const setOpen = (v: boolean) => ((open = v), act(() => (api.opened(v), r.update(mk()))))
-    const emit = () =>
-      act(() => client.streams.at(-1)?.emit({ type: 'botsChanged', kinds: ['bot'] }))
+    const em = () => act(() => client.streams.at(-1)?.emit({ type: 'botsChanged', kinds: ['bot'] }))
     void (setOpen(true), await act(async () => void (await Promise.resolve())))
     if (isR) {
       await drain(() => sent.length >= 6 && inF === 4)
       act(() => client.streams[0]?.emit({ type: 'ready' }))
-      void (emit(), setOpen(false), await drain(), expect(sent.includes('bots.roster')).toBe(false))
+      void (em(), setOpen(false), await drain(), expect(sent.includes('bots.roster')).toBe(false))
       void (setOpen(true), await drain(() => sent.length >= 13 && inF === 4))
       void ((sib = true), upd(), (sib = false), upd())
-      expect(`${inF},${sibM},${sibU}`).toBe('4,1,1')
+      expect(`${inF},${sc[0]},${sc[1]}`).toBe('4,1,1')
+    }
+    if (isM) {
+      await drain(() => sent.includes('bots.roster@runtime:srv-0'))
+      act(() => hStore.publishHostBot(`${id}\nruntime:srv-0`, { ...rem10[0]!, name: 'Ed0' }, qc))
     }
     void (!isR && !isM && expect(sent[0]).toBe('status.get'), await drain())
     if (isR && n === 5) {
       const rCnt = () => sent.filter((s) => s === 'bots.roster').length
       const [n0, spy] = [rCnt(), vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5000)]
-      void ((surv = true), upd(), emit(), setOpen(false), await drain(), spy.mockRestore())
+      void ((surv = true), upd(), em(), setOpen(false), await drain(), spy.mockRestore())
       void (expect(rCnt()).toBe(n0 + 1), (surv = false), setOpen(true), await drain())
     }
     const coldProj = avSpy.mock.calls.filter(([b]) => b.id !== 'local-1').length
@@ -421,23 +420,33 @@ describe('open @ menu operation-count contract (#69245)', () => {
     const remRows = api.bots.filter((b) => b.server || b.client).length
     if (isM) {
       const [p0, bRef, pRef] = [avSpy.mock.calls.length, api.bots, api.findPillBot]
-      const lkSpy = vi.spyOn(tgt, 'createScopedBotLookup')
+      const lk = vi.spyOn(tgt, 'createScopedBotLookup')
       for (let i = 0; i < 10; i++) {
         void (setOpen(false), setOpen(true), await drain())
       }
-      const f = api.findPillBot!
-      const w = `${avSpy.mock.calls.length - p0},${lkSpy.mock.calls.length},${api.bots === bRef},${f === pRef}`
-      const pills = `${f('b-0', 'srv-0')?.server},${f('b-0', undefined, `inst-p-${id}-0`)?.client}`
+      const f = (a: string, b?: string, x?: string) => api.findPillBot?.(a, b, x)
+      const w = `${avSpy.mock.calls.length - p0},${lk.mock.calls.length},${api.bots === bRef},${api.findPillBot === pRef}`
+      const pills = `${f('b-0', 'srv-0')?.server},${f('b-0', 'srv-0')?.name},${f('b-0', undefined, `inst-p-${id}-0`)?.client}`
+      const [s0, pL] = [sent.length, mkP(9)]
+      void ((curT = (_k, fb) => `FR:${fb ?? ''}`), upd())
+      const tr = `${sent.length - s0},${f('b-0', 'srv-0')?.purpose}`
+      const iL = ((curT = (_k, fb) => fb ?? ''), `inst-${pL.hostId}`)
+      void (attach(pL.client, pL.hostId), catalogState.entries.push(catOf(pL.hostId)), all.push(pL))
+      void (stMap.set(pL.hostId, 'connecting'), act(() => hS.get('')?.()))
+      const preL = (await drain(), !!f('b-0', undefined, iL))
+      void (stMap.set(pL.hostId, 'connected'), act(() => hS.get(pL.hostId)?.()))
+      const late = (await drain(), `${preL},${f('b-0', undefined, iL)?.client}`)
       const p0h = (setOpen(false), peers[0]!)
       cur = { client: p0h.client, hostKey: hRead.hostBotsKey(p0h.hostId), pairedHostId: p0h.hostId }
       void (upd(), (cur = tgt0), upd())
-      const sw = `${api.bots.filter((b) => b.server || b.client).length},${!!api.findPillBot?.('b-0', 'srv-0')}`
-      expect(`${w}|${pills}|${sw}`).toBe(`0,0,true,true|srv-0,inst-p-${id}-0|0,false`)
+      const sw = `${api.bots.filter((b) => b.server || b.client).length},${!!f('b-0', 'srv-0')}`
+      const ex = `0,0,true,true|srv-0,Ed0,inst-p-${id}-0|0,FR:Pull request review|false,${iL}|0,false`
+      expect(`${w}|${pills}|${tr}|${late}|${sw}`).toBe(ex)
     }
+    const wch = hStore.evictUnwatchedHostBots(hostKey)
     const rOk = `${api.bots[0]?.purpose},${sent.includes('bots.roster')}`
-    const watched = evictUnwatchedHostBots(hostKey)
     await act(async () => (api.opened(false), r.unmount()))
-    const sz = `${watched},${mobilePairedServerHostStore.getSnapshot().size},${remotePurposesCacheSizeForTests()}`
+    const sz = `${wch},${mobilePairedServerHostStore.getSnapshot().size},${remotePurposesCacheSizeForTests()}`
     void (isR && expect(rOk).toBe('Reviews,true'), isM && expect(sz).toBe('false,0,0'))
     ;[catalogState.entries.length, rpcState.current] = [0, null]
     return (vi.restoreAllMocks(), [pk, coldProj, coldRank, remRows])

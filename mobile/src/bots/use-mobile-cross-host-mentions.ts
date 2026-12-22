@@ -30,25 +30,23 @@ export function useMobileCrossHostMentions(p: {
   executionHost?: ExecutionHostId
   t: Translate
 }) {
-  const { open, enabled, client, hostKey, pairedHostId, t } = p
-  const exec = p.executionHost ?? L
+  const { open, enabled, client, hostKey, pairedHostId, t, executionHost: exec = L } = p
   const [rpcCtx, gates] = [useOptionalRpcClientContext(), useOptionalHostProtocolGates()]
   const ok = enabled && client && hostKey && pairedHostId
   const scopeKey = ok ? `${pairedHostId}\0${hostKey}\0${botClientId(client)}\0${exec}` : ''
   const [published, setPublished] = useState(h.EMPTY_CROSS_HOST)
   const stateRef = useRef<ReturnType<typeof h.emptyScope> | null>(null)
   const readerRef = useRef<symbol | null>(null)
-  const refs = useRef({ t, gates })
-  useEffect(() => void (refs.current = { t, gates }), [t, gates])
+  const [refs, reprojRef] = [useRef({ t, gates }), useRef<(() => void) | null>(null)]
+  useEffect(() => void ((refs.current = { t, gates }), reprojRef.current?.()), [t, gates])
   useEffect(() => {
     const clr = () => ((readerRef.current = null), (stateRef.current = null))
     if (!scopeKey) {
       return void clr()
     }
     const id = (readerRef.current = Symbol())
-    h.crossHostReader(id)
     const drop = () => setPublished((p) => (p.scopeKey === scopeKey ? h.EMPTY_CROSS_HOST : p))
-    return () => (clr(), h.crossHostReader(id, null), drop())
+    return (h.crossHostReader(id), () => (clr(), h.crossHostReader(id, null), drop()))
   }, [scopeKey])
   useEffect(() => {
     if (!open || !scopeKey || !client || !hostKey || !pairedHostId) {
@@ -58,10 +56,9 @@ export function useMobileCrossHostMentions(p: {
     const st = curSt?.scopeKey === scopeKey ? curSt : (stateRef.current = h.emptyScope(scopeKey))
     const inter = readViewBase(client).requestRoute?.(undefined)?.intermediary
     const fb = rpcCtx?.getAllClients().find((e) => e.hostId === pairedHostId)?.client
-    const dk = exec === L ? client : (inter ?? fb ?? null)
-    const env = botMentionServer(exec)
+    const [env, dk] = [botMentionServer(exec), exec === L ? client : (inter ?? fb ?? null)]
     let [alive, seq, inFlight] = [true, 0, 0]
-    const [busy, started] = [new Set<string>(), new Set<string>()]
+    const [busy, started, dirty] = [new Set<string>(), new Set<string>(), new Set<string>()]
     const publish = () => {
       if (!alive) {
         return
@@ -77,6 +74,9 @@ export function useMobileCrossHostMentions(p: {
       const [bots, slices] = [entries.flatMap((e) => e.mentionBots), entries.map((e) => e.slice)]
       setPublished((st.published = { scopeKey, bots, slices, entries }))
     }
+    const gT = () => refs.current.t
+    const okS = (s: HostTarget, f = feedOf()) =>
+      h.syncCachedHost(st.staged, s, f, gT(), true).changed
     const c = createColdBatchCoalescer({ onFlush: publish })
     const dkCaps = () => (dk ? connectionHostStatus(dk)?.status.capabilities : undefined)
     const caps = () => refs.current.gates?.hostCapabilities ?? dkCaps() ?? []
@@ -98,14 +98,14 @@ export function useMobileCrossHostMentions(p: {
           continue
         }
         void (started.add(r.jobId), busy.add(s.hostKey), (inFlight += 1))
-        const getT = () => refs.current.t
-        void h.fetchAndStageHost(st.staged, s, feed, getT, live).then((o) => {
+        void h.fetchAndStageHost(st.staged, s, feed, gT, live).then((o) => {
           if (!live()) {
             return
           }
           void (busy.delete(s.hostKey), (inFlight = Math.max(0, inFlight - 1)))
           const a = o === 'staged' || o === 'empty'
-          void (o === 'flush' && publish())
+          const rep = dirty.delete(s.hostKey) && okS(s, feed)
+          void ((o === 'flush' || rep) && publish())
           void (a ? c.noteArrival(inFlight, o === 'staged' ? 1 : 0) : !inFlight && c.drain())
         })
       }
@@ -114,7 +114,7 @@ export function useMobileCrossHostMentions(p: {
     const runTopology = async () => {
       const [run, feed] = [++seq, feedOf()]
       const wanted = () => alive && seq === run
-      void (busy.clear(), started.clear(), (inFlight = 0), c.reset())
+      void (busy.clear(), started.clear(), dirty.clear(), (inFlight = 0), c.reset())
       const allC = rpcCtx?.getAllClients().filter((e) => e.hostId !== pairedHostId) ?? []
       const up = (id: string) => rpcCtx?.getState(id) === 'connected'
       const others = allC.map((e) => ({ ...e, connected: up(e.hostId) }))
@@ -125,19 +125,26 @@ export function useMobileCrossHostMentions(p: {
       const sources = await h.resolveCrossHostTopology(args, ctx, wanted, onE)
       void (sources && wanted() && reconcile(sources, feed, run))
     }
-    const trigger = () => void (alive && runTopology())
+    const ps = new Map<string, () => void>()
+    const syncSubs = (rc = rpcCtx) => {
+      const ids = new Set(rc?.getAllClients().map((e) => e.hostId))
+      ps.forEach((u, id) => void (!ids.has(id) && (u(), ps.delete(id))))
+      ids.forEach((i) => void (rc && !ps.has(i) && ps.set(i, rc.subscribeHostState(i, trigger))))
+    }
+    const trigger = () => void (alive && (syncSubs(), runTopology()))
+    reprojRef.current = () => void (alive && h.reprojectScope(st, gT()) && publish())
     const f0 = feedOf()
     const onBots = (key?: string) => {
-      const s = alive && key && !busy.has(key) ? st.byKey.get(key) : undefined
-      void (s && h.syncCachedHost(st.staged, s, feedOf(), refs.current.t).changed && publish())
+      const s = alive && key ? st.byKey.get(key) : undefined
+      void (s && (busy.has(s.hostKey) ? dirty.add(s.hostKey) : okS(s) && publish()))
     }
     const unsubs = [
       ...(f0 && dk ? [h.watchRelayFeed(f0, trigger), dk.onStateChange(trigger)] : []),
       ...(rpcCtx ? [rpcCtx.subscribeAllHosts(trigger), subListRev(trigger)] : []),
-      ...(rpcCtx?.getAllClients().map((e) => rpcCtx.subscribeHostState(e.hostId, trigger)) ?? []),
-      subscribeHostBots(onBots)
+      subscribeHostBots(onBots),
+      () => ((reprojRef.current = null), ps.forEach((u) => u()), ps.clear())
     ]
-    void runTopology()
+    void (syncSubs(), runTopology())
     return () => ((alive = false), (seq += 1), c.reset(), unsubs.forEach((f) => f()))
   }, [open, scopeKey, client, hostKey, pairedHostId, exec, rpcCtx])
   return published.scopeKey === scopeKey ? published : h.EMPTY_CROSS_HOST
