@@ -15,6 +15,7 @@ const RESTART_RESUME_REOPEN_CONCURRENCY = 3
 export type {
   HeldWorker,
   HomeAnswer,
+  PaneRestartOwner,
   TerminalWorkerRestartResumeDeps
 } from './restart-resume-holds-types'
 
@@ -27,10 +28,20 @@ export abstract class RestartResumeHolds {
   /** Dispatches this start resumed: the restart's own stop report leaves them to their new terminal. */
   protected readonly resumed = new Set<string>()
 
+  deferAgentExit(dispatchId: string): boolean {
+    const worker = this.held.get(dispatchId)
+    const owner = worker?.restart?.owner
+    if (owner && !owner.exited) {
+      owner.agentExited = true
+    }
+    return !!worker
+  }
+
   /** Marks an already-held in-place worker on `paneKey` so `continueResumedWorker` does not double-prompt. */
   skipContinueForHeldPane(paneKey: string): void {
-    for (const worker of this.held.values()) {
-      if (worker.inPlace?.paneKey === paneKey) {
+    for (const id of this.heldByPaneKey.get(paneKey) ?? []) {
+      const worker = this.held.get(id)
+      if (worker) {
         worker.skipContinue = true
       }
     }
@@ -274,7 +285,9 @@ export abstract class RestartResumeHolds {
     console.warn('[orchestration] a terminal worker was not resumed after a restart', {
       dispatchId
     })
-    worker.fail()
+    if (!worker.restart?.owner || worker.restart.owner.ownsExit()) {
+      worker.fail()
+    }
   }
 }
 

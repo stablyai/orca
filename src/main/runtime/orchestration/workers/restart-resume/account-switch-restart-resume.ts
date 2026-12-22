@@ -26,6 +26,11 @@ export type WorkerAccountSwitchOutcome =
   | 'failed'
 
 export abstract class AccountSwitchRestartResume extends RestartResumeHolds {
+  /** A held worker is resuming; nothing else reports it. */
+  isHeld(dispatchId: string): boolean {
+    return this.held.has(dispatchId)
+  }
+
   /**
    * Its coordinator moves this resting worker to another account: the old agent ends first (one
    * conversation never has two writers), then the conversation reopens on the new login and the

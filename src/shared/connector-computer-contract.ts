@@ -6,7 +6,7 @@ import { lazyZodSchema } from './schema/lazy-zod-schema'
 
 const MAX_COMPUTERS = 100
 const MAX_OPEN_REQUESTS = 20
-const MAX_REMOVED_SESSIONS = 200
+export const MAX_REMOVED_SESSIONS = 200
 
 const Id = lazyZodSchema(() => z.string().regex(/^[A-Za-z0-9_-]{1,128}$/))
 const Name = lazyZodSchema(() => z.string().min(1).max(200))

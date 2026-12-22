@@ -59,6 +59,14 @@ export type TerminalWorkerRestartResumeDeps = {
   homeAnswer?: (dispatchId: string) => Promise<HomeAnswer> | null
 }
 
+export type PaneRestartOwner = {
+  exited: boolean
+  agentExited?: boolean
+  canBind: (process: string) => boolean | 'pending'
+  ownsExit: () => boolean
+  settled: (bound: boolean) => void
+}
+
 export type HeldWorker = {
   claim: WorkerRestartResumeClaim
   /** Today's outcome for this worker: its Dispatch fails and its coordinator hears it was lost. */
@@ -72,7 +80,7 @@ export type HeldWorker = {
   replaced?: true
   /** Held from main's restart stop: every process its restarts stopped, and whether the latest
    *  restart's start has yet to say which conversation it resumed. */
-  restart?: { stopped: Set<string>; startPending: boolean }
+  restart?: { stopped: Set<string>; startPending: boolean; owner?: PaneRestartOwner }
   /** A person's Resume waiting on this worker: told whether its agent came back. */
   settled?: (resumed: boolean) => void
   /** That Resume's answer, which a repeat Resume shares. */

@@ -13,7 +13,7 @@ import { guardedRpcCallContext, rpcCallContext } from './rpc-call-context'
 import { successResponse } from './responses/rpc-response'
 import { emulatorProbe, emulatorProbeError } from '../../emulator/emulator-probe'
 import type { OrcaRuntimeService } from '../orca-runtime'
-import type { OrchestrationEntryCaller } from '../orchestration/addressing/orchestration-caller-identity'
+import type { AdmittedUnaryCall } from './dispatch/admitted-unary-call'
 import { OrchestrationDispatchRouting } from './orchestration/orchestration-dispatch-routing'
 import type { RpcDispatchStreamingOptions } from './dispatch/dispatcher-stream-options'
 import { mapDispatcherError } from './responses/dispatcher-error-response'
@@ -21,6 +21,7 @@ import { createDispatcherStreamingFeatureEmitter } from './dispatch/dispatcher-s
 import { recordRuntimeFeatureInteraction } from './dispatch/runtime-feature-interaction'
 import type { RpcCallerScope } from './callers/rpc-caller-scope'
 import { runWithActiveRpcCaller } from './callers/active-call'
+import { activeRpcDesktopBridgeRequester } from '../desktop-browser-bridge/desktop-browser-bridge-requester'
 import { admitRpcRequest } from './dispatch/rpc-request-admission-prologue'
 import { resolveOrcadFeatureRequirement, rpcMethodFeatureWait } from './startup/orcad-readiness'
 import { LazyRpcMethodLoader, type LazyRpcMethodGroup } from './lazy-rpc-method-group'
@@ -33,13 +34,6 @@ export type DispatcherOptions = {
   lazyGroups?: readonly LazyRpcMethodGroup[]
   /** Pins every call to this scope, for in-process bridges that relay a non-owner caller. */
   callerScope?: RpcCallerScope
-}
-
-type AdmittedUnaryCall = {
-  request: RpcRequest
-  method: RpcMethod
-  params: unknown
-  caller: OrchestrationEntryCaller | undefined
 }
 
 export class RpcDispatcher {
@@ -226,7 +220,12 @@ export class RpcDispatcher {
     const desktopBrowser = await (runtime.routeDesktopBrowserBridgeRpc?.(
       request.method,
       params,
-      context
+      request.orchestrationCompatibilityEvidence
+        ? {
+            ...context,
+            orchestrationCompatibilityEvidence: request.orchestrationCompatibilityEvidence
+          }
+        : context
     ) ?? { handled: false as const })
     if (desktopBrowser.handled) {
       return desktopBrowser.result
@@ -294,7 +293,8 @@ export class RpcDispatcher {
               ),
             request.orchestrationCompatibilityEvidence?.agentSessionId,
             context.deviceSelf?.clientInstanceId(),
-            isMobileTaskFileCall(context, request.method)
+            isMobileTaskFileCall(context, request.method),
+            activeRpcDesktopBridgeRequester(context, request.orchestrationCompatibilityEvidence)
           )
         }
       )

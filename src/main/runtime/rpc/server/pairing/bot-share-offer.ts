@@ -9,9 +9,11 @@ import type { MobileRelayPairingProvider } from '../runtime-rpc-pairing-types'
 import type { BotShareDevice, BotShareDeviceStore, BotShareGrant } from './bot-share-device-store'
 
 /** `devicePublicKey`: the device's Ed25519 key, which it signs in to Relay and this host with.
+ *  `chatOnly`: a phone's own sign-in accepted, with no computer of the teammate's behind it.
  *  `phone`: the teammate's computer that asked for a phone's key, and the share it is under. */
 export type BotShareOfferAsk = BotShareGrant & {
   devicePublicKey: string
+  chatOnly?: true
   phone?: { parentDeviceId: string; shareId: string }
 }
 
@@ -40,15 +42,25 @@ export async function bindBotShareDevice(
     throw new Error('invalid_device_key')
   }
   return await store.findOrAdd(
-    (row) =>
-      row.parentDeviceId === ask.phone?.parentDeviceId &&
-      row.devicePublicKeyB64 === ask.devicePublicKey &&
-      row.botId === ask.botId &&
-      row.accountId === ask.accountId,
+    (row) => {
+      if (row.devicePublicKeyB64 !== ask.devicePublicKey) {
+        return false
+      }
+      // One key never has two kinds of rights.
+      if (row.chatOnly !== ask.chatOnly) {
+        throw new Error('device_key_in_use')
+      }
+      return (
+        row.parentDeviceId === ask.phone?.parentDeviceId &&
+        row.botId === ask.botId &&
+        row.accountId === ask.accountId
+      )
+    },
     {
       botId: ask.botId,
       accountId: ask.accountId,
-      scope: ask.phone ? 'mobile' : 'runtime',
+      scope: ask.phone || ask.chatOnly ? 'mobile' : 'runtime',
+      ...(ask.chatOnly ? { chatOnly: true } : {}),
       devicePublicKeyB64: ask.devicePublicKey,
       ...ask.phone
     }
