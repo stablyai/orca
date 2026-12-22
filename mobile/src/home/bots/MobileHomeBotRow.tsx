@@ -122,18 +122,4 @@ export const MobileHomeBotRows = memo(function MobileHomeBotRows(props: {
   ))
 })
 
-/** More than one computer's rows: stops at the second computer it meets. */
-export function spansComputers(rows: readonly HomeBotRow[]): boolean {
-  const first = rows[0]?.placeKey
-  return rows.some((row) => row.placeKey !== first)
-}
-
-/** Keys of rows whose title another computer's row also has. */
-export function sameNameKeys(rows: readonly HomeBotRow[]): Set<string> {
-  const placeOf = new Map<string, string | null>()
-  for (const { title, placeKey } of rows) {
-    const place = placeOf.get(title)
-    placeOf.set(title, place === undefined || place === placeKey ? placeKey : null)
-  }
-  return new Set(rows.filter((row) => placeOf.get(row.title) === null).map((row) => row.key))
-}
+export { sameNameKeys, spansComputers } from './home-bot-duplicate-names'
