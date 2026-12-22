@@ -123,17 +123,21 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
   }
 }
 
-/** A bot chat's turn failed: when its agent could not start, ended mid-turn or lost its provider, the
- *  chat moves on as a usage limit moves it. Any other failure, or a chat with no list, stays put. */
+/** A bot chat's turn failed, or its send was refused before any turn: when its agent could not start,
+ *  ended mid-turn or lost its provider, the chat moves on as a usage limit moves it. Any other failure,
+ *  or a chat with no list, stays put. */
 export function moveBotChatOffUnresponsiveAgent(
-  failure: Pick<StructuredAgentSessionRequestFailure, 'sessionId' | 'kind'>,
+  failure: Pick<StructuredAgentSessionRequestFailure, 'sessionId' | 'kind' | 'id'>,
   host: Pick<StructuredAgentSessionHost, 'usageLimitContinue'> | null
 ): void {
-  if (failure.kind !== 'turn' || !host) {
+  if (!host) {
     return
   }
   void host.usageLimitContinue.fallback
-    .moveUnresponsive(failure.sessionId)
+    .moveUnresponsive(
+      failure.sessionId,
+      failure.kind === 'refused-send' ? { refusedSend: failure.id } : undefined
+    )
     .catch((error: unknown) => {
       console.warn('[bots] could not move a chat to its fallback agent', error)
     })

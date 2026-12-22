@@ -589,7 +589,12 @@ describe('worker fallback agents when the agent stops answering', () => {
       kind: 'local' as const,
       dispatch: fixture.db.getDispatchContextById(first.dispatchId)!
     }
-    const notice = { from: 'term_worker_1', stretchKey: 'turn-1', waitedMs: 15 * 60_000 }
+    const notice = {
+      from: 'term_worker_1',
+      stretchKey: 'turn-1',
+      waitedMs: 15 * 60_000,
+      onStallRecorded: () => {}
+    }
 
     // A long tool run is told to the coordinator, and the worker keeps running.
     expect(
@@ -613,6 +618,46 @@ describe('worker fallback agents when the agent stops answering', () => {
     expect(
       fixture.db.getMessageById(stopReportId(first.dispatchId, 'model-waiting:turn-1'))
     ).toBeUndefined()
+  })
+
+  it('keeps a worker whose provider retried in the turn, or whose output resumed before the move', async () => {
+    const { fixture, deps, start } = listedWorker()
+    const retrying = await start()
+    const resumed = await start()
+    const target = (dispatchId: string) => ({
+      kind: 'local' as const,
+      dispatch: fixture.db.getDispatchContextById(dispatchId)!
+    })
+    const notice = { from: 'term_worker_1', kind: 'waiting' as const, waitedMs: 10 * 60_000 }
+
+    reportWorkerModelWait(
+      fixture.db,
+      target(retrying.dispatchId),
+      { ...notice, stretchKey: 'turn-r', lastSeen: 'Retrying in 30s', onStallRecorded: () => {} },
+      deps
+    )
+    let clear = () => {}
+    reportWorkerModelWait(
+      fixture.db,
+      target(resumed.dispatchId),
+      { ...notice, stretchKey: 'turn-s', onStallRecorded: (done) => (clear = done) },
+      deps
+    )
+    // Output arrives before the queued move runs.
+    clear()
+
+    await vi.waitFor(() =>
+      expect(
+        fixture.db.getMessageById(stopReportId(resumed.dispatchId, 'model-waiting:turn-s'))
+      ).toBeDefined()
+    )
+    expect(
+      fixture.db.getMessageById(stopReportId(retrying.dispatchId, 'model-waiting:turn-r'))
+    ).toBeDefined()
+    for (const { dispatchId, taskId } of [retrying, resumed]) {
+      expect(fixture.db.getWorkerDispatch(dispatchId)?.state).not.toBe('stopped')
+      expect(fixture.db.getDispatchContext(taskId)?.id).toBe(dispatchId)
+    }
   })
 
   it('starts the next agent for a worker whose agent ended mid-turn, never one that ended at rest', async () => {

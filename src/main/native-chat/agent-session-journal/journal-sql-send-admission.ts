@@ -158,11 +158,17 @@ export function applyJournalSqlSendAdmission(
   const settleCarried = () =>
     settleJournalDomainCarriedCards(db, scope, id, carried, { fence: input.fence, savedAt })
   const failedTurn =
-    operation.continuationOfTurnItemId !== undefined && operation.continuationMode === 'failed-turn'
+    operation.continuationOfTurnItemId !== undefined &&
+    (operation.continuationMode === 'failed-turn' || operation.continuationMode === 'stopped-turn')
   if (failedTurn) {
     const stop = readJournalDomainQueueStopState(db, scope)
     if (
-      !isJournalSqlLatestFailedTurn(eligibility.context, operation.continuationOfTurnItemId!) ||
+      !isJournalSqlLatestFailedTurn(
+        eligibility.context,
+        operation.continuationOfTurnItemId!,
+        0,
+        operation.continuationMode === 'stopped-turn'
+      ) ||
       journalQueueStopHolds(stop.marks, stop.latestAcceptedTurnSequence)
     ) {
       return superseded()

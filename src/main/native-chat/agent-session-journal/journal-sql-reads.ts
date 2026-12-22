@@ -170,7 +170,8 @@ export function journalSqlReads(
     usageLimitCutBounded: (maxRows, options) =>
       read({ kind: 'usage-limit-cut-bounded', maxRows }, options),
     orcaStopCut: async () => (await read({ kind: 'orca-stop-cut' })).cut,
-    unresponsiveCut: async () => (await read({ kind: 'unresponsive-cut' })).cut,
+    unresponsiveCut: async (target) =>
+      (await read({ kind: 'unresponsive-cut', ...(target ? { target } : {}) })).cut,
     pendingSubmissions: async () => (await input({ kind: 'pending-submissions' })).submissions,
     newestTurn: async () => (await input({ kind: 'newest-turn' })).turn,
     namedTurn: async (turnId) => (await read({ kind: 'named-turn', turnId })).turn,

@@ -12,6 +12,7 @@ import {
   type WorkerAgentFallbackMove
 } from '../../../../../orchestration/workers/turn-stops/worker-agent-fallback-handoff'
 import { stopReportId } from '../../../../../orchestration/workers/turn-stops/worker-turn-stop-report'
+import { readWorkerModelWaitStall } from '../../../../../orchestration/workers/turn-stops/worker-model-wait-stalls'
 import { readActingSessionRecord } from '../../../../orchestration/callers/orchestration-session-caller'
 import { startWorker } from '../worker-start-method'
 import { stopWorkerAndHelpers } from '../worker-stop'
@@ -40,8 +41,10 @@ export async function moveWorkerToFallbackAgent(
   const from = creatorAddress(dispatch)
   const db = runtime.getOrchestrationDb()
   // The move runs later than the stop it answers: a worker stopped or settled since stays put.
-  const current = db.dispatches.getDispatchContextById(dispatch.id)
-  if (!from || !current || !planWorkerAgentFallback(db, current, stop)) {
+  const current = db.getDispatchContextById(dispatch.id)
+  // A hang counts only while its silence lasts: output since then keeps the worker where it is.
+  const resumed = move.trigger === 'hung' && readWorkerModelWaitStall(dispatch.id) === undefined
+  if (!from || !current || resumed || !planWorkerAgentFallback(db, current, stop)) {
     move.report()
     return
   }

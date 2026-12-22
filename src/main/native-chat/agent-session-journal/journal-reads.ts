@@ -24,7 +24,7 @@ import type { JournalInputReader } from './input-order/journal-input-reads'
 import type { HostUsageLimitCut } from '../agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import type { JournalStatusState } from './status/journal-status-state'
 import type { NativeChatOrcaStopCut } from '../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
-import type { HostUnresponsiveCut } from './journal-sql-unresponsive-cut'
+import type { HostUnresponsiveCut, UnresponsiveCutTarget } from './journal-sql-unresponsive-cut'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type {
   JournalStatusIndicatorRead,
@@ -140,8 +140,9 @@ export type AgentSessionJournalReads = {
     options?: { signal?: AbortSignal }
   ): Promise<{ bounded: boolean; cut: HostUsageLimitCut | null }>
   orcaStopCut(): Promise<NativeChatOrcaStopCut | null>
-  /** The latest turn its agent could not run, crashed in, or lost to a busy provider. */
-  unresponsiveCut(): Promise<HostUnresponsiveCut | null>
+  /** The latest turn its agent could not run, crashed in, or lost to a busy provider; or the
+   *  `target` send it never took, or the turn Orca stopped as hung. */
+  unresponsiveCut(target?: UnresponsiveCutTarget): Promise<HostUnresponsiveCut | null>
   contextFloor(): Promise<AgentJournalCursor | null>
   cursor(): Promise<AgentJournalCursor>
   physicalCursor(signal?: AbortSignal): Promise<AgentJournalCursor>

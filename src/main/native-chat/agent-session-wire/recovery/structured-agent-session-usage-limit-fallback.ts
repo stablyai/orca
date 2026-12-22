@@ -1,5 +1,4 @@
 // A chat whose owner lists fallback agents moves to the next one when its agent hits a usage limit.
-import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   fallbackEntryKey,
@@ -10,18 +9,15 @@ import { AgentSessionPreDispatchError } from '../operations/structured-agent-ses
 import { RestartContinuationSupersededError } from './structured-agent-session-restart-continuation'
 import {
   attemptIdentity,
-  USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
+import type { UnresponsiveCutTarget } from '../../agent-session-journal/journal-sql-unresponsive-cut'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
 import { runUsageLimitContinueSweep } from './structured-agent-session-usage-limit-sweep'
 import { keepMovedModel, runsOnEntry } from './structured-agent-session-usage-limit-fallback-model'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { usageLimitContinueMutation } from './structured-agent-session-usage-limit-continue-message'
-import {
-  cancelsCut,
-  isUsageLimitChatOpen
-} from './structured-agent-session-usage-limit-disposition'
+import { isMovableCut } from './structured-agent-session-usage-limit-fallback-cut'
 import {
   pruneUsageLimitRestarts,
   reserveUsageLimitLaunch,
@@ -51,12 +47,12 @@ export async function sendUsageLimitProviderFallback(args: {
   cold: UsageLimitColdCuts
   attempts: Map<string, UsageLimitFallbackAttempt>
   id: string
-  cut: HostUsageLimitCut
+  cut: HostUsageLimitCut & { refusedSend?: string }
   /** Takes this pass's launch for the move and returns how to give it back; null leaves the
    *  chat for a later pass. */
   admit?: (id: string) => (() => void) | null
   /** Reads the cut again when the move is admitted; a usage-limit cut by default. */
-  reread?: (id: string) => Promise<HostUsageLimitCut | null>
+  reread?: (id: string) => Promise<(HostUsageLimitCut & { refusedSend?: string }) | null>
 }): Promise<UsageLimitFallbackOutcome> {
   const { deps, cold, attempts, id, cut } = args
   const fallback = deps.host.usageLimitProviderFallback
@@ -198,33 +194,14 @@ function failedAttempt(
   return attempt.count >= FALLBACK_MAX_ATTEMPTS ? 'none' : 'waiting'
 }
 
-/** A confirmed usage limit of this chat's own agent, which no person's pick or cancel stands against. */
-function isMovableCut(
-  deps: UsageLimitContinueDeps,
-  record: AgentSessionRecord,
-  cut: HostUsageLimitCut
-): boolean {
-  const { host } = deps
-  return (
-    cut.signedOut === undefined &&
-    cut.switchOnly !== true &&
-    cut.explicitPick !== true &&
-    cut.chain < USAGE_LIMIT_CONTINUE_CHAIN_LIMIT &&
-    host.ephemeralSession?.(record.sessionId) !== true &&
-    record.location.executionHostId === host.store.hostId &&
-    host.usageLimitAutoContinue?.isWorkspaceAsleep(record.location.workspaceId) !== true &&
-    host.usageLimitAutoContinue?.isSupersededRun?.(record.sessionId, cut.turnEndedAt) !== true &&
-    isUsageLimitChatOpen(host.store, record.sessionId) &&
-    !cancelsCut(record.usageLimitContinueCancel, cut)
-  )
-}
-
 /** Keeps each chat's fallback attempts for the sweep, which hands it the chats it is about to read. */
 export class UsageLimitProviderFallbackRunner {
   private readonly attempts = new Map<string, UsageLimitFallbackAttempt>()
   /** Kept apart from usage-limit cuts, which the sweep clears for chats it reads none in. */
   private readonly unresponsiveAttempts = new Map<string, UsageLimitFallbackAttempt>()
   private readonly unresponsiveRetries = new Map<string, ReturnType<typeof setTimeout>>()
+  /** Bumped by clear(), so a move still in flight then never installs a retry. */
+  private generation = 0
 
   constructor(
     private readonly deps: UsageLimitContinueDeps,
@@ -270,11 +247,17 @@ export class UsageLimitProviderFallbackRunner {
   }
 
   /** A chat whose agent could not start, ended mid-turn or lost its provider makes the same move a
-   *  usage limit makes: same order, attempts, refusals and launch slots. A refused move is tried
-   *  again a minute later, since the sweep never reads these cuts. */
-  async moveUnresponsive(id: string): Promise<UsageLimitFallbackOutcome> {
-    const { deps, cold, restarts, unresponsiveAttempts: attempts } = this
+   *  usage limit makes: same order, attempts, refusals and launch slots. So does one whose `target`
+   *  send its agent never took, or whose turn Orca stopped as hung. A refused move is tried again a
+   *  minute later, since the sweep never reads these cuts. */
+  async moveUnresponsive(
+    id: string,
+    target?: UnresponsiveCutTarget
+  ): Promise<UsageLimitFallbackOutcome> {
+    const { deps, cold, restarts, unresponsiveAttempts: attempts, generation } = this
     const read = deps.readUnresponsiveCut
+      ? (next: string) => deps.readUnresponsiveCut!(next, target)
+      : undefined
     clearTimeout(this.unresponsiveRetries.get(id))
     this.unresponsiveRetries.delete(id)
     const cut = read && deps.host.usageLimitProviderFallback ? await read(id) : null
@@ -292,15 +275,34 @@ export class UsageLimitProviderFallbackRunner {
       reread: read,
       admit: (next) => reserveUsageLimitLaunch(deps, restarts, { sent: 0 }, next, true)
     })
-    if (outcome === 'waiting' && attempts.get(id)?.sent !== true) {
-      const retry = setTimeout(() => void this.moveUnresponsive(id), FALLBACK_RETRY_MS)
+    if (
+      outcome === 'waiting' &&
+      attempts.get(id)?.sent !== true &&
+      generation === this.generation
+    ) {
+      const retry = setTimeout(() => void this.moveUnresponsive(id, target), FALLBACK_RETRY_MS)
       retry.unref?.()
       this.unresponsiveRetries.set(id, retry)
     }
     return outcome
   }
 
+  /** Whether the chat has an agent it could move to now: a hung turn is stopped only then. */
+  hasNextAgent(id: string): boolean {
+    const { host, canSwitchTo } = this.deps
+    const record = host.store.getRecord(id)
+    if (!record) {
+      return false
+    }
+    const runsOn = { agent: record.provider, model: record.options?.model }
+    return (host.usageLimitProviderFallback?.candidates(record) ?? []).some(
+      (entry) =>
+        !isCurrentFallbackEntry(entry, runsOn) && canSwitchTo?.(record, entry.agent) !== false
+    )
+  }
+
   clear(): void {
+    this.generation += 1
     this.attempts.clear()
     this.unresponsiveAttempts.clear()
     this.unresponsiveRetries.forEach((retry) => clearTimeout(retry))

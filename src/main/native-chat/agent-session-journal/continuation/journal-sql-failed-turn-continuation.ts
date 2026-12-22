@@ -9,12 +9,16 @@ import { agentJournalSubmissionReturnedToCard } from '../../../../shared/agent-s
 import type { JournalSqlStatusContext } from '../status/journal-sql-status-context'
 import { hasPendingJournalSubmission } from '../status/journal-sql-usage-limit-lookup'
 
+const FAILED: ReadonlySet<string> = new Set(['failure'])
+const FAILED_OR_STOPPED: ReadonlySet<string> = new Set(['failure', 'interruption', 'cancellation'])
+
 /** True when `turnItemId` is the newest root turn, ended in failure, and nothing was sent after it.
  *  Anchors at `turnItemId` and scans only strictly newer rows so older child turns never pay O(N). */
 export function isJournalSqlLatestFailedTurn(
   state: JournalSqlStatusContext,
   turnItemId: string,
-  floor = 0
+  floor = 0,
+  stopped = false
 ): boolean {
   if (hasPendingJournalSubmission(state, floor)) {
     return false
@@ -39,10 +43,12 @@ export function isJournalSqlLatestFailedTurn(
   if (
     !target ||
     !lifecycle ||
-    agentTurnVerdict({
-      state: lifecycle.state,
-      outcome: readAgentJournalTurnOutcome(lifecycle)
-    }) !== 'failure'
+    !(stopped ? FAILED_OR_STOPPED : FAILED).has(
+      agentTurnVerdict({
+        state: lifecycle.state,
+        outcome: readAgentJournalTurnOutcome(lifecycle)
+      }) ?? ''
+    )
   ) {
     return false
   }
