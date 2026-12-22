@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
 import { AgentSessionStartFailure } from '../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
+import { ANTIGRAVITY_LOST_MODELS_MESSAGE } from '../acp-dialects/antigravity-executor-error'
 import { initializeAcpStructuredSession } from '../session/start/acp-structured-handshake'
 import { AcpStructuredOptions } from './acp-structured-options'
 
@@ -173,6 +174,30 @@ describe('Antigravity backend-changed model restoration', () => {
     )
   })
 
+  it('resumes a saved model with no level at the level its cursor ran', async () => {
+    const { opened, writes } = await runSignInReplacement({
+      cursor: '{"v":1,"auth":"agy-login","model":"gemini-3-flash-low","mcp":[]}',
+      intendedOptions: { model: 'gemini-3-flash' }
+    })
+    expect(writes).toEqual([
+      ['model', 'gemini-3-flash'],
+      ['thought_level', 'low']
+    ])
+    expect(opened.reportedOptions).toMatchObject({ model: 'gemini-3-flash', effort: 'low' })
+  })
+
+  it('resumes a model saved since the cursor ran at the level that switch carries', async () => {
+    const { opened, writes } = await runSignInReplacement({
+      cursor: '{"v":1,"auth":"agy-login","model":"gemini-3.1-pro-low","mcp":[]}',
+      intendedOptions: { model: 'gemini-3-flash' }
+    })
+    expect(writes).toEqual([
+      ['model', 'gemini-3-flash'],
+      ['thought_level', 'low']
+    ])
+    expect(opened.reportedOptions).toMatchObject({ model: 'gemini-3-flash', effort: 'low' })
+  })
+
   it('fails start with modelUnavailable before returning a link when the intended model is not offered', async () => {
     const unpinnedFailure = await runSignInReplacement({
       cursor: '{"v":1,"auth":"agy-login","model":"gemini-4-neon-high","mcp":[]}'
@@ -209,14 +234,35 @@ describe('Antigravity backend-changed model restoration', () => {
     expect(opened.reportedOptions).toMatchObject({ model: 'gemini-3.1-pro', effort: 'high' })
   })
 
-  it('does not gate when the new session reports an empty model listing', async () => {
-    const { opened, writes } = await runSignInReplacement({
+  it('fails closed with startFailed when the new session reports an empty model listing', async () => {
+    const pinnedFailure = await runSignInReplacement({
       cursor: '{"v":1,"auth":"agy-login","model":"gemini-4-neon-high","mcp":[]}',
       intendedOptions: { model: 'gemini-4-neon', effort: 'high' },
       emptyCatalog: true
+    }).catch((error: unknown) => error)
+    expect(pinnedFailure).toBeInstanceOf(AgentSessionStartFailure)
+    if (!(pinnedFailure instanceof AgentSessionStartFailure)) {
+      throw new Error('expected AgentSessionStartFailure')
+    }
+    expect(pinnedFailure.retry).toBe('never')
+    expect(pinnedFailure.fact).toEqual({
+      kind: 'startFailed',
+      detail: { text: ANTIGRAVITY_LOST_MODELS_MESSAGE, audience: 'person' }
     })
-    expect(writes).toEqual([])
-    expect(opened.link?.handle.nativeId).toBe('replacement-session')
+
+    const unpinnedFailure = await runSignInReplacement({
+      cursor: '{"v":1,"auth":"agy-login","model":"gemini-3-flash-low","mcp":[]}',
+      emptyCatalog: true
+    }).catch((error: unknown) => error)
+    expect(unpinnedFailure).toBeInstanceOf(AgentSessionStartFailure)
+    if (!(unpinnedFailure instanceof AgentSessionStartFailure)) {
+      throw new Error('expected AgentSessionStartFailure')
+    }
+    expect(unpinnedFailure.retry).toBe('never')
+    expect(unpinnedFailure.fact).toEqual({
+      kind: 'startFailed',
+      detail: { text: ANTIGRAVITY_LOST_MODELS_MESSAGE, audience: 'person' }
+    })
   })
 
   it('lets an explicit saved effort override a retired cursor level while still rejecting when no effort is saved', async () => {

@@ -96,8 +96,13 @@ export function paneAgentIdentity(args: {
 
 /** A restored pane resumes no conversation its user ended, nor one a shared server still runs. */
 export function refusesPaneResume(identity: PaneAgentIdentity | null | undefined): boolean {
-  // A signal's end (a host power-off, #9827) keeps the conversation; a user's quit does not.
-  return (identity?.ended === true && !identity.resumeKept) || identity?.executionHost === 'shared'
+  return endedByUser(identity) || identity?.executionHost === 'shared'
+}
+
+/** The pane's agent ended and its user chose it: a signal's end (a host power-off, #9827) keeps
+ *  the conversation; a user's quit does not. */
+export function endedByUser(identity: PaneAgentIdentity | null | undefined): boolean {
+  return identity?.ended === true && !identity.resumeKept
 }
 
 function withKeptResume(

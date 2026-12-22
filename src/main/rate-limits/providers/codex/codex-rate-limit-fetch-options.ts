@@ -7,6 +7,8 @@ export type CodexRateLimitFetchOptions = {
   readingAccount?: UsageReadingAccount
   /** An unselected System default avoids app-server unless its configuration needs guarded RPC. */
   backendUsageOnly?: boolean
+  /** Leaves a Refresh's one held request to the app-server probe, which can renew an expired token. */
+  withoutRefreshRetry?: boolean
   networkProxySettings?: NetworkProxySettings
   signal?: AbortSignal
 }

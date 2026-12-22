@@ -1,6 +1,9 @@
 import type { ProjectExecutionRuntimeResolution } from '../../execution-host/project-execution-runtime'
 import { isWindowsAbsolutePathLike } from '../../file-access/cross-platform-path'
-import type { LocalWindowsTerminalRuntimeOptions } from '../../shell/launch/local-windows-terminal-runtime'
+import {
+  isWslShellName,
+  type LocalWindowsTerminalRuntimeOptions
+} from '../../shell/launch/local-windows-terminal-runtime'
 import { resolveStartupShell, type AgentStartupShell } from './tui-agent-startup-shell'
 import { resolveLocalWindowsAgentStartupShell } from '../../shell/launch/windows-terminal-shell'
 import { isWslUncPath } from '../../file-access/wsl-paths'
@@ -44,4 +47,19 @@ export function executionRuntimePlatform(
 /** A remote workspace is quoted for its own path's family; its host picks the shell. */
 export function remoteExecutionPlatform(workspacePath: string): NodeJS.Platform {
   return isWindowsAbsolutePathLike(workspacePath) ? 'win32' : 'linux'
+}
+
+/** The OS a local Windows pane's agent runs on; a bare `bash` may be Git Bash or WSL, so no verdict. */
+export function localAgentHostPlatform(
+  platform: NodeJS.Platform,
+  spawnShell: string | null | undefined
+): NodeJS.Platform | null {
+  if (platform !== 'win32') {
+    return platform
+  }
+  if (isWslShellName(spawnShell ?? undefined)) {
+    return 'linux'
+  }
+  const name = spawnShell?.trim().replaceAll('\\', '/').split('/').pop()?.toLowerCase()
+  return name === 'bash.exe' || name === 'bash' ? null : platform
 }

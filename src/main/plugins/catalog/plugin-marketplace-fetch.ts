@@ -14,32 +14,32 @@ import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-m
 import { gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
 import { isMaxBufferOverflowError } from '../../git/command-runner/process-capture/max-buffer-overflow'
 import {
+  extractBatchedMarketplaceImages,
+  loadCatalogFiles,
+  type CatalogLoadState
+} from './plugin-catalog-batched-images'
+import {
   createCatalogBufferMemo,
   extractCatalogImages,
-  type CatalogBlobReader,
-  type CatalogBufferMemo
+  type CatalogBlobReader
 } from './plugin-catalog-image-extraction'
 import { fillMonorepoReleaseImages } from './plugin-catalog-monorepo-images'
 import {
-  CATALOG_BLOB_CACHE_MAX_BYTES,
-  CATALOG_BLOB_ROUND_MAX_BYTES,
   catalogGitOptions,
-  chunkByLength,
-  type CatalogFetchState,
-  fetchCatalogRound,
   listCatalogObjects,
-  listCatalogPaths,
-  LS_TREE_PATH_CHUNK_CHARS,
-  readCatalogRound
+  pluginGitFetchesBlobsOnDemand
 } from './plugin-catalog-fetch-round'
 import { resolvePluginGitRefCommit } from '../installation/plugin-git-ref-resolution'
 import {
+  catalogLoadsImagesOnDemand,
+  catalogReads,
+  catalogsWithoutSingleImages
+} from './plugin-catalog-read-state'
+import {
   PluginGitFullDownloadRequired,
-  pluginGitUrlResolvesToHttps,
-  readPluginGitCommit,
-  type PluginGitObjectFetcher
+  readPluginGitCommit
 } from '../installation/plugin-git-repository'
-import type { PluginGitTreeEntry } from '../installation/plugin-git-tree'
+import type { PluginGitObjectFetcher } from '../installation/plugin-git-tree'
 import type { PluginImageCache } from '../media/plugin-image-cache'
 import { allSnapshotImagesCached } from './plugin-marketplace-provenance'
 import type {
@@ -71,39 +71,45 @@ export async function fetchPluginMarketplace(
   source: PluginMarketplaceRegisteredSource,
   options: FetchPluginMarketplaceOptions = {}
 ): Promise<PluginMarketplaceFetchResult> {
+  const { url } = source.source
   const cached = options.cachedSnapshot
   if (cached?.schemaVersion === 2) {
-    const remoteCommit = await resolvePluginGitRefCommit({
-      url: source.source.url,
-      ref: source.source.ref
-    })
+    const remoteCommit = await resolvePluginGitRefCommit({ url, ref: source.source.ref })
+    const read = catalogLoadsImagesOnDemand(url, cached.marketplaceCommit)
     if (
       remoteCommit === cached.marketplaceCommit &&
-      (await allSnapshotImagesCached(cached.marketplace, options.imageCache ?? null))
+      // A blobless catalog's uncached images load when shown, so they need no new read.
+      (read === true ||
+        (await allSnapshotImagesCached(cached.marketplace, options.imageCache ?? null)) ||
+        (read === undefined && (await pluginGitFetchesBlobsOnDemand(url))))
     ) {
       return { marketplaceCommit: cached.marketplaceCommit, marketplace: cached.marketplace }
     }
   }
+  let readBlobless = false
   const { commit, value } = await readPluginGitCommit(
     {
-      url: source.source.url,
+      url,
       ref: source.source.ref,
       workingDirectory: tmpdir(),
       maxDownloadBytes: MARKETPLACE_DOWNLOAD_MAX_BYTES,
       // Why: preview assets dominate catalog repositories; only the blobs extraction reads are fetched.
       // SSH, also when an insteadOf rewrite leads there, keeps one download: each blob round opens a
       // connection, and a touch key or confirming agent prompts for every one.
-      blobless: await pluginGitUrlResolvesToHttps(source.source.url)
+      blobless: !catalogsWithoutSingleImages.has(url) && (await pluginGitFetchesBlobsOnDemand(url))
     },
-    (repository, commit, blobFetcher) =>
-      readMarketplaceAtCommit(
+    (repository, commit, blobFetcher) => {
+      readBlobless = blobFetcher !== undefined
+      return readMarketplaceAtCommit(
         repository,
         commit,
-        source.source.url,
+        url,
         blobFetcher,
         options.imageCache ?? null
       )
+    }
   )
+  catalogReads.set(url, { commit, blobless: readBlobless })
   return { marketplaceCommit: commit, marketplace: value.marketplace, images: value.images }
 }
 
@@ -143,6 +149,7 @@ async function readMarketplaceAtCommit(
     commitBlobCount: {},
     blobFetcher,
     imageCache,
+    missedImageHashes: new Set(),
     reusedImages
   }
   const batched = await extractBatchedMarketplaceImages(
@@ -185,101 +192,6 @@ async function readMarketplaceAtCommit(
       fillMonorepoReleaseImages(entry, catalogUrl, read, memo, remainingBudget),
     memo
   )
-}
-
-type CatalogLoadState = CatalogFetchState & {
-  /** Paths whose Git listing or read failed; batched passes treat them as absent. */
-  failed: Set<string>
-  memo: CatalogBufferMemo
-}
-
-async function extractBatchedMarketplaceImages(
-  index: PluginMarketplace,
-  repository: string,
-  commit: string,
-  catalogUrl: string,
-  state: CatalogLoadState
-): Promise<{ marketplace: PluginMarketplace; images: Buffer[] } | null> {
-  // Rerun extraction until every file it asks for is loaded, so each round's misses share a few Git calls.
-  for (;;) {
-    const missing = new Map<string, number>()
-    const expectedHashes = new Map<string, string>()
-    const readBlob = async (
-      path: string,
-      maxBytes: number,
-      expectedSha256?: string
-    ): Promise<Buffer | null> => {
-      const file = state.files.get(path)
-      if (file === undefined || (file && !file.bytes && file.size <= maxBytes)) {
-        missing.set(path, Math.max(missing.get(path) ?? 0, maxBytes))
-        if (expectedSha256) {
-          expectedHashes.set(path, expectedSha256)
-        }
-        return null
-      }
-      return file?.bytes && file.size <= maxBytes ? file.bytes : null
-    }
-    const extracted = await extractCatalogImages(
-      index,
-      readBlob,
-      (entry, read, remainingBudget) =>
-        fillMonorepoReleaseImages(entry, catalogUrl, read, state.memo, remainingBudget),
-      state.memo
-    )
-    if (missing.size === 0) {
-      return extracted
-    }
-    const ready = await fetchCatalogRound(repository, commit, missing, state, expectedHashes)
-    if (!(await loadCatalogFiles(repository, commit, ready, state))) {
-      return null
-    }
-  }
-}
-
-/** Loads files from the catalog commit, refusing to read any larger than its requested limit.
- *  Paths past the round's byte cap stay unlisted and unloaded so the next extraction pass asks again
- *  with its remaining image budget. False once retaining another file would pass the retained cap. */
-async function loadCatalogFiles(
-  repository: string,
-  commit: string,
-  requests: ReadonlyMap<string, number>,
-  { files, listed, failed }: CatalogLoadState
-): Promise<boolean> {
-  let retainedBytes = 0
-  for (const file of files.values()) {
-    retainedBytes += file?.bytes?.byteLength ?? 0
-  }
-  const reads: Extract<PluginGitTreeEntry, { kind: 'blob' }>[] = []
-  let roundBytes = 0
-  // List in request order only until the round fills, so paths past it wait for a later pass.
-  for (const chunk of chunkByLength([...requests.keys()], LS_TREE_PATH_CHUNK_CHARS)) {
-    const unlisted = chunk.filter((path) => !listed.has(path))
-    if (unlisted.length > 0) {
-      await listCatalogPaths(repository, commit, unlisted, listed, failed)
-    }
-    for (const path of chunk) {
-      const found = listed.get(path)
-      if (found && found.size > requests.get(path)!) {
-        files.set(path, { size: found.size, bytes: null })
-        continue
-      }
-      if (!found) {
-        files.set(path, null)
-        continue
-      }
-      if (retainedBytes + found.size > CATALOG_BLOB_CACHE_MAX_BYTES) {
-        // Sequential reads keep only what extraction holds, so a catalog this large still loads.
-        return false
-      }
-      if (reads.length > 0 && roundBytes + found.size > CATALOG_BLOB_ROUND_MAX_BYTES) {
-        return readCatalogRound(repository, reads, files, failed)
-      }
-      roundBytes += found.size
-      retainedBytes += found.size
-      reads.push({ kind: 'blob', path, object: found.object, size: found.size, executable: false })
-    }
-  }
-  return readCatalogRound(repository, reads, files, failed)
 }
 
 export function parsePluginMarketplaceIndex(filename: string, bytes: Buffer): PluginMarketplace {

@@ -70,7 +70,9 @@ async function leavingChat() {
     daemon: { instance: INSTANCE, pid: process.pid, startedAtMs },
     workload: conn.id
   })
-  const rig = await createQueuedMessageTestRig()
+  const rig = await createQueuedMessageTestRig({
+    acquiredProcess: { pid: process.pid, processStartTimeMs: startedAtMs }
+  })
   rigs.push(rig)
   const store = rig.store
   const partsEnded: Promise<unknown>[] = []
@@ -101,50 +103,42 @@ async function leavingChat() {
   }
 }
 
-it.skipIf(process.platform === 'win32')(
-  "an observed exit of the server ends the leaving chat's part",
-  async () => {
-    const observed = await leavingChat()
-    await observed.exitThenFinish()
-    expect(observed.placement()?.kind).toBe('direct')
-  }
-)
+it("an observed exit of the server ends the leaving chat's part", async () => {
+  const observed = await leavingChat()
+  await observed.exitThenFinish()
+  expect(observed.placement()?.kind).toBe('direct')
+})
 
-it.skipIf(process.platform === 'win32')(
-  "a lost one keeps the leaving chat's run, and its next open waits for that run's daemon",
-  async () => {
-    const lost = await leavingChat()
-    await lost.exitThenFinish(
-      withLostProviderOutcome(new Error('codex lost'), { outcomeLost: true })
-    )
-    expect(lost.placement()).toMatchObject({ kind: 'relayed', workload: lost.workload })
+it("a lost one keeps the leaving chat's run, and its next open waits for that run's daemon", async () => {
+  const lost = await leavingChat()
+  await lost.exitThenFinish(withLostProviderOutcome(new Error('codex lost'), { outcomeLost: true }))
+  expect(lost.placement()).toMatchObject({ kind: 'relayed', workload: lost.workload })
 
-    // Its next open asks the run's daemon start, which can't answer while it still runs: no server.
-    const busy = daemon(INSTANCE, () => 'busy')
-    installProviderRelayRoute({
-      current: async () => busy,
-      all: async () => [busy],
-      appVersion: 'test',
-      idleStopMs: () => null
-    })
-    installProviderRelayRunGate(async (chatKey) => {
-      const record = lost.store.getRecord(chatKey)
-      return record ? providerRelayRunLiveness(record, { fresh: true }) : 'gone'
-    })
-    const pool = withKnownVersion(new CodexSharedServerPool(undefined, async () => true))
-    const open = codexConnectionOpener(
-      { sharedServers: () => true },
-      SESSION,
-      {},
-      {},
-      'linux',
-      () => pool
-    )
-    const refused = await open(launch(), {}).then(
-      () => null,
-      (error: unknown) => error
-    )
-    expect(refused).toBeInstanceOf(KeptProviderRelayUnreachableError)
-    expect(refused).toMatchObject({ chatKey: SESSION })
-  }
-)
+  // Its next open asks the run's daemon start, which can't answer while it still runs: no server.
+  const busy = daemon(INSTANCE, () => 'busy')
+  installProviderRelayRoute({
+    current: async () => busy,
+    all: async () => [busy],
+    appVersion: 'test',
+    idleStopMs: () => null
+  })
+  installProviderRelayRunGate(async (chatKey) => {
+    const record = lost.store.getRecord(chatKey)
+    return record ? providerRelayRunLiveness(record, { fresh: true }) : 'gone'
+  })
+  const pool = withKnownVersion(new CodexSharedServerPool(undefined, async () => true))
+  const open = codexConnectionOpener(
+    { sharedServers: () => true },
+    SESSION,
+    {},
+    {},
+    'linux',
+    () => pool
+  )
+  const refused = await open(launch(), {}).then(
+    () => null,
+    (error: unknown) => error
+  )
+  expect(refused).toBeInstanceOf(KeptProviderRelayUnreachableError)
+  expect(refused).toMatchObject({ chatKey: SESSION })
+})

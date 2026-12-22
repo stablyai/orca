@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { FolderGit2 } from 'lucide-react-native'
 import { ListGroup, ListRow } from '../../components/list/ListGroup'
+import type { NavBarScrollProps } from '../../components/nav-bar/NavBar'
 import { PickerModal } from '../../components/sheets/PickerModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -124,6 +125,11 @@ export function MobileBotFileExplorer(props: {
   chats: readonly BotChatTreeChat[]
   /** The explorer's own title, as before the switcher. */
   name?: string
+  /** This tab always renders embedded and headerless; accepted so the panel's caller reads the same. */
+  embedded?: boolean
+  headerless?: boolean
+  /** Drives the enclosing panel's scroll hairline while embedded headerless. */
+  scrollProps?: NavBarScrollProps
 }): ReactNode {
   const styles = useThemedStyles(stylesSheet)
   const remembered = useBotExplorerWorktree(props.hostId, props.botId)
@@ -175,6 +181,7 @@ export function MobileBotFileExplorer(props: {
         name={props.name}
         embedded
         headerless
+        scrollProps={props.scrollProps}
       />
       {picking ? (
         <MobileFileExplorerWorktreeSheet

@@ -50,6 +50,7 @@ import {
 import { parseBotToolPaste } from '../../../../shared/bot-tool-paste'
 import { readBotToolDetails, resolveBotToolInput } from '../../../bots/bot-tool-details'
 import { claudeConfigDirEnvPatch } from '../../../claude/structured/launch/claude-config-dir-pin'
+import { lazyAgentAccountLaunchContext } from '../../agent-session/launch/structured-agent-account-launch-env'
 import { structuredAgentHostLaunchSources } from '../../agent-session/launch/structured-agent-launch-support'
 import { structuredAgentRuntimeMetadata } from '../../agent-session/installation/structured-agent-runtime-metadata'
 import type { OrcaRuntimeService } from '../../orca-runtime'
@@ -62,11 +63,10 @@ const botToolSignInFolder = (botId: string): string =>
   join(getProfileUserDataPath(), 'bot-tool-sign-in', botId)
 
 /** The bot's tools on this host, with the agent CLI and account its next turn runs for Claude Code and Codex. */
-export async function botToolsHome(runtime: OrcaRuntimeService, bot: Bot): Promise<BotToolsHome> {
-  const bots = runtime.bots.list()
+export async function botToolsHome(rt: OrcaRuntimeService, bot: Bot, agent = bot.agent) {
+  const bots = rt.bots.list()
   const current = bots.find((entry) => entry.id === bot.id)
-  const agent = bot.agent
-  return toolsHomeFor(runtime, agent, {
+  return toolsHomeFor(rt, agent, {
     botId: bot.id,
     folder: botHomeFolder(bot),
     signInFolder: botToolSignInFolder(bot.id),
@@ -79,14 +79,14 @@ export async function botToolsHome(runtime: OrcaRuntimeService, bot: Bot): Promi
   })
 }
 
-/** A tools folder with the agent CLI and account a new chat runs for Claude Code and Codex. */
+/** A tools folder with the CLI and account a new Claude Code or Codex chat runs; else its env. */
 export async function toolsHomeFor(
   runtime: OrcaRuntimeService,
   agent: BotAgent,
   folder: BotToolsFolder
 ): Promise<BotToolsHome> {
   if (agent !== 'claude' && agent !== 'codex') {
-    return { ...folder, agent }
+    return { ...folder, agent, resolveLaunch: lazyAgentAccountLaunchContext(agent, runtime) }
   }
   const release = new AbortController()
   try {
@@ -118,14 +118,14 @@ const scrubs = new WeakMap<OrcaRuntimeService, ClaudeMirrorScrubs>()
  * Moves saved values an older Orca left in the bot's tools file, and in the Claude config of the
  * account its CLI runs on now, to the credential store; throws when that can't be done.
  */
-export async function scrubBotToolSecrets(runtime: OrcaRuntimeService, bot: Bot): Promise<void> {
+export async function scrubBotToolSecrets(rt: OrcaRuntimeService, bot: Bot, agent = bot.agent) {
   await readBotToolServers(botHomeFolder(bot))
-  if (bot.agent !== 'claude' || !existsSync(botToolSignInFolder(bot.id))) {
+  if (agent !== 'claude' || !existsSync(botToolSignInFolder(bot.id))) {
     return
   }
-  const state = scrubs.get(runtime) ?? new ClaudeMirrorScrubs()
-  scrubs.set(runtime, state)
-  const home = await botToolsHome(runtime, bot)
+  const state = scrubs.get(rt) ?? new ClaudeMirrorScrubs()
+  scrubs.set(rt, state)
+  const home = await botToolsHome(rt, bot, agent)
   if (hasBotToolsCli(home)) {
     await state.ensure(home)
   }

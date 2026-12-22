@@ -17,6 +17,7 @@ import {
   convertEmptyNestedOrderedItemToContinuation,
   exitTrailingEmptyOrderedListItem
 } from '../lists/rich-markdown-list-continuation'
+import { immediatelyBeforeTrailingParagraph } from '../schema/rich-markdown-trailing-paragraph'
 import { deleteAdjacentEmptyParagraph } from '../schema/rich-markdown-empty-paragraph-delete'
 import { handleRichMarkdownTableBackspace } from '../tables/rich-markdown-table-row-delete'
 import { handleRichMarkdownTableEnter } from '../tables/rich-markdown-table-enter'
@@ -133,12 +134,19 @@ export function createRichMarkdownKeyHandler(
       }
     }
 
-    if (event.key === 'Delete') {
+    const macForwardDelete =
+      ctx.isMac &&
+      event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      !event.shiftKey &&
+      keyTokenFromInput(event, 'darwin') === 'D'
+    if (event.key === 'Delete' || macForwardDelete) {
       const ed = ctx.editorRef.current
       if (
         ed &&
-        !isComposingMarkdownInput(event, ed) &&
-        deleteAdjacentEmptyParagraph(ed, 'forward')
+        (immediatelyBeforeTrailingParagraph(ed) ||
+          (event.key === 'Delete' && deleteAdjacentEmptyParagraph(ed, 'forward')))
       ) {
         event.preventDefault()
         return true

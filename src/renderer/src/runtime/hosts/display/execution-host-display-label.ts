@@ -1,4 +1,8 @@
-import { relayedWslHostOf } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import {
+  formatRelayedWslHostLabel,
+  relayedWslHostOf
+} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
   isUnresolvedOwnerHostId,
   parseExecutionHostId,
@@ -49,10 +53,21 @@ export function selectExecutionHostDisplayLabel(
           state.runtimeEnvironments,
           relayed.pairedEnvironmentId
         )?.name.trim() || relayed.pairedName
-      return (options.t ?? translate)('hosts.relayedWsl.label', '{{distro}} on {{machine}}', {
-        distro: relayed.distro,
-        machine
-      })
+      return formatRelayedWslHostLabel(relayed.distro, machine, options.t ?? translate)
+    }
+    const relayedTarget = parseRelayedWslHostEnvironmentId(parsed.environmentId)
+    if (relayedTarget) {
+      const machine = runtimeEnvironmentById(
+        state.runtimeEnvironments,
+        relayedTarget.pairedEnvironmentId
+      )?.name.trim()
+      const distro = relayedTarget.hostEnvironmentId.replace(/^wsl:/, '')
+      if (distro && machine) {
+        return (options.t ?? translate)('hosts.relayedWsl.label', '{{distro}} on {{machine}}', {
+          distro,
+          machine
+        })
+      }
     }
     const shared =
       options.sharedHost === undefined

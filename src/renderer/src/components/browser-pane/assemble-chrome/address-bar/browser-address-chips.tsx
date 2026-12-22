@@ -7,6 +7,7 @@ import { browserSiteDisplayKey } from '../../../../../../shared/browser/site-set
 import type { BrowserViewportPresetId } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import { getBrowserViewportPreset } from '../../../../../../shared/browser/guest-lifecycle/browser-viewport-presets'
 import { publishBrowserPageSiteDisplay } from '../../host-guest/viewport/browser-page-zoom'
+import { useBrowserPageAgentViewport } from '../../host-guest/viewport/browser-page-agent-viewport'
 import { useBrowserPageSiteDisplay } from '../toolbar/use-browser-page-site-display'
 import type { BrowserPageSiteDisplaySource } from '../toolbar/browser-page-site-display-source'
 
@@ -63,10 +64,11 @@ export function BrowserPageStateChips({
   const read = useBrowserPageSiteDisplay(browserPageId, siteDisplaySource, url, isActive)
   // Why: until the re-read lands after navigation, the last display belongs to the previous site.
   const display = read?.site && read.site === browserSiteDisplayKey(url) ? read : null
-  const preset = getBrowserViewportPreset(viewportPresetId)
+  const agentViewport = useBrowserPageAgentViewport(browserPageId)
+  const viewport = agentViewport ?? getBrowserViewportPreset(viewportPresetId)
   const showZoom = Boolean(display?.siteHasZoom)
   const setFitWidth = display?.fitWidth ? siteDisplaySource?.setFitWidth : undefined
-  if (!showZoom && !setFitWidth && !preset) {
+  if (!showZoom && !setFitWidth && !viewport) {
     return null
   }
   return (
@@ -98,11 +100,11 @@ export function BrowserPageStateChips({
           <MoveHorizontal className="size-3.5" />
         </AddressChip>
       ) : null}
-      {preset ? (
+      {viewport ? (
         <AddressChip
-          label={`${preset.width} × ${preset.height}`}
+          label={`${viewport.width} × ${viewport.height}`}
           tooltip={t('browser.toolbar.resetViewport', 'Reset viewport size')}
-          onClick={() => onApplyViewportPreset(null)}
+          onClick={() => onApplyViewportPreset(agentViewport ? viewportPresetId : null)}
         >
           <Monitor className="size-3.5" />
         </AddressChip>

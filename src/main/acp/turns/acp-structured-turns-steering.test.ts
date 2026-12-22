@@ -2,10 +2,12 @@ import { expect, it, vi } from 'vitest'
 import { createStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
+import { ACP_EXTENSION_SESSION_STEERING } from '../acp-dialects/acp-steering-dialect'
 import { OMP_ACP_DIALECT } from '../acp-dialects/omp-dialect'
 import { AcpStructuredLane } from '../journal/acp-structured-lane'
 import { ACP_PROMPT_REQUIRED_GRACE_MS } from './acp-pending-steers'
 import { AcpStructuredTurns } from './acp-structured-turns'
+import type { AcpDispatchSettlement } from './acp-turn-dispatch-contract'
 
 it('injects mail when journal backpressure releases the already running prompt turn', async () => {
   let blocked = true
@@ -34,7 +36,7 @@ it('injects mail when journal backpressure releases the already running prompt t
   const turns = new AcpStructuredTurns({
     connection: { prompt, cancel, requestExtension },
     lane,
-    steeringSessionId: 'omp-session',
+    steering: { sessionId: 'omp-session', protocol: ACP_EXTENSION_SESSION_STEERING },
     withdrawRequests: () => {},
     withdrawPromptRequests: () => {},
     agentName: 'OMP',
@@ -199,7 +201,7 @@ it('keeps a permission-mode cancel a stop while mail waits to be injected', asyn
   const turns = new AcpStructuredTurns({
     connection: { prompt: () => first.promise, cancel, requestExtension },
     lane,
-    steeringSessionId: 'omp-session',
+    steering: { sessionId: 'omp-session', protocol: ACP_EXTENSION_SESSION_STEERING },
     withdrawRequests: () => {},
     withdrawPromptRequests: () => {},
     agentName: 'OMP',
@@ -211,7 +213,7 @@ it('keeps a permission-mode cancel a stop while mail waits to be injected', asyn
     turns.dispatch({ clientMessageId: 'work', requestedAt: 1, prompt: [] }, 'cancel')
     turns.dispatch({ clientMessageId: 'mail', requestedAt: 2, prompt: [] }, 'mail')
     await vi.waitFor(() => expect(requestExtension).toHaveBeenCalledTimes(1))
-    expect(turns.holdsSteers).toBe(true)
+    expect(turns.holdsSteers()).toBe(true)
     turns.interruptForPermissionTransition()
     expect(cancel).toHaveBeenCalledTimes(1)
     first.resolve({ stopReason: 'cancelled' })
@@ -288,7 +290,7 @@ it('cancels on promptRequired only after the settle grace and clears the timer o
     const turns = new AcpStructuredTurns({
       connection: { prompt, cancel, requestExtension },
       lane,
-      steeringSessionId: 'omp-session',
+      steering: { sessionId: 'omp-session', protocol: ACP_EXTENSION_SESSION_STEERING },
       withdrawRequests: () => {},
       withdrawPromptRequests: () => {},
       agentName: 'OMP',
@@ -367,7 +369,7 @@ it('does not cancel a promptRequired turn while an OMP async follow-up has an in
   const turns = new AcpStructuredTurns({
     connection: { prompt, cancel, requestExtension },
     lane,
-    steeringSessionId: 'omp-session',
+    steering: { sessionId: 'omp-session', protocol: ACP_EXTENSION_SESSION_STEERING },
     withdrawRequests: () => {},
     withdrawPromptRequests: () => {},
     agentName: 'OMP',
@@ -482,7 +484,7 @@ it('cancels once a promptRequired follow-up finishes its tool and goes quiet pas
   const turns = new AcpStructuredTurns({
     connection: { prompt, cancel, requestExtension },
     lane,
-    steeringSessionId: 'omp-session',
+    steering: { sessionId: 'omp-session', protocol: ACP_EXTENSION_SESSION_STEERING },
     withdrawRequests: () => {},
     withdrawPromptRequests: () => {},
     agentName: 'OMP',
@@ -560,7 +562,7 @@ it('cancels a promptRequired turn waiting only on OMP async background jobs, eve
   const turns = new AcpStructuredTurns({
     connection: { prompt, cancel, requestExtension },
     lane,
-    steeringSessionId: 'omp-session',
+    steering: { sessionId: 'omp-session', protocol: ACP_EXTENSION_SESSION_STEERING },
     withdrawRequests: () => {},
     withdrawPromptRequests: () => {},
     agentName: 'OMP',
@@ -685,8 +687,9 @@ it('cancels a promptRequired turn waiting only on OMP async background jobs, eve
   }
 })
 
-it('keeps a permission-mode cancel as stop on a promoted prompt steer across a close wind-down in both reply orders', async () => {
+it('keeps a permission-mode cancel as stop on a waiting prompt steer across a close wind-down in both reply orders', async () => {
   for (const order of ['early-steer-reply', 'late-steer-reply'] as const) {
+    const settlements: AcpDispatchSettlement[] = []
     const lane = antigravityLane((id) => turns.accept(id))
     const ends = turnEnds(lane)
     const first = Promise.withResolvers<{ stopReason: 'cancelled' }>()
@@ -703,7 +706,7 @@ it('keeps a permission-mode cancel as stop on a promoted prompt steer across a c
       withdrawPromptRequests: () => {},
       agentName: 'Antigravity',
       now: () => 10,
-      settle: () => {},
+      settle: (settlement) => settlements.push(settlement),
       sessionLost: () => expect.unreachable()
     })
     try {
@@ -721,8 +724,16 @@ it('keeps a permission-mode cancel as stop on a promoted prompt steer across a c
         await Promise.resolve()
         steer.resolve({ stopReason: 'cancelled' })
       }
-      await vi.waitFor(() => expect(ends).toHaveLength(2))
-      expect(ends[1], order).toMatchObject({ state: 'interrupted', outcome: 'cancellation' })
+      await vi.waitFor(() => expect(turns.running).toBe(false))
+      // The steer was never read: it opens no turn and settles not answered, as a Stop's.
+      expect(ends, order).toHaveLength(1)
+      expect(ends[0], order).toMatchObject({ state: 'interrupted' })
+      expect(
+        settlements.find((each) => each.clientMessageId === 'steer'),
+        order
+      ).toMatchObject({
+        notAnswered: 'stop'
+      })
     } finally {
       lane.dispose()
     }

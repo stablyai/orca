@@ -3,7 +3,7 @@
 
 /** Native executable binaries across POSIX and Windows (`.exe`) for format/arch verification. */
 export function isOrcadNativeBinaryArtifact(filename: string): boolean {
-  return /(?:^|\/)(?:(?:orcad|rg|spawn-helper|orca-provider-exec|journal-file-lock|orca-terminal-host|orca-sidecar)|(?:orcad|rg|orca|orca-terminal-host|orca-sidecar|journal-file-lock)\.exe)$/.test(
+  return /(?:^|\/)(?:(?:orcad|rg|spawn-helper|orca-provider-exec|orca-process-query|journal-file-lock|orca-terminal-host|orca-sidecar)|(?:orcad|rg|orca|orca-terminal-host|orca-sidecar|journal-file-lock)\.exe)$/.test(
     filename
   )
 }
@@ -30,6 +30,7 @@ const STANDALONE_COMMON_FILES: readonly string[] = [
   'orchestration-reader-entry.js',
   'port-scan-command-worker-entry.js',
   'session-scanner-service-entry.js',
+  'wsl-transcript-fs-process-entry.js',
   'session-search-worker-entry.js',
   'worker-thread-child-process-entry.js',
   'claude-profile-setup-worker-entry.js',
@@ -38,6 +39,7 @@ const STANDALONE_COMMON_FILES: readonly string[] = [
   'workspace-space-scan-worker-entry.js',
   'stt-worker.js',
   'google-pdf-text-worker-entry.js',
+  'browser-cookie-source-sites-worker-entry.js',
   'computer-sidecar.js',
   'computer-use-linux/runtime.py',
   'computer-use-windows/runtime.ps1',
@@ -87,6 +89,9 @@ export function orcadStandaloneTargetNativeArtifacts(target: string): string[] {
     )
   } else {
     files.push('bin/orca-provider-exec')
+    if (target.startsWith('darwin-')) {
+      files.push('bin/orca-process-query')
+    }
   }
   return files
 }

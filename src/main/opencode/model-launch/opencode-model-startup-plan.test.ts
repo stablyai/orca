@@ -4,18 +4,23 @@ import { getOpenCodeCliCapabilities } from '../../../shared/agent-launch/startup
 import { resolveAgentStartupPlanInputs } from '../../../shared/agent-launch/startup/agent-startup-plan-inputs'
 import {
   OPENCODE_MODEL_NOT_FOUND_REFUSAL,
-  OPENCODE_MODEL_VERSION_REFUSAL
+  OPENCODE_MODEL_VERSION_REFUSAL,
+  OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL
 } from '../../../shared/agent-launch/choices/agent-launch-model-preferences'
 
 const LOGIN_SHELL_BIN = '/login-shell/bin'
 
-const { hydrateShellPath, mergePersistedWindowsPathAsync, probeOpenCodeCliVersion } = vi.hoisted(
-  () => ({
-    hydrateShellPath: vi.fn(),
-    mergePersistedWindowsPathAsync: vi.fn(),
-    probeOpenCodeCliVersion: vi.fn()
-  })
-)
+const {
+  hydrateShellPath,
+  mergePersistedWindowsPathAsync,
+  probeOpenCodeCliVersion,
+  probeOpenCodeLaunchModelContext
+} = vi.hoisted(() => ({
+  hydrateShellPath: vi.fn(),
+  mergePersistedWindowsPathAsync: vi.fn(),
+  probeOpenCodeCliVersion: vi.fn(),
+  probeOpenCodeLaunchModelContext: vi.fn()
+}))
 const addLoginShellPath = async () => ({ ok: true, segments: [LOGIN_SHELL_BIN] })
 const loginShellMissingOpenCode = async () => ({ ok: true, segments: [] })
 
@@ -35,11 +40,15 @@ vi.mock('../../ipc/command-path/command-path-resolver', () => ({
       : null
 }))
 vi.mock('./opencode-cli-version', () => ({ probeOpenCodeCliVersion }))
+vi.mock('./opencode-launch-model-context', () => ({ probeOpenCodeLaunchModelContext }))
 vi.mock('../../managed-data-accounts/launch-environment', () => ({
   applyManagedDataAccountEnvironment: () => {}
 }))
 
-import { resolveOpenCodeModelLaunchRoute } from './opencode-model-startup-plan'
+import {
+  prepareOpenCodeModelStartupInputs,
+  resolveOpenCodeModelLaunchRoute
+} from './opencode-model-startup-plan'
 
 const createOptions = (settings = {}, platform: NodeJS.Platform = process.platform) => ({
   inputs: resolveAgentStartupPlanInputs({
@@ -133,12 +142,70 @@ describe('resolveOpenCodeModelLaunchRoute', () => {
     )
   })
 
+  it('asks for version output when the installed CLI reports no recognizable version', async () => {
+    process.env.PATH = LOGIN_SHELL_BIN
+    probeOpenCodeCliVersion.mockResolvedValue(getOpenCodeCliCapabilities('development build'))
+
+    await expect(resolveOpenCodeModelLaunchRoute(options)).rejects.toMatchObject({
+      code: 'capability_unsupported',
+      message: OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL
+    })
+  })
+
   it('still refuses an unsupported OpenCode version', async () => {
     hydrateShellPath.mockImplementation(addLoginShellPath)
     probeOpenCodeCliVersion.mockResolvedValue(getOpenCodeCliCapabilities('opencode v2.0.1'))
 
     await expect(resolveOpenCodeModelLaunchRoute(options)).rejects.toMatchObject({
       message: OPENCODE_MODEL_VERSION_REFUSAL
+    })
+  })
+
+  it('refuses non-default effort on legacy OpenCode 1.x while allowing default effort', async () => {
+    process.env.PATH = LOGIN_SHELL_BIN
+    probeOpenCodeCliVersion.mockResolvedValue(getOpenCodeCliCapabilities('opencode v1.18.32'))
+
+    const withEffort = (effort: string) => ({
+      inputs: resolveAgentStartupPlanInputs({
+        agent: 'opencode',
+        settings: {},
+        platform: process.platform,
+        isRemote: false,
+        shell: undefined,
+        sessionOptions: { model: 'opencode-go/deepseek-v4.1-flash', effort }
+      }),
+      cwd: process.cwd()
+    })
+
+    await expect(prepareOpenCodeModelStartupInputs(withEffort('high'))).rejects.toMatchObject({
+      code: 'capability_unsupported',
+      message: OPENCODE_MODEL_VERSION_REFUSAL
+    })
+    await expect(prepareOpenCodeModelStartupInputs(withEffort('default'))).resolves.toMatchObject({
+      inputs: { sessionOptions: { model: 'opencode-go/deepseek-v4.1-flash', effort: 'default' } }
+    })
+  })
+
+  it('writes the effort variant into OPENCODE_CONFIG_CONTENT on OpenCode 2.x', async () => {
+    process.env.PATH = LOGIN_SHELL_BIN
+    probeOpenCodeCliVersion.mockResolvedValue(getOpenCodeCliCapabilities('opencode v2.5.1'))
+    probeOpenCodeLaunchModelContext.mockResolvedValue({ primaryAgent: 'build' })
+
+    const prepared = await prepareOpenCodeModelStartupInputs({
+      inputs: resolveAgentStartupPlanInputs({
+        agent: 'opencode',
+        settings: {},
+        platform: process.platform,
+        isRemote: false,
+        shell: undefined,
+        sessionOptions: { model: 'openai/gpt-6.3-astra', effort: 'xhigh' }
+      }),
+      cwd: process.cwd()
+    })
+    expect(prepared.inputs.agentArgs).toBe('--standalone')
+    expect(JSON.parse(prepared.inputs.agentEnv?.OPENCODE_CONFIG_CONTENT ?? 'null')).toEqual({
+      model: 'openai/gpt-6.3-astra#xhigh',
+      agents: { build: { model: 'openai/gpt-6.3-astra#xhigh' } }
     })
   })
 })

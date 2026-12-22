@@ -6,8 +6,8 @@
     "commitSource": "bin/publish.js stamps package.json.commit before npm publish, so the published tarball names its own commit. The generator asserts the two agree."
   },
   "sourcemaps": {
-    "policy": "include",
-    "why": "Keep generated source maps synchronized with their bundles for debugging. The removed transaction-events test no longer requires source-map/runtime version self-consistency."
+    "policy": "strip-url",
+    "why": "Omit multi-megabyte .map diffs from committed pnpm patches and strip sourceMappingURL from patched bundles so tools never read mismatched upstream maps."
   },
   "toolchain": {
     "why": "Pinned by the upstream package-lock at the commit above. The generator asserts these resolve as expected so a silent upstream resolution change surfaces as a toolchain error rather than a mystery patch diff.",

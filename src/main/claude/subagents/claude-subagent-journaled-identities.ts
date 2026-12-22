@@ -24,6 +24,11 @@ type Reading = {
   launchOriginByKey: Map<string, string>
 }
 
+export type ClaudeUnansweredSend = {
+  clientMessageId: string
+  requestedAt: number
+}
+
 /** The saved facts a Claude acquisition reads in one observation, before translating. */
 export type ClaudeJournalSnapshot = {
   canonicalByToolUse: [toolUseId: string, agentId: string][]
@@ -43,6 +48,8 @@ export type ClaudeJournalSnapshot = {
   subagents: string[]
   backgroundSubagents?: string[]
   launchOriginByKey?: [key: string, originTurnItemId: string][]
+  unansweredSends?: ClaudeUnansweredSend[]
+  unansweredSendsTruncated?: boolean
   threadGoal: JournalThreadGoalSource
 }
 
