@@ -116,7 +116,7 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
   let busy = !isAgentPaneIdlePhase(mover.phaseOf(paneKey))
   const dispatch = mover.paneRestartDispatchId?.(paneKey)
   const worker = mover.capturePaneRestartWorker?.(candidate)
-  if (!worker?.eligible() || dispatch !== worker.dispatchId) {
+  if (!worker?.eligible() || (dispatch !== undefined && dispatch !== worker.dispatchId)) {
     return refuse('worker_unavailable')
   }
   const beforeStop = () => {
