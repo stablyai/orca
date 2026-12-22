@@ -1,3 +1,5 @@
+import { readWorkerPresence } from '../../orchestration/db/worker-presence/worker-presence-store'
+import { presenceReportId } from '../../orchestration/workers/turn-stops/worker-turn-stop-report'
 import { chatWorkerDispatches } from '../../orchestration/workers/turn-stops/chat-worker-error-escalation'
 import { loadOrchestrationDbClassIfPresent } from '../../orchestration/db/orchestration-db-class'
 import { selectedAccountRoom } from './switch-target-hold'
@@ -57,9 +59,8 @@ async function stoppedTerminals(
     if (!worker.eligible()) {
       return []
     }
-    const dispatch =
-      worker.dispatchId &&
-      runtime.openedOrchestrationDb()?.getDispatchContextById(worker.dispatchId)
+    const db = runtime.openedOrchestrationDb()
+    const dispatch = worker.dispatchId && db?.getDispatchContextById(worker.dispatchId)
     const source = terminal.paneAccount(pane)
     const eligible =
       isLocalLivePty(pty) &&
@@ -94,6 +95,10 @@ async function stoppedTerminals(
           if (limits.isTerminalAccountSpent(adapter, target, cd, Date.now(), limit.group)) {
             return
           }
+          if (db?.isClosed) {
+            return
+          }
+          const prior = dispatch && db ? readWorkerPresence(db, dispatch.id) : null
           const deps = { isSwitchingEnabled: selected, phaseOf, readHookRow }
           const move = await paneMover.movePane(provider, terminal, pane, {
             target,
@@ -115,7 +120,15 @@ async function stoppedTerminals(
               return
             }
           }
-          if (dispatch && rebound) {
+          if (dispatch && rebound && db && !db.isClosed && db === runtime.openedOrchestrationDb()) {
+            // Rebinding can release this limit's pending report before the prompt settles.
+            if (
+              prior?.report &&
+              prior.fence === `${dispatch.process_incarnation}:${row.stateStartedAt}` &&
+              db.getMessageById(presenceReportId(dispatch.id, prior.generation))
+            ) {
+              return
+            }
             await runtime.terminalWorkerTurnStops.reportFailedContinuation(row, dispatch)
           }
         }

@@ -495,6 +495,9 @@ const dispatchScenarios = [
   'held',
   'refused',
   'auto-refused',
+  'waiting-refused',
+  'waiting-accepted',
+  'closed-refused',
   'spawn-failed',
   'fallback',
   'stop-after-bind',
@@ -571,6 +574,8 @@ it.each(dispatchScenarios)(
           }
         })
       }
+      const waiting = scenario.startsWith('waiting-')
+      const wait = new AbortController()
       const exits: string[] = []
       const controller = runtime['ptyController']!
       controller.prepareCodexAccountRestart = async ({ beforeStop, stop }) => {
@@ -582,6 +587,7 @@ it.each(dispatchScenarios)(
         exits.push(id)
         await runtime.onPtyExit(id, 0, 'mailbox-incarnation', { hostExitConfirmed: true })
         vi.mocked(runtime.agentTransitions.latestRow).mockReturnValue(null)
+        wait.abort()
         return true
       }
       Object.assign(runtime, {
@@ -608,6 +614,9 @@ it.each(dispatchScenarios)(
             return false
           }
           followup.assertBeforePromptWrite?.()
+          if (scenario === 'closed-refused') {
+            db.close()
+          }
           if (scenario.endsWith('refused')) {
             return false
           }
@@ -664,8 +673,11 @@ it.each(dispatchScenarios)(
       expect(resume['held'].size).toBe(unrelated)
       const subjects = () => db.db.prepare('SELECT subject FROM messages ORDER BY sequence').all()
       const limit = 'Worker hit its usage limit'
-      await runtime['terminalWorkerTurnStops'].reportRestingPane(PANE_KEY, true)
-      expect(subjects()).toEqual([{ subject: limit }])
+      if (waiting) {
+        void runtime['messageWaiters'].wait(`dispatch:${dispatchId}`, { signal: wait.signal })
+      }
+      await runtime.terminalWorkerTurnStops.reportRestingPane(PANE_KEY, true)
+      expect(subjects()).toEqual(waiting ? [] : [{ subject: limit }])
       const offer = await usageLimitedAgents(runtime, query)
       if (scenario === 'reassigned') {
         db.completeDispatch(dispatchId)
@@ -677,14 +689,23 @@ it.each(dispatchScenarios)(
       })
       const replaced = !['stop', 'direct', 'missing', 'reassigned'].includes(scenario)
       expect(exits).toEqual(replaced ? [PTY_ID] : [])
+      if (scenario === 'closed-refused') {
+        expect(db.isClosed).toBe(true)
+        return
+      }
       const refused = scenario.endsWith('refused') || scenario === 'fallback'
       const extra =
-        scenario === 'spawn-failed' ? ['Worker exited without reporting'] : refused ? [limit] : []
+        scenario === 'spawn-failed'
+          ? ['Worker exited without reporting']
+          : refused && !waiting
+            ? [limit]
+            : []
       expect(subjects()).toEqual([limit, ...extra].map((subject) => ({ subject })))
       expect(offer.agents).toHaveLength(auto || ['direct', 'missing'].includes(scenario) ? 0 : 1)
       expect(visits).toBe(0)
-      expect(prompts.map((p) => p.split(' ')[0])).toEqual(scenario === 'held' ? ['Continue'] : [])
-      if (scenario === 'held' || refused) {
+      const accepted = scenario === 'held' || scenario === 'waiting-accepted'
+      expect(prompts.map((p) => p.split(' ')[0])).toEqual(accepted ? ['Continue'] : [])
+      if (accepted || refused) {
         expect(db.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
         expect(db.getDispatchContextById(dispatchId)?.process_incarnation).toBe('pty-new:inc-new')
       }
@@ -695,7 +716,9 @@ it.each(dispatchScenarios)(
         expect(db.getWorkerDispatch(dispatchId)?.state).toBe('stopped')
       }
     } finally {
-      db.close()
+      if (!db.isClosed) {
+        db.close()
+      }
     }
   }
 )
