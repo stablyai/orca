@@ -96,5 +96,5 @@ export async function prepareLocalAudio<T extends NativeChatStagedInput>(
   }
   return uploaded.size
     ? rewriteUploadedStagedInput(input, uploaded, controls.pickedAudio, true)
-    : input
+    : { ...input, pickedAudio: controls.pickedAudio }
 }

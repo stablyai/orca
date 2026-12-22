@@ -268,11 +268,13 @@ export function captureNativeChatStagedInput(
       input: T,
       session: { sessionId: string; runtimeEnvironmentId: string | null; worktreeId?: string },
       controls?: stagedUploads.StagedUploadPrepareControls
-    ): Promise<T & { audioRefs?: readonly ChatAttachmentSpan[] }> => {
+    ): Promise<
+      T & { audioRefs?: readonly ChatAttachmentSpan[]; pickedAudio?: readonly ChatAttachmentSpan[] }
+    > => {
       const options = { ...controls, pickedAudio }
       if (!session.runtimeEnvironmentId) {
         if (!controls?.codexAudio || !pickedAudio?.length) {
-          return input
+          return pickedAudio?.length ? { ...input, pickedAudio } : input
         }
         const { prepareLocalAudio } = await import('./native-chat-local-audio-upload')
         return prepareLocalAudio(input, paths, session.sessionId, options)

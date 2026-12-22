@@ -1,8 +1,13 @@
 // @vitest-environment happy-dom
+import {
+  reserveStructuredAgentSessionSend,
+  resetStructuredAgentSessionSendsForTests
+} from './structured-agent-session-message-sender'
 import { hydrateNativeChatComposerDrafts } from '../../../drafts/native-chat-composer-draft-load'
 import { nativeChatComposerDraftWritesSettled } from '../../../drafts/native-chat-composer-draft-persistence'
 import {
   stageNativeChatDraftFile,
+  reconcileNativeChatStagedDraft,
   detachNativeChatStagedFiles,
   isNativeChatStagedFileInScope
 } from '../../../drafts/native-chat-draft-attachment-staging'
@@ -19,7 +24,7 @@ import {
   captureComposerFiles
 } from '../../../drafts/native-chat-audio-references'
 import type { JSONContent } from '@tiptap/react'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { FILE_REFERENCE_NODE } from '../../../composer/editor/native-chat-prompt-document-text'
 import {
   readNativeChatComposerDraft,
@@ -222,6 +227,80 @@ it('restores only staged audio in the saved conversation after a cold reload', a
     expect(isNativeChatStagedFileInScope('agent-session:other', path)).toBe(false)
     expect(pickedAudioFiles(draft.document, draft.text).picked.map((p) => p.start)).toEqual([22])
   } finally {
+    detachNativeChatStagedFiles(scope)
+    clearNativeChatComposerDraftsForTests()
+  }
+})
+
+it('returns just the picked local occurrence when an agent sends files as text', async () => {
+  const sessionId = 'local-refusal'
+  const scope = 'agent-session:local-refusal'
+  const text = '@/client/a.wav and @/client/a.wav'
+  const picked = nativeChatAttachmentSpans(text).slice(1)
+  clearNativeChatComposerDraftsForTests()
+  setNativeChatComposerDraftStorageForTests(createMemoryNativeChatComposerDraftStorage())
+  await hydrateNativeChatComposerDrafts()
+  stageNativeChatDraftFile(scope, '/client/a.wav')
+  const files = captureComposerFiles(
+    scope,
+    undefined,
+    { text },
+    { sessionId, runtimeEnvironmentId: null },
+    false,
+    { picked, restored: [] }
+  )!
+  try {
+    const slot = reserveStructuredAgentSessionSend({
+      sessionId,
+      text,
+      prepareAttachments: files.prepare
+    })!
+    reconcileNativeChatStagedDraft(scope)
+    slot.prepare(await files.prepare({ text }, slot.active))
+    slot.fail('refused')
+    files.release()
+    const draft = readNativeChatComposerDraft(scope)
+    expect(pickedAudioFiles(draft.document, draft.text).picked).toEqual(picked)
+  } finally {
+    resetStructuredAgentSessionSendsForTests()
+    detachNativeChatStagedFiles(scope)
+    clearNativeChatComposerDraftsForTests()
+  }
+})
+
+it('drops the last restored attachment when another window clears the draft', async () => {
+  const scope = 'agent-session:foreign'
+  const path = '/client/a.wav'
+  const token = '@/client/a.wav'
+  const pill = { type: FILE_REFERENCE_NODE, attrs: { path, token, pickedFile: true } }
+  const storage = createMemoryNativeChatComposerDraftStorage()
+  storage.drafts.set(scope, {
+    text: token,
+    savedAt: 1,
+    images: [],
+    stagedAudio: { scope, paths: [path] },
+    document: { type: 'doc', content: [{ type: 'paragraph', content: [pill] }] }
+  })
+  clearNativeChatComposerDraftsForTests()
+  setNativeChatComposerDraftStorageForTests(storage)
+  const other = new BroadcastChannel('orca-native-chat-composer-drafts')
+  try {
+    await hydrateNativeChatComposerDrafts()
+    expect(isNativeChatStagedFileInScope(scope, path)).toBe(true)
+    storage.drafts.delete(scope)
+    other.postMessage({ scopeKey: scope })
+    await vi.waitFor(() => expect(readNativeChatComposerDraft(scope).text).toBe(''))
+    expect(
+      captureComposerFiles(
+        scope,
+        undefined,
+        { text: 'plain' },
+        { sessionId: 'foreign', runtimeEnvironmentId: 'remote' },
+        true
+      )
+    ).toBeUndefined()
+  } finally {
+    other.close()
     detachNativeChatStagedFiles(scope)
     clearNativeChatComposerDraftsForTests()
   }

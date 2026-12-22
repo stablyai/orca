@@ -45,6 +45,7 @@ export type StructuredAgentSessionAttachmentPreparation = {
     text: string
     attachments?: readonly StructuredAgentSessionAttachment[]
     audioRefs?: readonly ChatAttachmentSpan[]
+    pickedAudio?: readonly ChatAttachmentSpan[]
   }>
 }
 
@@ -94,6 +95,11 @@ export type StructuredAgentSessionSendRequest = Pick<
   alternate?: true
 }
 
+type PreparedMessage = Pick<
+  StructuredAgentSessionSendInput,
+  'text' | 'attachments' | 'skills' | 'audioRefs' | 'pickedAudio'
+>
+
 export type StructuredAgentSessionReservedSend = {
   clientMessageId: string
   fail: (notice: string) => void
@@ -102,9 +108,7 @@ export type StructuredAgentSessionReservedSend = {
   /** Older creates wait for acquisition; their send budget still begins at send. */
   legacy: () => void
   active: () => boolean
-  prepare: (
-    input: Pick<StructuredAgentSessionSendInput, 'text' | 'attachments' | 'skills' | 'audioRefs'>
-  ) => boolean
+  prepare: (input: PreparedMessage) => boolean
   /** Sends it once ready; null when the reservation was released or dropped meanwhile. */
   send: (
     target: RuntimeClientTarget,
@@ -178,19 +182,14 @@ export function takeStructuredAgentSessionSendSlot(
 /** Update a held send slot's body and previews after staged attachment preparation. */
 export function prepareStructuredAgentSessionSendSlot(
   current: StructuredAgentSessionPendingSend | undefined,
-  {
-    text,
-    attachments = [],
-    skills,
-    audioRefs
-  }: Pick<StructuredAgentSessionSendInput, 'text' | 'attachments' | 'skills' | 'audioRefs'>
+  { text, attachments = [], skills, audioRefs, pickedAudio }: PreparedMessage
 ): boolean {
   if (!current) {
     return false
   }
   updateStructuredAgentSessionPendingSend(current.sessionId, current.clientMessageId, {
     body: structuredAgentSessionSendBody(text, attachments, skills, audioRefs),
-    pickedAudio: undefined,
+    pickedAudio,
     previewUris: attachments.map((image) => image.previewUri)
   })
   return true

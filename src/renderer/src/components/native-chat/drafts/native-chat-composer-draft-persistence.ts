@@ -1,5 +1,6 @@
 // Persist whole memory records, journal unconfirmed changes on unload, and adopt other windows’ confirmed writes.
 
+import { noteRestoredNativeChatDraft } from './native-chat-draft-attachment-staging'
 import { withDraftAudio, restoreDraftAudio } from './native-chat-audio-references'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { savedForm } from './native-chat-composer-draft-saved-form'
@@ -264,6 +265,7 @@ function adoptForeignChange(message: unknown): void {
         return
       }
       const draft = parseStoredNativeChatComposerDraft(value)
+      noteRestoredNativeChatDraft(scopeKey, draft ?? undefined)
       if (draft) {
         reconcileRestoredImageChecks(scopeKey, draft.images, records.get(scopeKey)?.images ?? [])
         restoreDraftAudio(scopeKey, draft)

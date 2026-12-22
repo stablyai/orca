@@ -100,7 +100,8 @@ export function rewriteUploadedStagedInput<
   uploaded: ReadonlyMap<string, string>,
   pickedAudio?: readonly ChatAttachmentSpan[],
   codexAudio = false
-): T & { audioRefs?: readonly ChatAttachmentSpan[] } {
+): T & { audioRefs?: readonly ChatAttachmentSpan[]; pickedAudio?: readonly ChatAttachmentSpan[] } {
+  const remaining: ChatAttachmentSpan[] = []
   const audioRefs: ChatAttachmentSpan[] = []
   const restored = new Map(input.audioRefs?.map((span) => [span.start, span.path]))
   const picked = new Map(pickedAudio?.map((span) => [span.start, span.path]))
@@ -109,13 +110,15 @@ export function rewriteUploadedStagedInput<
   for (const part of nativeChatTextAttachmentParts(
     input.text,
     true,
-    (path) => uploaded.has(path) || Boolean(restored.size && CODEX_AUDIO_FILE.test(path))
+    (path) =>
+      uploaded.has(path) || Boolean((restored.size || picked.size) && CODEX_AUDIO_FILE.test(path))
   )) {
     const { path } = part
     const start = text.length
     const retained = path && restored.get(offset) === path
+    const selected = path && picked.get(offset) === path
     const remote =
-      path && (!pickedAudio || !CODEX_AUDIO_FILE.test(path) || picked.get(offset) === path)
+      path && (!pickedAudio || !CODEX_AUDIO_FILE.test(path) || selected)
         ? uploaded.get(path)
         : undefined
     const token = remote ? formatNativeChatFileReference(remote) : part.text
@@ -123,11 +126,14 @@ export function rewriteUploadedStagedInput<
     offset += part.text.length
     if (path && (retained || (codexAudio && remote && CODEX_AUDIO_FILE.test(remote)))) {
       audioRefs.push({ path: remote ?? path, token, start, end: text.length })
+    } else if (selected && !remote) {
+      remaining.push({ path, token, start, end: text.length })
     }
   }
   return {
     ...input,
     text,
+    pickedAudio: remaining.length ? remaining : undefined,
     ...(audioRefs.length || input.audioRefs ? { audioRefs } : {}),
     attachments: input.attachments?.map((i) => ({ ...i, path: uploaded.get(i.path) ?? i.path }))
   }
