@@ -20,6 +20,8 @@ import type { PtyHistorySeed } from '../../../providers/pty/provider-contract'
 
 export type TerminalCreateOptions = {
   command?: string
+  /** Raw RPC command, checked against the chat store only when the resolved host runs it here. */
+  checkResume?: 'command' | 'saved'
   /** Spawn Windows shell as the PTY process; selecting it through command creates only a child and later returns to the unwanted default shell. */
   shellOverride?: string
   claudeAgentTeamsSourceCommand?: string

@@ -295,6 +295,7 @@ jobs:
     timeout-minutes: 90
     outputs:
       shared_js: ${{ steps.release-inputs.outputs.shared_js }}
+      shared_downloads: ${{ steps.shared-downloads.outputs.cache-hit }}
     permissions:
       contents: read
       actions: read
@@ -385,16 +386,22 @@ jobs:
         shell: bash
         run: node -p "const d = require('./package.json').devDependencies; 'versions=electron' + d.electron + '-builder' + d['electron-builder']" >> "$GITHUB_OUTPUT"
 
-      - name: Cache electron-builder downloads
-        uses: actions/cache@v5
+      # Use the same x64 downloads as the release build without writing to its cache.
+      - name: Restore shared Windows packaging downloads
+        id: shared-downloads
+        uses: actions/cache/restore@v5
         with:
-          path: |
+          path: &windows_downloads |
             ~\AppData\Local\electron\Cache
             ~\AppData\Local\electron-builder\Cache
+          key: electron-builder-win-${{ steps.eb-versions.outputs.versions }}
+
+      - name: Cache twin downloads when the release cache is cold
+        if: steps.shared-downloads.outputs.cache-hit != 'true'
+        uses: actions/cache@v5
+        with:
+          path: *windows_downloads
           key: electron-builder-win-x64-${{ steps.eb-versions.outputs.versions }}
-          restore-keys: |
-            electron-builder-win-x64-
-            electron-builder-win-
 
       - name: Install dependencies (Windows)
         uses: nick-fields/retry@v4
@@ -968,13 +975,8 @@ jobs:
       - name: Restore electron-builder downloads cache
         uses: actions/cache/restore@v5
         with:
-          path: |
-            ~\AppData\Local\electron\Cache
-            ~\AppData\Local\electron-builder\Cache
-          key: electron-builder-win-x64-${{ steps.eb-versions.outputs.versions }}
-          restore-keys: |
-            electron-builder-win-x64-
-            electron-builder-win-
+          path: *windows_downloads
+          key: electron-builder-${{ needs.build-unsigned.outputs.shared_downloads == 'true' && 'win' || 'win-x64' }}-${{ steps.eb-versions.outputs.versions }}
 
       - name: Install repack and verification dependencies
         uses: nick-fields/retry@v4

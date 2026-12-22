@@ -11,10 +11,11 @@ export type NativeChatRailJump = {
   offset?: number
   /** Told once, when the message is drawn in view; a jump that doesn't get there never tells. */
   onLanded?: () => void
+  highlight?: true
   signal: AbortSignal
 }
 
-const MAX_FOLD_LANDING_FRAMES = 12
+const MAX_LANDING_FRAMES = 12
 const FOLDED_RAIL_TOP_CLEARANCE_PX = 4
 
 // A virtualized jump re-measures its rows over a few frames; a slow window gets more time, not frames.
@@ -41,6 +42,38 @@ function tellOnceInView(
   requestAnimationFrame(check)
 }
 
+// Releasing the virtualizer pin can remount a distant row before the first paint.
+function highlightRailMessage(root: HTMLElement, selector: string): () => void {
+  let animation: Animation | undefined
+  let remaining = MAX_LANDING_FRAMES
+  let frame = requestAnimationFrame(paint)
+  function paint(): void {
+    const row = root.querySelector<HTMLElement>(selector)
+    if (!row) {
+      if (--remaining > 0) {
+        frame = requestAnimationFrame(paint)
+      }
+      return
+    }
+    const target = row.querySelector<HTMLElement>('[data-native-chat-user-bubble]') ?? row
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    const ring = { outline: '2px solid var(--color-theme-accent)', outlineOffset: '-2px' }
+    animation = target.animate?.(
+      [ring, { ...ring, offset: 0.4 }, { ...ring, outlineColor: 'transparent' }],
+      { duration: 1500, easing: reduced ? 'step-end' : 'linear' }
+    )
+    if (animation) {
+      animation.onfinish = () => {
+        animation = undefined
+      }
+    }
+  }
+  return () => {
+    cancelAnimationFrame(frame)
+    animation?.cancel()
+  }
+}
+
 /** Keep the target pinned through both the transcript and the expanded fold's measurements. */
 function settleFoldLanding(
   root: HTMLDivElement,
@@ -48,7 +81,7 @@ function settleFoldLanding(
   align: (target: HTMLElement) => void,
   finish: (target: HTMLElement | null) => void
 ): () => void {
-  let remaining = MAX_FOLD_LANDING_FRAMES
+  let remaining = MAX_LANDING_FRAMES
   let alignedFrames = -1
   let frame = requestAnimationFrame(check)
   function check(): void {
@@ -109,6 +142,8 @@ export function useNativeChatRailJumpLanding({
   release: (request: null) => void
 }): void {
   const servicedRef = useRef(0)
+  const cancelHighlight = useRef<(() => void) | undefined>(undefined)
+  useLayoutEffect(() => () => cancelHighlight.current?.(), [isVisible, scrollRef])
   const index = nativeChatSlotIndexOf(slots, railJump?.messageId)
   const slot = slots[index]
   const updates =
@@ -149,18 +184,24 @@ export function useNativeChatRailJumpLanding({
       complete(railJump, false)
       return
     }
+    const memberSelector = memberId
+      ? `[data-native-chat-bot-fold-member="${CSS.escape(memberId)}"]`
+      : null
     const targetOf = (): HTMLElement | null => {
       // Read now: rows can move between the landing and the check that it is in view.
       const row = nativeChatTranscriptSlotRow(root, slotIndexNow(railJump.messageId))
-      return memberId
-        ? (row?.querySelector<HTMLElement>(
-            `[data-native-chat-bot-fold-member="${CSS.escape(memberId)}"]`
-          ) ?? null)
-        : row
+      return memberSelector ? (row?.querySelector<HTMLElement>(memberSelector) ?? null) : row
     }
     const finish = (target: HTMLElement | null): void => {
       if (target && memberId) {
         target.focus({ preventScroll: true })
+      }
+      if (target && railJump.highlight) {
+        cancelHighlight.current?.()
+        cancelHighlight.current = highlightRailMessage(
+          root,
+          memberSelector ?? `[data-native-chat-message-id="${CSS.escape(railJump.messageId)}"]`
+        )
       }
       complete(railJump, target !== null)
       if (target && railJump.onLanded) {
