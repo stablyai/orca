@@ -22,7 +22,7 @@ import {
 import { withRefusedRepoRowsKept } from './workspace-cleanup-refused-repo-rows'
 
 const SNAPSHOT_FILE_NAME = 'orca-workspace-cleanup-scan.json'
-const SNAPSHOT_VERSION = 4
+const SNAPSHOT_VERSION = 3
 
 export type WorkspaceCleanupScanSnapshotPruneTarget = WorkspaceSnapshotPruneTarget
 
@@ -30,6 +30,7 @@ const prunedWorkspacesByFile = new Map<string, Map<string, WorkspaceSnapshotPrun
 
 type PersistedWorkspaceCleanupScanSnapshot = {
   version: number
+  gitLocksChecked: true
   argsFingerprint: string
   result: WorkspaceCleanupScanResult
 }
@@ -59,10 +60,11 @@ function isPersistableCandidate(value: unknown): value is WorkspaceCleanupCandid
 }
 
 function parseSnapshot(parsed: unknown, allowLegacy: boolean): WorkspaceCleanupScanResult | null {
-  // Pre-v4 rows lack Git lock evidence. Only a stopped distro's non-removable rows can carry over.
+  // Keep v3 readable on rollback. Older scans can supply only a stopped distro's blocked rows.
   if (
     !isRecord(parsed) ||
-    (parsed.version !== SNAPSHOT_VERSION && !(allowLegacy && parsed.version === 3)) ||
+    parsed.version !== SNAPSHOT_VERSION ||
+    (!allowLegacy && parsed.gitLocksChecked !== true) ||
     parsed.argsFingerprint !== workspaceCleanupScanSnapshotFingerprint()
   ) {
     return null
@@ -97,6 +99,7 @@ export async function readWorkspaceCleanupScanSnapshot(
 async function writeSnapshot(file: string, result: WorkspaceCleanupScanResult): Promise<void> {
   await writeSidecarSnapshot(file, {
     version: SNAPSHOT_VERSION,
+    gitLocksChecked: true,
     argsFingerprint: workspaceCleanupScanSnapshotFingerprint(),
     result
   } satisfies PersistedWorkspaceCleanupScanSnapshot)
@@ -291,7 +294,7 @@ async function pruneWorkspaceCleanupScanSnapshotsWithRegisteredTombstones(
       if (candidates.length === existing.candidates.length) {
         return
       }
-      // Preserve the version so pruning a pre-v4 snapshot never upgrades its evidence.
+      // Pruning cannot certify an older snapshot's lock checks.
       await writeSidecarSnapshot(file, { ...raw, result: { ...existing, candidates } })
     })
   } catch (error) {

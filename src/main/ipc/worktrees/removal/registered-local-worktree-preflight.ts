@@ -97,13 +97,14 @@ export async function runRegisteredArchiveHook(args: {
   verifyInstance?: () => void
 }): Promise<ArchiveHookOverride | undefined> {
   const { repo, path, localOptions } = args
-  const accepted = args.checkoutGuard ?? (await captureAcceptedCheckoutGuard(path, localOptions))
+  const markerOptions = { ...localOptions, forArchiveHook: true }
+  const accepted = args.checkoutGuard ?? (await captureAcceptedCheckoutGuard(path, markerOptions))
   const result = await runHook('archive', path, repo, undefined, localOptions, {
     identity: { worktreeId: args.worktreeId },
     hooks: args.hooks,
     projectStore: args.projectStore,
     verifyCheckout: async () => {
-      const guard = await captureAcceptedCheckoutGuard(path, localOptions, accepted)
+      const guard = await captureAcceptedCheckoutGuard(path, markerOptions, accepted)
       const rows = await listWorktreesStrict(repo.path, localOptions)
       const current = getRegisteredDeletableWorktree(repo.path, path, rows, CLIENT_REMOVAL_HOME)
       if (current.locked) {
@@ -112,7 +113,7 @@ export async function runRegisteredArchiveHook(args: {
         )
       }
       // Git can't atomically rule out a new lock. Don't run a hook in a checkout swapped during the listing.
-      if (!(await isAcceptedMarkerStillPresent(path, guard.gitdir, localOptions ?? {}))) {
+      if (!(await isAcceptedMarkerStillPresent(path, guard.gitdir, markerOptions))) {
         throw differentCheckoutAtPathError(path)
       }
       args.verifyInstance?.()

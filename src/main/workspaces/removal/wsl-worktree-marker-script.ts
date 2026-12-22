@@ -109,3 +109,20 @@ export function buildWslMarkerLastScript(
     .filter(Boolean)
     .join(' ')
 }
+
+// An archive hook can restore a git-annex symlink. Only this checkout's own admin directory qualifies.
+export const wslArchiveSymlinkMarker = [
+  "'symbolic link#'*)",
+  'orca_admin=$(realpath -e -- "$orca_git") &&',
+  'orca_id=$(stat -c "%d:%i" -- "$orca_admin") &&',
+  'orca_file="$orca_admin/gitdir" &&',
+  '[ -f "$orca_file" ] && [ ! -L "$orca_file" ] && [ "$(stat -c "%s" -- "$orca_file")" -le 4096 ] &&',
+  'orca_back=$(head -n 1 -- "$orca_file") &&',
+  'case "$orca_back" in /*) ;; *) orca_back="$orca_admin/$orca_back" ;; esac &&',
+  '[ "${orca_back##*/}" = .git ] &&',
+  'orca_root=$(realpath -e -- "${orca_git%/*}") &&',
+  '[ "$(realpath -e -- "${orca_back%/*}")" = "$orca_root" ] &&',
+  '[ "$(LC_ALL=C stat -c "%F#%d:%i#%i" -- "$orca_git")" = "$orca_meta" ] &&',
+  '[ "$(stat -Lc "%d:%i" -- "$orca_git")" = "$orca_id" ] &&',
+  'printf "file:symlink:%s\\ngitdir: %s\\n" "$orca_id" "$orca_admin" || printf "other\\n" ;;'
+].join(' ')
