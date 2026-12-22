@@ -113,6 +113,7 @@ export function createLocalWorkerStartDispatch(
   const started = db.createStartingWorkerDispatch({
     creator: startingDispatchCreator(runtime, params.from, callerSession, callerScope),
     maxDepth: runtime.getNestedWorkerMaxDepth(),
+    nativeSubagentsEnabled: runtime.workerNativeSubagentsEnabled(),
     requiredCreatorDispatchId: helperCreator?.id,
     taskId: existingTask?.id,
     taskSpec: params.spec,

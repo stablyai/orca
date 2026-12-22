@@ -48,6 +48,7 @@ export function createDispatchContext(
     /** Who is dispatching, for nesting depth. Required so a new caller must decide. */
     creator: DispatchCreator
     maxDepth: number
+    nativeSubagentsEnabled?: boolean
   }
 ): DispatchContextRow {
   const { taskId, assigneeHandle, assigneePaneKey, launchTokenHash, processIncarnation } = params
@@ -81,6 +82,7 @@ export function createDispatchContext(
     const inserted = claimDispatchContextRow(this.db, {
       id,
       contractVersion: CURRENT_CONTRACT_VERSION,
+      nativeSubagentsEnabled: params.nativeSubagentsEnabled,
       launchTokenHash: launchTokenHash ?? null,
       assigneeHandle,
       assigneePaneKey: assigneePaneKey ?? null,

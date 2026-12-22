@@ -59,7 +59,7 @@ describe('orchestration.brief RPC and CLI command', () => {
     }
   })
 
-  function setupFixture() {
+  function setupFixture(nativeSubagentsEnabled?: boolean) {
     const db = new OrchestrationDb(':memory:')
     openDbs.push(db)
     const runtime = new OrcaRuntimeService(null)
@@ -70,6 +70,7 @@ describe('orchestration.brief RPC and CLI command', () => {
       coordinatorPaneKey: COORDINATOR_PANE_KEY
     })
     const started = db.createStartingWorkerDispatch({
+      nativeSubagentsEnabled,
       creator: { kind: 'terminal', handle: 'term_coord', paneKey: COORDINATOR_PANE_KEY },
       maxDepth: 4,
       taskSpec: 'Ship the Windows worker delivery fix with tests.',
@@ -167,6 +168,30 @@ describe('orchestration.brief RPC and CLI command', () => {
     expect(second.fetchedAt).toBe(result.fetchedAt)
     expect(second.preamble).toBe(expectedPreamble)
   })
+
+  it.each([true, false])(
+    'keeps the dispatch-time subagent policy (%s) across Windows brief reads',
+    async (enabled) => {
+      const { db, runtime, dispatch, run } = setupFixture(enabled)
+      const existing = db.createDispatchContext({
+        taskId: db.createTask({ runId: run.id, spec: 'Existing terminal' }).id,
+        assigneeHandle: 'term_existing',
+        creator: { kind: 'system' },
+        maxDepth: 4,
+        nativeSubagentsEnabled: enabled
+      })
+      const setting = vi.spyOn(runtime, 'workerNativeSubagentsEnabled')
+      for (const { id } of [dispatch, existing]) {
+        db.recordDispatchBriefContext(id, { extraSpec: 'Placement notes' })
+        setting.mockReturnValue(!enabled)
+        const first = await callBrief({ dispatch: id }, { runtime })
+        expect(first.preamble.includes('no subagents or helper workers')).toBe(!enabled)
+        expect(first.preamble).toContain('Placement notes')
+        setting.mockReturnValue(enabled)
+        expect(await callBrief({ dispatch: id }, { runtime })).toEqual(first)
+      }
+    }
+  )
 
   it('allows the owning coordinator to read without stamping brief_fetched_at', async () => {
     const { db, runtime, dispatch } = setupFixture()

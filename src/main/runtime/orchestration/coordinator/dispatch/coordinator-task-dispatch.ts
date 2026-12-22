@@ -91,7 +91,9 @@ export async function dispatchTaskToWorker(params: {
     return 'stale-base-refused'
   }
 
+  const nativeSubagentsEnabled = runtime.workerNativeSubagentsEnabled?.()
   const dispatch = db.createDispatchContext({
+    nativeSubagentsEnabled,
     taskId: task.id,
     assigneeHandle: targetHandle,
     ...assigneeAuthority(runtime, targetHandle),
@@ -104,7 +106,7 @@ export async function dispatchTaskToWorker(params: {
   const devMode = process.env.ORCA_USER_DATA_PATH?.includes('orca-dev')
   const cliTarget = runtime.getTerminalOrchestrationCliTarget?.(targetHandle)
   const preamble = buildDispatchPreamble({
-    nativeSubagentsEnabled: runtime.workerNativeSubagentsEnabled?.(),
+    nativeSubagentsEnabled,
     taskId: task.id,
     dispatchId: dispatch.id,
     canDispatchSubWorkers: dispatch.depth < params.nestedWorkerMaxDepth,

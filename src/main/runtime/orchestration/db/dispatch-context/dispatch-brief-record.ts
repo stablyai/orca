@@ -6,6 +6,8 @@ export type DispatchBriefRowFields = {
 }
 
 export type DispatchBriefContext = {
+  /** Fixed at dispatch creation, before a Windows startup pointer can be read. */
+  nativeSubagentsEnabled?: boolean
   extraSpec?: string
   /** Preserves stripped task spec when coordinator dispatch removed directives such as allow-stale-base. */
   taskSpecOverride?: string

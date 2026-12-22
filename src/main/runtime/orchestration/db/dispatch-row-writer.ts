@@ -68,13 +68,17 @@ function creatorStampArgs(params: {
   ]
 }
 
+function initialBriefContext(enabled: boolean | undefined): string | null {
+  return enabled === true ? JSON.stringify({ nativeSubagentsEnabled: true }) : null
+}
+
 export const DISPATCH_CONTEXT_CLAIM_SQL = `INSERT INTO dispatch_contexts (
   id, run_id, task_id, contract_version, launch_token_hash,
   assignee_handle, assignee_pane_key, assignee_orca_session_id, process_incarnation,
   creator_dispatch_id, creator_handle, creator_pane_key, creator_orca_session_id,
-  creator_turn_source, creator_answer_delivery_id, status, failure_count, depth, dispatched_at, acts_for, starter_person
+  creator_turn_source, creator_answer_delivery_id, status, failure_count, depth, dispatched_at, brief_context, acts_for, starter_person
 )
-SELECT ?, run_id, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'dispatched', ?, ?, datetime('now'),
+SELECT ?, run_id, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'dispatched', ?, ?, datetime('now'), ?,
   ${CREATOR_STAMP_SQL}, ${STARTER_SQL}
 FROM tasks
 WHERE id = ? AND status = 'ready'
@@ -104,9 +108,9 @@ const STARTING_DISPATCH_CONTEXT_SQL = `INSERT INTO dispatch_contexts (
    id, run_id, task_id, contract_version, launch_token_hash, retry_of_dispatch_id,
    creator_dispatch_id, creator_handle, creator_pane_key, creator_orca_session_id,
    creator_turn_source, creator_answer_delivery_id, depth, status, failure_count, dispatched_at, follow_up_of_dispatch_id,
-   origin_ref, for_message_id, chat_lineage, acts_for, starter_person
+   origin_ref, for_message_id, chat_lineage, brief_context, acts_for, starter_person
  )
- SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, datetime('now'), ?, ?, ?, ?,
+ SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, datetime('now'), ?, ?, ?, ?, ?,
    -- A retry or follow-up the owner makes keeps the narrower stamp of the worker it continues.
    CASE WHEN ${OWNERS_STAMP_SQL}
      THEN COALESCE((SELECT prior.acts_for FROM dispatch_contexts prior WHERE prior.id = ?), creator.stamp)
@@ -148,6 +152,7 @@ export function claimDispatchContextRow(
     priorFailures: number
     depth: number
     taskId: string
+    nativeSubagentsEnabled?: boolean
     paneSuffix: string | null
   }
 ): { changes: number | bigint } {
@@ -168,6 +173,7 @@ export function claimDispatchContextRow(
     params.creatorAnswerDeliveryId ?? null,
     params.priorFailures,
     params.depth,
+    initialBriefContext(params.nativeSubagentsEnabled),
     ...creatorStampArgs(params),
     ...starterArgs({
       creatorDispatchId: params.creatorDispatchId,
@@ -204,6 +210,7 @@ export function insertStartingDispatchContextRow(
     followUpOfDispatchId?: string | null
     originRef?: string | null
     forMessageId?: string | null
+    nativeSubagentsEnabled?: boolean
     chatLineage?: boolean
   }
 ): void {
@@ -227,6 +234,7 @@ export function insertStartingDispatchContextRow(
     params.originRef ?? null,
     params.forMessageId ?? null,
     params.chatLineage ? 1 : null,
+    initialBriefContext(params.nativeSubagentsEnabled),
     params.retryOfDispatchId ?? params.followUpOfDispatchId ?? null,
     // Bound in the statement's order: the starter's CASE comes before the creator subquery.
     ...starterArgs(params),

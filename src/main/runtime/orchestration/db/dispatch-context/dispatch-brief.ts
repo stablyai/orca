@@ -39,6 +39,7 @@ export function parseDispatchBriefContext(
     }
     const baseDrift = parseBaseDrift(parsed.baseDrift)
     return {
+      ...(parsed.nativeSubagentsEnabled === true ? { nativeSubagentsEnabled: true } : {}),
       ...(typeof parsed.extraSpec === 'string' ? { extraSpec: parsed.extraSpec } : {}),
       ...(typeof parsed.taskSpecOverride === 'string'
         ? { taskSpecOverride: parsed.taskSpecOverride }

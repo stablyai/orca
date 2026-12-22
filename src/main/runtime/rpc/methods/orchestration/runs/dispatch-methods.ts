@@ -6,6 +6,7 @@ import {
   buildWindowsDispatchBriefPointerForTarget,
   shouldUseWindowsDispatchBriefPointer
 } from '../../../../orchestration/workers/launch/dispatch-brief-delivery'
+import { parseDispatchBriefContext } from '../../../../orchestration/db/dispatch-context/dispatch-brief'
 import { ORCHESTRATION_BRIEF_METHOD } from './dispatch-brief-method'
 import {
   localOrchestrationCliCommand,
@@ -160,7 +161,9 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
       }
 
       revalidateLegacyCoordinator?.()
+      const nativeSubagentsEnabled = runtime.workerNativeSubagentsEnabled()
       const ctx = db.createDispatchContext({
+        nativeSubagentsEnabled,
         taskId: params.task,
         assigneeHandle: to,
         assigneePaneKey,
@@ -179,7 +182,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         observedAgent
       )
       const preamble = buildDispatchPreamble({
-        nativeSubagentsEnabled: runtime.workerNativeSubagentsEnabled(),
+        nativeSubagentsEnabled,
         taskId: task.id,
         dispatchId: ctx.id,
         canDispatchSubWorkers: ctx.depth < runtime.getNestedWorkerMaxDepth(),
@@ -283,7 +286,9 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
           ? formatOrcaSessionAddress(ctx.creator_orca_session_id)
           : orcaSessionIdOrHandle((ctx ? ctx.creator_handle : params.from) ?? 'coordinator', db)
         const preamble = buildDispatchPreamble({
-          nativeSubagentsEnabled: runtime.workerNativeSubagentsEnabled(),
+          nativeSubagentsEnabled: ctx
+            ? parseDispatchBriefContext(ctx.brief_context)?.nativeSubagentsEnabled
+            : runtime.workerNativeSubagentsEnabled(),
           taskId: task.id,
           // Use the real Dispatch id for matching previews; use a placeholder before dispatch.
           dispatchId: ctx?.id ?? 'ctx_preview',
