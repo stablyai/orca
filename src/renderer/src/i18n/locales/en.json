@@ -12221,7 +12221,6 @@
         },
         "SshTargetCard": {
           "ec6543cee9": "Connect",
-          "1810b51482": "Connecting",
           "4c86f30877": "Disconnect",
           "18968ede9e": "Error",
           "removing": "Removing…",

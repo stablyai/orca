@@ -169,7 +169,7 @@ export function SshTargetCard({
     )
   }
 
-  const renderPrimaryAction = (): React.JSX.Element => {
+  const renderPrimaryAction = (): React.JSX.Element | null => {
     if (status === 'connected') {
       return (
         <Button variant="ghost" size="xs" onClick={handleDisconnect} disabled={hasActionInFlight}>
@@ -177,12 +177,9 @@ export function SshTargetCard({
         </Button>
       )
     }
+    // The status text already names the running step.
     if (isConnectingSshStatus(status)) {
-      return (
-        <Button variant="ghost" size="xs" disabled>
-          {t('auto.components.settings.SshTargetCard.1810b51482', 'Connecting')}
-        </Button>
-      )
+      return null
     }
     const button = (
       <Button variant="ghost" size="xs" onClick={handleConnect} disabled={hasActionInFlight}>
