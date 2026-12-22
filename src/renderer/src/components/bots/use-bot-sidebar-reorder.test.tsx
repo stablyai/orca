@@ -15,6 +15,7 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import { ROOT_PROJECT_GROUP_HEADER_BUCKET } from '../sidebar/worktree-list/drag/project-group-header-drop'
 import type { FolderLayout } from './bot-sidebar-folders'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
+import { BOT_FOLDER_KEY } from './bot-folder-preference'
 import { useBotSidebarReorder } from './use-bot-sidebar-reorder'
 
 type BotEntry = Extract<BotSidebarSelectionEntry, { kind: 'bot' }>
@@ -203,6 +204,147 @@ describe('dragging several bots with folders', () => {
       grabbedStays: true,
       lifted: ['local/bot-1']
     })
+  })
+})
+
+describe('dragging a folder out of the window', () => {
+  const group: BotSidebarSelectionEntry = {
+    id: 'local/room',
+    kind: 'group',
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a drag reads only these group fields
+    group: { id: 'room', name: 'Room', hostId: LOCAL_EXECUTION_HOST_ID } as Extract<
+      BotSidebarSelectionEntry,
+      { kind: 'group' }
+    >['group'],
+    home: { ...ENTRIES[0]!.home, id: 'fw-room' }
+  }
+
+  function FolderOnly({ folded, keys }: { folded: boolean; keys: string[] }) {
+    const listRef = useRef<HTMLDivElement | null>(null)
+    const all = [...ENTRIES, group]
+    const layout: FolderLayout = {
+      folders: [{ id: 'f', name: 'Release', icon: 'Box', folded, keys }],
+      loose: []
+    }
+    // Only the folder's row shows its folded members, so they are missing from the entries.
+    const entries = folded ? all.filter(({ id }) => !keys.includes(id)) : all
+    const reorder = useBotSidebarReorder(entries, listRef, true, true, () => {}, {
+      layout,
+      rows: [{ id: 'folder:f' }, ...entries],
+      savedEntries: all,
+      visibleEntries: all,
+      selectedEntries: [],
+      clearSelection: () => {}
+    })
+    return (
+      <div ref={listRef}>
+        <div
+          data-testid="folder"
+          data-project-group-header-drag-handle=""
+          onPointerDown={(event) => reorder.onHandlePointerDown(event, 'folder:f')}
+        />
+      </div>
+    )
+  }
+
+  afterEach(() => {
+    setBotHostListing({ hosts: [], updateNeeded: [] })
+    setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: false })
+    localStorage.removeItem(BOT_FOLDER_KEY)
+    vi.unstubAllGlobals()
+  })
+
+  it.each([
+    { name: 'open', keys: ['local/bot-1', 'local/room'], moved: ['bot-1', 'room'] },
+    { name: 'folded', folded: true, keys: ['local/bot-1', 'local/room'], moved: ['bot-1', 'room'] },
+    { name: 'empty', keys: [], moved: null },
+    {
+      name: 'one in another window',
+      keys: ['local/bot-1', 'local/bot-2', 'local/room'],
+      elsewhere: ['fw-bot-1'],
+      moved: ['bot-2', 'room']
+    },
+    {
+      name: 'all in another window',
+      keys: ['local/bot-1', 'local/room'],
+      elsewhere: ['fw-bot-1', 'fw-room'],
+      moved: null
+    }
+  ])('moves what a folder still has here: $name', async (scenario) => {
+    const { folded = false, keys, elsewhere = [], moved } = scenario
+    const claims: unknown[] = []
+    const highlights: unknown[] = []
+    setBotHostListing({
+      hosts: [{ hostId: LOCAL_EXECUTION_HOST_ID, state: 'live' }],
+      updateNeeded: []
+    })
+    const ownerByWorkspace = Object.fromEntries(
+      elsewhere.map((id) => [
+        workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, folderWorkspaceKey(id)),
+        'win-2'
+      ])
+    )
+    setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace }, { hydrated: true })
+    const frames: (() => void)[] = []
+    vi.stubGlobal('requestAnimationFrame', (run: () => void) => frames.push(run))
+    vi.stubGlobal('api', {
+      ownership: {
+        windowKey: MAIN_WINDOW_KEY,
+        windowKind: 'main',
+        dropTarget: async () => null,
+        updateDropHighlight: (request: unknown) => highlights.push(request)
+      },
+      runtime: {
+        call: async (request: { method: string; params: unknown }) => {
+          claims.push(request)
+          return { ok: true, result: { ok: false, code: 'unavailable' } }
+        }
+      }
+    })
+    const saved = JSON.stringify({ folders: [{ id: 'f', name: 'Release', folded, keys }] })
+    localStorage.setItem(BOT_FOLDER_KEY, saved)
+    document.elementFromPoint = () => null
+    const view = render(<FolderOnly folded={folded} keys={keys} />)
+    const send = (target: EventTarget, type: string, x: number) =>
+      act(async () => {
+        target.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            buttons: type === 'pointerup' ? 0 : 1,
+            pointerId: 6,
+            pointerType: 'mouse',
+            clientX: x,
+            clientY: 100,
+            screenX: x,
+            screenY: 100
+          })
+        )
+      })
+    await send(view.getByTestId('folder'), 'pointerdown', 100)
+    await send(window, 'pointermove', -300)
+    await act(async () => frames.splice(0).forEach((run) => run()))
+    await send(window, 'pointerup', -300)
+    view.unmount()
+
+    const label = { kind: 'name', name: 'Release' }
+    expect(highlights.some((request) => request !== null)).toBe(moved !== null)
+    if (moved) {
+      expect(highlights[0]).toMatchObject({ label })
+    }
+    expect(claims).toMatchObject(
+      moved
+        ? [
+            {
+              method: 'window.claim',
+              params: {
+                target: 'new-window',
+                items: moved.map((botId) => ({ kind: 'bot', botId }))
+              }
+            }
+          ]
+        : []
+    )
+    expect(localStorage.getItem(BOT_FOLDER_KEY)).toBe(saved)
   })
 })
 
