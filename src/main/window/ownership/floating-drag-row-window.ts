@@ -18,6 +18,7 @@ import {
   type FloatingRowMessage,
   type FloatingRowPlacement
 } from '../../../shared/window-ownership/floating-drag-row-contract'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { markHiddenHelperContents } from '../../browser/hidden-helper-window'
 import { isBackgroundLaunch } from '../activation/foreground-activation-policy'
 import { windowOfSender } from '../app-window-registry'
@@ -25,19 +26,21 @@ import { windowOfSender } from '../app-window-registry'
 const PING_INTERVAL_MS = 1000
 const SILENCE_LIMIT_MS = 3500
 
-const side = z.number().min(1).max(4096)
-const messageSchema: z.ZodType<FloatingRowMessage> = z.discriminatedUnion('type', [
-  z.object({
-    type: z.literal('place'),
-    pointer: z.object({ x: z.number(), y: z.number() }),
-    grabX: z.number(),
-    grabY: z.number(),
-    width: side,
-    height: side
-  }),
-  z.object({ type: z.literal('hide') }),
-  z.object({ type: z.literal('alive') })
-])
+const messageSchema = lazyZodSchema((): z.ZodType<FloatingRowMessage> => {
+  const side = z.number().min(1).max(4096)
+  return z.discriminatedUnion('type', [
+    z.object({
+      type: z.literal('place'),
+      pointer: z.object({ x: z.number(), y: z.number() }),
+      grabX: z.number(),
+      grabY: z.number(),
+      width: side,
+      height: side
+    }),
+    z.object({ type: z.literal('hide') }),
+    z.object({ type: z.literal('alive') })
+  ])
+})
 
 type FloatingRow = {
   readonly window: BrowserWindow
