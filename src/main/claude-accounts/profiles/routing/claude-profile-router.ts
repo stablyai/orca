@@ -235,15 +235,9 @@ export class ClaudeProfileRouter {
     return this.preparation()
   }
 
-  prepareManagedLaunch(
-    profile: ClaudeProfileDescriptor,
-    explicit = false,
-    refreshWaitMs = this.args.refreshWaitMs
-  ) {
-    const setup = this.setup.setUp(profile)
-    const check = this.checkAddress(profile.accountId)
-    const wait = explicit ? null : refreshWaitMs
-    return profileLifecycle.prepareClaudeProfileForLaunch(profile, setup, check, wait)
+  prepareManagedLaunch(profile: ClaudeProfileDescriptor, explicit = false, refreshWaitMs?: number) {
+    const wait = explicit ? null : (refreshWaitMs ?? this.args.refreshWaitMs)
+    return this.setup.prepareLaunch(profile, wait)
   }
 
   accountHome(accountId: string): string {

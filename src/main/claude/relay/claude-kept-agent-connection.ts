@@ -98,6 +98,9 @@ function keptInitialization(line: string | null): unknown {
   }
 }
 
+/** Answers instead of a new agent: only a kept one may run this launch. */
+type KeptOnly = { freshSpawnRefusal?: Error }
+
 /**
  * Opens a chat's Claude connection: the agent kept running while Orca was closed, else a new one
  * (under the terminal daemon where it can, so it outlives the next restart). A kept agent is always
@@ -112,12 +115,7 @@ export function claudeChatConnectionOpener(
     appBoundGrants,
     options,
     freshSpawnRefusal
-  }: {
-    appBoundGrants?: true
-    options?: { persistSession?: boolean }
-    /** Answers instead of a new agent: only a kept one may run this launch. */
-    freshSpawnRefusal?: Error
-  } = {}
+  }: KeptOnly & { appBoundGrants?: true; options?: { persistSession?: boolean } } = {}
 ): (
   launch: ClaudeStreamJsonLaunch,
   handlers: ClaudeStreamJsonConnectionHandlers
@@ -129,16 +127,14 @@ export function claudeChatConnectionOpener(
     traceRelayFallback('its session is ephemeral')
   }
   const appBound = appBoundGrants || ephemeral ? (true as const) : undefined
-  return async (launch, handlers) => {
+  return async (launch, handlers) =>
     // A kept agent is reattached whatever this launch's grants: it carries the ones it started with.
-    const kept = await openKeptClaudeAgentConnection(chatKey, launch, handlers, appBound)
-    if (!kept && freshSpawnRefusal) {
-      throw freshSpawnRefusal
-    }
-    const openFresh =
-      open ?? (await import('../claude-stream-json-connection')).openClaudeStreamJsonConnection
-    return kept ?? openFresh(appBound ? launch : { ...launch, relayChatKey: chatKey }, handlers)
-  }
+    (await openKeptClaudeAgentConnection(chatKey, launch, handlers, appBound)) ??
+    (freshSpawnRefusal ? Promise.reject(freshSpawnRefusal) : null) ??
+    (open ?? (await import('../claude-stream-json-connection')).openClaudeStreamJsonConnection)(
+      appBound ? launch : { ...launch, relayChatKey: chatKey },
+      handlers
+    )
 }
 
 /** Lines the SDK consumes itself and never yields as messages. */

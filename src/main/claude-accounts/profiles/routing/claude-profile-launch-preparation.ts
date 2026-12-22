@@ -112,6 +112,13 @@ export class ClaudeProfileSetup {
     private readonly homesCache: { invalidateAccountHomes: () => void }
   ) {}
 
+  /** `waitMs`: how long a prepared profile's refresh may hold the launch; null requires it. */
+  prepareLaunch(profile: ClaudeProfileDescriptor, waitMs?: number | null): Promise<void> {
+    const setup = this.setUp(profile)
+    const check = this.router.checkAddress(profile.accountId)
+    return prepareClaudeProfileForLaunch(profile, setup, check, waitMs)
+  }
+
   removeAccount(accountId: string, check?: Promise<unknown>): Promise<void> {
     this.deferredHooks.delete(accountId)
     const pending = this.setups.get(accountId) ?? this.releases.get(accountId)
