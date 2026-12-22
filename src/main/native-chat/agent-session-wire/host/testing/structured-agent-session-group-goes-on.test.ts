@@ -87,9 +87,9 @@ async function orcaCarriesOn(before: readonly string[]) {
   expect(await result).toMatchObject({ ok: true })
   await handed(() => expect(rig.dispatch).toHaveBeenCalledTimes(2))
   expect(rig.dispatch.mock.calls[1][0].clientMessageId).toBe(id)
+  expect(await waiting()).toEqual(before)
   await rig.settleAccepted(id, 'carried-on')
   await turn(id)
-  expect(await waiting()).toEqual(before)
   await turn(id, 'success')
 }
 
@@ -158,3 +158,29 @@ it.each([true, false])(
     await runsInOrder([first, second, third])
   }
 )
+
+it.each([
+  { blocked: 'the agent cannot start', asleep: false, afterReset: 20_000 },
+  { blocked: 'the continue never comes', asleep: true, afterReset: 11 * 60_000 }
+])('stops waiting for a continue when $blocked', async ({ asleep, afterReset }) => {
+  let now = HOST_TEST_NOW
+  const { working, first, second } = await workingWithTwoWaiting({
+    now: () => now,
+    usageLimitAutoContinue: {
+      isEnabled: () => true,
+      isWorkspaceAsleep: () => asleep,
+      subscribe: () => () => {}
+    }
+  })
+  await rig.store.setSessionTabVisibility(SESSION, true)
+  await turn(working, 'failure', HOST_TEST_NOW + 60_000)
+  await rig.host.usageLimitContinue.tick()
+  expect(await waiting()).toEqual([first, second])
+  if (!asleep) {
+    rig.failNextStart(new Error('the command did not start'))
+  }
+  now = HOST_TEST_NOW + 60_000 + afterReset
+  await rig.host.usageLimitContinue.tick()
+  await runsInOrder([first, second])
+  expect(rig.dispatch).toHaveBeenCalledTimes(3)
+})

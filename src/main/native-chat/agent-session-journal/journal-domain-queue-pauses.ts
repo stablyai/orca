@@ -23,6 +23,7 @@ import { readJournalDomainQueueFailure } from './journal-domain-queue-failures'
 import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
 import { JournalSqlScope } from './journal-sql-scope'
 import { JournalSqlStatusContext } from './journal-sql-status-context'
+import { hasPendingJournalSubmission } from './journal-sql-usage-limit-lookup'
 import {
   readJournalSqlTurnUsageLimit,
   readJournalSqlUsageLimitCut
@@ -150,7 +151,7 @@ function failedTurnLimitFacts(
   turnItemId: string,
   commandTurn: boolean,
   releasedMailTurn?: string
-): Pick<QueuePauseFacts, 'failedAtUsageLimit' | 'limitAwaitsContinue' | 'limitResets'> & {
+): Pick<QueuePauseFacts, 'failedAtUsageLimit' | 'limitAwaitsContinue' | 'limitCarriesOn'> & {
   released?: true
 } {
   const status = new JournalSqlStatusContext(
@@ -160,7 +161,8 @@ function failedTurnLimitFacts(
   if (!limit) {
     return { failedAtUsageLimit: false, limitAwaitsContinue: false }
   }
-  const cut = commandTurn ? readJournalSqlUsageLimitCut(status) : null
+  const seat = isBotGroupMemberSession(target.sessionId)
+  const cut = commandTurn || seat ? readJournalSqlUsageLimitCut(status) : null
   // A command may have hit a later limit than the request the host released.
   const released = commandTurn
     ? !!cut && cut.turnItemId === releasedMailTurn && cut.resetsAt === limit.resetsAt
@@ -168,7 +170,7 @@ function failedTurnLimitFacts(
   return {
     failedAtUsageLimit: true,
     limitAwaitsContinue: !released && (!commandTurn || !!cut),
-    limitResets: limit.resetsAt !== undefined,
+    limitCarriesOn: cut?.resetsAt !== undefined || (seat && hasPendingJournalSubmission(status, 0)),
     ...(released ? { released: true } : {})
   }
 }

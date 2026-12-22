@@ -90,8 +90,9 @@ export type QueuePauseFacts = {
   /** Whether the failed turn's usage limit holds other agents' mail for automatic continue: a request
    *  turn's own limit, or a command turn that hit a usage limit only while the chat's cut stands. */
   limitAwaitsContinue?: boolean
-  /** That limit gave the time it resets at. */
-  limitResets?: boolean
+  /** Orca will still continue at a known time, or its continue is on its way; one that could not
+   *  start ends this. Read only for a group's seat. */
+  limitCarriesOn?: boolean
   /** The chat is a bot's seat in a group. */
   roomSeat?: boolean
   reopenFloor: JournalReopenFloor | null
@@ -121,7 +122,7 @@ export function createQueuePauseContext(
       reason: 'failed',
       since: { epoch, sequence: failed },
       ...(input.limitAwaitsContinue === false ? { mailRuns: true as const } : {}),
-      ...roomPause(input, !!input.limitAwaitsContinue && !!input.limitResets && !stop),
+      ...roomPause(input, !!input.limitAwaitsContinue && !!input.limitCarriesOn && !stop),
       ...(input.failedAtUsageLimit ? { usageLimit: true as const } : {})
     })
   }
