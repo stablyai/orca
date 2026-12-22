@@ -41,10 +41,15 @@ it('uses the selected host’s linked paths and refuses a name that also identif
       { id: 'api', path: 'C:/other/api', executionHostId: 'ssh:elsewhere' }
     ])
 
-  expect(choose('c:\\bundle\\services\\api', './services/api')).toEqual(['backend'])
+  expect(choose('c:\\bundle\\services\\api', './services/API')).toEqual(['backend'])
   expect(() => choose('C:/other/api')).toThrow()
   expect(() => choose('C:/old/checkout')).toThrow()
   expect(() => choose('api')).toThrow()
   expect(choose('id:api')).toEqual(['backend'])
   expect(choose('id:frontend')).toEqual(['frontend'])
+
+  const posix = { ...setup, path: '/bundle' }
+  const repos = [{ id: 'api', path: '/bundle/services/API' }]
+  expect(selectProjectGitMemberIds(['./services/API'], project, posix, repos)).toEqual(['backend'])
+  expect(() => selectProjectGitMemberIds(['./services/api'], project, posix, repos)).toThrow()
 })

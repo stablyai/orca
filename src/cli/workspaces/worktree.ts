@@ -36,6 +36,7 @@ import {
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import { parseCliAgent, readCliAgentLaunch } from '../agents/agent-launch-request'
 import { createWorktreeWithAgent } from './worktree-create-agent-launch'
+import { memberResolutionError } from './worktree-create-capabilities'
 import { printLineageSummary, printSetParentLine } from './worktree-lineage-summary'
 import { resolveCreateParentFields, resolveSetParentFields } from './worktree-parent-fields'
 import { runWorktreePs } from './worktree-ps'
@@ -155,7 +156,11 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     const name = getRequiredStringFlag(flags, 'name')
     const { selectedGitMemberIds, ...repoTarget } = cwdContext.repoId
       ? { repo: `id:${cwdContext.repoId}` }
-      : await getCreateRepoTarget(flags, undefined, client, explicitParentWorkspace)
+      : await getCreateRepoTarget(flags, undefined, client, explicitParentWorkspace).catch(
+          (error: unknown) => {
+            throw memberResolutionError(error, flags, retryRequestId, agentLaunch?.operationId)
+          }
+        )
     await assertGitLabLinkFlagProjectsMatch(flags, client, repoTarget)
     const linkedItems = referenceInputs
       ? await resolveReferenceInputs(context, referenceInputs)

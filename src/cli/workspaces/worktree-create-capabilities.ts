@@ -17,6 +17,30 @@ export function readStatusCapabilities(raw: unknown): readonly string[] | null {
   return raw.capabilities
 }
 
+export function memberResolutionError(
+  error: unknown,
+  flags: ReadonlyMap<string, string | boolean>,
+  requestId?: string,
+  operationId?: string
+): unknown {
+  if (!flags.has('member') || (!requestId && !operationId)) {
+    return error
+  }
+  const cause = error instanceof RuntimeClientError ? error.message : 'Could not resolve --member.'
+  if (operationId) {
+    return new RuntimeClientError(
+      'agent_session_operation_unknown',
+      `${cause} The earlier launch may have succeeded. Check the original host and keep --retry-launch ${operationId} on every retry.`,
+      { requestSent: false, operationId, launchOutcome: 'unknown' }
+    )
+  }
+  return new RuntimeClientError(
+    error instanceof RuntimeClientError ? error.code : 'runtime_error',
+    `${cause} The earlier create may have succeeded. Check worktree ps on the original host and keep --retry-request ${requestId} on every retry.`,
+    { requestSent: false, requestId, worktreeCreateOutcome: 'unknown' }
+  )
+}
+
 export function assertMemberSelectionSupported(
   capabilities: readonly string[] | null,
   retry?: { operationId: string } | { requestId: string }

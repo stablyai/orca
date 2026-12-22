@@ -3,6 +3,7 @@ import {
   LOCAL_EXECUTION_HOST_ID
 } from '../../shared/execution-host/execution-host'
 import {
+  isCaseInsensitiveRuntimeRoot,
   isRuntimePathAbsolute,
   normalizeRelativePath,
   normalizeRuntimePathForComparison,
@@ -71,7 +72,9 @@ function matchesMemberNameOrPath(
     selector.replace(/^\.[\\/]+/, ''),
     setupPath
   ).replace(/\/+$/, '')
-  return normalizeTypedName(relativePath) === normalizeTypedName(normalizedSelectorPath)
+  const foldCase = isCaseInsensitiveRuntimeRoot(setupPath)
+  const pathKey = (path: string) => (foldCase ? path.toLowerCase() : path).normalize('NFC')
+  return pathKey(relativePath) === pathKey(normalizedSelectorPath)
 }
 
 function resolveSingleMemberSelector(
