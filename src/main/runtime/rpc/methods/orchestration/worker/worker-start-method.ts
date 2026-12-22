@@ -75,10 +75,15 @@ export async function startWorker(
   startFollowUp?: WorkerFollowUp
 ): Promise<unknown> {
   const { runtime, orchestrationMutation, orchestrationCaller } = ctx
-  assertPersistantWorkExists(runtime.getOrchestrationDb(), startParams.workId)
+  const implicitWorkId =
+    !startParams.workId && orchestrationCaller && 'sessionId' in orchestrationCaller
+      ? runtime.getOrchestrationDb().getPersistantWorkForSession(orchestrationCaller.sessionId)?.id
+      : undefined
+  const workId = startParams.workId ?? implicitWorkId
+  assertPersistantWorkExists(runtime.getOrchestrationDb(), workId)
   assertPersistantWorkAuthority(
     runtime.getOrchestrationDb(),
-    startParams.workId,
+    workId,
     [startParams.task, startParams.spec, startParams.taskTitle].filter(Boolean).join('\n'),
     orchestrationCaller && 'sessionId' in orchestrationCaller
       ? orchestrationCaller.sessionId
@@ -101,7 +106,7 @@ export async function startWorker(
       ? await checkedWorkerOrigin(startParams.origin, ctx, startFollowUp?.of)
       : undefined
   const prepared = await prepareWorkerStart(
-    withCheckedWorkerOrigin(startParams, checked),
+    withCheckedWorkerOrigin({ ...startParams, workId }, checked),
     ctx,
     startFollowUp
   )
