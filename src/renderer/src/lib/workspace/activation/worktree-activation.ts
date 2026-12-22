@@ -57,7 +57,7 @@ export function activateAndRevealWorktreeWithOutcome(
   const pendingCreationId = findPendingWorktreeCreationId(
     state.pendingWorktreeCreations,
     wt.id,
-    opts?.executionHostId ?? wt.hostId
+    opts?.executionHostId
   )
   // Why: a checkout published mid-create shows its creation progress until that creation hands off.
   if (pendingCreationId && opts?.worktreeCreationId !== pendingCreationId) {
