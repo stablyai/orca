@@ -199,6 +199,33 @@ async function login(subject: string) {
   return { id, dir: antigravityProfileDir(data, id) }
 }
 
+it('keeps host hooks working when the saved account list is damaged', async () => {
+  const service = new AntigravityHookService()
+  await fs.mkdir(join(data, 'antigravity-profiles'), { mode: 0o700 })
+  await fs.writeFile(join(data, 'antigravity-profiles', '.accounts.json'), '{', { mode: 0o600 })
+  expect((await service.install()).state).toBe('installed')
+  expect((await readAntigravityHookStatus()).managedHooksPresent).toBe(true)
+  const file = join(external, 'config', 'hooks.json')
+  const raw = await read(file)
+  const stale = JSON.parse(raw)
+  stale['orca-status'].PreInvocation[0].command = '/old/.orca/agent-hooks/antigravity-hook.sh'
+  await fs.writeFile(file, `${JSON.stringify(stale, null, 2)}\n`)
+  await service.refreshManagedScripts()
+  expect(await read(file)).toBe(raw)
+  expect((await service.remove()).state).toBe('not_installed')
+})
+
+it('respects a removed host title on first login and later installs', async () => {
+  const service = new AntigravityHookService()
+  await service.install()
+  await fs.writeFile(join(app, 'settings.json'), '{}')
+  const { dir } = await login('opted-out')
+  const settings = () => read(dir, cli, 'settings.json').then(JSON.parse)
+  expect(await settings()).not.toHaveProperty('title')
+  await service.install()
+  expect(await settings()).not.toHaveProperty('title')
+})
+
 it('reuses one private installation ID and reconciles hooks on first login, restart, edit and removal', async () => {
   const service = new AntigravityHookService()
   const hooks = join('config', 'hooks.json')
@@ -261,7 +288,7 @@ it('reuses verified hooks and retains no installation content after a cancelled 
   expect((await profileHooks.reconcile('install')).state).toBe('installed')
   await fs.writeFile(join(dir, 'config', 'hooks.json'), JSON.stringify({ pad: 'x'.repeat(65536) }))
   await profileHooks.reconcile('refresh')
-  await profileHooks.reconcile('install', () => false)
+  await profileHooks.reconcile('install', { shouldContinue: () => false })
   expect(verified.get(dir)).toBeDefined()
   expect(verified.get(dir)).not.toHaveProperty('install')
 })

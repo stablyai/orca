@@ -147,7 +147,14 @@ it.skipIf(process.platform === 'win32')(
     expect(await fs.readFile(join(sharedAgyHistory(), 'history.jsonl'), 'utf8')).toBe('shared')
     expect(await fs.readFile(summaries, 'utf8')).toBe('private')
     await fs.unlink(summaries)
+    await fs.unlink(history)
+    const old = join(data, 'old.db')
+    await fs.writeFile(old, 'keep')
+    await fs.symlink(join(data, 'missing'), history)
+    await fs.symlink(old, summaries)
     await launch()
+    expect(await fs.readFile(history, 'utf8')).toBe('shared')
+    expect(await fs.readFile(old, 'utf8')).toBe('keep')
     await fs.writeFile(summaries, 'new')
     for (const name of [
       'conversations',
