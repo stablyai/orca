@@ -29,6 +29,7 @@ import type { StructuredAgentSessionAsyncQuestionSkip } from './use-structured-a
 import { projectionBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { heldSteerQueuedCards } from '../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
 
+const NO_ANNOUNCEMENT = { id: 0, text: '' }
 const NO_HELD_STEERS: ReturnType<typeof heldSteerQueuedCards> = []
 
 // Skips a released view left behind, by tab, so closing the tab sweeps them; a rewind leaves old scopes, so few are kept.
@@ -107,13 +108,7 @@ export function useNativeChatAsyncQuestions({
   const structure = projectionBesideStreamedText(messages)
   const scan = useMemo(() => (settled ? scanPendingAsks(structure) : null), [structure, settled])
   const seen = useRef<SeenAsyncQuestions | null>(null)
-  const [announcement, setAnnouncement] = useState({ id: 0, text: '' })
-  useEffect(() => {
-    const text = scan ? takeNewAsyncQuestions(seen, sourceKey, scan.contributors) : ''
-    if (text) {
-      setAnnouncement((current) => ({ id: current.id + 1, text }))
-    }
-  }, [scan, sourceKey])
+  const [announcement, setAnnouncement] = useState(NO_ANNOUNCEMENT)
   // A steer the host still holds stands for its queue card: it holds the questions it quotes, one
   // shown from the host's waiting state included, and its answer stays queued until handed off.
   const heldSteers = useMemo(() => {
@@ -145,6 +140,12 @@ export function useNativeChatAsyncQuestions({
     () => aggregateAsyncQuestions(contributors, sourceScope, hidden, answerTexts),
     [contributors, sourceScope, hidden, answerTexts]
   )
+  useEffect(() => {
+    const text = scan ? takeNewAsyncQuestions(seen, sourceKey, scan.contributors) : ''
+    if (text || (scan && !prompt)) {
+      setAnnouncement((current) => (text ? { id: current.id + 1, text } : NO_ANNOUNCEMENT))
+    }
+  }, [scan, sourceKey, prompt])
   const save = skip?.save
   const dismiss = useCallback(() => {
     if (active.current !== owner) {

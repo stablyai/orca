@@ -15,7 +15,6 @@ import type {
 } from '../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
 import type { AskPrompt } from '../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
 import type { MobileChatPermission } from './input/prompts/mobile-native-chat-permission'
-import type { MobileDictationLiveText } from '../../dictation/use-mobile-dictation-announcements'
 import type { MobileWorkerApprovals } from './input/prompts/use-mobile-worker-approvals'
 import type { MobileNativeChatCollapsedPrompt } from './input/prompts/MobileNativeChatPromptStrip'
 import type { MobileChatQuestion } from './input/prompts/mobile-native-chat-question'
@@ -97,7 +96,6 @@ export type MobileNativeChatController = {
   nativeChatAsk: AskPrompt | null
   nativeChatAskSendSource?: NativeChatAnswerSource
   nativeChatAskPending?: boolean
-  nativeChatQuestionLiveText?: MobileDictationLiveText
   nativeChatAskKey: string | null
   dismissNativeChatAsk: () => void
   handleNativeChatAnswerAsk: (
