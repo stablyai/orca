@@ -29,6 +29,7 @@ export const webRuntimeState: {
   worktreeVisibilityDefaultsRuntimeValue: WorktreeVisibilityDefaults | null
   worktreeCardDetailsRowRuntimeEnvironmentId: string | null
   worktreeCardV2RuntimeEnvironmentId: string | null
+  githubSavedFiltersPairingKey: string | null
   activeClient: WebRuntimeClient | null
   activeClientEnvironmentId: string | null
   cachedDetectedWorktrees: { loadedAt: number; worktrees: Worktree[] } | null
@@ -40,6 +41,7 @@ export const webRuntimeState: {
   worktreeVisibilityDefaultsRuntimeValue: null,
   worktreeCardDetailsRowRuntimeEnvironmentId: null,
   worktreeCardV2RuntimeEnvironmentId: null,
+  githubSavedFiltersPairingKey: null,
   activeClient: null,
   activeClientEnvironmentId: null,
   cachedDetectedWorktrees: null

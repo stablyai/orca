@@ -26,6 +26,7 @@ import {
 } from '../../runtime/client/web-runtime-session'
 import { zcodePlanSiteOwner, settingsForZcodePlanSiteOwner } from './web-zcode-plan-site'
 import * as cardPreferences from '../workspaces/web-worktree-card-style-sync'
+import * as savedFilters from './web-github-saved-filters-sync'
 import { seedBrowserCohortDefaults } from './web-defaults-cohort'
 import { SETTINGS_STORAGE_KEY, UI_STORAGE_KEY, readJson, writeJson } from '../web-storage'
 
@@ -160,6 +161,7 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
         currentEnvironment?.id === requestedEnvironment.id
       )
     )
+    Object.assign(runtimeSettings, savedFilters.read(result.settings, requestedEnvironment))
     if (typeof result.settings.minimaxGroupId === 'string') {
       runtimeSettings.minimaxGroupId = result.settings.minimaxGroupId
     }
@@ -227,6 +229,7 @@ export async function syncRuntimeBackedSettings(
       runtimeUpdates.worktreeVisibilityDefaults = visibilityDefaults
     }
     Object.assign(runtimeUpdates, cardPreferences.updates(updates, requestedEnvironment.id))
+    Object.assign(runtimeUpdates, savedFilters.updates(updates, requestedEnvironment))
     if (typeof updates.minimaxGroupId === 'string') {
       runtimeUpdates.minimaxGroupId = updates.minimaxGroupId
     }
@@ -246,9 +249,9 @@ export async function syncRuntimeBackedSettings(
       try {
         // Host-gated settings are written only to the host whose support was checked.
         const result =
+          runtimeUpdates.githubSavedFilters ||
           typeof runtimeUpdates.nativeChatAutoContinueAfterUsageLimit === 'boolean' ||
-          typeof runtimeUpdates.worktreeCardDetailsRow === 'boolean' ||
-          typeof runtimeUpdates.experimentalWorktreeCardV2 === 'boolean'
+          cardPreferences.hasHostGatedUpdate(runtimeUpdates)
             ? await chatSettings.call<SettingsResult>(
                 requestedEnvironment,
                 'settings.update',
@@ -258,6 +261,7 @@ export async function syncRuntimeBackedSettings(
         chatSettings.publish(requestedEnvironment, result.settings)
         const runtimeSettings = stripBrowserLocalRuntimeSettings(result.settings)
         delete runtimeSettings.activeRuntimeEnvironmentId
+        savedFilters.stripForeignReply(runtimeSettings, requestedEnvironment)
         const updatedVisibilityDefaults = normalizeWorktreeVisibilityDefaults(
           runtimeSettings.worktreeVisibilityDefaults
         )
@@ -269,16 +273,12 @@ export async function syncRuntimeBackedSettings(
           webRuntimeState.worktreeVisibilityDefaultsRuntimeValue = updatedVisibilityDefaults
         }
         delete runtimeSettings.worktreeVisibilityDefaults
-        if (requireActiveEnvironmentOrNull()?.id !== requestedEnvironment.id) {
-          delete runtimeSettings.worktreeCardDetailsRow
-          delete runtimeSettings.experimentalWorktreeCardV2
-          delete runtimeSettings.worktreeCardStyleInSettings
-          delete runtimeSettings.experimentalNewWorktreeCardStyle
-        }
+        cardPreferences.stripStaleReply(runtimeSettings, requestedEnvironment.id)
         return settleRuntimeSettings(runtimeSettings)
       } catch (error) {
         if (
           visibilityDefaults ||
+          runtimeUpdates.githubSavedFilters ||
           typeof runtimeUpdates.nativeChatAutoContinueAfterUsageLimit === 'boolean'
         ) {
           throw error

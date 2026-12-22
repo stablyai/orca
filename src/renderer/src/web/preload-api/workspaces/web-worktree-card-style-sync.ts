@@ -1,5 +1,8 @@
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { webRuntimeState } from '../../runtime/client/web-runtime-session'
+import {
+  requireActiveEnvironmentOrNull,
+  webRuntimeState
+} from '../../runtime/client/web-runtime-session'
 
 type CardStyleSettings = Pick<
   Partial<GlobalSettings>,
@@ -65,5 +68,22 @@ export function updates(patch: CardStyleSettings, environmentId: string): CardSt
     webRuntimeState.worktreeCardV2RuntimeEnvironmentId === environmentId
       ? { experimentalWorktreeCardV2: patch.experimentalWorktreeCardV2 }
       : {})
+  }
+}
+
+export function hasHostGatedUpdate(patch: CardStyleSettings): boolean {
+  return (
+    typeof patch.worktreeCardDetailsRow === 'boolean' ||
+    typeof patch.experimentalWorktreeCardV2 === 'boolean'
+  )
+}
+
+/** Drops card preferences from a reply when the user has moved to another host. */
+export function stripStaleReply(reply: CardStyleSettings, environmentId: string): void {
+  if (requireActiveEnvironmentOrNull()?.id !== environmentId) {
+    delete reply.worktreeCardDetailsRow
+    delete reply.experimentalWorktreeCardV2
+    delete reply.worktreeCardStyleInSettings
+    delete reply.experimentalNewWorktreeCardStyle
   }
 }
