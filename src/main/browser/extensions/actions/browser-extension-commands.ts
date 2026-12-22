@@ -156,9 +156,21 @@ export function shortcutMatchesInput(
     return false
   }
   const wanted = KEY_ALIASES[binding.key] ?? binding.key
-  if (/^[A-Z0-9]$/.test(wanted)) {
-    // Why code: Alt/Option and Shift change `key` (e.g. "Ÿ"), the physical key does not.
-    return input.code === (/\d/.test(wanted) ? `Digit${wanted}` : `Key${wanted}`)
+  if (/^[A-Z]$/.test(wanted)) {
+    // Why key first: layouts move letters (AZERTY Q is KeyA); code only when Option/IME/non-Latin hides the letter.
+    if (/^[a-z]$/i.test(input.key)) {
+      return input.key.toUpperCase() === wanted
+    }
+    // A printable ASCII key (AZERTY "," on KeyM) is another key, unless AltGr or macOS Option typed it from a letter.
+    const hidesLetter =
+      !/^[\x21-\x7e]$/.test(input.key) ||
+      (input.control && input.alt) ||
+      (platform === 'darwin' && input.alt)
+    return hidesLetter && input.code === `Key${wanted}`
+  }
+  if (/^\d$/.test(wanted)) {
+    // Why code: Shift changes `key` on layouts like AZERTY, the physical digit key does not.
+    return input.code === `Digit${wanted}`
   }
   return input.key === wanted || producesUsPunctuation(binding.key, input, platform)
 }

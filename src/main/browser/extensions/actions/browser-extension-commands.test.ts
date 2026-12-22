@@ -16,6 +16,42 @@ function press(input: {
 }
 
 describe('shortcutMatchesInput', () => {
+  it('matches the typed letter rather than its US physical position on AZERTY', () => {
+    const altQ = parseExtensionShortcut('Alt+Q', 'linux')!
+    expect(shortcutMatchesInput(altQ, press({ key: 'q', code: 'KeyA', alt: true }), 'linux')).toBe(
+      true
+    )
+    expect(shortcutMatchesInput(altQ, press({ key: 'a', code: 'KeyQ', alt: true }), 'linux')).toBe(
+      false
+    )
+    const altM = parseExtensionShortcut('Alt+M', 'win32')!
+    expect(shortcutMatchesInput(altM, press({ key: ',', code: 'KeyM', alt: true }), 'win32')).toBe(
+      false
+    )
+    const ctrlAltQ = parseExtensionShortcut('Ctrl+Alt+Q', 'win32')!
+    expect(
+      shortcutMatchesInput(
+        ctrlAltQ,
+        press({ key: '@', code: 'KeyQ', control: true, alt: true }),
+        'win32'
+      )
+    ).toBe(true)
+    expect(
+      shortcutMatchesInput(
+        parseExtensionShortcut('Alt+Q', 'darwin')!,
+        press({ key: 'œ', code: 'KeyQ', alt: true }),
+        'darwin'
+      )
+    ).toBe(true)
+    expect(
+      shortcutMatchesInput(
+        parseExtensionShortcut('Alt+L', 'darwin')!,
+        press({ key: '@', code: 'KeyL', alt: true }),
+        'darwin'
+      )
+    ).toBe(true)
+  })
+
   it('matches Comma and Period when Shift changes the character they type', () => {
     const period = parseExtensionShortcut('Ctrl+Shift+Period', 'linux')!
     const comma = parseExtensionShortcut('Ctrl+Shift+Comma', 'win32')!
