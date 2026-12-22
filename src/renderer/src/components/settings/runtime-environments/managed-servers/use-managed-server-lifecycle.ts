@@ -49,7 +49,7 @@ export type ManagedServerLifecycle = {
   setConfirmingStop: (value: boolean) => void
   setConfirmingForget: (value: boolean) => void
   setConfirmingRestore: (value: boolean) => void
-  loadStatus: () => Promise<void>
+  loadStatus: () => Promise<{ joined: boolean }>
   run: (action: ManagedServerAction) => Promise<void>
 }
 
@@ -140,13 +140,14 @@ export function useManagedServerLifecycle({
     [api, environment.id, mountedRef]
   )
 
-  const loadStatus = useCallback(async () => {
+  const loadStatus = useCallback(async (): Promise<{ joined: boolean }> => {
     // Coalesce overlapping foreground loads: one owner holds busy until every required full read settles,
     // so a superseding load's cleanup cannot enable the menu while a repeated read is still pending.
     // Claim before joining so a joined caller holds busy until the owner settles; never replace an active action's busy.
     setBusy((current) => current ?? 'status')
     if (foregroundLoad.current) {
-      return foregroundLoad.current
+      await foregroundLoad.current
+      return { joined: true }
     }
     const load = (async () => {
       let published = await readStatus()
@@ -177,6 +178,7 @@ export function useManagedServerLifecycle({
         setBusy((current) => (current === 'status' ? null : current))
       }
     }
+    return { joined: false }
   }, [readStatus, mountedRef])
 
   // A dialog update attempt lands in the store; reload once it settles, whether updated, already current or held.
@@ -190,10 +192,10 @@ export function useManagedServerLifecycle({
   }, [loadStatus])
   useEffect(() => {
     if (!dialogAttemptRunning && wasDialogAttemptRunning.current) {
-      // A joined read may predate the update; once it settles, request current status so completion never reuses a pre-update snapshot.
+      // Only a joined read may predate the update; request current status once it settles so completion never reuses a pre-update snapshot.
       void (async () => {
-        await loadStatus()
-        if (mountedRef.current) {
+        const { joined } = await loadStatus()
+        if (joined && mountedRef.current) {
           await loadStatus()
         }
       })()
