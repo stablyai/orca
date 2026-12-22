@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { computeTabStripThumbLayout } from './tab-strip-scroll-metrics'
 import { motionSafeScrollBehavior } from '@/hooks/theme/usePrefersReducedMotion'
+import { createEmbedderWindowFocusGuard } from './tab-strip-pointer-gesture'
 
 export type TabStripScrollIndicatorProps = {
   hasOverflow: boolean
@@ -120,6 +121,7 @@ export function TabStripScrollIndicator({
     }
 
     const startX = e.clientX
+    const pointerId = e.pointerId
     const startScrollLeft = scrollContainer.scrollLeft
     const trackWidth = track.clientWidth
     const thumbWidth = computeTabStripThumbLayout(trackWidth, scrollContainer).widthPx
@@ -137,12 +139,29 @@ export function TabStripScrollIndicator({
     document.body.style.cursor = 'grabbing'
 
     const onPointerMove = (moveEvent: PointerEvent): void => {
+      // Why: a release outside the window can arrive with no pointerup and no blur we act on.
+      if (
+        moveEvent.pointerId === pointerId &&
+        moveEvent.pointerType === 'mouse' &&
+        (moveEvent.buttons & 1) === 0
+      ) {
+        cleanup()
+        return
+      }
       const deltaX = moveEvent.clientX - startX
       const scrollDelta = (deltaX / maxLeft) * maxScrollLeft
       scrollContainer.scrollLeft = Math.max(
         0,
         Math.min(maxScrollLeft, startScrollLeft + scrollDelta)
       )
+    }
+
+    const focusGuard = createEmbedderWindowFocusGuard(document, { recoverGuestBlur: true })
+    const onWindowBlur = (blurEvent: FocusEvent): void => {
+      if (focusGuard.onWindowBlur(blurEvent)) {
+        return
+      }
+      cleanup()
     }
 
     const cleanup = (): void => {
@@ -152,6 +171,7 @@ export function TabStripScrollIndicator({
       window.removeEventListener('pointermove', onPointerMove)
       window.removeEventListener('pointerup', cleanup)
       window.removeEventListener('pointercancel', cleanup)
+      window.removeEventListener('blur', onWindowBlur)
       cleanupDragRef.current = null
     }
 
@@ -159,6 +179,7 @@ export function TabStripScrollIndicator({
     window.addEventListener('pointermove', onPointerMove)
     window.addEventListener('pointerup', cleanup)
     window.addEventListener('pointercancel', cleanup)
+    window.addEventListener('blur', onWindowBlur)
   }
 
   const handleTrackPointerDown = (e: React.PointerEvent<HTMLDivElement>): void => {
