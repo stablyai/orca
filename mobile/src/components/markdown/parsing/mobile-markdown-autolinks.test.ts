@@ -41,4 +41,24 @@ describe('phone Markdown autolinks', () => {
       'mailto:someone@example.com'
     ])
   })
+
+  it('leaves the punctuation and markup after a web address out of the link', () => {
+    const reply = [
+      '- https://github.com/acme/app/pull/1: login redirect',
+      '- **https://github.com/acme/app/pull/2**: session restore',
+      '- ~~https://github.com/acme/app/pull/3~~ closed',
+      '- _https://github.com/acme/app/pull/4_',
+      '- https://github.com/acme/app/tree/main/__tests__: new cases',
+      '- ~~http://~~ http://localhost:3000/'
+    ].join('\n')
+
+    expect(phoneLinks(reply)).toEqual([
+      'https://github.com/acme/app/pull/1',
+      'https://github.com/acme/app/pull/2',
+      'https://github.com/acme/app/pull/3',
+      'https://github.com/acme/app/pull/4',
+      'https://github.com/acme/app/tree/main/__tests__',
+      'http://localhost:3000/'
+    ])
+  })
 })
