@@ -9,6 +9,7 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
 import { TerminalUsageLimit } from './terminal-usage-limit'
+import { coldCases, type restartCases } from './terminal-usage-limit-restart-cases.test-fixture'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import type { AutomaticTerminalRuntime } from '../../session-lifecycle/projection/automatic-terminal-adapters'
@@ -93,56 +94,6 @@ export const makeMockRuntime = (
     forgetAgyInvocation: () => {},
     ...overrides
   }) as unknown as AutomaticTerminalRuntime
-
-const coldCases = [
-  ['no file', 'ordinary'],
-  ['cold empty', 'ordinary'],
-  ['locked file', 'ordinary'],
-  ['cold assigned', 'continued', 'reattach'],
-  ['opens empty', 'ordinary'],
-  ['opens assigned', 'continued'],
-  ['opens during stop', 'continued'],
-  ['opens after stop', 'continued'],
-  ['opens at spawn', 'continued']
-] as const
-
-export const restartCases = [
-  ...coldCases,
-  ['moved tab', 'continued'],
-  ['opening worker', 'continued'],
-  ['drag during stop', 'continued'],
-  ['opening terminal', 'ordinary'],
-  ['opening past deadline', 'untouched'],
-  ['query fails', 'ordinary'],
-  ['query fails after capture', 'untouched'],
-  ['stop', 'untouched'],
-  ['missing session', 'untouched'],
-  ['reassignment', 'untouched'],
-  ['failed create', 'failed'],
-  ['success', 'continued'],
-  ['codex', 'continued'],
-  ['deadline before stop', 'untouched'],
-  ['deadline during stop', 'continued'],
-  ['deadline after stop', 'continued'],
-  ['deadline during spawn', 'continued'],
-  ['deadline awaiting bind', 'continued'],
-  ['failed stop after exit', 'failed'],
-  ['settled during switch', 'untouched'],
-  ['reassigned while warming', 'untouched'],
-  ['settled', 'untouched', 'hidden'],
-  ['reassigned', 'untouched', 'hidden'],
-  ['success', 'continued', 'live'],
-  ['codex', 'continued', 'live'],
-  ['unassigned', 'ordinary', 'live'],
-  ['settled', 'untouched', 'live changed'],
-  ['reassigned', 'untouched', 'live changed'],
-  ['settled', 'untouched', 'reattach'],
-  ['reassigned', 'untouched', 'reattach'],
-  ['settled', 'untouched', 'late'],
-  ['reassigned', 'untouched', 'late'],
-  ['reused id', 'failed'],
-  ['account changed during spawn', 'failed']
-] as const
 
 export function holdOpening(
   runtime: OrcaRuntimeService,
