@@ -75,6 +75,10 @@ export const BOTS_SLACK_ICON_RUNTIME_CAPABILITY = 'bots.slack-icon.v1' as const
 // and delivers them as image blocks to addressed members; an older host takes text only.
 export const BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY = 'bots.group-attachments.v1' as const
 
+// Host compacts the members a group post's `/compact` reaches (bots.groups.send); an older host sends it to
+// them as words, a paid reply that shrinks nothing, so a client refuses it there.
+export const BOTS_GROUP_COMPACT_RUNTIME_CAPABILITY = 'bots.group-compact.v1' as const
+
 // Host keeps each bot's Home pinned first in what it serves and refuses clients' side-chat pins; an older
 // host leaves pins to each client, so a client shows the Home rule only where this is advertised.
 export const BOTS_HOME_PIN_RUNTIME_CAPABILITY = 'bots.home-pin.v1' as const
@@ -176,6 +180,7 @@ export const BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY = 'bots.tidy-up-time.v1' as co
 export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_GROUPS_RUNTIME_CAPABILITY,
   BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY,
+  BOTS_GROUP_COMPACT_RUNTIME_CAPABILITY,
   BOTS_MOBILE_RUNTIME_CAPABILITY,
   BOTS_SLACK_ICON_RUNTIME_CAPABILITY,
   BOTS_CREATE_RUNTIME_CAPABILITY,

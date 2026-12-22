@@ -1,5 +1,6 @@
 import React, { useId } from 'react'
 import { LoaderCircle, Pencil } from 'lucide-react'
+import type { useFieldError } from '@/components/ui/field-error'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
@@ -11,6 +12,7 @@ export function ReviewerPicker({
   submitting,
   canRequestReview,
   reviewerInput,
+  reviewerField,
   reviewerInputRef,
   reviewerMetadataLoading,
   reviewerMetadataError,
@@ -31,6 +33,7 @@ export function ReviewerPicker({
   submitting: boolean
   canRequestReview: boolean
   reviewerInput: string
+  reviewerField: ReturnType<typeof useFieldError>
   reviewerInputRef: React.RefObject<HTMLInputElement | null>
   reviewerMetadataLoading: boolean
   reviewerMetadataError?: string | null
@@ -79,6 +82,7 @@ export function ReviewerPicker({
         <div className="border-b border-border/70 p-2">
           <Input
             ref={reviewerInputRef}
+            {...reviewerField.props}
             value={reviewerInput}
             onChange={(event) => onInputChange(event.target.value)}
             disabled={submitting || !canRequestReview}
@@ -117,6 +121,7 @@ export function ReviewerPicker({
               }
             }}
           />
+          {reviewerField.hint}
         </div>
         <div id={reviewerListId} className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
           {reviewerMetadataLoading ? (

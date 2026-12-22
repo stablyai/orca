@@ -17,6 +17,8 @@ import {
 } from '../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import type { WslMoveOrchestratorRecord } from '../../shared/wsl-move/wsl-move-orchestrator-types'
 import { countWslBridgeProjects } from './wsl-usage-bridge-projects'
+import type { WslUsageMoveState } from './wsl-usage-move-state'
+import type { LegacyWslAuthDrainOutcome } from '../codex-accounts/legacy-wsl-auth-drain/legacy-wsl-auth-drain-outcomes'
 import type { WslMoveAutoMoveState } from './wsl-move-auto-move-state'
 import type { WslBridgeOfflineState } from '../wsl/host-lifecycle/wsl-bridge-offline-rollout'
 import {
@@ -66,6 +68,9 @@ export type WslUsageSnapshotInput = {
   moveRecords?: readonly WslMoveOrchestratorRecord[] | null
   autoMoveState?: WslMoveAutoMoveState
   bridgeOfflineState?: WslBridgeOfflineState
+  moveState?: WslUsageMoveState
+  /** Distros per legacy Codex auth drain outcome this run; null before any drain ran. */
+  codexAuthDrain?: Record<LegacyWslAuthDrainOutcome, number> | null
 }
 
 /** `2.4.13.0` → `2.4`; anything else is dropped rather than sent. */
@@ -170,6 +175,15 @@ export function buildWslUsageSnapshot(input: WslUsageSnapshotInput): WslUsageSna
       projects.flatMap((project) => (project.bridge && project.distro ? [project] : [])),
       new Map(userDistros.flatMap((d) => (d.distro ? [[d.distro.toLowerCase(), d.version]] : []))),
       input.moveRecords ?? null
-    )
+    ),
+    ...input.moveState,
+    ...(input.codexAuthDrain
+      ? {
+          codex_auth_drain_nothing: bucketWslUsageCount(input.codexAuthDrain.nothing),
+          codex_auth_drain_drained: bucketWslUsageCount(input.codexAuthDrain.drained),
+          codex_auth_drain_deferred: bucketWslUsageCount(input.codexAuthDrain.deferred),
+          codex_auth_drain_failed: bucketWslUsageCount(input.codexAuthDrain.failed)
+        }
+      : {})
   }
 }

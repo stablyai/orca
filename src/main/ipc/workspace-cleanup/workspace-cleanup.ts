@@ -89,10 +89,9 @@ export function registerWorkspaceCleanupHandlers(
         })
         // Persist only fleet scans: even empty targeted results would wipe the broad snapshot.
         if (!targeted) {
-          void import('../../workspaces/cleanup/workspace-cleanup-scan-snapshot').then(
-            ({ persistWorkspaceCleanupScanResult }) =>
-              persistWorkspaceCleanupScanResult(snapshotDirectory, scanArgs, result)
-          )
+          const { persistWorkspaceCleanupScanReply } =
+            await import('../../workspaces/cleanup/workspace-cleanup-scan-reply')
+          return await persistWorkspaceCleanupScanReply(snapshotDirectory, scanArgs, result)
         }
         return result
       } finally {
