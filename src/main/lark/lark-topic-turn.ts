@@ -15,7 +15,7 @@ import type { LarkStateStore } from './lark-state-store'
 import { clearLarkTopicHistoryCache, readLarkTopicHistory } from './lark-topic-history'
 
 const loggedHistoryFailure = new Set<string>()
-const groupDeliveries = new Map<string, Promise<void>>()
+const groupNameWaits = new Map<string, Promise<void>>()
 
 export function clearLarkTopicState(appId?: string): void {
   clearLarkTopicHistoryCache(appId)
@@ -247,24 +247,24 @@ export async function deliverLarkTopicTurn(params: {
     ...(images.length > 0 ? { images } : {})
   })
   const ctxParams = { ...params, hasImages: images.length > 0, startedAt: performance.now() }
-  const deliver = async () => {
-    let topicTurn = await resolveLarkTopicTurnContext(ctxParams)
-    const delivery = await deliverLocalMessage(
-      seam,
-      host,
-      { source: 'lark', externalId },
-      routed.event.messageId,
-      buildInput(topicTurn),
-      false,
-      async () => {
-        if (topicTurn.usedWatermark) {
-          topicTurn = await resolveLarkTopicTurnContext({ ...ctxParams, ignoreWatermark: true })
-        }
-        return buildInput(topicTurn)
+  const resolve = () => resolveLarkTopicTurnContext(ctxParams)
+  // Only the wait is queued: past it, the conversation keeps the order and Stop still reaches it.
+  let topicTurn = await (routed.isGroup
+    ? runSerializedByKey(groupNameWaits, externalId, resolve)
+    : resolve())
+  const delivery = await deliverLocalMessage(
+    seam,
+    host,
+    { source: 'lark', externalId },
+    routed.event.messageId,
+    buildInput(topicTurn),
+    false,
+    async () => {
+      if (topicTurn.usedWatermark) {
+        topicTurn = await resolveLarkTopicTurnContext({ ...ctxParams, ignoreWatermark: true })
       }
-    )
-    return { delivery, markAccepted: () => topicTurn.markAccepted() }
-  }
-  // A later message in this conversation never overtakes one still waiting for a name.
-  return routed.isGroup ? runSerializedByKey(groupDeliveries, externalId, deliver) : deliver()
+      return buildInput(topicTurn)
+    }
+  )
+  return { delivery, markAccepted: () => topicTurn.markAccepted() }
 }

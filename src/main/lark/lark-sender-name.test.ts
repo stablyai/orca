@@ -119,6 +119,12 @@ describe('the name of someone allowed through their Feishu/Lark group', () => {
 
   it('never lets a later message in the conversation overtake one waiting on a slow lookup', async () => {
     const h = await harness({ chatMembersError: NO_ANSWER })
+    // Once handed over, the first no longer holds the second: a Stop must reach both.
+    const start = h.fake.seam.start
+    vi.spyOn(h.fake.seam, 'start').mockImplementation(async (...args) => {
+      await start(...args)
+      return new Promise<never>(() => {})
+    })
     await h.mention('om_first', LIN)
     await vi.waitFor(() => expect(h.server.chatMemberRequests).toHaveLength(1))
     const [thread] = h.stateStore.listThreadsForApp(APP_SCOUT)
