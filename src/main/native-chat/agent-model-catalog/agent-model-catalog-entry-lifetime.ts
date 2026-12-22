@@ -202,7 +202,7 @@ function writeAgentModelCatalogSuccess(
       if (settled) {
         state.dueEntries.delete(fingerprint)
       }
-      if ((settled && accountKnown) || success.unavailable) {
+      if (success.unavailable || (settled && accountKnown && success.complete !== false)) {
         state.failures.listed(fingerprint, agent, success.origin, success.unavailable)
       }
     }
