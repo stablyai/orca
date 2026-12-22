@@ -109,25 +109,26 @@ function applyUserResize(section: HTMLElement, size: number, { sibling }: Resize
   }
 }
 
-/** Ends the holds. A sibling the resize squeezed, or that would now move, saves the height it shows. */
-function endUserResize(section: HTMLElement, { sibling }: ResizeStart, moved: boolean): void {
+/** Ends the holds. Returns the height to save for a sibling the resize squeezed, or that would now move. */
+function endUserResize(
+  section: HTMLElement,
+  { sibling }: ResizeStart,
+  moved: boolean
+): number | undefined {
   const shown = sibling ? renderedHeight(sibling.section) : 0
   section.style.flexShrink = ''
   if (!sibling) {
-    return
+    return undefined
   }
   applyBotsCap(sibling.section, sibling.cap)
   const squeezed = sibling.height - shown >= 1
-  if (moved && (squeezed || Math.abs(renderedHeight(sibling.section) - shown) >= 1)) {
-    // Rounding up would push the resized section back by a pixel.
-    const height = Math.floor(shown)
-    applyBotsCap(sibling.section, height)
-    if (sibling.section.hasAttribute('data-sidebar-threads-split')) {
-      appStoreActions.setSidebarThreadsHeight(height)
-    } else {
-      appStoreActions.setSidebarBotsHeight(height)
-    }
+  if (!moved || !(squeezed || Math.abs(renderedHeight(sibling.section) - shown) >= 1)) {
+    return undefined
   }
+  // Rounding up would push the resized section back by a pixel.
+  const height = Math.floor(shown)
+  applyBotsCap(sibling.section, height)
+  return height
 }
 
 /** Holds the Bots section at the height search opened with, so neither the field's results nor an
@@ -190,7 +191,6 @@ export function SidebarBotsSplit({
     <SidebarSectionSplit
       section="bots"
       savedHeight={savedHeight}
-      setHeight={appStoreActions.setSidebarBotsHeight}
       collapsed={collapsed}
       projectsCollapsed={projectsCollapsed}
       projectsFirst={projectsFirst}
@@ -203,7 +203,6 @@ export function SidebarBotsSplit({
 export function SidebarSectionSplit({
   section,
   savedHeight,
-  setHeight,
   collapsed,
   projectsCollapsed = false,
   projectsFirst,
@@ -211,7 +210,6 @@ export function SidebarSectionSplit({
 }: {
   section: 'bots' | 'threads'
   savedHeight: number | null
-  setHeight: (height: number | null) => void
   collapsed: boolean
   projectsCollapsed?: boolean
   projectsFirst: boolean
@@ -231,12 +229,8 @@ export function SidebarSectionSplit({
     minWidth: threads ? SIDEBAR_THREADS_MIN_HEIGHT : SIDEBAR_BOTS_MIN_HEIGHT,
     maxWidth: Infinity,
     deltaSign: resizeDirection,
-    // While search holds the height, onResizeEnd settles every drag, including one ending at the saved cap.
-    setWidth: (nextHeight) => {
-      if (!containerRef.current?.hasAttribute(SEARCH_HOLD_ATTRIBUTE)) {
-        setHeight(nextHeight)
-      }
-    },
+    // onResizeEnd saves every moved drag, with the height of a section it squeezed.
+    setWidth: () => {},
     measureStartSize: (section) => {
       dragRef.current = startUserResize(section)
       return dragRef.current.height
@@ -249,39 +243,46 @@ export function SidebarSectionSplit({
     onResizeEnd: (movedTo) => {
       const start = dragRef.current
       dragRef.current = null
-      const section = containerRef.current
-      if (!start || !section) {
-        return
+      if (start) {
+        finishResize(movedTo, start)
       }
-      endUserResize(section, start, movedTo !== null)
-      if (!section.hasAttribute(SEARCH_HOLD_ATTRIBUTE)) {
-        return
-      }
-      if (movedTo === null) {
-        // Back where it started: the hook put the saved cap back; put the opening hold back too.
-        section.style.height = start.hold
-        return
-      }
-      persistResize(movedTo, start)
     }
   })
 
-  function persistResize(nextHeight: number, start: ResizeStart): void {
-    const section = containerRef.current
-    if (!section?.hasAttribute(SEARCH_HOLD_ATTRIBUTE)) {
-      setHeight(nextHeight)
+  function finishResize(movedTo: number | null, start: ResizeStart): void {
+    const resized = containerRef.current
+    if (!resized) {
       return
     }
-    const heldHeight = section.offsetHeight
-    if (heldHeight === start.height) {
-      // A search-floor-masked resize must not change the cap restored when search closes, nor the hold.
-      applyBotsCap(section, savedHeight ?? DEFAULT_CAP)
-      section.style.height = start.hold
+    const siblingHeight = endUserResize(resized, start, movedTo !== null)
+    const searching = resized.hasAttribute(SEARCH_HOLD_ATTRIBUTE)
+    if (movedTo === null) {
+      if (searching) {
+        // Back where it started: the hook put the saved cap back; put the opening hold back too.
+        resized.style.height = start.hold
+      }
       return
     }
-    // The floor can render taller than asked; hold what shows, and save it.
-    section.style.height = `${heldHeight}px`
-    setHeight(heldHeight)
+    let height: number | undefined = movedTo
+    if (searching) {
+      height = resized.offsetHeight
+      if (height === start.height) {
+        // A search-floor-masked resize must not change the cap restored when search closes, nor the hold.
+        applyBotsCap(resized, savedHeight ?? DEFAULT_CAP)
+        resized.style.height = start.hold
+        height = undefined
+      } else {
+        // The floor can render taller than asked; hold what shows, and save it.
+        resized.style.height = `${height}px`
+      }
+    }
+    if (height !== undefined || siblingHeight !== undefined) {
+      appStoreActions.setSidebarSectionHeights(
+        threads
+          ? { threads: height, bots: siblingHeight }
+          : { bots: height, threads: siblingHeight }
+      )
+    }
   }
 
   const startResize = useCallback(
@@ -289,12 +290,12 @@ export function SidebarSectionSplit({
       // The drag overlay covers the handle after the first press, so onDoubleClick never fires.
       if (event.detail >= 2) {
         event.preventDefault()
-        setHeight(null)
+        appStoreActions.setSidebarSectionHeights({ [section]: null })
         return
       }
       onResizeStart(event)
     },
-    [onResizeStart, setHeight]
+    [onResizeStart, section]
   )
 
   return (
@@ -365,8 +366,7 @@ export function SidebarSectionSplit({
               return
             }
             applyUserResize(section, nextHeight, start)
-            endUserResize(section, start, true)
-            persistResize(nextHeight, start)
+            finishResize(nextHeight, start)
             event.currentTarget.setAttribute('aria-valuenow', String(section.offsetHeight))
             event.currentTarget.scrollIntoView({ block: 'nearest', behavior: 'instant' })
           }}
