@@ -181,6 +181,13 @@ describe('a fence left by this desktop failed activation', () => {
     )
   })
 
+  it('redacts a private key that ends the output', () => {
+    const output = ['-----BEGIN OPENSSH PRIVATE KEY-----', 'c2VjcmV0LWtleS1ib2R5'].join('\n')
+    expect(
+      shortOrcadActivationFailureReason(sshCommandExitError('launch', 1, '', output))
+    ).not.toContain('c2VjcmV0LWtleS1ib2R5')
+  })
+
   it('keeps only a short, redacted first line', () => {
     const token = `ghp_${'a'.repeat(36)}`
     const reason = shortOrcadActivationFailureReason(

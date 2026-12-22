@@ -27,19 +27,22 @@ function orcadActivationHostKey(options: NoteTarget): string | null {
 /**
  * One line of the failure. A failed command's message quotes the command first, which alone can fill the note,
  * so use the last line it printed: system SSH prints its own warnings before the host's error.
+ * Redact first: a secret can span lines.
  */
 function failureLine(error: unknown): string {
   if (isSshCommandExitError(error) && error.output?.trim()) {
-    const lastLine = error.output.trim().split(/\r?\n/u).at(-1) ?? ''
+    const lastLine = redactSecretLike(error.output).trim().split(/\r?\n/u).at(-1) ?? ''
     return `A remote command failed (exit ${error.exitCode}): ${lastLine.trim()}`
   }
-  return errorMessage(error).split(/\r?\n/u)[0]?.trim() ?? ''
+  return redactSecretLike(errorMessage(error)).split(/\r?\n/u)[0]?.trim() ?? ''
 }
 
 /** One line, with tokens and keys redacted and control characters escaped: never a stack or an environment. */
 export function shortOrcadActivationFailureReason(error: unknown): string {
-  const line = escapeTerminalControlCharacters(redactSecretLike(failureLine(error)), true)
-  return ellipsizeCodeUnits(line, MAX_REASON_LENGTH)
+  return ellipsizeCodeUnits(
+    escapeTerminalControlCharacters(failureLine(error), true),
+    MAX_REASON_LENGTH
+  )
 }
 
 export function noteOrcadActivationFailure(options: NoteTarget, error: unknown): void {
