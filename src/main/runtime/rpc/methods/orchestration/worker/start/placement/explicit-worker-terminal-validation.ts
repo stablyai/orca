@@ -136,8 +136,9 @@ export function refuseGrantedRunCoordinator(
   const target = chat
     ? { orcaSessionId: chat, paneKey: null, terminalHandle: null }
     : {
-        orcaSessionId: null,
-        paneKey: runtime.getTerminalPaneKey(terminal.address),
+        // A structured worker's handle carries its chat's session, which may coordinate too.
+        orcaSessionId: terminal.orcaSessionId,
+        paneKey: terminal.paneKey ?? runtime.getTerminalPaneKey(terminal.address),
         terminalHandle: terminal.address
       }
   const [coordinated] = db.runsBoundToCoordinator(target)

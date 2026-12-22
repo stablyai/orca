@@ -17,7 +17,8 @@ import {
 import { failWorkerStartWithReceipt } from './worker-start-receipt'
 import {
   assertExplicitWorkerUsable,
-  explicitWorkerWorkspace
+  explicitWorkerWorkspace,
+  refuseGrantedRunCoordinator
 } from './placement/explicit-worker-terminal-validation'
 import { resolveDispatchAssigneeParty } from '../../../../../orchestration/addressing/orchestration-party'
 import { chatAssigneeOf } from '../../chat-assignee-admission'
@@ -170,6 +171,10 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
     // New worktrees resolve host support after creation, so the final mode receipt may differ from preflight.
     mode = placed.mode
     terminalHandle = placed.terminalHandle
+    if (args.senderGrantRunId) {
+      // Every placement route ends here, including a reopened chat, before the brief is delivered.
+      refuseGrantedRunCoordinator(runtime, db, resolveDispatchAssigneeParty(terminalHandle, db))
+    }
     const { structuredSession, setupReceipt, worktree } = placed
     const { workerChat, external, created, authority } = placedWorkerParty(placed, chat, terminal)
     const setupStage = {
