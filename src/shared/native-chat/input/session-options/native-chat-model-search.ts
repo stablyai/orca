@@ -37,7 +37,12 @@ export function nativeChatModelSearchIndex(
     index = new Map(
       choices.map((choice) => [
         choice.value,
-        nativeChatModelSearchText([choice.value, label(choice), choice.description ?? ''])
+        nativeChatModelSearchText([
+          choice.value,
+          label(choice),
+          choice.description ?? '',
+          choice.group?.label ?? ''
+        ])
       ])
     )
     indexes.set(choices, index)

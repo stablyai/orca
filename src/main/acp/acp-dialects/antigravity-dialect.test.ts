@@ -4,7 +4,11 @@ import {
   antigravityListedFamilySelection,
   antigravityModelChoices
 } from './antigravity-dialect'
-import { acpConcreteModelId, acpModelMenuModels } from '../options/acp-model-menu'
+import {
+  acpConcreteModelId,
+  acpModelMenuModels,
+  buildAcpOptionsMenu
+} from '../options/acp-model-menu'
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 import { composeAntigravityLaunchModel } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { structuredLaunchModelSeedOptions } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
@@ -48,6 +52,35 @@ it('folds only a level id the listing groups into its family', () => {
   expect(pick('gemini-4-argon-medium', 'xhigh')).toBeNull()
   expect(pick('gemini-3.5-flash-medium', 'medium')).toBeNull()
   expect(pick('gpt-oss-120b-medium', 'medium')).toBeNull()
+})
+
+it('retains the ACP group when only gateway effort variants are listed', () => {
+  const { models } = buildAcpOptionsMenu(
+    ANTIGRAVITY_ACP_DIALECT,
+    [
+      {
+        id: 'model',
+        name: 'Model',
+        type: 'select',
+        currentValue: 'gateway/model:low',
+        options: [
+          {
+            group: 'gateway',
+            name: 'Gateway',
+            options: [
+              { value: 'gateway/model:low', name: 'Model (Low)' },
+              { value: 'gateway/model:high', name: 'Model (High)' }
+            ]
+          }
+        ]
+      }
+    ],
+    null,
+    undefined
+  )
+  expect(models).toMatchObject([
+    { id: 'gateway/model', group: { id: 'gateway', label: 'Gateway' } }
+  ])
 })
 
 it('preserves colon and hyphen separators in concrete, launch, and seed model resolution', () => {

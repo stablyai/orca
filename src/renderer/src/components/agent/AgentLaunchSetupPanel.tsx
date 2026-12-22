@@ -2,6 +2,7 @@ import { useRef, useState, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { AgentLaunchTextModelDefault } from './AgentLaunchTextModelDefault'
 import { piModelProviderDetail } from './agent-launch-model-label'
+import { AgentPickerModelGroups } from './AgentPickerModelGroups'
 import { AgentPickerModelRow } from './AgentPickerModelRow'
 import {
   agentLaunchSetupModelFilter,
@@ -257,6 +258,40 @@ export function AgentLaunchModelList(props: ModelListProps) {
         {...{ entry, message: catalogMessage, retryable: state.catalogRetryable }}
       />
     )
+  const showBrowseDefault = !hasModels && !catalogPending && installed && props.browseOnTab
+  const defaultRows = (
+    <>
+      {entry && (
+        <AgentLaunchTextModelDefault
+          {...{ entry, modelInArguments, disabled: modelPicksDisabled }}
+          onSelect={pickModel}
+        />
+      )}
+      {showBrowseDefault ? (
+        <AgentPickerModelRow
+          value={`${props.agent}-default`}
+          label={t('agentPicker.useAgentDefault', '{{agent}} default', { agent: props.label })}
+          current={!browsing && !currentModel}
+          disabled={modelPicksDisabled}
+          onSelect={() => pickModel({ kind: 'choice', patch: {} })}
+        />
+      ) : null}
+    </>
+  )
+  const legacyRows = [
+    flatModelList ? null : (
+      <AgentPickerLegacyModelsToggle
+        key="legacy-toggle"
+        total={modelRows.legacyCount}
+        expanded={legacyExpanded}
+        disabled={disabled}
+        selection="palette"
+        onToggle={toggleLegacy}
+      />
+    ),
+    ...modelRows.legacyRows.map(renderModelRow)
+  ]
+  const groupedBrowse = modelRows.rows.some((model) => model.group)
   return (
     <div
       className={`flex w-full flex-col ${frame === unframed ? 'min-h-0' : 'shrink-0'}`}
@@ -355,8 +390,8 @@ export function AgentLaunchModelList(props: ModelListProps) {
               />
               {props.modelListHeader}
               <NativeChatSessionOptionWriteGroup busy={Boolean(props.optionWriteInFlight)}>
-                <CommandGroup>
-                  {searching ? (
+                {searching ? (
+                  <CommandGroup>
                     <AgentPickerSearchResults
                       {...{ results, agents: agentResults, choices: choiceResults }}
                       current={search?.current}
@@ -381,46 +416,21 @@ export function AgentLaunchModelList(props: ModelListProps) {
                         search?.onPickAgent(candidate, close)
                       }}
                     />
-                  ) : (
-                    <>
-                      {entry && (
-                        <AgentLaunchTextModelDefault
-                          {...{ entry, modelInArguments, disabled: modelPicksDisabled }}
-                          onSelect={pickModel}
-                        />
-                      )}
-                      {!hasModels &&
-                      !catalogPending &&
-                      installed &&
-                      !searching &&
-                      props.browseOnTab ? (
-                        <AgentPickerModelRow
-                          value={`${props.agent}-default`}
-                          label={t('agentPicker.useAgentDefault', '{{agent}} default', {
-                            agent: props.label
-                          })}
-                          current={!browsing && !currentModel}
-                          disabled={modelPicksDisabled}
-                          onSelect={() => pickModel({ kind: 'choice', patch: {} })}
-                        />
-                      ) : null}
-                      {[
-                        ...modelRows.rows.map(renderModelRow),
-                        flatModelList ? null : (
-                          <AgentPickerLegacyModelsToggle
-                            key="legacy-toggle"
-                            total={modelRows.legacyCount}
-                            expanded={legacyExpanded}
-                            disabled={disabled}
-                            selection="palette"
-                            onToggle={toggleLegacy}
-                          />
-                        ),
-                        ...modelRows.legacyRows.map(renderModelRow)
-                      ]}
-                    </>
-                  )}
-                </CommandGroup>
+                  </CommandGroup>
+                ) : groupedBrowse ? (
+                  <>
+                    {entry?.textGeneration || showBrowseDefault ? (
+                      <CommandGroup>{defaultRows}</CommandGroup>
+                    ) : null}
+                    <AgentPickerModelGroups rows={modelRows.rows} renderRow={renderModelRow} />
+                    {modelRows.legacyCount ? <CommandGroup>{legacyRows}</CommandGroup> : null}
+                  </>
+                ) : (
+                  <CommandGroup>
+                    {defaultRows}
+                    {[...modelRows.rows.map(renderModelRow), ...legacyRows]}
+                  </CommandGroup>
+                )}
                 {choiceGroup ? <CommandSeparator /> : null}
                 {choiceGroup}
               </NativeChatSessionOptionWriteGroup>

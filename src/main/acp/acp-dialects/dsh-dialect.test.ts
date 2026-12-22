@@ -33,6 +33,33 @@ const GROUPED_MODEL_OPTION = {
 }
 
 describe('DSH_ACP_DIALECT', () => {
+  it('keeps explicit ACP groups and derives missing groups from flat DSH model IDs', () => {
+    const session = new AcpStructuredOptions(DSH_ACP_DIALECT)
+    session.adoptSession({ configOptions: [GROUPED_MODEL_OPTION] }, 'new')
+    expect(session.read().models).toMatchObject([
+      {
+        id: '["deepseek-official","deepseek-v4-flash"]',
+        group: { id: 'deepseek-official', label: 'DeepSeek' }
+      },
+      {
+        id: '["deepseek-official","deepseek-v4-pro"]',
+        group: { id: 'deepseek-official', label: 'DeepSeek' }
+      },
+      { id: '["openrouter","deepseek-v4-flash"]', group: { id: 'openrouter', label: 'OpenRouter' } }
+    ])
+
+    const flat = {
+      ...GROUPED_MODEL_OPTION,
+      options: GROUPED_MODEL_OPTION.options.flatMap((group) => group.options)
+    }
+    session.adoptSession({ configOptions: [flat] }, 'new')
+    expect(session.read().models.map((model) => model.group?.label)).toEqual([
+      'deepseek-official',
+      'deepseek-official',
+      'openrouter'
+    ])
+  })
+
   it('applies model before reasoning_effort, rejects unsupported effort for the chosen model, and restores on resume', async () => {
     const spec = acpLaunchSpecFor('dsh')!
     const flash = '["deepseek-official","deepseek-v4-flash"]'

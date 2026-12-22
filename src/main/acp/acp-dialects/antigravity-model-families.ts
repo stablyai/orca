@@ -256,10 +256,10 @@ export const ANTIGRAVITY_MODEL_VARIANT_FAMILIES: AcpModelVariantFamilies = {
       if (parsed?.separator === ':' && (counts.get(parsed.family) ?? 0) > 1) {
         if (!collapsed.has(parsed.family)) {
           collapsed.set(parsed.family, {
+            ...model,
             id: parsed.family,
             label: familyLabel(model.label, ':', parsed.level),
-            levelVariants: true,
-            ...(model.description ? { description: model.description } : {})
+            levelVariants: true
           })
         }
       } else {

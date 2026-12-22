@@ -1,4 +1,5 @@
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
+import type { AgentSessionModelGroup } from '../../agent-session/options/model-catalog/agent-session-model-option'
 import type {
   AgentCliChannelLag,
   AgentCliManualUpdate,
@@ -14,6 +15,7 @@ export type SessionOptionSelectChoice = {
   /** Text for a compact segment; `label` stays its accessible name. */
   shortLabel?: string
   description?: string
+  group?: AgentSessionModelGroup
   /** Folded under More models; a matching search still lists it. */
   legacy?: true
   /** Listed only by a matching search; never set on the current choice. */
