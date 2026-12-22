@@ -46,11 +46,9 @@ function replayBase(scope: string, replay: ReplayedPaneEdit, committed: Readonly
   let shown = before
   for (const [id, next] of replay.steps) {
     if (committed.has(`${id}:${scope}`)) {
-      // A committed replacement subsumes earlier steps, even when only its receipt is present.
-      before =
-        !next || (shown?.text && !textLeftAfterSubmission(next.text, shown.text))
-          ? next
-          : rebasePaneDraft(shown, next, before)
+      // A committed text replacement need not include a pending attachment from an earlier step.
+      const replaced = !!(shown?.text && next && !textLeftAfterSubmission(next.text, shown.text))
+      before = next && rebasePaneDraft(shown, next, before, replaced)
     }
     shown = next
   }

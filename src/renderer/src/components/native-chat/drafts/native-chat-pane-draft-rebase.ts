@@ -163,7 +163,8 @@ function editedPastes(base: Draft, input: Draft, latest: Draft, text: string) {
 export function rebasePaneDraft(
   shown: Draft | null,
   edited: Draft | null,
-  stored: Draft | null
+  stored: Draft | null,
+  useCommittedText = false
 ): Draft | null {
   const base = shown ?? EMPTY
   const input = edited ?? EMPTY
@@ -176,7 +177,7 @@ export function rebasePaneDraft(
   ) {
     return edited
   }
-  const { text, document, skillOrigin } = editedText(base, input, latest)
+  const { text, document, skillOrigin } = useCommittedText ? input : editedText(base, input, latest)
   const images = editedImages(base, input, latest)
   const targetSelection =
     JSON.stringify(input.targetSelection) === JSON.stringify(base.targetSelection)

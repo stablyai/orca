@@ -66,6 +66,38 @@ it.each([true, false])(
   }
 )
 
+it('keeps a pending attachment when only the later text replacement committed during recovery', async () => {
+  const storage = createMemoryNativeChatComposerDraftStorage()
+  const original = { text: 'Before', images: [], savedAt: 1 }
+  const image = { id: 'image', path: 'image.png' }
+  const replacement = { text: 'After', images: [], savedAt: 3 }
+  const second = '22222222-2222-4222-8222-222222222222'
+  storage.drafts.set(from, original)
+  setNativeChatComposerDraftStorageForTests(storage)
+  localStorage.setItem(
+    'orca:nativeChatPaneDraftJournal:v1',
+    JSON.stringify([
+      {
+        scopeKey: to,
+        at: 2,
+        draft: { ...original, images: [image], savedAt: 2 },
+        transfer: { id: '33333333-3333-4333-8333-333333333333', from: [from], shown: original }
+      },
+      {
+        scopeKey: `third:${move.leafId}`,
+        at: 3,
+        draft: replacement,
+        transfer: { id: second, from: [from], shown: original }
+      }
+    ])
+  )
+  const loading = hydrateNativeChatComposerDrafts()
+  await storage.update(from, () => replacement, undefined, [`${second}:${from}`])
+  await loading
+  await nativeChatComposerDraftWritesSettled()
+  expect(storage.drafts.get(from)).toMatchObject({ text: 'After', images: [image] })
+})
+
 it('replaces an oversized revision without losing a concurrent edit after a restart', async () => {
   const storage = createMemoryNativeChatComposerDraftStorage()
   storage.drafts.set(from, { text: 'First', images: [], savedAt: 1 })

@@ -16,9 +16,12 @@ import {
   parseStoredNativeChatComposerDraft,
   type StoredNativeChatComposerDraft
 } from './native-chat-composer-draft-storage'
+import {
+  PANE_JOURNAL_KEY,
+  readPaneJournal,
+  writeDraftJournal
+} from './native-chat-pane-draft-quota'
 
-// Older renderers rewrite the ordinary journal and drop entries they cannot read.
-const PANE_JOURNAL_KEY = 'orca:nativeChatPaneDraftJournal:v1'
 const JOURNAL_KEY = 'orca:nativeChatComposerDraftJournal:v1'
 // Cap whole drafts and additions separately to protect localStorage quota; always retain removals including the text a transfer cleared to prevent sent drafts returning.
 export const MAX_JOURNAL_CHARS = 256_000
@@ -41,6 +44,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isAddition(entry: JournalEntry): entry is AdditionEntry {
   return 'addition' in entry
+}
+
+function isOrdinary(entry: JournalEntry): boolean {
+  return isAddition(entry) || !entry.transfer
 }
 
 function draftCost(entry: JournalEntry): number {
@@ -102,7 +109,8 @@ function parseEntry(entry: unknown, pane: boolean): JournalEntry[] {
 function readEntries(key: string): JournalEntry[] {
   try {
     const raw = localStorage.getItem(key)
-    const entries: unknown = raw === null ? [] : JSON.parse(raw)
+    const entries: unknown =
+      raw === null ? [] : key === PANE_JOURNAL_KEY ? readPaneJournal(raw) : JSON.parse(raw)
     return Array.isArray(entries)
       ? entries.flatMap((entry) => parseEntry(entry, key === PANE_JOURNAL_KEY))
       : []
@@ -113,20 +121,6 @@ function readEntries(key: string): JournalEntry[] {
 
 function allEntries(): JournalEntry[] {
   return [...readEntries(JOURNAL_KEY), ...readEntries(PANE_JOURNAL_KEY)]
-}
-
-function writeEntries(key: string, entries: readonly JournalEntry[]): boolean {
-  try {
-    if (entries.length === 0) {
-      localStorage.removeItem(key)
-    } else {
-      localStorage.setItem(key, JSON.stringify(entries))
-    }
-    return true
-  } catch {
-    // A full localStorage loses only what storage itself had not yet confirmed.
-    return false
-  }
 }
 
 export type NativeChatComposerDraftJournalSnapshot = readonly JournalEntry[]
@@ -193,7 +187,7 @@ function selectCheckpoints(held: JournalEntry[], edits: DraftEntry[]): JournalEn
   const kept = new Set(held)
   const moved = new Map<string, number>()
   let used = { ordinary: 2, pane: 2 }
-  const bucket = (item: JournalEntry) => (!isAddition(item) && item.transfer ? 'pane' : 'ordinary')
+  const bucket = (item: JournalEntry) => (isOrdinary(item) ? 'ordinary' : 'pane')
   let changed = false
   for (const entry of held) {
     used[bucket(entry)] += draftCost(entry)
@@ -260,28 +254,34 @@ export function journalNativeChatComposerDraftChanges(
     return
   }
   const held = allEntries()
-  let entries = selectCheckpoints(held, edits)
+  const entries = selectCheckpoints(held, edits)
   if (!entries) {
     return
   }
-  const transfers = entries.filter((entry) => !isAddition(entry) && entry.transfer)
+  // Reserve space for independent edits before a transfer can consume the remaining storage.
+  const plain = edits.filter(isOrdinary)
+  if (plain.length && plain.length < edits.length) {
+    const pending = selectCheckpoints(held, plain)
+    if (pending) {
+      writeDraftJournal(JOURNAL_KEY, pending.filter(isOrdinary))
+    }
+  }
+  const transfers = entries.filter((entry) => !isOrdinary(entry))
+  const previous = held.filter((entry) => !isOrdinary(entry))
+  const unchanged =
+    transfers.length === previous.length && transfers.every((item, i) => item === previous[i])
   const compact = (entry: JournalEntry) =>
-    !isAddition(entry) && entry.transfer && entry.run === THIS_RUN
+    !isAddition(entry) && entry.draft && entry.transfer && entry.run === THIS_RUN
       ? { ...entry, transfer: compactPaneTransfer(entry.transfer) }
       : entry
+  // A failed transfer checkpoint cannot replace ordinary writes at either address.
   if (
-    !writeEntries(PANE_JOURNAL_KEY, transfers) &&
-    !writeEntries(PANE_JOURNAL_KEY, transfers.map(compact))
+    unchanged ||
+    writeDraftJournal(PANE_JOURNAL_KEY, transfers) ||
+    writeDraftJournal(PANE_JOURNAL_KEY, transfers.map(compact)) ||
+    plain.length === edits.length
   ) {
-    // A failed transfer checkpoint cannot replace ordinary writes at either address.
-    entries = selectCheckpoints(
-      held,
-      edits.filter((entry) => !entry.transfer)
-    )
-  }
-  if (entries) {
-    const ordinary = entries.filter((entry) => isAddition(entry) || !entry.transfer)
-    writeEntries(JOURNAL_KEY, ordinary)
+    writeDraftJournal(JOURNAL_KEY, entries.filter(isOrdinary))
   }
 }
 
@@ -296,7 +296,7 @@ export function journalNativeChatComposerDraftAddition(
     { scopeKey, at, run: THIS_RUN, addition }
   ]
   const additions = JSON.stringify(entries.filter(isAddition)).length
-  return additions <= MAX_JOURNAL_ADDITIONS_CHARS && writeEntries(JOURNAL_KEY, entries)
+  return additions <= MAX_JOURNAL_ADDITIONS_CHARS && writeDraftJournal(JOURNAL_KEY, entries)
 }
 
 /** A newer timestamp in another window does not acknowledge this window's move. */
@@ -323,7 +323,7 @@ export function pruneNativeChatComposerDraftJournal(
       return entry.scopeKey !== scopeKey || entry.at > confirmedAt
     })
     if (kept.length !== entries.length) {
-      writeEntries(key, kept)
+      writeDraftJournal(key, kept)
     }
   }
 }
