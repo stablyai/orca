@@ -229,7 +229,8 @@ async function settleReply(
   const finished = rawFinished && !isQuietBotResult(rawFinished.text) ? rawFinished : null
   const at = Math.max(1, finished?.completedAt ?? row?.observedAt ?? endedAt)
   const anchor =
-    finished && message.mailFollowUp
+    // A responsibility-routed request's other members answer by mail; their turns stay out of the room.
+    finished && message.mailFollowUp && !turn.internal
       ? await groups.store.roomReplies.findBotGroupReplyAnchor(groupId, threadId, at, isCurrent)
       : undefined
   if (!isCurrent()) {

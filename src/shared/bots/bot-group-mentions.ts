@@ -3,11 +3,13 @@ import { replaceImageReferences } from '../native-chat/attachments/native-chat-i
 import { NATIVE_CHAT_QUOTED_FILE_REFERENCE } from '../native-chat/input/composer/agent-image-paste'
 import type { BotGroup, BotGroupRemoteMember } from './bot-group-schema'
 import { BotFailureError } from './bot-failure-copy'
+import { requireResponsibleMember, responsibleMember } from './bot-group-responsibility'
 
-type Room = Pick<BotGroup, 'members' | 'replyMode'> & {
+type Room = Pick<BotGroup, 'members' | 'replyMode' | 'responsibility'> & {
   remoteMembers?: readonly Pick<BotGroupRemoteMember, 'environmentId' | 'botId' | 'name'>[]
 }
-type Named = Pick<Bot, 'id' | 'name'>
+type Named = Pick<Bot, 'id' | 'name'> & Partial<Pick<Bot, 'paused'>>
+type Routed = { ids: string[]; responsibilityRouted?: true }
 
 export type BotGroupMention = {
   start: number
@@ -168,6 +170,9 @@ function roomMentions(
   )
 }
 
+const addressableProse = (text: string, unaddressed = UNADDRESSED_TEXT): string =>
+  text.replace(QUOTED_FILE_REFERENCES, blank).replace(unaddressed, blank)
+
 /** The other members a member's reply hands off to, each with where it is first named: every
  *  `@Name` outside quoted strings and quoted history, in order. `prose` already has its Markdown
  *  code and block quotes blanked in place. `@everyone` and an ambiguous name reach no one; the
@@ -249,7 +254,7 @@ export function botGroupQuotedReplyDraft(
 
 /** A leading address list must name members; a later member `@` also addresses it, and an unknown
  *  `@word` past the leading list stays plain text. */
-export function botGroupAudience(text: string, group: Room, bots: readonly Named[]): string[] {
+export function botGroupAudience(text: string, group: Room, bots: readonly Named[]): Routed {
   const mentions = roomMentions(text, group, bots)
   if (mentions.some((mention) => mention.match === 'ambiguous')) {
     throw new BotFailureError('groupMentionAmbiguous')
@@ -259,13 +264,17 @@ export function botGroupAudience(text: string, group: Room, bots: readonly Named
   }
   const targets = unique(mentions)
   if (targets.length > 0) {
-    return targets
+    return { ids: targets }
+  }
+  if (group.responsibility) {
+    const id = requireResponsibleMember(addressableProse(text), group, bots)
+    return { ids: [id], responsibilityRouted: true }
   }
   const fallback = replyModeAudience(group)
   if (group.replyMode.kind === 'bot' && fallback.length === 0) {
     throw new BotFailureError('groupReplierNotMember')
   }
-  return fallback
+  return { ids: fallback }
 }
 
 /** Who a draft reaches; `addressed` once it mentions someone. A mention still being typed at the
@@ -274,7 +283,7 @@ export function botGroupDraftAudience(
   draft: string,
   group: Room,
   bots: readonly Named[]
-): { ids: string[]; addressed: boolean } | 'invalid' {
+): { ids: string[]; addressed: boolean; needsMention?: true } | 'invalid' {
   const prose = replaceImageReferences(draft, () => '')
   const mentions = roomMentions(prose, group, bots).filter(
     (mention) => !(mention.match === 'none' && mention.end === prose.length)
@@ -287,9 +296,17 @@ export function botGroupDraftAudience(
     return 'invalid'
   }
   const ids = unique(mentions)
-  return ids.length > 0
-    ? { ids, addressed: true }
-    : { ids: replyModeAudience(group), addressed: false }
+  if (ids.length > 0) {
+    return { ids, addressed: true }
+  }
+  if (group.responsibility) {
+    if (!prose.trim()) {
+      return { ids: [], addressed: false }
+    }
+    const id = responsibleMember(addressableProse(prose), group, bots)
+    return id ? { ids: [id], addressed: false } : { ids: [], addressed: false, needsMention: true }
+  }
+  return { ids: replyModeAudience(group), addressed: false }
 }
 
 export type BotGroupLabelTranslate = (
@@ -309,6 +326,12 @@ export function formatBotGroupAudience(
     return t('bots.groups.correctMention', 'Correct mention')
   }
   const { ids } = audience
+  if (audience.needsMention) {
+    return t('bots.groups.mentionToChoose', 'Mention a bot')
+  }
+  if (group.responsibility && ids.length === 0) {
+    return t('bots.groups.byResponsibility', 'By responsibility')
+  }
   if (!audience.addressed && group.replyMode.kind === 'all') {
     return t('bots.groups.allBots', 'All bots')
   }

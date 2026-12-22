@@ -177,6 +177,9 @@ export function reserveGroupMailTurn(
   const ownRequest = ownRequestMail(first, member)
   const fromItems = ownRequest === 'items'
   const asker = first.sourceSessionId === member.sessionId
+  // A responsibility-routed request's other members read it as internal; their turns stay out of the room.
+  const root = ownRequest ? null : groups.store.message(first.rootRequestId)
+  const internal = root?.responsibilityRouted && root.turns[0]?.sessionId !== member.sessionId
   // Mail settling what the member's turn started: a worker's report, or a paired computer's answer.
   const mailFollowUp =
     fromItems ||
@@ -254,7 +257,8 @@ export function reserveGroupMailTurn(
         ...(bot.avatarOutfit ? { avatarOutfit: bot.avatarOutfit } : {}),
         agent: bot.agent,
         sessionId: member.sessionId,
-        mailbox: true
+        mailbox: true,
+        ...(internal ? { internal: true } : {})
       }
     ]
   })
