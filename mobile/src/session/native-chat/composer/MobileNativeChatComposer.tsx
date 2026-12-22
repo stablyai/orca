@@ -107,8 +107,6 @@ export function MobileNativeChatComposer({
 }: Props): React.JSX.Element {
   const inputStyles = useThemedStyles(inputStylesSheet)
   const styles = composerCornerStyles(useThemedStyles(stylesSheet), corner.fitScreenCorners)
-  // prettier-ignore
-  const gap = { agent: editSession ? null : (agent ?? null), ring: null, toggle: corner.widthToggle ?? null }
   const t = useMobileTranslation()
   const fallbackInputRef = useRef<TextInputInstance>(null)
   const fieldRef = inputRef ?? fallbackInputRef
@@ -366,7 +364,17 @@ export function MobileNativeChatComposer({
                 testID="native-chat-composer-actions"
               >
                 <MobileNativeChatDictationLeading
-                  {...{ micActive, micStarting, micProcessing, cancelRef, gap }}
+                  {...{
+                    micActive,
+                    micStarting,
+                    micProcessing,
+                    cancelRef,
+                    gap: {
+                      agent: editSession ? null : (agent ?? null),
+                      ring: null,
+                      toggle: corner.widthToggle ?? null
+                    }
+                  }}
                 >
                   <MobileNativeChatComposerAttachButton
                     onAttachImage={onAttachImage}
