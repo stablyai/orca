@@ -254,6 +254,9 @@ function createAcpAdapter(
       },
       ...(deps.readProcessStartTime ? { readProcessStartTime: deps.readProcessStartTime } : {}),
       hasActiveWorkerDispatch: deps.hasActiveWorkerDispatch,
+      ...(deps.externalPermissionReviewer
+        ? { externalPermissionReviewer: deps.externalPermissionReviewer }
+        : {}),
       ...optionalBackgroundCompaction(deps.nativeChatBackgroundCompaction),
       onDispatchSettledLate: followUps.onDispatchSettledLate,
       persistResumePoint: async ({ sessionId, fence, handle }) => {

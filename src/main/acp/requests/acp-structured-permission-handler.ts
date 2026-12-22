@@ -8,16 +8,25 @@ import {
   hasWindowsCwdShadowingLauncher,
   parseAllowedAntigravityWorkerOrchestrationCommand
 } from './acp-antigravity-worker-orchestration-approval'
+import { createAcpExternalPermissionReviewGate } from './acp-external-permission-reviewer-gate'
+import type { AcpExternalPermissionReviewer } from './acp-external-permission-reviewer-protocol'
+import { withExternalPermissionReviewerNote } from './acp-external-permission-reviewer-runner'
 import { isAcpEditInsideScratchFolder } from './acp-scratch-edit-approval'
 import type { AcpStructuredPrompts } from './acp-structured-prompts'
 
 /** A chat's permission answers: none while nobody can answer, Orca's own in full access (and narrow
- *  agent-mode exceptions: scratch edits in accept-edits, Antigravity worker orchestration commands in auto), else the person's. */
+ *  agent-mode exceptions: scratch edits in accept-edits, Antigravity worker orchestration commands
+ *  in auto, and an optional external tool-free Orca agent reviewer), else the person's. */
 export function acpStructuredPermissionHandler(
   session: () => childState.AcpStructuredChild | null,
   _spec: AcpLaunchSpec,
-  prompts: AcpStructuredPrompts
+  prompts: AcpStructuredPrompts,
+  externalReviewer?: AcpExternalPermissionReviewer
 ): AcpPermissionHandler {
+  const reviewExternal = externalReviewer
+    ? createAcpExternalPermissionReviewGate(session, prompts, externalReviewer)
+    : null
+
   return async (request, context) => {
     const child = session()
     if (!childState.isAcpReadySession(child) || !child.turns?.acceptsRequests) {
@@ -155,8 +164,37 @@ export function acpStructuredPermissionHandler(
         }
       }
     }
+    let escalatedReviewer: { reviewerAgent: string; reason: string } | null = null
+    if (reviewExternal) {
+      const reviewed = await reviewExternal({
+        expectedChild: child,
+        request,
+        signal: context.signal,
+        isDialectRequest
+      })
+      if (reviewed?.kind === 'resolved') {
+        return reviewed.response
+      }
+      if (reviewed?.kind === 'escalated') {
+        escalatedReviewer = reviewed
+      }
+    }
     return prompts
-      .handle('session/request_permission', request, context)
+      .handle(
+        'session/request_permission',
+        request,
+        context,
+        escalatedReviewer
+          ? {
+              decoratePresentation: (presentation) =>
+                withExternalPermissionReviewerNote(
+                  presentation,
+                  escalatedReviewer.reviewerAgent,
+                  escalatedReviewer.reason
+                )
+            }
+          : undefined
+      )
       .then((reply) => RequestPermissionResponseSchema.parse(reply))
   }
 }

@@ -1,4 +1,5 @@
 import type { PiExtensionPolicy } from '../../../pi/rpc/launch/pi-chat-roster'
+import type { AcpExternalPermissionReviewer } from '../../../acp/requests/acp-external-permission-reviewer-protocol'
 import type { TeammateHomeBots } from '../records/agent-session-record-home-names'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import type { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
@@ -142,6 +143,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   hasOpenDispatch?: StructuredAgentSessionHostDeps['hasOpenDispatch']
   /** Whether a chat currently holds an active orchestration worker dispatch (owned or reused). */
   hasActiveWorkerDispatch?: (sessionId: string) => boolean
+  /** Optional host-configured external tool-free Orca agent reviewer for ACP permission prompts. */
+  externalPermissionReviewer?: AcpExternalPermissionReviewer
   /** See `StructuredAgentSessionHostDeps.autoVersionFallback`. */
   autoVersionFallback?: StructuredAgentSessionHostDeps['autoVersionFallback']
   /** See `StructuredAgentSessionHostDeps.queuedAgentMessageOwed`. */
