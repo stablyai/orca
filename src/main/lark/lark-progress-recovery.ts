@@ -70,7 +70,11 @@ export class LarkProgressRecovery {
     }
   }
 
-  async retry(appId: string, complete: Complete): Promise<{ error: unknown } | null> {
+  async retry(
+    appId: string,
+    complete: Complete,
+    retired: () => boolean = () => false
+  ): Promise<{ error: unknown } | null> {
     for (const entry of this.pending.values()) {
       if (entry.appId !== appId || this.busy.has(entry)) {
         continue
@@ -79,7 +83,7 @@ export class LarkProgressRecovery {
       try {
         await complete(entry.cotId, entry.messageId, entry.reason)
       } catch (error) {
-        if (isLarkTransientError(error)) {
+        if (isLarkTransientError(error) || retired()) {
           this.defer(appId, entry.cotId, entry.reason, error)
           return { error }
         }

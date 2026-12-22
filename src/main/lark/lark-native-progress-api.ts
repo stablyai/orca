@@ -53,12 +53,16 @@ export class LarkNativeProgressApi {
     }
     this.retrying = true
     void this.recovery
-      .retry(this.transport.appId, (id, message, reason) => {
-        if (this.stopped) {
-          throw new Error('Feishu progress client stopped')
-        }
-        return this.complete(id, message, reason)
-      })
+      .retry(
+        this.transport.appId,
+        (id, message, reason) => {
+          if (this.stopped) {
+            throw new Error('Feishu progress client stopped')
+          }
+          return this.complete(id, message, reason)
+        },
+        () => this.stopped
+      )
       .then((failure) => {
         if (failure) {
           this.scheduleRetry(failure.error)
@@ -139,7 +143,7 @@ export class LarkNativeProgressApi {
       await this.complete(cotId, messageId, reason)
       this.closed(cotId)
     } catch (error) {
-      if (isLarkTransientError(error)) {
+      if (isLarkTransientError(error) || this.stopped) {
         this.recovery?.defer(this.transport.appId, cotId, reason, error)
       } else {
         this.closed(cotId)

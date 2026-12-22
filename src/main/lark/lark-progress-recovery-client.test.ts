@@ -6,10 +6,13 @@ import { registerClient } from './lark-native-progress'
 const appId = 'cli_recovery_fixture'
 const clients: LarkRestClient[] = []
 
-function client(handler: (url: URL) => Response | Promise<Response>): LarkRestClient {
+function client(
+  handler: (url: URL) => Response | Promise<Response>,
+  appSecret = 'sec_fixture'
+): LarkRestClient {
   const rest = new LarkRestClient({
     appId,
-    appSecret: 'sec_fixture',
+    appSecret,
     region: 'feishu',
     fetchImpl: async (input) => {
       const url = new URL(String(input))
@@ -28,39 +31,55 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it('hands a late failed closure to the replacement after its connected scan skipped the live receipt', async () => {
-  vi.useFakeTimers()
-  const failed = Promise.withResolvers<Response>()
-  const closing = Promise.withResolvers<void>()
-  const recovery = new LarkProgressRecovery(() => {})
-  const active = new Map<string, LarkRestClient>()
-  const previous = client((url) => {
-    if (url.pathname.includes('/complete/')) {
-      closing.resolve()
-      return failed.promise
+it.each([
+  { status: 503, scan: false },
+  { status: 401, scan: false },
+  { status: 401, scan: true }
+])(
+  'hands a retired client failure to its replacement: $status, scan=$scan',
+  async ({ status, scan }) => {
+    vi.useFakeTimers()
+    const failed = Promise.withResolvers<Response>()
+    const closing = Promise.withResolvers<void>()
+    const recovery = new LarkProgressRecovery(() => {})
+    const active = new Map<string, LarkRestClient>()
+    const previous = client((url) => {
+      if (url.pathname.includes('/complete/')) {
+        closing.resolve()
+        return failed.promise
+      }
+      return Response.json({ code: 0, data: { cot_id: 'ct_owned', message_id: 'om_owned' } })
+    })
+    registerClient(active, previous, recovery)
+    let finish: Promise<void> | undefined
+    if (scan) {
+      recovery.restore([
+        { appId, cotId: 'ct_owned', messageId: 'om_owned', reason: 'done', createdAt: 1 }
+      ])
+      previous.nativeProgress.recover(recovery)
+    } else {
+      const bubble = await previous.nativeProgress.create('oc_chat')
+      finish = previous.nativeProgress.finish(bubble.cotId, bubble.messageId, 'done')
     }
-    return Response.json({ code: 0, data: { cot_id: 'ct_owned', message_id: 'om_owned' } })
-  })
-  registerClient(active, previous, recovery)
-  const bubble = await previous.nativeProgress.create('oc_chat')
-  const finish = previous.nativeProgress.finish(bubble.cotId, bubble.messageId, 'done')
-  await closing.promise
-  const completed: string[] = []
-  const replacement = client((url) => {
-    completed.push(`${url.pathname}${url.search}`)
-    return Response.json({ code: 0 })
-  })
-  registerClient(active, replacement, recovery)
-  replacement.nativeProgress.recover(recovery)
-  await vi.advanceTimersByTimeAsync(0)
-  failed.resolve(Response.json({ code: 503 }, { status: 503 }))
-  await finish
-  await vi.runOnlyPendingTimersAsync()
-  expect(recovery.snapshot()).toEqual([])
-  expect(completed).toEqual([
-    '/open-apis/im/v1/message_cot/complete/ct_owned?message_id=om_owned&reason=done'
-  ])
-})
+    await closing.promise
+    const completed: string[] = []
+    const replacement = client((url) => {
+      completed.push(`${url.pathname}${url.search}`)
+      return Response.json({ code: 0 })
+    }, 'sec_rotated')
+    registerClient(active, replacement, recovery)
+    replacement.nativeProgress.recover(recovery)
+    await vi.advanceTimersByTimeAsync(0)
+    failed.resolve(Response.json({ code: status }, { status }))
+    await finish
+    await vi.advanceTimersByTimeAsync(0)
+    await vi.runOnlyPendingTimersAsync()
+    expect(recovery.snapshot()).toEqual([])
+    expect(completed).toEqual([
+      '/open-apis/im/v1/message_cot/complete/ct_owned?message_id=om_owned&reason=done'
+    ])
+  }
+)
 
 it('rescans a receipt released behind an active scan when its retry wake arrives before the scan ends', async () => {
   vi.useFakeTimers()
@@ -105,3 +124,29 @@ it('rescans a receipt released behind an active scan when its retry wake arrives
     '/open-apis/im/v1/message_cot/complete/ct_old?message_id=om_old&reason=done'
   ])
 })
+
+it.each([
+  { status: 401, scan: false },
+  { status: 401, scan: true },
+  { status: 404, scan: false },
+  { status: 404, scan: true }
+])(
+  'cleans up an active client permanent refusal: $status, scan=$scan',
+  async ({ status, scan }) => {
+    vi.useFakeTimers()
+    const recovery = new LarkProgressRecovery(() => {})
+    const rest = client(() => Response.json({ code: status }, { status }))
+    rest.nativeProgress.attach(recovery)
+    if (scan) {
+      recovery.restore([
+        { appId, cotId: 'ct_missing', messageId: 'om_missing', reason: 'done', createdAt: 1 }
+      ])
+      rest.nativeProgress.recover(recovery)
+      await vi.advanceTimersByTimeAsync(0)
+    } else {
+      recovery.opened(appId, 'ct_missing', 'om_missing')
+      await rest.nativeProgress.finish('ct_missing', 'om_missing', 'done')
+    }
+    expect(recovery.snapshot()).toEqual([])
+  }
+)
