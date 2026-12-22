@@ -1,9 +1,6 @@
 import { execFile } from 'node:child_process'
-import {
-  isInterceptRecovery,
-  retainInterceptPatterns,
-  routeInterceptPatterns
-} from '../protocol/agent-browser-intercept'
+import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
+import * as interception from '../protocol/agent-browser-intercept'
 import type { WebContents } from 'electron'
 import { BrowserError } from '../../browser-error'
 import { assertTeamAllowsBrowserUse } from '../../browser-team-policy'
@@ -103,10 +100,10 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     this.reinitializeIfDaemonIdledOut(session)
     const savedCount = this.pageInterceptPatterns.get(sessionName)?.size ?? 0
     if (!execOptions?.skipInterceptRestore && session.activeInterceptPatterns.size < savedCount) {
-      const recovery = await isInterceptRecovery(commandArgs)
+      const recovery = await interception.isInterceptRecovery(commandArgs)
       this.requireLiveSession(sessionName, session)
       if (!recovery) {
-        await this.syncInterceptPatterns(sessionName)
+        await this.syncRoutes(sessionName)
         this.requireLiveSession(sessionName, session)
       }
     }
@@ -155,32 +152,35 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     return translated.result
   }
 
-  protected async syncInterceptPatterns(sessionName: string, requested?: string[]): Promise<void> {
-    const session = this.requireLiveSession(sessionName)
-    const enabled = this.pageInterceptPatterns.get(sessionName) ?? new Set<string>()
+  protected async syncRoutes(name: string, routes?: string[], signal?: AbortSignal): Promise<void> {
+    const session = this.requireLiveSession(name)
+    const assertCurrent = () => this.requireLiveSession(name, session)
+    const enabled = this.pageInterceptPatterns.get(name) ?? new Set<string>()
     const active = session.activeInterceptPatterns
-    const latest = requested && enabled.size ? new Set<string>() : undefined
-    await routeInterceptPatterns(
-      requested ?? enabled,
+    const latest = routes && enabled.size ? new Set<string>() : undefined
+    await interception.routeInterceptPatterns(
+      routes ?? enabled,
       (commands) => {
-        this.requireLiveSession(sessionName, session)
-        return this.execAgentBrowser(sessionName, ['batch', '--bail'], {
+        assertCurrent()
+        throwIfSignalAborted(signal)
+        return this.execAgentBrowser(name, ['batch', '--bail'], {
           cliArgv: true,
+          signal,
           skipInterceptRestore: true,
           stdinText: agentBrowserBatchInput(...commands)
         })
       },
-      (message) => this.createCommandError(sessionName, message, classifyErrorCode(message)),
+      (message) => this.createCommandError(name, message, classifyErrorCode(message)),
       (pattern) => {
-        this.requireLiveSession(sessionName, session)
+        assertCurrent()
         active.add(pattern)
         latest?.add(pattern)
         enabled.add(pattern)
-        this.pageInterceptPatterns.set(sessionName, enabled)
+        this.pageInterceptPatterns.set(name, enabled)
       },
-      requested ? undefined : active
+      routes ? undefined : active
     )
-    return retainInterceptPatterns(enabled, active, latest)
+    return interception.retainInterceptPatterns(enabled, active, latest, assertCurrent)
   }
 
   private runAgentBrowserCommand(

@@ -31,7 +31,7 @@ export abstract class AgentBrowserBridgeActionEffects extends AgentBrowserBridge
       this.reinitializeIfDaemonIdledOut(session)
       if (session.activeInterceptPatterns.size < saved.size) {
         throwIfSignalAborted(signal)
-        await this.syncInterceptPatterns(sessionName)
+        await this.syncRoutes(sessionName, undefined, signal)
         this.requireLiveSession(sessionName, session)
         assertRemoteCliBrowserAccess(target.webContentsId)
         assertExpectedPageUrlForStep()

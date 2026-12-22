@@ -91,25 +91,27 @@ export async function isInterceptRecovery(args: readonly string[]): Promise<bool
 // A later successful enable defines the scope to restore after guest replacement.
 export async function retainInterceptPatterns(
   enabled: Set<string>,
-  active: Set<string> | undefined,
-  keep?: ReadonlySet<string>
+  active: Set<string>,
+  keep: ReadonlySet<string> | undefined,
+  assertCurrent: () => void
 ): Promise<void> {
   if (!keep || keep.size === enabled.size) {
     return
   }
   if (!keep.size) {
     enabled.clear()
-    active?.clear()
+    active.clear()
     return
   }
   let checked = 0
   for (const pattern of enabled) {
     if (++checked % 1024 === 0) {
       await setImmediate()
+      assertCurrent()
     }
     if (!keep.has(pattern)) {
       enabled.delete(pattern)
-      active?.delete(pattern)
+      active.delete(pattern)
     }
   }
 }
@@ -118,16 +120,17 @@ export async function forgetUnroutedPatterns(
   args: readonly string[],
   result: unknown,
   enabled: Set<string>,
-  active?: Set<string>
+  active: Set<string>,
+  assertCurrent: () => void
 ): Promise<void> {
   const forget = (pattern: string): void => {
     enabled.delete(pattern)
-    active?.delete(pattern)
+    active.delete(pattern)
   }
   const reinstalled = new Set<string>()
   if (args[0] === 'network' && args[1] === 'unroute') {
     if (args[2] === undefined) {
-      return retainInterceptPatterns(enabled, active, reinstalled)
+      return retainInterceptPatterns(enabled, active, reinstalled, assertCurrent)
     }
     forget(args[2])
   } else if (args[0] === 'batch' && Array.isArray(result)) {
@@ -136,6 +139,7 @@ export async function forgetUnroutedPatterns(
     for (let i = result.length - 1; i >= 0 && enabled.size; i--) {
       if ((result.length - i) % 1024 === 0) {
         await setImmediate()
+        assertCurrent()
       }
       const step: unknown = result[i]
       if (
@@ -164,7 +168,7 @@ export async function forgetUnroutedPatterns(
         reinstalled.add(pattern)
       } else if (action === 'unroute') {
         if (pattern === undefined) {
-          return retainInterceptPatterns(enabled, active, reinstalled)
+          return retainInterceptPatterns(enabled, active, reinstalled, assertCurrent)
         }
         if (!reinstalled.has(pattern)) {
           forget(pattern)

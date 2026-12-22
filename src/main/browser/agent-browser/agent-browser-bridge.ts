@@ -153,7 +153,7 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
   ): Promise<BrowserInterceptEnableResult> {
     return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
       const routes = await interceptPatterns(patterns)
-      await this.syncInterceptPatterns(sessionName, routes)
+      await this.syncRoutes(sessionName, routes)
       return { enabled: true, patterns: routes }
     })
   }
@@ -274,12 +274,14 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
       browserPageId,
       async (sessionName, target) => {
         try {
+          const session = this.requireLiveSession(sessionName)
           const result = await this.execAgentBrowser(sessionName, args, { cliArgv: true })
           this.notePassthroughFrameScope(sessionName, target.webContentsId, args, result)
           const routes = this.pageInterceptPatterns.get(sessionName)
           if (routes) {
-            const active = this.sessions.get(sessionName)?.activeInterceptPatterns
-            await forgetUnroutedPatterns(args, result, routes, active)
+            const active = this.requireLiveSession(sessionName, session).activeInterceptPatterns
+            const assertCurrent = () => this.requireLiveSession(sessionName, session)
+            await forgetUnroutedPatterns(args, result, routes, active, assertCurrent)
             if (!routes.size && this.pageInterceptPatterns.get(sessionName) === routes) {
               this.pageInterceptPatterns.delete(sessionName)
             }
