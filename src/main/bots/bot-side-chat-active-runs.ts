@@ -21,16 +21,24 @@ const LIMIT = 10
 const J = 'IN (SELECT value FROM json_each(?))'
 const EMPTY_RUNS: SideChatRuns = { runIds: [], finished: [], workers: [] }
 
-const ACTIVE_RUN_SQL = `SELECT 1 WHERE
+const OPEN_TASK_STATUSES = `'pending', 'ready', 'dispatched', 'blocked'`
+
+const runActivitySql = (openTaskFilter: string) => `SELECT 1 WHERE
   EXISTS (SELECT 1 FROM dispatch_contexts WHERE run_id = ?1 AND status IN ('pending', 'dispatched'))
   OR EXISTS (SELECT 1 FROM remote_dispatches WHERE run_id = ?1 AND status IN ('pending', 'dispatched') AND task_settled_here = 0)
   OR EXISTS (SELECT 1 FROM remote_run_links l JOIN remote_placements rp ON rp.conversation_id = l.conversation_id WHERE l.run_id = ?1 AND l.state = 'open' AND rp.state = 'reserved')
-  OR EXISTS (SELECT 1 FROM tasks WHERE run_id = ?1 AND status IN ('pending', 'ready', 'dispatched', 'blocked'))
+  OR EXISTS (SELECT 1 FROM tasks WHERE run_id = ?1 AND status IN (${OPEN_TASK_STATUSES})${openTaskFilter})
   OR EXISTS (SELECT 1 FROM decision_gates WHERE run_id = ?1 AND status = 'pending')
   OR EXISTS (SELECT 1 FROM messages WHERE to_handle = ?2 AND read = 0 AND delivery_contract = 'current_delivery')
   OR EXISTS (SELECT 1 FROM question_threads WHERE run_id = ?1 AND status = 'pending')
   OR EXISTS (SELECT 1 FROM remote_owned_questions WHERE run_id = ?1 AND ended IS NULL)
   OR EXISTS (SELECT 1 FROM open_bot_requests WHERE from_handle = ?2)`
+
+const ACTIVE_RUN_SQL = runActivitySql('')
+// A Run kept "active" only by Tasks untouched for a week was abandoned with its coordinator
+// chat; it must not pin the chat open. Fresh Tasks and every other clause still do.
+const LIVE_RUN_SQL = runActivitySql(` AND created_at > datetime('now', ?3)`)
+const STALE_TASK_MODIFIER = '-7 days'
 
 const strCol = (row: unknown, key: string) => {
   const v = row && typeof row === 'object' ? Object.getOwnPropertyDescriptor(row, key)?.value : null
@@ -130,6 +138,16 @@ export const sideChatQuestionsLine = (questions: readonly SideChatOpenQuestion[]
     ? `Open peer questions/handoffs: ${questions.map(fmtQuestion).join(', ')}. Answers addressed to the old chat stay there; ask again from here if still needed.`
     : ''
 
+const boundRunIds = (db: OrchestrationDb, from: readonly OrcaSessionId[]): string[] => [
+  ...new Set(
+    from.flatMap((orcaSessionId) =>
+      db
+        .runsBoundToCoordinator({ orcaSessionId, paneKey: null, terminalHandle: null })
+        .map((r) => r.id)
+    )
+  )
+]
+
 export function sideChatOwesNoRunsOrAutomations(
   db: OrchestrationDb | null,
   automations: readonly Automation[],
@@ -144,11 +162,14 @@ export function sideChatOwesNoRunsOrAutomations(
         return false
       }
     }
+    const liveStmt = db.db.prepare(LIVE_RUN_SQL)
+    for (const runId of boundRunIds(db, fromIds)) {
+      if (liveStmt.get(runId, `run:${runId}`, STALE_TASK_MODIFIER)) {
+        return false
+      }
+    }
   }
-  return (
-    readSideChatRuns(db, fromIds, false).runIds.length === 0 &&
-    !sideChatBoundAutomations(automations, botId, matchIds).some((a) => a.enabled)
-  )
+  return !sideChatBoundAutomations(automations, botId, matchIds).some((a) => a.enabled)
 }
 
 export function readSideChatRuns(
@@ -159,15 +180,7 @@ export function readSideChatRuns(
   if (!db) {
     return EMPTY_RUNS
   }
-  const bound = [
-    ...new Set(
-      from.flatMap((orcaSessionId) =>
-        db
-          .runsBoundToCoordinator({ orcaSessionId, paneKey: null, terminalHandle: null })
-          .map((r) => r.id)
-      )
-    )
-  ]
+  const bound = boundRunIds(db, from)
   if (!bound.length) {
     return EMPTY_RUNS
   }

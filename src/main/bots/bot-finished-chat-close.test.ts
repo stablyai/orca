@@ -19,6 +19,7 @@ import {
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { closeStructuredAgentSessionChild } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { currentRunCoordinatorOrcaSessionId } from '../runtime/orchestration/db/runs/run-coordinator-orca-session'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { sessionTabPlaceCheck } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import { BOT_CHATS_METHODS } from '../runtime/rpc/methods/bots-chats'
@@ -692,6 +693,41 @@ describe('closeFinishedBotChat', () => {
     setStructuredAgentSessionHost(r.host)
     expect(await closeQuietBotChats(runtime, clock, undefined, 200, null)).toBe(1)
     expectTabPlace(BG_TASK_CHAT, 'closed')
+  })
+
+  it('closes a quiet chat whose bound run only has week-old tasks and hands the run to Home', async () => {
+    let clock = HOST_TEST_NOW
+    const staleChat = testChatId(16)
+    const freshChat = testChatId(17)
+    const { rig: r, db: d, bot, runtime } = await setup(NO_TASK_CHAT, () => clock)
+    for (const id of [staleChat, freshChat]) {
+      expect(await attachChat(r.host, id, `thread-${id}`)).toMatchObject({ ok: true })
+      await background(r, id)
+    }
+    await background(r, NO_TASK_CHAT)
+    const coordRun = (chat: OrcaSessionId, objective: string) =>
+      d.createRun({
+        objective,
+        coordinatorHandle: null,
+        coordinatorPaneKey: null,
+        coordinatorOrcaSessionId: chat
+      })
+    const staleRun = coordRun(staleChat, 'abandoned run')
+    const staleTask = d.createTask({ runId: staleRun.id, spec: 'old work' })
+    d.db
+      .prepare("UPDATE tasks SET created_at = datetime('now', '-8 days') WHERE id = ?")
+      .run(staleTask.id)
+    const freshRun = coordRun(freshChat, 'live run')
+    d.createTask({ runId: freshRun.id, spec: 'new work' })
+
+    clock += QUIET_BOT_CHAT_CLOSE_MS + 60_000
+    const reader = readAgentSessionRecordStore()!
+    expect(await closeFinishedBotChat(runtime, bot.id, staleChat, 'quiet')).toBe(true)
+    expect(sessionTabPlaceCheck(reader)(staleChat)).toBe('closed')
+    expect(currentRunCoordinatorOrcaSessionId(d.getRun(staleRun.id)!)).toBe(HOME)
+    expect(await closeFinishedBotChat(runtime, bot.id, freshChat, 'quiet')).toBe(false)
+    expect(sessionTabPlaceCheck(reader)(freshChat)).toBe('background')
+    expect(currentRunCoordinatorOrcaSessionId(d.getRun(freshRun.id)!)).toBe(freshChat)
   })
 
   it('rotates the daily quiet-chat sweep past a blocked chat', async () => {
