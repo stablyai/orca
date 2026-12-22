@@ -121,10 +121,14 @@ export abstract class SpeechModelDownloadTransport extends SpeechModelHttpDownlo
     }
   }
 
-  protected verifyFileSha256(filePath: string, expectedSha256: string): Promise<void> {
+  protected verifyFileSha256(
+    filePath: string,
+    expectedSha256: string,
+    signal: AbortSignal
+  ): Promise<void> {
     return new Promise((resolve, reject) => {
       const hash = createHash('sha256')
-      const stream = createReadStream(filePath)
+      const stream = createReadStream(filePath, { signal })
       let settled = false
 
       const cleanup = (): void => {
