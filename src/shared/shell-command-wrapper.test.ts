@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
 import {
   applyShellCommandWrapper,
@@ -35,18 +36,57 @@ describe('applyShellCommandWrapper', () => {
     )
   })
 
-  it('keeps leading environment assignments attached to the command through the wrapper', () => {
+  it('keeps leading environment assignments attached to the wrapper process', () => {
     expect(
       applyShellCommandWrapper(
         'devenv shell -- $CMD',
         `NODE_ENV=development PROJECT_NAME='orca app' node ./scripts/start.js`
       )
-    ).toBe(
-      `devenv shell -- env NODE_ENV=development PROJECT_NAME='orca app' node ./scripts/start.js`
-    )
+    ).toBe("NODE_ENV=development PROJECT_NAME='orca app' devenv shell -- node ./scripts/start.js")
     expect(
       applyShellCommandWrapper('devenv shell --', 'NODE_ENV=development node ./scripts/start.js')
-    ).toBe('devenv shell -- env NODE_ENV=development node ./scripts/start.js')
+    ).toBe('NODE_ENV=development devenv shell -- node ./scripts/start.js')
+  })
+
+  it('keeps expanded assignment values intact when a wrapper runs the command', () => {
+    const wrapped = applyShellCommandWrapper(
+      'env $CMD',
+      `NAME=$VALUE sh -c 'printf "<%s>\\n" "$NAME"'`
+    )
+    expect(wrapped).toBe(`NAME=$VALUE env sh -c 'printf "<%s>\\n" "$NAME"'`)
+
+    if (process.platform === 'win32') {
+      return
+    }
+    const result = spawnSync('/bin/sh', ['-c', `VALUE='two words'; ${wrapped}`], {
+      encoding: 'utf8'
+    })
+    expect(result.status).toBe(0)
+    expect(result.stdout).toBe('<two words>\n')
+
+    const commandSubstitution = applyShellCommandWrapper(
+      'env $CMD',
+      `NAME=$(printf 'two words') sh -c 'printf "<%s>\\n" "$NAME"'`
+    )
+    expect(commandSubstitution).toBe(
+      `NAME=$(printf 'two words') env sh -c 'printf "<%s>\\n" "$NAME"'`
+    )
+    const substitutionResult = spawnSync('/bin/sh', ['-c', commandSubstitution], {
+      encoding: 'utf8'
+    })
+    expect(substitutionResult.status).toBe(0)
+    expect(substitutionResult.stdout).toBe('<two words>\n')
+
+    const tildeAssignment = applyShellCommandWrapper(
+      'env $CMD',
+      `NAME=~/bin /bin/sh -c 'printf "<%s>\\n" "$NAME"'`
+    )
+    expect(tildeAssignment).toBe(`NAME=~/bin env /bin/sh -c 'printf "<%s>\\n" "$NAME"'`)
+    const tildeResult = spawnSync('/bin/sh', ['-c', `HOME='two words'; ${tildeAssignment}`], {
+      encoding: 'utf8'
+    })
+    expect(tildeResult.status).toBe(0)
+    expect(tildeResult.stdout).toBe('<two words/bin>\n')
   })
 
   it('prefers $COMMAND over $CMD so longer placeholder wins', () => {
