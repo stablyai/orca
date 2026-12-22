@@ -7,7 +7,7 @@ import { useRouteShown } from './route-shown'
 export type BackClaim = (() => boolean) | null
 
 // Hold native Back registration across fresh handler closures; the web sibling claims shell Back because RN Web’s BackHandler is inert.
-export function useBackClaim(claim: BackClaim, placement: PageBackHold['placement'] = 'top'): void {
+export function useBackClaim(claim: BackClaim, _placement?: PageBackHold['placement']): void {
   // A covered screen (a level sliding away) passes Back to the one in front, as the page's claims do.
   const shown = useRouteShown()
   const latest = useRef(shown ? claim : null)
@@ -15,8 +15,7 @@ export function useBackClaim(claim: BackClaim, placement: PageBackHold['placemen
   useEffect(() => {
     latest.current = shown ? claim : null
   })
-  // Register a pop at mount so a sheet opened before its async target arrives still handles Back first.
-  const claimed = claim !== null || placement === 'default-pop'
+  const claimed = claim !== null
 
   useEffect(() => {
     if (!claimed) {

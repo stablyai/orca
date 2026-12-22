@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Platform } from 'react-native'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { useMobileFileTapHandlers } from './use-mobile-file-tap-handlers'
 import { resolveMobileNativeChatSessionId } from '../../session/native-chat/conversation/mobile-native-chat-eligibility'
@@ -40,15 +41,22 @@ export function useMobileSessionFileActions(scope: MobileSessionTerminalInputMod
   if (chatFile && !chat) {
     setChatFile(null)
   }
-  useBackClaim(
-    chat
-      ? () => {
-          switchSessionTabRef.current?.(chat)
-          return true
-        }
-      : null,
-    'default-pop'
-  )
+  // Returning to a tab keeps all drafts. Only leaving the workspace needs the exit guard.
+  const handleBack = () => {
+    if (chat) {
+      switchSessionTabRef.current?.(chat)
+    } else {
+      scope.requestLeaveSession()
+    }
+    return true
+  }
+  // Keep the web pop registered under sheets, even if a draft becomes dirty or the chat closes.
+  const guardExit =
+    Platform.OS !== 'web' ||
+    scope.dictationLeaveHold.holdsLeave ||
+    scope.getDirtyMarkdownDrafts().length > 0
+  useBackClaim(guardExit ? handleBack : null)
+  useBackClaim(Platform.OS === 'web' && chat ? handleBack : null, 'default-pop')
 
   const { handleFileTap, handleNativeChatFileTap } = useMobileFileTapHandlers<MobileSessionTab>({
     client,
