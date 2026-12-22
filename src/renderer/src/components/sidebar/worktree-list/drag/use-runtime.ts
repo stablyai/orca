@@ -1,3 +1,4 @@
+import type { WindowDrop } from '@/lib/workspace/ownership/window-drop-answer'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import { flushSync } from 'react-dom'
@@ -51,6 +52,7 @@ export function useWorktreeDragRuntime(args: {
   const nativeAutoscrollLastFrameTimeRef = useRef<number | null>(null)
   const nativeLatestPointRef = useRef<WorktreeSidebarDragPoint | null>(null)
   const suppressWorktreeClickUntilRef = useRef(0)
+  const windowDropRef = useRef<WindowDrop | null>(null)
 
   const cancelWorktreePointerAutoscroll = useCallback(() => {
     if (pointerAutoscrollFrameIdRef.current !== null) {
@@ -69,40 +71,67 @@ export function useWorktreeDragRuntime(args: {
     nativeLatestPointRef.current = null
   }, [])
 
-  const cleanupWorktreePointerDrag = useCallback(() => {
-    const drag = worktreePointerDragRef.current
-    dropHighlight.clear()
-    cancelWorktreePointerAutoscroll()
-    setNativeLineageDropTargetIdentity(null)
-    if (!drag) {
-      return
-    }
-    if (drag.frameId !== null) {
-      window.cancelAnimationFrame(drag.frameId)
-    }
-    drag.preview?.remove()
-    worktreePointerDragRef.current = null
-    setSidebarPointerDragDocumentStyles(false)
-    setDragOverStatus(null)
-    setPinDragOver(false)
-    clearWorkspaceKanbanSidebarDropTargetVisual()
-    onWorkspaceBoardDragPreviewCancel()
-  }, [cancelWorktreePointerAutoscroll, dropHighlight, onWorkspaceBoardDragPreviewCancel])
+  const cleanupWorktreePointerDrag = useCallback(
+    (windowDrop?: WindowDrop) => {
+      const drag = worktreePointerDragRef.current
+      dropHighlight.clear(windowDrop)
+      cancelWorktreePointerAutoscroll()
+      setNativeLineageDropTargetIdentity(null)
+      if (!drag) {
+        return
+      }
+      if (drag.frameId !== null) {
+        window.cancelAnimationFrame(drag.frameId)
+      }
+      drag.preview?.remove()
+      worktreePointerDragRef.current = null
+      setSidebarPointerDragDocumentStyles(false)
+      setDragOverStatus(null)
+      setPinDragOver(false)
+      clearWorkspaceKanbanSidebarDropTargetVisual()
+      onWorkspaceBoardDragPreviewCancel()
+    },
+    [cancelWorktreePointerAutoscroll, dropHighlight, onWorkspaceBoardDragPreviewCancel]
+  )
 
-  const clearWorktreeDrag = useCallback(() => {
-    cleanupWorktreePointerDrag()
-    cancelWorktreeNativeAutoscroll()
-    worktreeDragSessionRef.current = null
-    statusDropAnchorsRef.current.clear()
+  const settleCards = useCallback(() => {
+    windowDropRef.current = null
     setWorktreeDragState(WORKTREE_ROW_DRAG_INITIAL_STATE)
     setWorktreeLift(null)
-  }, [
-    cancelWorktreeNativeAutoscroll,
-    cleanupWorktreePointerDrag,
-    setWorktreeLift,
-    statusDropAnchorsRef,
-    worktreeDragSessionRef
-  ])
+  }, [setWorktreeLift])
+
+  /** A new drag needs the list as it is, so an earlier drop still being answered lets go of it. */
+  const settleWindowDrop = useCallback(() => {
+    if (windowDropRef.current) {
+      settleCards()
+    }
+  }, [settleCards])
+
+  const clearWorktreeDrag = useCallback(
+    (windowDrop?: WindowDrop) => {
+      cleanupWorktreePointerDrag(windowDrop)
+      cancelWorktreeNativeAutoscroll()
+      worktreeDragSessionRef.current = null
+      statusDropAnchorsRef.current.clear()
+      if (!windowDrop) {
+        settleCards()
+        return
+      }
+      windowDropRef.current = windowDrop
+      void windowDrop.settled.then(() => {
+        if (windowDropRef.current === windowDrop) {
+          settleCards()
+        }
+      })
+    },
+    [
+      cancelWorktreeNativeAutoscroll,
+      cleanupWorktreePointerDrag,
+      settleCards,
+      statusDropAnchorsRef,
+      worktreeDragSessionRef
+    ]
+  )
 
   // Keep handler-bundle identity stable for memoized cards until meaningful inputs change.
   /** Several cards leave, or are back in the list, before anything is measured against them. */
@@ -153,6 +182,7 @@ export function useWorktreeDragRuntime(args: {
       cancelWorktreePointerAutoscroll,
       cancelWorktreeNativeAutoscroll,
       clearWorktreeDrag,
+      settleWindowDrop,
       followWindowEdge
     }),
     [
@@ -165,6 +195,7 @@ export function useWorktreeDragRuntime(args: {
       nativeLineageDropTargetIdentity,
       pinDragOver,
       setWorktreeLift,
+      settleWindowDrop,
       worktreeDragState
     ]
   )

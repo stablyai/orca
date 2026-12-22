@@ -38,7 +38,8 @@ const messageSchema = lazyZodSchema((): z.ZodType<FloatingRowMessage> => {
       grabX: z.number(),
       grabY: z.number(),
       width: side,
-      height: side
+      height: side,
+      released: z.boolean()
     }),
     z.object({ type: z.literal('hide'), drag }),
     z.object({ type: z.literal('alive'), drag })
@@ -239,7 +240,8 @@ export function adoptFloatingDragRow(
 
 function placeRow(current: FloatingRow, placement: FloatingRowPlacement): void {
   // Main's reading is right on every monitor; page coordinates are not when scaling is mixed.
-  const pointer = isBackgroundLaunch() ? placement.pointer : screen.getCursorScreenPoint()
+  const pointer =
+    placement.released || isBackgroundLaunch() ? placement.pointer : screen.getCursorScreenPoint()
   current.window.setBounds(floatingRowBounds(pointer, placement, current.source.getZoomFactor()))
   if (current.shown) {
     return

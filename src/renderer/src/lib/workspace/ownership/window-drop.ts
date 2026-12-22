@@ -12,6 +12,7 @@ import {
 } from '../../../../../shared/window-ownership/window-ownership-contracts'
 import type { SidebarDragPreview } from '@/components/sidebar/worktree-list/drag/worktree-sidebar-pointer-drag-dom'
 import { isLeavingList, openFloatingDragRow, type FloatingDragRow } from './floating-drag-row'
+import { startWindowDrop, untilOwnedElsewhere, type WindowDrop } from './window-drop-answer'
 import {
   claimWindowItems,
   currentWindowKey,
@@ -106,7 +107,8 @@ export type WindowDropHighlightTracker = {
   ) => void
   /** The page moved its row for nesting without the pointer moving. */
   nestingChanged: () => void
-  clear: () => void
+  /** Ends the drag; a drop still being answered keeps its floating row until then. */
+  clear: (drop?: WindowDrop) => void
 }
 
 function sameDeps(a: readonly unknown[] | null, b: readonly unknown[]): boolean {
@@ -198,8 +200,8 @@ export function createWindowDropHighlightTracker(): WindowDropHighlightTracker {
       }
     },
     nestingChanged: () => floatingRow?.nestingChanged(),
-    clear: () => {
-      floatingRow?.close()
+    clear: (drop) => {
+      floatingRow?.close(drop)
       floatingRow = null
       clear()
     }
@@ -219,20 +221,21 @@ export function useWindowDropHighlightTracker(): WindowDropHighlightTracker {
         trackerRef.current.update(event, source, lifted)
       },
       nestingChanged: () => trackerRef.current?.nestingChanged(),
-      clear: () => {
-        trackerRef.current?.clear()
-      }
+      clear: (drop) => trackerRef.current?.clear(drop)
     }),
     []
   )
 }
 
-/** Plan and execute a window drop for one or more items; returns undefined if any item is refused. */
+/**
+ * Plan and execute a window drop for one or more items; returns undefined if any item is refused.
+ * With a deadline, also waits until then for this window's list to show the move.
+ */
 export function dispatchWindowDropClaims(
   items: readonly WindowDropHighlightItem[],
   target: string | null,
   dropPoint: WindowDropPoint,
-  options?: { readonly onSuccess?: () => void }
+  options?: { readonly onSuccess?: () => void; readonly deadline?: AbortSignal }
 ): Promise<ClaimResult> | undefined {
   if (items.length === 0) {
     return undefined
@@ -263,22 +266,26 @@ export function dispatchWindowDropClaims(
           : releaseWindowItemsToTarget(claims, { targetWindowKey: target, sourceWindowKey })
         : claimWindowItems(claims, { windowKey: target }, { dropPoint, sourceWindowKey })
 
-  const onSuccess = options?.onSuccess
-  return onSuccess
-    ? move.then((result) => {
-        if (result.ok) {
-          onSuccess()
-        }
-        return result
-      })
-    : move
+  return move.then(async (result) => {
+    if (result.ok) {
+      options?.onSuccess?.()
+      if (options?.deadline) {
+        await untilOwnedElsewhere(claims, sourceWindowKey, options.deadline)
+      }
+    }
+    return result
+  })
 }
 
 /** Consume an outside release synchronously, before a stale local drop preview can commit. */
 export function dropOutsideWindow(
   event: PointerEvent,
-  move: (target: string | null, point: WindowDropPoint) => Promise<DropResult> | undefined
-): boolean {
+  move: (
+    target: string | null,
+    point: WindowDropPoint,
+    deadline: AbortSignal
+  ) => Promise<DropResult> | undefined
+): false | WindowDrop {
   const resolve = window.api?.ownership?.dropTarget
   if (!resolve || event.pointerType === 'touch') {
     return false
@@ -293,36 +300,35 @@ export function dropOutsideWindow(
     return false
   }
   const point = { x: event.screenX, y: event.screenY }
-  if (
-    !Number.isFinite(event.clientX) ||
-    !Number.isFinite(event.clientY) ||
-    !Number.isFinite(point.x) ||
-    !Number.isFinite(point.y)
-  ) {
-    return true
-  }
+  const placed = [event.clientX, event.clientY, point.x, point.y].every(Number.isFinite)
   const failed = (): void => {
     toast.error(translate('tabWindow.failed', 'Could not move to that window.'))
   }
-  void resolve(point.x, point.y)
-    .then((target) => {
-      if (target === currentWindowKey()) {
-        return undefined
-      }
+  return startWindowDrop(async (deadline, onSent) => {
+    try {
+      const target = placed ? await resolve(point.x, point.y) : currentWindowKey()
       // Inside the edge margin, only transfer if the release landed on another Orca window.
-      if (decision === 'cancel' && target === null) {
-        return undefined
+      if (target === currentWindowKey() || (decision === 'cancel' && target === null)) {
+        return
       }
-      return move(target, point)
-    })
-    .then((result) => {
+      // The rows are already back in the list, so moving them now would come as a surprise.
+      if (deadline.aborted) {
+        failed()
+        return
+      }
+      const moving = move(target, point, deadline)
+      if (moving) {
+        onSent()
+      }
+      const result = await moving
       if (
         result === false ||
         (result && result !== true && !result.ok && result.code !== 'commit_failed')
       ) {
         failed()
       }
-    })
-    .catch(failed)
-  return true
+    } catch {
+      failed()
+    }
+  })
 }

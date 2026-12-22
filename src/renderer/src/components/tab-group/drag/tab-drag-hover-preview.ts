@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState, type RefObject } from 'react'
 import type { DragMoveEvent, DragOverEvent } from '@dnd-kit/core'
+import { isOutsideDropWindow } from '@/lib/workspace/ownership/window-drop'
 import { useAppStore } from '../../../store/index'
 import type { useHoveredTabInsertion } from './tab-insertion'
 import type { TabDragActivationSnapshot } from '../../../store/slices/tabs/tabs-slice-contract'
@@ -16,6 +17,14 @@ export type HoveredTabDropTarget = {
   groupId: string
   zone: TabDropZone
   panelRect?: DOMRect
+}
+
+/** A release out here moves the tab to another window. Touch never does; it still reorders. */
+function isLeavingWindow(event: DragMoveEvent | DragOverEvent): boolean {
+  const pointer = getDragPointer(event)
+  const { activatorEvent } = event
+  const isTouch = activatorEvent instanceof PointerEvent && activatorEvent.pointerType === 'touch'
+  return pointer !== null && !isTouch && isOutsideDropWindow(pointer.x, pointer.y)
 }
 
 /** Derive preview activation and pane-column targeting; keep insertion policy in the injected tabInsertion. */
@@ -111,7 +120,7 @@ export function useTabDragHoverPreview({
         geometry: dragGeometryRef.current
       })
       updateHoveredDropTargetFromSplit(splitTarget)
-      if (splitTarget) {
+      if (splitTarget || isLeavingWindow(event)) {
         tabInsertion.clear()
       } else {
         tabInsertion.update(event)

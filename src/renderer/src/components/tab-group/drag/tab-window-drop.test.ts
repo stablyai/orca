@@ -176,7 +176,7 @@ describe('dropTabOutsideWindow', () => {
       makePointerEvent({ clientX: 2500, clientY: 400, screenX: 2500, screenY: 400 }),
       makeTabDragData()
     )
-    expect(consumed).toBe(true)
+    expect(consumed).not.toBe(false)
     await flushMicrotasks()
 
     expect(dropTarget).toHaveBeenCalledWith(2500, 400)
@@ -222,7 +222,7 @@ describe('dropTabOutsideWindow', () => {
       makePointerEvent({ clientX: 1932, clientY: 300, screenX: 1932, screenY: 300 }),
       makeTabDragData()
     )
-    expect(consumed).toBe(true)
+    expect(consumed).not.toBe(false)
     await flushMicrotasks()
 
     expect(dropTarget).toHaveBeenCalledWith(1932, 300)
@@ -278,7 +278,7 @@ describe('dropTabOutsideWindow', () => {
       makePointerEvent({ clientX: 2500, clientY: 400, screenX: 2500, screenY: 400 }),
       makeTabDragData()
     )
-    expect(consumed).toBe(true)
+    expect(consumed).not.toBe(false)
     await flushMicrotasks()
 
     expect(callRuntimeRpc).not.toHaveBeenCalled()

@@ -5,6 +5,7 @@ import {
   windowDropLabel,
   type WindowDropHighlightSource
 } from '@/lib/workspace/ownership/window-drop'
+import type { WindowDrop } from '@/lib/workspace/ownership/window-drop-answer'
 import {
   currentWindowKey,
   getWindowOwnershipSnapshot
@@ -42,7 +43,7 @@ export function tabDropHighlightSource(data: TabDragItemData): WindowDropHighlig
   }
 }
 
-export function dropTabOutsideWindow(event: PointerEvent, data: unknown): boolean {
+export function dropTabOutsideWindow(event: PointerEvent, data: unknown): false | WindowDrop {
   if (!isTabDragData(data)) {
     return false
   }

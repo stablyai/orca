@@ -6,7 +6,7 @@ import {
 } from '@/lib/workspace/ownership/window-drop'
 import type { PointerCoordinates } from './tab-drag-pointer-constraints'
 import { isTabDragData } from './tab-drag-data'
-import { tabDropHighlightSource } from './tab-window-drop'
+import { dropTabOutsideWindow, tabDropHighlightSource } from './tab-window-drop'
 
 /** The overlay's own inline box says where the tab was picked up, so nothing is measured. */
 function liftTab(
@@ -25,6 +25,8 @@ function liftTab(
 export function useTabWindowDrag(): {
   setTabPreviewNode: (node: HTMLDivElement | null) => void
   followTab: (event: PointerEvent, data: unknown, start: PointerCoordinates) => void
+  /** True when the release was outside; the floating copy then waits there until the move is answered. */
+  dropTab: (event: PointerEvent, data: unknown) => boolean
   endTabFollow: () => void
 } {
   const tracker = useWindowDropHighlightTracker()
@@ -53,5 +55,15 @@ export function useTabWindowDrag(): {
     },
     [endTabFollow, tracker]
   )
-  return { setTabPreviewNode, followTab, endTabFollow }
+  const dropTab = useCallback(
+    (event: PointerEvent, data: unknown): boolean => {
+      const drop = dropTabOutsideWindow(event, data)
+      if (drop) {
+        tracker.clear(drop)
+      }
+      return drop !== false
+    },
+    [tracker]
+  )
+  return { setTabPreviewNode, followTab, dropTab, endTabFollow }
 }
