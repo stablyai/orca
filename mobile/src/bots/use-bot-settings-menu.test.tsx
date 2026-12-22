@@ -57,13 +57,8 @@ const bot = (key: string, name: string): Bot => ({ key, name, open: vi.fn() })
 
 /** Picks a sheet row as ActionSheetModal does: a closeBeforePress row closes the sheet and runs
  *  once it has slid away, which `slidAway` stands for. */
-function pick(
-  sheet: () => {
-    actions: { closeBeforePress?: boolean; onPress: () => void }[]
-    onClose: () => void
-  }
-) {
-  const action = sheet().actions[0]!
+function pick(sheet: ReturnType<typeof renderList>['sheet']) {
+  const action: { closeBeforePress?: boolean; onPress: () => void } = sheet().actions[0]
   let pending: (() => void) | null = null
   act(() => {
     if (action.closeBeforePress) {
