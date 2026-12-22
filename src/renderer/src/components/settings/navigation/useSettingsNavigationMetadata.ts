@@ -1,9 +1,15 @@
 import { shallow } from '@/store/shallow'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import { buildExecutionHostRegistry } from '../../../../../shared/execution-host/execution-host-registry'
 import { getProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
-import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import {
+  useAppStoreWithHostStatuses,
+  useRuntimeHostStatusSelector
+} from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useSupportedGroupHookSettings } from '../repository/hooks/use-supported-group-hook-settings'
 import { useMemo } from 'react'
 import { isMacUserAgent, isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
@@ -120,21 +126,30 @@ export function useSettingsNavigationMetadata(
   )
   const browserHost = useAppStoreKey('browserSessionHostIdOverride')
   // A removed host falls back to the default even before Browser settings mounts.
-  const showLocalBrowserSettings = useAppStoreFieldsWhen(
+  const checkOverride =
     enabled &&
-      runtimeTarget.kind === 'local' &&
-      browserHost !== null &&
-      browserHost !== LOCAL_EXECUTION_HOST_ID,
-    ['repos', 'runtimeEnvironments', 'sshTargetLabels'],
-    ({ repos, runtimeEnvironments, sshTargetLabels }) =>
-      !buildExecutionHostRegistry({
-        repos,
-        runtimeEnvironments,
-        sshTargetLabels,
-        settings: null
-      }).some((host) => host.id === browserHost),
-    browserHost ? browserHost === LOCAL_EXECUTION_HOST_ID : runtimeTarget.kind === 'local'
+    runtimeTarget.kind === 'local' &&
+    browserHost !== null &&
+    browserHost !== LOCAL_EXECUTION_HOST_ID
+  const override = checkOverride ? parseExecutionHostId(browserHost) : null
+  const listedByStatus = useRuntimeHostStatusSelector(
+    override?.kind === 'runtime' ? override.environmentId : null,
+    (entry) => !!entry && !entry.snapshot?.sharedHost
   )
+  const browserCatalog = useAppStoreFieldsWhen(
+    checkOverride && !listedByStatus,
+    ['repos', 'runtimeEnvironments', 'sshTargetLabels'],
+    (fields) => fields,
+    null
+  )
+  const showLocalBrowserSettings = useMemo(() => {
+    if (browserCatalog) {
+      return !buildExecutionHostRegistry({ ...browserCatalog, settings: null }).some(
+        (host) => host.id === browserHost
+      )
+    }
+    return browserHost ? browserHost === LOCAL_EXECUTION_HOST_ID : runtimeTarget.kind === 'local'
+  }, [browserCatalog, browserHost, runtimeTarget.kind])
   const showLocalNotifications = isLocalNotificationsPaneVisible({
     isWebClient,
     pickedHost,
