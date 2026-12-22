@@ -3,6 +3,7 @@ import type { PickerOption } from '../../components/sheets/PickerModal'
 import { View } from 'react-native'
 import { useMemo } from 'react'
 import { useMobileColorScheme, useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { orderGitHubTasks, type GitHubTaskItem } from '../task-list/github-task-order'
 import type { GitHubRepoSources, RepoSummary } from '../mobile-tasks-provider-detail-types'
 import {
   PROJECT_VIEW_DEFAULT_SORT,
@@ -61,6 +62,9 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
     linearTeams,
     pendingGitHubProjectViewSelection,
     provider,
+    githubHasMorePages,
+    githubPages,
+    githubPerRepoLimit,
     reposById,
     selectedHostedRepos,
     effectiveRepoIds,
@@ -172,10 +176,33 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
       })),
     [repoHostLabels, workspaceRepos, styles]
   )
-  const sortedItems = useMemo(
-    () => sortMobileTaskItems(items, taskSort, reposById, colors),
-    [colors, items, reposById, taskSort]
-  )
+  const sortedItems = useMemo(() => {
+    if (provider !== 'github') {
+      return sortMobileTaskItems(items, taskSort, reposById, colors)
+    }
+    const repoLabel = (item: GitHubTaskItem) => taskRepositoryMeta(item, reposById, colors).label
+    return orderGitHubTasks(
+      items.filter((item) => item.provider === 'github'),
+      {
+        lastPage: githubPages.at(-1) ?? [],
+        perRepoLimit: githubPerRepoLimit,
+        more: githubHasMorePages,
+        compareRepos:
+          taskSort === 'repository'
+            ? (a, b) => repoLabel(a).localeCompare(repoLabel(b), undefined, { sensitivity: 'base' })
+            : null
+      }
+    )
+  }, [
+    colors,
+    githubHasMorePages,
+    githubPages,
+    githubPerRepoLimit,
+    items,
+    provider,
+    reposById,
+    taskSort
+  ])
   const displayedEntries = useMemo<TaskListEntry[]>(() => {
     if (taskSort !== 'repository') {
       return sortedItems.map((item) => ({ type: 'item', key: item.key, item }))
@@ -198,7 +225,7 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
     return entries
   }, [colors, reposById, sortedItems, taskSort])
   const sortLabel =
-    sortOptions(t).find((option) => option.value === taskSort)?.label ??
+    sortOptions(t, provider).find((option) => option.value === taskSort)?.label ??
     t('tasks.pickerProjection.updatedSort', 'Updated')
   const githubProjectFields = githubProjectTable?.selectedView.fields ?? []
   const githubProjectViewSort = githubProjectTable?.selectedView.sortByFields?.[0] ?? null

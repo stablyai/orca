@@ -6338,7 +6338,8 @@
       "status": "Statut",
       "team": "Équipe",
       "updated": "Mis à jour",
-      "updatedSortDescription": "Activité la plus récente d'abord"
+      "updatedSortDescription": "Activité la plus récente d'abord",
+      "newest": "Plus récents"
     },
     "pickerProjection": {
       "allRepos": "Tous les dépôts",

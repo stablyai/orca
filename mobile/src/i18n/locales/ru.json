@@ -6416,7 +6416,8 @@
       "status": "Статус",
       "team": "Команда",
       "updated": "Обновлено",
-      "updatedSortDescription": "Сначала недавно обновлённые"
+      "updatedSortDescription": "Сначала недавно обновлённые",
+      "newest": "Сначала новые"
     },
     "pickerProjection": {
       "allRepos": "Все репозитории",

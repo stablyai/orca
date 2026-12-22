@@ -284,7 +284,7 @@ function FilterPageBody({
     case 'sort':
       return (
         <ChoiceRows
-          options={sortOptions(t)}
+          options={sortOptions(t, model.provider)}
           selected={model.taskSort}
           onSelect={model.setTaskSort}
         />

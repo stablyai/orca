@@ -6178,7 +6178,8 @@
       "status": "상태",
       "team": "팀",
       "updated": "업데이트됨",
-      "updatedSortDescription": "최근 활동순"
+      "updatedSortDescription": "최근 활동순",
+      "newest": "최신순"
     },
     "pickerProjection": {
       "allRepos": "모든 저장소",
