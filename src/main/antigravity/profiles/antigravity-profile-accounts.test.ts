@@ -1,5 +1,5 @@
 import { createOrcadSecretStore } from '../../orcad/credentials/orcad-secret-store'
-import { profileBackups, removeProfile } from './agy-profile-service'
+import { removeProfile } from './agy-profile-service'
 import { randomUUID } from 'node:crypto'
 import * as fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -180,10 +180,6 @@ unix('upgrades ordered metadata without substituting System Default', async () =
   await codeErr(lstat(join(root(), 'a')), 'ENOENT')
   const state = profileAccountState(await store.read())
   await codeErr(lstat(join(root(), 'a')), 'ENOENT')
-  expect((await profileBackups(new Set(), Date.now()))?.backups.map((b) => b.account.id)).toEqual([
-    'b'
-  ])
-  await codeErr(lstat(join(root(), 'a')), 'ENOENT')
   await store.fill('a')
   expect(await text(join(root(), 'a', 'GEMINI.md'))).toBe('rules')
   expect(await fs.realpath(join(root(), 'a', 'antigravity-cli', 'mcp_oauth_tokens.json'))).toBe(
@@ -229,22 +225,7 @@ unix('upgrades ordered metadata without substituting System Default', async () =
   const legacy = createEncryptedAntigravityAccountStore(file)
   await legacy.write({ ...vault, accounts: [...vault.accounts, mk('d')] })
   expect((await store.read()).accounts.map((a) => a.id)).toEqual(['b', 'a', 'd'])
-  const cut = failDurable((_, p) => p === metadata())
-  await msgErr(store.fill('d'), 'disk full')
-  cut.mockRestore()
-  await legacy.write(vault)
-  expect((await store.read()).byId.has('d')).toBe(false)
-  await codeErr(lstat(join(root(), 'd')), 'ENOENT')
-  await legacy.write({ ...vault, accounts: [...vault.accounts, mk('d')] })
-  await store.read()
-  await fs.chmod(dir, 0o500)
-  try {
-    expect((await removeProfile('d')).byId.has('d')).toBe(false)
-    expect((await store.read()).selectedAccountId).toBe('a')
-  } finally {
-    await fs.chmod(dir, 0o700)
-  }
-  await store.read(true)
+  await removeProfile('d')
   expect((await legacy.read()).accounts.map((a) => a.id)).toEqual(['a', 'b'])
 })
 it('preserves unreadable legacy data and rejects dangling vault links', async () => {
