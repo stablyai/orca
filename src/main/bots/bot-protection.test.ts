@@ -19,7 +19,9 @@ function controllerWith(initial: Bot) {
       records.splice(index, 1)
     }
   })
+  const flushToDisk = vi.fn(async () => undefined)
   const store = {
+    flushPendingOrThrowAsync: flushToDisk,
     getBots: () => records,
     getBotsIncludingPending: () => records,
     saveBot: (record: Bot) => {
@@ -60,7 +62,7 @@ function controllerWith(initial: Bot) {
     deleteFolderWorkspace: vi.fn(async () => undefined),
     deleteBotAutomations: vi.fn(async () => undefined)
   })
-  return { bots, records, removeBot, filesystem }
+  return { bots, records, removeBot, filesystem, flushToDisk }
 }
 
 describe('protected bots', () => {
@@ -163,6 +165,21 @@ describe('protected bots', () => {
     await expect(updateBot(params, teammate)).rejects.toThrow(refusal)
     await expect(updateBot(params, agent)).rejects.toThrow(refusal)
     expect(records[0]?.protected).toBe(true)
+  })
+
+  it('commits a protection change to disk before confirming it', async () => {
+    const { bots, records, flushToDisk } = controllerWith(
+      makeTestBot({ id: 'bot-1', name: 'Reviewer' })
+    )
+    const onDisk: (boolean | undefined)[] = []
+    flushToDisk.mockImplementation(async () => {
+      await new Promise((resolve) => setImmediate(resolve))
+      onDisk.push(records[0]?.protected)
+    })
+
+    await bots.update('bot-1', { protected: true })
+
+    expect(onDisk).toEqual([true])
   })
 
   it('discards a bot whose making failed even if it was protected meanwhile', async () => {

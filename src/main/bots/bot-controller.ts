@@ -234,9 +234,7 @@ export class BotController {
       if (updates === null) {
         return home.bot
       }
-      if (updates.protected === true && this.deleting.has(botId)) {
-        throw new Error(`Bot "${home.bot.name}" is being deleted, so it can't be protected now.`)
-      }
+      this.deleting.assertMayUpdate(home.bot, updates)
       const pictureChoice = [updates.avatar, updates.avatarColor, updates.avatarOutfit].some(
         (value) => value !== undefined
       )
@@ -269,6 +267,10 @@ export class BotController {
       this.deps.notifyBotsWritten(next.name !== bot.name)
       if (next.agent !== bot.agent) {
         this.deps.botAgentChanged?.(next)
+      }
+      if (updates.protected !== undefined) {
+        // A crash inside the save debounce would bring back the old protection.
+        await persistBotStore(store)
       }
       return next
     })

@@ -75,8 +75,10 @@ export async function deleteStoredBot(
 export class BotDeletionsInFlight {
   private readonly counts = new Map<string, number>()
 
-  has(botId: string): boolean {
-    return this.counts.has(botId)
+  assertMayUpdate(bot: Bot, updates: Pick<Bot, 'protected'>): void {
+    if (updates.protected === true && this.counts.has(bot.id)) {
+      throw new Error(`Bot "${bot.name}" is being deleted, so it can't be protected now.`)
+    }
   }
 
   begin(botId: string): void {
