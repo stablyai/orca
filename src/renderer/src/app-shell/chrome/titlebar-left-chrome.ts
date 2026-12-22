@@ -10,6 +10,15 @@ export type LeftTitlebarChromeLayout = {
   isFloating: boolean
 }
 
+/** Keep the top header row on the shell frame under the floating header, but never for an auto-hidden rail. */
+export function shouldKeepHeaderRowOnFrame(input: {
+  appRailVisible: boolean
+  appRailWidth: number
+  isFloating: boolean
+}): boolean {
+  return input.isFloating && (input.appRailWidth > 0 || !input.appRailVisible)
+}
+
 export function resolveLeftTitlebarChromeLayout({
   workspaceChromeActive,
   stackedSidebarOpen,

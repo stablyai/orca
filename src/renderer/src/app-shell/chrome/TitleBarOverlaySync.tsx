@@ -7,6 +7,7 @@ import {
   resolveTitleBarOverlaySurface,
   syncTitleBarOverlayColors
 } from './sync-title-bar-overlay-colors'
+import { shouldKeepHeaderRowOnFrame } from './titlebar-left-chrome'
 import type { AppChromeLayout } from './use-app-chrome-layout'
 import type { WindowControlsOverlayState } from './use-window-controls-overlay'
 
@@ -62,7 +63,11 @@ export function TitleBarOverlaySync({
   layout: AppChromeLayout
   nativeControls: WindowControlsOverlayState
 }): null {
-  const cardBelowHeader = layout.leftTitlebarChromeLayout.isFloating
+  const cardBelowHeader = shouldKeepHeaderRowOnFrame({
+    appRailVisible: layout.appRailVisible,
+    appRailWidth: layout.appRailWidth,
+    isFloating: layout.leftTitlebarChromeLayout.isFloating
+  })
   const surface = resolveTitleBarOverlaySurface({
     leadingOnly: nativeControls.leading > 0 && nativeControls.trailing === 0,
     showSidebar: layout.showSidebar,

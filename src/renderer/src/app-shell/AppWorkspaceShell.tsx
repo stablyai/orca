@@ -21,6 +21,7 @@ import {
 } from './AppWorkspaceShellLazyHosts'
 import { TitlebarLeftControls } from './chrome/TitlebarLeftControls'
 import { AppShellLeftColumn } from './chrome/AppShellLeftColumn'
+import { shouldKeepHeaderRowOnFrame } from './chrome/titlebar-left-chrome'
 import { useRailPageFocusRecovery } from './chrome/use-rail-page-focus-recovery'
 import { RightSidebarToggle } from './chrome/RightSidebarToggle'
 import { TitlebarMainStrip } from './chrome/TitlebarMainStrip'
@@ -166,7 +167,11 @@ export function AppWorkspaceShell(props: {
     layout.activeView !== 'settings'
   // With a collapsed sidebar, keep the top 36px on the frame so traffic lights and left controls
   // never cross the card edge; the rounded card starts cleanly below the header row.
-  const cardBelowHeader = layout.leftTitlebarChromeLayout.isFloating
+  const cardBelowHeader = shouldKeepHeaderRowOnFrame({
+    appRailVisible: layout.appRailVisible,
+    appRailWidth: layout.appRailWidth,
+    isFloating: layout.leftTitlebarChromeLayout.isFloating
+  })
   // Keep the workspace panel flush against the open right sidebar's 1px seam instead of separating them.
   const connectedToRightSidebar = layout.showRightSidebarControls && layout.rightSidebarOpen
   // Defer fetching RightSidebar until opened, then retain it when closed so plugin panels survive toggles.
