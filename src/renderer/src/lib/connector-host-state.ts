@@ -10,8 +10,8 @@ import {
 import { followProviderReturn } from './browser-return-watch'
 import { onBotsChanged } from './bots-changed-window-event'
 import {
-  asksOnReturn,
   connectionReadStamp,
+  followWindowReturns,
   isConnectionAnswerKept,
   isConnectionReadCurrent,
   type ConnectionAnswer,
@@ -327,14 +327,12 @@ export function createConnectorHostState<View>({
         }
         void readOnShow(hostId)
         // A running wait follows returns itself.
-        const onFocus = (): void => {
+        return followWindowReturns(() => {
           const { answer, awaiting } = hostOf(hostId)
-          if (!awaiting && asksOnReturn(answer, connector)) {
-            void readOnShow(hostId)
-          }
-        }
-        window.addEventListener('focus', onFocus)
-        return () => window.removeEventListener('focus', onFocus)
+          return answer && !awaiting
+            ? { answer, connector, ask: () => void readOnShow(hostId) }
+            : null
+        })
       }, [hostId, shown])
       useEffect(
         () => (shown && followBotsSettings ? followHost(hostId) : undefined),

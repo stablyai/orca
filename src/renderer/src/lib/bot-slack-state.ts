@@ -10,8 +10,8 @@ import { botSlackApps } from '../../../shared/bot-types'
 import { hostConnectorAccount, useHostConnectorAccount } from './signed-in-orca-account'
 import { followProviderReturn } from './browser-return-watch'
 import {
-  asksOnReturn,
   connectionReadStamp,
+  followWindowReturns,
   isConnectionAnswerKept,
   isConnectionReadCurrent,
   type ConnectionAnswer,
@@ -65,7 +65,7 @@ const setupOf = (view: BotSlackView, bot: BotRef): ConnectionSetup => {
 const LOADING: BotSlackView = { status: 'loading' }
 // How often a shown bot whose app waits for its install asks whether Slack finished it, and for how
 // long; after that, and for every other shown bot, a return to Orca's window reads again while a
-// setup is unfinished or was started lately (`asksOnReturn`).
+// setup is unfinished or was started lately (`followWindowReturns`).
 const INSTALL_POLL_MS = 3_000
 const INSTALL_POLL_FOR_MS = 10 * 60_000
 
@@ -233,13 +233,6 @@ export function slackReturnUrl(authorizeUrl: string): string | null {
   }
 }
 
-function readOnFocus(bot: BotRef): void {
-  // A running poll follows returns itself.
-  if (!polls.has(botRefKey(bot)) && asksOnReturn(answers.get(readKey(bot)) ?? null, 'slack')) {
-    void readBotSlackOnDemand(bot)
-  }
-}
-
 /** The bot's Slack state, asked for when shown and on returns to Orca while unfinished, and never
  *  followed: for names. */
 export function useBotSlackSnapshot(bot: BotRef | null): BotSlackView {
@@ -254,9 +247,13 @@ function useShownBotSlack(ref: BotRef | null): BotSlackView {
       return
     }
     void readBotSlackOnDemand(ref)
-    const onFocus = (): void => readOnFocus(ref)
-    window.addEventListener('focus', onFocus)
-    return () => window.removeEventListener('focus', onFocus)
+    return followWindowReturns(() => {
+      const answer = answers.get(readKey(ref))
+      // A running poll follows returns itself.
+      return answer && !polls.has(botRefKey(ref))
+        ? { answer, connector: 'slack', ask: () => void readBotSlackOnDemand(ref) }
+        : null
+    })
   }, [ref, account])
   return view
 }

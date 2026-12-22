@@ -9,12 +9,12 @@ import { onBotsChanged } from './bots-changed-window-event'
 import {
   CONNECTOR_SETUP_RECENT_MS,
   isConnectorSetupRecent,
+  lastConnectorSetup,
   type SetupConnector
 } from './connector-setup-open'
 import { orcaAccountChanges } from './signed-in-orca-account'
 
 const REUSE_MS = 5 * 60_000
-// A return to the window asks again about an unfinished setup at most this often.
 const RETURN_MS = 60_000
 
 /** What an answer says of its connector. `none`: nothing set up, and no bot expects it. */
@@ -86,11 +86,42 @@ export function isConnectionAnswerKept(
   return age >= 0 && age < REUSE_MS
 }
 
-/** Whether a return to the window asks again about an answer on screen. */
-export const asksOnReturn = (
-  answer: ConnectionAnswer | null,
-  connector?: SetupConnector
-): boolean =>
-  answer !== null &&
-  ((connector !== undefined && isConnectorSetupRecent(connector)) ||
-    (answer.setup === 'unfinished' && Date.now() - answer.at >= RETURN_MS))
+type OnScreen = { answer: ConnectionAnswer; connector?: SetupConnector; ask: () => void }
+
+const onScreen = new Set<() => OnScreen | null>()
+let lastReturnAsk = -Infinity
+
+// However many connectors are on screen, returns ask once a minute in all: first the one set up
+// lately, then the unfinished one asked longest ago. The first return after a setup asks at once.
+function askOnReturn(): void {
+  const now = Date.now()
+  const shown = Array.from(onScreen).flatMap((read) => read() ?? [])
+  const isRecent = ({ connector }: OnScreen): boolean =>
+    connector !== undefined && isConnectorSetupRecent(connector)
+  const sinceSetup = shown.filter(
+    (entry) => isRecent(entry) && entry.answer.at < lastConnectorSetup(entry.connector)
+  )
+  const [next] = shown
+    .filter((entry) => isRecent(entry) || entry.answer.setup === 'unfinished')
+    .sort((a, b) => Number(isRecent(b)) - Number(isRecent(a)) || a.answer.at - b.answer.at)
+  const due = next && now - Math.max(lastReturnAsk, next.answer.at) >= RETURN_MS ? [next] : []
+  const asks = sinceSetup.length > 0 ? sinceSetup : due
+  if (asks.length > 0) {
+    lastReturnAsk = now
+    asks.forEach(({ ask }) => ask())
+  }
+}
+
+/** Has returns to the window ask again about the answer `read` shows, if it needs that. */
+export function followWindowReturns(read: () => OnScreen | null): () => void {
+  if (onScreen.size === 0) {
+    window.addEventListener('focus', askOnReturn)
+  }
+  onScreen.add(read)
+  return () => {
+    onScreen.delete(read)
+    if (onScreen.size === 0) {
+      window.removeEventListener('focus', askOnReturn)
+    }
+  }
+}

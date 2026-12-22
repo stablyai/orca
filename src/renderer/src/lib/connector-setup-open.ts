@@ -15,6 +15,10 @@ export function noteConnectorSetup(connector: SetupConnector): void {
   lastTouched.set(connector, Date.now())
 }
 
+/** When a setup of `connector` last opened, closed or sent the owner out. */
+export const lastConnectorSetup = (connector?: SetupConnector): number =>
+  (connector && lastTouched.get(connector)) ?? -Infinity
+
 /** Whether a setup of `connector` (any, when unnamed) is open or was in the last ten minutes. */
 export function isConnectorSetupRecent(connector?: SetupConnector): boolean {
   return Array.from(lastTouched).some(
