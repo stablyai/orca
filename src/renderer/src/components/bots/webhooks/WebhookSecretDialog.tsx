@@ -101,7 +101,7 @@ function SecretForm({
         adapter,
         ...(generates ? { generate: true as const } : { secret: secret.trim() })
       })
-      notifyWebhooksChanged(target)
+      notifyWebhooksChanged()
       if (generates && result.secret) {
         setGenerated(result.secret)
         return

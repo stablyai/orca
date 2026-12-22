@@ -42,8 +42,7 @@ export function SlackSetupDialogSurface({
   onOpenChange,
   onLocalBrowserOpen
 }: SlackSetupDialogProps & { Flow: ComponentType<SlackSetupFlowProps> }): React.JSX.Element {
-  // Its links come back to its own wait, so an "Open Orca" return is not confirmed here.
-  useConnectorSetupOpen(open, false)
+  useConnectorSetupOpen('slack', open)
   const t = useTranslate()
   const [tokenPage, setTokenPage] = useState<{ local?: BrowserOpenResult } | null>(null)
   const [tokenDraft, setTokenDraft] = useState<string>()

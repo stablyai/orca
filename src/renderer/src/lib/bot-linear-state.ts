@@ -7,7 +7,7 @@ import {
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../shared/connector-bot-slack-contract'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { botLinearWorkspaces } from '../../../shared/bot-types'
-import { readBotHostListed, readHostBots } from './bot-catalog-snapshot'
+import { botsExpect } from './bot-catalog-snapshot'
 import { botLinearCalls } from './bot-connector-host-calls'
 import { connectorReturnUrl } from './browser-return-watch'
 import { createConnectorHostState } from './connector-host-state'
@@ -48,18 +48,24 @@ function linkShape(current: BotLinearView): string | null {
 const linear = createConnectorHostState<BotLinearView>({
   loading: { status: 'loading' },
   ask: askLinear,
-  // Every workspace a bot takes requests in is linked, and Orca is installed in each.
-  healthy: (view, hostId) =>
-    view.status === 'off' ||
-    (view.status === 'ready' &&
-      view.linear.workspaces.length > 0 &&
-      view.linear.workspaces.every(({ installed }) => installed) &&
-      readBotHostListed(hostId) &&
-      readHostBots(hostId)
-        .flatMap(botLinearWorkspaces)
-        .every((saved) =>
-          view.linear.workspaces.some(({ workspaceId }) => workspaceId === saved.workspaceId)
-        )),
+  connector: 'linear',
+  // Done once every workspace a bot takes requests in is linked, and Orca is installed in each.
+  setupOf: (view, hostId) => {
+    if (view.status !== 'ready') {
+      return view.status === 'off' ? 'done' : 'unfinished'
+    }
+    const { workspaces } = view.linear
+    const linked = new Set(workspaces.map(({ workspaceId }) => workspaceId))
+    if (
+      workspaces.some(({ installed }) => !installed) ||
+      botsExpect(hostId, (bot) =>
+        botLinearWorkspaces(bot).some(({ workspaceId }) => !linked.has(workspaceId))
+      )
+    ) {
+      return 'unfinished'
+    }
+    return workspaces.length > 0 ? 'done' : 'none'
+  },
   shape: linkShape,
   returnUrl: (view) =>
     view.status === 'ready' ? connectorReturnUrl('linear', view.linear.installUrl) : null

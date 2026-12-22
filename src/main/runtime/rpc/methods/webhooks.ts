@@ -110,20 +110,13 @@ export const WEBHOOK_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: WebhookRotate,
-    handler: async ({ hookId, ...body }, { runtime }) =>
-      webhooks(runtime)
-        .rotate(hookId, body)
-        // Every window reads the hook again, not only who asked.
-        .finally(() => runtime.notifyConnectorStatusChanged())
+    handler: async ({ hookId, ...body }, { runtime }) => webhooks(runtime).rotate(hookId, body)
   }),
   defineMethod({
     name: 'webhooks.secret',
     permission: 'workspace',
     share: 'not-shared',
     params: WebhookSecret,
-    handler: async (params, { runtime }) =>
-      webhooks(runtime)
-        .setSecret(params)
-        .finally(() => runtime.notifyConnectorStatusChanged())
+    handler: async (params, { runtime }) => webhooks(runtime).setSecret(params)
   })
 ]

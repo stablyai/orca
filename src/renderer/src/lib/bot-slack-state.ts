@@ -9,9 +9,17 @@ import {
 import { botSlackApps } from '../../../shared/bot-types'
 import { hostConnectorAccount, useHostConnectorAccount } from './signed-in-orca-account'
 import { followProviderReturn } from './browser-return-watch'
-import { connectorReads, type ConnectionReadStamp } from './connection-read-reuse'
+import {
+  asksOnReturn,
+  connectionReadStamp,
+  isConnectionAnswerKept,
+  isConnectionReadCurrent,
+  type ConnectionAnswer,
+  type ConnectionReadStamp,
+  type ConnectionSetup
+} from './connection-read-reuse'
 import { botSlackCalls } from './bot-connector-host-calls'
-import { readBotHostListed, readHostBots } from './bot-catalog-snapshot'
+import { botsExpect } from './bot-catalog-snapshot'
 import { botRefKey, type BotRef } from './bot-hosts'
 
 export type BotSlackView =
@@ -30,26 +38,41 @@ const everyTeam = (slack: ConnectorBotSlackStateResponse): ConnectorBotSlackStat
   ...(slack.teams ?? [])
 ]
 
-/** Installed and working in every workspace the bot has. */
-const healthy = (slack: ConnectorBotSlackStateResponse, bot: BotRef): boolean => {
-  const saved = readHostBots(bot.hostId).find((entry) => entry.id === bot.id)
-  return [
-    ...everyTeam(slack),
-    ...(saved ? botSlackApps(saved).map(({ teamId }) => slackTeamState(slack, teamId)) : [])
-  ].every((team) => team.state === 'installed' && !team.updateNeeded && !team.postAsPending)
+/** Done once installed and working in every workspace the bot has. */
+const setupOf = (view: BotSlackView, bot: BotRef): ConnectionSetup => {
+  if (view.status !== 'ready') {
+    return 'unfinished'
+  }
+  const teams = everyTeam(view.slack)
+  const missing = botsExpect(
+    bot.hostId,
+    (entry) =>
+      entry.id === bot.id &&
+      botSlackApps(entry).some(
+        ({ teamId }) => slackTeamState(view.slack, teamId).state !== 'installed'
+      )
+  )
+  if (missing) {
+    return 'unfinished'
+  }
+  return teams.every(({ state }) => state === 'not_created')
+    ? 'none'
+    : teams.every((team) => team.state === 'installed' && !team.updateNeeded && !team.postAsPending)
+      ? 'done'
+      : 'unfinished'
 }
 
 const LOADING: BotSlackView = { status: 'loading' }
 // How often a shown bot whose app waits for its install asks whether Slack finished it, and for how
-// long; after that, and for every other shown bot, a return to Orca's window reads again unless its
-// answer is kept (`connectorReads`).
+// long; after that, and for every other shown bot, a return to Orca's window reads again while a
+// setup is unfinished or was started lately (`asksOnReturn`).
 const INSTALL_POLL_MS = 3_000
 const INSTALL_POLL_FOR_MS = 10 * 60_000
 
 const views = new Map<string, BotSlackView>()
 const latestRequest = new Map<string, number>()
-/** The shown answer's, when `healthy`. */
-const kept = new Map<string, ConnectionReadStamp | null>()
+/** What the last answer said, and when it was asked for. */
+const answers = new Map<string, ConnectionAnswer>()
 const listeners = new Set<() => void>()
 
 /** Per bot and account, so one account's answer never shows as another's. */
@@ -70,7 +93,7 @@ const inFlight = new Map<string, { asked: Promise<BotSlackView>; stamp: Connecti
  */
 export function refreshBotSlack(bot: BotRef, background = false): Promise<BotSlackView> {
   const key = readKey(bot)
-  const stamp = connectorReads.stamp(bot.hostId)
+  const stamp = connectionReadStamp(bot.hostId)
   const asked = askBotSlack(bot, stamp, background)
   const current = { asked, stamp }
   inFlight.set(key, current)
@@ -86,10 +109,10 @@ export function refreshBotSlack(bot: BotRef, background = false): Promise<BotSla
 export function readBotSlackOnDemand(bot: BotRef): Promise<BotSlackView> {
   const key = readKey(bot)
   const current = inFlight.get(key)
-  if (current && connectorReads.isCurrent(current.stamp)) {
+  if (current && isConnectionReadCurrent(current.stamp)) {
     return current.asked
   }
-  return connectorReads.reusableFor(kept.get(key)) > 0
+  return isConnectionAnswerKept(answers.get(key) ?? null, 'slack')
     ? Promise.resolve(readBotSlack(bot))
     : refreshBotSlack(bot, true)
 }
@@ -121,12 +144,7 @@ async function askBotSlack(
     view.error !== BOT_SLACK_DESKTOP_ERRORS.signedOut &&
     views.get(key)?.status === 'ready'
   if (latestRequest.get(key) === request) {
-    kept.set(
-      key,
-      view.status === 'ready' && readBotHostListed(bot.hostId) && healthy(view.slack, bot)
-        ? stamp
-        : null
-    )
+    answers.set(key, { ...stamp, setup: setupOf(view, bot) })
     if (!keepsLast) {
       views.set(key, view)
       listeners.forEach((listener) => listener())
@@ -217,12 +235,12 @@ export function slackReturnUrl(authorizeUrl: string): string | null {
 
 function readOnFocus(bot: BotRef): void {
   // A running poll follows returns itself.
-  if (!polls.has(botRefKey(bot))) {
+  if (!polls.has(botRefKey(bot)) && asksOnReturn(answers.get(readKey(bot)) ?? null, 'slack')) {
     void readBotSlackOnDemand(bot)
   }
 }
 
-/** The bot's Slack state, asked for when shown and on returns to Orca unless kept, and never
+/** The bot's Slack state, asked for when shown and on returns to Orca while unfinished, and never
  *  followed: for names. */
 export function useBotSlackSnapshot(bot: BotRef | null): BotSlackView {
   return useShownBotSlack(useStableBotRefOrNull(bot))
@@ -251,7 +269,7 @@ function useStableBotRefOrNull(bot: BotRef | null): BotRef | null {
 }
 
 /**
- * The bot's Slack state, asked for when shown and on returns to Orca unless kept, and followed for
+ * The bot's Slack state, asked for when shown and on returns to Orca while unfinished, and followed for
  * a while when its app waits for an install, or while the caller waits on one it started (a first
  * install or an update's reinstall), through failed reads too.
  */

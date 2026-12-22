@@ -73,7 +73,7 @@ function RotateForm({
         operationId: newWebhookOperationId(),
         stopNow: oldKey === 'stop'
       })
-      notifyWebhooksChanged(target)
+      notifyWebhooksChanged()
       toast.success(t('bots.webhooks.rotate.done', 'Key rotated. Copy the new URL.'))
       onDone()
     } catch (error) {

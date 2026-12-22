@@ -7,6 +7,7 @@ import {
 } from '../../../shared/connector-bot-github-contract'
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../shared/connector-bot-slack-contract'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { botsExpect } from './bot-catalog-snapshot'
 import { botGitHubCalls } from './bot-connector-host-calls'
 import { connectorReturnUrl } from './browser-return-watch'
 import {
@@ -59,13 +60,19 @@ function linkShape(current: BotGitHubView): string | null {
 const github = createConnectorHostState<BotGitHubView>({
   loading: { status: 'loading' },
   ask: askGitHub,
-  healthy: (view) =>
-    view.status === 'off' ||
-    (view.status === 'ready' &&
-      view.github.account !== null &&
-      view.github.installations.length > 0 &&
-      !view.github.ipAllowListBlocked &&
-      (view.github.gh ?? 'signed-in') === 'signed-in'),
+  connector: 'github',
+  setupOf: (view, hostId) => {
+    if (view.status !== 'ready') {
+      return view.status === 'off' ? 'done' : 'unfinished'
+    }
+    const { account, installations, ipAllowListBlocked, gh = 'signed-in' } = view.github
+    if (!account) {
+      return botsExpect(hostId, (bot) => bot.github != null) ? 'unfinished' : 'none'
+    }
+    return installations.length > 0 && !ipAllowListBlocked && gh === 'signed-in'
+      ? 'done'
+      : 'unfinished'
+  },
   shape: linkShape,
   returnUrl: (view) =>
     view.status === 'ready' ? connectorReturnUrl('github', view.github.installUrl) : null

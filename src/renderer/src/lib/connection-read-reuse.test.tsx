@@ -24,7 +24,6 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   }
 }))
 
-import { notifyWebhooksChanged, useBotWebhooks } from '@/components/bots/webhooks/use-webhook-data'
 import { useAppStore } from '@/store'
 import { useBotDiscord } from './bot-discord-state'
 import {
@@ -37,7 +36,7 @@ import { useBotLinear } from './bot-linear-state'
 import { useBotSlack } from './bot-slack-state'
 import { publishBots } from './bot-catalog-snapshot'
 import { emitBotsChangedWindowEvent } from './bots-changed-window-event'
-import { useConnectorSetupOpen } from './connector-setup-open'
+import { type SetupConnector, useConnectorSetupOpen } from './connector-setup-open'
 
 const MINUTE = 60_000
 const LOCAL = 'local' as const
@@ -60,13 +59,17 @@ const space = { workspaceId: 'w1', installed: true }
 const linear = { workspaces: [space] }
 const guild = { guildId: 'g1', installed: true, joined: true }
 const discord = { accounts: [{ userId: '1' }], guilds: [guild] }
-const hook = { hookId: 'h1', state: 'live', pendingCalls: 0 }
+const none: Record<string, unknown> = {
+  'bots.github.state': { ok: true, value: { ...github, account: null, installations: [] } },
+  'bots.slack.state': { ok: true, value: { state: 'not_created' } },
+  'bots.linear.state': { ok: true, value: { workspaces: [] } },
+  'bots.discord.state': { ok: true, value: { accounts: [], guilds: [] } }
+}
 const healthy: Record<string, unknown> = {
   'bots.github.state': { ok: true, value: github },
   'bots.slack.state': { ok: true, value: slack },
   'bots.linear.state': { ok: true, value: linear },
-  'bots.discord.state': { ok: true, value: discord },
-  'webhooks.list': { hooks: [hook] }
+  'bots.discord.state': { ok: true, value: discord }
 }
 const answerHealthy = ({ method }: Call): unknown => healthy[method]
 const answerNever = (): Promise<never> => new Promise(() => {})
@@ -90,13 +93,11 @@ async function visit<T>(use: () => T): Promise<{ first: T; last: T }> {
   return { first: seen[0]!, last }
 }
 
-const webhookBot = { kind: 'local' } as const
 const READS: Record<string, { method: string; useRead: () => { status: string } }> = {
   GitHub: { method: 'bots.github.state', useRead: () => useBotGitHub(LOCAL) },
   Slack: { method: 'bots.slack.state', useRead: () => useBotSlack(BOT) },
   Linear: { method: 'bots.linear.state', useRead: () => useBotLinear(LOCAL) },
-  Discord: { method: 'bots.discord.state', useRead: () => useBotDiscord(LOCAL) },
-  webhooks: { method: 'webhooks.list', useRead: () => useBotWebhooks(webhookBot, BOT.id) }
+  Discord: { method: 'bots.discord.state', useRead: () => useBotDiscord(LOCAL) }
 }
 const { method: GITHUB, useRead: useGitHub } = READS.GitHub!
 const focusWindow = (): Promise<void> =>
@@ -117,16 +118,16 @@ afterEach(() => {
 })
 
 describe.each(Object.entries(READS))('a healthy %s answer', (_name, { method, useRead }) => {
-  it('is kept for five minutes, also when the window gets focus', async () => {
+  it('is kept for five minutes, and a return to the window never asks', async () => {
     await visit(useRead)
     await pass(4 * MINUTE)
     const again = await visit(useRead)
     expect(again.first).toMatchObject({ status: 'ready' })
     const view = renderHook(() => useRead())
+    await pass(MINUTE)
     await focusWindow()
     expect(asked(method)).toBe(1)
     view.unmount()
-    await pass(MINUTE)
     await visit(useRead)
     expect(asked(method)).toBe(2)
   })
@@ -158,20 +159,17 @@ describe.each(Object.entries(READS))('a healthy %s answer', (_name, { method, us
 })
 
 it.each([
-  ['GitHub', 'not linked', { ...github, account: null }],
   ['GitHub', 'not installed', { ...github, installations: [] }],
   ['GitHub', 'refused', { ...github, ipAllowListBlocked: true }],
   ['GitHub', 'signed out on the computer', { ...github, gh: 'signed-out' }],
   ['GitHub', 'failed', null],
-  ['Slack', 'not installed', { state: 'not_created' }],
   ['Slack', 'out of date', { ...slack, updateNeeded: true }],
   ['Slack', 'half set up', { ...slack, teams: [{ state: 'uncertain', teamId: 'T2' }] }],
   ['Slack', 'failed', null],
-  ['Linear', 'not linked', { workspaces: [] }],
   ['Linear', 'not installed', { workspaces: [space, { ...space, installed: false }] }],
   ['Discord', 'not linked', { ...discord, accounts: [] }],
   ['Discord', 'not joined', { ...discord, guilds: [{ ...guild, joined: false }] }]
-])('%s %s is asked for on every look and focus', async (name, _state, value) => {
+])('%s %s is asked for on every look and return', async (name, _state, value) => {
   const { method, useRead } = READS[name]!
   host.answer = () => (value ? { ok: true, value } : { ok: false, error: 'offline' })
   await visit(useRead)
@@ -180,6 +178,10 @@ it.each([
   expect(asked(method)).toBe(2)
   host.answer = answerHealthy
   await focusWindow()
+  expect(asked(method)).toBe(2)
+  await pass(MINUTE)
+  await focusWindow()
+  await pass(MINUTE)
   await focusWindow()
   expect(asked(method)).toBe(3)
   view.unmount()
@@ -198,8 +200,12 @@ it('an answer without a workspace or server a bot is connected to is never kept'
     await visit(useRead)
     await visit(useRead)
   }
+  publishBots([connected as unknown as Bot, { ...BOT, id: 'bot-2', github: {} } as unknown as Bot])
+  host.answer = (call) => none[call.method]
+  await visit(useGitHub)
+  await visit(useGitHub)
   publishBots([])
-  expect(host.calls).toHaveLength(6)
+  expect(host.calls).toHaveLength(8)
 })
 
 it('an answer read before the computer lists its bots is never kept', async () => {
@@ -227,34 +233,52 @@ it('an answer asked for before a change that landed after it is not kept', async
   expect(asked(GITHUB)).toBe(2)
 })
 
-it('nothing is kept while a setup is open, nor what was read during it', async () => {
-  await visit(useGitHub)
-  // As a dialog mounts: its own effect after its content's.
-  const setup = renderHook(() => {
-    useGitHub()
-    useConnectorSetupOpen(true)
-  })
-  await flush()
-  expect(asked(GITHUB)).toBe(2)
-  await visit(useGitHub)
-  expect(asked(GITHUB)).toBe(3)
-  setup.unmount()
-  await visit(useGitHub)
-  await visit(useGitHub)
-  expect(asked(GITHUB)).toBe(4)
-})
+describe.each(Object.entries(READS))('%s setups', (name, { method, useRead }) => {
+  const connector = name.toLowerCase() as SetupConnector
 
-it('an answer asked for before a setup opened is not kept once it closes', async () => {
-  let land = (): void => {}
-  host.answer = (call) => new Promise((resolve) => (land = () => resolve(answerHealthy(call))))
-  const read = refreshBotGitHub(LOCAL)
-  const setup = renderHook(() => useConnectorSetupOpen(true))
-  land()
-  await act(async () => void (await read))
-  setup.unmount()
-  host.answer = answerHealthy
-  await visit(useGitHub)
-  expect(asked(GITHUB)).toBe(2)
+  it('keep nothing set up, until one was started here in the last ten minutes', async () => {
+    host.answer = (call) => none[call.method]
+    await visit(useRead)
+    await visit(useRead)
+    expect(asked(method)).toBe(1)
+    // Another connector's counts too: a bot may have more than one under way.
+    renderHook(() => useConnectorSetupOpen('lark', true)).unmount()
+    await visit(useRead)
+    await visit(useRead)
+    expect(asked(method)).toBe(3)
+    await pass(10 * MINUTE)
+    // The command line, a bot or another window: their computer tells of it.
+    emitBotsChangedWindowEvent(LOCAL, { kinds: ['settings'] })
+    await visit(useRead)
+    await visit(useRead)
+    expect(asked(method)).toBe(5)
+    await pass(10 * MINUTE)
+    await visit(useRead)
+    await visit(useRead)
+    expect(asked(method)).toBe(6)
+  })
+
+  it('keep nothing while open and for ten minutes after, also on a return to the window', async () => {
+    await visit(useRead)
+    // As a dialog mounts: its own effect after its content's.
+    const setup = renderHook(() => {
+      useRead()
+      useConnectorSetupOpen(connector, true)
+    })
+    await flush()
+    expect(asked(method)).toBe(2)
+    setup.unmount()
+    const view = renderHook(() => useRead())
+    await flush()
+    expect(asked(method)).toBe(3)
+    await pass(9 * MINUTE)
+    await focusWindow()
+    expect(asked(method)).toBe(4)
+    await pass(MINUTE)
+    await focusWindow()
+    expect(asked(method)).toBe(4)
+    view.unmount()
+  })
 })
 
 it('nothing is kept while a change at the provider is waited for', async () => {
@@ -278,17 +302,33 @@ it('answers are kept per bot and per computer', async () => {
   ])
 })
 
-it('webhooks on screen follow a waiting call every 30 seconds, and a change here at once', async () => {
-  const { method, useRead } = READS.webhooks!
-  const view = renderHook(() => useRead())
+// Requests of a page showing every connector: 12 looks 20 seconds apart, then 20 returns to it 3
+// minutes apart. Before answers were kept: 48 and 20.
+it.each([
+  ['one connector', ['Slack'], 4, 0],
+  ['two connectors', ['Slack', 'GitHub'], 4, 0],
+  ['four connectors', ['Slack', 'GitHub', 'Linear', 'Discord'], 4, 0]
+])('%s: looks and returns ask no more than they have to', async (_name, has, looks, returns) => {
+  const set = has.map((name) => READS[name]!.method)
+  host.answer = ({ method }) => (set.includes(method) ? healthy : none)[method]
+  const usePage = () => {
+    useBotSlack(BOT)
+    useBotGitHub(LOCAL)
+    useBotLinear(LOCAL)
+    useBotDiscord(LOCAL)
+  }
+  for (let look = 0; look < 12; look++) {
+    await visit(usePage)
+    await pass(20_000)
+  }
+  expect(host.calls).toHaveLength(looks)
+  const view = renderHook(() => usePage())
   await flush()
-  host.answer = () => ({ hooks: [{ ...hook, pendingCalls: 1 }] })
-  await pass(MINUTE)
-  expect(asked(method)).toBe(1)
-  notifyWebhooksChanged(webhookBot)
-  await flush()
-  expect(asked(method)).toBe(2)
-  await pass(MINUTE)
-  expect(asked(method)).toBe(4)
+  host.calls.length = 0
+  for (let back = 0; back < 20; back++) {
+    await pass(3 * MINUTE)
+    await focusWindow()
+  }
+  expect(host.calls).toHaveLength(returns)
   view.unmount()
 })
