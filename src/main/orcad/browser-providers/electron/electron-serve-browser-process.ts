@@ -324,8 +324,7 @@ export class ElectronServeBrowserProcess {
       }
       return this.tabs.rewriteResult(result)
     }
-    const rewritten = this.tabs.rewriteResult(result)
-    syncSidecarTabMetadata(host, this.tabs, targetPage, rewritten, this.canStream())
-    return rewritten
+    const out = this.tabs.rewriteResult(result)
+    return syncSidecarTabMetadata(host, this.tabs, targetPage, out, this.canStream(), worktreeId)
   }
 }
