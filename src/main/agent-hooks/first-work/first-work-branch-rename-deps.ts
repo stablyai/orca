@@ -16,6 +16,7 @@ export type FirstWorkBranchRenameDeps = FirstWorkAttemptDeps &
       Partial<Pick<GlobalSettings, 'autoRenameBranchFromWork'>>
     getRepo: (repoId: string) => Repo | undefined
     getCurrentDisplayName: (worktreeId: string) => string | undefined
+    getFolderProject?: (worktreeId: string) => Repo | undefined
     getFolderWorkspacePath?: (worktreeId: string) => string | undefined
     isFolderWorkspaceWslMoveBlocked?: (worktreeId: string) => boolean
     isPendingFirstAgentMessageRename?: (worktreeId: string) => boolean

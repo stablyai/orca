@@ -118,8 +118,16 @@ async function runAutoRename(
   const { stop, defer, failed } = verdicts
 
   const workspaceScope = parseWorkspaceKey(worktreeId)
-  if (workspaceScope?.type === 'folder') {
-    return runFolderWorkspaceTitleAutoRename(worktreeId, source, deps, attempt, verdicts)
+  const folderProject = deps.getFolderProject?.(worktreeId)
+  if (workspaceScope?.type === 'folder' || folderProject) {
+    return runFolderWorkspaceTitleAutoRename(
+      worktreeId,
+      source,
+      deps,
+      attempt,
+      verdicts,
+      folderProject
+    )
   }
 
   const repo = deps.getRepo(getRepoIdFromWorktreeId(worktreeId))

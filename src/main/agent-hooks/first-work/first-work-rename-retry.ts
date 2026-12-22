@@ -107,7 +107,7 @@ export async function retryFirstWorkRename(
 function retryWslDistros(worktreeId: string, deps: FirstWorkRetryDeps): (string | null)[] {
   const runtime = deps.getGenerationRuntime(worktreeId)
   const path =
-    parseWorkspaceKey(worktreeId)?.type === 'folder'
+    parseWorkspaceKey(worktreeId)?.type === 'folder' || deps.getFolderProject?.(worktreeId)
       ? deps.getFolderWorkspacePath?.(worktreeId)
       : splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
   return [runtime.kind === 'wsl' ? runtime.distro : null, path ? wslDistroForCommand(path) : null]
@@ -165,7 +165,11 @@ async function lookupContext(
     // 'none' and 'incomplete' (scan bound reached) both name from the workspace's changes.
   }
   const worktreePath = splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
-  if (parseWorkspaceKey(worktreeId)?.type === 'folder' || !worktreePath) {
+  if (
+    parseWorkspaceKey(worktreeId)?.type === 'folder' ||
+    deps.getFolderProject?.(worktreeId) ||
+    !worktreePath
+  ) {
     return {
       kind: 'outcome',
       outcome: { kind: 'ineligible', reason: 'first-message-unavailable' }
@@ -208,7 +212,7 @@ export async function getFirstWorkRetryAvailability(
   if (!deps.getSettings().autoRenameBranchFromWork) {
     return unavailable
   }
-  if (parseWorkspaceKey(worktreeId)?.type === 'folder') {
+  if (parseWorkspaceKey(worktreeId)?.type === 'folder' || deps.getFolderProject?.(worktreeId)) {
     const pending =
       deps.isPendingFirstAgentMessageRename?.(worktreeId) === true &&
       !!deps.getFolderWorkspacePath?.(worktreeId)
