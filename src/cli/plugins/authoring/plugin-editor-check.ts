@@ -6,6 +6,7 @@ import type {
   PluginEditorStaticCheck
 } from '../../../main/plugins/testing/plugin-editor-static-check'
 import { parsePluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
+import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { pluginTestingFiles } from './plugin-test-runner'
 
 export type PluginEditorCheck = {
@@ -28,7 +29,7 @@ export async function checkPluginEditors(
   appRoot?: string
 ): Promise<PluginEditorCheck[]> {
   const parsed = parsePluginManifest(
-    JSON.parse(await readFile(join(dir, 'orca-plugin.json'), 'utf8'))
+    parseJsonWithoutByteOrderMark(await readFile(join(dir, 'orca-plugin.json'), 'utf8'))
   )
   const editors = parsed.ok ? parsed.manifest.contributes.customEditors : []
   if (editors.length === 0) {
