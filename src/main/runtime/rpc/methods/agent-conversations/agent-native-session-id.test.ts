@@ -42,7 +42,7 @@ const CLAUDE_SESSION = '66666666-6666-4666-8666-666666666666'
 const TERMINAL_AGENT = testOrcaSessionId('0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d')
 
 /** Orca restarted with a pane it slept: only the saved sleep record names its agent. */
-function runtimeWithSleptPane() {
+function runtimeWithSleptPane(saved: Partial<SleepingAgentSessionRecord> = {}) {
   const record: SleepingAgentSessionRecord = {
     paneKey: PANE_KEY,
     tabId: TAB,
@@ -53,7 +53,8 @@ function runtimeWithSleptPane() {
     state: 'done',
     capturedAt: NOW,
     updatedAt: NOW,
-    origin: 'worktree-sleep'
+    origin: 'worktree-sleep',
+    ...saved
   }
   const store = partialRuntimeStore({
     getRepos: () => [fake(REPO)],
@@ -158,7 +159,7 @@ describe('agent.show native session ids', () => {
   })
 
   /** After a restart the slept pane has no hook row; the agent's persisted provider key names it. */
-  function sleptAgentLinkedTo(providerSessionId: string) {
+  function sleptAgentLinkedTo(providerSessionId: string, wslDistro = '') {
     vi.spyOn(agentHookServer, 'isTerminalAgentId').mockResolvedValue(true)
     vi.spyOn(agentHookServer, 'terminalAgentPlaces').mockResolvedValue([])
     vi.spyOn(agentHookServer, 'getPublicStatusSnapshotForPane').mockReturnValue([])
@@ -167,7 +168,7 @@ describe('agent.show native session ids', () => {
     vi.spyOn(identities, 'providerKeyOf').mockResolvedValue({
       key: {
         executionHost: 'local',
-        wslDistro: '',
+        wslDistro,
         agent: 'claude',
         providerSessionId,
         locator: ''
@@ -193,6 +194,43 @@ describe('agent.show native session ids', () => {
     })
 
     expect(shown).toMatchObject({ kind: 'terminal', nativeSessionId: null })
+  })
+
+  describe('on Windows', () => {
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform')
+    afterEach(() => platform && Object.defineProperty(process, 'platform', platform))
+    /** A WSL agent slept in its distro: the record's connection id names the distro. */
+    const sleptInUbuntu = () =>
+      runtimeWithSleptPane({
+        connectionId: 'wsl:Ubuntu',
+        providerSession: {
+          key: 'session_id',
+          id: CLAUDE_SESSION,
+          transcriptPath: '/home/user/.claude/projects/proj/session.jsonl'
+        }
+      })
+
+    it("names a slept WSL agent's provider session from the saved record of its complete key", async () => {
+      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+      sleptAgentLinkedTo(CLAUDE_SESSION, 'Ubuntu')
+
+      const shown = await dispatch<AgentShowResult>(sleptInUbuntu(), 'agent.show', {
+        id: `orca_session_id:${TERMINAL_AGENT}`
+      })
+
+      expect(shown).toMatchObject({ kind: 'terminal', nativeSessionId: CLAUDE_SESSION })
+    })
+
+    it('never takes the id of a saved record from another distro', async () => {
+      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+      sleptAgentLinkedTo(CLAUDE_SESSION, 'Debian')
+
+      const shown = await dispatch<AgentShowResult>(sleptInUbuntu(), 'agent.show', {
+        id: `orca_session_id:${TERMINAL_AGENT}`
+      })
+
+      expect(shown).toMatchObject({ kind: 'terminal', nativeSessionId: null })
+    })
   })
 
   it('is null for a terminal agent with no open or sleeping pane', async () => {

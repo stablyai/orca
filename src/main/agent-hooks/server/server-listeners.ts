@@ -18,10 +18,10 @@ import { toAgentStatusIpcPayload } from './server-status-identity'
 import { combinedAgentStatusEntries } from './combined-agent-status-entries'
 import { PaneTimers } from './program-status/pane-timers'
 import { ProgramStatusFacetStore } from './program-status/facet-store'
-import { AgentHookServerAgentIdentities } from './server-agent-identities'
+import { AgentHookServerAgentNativeIds } from './server-agent-native-ids'
 import { publishedOrcaSessionId } from '../identity/pane-agent-identities'
 
-export abstract class AgentHookServerListeners extends AgentHookServerAgentIdentities {
+export abstract class AgentHookServerListeners extends AgentHookServerAgentNativeIds {
   protected statusChangeNotificationVersion = 0
   protected cliWriterExecutionMatches: CliWriterExecutionMatches | null = null
 
