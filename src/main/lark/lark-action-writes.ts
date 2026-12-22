@@ -13,10 +13,10 @@ import {
   formatLarkMessageRef,
   larkActionUuid,
   mapLarkActionError,
-  normalizeLarkCardMentions,
   stripNothingSent,
   type ParsedLarkRef
 } from './lark-action-refs'
+import { larkMentionText } from './lark-mentions'
 import { checkNotLarkWaking } from './lark-action-waking-guard'
 
 export { checkNotLarkWaking }
@@ -156,7 +156,6 @@ export async function handleLarkPost(
       message: 'Pass message text to post. Nothing sent.'
     }
   }
-  const text = normalizeLarkCardMentions(rawText)
   let writeAttempted = false
   let fileAlreadySent = false
   try {
@@ -164,11 +163,12 @@ export async function handleLarkPost(
     if ('ok' in target) {
       return target
     }
+    const text = await larkMentionText(client, target, rawText)
     const aborted = abortedLarkAction(context.signal)
     if (aborted) {
       return aborted
     }
-    const delivery = prepareAnswerDelivery({ markdown: text })
+    const delivery = prepareAnswerDelivery(text)
     if (delivery.mode === 'card') {
       writeAttempted = true
       const sent = await sendLarkToDestination(
@@ -180,7 +180,7 @@ export async function handleLarkPost(
         larkActionUuid(args.postId),
         context.signal
       )
-      recordLarkSentReply(sent.messageId, text)
+      recordLarkSentReply(sent.messageId, text.plain)
       return { ok: true, result: { target: { ref: larkPostedRef(dest, sent), label } } }
     }
     const uploaded = await client.uploadFile({
@@ -223,7 +223,7 @@ export async function handleLarkPost(
       larkActionUuid(args.postId, 'c'),
       context.signal
     )
-    recordLarkSentReply(cardSent.messageId, text)
+    recordLarkSentReply(cardSent.messageId, text.plain)
     return { ok: true, result: { target: { ref: larkPostedRef(dest, cardSent), label } } }
   } catch (error) {
     const mapped =

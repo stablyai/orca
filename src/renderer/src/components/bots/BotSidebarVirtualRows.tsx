@@ -67,6 +67,35 @@ function usePreviewMount(
   )
 }
 
+type RenderEntry<Entry> = (
+  entry: Entry,
+  index: number,
+  fallback: ReactNode,
+  previewRef?: RefCallback<HTMLDivElement>
+) => ReactNode
+
+// Keep the entry's handlers and menus when only the virtual window moves.
+function VirtualEntry<Entry>({
+  entry,
+  index,
+  renderEntry,
+  placeholderRef,
+  previewRef
+}: {
+  entry: Entry
+  index: number
+  renderEntry: RenderEntry<Entry>
+  placeholderRef: RefCallback<HTMLDivElement>
+  previewRef?: RefCallback<HTMLDivElement>
+}) {
+  return renderEntry(
+    entry,
+    index,
+    <div ref={placeholderRef} style={{ height: ESTIMATED_ENTRY_HEIGHT }} />,
+    previewRef
+  )
+}
+
 export function BotSidebarVirtualRows<
   Entry extends { id: string; kind?: 'bot' | 'group' | 'folder' }
 >({
@@ -85,12 +114,7 @@ export function BotSidebarVirtualRows<
   previewId?: string
   /** The row the pinned divider sits above; 0 draws none. */
   dividerAt?: number
-  renderEntry: (
-    entry: Entry,
-    index: number,
-    fallback: ReactNode,
-    previewRef?: RefCallback<HTMLDivElement>
-  ) => ReactNode
+  renderEntry: RenderEntry<Entry>
 }): React.JSX.Element {
   const placeholderRef = useLoadingPlaceholder(getPendingEntry)
   const [focusedId, setFocusedId] = useState<string | null>(null)
@@ -194,12 +218,13 @@ export function BotSidebarVirtualRows<
             }}
           >
             {dividerAt > 0 && index === dividerAt ? <BotSidebarPinnedDivider /> : null}
-            {renderEntry(
-              entry,
-              index,
-              <div ref={placeholderRef} style={{ height: ESTIMATED_ENTRY_HEIGHT }} />,
-              entry.id === previewId ? revealOnMount : undefined
-            )}
+            <VirtualEntry
+              entry={entry}
+              index={index}
+              renderEntry={renderEntry}
+              placeholderRef={placeholderRef}
+              previewRef={entry.id === previewId ? revealOnMount : undefined}
+            />
           </div>
         ]
       })}

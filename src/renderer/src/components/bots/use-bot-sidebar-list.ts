@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useCallback, useMemo, useOptimistic } from 'react'
 import { usePublishedPendingBots } from './bot-needs-you-published'
 import { useShallow } from '@/store/shallow'
 import { botRefKey } from '@/lib/bot-hosts'
@@ -19,7 +19,10 @@ import {
   type BotHomeWorkerInput
 } from './use-bot-sidebar-arrangement'
 import { useBotPreviewFacts } from './BotCollapsedPreview'
-import { isPinnedBotSidebarEntry } from '../../../../shared/bots/bot-sidebar-view'
+import {
+  isPinnedBotSidebarEntry,
+  pinnedBotSidebarEntriesFirst
+} from '../../../../shared/bots/bot-sidebar-view'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 
 const emptyIds: ReadonlySet<string> = new Set()
@@ -83,7 +86,7 @@ export function useBotSidebarList(
       asleepIds.add(key)
     }
   }
-  const { entries: arranged, searchEntries } = useBotSidebarArrangement(
+  const { entries: sorted, searchEntries } = useBotSidebarArrangement(
     savedEntries,
     homeWorkers,
     asleepIds,
@@ -91,6 +94,23 @@ export function useBotSidebarList(
     poppedOutEntryKeys,
     { ignoreFilters: tabScoped }
   )
+  const [preview, setPreview] = useOptimistic<{
+    ids: readonly string[]
+    sortBy: typeof sortBy
+  } | null>(null)
+  const showOrder = useCallback(
+    (ids: readonly string[]) => setPreview({ ids, sortBy }),
+    [setPreview, sortBy]
+  )
+  const arranged = useMemo(() => {
+    if (!preview || preview.sortBy !== sortBy) {
+      return sorted
+    }
+    const rank = new Map(preview.ids.map((id, index) => [id, index]))
+    return pinnedBotSidebarEntriesFirst(
+      sorted.toSorted((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity))
+    )
+  }, [preview, sorted, sortBy])
   const grouped = useMemo(
     () =>
       layout.folders.length || layout.loose.length
@@ -119,6 +139,7 @@ export function useBotSidebarList(
     homeWorkers,
     arranged: all,
     searchEntries: ranked,
+    showOrder,
     layout,
     entries,
     rows,

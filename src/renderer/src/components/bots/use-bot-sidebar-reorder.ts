@@ -12,7 +12,8 @@ import {
   type BotWindowClaim
 } from '../../../../shared/window-ownership/window-claims'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { startTransition, useCallback, useMemo, useRef, useState } from 'react'
+import { settleAllOrThrowFirst } from '../../../../shared/concurrency/map-with-concurrency'
 import type React from 'react'
 import { toast } from 'sonner'
 import { useFloatingProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/use-floating-project-group-header-drag'
@@ -27,12 +28,38 @@ import {
   isSharedBotHost,
   setSharedBotSidebarOrder
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import { captureBotSortSwitchGuard, switchBotSortToManualAfterDrop } from './bot-manual-sort-switch'
+import {
+  captureBotSortSwitchGuard,
+  switchBotSortToManualAfterDrop,
+  type BotSortSwitchGuard
+} from './bot-manual-sort-switch'
 import { botErrorMessage } from './bot-presentation'
 import { PINNED_BOTS_BUCKET, PINNED_BOTS_PARENT } from './bot-sidebar-pinned-bucket'
 import type { BotSidebarEntryDrag } from './BotSidebarDragFrame'
 import { isPinnedBotSidebarEntry } from '../../../../shared/bots/bot-sidebar-view'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
+
+type Batch = { writes: Promise<unknown>[]; ranks: Map<string, number> }
+
+async function previewBotOrder(
+  pending: Batch,
+  sortGuard: BotSortSwitchGuard,
+  showOrder: (ids: readonly string[]) => void
+): Promise<void> {
+  try {
+    if (sortGuard.shouldSwitch()) {
+      showOrder([...pending.ranks].sort((a, b) => a[1] - b[1]).map(([key]) => key))
+    }
+    await settleAllOrThrowFirst(pending.writes)
+    if (sortGuard.shouldSwitch()) {
+      switchBotSortToManualAfterDrop()
+    }
+  } catch (error) {
+    toast.error(botErrorMessage(error))
+  } finally {
+    sortGuard.release()
+  }
+}
 
 /** The Bots section's drag. Pinned and unpinned rows are two buckets, so a drag never moves a row
  *  across the pin; `entries` come pinned first. */
@@ -41,7 +68,8 @@ export function useBotSidebarReorder(
   listRef: React.RefObject<HTMLDivElement | null>,
   canReorder: boolean,
   manual: boolean,
-  folderDrag?: FolderDrag
+  showOrder: (ids: readonly string[]) => void,
+  groupedDrag?: FolderDrag
 ) {
   const pinnedCount = useMemo(() => {
     const firstUnpinned = entries.findIndex((entry) => !isPinnedBotSidebarEntry(entry))
@@ -55,7 +83,8 @@ export function useBotSidebarReorder(
       ]),
     [entries, pinnedCount]
   )
-  const folders = folderDrag?.layout.folders
+  const folders = groupedDrag?.layout.folders
+  const folderDrag = canReorder ? groupedDrag : undefined
   const dragItemById = useMemo(() => {
     const items = new Map<string, ProjectGroupHeaderDragItem>(
       // Outside Manual, emit every entry on a real move so switching to Manual stays in sync even if old slots match.
@@ -87,7 +116,7 @@ export function useBotSidebarReorder(
   const isPinnedId = (id: string): boolean =>
     entries.slice(0, pinnedCount).some((entry) => entry.id === id)
   const draggedIdRef = useRef<string | null>(null)
-  const pendingWritesRef = useRef<Promise<unknown>[] | null>(null)
+  const pendingWritesRef = useRef<Batch | null>(null)
   const commitOrder = useCallback(
     (id: string, sidebarOrder: number) => {
       if (pinnedAtDragStart.current !== pinnedIds) {
@@ -136,29 +165,16 @@ export function useBotSidebarReorder(
             })
           : updateBot(target.bot, { sidebarOrder: order })
       }
-      let writes = pendingWritesRef.current
-      if (!writes) {
-        writes = []
-        pendingWritesRef.current = writes
-        const batchWrites = writes
+      if (!pendingWritesRef.current) {
+        const pending: Batch = {
+          writes: [],
+          ranks: new Map(entries.map((entry, i) => [entry.id, i]))
+        }
+        pendingWritesRef.current = pending
         const sortGuard = captureBotSortSwitchGuard()
         queueMicrotask(() => {
-          if (pendingWritesRef.current === batchWrites) {
-            pendingWritesRef.current = null
-          }
-          Promise.all(batchWrites).then(
-            () => {
-              const canSwitch = sortGuard.shouldSwitch()
-              sortGuard.release()
-              if (canSwitch) {
-                switchBotSortToManualAfterDrop()
-              }
-            },
-            (error: unknown) => {
-              sortGuard.release()
-              toast.error(botErrorMessage(error))
-            }
-          )
+          pendingWritesRef.current = null
+          startTransition(() => previewBotOrder(pending, sortGuard, showOrder))
         })
         if (!manual && !folderDrag) {
           // The drop switches to Manual, where the part not dragged would fall back to its old order.
@@ -169,17 +185,23 @@ export function useBotSidebarReorder(
           rest.forEach((other, index) => {
             const saved = write(other, index)
             if (saved) {
-              batchWrites.push(saved)
+              pending.writes.push(saved)
             }
           })
         }
       }
+      const { writes, ranks } = pendingWritesRef.current
+      // Each part counts from 0, so the unpinned part's preview ranks sit after the pinned part's.
+      ranks.set(
+        id,
+        sidebarOrder + (entries.slice(0, pinnedCount).some((e) => e.id === id) ? 0 : pinnedCount)
+      )
       const saved = write(entry, sidebarOrder)
       if (saved) {
         writes.push(saved)
       }
     },
-    [entries, folderDrag, manual, pinnedCount, pinnedIds]
+    [entries, folderDrag, manual, pinnedCount, pinnedIds, showOrder]
   )
   function outside(event: PointerEvent, id: string) {
     return dropOutsideWindow(event, (target, dropPoint) => {
@@ -212,9 +234,11 @@ export function useBotSidebarReorder(
     sidebarProjectGroupHeaderIdsByBucket: botIdsByBucket,
     projectGroupById: dragItemById,
     // Folders file unpinned rows on this device; pinned rows sit outside them and keep the host order.
-    onCommitProjectGroupTabOrder: (id, sidebarOrder) => {
-      if (canReorder && (!folderDrag || isPinnedId(id))) {
-        commitOrder(id, sidebarOrder)
+    onCommitProjectGroupTabOrder: (updates) => {
+      for (const { groupId, tabOrder } of updates) {
+        if (canReorder && (!folderDrag || isPinnedId(groupId))) {
+          commitOrder(groupId, tabOrder)
+        }
       }
     },
     onWindowDrop:
@@ -283,11 +307,12 @@ export function useBotSidebarReorder(
   return {
     entryDrag,
     state: drag.state,
+    isDragArmed: () => drag.sessionRef.current !== null,
     draggedKeys: batch.keys,
     /** How many rows lead the list pinned. */
     pinnedCount,
     onHandlePointerDown,
-    // Outside Manual a bot drag only moves out to another window, so it has no reorder gap.
+    // The line marks a reorder gap, not a drop that files into a folder.
     dropIndicatorY: canReorder && !filing ? drag.state.dropIndicatorY : null
   }
 }

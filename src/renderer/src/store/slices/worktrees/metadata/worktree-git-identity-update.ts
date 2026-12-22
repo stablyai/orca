@@ -100,7 +100,8 @@ export function createUpdateWorktreeGitIdentity(
           ...row,
           head: worktree.head,
           branch: worktree.branch,
-          displayName: worktree.displayName
+          displayName: worktree.displayName,
+          ...normalizeWorkspaceAttachmentUpdate(row, getHostedReviewLinkUpdates(worktree))
         }))
       }
       const nextHead = nextHeadFor(worktree)

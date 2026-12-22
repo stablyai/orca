@@ -1,8 +1,11 @@
 import {
   AGENT_HOOK_BIRTH_ADMISSION,
   AGENT_HOOK_CONSENT_ACTIVE,
+  readAgentHookAdmissionPhase,
   type AgentHookAdmission
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { OnboardingState } from '../../../shared/onboarding/onboarding-state-types'
 import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
 import { quitTeardownStartGate } from '../../startup/quit/quit-teardown-start-gate'
 import type {
@@ -35,13 +38,113 @@ function trackAgentHookBirthProof(proof: Promise<void>): Promise<void> {
   return tracked
 }
 
+type AdmissionSettings = Partial<Pick<GlobalSettings, 'agentHookAdmission' | 'agentDefaultSurface'>>
+type AdmissionPatch = { agentHookAdmission: AgentHookAdmission; agentStatusHooksEnabled: boolean }
 export type BirthProofStore = {
   profileBornThisLoad: boolean
   isWritesFrozen?: () => boolean
+  getSettings?: () => AdmissionSettings
+  getOnboarding?: () => Pick<OnboardingState, 'lastCompletedStep' | 'closedAt'>
+  updateSettings?: (updates: AdmissionPatch) => unknown
   updateSettingsAndFlush: (
-    updates: { agentHookAdmission: AgentHookAdmission },
-    options?: { shouldUpdate?: (current: { agentHookAdmission?: AgentHookAdmission }) => boolean }
+    updates: AdmissionPatch,
+    options?: {
+      shouldUpdate?: (current: AdmissionSettings) => boolean
+      notifyListeners?: boolean
+      onCommitted?: () => void
+    }
   ) => Promise<unknown>
+}
+
+export function loadAgentHookEdit(
+  store: { getSettings: () => AdmissionSettings },
+  edit: { agentStatusHooksEnabled?: boolean },
+  proof: Promise<void> | null
+) {
+  const load = () =>
+    store.getSettings().agentHookAdmission?.version === 3
+      ? import('./agent-hook-settings-transition')
+      : null
+  if (proof && typeof edit.agentStatusHooksEnabled === 'boolean') {
+    return proof.then(load)
+  }
+  return editsAgentHooks(edit) ? load() : null
+}
+
+export function editsAgentHooks(edit: object): boolean {
+  return (
+    'agentStatusHooksEnabled' in edit ||
+    'disabledTuiAgents' in edit ||
+    'nativeChatProviders' in edit ||
+    'agentDefaultSurface' in edit
+  )
+}
+
+function reachedMilestone(store: BirthProofStore): boolean {
+  const state = store.getOnboarding?.()
+  return !!state && (state.lastCompletedStep >= 1 || state.closedAt !== null)
+}
+
+const waiting: AdmissionPatch = {
+  agentStatusHooksEnabled: false,
+  agentHookAdmission: { ...AGENT_HOOK_BIRTH_ADMISSION, autoOff: true }
+}
+
+async function commitAdmission(store: BirthProofStore, birth: boolean): Promise<void> {
+  const patch = { ...waiting }
+  const barrier = pendingProof
+  let decided = false
+  try {
+    await store.updateSettingsAndFlush(patch, {
+      notifyListeners: true,
+      shouldUpdate: (current) => {
+        if (
+          isHookStartupQuitting(store) ||
+          (birth
+            ? current.agentHookAdmission !== undefined
+            : readAgentHookAdmissionPhase(current) !== 'waiting')
+        ) {
+          return false
+        }
+        decided = reachedMilestone(store)
+        if (decided) {
+          const cli = current.agentDefaultSurface !== 'chat'
+          patch.agentStatusHooksEnabled = cli
+          patch.agentHookAdmission = cli
+            ? { version: 3, phase: 'awaiting_launch' }
+            : { version: 3, phase: 'settled', autoOff: true }
+        }
+        return birth || decided
+      },
+      // Listeners must see the committed decision without the tentative-write hold.
+      onCommitted: () => {
+        if (pendingProof === barrier) {
+          pendingProof = null
+        }
+      }
+    })
+  } catch (error) {
+    // A failed first write must not expose the legacy default to startup owners.
+    if (birth && !store.getSettings?.().agentHookAdmission && !isHookStartupQuitting(store)) {
+      store.updateSettings?.(waiting)
+    }
+    throw error
+  }
+  if (birth && !decided && reachedMilestone(store)) {
+    await advanceAgentHookAdmission(store)
+  }
+}
+
+export function advanceAgentHookAdmission(store: BirthProofStore): Promise<void> | null {
+  if (
+    pendingProof ||
+    readAgentHookAdmissionPhase(store.getSettings?.()) !== 'waiting' ||
+    !reachedMilestone(store) ||
+    isHookStartupQuitting(store)
+  ) {
+    return null
+  }
+  return trackAgentHookBirthProof(Promise.resolve().then(() => commitAdmission(store, false)))
 }
 
 export type BirthProofAdoptOptions = { signal: AbortSignal; timeoutMs: number }
@@ -104,6 +207,9 @@ export function startAgentHookBirthProof(
   store: BirthProofStore,
   options: BirthProofOptions = {}
 ): Promise<void> | null {
+  if (store.getSettings?.().agentHookAdmission?.version === 3) {
+    return advanceAgentHookAdmission(store)
+  }
   if (
     !(options.active ?? AGENT_HOOK_CONSENT_ACTIVE) ||
     (options.isServeMode ?? process.argv.includes('--serve')) ||
@@ -134,13 +240,7 @@ export function startAgentHookBirthProof(
     ).then(async (footprint) => {
       console.log(`[agent-hooks] new-profile check: existing hooks ${footprint}`)
       if (footprint === 'absent' && !isHookStartupQuitting(store)) {
-        await store.updateSettingsAndFlush(
-          { agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION },
-          {
-            shouldUpdate: (current) =>
-              current.agentHookAdmission === undefined && !isHookStartupQuitting(store)
-          }
-        )
+        await commitAdmission(store, true)
       }
     })
   )
