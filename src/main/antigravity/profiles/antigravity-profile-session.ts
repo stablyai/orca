@@ -1,3 +1,4 @@
+import { AGY_FILE_STORAGE } from './agy-file-storage'
 import { profileAccounts } from './antigravity-profile-accounts'
 import { privateEntry } from '../antigravity-private-file'
 import { retiredSlots, skipAbsent } from './agy-profile-retirement'
@@ -167,7 +168,7 @@ export function profileAcpSpec(base: AcpLaunchSpec, profile: string, name?: stri
     },
     env: {
       ...base.env,
-      AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1',
+      ...AGY_FILE_STORAGE,
       GEMINI_HOME: profile,
       ORCA_AGY_PIN: `id:${id}`,
       ORCA_AGY_USER_DATA: dirname(dirname(profile))
