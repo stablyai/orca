@@ -14,6 +14,10 @@ import type {
 } from '../../../../../../shared/native-chat/input/native-chat-session-options'
 import { NativeChatComposerPlanChip, useNativeChatPlanMode } from './NativeChatComposerPlanChip'
 import {
+  NativeChatComposerAgentModePicker,
+  useNativeChatAgentModes
+} from './NativeChatComposerAgentModePicker'
+import {
   NativeChatComposerToolbar,
   type NativeChatComposerControl
 } from './NativeChatComposerToolbar'
@@ -119,6 +123,11 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   const room = useContext(NativeChatRoomContext)
   const roomReplies = room?.replies
   const mode = useNativeChatPlanMode({
+    surface: sessionOptionsSurface,
+    snapshot: sessionOptionsSnapshot,
+    focusComposer
+  })
+  const agentModes = useNativeChatAgentModes({
     surface: sessionOptionsSurface,
     snapshot: sessionOptionsSnapshot,
     focusComposer
@@ -240,6 +249,18 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
         />
       )
     },
+    ...(agentModes
+      ? [
+          {
+            id: 'agent-mode',
+            priority: 4,
+            content: <NativeChatComposerAgentModePicker control={agentModes} />,
+            overflow: (close: () => void) => (
+              <NativeChatComposerAgentModePicker control={agentModes} onSelected={close} />
+            )
+          }
+        ]
+      : []),
     ...(mode
       ? [
           {

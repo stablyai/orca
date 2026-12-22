@@ -3,10 +3,39 @@ import type { StructuredAgentSessionOptionState } from '../structured-agent-sess
 
 export type AgentSessionInteractionMode = 'default' | 'plan'
 
+/** The longest mode id a chat lists, saves and sends; a longer one is never offered. */
+export const AGENT_SESSION_INTERACTION_MODE_MAX_LENGTH = 256
+
 export function isAgentSessionInteractionMode(
   value: unknown
 ): value is AgentSessionInteractionMode {
   return value === 'default' || value === 'plan'
+}
+
+/** One mode the agent lists itself; `value` is `default`/`plan` for Build/Plan, else its own id. */
+export type AgentSessionInteractionModeChoice = {
+  value: string
+  label: string
+  description?: string
+}
+
+const BUILD_AND_PLAN: readonly AgentSessionInteractionModeChoice[] = [
+  { value: 'default', label: 'Build' },
+  { value: 'plan', label: 'Plan' }
+]
+
+/** The mode a chat shows: its saved pick, else the mode the running agent reports. */
+export function shownAgentSessionInteractionMode(
+  saved: string | undefined,
+  reported: string | undefined,
+  agentModes: boolean
+): string {
+  if (saved === undefined) {
+    return reported !== undefined && (agentModes || isAgentSessionInteractionMode(reported))
+      ? reported
+      : 'default'
+  }
+  return saved === 'plan' || (agentModes && saved !== '') ? saved : 'default'
 }
 
 export function structuredAgentSessionInteractionDescriptor(
@@ -15,7 +44,10 @@ export function structuredAgentSessionInteractionDescriptor(
   if (!state.interactionModeSupported) {
     return null
   }
-  const tracked = state.record.values.interactionMode
+  const tracked = state.record.values.interactionMode?.value
+  const listed = state.interactionModeChoices
+  const currentValue = typeof tracked === 'string' && tracked !== '' ? tracked : 'default'
+  const choices = listed?.length ? listed : BUILD_AND_PLAN
   return {
     id: 'interactionMode',
     label: 'Mode',
@@ -23,17 +55,21 @@ export function structuredAgentSessionInteractionDescriptor(
     category: 'mode',
     kind: {
       type: 'select',
-      currentValue: isAgentSessionInteractionMode(tracked?.value) ? tracked.value : 'default',
-      choices: [
-        { value: 'default', label: 'Build' },
-        { value: 'plan', label: 'Plan' }
-      ]
+      currentValue,
+      // A saved mode the agent no longer lists, or has not listed yet, stays shown under its own id.
+      choices: choices.some((choice) => choice.value === currentValue)
+        ? [...choices]
+        : [...choices, { value: currentValue, label: currentValue }]
     },
     valueSource: state.acceptedInputSources?.interactionMode
-      ? (tracked?.source ?? 'dispatched')
+      ? (state.record.values.interactionMode?.source ?? 'dispatched')
       : 'default',
     transport: 'agent-session',
-    settable: true
+    settable: true,
+    // A saved agent mode at rest still names the agent's own picker until it lists its modes again.
+    ...(listed?.length || !isAgentSessionInteractionMode(currentValue)
+      ? { agentListedChoices: true }
+      : {})
   }
 }
 

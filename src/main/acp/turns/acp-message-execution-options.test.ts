@@ -459,3 +459,94 @@ it('switches Copilot Build/Plan interactionMode via mode without disturbing allo
   expect(writes).toEqual([`mode=${planMode}`, `mode=${agentMode}`])
   expect(options.reportedPermissionMode(copilotSpec.permissionModeConfig?.values)).toBe('auto')
 })
+
+it('writes an OpenCode mode by its own id and refuses one the agent does not list', async () => {
+  const spec = acpLaunchSpecFor('opencode')!
+  const options = new AcpStructuredOptions(spec.dialect)
+  const makeConfig = (modeValue: string): SessionConfigOption[] => [
+    {
+      id: 'mode',
+      name: 'Mode',
+      category: 'mode',
+      type: 'select',
+      currentValue: modeValue,
+      options: [
+        { value: 'build', name: 'Build' },
+        { value: 'plan', name: 'Plan' },
+        { value: 'goal', name: 'Goal' }
+      ]
+    }
+  ]
+  options.adoptSession({ configOptions: makeConfig('build') }, 'new')
+  const writes: string[] = []
+  const connection = {
+    setConfigOption: async (configId: string, value: string) => {
+      writes.push(`${configId}=${value}`)
+      return { configOptions: makeConfig(value) }
+    },
+    setModel: async () => ({})
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option application reads only spec and options
+  const session = { spec, options } as AcpStructuredSession
+  const setOption = (key: string, value: string) =>
+    applyAcpSessionOption(
+      { spec, connection, options },
+      { key, value },
+      {
+        agent: spec.agent,
+        timeoutMs: 1000
+      }
+    )
+  await expect(
+    applyAcpMessageOptions(session, { interactionMode: 'goal' }, setOption, () => true)
+  ).resolves.toBe(true)
+  await expect(
+    applyAcpMessageOptions(session, { interactionMode: 'goal' }, setOption, () => true)
+  ).resolves.toBe(true)
+  expect(options.read().current.interactionMode).toBe('goal')
+  await expect(
+    applyAcpMessageOptions(session, { interactionMode: 'review' }, setOption, () => true)
+  ).rejects.toBeInstanceOf(AgentSessionOptionRejectedError)
+  await expect(
+    applyAcpMessageOptions(session, { interactionMode: 'default' }, setOption, () => true)
+  ).resolves.toBe(true)
+  expect(writes).toEqual(['mode=goal', 'mode=build'])
+  expect(options.read().current.interactionMode).toBe('default')
+})
+
+it('refuses a saved Build where the agent lists modes without it', async () => {
+  const spec = acpLaunchSpecFor('opencode')!
+  const options = new AcpStructuredOptions(spec.dialect)
+  const mode: SessionConfigOption = {
+    id: 'mode',
+    name: 'Mode',
+    category: 'mode',
+    type: 'select',
+    currentValue: 'goal',
+    options: [{ value: 'goal', name: 'Goal' }]
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option application reads only spec and options
+  const session = { spec, options } as AcpStructuredSession
+  const connection = {
+    setConfigOption: async () => ({ configOptions: [mode] }),
+    setModel: async () => ({})
+  }
+  const send = () =>
+    applyAcpMessageOptions(
+      session,
+      { interactionMode: 'default' },
+      (key, value) =>
+        applyAcpSessionOption(
+          { spec, connection, options },
+          { key, value },
+          { agent: spec.agent, timeoutMs: 1000 }
+        ),
+      () => true
+    )
+
+  options.adoptSession({ configOptions: [mode] }, 'new')
+  await expect(send()).rejects.toBeInstanceOf(AgentSessionOptionRejectedError)
+  // An agent with no modes at all has only the one it runs.
+  options.adoptSession({ configOptions: [] }, 'new')
+  await expect(send()).resolves.toBe(true)
+})

@@ -16,7 +16,11 @@ import type {
   AgentSessionTurnContext,
   TurnOutcome
 } from '../operations/structured-agent-session-turns'
-import { isAgentSessionInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
+import {
+  AGENT_SESSION_INTERACTION_MODE_MAX_LENGTH,
+  isAgentSessionInteractionMode,
+  shownAgentSessionInteractionMode
+} from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import {
   type savedAgentSessionCatalogModels,
   structuredAgentSessionPickReply
@@ -37,7 +41,31 @@ function acceptsOptionPick(
         (value === 'own' ||
           agentChatPermissionModes(provider)?.modes.some((mode) => mode === value) === true)
     : definition?.restingOptions.acceptsKey(key) === true &&
-        (key !== 'interactionMode' || isAgentSessionInteractionMode(value))
+        (key !== 'interactionMode' ||
+          isAgentSessionInteractionMode(value) ||
+          // The agent's own mode id; the running agent refuses one its mode list lacks.
+          (definition.restingOptions.agentInteractionModes === true &&
+            value !== '' &&
+            value.length <= AGENT_SESSION_INTERACTION_MODE_MAX_LENGTH))
+}
+
+/** The mode an options read shows, only for an agent whose chats take one. */
+export function structuredAgentSessionShownInteractionMode(
+  agents: Pick<StructuredAgentRegistry, 'definition'>,
+  provider: string,
+  saved: string | undefined,
+  reported: string | undefined
+): { interactionMode?: string } {
+  const resting = agents.definition(provider)?.restingOptions
+  return resting?.acceptsKey('interactionMode')
+    ? {
+        interactionMode: shownAgentSessionInteractionMode(
+          saved,
+          reported,
+          resting.agentInteractionModes === true
+        )
+      }
+    : {}
 }
 
 export function structuredAgentSessionOptionOverridesRefusal(

@@ -1,5 +1,6 @@
 import { acpEffortOption, acpSelectByCategory, acpWithCurrentMode } from './acp-select-choices'
 import * as menu from './acp-model-menu'
+import { acpInteractionModes } from './acp-interaction-modes'
 export type { AcpOptionWrite } from './acp-model-menu'
 import { acpInitializeForkSupport } from '../capabilities/acp-fork-support'
 import { acpSessionSlashCommand, isAcpWithheldCommand } from './acp-session-slash-command'
@@ -275,13 +276,14 @@ export class AcpStructuredOptions {
   write = (key: string, value: string): menu.AcpOptionWrite | null =>
     menu.resolveAcpOptionWrite(this.dialect, this.configOptions, this.models, key, value)
 
-  /** Unrunnable Plan is refused, unrunnable Build skipped; only Orca's confirmed write proves the mode. */
+  /** An unrunnable mode is refused, except Build where the agent lists no modes, which is skipped;
+   *  only Orca's confirmed write proves the mode. */
   needsInteractionMode(value: string): boolean {
     const write = this.write('interactionMode', value)
     return write?.method === 'config'
       ? this.appliedInput.get('interactionMode') !== value ||
           this.select('mode')?.currentValue !== write.value
-      : value === 'plan'
+      : value !== 'default' || acpInteractionModes(this.dialect, this.select('mode')) !== null
   }
 
   /** Native choices never establish an unobserved model's capability or configured default. */

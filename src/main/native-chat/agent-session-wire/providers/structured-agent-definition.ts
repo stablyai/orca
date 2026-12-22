@@ -33,6 +33,8 @@ export type StructuredAgentDefinition = AgentSessionStoredAgent & {
   usesOwnLogin?: (home: AgentSessionAccountHome) => boolean
   restingOptions: {
     acceptsKey: (key: string) => boolean
+    /** Interaction mode also takes the agent's own mode ids, which it lists while it runs. */
+    agentInteractionModes?: boolean
     /** Null means no fallback catalog. */
     fallbackModels: () => AgentSessionModelOption[] | null
     /** Unpicked effort follows the model default, matching running-child reports. */

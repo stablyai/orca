@@ -1,6 +1,7 @@
 import { isAgentSessionInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import {
   structuredAgentSessionRuntimeFallbackModel,
+  structuredAgentSessionRuntimeInteractionMode,
   structuredAgentSessionRuntimePermission,
   structuredAgentSessionRuntimeSteering
 } from '../options/structured-agent-session-ran-options'
@@ -76,6 +77,9 @@ export function structuredAgentSessionStatusSummary({
   const fallbackModel = session.child
     ? structuredAgentSessionRuntimeFallbackModel(session.child)
     : undefined
+  const reportedInteractionMode = session.child
+    ? structuredAgentSessionRuntimeInteractionMode(session.child)
+    : undefined
   const steering = session.child ? structuredAgentSessionRuntimeSteering(session.child) : undefined
   const launchDirectory = record ? agentSessionPinnedLaunchDirectory(record) : undefined
   return {
@@ -114,7 +118,8 @@ export function structuredAgentSessionStatusSummary({
     ...(effort ? { effort } : {}),
     ...(fastMode ? { fastMode } : {}),
     ...(serviceTier ? { serviceTier } : {}),
-    ...(isAgentSessionInteractionMode(interactionMode) ? { interactionMode } : {}),
+    ...structuredSummaryInteractionMode(interactionMode),
+    ...(reportedInteractionMode ? { reportedInteractionMode } : {}),
     ...(record?.stagedTargetSelection
       ? { stagedTargetSelection: record.stagedTargetSelection }
       : {}),
@@ -126,6 +131,16 @@ export function structuredAgentSessionStatusSummary({
     ...(typeof record?.sleptAt === 'number' ? { sleptAt: record.sleptAt } : {}),
     updatedAt: lastActivityAt || now()
   }
+}
+
+/** The saved mode, Build and Plan apart from the agent's own so older clients still read those. */
+function structuredSummaryInteractionMode(
+  saved: string | undefined
+): Pick<AgentSessionStatusSummary, 'interactionMode' | 'agentInteractionMode'> {
+  if (isAgentSessionInteractionMode(saved)) {
+    return { interactionMode: saved }
+  }
+  return saved ? { agentInteractionMode: saved } : {}
 }
 
 /** Marks chats whose pinned account runs a host program, which need no managed install. */
@@ -202,6 +217,7 @@ export function renamedStructuredStatusSummary(
     fastMode: prevFastMode,
     serviceTier: prevServiceTier,
     interactionMode: prevInteractionMode,
+    agentInteractionMode: prevAgentInteractionMode,
     stagedTargetSelection: prevStagedTargetSelection,
     ...rest
   } = previous
@@ -212,10 +228,8 @@ export function renamedStructuredStatusSummary(
   const fastMode = record ? record.options?.fastMode : prevFastMode
   const serviceTier = record ? record.options?.serviceTier : prevServiceTier
   const interactionMode = record
-    ? isAgentSessionInteractionMode(record.options?.interactionMode)
-      ? record.options.interactionMode
-      : undefined
-    : prevInteractionMode
+    ? record.options?.interactionMode
+    : (prevInteractionMode ?? prevAgentInteractionMode)
   const stagedTargetSelection = record ? record.stagedTargetSelection : prevStagedTargetSelection
   const summary: AgentSessionStatusSummary = {
     ...rest,
@@ -225,7 +239,7 @@ export function renamedStructuredStatusSummary(
     ...(effort ? { effort } : {}),
     ...(fastMode ? { fastMode } : {}),
     ...(serviceTier ? { serviceTier } : {}),
-    ...(interactionMode ? { interactionMode } : {}),
+    ...structuredSummaryInteractionMode(interactionMode),
     ...(stagedTargetSelection ? { stagedTargetSelection } : {})
   }
   return structuredStatusSummariesEqual(previous, summary) ? null : summary
@@ -251,6 +265,7 @@ export function releasedStructuredStatusSummary(
     usageLimitSwitch: _usageLimitSwitch,
     reportedModel: _reportedModel,
     fallbackModel: _fallbackModel,
+    reportedInteractionMode: _reportedInteractionMode,
     steering: _steering,
     ...retained
   } = previous

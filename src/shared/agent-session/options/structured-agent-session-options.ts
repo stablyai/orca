@@ -29,6 +29,7 @@ import type {
   AgentSessionOptionsResult
 } from './protocol/agent-session-options-result'
 import type { AgentSessionChildPermissionFields } from './permissions/agent-session-status-permission-fields'
+import type { AgentSessionInteractionModeChoice } from './permissions/agent-session-interaction-mode'
 import type { AgentSessionModelCatalogResult } from '../agent-session-wire'
 import { listingVerifiedModelIds } from './model-catalog/structured-agent-session-listing-verified-ids'
 import {
@@ -63,6 +64,8 @@ export type StructuredAgentSessionOptionState = AgentSessionChildPermissionField
   /** The permission mode the host or launch last stated; null shows no picker. */
   permissionMode: string | null
   interactionModeSupported?: boolean
+  /** The modes the running agent listed itself; absent offers Build and Plan. */
+  interactionModeChoices?: readonly AgentSessionInteractionModeChoice[]
   reportedPermissionMode?: string | null
   permissionOwnSupported?: boolean | null
   reportedEffort?: string
@@ -212,6 +215,7 @@ export function applyStructuredAgentSessionOptions(
     optionsAnswerPresent: true,
     acceptedInputsStale: undefined,
     interactionModeSupported: current.interactionMode !== undefined,
+    interactionModeChoices: result.interactionModes,
     sessionNeverStarted: result.sessionNeverStarted,
     reportedEffort: state.record.agent === 'pi' ? current.reportedEffort : undefined,
     fallbackModel: current.fallbackModel,
