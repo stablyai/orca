@@ -150,7 +150,7 @@ async function scanAiVaultSessionStores(
           return withAntigravityWorkspaceScan(
             {
               discoveries,
-              profileDirs: options.antigravityProfileDirs,
+              profiles: options.antigravityProfiles,
               signal: options.signal,
               onIssue: (issue) => recordSessionScanIssue(issues, issue)
             },

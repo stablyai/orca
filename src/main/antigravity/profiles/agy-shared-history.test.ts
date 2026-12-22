@@ -1,4 +1,4 @@
-import { savedAntigravityHistoryDirs } from '../../ai-vault/discovery/ai-vault-scan-roots'
+import { savedAntigravityProfiles } from '../../ai-vault/discovery/ai-vault-scan-roots'
 import * as fs from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -138,7 +138,7 @@ it('uses saved terminal indexes only for missing folders in shared history', asy
     [row('first', '/saved'), row('second', '/other')].join('\n')
   )
   await withAntigravityWorkspaceScan(
-    { discoveries: [], profileDirs: await savedAntigravityHistoryDirs() },
+    { discoveries: [], profiles: await savedAntigravityProfiles() },
     async ({ resolver }) => {
       const lookup = async (sessionId: string) =>
         (
