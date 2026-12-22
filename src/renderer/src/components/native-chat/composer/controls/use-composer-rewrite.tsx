@@ -26,12 +26,15 @@ function plainDraft(text: string): boolean {
   )
 }
 
-async function requestRewrite(command: ActivePluginCommand, text: string): Promise<string> {
+async function requestRewrite(
+  command: ActivePluginCommand,
+  args: { text: string; agent?: string; model?: string }
+): Promise<string> {
   try {
     const result: unknown = await window.api.plugins.invokeCommand({
       pluginKey: command.pluginKey,
       commandId: command.id,
-      args: { text }
+      args
     })
     return result &&
       typeof result === 'object' &&
@@ -44,7 +47,12 @@ async function requestRewrite(command: ActivePluginCommand, text: string): Promi
   }
 }
 
-export function useComposerRewrite(inputRef?: RefObject<NativeChatComposerInput | null>) {
+export function useComposerRewrite(
+  inputRef: RefObject<NativeChatComposerInput | null> | undefined,
+  scope: string | undefined,
+  agent: string | undefined,
+  model: string | undefined
+) {
   const t = useTranslate()
   const commands = usePluginCommands().filter(
     (command) =>
@@ -61,7 +69,7 @@ export function useComposerRewrite(inputRef?: RefObject<NativeChatComposerInput 
     () => () => {
       active.current = false
     },
-    [enabled, inputRef]
+    [enabled, inputRef, scope, agent, model]
   )
 
   if (!inputRef || !commands.length) {
@@ -85,7 +93,11 @@ export function useComposerRewrite(inputRef?: RefObject<NativeChatComposerInput 
     }
     active.current = true
     setPending(command.pluginKey)
-    const text = await requestRewrite(command, target.text)
+    const text = await requestRewrite(command, {
+      text: target.text,
+      ...(agent ? { agent } : {}),
+      ...(model ? { model } : {})
+    })
     setPending(null)
     if (!active.current) {
       return
