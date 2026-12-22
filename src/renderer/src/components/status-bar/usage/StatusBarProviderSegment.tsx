@@ -361,7 +361,7 @@ export function ProviderSegment({
     !isUsageStatusNotice(p) &&
     (!calm || calmClock - p.updatedAt > CALM_STALE_USAGE_MAX_AGE_MS)
   const showBalance =
-    isExtraUsageActive(p) || (sections.length > 0 && isSpendWithoutLimit(p.extraUsage))
+    isExtraUsageActive(observed) || (sections.length > 0 && isSpendWithoutLimit(p.extraUsage))
   const showGroupedPools =
     mode === 'verbose' && groupedBuckets.length > 0 && groupedBuckets.length === sections.length
   const sectionPoolLabels =
@@ -369,17 +369,25 @@ export function ProviderSegment({
       ? createPoolGroupLabelIndex(p.buckets)
       : undefined
 
-  const balanceLabel = sections.length === 0 && !lastReset ? formatBalanceOnlyLabel(p, t) : ''
   const standInLabel = lastReset
     ? t('auto.components.status.bar.StatusBar.periodReset', '{{period}} reset', {
         period: lastReset.label
       })
-    : balanceLabel
+    : sections.length === 0
+      ? formatBalanceOnlyLabel(p, t)
+      : ''
 
   // Why the form, not barMode: a narrow Detailed chip is a bare percent too, so it needs the name.
   const compactTitle =
-    mode === 'compact' && (tightest || balanceLabel) && !measuring
-      ? [formatUsageChipTitle(p, sections[0], display, t), hostLabel].filter(Boolean).join('\n')
+    mode === 'compact' && (tightest || standInLabel) && !measuring
+      ? [
+          standInLabel
+            ? `${getProviderDisplayName(provider)} ${standInLabel}`
+            : formatUsageChipTitle(p, sections[0], display, t),
+          hostLabel
+        ]
+          .filter(Boolean)
+          .join('\n')
       : undefined
 
   return (
