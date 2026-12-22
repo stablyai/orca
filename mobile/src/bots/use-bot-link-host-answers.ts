@@ -6,6 +6,7 @@ import {
 import { loadHostCatalog } from '../host-catalog/host-store'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { HostProfile } from '../host-catalog/host-profile'
+import { useRpcClientContext } from '../transport/connection/client-context'
 import { useAllHostClients } from '../transport/connection/use-all-host-clients'
 import type { BotLinkHostAnswer } from '../../../src/shared/bots/bot-link-resolution'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
@@ -44,6 +45,7 @@ export function useBotLinkHostAnswers(): BotLinkHostAnswers {
   const catalogLoaded = useRef(false)
   const catalogFailed = useRef(false)
   const hostIds = useMemo(() => (hosts ?? NO_HOSTS).map((host) => host.id), [hosts])
+  const context = useRpcClientContext()
   const clients = useAllHostClients(hostIds)
 
   useEffect(() => {
@@ -110,13 +112,25 @@ export function useBotLinkHostAnswers(): BotLinkHostAnswers {
         void readBotLinkComputerAnswers(entry.client, entry.hostId, {
           signal: controller.signal
         }).then((answers) => {
-          if (!controller.signal.aborted && hostConnectionEpoch(entry.client) === epoch) {
-            record(entry.hostId, answers)
+          if (controller.signal.aborted || hostConnectionEpoch(entry.client) !== epoch) {
+            return
           }
+          // Closing a retiring client rejects its read before the replacement can answer.
+          if (
+            answers.length === 1 &&
+            answers[0]?.answer.kind === 'unreachable' &&
+            entry.client.getState() === 'disconnected' &&
+            (context.getState(entry.hostId) !== 'disconnected' ||
+              context.getPendingPath(entry.hostId) !== null)
+          ) {
+            discoveries.current.delete(entry.hostId)
+            return
+          }
+          record(entry.hostId, answers)
         })
       }
     }
-  }, [clients])
+  }, [clients, context])
 
   const computers = useMemo(
     () =>
