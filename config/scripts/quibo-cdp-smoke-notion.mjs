@@ -73,17 +73,16 @@ export const NOTION_STEPS = [
     texts: [...TASKS.map(([title]) => title), `Open in ${DATA_SOURCE}`, bodyOf(NOTION_TASK)],
     launch: false
   },
-  // On this computer's engine-only org: a Notion org's Tasks does not keep an engine ticket selected.
-  THIS_COMPUTER_STEP,
   {
     name: 'Tasks engine ticket',
     kind: 'task',
     id: 'tasks',
     view: TASKS_VIEW,
-    item: 'T-105 · Document the release checklist',
-    texts: ['Synthetic smoke ticket 105.'],
+    item: 'T-203 · Trim the nightly report',
+    texts: ['Synthetic smoke ticket 203.'],
     launch: true
-  }
+  },
+  THIS_COMPUTER_STEP
 ]
 
 /** Opens Tasks and selects the row for `step.item`. */

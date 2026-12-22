@@ -16,6 +16,7 @@ import type {
   TaskPreviewData
 } from '../task-page/split-list/types'
 import { QuiboLaunchTicketButton } from './QuiboLaunchTicketButton'
+import { NO_TASK_SELECTION, resolveTaskSelection } from './quibo-task-selection'
 
 type QuiboTasksViewProps = {
   target: RuntimeClientTarget
@@ -72,20 +73,6 @@ function engineTicketToNormalized(ticket: QuiboEngineTicket): NormalizedTaskItem
   }
 }
 
-function resolveSelectedId(
-  items: readonly NormalizedTaskItem[],
-  selectedId: string | null,
-  preferNotion: boolean
-): string | null {
-  if (!selectedId || !items.some((item) => item.id === selectedId)) {
-    return items[0]?.id ?? null
-  }
-  if (preferNotion && selectedId.startsWith('engine:')) {
-    return items.find((item) => !item.id.startsWith('engine:'))?.id ?? selectedId
-  }
-  return selectedId
-}
-
 export function QuiboTasksView({
   target,
   activeOrg,
@@ -98,7 +85,8 @@ export function QuiboTasksView({
 }: QuiboTasksViewProps): React.JSX.Element {
   const t = useTranslate()
   const [query, setQuery] = useState('')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selection, setSelection] = useState(NO_TASK_SELECTION)
+  const selectedId = selection.id
 
   const isLearningHeroes = Boolean(activeOrg?.name.toLowerCase().includes('learning heroes'))
 
@@ -154,13 +142,13 @@ export function QuiboTasksView({
   }, [useNotionSource, notionList.tasks, snapshot?.tickets, query])
 
   // Why: stored, not only derived, so a poll that reorders the list keeps the current ticket open.
-  const resolvedId = resolveSelectedId(
+  const resolvedSelection = resolveTaskSelection(
     items,
-    selectedId,
+    selection,
     useNotionSource && notionList.tasks.length > 0
   )
-  if (resolvedId !== selectedId) {
-    setSelectedId(resolvedId)
+  if (resolvedSelection !== selection) {
+    setSelection(resolvedSelection)
   }
 
   const notionPageId =
@@ -256,7 +244,7 @@ export function QuiboTasksView({
         query={query}
         onQueryChange={setQuery}
         selectedId={selectedId}
-        onSelect={setSelectedId}
+        onSelect={(id) => setSelection({ id, picked: true })}
         onReload={() => {
           if (useNotionSource) {
             notionList.reload()
@@ -275,7 +263,7 @@ export function QuiboTasksView({
             />
           ) : null
         }
-        onClosePreview={() => setSelectedId(null)}
+        onClosePreview={() => setSelection(NO_TASK_SELECTION)}
         onReloadPreview={useNotionSource ? notionDetail.reload : onRefreshEngine}
         onOpenExternal={onOpenExternal}
       />
