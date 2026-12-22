@@ -50,8 +50,8 @@ export async function pinnedProfile(data: string, id: string, home: string) {
     return requireAntigravityProfile(data, id, home)
   }
   const row = (await profileAccounts(data).load())?.byId.get(id)
-  assert(!row?.needsReauth, SIGN_IN_AGAIN)
   assert(row && !row.retiring, 'Antigravity profile is unavailable.')
+  assert(!row.needsReauth, SIGN_IN_AGAIN)
   const dir = await requireAntigravityProfile(data, id, home)
   await assertCommitted(dir)
   return dir
