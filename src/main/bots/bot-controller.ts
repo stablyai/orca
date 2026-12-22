@@ -1,4 +1,5 @@
 import { BotShareNameChanges } from './bot-share-name-changes'
+import { persistBotProtection } from './bot-protection'
 import {
   type BotAllocationCheckpoint,
   type BotEdit,
@@ -269,8 +270,7 @@ export class BotController {
         this.deps.botAgentChanged?.(next)
       }
       if (updates.protected !== undefined) {
-        // A crash inside the save debounce would bring back the old protection.
-        await persistBotStore(store)
+        await persistBotProtection(store, bot.protected, next, this.deps)
       }
       return next
     })

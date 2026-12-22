@@ -182,6 +182,19 @@ describe('protected bots', () => {
     expect(onDisk).toEqual([true])
   })
 
+  it('keeps the bot protected when clearing it cannot reach the disk', async () => {
+    const { bots, records, removeBot, flushToDisk } = controllerWith(
+      makeTestBot({ id: 'bot-1', name: 'Reviewer', protected: true })
+    )
+    flushToDisk.mockRejectedValue(new Error('disk full'))
+
+    await expect(bots.update('bot-1', { protected: false })).rejects.toThrow('disk full')
+
+    expect(records[0]?.protected).toBe(true)
+    await expect(bots.delete({ botId: 'bot-1' })).rejects.toThrow('is protected from deletion')
+    expect(removeBot).not.toHaveBeenCalled()
+  })
+
   it('discards a bot whose making failed even if it was protected meanwhile', async () => {
     const made = makeTestBot({ id: 'bot-1', name: 'Reviewer' })
     const { bots, removeBot, filesystem } = controllerWith(made)
