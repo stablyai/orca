@@ -1,9 +1,11 @@
+import type { AntigravityNativeCredential } from '../native-credential-codec'
 import { InFlightPromiseDedupe } from '../../../shared/concurrency/in-flight-promise-dedupe'
 import { AGY_HOST_SELECTION } from '../agy-account-selection'
 import { hasSecretStore } from '../../../shared/secure-storage/secret-store'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { pendingLogins, vaultFile, waiting } from './antigravity-profile-upgrade'
 import {
+  type ProfileAccounts,
   profileAccounts,
   readManagedLogin,
   selectedRow,
@@ -18,6 +20,7 @@ import { linkMcpLogin } from './agy-mcp-login'
 import {
   assertCommitted,
   requireAntigravityProfile,
+  antigravityProfileDir,
   antigravityProfileAppDataDir
 } from './antigravity-profile-paths'
 
@@ -48,6 +51,27 @@ async function awaitPublication(data: string, id?: string) {
 
 function launchAccounts(data: string, retry: boolean) {
   return hasSecretStore() ? profileAccounts(data).read(retry) : awaitPublication(data)
+}
+
+export const isAgyCredentialSignedIn = (
+  parsed: Pick<AntigravityNativeCredential, 'refreshToken' | 'accessTokenExpiresAt'>,
+  now: number
+): boolean =>
+  Boolean(parsed.refreshToken) ||
+  parsed.accessTokenExpiresAt === null ||
+  parsed.accessTokenExpiresAt > now
+
+export const challenges = new Map<string, { updatedAt: number; at: number }>()
+export const forgetChallenge = (dir: string) => challenges.delete(dir)
+export const profileChallenged = (dir: string, updatedAt: number) =>
+  challenges.get(dir)?.updatedAt === updatedAt
+export async function rejectedProfiles(ledger?: string) {
+  const store = profileAccounts()
+  const rows = ledger ? await store.ledgerAt(ledger) : await store.signedOut()
+  const times = new Map(rows.map(([id, time]) => [id, time]))
+  return (row: ProfileAccounts['accounts'][number]) =>
+    times.get(row.id) === row.updatedAt ||
+    profileChallenged(antigravityProfileDir(getProfileUserDataPath(), row.id), row.updatedAt)
 }
 
 let authRevision = 0
@@ -96,12 +120,9 @@ async function readSignIn(data: string, home: string): Promise<Answer> {
   if (row.retiring) {
     return 'unknown'
   }
-  const { rejectedProfiles } =
-    await import('../../rate-limits/providers/antigravity/antigravity-profile-usage.js')
   if ((await rejectedProfiles())(row)) {
     return 'signedOut'
   }
-  const { isAgyCredentialSignedIn } = await import('../agy-quota-group.js')
   const login = row.pending
     ? await pendingLogins(data, state, true)(row.id)
     : (await readManagedLogin(state, row.id, home, data, false)).login

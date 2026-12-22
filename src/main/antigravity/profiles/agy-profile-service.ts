@@ -89,7 +89,7 @@ export function profileService(backend: (home: string) => host.AntigravityCreden
 }
 export const profileIds = async () => (await readState()).byId
 type Row = profiles.ProfileAccounts['accounts'][number]
-const rejected = usage.rejectedProfiles
+import { rejectedProfiles as rejected, forgetChallenge } from './agy-launch-selection'
 const personal = (row: Row) =>
   !row.needsReauth && ['consumer', 'oauth-personal', ''].includes(row.authMethod)
 export async function profileBackups(paused: ReadonlySet<string>, now: number, ok = () => true) {
@@ -230,7 +230,7 @@ async function retire(state: profiles.ProfileAccounts, rows: Row[], explicit = f
       idle(id)
       void (retiring && fenced.set(id, retiring))
       await paths.withAntigravityProfileLock(dir, () => withProfileLock(dirname(dir), dir, clean))
-      usage.forgetChallenge(dir)
+      forgetChallenge(dir)
       done.add(id)
     } catch (error) {
       assert(!explicit, error instanceof Error ? error : String(error))

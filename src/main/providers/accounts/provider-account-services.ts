@@ -1,5 +1,3 @@
-import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
-import { antigravityChatSignIn } from '../../antigravity/antigravity-chat-account'
 // Keep Electron imports out: both desktop and orcad bundle these account services.
 import { setAntigravityAccountSwitchingEnabled } from '../../antigravity/native-account-host'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
@@ -25,9 +23,9 @@ import { resolveInactiveCodexAccounts } from '../../rate-limits/inactive-codex-a
 import { normalizeClaudeRuntimeSelection } from '../../claude-accounts/selection/runtime-selection'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
-import { getStructuredAgentSessionHost as sessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { AGY_HOST_SELECTION as selection } from '../../antigravity/agy-account-selection'
-import * as chatRoute from '../../antigravity/antigravity-chat-route'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
+import { onAntigravityChatAuthChanged } from '../../antigravity/antigravity-chat-route'
 import { AntigravityChatAuthConfigSchema } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { createAntigravityAccountUsageRecorder } from '../../rate-limits/providers/antigravity/antigravity-account-usage'
 import {
@@ -71,7 +69,7 @@ export function createProviderAccountServices(
       store.getSettings().antigravityChatAuth
     ).data?.method
     return method === 'gemini-api-key' || method === 'agent-platform' ? method : undefined
-  }, chatRoute.onAntigravityChatAuthChanged)
+  }, onAntigravityChatAuthChanged)
   setAntigravityAccountSwitchingEnabled(accountSwitchingEnabled)
   const codexRuntimeHome = new CodexRuntimeHomeService(store)
   const codexAccounts = new CodexAccountService(store, rateLimits, codexRuntimeHome, {
@@ -96,7 +94,7 @@ export function createProviderAccountServices(
         retireCodexAuthForHome(account.codexHome, account.accountId)
         const targetHome = normalizeRuntimePathForComparison(account.codexHome)
         await releaseIdleChatsOnOtherAccount(
-          sessionHost(),
+          getStructuredAgentSessionHost(),
           'codex',
           () => true,
           (homePath) => normalizeRuntimePathForComparison(homePath) === targetHome
@@ -112,7 +110,7 @@ export function createProviderAccountServices(
   claudeAccounts.onSelectionApplied((committed) => {
     void import('../../native-chat/agent-session-wire/host/structured-agent-session-account-switch')
       .then(({ releaseIdleChatsOnOtherAccount }) =>
-        releaseIdleChatsOnOtherAccount(sessionHost(), 'claude', committed)
+        releaseIdleChatsOnOtherAccount(getStructuredAgentSessionHost(), 'claude', committed)
       )
       .catch((error: unknown) => {
         console.warn('[accounts] Failed to release idle chats after Claude account switch:', error)
@@ -120,23 +118,27 @@ export function createProviderAccountServices(
   })
   // agy's saved accounts swap its one login, which a chat's running agy keeps: same as above, and
   // a chat still running a turn on the previous account says so.
-  selection.onChanged((committed) => {
-    if (agyProfileRoutingEnabled() && committed()) {
-      chatRoute.noteAgyLoginChanged()
-      antigravityChatSignIn.set({ ...antigravityChatSignIn.get().value, auth: 'unknown' })
-    }
+  AGY_HOST_SELECTION.onChanged((committed) => {
     void import('../../native-chat/agent-session-wire/host/structured-agent-session-saved-account-switch')
       .then(({ moveChatsToSelectedAccount }) =>
-        moveChatsToSelectedAccount(sessionHost(), 'antigravity', selection, committed)
+        moveChatsToSelectedAccount(
+          getStructuredAgentSessionHost(),
+          'antigravity',
+          AGY_HOST_SELECTION,
+          committed
+        )
       )
       .catch((error: unknown) => {
         console.warn('[accounts] Failed to move chats after Antigravity account switch:', error)
       })
   })
-  selection.onChatNotMoved((chat) => {
+  AGY_HOST_SELECTION.onChatNotMoved((chat) => {
     void import('../../native-chat/agent-session-wire/host/structured-agent-session-saved-account-switch')
       .then(({ noteChatNotMovedToAccount }) =>
-        noteChatNotMovedToAccount(sessionHost(), { ...chat, to: selection.label(chat.to) })
+        noteChatNotMovedToAccount(getStructuredAgentSessionHost(), {
+          ...chat,
+          to: AGY_HOST_SELECTION.label(chat.to)
+        })
       )
       .catch((error: unknown) => {
         console.warn('[accounts] Failed to note unmoved chat after account switch:', error)

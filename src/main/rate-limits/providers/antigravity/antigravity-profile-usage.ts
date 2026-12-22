@@ -1,4 +1,8 @@
-import { advanceProfileAuth } from '../../../antigravity/profiles/agy-launch-selection'
+import {
+  advanceProfileAuth,
+  challenges,
+  profileChallenged
+} from '../../../antigravity/profiles/agy-launch-selection'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import { antigravityChatSignIn } from '../../../antigravity/antigravity-chat-account'
 import { linkMcpLogin } from '../../../antigravity/profiles/agy-mcp-login'
@@ -49,7 +53,6 @@ export async function profileUsageCapability(runner: HostAntigravityRunner, sign
     : null
 }
 
-const challenges = new Map<string, { updatedAt: number; at: number }>()
 export function profileAuthChanged(id: string) {
   if (AGY_HOST_SELECTION.current() === id) {
     advanceProfileAuth()
@@ -57,14 +60,6 @@ export function profileAuthChanged(id: string) {
   }
 }
 const profilePath = (id: string) => paths.antigravityProfileDir(getProfileUserDataPath(), id)
-export async function rejectedProfiles(ledger?: string) {
-  const store = profiles.profileAccounts()
-  const rows = ledger ? await store.ledgerAt(ledger) : await store.signedOut()
-  const times = new Map(rows.map(([id, time]) => [id, time]))
-  return (row: profiles.ProfileAccounts['accounts'][number]) =>
-    times.get(row.id) === row.updatedAt || profileChallenged(profilePath(row.id), row.updatedAt)
-}
-
 export async function profileAccepted(id: string, updatedAt: number, started: number) {
   const dir = profilePath(id)
   const challenge = challenges.get(dir)
@@ -92,9 +87,6 @@ export async function profileAccepted(id: string, updatedAt: number, started: nu
     profileAuthChanged(id)
   }
 }
-export const forgetChallenge = (dir: string) => challenges.delete(dir)
-export const profileChallenged = (dir: string, updatedAt: number) =>
-  challenges.get(dir)?.updatedAt === updatedAt
 type Run = {
   result: Promise<AntigravityVersionProbeResult | false | 'sign-in-hold'>
   controller: AbortController
