@@ -93,7 +93,7 @@ export async function createWorktreeIdempotently(args: {
       args.client,
       'worktree.create',
       payload,
-      withMemberSelectionCheck(args.create, payload, callOptions)
+      withMemberSelectionCheck(args.create, payload, callOptions, args.retryRequestId)
     ).catch((error: unknown) => {
       if (!dispatched) {
         throw error

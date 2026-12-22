@@ -17,25 +17,43 @@ export function readStatusCapabilities(raw: unknown): readonly string[] | null {
   return raw.capabilities
 }
 
-export function assertMemberSelectionSupported(capabilities: readonly string[] | null): void {
-  if (!capabilities?.includes(WORKTREE_CREATE_MEMBER_SELECTION_RUNTIME_CAPABILITY)) {
+export function assertMemberSelectionSupported(
+  capabilities: readonly string[] | null,
+  retry?: { operationId: string } | { requestId: string }
+): void {
+  if (capabilities?.includes(WORKTREE_CREATE_MEMBER_SELECTION_RUNTIME_CAPABILITY)) {
+    return
+  }
+  const refusal = {
+    requestSent: false,
+    requires: WORKTREE_CREATE_MEMBER_SELECTION_RUNTIME_CAPABILITY
+  }
+  // Refusing this retry says nothing about what happened on the original host.
+  if (retry && 'operationId' in retry) {
     throw new RuntimeClientError(
-      'incompatible_runtime',
-      'Update Orca on the execution host before using --member. This host cannot confirm repository selection.',
-      {
-        effectsApplied: false,
-        requestSent: false,
-        requires: WORKTREE_CREATE_MEMBER_SELECTION_RUNTIME_CAPABILITY
-      }
+      'agent_session_operation_unknown',
+      'This host cannot replay a launch with --member. Check the original execution host and keep the same --retry-launch ID.',
+      { ...refusal, ...retry, launchOutcome: 'unknown' }
     )
   }
+  throw new RuntimeClientError(
+    'incompatible_runtime',
+    retry
+      ? 'This host cannot replay a create with --member. The earlier create may have succeeded. Check worktree ps on the original host and keep the same --retry-request ID.'
+      : 'Update Orca on the execution host before using --member. This host cannot confirm repository selection.',
+    {
+      ...refusal,
+      ...(retry ? { ...retry, worktreeCreateOutcome: 'unknown' } : { effectsApplied: false })
+    }
+  )
 }
 
 /** Check the same connection that will dispatch the create, including agent starts and replays. */
 export function withMemberSelectionCheck(
   create: Record<string, unknown>,
   params: unknown,
-  options?: RuntimeCallOptions
+  options?: RuntimeCallOptions,
+  retryRequestId?: string
 ): RuntimeCallOptions | undefined {
   if (create.selectedGitMemberIds === undefined) {
     return options
@@ -46,7 +64,10 @@ export function withMemberSelectionCheck(
     requestSelection: {
       ...selection,
       paramsForStatus(raw) {
-        assertMemberSelectionSupported(readStatusCapabilities(raw))
+        assertMemberSelectionSupported(
+          readStatusCapabilities(raw),
+          retryRequestId ? { requestId: retryRequestId } : undefined
+        )
         return selection ? selection.paramsForStatus(raw) : params
       }
     }
