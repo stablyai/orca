@@ -1,9 +1,11 @@
 import { isLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { resolveSessionFilePath } from '../../../native-chat/session-file-resolver'
 import { joinClaudeProjectsPath } from '../../../native-chat/transcript-discovery/session-file-resolver-claude-probe'
+import { canonicalPath } from '../../../providers/accounts/account-recovery-history'
 import { prepareClaudeLaunchAccount } from './claude-launch-account'
 
 /** Follow the current account selection and pin its environment for this launch. */
@@ -73,7 +75,16 @@ export async function claudeLaunchResumesTranscript(input: {
     : input.followDesktopSelection
       ? chatHomes
       : []
+  // Linked accounts share one projects folder; an unresolved one (null) is always searched.
+  const resolveProjects = async (home: string): Promise<string | null> =>
+    isWslUncPath(home) ? null : canonicalPath(joinClaudeProjectsPath(home, 'projects'))
+  const searched = new Set([await resolveProjects(claudeConfigDir)])
   for (const home of new Set(otherHomes.filter((home) => home !== claudeConfigDir))) {
+    const projects = await resolveProjects(home)
+    if (projects !== null && searched.has(projects)) {
+      continue
+    }
+    searched.add(projects)
     if (await hasTranscript({ providerSessionId, claudeConfigDir: home, cwd, cwdBucketOnly })) {
       throw new AgentSessionPreSpawnError(
         new Error('claude transcript is not in the selected account'),
