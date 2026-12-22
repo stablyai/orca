@@ -1594,6 +1594,7 @@
       "attachFailed": "無法附加該檔案",
       "uploadFailed": "無法上傳 {{name}}",
       "overLimit": "{{fileName}} 超過 {{max}} MB",
+      "tooLargeToPick": "{{fileName}} 太大，無法選取",
       "thatFile": "該檔案"
     },
     "promptSend": {

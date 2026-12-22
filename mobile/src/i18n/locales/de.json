@@ -1598,6 +1598,7 @@
       "attachFailed": "Diese Datei konnte nicht angehängt werden",
       "uploadFailed": "{{name}} konnte nicht hochgeladen werden",
       "overLimit": "{{fileName}} ist größer als {{max}} MB",
+      "tooLargeToPick": "{{fileName}} ist zu groß zum Auswählen",
       "thatFile": "Diese Datei"
     },
     "promptSend": {

@@ -15,7 +15,7 @@ export const BRIDGE_MEDIA_HANDLE_MAX_CHARS = 64
 
 export const BRIDGE_MEDIA_MIME_MAX_CHARS = 128
 
-// Every handle owns a cached copy; cap total staged media at 144 MiB on phones. Refuse overflowing multi-selects whole rather than silently returning half.
+// Every handle owns a cached copy of up to MOBILE_PICKED_FILE_MAX_BYTES, so staged media can reach 1,600 MiB of cache. Refuse overflowing multi-selects whole rather than silently returning half.
 export const BRIDGE_MEDIA_MAX_LIVE_HANDLES = 8
 
 // Derive read bytes from upload base64 chunk size using complete four-character/three-byte groups so the bounds cannot drift.

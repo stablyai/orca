@@ -1594,6 +1594,7 @@
       "attachFailed": "そのファイルを添付できませんでした",
       "uploadFailed": "{{name}} をアップロードできませんでした",
       "overLimit": "{{fileName}} は {{max}} MB を超えています",
+      "tooLargeToPick": "{{fileName}} は大きすぎて選択できません",
       "thatFile": "そのファイル"
     },
     "promptSend": {

@@ -1690,6 +1690,7 @@
       "attachFailed": "Не удалось прикрепить этот файл",
       "uploadFailed": "Не удалось загрузить {{name}}",
       "overLimit": "{{fileName}} превышает {{max}} МБ",
+      "tooLargeToPick": "{{fileName}} слишком большой для выбора",
       "thatFile": "Этот файл"
     },
     "promptSend": {

@@ -145,7 +145,7 @@ function throwSkippedFileError(skipped: BridgeMediaSkipped | null): void {
     return
   }
   throw skipped.reason === 'native_media_too_large'
-    ? new MobileFileTooLargeError(null)
+    ? new MobileFileTooLargeError(null, null)
     : new Error('Failed to read picked file')
 }
 

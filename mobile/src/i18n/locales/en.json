@@ -5232,6 +5232,7 @@
       "attachFailed": "Couldn't attach that file",
       "uploadFailed": "Couldn't upload {{name}}",
       "overLimit": "{{fileName}} is over {{max}} MB",
+      "tooLargeToPick": "{{fileName}} is too large to pick",
       "thatFile": "That file"
     },
     "promptSend": {

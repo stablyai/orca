@@ -1644,6 +1644,7 @@
       "attachFailed": "Impossible de joindre ce fichier",
       "uploadFailed": "Impossible de téléverser {{name}}",
       "overLimit": "{{fileName}} dépasse {{max}} Mo",
+      "tooLargeToPick": "{{fileName}} est trop volumineux pour être sélectionné",
       "thatFile": "Ce fichier"
     },
     "promptSend": {
