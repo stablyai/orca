@@ -8,7 +8,7 @@ import {
 } from './lark-attachments'
 import {
   expandLarkMergeForward,
-  extractLarkFetchedMessage,
+  readLarkFetchedMessage,
   type LarkInboundExpandInput,
   type LarkPreparedInbound
 } from './lark-merge-forward'
@@ -37,7 +37,7 @@ async function resolveLarkQuotedParent(input: LarkInboundExpandInput, parentId: 
     return { note: UNREADABLE_NOTE, attachments: [] }
   }
 
-  const { senderName, text, attachments } = extractLarkFetchedMessage(input, items, parent)
+  const { senderName, text, attachments } = await readLarkFetchedMessage(input, items, parent)
   const extraContext: ConnectorContextItem[] = [
     { kind: 'quoted', ...(senderName ? { name: senderName } : {}), text }
   ]

@@ -19,7 +19,7 @@ function extractCardNodeText(node: unknown): string {
   }
   if (rec.tag === 'at') {
     const name = asLarkString(rec.user_name) ?? asLarkString(rec.user_id)
-    return name ? `@${name}` : ''
+    return name && !name.startsWith('@') ? `@${name}` : (name ?? '')
   }
   return ''
 }
@@ -29,7 +29,14 @@ function collectCardLines(node: unknown, lines: string[], depth: number): void {
     return
   }
   if (Array.isArray(node)) {
-    const row = node.map(extractCardNodeText).join('').trim()
+    // A mention's key must not run into the next word.
+    const row = node
+      .map(extractCardNodeText)
+      .reduce(
+        (text, part) => text + (/@_user_\d+$/.test(text) && /^\w/.test(part) ? ' ' : '') + part,
+        ''
+      )
+      .trim()
     if (row) {
       lines.push(row)
     }

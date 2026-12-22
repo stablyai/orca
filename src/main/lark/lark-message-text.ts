@@ -249,8 +249,13 @@ export function formatLarkListedMessage(
     return options?.placeholder ? '[deleted message]' : null
   }
   if (msg.msgType === 'interactive') {
+    const people = (msg.mentions ?? [])
+      .filter((mention) => !isLarkBroadcastMention(mention))
+      .map((m) => ({ ...m, name: m.name || options?.mentionNames?.get(m.openId ?? '') }))
+    const text = options?.localCardText || extractLarkCardText(msg.bodyContent)
     return resolveLarkCardMentions(
-      options?.localCardText || extractLarkCardText(msg.bodyContent),
+      replaceLarkMentionPlaceholders(text, people),
+      people,
       options?.mentionNames
     )
   }
