@@ -38,6 +38,7 @@ vi.mock(import('../../../codex/history/index/codex-state-db-off-main'), async (i
 
 import { setDefaultProxySessionResolver } from '../../../network/electron-default-proxy-session'
 import { consumeCodexRateLimitResetCredit, fetchCodexRateLimits } from './codex-fetcher'
+import { runCodexAppServerProbe } from './codex-app-server-spawn'
 import { readCodexRateLimitsViaRpc } from './codex-rpc-rate-limit-probe'
 import {
   chatgptAuth,
@@ -157,6 +158,18 @@ it('re-checks unselected System-default token freshness before PAC failover atte
 })
 
 describe('Codex app-server usage cancellation', () => {
+  it('uses the configured Codex command for the app-server probe', async () => {
+    const customCommand = '/Applications/ChatGPT.app/Contents/MacOS/codex'
+    spawn.mockImplementation(() => createFakeAppServerChild(() => {}))
+    await expect(
+      runCodexAppServerProbe(
+        { codexCommand: customCommand, rpcTimeoutMs: 5_000 },
+        ({ codexCommand }) => Promise.resolve(codexCommand)
+      )
+    ).resolves.toBe(customCommand)
+    expect(spawn).toHaveBeenCalledWith(expect.objectContaining({ program: customCommand }))
+  })
+
   it('terminates child cleanly without TDZ error when signal is already aborted on RPC entry', async () => {
     const controller = new AbortController()
     controller.abort()

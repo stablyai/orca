@@ -145,9 +145,12 @@ export function createProviderAccountServices(
       })
   })
   // Background quota polls must not boot stopped distros; user-driven resets may prepare them.
-  rateLimits.setCodexHomePathResolver((target) =>
-    resolveCodexRateLimitHomeUnlessStopped(codexRuntimeHome, target)
-  )
+  rateLimits.setCodexHomePathResolver(async (target) => {
+    const resolution = await resolveCodexRateLimitHomeUnlessStopped(codexRuntimeHome, target)
+    return resolution.kind === 'ready'
+      ? { ...resolution, codexCommand: store.getSettings().agentCmdOverrides?.codex ?? null }
+      : resolution
+  })
   rateLimits.setCodexFetchTarget(getInitialCodexRateLimitTarget(store.getSettings()))
   // Read credentials where Kimi’s CLI refreshes its token, including WSL (#12370).
   rateLimits.setKimiHomeResolver(() =>

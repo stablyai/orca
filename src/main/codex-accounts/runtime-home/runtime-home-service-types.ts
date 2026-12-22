@@ -69,5 +69,10 @@ export type CodexMirroredHomeStatus =
 /** Result used by quota polling, where `skip` means no process should be spawned. */
 export type CodexRateLimitHomeResolution =
   /** `readingAccount`: whose own home this is (null id: System default); absent when the shared mirror may hold a saved account's login. */
-  | { kind: 'ready'; codexHomePath: string | null; readingAccount?: UsageReadingAccount }
+  | {
+      kind: 'ready'
+      codexHomePath: string | null
+      codexCommand?: string | null
+      readingAccount?: UsageReadingAccount
+    }
   | { kind: 'skip' }
