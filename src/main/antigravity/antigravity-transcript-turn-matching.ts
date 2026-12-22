@@ -80,6 +80,7 @@ export type AntigravityJournalTurn = {
   unansweredSteer: boolean
   /** Output-less failed or interrupted native turn: agy may not have recorded it on disk. */
   unrecordedFailure?: boolean
+  successWindow?: { sentAt: number; completedAt: number }
 }
 
 export function antigravityUserPromptsMatch(
