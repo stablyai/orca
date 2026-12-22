@@ -1,5 +1,6 @@
 // The Notion-backed org for the CDP smoke (--notion): synthetic data for the fake computer to serve,
 // and the steps that check it. Nothing here calls Notion or holds a token.
+import { buildBoardSteps } from './quibo-cdp-smoke-notion-board.mjs'
 import { HOME_VIEW, THIS_COMPUTER_STEP } from './quibo-cdp-smoke-machine-steps.mjs'
 
 const DATA_SOURCE = 'Smoke Sprint Board'
@@ -30,9 +31,36 @@ const listTasks = (now = Date.now()) =>
     lastEditedTime: new Date(now - minutesAgo * 60_000).toISOString()
   }))
 
+// Same mapping as the host's sync (columnForBucket), so “In review” lands in In progress.
+const BOARD_COLUMN = { todo: 'queued', in_progress: 'in-progress', done: 'done' }
+
+const listBoardTickets = () =>
+  listTasks().map((task, index) => ({
+    id: `NT-${index + 1}`,
+    source: 'notion',
+    externalId: task.id,
+    url: task.url,
+    title: task.title,
+    column: BOARD_COLUMN[task.bucket],
+    assignees: task.assignees,
+    priority: task.priority,
+    updatedAt: task.lastEditedTime
+  }))
+
 export const NOTION_SNAPSHOT = { notionConnected: true, notionDataSourceName: DATA_SOURCE }
 
 export const NOTION_METHODS = {
+  'notion.status': () => ({
+    connected: true,
+    workspace: { botId: 'smoke-bot', botName: null, workspaceName: 'Smoke Workspace' }
+  }),
+  'notion.listBoardTickets': listBoardTickets,
+  'notion.syncBoardTickets': () => ({
+    ok: true,
+    tickets: listBoardTickets(),
+    added: 0,
+    updated: TASKS.length
+  }),
   'notion.listTasks': (_state, { query = '', cursor }) => {
     const tasks = listTasks().filter((t) => t.title.toLowerCase().includes(query.toLowerCase()))
     const end = Number(cursor ?? 0) + PAGE_SIZE
@@ -53,6 +81,13 @@ export const NOTION_METHODS = {
 
 const TASKS_VIEW = '[data-testid="quibo-tasks-view"]'
 const NOTION_TASK = TASKS[0][0]
+const BOARD = {
+  Queued: ['Draft the smoke newsletter', 'Plan the smoke webinar'],
+  Spec: [],
+  'In progress': ['Record the demo voiceover', 'Check the landing page copy'],
+  Review: [],
+  Done: ['Send the smoke survey']
+}
 
 export const NOTION_STEPS = [
   {
@@ -82,6 +117,13 @@ export const NOTION_STEPS = [
     texts: ['Synthetic smoke ticket 203.'],
     launch: true
   },
+  ...buildBoardSteps({
+    tasksView: TASKS_VIEW,
+    columns: BOARD,
+    listed: TASKS.slice(0, PAGE_SIZE).map(([title]) => title),
+    item: NOTION_TASK,
+    itemBody: bodyOf(NOTION_TASK)
+  }),
   THIS_COMPUTER_STEP
 ]
 
