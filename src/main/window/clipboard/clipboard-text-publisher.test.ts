@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { writeFileToClipboard } from './clipboard-file-copy'
 import { expect, it } from 'vitest'
 import { createClipboardPublisher } from './clipboard-text-publisher'
+import { createSecretClipboardClearer } from './clipboard-secret-clear'
 
 function fixture(validate = async (text: string) => text, order = createClipboardCopyOrder()) {
   const writes: string[] = []
@@ -349,4 +350,65 @@ it('preserves a native copy made while an expiry read and an older approval are 
   answer.resolve(true)
   await Promise.all([clear, link])
   expect(writes).toEqual(['secret', 'native'])
+})
+
+it('rechecks the current text after an unavailable expiry read', async () => {
+  const { publisher, writes } = fixture()
+  const timers: (() => void)[] = []
+  let unavailable = true
+  const schedule = createSecretClipboardClearer({
+    setTimer: (run) => timers.push(run),
+    clearTimer: () => {},
+    clearIfMatches: publisher.clearIfMatches,
+    readText: async () => {
+      if (unavailable) {
+        unavailable = false
+        throw new Error('unavailable')
+      }
+      return writes.at(-1) ?? ''
+    }
+  })
+  await publisher.publishText('secret')
+  schedule('secret')
+  timers.shift()?.()
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  timers.shift()?.()
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  expect(writes).toEqual(['secret', ''])
+})
+
+it('keeps native Copy when a Wayland clear has started but not yet claimed the selection', async () => {
+  const order = createClipboardCopyOrder()
+  const started = Promise.withResolvers<void>()
+  const claim = Promise.withResolvers<void>()
+  const writes: string[] = []
+  const publisher = createClipboardPublisher(
+    {
+      isWayland: () => true,
+      helperPath: () => 'fixture',
+      run: async ({ input }) => {
+        started.resolve()
+        await claim.promise
+        writes.push(String(input))
+        return { code: 0, signal: null, timedOut: false, stdout: '', stderr: '' }
+      },
+      clearCache: () => {},
+      write: () => {
+        throw new Error('unexpected native write')
+      },
+      validate: async (text) => text
+    },
+    order
+  )
+  const clear = publisher.clearIfMatches(async () => true)
+  await started.promise
+  const copy = order.copyNative({
+    focusedFrame: { detached: false },
+    isDestroyed: () => false,
+    isFocused: () => true,
+    copy: () => writes.push('native')
+  })
+  claim.resolve()
+  await Promise.all([clear, copy])
+  expect(writes).toEqual(['', 'native'])
 })

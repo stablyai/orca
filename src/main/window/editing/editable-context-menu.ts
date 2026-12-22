@@ -44,14 +44,14 @@ function editableCopyItem(): Electron.MenuItemConstructorOptions {
       // Match Electron's native role dispatch. Copy has no completion acknowledgement.
       if (process.platform === 'darwin') {
         Menu.sendActionToFirstResponder('copy:')
+        clipboardCopyOrder.published()
       } else {
         const focused = electronWebContents.getFocusedWebContents()
         if (!focused) {
           return
         }
-        focused.copy()
+        void clipboardCopyOrder.copyNative(focused)
       }
-      clipboardCopyOrder.published()
     }
   }
 }

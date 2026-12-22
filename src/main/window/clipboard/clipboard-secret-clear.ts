@@ -4,6 +4,7 @@ import { clearClipboardIfMatches } from './clipboard-text-publisher'
 
 // A copied secret (a webhook key) leaves the clipboard after a minute, unless something else replaced it.
 export const SECRET_CLIPBOARD_CLEAR_MS = 60_000
+const MAX_CLEAR_RETRIES = 2
 
 type SecretClipboardDeps<Timer> = {
   readText: () => Promise<string>
@@ -22,18 +23,31 @@ export function createSecretClipboardClearer<Timer>(
       deps.clearTimer(pending)
     }
     const scheduled = ++generation
-    pending = deps.setTimer(() => {
+    let retries = 0
+    function retry() {
+      if (scheduled !== generation) {
+        return
+      }
+      if (retries++ < MAX_CLEAR_RETRIES) {
+        pending = deps.setTimer(attempt, 1000)
+      } else {
+        console.error('[clipboard] secret clear failed')
+      }
+    }
+    function attempt() {
+      if (scheduled !== generation) {
+        return
+      }
       pending = null
       void deps
         .clearIfMatches(async () => {
           // A stalled external owner must not keep later copies behind this read.
           const current = await withTimeout(deps.readText(), 2000, null)
-          return current === text && scheduled === generation
-        })
-        .catch(() => {
-          console.error('[clipboard] secret clear failed')
-        })
-    }, SECRET_CLIPBOARD_CLEAR_MS)
+          return current === null ? null : current === text && scheduled === generation
+        }, retry)
+        .catch(retry)
+    }
+    pending = deps.setTimer(attempt, SECRET_CLIPBOARD_CLEAR_MS)
   }
 }
 

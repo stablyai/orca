@@ -219,7 +219,11 @@ export function createClipboardPublisher(
     return queueText(text, kind)
   }
 
-  function queueText(text: string, kind: ClipboardTextWriteKind, cleanup?: () => Promise<boolean>) {
+  function queueText(
+    text: string,
+    kind: ClipboardTextWriteKind,
+    cleanup?: { matches: () => Promise<boolean | null>; retry?: () => void }
+  ) {
     // Native writes are async too, so every queued write counts against the cap.
     if (
       count >= MAX_PENDING_CLIPBOARD_WRITES ||
@@ -238,9 +242,17 @@ export function createClipboardPublisher(
         if (cleanup) {
           // Native menu Copy can replace the selection during the async read, outside this FIFO.
           const beforeRead = order.snapshot()
-          if (!(await cleanup()) || superseded(beforeRead)) {
+          const match = await cleanup.matches()
+          if (match === null || superseded(beforeRead)) {
+            cleanup.retry?.()
             return
           }
+          if (!match) {
+            return
+          }
+          // A Wayland helper can claim the selection after dispatch. Hold native Copy until
+          // it settles. External clipboard owners cannot participate in this ordering.
+          return await order.runCleanup(() => write(undefined, safeText, kind, program))
         }
         await write(request, safeText, kind, program)
         if (request !== undefined) {
@@ -252,8 +264,8 @@ export function createClipboardPublisher(
       }
     })
   }
-  function clearIfMatches(matches: () => Promise<boolean>) {
-    return queueText('', 'ordinary', matches)
+  function clearIfMatches(matches: () => Promise<boolean | null>, retry?: () => void) {
+    return queueText('', 'ordinary', { matches, retry })
   }
   return { publish, publishText, reserve, clearIfMatches }
 }
