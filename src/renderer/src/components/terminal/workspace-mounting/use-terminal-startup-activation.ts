@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
+import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { shouldSeedDefaultSurface } from '@/lib/workspace/activation/initial-surface/automatic-default-surface'
@@ -31,7 +32,7 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
     reconcileWorktreeTabModel,
     createTab
   } = controller
-  const startupActivationGateWorktreeIdsRef = useRef(new Set<string>())
+  const startupActivationKeysRef = useRef(new Set<string>())
   // Subscribe so host answers rerun the passes; retain owner resolution to avoid repeating catalog walks on every store write (STA-3363).
   const hostAuthoritySelector = useMemo(
     () => createWorkspaceTerminalHostAuthoritySelector(activeWorktreeId),
@@ -62,15 +63,20 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
     if (activeWorktreeHostAuthority !== 'none') {
       return
     }
-    if (startupActivationGateWorktreeIdsRef.current.has(activeWorktreeId)) {
+    const key = activeHostId
+      ? workspaceIdentityOf(activeHostId, activeWorktreeId)
+      : activeWorktreeId
+    if (startupActivationKeysRef.current.has(key)) {
       return
     }
     let cancelled = false
     void gateWorktreeAgentActivation(activeWorktreeId).then((outcome) => {
+      const state = useAppStore.getState()
       if (
         cancelled ||
         outcome === 'blocked' ||
-        useAppStore.getState().activeWorktreeId !== activeWorktreeId
+        state.activeWorktreeId !== activeWorktreeId ||
+        state.activeWorkspaceExecutionHostId !== activeHostId
       ) {
         return
       }
@@ -79,7 +85,7 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
         return
       }
       // Only applied decisions consume the gate; canceled/blocked checks stay retryable and reruns share the in-flight promise.
-      startupActivationGateWorktreeIdsRef.current.add(activeWorktreeId)
+      startupActivationKeysRef.current.add(key)
       if (outcome !== 'empty') {
         return
       }
@@ -113,6 +119,7 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
     activeWorktreeId,
     activeWorktreeHostAuthority,
     activeWorktreeCreationPending,
+    activeHostId,
     createTab,
     reconcileWorktreeTabModel,
     terminalStartupRestorationReady,
