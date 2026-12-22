@@ -11,14 +11,14 @@ import {
 import type { CodexHookAnswer } from '../../trust/hooks/codex-hook-trust-derivation'
 import { reconcileRealHomeCodexHookEntries } from './codex-real-home-hook-install'
 
-type ReconcileResult = AgentHookInstallStatus | 'script-written' | void
+type HookResult = AgentHookInstallStatus | void
 
 type ReconcileConfig = {
   isEnabled: () => boolean
   onDisabled?: () => void
   isAdmitted?: () => boolean
   resolveAccountHomes?: () => string[]
-  prepareManagedHome?: (home: string) => Promise<ReconcileResult>
+  prepareManagedHome?: (home: string) => Promise<HookResult>
   /** Next native pane's CODEX_HOME; null for ~/.codex, throws while unknown. */
   resolveLaunchHome: () => string | null
 }
@@ -34,12 +34,12 @@ type ReconcileRequest = {
 let config: ReconcileConfig | null = null
 // Releases a startup run still held for `startAfter`, so a launch never waits on it.
 let releaseStartup: (() => void) | null = null
-let running: Promise<ReconcileResult> | null = null
+let running: Promise<HookResult> | null = null
 let rerun = false
 // Retain conversion requests while hooks are off or another home is selected.
 let convertRequested = false
 let prepareManagedRequested = false
-let managedRepair: Promise<ReconcileResult> = Promise.resolve()
+let managedRepair: Promise<HookResult> = Promise.resolve()
 // Consume launch requests on the next run; their launch proceeds even if reconciliation cannot.
 let realHomeLaunchRequested = false
 // Until its file pass, a run may still settle on a Codex an install or upgrade has since moved.
@@ -74,15 +74,12 @@ export function startCodexHooks({
 }
 
 /** Concurrent calls request another pass; reconciliation failures are logged. */
-export function reconcileCodexHooks(request: ReconcileRequest = {}): Promise<ReconcileResult> {
+export function reconcileCodexHooks(request: ReconcileRequest = {}): Promise<HookResult> {
   releaseStartup?.()
   return reconcileAfter(Promise.resolve(), request)
 }
 
-function reconcileAfter(
-  ready: Promise<unknown>,
-  request: ReconcileRequest
-): Promise<ReconcileResult> {
+function reconcileAfter(ready: Promise<unknown>, request: ReconcileRequest): Promise<HookResult> {
   prepareManagedRequested ||= request.convertOlderForms === true
   convertRequested ||= request.convertOlderForms === true
   realHomeLaunchRequested ||= request.realHomeLaunch === true
@@ -92,13 +89,12 @@ function reconcileAfter(
     running = ready.then(runUntilSettled)
   }
   // Launches join only the real-home pass. Explicit repairs also wait for the account.
-  if (!request.convertOlderForms || !config?.isAdmitted?.()) {
-    return running
-  }
   const previous = managedRepair
-  return running.then((result) =>
-    managedRepair === previous ? managedRepair.then(() => result) : managedRepair
-  )
+  return request.convertOlderForms && config?.isAdmitted?.()
+    ? running.then((result) =>
+        managedRepair === previous ? previous.then(() => result) : managedRepair
+      )
+    : running
 }
 
 export function scheduleCodexHookReconcile(): void {
@@ -110,7 +106,7 @@ export function scheduleCodexHookReconcile(): void {
 }
 
 /** Bound reconciliation waits so real-home launches can proceed. */
-export function reconcileCodexHooksForLaunch(): Promise<ReconcileResult> {
+export function reconcileCodexHooksForLaunch(): Promise<HookResult> {
   return withTimeout(
     reconcileCodexHooks({ realHomeLaunch: true }),
     CODEX_HOOK_LAUNCH_WAIT_MS,
@@ -162,18 +158,14 @@ function scheduleAccountRepair(): void {
   }
 }
 
-async function runUntilSettled(): Promise<ReconcileResult> {
-  let scriptWritten = false
-  const onScriptWritten = () => {
-    scriptWritten = true
-  }
+async function runUntilSettled(): Promise<HookResult> {
   for (;;) {
     rerun = false
     const realHomeLaunch = realHomeLaunchRequested
     realHomeLaunchRequested = false
-    let result: ReconcileResult
+    let result: HookResult
     try {
-      result = await reconcileOnce(realHomeLaunch, onScriptWritten)
+      result = await reconcileOnce(realHomeLaunch)
     } catch (error) {
       console.warn('[codex-hook-reconcile] Codex hook reconcile failed:', error)
       result = errorStatus('codex', error)
@@ -182,15 +174,12 @@ async function runUntilSettled(): Promise<ReconcileResult> {
     if (!rerun) {
       running = null
       scheduleAccountRepair()
-      return result ?? (scriptWritten ? 'script-written' : undefined)
+      return result
     }
   }
 }
 
-async function reconcileOnce(
-  realHomeLaunch: boolean,
-  onScriptWritten: () => void
-): Promise<ReconcileResult> {
+async function reconcileOnce(realHomeLaunch: boolean): Promise<HookResult> {
   const current = config
   if (!current?.isEnabled()) {
     current?.onDisabled?.()
@@ -214,8 +203,7 @@ async function reconcileOnce(
   return await reconcileRealHomeCodexHookEntries({
     hashes: answer?.kind === 'hashes' ? answer.hashes : null,
     isEnabled: () => current.isEnabled(),
-    convertOlderForms,
-    onScriptWritten
+    convertOlderForms
   })
 }
 

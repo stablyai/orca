@@ -323,6 +323,25 @@ describe('managed hook selection', () => {
   }
 
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'reports unreadable real hooks when removing from an empty selected account',
+    async () => {
+      const { runtimeHomePath, systemHooks } = codexHomes()
+      await startAccount(runtimeHomePath, () => admitted)
+      chmodSync(systemHooks, 0)
+      try {
+        expect(await codexHookService.remove()).toMatchObject({
+          state: 'error',
+          failureKind: 'read',
+          errorCode: 'EACCES',
+          configPath: systemHooks
+        })
+      } finally {
+        chmodSync(systemHooks, 0o600)
+      }
+    }
+  )
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     'reports the failed Codex destination only until the next successful edit',
     async () => {
       const home = join(testHome, '.codex')
@@ -347,6 +366,7 @@ describe('managed hook selection', () => {
         chmodSync(home, 0o555)
         expect(await codexHookService.remove()).toMatchObject({
           ...denied,
+          managedHooksPresent: true,
           configPath: join(home, 'hooks.json')
         })
         chmodSync(home, 0o755)

@@ -53,6 +53,7 @@ export function mergeManagedAgentHookReport(
     if (hooksDisabled) {
       return {
         ...status,
+        failureKind: undefined,
         state: 'skipped',
         skipReason: 'hooks_disabled',
         detail: 'Agent status hooks are disabled in Settings.'
@@ -61,6 +62,7 @@ export function mergeManagedAgentHookReport(
     if (agentDisabled) {
       return {
         ...status,
+        failureKind: undefined,
         state: 'skipped',
         skipReason: 'agent_disabled',
         detail: 'Agent is disabled in Settings.'
@@ -73,6 +75,7 @@ export function mergeManagedAgentHookReport(
     ) {
       return {
         ...status,
+        failureKind: undefined,
         state: 'skipped',
         skipReason: recorded.skipReason,
         detail: recorded.detail

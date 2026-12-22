@@ -45,6 +45,7 @@ import { zcodeHookService } from '../../../zcode/hook-service'
 import { readDevinHooksSource } from '../../../devin/hook-config-json'
 import { readMuseSettingsSource } from '../../../muse/hook-config-json'
 import { readZCodeConfigSource } from '../../../zcode/hook-config-json'
+import { mergeManagedAgentHookReport } from '../managed-agent-hook-status-report'
 import { parseHooksJsonText, readHooksJsonWithRaw } from './hooks-json-read'
 
 vi.mock('../../../codex/trust/project-trust/codex-project-trust-worker-client', () => ({
@@ -107,7 +108,7 @@ afterEach(() => {
 type ReaderCases = { parse?: string; read?: string }
 const localServices: [string, Installer | typeof dshHookService, ReaderCases?][] = [
   ['DSH', dshHookService, {}],
-  ['Hermes', hermesHookService, { parse: 'plugins: [', read: '[]' }],
+  ['Hermes', hermesHookService, { parse: 'plugins: [', read: '---\na: 1\n---\nb: 2\n' }],
   [
     'Jcode',
     jcodeHookService,
@@ -163,13 +164,15 @@ it.each(localServices)(
     if (name === 'Codex') {
       const runtimeHome = getOrcaManagedCodexHomePath()
       expect(readCodexHookHomeStatus(runtimeHome, null).failureKind).toBeUndefined()
-      expect(
-        readCodexHookHomeStatus(runtimeHome, {
-          kind: 'refused',
-          codexVersion: '0.1',
-          failure: 'unsupported'
-        })
-      ).toMatchObject({ state: 'not_installed', failureKind: 'version' })
+      const refused = readCodexHookHomeStatus(runtimeHome, {
+        kind: 'refused',
+        codexVersion: '0.1',
+        failure: 'unsupported'
+      })
+      expect(refused).toMatchObject({ state: 'not_installed', failureKind: 'version' })
+      const [off] = mergeManagedAgentHookReport([refused], { agentStatusHooksEnabled: false })
+      expect(off.state).toBe('skipped')
+      expect(off.failureKind).toBeUndefined()
     }
     for (const [failureKind, text] of Object.entries(cases)) {
       writeFileSync(configPath, text)
