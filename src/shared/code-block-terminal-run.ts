@@ -167,10 +167,17 @@ export async function runCodeBlockScript(args: {
     }
     const input: CodeBlockRunInput = {
       // The host refuses a reply once the block finished, so the caller keeps the line.
+      // A failed call may have lost the answer after the host wrote the line, so it may have arrived.
       send: async (line) => {
-        assertAccepted(
-          await call<SentInput>('terminal.send', { terminal, text: line, enter: true })
-        )
+        const reply = await call<SentInput>('terminal.send', {
+          terminal,
+          text: line,
+          enter: true,
+          requireWriteSettlement: true
+        }).catch(() => {
+          throw new Error(CODE_BLOCK_RUN_INPUT_MAYBE_SENT)
+        })
+        assertAccepted(reply)
       },
       interrupt: async () => {
         assertAccepted(await call<SentInput>('terminal.send', { terminal, interrupt: true }))
