@@ -5,6 +5,7 @@ import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options
 import { loadHooksAsync, readHooksFileAsync } from '../../../workspace-hooks/hooks'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 
 const CONFIGURED_SHARED_DIRECTORIES_CACHE_TTL_MS = 30_000
 const MAX_CONFIGURED_SHARED_DIRECTORIES_CACHE_ENTRIES = 512
@@ -14,7 +15,6 @@ type SharedDirectoryRead = {
   directories: Promise<readonly string[]>
   expiresAt: number
   settled?: readonly string[] | null
-  replacement?: Promise<readonly string[]>
 }
 const configuredByRepoPath = new Map<string, SharedDirectoryRead>()
 
@@ -30,17 +30,19 @@ function configuredSharedDirectories(
     configuredByRepoPath.set(repoPath, cached)
     return cached.directories
   }
-  const entry: SharedDirectoryRead = {
-    expiresAt: now + CONFIGURED_SHARED_DIRECTORIES_CACHE_TTL_MS,
-    directories: loadHooksAsync(repoPath).then((hooks) => {
-      entry.settled = hooks ? (hooks.worktree?.sharedDirectories ?? []) : null
-      return entry.replacement ?? entry.settled ?? []
-    })
-  }
-  if (cached && cached.expiresAt > now && cached.settled === undefined) {
-    // An overlapping status must show the exclusions used by Stage All.
-    cached.replacement = entry.directories
-  }
+  const directories: Promise<readonly string[]> = loadHooksAsync(repoPath).then((hooks) => {
+    // An overlapping status follows the latest Stage All or creation, even across both.
+    if (entry.directories !== directories) {
+      return entry.directories
+    }
+    entry.settled = hooks ? (hooks.worktree?.sharedDirectories ?? []) : null
+    return entry.settled ?? []
+  })
+  const expiresAt = now + CONFIGURED_SHARED_DIRECTORIES_CACHE_TTL_MS
+  const entry: SharedDirectoryRead =
+    cached && cached.expiresAt > now && cached.settled === undefined
+      ? Object.assign(cached, { directories, expiresAt })
+      : { directories, expiresAt }
   configuredByRepoPath.set(repoPath, entry)
   if (configuredByRepoPath.size > MAX_CONFIGURED_SHARED_DIRECTORIES_CACHE_ENTRIES) {
     const oldest = configuredByRepoPath.keys().next()
@@ -60,11 +62,13 @@ export async function getWorktreeSharedLinkPathsAsync(
   if (purpose === 'removal') {
     // An edit can revoke an exclusion, but must not make a link that status showed disposable.
     const cached = configuredByRepoPath.get(repo.path)
-    const [visible, hooks] = await Promise.all([
-      cached && cached.expiresAt > Date.now() ? cached.directories : null,
+    const visible = cached && cached.expiresAt > Date.now() ? cached.directories : null
+    const [previous, hooks] = await Promise.all([
+      // A stalled status cannot authorize deleting an untracked link.
+      visible && cached?.settled === undefined ? withTimeout(visible, 250, []) : visible,
       loadHooksAsync(repo.path)
     ])
-    const active = visible && new Set(visible)
+    const active = previous && new Set(previous)
     const current = hooks?.worktree?.sharedDirectories ?? []
     configured = active ? current.filter((path) => active.has(path)) : current
   } else {
@@ -79,21 +83,18 @@ export async function resolveWorktreeSharedDirectories(
   options: GitRuntimeOptions = {}
 ): Promise<string[]> {
   try {
-    const cached = configuredByRepoPath.get(repoPath)
+    const previous = configuredByRepoPath.get(repoPath)?.directories
     const { exists, hooks } = await readHooksFileAsync(repoPath, { includeEmpty: true })
     if (exists && !hooks) {
       return []
     }
     const configured = hooks?.worktree?.sharedDirectories ?? []
     // Publish even an empty list, without replacing a newer status or Stage All read.
-    if (cached && configuredByRepoPath.get(repoPath) === cached) {
-      const directories = Promise.resolve(configured)
-      cached.replacement = directories
-      configuredByRepoPath.set(repoPath, {
-        directories,
-        settled: configured,
-        expiresAt: Date.now() + CONFIGURED_SHARED_DIRECTORIES_CACHE_TTL_MS
-      })
+    const cached = configuredByRepoPath.get(repoPath)
+    if (cached && cached.directories === previous) {
+      cached.directories = Promise.resolve(configured)
+      cached.settled = configured
+      cached.expiresAt = Date.now() + CONFIGURED_SHARED_DIRECTORIES_CACHE_TTL_MS
     }
     if (configured.length === 0) {
       return []
