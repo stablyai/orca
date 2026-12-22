@@ -35,10 +35,12 @@ export async function releaseEphemeralVmRuntimeEnvironments(
       retireRemovedEnvironment(environment.id)
       continue
     }
-    const { closeOrcadManagedTunnel } =
+    const { captureOrcadManagedTunnelClose } =
       await import('../managed-server/lifecycle/orcad-managed-tunnel')
-    await closeOrcadManagedTunnel(environment.id).catch(() => undefined)
+    const close = captureOrcadManagedTunnelClose(environment.id)
     await removeManagedOrcadEnvironment(userDataPath, environment.id, revision)
-    retireRemovedEnvironment(environment.id)
+    if (await close()) {
+      retireRemovedEnvironment(environment.id)
+    }
   }
 }

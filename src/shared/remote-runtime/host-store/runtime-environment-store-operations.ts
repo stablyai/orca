@@ -33,6 +33,7 @@ import {
 } from '../host-catalog/runtime-environment-host-key-match'
 import {
   assertExpectedPairingRevision,
+  currentPairing,
   assertNoIndependentSshAccess,
   assertPairingReplaceableByAdd
 } from './runtime-environment-pairing-replace-guards'
@@ -155,7 +156,9 @@ export function removeEnvironment(
   assertNoIndependentSshAccess(environment)
   const store = readPersistedEnvironmentStore(userDataPath)
   const persisted = resolveEnvironmentFromStore(store, environment.id)
-  assertExpectedPairingRevision(persisted, expectedPairingRevision)
+  const current = currentPairing(userDataPath, persisted)
+  assertNoIndependentSshAccess(current)
+  assertExpectedPairingRevision(current, expectedPairingRevision, selector)
   const remaining = store.environments.filter((entry) => entry.id !== environment.id)
   writeEnvironmentStore(userDataPath, { version: 1, environments: remaining })
   // A leftover entry would read as stale anyway; dropping it keeps the sidecar from growing.

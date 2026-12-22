@@ -17,6 +17,7 @@ import {
 import type { OrcadManagedServing } from './orcad-managed-serving'
 import {
   activeTunnelMatches,
+  managedTunnelRelease,
   dropActiveOrcadTunnel,
   managedTunnelStillPaired,
   recordActiveOrcadTunnel,
@@ -175,18 +176,14 @@ export class OrcadManagedTunnelManager {
     return forward.localPort
   }
 
-  async close(environmentId: string): Promise<void> {
-    this.ownershipGenerations.set(
-      environmentId,
-      (this.ownershipGenerations.get(environmentId) ?? 0) + 1
-    )
-    const active = this.active.get(environmentId)
-    if (!active) {
-      return
-    }
-    this.active.delete(environmentId)
-    await this.forwards.removeForwardAndWait(active.forwardId)
-  }
+  private readonly release = managedTunnelRelease(
+    this.active,
+    this.ownershipGenerations,
+    () => this.managerGeneration,
+    (id) => this.forwards.removeForwardAndWait(id)
+  )
+  readonly close = this.release.close
+  readonly captureClose = this.release.captureClose
 
   async closeTarget(targetId: string): Promise<void> {
     const environmentIds = new Set([...this.buildTargets.keys(), ...this.active.keys()])

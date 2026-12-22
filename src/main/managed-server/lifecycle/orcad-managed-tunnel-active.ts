@@ -152,3 +152,40 @@ class OrcadTunnelSupersededError extends Error {
 export function supersededTunnelError(): Error {
   return new OrcadTunnelSupersededError()
 }
+
+export function managedTunnelRelease(
+  active: Map<string, ActiveOrcadTunnel>,
+  generations: Map<string, number>,
+  managerGeneration: () => number,
+  remove: (forwardId: string) => Promise<unknown>
+) {
+  const generation = (id: string) => generations.get(id) ?? 0
+  async function close(id: string): Promise<void> {
+    generations.set(id, generation(id) + 1)
+    const tunnel = active.get(id)
+    if (tunnel) {
+      active.delete(id)
+      await remove(tunnel.forwardId)
+    }
+  }
+
+  // Removing a stored pairing may race a rebuild or a new tunnel under the same ID.
+  function captureClose(id: string): () => Promise<boolean> {
+    const manager = managerGeneration()
+    const owner = generation(id)
+    const tunnel = active.get(id)
+    return async () => {
+      const live = active.get(id)
+      if (
+        managerGeneration() !== manager ||
+        generation(id) !== owner ||
+        (live !== undefined && live !== tunnel)
+      ) {
+        return false
+      }
+      await close(id).catch(() => undefined)
+      return managerGeneration() === manager && generation(id) === owner + 1 && !active.has(id)
+    }
+  }
+  return { close, captureClose }
+}

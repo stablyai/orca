@@ -69,7 +69,7 @@ export async function capturePairedRemoval(
     (revision() !== pairingRevision || getRuntimeEnvironmentRegistration(id) === registration)
   const owners = await captureWorkspaceVmOwners(worktreeId)
   return {
-    proof,
+    proof: { runtimeId: proof.runtimeId, revision, samePairing },
     samePairing,
     vmCleanup: {
       owners,

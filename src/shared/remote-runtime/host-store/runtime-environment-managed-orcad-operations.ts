@@ -1,4 +1,7 @@
-import { assertExpectedPairingRevision } from './runtime-environment-pairing-replace-guards'
+import {
+  assertExpectedPairingRevision,
+  currentPairing
+} from './runtime-environment-pairing-replace-guards'
 import { parsePairingCode } from '../pairing/pairing'
 import type { PairingOffer } from '../pairing/mobile-relay-pairing-offer'
 import {
@@ -97,9 +100,9 @@ export function removeManagedOrcadEnvironment(
 ): void {
   const store = readPersistedEnvironmentStore(userDataPath)
   const persisted = resolveEnvironmentFromStore(store, environmentId)
-  assertExpectedPairingRevision(persisted, expectedPairingRevision)
   // Throws before the store write when the entry is unreadable, so its link is never orphaned.
-  readCurrentRuntimeEnvironmentSidecarEntry(userDataPath, persisted)
+  const current = currentPairing(userDataPath, persisted)
+  assertExpectedPairingRevision(current, expectedPairingRevision, environmentId)
   const remaining = store.environments.filter((entry) => entry.id !== persisted.id)
   writeEnvironmentStore(userDataPath, { version: 1, environments: remaining })
   writeRuntimeEnvironmentSidecarEntry(userDataPath, remaining, persisted, null)

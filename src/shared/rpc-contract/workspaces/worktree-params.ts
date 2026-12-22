@@ -154,6 +154,7 @@ export const WorktreeRemoveRequest = lazyZodSchema(() =>
       hostId: OptionalExecutionHostId.unwrap(),
       worktree: z.object({
         selector: z.string().startsWith('id:').min(4),
+        receiptId: z.uuid().optional(),
         runtimeId: z.string().min(1)
       })
     })

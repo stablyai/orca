@@ -1,10 +1,10 @@
+import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { showNestedWorktreePreservedBranchesToast } from '@/components/sidebar/workspace-actions/deletion/nested-worktree-preserved-branches-toast'
 import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
-import type { RuntimeCapabilityProof } from '../../../../runtime/rpc/compatibility/runtime-capability-proof'
 import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import {
@@ -38,13 +38,14 @@ export async function dispatchWorktreeRemoval(args: {
   get: WorktreeSliceGet
   target: RuntimeClientTarget
   options: RemoveWorktreeOptions | undefined
-  proof?: RuntimeCapabilityProof
+  proof?: { runtimeId: string; revision: () => number; samePairing: () => boolean }
   /** Re-checks mid-flight ownership immediately before the destructive call. */
   assertCurrent: () => void
 }): Promise<RemoveWorktreeResult> {
+  const receiptId = args.proof ? createNonSecureContextUuid() : undefined
   let reply: RemoveWorktreeResult | WorktreeRemovalRefusedReply
   try {
-    reply = await requestWorktreeRemoval(args)
+    reply = await requestWorktreeRemoval(args, receiptId)
   } catch (error) {
     // An RPC failure that carries proof is the host's answer, not a lost reply.
     if (error instanceof RuntimeRpcCallError) {
@@ -58,25 +59,30 @@ export async function dispatchWorktreeRemoval(args: {
     if (args.options?.mode === 'forget-local' || !isWorktreeRemovalReplyLost(error)) {
       throw error
     }
-    if (args.proof) {
-      const row = await readConfirmedHostRow(args, args.proof, error)
-      if (!row) {
-        return {}
-      }
-      if (!row.removing) {
-        throw new Error(row.removalError ?? getUnfinishedWorktreeRemovalError())
-      }
+    const settle = () =>
+      settleLostWorktreeRemovalReply(args.get, {
+        worktreeId: args.worktreeId,
+        hostId: args.hostId,
+        replyError: error
+      })
+    if (!args.proof || !receiptId) {
+      await settle()
+      return {}
     }
-    // Why: the host may still be deleting; its listing answers what the lost reply would have.
-    await settleLostWorktreeRemovalReply(args.get, {
-      worktreeId: args.worktreeId,
-      hostId: args.hostId,
-      replyError: error
-    })
-    if (args.proof && (await readConfirmedHostRow(args, args.proof, error))) {
+    const read = () => readConfirmedHostRow(args, receiptId, error)
+    let confirmed = await read()
+    if (confirmed.row?.removing) {
+      await settle()
+      confirmed = await read()
+    }
+    if (confirmed.row) {
+      throw new Error(confirmed.row.removalError ?? getUnfinishedWorktreeRemovalError())
+    }
+    const { receipt } = confirmed
+    if (!receipt || receipt.worktreeId !== args.worktreeId || receipt.hostId !== args.hostId) {
       throw error
     }
-    return {}
+    reply = receipt.result
   }
   // The host answered: decode outside recovery, so no reply text can start it.
   const result = readWorktreeRemovalReply(reply)
@@ -87,28 +93,54 @@ export async function dispatchWorktreeRemoval(args: {
 
 // A replacement server's empty listing cannot confirm a lost reply.
 async function readConfirmedHostRow(
-  { worktreeId, target }: Parameters<typeof dispatchWorktreeRemoval>[0],
-  proof: RuntimeCapabilityProof,
+  {
+    worktreeId,
+    target,
+    proof,
+    skipArchive,
+    options
+  }: Parameters<typeof dispatchWorktreeRemoval>[0],
+  removalReceiptId: string,
   replyError: unknown
 ) {
+  if (!proof?.samePairing()) {
+    throw replyError
+  }
   const repo = getRepoIdFromWorktreeId(worktreeId)
-  const { result, _meta } = await callRuntimeRpcResponse<DetectedWorktreeListResult>(
-    target,
-    'worktree.detectedList',
-    { repo, acceptRepoCatalogKind: true },
-    {
-      expectedEnvironmentRuntimeId: proof.runtimeId,
-      expectedEnvironmentPairingRevision: proof.pairingRevision,
-      timeoutMs: 15_000
+  const read = () =>
+    callRuntimeRpcResponse<
+      DetectedWorktreeListResult & {
+        removalReceipt?: { worktreeId: string; hostId: string; result: RemoveWorktreeResult }
+      }
+    >(
+      target,
+      'worktree.detectedList',
+      { repo, acceptRepoCatalogKind: true, removalReceiptId },
+      {
+        expectedEnvironmentRuntimeId: proof.runtimeId,
+        expectedEnvironmentPairingRevision: proof.revision(),
+        timeoutMs: worktreeRemovalReplyTimeoutMs(
+          !skipArchive,
+          options?.approvedNestedWorktrees?.length
+        )
+      }
+    )
+  // Retry a broken connection once, only for the read. Only a deletion refusal may forget a stale mirror.
+  const { result, _meta } = await read().catch((error) => {
+    if (proof.samePairing() && isWorktreeRemovalReplyLost(error)) {
+      return read().catch(() => {
+        throw replyError
+      })
     }
-  ).catch(() => {
-    // Only the delete itself may authorize forgetting a stale mirror.
     throw replyError
   })
   if (_meta?.runtimeId !== proof.runtimeId || !result.authoritative || result.repoId !== repo) {
     throw replyError
   }
-  return result.worktrees.find((row) => row.id === worktreeId)
+  return {
+    row: result.worktrees.find((row) => row.id === worktreeId),
+    receipt: result.removalReceipt
+  }
 }
 
 function readWorktreeRemovalReply(
@@ -129,7 +161,8 @@ function readWorktreeRemovalReply(
 }
 
 async function requestWorktreeRemoval(
-  args: Parameters<typeof dispatchWorktreeRemoval>[0]
+  args: Parameters<typeof dispatchWorktreeRemoval>[0],
+  receiptId: string | undefined
 ): Promise<RemoveWorktreeResult | WorktreeRemovalRefusedReply> {
   const { worktreeId, hostId, force, skipArchive, target, options, proof } = args
   const forgetLocalOnly = options?.mode === 'forget-local'
@@ -165,7 +198,8 @@ async function requestWorktreeRemoval(
     target,
     'worktree.rm',
     {
-      worktree: proof ? { selector, runtimeId: proof.runtimeId } : selector,
+      worktree: proof ? { selector, runtimeId: proof.runtimeId, receiptId } : selector,
+      ...(proof ? { waitForBackgroundRemoval: true } : {}),
       ...(effectiveHostId ? { hostId: effectiveHostId } : {}),
       force,
       allowUnverifiedPtyStop: options?.allowUnverifiedPtyStop === true,
@@ -185,7 +219,7 @@ async function requestWorktreeRemoval(
         options?.approvedNestedWorktrees?.length
       ),
       expectedEnvironmentRuntimeId: proof?.runtimeId,
-      expectedEnvironmentPairingRevision: proof?.pairingRevision,
+      expectedEnvironmentPairingRevision: proof?.revision(),
       beforeSend,
       // Deleting a workspace is the user's act: it may wake an idle-stopped WSL host (#46567).
       wake: true
