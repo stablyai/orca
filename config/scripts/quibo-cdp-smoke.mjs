@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 // Walks the Layout B shell (or the legacy Factory tabs) over CDP and fails on any uncaught page or
-// console error, or on a screen that does not become selected. The app's page target and each Layout B
-// step's data are waited for (up to --ready-timeout-ms each), so it can start before the app;
-// --settle-ms is only extra time to catch late errors.
+// console error, or on a screen that does not become selected. It can start together with a cold dev
+// build: --app-timeout-ms covers the wait for the app's CDP port and page target, and
+// --ready-timeout-ms then covers the shell and each Layout B step's data. --settle-ms is only extra
+// time to catch late errors.
 // Usage: node config/scripts/quibo-cdp-smoke.mjs [--port 9229] [--out-dir <dir>] [--settle-ms 800]
-//   [--ready-timeout-ms 30000] [--theme dark|light|both] [--machines 2 | --notion]
+//   [--app-timeout-ms 240000] [--ready-timeout-ms 30000] [--theme dark|light|both]
+//   [--machines 2 | --notion]
 // --machines 2 adds the All Machines steps, with the second computer slow and then dropped, and
 // --notion the Notion-backed org's Tasks steps; the seeded engine must be started with the same
 // option. XFAIL marks a known gap, and it fails once it is fixed.
@@ -117,6 +119,14 @@ export function themesFor(theme) {
   return theme ? [theme] : [undefined]
 }
 
+function parseTimeoutMs(values, name) {
+  const timeoutMs = Number(values[name])
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1) {
+    throw new Error(`--${name} must be a positive integer, got "${values[name]}"`)
+  }
+  return timeoutMs
+}
+
 export function parseSmokeArgs(argv) {
   const { values } = parseArgs({
     args: argv,
@@ -124,6 +134,7 @@ export function parseSmokeArgs(argv) {
       port: { type: 'string', default: '9229' },
       'out-dir': { type: 'string' },
       'settle-ms': { type: 'string', default: '800' },
+      'app-timeout-ms': { type: 'string', default: '240000' },
       'ready-timeout-ms': { type: 'string', default: '30000' },
       theme: { type: 'string' },
       machines: { type: 'string', default: '1' },
@@ -138,12 +149,8 @@ export function parseSmokeArgs(argv) {
   if (!Number.isInteger(settleMs) || settleMs < 0) {
     throw new Error(`--settle-ms must be a non-negative integer, got "${values['settle-ms']}"`)
   }
-  const readyTimeoutMs = Number(values['ready-timeout-ms'])
-  if (!Number.isInteger(readyTimeoutMs) || readyTimeoutMs < 1) {
-    throw new Error(
-      `--ready-timeout-ms must be a positive integer, got "${values['ready-timeout-ms']}"`
-    )
-  }
+  const appTimeoutMs = parseTimeoutMs(values, 'app-timeout-ms')
+  const readyTimeoutMs = parseTimeoutMs(values, 'ready-timeout-ms')
   if (values.theme !== undefined && ![...THEMES, 'both'].includes(values.theme)) {
     throw new Error(`--theme must be dark, light or both, got "${values.theme}"`)
   }
@@ -157,6 +164,7 @@ export function parseSmokeArgs(argv) {
     port,
     outDir: values['out-dir'],
     settleMs,
+    appTimeoutMs,
     readyTimeoutMs,
     theme: values.theme,
     machines: Number(values.machines),
@@ -469,6 +477,7 @@ export async function runSmoke({
   port,
   outDir,
   settleMs,
+  appTimeoutMs,
   readyTimeoutMs,
   theme,
   machines = 1,
@@ -478,7 +487,8 @@ export async function runSmoke({
   connect = openCdpSession,
   machineStrings = realMachineStrings()
 }) {
-  const target = await waitForPageTarget(port, readyTimeoutMs, fetchImpl)
+  log(`Waiting for the app on CDP port ${port} (up to ${appTimeoutMs} ms)`)
+  const target = await waitForPageTarget(port, appTimeoutMs, fetchImpl)
   const session = connect(target.webSocketDebuggerUrl)
   const errorLog = createErrorLog()
   let currentStep = 'attach'

@@ -95,6 +95,7 @@ describe('smoke arguments', () => {
       port: 9229,
       outDir: undefined,
       settleMs: 800,
+      appTimeoutMs: 240000,
       readyTimeoutMs: 30000,
       machines: 1,
       notion: false
