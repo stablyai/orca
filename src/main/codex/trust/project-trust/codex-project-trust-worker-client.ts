@@ -24,6 +24,29 @@ const REQUEST_TIMEOUT_MS = 60_000
 // Grants come in launch bursts; release the idle V8 isolate promptly.
 const IDLE_TEARDOWN_MS = 10_000
 
+// The callback stays on the host. Only the account and home evidence cross the worker boundary.
+const homeChecks = new WeakMap<NamedCodexHomeGuard, () => void>()
+
+export function guardCodexHomeWrites(
+  guard: NamedCodexHomeGuard,
+  check: () => void
+): NamedCodexHomeGuard {
+  homeChecks.set(guard, check)
+  return guard
+}
+
+function stillWanted(request: CodexProjectTrustWorkerRequest): boolean {
+  if (!('guard' in request) || !request.guard) {
+    return true
+  }
+  try {
+    homeChecks.get(request.guard)?.()
+    return true
+  } catch {
+    return false
+  }
+}
+
 let queue: WorkerThreadRequestQueue<
   CodexProjectTrustWorkerRequest,
   CodexProjectTrustWorkerResponse
@@ -32,6 +55,7 @@ let queue: WorkerThreadRequestQueue<
 function getQueue(): NonNullable<typeof queue> {
   queue ??= new WorkerThreadRequestQueue({
     factory: spawnCodexProjectTrustWorker,
+    stillWanted,
     idleTeardownMs: IDLE_TEARDOWN_MS,
     maxConsecutiveDeaths: 2,
     // A timed-out worker can still be mid-write; never start a second ledger writer beside it.

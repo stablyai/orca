@@ -1,3 +1,4 @@
+import type * as HistoryLinks from './codex-account-history-links'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { basename, dirname, join } from 'node:path'
 import { withSpan } from '../../../observability/tracer'
@@ -24,6 +25,12 @@ import {
 } from '../../../telemetry/codex-history-move-telemetry'
 import { isLinkedDirectory } from '../../../filesystem/merged-directory-link'
 import { CodexAccountCopiesCleanupRun } from './codex-account-copies-cleanup-run'
+
+type PassOptions = {
+  forLaunch?: boolean
+  stillWanted?: () => boolean
+  beforePass?: () => Promise<void>
+}
 
 const BUSY_RETRY_MS = 5 * 60_000
 // Retries start outside any pass's trace, so each is its own trace instead of nesting forever.
@@ -149,15 +156,7 @@ export class CodexAccountHistoryPasses {
   }
 
   /** `forLaunch`: a launch waits on it, so it goes ahead of queued background passes. */
-  run(
-    accountHome: string,
-    shared: boolean,
-    options: {
-      forLaunch?: boolean
-      stillWanted?: () => boolean
-      beforePass?: () => Promise<void>
-    } = {}
-  ): Promise<void> {
+  run(accountHome: string, shared: boolean, options: PassOptions = {}): Promise<void> {
     const key = normalizeHome(accountHome)
     if (shared && this.busyRetries.has(key) && !this.requests.has(key)) {
       // Found busy and nothing queued for it: its retry looks again within five minutes. A launch
@@ -240,10 +239,11 @@ export class CodexAccountHistoryPasses {
     key: string,
     accountHome: string,
     shared: boolean,
-    options: { forLaunch?: boolean; beforePass?: () => Promise<void> }
+    options: PassOptions
   ): Promise<void> {
     // A pass may move files in that home's folders: no copy is deleted beside it.
     await this.copiesCleanup.stop()
+    const links = options.beforePass ? await import('./codex-account-history-links') : undefined
     if (options.beforePass) {
       await options.beforePass()
     }
@@ -251,7 +251,7 @@ export class CodexAccountHistoryPasses {
     // Recorded in the trace log, so a home that never moves shows why.
     const outcome = await withSpan('codex-account-history.pass', async (span) => {
       span.setAttribute('account', basename(dirname(accountHome)))
-      const result = await this.passOutcome(key, accountHome, shared)
+      const result = await this.passOutcome(key, accountHome, shared, links)
       span.setAttribute('outcome', result)
       return result
     })
@@ -275,7 +275,12 @@ export class CodexAccountHistoryPasses {
     return pending ? Promise.resolve() : this.moveReport.report(this.censusHomes)
   }
 
-  private async passOutcome(key: string, accountHome: string, shared: boolean): Promise<string> {
+  private async passOutcome(
+    key: string,
+    accountHome: string,
+    shared: boolean,
+    links?: typeof HistoryLinks
+  ): Promise<string> {
     const storeHome = getSystemCodexHomePath()
     const onWarning = (error: unknown): void => {
       console.warn('[codex-account-history] Account history was not fully shared:', error)
@@ -284,7 +289,7 @@ export class CodexAccountHistoryPasses {
     this.cancelRetry(key)
     try {
       const { shareCodexAccountHistory, unshareCodexAccountHistory } =
-        await import('./codex-account-history-links')
+        links ?? (await import('./codex-account-history-links'))
       if (!shared) {
         this.lockFolderFailedAt.delete(key)
         if (await unshareCodexAccountHistory({ accountHome, storeHome, onWarning })) {
