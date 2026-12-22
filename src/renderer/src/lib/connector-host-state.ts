@@ -11,7 +11,6 @@ import { followProviderReturn } from './browser-return-watch'
 import { onBotsChanged } from './bots-changed-window-event'
 import {
   connectionReadStamp,
-  followWindowReturns,
   isConnectionAnswerKept,
   isConnectionReadCurrent,
   type ConnectionAnswer,
@@ -317,22 +316,13 @@ export function createConnectorHostState<View>({
     awaitChange,
     /** The last state read, without asking the cloud again (a card on the same page asks). */
     useRead: (hostId: ExecutionHostId): View => useSyncExternalStore(subscribe, () => read(hostId)),
-    /** The host's state, asked for when shown and on returns to Orca unless kept; `shown` false only
-     *  subscribes. */
+    /** The host's state, asked for when shown unless kept; `shown` false only subscribes. */
     useView: (hostId: ExecutionHostId, shown = true): View => {
       const current = useSyncExternalStore(subscribe, () => read(hostId))
       useEffect(() => {
-        if (!shown) {
-          return
+        if (shown) {
+          void readOnShow(hostId)
         }
-        void readOnShow(hostId)
-        // A running wait follows returns itself.
-        return followWindowReturns(() => {
-          const { answer, awaiting } = hostOf(hostId)
-          return answer && !awaiting
-            ? { answer, connector, ask: () => void readOnShow(hostId) }
-            : null
-        })
       }, [hostId, shown])
       useEffect(
         () => (shown && followBotsSettings ? followHost(hostId) : undefined),

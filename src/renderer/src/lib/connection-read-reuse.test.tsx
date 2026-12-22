@@ -118,18 +118,15 @@ afterEach(() => {
 })
 
 describe.each(Object.entries(READS))('a healthy %s answer', (_name, { method, useRead }) => {
-  it('is kept for five minutes, on a new look and on a return to the window', async () => {
+  it('is kept for five minutes', async () => {
     await visit(useRead)
     await pass(4 * MINUTE)
     const again = await visit(useRead)
     expect(again.first).toMatchObject({ status: 'ready' })
-    const view = renderHook(() => useRead())
-    await focusWindow()
     expect(asked(method)).toBe(1)
     await pass(MINUTE)
-    await focusWindow()
+    await visit(useRead)
     expect(asked(method)).toBe(2)
-    view.unmount()
     // A clock set back does not stretch it.
     vi.setSystemTime(Date.now() - 60 * MINUTE)
     await visit(useRead)
@@ -173,22 +170,12 @@ it.each([
   ['Linear', 'not installed', { workspaces: [space, { ...space, installed: false }] }],
   ['Discord', 'not linked', { ...discord, accounts: [] }],
   ['Discord', 'not joined', { ...discord, guilds: [{ ...guild, joined: false }] }]
-])('%s %s is asked for on every look and return', async (name, _state, value) => {
+])('%s %s is asked for on every look', async (name, _state, value) => {
   const { method, useRead } = READS[name]!
   host.answer = () => (value ? { ok: true, value } : { ok: false, error: 'offline' })
   await visit(useRead)
-  const view = renderHook(() => useRead())
-  await flush()
+  await visit(useRead)
   expect(asked(method)).toBe(2)
-  host.answer = answerHealthy
-  await focusWindow()
-  expect(asked(method)).toBe(2)
-  await pass(MINUTE)
-  await focusWindow()
-  await pass(MINUTE)
-  await focusWindow()
-  expect(asked(method)).toBe(3)
-  view.unmount()
 })
 
 it('an answer without a workspace or server a bot is connected to is never kept', async () => {
@@ -268,7 +255,7 @@ describe.each(Object.entries(CONNECTORS))('%s setups', (name, connector) => {
     expect(asked(method)).toBe(6)
   })
 
-  it('keep nothing while open and for ten minutes after, also on a return to the window', async () => {
+  it('keep nothing while open and for ten minutes after', async () => {
     await visit(useRead)
     // As a dialog mounts: its own effect after its content's.
     const setup = renderHook(() => {
@@ -282,27 +269,38 @@ describe.each(Object.entries(CONNECTORS))('%s setups', (name, connector) => {
     await visit(useRead)
     expect(asked(method)).toBe(4)
     setup.unmount()
-    const view = renderHook(() => useRead())
-    await flush()
-    expect(asked(method)).toBe(5)
     await pass(9 * MINUTE)
-    await focusWindow()
+    await visit(useRead)
+    await visit(useRead)
     expect(asked(method)).toBe(6)
+    // Asked within the ten minutes, so it may miss a setup finished since.
     await pass(MINUTE)
-    await focusWindow()
-    expect(asked(method)).toBe(6)
-    view.unmount()
+    await visit(useRead)
+    await visit(useRead)
+    expect(asked(method)).toBe(7)
   })
 })
 
-it('nothing is kept while a change at the provider is waited for, nor just after', async () => {
+it('nothing is kept while a change at the provider is waited for, nor after the wait ran out', async () => {
   await visit(useGitHub)
   const waiting = awaitGitHubChange(LOCAL)
   await visit(useGitHub)
   expect(asked(GITHUB)).toBe(2)
-  stopAwaitingGitHub(LOCAL, waiting)
+  await pass(21 * MINUTE)
+  host.calls.length = 0
   await visit(useGitHub)
-  expect(asked(GITHUB)).toBe(3)
+  await visit(useGitHub)
+  expect(asked(GITHUB)).toBe(2)
+  stopAwaitingGitHub(LOCAL, waiting)
+})
+
+it('a wait counts as a setup, also once it is stopped', async () => {
+  stopAwaitingGitHub(LOCAL, awaitGitHubChange(LOCAL))
+  await flush()
+  host.calls.length = 0
+  await visit(useGitHub)
+  await visit(useGitHub)
+  expect(asked(GITHUB)).toBe(2)
 })
 
 it('answers are kept per bot and per computer', async () => {
@@ -325,34 +323,20 @@ const usePage = (): void => {
   useBotDiscord(LOCAL)
 }
 
-it('a return asks at once after a setup closed, then once a minute', async () => {
+it('a return asks only Slack, once a minute, and not while its answer is kept', async () => {
   const view = renderHook(() => usePage())
   await flush()
-  await pass(10_000)
-  renderHook(() => useConnectorSetupOpen('github', true)).unmount()
-  host.calls.length = 0
-  for (let back = 0; back < 6; back++) {
-    await focusWindow()
-    await pass(10_000)
-  }
-  expect(host.calls.map((call) => call.method)).toEqual([GITHUB])
+  await pass(4 * MINUTE)
   await focusWindow()
-  expect(asked(GITHUB)).toBe(2)
-  view.unmount()
-})
-
-it('returns ask about one of several failed answers a minute, each in turn', async () => {
-  host.answer = () => ({ ok: false, error: 'offline' })
-  const view = renderHook(() => usePage())
-  await flush()
-  host.calls.length = 0
-  for (let back = 0; back < 4; back++) {
-    await pass(MINUTE)
-    await focusWindow()
-    await focusWindow()
-  }
   expect(host.calls).toHaveLength(4)
-  expect(new Set(host.calls.map((call) => call.method)).size).toBe(4)
+  renderHook(() => useConnectorSetupOpen('slack', true)).unmount()
+  host.calls.length = 0
+  await focusWindow()
+  await pass(MINUTE - 1)
+  await focusWindow()
+  await pass(1)
+  await focusWindow()
+  expect(host.calls.map((call) => call.method)).toEqual(['bots.slack.state', 'bots.slack.state'])
   view.unmount()
 })
 
@@ -377,10 +361,6 @@ it.each([
     await pass(3 * MINUTE)
     await focusWindow()
   }
-  expect(host.calls.length).toBeLessThanOrEqual(20)
-  // Each in turn, so none stays old on a page left open.
-  for (const { method } of Object.values(READS)) {
-    expect(asked(method)).toBeGreaterThanOrEqual(4)
-  }
+  expect(host.calls).toHaveLength(10)
   view.unmount()
 })

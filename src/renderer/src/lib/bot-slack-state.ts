@@ -11,7 +11,6 @@ import { hostConnectorAccount, useHostConnectorAccount } from './signed-in-orca-
 import { followProviderReturn } from './browser-return-watch'
 import {
   connectionReadStamp,
-  followWindowReturns,
   isConnectionAnswerKept,
   isConnectionReadCurrent,
   type ConnectionAnswer,
@@ -64,13 +63,15 @@ const setupOf = (view: BotSlackView, bot: BotRef): ConnectionSetup => {
 
 const LOADING: BotSlackView = { status: 'loading' }
 // How often a shown bot whose app waits for its install asks whether Slack finished it, and for how
-// long; after that, and for every other shown bot, a return to Orca's window reads again once its
-// answer is no longer kept (`followWindowReturns`).
+// long; after that, and for every other shown bot, a return to Orca's window reads again at most
+// every ON_FOCUS_MS, once its answer is no longer kept.
 const INSTALL_POLL_MS = 3_000
 const INSTALL_POLL_FOR_MS = 10 * 60_000
+const ON_FOCUS_MS = 60_000
 
 const views = new Map<string, BotSlackView>()
 const latestRequest = new Map<string, number>()
+const lastAsked = new Map<string, number>()
 /** What the last answer said, and when it was asked for. */
 const answers = new Map<string, ConnectionAnswer>()
 const listeners = new Set<() => void>()
@@ -93,6 +94,7 @@ const inFlight = new Map<string, { asked: Promise<BotSlackView>; stamp: Connecti
  */
 export function refreshBotSlack(bot: BotRef, background = false): Promise<BotSlackView> {
   const key = readKey(bot)
+  lastAsked.set(key, Date.now())
   const stamp = connectionReadStamp(bot.hostId)
   const asked = askBotSlack(bot, stamp, background)
   const current = { asked, stamp }
@@ -233,6 +235,12 @@ export function slackReturnUrl(authorizeUrl: string): string | null {
   }
 }
 
+function readOnFocus(bot: BotRef): void {
+  if (Date.now() - (lastAsked.get(readKey(bot)) ?? 0) >= ON_FOCUS_MS) {
+    void readBotSlackOnDemand(bot)
+  }
+}
+
 /** The bot's Slack state, asked for when shown and on returns to Orca unless kept, and never
  *  followed: for names. */
 export function useBotSlackSnapshot(bot: BotRef | null): BotSlackView {
@@ -247,13 +255,9 @@ function useShownBotSlack(ref: BotRef | null): BotSlackView {
       return
     }
     void readBotSlackOnDemand(ref)
-    return followWindowReturns(() => {
-      const answer = answers.get(readKey(ref))
-      // A running poll follows returns itself.
-      return answer && !polls.has(botRefKey(ref))
-        ? { answer, connector: 'slack', ask: () => void readBotSlackOnDemand(ref) }
-        : null
-    })
+    const onFocus = (): void => readOnFocus(ref)
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
   }, [ref, account])
   return view
 }
