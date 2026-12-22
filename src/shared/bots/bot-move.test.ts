@@ -91,6 +91,8 @@ describe('a bot move', () => {
     const long = oldBotName('x'.repeat(64), 64)
     expect(long).toHaveLength(64)
     expect(long.endsWith(' (old)')).toBe(true)
+    // An emoji at the cut is dropped whole, never half.
+    expect(oldBotName(`a${'🎉'.repeat(31)}`, 64)).toBe(`a${'🎉'.repeat(28)} (old)`)
   })
 
   it('is set on the bot record by a host update and cleared by null', () => {
