@@ -249,3 +249,83 @@ describe('structuredAgentSessionTurnReply bot answer', () => {
     expect(botReply([say('NO_REPLY'), boundary, statusA, say('NO_REPLY')])).toEqual(quiet)
   })
 })
+
+describe('a question the bot asked without waiting', () => {
+  const question = 'Which color should I use?'
+  const ask = (title: string, options?: string[]): AgentJournalItemBody => ({
+    kind: 'message',
+    role: 'assistant',
+    blocks: [
+      { type: 'text', text: [title, ...(options ?? []).map((o) => `- ${o}`)].join('\n') },
+      {
+        type: 'tool-call',
+        name: 'request_user_input_async',
+        callId: 'ask-1',
+        input: { questions: [{ title, ...(options ? { options } : {}) }] }
+      }
+    ]
+  })
+  const person = (fields: object = {}): AgentJournalItemBody => ({
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'Blue.' }],
+    ...fields
+  })
+  const choices = ask(question, ['Blue', 'Green'])
+  const withChoices = `${question}\n- Blue\n- Green`
+
+  it.each<[string, AgentJournalItemBody[], string]>([
+    ['asked and nothing after', [ask(question)], question],
+    ['then an exact copy', [ask(question), say(` ${question}\n`)], question],
+    ['then NO_REPLY', [ask(question), say('NO_REPLY')], question],
+    ['then other text', [ask(question), say('Draft ready.')], `${question}\n\nDraft ready.`],
+    ['with choices, then a copy without them', [choices, say(question)], withChoices],
+    ['with choices, then a full copy', [choices, say(withChoices)], withChoices],
+    [
+      'then a tool and other text',
+      [ask(question), call, say('Draft ready.')],
+      `${question}\n\nDraft ready.`
+    ],
+    ['then a tool and NO_REPLY', [ask(question), call, say('NO_REPLY')], question],
+    ['then a tool and nothing', [ask(question), call], question],
+    ['then a tool and an exact copy', [ask(question), call, say(question)], question],
+    [
+      'before two tools, with commentary around it',
+      [say('Looking.'), ask(question), say('Still looking.'), call, diff, say('Draft ready.')],
+      `${question}\n\nDraft ready.`
+    ],
+    ['asked twice', [ask(question), call, ask(question)], question],
+    [
+      'two questions, in order',
+      [ask(question), call, ask('Which size?'), call, say('NO_REPLY')],
+      `${question}\n\nWhich size?`
+    ],
+    [
+      'then a longer message that contains it',
+      [ask(question), say(`Draft ready. ${question}`)],
+      `${question}\n\nDraft ready. ${question}`
+    ],
+    [
+      'then a message from another agent',
+      [
+        ask(question),
+        person({ from: { kind: 'agent', senders: [], orchestration: null } }),
+        call,
+        say('Draft ready.')
+      ],
+      `${question}\n\nDraft ready.`
+    ]
+  ])('reaches the person once: %s', (_, bodies, reply) => {
+    expect(botReply(bodies)).toEqual(answered(reply))
+  })
+
+  it('is left out once a person answered it in the turn', () => {
+    expect(botReply([ask(question), person(), call, say('Used blue.')])).toEqual(
+      answered('Used blue.')
+    )
+    expect(botReply([ask(question), person(), call, say('NO_REPLY')])).toEqual(quiet)
+    expect(
+      botReply([ask(question), person(), ask('Which size?'), call, say('Used blue.')])
+    ).toEqual(answered('Which size?\n\nUsed blue.'))
+  })
+})
