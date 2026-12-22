@@ -13,6 +13,8 @@ export type LarkRoutedMessage = {
   text: string
   role: 'owner' | 'member'
   senderName?: string
+  /** Our own assistant that wrote it on the sender's behalf. */
+  via?: { userId: string; name: string }
   isGroup: boolean
   mentionedBot?: boolean
   existingThreadId?: string

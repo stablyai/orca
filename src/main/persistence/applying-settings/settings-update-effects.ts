@@ -10,6 +10,28 @@ import { createAgentModelCatalogSettingsExpiry } from '../../native-chat/agent-m
 import { agentModelCatalogStore } from '../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import type { SettingsMutationOperations } from './settings-update'
 
+export function normalizeBooleanSettings(
+  updates: Partial<GlobalSettings>,
+  sanitizedUpdates: Partial<GlobalSettings>
+): void {
+  // Normalize at the store boundary so every writer rejects truthy non-booleans.
+  if ('keepScreenOn' in updates) {
+    sanitizedUpdates.keepScreenOn = updates.keepScreenOn === true
+  }
+  if ('minimizeToTrayOnClose' in updates) {
+    sanitizedUpdates.minimizeToTrayOnClose = updates.minimizeToTrayOnClose === true
+  }
+  if ('showMenuBarIcon' in updates) {
+    sanitizedUpdates.showMenuBarIcon = updates.showMenuBarIcon === true
+  }
+  if ('linuxTilingWindowMode' in updates) {
+    sanitizedUpdates.linuxTilingWindowMode = updates.linuxTilingWindowMode === true
+  }
+  if ('artifactSharingEnabled' in updates) {
+    sanitizedUpdates.artifactSharingEnabled = updates.artifactSharingEnabled === true
+  }
+}
+
 /**
  * Normalizes the requirement flag, then refuses a new session cookie (a credential save) before
  * state is replaced when OS-backed protection is required without trusted sealing. Malformed

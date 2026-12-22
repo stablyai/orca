@@ -1,4 +1,9 @@
-import { guardRequireOsBackedCookieSave, publishSettingsUpdate } from './settings-update-effects'
+import { applySidebarIntroUpdate } from '../../../shared/settings/sidebar-sections-intro'
+import {
+  guardRequireOsBackedCookieSave,
+  normalizeBooleanSettings,
+  publishSettingsUpdate
+} from './settings-update-effects'
 import { legacyChatPermissionWrite } from './legacy-chat-permission-write'
 import { stampDefaultOnMigrationGuards } from './default-on-migration-guards'
 import { normalizeNativeChatAppearanceSettings } from '../../../shared/native-chat/settings/native-chat-appearance-settings'
@@ -62,6 +67,7 @@ export function updateSettings(
   options: { notifyListeners?: boolean; originWebContentsId?: number } = {}
 ): GlobalSettings {
   const sanitizedUpdates = normalizeWorkspaceDirSetting(stripRetiredGlobalSettings(updates))
+  applySidebarIntroUpdate(operations.state.settings, sanitizedUpdates)
   applyProviderAccountOrderUpdate(operations.state.settings, sanitizedUpdates)
   applyAutomaticAccountSwitchSettingsUpdate(operations.state.settings, updates, sanitizedUpdates)
   if (
@@ -82,22 +88,7 @@ export function updateSettings(
     // Every writer (settings, Ghostty import) mirrors the legacy switch an older Orca reads after rollback.
     sanitizedUpdates.windowBackgroundBlur = windowMaterial !== 'off'
   }
-  // Normalize at the store boundary so every writer rejects truthy non-booleans.
-  if ('keepScreenOn' in updates) {
-    sanitizedUpdates.keepScreenOn = updates.keepScreenOn === true
-  }
-  if ('minimizeToTrayOnClose' in updates) {
-    sanitizedUpdates.minimizeToTrayOnClose = updates.minimizeToTrayOnClose === true
-  }
-  if ('showMenuBarIcon' in updates) {
-    sanitizedUpdates.showMenuBarIcon = updates.showMenuBarIcon === true
-  }
-  if ('linuxTilingWindowMode' in updates) {
-    sanitizedUpdates.linuxTilingWindowMode = updates.linuxTilingWindowMode === true
-  }
-  if ('artifactSharingEnabled' in updates) {
-    sanitizedUpdates.artifactSharingEnabled = updates.artifactSharingEnabled === true
-  }
+  normalizeBooleanSettings(updates, sanitizedUpdates)
   guardRequireOsBackedCookieSave(
     operations.state.settings,
     updates,
