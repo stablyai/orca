@@ -19,7 +19,10 @@ import {
   watchOrcadBrowserInstallPark
 } from './orcad-browser-install-park'
 import { openServeBundlePark } from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-park'
-import { ORCAD_BROWSER_PARK_LABEL } from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
+import {
+  isProcessAlive,
+  ORCAD_BROWSER_PARK_LABEL
+} from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { ORCA_SERVE_APPIMAGE_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 
@@ -54,13 +57,20 @@ type ExecutableProbe = 'ok' | 'missing' | 'not_executable'
 export class OrcadBrowserCleanupError extends AggregateError {}
 
 async function cleanupFailedProvider(
-  processHandle: { stop(): Promise<void> },
+  processHandle: { pid?(): number | null; stop(): Promise<void> },
   startupError: unknown
 ): Promise<never> {
+  const pid = processHandle.pid?.() ?? null
   try {
     await processHandle.stop()
   } catch (cleanupError) {
     throw new OrcadBrowserCleanupError([startupError, cleanupError], 'orcad_browser_cleanup_failed')
+  }
+  if (pid !== null && isProcessAlive(pid)) {
+    throw new OrcadBrowserCleanupError(
+      [startupError, new Error(`Browser sidecar pid ${pid} did not exit during cleanup`)],
+      'orcad_browser_cleanup_failed'
+    )
   }
   throw startupError
 }
@@ -196,6 +206,7 @@ async function startElectronServeProvider(
     start: async (restartSignal: AbortSignal) => {
       try {
         await processHandle.start(restartSignal)
+        setRuntimeBrowserUnavailableCause(null)
       } catch (error) {
         await processHandle.stop()
         throw error
@@ -249,7 +260,9 @@ export async function resolveOrcadBrowserProvider(
         options.signal,
         environment
       )
-      setRuntimeBrowserUnavailableCause(null)
+      if (started.isAvailable()) {
+        setRuntimeBrowserUnavailableCause(null)
+      }
       return started
     } catch (error) {
       if (error instanceof OrcadBrowserCleanupError) {

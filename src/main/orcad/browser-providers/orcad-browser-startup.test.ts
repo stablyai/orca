@@ -203,6 +203,58 @@ describe('orcad browser startup recovery', () => {
 
     await handle.stop()
   })
+
+  it('settles an aborted or timed-out caller without cancelling shared background recovery', async () => {
+    vi.useFakeTimers()
+
+    let retrySignal: AbortSignal | undefined
+    let finishRetry!: (provider: browserProviderModule.OrcadBrowserProvider | null) => void
+    let attempts = 0
+    vi.spyOn(browserProviderModule, 'resolveOrcadBrowserProvider').mockImplementation(
+      async ({ signal }) => {
+        attempts += 1
+        if (attempts === 1) {
+          return null
+        }
+        retrySignal = signal
+        return new Promise((resolve) => {
+          finishRetry = resolve
+        })
+      }
+    )
+
+    const handle = startOrcadBrowserProvider({ userDataPath: '/tmp/unused-orcad-test' })
+    await handle.ready
+    await vi.advanceTimersByTimeAsync(30_000)
+
+    const commands = createRuntimeBrowserCommands(minimalHost())
+    const callerAbort = new AbortController()
+    const abortedCall = commands
+      .browserEval({ expression: '1' }, callerAbort.signal)
+      .catch((error: unknown) => error)
+    const timedOutCall = commands.browserTabList({}).catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(attempts).toBe(2)
+
+    callerAbort.abort(new Error('caller cancelled'))
+    await expect(abortedCall).resolves.toMatchObject({ message: 'caller cancelled' })
+    expect(retrySignal?.aborted).toBe(false)
+
+    await vi.advanceTimersByTimeAsync(10_000)
+    await expect(timedOutCall).resolves.toMatchObject({ code: 'browser_unavailable' })
+    expect(retrySignal?.aborted).toBe(false)
+
+    const stop = vi.fn(async () => undefined)
+    finishRetry(fakeProvider(stop))
+    await vi.advanceTimersByTimeAsync(0)
+    await expect(commands.browserTabList({})).resolves.toEqual({
+      tabs: [{ browserPageId: 'p1', active: true }]
+    })
+    expect(attempts).toBe(2)
+
+    await handle.stop()
+    expect(stop).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('launchElectronSidecarRuntime child output capture', () => {
