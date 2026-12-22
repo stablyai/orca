@@ -310,6 +310,12 @@
   border-radius: 0;
 }
 
+[data-tab-id][data-pane-drop-tab] {
+  outline: 2px solid var(--chart-2);
+  outline-offset: -2px;
+  border-radius: var(--radius-md);
+}
+
 .tab-drop-overlay__label {
   font-size: 11px;
   color: var(--primary-foreground);
