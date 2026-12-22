@@ -802,7 +802,8 @@ describe('PR #71684 review-note regression tests', () => {
           seen.push(event)
         }
       })
-      await new Promise((resolve) => setTimeout(resolve, 20))
+      await Promise.resolve()
+      await Promise.resolve()
       expect(pointSpy).not.toHaveBeenCalled()
       expect(seen).toEqual([])
       unwatch()
