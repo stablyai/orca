@@ -76,15 +76,6 @@ export async function matchesWorktreeLink(
   }
   // Compare the pointer rather than following it. The shared directory may already be gone.
   const pointer = await readlink(path)
-  // A parent step after a directory may cross a symlink before the kernel applies it.
-  const parts = pointer.split(sep === '\\' ? /[\\/]/ : '/')
-  const lastParent = parts.lastIndexOf('..')
-  if (
-    lastParent > 0 &&
-    parts.slice(0, lastParent).some((part) => part && part !== '.' && part !== '..')
-  ) {
-    return false
-  }
   const dest = resolveGitPathValue(dirname(path), pointer, options)
   if (!dest) {
     return false
@@ -92,7 +83,28 @@ export async function matchesWorktreeLink(
   const primary = resolveWorktreeHostPath(options.primaryPath, options) ?? options.primaryPath
   const target = linkPathKey(dest)
   const matches = (base: string) => linkPathKey(resolve(base, rel)) === target
-  return matches(primary) || matches(await realpath(primary))
+  if (!matches(primary) && !matches(await realpath(primary))) {
+    return false
+  }
+  // A directory before ".." can be a link, which the kernel follows before going up.
+  const parts = pointer.split(sep === '\\' ? /[\\/]/ : '/')
+  const lastParent = parts.lastIndexOf('..')
+  for (let i = 0; i < lastParent; i++) {
+    const part = parts[i]
+    if (
+      !part ||
+      part === '.' ||
+      part === '..' ||
+      (sep === '\\' && i === 0 && WINDOWS_DRIVE_DESIGNATOR.test(part))
+    ) {
+      continue
+    }
+    const prefix = resolveGitPathValue(dirname(path), parts.slice(0, i + 1).join('/'), options)
+    if (!prefix || !(await lstat(prefix)).isDirectory()) {
+      return false
+    }
+  }
+  return true
 }
 
 export async function findExistingWorktreeSymlinkPaths(

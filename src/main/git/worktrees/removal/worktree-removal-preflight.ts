@@ -9,9 +9,8 @@ import {
 } from '../../../../shared/worktree/removal/removal'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import type { GitExecOptions } from '../../command-runner/git-exec-options'
-import { forEachPorcelainV1Record } from '../../source-control/status/porcelain-v1-records'
+import { getBlockingUntrackedStatusEntries } from './worktree-removal-shared-links'
 import { resolveGitDir } from '../../source-control/resolve-git-dir'
-import { findContainingLink } from '../../../../shared/git/paths/git-shared-link-rows'
 import type {
   GitWorktreeExecOptions,
   WorktreeRemovalPreflightOptions
@@ -136,7 +135,15 @@ export async function assertWorktreeCleanForRemoval(
   })
   // Use the same entries for the verdict and the error message.
   const blockingEntries = useNullTerminatedStatus
-    ? getBlockingUntrackedStatusEntries(stdout, ignoredUntrackedPaths, observedUntrackedLinks)
+    ? await getBlockingUntrackedStatusEntries(
+        stdout,
+        ignoredUntrackedPaths,
+        execution,
+        observedUntrackedLinks
+      ).catch((error: unknown) => {
+        // An index lookup failure cannot establish that a junction is safe to remove.
+        throw new WorktreeStatusRefusal(error instanceof Error ? error.message : String(error))
+      })
     : null
   if (blockingEntries ? blockingEntries.length === 0 : !stdout.trim()) {
     // Removal forces past Git's submodule refusal only if no submodule work is lost; else refuse before teardown.
@@ -298,30 +305,4 @@ async function containsSubmoduleCheckout(
     }
   }
   return false
-}
-
-/** Exclude only the untracked shared links tolerated by the caller. */
-function getBlockingUntrackedStatusEntries(
-  status: string,
-  ignoredUntrackedPaths: readonly string[],
-  observedUntrackedLinks?: Set<string>
-): string[] {
-  const ignored = ignoredUntrackedPaths
-    .map((entry) =>
-      entry
-        .trim()
-        .replace(/^[\\/]+/, '')
-        .replace(/\\/g, '/')
-    )
-    .filter((entry) => entry && !entry.split('/').includes('..'))
-  const blocking: string[] = []
-  forEachPorcelainV1Record(status, (entry, originalPath) => {
-    const link = entry.startsWith('?? ') && findContainingLink(entry.slice(3), ignored)
-    if (link) {
-      observedUntrackedLinks?.add(link)
-      return
-    }
-    blocking.push(originalPath ? `${entry.slice(0, 3)}${originalPath} -> ${entry.slice(3)}` : entry)
-  })
-  return blocking
 }
