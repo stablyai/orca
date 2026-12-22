@@ -163,7 +163,7 @@ export function useNativeChatReaderScrollInput(
   /** A gesture from a surface the transcript's own handlers never hear: reported where the view is now. */
   forwardedGesture: (gesture: ReaderGesture) => void
   /** A find step moves the transcript for the reader, so it ends following like a gesture. */
-  revealFindMatch: (match: Range, bar: DOMRectReadOnly | null) => void
+  revealFindMatch: (match: Range, bar: DOMRectReadOnly | null, align?: 'center') => void
 } {
   const onReaderScroll = useCallback(() => {
     onScrollInput()
@@ -198,14 +198,14 @@ export function useNativeChatReaderScrollInput(
     [onLeaveEnd, onReaderAct, onScrollGesture, onReaderScroll, scrollRef]
   )
   const revealFindMatch = useCallback(
-    (match: Range, bar: DOMRectReadOnly | null) => {
+    (match: Range, bar: DOMRectReadOnly | null, align?: 'center') => {
       const transcript = scrollRef.current
       if (!transcript) {
         return
       }
       const geometry = nativeChatFindGeometry(transcript)
       geometry.scrollIntoBoxes(match)
-      if (geometry.inView(match, bar)) {
+      if (align !== 'center' && geometry.inView(match, bar)) {
         return
       }
       const delta = nativeChatFindScrollDelta(match.getBoundingClientRect(), geometry.view(), bar)

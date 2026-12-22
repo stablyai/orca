@@ -21,10 +21,11 @@ export type NativeChatAnnotationNavigation = Partial<
 function scrollAnnotationRangeIntoView(
   root: HTMLElement,
   range: Range,
-  revealMatch?: NativeChatMessageListHandle['revealFindMatch']
+  revealMatch?: NativeChatMessageListHandle['revealFindMatch'],
+  align?: 'center'
 ): void {
   if (revealMatch) {
-    revealMatch(range, null)
+    revealMatch(range, null, align)
     return
   }
   const transcript = root.querySelector<HTMLElement>('[data-native-chat-scroll]')
@@ -32,7 +33,7 @@ function scrollAnnotationRangeIntoView(
   if (transcript && rect && (rect.width > 0 || rect.height > 0)) {
     const geometry = nativeChatFindGeometry(transcript)
     geometry.scrollIntoBoxes(range)
-    if (geometry.inView(range, null)) {
+    if (align !== 'center' && geometry.inView(range, null)) {
       return
     }
     const delta = nativeChatFindScrollDelta(
@@ -71,13 +72,13 @@ export function useNativeChatAnnotationLocate(
     if (!root || !enabled) {
       return
     }
-    const reveal = (): boolean => {
+    const reveal = (align?: 'center'): boolean => {
       const range = resolveNativeChatAnnotationRange(root, anchor)
       if (!range?.startContainer.parentElement) {
         return false
       }
       messageListRef?.current?.cancelNavigation?.()
-      scrollAnnotationRangeIntoView(root, range, messageListRef?.current?.revealFindMatch)
+      scrollAnnotationRangeIntoView(root, range, messageListRef?.current?.revealFindMatch, align)
       return true
     }
     if (reveal()) {
@@ -109,7 +110,8 @@ export function useNativeChatAnnotationLocate(
       if (settled) {
         return
       }
-      if (reveal()) {
+      // A history jump aligns the row's first line under the pane title.
+      if (reveal('center')) {
         cancel()
         return
       }
@@ -119,7 +121,7 @@ export function useNativeChatAnnotationLocate(
           if (settled) {
             return
           }
-          if (reveal()) {
+          if (reveal('center')) {
             cancel()
           } else if (hasNativeChatAnnotationMessage(root, anchor.messageId)) {
             markMissing()

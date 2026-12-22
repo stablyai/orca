@@ -46,7 +46,11 @@ test('conversation annotations preserve quotes, highlight passages and collect e
     claudeTranscriptLines({
       sessionId,
       userText: 'Explain the controller and observer.',
-      assistantText: `${FIRST}\n\n${SECOND}`
+      assistantText: [
+        FIRST,
+        ...Array.from({ length: 40 }, (_, i) => `Measurement ${i}.`),
+        SECOND
+      ].join('\n\n')
     })
   )
   await orcaPage.evaluate(
@@ -135,6 +139,18 @@ test('conversation annotations preserve quotes, highlight passages and collect e
   await editor.getByRole('button', { name: 'Save annotation', exact: true }).click()
   await orcaPage.screenshot({ path: testInfo.outputPath('annotations-collapsed-desktop.png') })
   await orcaPage.emulateMedia({ reducedMotion: 'reduce' })
+  // Push the annotated turn beyond the initial 300-message window.
+  appendFileSync(
+    transcriptPath,
+    Array.from({ length: 220 }, (_, index) =>
+      claudeTranscriptLines({
+        sessionId,
+        messageIdPrefix: `${sessionId}-history-${index}`,
+        userText: `Measurement question ${index}`,
+        assistantText: `Measurement answer ${index}.`
+      })
+    ).join('')
+  )
   appendFileSync(
     transcriptPath,
     Array.from({ length: 60 }, (_, index) =>
@@ -170,7 +186,32 @@ test('conversation annotations preserve quotes, highlight passages and collect e
   await orcaPage.screenshot({
     path: testInfo.outputPath('annotation-original-after-virtualization.png')
   })
+  const firstQuote = scroller.getByText(FIRST, { exact: true })
+  await expect(firstQuote).toBeInViewport()
+  expect(
+    await firstQuote.evaluate((element) => {
+      const quote = element.getBoundingClientRect()
+      return [...element.ownerDocument.querySelectorAll('.pane-title-bar')].some((bar) => {
+        const title = bar.getBoundingClientRect()
+        return (
+          title.left < quote.right &&
+          title.right > quote.left &&
+          title.top < quote.bottom &&
+          title.bottom > quote.top
+        )
+      })
+    })
+  ).toBe(false)
+  const annotationsButton = root.getByRole('button', { name: '2 annotations', exact: true })
+  await annotationsButton.click()
+  await root.locator('[data-native-chat-jump-latest]').click()
+  await expect(original).toHaveCount(0)
+  await annotationsButton.click()
+  await tray.getByRole('button', { name: 'Show original text', exact: true }).last().click()
+  await expect(scroller.getByText(SECOND, { exact: true })).toBeInViewport()
   await orcaPage.screenshot({ path: testInfo.outputPath('annotations-desktop.png') })
+  await expect(scroller.getByText(SECOND, { exact: true })).toBeInViewport()
+  await expect(scroller.getByText(FIRST, { exact: true })).not.toBeInViewport()
 
   await orcaPage.setViewportSize({ width: 720, height: 800 })
   await orcaPage.evaluate(() =>

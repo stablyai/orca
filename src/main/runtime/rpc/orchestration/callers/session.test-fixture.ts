@@ -14,6 +14,8 @@ import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../shared/orchestrat
 import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { OrcaRuntimeService } from '../../../orca-runtime'
+import { inProcessBotsDbWorkerClient } from '../../../../bots/bot-work-worker.test-fixture'
+import { closeBotsDbStores } from '../../../../bots/db-worker/bots-db-worker-entry'
 
 import { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
 import '../../../orchestration/db/contract-constants'
@@ -79,7 +81,13 @@ export function createSessionCallerHarness(
   })
 ): SessionCallerHarness {
   const db = new OrchestrationDb(':memory:')
-  const runtime = new OrcaRuntimeService()
+  const botsDb = inProcessBotsDbWorkerClient()
+  class CallerRuntime extends OrcaRuntimeService {
+    protected override createBotsDbWorkerClient() {
+      return botsDb
+    }
+  }
+  const runtime = new CallerRuntime()
   runtime.setOrchestrationDb(db)
   vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue()
   vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) =>
@@ -168,6 +176,8 @@ export function createSessionCallerHarness(
     close: () => {
       hostRef.current = null
       structuredWorkerIdentities.clear()
+      botsDb.dispose()
+      closeBotsDbStores()
       db.close()
     }
   }

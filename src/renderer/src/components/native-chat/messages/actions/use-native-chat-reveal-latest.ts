@@ -60,7 +60,7 @@ export type NativeChatMessageListHandle = {
   revealLatest: (readerWasAtEnd?: boolean) => void
   readerAtEnd: () => boolean
   /** Bring a find match into view, clear of the find bar; the reader stops following the latest. */
-  revealFindMatch: (match: Range, bar: DOMRectReadOnly | null) => void
+  revealFindMatch: (match: Range, bar: DOMRectReadOnly | null, align?: 'center') => void
   /** Scroll a loaded message's row into the drawn window, for Find to pick its match there. */
   revealFindRow: (messageId: string, onFailed?: () => void) => void
   /** Scroll a message row into view, paging bounded older history if needed (e.g. saved annotations). */
