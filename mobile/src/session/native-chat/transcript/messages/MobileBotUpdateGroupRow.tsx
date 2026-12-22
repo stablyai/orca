@@ -53,9 +53,7 @@ const icons: Record<NativeChatBotUpdateMark, typeof Bot> = {
 /** The group's one glyph: what its updates have in common, else the newest one's. */
 function leadMark(group: MobileBotUpdateGroup, t: Translate): NativeChatBotUpdateMark {
   const marks = new Set(group.updates.map((row) => nativeChatBotUpdateLine(row, t).mark))
-  return marks.size === 1
-    ? [...marks][0]!
-    : nativeChatBotUpdateLine(group.updates[group.updates.length - 1]!, t).mark
+  return marks.size === 1 ? [...marks][0]! : nativeChatBotUpdateLine(group.updates.at(-1)!, t).mark
 }
 
 function UpdateMark({ row, mark }: { row: NativeChatMessage; mark: NativeChatBotUpdateMark }) {
@@ -91,7 +89,7 @@ export function MobileBotUpdateGroupRow({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const [open, setOpen] = useState(false)
-  const newest = group.updates[group.updates.length - 1]!
+  const newest = group.updates.at(-1)!
   const since = useMobileNativeChatMessageTimeLabel(group.updates[0]?.timestamp, true)
   const time = useMobileNativeChatMessageTimeLabel(newest.timestamp, true)
   const summary = mobileBotUpdateSummary(group, t)

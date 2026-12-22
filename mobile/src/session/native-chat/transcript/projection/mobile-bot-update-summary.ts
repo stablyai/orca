@@ -37,7 +37,7 @@ export function mobileBotUpdateSummary(
   t: Translate
 ): MobileBotUpdateSummary {
   const count = mobileBotUpdateCount(group)
-  const newest = group.updates[group.updates.length - 1]!
+  const newest = group.updates.at(-1)!
   if (group.source?.startsWith('automation:')) {
     const result = mobileBotAutomationResult(newest)
     const run = group.updates.findLast((row) => row.automationRun)?.automationRun

@@ -51,7 +51,7 @@ function byDay(runs: readonly Run[]): { day: number; runs: Run[] }[] {
   const days: { day: number; runs: Run[] }[] = []
   for (const run of runs) {
     const day = startOfDay(run.at)
-    const last = days[days.length - 1]
+    const last = days.at(-1)
     if (last?.day === day) {
       last.runs.push(run)
     } else {

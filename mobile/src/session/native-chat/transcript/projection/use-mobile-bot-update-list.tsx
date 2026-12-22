@@ -76,7 +76,7 @@ export function useMobileBotUpdateList(
     // A group draws one row where its newest update is; a linked member's group draws them all.
     const rows = listMessages.filter((row, index) => {
       const group = groups.get(row.id)
-      if (group && group !== targetGroup && group.updates[group.updates.length - 1] !== row) {
+      if (group && group !== targetGroup && group.updates.at(-1) !== row) {
         return false
       }
       indices.push(index)
