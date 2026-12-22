@@ -11,6 +11,7 @@ import { RuntimeClientError } from '../runtime-client-error'
 import { COMPUTER_SIDECAR_DEV_BUILD_ENV } from './computer-sidecar-dev-build-env'
 import { isComputerSidecarDiagnostic, logComputerDiagnostic } from './computer-sidecar-diagnostics'
 import { packagedProviderPathEnv } from './computer-sidecar-provider-path-env'
+import { desktopAppResourcesPathEnv } from '../../../shared/runtime/desktop-bun-aot-runtime'
 import { resolveComputerSidecarRuntimeExec } from './computer-sidecar-runtime-exec'
 
 export type ComputerSidecarMethod =
@@ -178,13 +179,15 @@ export class ComputerSidecarProcess {
           env: (() => {
             // Bun has no process.resourcesPath, so the compiled sidecar cannot find the packaged desktop scripts itself.
             // baseEnv is spread last so an override the user already set wins.
-            const env = {
+            const env: NodeJS.ProcessEnv = {
               ...(typeof process.resourcesPath === 'string'
                 ? packagedProviderPathEnv(process.resourcesPath, process.platform)
                 : {}),
-              ...baseEnv
+              ...baseEnv,
+              ...desktopAppResourcesPathEnv()
             }
             deleteEnvKeys(env, ['BUN_OPTIONS', 'BUN_BE_BUN'])
+            env.BUN_OPTIONS = '--smol'
             return env
           })()
         })

@@ -45,7 +45,7 @@ import {
 } from './structured-agent-session-launch-env'
 
 import {
-  adapterSupportsCreateIfDeclared,
+  hostCanCreateChat,
   hostCanStartRecord
 } from '../providers/structured-agent-session-provider-support'
 
@@ -82,8 +82,7 @@ export async function foundConversation(
   if (
     prior
       ? !hostCanStartRecord(deps, prior)
-      : !deps.agents.definition(params.agent) ||
-        !adapterSupportsCreateIfDeclared(deps.adapter, params.location, params.agent)
+      : !hostCanCreateChat(deps, params.location, params.agent)
   ) {
     return {
       ok: false,
@@ -230,8 +229,9 @@ export async function foundConversation(
             {
               ...first,
               payloadFingerprint: agentSessionSendBodyFingerprint(sessionId, first.body),
-              origin: 'client',
-              source: { kind: 'user' },
+              ...(callerKey.startsWith('bot:')
+                ? { origin: 'host' as const }
+                : { origin: 'client' as const, source: { kind: 'user' as const } }),
               ...(first.selection === undefined
                 ? openingMessageOptions(candidate.record.options)
                 : {})

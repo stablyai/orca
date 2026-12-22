@@ -12,6 +12,7 @@ import type {
   JournalDomainSubmissionTarget
 } from './journal-domain-submission-records'
 import {
+  journalDomainAdmittedPersonal,
   journalDomainQueueRow,
   readJournalDomainQueueRow,
   type JournalDomainQueueRow
@@ -33,13 +34,14 @@ type JournalDomainQueueSelection = {
   activeTurnItemId?: string
   /** Manual sends pass edit holds; automatic delivery waits behind them. */
   automatic: boolean
+  releasedMailTurn?: string
   mail?: JournalMailCustody
   /** Only other agents' mail may join a turn that has not taken in earlier mail yet. */
   mailOnly?: boolean
   /** False keeps mail out of a running turn, as for a person's card queued without steering. */
   mailJoinsTurn?: boolean
   /** Model-step queue boundary while background work keeps the prompt open: `'drain'` drains
-   *  queued non-command follow-ups in order now; `'hold'` keeps later mail behind them until drain. */
+   *  a person's queued non-command follow-ups in order; `'hold'` keeps later mail behind them. */
   queueBoundary?: 'drain' | 'hold'
   /** Switching is released: the chat's agent, and whether it owes work, asked only once a card
    *  picked for another agent comes up. While it owes work that card waits unclaimed, and only
@@ -110,6 +112,7 @@ export function nextJournalDomainQueueCard(
       target,
       selection.reopenFloor,
       rows.map((row) => String(row.message_id)),
+      selection.releasedMailTurn,
       pauseHead
         ? {
             head: pauseHead,
@@ -164,8 +167,10 @@ export function nextJournalDomainQueueCard(
         pastQueueBarrier = true
         continue
       }
+      // Only a person's queued follow-up drains mid-turn; tasks and automation turns wait for turn end.
       const boundaryEligible =
-        !mail &&
+        journalDomainAdmittedPersonal(card) &&
+        card.body.origin !== 'automation-run' &&
         !selection.mailOnly &&
         !card.body.command &&
         !pastQueueBarrier &&

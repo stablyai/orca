@@ -88,11 +88,11 @@ describe('Qoder ACP launch specs', () => {
     ).toEqual([join('/home/u', '.qoder', 'settings.json')])
     expect(
       international.modelConfigFiles?.({
-        env: { QODER_CLI_HOME: '/alt', QODER_CONFIG_DIR_NAME: 'team config' },
+        env: { QODER_CLI_HOME: '/alt', QODERCN_CLI_HOME: '/cn' },
         homePath: '/home/u',
         directory: '/work'
       })
-    ).toEqual([join('/alt', 'team config', 'settings.json')])
+    ).toEqual([join('/alt', '.qoder', 'settings.json')])
     expect(international.sessionHistory.rowAgents).toEqual(['qoder'])
     expect(QODER_CN_LAUNCH_SPEC.sessionHistory.rowAgents).toEqual([])
     expect(parseResumeInvocations('qodercli --resume sess-1')).toMatchObject([
@@ -145,6 +145,7 @@ describe('Qoder ACP launch specs', () => {
       provider: 'qoder-cn',
       providerSessionId: 'sess-1',
       wslDistro: null,
+      leaseNeverAcquired: false,
       ownerObservation: {
         claimStatus: 'released',
         handoffStage: null,

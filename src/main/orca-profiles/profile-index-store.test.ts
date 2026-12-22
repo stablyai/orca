@@ -133,10 +133,23 @@ describe('profile index store', () => {
     expect(readFileSync(join(testState.dir, 'orca-data.json'), 'utf-8')).toContain('legacy')
   })
 
+  it('publishes a profile only after initialization without losing concurrent creations', async () => {
+    const store = await loadProfileIndexStore()
+    const first = await store.createLocalOrcaProfile(
+      { name: 'First' },
+      testState.dir,
+      async (id) => {
+        const second = await store.createLocalOrcaProfile({ name: 'Second' }, testState.dir)
+        expect(second.profiles.some((profile) => profile.id === id)).toBe(false)
+      }
+    )
+    expect(first.profiles.slice(-2).map((profile) => profile.name)).toEqual(['Second', 'First'])
+  })
+
   it('supersedes a sign-in still in flight before the switch is published', async () => {
     const { createLocalOrcaProfile, setActiveOrcaProfile } = await loadProfileIndexStore()
     const attempts = await import('./cloud-auth/profile-cloud-connect-attempts')
-    const created = createLocalOrcaProfile({ name: 'Work' })
+    const created = await createLocalOrcaProfile({ name: 'Work' })
     const attempt = attempts.beginCloudConnectAttempt()
 
     setActiveOrcaProfile(created.profile.id)
@@ -168,7 +181,7 @@ describe('profile index store', () => {
   it('retains the selected profile when only its backup index remains', async () => {
     const store = await loadProfileIndexStore()
     store.ensureActiveOrcaProfile()
-    const created = store.createLocalOrcaProfile({ name: 'Work' })
+    const created = await store.createLocalOrcaProfile({ name: 'Work' })
     store.setActiveOrcaProfile(created.profile.id)
     const indexPath = (await import('./profile-storage-paths')).getOrcaProfileIndexPath()
     renameSync(indexPath, `${indexPath}.bak`)
@@ -252,7 +265,7 @@ describe('profile index store', () => {
     expect(existsSync(indexPath)).toBe(false)
 
     // Owner writes update memory immediately after atomic rename.
-    const created = store.createLocalOrcaProfile({ name: 'Work' }, testState.dir)
+    const created = await store.createLocalOrcaProfile({ name: 'Work' }, testState.dir)
     unlinkSync(indexPath)
     expect(store.getOrcaProfileListState(testState.dir).profiles.map((p) => p.id)).toContain(
       created.profile.id
@@ -301,7 +314,7 @@ describe('profile index store', () => {
     const writerLock = acquireOrcadInstanceLock(testState.dir, { enforcePrivateDataRoot: false })
     onTestFinished(() => writerLock.release())
     const writerStore = await loadProfileIndexStore()
-    writerStore.createLocalOrcaProfile({ name: 'From orcad' }, testState.dir)
+    await writerStore.createLocalOrcaProfile({ name: 'From orcad' }, testState.dir)
 
     expect(
       desktopStore.getOrcaProfileListState(testState.dir).profiles.map(({ name }) => name)
@@ -331,7 +344,7 @@ describe('profile index store', () => {
     const writerLock = acquireOrcadInstanceLock(testState.dir, { enforcePrivateDataRoot: false })
     onTestFinished(() => writerLock.release())
     const writerStore = await loadProfileIndexStore()
-    writerStore.createLocalOrcaProfile({ name: 'From the new owner' }, testState.dir)
+    await writerStore.createLocalOrcaProfile({ name: 'From the new owner' }, testState.dir)
 
     vi.advanceTimersByTime(ORCAD_LOCK_HEARTBEAT_MS)
     await vi.waitFor(() =>
@@ -358,7 +371,7 @@ describe('profile index store', () => {
     expect(store.readProfileIndex(indexPath)).toEqual(validIndex)
 
     // Writing a new profile must not back up the corrupt primary over .bak.
-    const created = store.createLocalOrcaProfile({ name: 'Recovered' }, testState.dir)
+    const created = await store.createLocalOrcaProfile({ name: 'Recovered' }, testState.dir)
     expect(readJson(`${indexPath}.bak`)).toEqual(validIndex)
     expect(readJson(indexPath)).toMatchObject({
       profiles: expect.arrayContaining([expect.objectContaining({ id: created.profile.id })])
@@ -374,7 +387,7 @@ describe('profile index store', () => {
 
     // If the primary becomes corrupt mid-session, a later write must not copy corrupt bytes into .bak.
     writeFileSync(indexPath, '{corrupt-mid-session', 'utf-8')
-    store.createLocalOrcaProfile({ name: 'After Corruption' }, testState.dir)
+    await store.createLocalOrcaProfile({ name: 'After Corruption' }, testState.dir)
     expect(readJson(`${indexPath}.bak`)).toEqual(validBackupAfterSwitch)
   })
 })

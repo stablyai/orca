@@ -1,3 +1,4 @@
+import { launchAccountFencedError } from '../providers/structured-agent-session-adapter-errors'
 import { readForkMarker, withForkMarker } from '../publication/history/agent-session-fork-marker'
 import {
   settlePostAcquisitionAttachFailure,
@@ -30,7 +31,7 @@ import {
 } from './structured-agent-session-attach'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import {
-  adapterSupportsCreateIfDeclared,
+  hostCanCreateChat,
   hostCanStartRecord
 } from '../providers/structured-agent-session-provider-support'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
@@ -62,6 +63,7 @@ export type AttachFlowInput = {
   store: AgentSessionRecordStore
   adapter: Provider.StructuredAgentSessionAdapter
   agents: Pick<StructuredAgentRegistry, 'definition'>
+  isBotHome?: (workspaceId: string) => boolean
   logger: StructuredAgentSessionLogger
   stateDirectory?: string
   authority: AgentSessionAttachAuthority
@@ -84,6 +86,7 @@ export type AttachFlowInput = {
   startupOptions?: Readonly<Record<string, string>>
   /** See `StructuredAgentSessionStartupAttempt.accountFence`. */
   accountFence?: AgentSessionAccountHome
+  targetAccount?: Provider.StructuredAgentSessionAcquireInput['targetAccount']
   restartAccountCurrent?: Provider.RestartAccountCheck
   launchPermissionMode?: (record: AgentSessionRecord) => Promise<Permission | undefined>
   /** Publish journal before new-owner sends; distinguish newly starting, retained live and resting owners. */
@@ -127,8 +130,7 @@ export async function performAttach(
   // All starts validate agent storage identity; unsupported records remain readable.
   const supported = (record: AgentSessionRecord | null) =>
     record === null
-      ? input.agents.definition(params.agent) !== null &&
-        adapterSupportsCreateIfDeclared(input.adapter, params.location, params.agent)
+      ? hostCanCreateChat(input, params.location, params.agent)
       : hostCanStartRecord(input, record)
   // Ensure/recovery bypass create intent, so recheck before effects.
   if (!supported(store.getRecord(sessionId))) {
@@ -173,6 +175,9 @@ export async function performAttach(
       )
       record = reserved.record
       replayed = reserved.disposition === 'replayed'
+      if (input.targetAccount && (replayed || reserved.disposition === 'retry-reservation')) {
+        throw launchAccountFencedError()
+      }
       // Recheck support after reservation; settle pending reservations invalidated by drift.
       reservedRecord = record
       if (!supported(record)) {

@@ -1,5 +1,5 @@
 import { join, posix, win32 } from 'node:path'
-import { resolveAbsoluteDirOverride } from '../../shared/file-access/absolute-dir-override'
+import { qoderUserConfigDir } from './qoder-config-dir'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { QODER_CN_ACP_DIALECT } from '../acp/acp-dialects/qoder-cn-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
@@ -82,16 +82,9 @@ export function qoderInstallDirectories(
 
 function qoderLaunchSpec(agent: QoderAgent): AcpLaunchSpec {
   const international = agent === 'qoder'
-  const prefix = international ? 'QODER' : 'QODERCN'
-  const variable = `${prefix}_CONFIG_DIR`
-  const defaultHome = (homePath: string, env: NodeJS.ProcessEnv) => {
-    const root = resolveAbsoluteDirOverride(env[`${prefix}_CLI_HOME`], homePath)
-    const name = env[`${prefix}_CONFIG_DIR_NAME`]?.normalize('NFC')
-    // Only a single folder name can override the default; the CLI validates its spelling.
-    const folder =
-      name && name !== '.' && name !== '..' && !/[/\\:]/.test(name) ? name : `.${agent}`
-    return join(root, folder)
-  }
+  const variable = international ? 'QODER_CONFIG_DIR' : 'QODERCN_CONFIG_DIR'
+  const defaultHome = (homePath: string, env: NodeJS.ProcessEnv) =>
+    qoderUserConfigDir(env, homePath, international ? '.qoder' : '.qoder-cn')
   const sessionHistory: StructuredAgentSessionHistory = {
     // Only the international edition has a Session History scanner.
     rowAgents: international ? ['qoder'] : [],
@@ -118,9 +111,7 @@ function qoderLaunchSpec(agent: QoderAgent): AcpLaunchSpec {
       parse: parseQoderModelListing,
       listingNamesConfiguredModel: false
     },
-    modelConfigFiles: ({ env, homePath }) => [
-      join(resolveAbsoluteDirOverride(env[variable], defaultHome(homePath, env)), 'settings.json')
-    ],
+    modelConfigFiles: ({ env, homePath }) => [join(defaultHome(homePath, env), 'settings.json')],
     instructions: deliverAppendSystemPromptFileInstructions,
     // Qoder rejects non-absolute stdio MCP commands.
     absoluteMcpCommands: true,

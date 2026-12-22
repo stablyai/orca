@@ -251,6 +251,7 @@ export function GeneralRemoteServerUpdates({
       type="button"
       variant="outline"
       size="sm"
+      className="h-7"
       title={getUpdateCheckHint()}
       disabled={busy}
       onClick={(event) => {
@@ -277,7 +278,7 @@ export function GeneralRemoteServerUpdates({
               type="button"
               variant="ghost-muted"
               size="icon-sm"
-              className="@max-xs/about-row:hidden"
+              className="size-7 @max-xs/about-row:hidden"
               aria-label={checkLabel}
               disabled={busy}
               onClick={check}

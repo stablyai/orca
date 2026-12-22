@@ -36,6 +36,9 @@ async function handleRequest(request: PortScanCommandRequest): Promise<PortScanC
       id: request.id,
       ok: false,
       timedOut: err instanceof PortScanCommandTimeoutError,
+      ...(err instanceof PortScanCommandTimeoutError && err.retryListing
+        ? { retryListing: true }
+        : {}),
       error: err instanceof Error ? err.message : String(err)
     }
   }

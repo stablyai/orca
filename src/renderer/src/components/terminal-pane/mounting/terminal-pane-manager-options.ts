@@ -108,13 +108,14 @@ export function createTerminalPaneManagerOptions(
       }
     },
     restructureWhileUnzoomed: context.deps.restructureWhileUnzoomed,
+    onHostPaneReorder: context.syncPaneLayoutRevision,
     onLayoutChanged: () => {
       scheduleRuntimeGraphSync()
       context.deps.syncExpandedLayout()
       context.syncCanExpandState()
       context.syncPaneCount()
       context.syncPaneLayoutRevision()
-      context.queueResizeAll(false)
+      context.queueResizeAll()
       if (context.shouldPersistLayout()) {
         context.deps.persistLayoutSnapshot()
       }

@@ -56,7 +56,7 @@ function resolveHarnessSwitcherScope(
 export function useHarnessSwitcherEntries(
   harnessSwitch: HarnessSwitchSource,
   paneAgent: AgentPickerEntry['agent'] | undefined
-): AgentPickerEntry[] {
+): { entries: AgentPickerEntry[]; loadingAgents: number } {
   const remoteEnvId =
     harnessSwitch.target?.kind === 'environment' ? harnessSwitch.target.environmentId : null
   const worktreeTarget = useAgentDetectionTargetForWorktree(harnessSwitch.worktreeId ?? null)
@@ -95,7 +95,7 @@ export function useHarnessSwitcherEntries(
     [blocked, eligible, activeAgent, harnessSwitch.selectedAgent]
   )
   const entries = useAgentLaunchPickerInventory(inventoryWorktreeId, chatModel, true, paneAgent)
-  return useMemo(() => {
+  const listed = useMemo(() => {
     if (!blocked || eligible.state !== 'settled') {
       return entries
     }
@@ -121,4 +121,8 @@ export function useHarnessSwitcherEntries(
     }
     return stubs.length > 0 ? [...entries, ...stubs] : entries
   }, [blocked, entries, activeAgent, eligible])
+  return {
+    entries: listed,
+    loadingAgents: model.state === 'loading' ? model.placeholderCount : 0
+  }
 }
