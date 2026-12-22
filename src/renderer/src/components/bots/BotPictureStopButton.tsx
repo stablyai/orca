@@ -6,7 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../shared/bot-types'
 import { BotAvatar } from './BotAvatar'
-import { stopBotPictureGeneration, useBotPictureStoppable } from './avatar-generation-requests'
+import { stopBotPictureGeneration, useBotPictureGenerating } from './avatar-generation-requests'
 
 export function BotStoppableAvatar({
   bot,
@@ -18,7 +18,7 @@ export function BotStoppableAvatar({
   /** The picture's corner radius, which the stop control matches. */
   stopClassName: string
 }): React.JSX.Element {
-  const stoppable = useBotPictureStoppable(bot)
+  const stoppable = useBotPictureGenerating(bot)
   return (
     <span className="relative flex">
       <BotAvatar bot={bot} className={className} />
@@ -47,7 +47,7 @@ export function BotPictureStopFrame({
 
 function BotPictureCornerStop({ bot }: { bot: Bot }): React.JSX.Element | null {
   const t = useTranslate()
-  const stoppable = useBotPictureStoppable(bot)
+  const stoppable = useBotPictureGenerating(bot)
   if (!stoppable) {
     return null
   }
