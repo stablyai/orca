@@ -1,7 +1,6 @@
 import { constants } from 'node:fs'
-import { access, lstat, realpath } from 'node:fs/promises'
+import { access, lstat, opendir, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
-import { waitForAppImageProviderCopy } from '../cli/appimage/appimage-copy-pre-extraction'
 import { runningAppImageCopy } from '../cli/appimage/appimage-running-copy'
 import type { ProviderRelaySpawnSpec } from '../daemon/protocol/daemon-provider-relay-protocol'
 import {
@@ -17,20 +16,43 @@ async function copiedFile(root: string, relative: string): Promise<string> {
   return path
 }
 
-async function sameVersion(root: string, version: string): Promise<boolean> {
-  const stamp = await copiedFile(root, 'app.asar.unpacked/out/package.json')
-  const { handle, stats } = await openLocalRegularFile(stamp)
+async function bytes(path: string, limit: number): Promise<Buffer> {
+  const { handle, stats } = await openLocalRegularFile(path)
   try {
-    const data = await readLocalFileBounded(handle, 64 * 1024, stats.size)
-    const manifest: unknown = JSON.parse(data.toString('utf8'))
-    return (
-      typeof manifest === 'object' &&
-      manifest !== null &&
-      'version' in manifest &&
-      manifest.version === version
-    )
+    return await readLocalFileBounded(handle, limit, stats.size)
   } finally {
     await handle.close()
+  }
+}
+
+// APPIMAGE may have been replaced by a same-version build before startup opened it.
+async function matchingResource(root: string, relative: string): Promise<string> {
+  const copied = await copiedFile(root, relative)
+  const [original, candidate] = await Promise.all(
+    [join(process.resourcesPath, relative), copied].map((path) => bytes(path, 256 * 1024))
+  )
+  if (!original.equals(candidate)) {
+    throw new Error('AppImage resource differs from the running build')
+  }
+  return copied
+}
+
+async function sameVersion(root: string, version: string): Promise<boolean> {
+  const stamp = await copiedFile(root, 'app.asar.unpacked/out/package.json')
+  const manifest: unknown = JSON.parse((await bytes(stamp, 64 * 1024)).toString('utf8'))
+  return (
+    typeof manifest === 'object' &&
+    manifest !== null &&
+    'version' in manifest &&
+    manifest.version === version
+  )
+}
+
+async function onlyEntries(path: string, ...expected: string[]): Promise<void> {
+  for await (const entry of await opendir(path)) {
+    if (!expected.includes(entry.name)) {
+      throw new Error('Unexpected file in AppImage plugin')
+    }
   }
 }
 
@@ -47,12 +69,14 @@ async function pluginArgs(root: string, args: string[]): Promise<string[]> {
   }
   try {
     await Promise.all([
-      copiedFile(root, 'native-chat-visuals/.claude-plugin/plugin.json').then((path) =>
-        access(path, constants.R_OK)
-      ),
-      copiedFile(root, 'native-chat-visuals/skills/orca-chat-visuals/SKILL.md').then((path) =>
-        access(path, constants.R_OK)
-      )
+      matchingResource(root, 'native-chat-visuals/.claude-plugin/plugin.json'),
+      matchingResource(root, 'native-chat-visuals/skills/orca-chat-visuals/SKILL.md')
+    ])
+    await Promise.all([
+      onlyEntries(copied, '.claude-plugin', 'skills'),
+      onlyEntries(join(copied, '.claude-plugin'), 'plugin.json'),
+      onlyEntries(join(copied, 'skills'), 'orca-chat-visuals'),
+      onlyEntries(join(copied, 'skills/orca-chat-visuals'), 'SKILL.md')
     ])
     return args.map((arg, i) => {
       if (!bundled(arg, i)) {
@@ -70,13 +94,12 @@ export async function applyAppImageProviderResources(
   spec: ProviderRelaySpawnSpec,
   version: string
 ): Promise<void> {
-  await waitForAppImageProviderCopy()
   try {
     const dir = await runningAppImageCopy()
     if (!dir || !(await sameVersion(dir, version))) {
       return
     }
-    const owner = await copiedFile(dir, 'bin/orca-provider-exec')
+    const owner = await matchingResource(dir, 'bin/orca-provider-exec')
     await access(owner, constants.X_OK)
     spec.ownerExecutable = owner
     spec.args = await pluginArgs(dir, spec.args)

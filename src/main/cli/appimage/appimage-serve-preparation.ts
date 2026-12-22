@@ -54,7 +54,7 @@ export async function prepareAppImageCopyForServe(
       return { status: 'unavailable', reason: 'the AppImage file is not readable', deadlineAt }
     }
     if (isAppImageExtractionComplete(root) && descriptor.matchesCurrentStats()) {
-      rememberRunningAppImageCopy(root.rootPath)
+      void rememberRunningAppImageCopy(root.rootPath)
       return { status: 'ready', deadlineAt }
     }
     const cacheRootPath = resolveAppImageCacheRootPath(boundOptions)
@@ -95,7 +95,7 @@ export async function prepareAppImageCopyForServe(
         return { status: 'unavailable', reason, deadlineAt }
       }
       log(`[serve] AppImage copy ready after ${formatSeconds(Date.now() - startedAt)}`)
-      rememberRunningAppImageCopy(root.rootPath)
+      void rememberRunningAppImageCopy(root.rootPath)
       return { status: 'ready', deadlineAt }
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)

@@ -1,15 +1,14 @@
 import { lstat, realpath } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
+import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
+import { withAppImageRegistrationLock } from './appimage-registration-lock'
 import { leaseAppImageGenerationForCurrentProcess } from './appimage-generation-lease'
 
-// Reopening APPIMAGE after an update can select a different build.
-let runningRoot: string | undefined
+export const APPIMAGE_COPY_DAEMON_WAIT_MS = 8_000
 
-export async function runningAppImageCopy(): Promise<string | undefined> {
-  const root = runningRoot
-  if (!root) {
-    return undefined
-  }
+let registration: { ready: Promise<string | undefined>; deadline: number } | undefined
+
+async function privateRoot(root: string): Promise<string | undefined> {
   const cache = await realpath(dirname(dirname(root)))
   const namespace = join(cache, basename(dirname(root)))
   const dir = join(namespace, basename(root))
@@ -29,14 +28,44 @@ export async function runningAppImageCopy(): Promise<string | undefined> {
   return dir
 }
 
-export function rememberRunningAppImageCopy(root: string): void {
-  runningRoot = root
-  // A second launch can prune this build between agent launches.
-  void runningAppImageCopy()
-    .then(async (dir) => {
-      if (dir) {
-        await leaseAppImageGenerationForCurrentProcess({ execPath: join(dir, 'orca-ide') })
-      }
+async function register(root: string, extraction?: Promise<boolean>): Promise<string | undefined> {
+  if (extraction && !(await extraction)) {
+    return undefined
+  }
+  const dir = await privateRoot(root)
+  if (!dir) {
+    return undefined
+  }
+  return withAppImageRegistrationLock(dirname(dirname(dir)), async () => {
+    // A pruner may have reclaimed the root while we waited for its lock.
+    if (!(await privateRoot(dir))) {
+      return undefined
+    }
+    const lease = await leaseAppImageGenerationForCurrentProcess({
+      execPath: join(dir, 'orca-ide')
     })
-    .catch(() => {})
+    return lease ? dir : undefined
+  })
+}
+
+// Reopening APPIMAGE after an update can select a different build.
+export function rememberRunningAppImageCopy(
+  root: string,
+  extraction?: Promise<boolean>
+): Promise<string | undefined> {
+  registration = {
+    ready: register(root, extraction).catch(() => undefined),
+    deadline: performance.now() + APPIMAGE_COPY_DAEMON_WAIT_MS
+  }
+  return registration.ready
+}
+
+export async function runningAppImageCopy(): Promise<string | undefined> {
+  if (!registration) {
+    return undefined
+  }
+  // All launches share the startup wait. A late lease still helps subsequent launches.
+  const { ready, deadline } = registration
+  const dir = await withTimeout(ready, Math.max(0, deadline - performance.now()), undefined)
+  return dir && privateRoot(dir)
 }
