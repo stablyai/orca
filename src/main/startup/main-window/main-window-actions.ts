@@ -296,19 +296,15 @@ export function getAppMenuQuitHandlers(): AppMenuQuitHandlers {
     : { onQuitAndStopAllSessions: quitAndStopAllSessionsFromUserCommand }
 }
 
-// macOS callers wait for the saved rollout block so the launch's icon owner is decided once, correctly.
+// macOS waits for the saved rollout block so the launch's icon owner is decided once, correctly.
 export function syncTrayIconVisibility(showMenuBarIcon: boolean, onCreated?: () => void): void {
-  if (process.platform === 'linux') {
-    const options = !state.isQuitting && getSystemTrayOptions()
-    if (options && setTrayIconVisible(showMenuBarIcon, options)) {
+  const ready = process.platform === 'linux' ? Promise.resolve() : loadCachedRolloutConfig()
+  void ready.then(() => {
+    const options = !state.isServeMode && !state.isQuitting && getSystemTrayOptions()
+    const tray = options && setTrayIconVisible(showMenuBarIcon, { ...options, onCreated })
+    // The macOS icon reports itself once shown.
+    if (tray && process.platform === 'linux') {
       onCreated?.()
-    }
-    return
-  }
-  void loadCachedRolloutConfig().then(() => {
-    const options = process.platform === 'darwin' && !state.isServeMode && getSystemTrayOptions()
-    if (options && !state.isQuitting) {
-      setTrayIconVisible(showMenuBarIcon, { ...options, onCreated })
     }
   })
 }

@@ -110,8 +110,7 @@ export function getMenuBarIconEntries(
 ): SettingsSearchEntry[] {
   const platform = getRendererAppPlatform()
   const show =
-    options.showMenuBarIcon ??
-    (['darwin', 'linux'].includes(platform) && !isWebClientLocation())
+    options.showMenuBarIcon ?? (['darwin', 'linux'].includes(platform) && !isWebClientLocation())
   if (!show) {
     return []
   }
