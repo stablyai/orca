@@ -112,7 +112,7 @@ function isVerifiedLogin(value: unknown): value is VerifiedAntigravityLogin {
   )
 }
 
-const PROTECTION_UNAVAILABLE_ERROR =
+export const PROTECTION_UNAVAILABLE_ERROR =
   'Protected secret storage is unavailable; Antigravity accounts were not changed.'
 
 async function withVaultCryptoDeadline<T>(operation: Promise<T>, timeoutMs: number): Promise<T> {

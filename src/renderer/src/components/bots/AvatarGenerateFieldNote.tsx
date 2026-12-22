@@ -43,6 +43,11 @@ function useFailureMessage(): (failure: AvatarGenerationFailure, agent: string) 
   const t = useTranslate()
   return (failure, agent) => {
     switch (failure) {
+      case 'account-locked':
+        return t(
+          'bots.avatar.generate.accountLocked',
+          'Unlock your keychain or keyring, then try again.'
+        )
       case 'signed-out':
         return t(
           'bots.avatar.generate.signedOut',

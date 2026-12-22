@@ -2,6 +2,7 @@ import { overlayEnvironmentVariables } from '../../../shared/shell/launch/enviro
 import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
 import { InFlightPromiseDedupe } from '../../../shared/concurrency/in-flight-promise-dedupe'
 import assert from 'node:assert/strict'
+import { hasSecretStore } from '../../../shared/secure-storage/secret-store'
 import { profileAccounts, SIGN_IN_AGAIN } from './antigravity-profile-accounts'
 import { mkdir, writeFile } from 'node:fs/promises'
 import * as credentials from '../native-credential-codec'
@@ -17,10 +18,7 @@ import { isSafeAntigravityConversationId } from '../antigravity-brain-paths'
 import { nativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
 import { basename, join, dirname } from 'node:path'
 import { privateFile } from './antigravity-history-destination'
-import {
-  ANTIGRAVITY_UNIFIED_SESSION_FILE,
-  antigravityTokenFileForSlot
-} from '../native-credential-slot'
+import * as slots from '../native-credential-slot'
 import {
   ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME,
   antigravityProfileAppDataDir,
@@ -29,19 +27,21 @@ import {
   readAntigravityHostPointer,
   requireAntigravityProfile
 } from './antigravity-profile-paths'
+const tokenName = slots.antigravityTokenFileForSlot
 export const terminalStore = (data: string, id: string) =>
   join(data, 'agy-sessions', nativeChatScratchFolderName(`terminal:${id}`))
 const launches = new InFlightPromiseDedupe<string | null>(0)
 async function launch(data: string, home: string) {
-  const { locked, load, publish, ptr } = profileAccounts(data)
+  const { locked, load, publish, ptr, read } = profileAccounts(data)
+  await (hasSecretStore() && read())
   return locked(async () => {
     const state = await load()
     if (state) {
       return (await publish(state), state.selectedAccountId)
     }
-    const vault = join(data, 'antigravity-accounts', 'vault')
-    const prior = (await privateEntry(ptr)) ?? (await privateEntry(vault))
-    assert(!prior, 'Account recovery required.')
+    const prior =
+      (await privateEntry(ptr)) ?? (await privateEntry(join(data, 'antigravity-accounts', 'vault')))
+    assert(!prior, 'Open Orca to finish updating your Antigravity accounts.')
     return null
   }, home)
 }
@@ -124,8 +124,8 @@ async function managedAgyBinary(
   }
   const app = ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME
   const entry = (name: string) => privateFile(join(profile, app, name))
-  const unified = !!(await entry(ANTIGRAVITY_UNIFIED_SESSION_FILE))
-  if (!(await entry(antigravityTokenFileForSlot(unified ? 'unified' : 'legacy')))?.size) {
+  const unified = !!(await entry(slots.ANTIGRAVITY_UNIFIED_SESSION_FILE))
+  if (!(await entry(tokenName(unified ? 'unified' : 'legacy')))?.size) {
     throw new Error('Missing private agy login.')
   }
   if (unified && !result.supportsUnified) {
@@ -276,7 +276,7 @@ export async function resolveAgyAvatarSource(
       assert(id && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id.toString().trim()))
       const settings = await read('settings.json', 1024 * 1024)
       const unified = env.AGY_UNIFIED_LOGIN === 'true'
-      const token = await read(antigravityTokenFileForSlot(unified ? 'unified' : 'legacy'), 65536)
+      const token = await read(tokenName(unified ? 'unified' : 'legacy'), 65536)
       assert(token)
       login = credentials.parseAntigravityNativeCredential(decodeUtf8CredentialBytes(token))
       assert.equal(login.unified, unified)
@@ -290,9 +290,9 @@ export async function resolveAgyAvatarSource(
     }
     if (login) {
       auth.AGY_UNIFIED_LOGIN = String(login.unified)
-      await put(antigravityTokenFileForSlot(login.unified ? 'unified' : 'legacy'), login.contents)
+      await put(tokenName(login.unified ? 'unified' : 'legacy'), login.contents)
       if (login.unified) {
-        await put(ANTIGRAVITY_UNIFIED_SESSION_FILE, '')
+        await put(slots.ANTIGRAVITY_UNIFIED_SESSION_FILE, '')
       }
     }
     const homeId = await profileDirectoryIdentity(home)

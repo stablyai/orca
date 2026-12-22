@@ -37,7 +37,7 @@ export const antigravityCredentialSlotOf = (
   credential: Pick<AntigravityNativeCredential, 'unified'>
 ): AntigravityCredentialSlot => (credential.unified ? 'unified' : 'legacy')
 
-const TEMP = /^antigravity-oauth-token(?:-unified(?:-session)?)?\..+\.tmp$/
+const TEMP = /^antigravity-oauth-token(?:-unified(?:-session)?)?\.(?:.+\.tmp|tmp-\d+)$/
 const ARTIFACT = /^antigravity-oauth-token(?:-unified(?:-session)?)?$/
 
 /** Staging temps a crash left behind; never a login file itself. */

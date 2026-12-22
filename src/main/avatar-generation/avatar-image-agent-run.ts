@@ -8,10 +8,7 @@ import type {
   AvatarImageAgent,
   GeneratedAvatarImage
 } from '../../shared/avatar-generation/avatar-generation-contract'
-import {
-  grokEncodedCwdDirName,
-  resolveGrokSessionsDir
-} from '../../shared/agent-hook-listener/providers/grok/grok-session-paths'
+import * as grok from '../../shared/agent-hook-listener/providers/grok/grok-session-paths'
 import { removeTree } from '../../shared/file-write/windows-transient-lock-removal'
 import {
   findSourceControlAgentBinary,
@@ -49,6 +46,7 @@ import { resolveAgyAvatarSource } from '../antigravity/profiles/agy-profile-laun
 import { profileDirectoryIdentity as directoryId } from '../antigravity/profiles/antigravity-profile-paths'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
+import { VaultLockedError } from '../antigravity/profiles/antigravity-profile-upgrade'
 import { managedAgyHeadlessLaunch } from '../antigravity/profiles/agy-headless-launch'
 
 // Image tools take 30 to 60 s; a stuck run is stopped well before the user gives up on it.
@@ -83,12 +81,12 @@ async function grokRunSessionDirs(
   cwd: string,
   env: NodeJS.ProcessEnv | undefined
 ): Promise<string[]> {
-  const sessions = resolveGrokSessionsDir(env ?? process.env)
+  const sessions = grok.resolveGrokSessionsDir(env ?? process.env)
   const roots = new Set([sessions, await realpath(sessions).catch(() => sessions)])
   const names = new Set([cwd, await realpath(cwd).catch(() => cwd)])
   return [...roots].flatMap((root) =>
     [...names].flatMap((path) => {
-      const name = grokEncodedCwdDirName(path)
+      const name = grok.grokEncodedCwdDirName(path)
       return name ? [join(root, name)] : []
     })
   )
@@ -180,8 +178,9 @@ export async function runAvatarImageAgent(input: {
           runId = await directoryId(run.path)
           managed = await stage(run.path, args, runId)
         }
-      } catch {
-        return { ok: false, error: signal.aborted ? 'canceled' : 'failed' }
+      } catch (error) {
+        const failure = error instanceof VaultLockedError ? 'account-locked' : 'failed'
+        return { ok: false, error: signal.aborted ? 'canceled' : failure }
       }
       antigravitySnapshot = await snapshotAntigravityPreRun(env, managed?.env.GEMINI_HOME)
       if (!antigravitySnapshot.ok || (managed && !(await managed.valid()))) {
