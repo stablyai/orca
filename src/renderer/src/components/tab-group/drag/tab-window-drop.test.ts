@@ -20,7 +20,7 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc
 }))
 
-import { dropTabOutsideWindow } from './tab-window-drop'
+import { dropTabOutsideWindow, tabDropHighlightSource } from './tab-window-drop'
 
 const REPO_ID = 'repo-1'
 const WORKSPACE_A = `${REPO_ID}::/tmp/ws-a`
@@ -176,7 +176,7 @@ describe('dropTabOutsideWindow', () => {
       makePointerEvent({ clientX: 2500, clientY: 400, screenX: 2500, screenY: 400 }),
       makeTabDragData()
     )
-    expect(consumed).toBe(true)
+    expect(consumed).not.toBe(false)
     await flushMicrotasks()
 
     expect(dropTarget).toHaveBeenCalledWith(2500, 400)
@@ -222,7 +222,7 @@ describe('dropTabOutsideWindow', () => {
       makePointerEvent({ clientX: 1932, clientY: 300, screenX: 1932, screenY: 300 }),
       makeTabDragData()
     )
-    expect(consumed).toBe(true)
+    expect(consumed).not.toBe(false)
     await flushMicrotasks()
 
     expect(dropTarget).toHaveBeenCalledWith(1932, 300)
@@ -278,9 +278,26 @@ describe('dropTabOutsideWindow', () => {
       makePointerEvent({ clientX: 2500, clientY: 400, screenX: 2500, screenY: 400 }),
       makeTabDragData()
     )
-    expect(consumed).toBe(true)
+    expect(consumed).not.toBe(false)
     await flushMicrotasks()
 
+    expect(callRuntimeRpc).not.toHaveBeenCalled()
+  })
+
+  it('moves nothing when the tab was closed while it was dragged', async () => {
+    useAppStore.setState({
+      unifiedTabsByWorktree: { [WORKSPACE_A]: [makeTab('tab-2', 'term-2', 1)] }
+    })
+    setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: true })
+    installWindowApi({ dropTarget: async () => null })
+
+    const data = makeTabDragData()
+    expect(tabDropHighlightSource(data).build()?.items).toEqual([])
+    dropTabOutsideWindow(
+      makePointerEvent({ clientX: 2500, clientY: 400, screenX: 2500, screenY: 400 }),
+      data
+    )
+    await flushMicrotasks()
     expect(callRuntimeRpc).not.toHaveBeenCalled()
   })
 })

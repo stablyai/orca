@@ -208,6 +208,7 @@ function createFakeCore() {
     ownerOfTab: () => MAIN_WINDOW_KEY,
     hasNonMainOwners: () => true,
     isWindowClosing: () => false,
+    isTransferring: () => false,
     currentClaimsSnapshot: () => snapshot,
     claimsSnapshot: async () => snapshot,
     listOtherWindowTabs: async () => otherTabs,
