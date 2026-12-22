@@ -37380,7 +37380,14 @@
     "projectName": "Название проекта",
     "agentIcon": "Значок агента",
     "timestamp": "Время последней активности",
-    "status": "Индикатор состояния"
+    "status": "Индикатор состояния",
+    "botChats": "Чаты ботов",
+    "delegatedChats": "Делегированные чаты",
+    "showBelow": "Показать делегированные чаты: {{title}}",
+    "hideBelow": "Скрыть делегированные чаты: {{title}}",
+    "attentionBelow": "требуют внимания: {{n}}",
+    "failedBelow": "с ошибкой: {{n}}",
+    "runningBelow": "выполняются: {{n}}"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "Дистрибутив WSL «{{distro}}» не запущен.",

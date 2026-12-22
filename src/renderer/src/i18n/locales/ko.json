@@ -36044,7 +36044,14 @@
     "projectName": "프로젝트 이름",
     "agentIcon": "에이전트 아이콘",
     "timestamp": "마지막 활동 시간",
-    "status": "상태 표시기"
+    "status": "상태 표시기",
+    "botChats": "봇 채팅",
+    "delegatedChats": "위임된 채팅",
+    "showBelow": "{{title}}에서 위임된 채팅 표시",
+    "hideBelow": "{{title}}에서 위임된 채팅 숨기기",
+    "attentionBelow": "확인 필요 {{n}}개",
+    "failedBelow": "실패 {{n}}개",
+    "runningBelow": "실행 중 {{n}}개"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL 배포판 '{{distro}}'이(가) 실행 중이 아닙니다.",

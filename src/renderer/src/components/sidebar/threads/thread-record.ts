@@ -38,8 +38,15 @@ export type SavedThread = {
   cwd?: string
   provider: string | null
   pane: string
+  origin?: ThreadOrigin
 }
-export type SidebarThread = AgentPaneThread & { saved?: SavedThread; untitledChat?: boolean }
+/** A bot's chat, or an agent another one started; the user's own threads have none. */
+export type ThreadOrigin = 'bot' | 'delegated'
+export type SidebarThread = AgentPaneThread & {
+  saved?: SavedThread
+  untitledChat?: boolean
+  origin?: ThreadOrigin
+}
 
 const STORE = 'threads'
 let connect: (() => Promise<IDBDatabase>) | undefined
@@ -68,10 +75,7 @@ export async function saveChanges(profile: string, rows: SavedThread[], removed:
   await committedTransaction(tx)
 }
 
-export function describe(
-  thread: AgentPaneThread,
-  reported: string | undefined
-): SavedThread | null {
+export function describe(thread: SidebarThread, reported: string | undefined): SavedThread | null {
   const { paneKey: pane, agentType: agent, worktree, tab } = thread
   const chat = chatPaneKeySessionId(pane)
   const entry = thread.currentAgentEntry ?? thread.paneEntry ?? thread.latestEvent?.entry
@@ -95,6 +99,7 @@ export function describe(
     provider,
     cwd: entry?.providerSession?.cwd,
     pane,
+    origin: thread.origin,
     title: thread.paneTitle,
     turn:
       entry?.turnStartedAt ??
@@ -128,6 +133,7 @@ export function closedThread(
   const id = `history:${saved.key}`
   const thread: SidebarThread = {
     saved,
+    origin: saved.origin,
     paneKey: id,
     worktree,
     repo,
@@ -155,7 +161,13 @@ export function closedThread(
   return thread
 }
 
-const WEEK = 7 * 24 * 60 * 60 * 1000
+const DAY = 24 * 60 * 60 * 1000
+const WEEK = 7 * DAY
+
+/** Orca starts workers by the dozen, so old ones leave the history instead of filling Done. */
+export function isExpiredWorker(row: SavedThread, now: number) {
+  return row.origin === 'delegated' && row.at < now - 30 * DAY
+}
 
 export function completionDeadline(row: SavedThread) {
   return row.done || row.archived || row.protectedFromCompletion || row.at <= 0
@@ -252,6 +264,7 @@ export function mergeThread(
     old.cwd === cwd &&
     old.pendingClose === pendingClose &&
     old.agent === row.agent &&
+    old.origin === row.origin &&
     old.done === done &&
     old.completionAt === completionAt &&
     old.turn === turn &&

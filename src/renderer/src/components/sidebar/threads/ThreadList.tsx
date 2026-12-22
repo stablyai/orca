@@ -1,4 +1,5 @@
-import { threadKey, useThreadOrder } from './use-thread-order'
+import type { ThreadParents } from '../../../../../shared/rpc-contract/threads/thread-delegations-params'
+import { useThreadRows, type ThreadRow } from './thread-tree'
 import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useComposedRefs } from 'radix-ui/internal'
 import { VirtualizedList } from '@/components/ui/virtualized-list'
@@ -8,19 +9,25 @@ import { cn } from '@/lib/class-names'
 
 const DONE_HEADER_HEIGHT_PX = 36 // h-7 plus pt-2
 
+const none: readonly SidebarThread[] = []
+const noParents: ThreadParents = {}
+const isExpanded = () => false
+
 export function ThreadList({
   threads,
   doneThreads,
-  closed,
+  parents = noParents,
+  isCollapsed = isExpanded,
   selectedKey,
   renderRow,
   listRef
 }: {
   threads: readonly SidebarThread[]
   doneThreads: readonly SidebarThread[]
-  closed?: { threads: readonly SidebarThread[]; doneThreads: readonly SidebarThread[] }
+  parents?: ThreadParents
+  isCollapsed?: (thread: SidebarThread) => boolean
   selectedKey?: string
-  renderRow: (thread: SidebarThread) => ReactNode
+  renderRow: (row: ThreadRow) => ReactNode
   listRef?: Ref<HTMLDivElement>
 }) {
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
@@ -28,13 +35,10 @@ export function ThreadList({
   const active = useRef<HTMLDivElement>(null)
   const [expanded, setExpanded] = useState(false)
   const savedTop = useRef<number | null>(null)
-  const count = doneThreads.length + (closed?.doneThreads.length ?? 0)
+  const count = doneThreads.length
   const hasDone = count > 0
-  const openOrder = useThreadOrder(threads, closed?.threads)
-  const doneOrder = useThreadOrder(
-    expanded ? doneThreads : [],
-    expanded ? closed?.doneThreads : undefined
-  )
+  const openRows = useThreadRows(threads, parents, isCollapsed)
+  const doneRows = useThreadRows(expanded ? doneThreads : none, parents, isCollapsed)
   if (!hasDone && expanded) {
     setExpanded(false)
   }
@@ -50,20 +54,17 @@ export function ThreadList({
     }
   }, [expanded, hasDone, scroller])
 
-  const list = ({ rows, current }: ReturnType<typeof useThreadOrder>, done = false) => (
+  const list = (rows: ThreadRow[], done = false) => (
     <VirtualizedList
       rows={rows}
-      getRowKey={threadKey}
+      getRowKey={(row) => row.thread.paneKey}
       activeRowKey={selectedKey}
       revealActiveRowOnKeyChangeOnly
       scrollElement={scroller}
       scrollPaddingStart={done ? DONE_HEADER_HEIGHT_PX : 0}
       scrollPaddingEnd={done ? 0 : DONE_HEADER_HEIGHT_PX}
       estimateRowHeightPx={50}
-      renderRow={(row) => {
-        const thread = typeof row === 'string' ? current.get(row) : row
-        return thread ? renderRow(thread) : null
-      }}
+      renderRow={renderRow}
     />
   )
   return (
@@ -72,7 +73,7 @@ export function ThreadList({
       data-thread-sidebar-list=""
       className="worktree-sidebar-scrollbar min-h-0 scroll-py-9 overflow-y-auto pl-1"
     >
-      <div ref={active}>{list(openOrder)}</div>
+      <div ref={active}>{list(openRows)}</div>
       <div
         className={cn(
           'sticky top-0 bottom-0 z-10 pt-2',
@@ -92,7 +93,7 @@ export function ThreadList({
           }}
         />
       </div>
-      {expanded && hasDone && list(doneOrder, true)}
+      {expanded && hasDone && list(doneRows, true)}
     </div>
   )
 }

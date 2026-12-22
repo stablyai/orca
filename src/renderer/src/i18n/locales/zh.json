@@ -36058,7 +36058,14 @@
     "projectName": "项目名称",
     "agentIcon": "智能体图标",
     "timestamp": "最后活动时间",
-    "status": "状态指示器"
+    "status": "状态指示器",
+    "botChats": "机器人聊天",
+    "delegatedChats": "委派的聊天",
+    "showBelow": "显示“{{title}}”委派的聊天",
+    "hideBelow": "隐藏“{{title}}”委派的聊天",
+    "attentionBelow": "{{n}} 个需要处理",
+    "failedBelow": "{{n}} 个失败",
+    "runningBelow": "{{n}} 个运行中"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL 发行版“{{distro}}”未运行。",

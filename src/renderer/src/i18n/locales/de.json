@@ -36055,7 +36055,14 @@
     "projectName": "Projektname",
     "agentIcon": "Agentensymbol",
     "timestamp": "Letzte Aktivität",
-    "status": "Statusanzeige"
+    "status": "Statusanzeige",
+    "botChats": "Bot-Chats",
+    "delegatedChats": "Delegierte Chats",
+    "showBelow": "Delegierte Chats von {{title}} einblenden",
+    "hideBelow": "Delegierte Chats von {{title}} ausblenden",
+    "attentionBelow": "{{n}} brauchen Aufmerksamkeit",
+    "failedBelow": "{{n}} fehlgeschlagen",
+    "runningBelow": "{{n}} laufen"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL-Distribution '{{distro}}' läuft nicht.",

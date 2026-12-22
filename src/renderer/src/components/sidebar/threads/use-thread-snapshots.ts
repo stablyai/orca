@@ -5,7 +5,7 @@ import type { SavedThread } from './thread-record'
 import type { useActiveThreadRecords } from './use-active-thread-records'
 
 export function useThreadSnapshots(
-  active: ReturnType<typeof useActiveThreadRecords>['active'],
+  active: ReturnType<typeof useActiveThreadRecords>,
   base: Map<string, SavedThread>,
   recent: Map<string, SavedThread>
 ) {

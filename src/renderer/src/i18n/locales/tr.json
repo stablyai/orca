@@ -36058,7 +36058,14 @@
     "projectName": "Proje adı",
     "agentIcon": "Ajan simgesi",
     "timestamp": "Son etkinlik zamanı",
-    "status": "Durum göstergesi"
+    "status": "Durum göstergesi",
+    "botChats": "Bot sohbetleri",
+    "delegatedChats": "Devredilen sohbetler",
+    "showBelow": "{{title}} için devredilen sohbetleri göster",
+    "hideBelow": "{{title}} için devredilen sohbetleri gizle",
+    "attentionBelow": "{{n}} ilgi bekliyor",
+    "failedBelow": "{{n}} başarısız",
+    "runningBelow": "{{n}} çalışıyor"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL dağıtımı '{{distro}}' çalışmıyor.",

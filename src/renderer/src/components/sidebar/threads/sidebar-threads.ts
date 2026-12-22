@@ -24,12 +24,28 @@ import { createThreadOwnerChangeCheck } from './start-thread'
 import { useAppStore } from '@/store'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 
+const tagged = new WeakMap<AgentPaneThread, SidebarThread>()
+
+function withOrigin(thread: AgentPaneThread, origin: SidebarThread['origin']): SidebarThread {
+  if (!origin) {
+    return thread
+  }
+  const known = tagged.get(thread)
+  if (known?.origin === origin) {
+    return known
+  }
+  const row = { ...thread, origin }
+  tagged.set(thread, row)
+  return row
+}
+
 // Activity starts at the first status event. Keep new chats and launched CLIs reachable before then.
 export function sidebarThreads(
   { allThreads, storeData }: ActivityThreadSnapshot,
   names: StructuredChatTabNames,
   newTitle: string,
-  isBotWorkspace: (workspace: Worktree) => boolean
+  isBotWorkspace: (workspace: Worktree) => boolean,
+  isBotRoom: (workspace: Worktree) => boolean
 ) {
   const owners = getTerminalTabOwners(storeData.tabsByWorktree)
   const threads: SidebarThread[] = allThreads.filter(
@@ -141,21 +157,26 @@ export function sidebarThreads(
       add(tab, `launch-${tab.id}`, tab.launchAgent, hosts.get(tab.id))
     }
   }
+  const isDelegated = (thread: SidebarThread) =>
+    thread.worktree.orchestrationProvenance ||
+    orchestration[thread.paneKey] ||
+    thread.paneEntry?.orchestration ||
+    thread.currentAgentEntry?.orchestration ||
+    thread.latestEvent?.entry.orchestration ||
+    thread.events.some((event) => event.entry.orchestration)
   // Filter after merging so a hidden agent cannot reappear as its tab's startup row.
   return threads
-    .filter(
-      (thread) =>
-        !thread.worktree.isArchived &&
-        !thread.worktree.botOwner &&
-        !thread.worktree.orchestrationProvenance &&
-        !isBotWorkspace(thread.worktree) &&
-        !orchestration[thread.paneKey] &&
-        !thread.paneEntry?.orchestration &&
-        !thread.currentAgentEntry?.orchestration &&
-        !thread.latestEvent?.entry.orchestration &&
-        !thread.events.some((event) => event.entry.orchestration)
+    .filter((thread) => !thread.worktree.isArchived && !isBotRoom(thread.worktree))
+    .map((thread) =>
+      withOrigin(
+        thread,
+        isDelegated(thread)
+          ? 'delegated'
+          : thread.worktree.botOwner || isBotWorkspace(thread.worktree)
+            ? 'bot'
+            : undefined
+      )
     )
-    .sort((a, b) => b.latestTimestamp - a.latestTimestamp)
 }
 
 export function placeUntitledChat(

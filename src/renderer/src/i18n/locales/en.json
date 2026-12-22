@@ -36172,7 +36172,14 @@
     "projectName": "Project name",
     "agentIcon": "Agent icon",
     "timestamp": "Last activity time",
-    "status": "Status indicator"
+    "status": "Status indicator",
+    "botChats": "Bot chats",
+    "delegatedChats": "Delegated chats",
+    "showBelow": "Show delegated chats of {{title}}",
+    "hideBelow": "Hide delegated chats of {{title}}",
+    "attentionBelow": "{{n}} need attention",
+    "failedBelow": "{{n}} failed",
+    "runningBelow": "{{n}} running"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL distro '{{distro}}' is not running.",

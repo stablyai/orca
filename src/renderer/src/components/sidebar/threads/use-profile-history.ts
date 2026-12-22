@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { writerForProfile } from './thread-history-writer'
-import type { SavedThread } from './thread-record'
+import { isExpiredWorker, type SavedThread } from './thread-record'
 
 export function useProfileHistory() {
   const profile = useAppStoreKey('activeOrcaProfileId')
@@ -20,12 +20,19 @@ export function useProfileHistory() {
     setLoaded(null)
     let disposed = false
     if (persistent) {
-      void writerForProfile(profile)
+      const writer = writerForProfile(profile)
+      void writer
         .load()
         .then((rows) => {
           if (disposed) {
             return
           }
+          const expired = [...rows.values()].filter((row) => isExpiredWorker(row, Date.now()))
+          expired.forEach((row) => rows.delete(row.key))
+          void writer.write(
+            [],
+            expired.map((row) => row.key)
+          )
           setHistory({ profile, rows })
           setLoaded({ profile, writable: true })
         })

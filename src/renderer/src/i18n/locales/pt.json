@@ -36729,7 +36729,14 @@
     "projectName": "Nome do projeto",
     "agentIcon": "Ícone do agente",
     "timestamp": "Horário da última atividade",
-    "status": "Indicador de status"
+    "status": "Indicador de status",
+    "botChats": "Conversas de bots",
+    "delegatedChats": "Conversas delegadas",
+    "showBelow": "Mostrar conversas delegadas de {{title}}",
+    "hideBelow": "Ocultar conversas delegadas de {{title}}",
+    "attentionBelow": "{{n}} precisam de atenção",
+    "failedBelow": "{{n}} com falha",
+    "runningBelow": "{{n}} em execução"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "A distribuição WSL '{{distro}}' não está em execução.",

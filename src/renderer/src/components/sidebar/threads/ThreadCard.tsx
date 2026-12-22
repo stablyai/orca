@@ -5,6 +5,7 @@ import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { RepoMark } from '@/components/repo/RepoMark'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useThreadDisplay } from './ThreadDisplayMenu'
+import { isPendingThread, type ThreadCounts } from './thread-tree'
 import { Button } from '@/components/ui/button'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -64,17 +65,48 @@ function ThreadStatusMark({ state, unread }: { state: ActivityThreadStatusId; un
   ) : null
 }
 
+const INDENT_PX = 14
+// Deeper rows stay readable in a narrow sidebar.
+const MAX_INDENT = 6
+
+function HiddenCounts({ counts }: { counts: ThreadCounts }) {
+  const marks = [
+    ['permission', counts.attention],
+    ['failed', counts.failed],
+    ['working', counts.running]
+  ] as const
+  return marks.map(
+    ([state, count]) =>
+      count && (
+        <span key={state} className="flex shrink-0 items-center gap-0.5 text-2xs tabular-nums">
+          <AgentStateDot state={state} title={null} />
+          {count}
+        </span>
+      )
+  )
+}
+
 export const ThreadCard = memo(function ThreadCard({
   thread,
   selected,
   action,
   home = false,
+  depth = 0,
+  collapsed = null,
+  hidden,
+  toggle,
   open
 }: {
   thread: AgentPaneThread
   selected: boolean
   home?: boolean
   action?: ReactNode
+  depth?: number
+  /** Null when no thread is below it. */
+  collapsed?: boolean | null
+  /** States of the threads a collapsed row hides. */
+  hidden?: ThreadCounts
+  toggle?: (thread: AgentPaneThread) => void
   open: (thread: AgentPaneThread) => void
 }) {
   const t = useTranslate()
@@ -101,7 +133,7 @@ export const ThreadCard = memo(function ThreadCard({
   ]
     .filter(Boolean)
     .join(' · ')
-  const pending = !thread.latestEvent && !thread.currentAgentState && !thread.paneEntry
+  const pending = isPendingThread(thread)
   const status = thread.saved?.pendingClose
     ? t('threads.stopUnconfirmed', 'Could not confirm the agent stopped. Retry Delete thread.')
     : thread.saved
@@ -119,6 +151,13 @@ export const ThreadCard = memo(function ThreadCard({
       : threadAgentStateLabel(thread, t))
   const agent = formatAgentTypeLabel(thread.agentType)
   const showState = !pending && state !== 'idle'
+  const indent = Math.min(depth, MAX_INDENT) * INDENT_PX
+  const below = hidden && [
+    hidden.attention &&
+      t('threads.attentionBelow', '{{n}} need attention', { n: hidden.attention }),
+    hidden.failed && t('threads.failedBelow', '{{n}} failed', { n: hidden.failed }),
+    hidden.running && t('threads.runningBelow', '{{n}} running', { n: hidden.running })
+  ]
   return (
     <div
       className={cn(
@@ -134,7 +173,9 @@ export const ThreadCard = memo(function ThreadCard({
             data-thread-target=""
             aria-current={selected || undefined}
             data-current={selected || undefined}
-            aria-label={[taskTitle, agent, location, label].filter(Boolean).join(', ')}
+            aria-label={[taskTitle, agent, location, label, ...(below ?? [])]
+              .filter(Boolean)
+              .join(', ')}
             onClick={() => open(thread)}
             className="absolute inset-0 cursor-pointer rounded-md focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
           />
@@ -172,7 +213,25 @@ export const ThreadCard = memo(function ThreadCard({
           </div>
         </TooltipContent>
       </Tooltip>
-      <div className="pointer-events-none relative flex items-start gap-1.5 py-1.5 pl-3 pr-2">
+      <div
+        className="pointer-events-none relative flex items-start gap-1.5 py-1.5 pl-3 pr-2"
+        style={indent ? { marginLeft: indent } : undefined}
+      >
+        {collapsed !== null && (
+          <button
+            type="button"
+            aria-expanded={!collapsed}
+            aria-label={
+              collapsed
+                ? t('threads.showBelow', 'Show delegated chats of {{title}}', { title: taskTitle })
+                : t('threads.hideBelow', 'Hide delegated chats of {{title}}', { title: taskTitle })
+            }
+            onClick={() => toggle?.(thread)}
+            className="pointer-events-auto absolute top-1.5 left-0 flex h-5 w-3 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
+          >
+            <ChevronRight className={cn('size-3', !collapsed && 'rotate-90')} />
+          </button>
+        )}
         {badgeRepo && <RepoMark repo={badgeRepo} className="mt-0.5" />}
         {display.agentIcon && (
           <span aria-hidden className="flex h-5 shrink-0 items-center">
@@ -194,6 +253,7 @@ export const ThreadCard = memo(function ThreadCard({
             >
               {taskTitle}
             </span>
+            {hidden && <HiddenCounts counts={hidden} />}
             {action}
             {showTime && (
               <span

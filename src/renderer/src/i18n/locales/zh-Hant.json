@@ -36054,7 +36054,14 @@
     "projectName": "專案名稱",
     "agentIcon": "代理程式圖示",
     "timestamp": "上次活動時間",
-    "status": "狀態指示器"
+    "status": "狀態指示器",
+    "botChats": "機器人聊天",
+    "delegatedChats": "委派的聊天",
+    "showBelow": "顯示「{{title}}」委派的聊天",
+    "hideBelow": "隱藏「{{title}}」委派的聊天",
+    "attentionBelow": "{{n}} 個需要處理",
+    "failedBelow": "{{n}} 個失敗",
+    "runningBelow": "{{n}} 個執行中"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL 發行版「{{distro}}」未在執行。",

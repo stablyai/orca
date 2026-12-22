@@ -36044,7 +36044,14 @@
     "projectName": "プロジェクト名",
     "agentIcon": "Agent アイコン",
     "timestamp": "最終アクティビティの時刻",
-    "status": "ステータス表示"
+    "status": "ステータス表示",
+    "botChats": "ボットのチャット",
+    "delegatedChats": "委任されたチャット",
+    "showBelow": "{{title}}から委任されたチャットを表示",
+    "hideBelow": "{{title}}から委任されたチャットを非表示",
+    "attentionBelow": "要対応{{n}}件",
+    "failedBelow": "失敗{{n}}件",
+    "runningBelow": "実行中{{n}}件"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL ディストリビューション '{{distro}}' は実行されていません。",
