@@ -27,10 +27,12 @@ type Runs = GoogleSetupRunMap
 type Decision = { saved?: boolean; batch: { rejected?: boolean } }
 type Snapshot = { runs: Runs; decisions: Map<string, Decision> }
 
+const READ_RETRY_COOLDOWN_MS = 5_000
+
 export class GoogleSetupRunFile {
   private runs: Runs | null = null
   private loading: Promise<void> | null = null
-  private readFailed = false
+  private readFailedAt: number | null = null
   // Listeners waiting for the first successful load (cold start or recovery after a transient read failure).
   readonly initialListeners = new Set<(run: GoogleSetupRun) => void>()
   private readonly removals = new Set<string>()
@@ -46,7 +48,8 @@ export class GoogleSetupRunFile {
   constructor(
     private readonly path: () => string,
     private readonly readSync: () => string,
-    private readonly notify: (run: GoogleSetupRun) => void
+    private readonly notify: (run: GoogleSetupRun) => void,
+    private readonly now: () => number = () => Date.now()
   ) {}
 
   readonly isLoaded = (): boolean => this.runs !== null
@@ -63,17 +66,17 @@ export class GoogleSetupRunFile {
     if (error instanceof SyntaxError || error instanceof z.ZodError) {
       console.warn('[bots] invalid Google setup runs file')
     } else if (!isDefinitiveAbsence(error)) {
-      this.readFailed = true
+      this.readFailedAt = this.now()
       return
     }
-    this.readFailed = false
+    this.readFailedAt = null
     this.initialListeners.clear()
     this.runs ??= {}
   }
 
   all(view?: 'saved'): Runs {
     // An unreadable profile must stay retryable and never be overwritten as empty.
-    if (!this.runs && !this.readFailed) {
+    if (!this.runs && this.readFailedAt === null) {
       try {
         this.runs = parseGoogleSetupRunsText(this.readSync())
         this.pruneRemoved()
@@ -119,13 +122,15 @@ export class GoogleSetupRunFile {
       .then(
         (runs) => {
           this.runs ??= runs
-          this.readFailed = false
+          this.readFailedAt = null
           this.pruneRemoved()
           activeGoogleSetupRunsOf(this.runs)
           this.replayInitialListeners()
         },
         (error: unknown) => {
-          this.handleReadError(error)
+          if (!this.runs) {
+            this.handleReadError(error)
+          }
           if (!this.runs) {
             this.loading = null
             throw error
@@ -134,6 +139,25 @@ export class GoogleSetupRunFile {
         }
       )
     return this.loading
+  }
+
+  /** Loads saved runs for passive callers, throttling retries after a read failure. Never throws. */
+  async tryLoad(): Promise<boolean> {
+    if (this.runs !== null) {
+      return true
+    }
+    try {
+      if (!this.loading && this.readFailedAt !== null) {
+        const elapsed = this.now() - this.readFailedAt
+        if (elapsed >= 0 && elapsed < READ_RETRY_COOLDOWN_MS) {
+          return false
+        }
+      }
+      await this.load()
+      return this.runs !== null
+    } catch {
+      return false
+    }
   }
 
   // A deleted bot stays gone through write retries and the next successful read.

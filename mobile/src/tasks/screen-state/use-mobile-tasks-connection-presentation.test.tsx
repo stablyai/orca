@@ -24,6 +24,7 @@ import {
   mobileTasksListShowsError,
   renderMobileTasksListState
 } from '../task-list/mobile-tasks-list-state'
+import { steadyEntries } from '../task-list/use-steady-entries'
 import {
   useMobileTasksConnectionPresentation,
   type ConnectionPresentationModel
@@ -73,7 +74,8 @@ const REPOS_BY_ID = new Map([[REPO.id, REPO]])
 const githubIssue = (
   number: number,
   state: 'open' | 'closed' = 'open',
-  type: 'issue' | 'pr' = 'issue'
+  type: 'issue' | 'pr' = 'issue',
+  createdAt = `2026-12-${String(10 + number).padStart(2, '0')}T00:00:00Z`
 ): Extract<TaskItem, { provider: 'github' }> =>
   createGitHubTask(REPO, {
     id: `gh-${type}-${state}-${number}`,
@@ -83,12 +85,16 @@ const githubIssue = (
     state,
     url: `https://github.com/acme/orca/issues/${number}`,
     labels: [],
-    createdAt: `2026-12-${String(10 + number).padStart(2, '0')}T00:00:00Z`,
-    updatedAt: `2026-12-${String(10 + number).padStart(2, '0')}T00:00:00Z`,
+    createdAt,
+    updatedAt: createdAt,
     author: 'alice'
   })
 
-const linearIssue = (id: string, stateType: 'unstarted' | 'completed' = 'unstarted'): TaskItem =>
+const linearIssue = (
+  id: string,
+  stateType: 'unstarted' | 'completed' = 'unstarted',
+  createdAt = '2026-12-15T00:00:00Z'
+): TaskItem =>
   createLinearTask({
     id,
     identifier: `STA-${id}`,
@@ -98,11 +104,15 @@ const linearIssue = (id: string, stateType: 'unstarted' | 'completed' = 'unstart
     team: { id: 'team-1', name: 'Stably', key: 'STA' },
     labels: [],
     priority: 1,
-    createdAt: '2026-12-15T00:00:00Z',
-    updatedAt: '2026-12-15T00:00:00Z'
+    createdAt,
+    updatedAt: createdAt
   })
 
-const jiraIssue = (key: string, categoryKey: 'new' | 'done' = 'new'): TaskItem =>
+const jiraIssue = (
+  key: string,
+  categoryKey: 'new' | 'done' = 'new',
+  createdAt = '2026-12-16T00:00:00Z'
+): TaskItem =>
   createJiraTask({
     id: key,
     key,
@@ -119,8 +129,8 @@ const jiraIssue = (key: string, categoryKey: 'new' | 'done' = 'new'): TaskItem =
       categoryName: categoryKey === 'done' ? 'Done' : 'To Do'
     },
     labels: [],
-    createdAt: '2026-12-16T00:00:00Z',
-    updatedAt: '2026-12-16T00:00:00Z'
+    createdAt,
+    updatedAt: createdAt
   })
 
 const gitlabMr = (number: number): TaskItem =>
@@ -667,5 +677,196 @@ describe('useMobileTasksConnectionPresentation ready-source rendering', () => {
     expect(harness.current().displayedEntries.map((entry) => entry.key)).toEqual([jira.key])
     expect(listStateKind(harness.current())).toBeNull()
     expect(mobileTasksListShowsError(harness.current())).toBe(false)
+  })
+
+  it('hides stale pages after pagination on filter switch and settles cleanly after an empty loading switch', () => {
+    const ghClosed1 = githubIssue(11, 'closed')
+    const ghClosed2 = githubIssue(12, 'closed')
+    const ghOpen = githubIssue(13, 'open')
+    const page1 = [[ghClosed1]]
+    const twoPages = [[ghClosed1], [ghClosed2]]
+    const openPages = [[ghOpen]]
+
+    // Start empty and loading on Open, switch to Closed before anything lands, then settle Closed.
+    const harness = mountPresentation({
+      tasksView: 'issues',
+      taskState: 'open',
+      items: [],
+      githubPages: [],
+      loading: true,
+      taskListSettled: false,
+      streamsSettled: true
+    })
+    harness.update({
+      tasksView: 'issues',
+      taskState: 'closed',
+      items: [],
+      githubPages: [],
+      loading: true,
+      taskListSettled: false,
+      streamsSettled: true
+    })
+    harness.update({
+      tasksView: 'issues',
+      taskState: 'closed',
+      items: [ghClosed1],
+      githubPages: page1,
+      loading: false,
+      taskListSettled: true,
+      streamsSettled: true
+    })
+    expect(harness.current().loading).toBe(false)
+    expect(harness.current().displayedEntries.map((entry) => entry.key)).toEqual([ghClosed1.key])
+
+    // Load page 2 on Closed, then switch to Open: page 2's rows must not leak on Frame 1.
+    harness.update({
+      tasksView: 'issues',
+      taskState: 'closed',
+      items: [ghClosed1, ghClosed2],
+      githubPages: twoPages,
+      loading: false,
+      taskListSettled: true,
+      streamsSettled: true,
+      githubCanShowPagination: true
+    })
+    harness.update({
+      tasksView: 'issues',
+      taskState: 'open',
+      items: [ghClosed1, ghClosed2],
+      githubPages: twoPages,
+      loading: false,
+      taskListSettled: true,
+      streamsSettled: true,
+      githubCanShowPagination: true
+    })
+    expect(harness.current().displayedEntries).toEqual([])
+    expect(harness.current().loading).toBe(true)
+    expect(harness.current().githubCanShowPagination).toBe(false)
+
+    // Switching straight back to Closed before Open settles restores both pages immediately.
+    harness.update({
+      tasksView: 'issues',
+      taskState: 'closed',
+      items: [ghClosed1, ghClosed2],
+      githubPages: twoPages,
+      loading: false,
+      taskListSettled: true,
+      streamsSettled: true,
+      githubCanShowPagination: true
+    })
+    expect(harness.current().loading).toBe(false)
+    expect(harness.current().displayedEntries.map((entry) => entry.key)).toEqual([
+      ghClosed1.key,
+      ghClosed2.key
+    ])
+
+    // Switching to Open again and settling replaces stale pages cleanly.
+    harness.update({
+      tasksView: 'issues',
+      taskState: 'open',
+      items: [ghClosed1, ghClosed2],
+      githubPages: twoPages,
+      loading: false,
+      taskListSettled: true,
+      streamsSettled: true
+    })
+    expect(harness.current().loading).toBe(true)
+    expect(harness.current().displayedEntries).toEqual([])
+
+    harness.update({
+      tasksView: 'issues',
+      taskState: 'open',
+      items: [ghOpen],
+      githubPages: openPages,
+      loading: false,
+      taskListSettled: true,
+      streamsSettled: true
+    })
+    expect(harness.current().loading).toBe(false)
+    expect(harness.current().displayedEntries.map((entry) => entry.key)).toEqual([ghOpen.key])
+  })
+
+  it('keeps older Linear and Jira rows already shown while GitHub loads under Newest sort without lifting the watermark for unshown rows', () => {
+    const lNew = linearIssue('501', 'unstarted', '2026-12-20T00:00:00Z')
+    const lOld = linearIssue('502', 'unstarted', '2026-01-05T00:00:00Z')
+    const jOld = jiraIssue('ACME-50', 'new', '2026-01-02T00:00:00Z')
+    const jMid = jiraIssue('ACME-52', 'new', '2026-07-01T00:00:00Z')
+    const jLate = jiraIssue('ACME-51', 'new', '2026-01-01T00:00:00Z')
+    const gh9 = githubIssue(9, 'open')
+    const gh8 = githubIssue(8, 'open')
+    const gh7 = githubIssue(7, 'open', 'issue', '2026-06-01T00:00:00Z')
+    const openRows = (jiraItems: TaskItem[]): TaskStreamRows[] => [
+      { provider: 'linear', query: '', params: {}, items: [lNew, lOld] },
+      { provider: 'jira', query: '', params: {}, items: jiraItems }
+    ]
+    const keys = () => harness.current().displayedEntries.map((entry) => entry.key)
+    const scrolledKeys = (prev: TaskListEntry[]) =>
+      [
+        ...steadyEntries(prev, harness.current().steadyBaseEntries),
+        ...harness.current().keptOtherEntries
+      ].map((entry) => entry.key)
+
+    const harness = mountPresentation({
+      loading: true,
+      taskListSettled: false,
+      streamRows: openRows([jOld])
+    })
+    expect(keys()).toEqual([lNew.key, lOld.key, jOld.key])
+    const pendingBase = harness.current().steadyBaseEntries
+
+    const settledOpen = {
+      items: [gh9, gh8],
+      githubPages: [[gh9, gh8]],
+      githubHasMorePages: true,
+      streamRows: openRows([jOld])
+    }
+    const page1Keys = [lNew.key, gh9.key, gh8.key, lOld.key, jOld.key]
+    harness.update(settledOpen)
+    expect(keys()).toEqual(page1Keys)
+    expect(scrolledKeys(pendingBase)).toEqual(page1Keys)
+
+    // A late older Jira row arriving after GitHub settled was never shown before, so it waits.
+    harness.update({ ...settledOpen, streamRows: openRows([jOld, jLate]) })
+    expect(keys()).toEqual(page1Keys)
+
+    // Page 2 adds GitHub rows and releases a newly eligible row above the kept tail, even while scrolled.
+    const page1Base = harness.current().steadyBaseEntries
+    const withPage2 = {
+      ...settledOpen,
+      items: [gh9, gh8, gh7],
+      githubPages: [[gh9, gh8], [gh7]],
+      streamRows: openRows([jOld, jMid, jLate])
+    }
+    const page2Keys = [lNew.key, gh9.key, gh8.key, jMid.key, gh7.key, lOld.key, jOld.key]
+    harness.update(withPage2)
+    expect(keys()).toEqual(page2Keys)
+    expect(scrolledKeys(page1Base)).toEqual(page2Keys)
+
+    // Round-tripping through Repository sort preserves kept rows when returning to Newest.
+    harness.update({ ...withPage2, taskSort: 'repository' })
+    harness.update({ ...withPage2, taskSort: 'updated' })
+    expect(keys()).toEqual(page2Keys)
+
+    harness.update({ ...withPage2, githubHasMorePages: false })
+    expect(keys()).toEqual([...page2Keys, jLate.key])
+
+    // Changing search query resets kept rows: the same lOld row waits if GitHub settles first.
+    const ghSearch = githubIssue(10, 'open')
+    harness.update({
+      ...withPage2,
+      appliedQuery: 'is:issue is:open auth',
+      loading: true,
+      taskListSettled: false,
+      streamsSettled: false,
+      streamRows: [{ provider: 'linear', query: 'auth', params: {}, items: [] }]
+    })
+    harness.update({
+      appliedQuery: 'is:issue is:open auth',
+      items: [ghSearch],
+      githubPages: [[ghSearch]],
+      githubHasMorePages: true,
+      streamRows: [{ provider: 'linear', query: 'auth', params: {}, items: [lOld] }]
+    })
+    expect(keys()).toEqual([ghSearch.key])
   })
 })

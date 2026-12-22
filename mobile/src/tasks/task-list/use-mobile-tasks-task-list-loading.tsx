@@ -2,6 +2,7 @@ import { githubRowsPerRepo, refreshGitHubTasks } from './github-task-order'
 import { useQueryClient } from '@tanstack/react-query'
 import { translate } from '../../i18n/mobile-i18n'
 import { linearIssueReadFailureMessage } from '../../../../src/shared/secure-storage/integration-credential-errors'
+import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { TasksWslWake } from './use-mobile-tasks-provider-load-actions'
 import type { TaskStreamsModel } from './use-task-streams'
@@ -28,6 +29,7 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
     linearOrderBy,
     listsGitHub,
     hostId,
+    invalidateTaskStreams,
     loadGenerationRef,
     provider,
     refreshTaskStreams,
@@ -87,6 +89,8 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
               preservePendingWake?: boolean
               /** Re-read after a change to one row: the pages below stay loaded, so the list keeps its place. */
               keepPages?: boolean
+              /** Skip still-fresh unaffected streams (e.g. post-mutation refresh). */
+              joinStreams?: boolean
               /** The row whose change took it off this list, e.g. a closed issue. */
               left?: TaskItem
             } = {}
@@ -115,7 +119,10 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
                 // Until it settles, a load that replaces this one clears its spinner.
                 unsettledLoadRef.current = generation
                 setRefreshing(true)
-                await refreshTaskStreams({ wakeWslDistro: options.wakeWslDistro })
+                await refreshTaskStreams({
+                  wakeWslDistro: options.wakeWslDistro,
+                  join: options.joinStreams
+                })
                 if (isCurrent()) {
                   unsettledLoadRef.current = 0
                   setRefreshing(false)
@@ -124,7 +131,10 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
               return
             }
             const streamsRead = options.silent
-              ? refreshTaskStreams({ wakeWslDistro: options.wakeWslDistro })
+              ? refreshTaskStreams({
+                  wakeWslDistro: options.wakeWslDistro,
+                  join: options.joinStreams
+                })
               : null
             unsettledLoadRef.current = generation
             const wakeWslDistro =
@@ -282,20 +292,30 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
       currentLoader.current = null
     }
   }, [loadTasks])
-  const captureTaskListRefresh = useCallback((): ((left?: TaskItem) => void) => {
+  const captureTaskListRefresh = useCallback((): ((
+    left?: TaskItem,
+    provider?: TaskProvider
+  ) => void) => {
     const generation = client?.getGeneration?.()
-    const loadGeneration = loadGenerationRef.current
-    return (left) => {
-      if (
-        currentLoader.current === loadTasks &&
-        loadGenerationRef.current === loadGeneration &&
-        clientRef.current === client &&
-        client?.getGeneration?.() === generation
-      ) {
-        void loadTasks({ silent: true, keepPages: true, left })
+    return (left, mutatedProvider) => {
+      const sameConnection =
+        clientRef.current === client && client?.getGeneration?.() === generation
+      invalidateTaskStreams?.({
+        provider: mutatedProvider,
+        removed: left,
+        activeConnection: sameConnection
+      })
+      if (!sameConnection) {
+        return
+      }
+      if (currentLoader.current === loadTasks) {
+        void loadTasks({ silent: true, keepPages: true, left, joinStreams: true })
+      } else {
+        // The user already moved to another tab while the write ran; refresh any newly invalidated streams there.
+        void refreshTaskStreams({ join: true })
       }
     }
-  }, [client, clientRef, loadTasks, loadGenerationRef])
+  }, [client, clientRef, invalidateTaskStreams, loadTasks, refreshTaskStreams])
   // Abandoning an in-flight load must release its spinners; a successor load in the same commit re-sets them.
   useEffect(
     () => () => {

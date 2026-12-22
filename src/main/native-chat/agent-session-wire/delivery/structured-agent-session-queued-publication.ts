@@ -14,9 +14,9 @@ import {
 import {
   queuePauseHolding,
   queuePauseLiftOnItsWay,
-  visibleResumableQueuePause,
   type DerivedQueuePause
 } from '../../agent-session-journal/queued-messages/queued-message-pause'
+import { visibleResumableQueuePause } from '../../agent-session-journal/queued-messages/queued-message-pause-visible'
 import { queueBatchRevision } from '../../agent-session-journal/queued-messages/queue-batch-revision'
 import type { StructuredQueueGateInput } from './structured-agent-session-queued-gate'
 import type { StructuredAgentSessionCurrentWorkHost } from '../observations/structured-agent-session-host-current-work'
