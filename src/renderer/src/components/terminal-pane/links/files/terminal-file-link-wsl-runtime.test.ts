@@ -1,51 +1,67 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useAppStore } from '@/store'
-import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { registerWindowsPathAccessEnvironments } from '@/lib/files/os-open/windows-path-access'
-import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
-import { callHostRoute } from '@/runtime/rpc/calls/host-route-call'
-import { statRemoteRuntimeFile } from '@/runtime/files/reads/runtime-file-range-client'
-import { toast } from 'sonner'
+import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
+import { openRuntimeFileWithDefaultApp } from '@/runtime/files/reads/runtime-file-default-app-open'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { useAppStore } from '@/store'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  FileTreePath,
+  ResolveTerminalPath
+} from '../../../../../../shared/rpc-contract/filesystem/files-params'
+import { HostFileRefusal } from '../../host-files/host-file-refusal'
 import {
   getTerminalFileContext,
   getTerminalFileSystemOpenOwnerHostId
 } from '../../host-files/terminal-file-path-mapping'
+import { resolveHostWorkspaceFile } from '../../host-files/terminal-host-workspace-file'
 import { buildFileLinkActions } from './terminal-file-link-actions'
-import { openDetectedFilePath } from './terminal-file-open-routing'
-import { openTerminalHtmlFileInBrowser } from './terminal-file-link-browser-open'
-import { openLinkedFileInEditor } from './terminal-file-link-editor-open'
+import { resolveTerminalRevealTarget } from './terminal-file-open-deps'
+import type { FileOpenFailure } from './terminal-file-open-failure'
+import { openDetectedFolder } from './terminal-folder-open'
 
-vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
-vi.mock('@/runtime/rpc/calls/host-route-call', () => ({ callHostRoute: vi.fn() }))
-vi.mock('@/lib/files/access/user-opened-local-path', () => ({ statUserOpenedPath: vi.fn() }))
-vi.mock(import('@/runtime/files/reads/runtime-file-range-client'), async (original) => ({
+vi.mock(import('@/runtime/rpc/calls/runtime-rpc-call'), async (original) => ({
   ...(await original()),
-  statRemoteRuntimeFile: vi.fn()
+  callRuntimeRpc: vi.fn()
 }))
-vi.mock('./terminal-file-link-browser-open', () => ({
-  openTerminalHtmlFileInBrowser: vi.fn(() => true)
-}))
-vi.mock('./terminal-file-link-editor-open', () => ({ openLinkedFileInEditor: vi.fn() }))
 
-const wsl = {
+const workspace = {
   worktreeId: 'folder:proj',
   worktreePath: '/home/me/proj',
   runtimeEnvironmentId: 'wsl:ubuntu'
 }
-const source = { kind: 'runtime', runtimeEnvironmentId: 'wsl:ubuntu' } as const
 const owner = 'runtime:wsl%3Aubuntu'
-const local = { worktreeId: 'folder:local', worktreePath: '/project', runtimeEnvironmentId: null }
-const openFilePath = vi.fn(async () => true)
-const openInFileManager = vi.fn(async () => ({ ok: true }))
-const download = vi.fn()
-const initialState = useAppStore.getState()
+const filePath = '/home/me/proj/README.md'
+const relative = {
+  relativeLinkPath: './README.md',
+  relativeLinkCwd: '/home/me/proj',
+  terminalHandle: 'term-1'
+}
+const stat = { isDirectory: false, size: 42, mtime: 1 }
+const initial = useAppStore.getState()
+const outcomes: (
+  | FileOpenFailure['verdict']
+  | { open: string; host: string }
+  | { reveal: string; host: string }
+)[] = []
+const onFailure = (failure: FileOpenFailure): void => {
+  outcomes.push(failure.verdict)
+}
 
 beforeEach(() => {
   vi.stubGlobal('navigator', { userAgent: 'Windows NT 10.0' })
   vi.stubGlobal('window', {
     api: {
-      shell: { openFilePath, openInFileManager },
-      fs: { downloadFile: download, startDownloadedFile: download, saveDownloadedFile: download }
+      shell: {
+        openFilePath: async (open: string, host: string) => {
+          outcomes.push({ open, host })
+          return true
+        },
+        openInFileManager: async (reveal: string, host: string) => {
+          outcomes.push({ reveal, host })
+          return { ok: true }
+        }
+      }
     }
   })
   registerWindowsPathAccessEnvironments(() => [
@@ -55,239 +71,193 @@ beforeEach(() => {
     }
   ])
   useAppStore.setState({
-    activeWorktreeId: wsl.worktreeId,
+    activeWorktreeId: workspace.worktreeId,
     activeWorkspaceExecutionHostId: owner,
-    folderWorkspaces: [
-      makeFolderWorkspace({ id: 'proj', folderPath: wsl.worktreePath, executionHostId: owner }),
-      makeFolderWorkspace({ id: 'local', folderPath: local.worktreePath }),
-      makeFolderWorkspace({ id: 'ssh', executionHostId: 'ssh:prod', connectionId: 'prod' })
-    ]
+    wslHostStatuses: {}
   })
-  vi.mocked(statUserOpenedPath).mockResolvedValue({ isDirectory: false, escapesWorktree: false })
-  vi.mocked(statRemoteRuntimeFile).mockResolvedValue({ size: 42, isDirectory: false, mtime: 1 })
 })
 
 afterEach(() => {
-  useAppStore.setState(initialState, true)
+  useAppStore.setState(initial, true)
   registerWindowsPathAccessEnvironments(() => useAppStore.getState().runtimeEnvironments)
   vi.unstubAllGlobals()
-  vi.clearAllMocks()
+  vi.mocked(callRuntimeRpc).mockReset()
+  outcomes.length = 0
 })
 
-describe('terminal file ownership on a Windows desktop', () => {
-  it('reveals the host-expanded home path only for the matching WSL owner', async () => {
-    const context = getTerminalFileContext(
-      wsl.worktreeId,
-      wsl.worktreePath,
-      wsl.runtimeEnvironmentId
-    )
-    expect(getTerminalFileSystemOpenOwnerHostId(context)).toBe(owner)
-    vi.mocked(callHostRoute).mockResolvedValueOnce({
-      worktree: wsl.worktreeId,
-      absolutePath: '/home/me/proj/report.html',
-      relativePath: 'report.html',
+function wslContext() {
+  return getTerminalFileContext(
+    workspace.worktreeId,
+    workspace.worktreePath,
+    workspace.runtimeEnvironmentId
+  )
+}
+
+function reveal(link: Partial<typeof relative> = {}, executionHostId: ExecutionHostId = owner) {
+  const actions = buildFileLinkActions(
+    filePath,
+    null,
+    null,
+    { ...workspace, ...link, onOpenFailure: onFailure },
+    { kind: 'runtime', runtimeEnvironmentId: 'wsl:ubuntu', executionHostId }
+  )
+  return actions.secondaryActions?.find((action) => action.external)?.run()
+}
+
+it('refuses an absolute WSL path when the distro status is unknown and its host cannot answer', async () => {
+  vi.mocked(callRuntimeRpc).mockRejectedValueOnce(new Error('Disconnected'))
+  await reveal()
+  expect(outcomes).toEqual(['unverifiable'])
+})
+
+it('refuses a confined WSL reveal even when stat follows a symlink successfully', async () => {
+  vi.mocked(callRuntimeRpc).mockResolvedValue(stat)
+  const target = await resolveTerminalRevealTarget(
+    wslContext(),
+    filePath,
+    { ...workspace, confineTo: workspace },
+    beginLinkOpenRequest()
+  )
+  expect(target).toBeNull()
+})
+
+it('reveals a metadata-only file outside the workspace by its host-resolved path', async () => {
+  vi.mocked(callRuntimeRpc<unknown>).mockImplementation(async (_target, _method, params) => {
+    const { pathText, existenceOnly } = ResolveTerminalPath.parse(params)
+    if (!existenceOnly || (pathText !== '~/report' && pathText !== '/home/me/report')) {
+      throw new Error('EACCES')
+    }
+    return {
+      worktree: workspace.worktreeId,
+      absolutePath: '/data/report',
+      relativePath: null,
       exists: true,
       isDirectory: false
-    })
-    const path = '~/proj/report.html'
-    const actions = buildFileLinkActions(path, null, null, wsl, source)
-    await actions.secondaryActions?.find((row) => row.external)?.run()
-    expect(openInFileManager).toHaveBeenCalledWith('/home/me/proj/report.html', owner)
-    const mismatch = buildFileLinkActions(path, null, null, wsl, { kind: 'local' })
-    expect(mismatch.secondaryActions?.find((row) => row.external)).toBeUndefined()
-  })
-
-  it('reveals a relative WSL OSC 8 link from the live cwd and falls back on ENOENT', async () => {
-    const actions = buildFileLinkActions(
-      '/home/me/proj/README.md',
-      null,
-      null,
-      {
-        ...wsl,
-        relativeLinkPath: './README.md',
-        relativeLinkCwd: '/home/me/proj',
-        terminalHandle: 'term-1'
-      },
-      source
-    )
-    const reveal = actions.secondaryActions?.find((row) => row.external)
-    vi.mocked(callHostRoute)
-      .mockResolvedValueOnce({
-        worktree: wsl.worktreeId,
-        absolutePath: '/home/me/proj/sub/README.md',
-        relativePath: 'sub/README.md',
-        exists: true,
-        isDirectory: false
-      })
-      .mockRejectedValueOnce(new Error('ENOENT'))
-
-    await reveal?.run()
-    await reveal?.run()
-    expect(openInFileManager.mock.calls).toEqual([
-      ['/home/me/proj/sub/README.md', owner],
-      ['/home/me/proj/README.md', owner]
-    ])
-  })
-
-  it('refuses Reveal if the distro stopped after the menu was built', async () => {
-    const actions = buildFileLinkActions('~/report.html', null, null, wsl, source)
-    useAppStore.setState({
-      wslHostStatuses: {
-        'wsl:ubuntu': {
-          environmentId: 'wsl:ubuntu',
-          distro: 'Ubuntu',
-          state: 'distro-stopped',
-          detail: null
-        }
-      }
-    })
-    await actions.secondaryActions?.find((row) => row.external)?.run()
-    expect(callHostRoute).not.toHaveBeenCalled()
-    expect(openInFileManager).not.toHaveBeenCalled()
-    expect(toast.error).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.objectContaining({ action: expect.any(Object) })
-    )
-  })
-
-  it('reports a missing home path without sending the raw path to Explorer', async () => {
-    const onOpenFailure = vi.fn()
-    vi.mocked(callHostRoute).mockResolvedValueOnce({ relativePath: null, exists: false })
-    const actions = buildFileLinkActions(
-      '~/absent.txt',
-      null,
-      null,
-      { ...wsl, onOpenFailure },
-      source
-    )
-    await actions.secondaryActions?.find((row) => row.external)?.run()
-    expect(onOpenFailure).toHaveBeenCalledWith(expect.objectContaining({ verdict: 'missing' }))
-    expect(openInFileManager).not.toHaveBeenCalled()
-  })
-
-  it.each([
-    [
-      'remote server',
-      'folder:server',
-      'server',
-      { kind: 'runtime', runtimeEnvironmentId: 'server' },
-      'Windows',
-      false
-    ],
-    ['SSH', 'folder:ssh', null, { kind: 'ssh', connectionId: 'prod' }, 'Windows', false],
-    ['web client', wsl.worktreeId, 'wsl:ubuntu', source, 'Windows', true],
-    ['Linux desktop', wsl.worktreeId, 'wsl:ubuntu', source, 'Linux', false]
-  ] as const)(
-    'keeps %s paths out of the desktop shell',
-    (_, worktreeId, runtimeEnvironmentId, sourceOwner, userAgent, web) => {
-      vi.stubGlobal('navigator', { userAgent })
-      vi.stubGlobal('window', { __ORCA_WEB_CLIENT__: web })
-      const deps = { ...wsl, worktreeId, runtimeEnvironmentId }
-      const context = getTerminalFileContext(worktreeId, wsl.worktreePath, runtimeEnvironmentId)
-      expect(getTerminalFileSystemOpenOwnerHostId(context)).toBeNull()
-      const actions = buildFileLinkActions('/home/me/proj/a.txt', null, null, deps, sourceOwner)
-      expect(actions.secondaryActions?.find((row) => row.external)).toBeUndefined()
-      expect(actions.alternate?.label).toBe('Download & open with default app')
     }
-  )
+  })
+  for (const path of ['~/report', '/home/me/report']) {
+    const target = await resolveTerminalRevealTarget(
+      wslContext(),
+      path,
+      workspace,
+      beginLinkOpenRequest()
+    )
+    expect(target?.mappedFilePath).toBe('/data/report')
+  }
 })
 
-describe('terminal default app routing', () => {
-  it('opens a granted WSL file in place only after the host verifies the grant', async () => {
-    const path = '/tmp/report.html'
-    vi.mocked(callHostRoute).mockResolvedValueOnce({
-      worktree: wsl.worktreeId,
+it('allows an outside WSL directory for reveal only, keeping ordinary existence checks restricted', async () => {
+  const path = '/tmp/build-artifacts'
+  const context = wslContext()
+  vi.mocked(callRuntimeRpc<unknown>).mockImplementation(async (_target, _method, params) => {
+    const { pathText, existenceOnly } = ResolveTerminalPath.parse(params)
+    if (!existenceOnly || pathText !== path) {
+      throw new Error('Expected a metadata-only lookup of the directory')
+    }
+    return {
+      worktree: workspace.worktreeId,
       absolutePath: path,
       relativePath: null,
       exists: true,
-      isDirectory: false,
-      openTarget: {
-        kind: 'absolute-file',
-        provider: 'local',
-        absolutePath: path,
-        grantId: 'grant-1',
-        readOnly: true
+      isDirectory: true
+    }
+  })
+  await expect(resolveHostWorkspaceFile(context, path, { existenceOnly: true })).rejects.toThrow(
+    HostFileRefusal
+  )
+  const target = await resolveTerminalRevealTarget(context, path, workspace, beginLinkOpenRequest())
+  expect(target?.mappedFilePath).toBe('/tmp/build-artifacts')
+})
+
+it('requires the host to verify the mapped fallback after a live cwd miss', async () => {
+  const files = new Set<string>()
+  vi.mocked(callRuntimeRpc<unknown>).mockImplementation(async (_target, method, params) => {
+    if (method === 'files.resolveTerminalPath') {
+      const { pathText, terminal, cwd } = ResolveTerminalPath.parse(params)
+      if (pathText !== './README.md' || terminal !== 'term-1' || cwd !== '/home/me/proj') {
+        throw new Error('Unexpected relative link')
       }
-    })
-    openDetectedFilePath(path, null, null, { ...wsl, openWithSystemDefault: true })
-    await vi.waitFor(() => expect(openFilePath).toHaveBeenCalledWith(path, owner))
-    expect(statRemoteRuntimeFile).toHaveBeenCalledWith(
-      expect.objectContaining({ grantId: 'grant-1', absolutePath: path })
-    )
-    expect(download).not.toHaveBeenCalled()
+      return {
+        worktree: workspace.worktreeId,
+        absolutePath: '/home/me/proj/sub/README.md',
+        relativePath: 'sub/README.md',
+        exists: files.has('sub/README.md'),
+        isDirectory: false
+      }
+    }
+    if (files.has(FileTreePath.parse(params).relativePath)) {
+      return stat
+    }
+    throw new Error('ENOENT')
   })
+  await reveal(relative)
+  files.add('README.md')
+  await reveal(relative)
+  files.add('sub/README.md')
+  await reveal(relative)
+  expect(outcomes).toEqual([
+    'missing',
+    { reveal: '/home/me/proj/README.md', host: owner },
+    { reveal: '/home/me/proj/sub/README.md', host: owner }
+  ])
+})
 
-  it('reports a failed WSL HTML launch without downloading or opening it in Orca', async () => {
-    openFilePath.mockResolvedValueOnce(false)
-    openDetectedFilePath('/home/me/proj/report.html', null, null, {
-      ...wsl,
-      openWithSystemDefault: true
-    })
-    await vi.waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith("Failed to open 'report.html'.")
-    )
-    expect(openFilePath).toHaveBeenCalledWith('/home/me/proj/report.html', owner)
-    expect(download).not.toHaveBeenCalled()
-    expect(openTerminalHtmlFileInBrowser).not.toHaveBeenCalled()
-    expect(openLinkedFileInEditor).not.toHaveBeenCalled()
-  })
+it('keeps SSH, conflicting source hosts and unscoped runtimes out of the Windows shell', async () => {
+  const context = wslContext()
+  expect(getTerminalFileSystemOpenOwnerHostId(context)).toBe('runtime:wsl%3Aubuntu')
+  expect(getTerminalFileSystemOpenOwnerHostId({ ...context, connectionId: 'prod' })).toBeNull()
+  expect(getTerminalFileSystemOpenOwnerHostId({ ...context, worktreeId: null })).toBeNull()
+  vi.mocked(callRuntimeRpc).mockResolvedValueOnce(stat)
+  await reveal({}, 'ssh:prod')
+  expect(outcomes).toEqual([])
+})
 
-  it('previews WSL HTML through the host even on a Windows desktop', async () => {
-    openDetectedFilePath('/home/me/proj/report.html', null, null, wsl)
-    await vi.waitFor(() =>
-      expect(openTerminalHtmlFileInBrowser).toHaveBeenCalledWith(
-        expect.objectContaining({ canOpenWithSystemDefault: false, worktreeId: wsl.worktreeId })
-      )
-    )
-    expect(openFilePath).not.toHaveBeenCalled()
-  })
+it('never falls back to Explorer after a WSL scratch folder probe fails, but honors explicit opens', async () => {
+  const args = {
+    ...workspace,
+    folderPath: '/home/me/chat-scratch/0123456789abcdef0123456789abcdef/docs',
+    hostWorkspaceFile: null,
+    sourceHostId: owner,
+    systemOpenOwnerHostId: owner,
+    isCurrentRequest: beginLinkOpenRequest(),
+    onFailure
+  } as const
+  vi.mocked(callRuntimeRpc).mockRejectedValueOnce(new Error('Disconnected'))
+  await openDetectedFolder({ ...args, openWithSystemDefault: false })
+  await openDetectedFolder({ ...args, openWithSystemDefault: true })
+  expect(outcomes).toEqual(['unavailable', { open: args.folderPath, host: owner }])
+})
 
-  it('falls back to the Orca browser when the local system browser cannot open HTML', async () => {
-    openFilePath.mockResolvedValueOnce(false)
-    openDetectedFilePath('/project/report.html', null, null, {
-      ...local,
-      browserDestination: 'system'
-    })
-    await vi.waitFor(() =>
-      expect(openTerminalHtmlFileInBrowser).toHaveBeenCalledWith(
-        expect.objectContaining({
-          filePath: '/project/report.html',
-          canOpenWithSystemDefault: true
-        })
-      )
-    )
-    expect(openFilePath).toHaveBeenCalledWith('/project/report.html', 'local', undefined)
+it('discards a host-resolved reveal superseded during live cwd resolution', async () => {
+  const pending = Promise.withResolvers<unknown>()
+  vi.mocked(callRuntimeRpc).mockReturnValueOnce(pending.promise)
+  const result = reveal(relative)
+  beginLinkOpenRequest()
+  pending.resolve({
+    worktree: workspace.worktreeId,
+    absolutePath: '/home/me/proj/sub/README.md',
+    relativePath: 'sub/README.md',
+    exists: true,
+    isDirectory: false
   })
+  await result
+  expect(outcomes).toEqual([])
+})
 
-  it('falls back to the editor when the local default app cannot open a text file', async () => {
-    openFilePath.mockResolvedValueOnce(false)
-    openDetectedFilePath('/project/readme.md', null, null, {
-      ...local,
-      openWithSystemDefault: true
-    })
-    await vi.waitFor(() =>
-      expect(openLinkedFileInEditor).toHaveBeenCalledWith(
-        expect.objectContaining({ filePath: '/project/readme.md' }),
-        null,
-        { line: null, column: null },
-        expect.any(Function)
-      )
-    )
-    expect(openFilePath).toHaveBeenCalledWith('/project/readme.md', 'local', undefined)
-  })
-
-  it('reveals a WSL directory in Orca unless the system app was requested', async () => {
-    const path = '/home/me/proj/docs'
-    vi.mocked(statUserOpenedPath).mockResolvedValue({ isDirectory: true, escapesWorktree: false })
-    openDetectedFilePath(path, null, null, wsl)
-    await vi.waitFor(() =>
-      expect(useAppStore.getState().pendingExplorerReveal).toMatchObject({
-        worktreeId: wsl.worktreeId,
-        filePath: path
-      })
-    )
-    expect(openFilePath).not.toHaveBeenCalled()
-    openDetectedFilePath(path, null, null, { ...wsl, openWithSystemDefault: true })
-    await vi.waitFor(() => expect(openFilePath).toHaveBeenCalledWith(path, owner))
-  })
+it('treats a default-app open superseded during WSL stat as handled without launching it', async () => {
+  const pending = Promise.withResolvers<unknown>()
+  vi.mocked(callRuntimeRpc).mockReturnValueOnce(pending.promise)
+  const result = openRuntimeFileWithDefaultApp(
+    {
+      target: { kind: 'environment', environmentId: 'wsl:ubuntu' },
+      worktreeId: workspace.worktreeId,
+      filePath,
+      relativePath: 'README.md'
+    },
+    { isCurrent: beginLinkOpenRequest() }
+  )
+  beginLinkOpenRequest()
+  pending.resolve(stat)
+  expect(await result).toBe(true)
+  expect(outcomes).toEqual([])
 })

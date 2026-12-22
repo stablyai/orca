@@ -131,7 +131,10 @@ async function statThroughHost(source: RuntimeFileReadArgs): Promise<void> {
 }
 
 /** Opens a WSL host's file via its share once the host answers a stat, so a stopped host never boots (E9); null if not one. */
-export async function openWslHostFileInPlace(source: RuntimeFileReadArgs): Promise<boolean | null> {
+export async function openWslHostFileInPlace(
+  source: RuntimeFileReadArgs,
+  isCurrent?: () => boolean
+): Promise<boolean | null> {
   const host = wslHostFileOwner(source)
   if (!host || source.target.kind !== 'environment') {
     return null
@@ -166,6 +169,9 @@ export async function openWslHostFileInPlace(source: RuntimeFileReadArgs): Promi
       ),
       { cause: error }
     )
+  }
+  if (isCurrent && !isCurrent()) {
+    return true
   }
   return window.api.shell.openFilePath(source.filePath, host.owner)
 }

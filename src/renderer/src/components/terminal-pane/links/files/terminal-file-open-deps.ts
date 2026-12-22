@@ -2,6 +2,7 @@ import type { HttpLinkDestination } from '@/lib/browser/navigation/http-link-des
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
 import { isMissingRuntimePathError } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import {
   isPathOutsideAllowedDirectoriesError,
   isUncHostAccessCancelledError
@@ -9,6 +10,7 @@ import {
 import { isSshWorkspaceGrantRefusal } from '@/runtime/files/grants/runtime-terminal-artifact-grant'
 import {
   getTerminalFileContext,
+  getTerminalFileSystemOpenOwnerHostId,
   type TerminalFileContext
 } from '../../host-files/terminal-file-path-mapping'
 import {
@@ -181,29 +183,60 @@ export type ResolvedTerminalOpenState = {
   statResult: { isDirectory: boolean; escapesWorktree: boolean }
 }
 
+/** Explorer can wake a stopped distro, so verify the final path on its host first. */
+export async function resolveTerminalRevealTarget(
+  fileContext: TerminalFileContext,
+  mappedFilePath: string,
+  deps: TerminalFileOpenDeps,
+  isCurrentRequest: () => boolean
+): Promise<Pick<ResolvedTerminalOpenState, 'fileContext' | 'mappedFilePath'> | null> {
+  if (deps.confineTo) {
+    // A host stat can follow symlinks without proving the target stayed in this folder.
+    if (getTerminalFileSystemOpenOwnerHostId(fileContext) !== LOCAL_EXECUTION_HOST_ID) {
+      return null
+    }
+    const stat = await statConfinedFile(deps.confineTo, mappedFilePath, isCurrentRequest, deps)
+    return stat ? { fileContext, mappedFilePath } : null
+  }
+  try {
+    return await resolveOrStatTerminalFile(
+      fileContext,
+      deps.worktreeId,
+      deps.worktreePath,
+      mappedFilePath,
+      { ...deps, hostFileOnly: true, existenceOnly: true, allowOutsideDirectory: true },
+      true,
+      isCurrentRequest
+    )
+  } catch (error) {
+    reportTerminalFileOpenError(error, isCurrentRequest, deps, fileContext, mappedFilePath)
+    return null
+  }
+}
+
 /** Resolve or stat a terminal file path; paired relative links check the terminal's live cwd first. */
 export async function resolveOrStatTerminalFile(
   fileContext: TerminalFileContext,
   worktreeId: string,
   worktreePath: string,
   mappedFilePath: string,
-  deps: TerminalFileOpenDeps,
+  deps: TerminalFileOpenDeps & { existenceOnly?: true; allowOutsideDirectory?: true },
   openWithSystemDefault: boolean,
   isCurrentRequest: () => boolean
 ): Promise<ResolvedTerminalOpenState | null> {
   const fromOwner = (
     owner: NonNullable<Awaited<ReturnType<typeof resolveHostWorkspaceFile>>>
   ): ResolvedTerminalOpenState => {
-    if (owner.kind === 'grant') {
+    if (owner.kind === 'grant' || (owner.kind === 'exists' && deps.existenceOnly)) {
       return {
         worktreeId,
         worktreePath,
         mappedFilePath: owner.absolutePath,
         fileContext,
         hostWorkspaceFile: null,
-        hostGrant: hostGrantedEditorFields(owner),
+        hostGrant: owner.kind === 'grant' ? hostGrantedEditorFields(owner) : null,
         clientLocal: false,
-        statResult: { isDirectory: false, escapesWorktree: true }
+        statResult: { isDirectory: owner.isDirectory, escapesWorktree: true }
       }
     }
     if (owner.kind === 'client') {

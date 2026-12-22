@@ -57,23 +57,19 @@ type FolderOpenArgs = {
   sourceHostId: ExecutionHostId
   /** The user asked for the OS file manager, or the folder is not on the workspace's host. */
   openWithSystemDefault: boolean
-  canOpenWithSystemDefault: boolean
-  systemOpenOwnerHostId?: ExecutionHostId | null
+  systemOpenOwnerHostId: ExecutionHostId | null
   isCurrentRequest: () => boolean
   onFailure: (failure: FileOpenFailure) => void
 }
 
-async function openFolderWithSystem({
-  folderPath,
-  systemOpenOwnerHostId,
-  onFailure
-}: FolderOpenArgs): Promise<void> {
+async function openFolderWithSystem(
+  folderPath: string,
+  owner: ExecutionHostId,
+  onFailure: FolderOpenArgs['onFailure']
+): Promise<void> {
   let opened = false
   try {
-    opened = await window.api.shell.openFilePath(
-      folderPath,
-      systemOpenOwnerHostId ?? LOCAL_EXECUTION_HOST_ID
-    )
+    opened = await window.api.shell.openFilePath(folderPath, owner)
   } catch {
     opened = false
   }
@@ -103,8 +99,8 @@ async function isListableScratchFolder(
 /** A folder Orca can list opens in the Files panel; any other local folder opens with the OS. */
 export async function openDetectedFolder(args: FolderOpenArgs): Promise<void> {
   const { folderPath, worktreeId, worktreePath, hostWorkspaceFile, onFailure } = args
-  if (args.openWithSystemDefault && args.canOpenWithSystemDefault) {
-    await openFolderWithSystem(args)
+  if (args.openWithSystemDefault && args.systemOpenOwnerHostId !== null) {
+    await openFolderWithSystem(folderPath, args.systemOpenOwnerHostId, onFailure)
     return
   }
   if (hostWorkspaceFile) {
@@ -165,8 +161,8 @@ export async function openDetectedFolder(args: FolderOpenArgs): Promise<void> {
       return
     }
   }
-  if (args.canOpenWithSystemDefault) {
-    await openFolderWithSystem(args)
+  if (args.systemOpenOwnerHostId === LOCAL_EXECUTION_HOST_ID) {
+    await openFolderWithSystem(folderPath, args.systemOpenOwnerHostId, onFailure)
     return
   }
   onFailure({ verdict: 'unavailable' })

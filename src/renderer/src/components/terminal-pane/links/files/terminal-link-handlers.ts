@@ -4,6 +4,7 @@ import type { ReplyFileLinkReader } from './terminal-reply-file-links'
 import type { TerminalPathExistsCache } from './terminal-path-exists-cache'
 import { createTerminalPathExistenceBatch } from './terminal-path-existence-batch'
 import type { IDisposable, ILink, ILinkProvider, Terminal } from '@xterm/xterm'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { isWindowsFileLinkHost } from '../../../../../../shared/file-links/file-uri-path'
 import { preferLongestNonOverlappingMatches } from '../../../../../../shared/text/longest-non-overlapping-matches'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
@@ -13,10 +14,7 @@ import {
 } from '../../../../../../shared/terminal/links/terminal-link-buffer-hit-testing'
 import { openFilePathLinkAtBufferPosition } from './terminal-file-link-hit-testing'
 import './terminal-file-open-routing'
-import {
-  getTerminalFileSystemOpenOwnerHostId,
-  shouldOpenTerminalFileWithSystemDefault
-} from '../../host-files/terminal-file-path-mapping'
+import { getTerminalFileSystemOpenOwnerHostId } from '../../host-files/terminal-file-path-mapping'
 import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-destinations'
 import {
   fileLinkTargetExists,
@@ -135,15 +133,12 @@ export function fileLinkHandlers(
     },
     hover: () => {
       // Local and Windows-reachable WSL paths can use the Shift+modifier OS escape hatch.
-      const canOpenLocalClientFile = shouldOpenTerminalFileWithSystemDefault(fileContext)
-      const canOpenWithSystemDefault = getTerminalFileSystemOpenOwnerHostId(fileContext) !== null
-      const showActions = deps.getLinkActionContext
-        ? deps.getLinkActionContext(paneId) !== null
-        : true
+      const owner = getTerminalFileSystemOpenOwnerHostId(fileContext)
+      const showActions = deps.getLinkActionContext?.(paneId) !== null
       const hint = target.isKnownWorktreeRoot
-        ? getTerminalWorktreePathOpenHint(canOpenWithSystemDefault, showActions)
-        : canOpenWithSystemDefault
-          ? canOpenLocalClientFile && isHtmlFilePath(mappedPath)
+        ? getTerminalWorktreePathOpenHint(owner !== null, showActions)
+        : owner !== null
+          ? owner === LOCAL_EXECUTION_HOST_ID && isHtmlFilePath(mappedPath)
             ? getTerminalHtmlFileOpenHint(localHtmlFileDestinations(), showActions)
             : showActions
               ? openLinkHint

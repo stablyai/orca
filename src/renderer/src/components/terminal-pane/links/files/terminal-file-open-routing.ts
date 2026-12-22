@@ -196,7 +196,6 @@ export function openDetectedFilePath(
       if (refuseExplicitNonEditorRoute()) {
         return
       }
-      const owner = getTerminalFileSystemOpenOwnerHostId(fileContext)
       await openDetectedFolder({
         folderPath: mappedFilePath,
         worktreeId,
@@ -205,8 +204,7 @@ export function openDetectedFilePath(
         sourceHostId: sourceFileHostId,
         runtimeEnvironmentId,
         openWithSystemDefault: openWithSystemDefault || clientLocal,
-        canOpenWithSystemDefault: owner !== null,
-        systemOpenOwnerHostId: owner,
+        systemOpenOwnerHostId: getTerminalFileSystemOpenOwnerHostId(fileContext),
         isCurrentRequest,
         onFailure: (failure) => {
           // Why: the OS open is awaited, so a newer click may own the toast by now.

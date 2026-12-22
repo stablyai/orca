@@ -53,11 +53,11 @@ export type HostGrantedFile = {
   readOnly: boolean
 }
 
-/** A host file outside every workspace confirmed by a stat-only existence check (no grant minted). */
+/** A host path outside every workspace confirmed by a stat-only existence check (no grant minted). */
 export type HostExistingFile = {
   kind: 'exists'
   absolutePath: string
-  isDirectory: false
+  isDirectory: boolean
 }
 
 /** Editor tab fields for a granted host file: the grant is its only read and write authority; older hosts may grant read-only. */
@@ -175,6 +175,7 @@ export async function resolveHostWorkspaceFile(
     terminalHandle?: string | null
     hostFileOnly?: boolean
     existenceOnly?: boolean
+    allowOutsideDirectory?: boolean
     openWithSystemDefault?: boolean
     /** Send pathText directly to the host (e.g. a relative path resolved against live terminal cwd). */
     forceHostResolve?: boolean
@@ -230,11 +231,14 @@ export async function resolveHostWorkspaceFile(
       }
     }
     if (resolved.exists) {
-      if (source.existenceOnly && !resolved.isDirectory) {
+      if (
+        source.existenceOnly &&
+        (!resolved.isDirectory || source.allowOutsideDirectory === true)
+      ) {
         return {
           kind: 'exists',
           absolutePath: resolved.absolutePath ?? absolutePath,
-          isDirectory: false
+          isDirectory: resolved.isDirectory
         }
       }
       // Why: hosts grant files, not folders; the folder is still the host's, never this computer's.
