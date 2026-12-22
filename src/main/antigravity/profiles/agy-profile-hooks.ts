@@ -141,7 +141,9 @@ export function createProfileHooks(configStatus: typeof Hooks.configStatus) {
     const data = getProfileUserDataPath()
     const store = profileAccounts(data)
     const state = mode === 'status' ? await store.load() : await store.read()
-    const active = state?.accounts.filter((row) => !row.needsReauth && !row.retiring)
+    const active = state?.accounts.filter(
+      (row) => !row.pending && !row.needsReauth && !row.retiring
+    )
     const live = new Set(active?.map((row) => paths.antigravityProfileDir(data, row.id)))
     for (const dir of verified.keys()) {
       if (!live.has(dir)) {

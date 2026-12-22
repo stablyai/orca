@@ -116,7 +116,11 @@ export function sanitizeStoredAntigravityUsage(
     }
     const rateLimits = sanitizeStoredRateLimits(entry.rateLimits)
     const source =
-      entry.source === 'active' || entry.source === 'inactive' ? entry.source : undefined
+      entry.source === 'active' ||
+      entry.source === 'inactive' ||
+      entry.source === 'verified-profile'
+        ? entry.source
+        : undefined
     if (rateLimits) {
       valid.push({
         target: {
@@ -208,10 +212,10 @@ export function storedAntigravityReading(
 }
 
 export function withStoredAntigravityReading(
-  account: StoredAntigravityAccount,
+  account: Pick<StoredAntigravityAccount, 'usage'>,
   target: RateLimitRuntimeTarget,
   rateLimits: ProviderRateLimits,
-  source: StoredAntigravityUsageSource
+  source: NonNullable<StoredAntigravityUsage['source']>
 ): StoredAntigravityUsage[] {
   const normalizedTarget: RateLimitRuntimeTarget =
     target.runtime === 'wsl'

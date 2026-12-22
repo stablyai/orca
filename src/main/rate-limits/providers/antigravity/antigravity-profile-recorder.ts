@@ -23,8 +23,11 @@ export function recordProfileAttempt(row: Row) {
 const cache = new Map<string, ProviderRateLimits>()
 let revision: string | undefined
 const host = { runtime: 'host', wslDistro: null } as const
-export const profileReading = (row: Row) =>
-  cache.get(version(row)) ?? schema.storedAntigravityReading(row, host) ?? undefined
+export function profileReading(row: Row) {
+  const saved = schema.storedAntigravityReading(row, host)
+  const latest = cache.get(version(row))
+  return saved && (!latest || saved.updatedAt > latest.updatedAt) ? saved : latest
+}
 export function profileRecorder(legacy: Recorder): Recorder {
   const read = async () => {
     const state = await profiles.profileAccounts().read()
@@ -179,7 +182,7 @@ export function profileRecorder(legacy: Recorder): Recorder {
         return legacy.recordInactiveReadings!(target, inputs)
       }
       const state = await read()
-      const updates: [Row, ProviderRateLimits][] = []
+      const updates = new Map<string, ProviderRateLimits>()
       for (const input of inputs) {
         const row = state.byId.get(input.accountId)
         if (
@@ -188,15 +191,36 @@ export function profileRecorder(legacy: Recorder): Recorder {
           row.id !== state.selectedAccountId &&
           input.profileRevision === state.revision &&
           version(row) === input.originalCredentials &&
-          input.limits &&
+          input.limits?.status === 'ok' &&
+          input.limits.updatedAt >
+            (updates.get(row.id)?.updatedAt ?? profileReading(row)?.updatedAt ?? -Infinity) &&
           (await profiles.readManagedLogin(state, row.id).catch(() => null))
         ) {
-          updates.push([row, input.limits])
+          updates.set(row.id, input.limits)
         }
       }
-      const current = await read()
-      if (current.revision === state.revision && !isCancelled?.()) {
-        for (const [row, limits] of updates) {
+      if (!updates.size || isCancelled?.()) {
+        return list(await read())
+      }
+      const current = await profiles.profileAccounts().saveUsage((latest) => {
+        if (latest.revision !== state.revision || isCancelled?.()) {
+          return
+        }
+        let changed = false
+        const accounts = latest.accounts.map((row) => {
+          const limits = updates.get(row.id)
+          if (!limits || (profileReading(row)?.updatedAt ?? -Infinity) >= limits.updatedAt) {
+            return row
+          }
+          changed = true
+          const usage = schema.withStoredAntigravityReading(row, host, limits, 'verified-profile')
+          return { ...row, usage, signedOutAt: undefined }
+        })
+        return changed ? accounts : undefined
+      })
+      for (const row of current.accounts) {
+        const limits = updates.get(row.id)
+        if (limits && schema.storedAntigravityReading(row, host)?.updatedAt === limits.updatedAt) {
           remember(row, limits)
         }
       }
