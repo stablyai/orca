@@ -1136,7 +1136,7 @@
             "copy": "在空闲一段时间后停止后台智能体终端。重新打开可恢复受支持的会话。Quibo 启动的智能体保留启动选项，其他智能体可能使用当前默认值。实验性功能。"
           },
           "nativeChat": {
-            "resumeCopy": "恢复 Quibo 退出或更新时正在工作的聊天。"
+            "resumeCopy": "Quibo 重启时恢复中断的聊天。此计算机重启后，还会重新打开受支持的终端智能体，并要求当时正在工作的智能体继续执行任务。"
           }
         },
         "FloatingWorkspacePane": {
@@ -1183,7 +1183,7 @@
         "MobilePane": {
           "dd3cd78d04": "使用 Quibo 手机端 扫描",
           "310924ad2c": "使用 Quibo 手机应用程序扫描此代码，每个代码都会创建一个唯一的设备 Token",
-          "1592afcc7a": "尚未配对任何设备，使用 Quibo 手机应用程序扫描二维码",
+          "1592afcc7a": "尚未配对任何手机，使用 Quibo 手机应用程序扫描二维码",
           "pairingQrError": "无法将此配对码呈现为二维码，请改为将其复制到 Quibo Mobile",
           "legacyEncryption": "使用旧版加密。请在此设备上更新 Quibo 应用",
           "olderPairingMethod": "使用较旧的配对方式。请更新这部手机上的 Quibo 应用"
@@ -1192,7 +1192,8 @@
           "682293cadf": "在左侧边栏顶部显示 Quibo 手机端按钮",
           "d4f2b65f30": "在边栏中显示 Quibo 手机端 快捷入口",
           "installOutro": " 安装 Quibo Mobile，然后在下方配对",
-          "49089c92b3": "显示 Quibo 手机端按钮"
+          "49089c92b3": "显示 Quibo 手机端按钮",
+          "signInOutro": " 安装 Quibo Mobile，然后在下方登录或配对"
         },
         "NotificationsPane": {
           "2a2033c388": "选择发送桌面通知时 Quibo 播放的警报",
@@ -2018,7 +2019,12 @@
           "signInBody": "请在「设置 > Quibo 账户」中登录以使用 Quibo Relay，或使用局域网通过 Tailscale 或同一 Wi-Fi 进行配对。"
         },
         "DesktopPairingNotificationToast": {
-          "pairedRelayBody": "{{deviceName}} 已通过 Quibo Relay 连接。"
+          "pairedRelayBody": "{{deviceName}} 已通过 Quibo Relay 连接。",
+          "accountPhoneBody": "{{deviceName}} 已通过你的 Quibo 账户连接。"
+        },
+        "phoneRemoval": {
+          "description": "它将退出 Quibo 登录，并且无法再打开你的电脑。",
+          "stillSignedIn": "Quibo 暂时无法让该手机退出登录，因此它仍可打开你的其他电脑。Quibo 会继续尝试。"
         }
       },
       "gitlab": {
@@ -2156,7 +2162,7 @@
           "sshChannelUnavailable": "在未连接 Quibo 服务器的情况下，此设备无法打开该 SSH 主机上的文件。"
         },
         "RichMarkdownErrorBoundary": {
-          "dfdf1cacd4": "丰富的 Markdown 编辑器遇到了意外错误，并被重置以保持 Quibo 的其余部分响应"
+          "dfdf1cacd4": "富文本 Markdown 编辑器遇到了意外错误，并被重置以保持 Quibo 的其余部分响应"
         },
         "editor": {
           "save": {
@@ -2893,10 +2899,6 @@
     }
   },
   "sourceControl": {
-    "multiRepo": {
-      "updateHost": "请在 {{host}} 和用于访问该主机的中转电脑上更新 Quibo，以在此处查看此任务文件夹中的所有仓库。",
-      "upgradeActions": "请更新主机上的 Quibo 以安全地提交和推送。"
-    },
     "createReviewFailure": {
       "reviewLookupUnavailable": "Quibo 无法确认此分支是否已有 {{reviewLabel}}。请在 {{providerName}} 查询成功后重试",
       "stacked": {
@@ -2921,6 +2923,9 @@
       "discoveryFailed": "Quibo 找不到远程分支。你仍然可以切换本地分支或创建分支",
       "switchFailed": "Quibo 无法切换分支。请重试",
       "updateHost": "请在 {{host}} 上更新 Quibo，以便从这里切换分支"
+    },
+    "multiRepo": {
+      "repoNotLoaded": "此仓库的检出尚未在 Quibo 中加载。"
     }
   },
   "rendererRecovery": {
@@ -3714,9 +3719,6 @@
         "type": "Quibo 无法读取该图片。请尝试 PNG 或 JPEG"
       }
     },
-    "agentSwitch": {
-      "threads": "已有 Quibo 聊天的 Slack 话题会保留该聊天的智能体"
-    },
     "composio": {
       "card": {
         "connectNote": "将在浏览器中打开 Composio 提供的 {{app}} 登录页面。此登录信息由 Composio 保管，而非 Quibo",
@@ -3803,8 +3805,7 @@
       }
     },
     "page": {
-      "serverDownBody": "请确认 {{host}} 上正在运行 Quibo，然后重新连接",
-      "serverReconnectingBody": "与服务器的连接已断开。Quibo 正在自动重试"
+      "serverDownBody": "请确认 {{host}} 上正在运行 Quibo，然后重新连接"
     },
     "failures": {
       "lookInterrupted": "上次巡视期间 Quibo 停止了",
@@ -3977,7 +3978,8 @@
     "unreadAfterUpdate": "更新后，Quibo 无法读取 {{location}} 的版本",
     "readsVersion": "Quibo 从 {{location}} 读取到 {{agent}} {{version}}",
     "readsBehindLatest": "Quibo 从 {{location}} 读取到 {{agent}} {{version}}；最新版本为 {{latest}}",
-    "unwritableInstall": "Quibo 无法更新 {{agent}}：它安装在 {{directory}}，当前账户没有该目录的写入权限。请使用安装它的工具进行更新。"
+    "unwritableInstall": "Quibo 无法更新 {{agent}}：它安装在 {{directory}}，当前账户没有该目录的写入权限。请使用安装它的工具进行更新。",
+    "defaultOnBody": "Quibo 会在可行时安装智能体更新，否则会提醒你。"
   },
   "perfNotices": {
     "orcaChatHistory": {
@@ -4101,5 +4103,14 @@
   },
   "projectSetup": {
     "folderLinkUpdateRequired": "请更新此主机上的 Quibo 以关联文件夹项目"
+  },
+  "agentHooks": {
+    "failedPermission": "Quibo 没有权限更改 <file>{{agent}} 设置文件</file>。",
+    "failedPermissionMany": "Quibo 没有权限更改其<file>设置文件</file>。",
+    "failedRead": "Quibo 无法读取 <file>{{agent}} 设置文件</file>。",
+    "failedReadMany": "Quibo 无法读取其<file>设置文件</file>。",
+    "failedNotFound": "Quibo 在这台电脑上找不到 {{agent}}。",
+    "failedSave": "Quibo 无法保存你的设置。",
+    "noticeBody": "Quibo 已设置 CLI 钩子，让你可以查看智能体何时正在工作、等待你的输入或已完成。"
   }
 }

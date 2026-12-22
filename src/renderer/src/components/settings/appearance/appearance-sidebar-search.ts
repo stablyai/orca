@@ -4,6 +4,22 @@ import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { MOBILE_ENTRY_POINTS_ENABLED } from '../../../../../shared/mobile-entry-points'
 
+export const getSidebarSectionsEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  title: translate('settings.sidebarSections.title', 'Sidebar sections'),
+  description: translate(
+    'settings.sidebarSections.description',
+    'Keep at least one section visible.'
+  ),
+  keywords: [
+    ...translateSearchKeyword('dashboard.sidebar.projects', 'Projects'),
+    ...translateSearchKeyword('dashboard.sidebar.workspaces', 'Workspaces'),
+    ...translateSearchKeyword('bots.section.title', 'Bots'),
+    ...translateSearchKeyword('threads.title', 'Threads'),
+    ...translateSearchKeyword('auto.components.settings.appearance.search.648eeada79', 'hide'),
+    ...translateSearchKeyword('auto.components.settings.appearance.search.ac79fe4a04', 'show')
+  ]
+}))
+
 export const getLeftSidebarAppearanceEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
   title: translate(
     'auto.components.settings.appearance.search.leftSidebarAppearance.0a5d3677f0',
@@ -209,6 +225,7 @@ export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[
         }
       ]
     : []),
+  getSidebarSectionsEntry(),
   getLeftSidebarAppearanceEntry(),
   getShowPinnedWorktreesInGroupsEntry()
 ])

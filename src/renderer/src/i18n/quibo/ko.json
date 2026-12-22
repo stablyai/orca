@@ -252,7 +252,8 @@
         "dialog": {
           "disableDesc": "다시 시작하면 Quibo가 표준 Electron 도우미 런타임으로 전환됩니다.",
           "readyDesc": "컴파일된 Bun AOT 런타임으로 백그라운드 도우미를 실행하려면 Quibo를 다시 시작하세요."
-        }
+        },
+        "killSwitched": "원격 안전 정책에 따라 일시적으로 중지되었습니다. Quibo는 표준 Electron 런타임을 사용합니다."
       }
     },
     "recoverServer": {
@@ -1132,7 +1133,7 @@
             "copy": "유휴 백그라운드 에이전트 터미널을 일정 시간 후 중지합니다. 다시 열면 지원되는 세션을 재개합니다. Quibo가 시작한 에이전트는 실행 옵션을 유지합니다. 그 외에는 현재 기본값을 사용할 수 있습니다. 실험적 기능입니다."
           },
           "nativeChat": {
-            "resumeCopy": "Quibo 종료 또는 업데이트 시 작업 중이던 채팅을 재개합니다."
+            "resumeCopy": "Quibo를 다시 시작하면 중단된 채팅을 재개합니다. 이 컴퓨터를 재부팅하면 지원되는 터미널 에이전트도 다시 열고 작업 중이던 에이전트에 계속 진행하도록 요청합니다."
           }
         },
         "FloatingWorkspacePane": {
@@ -1180,7 +1181,7 @@
         "MobilePane": {
           "dd3cd78d04": "Quibo 모바일로 스캔",
           "310924ad2c": "Quibo 모바일 앱으로 이 코드를 스캔하세요. 각 코드는 고유한 기기 토큰을 생성합니다.",
-          "1592afcc7a": "아직 페어링된 기기가 없습니다. Quibo 모바일 앱으로 QR 코드를 스캔하세요.",
+          "1592afcc7a": "아직 페어링된 휴대폰이 없습니다. Quibo 모바일 앱으로 QR 코드를 스캔하세요.",
           "pairingQrError": "이 페어링 코드를 QR 코드로 표시할 수 없습니다. 대신 코드를 복사해 Quibo Mobile에 붙여넣으세요.",
           "legacyEncryption": "이전 암호화 방식을 사용합니다. 이 기기에서 Quibo 앱을 업데이트하세요.",
           "olderPairingMethod": "이전 페어링 방식을 사용 중입니다. 이 휴대폰의 Quibo 앱을 업데이트하세요."
@@ -2001,7 +2002,12 @@
           "signInBody": "Quibo Relay를 사용하려면 설정 > Quibo 계정에서 로그인하거나, Tailscale 또는 같은 Wi‑Fi에서 LAN으로 페어링하세요."
         },
         "DesktopPairingNotificationToast": {
-          "pairedRelayBody": "{{deviceName}}이(가) Quibo Relay를 통해 연결되었습니다."
+          "pairedRelayBody": "{{deviceName}}이(가) Quibo Relay를 통해 연결되었습니다.",
+          "accountPhoneBody": "{{deviceName}}이(가) Quibo 계정으로 연결되었습니다."
+        },
+        "phoneRemoval": {
+          "description": "Quibo에서 로그아웃되며 더 이상 내 컴퓨터를 열 수 없습니다.",
+          "stillSignedIn": "아직 휴대폰을 로그아웃하지 못해 다른 컴퓨터는 계속 열 수 있습니다. Quibo가 계속 시도합니다."
         }
       },
       "gitlab": {
@@ -2875,10 +2881,6 @@
     }
   },
   "sourceControl": {
-    "multiRepo": {
-      "updateHost": "이 작업 폴더의 모든 저장소를 보려면 {{host}} 및 해당 호스트에 연결할 때 거치는 컴퓨터의 Quibo를 업데이트해야 합니다.",
-      "upgradeActions": "안전하게 커밋하고 푸시하려면 호스트의 Quibo를 업데이트하세요."
-    },
     "createReviewFailure": {
       "reviewLookupUnavailable": "이 브랜치에 이미 {{reviewLabel}}이 있는지 Quibo가 확인할 수 없습니다. {{providerName}} 조회가 성공하면 다시 시도하세요.",
       "stacked": {
@@ -2903,6 +2905,9 @@
       "discoveryFailed": "Quibo가 원격 브랜치를 찾지 못했습니다. 로컬 브랜치로 전환하거나 브랜치를 만들 수는 있습니다.",
       "switchFailed": "Quibo가 브랜치를 전환하지 못했습니다. 다시 시도하세요.",
       "updateHost": "여기서 브랜치를 전환하려면 {{host}}의 Quibo를 업데이트하세요."
+    },
+    "multiRepo": {
+      "repoNotLoaded": "이 저장소의 체크아웃이 아직 Quibo에 로드되지 않았습니다."
     }
   },
   "rendererRecovery": {
@@ -3543,9 +3548,6 @@
       "mentionChatOlderHostHere": "이 Quibo는 아직 특정 채팅으로 보낼 수 없습니다.",
       "mentionChatUnverifiable": "Quibo가 이 채팅이 메시지를 받을 수 있는지 확인할 수 없습니다."
     },
-    "agentSwitch": {
-      "threads": "이미 Quibo 채팅이 있는 Slack 스레드는 그 채팅의 에이전트를 유지합니다"
-    },
     "avatar": {
       "intake": {
         "type": "Quibo가 이 이미지를 읽을 수 없습니다. PNG 또는 JPEG를 사용해 보세요."
@@ -3606,8 +3608,7 @@
       "updateServerShort": "서버의 Quibo 업데이트"
     },
     "page": {
-      "serverDownBody": "{{host}}에서 Quibo가 실행 중인지 확인한 다음 다시 연결하세요.",
-      "serverReconnectingBody": "서버 연결이 끊어졌습니다. Quibo가 자동으로 다시 시도하고 있습니다."
+      "serverDownBody": "{{host}}에서 Quibo가 실행 중인지 확인한 다음 다시 연결하세요."
     },
     "templates": {
       "publisher": "Quibo 제작",
@@ -3960,7 +3961,8 @@
     "unreadAfterUpdate": "업데이트 후 Quibo가 {{location}}의 버전을 읽지 못했습니다.",
     "readsVersion": "Quibo는 {{location}}에서 {{agent}} {{version}}을(를) 읽습니다.",
     "readsBehindLatest": "Quibo는 {{location}}에서 {{agent}} {{version}}을(를) 읽습니다. 최신 릴리스는 {{latest}}입니다.",
-    "unwritableInstall": "Quibo가 {{agent}}을(를) 업데이트할 수 없습니다. {{directory}}에 설치되어 있으며 이 계정에는 쓰기 권한이 없습니다. 설치할 때 사용한 도구로 업데이트하세요."
+    "unwritableInstall": "Quibo가 {{agent}}을(를) 업데이트할 수 없습니다. {{directory}}에 설치되어 있으며 이 계정에는 쓰기 권한이 없습니다. 설치할 때 사용한 도구로 업데이트하세요.",
+    "defaultOnBody": "Quibo가 가능한 경우 에이전트 업데이트를 설치하고, 그렇지 않으면 알려 드립니다."
   },
   "perfNotices": {
     "orcaChatHistory": {
@@ -4077,5 +4079,14 @@
   },
   "projectSetup": {
     "folderLinkUpdateRequired": "폴더 프로젝트를 연결하려면 이 호스트의 Quibo를 업데이트하세요."
+  },
+  "agentHooks": {
+    "failedPermission": "Quibo에 <file>{{agent}} 설정 파일</file>을 변경할 권한이 없습니다.",
+    "failedPermissionMany": "Quibo에 <file>설정 파일</file>을 변경할 권한이 없습니다.",
+    "failedRead": "Quibo가 <file>{{agent}} 설정 파일</file>을 읽지 못했습니다.",
+    "failedReadMany": "Quibo가 <file>설정 파일</file>을 읽지 못했습니다.",
+    "failedNotFound": "Quibo가 이 컴퓨터에서 {{agent}}을(를) 찾지 못했습니다.",
+    "failedSave": "Quibo가 설정을 저장하지 못했습니다.",
+    "noticeBody": "에이전트가 작업 중인지, 입력을 기다리는지, 완료했는지 볼 수 있도록 Quibo가 CLI 훅을 설정했습니다."
   }
 }

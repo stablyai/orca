@@ -10,7 +10,7 @@ import {
   baseGitProcessEnv,
   type GitEnvRecipe
 } from './git-environment/git-process-env'
-import { gitSpawn, type GitSpawnOptions } from './git-spawn'
+import type { GitSpawnOptions } from './git-spawn'
 import {
   endAbandonedWorkerChild,
   killSpawnedCommandTree
@@ -115,8 +115,25 @@ export function spawnGitStreamChild(
     }
     return { child, ownedGroupChild: null, ownedWorkerGroupChild: null }
   }
-  const { gitEnvRecipe: _gitEnvRecipe, ...nativeOptions } = spawnOptions
-  const child = gitSpawn(args, { ...nativeOptions, env: resolveMainStreamEnv(spawnOptions) })
+  const {
+    gitEnvRecipe: _gitEnvRecipe,
+    wslDistro: _wslDistro,
+    admissionTier: _admissionTier,
+    hostGit: _hostGit,
+    ...nativeOptions
+  } = spawnOptions
+  const child = spawnNativeProcess(
+    command.binary,
+    command.args,
+    {
+      ...nativeOptions,
+      env: baseGitProcessEnv(resolveMainStreamEnv(spawnOptions)),
+      windowsHide: true,
+      cwd: command.cwd
+    },
+    undefined,
+    recordSubprocessSpawn
+  )
   if (boundOutputAfterExit) {
     boundChildOutputAfterExit(child)
   }

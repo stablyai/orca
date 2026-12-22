@@ -6,6 +6,7 @@ import {
   resolveSupportedHostedReviewCopyProvider
 } from '@/i18n/hosted-review-localized-copy'
 import { translate } from '@/i18n/i18n'
+import { openPullRequestTab } from '@/lib/source-control/review/pull-request-tab'
 import { resolveCreatedHostedReviewLink } from './source-control-created-review-link'
 import type { SourceControlStoreActions } from '../listing/use-store-actions'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
@@ -24,6 +25,7 @@ export function useSourceControlHostedReviewCreated({
   fallbackGitHubPRNumber,
   fetchHostedReviewForBranch,
   fetchPRForBranch,
+  hostedReviewUrl,
   linkedAzureDevOpsPR,
   linkedBitbucketPR,
   linkedGitHubPR,
@@ -40,6 +42,7 @@ export function useSourceControlHostedReviewCreated({
   fallbackGitHubPRNumber: SourceControlLinkedReviews['fallbackGitHubPRNumber']
   fetchHostedReviewForBranch: SourceControlStoreActions['fetchHostedReviewForBranch']
   fetchPRForBranch: SourceControlStoreActions['fetchPRForBranch']
+  hostedReviewUrl?: string | null
   linkedAzureDevOpsPR: SourceControlLinkedReviews['linkedAzureDevOpsPR']
   linkedBitbucketPR: SourceControlLinkedReviews['linkedBitbucketPR']
   linkedGitHubPR: SourceControlLinkedReviews['linkedGitHubPR']
@@ -51,7 +54,28 @@ export function useSourceControlHostedReviewCreated({
   updateWorktreeMeta: SourceControlStoreActions['updateWorktreeMeta']
 }) {
   const scope = useSourceControlScope()
-  const checksTab = scope ? 'pr-checks' : 'checks'
+  const openReview = useCallback(
+    (worktreeId: string | null, fallbackUrl?: string | null): void => {
+      if (scope?.presentation !== 'panel') {
+        setRightSidebarOpen(true)
+        setRightSidebarTab(scope ? 'pr-checks' : 'checks')
+        return
+      }
+      if (
+        worktreeId &&
+        openPullRequestTab(worktreeId, {
+          placementWorkspaceId: scope.placementWorkspaceId,
+          executionHostId: scope.executionHostId
+        })
+      ) {
+        return
+      }
+      if (fallbackUrl) {
+        openAppHttpLink(fallbackUrl, { worktreeId: scope.placementWorkspaceId })
+      }
+    },
+    [scope, setRightSidebarOpen, setRightSidebarTab]
+  )
   const handlePullRequestCreated = useCallback(
     async (result: CreatedHostedReview, context?: HostedReviewCreatedContext): Promise<void> => {
       const repoPath = context?.repoPath ?? activeRepo?.path
@@ -66,8 +90,7 @@ export function useSourceControlHostedReviewCreated({
         resolveSupportedHostedReviewCopyProvider(result.provider)
       )
       if (openChecks) {
-        setRightSidebarOpen(true)
-        setRightSidebarTab(checksTab)
+        openReview(worktreeId, result.url)
       }
       try {
         const createdLink = resolveCreatedHostedReviewLink(result.provider, result.number)
@@ -127,14 +150,18 @@ export function useSourceControlHostedReviewCreated({
                 'Open on {{value0}}',
                 { value0: copy.providerName }
               ),
-              onClick: () => openAppHttpLink(result.url, { worktreeId })
+              onClick: () =>
+                openAppHttpLink(result.url, {
+                  worktreeId: scope?.placementWorkspaceId ?? worktreeId
+                })
             }
           }
         )
       }
     },
     [
-      checksTab,
+      openReview,
+      scope?.placementWorkspaceId,
       activeRepo,
       activeWorktreeId,
       branchName,
@@ -146,16 +173,13 @@ export function useSourceControlHostedReviewCreated({
       linkedGiteaPR,
       linkedGitHubPR,
       linkedGitLabMR,
-      setRightSidebarOpen,
-      setRightSidebarTab,
       updateWorktreeMeta
     ]
   )
 
   const openHostedReviewInChecks = useCallback(() => {
-    setRightSidebarOpen(true)
-    setRightSidebarTab(checksTab)
-  }, [checksTab, setRightSidebarOpen, setRightSidebarTab])
+    openReview(activeWorktreeId, hostedReviewUrl)
+  }, [activeWorktreeId, hostedReviewUrl, openReview])
 
   const handleBranchChangedByPullRequestGeneration = useCallback(async (): Promise<void> => {
     // AI detail generation may rebase; refresh moved HEAD before the user submits.

@@ -8,10 +8,6 @@
     "terminalPromptFailed": "O Quibo abriu um terminal para {{value0}}, mas não conseguiu passar seu prompt. Envie o prompt nesse terminal."
   },
   "sourceControl": {
-    "multiRepo": {
-      "updateHost": "Atualize o Quibo em {{host}} e no computador usado para acessar esse host para ver aqui todos os repositórios desta pasta de tarefas.",
-      "upgradeActions": "Atualize o Quibo no host para fazer commit e push com segurança."
-    },
     "createReviewFailure": {
       "reviewLookupUnavailable": "O Quibo não conseguiu confirmar se esta branch já tem um(a) {{reviewLabel}}. Tente novamente quando a consulta ao {{providerName}} funcionar.",
       "stacked": {
@@ -36,6 +32,9 @@
       "discoveryFailed": "O Quibo não encontrou branches remotos. Você ainda pode trocar para branches locais ou criar um branch.",
       "switchFailed": "O Quibo não conseguiu trocar de branch. Tente novamente.",
       "updateHost": "Atualize o Quibo em {{host}} para trocar de branch daqui."
+    },
+    "multiRepo": {
+      "repoNotLoaded": "O checkout deste repositório ainda não foi carregado no Quibo."
     }
   },
   "aiVault": {
@@ -1002,7 +1001,7 @@
             "copy": "Pare terminais de agentes ociosos em segundo plano após um intervalo. Reabra para retomar sessões compatíveis. Agentes iniciados pelo Quibo mantêm suas opções de inicialização. Outros podem usar os padrões atuais. Experimental."
           },
           "nativeChat": {
-            "resumeCopy": "Retome chats que estavam trabalhando quando o Quibo foi fechado ou atualizado."
+            "resumeCopy": "Retome os chats interrompidos ao reiniciar o Quibo. Ao reiniciar este computador, reabra também os agentes de terminal compatíveis e peça aos que estavam trabalhando que continuem."
           }
         },
         "RuntimePairingUrlGenerator": {
@@ -1150,7 +1149,7 @@
         "MobilePane": {
           "dd3cd78d04": "Escanear com o Quibo Mobile",
           "310924ad2c": "Escaneie este código com o app mobile do Quibo. Cada código cria um token de dispositivo único.",
-          "1592afcc7a": "Nenhum dispositivo pareado ainda. Escaneie o código QR com o app mobile do Quibo.",
+          "1592afcc7a": "Nenhum celular pareado ainda. Escaneie o código QR com o app mobile do Quibo.",
           "pairingQrError": "Este código de pareamento não pôde ser renderizado como código QR. Em vez disso, cole-o no Quibo Mobile.",
           "legacyEncryption": "Usa uma criptografia mais antiga. Atualize o app Quibo neste dispositivo.",
           "olderPairingMethod": "Usa um método de pareamento antigo. Atualize o app Quibo neste telefone."
@@ -2321,7 +2320,12 @@
           "89c7713645": "Tela inicial do Quibo Mobile"
         },
         "DesktopPairingNotificationToast": {
-          "pairedRelayBody": "{{deviceName}} conectou-se via Quibo Relay."
+          "pairedRelayBody": "{{deviceName}} conectou-se via Quibo Relay.",
+          "accountPhoneBody": "{{deviceName}} conectou-se com sua conta do Quibo."
+        },
+        "phoneRemoval": {
+          "description": "Ele será desconectado do Quibo e não poderá mais abrir seus computadores.",
+          "stillSignedIn": "O Quibo ainda não conseguiu encerrar a sessão do celular, então ele ainda pode abrir seus outros computadores. O Quibo continuará tentando."
         }
       },
       "tab": {
@@ -3829,15 +3833,11 @@
       "mentionChatOlderHostHere": "Este Quibo ainda não consegue enviar para um chat específico.",
       "mentionChatUnverifiable": "O Quibo não consegue confirmar se este chat pode receber mensagens."
     },
-    "agentSwitch": {
-      "threads": "Threads do Slack que já têm um chat do Quibo mantêm o agente desse chat"
-    },
     "accessRequest": {
       "notOwner": "Este pedido é para outra conta do Quibo. Entre como dono do bot para revisá-lo."
     },
     "page": {
-      "serverDownBody": "Verifique se o Quibo está em execução em {{host}} e reconecte.",
-      "serverReconnectingBody": "A conexão com o servidor caiu. O Quibo está tentando reconectar automaticamente."
+      "serverDownBody": "Verifique se o Quibo está em execução em {{host}} e reconecte."
     },
     "teamShare": {
       "addPlaceholderOrca": "E-mail ou conta do Quibo"
@@ -3997,7 +3997,8 @@
     "unreadAfterUpdate": "O Quibo não conseguiu ler a versão de {{location}} após a atualização.",
     "readsVersion": "O Quibo lê o {{agent}} {{version}} de {{location}}.",
     "readsBehindLatest": "O Quibo lê o {{agent}} {{version}} de {{location}}; a versão mais recente é {{latest}}.",
-    "unwritableInstall": "O Quibo não consegue atualizar o {{agent}}: está instalado em {{directory}}, onde esta conta não pode gravar. Atualize-o com a ferramenta que o instalou."
+    "unwritableInstall": "O Quibo não consegue atualizar o {{agent}}: está instalado em {{directory}}, onde esta conta não pode gravar. Atualize-o com a ferramenta que o instalou.",
+    "defaultOnBody": "O Quibo instala as atualizações dos agentes quando possível ou lembra você."
   },
   "perfNotices": {
     "orcaChatHistory": {
@@ -4122,5 +4123,14 @@
   },
   "projectSetup": {
     "folderLinkUpdateRequired": "Atualize o Quibo neste host para vincular projetos de pasta."
+  },
+  "agentHooks": {
+    "failedPermission": "O Quibo não tem permissão para alterar o <file>arquivo de configurações do {{agent}}</file>.",
+    "failedPermissionMany": "O Quibo não tem permissão para alterar os <file>arquivos de configurações</file> deles.",
+    "failedRead": "O Quibo não conseguiu ler o <file>arquivo de configurações do {{agent}}</file>.",
+    "failedReadMany": "O Quibo não conseguiu ler os <file>arquivos de configurações</file> deles.",
+    "failedNotFound": "O Quibo não conseguiu encontrar o {{agent}} neste computador.",
+    "failedSave": "O Quibo não conseguiu salvar suas configurações.",
+    "noticeBody": "O Quibo configurou hooks de CLI para que você veja quando os agentes estão trabalhando, aguardando sua resposta ou já terminaram."
   }
 }

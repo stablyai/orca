@@ -48,4 +48,4 @@ Help says Quibo. It names the `quibo` command only when run from the packaged Ma
 node config/quibo-branding/verify-upstream-text.mjs <last synced upstream commit> [folder or file…]
 ```
 
-It fails on any line that differs from upstream only by name, in `src/cli`, `src/shared` and `src/main` by default. Tests that expect a hook's output are listed in `HOOK_TESTS`. The last sync (#348) is `53042fb6dba`.
+It fails on any line that differs from upstream only by name, in `src/cli`, `src/shared` and `src/main` by default. Tests that expect a hook's output are listed in `HOOK_TESTS`. The last sync (Q-443) is `4fe3b356d0d`.

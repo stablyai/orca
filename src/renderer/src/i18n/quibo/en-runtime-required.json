@@ -14,6 +14,18 @@
       }
     }
   },
+  "agentCliUpdate": {
+    "defaultOnBody": "Quibo installs agent updates where it can, or reminds you."
+  },
+  "agentHooks": {
+    "failedNotFound": "Quibo couldn’t find {{agent}} on this computer.",
+    "failedPermission": "Quibo doesn’t have permission to change the <file>{{agent}} settings file</file>.",
+    "failedPermissionMany": "Quibo doesn’t have permission to change their <file>settings files</file>.",
+    "failedRead": "Quibo couldn’t read the <file>{{agent}} settings file</file>.",
+    "failedReadMany": "Quibo couldn’t read their <file>settings files</file>.",
+    "failedSave": "Quibo couldn’t save your settings.",
+    "noticeBody": "Quibo set up CLI hooks so you can see when agents are working, waiting for your input, or done."
+  },
   "agentLaunch": {
     "opencode": {
       "versionUnreadable": "Quibo could not read the OpenCode version. Run the configured OpenCode command with --version to check its output, or omit the model choice."
@@ -29,6 +41,11 @@
       "wslTranscriptFsSlow": "WSL transcript files are temporarily unavailable because filesystem access is taking too long. Try again shortly or restart Quibo if the issue continues."
     }
   },
+  "appRail": {
+    "intro": {
+      "eyebrow": "New in Quibo"
+    }
+  },
   "auto": {
     "components": {
       "NativeChatResumeToast": {
@@ -42,6 +59,15 @@
           "save": {
             "bytesUpdateRequired": "Saving binary files here requires a newer Quibo server. Update the Quibo server and try again."
           }
+        }
+      },
+      "mobile": {
+        "DesktopPairingNotificationToast": {
+          "accountPhoneBody": "{{deviceName}} connected using your Quibo account."
+        },
+        "phoneRemoval": {
+          "description": "It will be signed out of Quibo and can’t open your computers anymore.",
+          "stillSignedIn": "Quibo couldn’t sign the phone out yet, so it can still open your other computers. Quibo will keep trying."
         }
       },
       "right": {
@@ -336,6 +362,7 @@
         "workloadUnconfirmed": "Codex accepted Stop. Quibo could not verify that all background work ended. Check for running commands before continuing."
       },
       "notices": {
+        "dshSandboxKept": "This chat was saved with the DeepSeek Harness sandbox on, so commands and file changes start in the sandbox. With Full access, Quibo automatically approves requests to run outside it. To work without the sandbox, start a new chat.",
         "orcaStopCrash": "Quibo on {{machine}} stopped unexpectedly while this response was in progress.",
         "orcaStopQuit": "Quibo on {{machine}} was closed while this response was in progress.",
         "orcaStopRemote": "Quibo on {{machine}} stopped while this response was in progress.",
@@ -383,11 +410,6 @@
           "managePullRequests": "Read, comment on, and merge pull requests without leaving Quibo"
         }
       }
-    }
-  },
-  "dashboard": {
-    "sidebar": {
-      "projects": "Projects"
     }
   },
   "ephemeralVm": {
@@ -578,6 +600,9 @@
         "stackParentAmbiguous": "Quibo found multiple open pull requests for the parent branch {{base}}.",
         "stackParentUnverified": "Quibo could not verify the parent pull request. Retry in a moment."
       }
+    },
+    "multiRepo": {
+      "repoNotLoaded": "This repository’s checkout isn’t loaded in Quibo yet."
     },
     "textGeneration": {
       "errors": {

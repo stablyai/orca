@@ -154,8 +154,7 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
         showDesktopPairingNotificationToast(notification, {
           openSettingsPage: store.openSettingsPage,
           openSettingsTarget: store.openSettingsTarget,
-          revokeDevice: window.api.mobile.revokeDevice,
-          revokeRuntimeAccess: window.api.mobile.revokeRuntimeAccess
+          revokeDevice: window.api.mobile.revokeDevice
         })
       })
     )

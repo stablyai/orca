@@ -19,3 +19,8 @@ export function isUpstreamStarPromptEnabled(): boolean {
 export function isUpstreamPluginCatalogSeedEnabled(): boolean {
   return false
 }
+
+// Why: the client document at orca.dev signs the user in to other apps as Orca, not Quibo.
+export function isUpstreamOAuthClientDocumentEnabled(): boolean {
+  return false
+}

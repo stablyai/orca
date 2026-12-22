@@ -513,6 +513,11 @@
           {
             "property": "randomUUID",
             "message": "src/shared is compiled into the web bundle, where crypto.randomUUID is missing in non-secure contexts (Remote Web over plain HTTP). Use createNonSecureContextUuid() from 'src/shared/identifiers/non-secure-context-uuid.ts', or import randomUUID from 'node:crypto' in main-only code."
+          },
+          {
+            "object": "Intl",
+            "property": "ListFormat",
+            "message": "src/shared is bundled into the mobile app, where Hermes has no Intl.ListFormat and the call throws. Let the caller format the list (mobile: formatList() from 'mobile/src/i18n/list-format.ts')."
           }
         ]
       }

@@ -1,6 +1,9 @@
 import { registerDesktopReceipts } from '../settings/desktop-cli-receipts'
 import { registerAgentCliAutoUpdate } from '../settings/agent-cli-auto-update'
-import { app, ipcMain } from 'electron'
+import { saveQuiboAgentCliUpdateDefault } from '../../quibo/agent-cli-update-default'
+import { app, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import { hasFullTrustWindow, windowOfSender } from '../../window/app-window-registry'
 import { flushStartedBrowserSessionCookiesBeforeExit } from '../../browser/loaded-browser-singletons'
 import { registerAppHandlers } from '../app'
 import { registerBunAotRuntimeHandlers } from '../bun-aot-runtime'
@@ -139,7 +142,8 @@ export async function registerCoreHandlers(
     registerStatsHandlers(stats)
     registerNotificationHandlers(store, runtime)
     registerSettingsHandlers(store, agentAwakeService)
-    registerAgentCliAutoUpdate(runtime)
+    saveQuiboAgentCliUpdateDefault(store)
+    registerAgentCliAutoUpdate(runtime, store)
     registerDesktopReceipts(runtime)
     registerLazySkillsHandlers(store, runtime)
     registerLazySkillDeleteIpcHandlers(store, runtime)
@@ -185,7 +189,24 @@ export async function registerCoreHandlers(
       hub.setAgentBrowserBridgeRef(runtime.getAgentBrowserBridge())
       hub.registerBrowserHandlers(store, registrar)
     })
-    registerSessionHandlers(store, runtime)
+    registerSessionHandlers(store, runtime, ipcMain, (event: IpcMainInvokeEvent) => {
+      const sender = event?.sender ? windowOfSender(event.sender) : null
+      if (sender) {
+        return sender.trust === 'full'
+          ? {
+              windowKey: sender.windowKey,
+              windowKind: sender.kind,
+              webContentsId: sender.webContentsId
+            }
+          : null
+      }
+      return hasFullTrustWindow()
+        ? null
+        : {
+            windowKey: MAIN_WINDOW_KEY,
+            ...(typeof event?.sender?.id === 'number' ? { webContentsId: event.sender.id } : {})
+          }
+    })
     registerUIHandlers(store)
     registerLazyEmulatorHandlers(
       (id) => runtime.getEmulatorBridge()?.getIosVideoStreamUrl(id),
