@@ -303,7 +303,13 @@ export function MobileNativeChatPageList({
     isFollowing,
     unhold,
     redraw,
-    cancelTopTrip: topTrip.cancel
+    cancelTopTrip: topTrip.cancel,
+    preserveReadingPlace: () => {
+      const s = scroller()
+      if (s) {
+        notePlace(s)
+      }
+    }
   })
 
   useMobileNativeChatPageItemJump({

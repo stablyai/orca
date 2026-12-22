@@ -32,10 +32,11 @@ export function useMobileNativeChatPageListHandle<
     redraw: () => void
     /** Going to the end ends a status-bar tap's trip to the top. */
     cancelTopTrip: () => void
+    preserveReadingPlace?: () => void
   }
 ): void {
   const { scroller, write, sendPin, latest, setDrawn, touching, isFollowing, unhold, redraw } = args
-  const { cancelTopTrip } = args
+  const { cancelTopTrip, preserveReadingPlace } = args
   useImperativeHandle(ref, () => {
     const toEnd = (eased: boolean) => {
       sendPin.interrupt()
@@ -57,6 +58,7 @@ export function useMobileNativeChatPageListHandle<
       }
     }
     return {
+      preserveReadingPlace,
       scrollToEnd: () => toEnd(false),
       easeToEnd: () => toEnd(true),
       expectSentRow: () => sendPin.expect(),
@@ -81,6 +83,7 @@ export function useMobileNativeChatPageListHandle<
     cancelTopTrip,
     isFollowing,
     latest,
+    preserveReadingPlace,
     redraw,
     scroller,
     sendPin,
