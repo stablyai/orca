@@ -48,6 +48,7 @@ import { lookupOrcaAgentSession } from '../../../../orchestration/mailbox/routin
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import { replySubject } from '../../../../../../shared/orchestration/mailbox/reply-subject'
 import { isLegacyAttachmentRefusal } from './legacy-attachment-recipient-refusal'
+import { redirectedFromDispatchId } from './send-recipient-warning'
 
 // Session senders resolve against the session records, which a restart leaves uninstalled until asked.
 export async function ensureSenderRecords(
@@ -220,6 +221,7 @@ function deliverNotice(
       ...(notice.ends
         ? { threadId, replyTo: request.id, payload: botRequestNoticePayload(request.id) }
         : {}),
+      redirectedFromDispatchId: redirectedFromDispatchId(sender.warning),
       runId: sender.runId
     })
   })

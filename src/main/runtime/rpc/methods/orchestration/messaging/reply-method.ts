@@ -49,6 +49,7 @@ import {
 } from './legacy-attachment-recipient-refusal'
 import { supersededReplyWarning } from './superseded-reply-warning'
 import { withDeliveryHoldWarning } from './send-delivery-hold'
+import { redirectedFromDispatchId } from './send-recipient-warning'
 
 export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   name: 'orchestration.reply',
@@ -221,6 +222,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         threadId: original.thread_id ?? original.id,
         replyTo: original.id,
         runId: recipient.runId,
+        redirectedFromDispatchId: redirectedFromDispatchId(recipient.warning),
         // Refuses a group room's second answer, before the original is marked read.
         payload: botAnswerPayload(db, original, answerTurn !== null, recipient)
       })

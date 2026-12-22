@@ -276,6 +276,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           from,
           to,
           dispatchId: routing.dispatchId,
+          redirectedDispatchId: withSendWarnings.redirectedDispatchId,
           messageRunId,
           senderPaneKey,
           legacyCoordinatorRunId: context.legacyCoordinatorRunId,

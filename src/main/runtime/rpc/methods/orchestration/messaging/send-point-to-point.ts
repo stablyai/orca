@@ -45,6 +45,7 @@ export function sendPointToPointMessage(args: {
   from: string
   to: string
   dispatchId: string | undefined
+  redirectedDispatchId: string | undefined
   messageRunId: string | undefined
   senderPaneKey: string | undefined
   legacyCoordinatorRunId: string | undefined
@@ -95,7 +96,7 @@ export function sendPointToPointMessage(args: {
         : undefined
     const payload =
       dispatch && staleTaskId ? withMessageTaskId(params.payload, dispatch.task_id) : params.payload
-    const staleTaskWarning: SendRecipientWarning | undefined =
+    const warning: SendRecipientWarning | undefined =
       dispatch && staleTaskId
         ? {
             code: 'stale_task_id',
@@ -105,9 +106,7 @@ export function sendPointToPointMessage(args: {
         : undefined
     const withReportWarnings: SendReceipt = (receipt) => {
       const sent = withSendWarnings(receipt)
-      return staleTaskWarning
-        ? { ...sent, warnings: [...(sent.warnings ?? []), staleTaskWarning] }
-        : sent
+      return warning ? { ...sent, warnings: [...(sent.warnings ?? []), warning] } : sent
     }
     const senderDispatchId =
       dispatch && isDispatchAssignee(dispatch, from, senderPaneKey) ? dispatch.id : undefined
@@ -129,6 +128,7 @@ export function sendPointToPointMessage(args: {
       senderDispatchId,
       workerSettings: workerReportSettings(db, messageType, senderDispatchId),
       runId: messageRunId,
+      redirectedFromDispatchId: args.redirectedDispatchId,
       deliveryContract: legacyWorkerDeliveryContract(runtime, deliveryRun, to)
     })
     args.bindGroupMail(msg.id)
@@ -208,10 +208,9 @@ export function sendPointToPointMessage(args: {
     const publication = prepareSentSessionRequest(runtime, msg.to_handle, sentSessionRequest, msg)
     const staged = stageSentSessionRequest(db, mutationReceiptKey, publication)
     const notify = () => runtime.notifyMessageArrived(msg.to_handle, msg.type)
+    const notifyNow = () => (staged ? staged.notify(notify) : notify())
     return {
-      ...recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
-        staged ? staged.notify(notify) : notify()
-      ),
+      ...recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, notifyNow),
       finishPublication: staged?.finish,
       notificationId: publication?.messageId
     }

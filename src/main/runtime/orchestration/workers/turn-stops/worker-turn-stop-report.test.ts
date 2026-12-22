@@ -6,11 +6,18 @@ import {
 import type { AgentSessionExecutionLocation } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { OrchestrationDb } from '../../db/orchestration-db'
+import {
+  readCoordinatorMailCount,
+  readCoordinatorMailSnapshot
+} from '../../db/messages/dispatch-read-mail'
 import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { chatWorkerTurnStopReporter, observeChatWorkerWorking } from './chat-worker-turn-stops'
+import type { OrcaRuntimeService } from '../../../orca-runtime'
+import { resolveDeliverableLocalDispatch } from '../../../rpc/methods/orchestration/messaging/send-dispatch-target'
+import { redirectedFromDispatchId } from '../../../rpc/methods/orchestration/messaging/send-recipient-warning'
 import { observeWorker } from './worker-presence-report'
 import { approvalReportId, reportWorkerApprovalClosed } from './worker-turn-stop-report'
 import { describeStop } from './worker-turn-stop-wording'
@@ -25,6 +32,11 @@ const SESSION_SCOPE: AgentSessionExecutionLocation = {
   workspaceId: 'repo::/w',
   workspaceKind: 'git-worktree'
 }
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies only the two runtime lookups these routing helpers read.
+const RUNTIME_STUB = {
+  getLiveTerminalPaneKey: () => null,
+  getTerminalProcessIncarnation: () => null
+} as unknown as OrcaRuntimeService
 
 describe('post-reply idle-stop dedupe for open chat workers', () => {
   let db: OrchestrationDb
@@ -179,15 +191,23 @@ describe('post-reply idle-stop dedupe for open chat workers', () => {
     expect(stopEscalations()).toEqual(['Worker stopped without reporting'])
 
     const coordinatedRun = otherRun({ session: WORKER_SESSION })
+    const redirect = resolveDeliverableLocalDispatch(RUNTIME_STUB, db, dispatchId)
+    expect(redirect).toMatchObject({
+      to: `run:${coordinatedRun}`,
+      runId: coordinatedRun,
+      warning: { code: 'recipient_run_bound_redirect', recipient: `dispatch:${dispatchId}` }
+    })
     const redirected = db.insertMessage({
       from: COORDINATOR_ADDRESS,
-      to: `run:${coordinatedRun}`,
+      to: redirect.to,
+      redirectedFromDispatchId: redirectedFromDispatchId(redirect.warning),
       subject: 'redirected follow-up',
       body: 'Check after the worker created its own Run',
       type: 'status',
-      runId
+      runId: redirect.runId
     })
     db.markAsRead([redirected.id], { kind: 'session', sessionId: WORKER_SESSION })
+    expect(readCoordinatorMailCount(db, dispatchId)).toBe(2)
     completeTurn(reporter, 'turn-redirected')
     expect(stopEscalations()).toEqual([
       'Worker stopped without reporting',
@@ -200,17 +220,86 @@ describe('post-reply idle-stop dedupe for open chat workers', () => {
       creator: { kind: 'session', orcaSessionId: WORKER_SESSION },
       maxDepth: Number.MAX_SAFE_INTEGER
     })
+    // A helper's status sent to the Dispatch mailbox is redirected to the same Run, but stays a worker's.
     const helperReport = db.insertMessage({
       from: `dispatch:${helper.id}`,
-      to: `run:${coordinatedRun}`,
+      to: redirect.to,
+      redirectedFromDispatchId: redirectedFromDispatchId(redirect.warning),
       subject: 'helper status',
       body: 'Still working',
       type: 'status',
-      runId: coordinatedRun
+      runId: redirect.runId
     })
     db.markAsRead([helperReport.id], { kind: 'session', sessionId: WORKER_SESSION })
+    expect(readCoordinatorMailCount(db, dispatchId)).toBe(2)
+    db.completeDispatch(helper.id)
     completeTurn(reporter, 'turn-helper-mail')
     expect(stopEscalations()).toHaveLength(2)
+  })
+
+  it('keeps consumed redirected mail for the Dispatch when its coordinated Run goes to another terminal', () => {
+    const reporter = createReporter()
+    sendCoordinatorMail('first')
+    completeTurn(reporter, 'turn-first')
+    expect(stopEscalations()).toHaveLength(1)
+
+    const coordinatedRun = otherRun({ session: WORKER_SESSION })
+    const redirect = resolveDeliverableLocalDispatch(RUNTIME_STUB, db, dispatchId)
+    expect(redirect.to).toBe(`run:${coordinatedRun}`)
+    const redirected = db.insertMessage({
+      from: COORDINATOR_ADDRESS,
+      to: redirect.to,
+      redirectedFromDispatchId: redirectedFromDispatchId(redirect.warning),
+      subject: 'redirected follow-up',
+      body: 'Check before the Run moves to another terminal',
+      type: 'status',
+      runId: redirect.runId
+    })
+    db.markAsRead([redirected.id], { kind: 'session', sessionId: WORKER_SESSION })
+    completeTurn(reporter, 'turn-redirected')
+    expect(stopEscalations()).toHaveLength(2)
+
+    // Another terminal now coordinates the Run; the worker reads new mail at its own Dispatch mailbox.
+    db.db
+      .prepare(
+        `UPDATE runs
+            SET coordinator_handle = 'term_other', coordinator_pane_key = NULL,
+                coordinator_orca_session_id = NULL, coordinator_orca_session_id_generation = NULL,
+                consumer_generation = consumer_generation + 1
+          WHERE id = ?`
+      )
+      .run(coordinatedRun)
+    expect(resolveDeliverableLocalDispatch(RUNTIME_STUB, db, dispatchId).to).toBe(
+      `dispatch:${dispatchId}`
+    )
+    sendCoordinatorMail('after handover')
+    expect(readCoordinatorMailCount(db, dispatchId)).toBe(3)
+    completeTurn(reporter, 'turn-after-handover')
+    expect(stopEscalations()).toHaveLength(3)
+  })
+
+  it('does not count unrelated mail in the Run the worker coordinates', () => {
+    const reporter = createReporter()
+    sendCoordinatorMail('first')
+    completeTurn(reporter, 'turn-first')
+    expect(stopEscalations()).toHaveLength(1)
+    const before = readCoordinatorMailSnapshot(db, dispatchId)
+
+    const coordinatedRun = otherRun({ session: WORKER_SESSION })
+    const unrelated = db.insertMessage({
+      from: 'term_independent',
+      to: `run:${coordinatedRun}`,
+      subject: 'unrelated status',
+      body: 'Status from an independent chat with no Dispatch',
+      type: 'status',
+      runId: coordinatedRun
+    })
+    db.markAsRead([unrelated.id], { kind: 'session', sessionId: WORKER_SESSION })
+    const after = readCoordinatorMailSnapshot(db, dispatchId)
+    expect(after).toEqual(before)
+    expect(after.latestCoordinatorSequence).toBeLessThan(unrelated.sequence)
+    completeTurn(reporter, 'turn-unrelated')
+    expect(stopEscalations()).toHaveLength(1)
   })
 
   it('still escalates when an open chat worker consumes coordinator mail and finishes without sending an outbound reply', () => {

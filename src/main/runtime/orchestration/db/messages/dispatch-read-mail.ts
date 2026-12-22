@@ -2,9 +2,7 @@ import {
   formatOrcaSessionAddress,
   isOrcaSessionId
 } from '../../../../../shared/agent-session/identity/orca-session-address'
-import { ORCHESTRATION_CONTRACT_VERSION as CURRENT_CONTRACT_VERSION } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { dispatchReportMailbox } from '../../workers/reports/dispatch-report-mailbox'
-import type { OrchestrationCoordinatorKey } from '../../addressing/orchestration-caller-identity'
 import { isDispatchAssignee } from '../dispatch-context/dispatch-lookup'
 import type { OrchestrationDb } from '../orchestration-db'
 import type { DispatchContextRow } from '../orchestration-records'
@@ -72,27 +70,41 @@ type DispatchWorker = {
   completedAt: number
 }
 
-type CoordinatorMailbox = { address: string; workers: DispatchWorker[] }
-
 function readCoordinatorMessages(
   db: OrchestrationDb,
   dispatchId: string
 ): ConsumedCoordinatorMessage[] {
-  const mailboxes = coordinatorMailboxes(db, dispatchId)
-  const workersByMailbox = new Map(mailboxes.map(({ address, workers }) => [address, workers]))
+  // The Dispatch that started this one is its coordinator, so its worker's mail is from above.
+  const ownWorkers = nonCreatorRunWorkers(db, dispatchId)
+  const workersByRunMailbox = new Map<string, DispatchWorker[]>()
+  const workersAt = (mailbox: string): DispatchWorker[] => {
+    if (mailbox === `dispatch:${dispatchId}` || !mailbox.startsWith('run:')) {
+      return ownWorkers
+    }
+    let workers = workersByRunMailbox.get(mailbox)
+    if (workers === undefined) {
+      // Redirects land in the Run mailbox the worker reads; its helpers' mail is a worker's too.
+      workers = [...ownWorkers, ...runWorkers(db, mailbox.slice('run:'.length))]
+      workersByRunMailbox.set(mailbox, workers)
+    }
+    return workers
+  }
+  // Only mail addressed to this Dispatch, or redirected from it when its assignee coordinates a Run,
+  // counts; another sender's mail that happens to sit in that Run's mailbox does not.
   const read = db.db
     .prepare(
       `SELECT id, sequence, thread_id, reply_to, from_handle, sender_pane_key, to_handle, created_at
-         FROM messages WHERE to_handle IN (${mailboxes.map(() => '?').join(', ')}) AND read = 1
-         ORDER BY sequence ASC`
+         FROM messages
+        WHERE read = 1 AND (to_handle = ? OR redirected_from_dispatch_id = ?)
+        ORDER BY sequence ASC`
     )
-    .all(...mailboxes.map(({ address }) => address))
+    .all(`dispatch:${dispatchId}`, dispatchId)
   return read.flatMap((message) => {
     const id = text(message.id)
     const from = text(message.from_handle) ?? ''
     const createdAt = text(message.created_at) ?? ''
     const sentAt = parseDispatchUtcMs(createdAt)
-    const workers = workersByMailbox.get(text(message.to_handle) ?? '') ?? []
+    const workers = workersAt(text(message.to_handle) ?? '')
     // The same agent can coordinate before or after it works; only what it sent while working is a worker's.
     if (
       !id ||
@@ -118,54 +130,6 @@ function readCoordinatorMessages(
       }
     ]
   })
-}
-
-/** The Dispatch mailbox, plus the mailbox of every Run its assignee coordinates where redirects land. */
-function coordinatorMailboxes(db: OrchestrationDb, dispatchId: string): CoordinatorMailbox[] {
-  // The Dispatch that started this one is its coordinator, so its worker's mail is from above.
-  const workers = nonCreatorRunWorkers(db, dispatchId)
-  const mailboxes: CoordinatorMailbox[] = [{ address: `dispatch:${dispatchId}`, workers }]
-  const dispatch = db.getDispatchContextById(dispatchId)
-  if (
-    !dispatch ||
-    dispatch.contract_version !== CURRENT_CONTRACT_VERSION ||
-    db.getFederatedDispatch(dispatch.id)
-  ) {
-    return mailboxes
-  }
-  const key = dispatchCoordinatorKey(dispatch)
-  if (!key) {
-    return mailboxes
-  }
-  for (const run of db.runsBoundToCoordinator(key)) {
-    if (run.id !== dispatch.run_id) {
-      mailboxes.push({
-        address: `run:${run.id}`,
-        workers: [...workers, ...runWorkers(db, run.id)]
-      })
-    }
-  }
-  return mailboxes
-}
-
-function dispatchCoordinatorKey(
-  dispatch: DispatchContextRow
-): OrchestrationCoordinatorKey | undefined {
-  if (dispatch.assignee_orca_session_id !== null) {
-    return {
-      terminalHandle: dispatch.assignee_handle,
-      paneKey: null,
-      orcaSessionId: dispatch.assignee_orca_session_id
-    }
-  }
-  if (dispatch.assignee_handle === null || dispatch.assignee_pane_key === null) {
-    return undefined
-  }
-  return {
-    terminalHandle: dispatch.assignee_handle,
-    paneKey: dispatch.assignee_pane_key,
-    orcaSessionId: null
-  }
 }
 
 export function coordinatorRecipients(

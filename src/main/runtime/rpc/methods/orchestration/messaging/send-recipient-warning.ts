@@ -16,11 +16,29 @@ export type SendRecipientWarning = {
   message: string
 }
 
-export type SendReceipt = <T extends object>(
+export type SendReceipt = (<T extends object>(
   receipt: T
-) => T & { warnings?: SendRecipientWarning[] }
+) => T & { warnings?: SendRecipientWarning[] }) & {
+  /** The Dispatch a redirect warning names; reread on access, as warnings may arrive after creation. */
+  readonly redirectedDispatchId?: string
+}
+
+/** The Dispatch a send or reply was addressed to, when routing redirected it to the Run its assignee coordinates. */
+export function redirectedFromDispatchId(
+  warning: SendRecipientWarning | undefined
+): string | undefined {
+  return warning?.code === 'recipient_run_bound_redirect' &&
+    warning.recipient.startsWith('dispatch:')
+    ? warning.recipient.slice('dispatch:'.length)
+    : undefined
+}
 
 /** Adds the send's warnings, as they stand when the receipt is made. */
 export function withRecipientWarnings(warnings: SendRecipientWarning[]): SendReceipt {
-  return (receipt) => (warnings.length > 0 ? { ...receipt, warnings } : receipt)
+  const receipt: SendReceipt = (receipt) =>
+    warnings.length > 0 ? { ...receipt, warnings } : receipt
+  Object.defineProperty(receipt, 'redirectedDispatchId', {
+    get: () => warnings.map(redirectedFromDispatchId).find((id) => id !== undefined)
+  })
+  return receipt
 }

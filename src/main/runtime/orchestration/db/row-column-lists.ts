@@ -249,6 +249,7 @@ export const MESSAGE_COLUMN_LIST = everyColumnOf<MessageRow>()([
   'sender_pane_key',
   'answer_sender_snapshot',
   'reply_to',
+  'redirected_from_dispatch_id',
   'whole_offer_operation_id',
   'pointer_enter_pending',
   'pointer_pty_id',
