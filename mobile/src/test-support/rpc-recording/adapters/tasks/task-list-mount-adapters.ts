@@ -129,7 +129,8 @@ export function taskListMountAdapters(
           countGitHubItemPages: async () => 0,
           fetchGitHubItemsPage: async () => ({
             items: [],
-            failedCount: 0,
+            failedRepoIds: [],
+            incompleteRepoIds: [],
             sourcesByRepoId: {},
             sourceErrors: [],
             sourceFallbacks: []
@@ -190,7 +191,7 @@ export function taskListMountAdapters(
       fixture: {
         clientRef: { current: context.client },
         connState: 'connected',
-        fetchGitHubItemsPage: async () => ({ items: [], failedCount: 0 }),
+        fetchGitHubItemsPage: async () => ({ items: [], failedRepoIds: [], incompleteRepoIds: [] }),
         githubPages: [[]],
         githubPaginationLoading: false,
         githubCountedTotalPages: null,

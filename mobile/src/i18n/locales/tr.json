@@ -463,7 +463,9 @@
     "diffCard": {
       "copyDiff": "Diff'i kopyala",
       "diffGap": "Gösterilmeyen satırlar",
-      "diffTruncated": "Diff kısaltıldı"
+      "diffTruncated": "Diff kısaltıldı",
+      "linesAdded": "Eklenen satır sayısı",
+      "linesRemoved": "Silinen satır sayısı"
     },
     "hostStatus": {
       "continuedOutside": "Bu sohbetin dışında devam edildi.",
@@ -3100,14 +3102,8 @@
     "sections": {
       "tasks": "Görevler"
     },
-    "activeAgents": {
-      "heading": "Etkin",
-      "nothingRunning": "Çalışan bir şey yok",
-      "seeAll": "Tüm ajanları gör"
-    },
     "bots": {
       "noBotsTitle": "Henüz bot yok",
-      "seeAll": "Tüm botları gör",
       "offOneBody": "Botları açmak için {{host}} üzerinde Orca’yı açın ve Ayarlar › Botlar › Botları etkinleştir yolunu izleyin.",
       "offServerBody": "{{host}} üzerindeki botları açmak için {{desktop}} üzerinde Orca’yı açın ve Ayarlar › Botlar › Botları etkinleştir yolunu izleyin.",
       "offManyTitle": "Bilgisayarlarınızda botlar kapalı",
@@ -3125,10 +3121,6 @@
       "pairComputer": "Botları burada görmek için bir bilgisayarı eşleştirin.",
       "needsNewerOrca": "Botlar için daha yeni bir sürüm gerekiyor.",
       "search": "Botlarda ara",
-      "filterNeedsYou": "Yalnızca sizi bekleyenler",
-      "filterPaused": "Duraklatılanlar",
-      "filterPausedLabel": "Duraklatılmış botları göster",
-      "clearSearchAndFilters": "Aramayı ve filtreleri temizle",
       "newGroupOn": "Yeni grubun bilgisayarı",
       "new": "Yeni bot veya grup",
       "loading": "Botlar yükleniyor…",
@@ -3138,7 +3130,10 @@
       "pairTitle": "Telefonunuzda botlar",
       "firstBody": "Bir şablon seçin veya botunuzun ne yapmasını istediğinizi açıklayın.",
       "discoveryFailed": "{{host}} üzerindeki sunucular yüklenemedi.",
-      "readFailed": "{{host}} üzerindeki botlar yüklenemedi."
+      "readFailed": "{{host}} üzerindeki botlar yüklenemedi.",
+      "invites": "Davetler",
+      "cantReachMany": "{{count}} bilgisayar yanıt vermiyor. Yeniden bağlandıklarında botları görünür.",
+      "allBots": "Tüm botlar"
     },
     "computers": {
       "pairComputer": "Bir bilgisayar eşleştir"
@@ -3178,6 +3173,24 @@
       "reorderExplainer": "Yeniden sıralamak için sürükleyin. İlk 3 öğe sekme çubuğunuzda görünür.",
       "saveFailed": "Sekme sırası kaydedilemedi. Önceki sıra geri yüklendi.",
       "resetOrder": "Sıfırla"
+    },
+    "feed": {
+      "nothingNeedsYou": "Sizi bekleyen bir şey yok",
+      "moreInSessions": "Oturumlar'da {{count}} tane daha",
+      "ask": {
+        "plan": "Plan incelemenizi bekliyor",
+        "runProgram": "{{program}} çalıştırmak istiyor",
+        "runCommand": "Bir komut çalıştırmak istiyor",
+        "browser": "Tarayıcıyı kullanmak istiyor",
+        "editFile": "{{file}} dosyasını düzenlemek istiyor",
+        "editFiles": "Dosyaları düzenlemek istiyor",
+        "readFile": "{{file}} dosyasını okumak istiyor",
+        "lookThrough": "Dosyalara göz atmak istiyor",
+        "webSearch": "Web'de arama yapmak istiyor",
+        "openSite": "{{site}} adresini açmak istiyor",
+        "useTool": "{{tool}} kullanmak istiyor"
+      },
+      "moreWaiting": "{{count}} tane daha bekliyor"
     }
   },
   "hooks": {
@@ -7303,6 +7316,9 @@
       "confirmMaySkipApprovals": "Önce sormadan işlem yapabilir",
       "confirmApproveOne": "{{person}} botun onay isteklerini onaylayabilir",
       "confirmApproveMany": "Botun onay isteklerini onaylayabilirler",
+      "confirmApproveOwnerOnly": "Botun isteklerini yalnızca siz onaylayabilirsiniz",
+      "confirmApproveOnlyOne": "Botun isteklerini yalnızca siz ve {{person}} onaylayabilirsiniz",
+      "confirmApproveOnlyInvited": "Botun isteklerini yalnızca siz ve davet edilen kişiler onaylayabilirsiniz",
       "confirmGoogle": "Google hesabınızı kullanma",
       "confirmGitHub": "GitHub'da sizin adınıza yorum yapma ve push etme",
       "confirmLinear": "Linear sorunlarını sizin adınıza güncelleme",
@@ -7457,7 +7473,7 @@
         "readyTitle": "Slack uygulamanız hazır",
         "prepare": "Bu botun Slack uygulamasını kurmak için devam edin, ardından Slack’te onaylayın.",
         "continue": "Kuruluma devam et",
-        "readyDetail": "Tamamlamak için Slack’te onay verin. Çalışma alanınızda yeni uygulamalar için yönetici onayı gerekiyorsa {{name}} ancak bu onaydan sonra katılır.",
+        "readyDetail": "Tamamlamak için Slack’te onay verin. Slack, önce bir yöneticinin {{name}} için onay vermesini isteyebilir. Onay verildikten sonra buraya dönüp yeniden onay verin.",
         "approve": "Slack’te onayla",
         "waiting": "Slack bekleniyor…",
         "newLink": "Yeni bağlantı al",
@@ -9442,8 +9458,9 @@
       "groupAttachFailed": "Dosyalar eklenemedi. Biraz sonra yeniden göndermeyi deneyin.",
       "groupMentionAmbiguous": "Göndermeden önce belirsiz bot bahsetmesini düzeltin.",
       "groupMentionUnavailable": "Göndermeden önce kullanılamayan veya belirsiz bot bahsetmesini düzeltin.",
-      "groupReplierNotMember": "Oda yanıtları bölümünde mevcut bir oda üyesi seçin.",
+      "groupReplierNotMember": "Önce “Yanıtlar:” altında bir oda üyesi seçin.",
       "groupMailNeverStarted": "Bu posta hiçbir tur başlatmadı.",
+      "groupRemoteCompact": "{{name}}, {{host}} üzerinde çalışıyor; bu yüzden buradan sıkıştırılamaz.",
       "groupRemoteUnreachable": "{{host}} cihazına ulaşılamadı. {{detail}}",
       "groupRemoteUnreachableRetry": "{{host}} cihazına ulaşılamadı. {{detail}} Yeniden denemek için tekrar gönderin.",
       "composioKeyCantCreateSessions": "Bu Composio anahtarı oturum oluşturamıyor. {{permission}} izni gerekir.",

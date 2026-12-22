@@ -807,7 +807,9 @@
     "diffCard": {
       "copyDiff": "차이점 복사",
       "diffGap": "표시되지 않는 줄",
-      "diffTruncated": "변경 일부 생략"
+      "diffTruncated": "변경 일부 생략",
+      "linesAdded": "추가된 줄 수",
+      "linesRemoved": "삭제된 줄 수"
     },
     "hostStatus": {
       "continuedOutside": "이 채팅 밖에서 이어졌습니다.",
@@ -3025,7 +3027,6 @@
   "home": {
     "bots": {
       "noBotsTitle": "아직 봇이 없습니다",
-      "seeAll": "모든 봇 보기",
       "offOneBody": "봇을 켜려면 {{host}}에서 Orca를 열고 설정 › Bots › 봇 활성화로 이동하세요.",
       "offServerBody": "봇을 켜려면 {{desktop}}에서 Orca를 열고 설정 › Bots › {{host}}에서 봇 활성화로 이동하세요.",
       "offManyTitle": "컴퓨터에서 봇이 꺼져 있습니다",
@@ -3043,10 +3044,6 @@
       "pairComputer": "컴퓨터를 페어링하면 여기에 해당 컴퓨터의 봇이 표시됩니다.",
       "needsNewerOrca": "봇을 사용하려면 더 최신 버전이 필요합니다.",
       "search": "봇 검색",
-      "filterNeedsYou": "확인 필요 항목만",
-      "filterPaused": "일시 중지됨",
-      "filterPausedLabel": "일시 중지된 봇 표시",
-      "clearSearchAndFilters": "검색 및 필터 지우기",
       "newGroupOn": "새 그룹을 만들 컴퓨터",
       "new": "새 봇 또는 그룹",
       "loading": "봇 불러오는 중…",
@@ -3056,7 +3053,10 @@
       "pairTitle": "휴대폰에서 봇 사용하기",
       "firstBody": "템플릿을 선택하거나 봇이 할 일을 설명하세요.",
       "discoveryFailed": "{{host}}의 서버를 불러오지 못했습니다.",
-      "readFailed": "{{host}}의 봇을 불러오지 못했습니다."
+      "readFailed": "{{host}}의 봇을 불러오지 못했습니다.",
+      "invites": "초대",
+      "cantReachMany": "컴퓨터 {{count}}대에 연결할 수 없습니다. 다시 연결되면 봇이 표시됩니다.",
+      "allBots": "모든 봇"
     },
     "computers": {
       "pairComputer": "컴퓨터 페어링"
@@ -3134,11 +3134,6 @@
       "addAccountsOnComputer": "컴퓨터의 Orca에서 설정 → 계정으로 이동해 계정을 추가하세요.",
       "openComputerAccountsHint": "이 컴퓨터의 계정을 엽니다"
     },
-    "activeAgents": {
-      "heading": "활성",
-      "nothingRunning": "실행 중인 항목 없음",
-      "seeAll": "모든 에이전트 보기"
-    },
     "hostCard": {
       "activeCount": "{{count}}개 활성",
       "workspaceCount_one": "워크스페이스 {{count}}개",
@@ -3174,6 +3169,24 @@
       "reorderExplainer": "드래그하여 순서를 변경하세요. 상위 3개가 탭 바에 표시됩니다.",
       "saveFailed": "탭 순서를 저장하지 못했습니다. 이전 순서로 되돌렸습니다.",
       "resetOrder": "초기화"
+    },
+    "feed": {
+      "nothingNeedsYou": "확인이 필요한 항목이 없습니다",
+      "moreInSessions": "세션에 {{count}}개 더",
+      "ask": {
+        "plan": "계획 검토 대기 중",
+        "runProgram": "{{program}} 실행 요청",
+        "runCommand": "명령 실행 요청",
+        "browser": "브라우저 사용 요청",
+        "editFile": "{{file}} 편집 요청",
+        "editFiles": "파일 편집 요청",
+        "readFile": "{{file}} 읽기 요청",
+        "lookThrough": "파일 살펴보기 요청",
+        "webSearch": "웹 검색 요청",
+        "openSite": "{{site}} 열기 요청",
+        "useTool": "{{tool}} 사용 요청"
+      },
+      "moreWaiting": "{{count}}개 더 대기 중"
     }
   },
   "hooks": {
@@ -7522,7 +7535,7 @@
         "readyTitle": "Slack 앱이 준비되었습니다",
         "prepare": "계속해서 이 봇의 Slack 앱을 설정한 다음 Slack에서 승인하세요.",
         "continue": "설정 계속",
-        "readyDetail": "Slack에서 승인하면 완료됩니다. 워크스페이스에서 새 앱에 관리자 승인이 필요하면, 관리자가 승인한 뒤 {{name}}이(가) 참여합니다.",
+        "readyDetail": "Slack에서 승인하면 완료됩니다. Slack에서 먼저 관리자의 {{name}} 승인을 요구할 수 있습니다. 관리자가 승인하면 여기로 돌아와 다시 승인하세요.",
         "approve": "Slack에서 승인",
         "waiting": "Slack을 기다리는 중…",
         "newLink": "새 링크 받기",
@@ -8847,6 +8860,9 @@
       "confirmMaySkipApprovals": "먼저 확인하지 않고 작업할 수 있음",
       "confirmApproveOne": "{{person}}님이 봇의 확인 요청을 승인할 수 있음",
       "confirmApproveMany": "이들이 봇의 확인 요청을 승인할 수 있음",
+      "confirmApproveOwnerOnly": "나만 bot의 확인 요청을 승인할 수 있음",
+      "confirmApproveOnlyOne": "나와 {{person}}님만 bot의 확인 요청을 승인할 수 있음",
+      "confirmApproveOnlyInvited": "나와 초대된 사람만 bot의 확인 요청을 승인할 수 있음",
       "confirmGoogle": "내 Google 계정 사용",
       "confirmGitHub": "나를 대신해 GitHub에서 댓글 작성 및 푸시",
       "confirmLinear": "나를 대신해 Linear 이슈 업데이트",
@@ -9578,8 +9594,9 @@
       "groupAttachFailed": "파일을 첨부하지 못했습니다. 잠시 후 다시 보내세요.",
       "groupMentionAmbiguous": "보내기 전에 모호한 봇 멘션을 수정하세요.",
       "groupMentionUnavailable": "보내기 전에 사용할 수 없거나 모호한 봇 멘션을 수정하세요.",
-      "groupReplierNotMember": "답장 설정에서 현재 그룹 멤버를 선택하세요.",
+      "groupReplierNotMember": "먼저 ‘답장:’에서 그룹 멤버를 선택하세요.",
       "groupMailNeverStarted": "이 메일은 턴을 시작하지 못했습니다.",
+      "groupRemoteCompact": "{{name}}은(는) {{host}}에서 실행되므로 여기에서 압축할 수 없습니다.",
       "groupRemoteUnreachable": "{{host}}에 연결할 수 없었습니다. {{detail}}",
       "groupRemoteUnreachableRetry": "{{host}}에 연결할 수 없었습니다. {{detail}} 다시 시도하려면 다시 게시하세요.",
       "googleAccountsChanged": "계정 목록을 연 뒤 봇의 Google 계정이 바뀌었습니다. 확인하고 다시 저장하세요.",

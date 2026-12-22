@@ -164,12 +164,17 @@ export function MobileNativeChatView({
     { folded, streaming, pending, imagePreviewsByMessageId },
     sendSurfaceId
   )
-  const tail = useMobileNativeChatTailFollow({ hasItems: data.length > 0, scopeKey: sendSurfaceId })
-  const { jumpToTail, recordScrollMetrics, scrollMayLoadEarlier } = tail
+  const tail = useMobileNativeChatTailFollow({
+    hasItems: data.length > 0,
+    scopeKey: sendSurfaceId,
+    turnLive: agentWorking === true
+  })
+  const { jumpToTail, sendWithPin, recordScrollMetrics, scrollMayLoadEarlier } = tail
 
   const hasAttachments = Boolean(attachments?.length || structured?.files.length || isAttaching)
   const {
     collapsed,
+    chatHasPrompt,
     promptShown,
     promptCardState,
     promptDeferred,
@@ -191,9 +196,7 @@ export function MobileNativeChatView({
     inputLockReason: inputLockReason ?? null,
     held:
       member ||
-      (structuredActivityUi
-        ? status !== 'ready'
-        : (ask ?? permission ?? question ?? collapsedPrompt ?? awaitingInput) != null),
+      (structuredActivityUi ? status !== 'ready' : chatHasPrompt || awaitingInput != null),
     send: onSend,
     readTargetSelection: useCallback(() => pickedTargetSelection, [pickedTargetSelection])
   })
@@ -203,13 +206,9 @@ export function MobileNativeChatView({
     async (...send: Parameters<typeof onSend>): Promise<boolean> => {
       // Retire the previous notice before this action can report a new one.
       onClearSendError?.()
-      if (!(await sendMessage(...send))) {
-        return false
-      }
-      jumpToTail()
-      return true
+      return sendWithPin(() => sendMessage(...send))
     },
-    [sendMessage, onClearSendError, jumpToTail]
+    [sendMessage, onClearSendError, sendWithPin]
   )
 
   // A bot card's answer: a card answer on hosts that take one, else typed.
@@ -249,7 +248,7 @@ export function MobileNativeChatView({
     activityText: turnIndicator?.activityText ?? null,
     retry: turnIndicator?.retry ?? null,
     stopping: turnIndicator?.stopping === true,
-    lineYields: ask != null || permission != null || question != null,
+    lineYields: chatHasPrompt,
     receipts,
     scopeKey: sendSurfaceId,
     showsTurnDiffs: turnBot === null
@@ -318,7 +317,8 @@ export function MobileNativeChatView({
   const lowerContent = (
     <>
       <MobileModBand hidden={promptShown || promptOwnsInput} {...{ agentWorking, keyboardInset }} />
-      <MobileNativeChatPromptStrip prompt={collapsed ?? workerApproval.strip} />
+      <MobileNativeChatPromptStrip prompt={collapsed} />
+      <MobileNativeChatPromptStrip prompt={workerApproval.strip} />
       <MobileNativeChatInputLockStatus
         lockReason={offlineQueue.lockReason}
         waitingText={composerPlaceholder}

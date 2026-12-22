@@ -463,7 +463,9 @@
     "diffCard": {
       "copyDiff": "差分をコピー",
       "diffGap": "行を省略",
-      "diffTruncated": "差分切り捨て"
+      "diffTruncated": "差分切り捨て",
+      "linesAdded": "追加行数",
+      "linesRemoved": "削除行数"
     },
     "hostStatus": {
       "continuedOutside": "このチャットの外で続けられました。",
@@ -3096,14 +3098,8 @@
       "addAccountsOnComputer": "デスクトップの「設定」→「アカウント」からアカウントを追加してください。",
       "openComputerAccountsHint": "このデスクトップのアカウントを開きます"
     },
-    "activeAgents": {
-      "heading": "アクティブ",
-      "nothingRunning": "実行中のものはありません",
-      "seeAll": "すべての Agent を表示"
-    },
     "bots": {
       "noBotsTitle": "ボットはまだありません",
-      "seeAll": "すべてのボットを表示",
       "offOneBody": "オンにするには、{{host}} で Orca を開き、「設定」›「Bots」›「ボットを有効にする」に進んでください。",
       "offServerBody": "オンにするには、{{desktop}} で Orca を開き、「設定」›「Bots」›「{{host}} でボットを有効にする」に進んでください。",
       "offManyTitle": "コンピュータでボットがオフになっています",
@@ -3121,10 +3117,6 @@
       "pairComputer": "コンピュータとペアリングすると、そのコンピュータのボットがここに表示されます。",
       "needsNewerOrca": "ボットを使うには、バージョンの更新が必要です。",
       "search": "ボットを検索",
-      "filterNeedsYou": "対応が必要な項目のみ",
-      "filterPaused": "一時停止中",
-      "filterPausedLabel": "一時停止中のボットを表示",
-      "clearSearchAndFilters": "検索とフィルターをクリア",
       "newGroupOn": "新しいグループの作成先",
       "new": "新規ボットまたはグループ",
       "loading": "ボットを読み込み中…",
@@ -3134,7 +3126,10 @@
       "pairTitle": "スマートフォンでボットを使う",
       "firstBody": "テンプレートを選ぶか、ボットにしてほしいことを入力してください。",
       "discoveryFailed": "{{host}} のサーバーを読み込めませんでした。",
-      "readFailed": "{{host}} のボットを読み込めませんでした。"
+      "readFailed": "{{host}} のボットを読み込めませんでした。",
+      "invites": "招待",
+      "cantReachMany": "{{count}} 台のコンピューターに接続できません。オンラインに戻るとボットが表示されます。",
+      "allBots": "すべてのボット"
     },
     "computers": {
       "pairComputer": "コンピュータをペアリング"
@@ -3174,6 +3169,24 @@
       "reorderExplainer": "ドラッグして並べ替えます。上位 3 つがタブバーに表示されます。",
       "saveFailed": "タブの順序を保存できませんでした。以前の順序に戻しました。",
       "resetOrder": "リセット"
+    },
+    "feed": {
+      "nothingNeedsYou": "確認が必要なものはありません",
+      "moreInSessions": "セッションにあと {{count}} 件",
+      "ask": {
+        "plan": "プランの確認待ち",
+        "runProgram": "{{program}} を実行しようとしています",
+        "runCommand": "コマンドを実行しようとしています",
+        "browser": "ブラウザを使おうとしています",
+        "editFile": "{{file}} を編集しようとしています",
+        "editFiles": "ファイルを編集しようとしています",
+        "readFile": "{{file}} を読もうとしています",
+        "lookThrough": "ファイルを調べようとしています",
+        "webSearch": "ウェブを検索しようとしています",
+        "openSite": "{{site}} を開こうとしています",
+        "useTool": "{{tool}} を使おうとしています"
+      },
+      "moreWaiting": "あと {{count}} 件が待機中"
     }
   },
   "hooks": {
@@ -8353,6 +8366,9 @@
       "confirmMaySkipApprovals": "事前に確認せずに操作する場合があります",
       "confirmApproveOne": "{{person}} がボットからのリクエストを承認できます",
       "confirmApproveMany": "アクセスを許可した人がボットからのリクエストを承認できます",
+      "confirmApproveOwnerOnly": "bot のリクエストを承認できるのはあなただけです",
+      "confirmApproveOnlyOne": "bot のリクエストを承認できるのはあなたと {{person}} さんだけです",
+      "confirmApproveOnlyInvited": "bot のリクエストを承認できるのはあなたと招待された人だけです",
       "confirmGoogle": "あなたの Google アカウントを使う",
       "confirmGitHub": "あなたとして GitHub でコメントやプッシュをする",
       "confirmLinear": "あなたとして Linear の Issue を更新する",
@@ -9054,8 +9070,9 @@
       "groupAttachFailed": "ファイルを添付できませんでした。少ししてからもう一度送信してください。",
       "groupMentionAmbiguous": "送信する前に、あいまいなボットのメンションを修正してください。",
       "groupMentionUnavailable": "送信する前に、利用できないかあいまいなボットのメンションを修正してください。",
-      "groupReplierNotMember": "ルームの返信で現在のルームメンバーを選択してください。",
+      "groupReplierNotMember": "先に「返信:」でルームメンバーを選択してください。",
       "groupMailNeverStarted": "このメールはターンを開始しませんでした。",
+      "groupRemoteCompact": "{{name}} は {{host}} で動作しているため、ここからは圧縮できません。",
       "groupRemoteUnreachable": "{{host}} に接続できませんでした。{{detail}}",
       "groupRemoteUnreachableRetry": "{{host}} に接続できませんでした。{{detail}} もう一度投稿すると再試行します。",
       "composioKeyCantCreateSessions": "この Composio のキーではセッションを作成できません。{{permission}} が必要です。",
@@ -9485,7 +9502,7 @@
         "readyTitle": "Slack アプリの準備ができました",
         "prepare": "続行してこのボットの Slack アプリをセットアップし、Slack で承認してください。",
         "continue": "セットアップを続行",
-        "readyDetail": "Slack で承認すると完了します。ワークスペースで新規アプリに管理者の承認が必要な場合は、承認後に {{name}} が参加します。",
+        "readyDetail": "Slack で承認すると完了します。Slack で、先に管理者による {{name}} の承認を求められる場合があります。承認されたら、ここに戻ってもう一度承認してください。",
         "approve": "Slack で承認",
         "waiting": "Slack を待っています…",
         "newLink": "新規リンクを取得",
