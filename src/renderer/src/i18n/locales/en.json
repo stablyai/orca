@@ -35646,10 +35646,10 @@
       "keep": "Keep it",
       "keepFailed": "Couldn’t save the App rail. Try again.",
       "keptTitle": "App rail and Activity Center are on",
-      "keptDescription": "You can change or turn them off anytime in Settings › Experimental.",
+      "keptDescription": "You can change or turn them off anytime in Settings.",
       "openSettings": "Open Settings",
       "declinedTitle": "App rail stays off",
-      "declinedDescription": "You can turn on App rail anytime in Settings › Experimental."
+      "declinedDescription": "You can turn on App rail anytime in Settings › Appearance."
     }
   },
   "chats": {
