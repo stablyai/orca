@@ -3,7 +3,7 @@ import { privateEntry } from '../antigravity-private-file'
 import { AGY_HOST_SELECTION } from '../agy-account-selection'
 import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
 import { antigravityHostAccountHome, isAntigravityHostAccountHome } from '../antigravity-host-acp'
-import { savedChatAuthIsPersonal } from '../antigravity-chat-auth-method'
+import { savedChatAuthUsesAgyLogin } from '../antigravity-chat-auth-method'
 import * as launch from './agy-profile-launch'
 import { AcpListingRefused } from '../../acp/discovery/acp-listing-refused'
 import type { AcpHostBackendSettings, AcpLaunchSpec } from '../../acp/launch/acp-launch-contract'
@@ -22,7 +22,10 @@ import * as homes from '../../../shared/agent-session/lifecycle/accounts/agent-s
 import { ANTIGRAVITY_ACP_HOME } from '../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { openDirectory } from '../../../shared/open-directory'
 import { fail, isProfilePath, privateFile } from './antigravity-history-destination'
-import { ANTIGRAVITY_AGY_CHAT_HOME_FOLDER } from '../antigravity-agy-orca-home'
+import {
+  antigravityOrcaHomeFolder,
+  ANTIGRAVITY_AGY_CHAT_HOME_FOLDER
+} from '../antigravity-agy-orca-home'
 import { ANTIGRAVITY_CHAT_HOME_FOLDER } from '../antigravity-chat-home'
 import * as slots from '../antigravity-session-slot-lookup'
 import { profileCredential } from './antigravity-profile-credential'
@@ -34,16 +37,19 @@ export async function agyLaunchHome(home: Home, data: string, settings: Settings
   const saved = profileHome(home)
   if (
     !agyProfileRoutingEnabled() ||
-    !(saved || isAntigravityHostAccountHome(home)) ||
-    !savedChatAuthIsPersonal(settings.antigravityChatAuth)
+    !(saved || isAntigravityHostAccountHome(home) || antigravityOrcaHomeFolder(home)) ||
+    !savedChatAuthUsesAgyLogin(settings.antigravityChatAuth)
   ) {
     return home
   }
-  const userHome = saved ? homedir() : dirname(homes.agentSessionAccountHomePath(home)!)
+  const orca = antigravityOrcaHomeFolder(home)
+  const userHome = saved || orca ? homedir() : dirname(homes.agentSessionAccountHomePath(home)!)
   const profile = await selectedAgyProfile(data, userHome)
   return profile
     ? { variable: 'GEMINI_HOME', path: profile.profileDir }
-    : antigravityHostAccountHome(userHome)
+    : orca
+      ? home
+      : antigravityHostAccountHome(userHome)
 }
 
 type Home = homes.AgentSessionAccountHome
