@@ -1,16 +1,6 @@
-import { realpath, stat } from 'node:fs/promises'
-import { homedir } from 'node:os'
+import { forEachWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import {
-  foldDarwinPrivateTmp,
-  isRuntimePathAbsolute,
-  msysDrivePathToWindows,
-  normalizeRuntimePathForLocalPlatform,
-  resolveRuntimePath
-} from '../../../shared/file-access/cross-platform-path'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
-import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
-import { physicalWorkspaceOf } from '../../../shared/workspace/identity/person-workspace-key'
+import { isRuntimePathAbsolute } from '../../../shared/file-access/cross-platform-path'
 import { agentSessionOwnerObservationIsLive } from '../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type { StructuredAgentId } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -19,12 +9,18 @@ import {
   type StructuredProviderSessionOwnership
 } from '../../native-chat/agent-session-wire/host/structured-provider-session-ownership'
 import { ensureStructuredAgentSessionHostUnlessRefused } from '../../runtime/agent-session/installation/structured-agent-session-host-refusal'
-import { claudeProjectBuckets } from '../scanners/claude/claude-project-dir-encoding'
 import {
   parseResumeInvocations,
   resumeCommandOwners,
   resumesOwnedSession
 } from './history-row-ownership-lookup'
+import {
+  cwdScopeKeys,
+  lexicalCwdScopeKeys,
+  LOCAL_PATH_FLAVOR,
+  resolveTerminalCwdCandidates
+} from './resume-command-cwd-keys'
+import { createOwnedChatDirectoryWaveResolver } from './resume-command-workspace-dirs'
 import { launcherChangesCwd } from './resume-launcher-cwd'
 
 export type ResumeCommandScope = {
@@ -42,7 +38,13 @@ export type ResumeCommandScopeInput =
   | ResumeCommandScope
   | (() => Promise<ResumeCommandScope | undefined> | ResumeCommandScope | undefined)
 
-const CASE_INSENSITIVE_HOST = process.platform === 'win32' || process.platform === 'darwin'
+const CWD_SCOPE_CONCURRENCY = 16
+// Start with 1 so an immediate unpinned conflict never resolves unrelated workspaces, then expand.
+const WAVE_SIZES = [1, 4, CWD_SCOPE_CONCURRENCY] as const
+
+type OwnershipScopeCheck =
+  | { kind: 'unconditional'; ownership: StructuredProviderSessionOwnership }
+  | { kind: 'cwd'; ownership: StructuredProviderSessionOwnership; provider: StructuredAgentId }
 
 export async function assertLegacyAiVaultResumeCommandAllowed(
   command: string | readonly string[],
@@ -69,10 +71,8 @@ export async function assertLegacyAiVaultResumeCommandAllowed(
   if (resolvedScope?.remote) {
     return
   }
-  const matchesCwd = createCwdScopeMatcher(
-    getStructuredAgentSessionHost()?.deps.resolveWorkspacePath
-  )
-  for (const ownership of blocked) {
+  const checks: OwnershipScopeCheck[] = []
+  collectChecks: for (const ownership of blocked) {
     if (ownershipOutsideResumeHost(ownership, resolvedScope?.wslDistro)) {
       continue
     }
@@ -82,20 +82,188 @@ export async function assertLegacyAiVaultResumeCommandAllowed(
       }
       const cwdPreserved =
         invocation.commandIndex === 0 && !launcherChangesCwd(invocation.launcherWords)
+      if (invocation.target !== null || invocation.scope !== 'cwd' || !cwdPreserved) {
+        if (checks.length === 0) {
+          throw resumeOwnershipError(ownership)
+        }
+        checks.push({ kind: 'unconditional', ownership })
+        break collectChecks
+      }
+      checks.push({ kind: 'cwd', ownership, provider: invocation.provider })
+    }
+  }
+  if (checks.length === 0) {
+    return
+  }
+
+  const keyCache = new Map<string, Promise<Set<string>>>()
+  const keysFor = (provider: StructuredAgentId, cwd: string): Promise<Set<string>> => {
+    const cacheKey = `${provider}\0${cwd}`
+    let cached = keyCache.get(cacheKey)
+    if (!cached) {
+      cached = cwdScopeKeys(provider, cwd)
+      keyCache.set(cacheKey, cached)
+    }
+    return cached
+  }
+
+  const terminalCandidates = await resolveTerminalCwdCandidates(resolvedScope)
+  if (!terminalCandidates) {
+    throw resumeOwnershipError(checks[0]!.ownership)
+  }
+
+  const providers = new Set<StructuredAgentId>()
+  for (const check of checks) {
+    if (check.kind === 'cwd') {
+      providers.add(check.provider)
+    }
+  }
+  const termKeysByProvider = new Map<StructuredAgentId, Set<string>>()
+  await Promise.all(
+    [...providers].map(async (provider) => {
+      const sets = await Promise.all([...terminalCandidates].map((cwd) => keysFor(provider, cwd)))
+      const merged = new Set<string>()
+      for (const set of sets) {
+        for (const key of set) {
+          merged.add(key)
+        }
+      }
+      termKeysByProvider.set(provider, merged)
+    })
+  )
+
+  const hostDeps = getStructuredAgentSessionHost()?.deps
+  const resolveOwnedDirBatch = createOwnedChatDirectoryWaveResolver(hostDeps, CWD_SCOPE_CONCURRENCY)
+  const dirByWorkspaceId = new Map<string, string | null>()
+
+  const directoryMatches = async (
+    provider: StructuredAgentId,
+    chatCwd: string
+  ): Promise<boolean> => {
+    if (!isRuntimePathAbsolute(chatCwd, LOCAL_PATH_FLAVOR)) {
+      return true
+    }
+    const termKeys = termKeysByProvider.get(provider)!
+    if (setsOverlap(lexicalCwdScopeKeys(provider, chatCwd), termKeys)) {
+      return true
+    }
+    return setsOverlap(await keysFor(provider, chatCwd), termKeys)
+  }
+
+  let cursor = 0
+  let waveIndex = 0
+  while (cursor < checks.length) {
+    // Check leading unconditional or pinned entries before touching workspace catalog resolution.
+    while (cursor < checks.length) {
+      const check = checks[cursor]!
+      if (check.kind === 'unconditional') {
+        throw resumeOwnershipError(check.ownership)
+      }
+      const pinned = check.ownership.launchDirectory?.trim()
+      if (!pinned) {
+        break
+      }
+      if (await directoryMatches(check.provider, pinned)) {
+        throw resumeOwnershipError(check.ownership)
+      }
+      cursor += 1
+    }
+    if (cursor >= checks.length) {
+      return
+    }
+
+    const waveSize = WAVE_SIZES[Math.min(waveIndex, WAVE_SIZES.length - 1)]!
+    waveIndex += 1
+    const wave: Extract<OwnershipScopeCheck, { kind: 'cwd' }>[] = []
+    const waveUnpinnedIds = new Set<string>()
+    while (cursor < checks.length && wave.length < waveSize) {
+      const check = checks[cursor]!
       if (
-        invocation.target !== null ||
-        invocation.scope !== 'cwd' ||
-        !cwdPreserved ||
-        (await matchesCwd(invocation.provider, resolvedScope, ownership))
+        check.kind === 'unconditional' ||
+        (wave.length > 0 && check.ownership.launchDirectory?.trim())
       ) {
-        throw new Error(
-          agentSessionOwnerObservationIsLive(ownership.ownerObservation)
-            ? 'agent_session_conflict'
-            : 'agent_session_ownership_unknown'
-        )
+        break
+      }
+      wave.push(check)
+      if (!check.ownership.launchDirectory?.trim()) {
+        const workspaceId = check.ownership.workspaceId
+        if (!dirByWorkspaceId.has(workspaceId)) {
+          waveUnpinnedIds.add(workspaceId)
+        }
+      }
+      cursor += 1
+    }
+
+    if (waveUnpinnedIds.size > 0) {
+      const resolvedWave = await resolveOwnedDirBatch([...waveUnpinnedIds])
+      for (const [workspaceId, dir] of resolvedWave) {
+        dirByWorkspaceId.set(workspaceId, dir)
+      }
+    }
+
+    // Check lexical/fail-closed hits in order; never run realpath past a guaranteed earlier refusal.
+    const toPrecompute = new Map<string, { provider: StructuredAgentId; cwd: string }>()
+    for (const check of wave) {
+      const chatCwd =
+        check.ownership.launchDirectory?.trim() ||
+        dirByWorkspaceId.get(check.ownership.workspaceId) ||
+        null
+      const termKeys = termKeysByProvider.get(check.provider)!
+      if (
+        !chatCwd ||
+        !isRuntimePathAbsolute(chatCwd, LOCAL_PATH_FLAVOR) ||
+        setsOverlap(lexicalCwdScopeKeys(check.provider, chatCwd), termKeys)
+      ) {
+        if (toPrecompute.size === 0) {
+          throw resumeOwnershipError(check.ownership)
+        }
+        break
+      }
+      const cacheKey = `${check.provider}\0${chatCwd}`
+      if (!keyCache.has(cacheKey) && !toPrecompute.has(cacheKey)) {
+        toPrecompute.set(cacheKey, { provider: check.provider, cwd: chatCwd })
+      }
+    }
+
+    if (toPrecompute.size > 0) {
+      await forEachWithConcurrency(
+        [...toPrecompute.values()],
+        CWD_SCOPE_CONCURRENCY,
+        async (item) => {
+          await keysFor(item.provider, item.cwd)
+        }
+      )
+    }
+
+    for (const check of wave) {
+      const chatCwd =
+        check.ownership.launchDirectory?.trim() ||
+        dirByWorkspaceId.get(check.ownership.workspaceId) ||
+        null
+      if (!chatCwd || (await directoryMatches(check.provider, chatCwd))) {
+        throw resumeOwnershipError(check.ownership)
       }
     }
   }
+}
+
+function resumeOwnershipError(
+  ownership: Pick<StructuredProviderSessionOwnership, 'ownerObservation'>
+): Error {
+  return new Error(
+    agentSessionOwnerObservationIsLive(ownership.ownerObservation)
+      ? 'agent_session_conflict'
+      : 'agent_session_ownership_unknown'
+  )
+}
+
+function setsOverlap(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean {
+  for (const item of left) {
+    if (right.has(item)) {
+      return true
+    }
+  }
+  return false
 }
 
 function ownershipOutsideResumeHost(
@@ -109,164 +277,4 @@ function ownershipOutsideResumeHost(
     return true
   }
   return (ownership.wslDistro?.toLowerCase() ?? null) !== (termDistro?.toLowerCase() ?? null)
-}
-
-function createCwdScopeMatcher(
-  resolveWorkspacePath: ((workspaceId: string) => Promise<string>) | undefined
-) {
-  const dirCache = new Map<string, string | null>()
-  const keyCache = new Map<string, Promise<Set<string>>>()
-  const existsCache = new Map<string, Promise<boolean>>()
-
-  const keysFor = (provider: StructuredAgentId, cwd: string): Promise<Set<string>> => {
-    const cacheKey = `${provider}\0${cwd}`
-    let cached = keyCache.get(cacheKey)
-    if (!cached) {
-      cached = cwdScopeKeys(provider, cwd)
-      keyCache.set(cacheKey, cached)
-    }
-    return cached
-  }
-
-  const isExistingDir = (rawPath: string): Promise<boolean> => {
-    let cached = existsCache.get(rawPath)
-    if (!cached) {
-      const target = canonicalizePathInput(rawPath)
-      cached = isWslUncPath(target)
-        ? Promise.resolve(true)
-        : stat(target).then(
-            (info) => info.isDirectory(),
-            () => false
-          )
-      existsCache.set(rawPath, cached)
-    }
-    return cached
-  }
-
-  return async (
-    provider: StructuredAgentId,
-    scope: ResumeCommandScope | undefined,
-    ownership: Pick<StructuredProviderSessionOwnership, 'workspaceId' | 'launchDirectory'>
-  ): Promise<boolean> => {
-    const primaryCwd = scope?.cwd?.trim() ?? ''
-    if (!primaryCwd || !isRuntimePathAbsolute(primaryCwd, LOCAL_PATH_FLAVOR)) {
-      return true
-    }
-    const candidates = new Set<string>([primaryCwd])
-    if (scope && 'missingCwdFallback' in scope && !(await isExistingDir(primaryCwd))) {
-      const fallback = scope.missingCwdFallback?.trim()
-      if (!fallback || !isRuntimePathAbsolute(fallback, LOCAL_PATH_FLAVOR)) {
-        return true
-      }
-      candidates.add(fallback)
-      if (!(await isExistingDir(fallback))) {
-        const home = homedir().trim()
-        if (home && isRuntimePathAbsolute(home, LOCAL_PATH_FLAVOR)) {
-          candidates.add(home)
-        }
-      }
-    }
-    const chatCwd = await resolveOwnedChatDirectory(ownership, resolveWorkspacePath, dirCache)
-    if (!chatCwd || !isRuntimePathAbsolute(chatCwd, LOCAL_PATH_FLAVOR)) {
-      return true
-    }
-    const [chatKeys, ...termKeySets] = await Promise.all([
-      keysFor(provider, chatCwd),
-      ...[...candidates].map((cwd) => keysFor(provider, cwd))
-    ])
-    return termKeySets.some((termKeys) => {
-      for (const item of termKeys) {
-        if (chatKeys.has(item)) {
-          return true
-        }
-      }
-      return false
-    })
-  }
-}
-
-async function resolveOwnedChatDirectory(
-  ownership: Pick<StructuredProviderSessionOwnership, 'workspaceId' | 'launchDirectory'>,
-  resolveWorkspacePath: ((workspaceId: string) => Promise<string>) | undefined,
-  cache: Map<string, string | null>
-): Promise<string | null> {
-  const pinned = ownership.launchDirectory?.trim()
-  if (pinned) {
-    return pinned
-  }
-  if (cache.has(ownership.workspaceId)) {
-    return cache.get(ownership.workspaceId) ?? null
-  }
-  let resolved: string | null = null
-  if (resolveWorkspacePath) {
-    resolved = await resolveWorkspacePath(ownership.workspaceId).catch(() => null)
-    if (!resolved) {
-      const physical = physicalWorkspaceOf(ownership.workspaceId)
-      if (physical !== ownership.workspaceId) {
-        resolved = await resolveWorkspacePath(physical).catch(() => null)
-      }
-    }
-  }
-  if (!resolved) {
-    resolved = splitWorktreeIdForFilesystem(ownership.workspaceId)?.worktreePath ?? null
-  }
-  const trimmed = resolved?.trim() || null
-  cache.set(ownership.workspaceId, trimmed)
-  return trimmed
-}
-
-const LOCAL_PATH_FLAVOR = process.platform === 'win32' ? 'windows' : 'posix'
-
-function canonicalizePathInput(rawPath: string): string {
-  let value = rawPath.trim()
-  if (process.platform === 'win32') {
-    if (/^(?:\\\\\?\\|\/\/\?\/)UNC[\\/]/i.test(value)) {
-      const prefix = value.startsWith('\\\\') ? '\\\\' : '//'
-      value = `${prefix}${value.slice(8)}`
-    } else if (/^(?:\\\\\?\\|\/\/\?\/)[A-Za-z]:[\\/]/.test(value)) {
-      value = value.slice(4)
-    }
-    value = msysDrivePathToWindows(value)
-  }
-  return isRuntimePathAbsolute(value, LOCAL_PATH_FLAVOR)
-    ? resolveRuntimePath(value, value, LOCAL_PATH_FLAVOR)
-    : value
-}
-
-async function cwdScopeKeys(provider: StructuredAgentId, rawPath: string): Promise<Set<string>> {
-  const trimmedRaw = rawPath.trim()
-  const canonical = canonicalizePathInput(trimmedRaw)
-  const variants = new Set<string>()
-  const keys = new Set<string>()
-  const addVariant = (candidate: string) => {
-    const trimmed = candidate.trim()
-    if (!trimmed) {
-      return
-    }
-    const normalized = foldDarwinPrivateTmp(
-      normalizeRuntimePathForLocalPlatform(trimmed, process.platform),
-      process.platform
-    )
-    variants.add(trimmed)
-    variants.add(normalized)
-    keys.add(`path:${CASE_INSENSITIVE_HOST ? normalized.toLowerCase() : normalized}`)
-  }
-  addVariant(canonical)
-  if (!isWslUncPath(canonical)) {
-    const resolved =
-      (await realpath(trimmedRaw).catch(() => null)) ??
-      (canonical !== trimmedRaw ? await realpath(canonical).catch(() => null) : null)
-    if (resolved) {
-      addVariant(canonicalizePathInput(resolved))
-    }
-  }
-  if (provider === 'claude') {
-    // Claude buckets fold non-alphanumerics to `-`, so distinct paths like my_app/my-app collide.
-    for (const variant of variants) {
-      for (const bucket of claudeProjectBuckets(variant)) {
-        keys.add(`bucket:${CASE_INSENSITIVE_HOST ? bucket.toLowerCase() : bucket}`)
-      }
-    }
-  }
-  return keys
 }

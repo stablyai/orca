@@ -177,4 +177,23 @@ describe('mobile bot prompt document', () => {
     state = state.apply(promptDoc.draftSyncTransaction(state, none, 0)!)
     expect([promptDoc.promptText(state.doc), images(state.doc)]).toEqual([none, []])
   })
+
+  it('resyncs when pasting a prefix that widens an existing bot mention token boundary', () => {
+    const initial = '[Bot: Scout](bot:b1)'
+    const state = EditorState.create({
+      schema,
+      doc: schema.nodeFromJSON(promptDoc.mobilePromptDocument(initial, 0))
+    })
+    const pasted = state.apply(state.tr.insertText('[Bot: Test\\', 1))
+    expect(pasted.doc.child(0).childCount).toBe(2)
+    const nextText = promptDoc.promptText(pasted.doc)
+    expect(nextText).toBe('[Bot: Test\\[Bot: Scout](bot:b1)')
+    const sync = promptDoc.draftSyncTransaction(pasted, nextText, 0)
+    expect(sync).not.toBeNull()
+    const synced = pasted.apply(sync!)
+    expect([promptDoc.promptText(synced.doc), pills(synced.doc)]).toEqual([nextText, 1])
+    expect(synced.doc.child(0).childCount).toBe(1)
+    expect(synced.doc.child(0).firstChild?.attrs.name).toBe('Test[Bot: Scout')
+    expect(promptDoc.draftSyncTransaction(synced, nextText, 0)).toBeNull()
+  })
 })

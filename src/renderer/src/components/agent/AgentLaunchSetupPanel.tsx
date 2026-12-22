@@ -137,6 +137,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
     models.some((model) => model.id === currentModel && model.isLegacy)
   )
   const modelRows = agentLaunchSetupModelRows(
+    entry.agent,
     searching ? [] : models,
     currentModel,
     modelQuery,

@@ -2,10 +2,12 @@ import { launchAccountFencedError } from '../../../native-chat/agent-session-wir
 import { isCodexHistorySharedAcrossAccounts } from './codex-history-sharing'
 import {
   getSystemCodexHomePath,
-  resolveOrcaManagedCodexHomePath,
   syncSystemCodexResourcesIntoManagedHome
 } from '../../../codex/configuration/homes/codex-home-paths'
-import { hasCustomCodexHomeOverrideForLaunch } from '../../../codex/configuration/homes/codex-real-home-path'
+import {
+  codexAuthIdentityCurrent,
+  codexReplayAuthEpochForHome
+} from '../../../codex/structured/launch/codex-auth-epoch'
 import { syncSystemConfigIntoManagedCodexHome } from '../../../codex/configuration/settings/codex-config-mirror'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../../managed-homes/host-codex-managed-home-ownership'
@@ -17,6 +19,7 @@ import { SYSTEM_DEFAULT_ACCOUNT_PIN } from '../../../../shared/agent-accounts/ag
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import { CodexRuntimeHomeRouting } from './runtime-home-service-home-routing'
+import { assertStableHostLaunchHome } from './runtime-home-launch-fencing'
 import type { CodexHomeLaunchOptions } from '../runtime-home-service-types'
 
 /** Homes a workspace or project pin decides for a launch, ahead of the host selection. */
@@ -95,10 +98,15 @@ export abstract class CodexRuntimeHomePinnedHome extends CodexRuntimeHomeRouting
     const homePath = this.resolvePinnedManagedHome(account)
     if (options?.assertHome) {
       const pinBefore = this.getPinnedHostAccount(target)?.id
+      const authEpochBefore = codexReplayAuthEpochForHome(homePath)
+      if (!codexAuthIdentityCurrent(homePath, authEpochBefore)) {
+        throw launchAccountFencedError()
+      }
       await options.assertHome(homePath)
-      // The pin or its home may move while the evidence is read; launch only the home it checked.
+      // The pin, its home or its login may move while the evidence is read; launch only the home it checked.
       if (
         this.getPinnedHostAccount(target)?.id !== pinBefore ||
+        !codexAuthIdentityCurrent(homePath, authEpochBefore) ||
         !this.store.getSettings().codexManagedAccounts.some((saved) => saved.id === account.id) ||
         normalizeRuntimePathForComparison(this.resolvePinnedManagedHome(account)) !==
           normalizeRuntimePathForComparison(homePath)
@@ -128,36 +136,37 @@ export abstract class CodexRuntimeHomePinnedHome extends CodexRuntimeHomeRouting
     return homePath
   }
 
-  /** Resolve the launch home without side effects for catalog reads; null means real ~/.codex. */
-  resolveHostCodexHomePathForLaunchReadOnly(
-    launchEnv?: NodeJS.ProcessEnv,
-    pinTarget?: CodexAccountSelectionTarget
-  ): string | null {
-    const pinned = this.getPinnedHostAccount(pinTarget)
+  /** The home a pin decides for a read: undefined when no pin applies, null for System default. */
+  protected resolvePinnedHostHomeReadOnly(
+    target?: CodexAccountSelectionTarget
+  ): string | null | undefined {
+    const pinned = this.getPinnedHostAccount(target)
     if (pinned) {
       return this.resolvePinnedManagedHome(pinned)
     }
-    if (this.pinsHostSystemDefault(pinTarget)) {
-      return null
+    return this.pinsHostSystemDefault(target) ? null : undefined
+  }
+
+  /** A launch a pin decides; a System default pin leaves CODEX_HOME uninjected. */
+  protected async preparePinnedHostLaunch(
+    target: CodexAccountSelectionTarget | undefined,
+    options?: CodexHomeLaunchOptions
+  ): Promise<string | null> {
+    const pinned = this.getPinnedHostAccount(target)
+    if (pinned) {
+      return this.preparePinnedManagedHomeForLaunch(pinned, target, options)
     }
-    const selfContainedAccount = this.getSelfContainedManagedHostAccount()
-    if (selfContainedAccount) {
-      const resolved = this.resolveSelfContainedManagedHome(selfContainedAccount)
-      if (resolved.kind === 'owned') {
-        return resolved.homePath
-      }
-      if (resolved.kind === 'indeterminate') {
-        // Keep reads under the selected account; an unreadable home cannot imply system default.
-        throw new ManagedCodexHomeTemporarilyUnavailableError()
-      }
-      // Predict launch's route after deselection while leaving the selection untouched.
-      return !hasCustomCodexHomeOverrideForLaunch(launchEnv)
-        ? null
-        : resolveOrcaManagedCodexHomePath()
+    if (options?.assertHome) {
+      await assertStableHostLaunchHome({
+        assertHome: options.assertHome,
+        resolveReadOnly: async () => {
+          if (!this.pinsHostSystemDefault(target)) {
+            throw launchAccountFencedError()
+          }
+          return { homePath: null, selfContained: null }
+        }
+      })
     }
-    // Avoid getRuntimeHomePath(), which creates the mirror directory.
-    return this.isHostSystemDefaultRealHomeSelected(launchEnv)
-      ? null
-      : resolveOrcaManagedCodexHomePath()
+    return null
   }
 }

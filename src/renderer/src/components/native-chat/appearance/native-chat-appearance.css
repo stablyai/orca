@@ -154,6 +154,42 @@
   }
 }
 
+/* Registered so find reads the fade as px. */
+@property --native-chat-dock-fade {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
+/* A chat transcript, and a bot item's page, fade out down to the message box's top edge: the scroller reaches
+   over the box's top gap, padded so the last line keeps its place. The fade fits inside their end padding, so
+   nothing is faded at scroll end, and the 12px scrollbar lanes, where no text sits, stay whole. */
+:is([data-native-chat-scroll]:has(> .native-chat-transcript-inset), [data-bot-item-scroll]) {
+  --native-chat-dock-fade: calc(var(--spacing) * 6 + var(--native-chat-dock-gap, 0px));
+  padding-bottom: var(--native-chat-dock-gap, 0px);
+  mask-image:
+    linear-gradient(to top, transparent, #000 var(--native-chat-dock-fade)),
+    linear-gradient(
+      to right,
+      #000 12px,
+      transparent 12px,
+      transparent calc(100% - 12px),
+      #000 calc(100% - 12px)
+    );
+}
+
+/* The dock's first row (message box, tray, prompt) sits 8px below the transcript. */
+[data-native-chat-scroll]:has(> .native-chat-transcript-inset) {
+  --native-chat-dock-gap: calc(var(--spacing) * 2);
+  height: calc(100% + var(--native-chat-dock-gap));
+}
+
+/* As does a bot item's comment box below its page. */
+[data-bot-item-scroll='comment-box'] {
+  --native-chat-dock-gap: calc(var(--spacing) * 2);
+  margin-bottom: calc(var(--native-chat-dock-gap) * -1);
+}
+
 :is([data-composer-field], [data-native-chat-composer-tray-stack]) {
   --composer-atomic-width: calc(var(--spacing) * 10);
 }

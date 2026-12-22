@@ -19,15 +19,16 @@ export function readRecords(
   strict = false,
   possibleSessionId?: string
 ): (BotGroup | LegacyBotGroup)[] {
+  // Only Unicode escapes can encode a letter, digit, underscore or hyphen in a JSON string.
+  const simpleId = possibleSessionId !== undefined && /^[\w-]+$/.test(possibleSessionId)
   const groups: (BotGroup | LegacyBotGroup)[] = []
   for (const row of conn.db.prepare('SELECT id, record FROM bot_groups ORDER BY rowid').all()) {
-    // Only rule out impossible matches. An escape can encode any character of the session ID.
     if (
       !strict &&
       possibleSessionId !== undefined &&
       typeof row.record === 'string' &&
       !row.record.includes(possibleSessionId) &&
-      !row.record.includes('\\')
+      (!row.record.includes('\\') || (simpleId && !row.record.includes('\\u')))
     ) {
       continue
     }

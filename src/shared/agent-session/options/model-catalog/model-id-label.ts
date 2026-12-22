@@ -1,4 +1,6 @@
+import { optionCatalogAgent } from '../option-catalog-agent'
 import { parseDshModelTuple } from './dsh-model-id'
+import { claudeVersionedFamily } from './legacy-agent-models'
 
 // Keep renderer session-option labels independent of the commit-message agent registry.
 export function labelFromModelId(id: string): string {
@@ -38,6 +40,13 @@ export function labelFromModelId(id: string): string {
 export function unlistedModelLabel(agent: string, modelId: string): string {
   const label = labelFromModelId(modelId)
   return agent === 'claude' ? withoutClaudeVendor(label) : label
+}
+
+/** Names a saved model the agent did not list; custom and routed ids stay literal. */
+export function savedModelLabel(agent: string, modelId: string): string {
+  return claudeVersionedFamily(modelId)
+    ? unlistedModelLabel(optionCatalogAgent(agent), modelId)
+    : modelId
 }
 
 /** Drops a leading `Claude ` vendor only before a model name: version-first legacy names keep it (`Claude 3.5 Sonnet`, not `3.5 Sonnet`). */

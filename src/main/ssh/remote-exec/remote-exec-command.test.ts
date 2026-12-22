@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { generateKeyPairSync } from 'node:crypto'
 import { EventEmitter, once } from 'node:events'
 import ssh2 from 'ssh2'
 import { expect, it, onTestFinished, vi } from 'vitest'
@@ -54,31 +55,34 @@ it.skipIf(process.platform === 'win32')(
   'reruns once through the exec-request wrapper when a login rc file eats the streamed script',
   async () => {
     const execRequests: string[] = []
-    const server = new ssh2.Server(
-      { hostKeys: [ssh2.utils.generateKeyPairSync('ed25519').private] },
-      (connection) => {
-        connection.on('authentication', (auth) => auth.accept())
-        connection.on('session', (session) => {
-          session().on('exec', (accept, _reject, { command }) => {
-            execRequests.push(command)
-            const remote = accept()
-            const shell = spawn('/bin/sh', ['-c', command])
-            let rcConsumedByte = false
-            remote.on('data', (chunk: Buffer) => {
-              shell.stdin.write(rcConsumedByte ? chunk : chunk.subarray(1))
-              rcConsumedByte = true
-            })
-            remote.on('end', () => shell.stdin.end())
-            shell.stdout.pipe(remote, { end: false })
-            shell.stderr.pipe(remote.stderr, { end: false })
-            shell.on('close', (code) => {
-              remote.exit(code ?? 1)
-              remote.end()
-            })
+    // ssh2's own ed25519 generator sometimes writes a key it cannot parse.
+    const { privateKey } = generateKeyPairSync('rsa', {
+      modulusLength: 2048,
+      privateKeyEncoding: { type: 'pkcs1', format: 'pem' },
+      publicKeyEncoding: { type: 'spki', format: 'pem' }
+    })
+    const server = new ssh2.Server({ hostKeys: [privateKey] }, (connection) => {
+      connection.on('authentication', (auth) => auth.accept())
+      connection.on('session', (session) => {
+        session().on('exec', (accept, _reject, { command }) => {
+          execRequests.push(command)
+          const remote = accept()
+          const shell = spawn('/bin/sh', ['-c', command])
+          let rcConsumedByte = false
+          remote.on('data', (chunk: Buffer) => {
+            shell.stdin.write(rcConsumedByte ? chunk : chunk.subarray(1))
+            rcConsumedByte = true
+          })
+          remote.on('end', () => shell.stdin.end())
+          shell.stdout.pipe(remote, { end: false })
+          shell.stderr.pipe(remote.stderr, { end: false })
+          shell.on('close', (code) => {
+            remote.exit(code ?? 1)
+            remote.end()
           })
         })
-      }
-    )
+      })
+    })
     const client = new ssh2.Client()
     onTestFinished(() => {
       client.end()

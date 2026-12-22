@@ -1,13 +1,14 @@
-import type { CSSProperties } from 'react'
+import { memo, useSyncExternalStore, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
 import { Image as ImageIcon } from 'lucide-react-native'
 import { botChatIdLabel } from '../../../../../../src/shared/bots/bot-mention-context'
 import { botInitial } from '../../../../../../src/shared/bots/bot-avatar-fallback'
 import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
+import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { radii, type MobilePalette } from '../../../../theme/mobile-theme'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import type { MentionBots } from '../menus/use-mobile-native-chat-mention-bots'
-import { IMAGE_REFERENCE_NODE } from './mobile-bot-prompt-document.web'
+import { IMAGE_REFERENCE_NODE, type createBotPillViews } from './mobile-bot-prompt-document.web'
 
 const AVATAR_SIZE = 14
 
@@ -34,31 +35,63 @@ const pillStyle = (colors: MobilePalette, selected: boolean, dashed = false): CS
   userSelect: 'none'
 })
 
+/** Subscribes to mounted prompt pill node views and portals each memoized pill into its DOM node. */
+export const MobilePromptPillPortals = memo(function MobilePromptPillPortals({
+  pills,
+  bots,
+  colors
+}: {
+  pills: ReturnType<typeof createBotPillViews>
+  bots: MentionBots | undefined
+  colors: MobilePalette
+}) {
+  const pillViews = useSyncExternalStore(pills.subscribe, pills.read, pills.read)
+  const t = useMobileTranslation()
+  return pillViews.map((p) =>
+    createPortal(
+      <MobilePromptPill
+        pill={p}
+        bots={p.kind === IMAGE_REFERENCE_NODE ? undefined : bots}
+        colors={colors}
+        t={t}
+      />,
+      p.dom,
+      p.key
+    )
+  )
+})
+
 /** A prompt node's pill: an attached photo's `[Image #N]`, else a picked bot. */
-export function MobilePromptPill({
+export const MobilePromptPill = memo(function MobilePromptPill({
   pill: { kind, attrs, selected },
-  bots
+  bots,
+  colors,
+  t
 }: {
   pill: { kind: string; attrs: Readonly<Record<string, unknown>>; selected: boolean }
   bots: MentionBots | undefined
+  colors: MobilePalette
+  t: Translate
 }) {
   return kind === IMAGE_REFERENCE_NODE ? (
-    <MobileImageReferencePill number={attrs.number} selected={selected} />
+    <MobileImageReferencePill number={attrs.number} selected={selected} colors={colors} t={t} />
   ) : (
-    <MobileBotMentionPill attrs={attrs} selected={selected} bots={bots} />
+    <MobileBotMentionPill attrs={attrs} selected={selected} bots={bots} colors={colors} t={t} />
   )
-}
+})
 
 /** An attached photo's `[Image #N]` in the field, named as its thumbnail is numbered. */
-export function MobileImageReferencePill({
+export const MobileImageReferencePill = memo(function MobileImageReferencePill({
   number,
-  selected
+  selected,
+  colors,
+  t
 }: {
   number: unknown
   selected: boolean
+  colors: MobilePalette
+  t: Translate
 }) {
-  const colors = useMobileColors()
-  const t = useMobileTranslation()
   const label = t('chat.composerAttachments.imageNumber', 'Image #{{number}}', {
     number: String(number)
   })
@@ -70,21 +103,23 @@ export function MobileImageReferencePill({
       <span aria-hidden>{label}</span>
     </span>
   )
-}
+})
 
 /** A picked bot in the field: its picture and current name, and its chat when one was picked. The
  *  token stays as picked; a bot this host doesn't list shows the picked name and its initial. */
-export function MobileBotMentionPill({
+export const MobileBotMentionPill = memo(function MobileBotMentionPill({
   attrs,
   selected,
-  bots
+  bots,
+  colors,
+  t
 }: {
   attrs: Readonly<Record<string, unknown>>
   selected: boolean
   bots: MentionBots | undefined
+  colors: MobilePalette
+  t: Translate
 }) {
-  const colors = useMobileColors()
-  const t = useMobileTranslation()
   const id = text(attrs.id)
   const chatId = text(attrs.chatId)
   // The listed bots are this host's own; one on another computer is never one of them.
@@ -116,4 +151,4 @@ export function MobileBotMentionPill({
       </span>
     </span>
   )
-}
+})

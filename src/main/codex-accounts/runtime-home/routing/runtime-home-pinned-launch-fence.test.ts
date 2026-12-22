@@ -86,7 +86,7 @@ describe('a pinned Codex launch whose evidence check is asynchronous', () => {
     ).rejects.toThrow()
     pin = undefined
     await expect(
-      service.prepareForCodexLaunch(target, {}, { assertHome: movePinDuring(2, 'B') })
+      service.prepareForCodexLaunch(target, {}, { assertHome: movePinDuring(1, 'B') })
     ).rejects.toThrow()
   })
 })
