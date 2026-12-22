@@ -9,10 +9,8 @@ import {
 } from '../../../../shared/browser/cookies/cookie-import-sites'
 import type { BrowserProfileImportFromBrowserResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import { BrowserError } from '../../../browser/browser-error'
-import {
-  needsAgentCookiePromptLabel,
-  requestAgentCookieApproval
-} from '../../../browser/cookies/agent-approval/browser-cookie-agent-approval'
+import { firefoxDisplayLabel } from '../../../browser/cookies/sources/firefox-profiles-ini'
+import { requestAgentCookieApproval } from '../../../browser/cookies/agent-approval/browser-cookie-agent-approval'
 import { browserSessionRegistry } from '../../../browser/sessions/profiles/browser-session-registry'
 
 export type RuntimeProfileCookieImportParams = {
@@ -137,25 +135,22 @@ export async function refreshCookiesInRuntimeProfile(
     params.includeChanged === true,
     async () => false,
     params.agentApproval
-      ? (partition, source, sites) => {
-          const scope = {
+      ? (partition, source, sites) =>
+          requestAgentCookieApproval({
+            action: 'refresh',
             partition,
             profileId: params.profileId,
             browserPageId: params.browserPageId,
             sites,
-            sourceKey: `${source.browserFamily}\0${source.profileDirectory}`
-          }
-          const ask = (name: string) =>
-            requestAgentCookieApproval({
-              ...scope,
-              action: 'refresh',
-              sourceLabel: formatSourceLabel(source.browserFamily, name)
-            })
-          // Only a new Firefox prompt needs the current registered name.
-          return source.browserFamily === 'firefox' && needsAgentCookiePromptLabel(scope)
-            ? ask
-            : ask(source.profileName)
-        }
+            sourceKey: `${source.browserFamily}\0${source.profileDirectory}`,
+            // A Firefox name can move to a different profile. Discovery must wait for consent.
+            sourceLabel: formatSourceLabel(
+              source.browserFamily,
+              source.browserFamily === 'firefox'
+                ? firefoxDisplayLabel(source.profileDirectory)
+                : source.profileName
+            )
+          })
       : undefined
   )
   return result?.ok

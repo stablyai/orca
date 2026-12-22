@@ -5,12 +5,8 @@ import {
 } from '../../../../shared/browser/prompts/browser-cookie-import-prompt'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
-import { isBrowserPagePromptQuiet } from '../../guest-lifecycle/prompts/browser-page-prompt-quiet'
 import { hasOwnerBrowserPagePromptViewer } from '../../guest-lifecycle/prompts/browser-page-prompt-viewers'
-import {
-  hasBrowserPagePrompt,
-  openBrowserPagePrompt
-} from '../../guest-lifecycle/prompts/browser-page-prompts'
+import { openBrowserPagePrompt } from '../../guest-lifecycle/prompts/browser-page-prompts'
 import {
   agentCookieApprovalGeneration,
   approveAgentCookieSites,
@@ -56,64 +52,29 @@ function resolvePromptRequester(
 
 export type AgentCookieApprovalResult = { approved: true } | { approved: false; reason: string }
 
-type ApprovalScope = {
+export function requestAgentCookieApproval(req: {
+  action: BrowserCookieImportPromptAction
   partition: string
   profileId: string
   browserPageId?: string
   sites: readonly string[]
   sourceKey: string
-}
-
-function checkAgentCookieApproval({
-  partition,
-  profileId,
-  browserPageId,
-  sites,
-  sourceKey
-}: ApprovalScope):
-  | AgentCookieApprovalResult
-  | { requester: Electron.WebContents; unapproved: string[] } {
+  sourceLabel: string
+}): Promise<AgentCookieApprovalResult> {
+  const { action, partition, profileId, browserPageId, sites, sourceKey, sourceLabel } = req
+  const generation = agentCookieApprovalGeneration(partition)
   const resolvedExplicit = browserPageId ? resolvePromptRequester(browserPageId, partition) : null
   if (resolvedExplicit && 'error' in resolvedExplicit) {
-    return { approved: false, reason: resolvedExplicit.error }
+    return Promise.resolve({ approved: false, reason: resolvedExplicit.error })
   }
   const unapproved = unapprovedAgentCookieSites(partition, profileId, sourceKey, sites)
   if (unapproved.length === 0) {
-    return { approved: true }
+    return Promise.resolve({ approved: true })
   }
   const resolved = resolvedExplicit ?? resolvePromptRequester(undefined, partition)
-  return 'error' in resolved
-    ? { approved: false, reason: resolved.error }
-    : { requester: resolved.requester, unapproved }
-}
-
-export function needsAgentCookiePromptLabel(scope: ApprovalScope): boolean {
-  const resolved = checkAgentCookieApproval(scope)
-  if ('approved' in resolved || isBrowserPagePromptQuiet(resolved.requester)) {
-    return false
+  if ('error' in resolved) {
+    return Promise.resolve({ approved: false, reason: resolved.error })
   }
-  const target = browserManager.resolvePagePromptTarget(resolved.requester)
-  return (
-    !!target &&
-    (target !== 'stream-viewers' || hasOwnerBrowserPagePromptViewer(resolved.requester.id)) &&
-    !(typeof target === 'object' && target.renderer.isDestroyed()) &&
-    !hasBrowserPagePrompt(resolved.requester.id, target)
-  )
-}
-
-export function requestAgentCookieApproval(
-  req: ApprovalScope & {
-    action: BrowserCookieImportPromptAction
-    sourceLabel: string
-  }
-): Promise<AgentCookieApprovalResult> {
-  const { action, partition, profileId, sourceKey, sourceLabel } = req
-  const generation = agentCookieApprovalGeneration(partition)
-  const resolved = checkAgentCookieApproval(req)
-  if ('approved' in resolved) {
-    return Promise.resolve(resolved)
-  }
-  const { unapproved } = resolved
   const moreSiteCount = Math.max(0, unapproved.length - MAX_PROMPT_LISTED_SITES) || undefined
   return new Promise((resolve) => {
     const opening = openBrowserPagePrompt({
