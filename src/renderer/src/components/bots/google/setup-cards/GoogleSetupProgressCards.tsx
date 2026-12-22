@@ -1,11 +1,11 @@
 // The live step list, and the card for a step the person does. Neither posts a chat message: Done,
 // "Take over from here" and "Let me do this one" are card answers the bot reads.
-import React, { useCallback } from 'react'
+import React from 'react'
 import { Check, ExternalLink, LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { botTarget, type BotRef, useStableBotRef } from '@/lib/bot-hosts'
+import { botTarget, type BotRef } from '@/lib/bot-hosts'
 import {
   googleSetupAwaitsKey,
   type GoogleSetupRun,
@@ -37,7 +37,7 @@ import { useNativeChatViewGuard } from '../../../native-chat/pane/ownership/nati
 function keySource(run: GoogleSetupRun, armed: boolean): KeySource {
   // Orca's browser hands the key to main as it downloads; only the person's own browser needs a watch.
   return armed && run.mode === 'guide-browser' && googleSetupAwaitsKey(run)
-    ? { kind: 'downloads' }
+    ? { kind: 'downloads', runId: run.id }
     : null
 }
 
@@ -73,10 +73,10 @@ async function answerStepCard(bot: BotRef, run: GoogleSetupRun, values: string[]
       withTimeout(refreshGoogle(botTarget(bot)), DONE_KEY_READ_TIMEOUT_MS, null)
     ])
     if (found && importsFoundKey(found, host)) {
-      return saveGoogleSetupKey(bot, found.text)
+      return saveGoogleSetupKey(bot, found.text, run)
     }
   }
-  await answerGoogleSetup(bot, 'step', values)
+  await answerGoogleSetup(bot, 'step', values, run)
 }
 
 /** Saves the app key the moment it lands in Downloads, from the person's own browser. */
@@ -85,19 +85,20 @@ function useSetupKeyCapture(
   run: GoogleSetupRun,
   owns: boolean
 ): { owns: boolean; error: string | null } {
-  const ref = useStableBotRef(bot)
-  const onClient = useCallback((text: string) => saveGoogleSetupKey(ref, text), [ref])
-  return { owns, error: useCaptureClientKey(keySource(run, owns), onClient).error }
+  const { error } = useCaptureClientKey(keySource(run, owns), (text) =>
+    saveGoogleSetupKey(bot, text, run)
+  )
+  return { owns, error }
 }
 
-function answerAccount(bot: BotRef, values: string[]): void {
-  void answerGoogleSetup(bot, 'account', values).catch((error: unknown) =>
+function answerAccount(bot: BotRef, run: GoogleSetupRun, values: string[]): void {
+  void answerGoogleSetup(bot, 'account', values, run).catch((error: unknown) =>
     toast.error(error instanceof Error ? error.message : String(error))
   )
 }
 
-function answerStep(bot: BotRef, values: string[]): void {
-  void answerGoogleSetup(bot, 'step', values).catch((error: unknown) =>
+function answerStep(bot: BotRef, run: GoogleSetupRun, values: string[]): void {
+  void answerGoogleSetup(bot, 'step', values, run).catch((error: unknown) =>
     toast.error(error instanceof Error ? error.message : String(error))
   )
 }
@@ -200,7 +201,7 @@ export function GoogleSetupProgressCard({
                     <Button
                       variant="link"
                       size="inlineText"
-                      onClick={() => answerAccount(bot, ['other'])}
+                      onClick={() => answerAccount(bot, run, ['other'])}
                     >
                       {t('bots.googleSetup.otherAccount', 'Switch account')}
                     </Button>
@@ -215,14 +216,14 @@ export function GoogleSetupProgressCard({
             {capture.error}
           </p>
         ) : null}
-        {view.keyImport ? <GoogleSetupKeyImport bot={bot} /> : null}
+        {view.keyImport ? <GoogleSetupKeyImport bot={bot} run={run} /> : null}
         {panel ? <GoogleSetupBlockerPanel bot={bot} run={run} blocker={panel} /> : null}
         {letMe ? (
           <div className="mt-2">
             <Button
               variant="link"
               size="inlineText"
-              onClick={() => answerStep(bot, ['let-me', letMe])}
+              onClick={() => answerStep(bot, run, ['let-me', letMe])}
             >
               {t('bots.googleSetup.letMe', 'Let me do this one')}
             </Button>
