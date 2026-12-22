@@ -4,6 +4,7 @@ import type { MobileConnectionPath } from '../transport/connection/stable-logica
 import {
   classifyConnection,
   isConnectionDialing,
+  WARNING_ATTEMPTS,
   type ConnectionVerdict
 } from '../transport/connection/connection-health'
 import type { ConnectionState } from '../transport/connection/connection-state'
@@ -74,7 +75,12 @@ export function classifyHomeHostConnection(
     inputs.hostStates[host.id],
     inputs.autoConnectHostIds
   )
-  if (opensOnTap(host.id, inputs)) {
+  const reconnectAttempts = inputs.hostAttempts[host.id] ?? 0
+  // A released client can leave a failed attempt behind. Bots still needs to explain how to retry.
+  if (
+    opensOnTap(host.id, inputs) &&
+    (inputs.hostStates[host.id] === undefined || reconnectAttempts < WARNING_ATTEMPTS)
+  ) {
     return {
       state,
       verdict: { kind: 'normal', label: t('components.hostCard.tapToConnect', 'Tap to connect') }
@@ -84,7 +90,7 @@ export function classifyHomeHostConnection(
   const verdict = classifyConnection(
     {
       state,
-      reconnectAttempts: inputs.hostAttempts[host.id] ?? 0,
+      reconnectAttempts,
       lastConnectedAt: inputs.hostLastConnected[host.id] ?? null,
       endpoint: host.endpoint,
       pendingPath: connection?.pendingPath ?? null,
