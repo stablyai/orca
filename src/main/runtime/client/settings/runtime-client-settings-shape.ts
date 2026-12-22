@@ -310,3 +310,9 @@ export function buildRuntimeClientSettingsPatch(
     ...(updates.agentDefaultSurface !== undefined ? { agentDefaultSurfaceChosen: true } : {})
   }
 }
+
+/** Which Orca cloud services this host registered; hosts that predate them register none. */
+export type RuntimeSharingServicePresence = {
+  artifacts(): boolean
+  skills(): boolean
+}

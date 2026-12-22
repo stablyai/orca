@@ -8,7 +8,7 @@ import {
 // Replies well inside the desktop editor's 15 s request timeout.
 const SAVE_REPLY_WAIT_MS = 5_000
 
-type FlushStore = Pick<RuntimeStore, 'flushPendingOrThrowAsync'>
+export type FlushStore = Pick<RuntimeStore, 'flushPendingOrThrowAsync'>
 
 /** Saves a history cleanup change, briefly holding settings.update's reply, and reports it unsaved from
  *  the moment it applies until a save that started after it lands. */
