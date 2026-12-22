@@ -29,10 +29,13 @@ describe('dragging a workspace card off the board', () => {
   const dropTarget = vi.fn(async (_x: number, _y: number) => 'main')
   const onDropWorktreesInStatus = vi.fn()
   const onPinWorktrees = vi.fn()
+  const frames: FrameRequestCallback[] = []
 
   beforeEach(() => {
     vi.stubGlobal('innerWidth', 1000)
     vi.stubGlobal('innerHeight', 800)
+    vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => frames.push(run))
+    vi.stubGlobal('cancelAnimationFrame', () => {})
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an outside drop reads only dropTarget here
     window.api = { ownership: { dropTarget } } as unknown as typeof window.api
   })
@@ -44,6 +47,7 @@ describe('dragging a workspace card off the board', () => {
     vi.clearAllMocks()
   })
 
+  /** Moves along the path and ends the drag at its last point. */
   function dragCard(path: readonly number[], end: 'pointerup' | 'pointercancel' = 'pointerup') {
     const { board, card } = mountBoard()
     const hook = renderHook(() =>
@@ -84,9 +88,10 @@ describe('dragging a workspace card off the board', () => {
     )
     act(() => {
       card.dispatchEvent(new PointerEvent('pointerdown', at(400)))
-      for (const x of path) {
+      for (const x of path.slice(0, -1)) {
         document.dispatchEvent(new PointerEvent('pointermove', at(x)))
       }
+      frames.splice(0).forEach((run) => run(0))
       document.dispatchEvent(new PointerEvent(end, at(path.at(-1)!)))
     })
     hook.unmount()
@@ -106,7 +111,7 @@ describe('dragging a workspace card off the board', () => {
     ])
   })
 
-  // 940 is over the pin target; 1003 is past the edge, but close enough to 999 to fall back to that lane.
+  // 940 is over the pin target; 1003 is outside, but near enough to 999 to fall back to its lane.
   it.each([[[500, 600]], [[500, 940]], [[500, 999, 1003]], [[500, 1100]]])(
     'changes nothing when the drag is interrupted at the end of %j',
     (path) => {
