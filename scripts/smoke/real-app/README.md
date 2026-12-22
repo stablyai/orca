@@ -1,0 +1,35 @@
+# Real-app smoke
+
+Checks the installed, running Quibo.app over CDP. Run it after each build of `main`.
+
+```sh
+# 1. Quit Quibo, then open the new build with its CDP port (-g keeps it in the background)
+open -g ~/Applications/Quibo.app --args --remote-debugging-port=9229 --remote-debugging-address=127.0.0.1
+
+# 2. Check it
+pnpm smoke:real-app --app ~/Applications/Quibo.app
+```
+
+`--app` fails the run if the port belongs to another Quibo, such as an older one in `/Applications`.
+
+| Check   | Passes when                                                                                                                     |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Home    | Home renders, with no console error then or in the page's first 30 s                                                            |
+| Workers | Home, sidebar, Agents badge and status bar all show the live count: running engine agents or open sessions, whichever is higher |
+| Agents  | every terminal pane has a dark background                                                                                       |
+| Top bar | it is `-webkit-app-region: drag`, at least 40 px of it is free to drag, and the window moves 12 px and back                     |
+| Tasks   | every task on the first page Notion returns is listed, with no error                                                            |
+
+A console error during any check fails that check. A check that cannot run is a `SKIP` with its reason, for example when no session is open or no Notion-backed organisation exists. The move is scripted, so it does not simulate a mouse drag.
+
+## Results
+
+Exit code `0`: nothing failed. `1`: a check failed. `2`: the smoke could not run.
+
+`report.json` and a screenshot of each failed check go to a new private temporary folder, or to `--out-dir <dir>`. **They show your real data: do not commit them or attach them to an issue or PR.**
+
+## While it runs
+
+It changes screens in the app you have open, so leave the app alone for a few seconds. It never focuses the window, starts agents or edits tasks, and it returns to the section and organisation you had open.
+
+For seeded data instead of your own, use `pnpm smoke:cdp`.

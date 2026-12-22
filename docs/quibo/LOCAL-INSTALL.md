@@ -95,6 +95,8 @@ The script:
 
 The app version includes the commit it was built from. To preview without building or installing, run `scripts/build-local-mac.sh --dry-run`.
 
+Then smoke-test the installed app: see [the real-app smoke](../../scripts/smoke/real-app/README.md).
+
 **Linux**
 
 ```sh

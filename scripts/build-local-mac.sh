@@ -116,4 +116,5 @@ if ((dry_run)); then
   echo "Dry run: nothing was built or installed."
 else
   echo "Installed $installed_app"
+  echo "Next: smoke-test it (scripts/smoke/real-app/README.md)"
 fi
