@@ -15,7 +15,7 @@ export function isSamePasswordFormKind(
   return (formKind === 'login') === (submittedKind === 'login')
 }
 
-function actionEndpointOf(action: string): string {
+export function actionEndpointOf(action: string): string {
   try {
     const url = new URL(action)
     return `${url.origin}${url.pathname}`

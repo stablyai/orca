@@ -30,6 +30,7 @@ import {
 
 export type BrowserPasswordSubmitTracker = {
   onSubmit: (event: Event) => void
+  onNavigate: (event: NavigateEvent) => void
   onKeyDown: (event: KeyboardEvent) => void
   onClick: (event: Event) => void
   /** Called after DOM mutations settle while a submitted form is being watched. */
@@ -164,10 +165,13 @@ export function createBrowserPasswordSubmitTracker(
     entry.settleTimer = setTimeout(finishSettle, delay)
   }
 
-  const report = (form: ScannedPasswordForm, source: BrowserPasswordSubmitSource): void => {
+  const report = (
+    form: ScannedPasswordForm,
+    source: BrowserPasswordSubmitSource | 'navigate'
+  ): void => {
     context.flushTyped()
     const capture = context.captureOf(form)
-    if (!hasTypedValue(capture)) {
+    if (!hasTypedValue(capture) || (source === 'navigate' && !capture.username)) {
       return
     }
     const values = JSON.stringify([capture.username, capture.password, capture.newPassword])
@@ -191,7 +195,10 @@ export function createBrowserPasswordSubmitTracker(
       reportFormReturned(watched)
     }
     lastGesture = { signature: form.signature, values, at: now }
-    const payload: BrowserPasswordGuestSubmitted = { ...capture, source }
+    const payload: BrowserPasswordGuestSubmitted = {
+      ...capture,
+      source: source === 'navigate' ? 'submit' : source
+    }
     context.port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.submitted, payload)
     if (!hasSecretValue(capture)) {
       return
@@ -206,7 +213,10 @@ export function createBrowserPasswordSubmitTracker(
     }
   }
 
-  const reportRoot = (root: BrowserPasswordFormRoot, source: BrowserPasswordSubmitSource): void => {
+  const reportRoot = (
+    root: BrowserPasswordFormRoot,
+    source: BrowserPasswordSubmitSource | 'navigate'
+  ): void => {
     const form = context.scanner.scan().find((candidate) => candidate.root === root)
     if (form) {
       report(form, source)
@@ -218,6 +228,19 @@ export function createBrowserPasswordSubmitTracker(
       const target = event.composedPath()[0]
       if (event.isTrusted && target instanceof HTMLFormElement) {
         reportRoot(formRootOf(target), 'submit')
+      }
+    },
+    onNavigate(event) {
+      // Native form.submit() skips the submit event. A redirect or link has no source form.
+      if (!event.isTrusted) {
+        return
+      }
+      if (watched && !event.destination.sameDocument) {
+        // The page can redirect before the latest edit reaches the login tracker.
+        context.flushTyped()
+      }
+      if (event.sourceElement instanceof HTMLFormElement) {
+        reportRoot(formRootOf(event.sourceElement), 'navigate')
       }
     },
     onKeyDown(event) {

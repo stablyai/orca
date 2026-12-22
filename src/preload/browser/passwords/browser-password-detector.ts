@@ -222,6 +222,7 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
   scanner.notePasswordInputs(document.querySelectorAll('input'))
   observer.observe(document, OBSERVER_OPTIONS)
   observeShadowRoots(document)
+  window.navigation?.addEventListener('navigate', submits.onNavigate)
   // Why capture: page handlers must not be able to stop these before we see them.
   document.addEventListener('input', onInput, true)
   document.addEventListener('submit', submits.onSubmit, true)

@@ -106,7 +106,7 @@ export function attachBrowserPasswordGuest(guest: WebContents, domReadyAlreadyFi
     }
     clearFocus(state)
     // Address-bar, back/forward and Orca reloads carry no initiating frame; page navigations do.
-    state.tracker.navigationStarted(details.initiator != null, details.url, guest.getURL())
+    state.tracker.navigationStarted(details.initiator != null, details.url)
   })
   guest.on('did-fail-load', (_e, _c, _d, _u, isMain) => {
     if (isMain) {
@@ -161,9 +161,7 @@ function installGuestHandlers(): void {
   const readSig = (payload: unknown): string | null =>
     readBrowserPasswordToken(payload, 'formSignature')
   onGuest(channels.formGone, readSig, (ctx, sig) => ctx.state.tracker.formGone(sig))
-  onGuest(channels.formReturned, readSig, (ctx, sig) =>
-    ctx.state.tracker.formReturned(sig, ctx.state.guest.getURL())
-  )
+  onGuest(channels.formReturned, readSig, (ctx, sig) => ctx.state.tracker.formReturned(sig))
   onGuest(channels.pageForms, readBrowserPasswordFormSummaries, (ctx, forms) =>
     ctx.state.tracker.pageForms(forms)
   )
