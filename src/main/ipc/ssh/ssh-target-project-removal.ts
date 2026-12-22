@@ -4,7 +4,8 @@ import { errorMessage } from '../../../shared/errors/error-message'
 import {
   getRepoIdFromWorktreeId,
   getRepoMainWorktreeId,
-  splitWorktreeId
+  splitWorktreeId,
+  worktreeIdentityKey
 } from '../../../shared/worktree/id'
 import {
   beginWorkspaceCleanupRemovalSnapshotPruneBatch,
@@ -41,6 +42,10 @@ export function prepareSshProjectRemoval(
   const hostId = toSshExecutionHostId(targetId)
   const owned = () =>
     selection ? store.getRepos().filter((repo) => getRepoExecutionHostId(repo) === hostId) : []
+  const confirmed = new Set(projectIds)
+  const initial = new Map(
+    owned().map((repo) => [repo.id, { addedAt: repo.addedAt, path: repo.path }])
+  )
   let generation = target.generation
   let pending = target.pendingWorkspaceCleanup
   const isCurrentRegistration = () => {
@@ -62,7 +67,6 @@ export function prepareSshProjectRemoval(
   }
   const remove = async () => {
     const projects = owned()
-    const confirmed = new Set(projectIds)
     // The window may still list projects already gone, but it cannot confirm a newly added one.
     if (projects.some((repo) => !confirmed.has(repo.id))) {
       return
@@ -154,5 +158,38 @@ export function prepareSshProjectRemoval(
       throw new Error(failure)
     }
   }
-  return { remaining: () => owned().map((repo) => repo.id), remove }
+  const remaining = (): string[] => {
+    const surviving = owned()
+    if (!surviving.length) {
+      return []
+    }
+    const unchanged = new Set<string>()
+    const byKey = new Map<string, string>()
+    const add = (id: string) => {
+      const key = worktreeIdentityKey(id)
+      if (!byKey.has(key)) {
+        byKey.set(key, id)
+      }
+    }
+    for (const repo of surviving) {
+      add(getRepoMainWorktreeId(repo))
+      const prior = initial.get(repo.id)
+      if (
+        confirmed.has(repo.id) &&
+        prior &&
+        prior.addedAt === repo.addedAt &&
+        prior.path === repo.path
+      ) {
+        unchanged.add(repo.id)
+      }
+    }
+    for (const id of worktreeIds) {
+      const parsed = splitWorktreeId(id)
+      if (parsed?.repoId && parsed.worktreePath && unchanged.has(parsed.repoId)) {
+        add(id)
+      }
+    }
+    return [...byKey.values()]
+  }
+  return { remaining, remove }
 }
