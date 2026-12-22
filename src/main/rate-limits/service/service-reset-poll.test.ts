@@ -17,6 +17,7 @@ class UsageFixture extends RateLimitService {
   ends = [6 * minute, 6 * minute, 21 * minute]
   hold = 0
   moving = false
+  pendingRead?: Promise<void>
 
   private read() {
     const now = Date.now()
@@ -49,6 +50,7 @@ class UsageFixture extends RateLimitService {
 
   protected override async runFetchCodexOnlyCycle(): Promise<void> {
     this.reads.push('codex')
+    await this.pendingRead
     this.read()
   }
 }
@@ -95,6 +97,18 @@ it('coalesces simultaneous buckets, ignores the old period and keeps the origina
   await vi.advanceTimersByTimeAsync(1)
   expect(service.reads).toEqual(['regular', 'codex', 'regular'])
   await vi.advanceTimersByTimeAsync(6 * minute + 15_000)
+  expect(service.reads).toEqual(['regular', 'codex', 'regular', 'codex'])
+})
+
+it('allows the next reset after a regular poll queued behind a slow read', async () => {
+  const slow = Promise.withResolvers<void>()
+  service.pendingRead = slow.promise
+  service.addUsageViewer()
+  service.start()
+  await vi.advanceTimersByTimeAsync(15 * minute + 1)
+  expect(service.reads).toEqual(['regular', 'codex'])
+  slow.resolve()
+  await vi.advanceTimersByTimeAsync(7 * minute)
   expect(service.reads).toEqual(['regular', 'codex', 'regular', 'codex'])
 })
 

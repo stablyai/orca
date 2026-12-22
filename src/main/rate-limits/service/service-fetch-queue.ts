@@ -60,6 +60,9 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     ) {
       void this.fetchAntigravityOnly({ force: options?.force ?? false }).catch(() => {})
     }
+    if (!this.isFetching || options?.scheduled) {
+      this.resetReads.clear()
+    }
     if (this.isFetching) {
       if (options?.force || options?.scheduled) {
         const q = this.fullFetchQueued
@@ -70,7 +73,6 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     }
     const startedAt = options?.startedAt ?? Date.now()
     this.pollScheduler.markRegularPoll(startedAt)
-    this.resetReads.clear()
     for (const provider of ['claude', 'codex', 'kimi', 'grok', 'antigravity'] as const) {
       if (
         this.state[provider]?.status === 'error' &&
