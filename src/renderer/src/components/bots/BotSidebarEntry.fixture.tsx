@@ -128,11 +128,23 @@ export const selectedWithChildren = defineFixture({
   }
 })
 
+const HOME_TASKS = {
+  'paired-bots-relay-auth': 'Fix sign-in for paired bots over the relay',
+  'phone-one-bots-list': 'Show one list of bots on the phone',
+  'agy-bot-agent': 'Let a bot run on the Antigravity agent',
+  'relay-reconnect-flake': 'Find why the relay reconnect test flakes',
+  'zip-import-fix': 'Fix zip import of nested folders'
+}
+
 /** Workers nested under their open chat; the frame pads 16px a side, so a 280px sidebar. */
 export const nestedWorkers = defineFixture({
-  ...fixtureFor([chat('home', 'Home Chat', 'home', { running: HOME_WORKERS }, { tab: true })], {
-    home: 'open'
-  }),
+  ...fixtureFor(
+    [chat('home', 'Home Chat', 'home', { running: HOME_WORKERS }, { tab: true })],
+    { home: 'open' },
+    false,
+    undefined,
+    HOME_TASKS
+  ),
   width: 312
 })
 
