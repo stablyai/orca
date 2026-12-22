@@ -4,9 +4,7 @@ import {
   branchSelectorMatches,
   runtimePathsEqual
 } from './catalog/runtime-worktree-path-identity'
-import {
-  type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { RuntimeRepoSelector } from './catalog/runtime-repo-selector'
 import { pickRepoSelectorMatch } from './catalog/repo-selector-match'
 import type { Repo } from '../../../shared/repository/repo-types'
