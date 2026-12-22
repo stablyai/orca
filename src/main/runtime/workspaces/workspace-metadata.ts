@@ -114,14 +114,18 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
       throw new Error('runtime_unavailable')
     }
     const updates = ownsHostReadMarks(writer) ? requested : { ...requested, isUnread: undefined }
-    // A folder workspace's only lineage is its workspace link; other fields stay git-only as before.
+    // A folder workspace takes its workspace link and its read state; other fields stay git-only as before.
     const { lineage, handedOverBotOwner, ...rest } = updates
+    const { isUnread, ...gitOnly } = rest
     const folder =
-      (lineage?.noParent === true || handedOverBotOwner !== undefined) &&
-      Object.values(rest).every((value) => value === undefined)
+      (lineage?.noParent === true || handedOverBotOwner !== undefined || isUnread !== undefined) &&
+      Object.values(gitOnly).every((value) => value === undefined)
         ? this.resolveFolderWorkspaceSelector(worktreeSelector)
         : null
     if (folder) {
+      if (isUnread !== undefined) {
+        this.store.updateFolderWorkspace?.(folder.id, { isUnread })
+      }
       if (lineage?.noParent === true) {
         const folderKey = folderWorkspaceKey(folder.id)
         this.store.removeWorkspaceLineage?.((link) => link.childWorkspaceKey === folderKey)
