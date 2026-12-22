@@ -38,10 +38,69 @@ export type AiVaultServiceClientOptions = {
   onStderr?: (text: string) => void
 }
 
-export {
-  AiVaultServiceInvalidations,
-  type AiVaultServiceInvalidation
-} from './session-scanner-service-idle-policy'
+export type AiVaultServiceInvalidation = {
+  resolve: () => void
+  reject: (error: Error) => void
+  timer: NodeJS.Timeout
+}
+
+export class AiVaultServiceInvalidations {
+  private readonly pending = new Map<number, AiVaultServiceInvalidation>()
+  private generation = 0
+
+  get size(): number {
+    return this.pending.size
+  }
+
+  open(
+    timeoutMs: number,
+    onTimeout: (generation: number) => void,
+    send: (generation: number) => void
+  ): Promise<void> {
+    const generation = ++this.generation
+    return new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => onTimeout(generation), timeoutMs)
+      timer.unref?.()
+      this.pending.set(generation, { resolve, reject, timer })
+      send(generation)
+    })
+  }
+
+  /** IPC ordering protects later requests; only idle children fault on missing acknowledgement. */
+  send(
+    child: ChildProcess,
+    paths: string[],
+    lanes: { busy: () => boolean; onFault: (error: Error) => void }
+  ): Promise<void> {
+    return this.open(
+      AI_VAULT_SERVICE_READY_TIMEOUT_MS,
+      (generation) =>
+        lanes.busy()
+          ? void this.settle(generation)
+          : lanes.onFault(new Error('AI Vault service cache invalidation timed out.')),
+      (generation) => child.send({ type: 'invalidate', generation, paths })
+    )
+  }
+
+  settle(generation: number): boolean {
+    const entry = this.pending.get(generation)
+    if (!entry) {
+      return false
+    }
+    clearTimeout(entry.timer)
+    this.pending.delete(generation)
+    entry.resolve()
+    return true
+  }
+
+  rejectAll(error: Error): void {
+    for (const entry of this.pending.values()) {
+      clearTimeout(entry.timer)
+      entry.reject(error)
+    }
+    this.pending.clear()
+  }
+}
 
 export function createAiVaultServiceReadyWaiter(
   timeoutMs: number,

@@ -1,6 +1,5 @@
 import type { ChildProcess } from 'node:child_process'
 import type { AiVaultSearchStatus } from '../../../shared/ai-vault/search/ai-vault-search-types'
-import { AI_VAULT_SERVICE_READY_TIMEOUT_MS } from './session-scanner-service-client-state'
 import { unavailableSessionSearchStatus } from '../../../shared/ai-vault/search/ai-vault-search-unavailable-status'
 import type { AiVaultSessionSearchInit } from './session-scanner-service-protocol'
 
@@ -205,88 +204,5 @@ export class AiVaultServiceDeferredInvalidations {
   clear(): void {
     this.queued.clear()
     this.inflight = []
-  }
-}
-
-export type AiVaultServiceInvalidation = {
-  resolve: () => void
-  reject: (error: Error) => void
-  timer: NodeJS.Timeout
-}
-
-export class AiVaultServiceInvalidations {
-  private readonly pending = new Map<number, AiVaultServiceInvalidation>()
-  private readonly unacked = new Map<number, () => void>()
-  private generation = 0
-
-  get size(): number {
-    return this.pending.size + this.unacked.size
-  }
-
-  open(
-    timeoutMs: number,
-    onTimeout: (generation: number) => void,
-    send: (generation: number) => void,
-    onAcknowledged?: () => void
-  ): Promise<void> {
-    const generation = ++this.generation
-    if (onAcknowledged) {
-      this.unacked.set(generation, onAcknowledged)
-    }
-    return new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => onTimeout(generation), timeoutMs)
-      timer.unref?.()
-      this.pending.set(generation, { resolve, reject, timer })
-      send(generation)
-    })
-  }
-
-  /** IPC ordering protects later requests; only idle children fault on missing acknowledgement. */
-  send(
-    child: ChildProcess,
-    paths: string[],
-    lanes: { busy: () => boolean; onFault: (error: Error) => void },
-    onAcknowledged?: () => void
-  ): Promise<void> {
-    return this.open(
-      AI_VAULT_SERVICE_READY_TIMEOUT_MS,
-      (generation) =>
-        lanes.busy()
-          ? void this.resolvePending(generation)
-          : lanes.onFault(new Error('AI Vault service cache invalidation timed out.')),
-      (generation) => child.send({ type: 'invalidate', generation, paths }),
-      onAcknowledged
-    )
-  }
-
-  private resolvePending(generation: number): boolean {
-    const entry = this.pending.get(generation)
-    if (!entry) {
-      return false
-    }
-    clearTimeout(entry.timer)
-    this.pending.delete(generation)
-    entry.resolve()
-    return true
-  }
-
-  settle(generation: number): boolean {
-    const settled = this.resolvePending(generation)
-    const onAck = this.unacked.get(generation)
-    if (onAck) {
-      this.unacked.delete(generation)
-      onAck()
-      return true
-    }
-    return settled
-  }
-
-  rejectAll(error: Error): void {
-    this.unacked.clear()
-    for (const entry of this.pending.values()) {
-      clearTimeout(entry.timer)
-      entry.reject(error)
-    }
-    this.pending.clear()
   }
 }

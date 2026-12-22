@@ -169,10 +169,15 @@ function classifyScannerPreReadyFault(error: Error): { reason: string; exitCode?
 /** Records a scanner pre-ready fault once for the breaker, capturing eventual exit code if disconnect fired first. */
 export function recordScannerBunAotPreReadyFault(child: ChildProcess, error: Error): void {
   const fault = classifyScannerPreReadyFault(error)
-  const knownExitCode = fault.exitCode ?? child.exitCode
+  // Only read child.exitCode for actual disconnect/exit faults; async spawn errors populate negative libuv errnos there.
+  const isExitOrDisconnect =
+    fault.reason === 'disconnect_before_ready' || fault.reason === 'exit_before_ready'
+  const knownExitCode = fault.exitCode ?? (isExitOrDisconnect ? child.exitCode : undefined)
   const waitForExitCode = fault.reason === 'disconnect_before_ready' && knownExitCode === null
   const reason =
-    fault.reason === 'disconnect_before_ready' && knownExitCode !== null
+    fault.reason === 'disconnect_before_ready' &&
+    knownExitCode !== null &&
+    knownExitCode !== undefined
       ? 'exit_before_ready'
       : fault.reason
   const recorded = recordBunAotChildPreReadyFault(child, reason, {

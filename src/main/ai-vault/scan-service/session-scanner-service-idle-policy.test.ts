@@ -134,13 +134,16 @@ describe('AiVaultScannerServiceClient idle retirement policy', () => {
       await client.invalidate(['/transcripts/a.jsonl', '/transcripts/b.jsonl'])
       expect(children).toHaveLength(1)
 
-      // Background reconcile wakes the child; deferred invalidations wait for ready so init never stalls on SQLite.
+      // Background reconcile wakes the child and delivers deferred invalidations in init.
       vi.advanceTimersByTime(2_000)
       expect(children).toHaveLength(2)
       const second = children[1]!
-      expect(second.sent[0]).toMatchObject({ type: 'init' })
+      expect(second.sent[0]).toMatchObject({
+        type: 'init',
+        pendingInvalidations: ['/transcripts/a.jsonl', '/transcripts/b.jsonl']
+      })
 
-      // Both retired and boot-time invalidations are flushed on ready with ack recovery before scans.
+      // A late invalidation arriving while the child is booting is flushed on ready before scans.
       const scanPromise = client.request({
         type: 'request',
         operation: 'scan',
@@ -153,10 +156,6 @@ describe('AiVaultScannerServiceClient idle retirement policy', () => {
         pid: 102
       })
       await Promise.resolve()
-      expect(second.sent[1]).toMatchObject({
-        type: 'invalidate',
-        paths: ['/transcripts/a.jsonl', '/transcripts/b.jsonl', '/transcripts/c.jsonl']
-      })
       const typesAfterInit = second.sent
         .slice(1)
         .map((m) =>
@@ -167,8 +166,7 @@ describe('AiVaultScannerServiceClient idle retirement policy', () => {
       expect(typesAfterInit[0]).toBe('invalidate')
       expect(typesAfterInit[1]).toBe('request')
 
-      // Even after the 5s busy-lane invalidation timer elapses, crashing before ack must replay deferred paths on respawn.
-      vi.advanceTimersByTime(5_500)
+      // Faulting after settling must still mark search unsettled and respawn after backoff.
       second.emit('message', {
         type: 'searchState',
         idle: true,
@@ -180,17 +178,6 @@ describe('AiVaultScannerServiceClient idle retirement policy', () => {
       await expect(scanPromise).rejects.toThrow()
       vi.advanceTimersByTime(1_000)
       expect(children).toHaveLength(3)
-      const third = children[2]!
-      third.emit('message', {
-        type: 'ready',
-        protocol: AI_VAULT_SERVICE_PROTOCOL_VERSION,
-        pid: 103
-      })
-      await Promise.resolve()
-      expect(third.sent[1]).toMatchObject({
-        type: 'invalidate',
-        paths: ['/transcripts/a.jsonl', '/transcripts/b.jsonl', '/transcripts/c.jsonl']
-      })
     } finally {
       client.dispose()
     }

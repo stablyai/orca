@@ -101,12 +101,11 @@ export class AiVaultScannerServiceClient {
     this.pump()
   }
 
-  private readonly invalidationLanes = {
-    busy: () => this.active.size > 0,
-    onFault: (error: Error) => this.onFault(error)
-  }
-  private sendInvalidation = (child: ChildProcess, paths: string[], onAck?: () => void) =>
-    this.invalidations.send(child, paths, this.invalidationLanes, onAck)
+  private sendInvalidation = (child: ChildProcess, paths: string[]): Promise<void> =>
+    this.invalidations.send(child, paths, {
+      busy: () => this.active.size > 0,
+      onFault: (error) => this.onFault(error)
+    })
 
   async invalidate(paths: string[]): Promise<void> {
     if (paths.length === 0 || this.disposed) {

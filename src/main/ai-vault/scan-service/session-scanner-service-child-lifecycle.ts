@@ -95,23 +95,23 @@ export function settleAiVaultServiceReady(args: {
   waiter: AiVaultServiceReadyWaiter | null
   clearWaiter: () => void
   deferredInvalidations: AiVaultServiceDeferredInvalidations
-  send: (child: ChildProcess, paths: string[], onAcknowledged?: () => void) => Promise<void>
+  send: (child: ChildProcess, paths: string[]) => Promise<void>
   isDisposed: () => boolean
 }): void {
   const { child, waiter } = args
   if (!child || !waiter) {
     return
   }
-  // Keep deferred paths in flight until the child acknowledges applying them so a crash replays them.
-  const deferred = args.deferredInvalidations.takeForInit()
-  if (deferred) {
-    void args
-      .send(child, deferred, () => args.deferredInvalidations.confirmReady())
-      .catch(() => {
-        if (!args.isDisposed()) {
-          args.deferredInvalidations.restoreOnFault()
-        }
-      })
+  args.deferredInvalidations.confirmReady()
+  // Flush paths queued while the child was booting before releasing pending scans.
+  const late = args.deferredInvalidations.takeForInit()
+  if (late) {
+    args.deferredInvalidations.confirmReady()
+    void args.send(child, late).catch(() => {
+      if (!args.isDisposed()) {
+        args.deferredInvalidations.enqueue(late)
+      }
+    })
   }
   args.clearWaiter()
   settleAiVaultServiceReadyWaiter(waiter, { ok: true, child })
@@ -135,21 +135,21 @@ export function launchAiVaultServiceChild(args: {
     args.onFault(new Error('AI Vault service did not become ready.'))
   )
   args.onCreated(child, waiter)
-  // Keep deferred invalidations out of init so SQLite deletes never stall ready; settleAiVaultServiceReady flushes them with ack + crash recovery.
-  try {
-    const rawInit = args.options.init()
-    const init = {
-      ...rawInit,
-      sessionSearch: args.sessionSearch.prepareInit(rawInit.sessionSearch)
-    }
-    attachAiVaultServiceChild(child, init, {
+  const pendingInvalidations = args.deferredInvalidations.takeForInit()
+  const rawInit = args.options.init()
+  const init = {
+    ...rawInit,
+    sessionSearch: args.sessionSearch.prepareInit(rawInit.sessionSearch)
+  }
+  attachAiVaultServiceChild(
+    child,
+    pendingInvalidations ? { ...init, pendingInvalidations } : init,
+    {
       onMessage: args.onMessage,
       onFault: args.onFault,
       onStderr: args.options.onStderr
-    })
-  } catch (error) {
-    args.onFault(error instanceof Error ? error : new Error(String(error)))
-  }
+    }
+  )
   return waiter.promise
 }
 
@@ -220,8 +220,8 @@ export function faultAiVaultServiceChild(args: {
   if (settleAiVaultServiceReadyWaiter(args.readyWaiter, { ok: false, error: args.error })) {
     recordScannerBunAotPreReadyFault(args.child, args.error)
     args.clearReadyWaiter()
+    args.deferredInvalidations.restoreOnFault()
   }
-  args.deferredInvalidations.restoreOnFault()
   // Record the respawn decision before settling calls that may retry.
   args.restartPolicy.recordFault(args.pump)
   const active = [...args.active.values()]
