@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -44,8 +45,11 @@ import {
   installManagedAgentHooks,
   refreshManagedAgentHookScripts
 } from './managed-agent-hook-controls'
+import { writeHooksJson } from './configuration/hooks-json-write'
+import { writeManagedScript } from './scripts/managed-hook-script-write'
 import {
   clearManagedAgentHookOutcomes,
+  errorStatus,
   recordManagedAgentHookOutcomes,
   mergeManagedAgentHookReport
 } from './managed-agent-hook-status-report'
@@ -342,6 +346,38 @@ describe('managed hook selection', () => {
   )
 
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    "names the user's own settings file, never Orca's script or staged copy",
+    () => {
+      const folder = join(testHome, 'dotfiles')
+      const link = join(testHome, 'hooks.json')
+      mkdirSync(folder)
+      writeFileSync(join(folder, 'settings.tmp'), '{}')
+      symlinkSync(join(folder, 'settings.tmp'), link)
+      writeFileSync(join(testHome, 'agent-hooks'), '')
+      const failed = (write: () => void) => {
+        try {
+          write()
+        } catch (error) {
+          return errorStatus('kimi', error)
+        }
+        throw new Error('expected the write to fail')
+      }
+      chmodSync(folder, 0o555)
+      try {
+        expect(failed(() => writeHooksJson(link, { hooks: {} }))).toMatchObject({
+          errorCode: 'EACCES',
+          configPath: join(folder, 'settings.tmp')
+        })
+        expect(
+          failed(() => writeManagedScript(join(testHome, 'agent-hooks', 'kimi-hook.sh'), ''))
+        ).toMatchObject({ errorCode: 'EEXIST', configPath: '' })
+      } finally {
+        chmodSync(folder, 0o755)
+      }
+    }
+  )
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     'reports the failed Codex destination only until the next successful edit',
     async () => {
       const home = join(testHome, '.codex')
@@ -363,7 +399,13 @@ describe('managed hook selection', () => {
         })
         chmodSync(home, 0o755)
         expect((await codexHookService.reconcileHooks()).state).toBe('installed')
+        rmSync(join(home, 'config.toml'))
         chmodSync(home, 0o555)
+        expect(await codexHookService.reconcileHooks()).toMatchObject({
+          ...denied,
+          managedHooksPresent: true,
+          configPath: join(home, 'config.toml')
+        })
         expect(await codexHookService.remove()).toMatchObject({
           ...denied,
           managedHooksPresent: true,

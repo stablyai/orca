@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path'
 
 import { randomUUID } from 'node:crypto'
 import { grantDirAcl } from '../../../windows/windows-directory-acl'
+import { rethrowFileWriteError } from '../../../filesystem/file-write-error'
 import { isPermissionError } from '../../../filesystem/permission-errors'
 import { renameOverLockedTarget } from './locked-executable-rename'
 
@@ -17,6 +18,19 @@ export function writeManagedScript(
   scriptPath: string,
   content: string | Buffer,
   options: { moveLockedTargetAside?: boolean } = {}
+): void {
+  try {
+    publishManagedScript(scriptPath, content, options.moveLockedTargetAside === true)
+  } catch (error) {
+    // Orca's own script is not a settings file the user can fix.
+    rethrowFileWriteError(error, '')
+  }
+}
+
+function publishManagedScript(
+  scriptPath: string,
+  content: string | Buffer,
+  moveLockedTargetAside: boolean
 ): void {
   const dir = dirname(scriptPath)
   mkdirSync(dir, { recursive: true })
@@ -42,7 +56,7 @@ export function writeManagedScript(
     if (process.platform !== 'win32') {
       chmodSync(tmpPath, 0o755)
     }
-    renameOverLockedTarget(tmpPath, scriptPath, options.moveLockedTargetAside === true)
+    renameOverLockedTarget(tmpPath, scriptPath, moveLockedTargetAside)
     observeFilePublication(scriptPath, content)
   } finally {
     if (existsSync(tmpPath)) {
