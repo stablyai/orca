@@ -395,8 +395,9 @@
   },
   "chat": {
     "botContext": {
-      "memory": "このチャットの外でメモリーが編集されました",
-      "soul": "更新したソウルを適用しました"
+      "soulUpdated": "ソウルを更新しました",
+      "bothUpdated": "ソウルとメモリーを更新しました",
+      "memoryUpdated": "メモリーを更新しました"
     },
     "tidyUp": {
       "tidiedMemory": "メモリーを整理しました",
@@ -2465,6 +2466,9 @@
         "changes_one": "{{count}} 件の変更",
         "changes_other": "{{count}} 件の変更",
         "tidiedMemory": "メモリーを整理しました"
+      },
+      "usageLimitActions": {
+        "statusUnknown": "リセット時刻は不明です。"
       }
     },
     "hostOfflineBanner": {
@@ -8314,7 +8318,14 @@
         "moveFailed_one": "移動できませんでした：{{why}}"
       },
       "needYouCount_one": "{{count}} 件の項目が要確認",
-      "commentTextLimit": "コメントは最大 {{max}} 文字まで入力できます。短くしてから、もう一度お試しください。"
+      "commentTextLimit": "コメントは最大 {{max}} 文字まで入力できます。短くしてから、もう一度お試しください。",
+      "commentWait": {
+        "working": "対応中…",
+        "busy": "別の作業を完了中…",
+        "compacting": "チャットを圧縮中…",
+        "starting": "起動中…",
+        "attention": "チャットで返答待ち"
+      }
     },
     "needs": {
       "permission": "承認が必要",
@@ -9367,6 +9378,8 @@
     },
     "usageLimit": {
       "continuesAt": "{{time}} に再開",
+      "reachedTitle": "使用上限に達しました",
+      "resetsDetail": "リセット: {{time}}",
       "continues": "{{time}} に再開",
       "hitLimit": "上限に到達 · {{time}} にリセット"
     },

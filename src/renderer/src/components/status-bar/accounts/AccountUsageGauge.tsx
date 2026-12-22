@@ -8,7 +8,10 @@ import {
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import {
+  getProviderDisplayName,
+  isSpendWithoutLimit
+} from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import {
   getTightestUsageResetAt,
   getTightestUsageSection,
@@ -112,7 +115,9 @@ export function AccountUsageGauge({
   const hasPrimaryInlineWindows = Boolean(
     !limits.buckets?.length && (limits.session || limits.weekly || limits.monthly)
   )
-  const showInlineBars = detailed && usageMode === 'verbose' && hasPrimaryInlineWindows
+  const showInlineBars =
+    isSpendWithoutLimit(limits.extraUsage) ||
+    (detailed && usageMode === 'verbose' && hasPrimaryInlineWindows)
   const headline = showInlineBars ? null : getTightestUsageSection(limits, t)
   const resetAt = headline ? getTightestUsageResetAt(limits, headline, t) : null
   if (showInlineBars) {

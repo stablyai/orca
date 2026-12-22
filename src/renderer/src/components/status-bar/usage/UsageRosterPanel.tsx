@@ -10,11 +10,15 @@ import {
   usageSummaryWithoutResetWindows
 } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import { formatCompactExtraUsage } from './format-compact-extra-usage'
 import { ProviderIcon } from './provider-usage-labels'
 import { UsageRefreshButton } from './UsageRefreshButton'
 import { UsageProviderRefreshContext } from './ProviderDetailsMenu'
 import { needsUsageRefresh } from './usage-row-actions'
-import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import {
+  hasUsageData,
+  isSpendWithoutLimit
+} from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { createPoolGroupLabelIndex } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { formatPlanLabel } from './usage-roster-formatting'
 import { getUsageRowProviderName } from './usage-chip-title'
@@ -66,7 +70,8 @@ export function UsageRow({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const sections = usedSections(p, t)
-  const hasUsage = sections.length > 0 || Boolean(p.prepaidBalance)
+  const showSpend = isSpendWithoutLimit(p.extraUsage)
+  const hasUsage = sections.length > 0 || Boolean(p.prepaidBalance) || showSpend
   const name = getUsageRowProviderName(p)
   const plan = formatPlanLabel(p.planType, p.provider)
   const isCompact = mode === 'compact'
@@ -174,6 +179,11 @@ export function UsageRow({
                 className={cn('shrink-0 text-[11px] text-muted-foreground', pulseClass)}
               >
                 {soonestReset}
+              </span>
+            ) : null}
+            {showSpend ? (
+              <span className="ml-auto shrink-0 text-[12px] font-medium tabular-nums">
+                {formatCompactExtraUsage(p.extraUsage, t)}
               </span>
             ) : null}
             {action ? <span className="ml-auto shrink-0">{action}</span> : null}

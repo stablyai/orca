@@ -2221,6 +2221,9 @@
         "changes_one": "{{count}} change",
         "changes_other": "{{count}} changes",
         "tidiedMemory": "Tidied memory"
+      },
+      "usageLimitActions": {
+        "statusUnknown": "Reset time unknown."
       }
     },
     "hostOfflineBanner": {
@@ -4340,11 +4343,15 @@
       "harnessSwitched": "Switched from {{from}} to {{to}}",
       "changedFromCli": "Changed from the command line · {{when}}",
       "changedInChat": "Changed in this chat · {{when}}",
-      "changedAt": "Changed · {{when}}"
+      "changedAt": "Changed · {{when}}",
+      "opensDetails": "Shows the whole notice"
     },
     "lookAroundOff": {
       "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
-      "turnedOff_other": "Look around turned off: the last {{count}} looks failed. Turn it back on in Settings."
+      "turnedOff_other": "Look around turned off: the last {{count}} looks failed. Turn it back on in Settings.",
+      "title": "Look around is off",
+      "meta_one": "The last look failed",
+      "meta_other": "The last {{count}} looks failed"
     },
     "ciResultLine": {
       "failingLead": "CI failing on",
@@ -5245,7 +5252,10 @@
     },
     "tidyUpOff": {
       "turnedOff_one": "Tidy-up turned off: the last {{count}} tidy-up failed. {{error}}",
-      "turnedOff_other": "Tidy-up turned off: the last {{count}} tidy-ups failed. {{error}}"
+      "turnedOff_other": "Tidy-up turned off: the last {{count}} tidy-ups failed. {{error}}",
+      "title": "Tidy-up is off",
+      "meta_one": "The last tidy-up failed",
+      "meta_other": "The last {{count}} tidy-ups failed"
     },
     "attachmentPreview": {
       "tooLarge": "This file is too large to preview.",
@@ -5385,6 +5395,9 @@
       "waitingOnTasks_one": "Waiting on {{count}} background task",
       "waitingOnTasks_other": "Waiting on {{count}} background tasks"
     },
+    "botNotice": {
+      "settings": "Settings"
+    },
     "automation": {
       "waitingUntil": "Waiting until {{time}}",
       "updated": "Updated",
@@ -5393,8 +5406,17 @@
       "didNotStart": "{{name}} didn’t start"
     },
     "botContext": {
-      "memory": "Memory edited outside this chat",
-      "soul": "Updated soul applied"
+      "soulUpdated": "Soul updated",
+      "bothUpdated": "Soul and memory updated",
+      "memoryUpdated": "Memory updated"
+    },
+    "sessionDivider": {
+      "newAgentSession": "New {{agent}} session",
+      "newSession": "New agent session",
+      "historyNotCarried": "Earlier messages weren’t carried over",
+      "earlierMessages": "Earlier messages",
+      "notCarriedOver": "Not carried over",
+      "carriedOver": "Carried over"
     }
   },
   "sourceControl": {
@@ -6859,7 +6881,8 @@
       "readFailed": "Couldn’t load",
       "usingChatDefault": "Using your chat default.",
       "tidyEveryDayLine": "Every day after {{time}}",
-      "tidyEveryWeekLine": "Every 7 days after {{time}}"
+      "tidyEveryWeekLine": "Every 7 days after {{time}}",
+      "backToChat": "Back to chat"
     },
     "saveFailed": "Couldn’t save",
     "sheet": {
@@ -7930,7 +7953,14 @@
       },
       "readFailedClosedPage": "Couldn’t read more closed items.",
       "skillLimit": "Message not sent. Keep at most {{limit}} selected skill files and try again.",
-      "commentTextLimit": "A comment takes up to {{max}} characters. Shorten it and try again."
+      "commentTextLimit": "A comment takes up to {{max}} characters. Shorten it and try again.",
+      "commentWait": {
+        "working": "Working on this…",
+        "busy": "Finishing something else…",
+        "compacting": "Compacting the chat…",
+        "starting": "Starting up…",
+        "attention": "Waiting for you in the chat"
+      }
     },
     "needs": {
       "permission": "Permission needed",
@@ -9325,6 +9355,8 @@
     },
     "usageLimit": {
       "continuesAt": "Continues at {{time}}",
+      "reachedTitle": "Usage limit reached",
+      "resetsDetail": "Resets {{time}}",
       "continues": "Continues {{time}}",
       "hitLimit": "Hit limit · resets {{time}}"
     },
