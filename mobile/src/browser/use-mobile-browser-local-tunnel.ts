@@ -60,6 +60,25 @@ const TUNNEL_BUSY = 'binary_handler_mode_conflict'
 const TUNNEL_BUSY_RETRY_MS = 250
 const TUNNEL_BUSY_RETRIES = 8
 
+const STARTING: MobileBrowserLocalTunnel = { status: 'starting' }
+const UNAVAILABLE: MobileBrowserLocalTunnel = { status: 'unavailable' }
+
+type TunnelScope = {
+  client: RpcClient | null
+  hostId: string
+  workspaceId: string
+  supported: boolean
+}
+
+function sameScope(a: TunnelScope, b: TunnelScope): boolean {
+  return (
+    a.client === b.client &&
+    a.hostId === b.hostId &&
+    a.workspaceId === b.workspaceId &&
+    a.supported === b.supported
+  )
+}
+
 /** Runs a proxy and tunnel to this host while a local browser pane is mounted. */
 export function useMobileBrowserLocalTunnel(
   client: RpcClient | null,
@@ -67,28 +86,50 @@ export function useMobileBrowserLocalTunnel(
   workspaceId: string,
   enabled: boolean
 ): MobileBrowserLocalTunnel {
-  const [state, setState] = useState<MobileBrowserLocalTunnel>({ status: 'starting' })
+  const [owned, setState] = useState<{
+    scope: TunnelScope | null
+    tunnel: MobileBrowserLocalTunnel
+  }>({ scope: null, tunnel: { status: 'starting' } })
   // Bounded per activation: a pane that connected, or a new host, workspace or switch, starts a fresh budget.
   const busyRetries = useRef(0)
   const [retryAttempt, setRetryAttempt] = useState(0)
   const supported = enabled && canRenderBrowserLocally(client)
+  const scope: TunnelScope = { client, hostId, workspaceId, supported }
 
   useEffect(() => {
     busyRetries.current = 0
   }, [client, hostId, workspaceId, supported])
 
   useEffect(() => {
+    const effectScope: TunnelScope = { client, hostId, workspaceId, supported }
     const channel = client?.browserTunnel
     const native = OrcaProxiedBrowser
     if (!supported || !client || !channel || !native) {
-      setState({ status: 'unavailable' })
+      setState({ scope: effectScope, tunnel: { status: 'unavailable' } })
       return
     }
-    setState({ status: 'starting' })
+    const set = (tunnel: MobileBrowserLocalTunnel): void => setState({ scope: effectScope, tunnel })
+    set({ status: 'starting' })
     const proxyKey = `${hostId}#${++lastProxyInstance}`
     let disposed = false
     let retry: ReturnType<typeof setTimeout> | undefined
     let stopBridge = (): void => {}
+    // A web view may load only once this proxy runs and the host holds this tunnel: a busy host is not ready.
+    let proxyUp = false
+    let hostReady = false
+    const markReady = (): void => {
+      if (!disposed && proxyUp && hostReady) {
+        setState((current) =>
+          current.scope === effectScope &&
+          (current.tunnel.status === 'failed' || current.tunnel.status === 'ready')
+            ? current
+            : {
+                scope: effectScope,
+                tunnel: { status: 'ready', proxyKey, storeId: proxiedBrowserStoreId(hostId) }
+              }
+        )
+      }
+    }
     const tunnel = new MobileBrowserTunnelClient({
       channel,
       subscribe: (onEvent) =>
@@ -104,16 +145,18 @@ export function useMobileBrowserLocalTunnel(
               setRetryAttempt((attempt) => attempt + 1)
             }, TUNNEL_BUSY_RETRY_MS)
           } else if (event?.type === 'error') {
-            setState({ status: 'failed', message: event.message })
+            set({ status: 'failed', message: event.message })
           } else if (event) {
+            onEvent(event)
             if (event.type === 'ready') {
               busyRetries.current = 0
+              hostReady = true
+              markReady()
             }
-            onEvent(event)
           }
         }),
       onClosed: () =>
-        setState({
+        set({
           status: 'failed',
           message: translate('browser.localTunnel.hostClosed', 'the host closed the tunnel')
         })
@@ -126,15 +169,12 @@ export function useMobileBrowserLocalTunnel(
           return
         }
         stopBridge = bridgeProxiedBrowserToTunnel(native, proxyKey, tunnel).stop
-        setState((current) =>
-          current.status === 'failed'
-            ? current
-            : { status: 'ready', proxyKey, storeId: proxiedBrowserStoreId(hostId) }
-        )
+        proxyUp = true
+        markReady()
       })
       .catch((error: unknown) => {
         if (!disposed) {
-          setState({
+          set({
             status: 'failed',
             message: error instanceof Error ? error.message : String(error)
           })
@@ -149,5 +189,10 @@ export function useMobileBrowserLocalTunnel(
     }
   }, [client, hostId, workspaceId, supported, retryAttempt])
 
-  return state
+  // Until the effect restarts, a switched host or workspace must not see the last one's proxy.
+  return owned.scope && sameScope(owned.scope, scope)
+    ? owned.tunnel
+    : supported
+      ? STARTING
+      : UNAVAILABLE
 }
