@@ -124,7 +124,6 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
     // A dialog blocks the page until it is answered. A command still waiting never runs; one
     // already running answers its caller now and keeps its turn until it ends, so nothing overtakes it.
     let running = false
-    let interrupted = false
     // A started command ends the lease when it finishes; a dropped one when it settles.
     let started = false
     let stopWatching = (): void => {}
@@ -136,6 +135,7 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
       }
       const pageQueue = queue
       const entry = {
+        interrupted: false,
         execute: () => {
           assertNotRevoked()
           const run = (): Promise<T> =>
@@ -145,12 +145,7 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
               (session, target) => {
                 const gate = (): void => assertNotRevoked(target.webContentsId)
                 gate()
-                if (interrupted) {
-                  throw new BrowserError(
-                    'browser_dialog_opened',
-                    'A dialog interrupted this command'
-                  )
-                }
+                this.assertNotInterrupted(session)
                 assertNoJavaScriptDialog(target.webContentsId, pageId, gate)
                 if (target.webContentsId !== webContentsId) {
                   // The page got a replacement guest while this command waited.
@@ -211,7 +206,7 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
           if (waitingAt !== -1) {
             pageQueue.splice(waitingAt, 1)
           }
-          interrupted = true
+          entry.interrupted = true
           try {
             assertNotRevoked(guestId)
           } catch (error) {
@@ -311,10 +306,10 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
     if (!queue || this.processingQueues.has(sessionName)) {
       return
     }
-    this.processingQueues.add(sessionName)
 
     while (queue.length > 0) {
       const cmd = queue.shift()!
+      this.processingQueues.set(sessionName, cmd)
       try {
         const result = await cmd.execute()
         cmd.resolve(result)

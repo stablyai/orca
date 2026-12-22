@@ -167,7 +167,7 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
     return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
       const session = this.requireLiveSession(sessionName)
       await this.execAgentBrowser(sessionName, ['network', 'unroute'])
-      this.replaceRoutes(sessionName, session, new Set())
+      this.replaceRoutes(sessionName, session, { enabled: new Set() })
       return { disabled: true }
     })
   }
@@ -277,15 +277,15 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
       async (sessionName, target) => {
         try {
           const session = this.requireLiveSession(sessionName)
+          const active = session.activeInterceptPatterns
           const result = await this.execAgentBrowser(sessionName, args, { cliArgv: true })
           this.notePassthroughFrameScope(sessionName, target.webContentsId, args, result)
           const routes = this.pageInterceptPatterns.get(sessionName)
           if (routes) {
             const check = () => this.requireLiveSession(sessionName, session)
-            const active = check().activeInterceptPatterns
             const keep = await updateRoutesFromExec(args, result, routes, active, check)
             if (keep) {
-              this.replaceRoutes(sessionName, session, keep.enabled, keep.active)
+              this.replaceRoutes(sessionName, session, keep, active)
             }
           }
           return result

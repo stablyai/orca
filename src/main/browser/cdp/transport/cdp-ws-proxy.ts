@@ -25,6 +25,7 @@ export class CdpWsProxy {
   private httpServer: Server | null = null
   private wss: WebSocketServer | null = null
   private client: WebSocket | null = null
+  private clientUsed = false
   private detachClientListeners: (() => void) | null = null
   private port = 0
   private readonly token = randomBytes(32).toString('hex')
@@ -45,7 +46,7 @@ export class CdpWsProxy {
     holdPaint: CapturePaintHold,
     guardFocus: AgentInputFocusGuard = async () => () => {},
     showAgentPointer: ShowAgentPointer = async () => {},
-    private readonly onClientGone?: () => void
+    private readonly onClientGone?: (used: boolean) => void
   ) {
     this.discovery = new CdpTargetDiscovery(webContents, this.responder, this.sessions, () =>
       this.getEndpoint()
@@ -200,7 +201,8 @@ export class CdpWsProxy {
     this.domFocusReplay.clear()
     this.pageCapture.clear()
     this.sessions.clear()
-    this.onClientGone?.()
+    this.onClientGone?.(this.clientUsed)
+    this.clientUsed = false
   }
 
   private handleClientMessage(client: WebSocket, raw: string): void {
@@ -217,6 +219,8 @@ export class CdpWsProxy {
       }
       return
     }
+    // The helper opens a short-lived version probe before connecting for real.
+    this.clientUsed ||= envelope.command.method !== 'Browser.getVersion'
     const clientId = envelope.command.id
     this.responder.recordRequestSessionId(client, clientId, envelope.command)
     // Refuse every step of a revoked helper, including reads.

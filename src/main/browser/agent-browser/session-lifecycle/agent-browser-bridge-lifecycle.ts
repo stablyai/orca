@@ -55,6 +55,7 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
     const session = this.requireLiveSession(name)
     const assertCurrent = () => this.requireLiveSession(name, session)
     const enabled = this.pageInterceptPatterns.get(name) ?? new Set<string>()
+    const active = session.activeInterceptPatterns
     const run = (commands: string[][]): Promise<unknown> => {
       assertCurrent()
       throwIfSignalAborted(signal)
@@ -81,11 +82,12 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
       run,
       commandError,
       (pattern) => {
-        assertCurrent().activeInterceptPatterns.add(pattern)
+        assertCurrent()
+        active.add(pattern)
         enabled.add(pattern)
         this.pageInterceptPatterns.set(name, enabled)
       },
-      session.activeInterceptPatterns
+      active
     )
     if (routes && enabled.size > routes.size) {
       await applyInterceptPatterns(
@@ -113,13 +115,15 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
   protected replaceRoutes(
     name: string,
     session: SessionState,
-    keep: Set<string>,
-    active = new Set<string>()
+    { enabled, active }: { enabled: Set<string>; active?: Set<string> },
+    source?: Set<string>
   ): void {
     // Publish the whole replacement at once so a guest swap never sees a partially pruned set.
-    this.requireLiveSession(name, session).activeInterceptPatterns = active
-    if (keep.size) {
-      this.pageInterceptPatterns.set(name, keep)
+    this.requireLiveSession(name, session)
+    session.activeInterceptPatterns =
+      active && session.activeInterceptPatterns === source ? active : new Set()
+    if (enabled.size) {
+      this.pageInterceptPatterns.set(name, enabled)
     } else {
       this.pageInterceptPatterns.delete(name)
     }
@@ -218,7 +222,7 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
         () => this.browserManager.holdPaintForCapture(webContentsId),
         () => this.browserManager.guardUserFocusForAgentInput(webContentsId),
         (input) => this.browserManager.showAgentPointer(wc, input),
-        () => this.forgetHelperState(sessionName, proxy)
+        (used) => used && this.forgetHelperState(sessionName, proxy)
       )
       const cdpEndpoint = await proxy.start()
 

@@ -112,6 +112,7 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
       throw this.createPageUnavailableError(sessionName)
     }
 
+    this.assertNotInterrupted(sessionName)
     // Recheck revocation before each helper spawn within a command.
     assertRemoteCliBrowserAccess(session.webContentsId)
     assertExpectedPageUrlForStep()

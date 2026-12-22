@@ -35,6 +35,7 @@ export abstract class AgentBrowserBridgeActionEffects extends AgentBrowserBridge
         assertRemoteCliBrowserAccess(target.webContentsId)
         assertExpectedPageUrlForStep()
       }
+      this.assertNotInterrupted(sessionName)
     }
     return deliver()
   }

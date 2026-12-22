@@ -33,7 +33,7 @@ export abstract class AgentBrowserBridgeState {
   protected readonly watchedPopupWebContentsIds = new Set<number>()
   protected readonly sessions = new Map<string, SessionState>()
   protected readonly commandQueues = new Map<string, QueuedCommand[]>()
-  protected readonly processingQueues = new Set<string>()
+  protected readonly processingQueues = new Map<string, QueuedCommand>()
   protected readonly agentBrowserBin: string
   protected readonly agentBrowserEnv: NodeJS.ProcessEnv
   // Startup spawns await it; agent commands come long after it lands.
@@ -192,11 +192,18 @@ export abstract class AgentBrowserBridgeState {
       .find((popup) => popup.webContentsId === webContentsId)
   }
 
+  protected assertNotInterrupted(name: string): void {
+    if (this.processingQueues.get(name)?.interrupted) {
+      throw new BrowserError('browser_dialog_opened', 'A dialog interrupted this command')
+    }
+  }
+
   // The socket can turn over between dispatch and reply, even during a single batch.
   protected forgetHelperState(name: string, proxy: SessionState['proxy']): void {
     const session = this.sessions.get(name)
     if (session?.proxy === proxy) {
-      session.activeInterceptPatterns.clear()
+      // Delayed acknowledgments may still write to the previous connection's set.
+      session.activeInterceptPatterns = new Set()
       session.hasDeltaBaseline = false
     }
   }

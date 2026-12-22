@@ -104,9 +104,12 @@ export function isInterceptRecovery(args: readonly string[]): Promise<boolean> {
       tokens[0] === 'console' ||
       tokens[0] === 'errors' ||
       tokens[0] === 'snapshot' ||
+      tokens[0] === 'screenshot' ||
       tokens[0] === 'get' ||
       tokens[0] === 'is' ||
-      (tokens[0] === 'network' && ['requests', 'request', 'route', 'unroute'].includes(tokens[1]))
+      (tokens[0] === 'network' &&
+        (['requests', 'request', 'route', 'unroute'].includes(tokens[1]) ||
+          (tokens[1] === 'har' && tokens[2] === 'stop')))
   )
 }
 
@@ -137,6 +140,7 @@ export async function updateRoutesFromExec(
   active: Set<string>,
   assertCurrent: () => void
 ): Promise<{ enabled: Set<string>; active?: Set<string> } | undefined> {
+  assertCurrent()
   if (args.length === 3 && args[0] === 'network' && args[1] === 'route' && enabled.has(args[2])) {
     active.add(args[2])
     return
