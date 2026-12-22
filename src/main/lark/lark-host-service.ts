@@ -5,11 +5,13 @@ import { listLarkAppStates } from './lark-app-runtime-states'
 import { recheckLarkApproval } from './lark-approval-recheck'
 import { recordLarkSendOutcome } from './lark-send-permission'
 import { LarkBridge } from './lark-bridge'
+import * as nativeProgress from './lark-native-progress'
 import type { LarkAppRuntimeState, LarkHostServiceDeps } from './lark-host-service-types'
 import { replyLarkNote, replyLarkText } from './lark-bridge-delivery'
 import {
   completeLarkOwnerPairing,
   createLarkPlaceNamer,
+  larkLocalBotNames,
   resolveLarkActorName
 } from './lark-identity-lookup'
 import {
@@ -38,7 +40,6 @@ export class LarkHostService {
   readonly router: LarkRouter
   readonly bridge: LarkBridge
   readonly placeNames: ReturnType<typeof createLarkPlaceNamer>
-  private readonly deps: LarkHostServiceDeps
   private readonly isEnabled: () => boolean
   private readonly appsCache = new Map<string, LarkAppCredential>()
   private readonly clients = new Map<string, LarkRestClient>()
@@ -49,8 +50,7 @@ export class LarkHostService {
   private started = false
   private closed = false
 
-  constructor(deps: LarkHostServiceDeps) {
-    this.deps = deps
+  constructor(private readonly deps: LarkHostServiceDeps) {
     this.isEnabled = deps.isEnabled ?? larkConnectorOn
     this.credentialStore =
       deps.credentialStore ??
@@ -58,10 +58,7 @@ export class LarkHostService {
     this.stateStore =
       deps.stateStore ?? new LarkStateStore(join(deps.userDataPath, 'lark-state.json'))
     this.placeNames = createLarkPlaceNamer(this.appsCache, this.clients, this.stateStore, deps)
-    const localBotName = (appId: string): string | undefined => {
-      const app = this.appsCache.get(appId)
-      return app && (this.deps.getBots().find((b) => b.id === app.botId)?.name ?? app.botName)
-    }
+    const localBotName = larkLocalBotNames(this.appsCache, deps.getBots)
     this.bridge = new LarkBridge({
       seam: deps.seam,
       host: deps.host,
@@ -69,6 +66,7 @@ export class LarkHostService {
       getClient: (appId) => this.clients.get(appId) ?? null,
       listConnectedAppIds: () => [...this.clients.keys()],
       getBotNameForApp: (appId) => localBotName(appId) ?? 'Orca',
+      nativeProgressEnabled: nativeProgress.consent(this.appsCache, deps.getBots),
       resolveLocalBotName: localBotName,
       resolveActorName: (appId, openId) =>
         resolveLarkActorName(appId, openId, {
@@ -209,7 +207,7 @@ export class LarkHostService {
     if (!credential.ownerOpenId) {
       this.router.ensurePairingCode(appId)
     }
-    this.clients.set(appId, client)
+    nativeProgress.registerClient(this.clients, client, this.stateStore.progress)
     this.bridge.startWatching(true)
     const started = await this.wsManager.connectApp({
       appId,
@@ -286,6 +284,7 @@ export class LarkHostService {
 
   private teardownAppMemory(appId: string): void {
     this.clearRetryTimer(appId)
+    this.clients.get(appId)?.nativeProgress.stop()
     ;[this.connectAttempts, this.approvalRecheckAt, this.appsCache, this.clients].forEach((m) =>
       m.delete(appId)
     )
@@ -318,6 +317,7 @@ export class LarkHostService {
     this.connectAttempts.clear()
     this.wsManager.disconnectAll()
     this.bridge.stopWatching()
+    this.clients.forEach((client) => client.nativeProgress.stop())
     ;[this.appsCache, this.clients, this.placeNames].forEach((m) => m.clear())
   }
 }

@@ -41,6 +41,10 @@ Expand the connected Feishu app under the bot’s **Connectors** and turn on **S
 
 Use **Stop** in the bubble to cancel that turn. The existing status card and final answer still work if the app or client lacks native progress support. For manual setup, keep the `card.action.trigger` callback enabled.
 
+Turning this off prevents new bubbles, including queued follow-ups that reuse an existing status card. Turns already running still finish their bubbles. Previously sent history remains visible.
+
+Before rolling back to a host without native progress support, turn this off, let active and queued tasks settle, and confirm in Feishu that all bubbles have closed. Keep the updated host online to retry any remaining closures. Older hosts cannot process closure receipts and may discard them when rewriting state. Recovery retains at most 50 receipts per app, and a crash before state is saved can also lose receipts, so automatic closure is best effort.
+
 ### Core Verification Checklist
 
 1. **Direct message:** Send `Summarize today's deploy` to your newly created app (for example `Scout`). Verify the `👀` reaction, live-updating status card with **Stop**, and final answer card.
@@ -86,6 +90,10 @@ Secrets (`App Secret`, tokens), message contents, usernames, and chat/org names 
 在机器人的「连接器」中展开已连接的飞书应用，开启「在飞书原生思考气泡中显示进度」。此选项默认关闭。下一次任务开始后，气泡会保留已向会话公开的操作和当前计划步骤。能看到会话的人都能查看这些记录。Orca 不会发送模型的私有推理或原始工具输出。
 
 点击气泡中的「终止」可停止对应任务。若飞书应用或客户端不支持此功能，原有进度卡片和最终回复仍然可用。手动配置时请保留 `card.action.trigger` 回调。
+
+关闭此选项后，新任务（包括复用原有进度卡片的排队追问）不再创建原生气泡，已开始的任务仍会完成其气泡。已经发送的历史不会删除。
+
+回退到不支持原生进度的旧版前，请先关闭此选项，等待运行中和排队任务结束，并在飞书中确认所有气泡均已关闭；若仍有气泡未关闭，请保留当前主机在线以重试。旧版主机不会处理这些关闭记录，重写状态文件后可能丢失尚未完成的恢复记录。恢复记录有每个应用 50 条的上限，异常退出发生在状态保存前也可能丢失记录，因此不能保证所有历史气泡都能自动关闭。
 
 ### 反馈问题与导出脱敏诊断信息
 

@@ -1,3 +1,6 @@
+import type { Bot } from '../../shared/bot-types'
+import type { LarkAppCredential } from './lark-credential-store'
+import type { LarkProgressRecovery } from './lark-progress-recovery'
 import { randomUUID } from 'node:crypto'
 import type { ConnectorTurnActivity } from '../../shared/connectors/connector-turn-activity-contract'
 import type { LarkRestClient } from './lark-rest-client'
@@ -158,11 +161,18 @@ export function clear(ui: LarkTurnUi, appId?: string): void {
 export function handle(
   ui: LarkTurnUi,
   client: LarkRestClient | null,
-  event: ConversationEvent
+  event: ConversationEvent,
+  enabled?: (appId: string) => boolean
 ): void {
   const slots = ui.turns.get(event.conversation.externalId)
-  if (!slots?.some((s) => s.meta.nativeProgressEnabled)) {
+  if (!slots) {
     return
+  }
+  if (event.kind === 'turn-started') {
+    const slot = slots.find((s) => s.turnId === event.at)
+    if (slot) {
+      slot.meta.nativeProgressEnabled = Boolean(enabled?.(slot.accountId))
+    }
   }
   if (event.kind === 'unlinked') {
     slots.forEach((s) => s.meta.progress?.finish(false))
@@ -230,4 +240,28 @@ export async function stop(
     }
   }
   return false
+}
+
+export function consent(apps: ReadonlyMap<string, LarkAppCredential>, bots: () => readonly Bot[]) {
+  return (appId: string): boolean => {
+    const app = apps.get(appId)
+    return Boolean(
+      app?.region === 'feishu' &&
+      bots()
+        .find((bot) => bot.id === app.botId)
+        ?.larkApps?.some(
+          (link) => link.appId === appId && link.region === 'feishu' && link.nativeProgress
+        )
+    )
+  }
+}
+
+export function registerClient(
+  clients: Map<string, LarkRestClient>,
+  client: LarkRestClient,
+  recovery: LarkProgressRecovery
+): void {
+  clients.get(client.appId)?.nativeProgress.stop()
+  client.nativeProgress.attach(recovery)
+  clients.set(client.appId, client)
 }

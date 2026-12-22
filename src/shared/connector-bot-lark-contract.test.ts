@@ -31,6 +31,31 @@ function baseBotRecord() {
 }
 
 describe('Feishu / Lark contracts and bot schema', () => {
+  it('retains consent only for the same app and region when replacing connections', () => {
+    const bot = BotSchema.parse({
+      ...baseBotRecord(),
+      larkApps: [
+        { appId: 'app_a', region: 'feishu', nativeProgress: true },
+        { appId: 'app_b', region: 'feishu', nativeProgress: true }
+      ]
+    })
+    const request = BotUpdate.parse({
+      botId: bot.id,
+      updates: {
+        larkApps: [
+          { appId: 'app_a', region: 'feishu', nativeProgress: false },
+          { appId: 'app_b', region: 'lark' },
+          { appId: 'app_c', region: 'feishu', nativeProgress: true }
+        ]
+      }
+    })
+    expect(applyBotUpdates(bot, request.updates).larkApps).toEqual([
+      { appId: 'app_a', region: 'feishu', nativeProgress: true },
+      { appId: 'app_b', region: 'lark', nativeProgress: undefined },
+      { appId: 'app_c', region: 'feishu', nativeProgress: undefined }
+    ])
+  })
+
   it('updates one Feishu preference against the current connections and preserves a concurrent change', () => {
     const bot = BotSchema.parse({
       ...baseBotRecord(),

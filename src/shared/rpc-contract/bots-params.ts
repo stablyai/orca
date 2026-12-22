@@ -316,6 +316,12 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     )
   }
   if (rest.larkApps) {
+    next.larkApps = rest.larkApps.map((app) => {
+      const stored = bot.larkApps?.find(
+        (link) => link.appId === app.appId && link.region === app.region
+      )
+      return { ...app, nativeProgress: stored?.nativeProgress }
+    })
     // Drop Lark access entries for apps removed from this record.
     const appIds = new Set(rest.larkApps.map((app) => app.appId))
     next.members = next.members.filter(

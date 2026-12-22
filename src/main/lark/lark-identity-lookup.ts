@@ -8,6 +8,16 @@ import { parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
 
+export function larkLocalBotNames(
+  apps: ReadonlyMap<string, LarkAppCredential>,
+  bots: () => readonly Bot[]
+): (appId: string) => string | undefined {
+  return (appId) => {
+    const app = apps.get(appId)
+    return app && (bots().find((bot) => bot.id === app.botId)?.name ?? app.botName)
+  }
+}
+
 /** Finds a person's display name from local metadata/member/seen data; null if unknown (never a raw open_id). */
 export function findLarkPersonName(
   appId: string,

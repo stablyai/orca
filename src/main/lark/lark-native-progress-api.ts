@@ -1,21 +1,81 @@
 import type { LarkProgressRecovery } from './lark-progress-recovery'
-import { asLarkRecord, asLarkString, type LarkHttpTransport } from './lark-http-transport'
+import {
+  asLarkRecord,
+  asLarkString,
+  isLarkTransientError,
+  LarkApiError,
+  LarkQuotaPausedError,
+  type LarkHttpTransport
+} from './lark-http-transport'
 
 const requestOptions = { progress: true, maxRateLimitRetries: 0, timeoutMs: 5000 }
 
 export class LarkNativeProgressApi {
   private recovery?: LarkProgressRecovery
+  private timer?: ReturnType<typeof setTimeout>
+  private retrying = false
+  private stopped = false
+  private retryDelayMs = 5000
   constructor(private readonly transport: LarkHttpTransport) {}
 
-  recover(store: LarkProgressRecovery): void {
+  attach(store: LarkProgressRecovery): void {
     this.recovery = store
+  }
+
+  recover(store: LarkProgressRecovery): void {
+    this.attach(store)
     this.retryPending()
   }
 
+  stop(): void {
+    this.stopped = true
+    clearTimeout(this.timer)
+    this.timer = undefined
+  }
+
   private retryPending(): void {
-    void this.recovery?.retry(this.transport.appId, (id, message, reason) =>
-      this.complete(id, message, reason)
+    if (this.stopped || this.retrying || this.timer || !this.recovery) {
+      return
+    }
+    this.retrying = true
+    void this.recovery
+      .retry(this.transport.appId, (id, message, reason) => {
+        if (this.stopped) {
+          throw new Error('Feishu progress client stopped')
+        }
+        return this.complete(id, message, reason)
+      })
+      .then((failure) => {
+        if (failure) {
+          this.scheduleRetry(failure.error)
+        } else {
+          this.retryDelayMs = 5000
+        }
+      })
+      .finally(() => {
+        this.retrying = false
+      })
+  }
+
+  private scheduleRetry(error: unknown): void {
+    if (this.stopped || this.timer) {
+      return
+    }
+    const pauseMs =
+      error instanceof LarkQuotaPausedError
+        ? error.resumeAt - Date.now()
+        : error instanceof LarkApiError
+          ? (error.retryAfterSec ?? 0) * 1000
+          : 0
+    this.timer = setTimeout(
+      () => {
+        this.timer = undefined
+        this.retryPending()
+      },
+      Math.max(this.retryDelayMs, pauseMs)
     )
+    this.timer.unref?.()
+    this.retryDelayMs = Math.min(this.retryDelayMs * 2, 300_000)
   }
 
   async create(chatId: string, originMessageId?: string) {
@@ -60,8 +120,13 @@ export class LarkNativeProgressApi {
     try {
       await this.complete(cotId, messageId, reason)
       this.closed(cotId)
-    } catch {
-      this.recovery?.defer(this.transport.appId, cotId, reason)
+    } catch (error) {
+      if (isLarkTransientError(error)) {
+        this.recovery?.defer(this.transport.appId, cotId, reason)
+        this.scheduleRetry(error)
+      } else {
+        this.closed(cotId)
+      }
     }
   }
 

@@ -1,19 +1,12 @@
+import { makeFakeSeam, makeFakeReplyJournal } from './lark-bridge.test-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
 import { answersThroughOutbox } from '../../shared/agent-session/journal/journal-connector-reply'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import type { Bot } from '../../shared/bot-types'
 import { makeTestBot } from '../bots/bot.test-fixture'
-import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
-import type {
-  ConversationEvent,
-  ConversationWatchListener
-} from '../external-conversations/external-conversation-events'
-import type { Delivery } from '../external-conversations/external-conversation-types'
-import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { FakeLarkServer } from './__tests__/fake-lark-server'
 import { LarkCredentialStore } from './lark-credential-store'
 import { LarkHostService } from './lark-host-service'
@@ -48,137 +41,6 @@ const groupMention = (messageId: string, chatId: string, thread = {}) => ({
     mentions: [{ key: '@_user_1', id: { open_id: 'ou_bot_scout' }, name: 'Scout' }]
   }
 })
-
-type RecordedStart = {
-  externalId: string
-  botId: string
-  prompt: string
-  role?: string
-  replyAccount?: string
-  noAccessCount: number
-}
-
-function makeFakeSeam() {
-  const listeners = new Set<ConversationWatchListener>()
-  const linked = new Set<string>()
-  const starts: RecordedStart[] = []
-  const sends: {
-    externalId: string
-    text: string
-    noAccessCount: number
-    replyAccount?: string
-  }[] = []
-  const answers: { externalId: string; promptId: string; answer: unknown }[] = []
-  const cancels: { externalId: string; turnId?: number }[] = []
-  let nextStartOutcome: Delivery | null = null
-  let nextSendOutcome: Delivery | null = null
-
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double implements only the seam methods LarkBridge calls.
-  const seam = {
-    watch: (_host: unknown, listener: ConversationWatchListener) => {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
-    linkedChat: (key: { externalId: string }) =>
-      linked.has(key.externalId) ? { sessionId: `sess_${key.externalId}` } : null,
-    start: async (
-      _host: unknown,
-      key: { externalId: string },
-      _deliveryId: string,
-      input: {
-        target: { botId: string }
-        prompt: string
-        reply?: { account: string }
-        asker?: { role: string; context: { kind: string }[] }
-      }
-    ) => {
-      const initial = nextStartOutcome ?? ({ outcome: 'accepted' } as const)
-      nextStartOutcome = null
-      if (initial.outcome === 'accepted') {
-        linked.add(key.externalId)
-      }
-      starts.push({
-        externalId: key.externalId,
-        botId: input.target.botId,
-        prompt: input.prompt,
-        role: input.asker?.role,
-        replyAccount: input.reply?.account,
-        noAccessCount: input.asker?.context.filter((c) => c.kind === 'no_access').length ?? 0
-      })
-      return { conversation: key, initial }
-    },
-    send: async (
-      _host: unknown,
-      key: { externalId: string },
-      _deliveryId: string,
-      msg: { text: string; reply?: { account: string }; asker?: { context: { kind: string }[] } }
-    ) => {
-      const outcome = nextSendOutcome ?? ({ outcome: 'accepted' } as const)
-      nextSendOutcome = null
-      sends.push({
-        externalId: key.externalId,
-        text: msg.text,
-        replyAccount: msg.reply?.account,
-        noAccessCount: msg.asker?.context.filter((c) => c.kind === 'no_access').length ?? 0
-      })
-      return outcome
-    },
-    answer: async (
-      _host: unknown,
-      key: { externalId: string },
-      promptId: string,
-      answer: unknown
-    ) => {
-      answers.push({ externalId: key.externalId, promptId, answer })
-      return { outcome: 'accepted' as const }
-    },
-    cancel: async (_host: unknown, key: { externalId: string }, _id?: string, turnId?: number) => {
-      cancels.push({ externalId: key.externalId, ...(turnId !== undefined ? { turnId } : {}) })
-      return { outcome: 'accepted' as const }
-    }
-  } as unknown as ExternalConversationSeam
-
-  const emit = (event: ConversationEvent) => {
-    for (const listener of listeners) {
-      listener(event)
-    }
-  }
-
-  return {
-    seam,
-    starts,
-    sends,
-    answers,
-    cancels,
-    emit,
-    setNextStartOutcome: (d: Delivery | null) => {
-      nextStartOutcome = d
-    },
-    setNextSendOutcome: (d: Delivery | null) => {
-      nextSendOutcome = d
-    }
-  }
-}
-
-function makeFakeReplyJournal() {
-  const rows: JournalConnectorReplyRow[] = []
-  const sentKeys: { account: string; deliveryId: string }[] = []
-  const journal: ConnectorReplyJournal = {
-    read: async () => [...rows],
-    readOwed: async (account) => rows.filter((r) => r.account === account && r.fill !== undefined),
-    fillOutcomes: async () => true,
-    sent: async (keys) => {
-      for (const k of keys) {
-        sentKeys.push(k)
-        const idx = rows.findIndex((r) => r.account === k.account && r.deliveryId === k.deliveryId)
-        if (idx !== -1) {
-          rows.splice(idx, 1)
-        }
-      }
-    }
-  }
-  return { journal, rows, sentKeys }
-}
 
 describe('LarkHostService + LarkBridge', () => {
   const dirs: string[] = []
@@ -301,7 +163,19 @@ describe('LarkHostService + LarkBridge', () => {
     await server.waitForClient(APP_SCOUT)
     await server.waitForClient(APP_PIP)
 
-    return { dir, server, service, credStore, stateStore, fake, replyOutbox, bots }
+    return {
+      dir,
+      server,
+      service,
+      credStore,
+      stateStore,
+      fake,
+      replyOutbox,
+      bots,
+      advanceNow: () => {
+        nowMs += 10_000
+      }
+    }
   }
 
   it('binds a native Stop to its authorized Feishu chat, bubble and original turn only', async () => {
@@ -327,6 +201,58 @@ describe('LarkHostService + LarkBridge', () => {
     await Promise.all([stop(), stop()])
     expect(fake.cancels).toEqual([{ externalId, turnId: 42 }])
     await vi.waitFor(() => expect(writes()[2]?.targetId).toContain('complete/ct_1'))
+  })
+
+  it('rechecks native progress consent when a queued follow-up starts on a retained card', async () => {
+    const { server, bots, fake, advanceNow } = await createHarness()
+    bots[1].larkApps = [{ appId: APP_PIP, region: 'feishu', nativeProgress: true }]
+    await server.pushEvent(APP_PIP, 'im.message.receive_v1', dmMessage('om_first', 'oc_dm', 'run'))
+    await vi.waitFor(() => expect(fake.starts).toHaveLength(1))
+    const conversation = {
+      source: 'lark' as const,
+      externalId: larkConversationExternalId(APP_PIP, 'oc_dm')
+    }
+    const pane = { conversation, worktreeId: 'folder:pip', paneKey: 'pane:1' }
+    fake.emit({ ...pane, kind: 'turn-started', at: 42, deliveryId: 'om_first' })
+    await vi.waitFor(() =>
+      expect(server.ops.some((op) => op.msgType === 'message_cot' && op.kind === 'patch')).toBe(
+        true
+      )
+    )
+    await server.pushEvent(APP_PIP, 'im.message.receive_v1', dmMessage('om_next', 'oc_dm', 'next'))
+    await vi.waitFor(() => expect(fake.sends).toHaveLength(1))
+    bots[1].larkApps = [{ appId: APP_PIP, region: 'feishu', nativeProgress: false }]
+    fake.emit({
+      ...pane,
+      kind: 'turn-ended',
+      at: 43,
+      turnId: 42,
+      stopReason: 'success',
+      stateOnly: true,
+      answerDeliveryId: 'om_first'
+    })
+    await vi.waitFor(() =>
+      expect(
+        server.ops.some(
+          (op) => op.msgType === 'message_cot' && op.content?.includes('RUN_FINISHED')
+        )
+      ).toBe(true)
+    )
+    server.ops.splice(0)
+    fake.emit({ ...pane, kind: 'turn-started', at: 44, deliveryId: 'om_next' })
+    advanceNow()
+    fake.emit({
+      ...pane,
+      kind: 'activity',
+      turnId: 44,
+      text: 'Follow-up marker'
+    })
+    await vi.waitFor(() =>
+      expect(
+        server.ops.some((op) => op.kind === 'patch' && op.content?.includes('Follow-up marker'))
+      ).toBe(true)
+    )
+    expect(server.ops.filter((op) => op.msgType === 'message_cot')).toEqual([])
   })
 
   it('routes 1:1 per appId order-independently, enforces per-app member scope, and ignores unmentioned top-level group chatter', async () => {

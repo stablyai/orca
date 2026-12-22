@@ -48,6 +48,7 @@ export type LarkBridgeDeps = {
   getClient: (appId: string) => LarkRestClient | null
   listConnectedAppIds: () => string[]
   getBotNameForApp: (appId: string) => string
+  nativeProgressEnabled?: (appId: string) => boolean
   resolveLocalBotName?: (appId: string) => string | undefined
   resolveActorName?: (appId: string, openId: string) => string
   getRouter: () => LarkRouter
@@ -270,7 +271,7 @@ export class LarkBridge {
       this.turnUi.bindTurnId(externalId, event.at, event.deliveryId)
     }
     const client = this.deps.getClient(parsed.appId)
-    nativeProgress.handle(this.turnUi, client, event)
+    nativeProgress.handle(this.turnUi, client, event, this.deps.nativeProgressEnabled)
     if (
       client &&
       (await handleLarkPromptSeamEvent({

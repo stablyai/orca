@@ -8,6 +8,7 @@ import {
   LarkQuotaPausedError
 } from './lark-http-transport'
 import { LarkApiError, LarkRestClient } from './lark-rest-client'
+import { LarkProgressRecovery } from './lark-progress-recovery'
 
 type RouteHandler = (req: IncomingMessage, body: string, res: ServerResponse) => void
 
@@ -47,11 +48,71 @@ describe('LarkRestClient', () => {
   const closers: (() => Promise<void>)[] = []
 
   afterEach(async () => {
+    vi.useRealTimers()
     setMainHttpClient(null)
     for (const close of closers.splice(0)) {
       await close()
     }
   })
+
+  it.each([
+    { stop: false, pending: [] },
+    { stop: true, pending: ['ct_early'] }
+  ])(
+    'recovers an early bubble after a transient closure failure unless stopped: $stop',
+    async ({ stop, pending }) => {
+      vi.useFakeTimers()
+      let unavailable = true
+      const completed: string[] = []
+      const client = new LarkRestClient({
+        appId: 'cli_progress_recovery',
+        appSecret: 'sec_fixture',
+        region: 'feishu',
+        fetchImpl: async (input) => {
+          const url = new URL(String(input))
+          if (url.pathname.includes('/tenant_access_token/')) {
+            return Response.json({ code: 0, tenant_access_token: 'tok_fixture', expire: 7200 })
+          }
+          if (url.pathname.includes('/complete/')) {
+            if (unavailable) {
+              return Response.json({ code: 503, msg: 'unavailable' }, { status: 503 })
+            }
+            completed.push(`${url.pathname}${url.search}`)
+            return Response.json({ code: 0 })
+          }
+          return Response.json({ code: 0, data: { cot_id: 'ct_early', message_id: 'om_early' } })
+        }
+      })
+      const recovery = new LarkProgressRecovery(() => {})
+      client.nativeProgress.attach(recovery)
+      try {
+        const bubble = await client.nativeProgress.create('oc_chat')
+        await client.nativeProgress.finish(bubble.cotId, bubble.messageId, 'done')
+        expect(recovery.snapshot()).toEqual([
+          {
+            appId: 'cli_progress_recovery',
+            cotId: 'ct_early',
+            messageId: 'om_early',
+            createdAt: expect.any(Number),
+            reason: 'done'
+          }
+        ])
+        unavailable = false
+        if (stop) {
+          client.nativeProgress.stop()
+        }
+        await vi.runOnlyPendingTimersAsync()
+        expect(recovery.snapshot().map((entry) => entry.cotId)).toEqual(pending)
+        expect(completed).toEqual(
+          stop
+            ? []
+            : ['/open-apis/im/v1/message_cot/complete/ct_early?message_id=om_early&reason=done']
+        )
+      } finally {
+        client.nativeProgress.stop()
+      }
+    }
+  )
 
   it('refreshes tenant_access_token proactively and retries once on expired token code 99991663', async () => {
     let tokenCalls = 0
