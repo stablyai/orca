@@ -306,7 +306,6 @@ test('stacked right panel: collapsed left controls do not overlap the panel head
   await shot(orcaPage, 'flow2-2-left-open')
 })
 
-// oxlint-disable-next-line no-empty-pattern -- manages its own restart session and repos
 test('stacked right panel: one seam spans the panel, and no frame shadow shows through the card', async ({
   orcaPage
 }) => {
@@ -324,7 +323,8 @@ test('stacked right panel: one seam spans the panel, and no frame shadow shows t
       const card = document.querySelector('[data-workspace-shell-content]')!
       const bounds = panel.getBoundingClientRect()
       const drawn = [...panel.children]
-        .filter((child) => getComputedStyle(child).borderBottomWidth === '1px')
+        // A fractional display scale computes the 1px line as less (0.67px at 150%).
+        .filter((child) => getComputedStyle(child).borderBottomWidth !== '0px')
         .map((child) => ({
           rect: child.getBoundingClientRect(),
           color: getComputedStyle(child).borderBottomColor
