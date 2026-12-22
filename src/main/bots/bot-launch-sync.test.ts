@@ -233,8 +233,9 @@ describe('bot launch settings apply on the next turn', () => {
     }
   })
 
-  it('moves only the group seats still on the saved launch, field by field, and keeps room picks', async () => {
+  it('moves every group seat the room did not pick for, field by field, and keeps room picks', async () => {
     const [sonnet, opus, haiku] = ['claude-sonnet-4-6', 'claude-opus-4-6', 'claude-haiku-4-5']
+    const older = 'claude-opus-4-5'
     const start = { model: sonnet, effort: 'medium' }
     let saved = makeTestBot({
       id: 'bot-seats',
@@ -242,9 +243,10 @@ describe('bot launch settings apply on the next turn', () => {
       folderWorkspaceId: 'home-bot-seats',
       launch: { model: sonnet, options: { effort: 'medium' } }
     })
-    const [room, thread, ownModel, ownEffort, former] = [
+    const [room, thread, stale, ownModel, ownEffort, former] = [
       'room',
       'thread',
+      'stale',
       'own-model',
       'own-effort',
       'former'
@@ -280,6 +282,8 @@ describe('bot launch settings apply on the next turn', () => {
       for (const id of [thread, ownModel, ownEffort, former]) {
         await seed(id, start)
       }
+      // Left behind by an earlier build, which never carried the bot's edits into its seats.
+      await seed(stale, { model: older, effort: 'low' })
       const member = (sessionId: string) => ({ botId: saved.id, sessionId })
       new BotGroupStore(db).put({
         id: 'group',
@@ -292,7 +296,7 @@ describe('bot launch settings apply on the next turn', () => {
         replyMode: { kind: 'all' },
         members: [member(room)],
         formerSessionIds: [former],
-        threads: [thread, ownModel, ownEffort].map((id) => ({
+        threads: [thread, stale, ownModel, ownEffort].map((id) => ({
           id: `bot-group-thread-${id}`,
           createdAt: 2,
           members: [member(id)]
@@ -345,21 +349,23 @@ describe('bot launch settings apply on the next turn', () => {
       const options = (id: string) => cur.store.getRecord(id)?.options
       const all = () => [room, thread, ownModel, ownEffort].map(options)
 
-      await pick(ownModel, 'model', haiku)
+      await pick(ownModel, 'model', older)
       await pick(ownEffort, 'effort', 'low')
       expect(saved.launch).toEqual({ model: sonnet, options: { effort: 'medium' } })
       const ownLow = { model: sonnet, effort: 'low' }
-      expect(all()).toEqual([start, start, { model: haiku, effort: 'medium' }, ownLow])
+      expect(all()).toEqual([start, start, { model: older, effort: 'medium' }, ownLow])
 
       await save({ model: sonnet, options: { effort: 'high' } })
       const high = { model: sonnet, effort: 'high' }
-      expect(all()).toEqual([high, high, { model: haiku, effort: 'high' }, ownLow])
+      expect(all()).toEqual([high, high, { model: older, effort: 'high' }, ownLow])
+
+      expect(options(stale)).toEqual(high)
 
       const running = await cur.workingSend()
       const next = { model: opus, effort: 'high' }
       await save({ model: opus, options: { effort: 'high' } })
       const lowNext = { model: opus, effort: 'low' }
-      expect(all()).toEqual([next, next, { model: haiku, effort: 'high' }, lowNext])
+      expect(all()).toEqual([next, next, { model: older, effort: 'high' }, lowNext])
       expect(options(former)).toEqual(start)
       expect(cur.host.agentRunning(room)).toBe(true)
       await cur.settleAccepted(running, 't-1')
@@ -368,12 +374,12 @@ describe('bot launch settings apply on the next turn', () => {
       setStructuredAgentSessionHost(cur.host)
       const nextPost = await cur.workingSend()
       expect(cur.dispatch.mock.calls.at(-1)![0].executionOptions).toMatchObject(next)
-      expect(options(ownModel)).toEqual({ model: haiku, effort: 'high' })
+      expect(options(ownModel)).toEqual({ model: older, effort: 'high' })
       await cur.settleAccepted(nextPost, 't-2')
 
       // Back on the agent's default, a seat's saved model is only what that default ran.
       await save(null)
-      expect([options(thread), options(ownModel)?.model]).toEqual([{}, haiku])
+      expect([options(thread), options(ownModel)?.model]).toEqual([{}, older])
       await pick(thread, 'model', haiku)
       await save({ model: sonnet })
       expect([options(room)?.model, options(thread)?.model]).toEqual([sonnet, haiku])
@@ -383,6 +389,16 @@ describe('bot launch settings apply on the next turn', () => {
       await pick('side-chat', 'model', opus)
       expect(saved.launch?.model).toBe(opus)
       expect([options(room)?.model, options(thread)?.model]).toEqual([opus, haiku])
+
+      // Once an edit replaces a pick, the same model run as the agent's default is not that pick.
+      await save({ model: haiku })
+      await save(null)
+      expect(options(thread)).toEqual({})
+      const fence = cur.store.getConversation(thread)!.currentFence
+      const ran = { sessionId: thread, fence, model: haiku, options: {}, models: undefined, now: 3 }
+      await cur.store.updateRecord(thread, { kind: 'ran-options', args: ran })
+      await save({ model: sonnet })
+      expect(options(thread)?.model).toBe(sonnet)
     } finally {
       vi.restoreAllMocks()
       setStructuredAgentSessionHost(null)

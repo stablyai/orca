@@ -27,19 +27,17 @@ export type LaunchOptionsEdit = {
 
 const LAUNCH_SEED_KEY_SET: ReadonlySet<string> = new Set(STRUCTURED_LAUNCH_SEED_OPTION_IDS)
 
-/** The seat's options after `edits`: a changed key moves only while the seat still runs the saved
- *  value, and a seat whose model moves keeps the picks its new model offers. */
+/** The seat's options after `edits`: a changed key moves unless the room picked another value, and a
+ *  seat whose model moves keeps the picks its new model offers. */
 function followSeatEdits(
   { provider, options = {}, pickedOptions }: SeatRecord,
   edits: readonly LaunchSeatEdit[]
 ): Options {
   let held = options
   for (const { saved, changed, options: bot } of edits) {
-    // With nothing saved, a seat's value is a pick or only what the agent's default ran.
+    // A value neither saved nor picked is what the agent's default ran, or an edit the seat missed.
     const follows = (key: string) =>
-      held[key] === undefined ||
-      held[key] === saved[key] ||
-      (saved[key] === undefined && held[key] !== pickedOptions?.[key])
+      held[key] === undefined || held[key] === saved[key] || held[key] !== pickedOptions?.[key]
     const next = { ...held }
     const take = (key: string) => {
       if (bot[key] === undefined) {
@@ -49,7 +47,8 @@ function followSeatEdits(
       }
     }
     const onBotModel = follows('model')
-    if (changed.includes('model') && onBotModel) {
+    // A seat left on an older saved model catches up on any edit, before it takes that model's effort.
+    if (onBotModel && (changed.includes('model') || saved.model !== undefined)) {
       take('model')
     }
     const { model } = next

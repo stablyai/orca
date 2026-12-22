@@ -33,14 +33,18 @@ export function replaceAgentSessionRecordOptions(
     return record
   }
   if ('options' in replacement) {
-    const { pendingModelChange: existingPending, ...rest } = record
+    const { pendingModelChange: existingPending, pickedOptions = {}, ...rest } = record
     const nextPending =
       replacement.pendingModelChange === undefined
         ? existingPending
         : (replacement.pendingModelChange ?? undefined)
+    const { options } = replacement
+    // A replaced pick is over, even if the same value comes back as a default.
+    const picks = Object.entries(pickedOptions).filter(([key, value]) => options[key] === value)
     return {
       ...rest,
-      options: { ...replacement.options },
+      options: { ...options },
+      ...(picks.length ? { pickedOptions: Object.fromEntries(picks) } : {}),
       ...(nextPending ? { pendingModelChange: nextPending } : {}),
       updatedAt: replacement.now
     }
@@ -105,7 +109,7 @@ export function pickAgentSessionOption(
     options: { ...record.options, [key]: value },
     ...(key === 'model' ? { pendingModelChange: null } : {})
   })
-  return { ...next, pickedOptions: { ...record.pickedOptions, [key]: value } }
+  return { ...next, pickedOptions: { ...next.pickedOptions, [key]: value } }
 }
 
 /** Fill only missing options for the still-current model; explicit picks always win. */

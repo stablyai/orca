@@ -67,8 +67,7 @@ function excludedNonHomeRoots(
 
 type BotSetup = Pick<Bot, 'agent' | 'launch'>
 
-/** Room and thread seats still on the bot's previous launch take the keys this save changed; a seat
- *  on another value was picked in its room and keeps it. */
+/** Room and thread seats take the keys this save changed, except a value picked in their room. */
 async function syncGroupSeats(
   runtime: OrcaRuntimeService,
   host: StructuredAgentSessionHost,
@@ -88,7 +87,7 @@ async function syncGroupSeats(
     ? (readBotGroupPermissionSessions(runtime).byBotId.get(botId) ?? [])
     : []
   const options = botEffectiveLaunchOptions(runtime.requireStore().getSettings(), committed)
-  // Batched so a bot in very many threads never holds the main process for a frame.
+  // Batched so writing very many seats never holds the main process for a frame.
   for (let i = 0; i < seatIds.length; i += SEAT_BATCH) {
     await host.mutations.applyLaunchOptionsBatch(seatIds.slice(i, i + SEAT_BATCH), {
       provider: committed.agent,
