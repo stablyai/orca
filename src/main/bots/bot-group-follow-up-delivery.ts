@@ -85,7 +85,6 @@ async function personTurnToJoin(
     opening.message.groupId !== message.groupId ||
     opening.message.threadId !== message.threadId ||
     opening.message.sequence >= message.sequence ||
-    opening.message.command ||
     !isBotGroupPersonPost(opening.message) ||
     isGroupTurnStopped(groups, opening.message, opening.turn)
   ) {

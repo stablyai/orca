@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { expect, it, onTestFinished, vi } from 'vitest'
+import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { BotGroup } from '../../shared/bots/bot-group'
+import { HOST_TEST_THREAD } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { createQueuedMessageTestRig } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -33,6 +36,7 @@ async function compactRoom() {
     sessionId: SESSION,
     agent: 'claude',
     restartable: true,
+    wrapAdapter: (scripted) => ({ ...scripted, steeringMode: () => 'inject' }),
     hostDeps: {
       assertQueuedMessageAllowed: (session, id) =>
         assertBotGroupQueuedMessageAllowed(groups.runtime, session, id)
@@ -83,7 +87,23 @@ async function compactRoom() {
     rig.dispatch.mock.calls.map(([{ body }]) =>
       body.blocks.map((block) => (block.type === 'text' ? block.text : '')).join('')
     )
-  return { bots, groups, store, group, rig, post, turnOf, waiting, compactions, said }
+  /** The turn a post opened, as the agent reports it. */
+  const turn = async (operationId: string, state: 'running' | 'completed') => {
+    rig.providerEvents().appendItem(
+      { provider: 'claude', sessionId: HOST_TEST_THREAD, uuid: 'work' },
+      {
+        kind: 'turn',
+        turnId: 'work',
+        state,
+        ...(state === 'completed' ? { outcome: 'success' as const } : {}),
+        userItemId: agentJournalSubmissionKey(operationId)
+      },
+      { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    rig.providerEvents().publish()
+    await rig.host.flushStreamedEvents(SESSION)
+  }
+  return { turn, bots, groups, store, group, rig, post, turnOf, waiting, compactions, said }
 }
 
 it('compacts the member it names and still hands it the posts from before', async () => {
@@ -103,16 +123,22 @@ it('compacts the member it names and still hands it the posts from before', asyn
 })
 
 it('waits behind running work, runs each of two in turn, and no later post steers into one', async () => {
-  const { rig, post, turnOf, waiting, compactions, said } = await compactRoom()
+  const { turn, rig, post, turnOf, waiting, compactions, said } = await compactRoom()
   const work = await post('@Scout Book a table.')
   await eventually(() => expect(said()).toHaveLength(1))
+  await turn(turnOf(work.id).operationId, 'running')
+  await rig.settleAccepted(turnOf(work.id).operationId, 'table')
   const first = await post('@Scout /compact')
   await waiting(first.id)
+  // The agent takes words mid-work, yet the command never asks to join the running turn.
+  expect(await rig.journal().queuedMessages.get(turnOf(first.id).operationId)).toMatchObject({
+    deliveryMode: 'queue'
+  })
   const second = await post('@Scout /compact')
   await waiting(second.id)
   expect(rig.compact).not.toHaveBeenCalled()
 
-  await rig.settleAccepted(turnOf(work.id).operationId, 'table')
+  await turn(turnOf(work.id).operationId, 'completed')
   await compactions(1)
   await waiting(second.id)
   const later = await post('@Scout And a taxi.')
