@@ -24422,6 +24422,20 @@
         "hoursMinutesSeconds": "{{hours}}시간 {{minutes}}분 {{seconds}}초",
         "minutesSeconds": "{{minutes}}분 {{seconds}}초",
         "seconds": "{{seconds}}초"
+      },
+      "workflowRun": {
+        "failed": "실패",
+        "running": "실행 중",
+        "queued": "대기 중",
+        "stopped": "중지됨",
+        "unknown": "상태 알 수 없음",
+        "notRun": "실행되지 않음",
+        "done": "완료",
+        "failedCount": "{{count}}개 실패",
+        "runFailed": "실행 실패",
+        "progress": "시작된 에이전트 {{total}}개 중 {{done}}개 완료",
+        "unphased": "에이전트",
+        "more": "+{{count}}개 더"
       }
     },
     "tab": {

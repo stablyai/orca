@@ -26463,6 +26463,20 @@
         "hoursMinutesSeconds": "{{hours}} ч {{minutes}} мин {{seconds}} с",
         "minutesSeconds": "{{minutes}} мин {{seconds}} с",
         "seconds": "{{seconds}} с"
+      },
+      "workflowRun": {
+        "failed": "Ошибка",
+        "running": "Выполняется",
+        "queued": "В очереди",
+        "stopped": "Остановлено",
+        "unknown": "Статус неизвестен",
+        "notRun": "Не запускалось",
+        "done": "Готово",
+        "failedCount": "С ошибкой: {{count}}",
+        "runFailed": "Запуск завершился ошибкой",
+        "progress": "Завершено агентов: {{done}} из {{total}} запущенных",
+        "unphased": "Агенты",
+        "more": "Ещё {{count}}"
       }
     },
     "tab": {

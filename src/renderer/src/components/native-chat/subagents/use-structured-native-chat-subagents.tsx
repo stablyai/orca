@@ -42,6 +42,7 @@ export function useStructuredNativeChatSubagents({
     background.workerDock?.open ||
     background.tasks.length ||
     background.children?.length ||
+    background.finishedRuns?.length ||
     background.incomplete
   )
   const strip = (

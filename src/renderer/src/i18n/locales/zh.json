@@ -24310,6 +24310,20 @@
         "hoursMinutesSeconds": "{{hours}} 小时 {{minutes}} 分 {{seconds}} 秒",
         "minutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
         "seconds": "{{seconds}} 秒"
+      },
+      "workflowRun": {
+        "failed": "失败",
+        "running": "运行中",
+        "queued": "排队中",
+        "stopped": "已停止",
+        "unknown": "状态未知",
+        "notRun": "未运行",
+        "done": "已完成",
+        "failedCount": "{{count}} 个失败",
+        "runFailed": "运行失败",
+        "progress": "已派发的 {{total}} 个智能体中 {{done}} 个已完成",
+        "unphased": "智能体",
+        "more": "另有 {{count}} 个"
       }
     },
     "tab": {

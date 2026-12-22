@@ -24733,6 +24733,20 @@
         "hoursMinutesSeconds": "{{hours}} h {{minutes}} min {{seconds}} s",
         "minutesSeconds": "{{minutes}} min {{seconds}} s",
         "seconds": "{{seconds}} s"
+      },
+      "workflowRun": {
+        "failed": "Fallido",
+        "running": "En ejecución",
+        "queued": "En cola",
+        "stopped": "Detenido",
+        "unknown": "Estado desconocido",
+        "notRun": "No ejecutado",
+        "done": "Completado",
+        "failedCount": "{{count}} con error",
+        "runFailed": "La ejecución falló",
+        "progress": "{{done}} de {{total}} agentes iniciados completados",
+        "unphased": "Agentes",
+        "more": "+{{count}} más"
       }
     },
     "tab": {

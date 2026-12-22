@@ -25586,6 +25586,20 @@
       },
       "groupMember": {
         "sendInRoom": "Send messages in the group chat."
+      },
+      "workflowRun": {
+        "failed": "Failed",
+        "running": "Running",
+        "queued": "Queued",
+        "stopped": "Stopped",
+        "unknown": "Status unknown",
+        "notRun": "Not run",
+        "done": "Done",
+        "failedCount": "{{count}} failed",
+        "runFailed": "Run failed",
+        "progress": "{{done}} of {{total}} dispatched agents done",
+        "unphased": "Agents",
+        "more": "+{{count}} more"
       }
     },
     "tab": {

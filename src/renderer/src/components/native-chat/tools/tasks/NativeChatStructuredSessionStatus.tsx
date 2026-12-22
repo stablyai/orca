@@ -65,6 +65,12 @@ export function NativeChatStructuredSessionStatus(props: {
     props.isVisible && props.backgroundTasks.show && Boolean(props.backgroundTasks.children?.length)
   )
   const { backgroundTasks, stop } = props
+  const { children, finishedRuns } = backgroundTasks
+  // Ended runs are listed to be read; they are not part of the running roster anywhere else.
+  const childViews = useMemo(
+    () => (finishedRuns ? [...(children ?? []), ...finishedRuns] : children),
+    [children, finishedRuns]
+  )
 
   const target = props.target ?? LOCAL
   // A paired host takes Clear and Stop from a client it counts as a person once it says it does; an
@@ -230,9 +236,7 @@ export function NativeChatStructuredSessionStatus(props: {
         unavailable={!feed.available}
         tasks={backgroundTasks.tasks}
         settledTasks={backgroundTasks.settledTasks}
-        {...(backgroundTasks.children
-          ? { childViews: backgroundTasks.children, childRowContext }
-          : {})}
+        {...(childViews ? { childViews, childRowContext } : {})}
         indicatorActive={backgroundTasks.isMonitoring}
         supportsTaskStop={backgroundTasks.supportsStop}
         offersStopAll={backgroundTasks.offersStopAll}

@@ -25512,6 +25512,20 @@
         "seconds": "{{seconds}} 秒",
         "minutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
         "hoursMinutesSeconds": "{{hours}} 小時 {{minutes}} 分 {{seconds}} 秒"
+      },
+      "workflowRun": {
+        "failed": "失敗",
+        "running": "執行中",
+        "queued": "排隊中",
+        "stopped": "已停止",
+        "unknown": "狀態未知",
+        "notRun": "未執行",
+        "done": "已完成",
+        "failedCount": "{{count}} 個失敗",
+        "runFailed": "執行失敗",
+        "progress": "已派發的 {{total}} 個代理中 {{done}} 個已完成",
+        "unphased": "代理",
+        "more": "另有 {{count}} 個"
       }
     },
     "tab": {

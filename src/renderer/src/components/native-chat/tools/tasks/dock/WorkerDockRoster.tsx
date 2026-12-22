@@ -34,6 +34,7 @@ import { useWorkerDockViewportReads } from './use-worker-dock-viewport-reads'
 import { useWorkerDockCardBudget } from './use-worker-dock-card-budget'
 import { useWorkerDockListWindow } from './use-worker-dock-list-window'
 import { useWorkerDockDetailReads } from './use-worker-dock-detail-reads'
+import { revealWorkerDockRow, useWorkerDockOpenState } from './use-worker-dock-open-state'
 import {
   WORKER_DOCK_FLOAT_CLASS,
   WORKER_DOCK_SURFACE_CLASS,
@@ -96,6 +97,7 @@ export function WorkerDockRoster(props: {
     counts: itemCounts
   } = useWorkerDockGroupedOrder(props.identities, props.rows)
   const [focused, setFocused] = useState<string | null>(null)
+  const { opened, openedByUser } = useWorkerDockOpenState()
   const clearing = props.identities.some(
     (row) => workerDockClearable(row) && props.pending.has(row.id)
   )
@@ -141,7 +143,7 @@ export function WorkerDockRoster(props: {
   const { expanded, rows, expandedDetail } = props
   useLayoutEffect(
     () => refade(),
-    [refade, expanded, listRows, budget, rows, rowWindow.totalSize, expandedDetail]
+    [refade, expanded, listRows, budget, rows, rowWindow.totalSize, expandedDetail, openedByUser]
   )
   // The leaving rows keep their order until they are gone.
   if (holding && !mounted) {
@@ -239,17 +241,13 @@ export function WorkerDockRoster(props: {
         if (props.expanded) {
           hold()
         }
-        const row =
-          event.target instanceof Element
-            ? event.target.closest<HTMLElement>('[data-worker-dock-row]')
-            : null
+        const row = revealWorkerDockRow(event.target)
         if (row) {
           const rowId = row.dataset.workerDockRow ?? null
           setFocused(rowId)
           if (rowId) {
             rememberFocus(rowId, row.closest('[data-native-chat-root]'))
           }
-          row.scrollIntoView({ block: 'nearest' })
         }
       }}
       onBlurCapture={() =>
@@ -284,7 +282,8 @@ export function WorkerDockRoster(props: {
             pill={pill}
             glyph={
               top
-                ? workerDockGlyph({ ...top, retired: topRow?.retired })
+                ? topRow?.workflow?.state !== 'stopped' &&
+                  workerDockGlyph({ ...top, retired: topRow?.retired })
                 : (unlisted || !ownShown) && 'running'
             }
             label={chip.label}
@@ -404,6 +403,7 @@ export function WorkerDockRoster(props: {
                     visible={props.visible}
                     pending={props.pending}
                     expandedDetail={props.expandedDetail}
+                    opened={opened}
                     onOpen={onOpen}
                     onAction={onAction}
                     elsewhere={elsewhere.order}

@@ -4,6 +4,7 @@ import { hasOnlyKeys, isChildWorkText, isRecord } from './agent-status-child-wor
 
 export const AGENT_CHILD_WORK_WORKFLOW_ENTRY_MAX = 200
 export const AGENT_CHILD_WORK_WORKFLOW_TEXT_MAX_LENGTH = 80
+export const AGENT_CHILD_WORK_WORKFLOW_ERROR_MAX_LENGTH = 160
 
 const AGENT_STATES = ['queued', 'running', 'done', 'failed'] as const
 
@@ -14,6 +15,8 @@ export type AgentChildWorkWorkflowAgent = {
   label: string
   phaseIndex?: number
   state: AgentChildWorkWorkflowAgentState
+  /** One line, only for a failed agent. */
+  error?: string
 }
 
 /** Counts cover every dispatched agent, including those the capped agent list leaves out. */
@@ -61,7 +64,8 @@ function decodeAgent(value: unknown): AgentChildWorkWorkflowAgent | null {
     label: value.label,
     ...(isCount(value.phaseIndex) ? { phaseIndex: value.phaseIndex } : {}),
     // A state from a newer host asserts nothing, like an agent that has not started.
-    state: AGENT_STATES.find((state) => state === value.state) ?? 'queued'
+    state: AGENT_STATES.find((state) => state === value.state) ?? 'queued',
+    ...(typeof value.error === 'string' && value.error ? { error: value.error } : {})
   }
 }
 
@@ -106,7 +110,9 @@ export function parseAgentChildWorkWorkflow(value: unknown): AgentChildWorkWorkf
   const agentsValid = value.agents.every(
     (agent) =>
       isRecord(agent) &&
-      hasOnlyKeys(agent, ['index', 'label', 'state'], ['phaseIndex']) &&
+      hasOnlyKeys(agent, ['index', 'label', 'state'], ['phaseIndex', 'error']) &&
+      (agent.error === undefined ||
+        isChildWorkText(agent.error, AGENT_CHILD_WORK_WORKFLOW_ERROR_MAX_LENGTH)) &&
       isLabel(agent.label) &&
       (agent.phaseIndex === undefined || isCount(agent.phaseIndex)) &&
       AGENT_STATES.some((state) => state === agent.state)
@@ -146,7 +152,8 @@ export function agentChildWorkWorkflowsEqual(
         agent.index === other.index &&
         agent.label === other.label &&
         agent.phaseIndex === other.phaseIndex &&
-        agent.state === other.state
+        agent.state === other.state &&
+        agent.error === other.error
       )
     })
   )
@@ -157,6 +164,10 @@ export function withoutAgentChildWorkWorkflows<T extends { workflow?: AgentChild
   views: T[]
 ): T[] {
   return views.some((view) => view.workflow !== undefined)
-    ? views.map(({ workflow: _workflow, ...view }) => view as T)
+    ? views.map((view) => {
+        const copy = { ...view }
+        delete copy.workflow
+        return copy
+      })
     : views
 }

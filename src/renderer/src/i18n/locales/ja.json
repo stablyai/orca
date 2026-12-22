@@ -24422,6 +24422,20 @@
         "hoursMinutesSeconds": "{{hours}}時間 {{minutes}}分 {{seconds}}秒",
         "minutesSeconds": "{{minutes}}分 {{seconds}}秒",
         "seconds": "{{seconds}}秒"
+      },
+      "workflowRun": {
+        "failed": "失敗",
+        "running": "実行中",
+        "queued": "待機中",
+        "stopped": "停止",
+        "unknown": "状態不明",
+        "notRun": "未実行",
+        "done": "完了",
+        "failedCount": "失敗 {{count}} 件",
+        "runFailed": "実行に失敗しました",
+        "progress": "起動済み Agent {{total}} 件中 {{done}} 件が完了",
+        "unphased": "Agent",
+        "more": "他 {{count}} 件"
       }
     },
     "tab": {

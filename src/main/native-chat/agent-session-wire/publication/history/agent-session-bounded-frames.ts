@@ -112,7 +112,7 @@ function isEmptyBatch(frame: HistoryFrame): frame is BatchFrame {
 /** Discard older rows from the least informative lists first; incomplete signals omissions. */
 function withoutOlderRows(state: AgentSessionBackgroundTaskState): AgentSessionBackgroundTaskState {
   let fitted = state
-  for (const list of ['settledTasks', 'children', 'tasks'] as const) {
+  for (const list of ['finishedRuns', 'settledTasks', 'children', 'tasks'] as const) {
     while (
       (fitted[list]?.length ?? 0) > 0 &&
       jsonBytes(fitted) > BOUNDED_FRAME_CONTENT_BUDGET_BYTES

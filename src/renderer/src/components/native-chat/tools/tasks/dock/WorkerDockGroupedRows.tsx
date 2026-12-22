@@ -1,7 +1,7 @@
 import { useLayoutEffect } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { NativeChatToolRunDrawnRow } from '../../runs/use-native-chat-tool-run-window'
-import { WorkerDockRow, type WorkerDockRowView } from './WorkerDockRow'
+import { WorkerDockRow, type WorkerDockOpenState, type WorkerDockRowView } from './WorkerDockRow'
 import { workerDockRowDetailAnnouncement } from './WorkerDockRowDetail'
 import type { WorkerDockExpandedDetail } from './worker-dock-open'
 import type { WorkerDockIdentity } from './worker-dock-groups'
@@ -25,6 +25,7 @@ export function WorkerDockGroupedRows({
   visible,
   pending,
   expandedDetail,
+  opened,
   onOpen,
   onAction,
   elsewhere,
@@ -46,6 +47,7 @@ export function WorkerDockGroupedRows({
   visible: boolean
   pending: ReadonlySet<string>
   expandedDetail?: WorkerDockExpandedDetail | null
+  opened: WorkerDockOpenState
   onOpen: (row: WorkerDockRowView, opener: HTMLElement) => void
   onAction: (row: WorkerDockRowView, action: 'stop' | 'clear') => void
   /** The Other chats rows, after `items` in the list's index order. */
@@ -102,6 +104,7 @@ export function WorkerDockGroupedRows({
           visible={visible}
           pending={row ? pending.has(row.id) : false}
           expandedDetail={expandedDetail?.id === identity.id ? expandedDetail : null}
+          opened={opened}
           onOpen={onOpen}
           onAction={onAction}
         />

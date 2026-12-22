@@ -2,6 +2,7 @@
 
 import {
   AGENT_CHILD_WORK_WORKFLOW_ENTRY_MAX,
+  AGENT_CHILD_WORK_WORKFLOW_ERROR_MAX_LENGTH,
   AGENT_CHILD_WORK_WORKFLOW_TEXT_MAX_LENGTH,
   type AgentChildWorkWorkflow,
   type AgentChildWorkWorkflowAgent,
@@ -31,6 +32,14 @@ function agentState(entry: Record<string, unknown>): AgentChildWorkWorkflowAgent
     entry.state === 'progress' || (entry.state === 'start' && entry.startedAt !== undefined)
   return started ? 'running' : 'queued'
 }
+
+/** What a capped agent list keeps first. */
+const KEEP_ORDER: readonly AgentChildWorkWorkflowAgentState[] = [
+  'failed',
+  'running',
+  'queued',
+  'done'
+]
 
 /** Each snapshot is complete. Undefined means this frame carried none, so the last one stands. */
 export function claudeWorkflowProgress(value: unknown): AgentChildWorkWorkflow | undefined {
@@ -66,11 +75,17 @@ export function claudeWorkflowProgress(value: unknown): AgentChildWorkWorkflow |
     if (phaseIndex !== undefined) {
       phaseAt(phaseIndex, entry.phaseTitle)
     }
+    const state = agentState(entry)
+    const error =
+      state === 'failed'
+        ? normalizeChildWorkText(entry.error, AGENT_CHILD_WORK_WORKFLOW_ERROR_MAX_LENGTH)
+        : undefined
     agents.set(index, {
       index,
       label: name,
       ...(phaseIndex !== undefined ? { phaseIndex } : {}),
-      state: agentState(entry)
+      state,
+      ...(error ? { error } : {})
     })
   }
   if (phases.size === 0 && agents.size === 0) {
@@ -90,7 +105,8 @@ export function claudeWorkflowProgress(value: unknown): AgentChildWorkWorkflow |
       .sort((a, b) => a.index - b.index)
       .slice(0, AGENT_CHILD_WORK_WORKFLOW_ENTRY_MAX),
     agents: [...agents.values()]
-      .sort((a, b) => a.index - b.index)
+      .sort((a, b) => KEEP_ORDER.indexOf(a.state) - KEEP_ORDER.indexOf(b.state))
       .slice(0, AGENT_CHILD_WORK_WORKFLOW_ENTRY_MAX)
+      .sort((a, b) => a.index - b.index)
   }
 }

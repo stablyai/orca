@@ -25389,6 +25389,20 @@
         "hoursMinutesSeconds": "{{hours}} h {{minutes}} min {{seconds}} s",
         "minutesSeconds": "{{minutes}} min {{seconds}} s",
         "seconds": "{{seconds}} s"
+      },
+      "workflowRun": {
+        "failed": "Échec",
+        "running": "En cours",
+        "queued": "En file d’attente",
+        "stopped": "Arrêté",
+        "unknown": "État inconnu",
+        "notRun": "Non exécuté",
+        "done": "Terminé",
+        "failedCount": "{{count}} en échec",
+        "runFailed": "L’exécution a échoué",
+        "progress": "{{done}} agents lancés terminés sur {{total}}",
+        "unphased": "Agents",
+        "more": "+{{count}} autres"
       }
     },
     "tab": {

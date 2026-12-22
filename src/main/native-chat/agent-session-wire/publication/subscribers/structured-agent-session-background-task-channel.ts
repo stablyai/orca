@@ -238,10 +238,17 @@ export class StructuredAgentSessionBackgroundTaskChannel {
   read(sessionId: string): AgentSessionBackgroundTaskState | null {
     const session = this.sessions.get(sessionId)
     const workerDock = this.deps.readWorkerDockPresence?.(sessionId)
-    const views = structuredRunningChildWork((session && this.readChildWork(sessionId)) ?? [])
+    const all = (session && this.readChildWork(sessionId)) ?? []
+    const views = structuredRunningChildWork(all)
+    // Settled records stay until the next user send, so an ended run is readable that long.
+    const listed = new Set(views.map((view) => view.id))
+    const finishedRuns = all.filter((view) => view.workflow && !listed.has(view.id))
     // Untracked work still needs a visible Stop.
     const incomplete = this.childWorkIncomplete(sessionId)
-    if (!session || (views.length === 0 && !incomplete && !workerDock)) {
+    if (
+      !session ||
+      (views.length === 0 && finishedRuns.length === 0 && !incomplete && !workerDock)
+    ) {
       return null
     }
     const stops = this.deps.adapter.backgroundTaskStops?.(sessionId)
@@ -255,6 +262,7 @@ export class StructuredAgentSessionBackgroundTaskChannel {
       ...(stops?.supportsTaskStop ? { supportsTaskStop: true } : {}),
       ...(stops?.supportsStopAll ? {} : { supportsStopAll: false }),
       children: views,
+      ...(finishedRuns.length > 0 ? { finishedRuns } : {}),
       ...(incomplete ? { incomplete: true } : {}),
       ...(commandDetailsAvailable.length > 0 ? { commandDetailsAvailable } : {})
     }
