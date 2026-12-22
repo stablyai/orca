@@ -391,6 +391,7 @@ it('rebuilds only the bot whose home record became a look-around run', () => {
   }
 })
 
+// #77471: #76723 scanned retained chats for Activity and queried origins per changed record.
 it.each(['added', 'dirty'])(
   'batches origins for %s chats and skips retained chats in Activity',
   async (action) => {
@@ -433,6 +434,7 @@ it.each(['added', 'dirty'])(
               sessionId,
               agentSessionConversationView({
                 ...record,
+                conversationName: 'Original',
                 location: { ...record.location, workspaceId }
               })
             )
@@ -443,10 +445,13 @@ it.each(['added', 'dirty'])(
             })
           }
 
+          closed.delete(ids[1]!)
+          closed.delete(ids[2]!)
           if (action === 'dirty') {
             commit(ids, false)
             index.base(bot)
             closed.delete(ids[0]!)
+            closed.add(ids[2]!)
             for (const [id, record] of records) {
               records.set(id, { ...record, conversationName: 'Renamed' })
             }
@@ -455,13 +460,29 @@ it.each(['added', 'dirty'])(
           return { db, index, base, bot, inputs, commit, ids }
         },
         ({ base, commit, ids, index, inputs, bot }) => {
-          const visits = vi.spyOn(base.chats, 'values')
+          const visits = [
+            vi.spyOn(base.chats, 'values'),
+            vi.spyOn(base.chats, 'keys'),
+            vi.spyOn(base.chats, 'entries'),
+            vi.spyOn(base.chats, 'forEach'),
+            vi.spyOn(base.chats, Symbol.iterator)
+          ]
           commit(ids, action === 'dirty')
-          expect([...recordedAutomationChatNames(index, inputs)]).toEqual(
-            action === 'dirty' ? [[ids[0], 'Renamed']] : []
+          expect([...recordedAutomationChatNames(index, inputs)].sort()).toEqual(
+            action === 'dirty'
+              ? [
+                  [ids[0], 'Renamed'],
+                  [ids[1], 'Renamed']
+                ]
+              : [
+                  [ids[1], 'Original'],
+                  [ids[2], 'Original']
+                ]
           )
           expect(index.base(bot)).toBe(base)
-          expect(visits).not.toHaveBeenCalled()
+          for (const visit of visits) {
+            expect(visit).not.toHaveBeenCalled()
+          }
         },
         {
           n: 5,
