@@ -46,7 +46,7 @@ export type BrowserPasswordFormScanner = {
 
 const FORM_TEXT_LIMIT = 2000
 const BUTTON_SELECTOR = 'button, input[type="submit"], input[type="button"], [role="button"]'
-const FORMLESS_BUTTON_LIMIT = 30
+const BUTTON_LIMIT = 30
 
 /** True when laid out with a box and not hidden by style; ancestors' display:none collapses the box. */
 export function isRenderedElement(element: Element): boolean {
@@ -100,15 +100,27 @@ function controlText(element: Element): string {
 
 function formTextOf(root: BrowserPasswordFormRoot): string {
   if (root instanceof HTMLFormElement) {
-    const buttonValues = Array.from(
-      root.querySelectorAll('input[type="submit"], input[type="button"]')
+    const controls = root.querySelectorAll<HTMLInputElement | HTMLButtonElement>(
+      'button[aria-label], input[type="submit"], input[type="button"]'
     )
-      .map(controlText)
-      .join(' ')
-    return `${(root.textContent ?? '').slice(0, FORM_TEXT_LIMIT)} ${buttonValues}`.toLowerCase()
+    const text = [(root.textContent ?? '').slice(0, FORM_TEXT_LIMIT)]
+    let labels = 0
+    for (const button of controls) {
+      if (button instanceof HTMLInputElement) {
+        text.push(button.value)
+      }
+      if (labels < BUTTON_LIMIT && button.type === 'submit' && button.form === root) {
+        const label = button.getAttribute('aria-label')
+        if (label) {
+          text.push(label.slice(0, 100))
+          labels++
+        }
+      }
+    }
+    return text.join(' ').toLowerCase()
   }
   return Array.from(root.querySelectorAll(BUTTON_SELECTOR))
-    .slice(0, FORMLESS_BUTTON_LIMIT)
+    .slice(0, BUTTON_LIMIT)
     .map((button) => controlText(button).slice(0, 100))
     .join(' ')
     .toLowerCase()
