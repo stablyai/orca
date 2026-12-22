@@ -139,7 +139,8 @@ describe('bare filename links in `ls -F` output', () => {
       'lrwxr-xr-x 1 user staff 9 Dec 21 10:00 my deploy@ -> target',
       'lrwxr-xr-x 1 user staff 9 Dec 21 10:00 my deploy@',
       'lrwxrwxrwx 1 user user  6 Dec 22 09:13 foo* -> target',
-      'lrwxrwxrwx 1 user user  9 Dec 21 10:00 deploy -> my run.sh*'
+      'lrwxrwxrwx 1 user user  9 Dec 21 10:00 deploy -> my run.sh*',
+      'lrwxrwxrwx - user 1734800000 deploy@ -> 22 Dec 09:12 target@'
     ]) {
       expect(extractTerminalFileLinkReadings(lineText), lineText).toEqual({
         links: [],

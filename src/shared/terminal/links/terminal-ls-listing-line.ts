@@ -196,13 +196,20 @@ export function createLsListingMarkClassifier(
         while (lineContentEnd > end && isSpaceOrTab(lineText[lineContentEnd - 1])) {
           lineContentEnd -= 1
         }
-        const nameStart = allowsFileMarks ? readLongListingNameStart(lineText, end, fileType) : null
+        const arrowIndex = fileType === 'l' ? lineText.indexOf(' -> ', end) : -1
+        const parsedNameStart = allowsFileMarks
+          ? readLongListingNameStart(lineText, end, fileType)
+          : null
+        const nameStart =
+          parsedNameStart !== null && (arrowIndex === -1 || parsedNameStart <= arrowIndex)
+            ? parsedNameStart
+            : null
         longListingPrefix = {
           end,
           fileType,
           allowsFileMarks,
           nameStart,
-          arrowIndex: fileType === 'l' ? lineText.indexOf(' -> ', nameStart ?? end) : -1,
+          arrowIndex,
           lineContentEnd
         }
       } else {
