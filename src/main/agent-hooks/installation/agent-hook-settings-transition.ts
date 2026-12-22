@@ -168,7 +168,13 @@ export function prepareAgentHookEdit(
       agents.push('hermes')
     }
     return agents.length
-      ? installManagedAgentHooks(result, { ...options, agents, userInitiated: explicitEnable })
+      ? installManagedAgentHooks(result, {
+          ...options,
+          agents,
+          userInitiated: explicitEnable,
+          // Rows list detected agents, which can live in folders the installer does not search.
+          skipCliCheck: row !== undefined
+        })
       : []
   }
   return {

@@ -7,7 +7,6 @@ import {
   startCodexHookHashLookup
 } from '../../trust/hooks/codex-hook-hash-lookup'
 import type { CodexHookAnswer } from '../../trust/hooks/codex-hook-trust-derivation'
-import { managedAgentHookEvents } from '../../../agent-hooks/installation/managed-agent-hook-status-report'
 import { reconcileRealHomeCodexHookEntries } from './codex-real-home-hook-install'
 
 type ReconcileConfig = {
@@ -148,7 +147,6 @@ function scheduleAccountRepair(): void {
       .catch((error: unknown) =>
         console.warn('[codex-hook-reconcile] Codex account repair failed:', error)
       )
-    void managedRepair.then(() => managedAgentHookEvents.emit('changed'))
   }
 }
 
@@ -166,9 +164,6 @@ async function runUntilSettled(): Promise<void> {
     if (!rerun) {
       running = null
       scheduleAccountRepair()
-      if (config?.isAdmitted?.()) {
-        managedAgentHookEvents.emit('changed')
-      }
       return
     }
   }
