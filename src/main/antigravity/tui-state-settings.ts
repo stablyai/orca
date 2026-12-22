@@ -128,44 +128,64 @@ async function withUnlockedCasSettings(
   })
 }
 
-export async function installLocalAntigravityTuiStateSettings(options?: {
-  runtimePath?: string
-  shouldContinue?: () => boolean
-}): Promise<void> {
-  const settingsPath = getSettingsPath()
-  const scriptPath = getAntigravityTuiStateScriptPath()
-  const markerPath = getMarkerPath()
-  const command =
-    process.platform === 'win32'
-      ? wrapWindowsGuardedBatchHookCommand(scriptPath, { stdinMayStayOpen: true })
-      : getAntigravityTuiStatePosixCommand(scriptPath)
-  let scriptWritten = false
-  let cancelled = false
-  const keepGoing = options?.shouldContinue
-  const shouldContinue = keepGoing ? () => !(cancelled ||= !keepGoing()) : undefined
+async function hostOptedOut() {
+  if (!(await lstat(getMarkerPath()).catch(() => null))) {
+    return false
+  }
+  const raw = await readFile(getSettingsPath(), 'utf8').catch(() => '')
+  const config = parseHooksJsonText(raw)
+  return !isManagedSlot(config?.title) && !isManagedSlot(config?.statusLine)
+}
 
-  await withUnlockedCasSettings(
-    settingsPath,
-    async ({ config, raw }) => {
-      const optedOut = (await lstat(markerPath).catch(() => null)) !== null
-      const result = config ? applyManagedAntigravityTuiState(config, command, { optedOut }) : null
-      if (!result?.installed) {
-        return
-      }
-      if (!scriptWritten) {
-        const script = getAntigravityTuiStateScript('local', options?.runtimePath)
-        await restoreManagedScript(scriptPath, script)
-        scriptWritten = true
-      }
-      if (result.changed) {
-        await writeHooksJsonAsync(settingsPath, result.config, { expectedRaw: raw, shouldContinue })
-      }
-      if (shouldContinue?.() !== false) {
-        await writeFile(markerPath, '').catch(() => undefined)
-      }
-    },
-    { shouldContinue }
-  )
+export function createTuiStateInstaller() {
+  let restored: Promise<void> | undefined
+  let optedOut: Promise<boolean> | undefined
+  return async function install(options: {
+    settingsPath?: string
+    markerPath?: string
+    runtimePath?: string
+    shouldContinue?: () => boolean
+  }) {
+    const settingsPath = options.settingsPath ?? getSettingsPath()
+    const scriptPath = getAntigravityTuiStateScriptPath()
+    const markerPath = options.markerPath ?? getMarkerPath()
+    const command =
+      process.platform === 'win32'
+        ? wrapWindowsGuardedBatchHookCommand(scriptPath, { stdinMayStayOpen: true })
+        : getAntigravityTuiStatePosixCommand(scriptPath)
+    let cancelled = false
+    const keepGoing = options.shouldContinue
+    const shouldContinue = keepGoing ? () => !(cancelled ||= !keepGoing()) : undefined
+
+    await withUnlockedCasSettings(
+      settingsPath,
+      async ({ config, raw }) => {
+        const marked = (await lstat(markerPath).catch(() => null)) !== null
+        const skip =
+          marked || Boolean(options.settingsPath && (await (optedOut ??= hostOptedOut())))
+        const result = config
+          ? applyManagedAntigravityTuiState(config, command, { optedOut: skip })
+          : null
+        if (!result?.installed) {
+          return
+        }
+        await (restored ??= restoreManagedScript(
+          scriptPath,
+          getAntigravityTuiStateScript('local', options.runtimePath)
+        ))
+        if (result.changed) {
+          await writeHooksJsonAsync(settingsPath, result.config, {
+            expectedRaw: raw,
+            shouldContinue
+          })
+        }
+        if (!marked && shouldContinue?.() !== false) {
+          await writeFile(markerPath, '', { flag: 'wx' }).catch(() => undefined)
+        }
+      },
+      { shouldContinue }
+    )
+  }
 }
 
 export async function removeLocalAntigravityTuiStateSettings(

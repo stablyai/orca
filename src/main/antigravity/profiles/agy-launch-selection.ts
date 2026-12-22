@@ -1,7 +1,14 @@
 import { InFlightPromiseDedupe } from '../../../shared/concurrency/in-flight-promise-dedupe'
+import { AGY_HOST_SELECTION } from '../agy-account-selection'
 import { hasSecretStore } from '../../../shared/secure-storage/secret-store'
-import { vaultFile, waiting } from './antigravity-profile-upgrade'
-import { profileAccounts, SIGN_IN_AGAIN } from './antigravity-profile-accounts'
+import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import { pendingLogins, vaultFile, waiting } from './antigravity-profile-upgrade'
+import {
+  profileAccounts,
+  readManagedLogin,
+  selectedRow,
+  SIGN_IN_AGAIN
+} from './antigravity-profile-accounts'
 import assert from 'node:assert/strict'
 import { homedir } from 'node:os'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -38,11 +45,64 @@ async function awaitPublication(data: string, id?: string) {
   }
   throw new PublicationPending(waiting)
 }
+
+function launchAccounts(data: string, retry: boolean) {
+  return hasSecretStore() ? profileAccounts(data).read(retry) : awaitPublication(data)
+}
+
+type Answer = 'signedIn' | 'signedOut' | 'unknown' | null
+const checks = new InFlightPromiseDedupe<Answer>(0)
+export const loginRevision = () =>
+  agyProfileRoutingEnabled() ? AGY_HOST_SELECTION.selectionRevision() : null
+
+// The background probe and detection can resolve the same launch home at different times.
+export function signInSnapshot() {
+  let last: { home: string; revision: number | null; answer: Promise<Answer> } | undefined
+  return (home: string) => {
+    const revision = loginRevision()
+    if (!last || last.home !== home || last.revision !== revision) {
+      last = { home, revision, answer: selectedAgySignIn(home) }
+    }
+    return last.answer
+  }
+}
+
+/** Only System default may consult the computer login. Leave pending imports untouched. */
+export async function selectedAgySignIn(home: string): Promise<Answer> {
+  if (!agyProfileRoutingEnabled()) {
+    return null
+  }
+  try {
+    const data = getProfileUserDataPath()
+    return await checks.run(JSON.stringify([data, home, loginRevision()]), () =>
+      readSignIn(data, home)
+    )
+  } catch {
+    return 'unknown'
+  }
+}
+
+async function readSignIn(data: string, home: string): Promise<Answer> {
+  const state = await launchAccounts(data, false)
+  const row = state && selectedRow(state)
+  if (!state || !row) {
+    return null
+  }
+  if (row.needsReauth) {
+    return 'signedOut'
+  }
+  if (row.retiring) {
+    return 'unknown'
+  }
+  const login = row.pending
+    ? await pendingLogins(data, state)(row.id)
+    : await readManagedLogin(state, row.id, home, data, false)
+  return login ? 'signedIn' : 'unknown'
+}
+
 async function launch(data: string, home: string, retry: boolean) {
-  const { read, locked, load, publish } = profileAccounts(data)
-  if (hasSecretStore()) {
-    await read(retry)
-  } else if (!(await awaitPublication(data))) {
+  const { locked, load, publish } = profileAccounts(data)
+  if (!(await launchAccounts(data, retry))) {
     return null
   }
   return locked(async () => {

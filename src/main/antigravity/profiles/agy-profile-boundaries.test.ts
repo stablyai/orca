@@ -199,18 +199,79 @@ async function login(subject: string) {
   return { id, dir: antigravityProfileDir(data, id) }
 }
 
+it.skipIf(process.platform === 'win32')(
+  'cleans saved hooks before reporting a host removal error',
+  async () => {
+    const service = new AntigravityHookService()
+    await service.install()
+    const { dir } = await login('saved')
+    const hooks = () => read(dir, 'config', 'hooks.json').then(JSON.parse)
+    const savedSettings = () => read(dir, cli, 'settings.json').then(JSON.parse)
+    expect(await hooks()).toHaveProperty('orca-status')
+    expect(await savedSettings()).toHaveProperty('title')
+    const settings = join(app, 'settings.json')
+    const original = await read(settings)
+    await fs.rename(settings, join(home, 'settings.json'))
+    await fs.symlink(join(home, 'settings.json'), settings)
+    await expect(service.remove()).rejects.toThrow('Refusing to modify symlinked settings')
+    expect(await read(settings)).toBe(original)
+    expect(await hooks()).not.toHaveProperty('orca-status')
+    expect(await savedSettings()).not.toHaveProperty('title')
+  }
+)
+
+it('reports incomplete changes but keeps host hooks working with a damaged account list', async () => {
+  const service = new AntigravityHookService()
+  await service.install()
+  const { dir } = await login('saved')
+  const list = join(data, 'antigravity-profiles', '.accounts.json')
+  const accounts = await read(list)
+  await fs.writeFile(list, '{')
+  const failure = 'Could not update hooks for saved Antigravity accounts'
+  await expect(service.remove()).rejects.toThrow(failure)
+  expect((await readAntigravityHookStatus()).managedHooksPresent).toBe(false)
+  expect(JSON.parse(await read(dir, 'config', 'hooks.json'))).toHaveProperty('orca-status')
+  await expect(service.install()).rejects.toThrow(failure)
+  expect((await readAntigravityHookStatus()).managedHooksPresent).toBe(true)
+  const file = join(external, 'config', 'hooks.json')
+  const raw = await read(file)
+  const stale = JSON.parse(raw)
+  stale['orca-status'].PreInvocation[0].command = '/old/.orca/agent-hooks/antigravity-hook.sh'
+  await fs.writeFile(file, `${JSON.stringify(stale, null, 2)}\n`)
+  await service.refreshManagedScripts()
+  expect(await read(file)).toBe(raw)
+  await fs.writeFile(list, accounts)
+  expect((await service.remove()).state).toBe('not_installed')
+})
+
+it('respects a removed host title on first login and later installs', async () => {
+  const service = new AntigravityHookService()
+  await service.install()
+  await fs.writeFile(join(app, 'settings.json'), '{}')
+  const { dir } = await login('opted-out')
+  const settings = () => read(dir, cli, 'settings.json').then(JSON.parse)
+  expect(await settings()).not.toHaveProperty('title')
+  await service.install()
+  expect(await settings()).not.toHaveProperty('title')
+})
+
 it('reuses one private installation ID and reconciles hooks on first login, restart, edit and removal', async () => {
   const service = new AntigravityHookService()
   const hooks = join('config', 'hooks.json')
   await fs.writeFile(join(external, hooks), '{"user":true}')
-  expect((await service.install()).state).toBe('not_installed')
+  expect((await service.install()).state).toBe('installed')
+  const title = async (dir: string) => JSON.parse(await read(dir, cli, 'settings.json')).title
+  expect(await title(external)).toBeDefined()
   const a = await login('first')
   expect((await readAntigravityHookStatus()).state).toBe('installed')
+  if (process.platform !== 'win32') {
+    const db = 'conversation_summaries.db'
+    expect(await fs.readlink(join(a.dir, cli, db))).toBe(join(app, db))
+  }
   const installation = await read(a.dir, cli, 'installation_id')
   expect(installation).toMatch(/^[a-f0-9-]{36}$/)
-  expect(await fs.readdir(app)).toEqual(
-    process.platform === 'win32' ? [] : ['mcp_oauth_tokens.json']
-  )
+  expect(await title(a.dir)).toEqual(await title(external))
+  expect(await fs.readdir(app)).not.toContain('installation_id')
   await fs.writeFile(join(app, 'installation_id'), 'invalid')
   const b = await login('second')
   expect(await read(b.dir, cli, 'installation_id')).toBe(installation)
@@ -218,7 +279,6 @@ it('reuses one private installation ID and reconciles hooks on first login, rest
   verified.delete(a.dir)
   verified.delete(b.dir)
   expect((await readAntigravityHookStatus()).state).toBe('installed')
-  expect((await service.installRemote(Object.create(null), '/home/remote')).state).toBe('error')
   await fs.writeFile(join(a.dir, hooks), '{"new":1}')
   expect((await service.install()).state).toBe('installed')
   expect(JSON.parse(await read(a.dir, hooks)).new).toBe(1)
@@ -236,11 +296,18 @@ it('reuses one private installation ID and reconciles hooks on first login, rest
   expect((await readAntigravityHookStatus()).state).toBe('installed')
   expect((await service.remove()).state).toBe('not_installed')
   expect(JSON.parse(await read(a.dir, hooks))).toEqual({ new: 1 })
+  expect(await title(external)).toBeUndefined()
+  expect(await title(a.dir)).toBeUndefined()
+  expect(JSON.parse(await read(external, hooks))).toEqual({ user: true })
+  const prior = await read(external, hooks)
   await fs.rename(join(a.dir, 'config'), join(a.dir, 'prior'))
   await fs.symlink(join(external, 'config'), join(a.dir, 'config'), 'junction')
-  await expect(service.install()).rejects.toThrow()
-  expect(await read(external, hooks)).toBe('{"user":true}')
-  expect(await fs.readdir(join(external, 'config'))).toEqual(['hooks.json'])
+  await expect(profileHooks.reconcile('install')).rejects.toThrow()
+  expect(await read(external, hooks)).toBe(prior)
+  expect((await fs.readdir(join(external, 'config'))).sort()).toEqual([
+    'hooks.json',
+    'hooks.json.bak'
+  ])
 })
 
 it('reuses verified hooks and retains no installation content after a cancelled install', async () => {
@@ -250,7 +317,7 @@ it('reuses verified hooks and retains no installation content after a cancelled 
   expect((await profileHooks.reconcile('install')).state).toBe('installed')
   await fs.writeFile(join(dir, 'config', 'hooks.json'), JSON.stringify({ pad: 'x'.repeat(65536) }))
   await profileHooks.reconcile('refresh')
-  await profileHooks.reconcile('install', () => false)
+  await profileHooks.reconcile('install', { shouldContinue: () => false })
   expect(verified.get(dir)).toBeDefined()
   expect(verified.get(dir)).not.toHaveProperty('install')
 })
@@ -272,7 +339,7 @@ it('rejects a profile swapped between validation and opening its config', async 
       return open(home, parts, options, verify)
     }
   )
-  await expect(service.install()).rejects.toThrow()
+  await expect(profileHooks.reconcile('install')).rejects.toThrow()
   expect(await read(hooks)).toBe('{"external":true}')
 })
 
@@ -344,13 +411,15 @@ it('rejects linked Business destinations and clears invalid stale logins', async
   for (const target of [app, managed]) {
     const snapshot = async () =>
       Promise.all(
-        (await fs.readdir(target))
-          .sort()
-          .map(async (name) => [
+        (await fs.readdir(target)).sort().map(async (name) => {
+          const path = join(target, name)
+          const entry = await fs.lstat(path)
+          return [
             name,
-            (await fs.stat(join(target, name))).mode,
-            await read(target, name)
-          ])
+            entry.mode,
+            entry.isSymbolicLink() ? await fs.readlink(path) : await read(path)
+          ]
+        })
       )
     await fs.writeFile(join(target, token), credential('native'))
     await fs.writeFile(join(target, `${token}-unified`), 'other')

@@ -12,11 +12,13 @@ import {
   resolveAgentPlatformProject
 } from './antigravity-agent-platform-project'
 import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
+import { loginRevision, selectedAgySignIn } from './profiles/agy-launch-selection'
 import { agyCredentialPresence } from './agy-credential-presence'
 import { agyHomeUsesGateway } from './agy-non-google-auth'
 import { antigravityUserHome } from './antigravity-chat-user-skills'
 
 type DetectSources = {
+  readSelected?: typeof selectedAgySignIn
   /** The saved config; null while it is malformed or being saved. */
   config: () => AntigravityChatAuthConfig | null
   launchEnv: () => Promise<Readonly<Record<string, string>>>
@@ -54,19 +56,34 @@ export async function detectAntigravityChatAuth(
   const agyGateway = sources.agyGateway ?? agyHomeUsesGateway
   const [env, key] = await Promise.all([sources.launchEnv(), sources.apiKeyStatus()])
   const homePath = antigravityUserHome(env)
-  // Enterprise also needs its license's project, which only Settings knows, so only a Google
-  // account reads as ready from the login alone.
-  const [personal, gatewayAvailable, adcAvailable] = await Promise.all([
-    agyLogin(homePath, env),
-    agyGateway(homePath, env),
-    isFile(agentPlatformCredentialsFile(env))
-  ])
-  // Only a Google method runs on agy's own login; a key or gcloud chat doesn't need it signed in.
-  const google = method === null || method === 'oauth-personal' || method === 'oauth-business'
-  const agySignedOut = google ? (sources.agySignedOut?.() ?? null) : null
-  // A switch to gcloud keeps a saved project, as the apply does; Enterprise's is its own.
+  const adcAvailable = await isFile(agentPlatformCredentialsFile(env))
   const saved = config && config.method !== 'oauth-business' ? config : {}
   const project = adcAvailable ? (await resolveAgentPlatformProject(saved, env)).project : null
+  let selected: Awaited<ReturnType<typeof selectedAgySignIn>> = 'unknown'
+  let personal = false
+  let gatewayAvailable = false
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const revision = loginRevision()
+    const answer = await (sources.readSelected ?? selectedAgySignIn)(homePath)
+    const [login, gateway] =
+      answer === null
+        ? await Promise.all([agyLogin(homePath, env), agyGateway(homePath, env)])
+        : [answer === 'signedIn', false]
+    if (revision === loginRevision()) {
+      selected = answer
+      personal = login
+      gatewayAvailable = gateway
+      break
+    }
+  }
+  // Only a Google method runs on agy's own login; a key or gcloud chat doesn't need it signed in.
+  const google = method === null || method === 'oauth-personal' || method === 'oauth-business'
+  const agySignedOut =
+    selected === null
+      ? sources.agySignedOut?.()
+      : selected === 'unknown'
+        ? null
+        : selected === 'signedOut'
   return {
     method,
     googleSignIn: { personal, business: false },
@@ -77,6 +94,6 @@ export async function detectAntigravityChatAuth(
     adc: { available: adcAvailable, project },
     gateway: { available: gatewayAvailable },
     ...(sources.agyVersion ? { agyVersion: sources.agyVersion() } : {}),
-    ...(agySignedOut !== null ? { agySignedOut } : {})
+    ...(google && agySignedOut != null ? { agySignedOut } : {})
   }
 }

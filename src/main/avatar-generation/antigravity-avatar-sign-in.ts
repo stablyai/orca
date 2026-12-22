@@ -2,6 +2,7 @@
 // generation loads and runs it.
 import { ANTIGRAVITY_SIGN_IN_LIMIT_MS } from '../../shared/avatar-generation/avatar-generation-contract'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { selectedAgySignIn } from '../antigravity/profiles/agy-launch-selection'
 import { agyCredentialPresence } from '../antigravity/agy-credential-presence'
 import {
   agyHomeCanAuthWithoutGoogleLogin,
@@ -22,6 +23,10 @@ const AGY_LOGIN_ELSEWHERE = [
 
 /** Only when agy could do nothing but open Google's sign-in page; anything unreadable is not that. */
 async function agySignedOut(env: NodeJS.ProcessEnv): Promise<boolean> {
+  const selected = await selectedAgySignIn(antigravityUserHome(env))
+  if (selected !== null) {
+    return selected === 'signedOut'
+  }
   if (envHasGeminiApiKey(env) || AGY_LOGIN_ELSEWHERE.some((name) => envValue(env, name)?.trim())) {
     return false
   }

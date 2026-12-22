@@ -78,7 +78,7 @@ describe('isolated Antigravity profile trust grant and worker removal', () => {
     vi.stubEnv('USERPROFILE', profileUserDataDir)
   })
 
-  it('grants only into committed managed profiles and short-circuits default, SSH, and WSL', async () => {
+  it('routes trust to the execution host or the selected local profile', async () => {
     const home = profileUserDataDir
     const ws = join(home, 'project')
     fs.mkdirSync(ws)
@@ -94,15 +94,16 @@ describe('isolated Antigravity profile trust grant and worker removal', () => {
         ...ctx
       })
     const original = readFileSync(profA.settingsPath, 'utf8')
-    for (const ctx of [
-      { connectionId: 'ssh-1', antigravityManagedRoute: routeA },
-      { wslDistro: 'Ubuntu', antigravityManagedRoute: routeA },
-      {}
-    ]) {
-      expect(await grant(ctx)).toEqual({})
-      expect(readFileSync(profA.settingsPath, 'utf8')).toBe(original)
-    }
+    expect(await grant({ connectionId: 'ssh-1' })).toEqual({
+      agentWorkspaceTrust: { workspacePath: ws }
+    })
     expect(fs.existsSync(join(home, '.gemini'))).toBe(false)
+    await grant({})
+    const settings = join(home, '.gemini', 'antigravity-cli', 'settings.json')
+    expect(JSON.parse(readFileSync(settings, 'utf8')).trustedWorkspaces).toEqual([
+      fs.realpathSync(ws)
+    ])
+    expect(readFileSync(profA.settingsPath, 'utf8')).toBe(original)
     await grant({ antigravityManagedRoute: routeA })
     expect(JSON.parse(readFileSync(profA.settingsPath, 'utf8'))).toEqual({
       trustedWorkspaces: ['/user/keep', ws],
@@ -136,7 +137,7 @@ describe('isolated Antigravity profile trust grant and worker removal', () => {
     expect(readFileSync(settingsPath, 'utf8')).toBe('{}')
   })
 
-  it('removes only verified private profile entries on the worker and retains external/tampered rows', async () => {
+  it('removes host and verified profile entries while retaining unrelated and tampered rows', async () => {
     const u = profileUserDataDir
     const led = join(u, 'ledger.json')
     const ws = join(u, 'worktree')
@@ -144,6 +145,10 @@ describe('isolated Antigravity profile trust grant and worker removal', () => {
     fs.mkdirSync(extDir)
     const [pA, pB, pPend, pHard, pBad] = ['AcctA', 'B', 'pending', 'hard', 'bad'].map(makeProfile)
     const ext = join(extDir, 'settings.json')
+    const local = join(u, '.gemini', 'antigravity-cli')
+    fs.mkdirSync(local, { recursive: true })
+    const host = join(local, 'settings.json')
+    writeJson(host, { trustedWorkspaces: [ws, '/user'] })
     const victim = join(u, 'hardlink-victim.json')
     fs.symlinkSync(join(u, 'external'), profiles.antigravityProfileDir(u, 'AcctLink'))
     writeJson(ext, { trustedWorkspaces: [ws] })
@@ -160,7 +165,7 @@ describe('isolated Antigravity profile trust grant and worker removal', () => {
     const unsafe = [pB, pPend, pHard, pBad].map((p) => p.settingsPath)
     const kept = [ext, alias('accta'), alias('AcctLink'), ...unsafe]
     const ledger = createAgentTrustOwnershipLedger(() => led, resolve)
-    for (const cfg of [pA.settingsPath, gone, ...kept]) {
+    for (const cfg of [host, pA.settingsPath, gone, ...kept]) {
       ledger.record(cfg, ws, ws)
     }
     const root = join(u, 'antigravity-profiles')
@@ -180,6 +185,7 @@ describe('isolated Antigravity profile trust grant and worker removal', () => {
     expect((await req('relative/not-allowed')).ok).toBe(false)
     expect(await req(u)).toEqual({ id: 2, ok: true })
 
+    expect(JSON.parse(readFileSync(host, 'utf8')).trustedWorkspaces).toEqual(['/user'])
     expect(JSON.parse(readFileSync(pA.settingsPath, 'utf8'))).toEqual({
       trustedWorkspaces: ['/user/kept'],
       model: 'a'

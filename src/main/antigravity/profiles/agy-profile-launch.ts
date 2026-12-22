@@ -1,13 +1,15 @@
+import { linkTerminalHistory } from './agy-terminal-history'
+export { sharedAgyHistory } from './agy-terminal-history'
 import { AGY_FILE_STORAGE } from './agy-file-storage'
 import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
 import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
 import assert from 'node:assert/strict'
-import { mkdir, readdir, realpath, stat, writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import * as credentials from '../native-credential-codec'
 import { decodeUtf8CredentialBytes } from '../native-file-credential-stage'
 import { privateEntry, readPrivateBytes } from '../antigravity-private-file'
 import { pinAgyWorkerPath } from './agy-worker-path'
-import { antigravityUserHome, linkAntigravityFolder } from '../antigravity-chat-user-skills'
+import { antigravityUserHome } from '../antigravity-chat-user-skills'
 import { homedir } from 'node:os'
 import { scrubAgyOrcaHomeEnvironment } from '../antigravity-agy-orca-home-environment'
 import { isNativeExecutable, resolveAgyBinary } from './agy-isolation-binary'
@@ -102,33 +104,6 @@ async function managedAgyBinary(
   }
   await assertCommitted(profile)
   return { ...result, unified }
-}
-
-export const sharedAgyHistory = (home = homedir()) =>
-  join(home, '.gemini', ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME)
-
-async function linkTerminalHistory(profile: string, home: string) {
-  const links: { link: string; target: string }[] = []
-  for (const name of ['conversations', 'brain']) {
-    const shared = join(sharedAgyHistory(home), name)
-    await mkdir(shared, { recursive: true, mode: 0o700 })
-    const target = await realpath(shared)
-    assert((await stat(target)).isDirectory(), `Expected a history folder at ${shared}.`)
-    const link = join(antigravityProfileAppDataDir(profile), name)
-    const entry = await privateEntry(link)
-    if (entry?.isSymbolicLink() && (await realpath(link).catch(() => null)) === target) {
-      continue
-    }
-    const occupied = entry && !entry.isSymbolicLink()
-    if (occupied && (!entry.isDirectory() || (await readdir(link)).length)) {
-      throw new Error(`${link} is not empty. Move it aside and try again.`)
-    }
-    links.push({ link, target })
-  }
-  for (const { link, target } of links) {
-    await linkAntigravityFolder(link, target, process.platform)
-    assert((await privateEntry(link))?.isSymbolicLink())
-  }
 }
 
 export async function resolveAgyProfileLaunch(

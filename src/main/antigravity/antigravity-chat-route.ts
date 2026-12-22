@@ -23,6 +23,7 @@ import {
 } from './antigravity-host-acp-version'
 import { checkAntigravityHostAcp, forgetAntigravityHostAcpChecks } from './antigravity-host-acp'
 import { antigravityUserHome } from './antigravity-chat-user-skills'
+import { selectedAgySignIn } from './profiles/agy-launch-selection'
 import { agyCredentialPresence } from './agy-credential-presence'
 import {
   agyAuthEnvironmentFingerprint,
@@ -274,7 +275,8 @@ export const lastAntigravityAgySignedOut = (): boolean | null =>
 export async function antigravityAgySignIn(
   input: AcpHostBackendInput,
   now: () => number = Date.now,
-  isCurrent?: () => boolean
+  isCurrent?: () => boolean,
+  readSelected = selectedAgySignIn
 ): Promise<AntigravityAgySignIn> {
   const invocationKey = agyInvocationKey(input)
   if (latestSignInInvocationKey !== invocationKey) {
@@ -282,11 +284,14 @@ export async function antigravityAgySignIn(
   }
   const invocationSeq = activeInvocationSeq
   const generation = agyLoginGeneration
-  const context = agyAuthContext(input.settings.antigravityChatAuth, input)
+  const selected = await readSelected(input.homePath)
+  const context = selected ? null : agyAuthContext(input.settings.antigravityChatAuth, input)
   if (await hasLiveSignInProof(input.command, context, now)) {
     return isCurrent?.() === false ? 'unknown' : 'signedIn'
   }
-  const answer = await readAgySignIn(input)
+  const answer = !isAbsolute(input.command)
+    ? 'notInstalled'
+    : (selected ?? (await readAgySignIn(input)))
   if (isCurrent?.() === false) {
     return 'unknown'
   }
@@ -296,16 +301,13 @@ export async function antigravityAgySignIn(
       : 'unknown'
   }
   lastAgySignIn = answer
-  if (answer === 'signedIn' || answer === 'signedOut') {
+  if (answer !== 'notInstalled' && (answer !== 'unknown' || selected !== null)) {
     publishAntigravitySignInAuth(answer)
   }
   return answer
 }
 
 async function readAgySignIn(input: AcpHostBackendInput): Promise<AntigravityAgySignIn> {
-  if (!isAbsolute(input.command)) {
-    return 'notInstalled'
-  }
   const childEnv = resolveProviderChildEnv(input, process.env)
   const homePath = antigravityUserHome(childEnv)
   const probe = { ...input, homePath, defaultEnv: input.settings.agentDefaultEnv?.antigravity }

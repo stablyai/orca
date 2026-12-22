@@ -1,3 +1,4 @@
+import type { ProfileAccounts } from './antigravity-profile-metadata'
 import assert from 'node:assert/strict'
 import type { BigIntStats } from 'node:fs'
 import { stat } from 'node:fs/promises'
@@ -11,10 +12,15 @@ import { openPinnedSubdirectory } from '../antigravity-orca-home-config-sync'
 import { privateEntry, readPrivateBytes } from '../antigravity-private-file'
 import { getAntigravityManagedCommand, getAntigravityManagedScriptPath } from '../hook-command'
 import type { AntigravityHookService as Hooks } from '../hook-service'
+import {
+  createTuiStateInstaller,
+  removeLocalAntigravityTuiStateSettings
+} from '../tui-state-settings'
 import { parseTree } from 'jsonc-parser'
 import { refreshAntigravityHookEntries } from '../hook-entry-refresh'
 import * as bundle from '../hooks-json-bundle'
 import * as paths from './antigravity-profile-paths'
+type Install = ReturnType<typeof createTuiStateInstaller>
 type Mode = 'status' | 'install' | 'remove' | 'refresh'
 type Verified = { status: Status; key?: string }
 export const verified = new Map<string, Verified>()
@@ -25,8 +31,14 @@ function missing(dir: string): Status {
   const state = 'not_installed'
   return { agent: 'antigravity', state, managedHooksPresent: false, configPath, detail: null }
 }
-function profileHookStatus(): Status {
+function profileHookStatus(host?: Status): Status {
   const statuses = Array.from(verified.values(), (v) => v.status)
+  if (host) {
+    if (!statuses.length) {
+      return host
+    }
+    statuses.unshift(host)
+  }
   const first = statuses[0] ?? missing('')
   const error = statuses.find((s) => s.state === 'error')
   const mixed = statuses.some((s) => s.state !== first.state)
@@ -60,7 +72,13 @@ export function createProfileHooks(configStatus: typeof Hooks.configStatus) {
     }
     return { status, next }
   }
-  async function update(data: string, dir: string, mode: Mode, current: () => boolean) {
+  async function update(
+    data: string,
+    dir: string,
+    mode: Mode,
+    current: () => boolean,
+    install: Install
+  ) {
     const identity = await paths.profileDirectoryIdentity(dir)
     await paths.requireAntigravityProfile(data, basename(dir), homedir())
     const verifyHome = async (path: string) => {
@@ -69,6 +87,32 @@ export function createProfileHooks(configStatus: typeof Hooks.configStatus) {
       assert.equal(await paths.profileDirectoryIdentity(dir), identity)
     }
     const options = { create: mode === 'install', rejectLinks: true }
+    if (mode === 'install' || mode === 'remove') {
+      const app = await openPinnedSubdirectory(
+        dir,
+        [paths.ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME],
+        options,
+        verifyHome
+      )
+      if (app) {
+        try {
+          await app.assertStillContained()
+          const settingsPath = join(app.dirPath, 'settings.json')
+          const markerPath = join(app.dirPath, 'antigravity-tui-state.installed')
+          if (mode === 'install') {
+            await install({
+              settingsPath,
+              markerPath,
+              shouldContinue: current
+            })
+          } else if (current()) {
+            await removeLocalAntigravityTuiStateSettings(settingsPath, markerPath)
+          }
+        } finally {
+          await app.close()
+        }
+      }
+    }
     const pinned = await openPinnedSubdirectory(dir, ['config'], options, verifyHome)
     if (!pinned) {
       return { status: missing(dir) }
@@ -119,9 +163,15 @@ export function createProfileHooks(configStatus: typeof Hooks.configStatus) {
       await pinned.close()
     }
   }
-  async function reconcileOne(data: string, dir: string, mode: Mode, current: () => boolean) {
+  async function reconcileOne(
+    data: string,
+    dir: string,
+    mode: Mode,
+    current: () => boolean,
+    install: Install
+  ) {
     try {
-      const result = await update(data, dir, mode, current)
+      const result = await update(data, dir, mode, current, install)
       if (current()) {
         verified.set(dir, result)
       }
@@ -131,16 +181,46 @@ export function createProfileHooks(configStatus: typeof Hooks.configStatus) {
       throw error
     }
   }
-  async function reconcile(mode: Mode, shouldContinue = () => true) {
+  async function reconcile(
+    mode: Mode,
+    options: {
+      host?: Status | Promise<Status>
+      shouldContinue?: () => boolean
+      install?: Install
+    } = {}
+  ) {
+    const { host, shouldContinue = () => true, install = createTuiStateInstaller() } = options
     if (mode === 'install' || mode === 'remove') {
       desired = mode
+    }
+    let status: Status | undefined
+    let failure: { error: unknown } | undefined
+    try {
+      status = await host
+    } catch (error) {
+      failure = { error }
     }
     const current = () =>
       shouldContinue() && (mode === 'status' || mode === 'refresh' || mode === desired)
     const { profileAccounts } = await import('./antigravity-profile-accounts.js')
     const data = getProfileUserDataPath()
     const store = profileAccounts(data)
-    const state = mode === 'status' ? await store.load() : await store.read()
+    let state: ProfileAccounts | null
+    try {
+      state = mode === 'status' ? await store.load() : await store.read()
+    } catch (cause) {
+      verified.clear()
+      if (failure) {
+        throw failure.error
+      }
+      if (mode === 'install' || mode === 'remove') {
+        throw new Error('Could not update hooks for saved Antigravity accounts. Try again.', {
+          cause
+        })
+      }
+      const result = status ?? missing('')
+      return { ...result, detail: result.detail ?? 'Could not check saved Antigravity accounts.' }
+    }
     const active = state?.accounts.filter(
       (row) => !row.pending && !row.needsReauth && !row.retiring
     )
@@ -150,27 +230,28 @@ export function createProfileHooks(configStatus: typeof Hooks.configStatus) {
         verified.delete(dir)
       }
     }
-    const errors: unknown[] = []
     for (const dir of live) {
       if (!current()) {
         break
       }
       try {
-        const run = () => reconcileOne(data, dir, mode, current)
+        const run = () => reconcileOne(data, dir, mode, current, install)
         await (mode === 'status' ? run() : paths.withAntigravityProfileLock(dir, run))
       } catch (error) {
-        errors.push(error)
+        if (mode !== 'status') {
+          failure ??= { error }
+        }
       }
     }
-    if (mode !== 'status' && errors.length) {
-      throw new AggregateError(errors, 'Could not reconcile Antigravity profile hooks.')
+    if (failure) {
+      throw failure.error
     }
-    return profileHookStatus()
+    return profileHookStatus(status)
   }
   // The login transaction already holds this profile's lock.
   async function afterLogin(data: string, dir: string) {
     const mode = desired
-    await reconcileOne(data, dir, mode, () => mode === desired)
+    await reconcileOne(data, dir, mode, () => mode === desired, createTuiStateInstaller())
   }
   return { reconcile, afterLogin }
 }

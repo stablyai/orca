@@ -1,3 +1,5 @@
+import { writeAntigravityChatSettings } from './antigravity-chat-account'
+import type { AntigravityChatAuthConfig } from '../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { AGY_FILE_STORAGE } from './profiles/agy-file-storage'
 import { readAgyHostLogin } from './agy-login-copy'
 import { stagedNonGoogle } from './agy-non-google-auth'
@@ -123,6 +125,7 @@ export async function agyDiscoveryHomeArgs(
   folder: string,
   sourceHome?: string,
   options?: {
+    auth?: AntigravityChatAuthConfig
     google?: boolean
     includeUserGatewayConfig?: boolean
     env?: NodeJS.ProcessEnv
@@ -185,9 +188,11 @@ export async function agyDiscoveryHomeArgs(
     const env = options?.env ?? process.env
     const shortcut = probe && (envValue(env, 'AGY_LLM_GATEWAY_URL')?.trim() || adc(env))
     const settings =
-      probe && !shortcut
-        ? await stage(join(from, name), join(target, name))
-        : await copyFile(join(from, name), join(target, name)).catch(ignoreMissing)
+      managed && options?.auth?.method === 'oauth-business'
+        ? await writeAntigravityChatSettings(home, options.auth, {}, undefined, target)
+        : probe && !shortcut
+          ? await stage(join(from, name), join(target, name))
+          : await copyFile(join(from, name), join(target, name)).catch(ignoreMissing)
     const user = gateway ? await stage(join(sourceHome, config), join(home, config)) : undefined
     await (managed ? login(sourceHome, target) : shareAntigravityInstallationId(from, target))
     if (managed || shortcut || (probe && (await stagedNonGoogle(env, settings, user)))) {
