@@ -39,6 +39,7 @@ import { getBrowserHostRequestRegistry } from '../../browser-host/leases/browser
 
 import { RuntimeBrowserDriverController } from '../../browser/driver/runtime-browser-driver-controller'
 import { RemoteDesktopTerminalFloor } from '../layout/remote-desktop-terminal-floor'
+import { TerminalFreshLayoutGuards } from '../layout/terminal-fresh-layout-guards'
 import type { StatsCollector } from '../../../stats/collector'
 import { RuntimeRemoteFetchController } from '../../repositories/runtime-remote-fetch-controller'
 import { RuntimeWorktreeBaseReconciliation } from '../../workspaces/metadata/runtime-worktree-base-reconciliation'
@@ -291,11 +292,11 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
     hostShowsTerminal: (ptyId) =>
       this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID && this.isOwnerPtyId(ptyId),
     applyLayout: async (ptyId, target) => {
-      this.freshSubscribeGuard.add(ptyId)
+      const releaseFreshLayout = this.freshSubscribeGuard.acquire(ptyId)
       try {
         return await this.enqueueLayout(ptyId, target)
       } finally {
-        this.freshSubscribeGuard.delete(ptyId)
+        releaseFreshLayout()
       }
     }
   })
@@ -325,7 +326,7 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
   protected layoutQueues = new Map<string, LayoutQueueEntry>()
 
   // The first subscribe creates the layout entry; bypass the missing-entry short circuit until that enqueue resolves.
-  protected freshSubscribeGuard = new Set<string>()
+  protected readonly freshSubscribeGuard = new TerminalFreshLayoutGuards()
 
   protected stats: StatsCollector | null = null
 

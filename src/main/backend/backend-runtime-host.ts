@@ -1,8 +1,5 @@
 import { BackendTerminalPreview } from './backend-terminal-preview'
-import {
-  installBackendWindowsGitEnvironment,
-  registerBackendCatalogIpcHandlers
-} from './backend-catalog-ipc-registration'
+import { installBackendWindowsGitEnvironment } from './backend-catalog-ipc-registration'
 import type { BackendDocumentOperation } from './backend-document-peers'
 import type { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
 import {
@@ -46,15 +43,10 @@ import { BackendCoreProfileShutdown } from './core-profile-shutdown'
 import type { BackendExposedCoreServices } from './core-runtime'
 import { activateBackendRuntime } from './core-runtime-activation'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
-import {
-  installBackendAgentStatusPublisher,
-  registerBackendCoreIpcHandlers
-} from './backend-core-ipc-registration'
-import { registerBackendIntegrationIpcHandlers } from './backend-integration-ipc-registration'
+import { installBackendAgentStatusPublisher } from './backend-core-ipc-registration'
+import { registerBackendIpcRows } from './backend-ipc-rows'
 import { installBackendJiraBridge, readBackendJiraImage } from './backend-jira-bridge'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
-import { installBackendDesktopSync } from './backend-desktop-sync'
-import { installBackendWindowHost } from './backend-window-host'
 import { prepareDesktopBackendSecrets } from './desktop-backend-secret-store'
 import type { BackendServiceCleanup } from './service-composition'
 import { configureBackendWslHostsGate, createBackendWslStartup } from './backend-wsl-startup'
@@ -79,6 +71,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   let activatedRuntime: OrcaRuntimeService | undefined
   let activatedStore: Store | undefined
   let activatedServices: BackendExposedCoreServices | undefined
+  let profileSaveDelayed = false
   let closeObservability: () => Promise<void> = () => Promise.resolve()
   const profileShutdown = new BackendCoreProfileShutdown()
   // Before any gate read: backend-entry ignores inherited env, so take main's resolved gate.
@@ -141,6 +134,10 @@ export async function startDesktopBackendRuntimeHost(args: {
         }
         await prepareBackendFirstRunEducation(store, config)
       },
+      onPersistenceSaveDelayChanged: (delayed) => {
+        profileSaveDelayed = delayed
+        void notifyHost({ op: 'profileSaveDelay', delayed })
+      },
       runQuitHandlers,
       onProgress: progress,
       exposeRuntime(runtime, store, services) {
@@ -160,39 +157,24 @@ export async function startDesktopBackendRuntimeHost(args: {
   }
   const runtime = activatedRuntime
   const store = activatedStore
+  // Reseed initial or replacement save-delay state so a restarted backend clears stale delay banners.
+  void notifyHost({ op: 'profileSaveDelay', delayed: profileSaveDelayed })
   setNetworkProxySettingsSource(() => store.getSettings())
   registerCleanup(() => setNetworkProxySettingsSource(null))
   registerCleanup(installBackendJiraBridge(control, abortSignal))
   terminalIpcHost.attachRuntime(runtime)
   const previews = new BackendTerminalPreview(runtime)
   registerCleanup(() => previews.dispose())
-  const hasLiveDesktopRenderer = (): boolean => coreIpcHost.syntheticSenderCount() > 0
-  let onCoreIpcSenderCleanup: ((senderId: number) => void) | undefined
-  const ipcOptions = {
+  const onCoreIpcSenderCleanup = registerBackendIpcRows({
     userDataPath: config.paths.userData,
-    rewatchMountedPaths: (paths: ReadonlySet<string>) =>
-      void notifyHost({ op: 'rewatchMountedPaths', paths: [...paths] }),
-    registrar: coreIpcHost.registrar,
+    coreIpcHost,
     runtime,
     store,
     services: activatedServices,
-    hasLiveDesktopRenderer,
     hostSend,
-    callHost
-  }
-  registerBackendCoreIpcHandlers({
-    ...ipcOptions,
-    hostTrash: (path) => callHost({ op: 'trash', path }).then(() => {}),
-    onSenderCleanupRegistered: (cb) => {
-      onCoreIpcSenderCleanup = cb
-    }
-  })
-  registerCleanup(registerBackendCatalogIpcHandlers(ipcOptions))
-  registerCleanup(installBackendDesktopSync(ipcOptions, notifyHost))
-  registerCleanup(installBackendWindowHost(ipcOptions).dispose)
-  registerBackendIntegrationIpcHandlers({
-    ...ipcOptions,
-    hasLiveSender: (senderId) => coreIpcHost.hasLiveSender(senderId)
+    callHost,
+    notifyHost,
+    registerCleanup
   })
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
 
@@ -205,7 +187,7 @@ export async function startDesktopBackendRuntimeHost(args: {
         if (senderId !== undefined) {
           terminalIpcHost.cleanupSender(senderId)
           coreIpcHost.cleanupSender(senderId)
-          onCoreIpcSenderCleanup?.(senderId)
+          onCoreIpcSenderCleanup(senderId)
         }
         return null
       }

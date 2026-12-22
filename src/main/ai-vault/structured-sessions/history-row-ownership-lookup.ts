@@ -4,6 +4,7 @@ import {
   type StructuredAgentSessionHistory
 } from '../../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import type { StructuredAgentRuntimeMetadata } from '../../runtime/agent-session/installation/structured-agent-runtime-registration-types'
+import { ORCA_CLI_BASENAME } from '../../../shared/cli/orca-cli-invocations'
 import { commandName, commandProgramIndex, shellCommands } from './shell-command-words'
 import type { StructuredAgentId } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
@@ -66,7 +67,7 @@ export function historyRowOwnershipLookup():
     const found = owners.flatMap((owner) => {
       const key = ownershipKey({ provider: owner, providerSessionId: row.sessionId })
       const owned = store
-        .conversationsKeyedBy(ownershipKeys, key)
+        .conversationsKeyedBy(ownershipKeys, key.toLowerCase())
         .flatMap((view) => ownedBy(view).get(key) ?? [])
       return owned.find((ownership) => ownership.role === 'head') ?? owned[0] ?? []
     })
@@ -133,9 +134,11 @@ function journalConversationOwnership(
   const headKey = head ? recordConversationKey(view, head) : null
   const providerSessionId = (head && history ? history.rowSessionId(head) : null) ?? rowSessionId
   return {
+    executionHostId: view.location.executionHostId,
     sessionId: view.sessionId,
     wslDistro: view.location.wslDistro,
     workspaceId: view.location.workspaceId,
+    ...(view.launchDirectory ? { launchDirectory: view.launchDirectory } : {}),
     provider: view.provider,
     providerSessionId,
     conversationName: view.conversationName,
@@ -173,7 +176,7 @@ const ownershipKeys: AgentSessionConversationKeys = ({ provider, providerHandleC
   const history = structuredAgentRuntimeMetadata(provider)?.sessionHistory
   return history
     ? providerHandleChain.map((link) =>
-        ownershipKey({ provider, providerSessionId: history.rowSessionId(link) })
+        ownershipKey({ provider, providerSessionId: history.rowSessionId(link) }).toLowerCase()
       )
     : []
 }
@@ -209,9 +212,29 @@ export function ownershipMatchesResumePath(
   )
 }
 
-type ResumeInvocation = StructuredAgentResumeInvocation & {
+export type ResumeInvocation = StructuredAgentResumeInvocation & {
   provider: StructuredAgentId
   history: StructuredAgentSessionHistory
+  /** Command index within a compound shell line (0 for the first command or argv array). */
+  commandIndex: number
+  /** Launcher prefix words before the agent binary, used to detect cwd-changing wrappers. */
+  launcherWords: readonly string[]
+}
+
+/** Exact CLI targets can share History's index. Titles, prefixes and paths may need every row. */
+export function resumeCommandOwners(invocations: readonly ResumeInvocation[]) {
+  const store = getStructuredAgentSessionHost()?.deps.store
+  if (!store) {
+    return []
+  }
+  const [one] = invocations
+  if (invocations.length === 1 && one?.target && !one.history.resumeTargetMatches) {
+    const key = ownershipKey({ provider: one.provider, providerSessionId: one.target })
+    return listStructuredProviderSessionOwnership(
+      store.conversationsKeyedBy(ownershipKeys, key.toLowerCase())
+    )
+  }
+  return listStructuredProviderSessionOwnership(store.listConversations())
 }
 
 export function resumesOwnedSession(
@@ -233,7 +256,7 @@ function sameIdInAnyCase(target: string, rowSessionId: string): boolean {
   return target.toLowerCase() === rowSessionId.toLowerCase()
 }
 
-export function parseResumeInvocations(command: string): ResumeInvocation[] {
+export function parseResumeInvocations(command: string | readonly string[]): ResumeInvocation[] {
   // One binary can run the chats of several agents; a resume of it is checked against each.
   const binaries = new Map<string, StructuredAgentRuntimeMetadata[]>()
   for (const registration of STRUCTURED_AGENT_RUNTIME_METADATA) {
@@ -243,17 +266,31 @@ export function parseResumeInvocations(command: string): ResumeInvocation[] {
   }
   // Match programs only; agent names in arguments and prompts cannot resume sessions.
   const invocations: ResumeInvocation[] = []
-  for (const words of shellCommands(command)) {
-    const program = commandProgramIndex(words)
-    const args = words.slice(program + 1)
-    for (const registration of binaries.get(commandName(words[program] ?? '')) ?? []) {
+  let commandIndex = 0
+  for (const words of typeof command === 'string' ? shellCommands(command) : [command]) {
+    const index = commandIndex++
+    const program = commandProgramIndex(words, process.platform === 'win32')
+    if (program < 0) {
+      continue
+    }
+    const binary = commandName(words[program] ?? '')
+    const teams = words[program + 1] === 'claude-teams' && ORCA_CLI_BASENAME.test(binary)
+    const args = words.slice(program + (teams ? 2 : 1))
+    const launcherWords = words.slice(0, program)
+    for (const registration of binaries.get(teams ? 'claude' : binary) ?? []) {
       const history = registration.sessionHistory
       const resumeArgs = history.parseResumeAfterTerminator
         ? args
         : args.slice(0, agentArgTerminatorIndex(registration.definition.agent, args))
       const invocation = history.parseResumeArgs(resumeArgs)
       if (invocation) {
-        invocations.push({ ...invocation, provider: registration.definition.agent, history })
+        invocations.push({
+          ...invocation,
+          provider: registration.definition.agent,
+          history,
+          commandIndex: index,
+          launcherWords
+        })
       }
     }
   }

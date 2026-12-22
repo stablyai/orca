@@ -11,6 +11,14 @@ import {
 } from '../remote-runtime/rpc/runtime-rpc-envelope'
 import { BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS } from './backend-integration-ipc-channels'
 import {
+  BACKEND_DESKTOP_STATE_HOST_SEND_CHANNELS,
+  BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS
+} from './backend-desktop-state-ipc-channels'
+import {
+  BACKEND_WINDOW_GRAPH_IPC_INVOKE_CHANNELS,
+  BACKEND_WINDOW_GRAPH_IPC_NOTIFY_CHANNELS
+} from './backend-window-graph-ipc-channels'
+import {
   BACKEND_TERMINAL_INVOKE_CHANNELS,
   BACKEND_TERMINAL_NOTIFY_CHANNELS
 } from './backend-terminal-ipc-channels'
@@ -71,7 +79,9 @@ export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
   'agentStatus:hasVerifiableAgentProcess',
   'agentStatus:getMigrationUnsupportedSnapshot',
   'agentStatus:hasRestartOffers',
-  ...BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS
+  ...BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS,
+  ...BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS,
+  ...BACKEND_WINDOW_GRAPH_IPC_INVOKE_CHANNELS
 ] as const
 
 export type BackendCoreIpcInvokeChannel = (typeof BACKEND_CORE_IPC_INVOKE_CHANNELS)[number]
@@ -98,7 +108,8 @@ export const BACKEND_RENDERER_NOTIFY_CHANNELS = [
 
 export const BACKEND_CORE_IPC_NOTIFY_CHANNELS = [
   ...BACKEND_RENDERER_NOTIFY_CHANNELS,
-  'window:visibility'
+  'window:visibility',
+  ...BACKEND_WINDOW_GRAPH_IPC_NOTIFY_CHANNELS
 ] as const
 
 export type BackendCoreIpcNotifyChannel = (typeof BACKEND_CORE_IPC_NOTIFY_CHANNELS)[number]
@@ -127,7 +138,8 @@ export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
   'agentStatus:migrationUnsupportedClear',
   'agentStatus:legacyWorkerTerminalRecovery',
   'agentStatus:restartOffersChanged',
-  'agentStatus:awakeLease'
+  'agentStatus:awakeLease',
+  ...BACKEND_DESKTOP_STATE_HOST_SEND_CHANNELS
 ] as const
 
 export type BackendCoreIpcHostSendChannel = (typeof BACKEND_CORE_IPC_HOST_SEND_CHANNELS)[number]
@@ -222,7 +234,8 @@ export const BackendRuntimeCoreIpcInvokeParamsSchema = lazyZodSchema(() =>
     senderWindow: z
       .object({
         windowKey: z.string().min(1),
-        kind: z.enum(['main', 'workspace', 'tab', 'project', 'bot'])
+        kind: z.enum(['main', 'workspace', 'tab', 'project', 'bot']),
+        windowId: z.number().int().positive().optional()
       })
       .optional()
   })
@@ -292,6 +305,7 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       op: z.literal('settingsSnapshot'),
       settings: z.record(z.string(), z.unknown())
     }),
+    z.object({ op: z.literal('profileSaveDelay'), delayed: z.boolean() }),
     z.object({
       op: z.literal('window'),
       action: BackendWindowHostActionSchema
