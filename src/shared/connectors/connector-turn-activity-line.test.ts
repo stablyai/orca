@@ -67,6 +67,8 @@ describe('connectorTurnActivityLine', () => {
     ['no description', undefined, 'Running a command'],
     ['a blank description', ' \n ', 'Running a command'],
     ['the command as its description', 'example-tool  --list reports', 'Running a command'],
+    ['the command in markup', '`example-tool --list reports`', 'Running a command'],
+    ['a secret split by markup', 'Use gh`p_abcdefghijk', 'Running a command'],
     ['a secret', 'Sign in with API_KEY=sk-1234567890abcdef', 'Running a command'],
     ['a secret on a later line', 'Sign in\npassword: example-pass', 'Running a command'],
     ['a local path', 'Reading /Users/morgan/notes/plan.md', 'Reading plan.md'],
