@@ -45,7 +45,12 @@ export function cardElement<Context>(
   return { kind: 'inline', props, render }
 }
 
-export type CardFrame = { singleLine: boolean; statusLane: boolean }
+export type CardFrame = {
+  singleLine: boolean
+  statusLane: boolean
+  leadingIcon: boolean
+  narrowLeadingIcon: boolean
+}
 
 export type CompiledCardTemplate<Context> = {
   /** `context` reaches parts only; `rootAttrs` lets the frame style the root from the
@@ -212,6 +217,12 @@ export function compileCardTemplate<Context>(
   )
   const singleLine = frameFlag(compiler, template.frame?.singleLine, 'frame.singleLine')
   const statusLane = frameFlag(compiler, template.frame?.statusLane, 'frame.statusLane')
+  const leadingIcon = frameFlag(compiler, template.frame?.leadingIcon, 'frame.leadingIcon')
+  const narrowLeadingIcon = frameFlag(
+    compiler,
+    template.frame?.narrowLeadingIcon,
+    'frame.narrowLeadingIcon'
+  )
   const root = compiler.node(template.root, 'root')
   return {
     render: (facts, context, rootAttrs) => {
@@ -222,7 +233,9 @@ export function compileCardTemplate<Context>(
       }
       const frame = {
         singleLine: Boolean(singleLine(scope)),
-        statusLane: Boolean(statusLane(scope))
+        statusLane: Boolean(statusLane(scope)),
+        leadingIcon: Boolean(leadingIcon(scope)),
+        narrowLeadingIcon: Boolean(narrowLeadingIcon(scope))
       }
       return { content: root(scope, context, 0, rootAttrs?.(frame)), frame }
     }

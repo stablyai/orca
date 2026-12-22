@@ -187,8 +187,11 @@ export function RepoIconGlyph({
         style={markColors}
         aria-hidden="true"
       >
-        {/* Why: container units scale the letters with the mark, from 16px sidebar chips to 40px tiles. */}
-        <span style={{ fontSize: `${(monogramFontScale(repoIcon.text) * 100).toFixed(1)}cqh` }}>
+        {/* Why: container units scale the letters with the mark; cap/alphabetic trim centers uppercase monograms optically. */}
+        <span
+          className="[text-box-trim:trim-both] [text-box-edge:cap_alphabetic]"
+          style={{ fontSize: `${(monogramFontScale(repoIcon.text) * 100).toFixed(1)}cqh` }}
+        >
           {repoIcon.text}
         </span>
       </span>

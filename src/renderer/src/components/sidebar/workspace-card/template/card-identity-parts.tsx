@@ -42,6 +42,7 @@ import {
 import { WorktreeHostContextBadge } from '../host/WorktreeHostContextBadge'
 import { WorktreeTitleInlineRename } from '../identity/WorktreeTitleInlineRename'
 import { useWorktreeCardRolledUpUnread } from '../surface/worktree-card-title-status'
+import { isCompactSidebarCard } from '../surface/worktree-card-frame-geometry'
 import { WorktreeCardTitleStatus } from '../surface/worktree-card-title-status-row'
 import { ReviewIcon } from '@/components/github/review-status-icon'
 import { getReviewStatusLabel, STALE_REVIEW_SHIMMER } from '../review/worktree-review-presentation'
@@ -109,6 +110,7 @@ function sshControl(props: Readonly<Record<string, unknown>>, card: Card): React
         targetRemoved={card.sshTargetRemoved}
         sshOwnerEnvironmentId={card.sshOwnerEnvironmentId}
         iconOnly={props.iconOnly === true}
+        compactSlot={isCompactSidebarCard(card)}
         onPointerDown={card.stopQuickActionPointerPropagation}
       />
     </React.Suspense>
@@ -303,9 +305,10 @@ export const CARD_IDENTITY_PARTS = {
       hostId={card.runtimeHostId}
       disconnected={card.isRuntimeDisconnected}
       hostLabel={card.runtimeHostLabel}
-      className={
-        props.narrowOnly === true ? 'hidden @max-[260px]/card-body:inline-flex' : undefined
-      }
+      className={cn(
+        isCompactSidebarCard(card) && 'w-4 justify-center',
+        props.narrowOnly === true && 'hidden @max-[260px]/card-body:inline-flex'
+      )}
     />
   )),
   RenameError: part([], (_props, _children, card) =>

@@ -56,3 +56,26 @@ it('reports a partial tracker set as mixed and turns all three on from it', asyn
   expect(useAppStore.getState().worktreeCardProperties).toContain('ports')
   expect(issues.getAttribute('aria-checked')).toBe('false')
 })
+
+it('defaults compact density to off and toggles compactSidebarDensity in settings', async () => {
+  const updateSettings = vi.fn(async (updates) => {
+    useAppStore.setState((state) => ({
+      settings: state.settings ? { ...state.settings, ...updates } : state.settings
+    }))
+  })
+  useAppStore.setState((state) => ({
+    settings: { ...state.settings!, compactSidebarDensity: undefined },
+    updateSettings
+  }))
+  await openCardDisplay()
+  const compactDensity = screen.getByRole('menuitemcheckbox', { name: 'Compact density' })
+  expect(compactDensity.getAttribute('aria-checked')).toBe('false')
+
+  fireEvent.click(compactDensity)
+  expect(updateSettings).toHaveBeenCalledWith({ compactSidebarDensity: true })
+  expect(compactDensity.getAttribute('aria-checked')).toBe('true')
+
+  fireEvent.click(compactDensity)
+  expect(updateSettings).toHaveBeenCalledWith({ compactSidebarDensity: false })
+  expect(compactDensity.getAttribute('aria-checked')).toBe('false')
+})

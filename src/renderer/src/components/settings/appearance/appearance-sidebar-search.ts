@@ -135,6 +135,36 @@ export const getShowPinnedWorktreesInGroupsEntry = createLocalizedCatalog(
   })
 )
 
+export const getCompactSidebarDensityEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  title: translate(
+    'auto.components.settings.appearance.search.compactSidebarDensity.title',
+    'Compact projects sidebar'
+  ),
+  description: translate(
+    'auto.components.settings.appearance.search.compactSidebarDensity.description',
+    'Use tighter row spacing and aligned title columns in the Projects sidebar.'
+  ),
+  keywords: [
+    ...translateSearchKeyword(
+      'auto.components.settings.appearance.search.workspaceCardLayout.compact',
+      'compact'
+    ),
+    ...translateSearchKeyword(
+      'auto.components.settings.appearance.search.compactSidebarDensity.density',
+      'density'
+    ),
+    ...translateSearchKeyword('auto.components.settings.appearance.search.5bff6a2ef0', 'sidebar'),
+    ...translateSearchKeyword(
+      'auto.components.settings.appearance.search.leftSidebarAppearance.project',
+      'project'
+    ),
+    ...translateSearchKeyword(
+      'auto.components.settings.appearance.search.showPinnedWorktreesInGroups.workspace',
+      'workspace'
+    )
+  ]
+}))
+
 export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
     title: translate('auto.components.settings.appearance.search.9bc701a4d1', 'Show Tasks button'),
@@ -201,5 +231,6 @@ export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[
   },
   getSidebarSectionsEntry(),
   getLeftSidebarAppearanceEntry(),
+  getCompactSidebarDensityEntry(),
   getShowPinnedWorktreesInGroupsEntry()
 ])

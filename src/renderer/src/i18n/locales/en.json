@@ -289,6 +289,7 @@
     },
     "cardDisplay": {
       "workspace": "Workspace",
+      "compactDensity": "Compact density",
       "links": "Links",
       "agents": "Agents",
       "more": "More",
@@ -13026,7 +13027,12 @@
             "mistralVibeUsage": "Mistral Vibe usage",
             "mistralVibeUsageDescription": "Show the Mistral Vibe monthly budget in the status bar.",
             "mistral": "mistral",
-            "vibe": "vibe"
+            "vibe": "vibe",
+            "compactSidebarDensity": {
+              "title": "Compact projects sidebar",
+              "description": "Use tighter row spacing and aligned title columns in the Projects sidebar.",
+              "density": "density"
+            }
           }
         },
         "auto": {

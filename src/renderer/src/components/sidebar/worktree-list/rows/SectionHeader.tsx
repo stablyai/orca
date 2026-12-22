@@ -26,6 +26,7 @@ import { canCollapseSectionHeader, getSidebarHeaderVisual } from './header-visua
 import { resolveProjectGroupHeaderColor } from './project-header-color'
 import { ProjectHeaderActions } from './ProjectHeaderActions'
 import {
+  getCompactSectionHeaderPadding,
   getProjectGroupHeaderPaddingLeft,
   PINNED_SECTION_HEADER_PADDING_LEFT,
   WORKTREE_SECTION_HEADER_PADDING_LEFT
@@ -183,13 +184,11 @@ export function renderWorktreeSectionHeaderRow(
       className={cn(
         'left-0 right-0',
         // Why: drop the inter-group spacer once the header pins so it sits flush at top (see getActiveStickyHeaderIndexForScroll).
-        args.hasHeaderTopSpacing && !isActiveStickyHeader && 'pt-1',
+        ctx.compactDensity
+          ? getCompactSectionHeaderPadding(args.hasHeaderTopSpacing, isActiveStickyHeader)
+          : args.hasHeaderTopSpacing && !isActiveStickyHeader && 'pt-1',
         isActiveStickyHeader
-          ? cn(
-              'sticky z-20 bg-worktree-sidebar',
-              // Why: when a host card is pinned, the group tier pins flush beneath it, not at the viewport top.
-              args.hasStickyHost ? 'top-[35px]' : '-top-px'
-            )
+          ? cn('sticky z-20 bg-worktree-sidebar', args.hasStickyHost ? 'top-[35px]' : '-top-px')
           : 'absolute top-0'
       )}
       {...getStickyHeaderRowProps(vItem, isActiveStickyHeader, args.stickyPush)}
@@ -241,7 +240,8 @@ export function renderWorktreeSectionHeaderRow(
             data-workspace-status={headerWorkspaceStatus ?? undefined}
             data-workspace-pin-drop-target={isPinnedHeader ? '' : undefined}
             className={cn(
-              'group relative flex h-7 w-full items-center gap-1.5 pr-2 text-left transition-all',
+              'group relative flex w-full items-center gap-1.5 pr-2 text-left transition-all',
+              ctx.compactDensity ? 'h-[22px]' : 'h-7',
               (isDraggableRepoHeader || isDraggableProjectGroupHeader) && 'select-none',
               canToggle &&
                 !(isDraggableRepoHeader || isDraggableProjectGroupHeader) &&

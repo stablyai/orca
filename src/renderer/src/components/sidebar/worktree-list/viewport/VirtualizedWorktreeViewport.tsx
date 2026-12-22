@@ -91,6 +91,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
   const cardStyle = useAppStore(selectDrawnWorktreeCardStyle)
   const newCardStyle = cardStyle !== 'classic'
   const newCardStyleV2 = cardStyle === 'v2'
+  const compactDensity = settings?.compactSidebarDensity === true
   const projectActions = useRepoHeaderProjectActions(props, settings)
 
   const { markDirectScrollInput } = scrollSuppression
@@ -105,13 +106,15 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
   const { projection, activeFamilyRoots, firstHeaderIndex } = useLineageRowProjection({
     ...rowProps,
     newCardStyle,
-    newCardStyleV2
+    newCardStyleV2,
+    compactDensity
   })
 
   const headerDrag = useWorktreeSidebarHeaderDrag({
     rows,
     renderRows,
     firstHeaderIndex,
+    compactDensity,
     allRepoIds: props.allRepoIds,
     repoMap,
     projectGroups,
@@ -127,6 +130,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     renderRows,
     projection,
     firstHeaderIndex,
+    compactDensity,
     scrollRef,
     scrollOffsetRef,
     programmaticScrollMarks
@@ -171,6 +175,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
   const { virtualItems, measureVirtualRowElement } = useVirtualRowMeasurementSync({
     renderRows,
     virtualization,
+    compactDensity,
     scrollRef,
     scrollOffsetRef,
     scrollAnchorRef,
@@ -303,6 +308,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     projectActions,
     newCardStyle,
     newCardStyleV2,
+    compactDensity,
     projectGroups,
     session,
     runtime,

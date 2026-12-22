@@ -72,6 +72,7 @@ export function useWorktreeSidebarHeaderDrag(args: {
   rows: HostSectionRow[]
   renderRows: readonly RenderRow[]
   firstHeaderIndex: number
+  compactDensity?: boolean
   allRepoIds: string[]
   repoMap: Map<string, Repo>
   projectGroups: readonly ProjectGroup[]
@@ -86,6 +87,7 @@ export function useWorktreeSidebarHeaderDrag(args: {
     rows,
     renderRows,
     firstHeaderIndex,
+    compactDensity = false,
     allRepoIds,
     repoMap,
     projectGroups,
@@ -261,29 +263,20 @@ export function useWorktreeSidebarHeaderDrag(args: {
     onCommitRootProjectOrder: commitRootProjectOrder,
     getScrollContainer: () => scrollRef.current
   })
-  const repoHeaderSectionEndByRepoId = useMemo(
-    () =>
-      getRepoHeaderSectionEndByRepoId({
-        rows: renderRows,
-        firstHeaderIndex
-      }),
-    [firstHeaderIndex, renderRows]
-  )
-  const projectGroupHeaderSectionEndByGroupId = useMemo(
-    () =>
-      getProjectGroupHeaderSectionEndByGroupId({
-        rows: renderRows,
-        firstHeaderIndex
-      }),
-    [firstHeaderIndex, renderRows]
-  )
+  const { repoHeaderSectionEndByRepoId, projectGroupHeaderSectionEndByGroupId } = useMemo(() => {
+    const layout = { rows: renderRows, firstHeaderIndex, compactDensity }
+    return {
+      repoHeaderSectionEndByRepoId: getRepoHeaderSectionEndByRepoId(layout),
+      projectGroupHeaderSectionEndByGroupId: getProjectGroupHeaderSectionEndByGroupId(layout)
+    }
+  }, [compactDensity, firstHeaderIndex, renderRows])
 
   const rootProjectHeaderSectionEndByKey = useMemo(
     () =>
       hasProjectGroups
-        ? getRootProjectHeaderSectionEndByKey(renderRows, firstHeaderIndex)
+        ? getRootProjectHeaderSectionEndByKey(renderRows, firstHeaderIndex, compactDensity)
         : EMPTY_INDEX_MAP,
-    [hasProjectGroups, renderRows, firstHeaderIndex]
+    [compactDensity, hasProjectGroups, renderRows, firstHeaderIndex]
   )
 
   return {

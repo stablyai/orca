@@ -11,6 +11,19 @@ export const FLUSH_CARD_MIN_CONTENT_INSET = 2
 export const NEW_CARD_MIN_CONTENT_INSET = 10
 export const WORKTREE_CARD_SURFACE_MARGIN = 4
 export const WORKTREE_CARD_SURFACE_LEFT_INSET = WORKTREE_CARD_SURFACE_MARGIN + 1
+// Why: aligns a 16px leading icon under the 10px header icon (5+5=10) and iconless titles under the header label (5+27=32).
+export const COMPACT_CARD_LEADING_ICON_INSET = 5
+export const COMPACT_CARD_TITLE_COLUMN_INSET = 27
+
+export function getCompactSectionHeaderPadding(
+  hasHeaderTopSpacing: boolean,
+  isActiveStickyHeader: boolean
+): string {
+  if (!hasHeaderTopSpacing) {
+    return 'pt-[9px] pb-[3px]'
+  }
+  return isActiveStickyHeader ? 'pt-1.5 pb-[3px]' : 'pt-[13px] pb-[3px]'
+}
 // Why: level-1 lineage keeps the grouped-card anchor; deeper levels advance evenly, not cumulatively.
 export const LINEAGE_IMMEDIATE_PARENT_STEP =
   SIDEBAR_TREE_INDENT + PROJECT_WORKTREE_CARD_EXTRA_INDENT

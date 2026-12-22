@@ -32,6 +32,8 @@ type WorktreeCardSshHostControlProps = {
   sshOwnerEnvironmentId: string | null
   /** Use only the accessible label when dense rows cannot fit visible text. */
   iconOnly: boolean
+  /** Center the passive icon in a 16px slot so titles align under project headers. */
+  compactSlot?: boolean
   onPointerDown: React.PointerEventHandler<HTMLButtonElement>
 }
 
@@ -47,17 +49,22 @@ function PassiveGlyph({
   icon,
   tooltip,
   accessibleName,
-  targetLabel
+  targetLabel,
+  compactSlot = false
 }: {
   icon: React.ReactNode
   tooltip: string
   accessibleName: string
   targetLabel: string
+  compactSlot?: boolean
 }): React.JSX.Element {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span className="shrink-0 inline-flex items-center" data-ssh-target-label={targetLabel}>
+        <span
+          className={cn('shrink-0 inline-flex items-center', compactSlot && 'w-4 justify-center')}
+          data-ssh-target-label={targetLabel}
+        >
           {icon}
           <span className="sr-only">{accessibleName}</span>
         </span>
@@ -78,6 +85,7 @@ export function WorktreeCardSshHostControl({
   targetRemoved,
   sshOwnerEnvironmentId,
   iconOnly,
+  compactSlot = false,
   onPointerDown
 }: WorktreeCardSshHostControlProps): React.JSX.Element | null {
   const t = useTranslate()
@@ -134,6 +142,7 @@ export function WorktreeCardSshHostControl({
     return (
       <PassiveGlyph
         targetLabel={targetLabel}
+        compactSlot={compactSlot}
         icon={<Server className="size-3 text-muted-foreground" />}
         tooltip={t(
           'auto.components.sidebar.WorktreeCardSshHostControl.connectedTooltip',
@@ -153,6 +162,7 @@ export function WorktreeCardSshHostControl({
     return (
       <PassiveGlyph
         targetLabel={targetLabel}
+        compactSlot={compactSlot}
         icon={<ServerOff className="size-3 text-muted-foreground" />}
         tooltip={t(
           'auto.components.sidebar.WorktreeCardSshHostControl.removedTooltip',
