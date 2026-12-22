@@ -135,14 +135,14 @@ export function useNativeChatComposerEditSession({
   const send = useCallback(
     (intent?: NativeChatComposerSendIntent) => {
       if (!editSession) {
-        sendOrQueue(intent)
+        sendOrQueue(intent ?? structuredTransport?.defaultIntent?.())
         return
       }
       if (!disabled && !sendHeld && editSession.canSave) {
         editSession.save()
       }
     },
-    [disabled, editSession, sendHeld, sendOrQueue]
+    [disabled, editSession, sendHeld, sendOrQueue, structuredTransport]
   )
   const submit = useLatestHandler((intent?: NativeChatComposerSendIntent) => send(intent))
   // Notes may send with the draft only when Enter would deliver it as a message, never run it as a command.

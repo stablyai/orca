@@ -16,7 +16,10 @@ import {
 } from '../native-chat/drafts/native-chat-composer-draft-store'
 import { getNativeChatAgentProfile } from '../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
 import type { SessionOptionsSurface } from '../../../../shared/native-chat/input/native-chat-session-options'
-import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import type {
+  AgentPickerEntry,
+  AgentPickerSurface
+} from '../../../../shared/agent-launch/picker/agent-launch-picker'
 
 const NO_OPTIONS_SURFACE: SessionOptionsSurface = {
   getSnapshot: () => [],
@@ -51,10 +54,7 @@ export function AgentLaunchPromptComposer({
   entry: AgentPickerEntry
   composerRef: Ref<NativeChatComposerHandle>
   disabled?: boolean
-  onLaunch: (
-    prompt: string,
-    intent?: NativeChatComposerSendIntent
-  ) => boolean | void | Promise<boolean>
+  onLaunch: (prompt: string, surface?: AgentPickerSurface) => boolean | void | Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
   const scopeKey = agentLaunchPromptScopeKey(entry)
@@ -66,6 +66,7 @@ export function AgentLaunchPromptComposer({
   const transport = useMemo(
     (): NativeChatStructuredComposerTransport => ({
       capturePresentation: () => () => true,
+      defaultIntent: () => ({ launchSurface: entry.defaultSurface }),
       // Commands go to the agent in its first prompt, as typed.
       dispatchCommand: async () => ({ handled: false, accepted: false, error: null }),
       send: (text, _attachments, request) => {
@@ -76,7 +77,7 @@ export function AgentLaunchPromptComposer({
               .map(({ name, path }) => `${name}: ${formatNativeChatFileReference(path)}`)
               .join('\n')}`
           : text
-        const result = onLaunch(prompt, request?.alternate ? { alternate: true } : undefined)
+        const result = onLaunch(prompt, request?.launchSurface)
         return result instanceof Promise ? result : result !== false
       },
       optionsSurface: NO_OPTIONS_SURFACE,
@@ -91,7 +92,14 @@ export function AgentLaunchPromptComposer({
       // A paired server holds no session for this prompt to upload a file into yet.
       ...(runtimeEnvironmentId ? { sessionPending: true } : {})
     }),
-    [onLaunch, reportComposerError, runtimeEnvironmentId, scopeKey, worktreeId]
+    [
+      entry.defaultSurface,
+      onLaunch,
+      reportComposerError,
+      runtimeEnvironmentId,
+      scopeKey,
+      worktreeId
+    ]
   )
   const notices = useMemo(
     (): NativeChatComposerNotice[] =>
@@ -102,7 +110,7 @@ export function AgentLaunchPromptComposer({
     () => ({
       onEmptySubmit: (intent?: NativeChatComposerSendIntent) => {
         const submitted = readNativeChatComposerDraft(scopeKey)
-        if (onLaunch('', intent) !== false) {
+        if (onLaunch('', intent?.launchSurface) !== false) {
           clearNativeChatComposerDraftIfUnchanged(scopeKey, submitted)
         }
       },

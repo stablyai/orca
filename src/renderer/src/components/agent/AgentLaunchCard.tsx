@@ -7,6 +7,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
+  formatNativeChatAlternateShortcutKeys,
+  formatNativeChatSendShortcutKeys,
   getNativeChatAlternateAriaKeyShortcuts,
   getNativeChatSendAriaKeyShortcuts,
   matchesNativeChatAlternateShortcut,
@@ -21,7 +23,6 @@ import {
   type AgentPickerEntry,
   type AgentPickerSurface
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
-import { formatKeybinding } from '../../../../shared/keybindings/formatting'
 import { AgentLaunchModelButton } from './AgentLaunchModelButton'
 import { agentSurfaceName } from './AgentLaunchPickerTriggerLabel'
 import { terminalPendingLabel } from './launch-menu/new-tab-agent-menu-model'
@@ -52,8 +53,8 @@ function AgentLaunchSurfaceButtons({
 }): React.JSX.Element {
   const t = useTranslate()
   const platform = getShortcutPlatform()
-  const primaryBinding = sendShortcut === 'mod-enter' ? 'Mod+Enter' : 'Enter'
-  const alternateBinding = sendShortcut === 'mod-enter' ? 'Mod+Shift+Enter' : 'Mod+Enter'
+  const primaryKeys = formatNativeChatSendShortcutKeys(sendShortcut, platform)
+  const alternateKeys = formatNativeChatAlternateShortcutKeys(sendShortcut, platform)
   return (
     <div className="ml-auto flex max-w-full flex-wrap justify-end gap-1">
       {agentPickerButtonOrder(entry).map((surface) => {
@@ -82,7 +83,7 @@ function AgentLaunchSurfaceButtons({
             {primary ? name : agentSurfaceName(surface, t)}
             <span aria-hidden="true">
               <ShortcutKeyCombo
-                keys={formatKeybinding(primary ? primaryBinding : alternateBinding, platform)}
+                keys={primary ? primaryKeys : alternateKeys}
                 renderKey={(key) => (key === 'Enter' ? <CornerDownLeft className="size-3" /> : key)}
                 className="gap-0.5 opacity-60"
                 keyCapClassName="min-w-0 border-0 bg-transparent p-0 text-2xs text-current shadow-none"
@@ -138,19 +139,19 @@ export function AgentLaunchCard({
       if (handle?.submit && pendingLaunch.current && handle.isComposing?.() !== true) {
         const next = pendingLaunch.current
         pendingLaunch.current = null
-        handle.submit(next !== entry.defaultSurface ? { alternate: true } : undefined)
+        handle.submit({ launchSurface: next })
       }
     },
-    [autoFocus, entry.defaultSurface]
+    [autoFocus]
   )
   const blocked = (next: AgentPickerSurface) => next === 'terminal' && Boolean(terminalBlocked)
   const launch = (next: AgentPickerSurface): void => {
     if (disabled || blocked(next) || composer.current?.isComposing?.() === true) {
       return
     }
-    // The composer resolves pastes and pending files, then hands the text and chosen intent to onLaunch.
+    // The composer resolves pastes and pending files, then hands the text and chosen surface to onLaunch.
     if (composer.current?.submit) {
-      composer.current.submit(next !== entry.defaultSurface ? { alternate: true } : undefined)
+      composer.current.submit({ launchSurface: next })
     } else {
       // Launching without the composer would skip its saved draft and paste resolution.
       pendingLaunch.current = next
@@ -189,11 +190,10 @@ export function AgentLaunchCard({
             entry={entry}
             composerRef={attachComposer}
             disabled={disabled}
-            onLaunch={(prompt, intent) => {
-              const alternate = entry.surfaces.find((next) => next !== entry.defaultSurface)
-              const chosen = intent?.alternate ? alternate : entry.defaultSurface
+            onLaunch={(prompt, launchSurface) => {
+              const chosen = launchSurface ?? entry.defaultSurface
               const current = getDraft()
-              return chosen && current && !blocked(chosen)
+              return current && entry.surfaces.includes(chosen) && !blocked(chosen)
                 ? onUse({
                     ...acceptAgentPickerArguments(entry, current),
                     surface: chosen,

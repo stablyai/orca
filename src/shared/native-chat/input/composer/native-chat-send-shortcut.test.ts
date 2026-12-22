@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  formatNativeChatAlternateShortcutKeys,
   formatNativeChatSendShortcutKeys,
   getNativeChatAlternateAriaKeyShortcuts,
   getNativeChatAlternateShortcutLabel,
@@ -76,6 +77,23 @@ describe('native-chat-send-shortcut', () => {
     expect(formatNativeChatSendShortcutKeys('enter', 'linux')).toEqual(['Enter'])
     expect(formatNativeChatSendShortcutKeys('mod-enter', 'darwin')).toEqual(['⌘', 'Enter'])
     expect(formatNativeChatSendShortcutKeys('mod-enter', 'win32')).toEqual(['Ctrl', 'Enter'])
+    expect(formatNativeChatAlternateShortcutKeys('enter', 'darwin')).toEqual(['⌘', 'Enter'])
+    expect(formatNativeChatAlternateShortcutKeys('enter', 'linux')).toEqual(['Ctrl', 'Enter'])
+    expect(formatNativeChatAlternateShortcutKeys('mod-enter', 'darwin')).toEqual([
+      '⌘',
+      '⇧',
+      'Enter'
+    ])
+    expect(formatNativeChatAlternateShortcutKeys('mod-enter', 'win32')).toEqual([
+      'Ctrl',
+      'Shift',
+      'Enter'
+    ])
+    expect(formatNativeChatAlternateShortcutKeys('mod-enter', 'linux')).toEqual([
+      'Ctrl',
+      'Shift',
+      'Enter'
+    ])
 
     expect(getNativeChatSendShortcutLabel('mod-enter', 'darwin')).toBe('⌘ Enter')
     expect(getNativeChatSendShortcutLabel('mod-enter', 'linux')).toBe('Ctrl+Enter')

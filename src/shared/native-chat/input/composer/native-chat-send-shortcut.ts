@@ -82,6 +82,16 @@ export function formatNativeChatSendShortcutKeys(
   return ['Enter']
 }
 
+export function formatNativeChatAlternateShortcutKeys(
+  shortcut: NativeChatSendShortcut,
+  platform: NodeJS.Platform
+): string[] {
+  if (shortcut === 'mod-enter') {
+    return platform === 'darwin' ? ['⌘', '⇧', 'Enter'] : ['Ctrl', 'Shift', 'Enter']
+  }
+  return platform === 'darwin' ? ['⌘', 'Enter'] : ['Ctrl', 'Enter']
+}
+
 export function getNativeChatSendShortcutLabel(
   shortcut: NativeChatSendShortcut,
   platform: NodeJS.Platform

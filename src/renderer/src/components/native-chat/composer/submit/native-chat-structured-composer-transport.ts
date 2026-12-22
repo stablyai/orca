@@ -4,6 +4,7 @@ import type { AgentSessionThreadGoalOutcome } from '../../../../../../shared/age
 import type { AgentSessionConversationCommand } from '../../../../../../shared/agent-session/conversation-context/agent-session-conversation-command'
 import type { NativeChatComposerImageAttachment } from '../../attachments/chips/native-chat-image-attachment'
 import type { StructuredAgentSessionSendRequest } from '../../session/structured/delivery/structured-agent-session-send-slot'
+import type { NativeChatComposerSendIntent } from './native-chat-composer-send-intent'
 import type { NativeChatSendFollowUp } from '../../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import type { StructuredAgentSessionCommandOutcome } from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
 import type {
@@ -26,10 +27,13 @@ export type NativeChatStructuredComposerTransport = {
   addressReply?: (text: string, botId?: string) => { text: string } | { error: string }
   conversationCommands?: readonly AgentSessionConversationCommand[]
   compactInstructions?: boolean
+  /** Default send intent captured synchronously when queueing a send (e.g. pinning a launch surface during dictation). */
+  defaultIntent?: () => NativeChatComposerSendIntent
   send: (
     text: string,
     attachments: readonly NativeChatComposerImageAttachment[],
-    request?: StructuredAgentSessionSendRequest
+    request?: StructuredAgentSessionSendRequest &
+      Pick<NativeChatComposerSendIntent, 'launchSurface'>
   ) => boolean | 'queued' | Promise<boolean>
   /** A send is out: Send stays disabled, and a send returns false, until it settles. */
   sendOut?: boolean
