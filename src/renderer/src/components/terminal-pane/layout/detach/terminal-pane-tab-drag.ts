@@ -150,7 +150,6 @@ export function beginTerminalPaneTabDrag(args: {
       id: `pane:${target.id}:${placement.targetLeafId}:${placement.side}`,
       rect: label && !shown ? label.rect : placement.rect,
       drop: () => {
-        preview.select(target)
         committed = true
         moveTerminalPaneToTab({
           source,
@@ -159,8 +158,7 @@ export function beginTerminalPaneTabDrag(args: {
           ptyId,
           targetLeafId: placement.targetLeafId,
           side: placement.side,
-          accepted: preview.confirm,
-          refused: preview.restore
+          preview
         })
       }
     }

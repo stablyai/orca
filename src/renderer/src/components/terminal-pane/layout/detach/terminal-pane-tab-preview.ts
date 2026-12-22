@@ -3,6 +3,7 @@ import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { guardPendingPaneDropFocus } from './pending-pane-drop-focus'
 
 const TAB_PREVIEW_DELAY_MS = 350
 
@@ -44,6 +45,8 @@ export function createPaneTabPreview(worktreeId: string, leafId: string, refresh
     tab: Tab
     initial: ReturnType<typeof captureTabDragActivationSnapshot>
     unsubscribe: () => void
+    finish?: () => void
+    forgetFocus?: () => void
   } | null = null
   let label: HTMLElement | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -63,9 +66,14 @@ export function createPaneTabPreview(worktreeId: string, leafId: string, refresh
   }
   const confirm = () => {
     const owned = selected !== null
+    selected?.finish?.()
     selected?.unsubscribe()
     selected = null
     return owned
+  }
+  const abandon = () => {
+    selected?.forgetFocus?.()
+    confirm()
   }
   const stillSelected = (tab: Tab) => {
     const state = useAppStore.getState()
@@ -116,11 +124,18 @@ export function createPaneTabPreview(worktreeId: string, leafId: string, refresh
       ['activeWorktreeId', 'activeGroupIdByWorktree', 'groupsByWorktree'],
       () => {
         if (!stillSelected(tab)) {
-          confirm()
+          abandon()
         }
       }
     )
     selected = { tab, initial, unsubscribe }
+  }
+  const commit = (tab: Tab, forgetFocus: () => void) => {
+    select(tab)
+    if (selected) {
+      selected.forgetFocus = forgetFocus
+      selected.finish = guardPendingPaneDropFocus(tab.entityId, leafId, abandon)
+    }
   }
   const hover = (tab: Tab, element: HTMLElement) => {
     if (label === element) {
@@ -145,5 +160,5 @@ export function createPaneTabPreview(worktreeId: string, leafId: string, refresh
       frame = requestAnimationFrame(refresh)
     }, TAB_PREVIEW_DELAY_MS)
   }
-  return { hover, select, leave, restore, confirm, badge }
+  return { hover, commit, leave, restore, confirm, badge }
 }

@@ -7,6 +7,7 @@ import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import type { PaneSide } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { createPaneTabPreview } from './terminal-pane-tab-preview'
 import {
   holdPaneTabMove,
   reportUnconfirmedPaneMove,
@@ -21,23 +22,23 @@ export function moveTerminalPaneToTab(args: {
   ptyId: string
   targetLeafId: string
   side: PaneSide
-  accepted: () => boolean
-  refused: () => void
+  preview: ReturnType<typeof createPaneTabPreview>
 }): void {
   const { source, target, leafId, ptyId, targetLeafId, side } = args
   const { worktreeId } = source
   const release = holdPaneTabMove(useAppStore.getState(), worktreeId, source.entityId, leafId)
   if (!release) {
-    args.refused()
+    args.preview.restore()
     return
   }
   const forget = expectPaneToMountFocused(target.entityId, leafId)
+  args.preview.commit(target, forget)
   const accept = (routed: boolean) => {
     const state = useAppStore.getState()
     const layout = state.terminalLayoutsByTabId[target.entityId]
     const attached = layout?.ptyIdsByLeafId?.[leafId] === ptyId
     release(attached ? undefined : 'unconfirmed')
-    if (!args.accepted()) {
+    if (!args.preview.confirm()) {
       forget()
       return
     }
@@ -69,14 +70,14 @@ export function moveTerminalPaneToTab(args: {
         }
         release('unconfirmed')
         forget()
-        args.refused()
+        args.preview.restore()
         reportUnconfirmedPaneMove()
       })
       return
     }
     release()
     forget()
-    args.refused()
+    args.preview.restore()
     toast.error(translate('terminal.paneMove.toTabFailed', "Couldn't move the pane into this tab."))
   }
   const sent = sendLayoutCommandToOwner(
