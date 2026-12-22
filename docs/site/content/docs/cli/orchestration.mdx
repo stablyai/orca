@@ -95,6 +95,8 @@ orca orchestration worker-keep-open --dispatch <dispatchId>
 orca orchestration worker-start --task <taskId> --retry-of <dispatchId> --agent codex
 ```
 
+`worker-show --full --json` names the agent CLI's own session in `dispatch.providerSessionId` (for example `ses_…` for OpenCode), so you can export or inspect it with that CLI. It is the current session while the worker runs and the last one after it settles, even once its terminal or chat is gone. When Orca can't prove which session the worker ran in, the field is `null` and `dispatch.providerSessionIdUnavailable` says why: `session_not_reported`, or `session_not_reported_by_server` when the paired server running the worker sent none. Older Orca servers never send one.
+
 When a worker stops at a permission prompt, the escalation names the prompt. Only a person can allow it, so carry on with other work until its closing message arrives; if it is holding up the task, deny it with a reason and the worker carries on another way:
 
 ```bash

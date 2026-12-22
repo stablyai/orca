@@ -1,5 +1,6 @@
 import { parseWorkerTerminalHostScope } from '../../../../../../../shared/orchestration/workers/worker-terminal-host-scope'
 import type { DispatchContextRow } from '../../../../../orchestration/db/orchestration-records'
+import type { OrchestrationWorkerReadFallbackReason } from '../../../../../../../shared/orchestration/workers/orchestration-worker-output'
 
 // Hide authority hashes and decode host_scope; emit one camelCase shape matching exposeWorker.
 export function exposeDispatchContext(dispatch: DispatchContextRow) {
@@ -29,5 +30,18 @@ export function exposeDispatchContext(dispatch: DispatchContextRow) {
     lastHeartbeatAt: dispatch.last_heartbeat_at,
     progressNote: dispatch.progress_note,
     progressUpdatedAt: dispatch.progress_updated_at
+  }
+}
+
+/** The agent CLI's own id for the Dispatch's conversation; null with why when none is proven, so a caller can fail closed. */
+export function exposeProviderSession(
+  providerSessionId: string | null,
+  unavailable:
+    | Extract<OrchestrationWorkerReadFallbackReason, 'session_not_reported'>
+    | 'session_not_reported_by_server'
+) {
+  return {
+    providerSessionId,
+    providerSessionIdUnavailable: providerSessionId === null ? unavailable : null
   }
 }

@@ -269,13 +269,15 @@ function importWorkerState(
             : 'failed',
           worker_state: 'abandoned',
           last_failure: state.removed.reason,
-          agent: dispatch.agent
+          agent: dispatch.agent,
+          provider_session_id: dispatch.providerSessionId
         }
       : {
           status: dispatch.status,
           worker_state: dispatch.workerState,
           last_failure: dispatch.lastFailure,
-          agent: dispatch.agent
+          agent: dispatch.agent,
+          provider_session_id: dispatch.providerSessionId
         }
   )
   if (state.removed) {

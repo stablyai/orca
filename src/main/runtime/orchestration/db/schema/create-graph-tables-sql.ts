@@ -229,7 +229,9 @@ CREATE TABLE IF NOT EXISTS dispatch_contexts (
   -- First timestamp when the worker fetched its brief via orchestration brief.
   brief_fetched_at  TEXT,
   -- Optional JSON context (extraSpec, baseDrift, gateContext) preserved for orchestration brief.
-  brief_context     TEXT
+  brief_context     TEXT,
+  -- The agent CLI's own id for the conversation this Dispatch ran in, once proven.
+  provider_session_id TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_dispatch_task ON dispatch_contexts(task_id);

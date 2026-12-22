@@ -3,7 +3,10 @@ import type {
   OrchestrationFleetWorker
 } from '../../../../shared/orchestration/fleet/orchestration-fleet-projection'
 import type { OrchestrationDb } from '../db/orchestration-db'
-import { exposeDispatchContext } from '../../rpc/methods/orchestration/worker/observation/dispatch-context-exposure'
+import {
+  exposeDispatchContext,
+  exposeProviderSession
+} from '../../rpc/methods/orchestration/worker/observation/dispatch-context-exposure'
 import { OrchestrationError } from '../orchestration-error'
 import { liveFederatedHomeAutoReleaseAt } from '../terminal-authority/release/worker-terminal-ownership'
 import type { DispatchContextRow, FederatedDispatchRow } from '../db/orchestration-records'
@@ -111,7 +114,10 @@ export async function showFederatedWorker(args: {
     (observationProjected ? remote.autoReleaseAt : null) ??
     liveFederatedHomeAutoReleaseAt(db.getFederatedDispatch(dispatchId))
   return {
-    dispatch: exposeDispatchContext(db.getDispatchContextById(dispatchId) ?? args.dispatch),
+    dispatch: {
+      ...exposeDispatchContext(db.getDispatchContextById(dispatchId) ?? args.dispatch),
+      ...exposeProviderSession(null, 'session_not_reported_by_server')
+    },
     worker: exposeWorker(worker),
     projection: projectFederatedFleetWorker({
       runtime,

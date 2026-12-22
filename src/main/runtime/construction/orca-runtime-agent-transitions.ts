@@ -6,6 +6,7 @@ import type { SlackMirror } from '../../external-conversations/slack-mirror'
 import type { AdmittedMessage } from '../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { botChatTakingMail } from '../rpc/methods/bots-chats'
 import { watchMovedWorkerResumeSessions } from '../rpc/methods/orchestration/worker/follow-up/worker-resume-session-capture'
+import { watchDispatchTurnSessions } from '../orchestration/workers/transcripts/dispatch-provider-session-capture'
 import { AgentTransitionDetector } from '../../agent-hooks/observations/agent-transition-detector'
 import {
   followAgentPhasesForBots,
@@ -267,10 +268,9 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     )
     this.agentTransitions.subscribe((change) => this.terminalWorkerTurnStops.observe(change))
     this.agentTransitions.subscribe((change) => this.workerAutoReleaseActivity.observePane(change))
-    const saveMovedWorkerSessions = watchMovedWorkerResumeSessions(
-      this,
-      () => this._orchestrationDb
-    )
+    const orchestrationDb = () => this._orchestrationDb
+    const saveMovedWorkerSessions = watchMovedWorkerResumeSessions(this, orchestrationDb)
+    this.agentTransitions.subscribe(watchDispatchTurnSessions(this, orchestrationDb))
     this.subscribeAgentProviderSessionChangesFn?.((sessions) => {
       try {
         saveMovedWorkerSessions(sessions)
