@@ -7,7 +7,7 @@ import {
 } from './connector-bot-lark-contract'
 import { BotSchema, botLarkApps } from './bot-types'
 import { stampBotLinkOwners } from './bot-link-owners'
-import { applyBotUpdates } from './rpc-contract/bots-params'
+import { BotUpdate, applyBotUpdates } from './rpc-contract/bots-params'
 import { conversationPlaceText } from './connectors/external-conversation-link'
 
 function baseBotRecord() {
@@ -31,6 +31,29 @@ function baseBotRecord() {
 }
 
 describe('Feishu / Lark contracts and bot schema', () => {
+  it('updates one Feishu preference against the current connections and preserves a concurrent change', () => {
+    const bot = BotSchema.parse({
+      ...baseBotRecord(),
+      larkApps: [
+        { appId: 'app_a', region: 'feishu', ownerOpenId: 'ou_owner' },
+        { appId: 'app_b', region: 'feishu', nativeProgress: true }
+      ]
+    })
+    const request = BotUpdate.parse({
+      botId: bot.id,
+      updates: { larkNativeProgress: { appId: 'app_a', enabled: true } }
+    })
+    const next = applyBotUpdates(bot, request.updates)
+    expect(next.larkApps).toEqual([
+      { ...bot.larkApps?.[0], nativeProgress: true },
+      bot.larkApps?.[1]
+    ])
+    expect(next).not.toHaveProperty('larkNativeProgress')
+    expect(
+      applyBotUpdates(next, { larkNativeProgress: { appId: 'removed', enabled: true } }).larkApps
+    ).toEqual(next.larkApps)
+  })
+
   it('maps feishu and lark regions to their official hosts', () => {
     expect(larkEndpoints('feishu')).toEqual({
       region: 'feishu',

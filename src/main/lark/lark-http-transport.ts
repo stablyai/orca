@@ -169,25 +169,22 @@ export class LarkHttpTransport {
     method: string,
     path: string,
     body?: unknown,
-    options?: { maxRateLimitRetries?: number; timeoutMs?: number }
+    options?: { maxRateLimitRetries?: number; timeoutMs?: number; progress?: boolean }
   ): Promise<LarkRawRecord> {
-    return this.executeWithAuthRetry(async (token) => {
+    const send = async (token: string) => {
       const headers: Record<string, string> = { Authorization: `Bearer ${token}` }
       if (body !== undefined) {
         headers['Content-Type'] = 'application/json; charset=utf-8'
       }
-      const init = {
-        method,
-        headers,
-        ...(body !== undefined ? { body: JSON.stringify(body) } : {})
-      }
+      const init = { method, headers, body: JSON.stringify(body) }
       return this.request(
         path,
         init,
         (response) => this.readJsonResponse(path, response),
         options?.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : undefined
       )
-    }, options?.maxRateLimitRetries)
+    }
+    return this.executeWithAuthRetry(send, options?.maxRateLimitRetries, options?.progress)
   }
 
   authedMultipart(path: string, body: FormData): Promise<LarkRawRecord> {
@@ -251,12 +248,13 @@ export class LarkHttpTransport {
 
   private async executeWithAuthRetry<T>(
     work: (token: string) => Promise<T>,
-    maxRateLimitRetries: number = this.maxRateLimitRetries
+    maxRateLimitRetries: number = this.maxRateLimitRetries,
+    progress = false
   ): Promise<T> {
     let tokenRefreshed = false
     for (let rateAttempt = 0; ; rateAttempt += 1) {
       try {
-        return await this.quota.run(async () => work(await this.getTenantAccessToken()))
+        return await this.quota.run(async () => work(await this.getTenantAccessToken()), progress)
       } catch (error) {
         if (!tokenRefreshed && isLarkTokenExpiredError(error)) {
           this.tokenCache = null

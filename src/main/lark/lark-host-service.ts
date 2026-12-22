@@ -120,6 +120,7 @@ export class LarkHostService {
         onStateChange: (appId, state) => {
           if (state === 'connected') {
             void this.bridge.drainReplies(appId)
+            this.clients.get(appId)?.nativeProgress.recover(this.stateStore.progress)
           }
           this.deps.onStateChanged?.()
         },

@@ -419,6 +419,28 @@ describe('LarkRestClient', () => {
           }
         })
 
+      const optional = makeClient('cli_progress_1', (url) => {
+        const result = url.pathname.endsWith('message_cot')
+          ? { code: 99991403 }
+          : { code: 0, data: { message_id: 'om_final' } }
+        return Response.json(result)
+      })
+      await expect(optional.nativeProgress.create('oc_chat')).rejects.toMatchObject({
+        code: 99991403
+      })
+      await expect(optional.nativeProgress.create('oc_chat')).rejects.toBeInstanceOf(
+        LarkQuotaPausedError
+      )
+      expect(optional.quotaPause()).toBeNull()
+      await expect(
+        optional.sendMessage({
+          receiveIdType: 'chat_id',
+          receiveId: 'oc_chat',
+          msgType: 'text',
+          content: 'answer'
+        })
+      ).resolves.toMatchObject({ messageId: 'om_final' })
+
       // 1. HTTP 429 + 99991403: 0 in-request retries, pauses all request kinds without hitting Feishu.
       const sleeps1: number[] = []
       let hits1 = 0

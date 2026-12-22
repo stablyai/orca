@@ -16,6 +16,7 @@ export class LarkQuotaPause {
   private pausedUntil = 0
   private attempts = 0
   private generation = 0
+  private progress?: LarkQuotaPause
 
   constructor(
     private readonly appId: string,
@@ -27,9 +28,14 @@ export class LarkQuotaPause {
     return remaining > 0 ? remaining : null
   }
 
-  async run<T>(work: () => Promise<T>): Promise<T> {
+  async run<T>(work: () => Promise<T>, progress = false): Promise<T> {
     if (this.delayMs() !== null) {
       throw new LarkQuotaPausedError(this.pausedUntil)
+    }
+    // Progress honors the delivery pause, but only a delivery refusal can start it.
+    if (progress) {
+      this.progress ??= new LarkQuotaPause(this.appId, this.now)
+      return this.progress.run(work)
     }
     const gen = this.generation
     try {

@@ -1,5 +1,7 @@
 import { expect, it, vi } from 'vitest'
-import { LarkNativeProgress } from './lark-native-progress'
+import { LocalTurnUi } from '../local-connectors/turn-ui'
+import type { LarkTurnContext } from './lark-status-cards'
+import { handle, LarkNativeProgress } from './lark-native-progress'
 import type { LarkRestClient } from './lark-rest-client'
 
 function writer() {
@@ -8,7 +10,8 @@ function writer() {
       .fn<LarkRestClient['nativeProgress']['create']>()
       .mockResolvedValue({ cotId: 'cot', messageId: 'om' }),
     append: vi.fn<LarkRestClient['nativeProgress']['append']>().mockResolvedValue(undefined),
-    fail: vi.fn<LarkRestClient['nativeProgress']['fail']>().mockResolvedValue(undefined)
+    closed: vi.fn(),
+    finish: vi.fn<LarkRestClient['nativeProgress']['finish']>().mockResolvedValue(undefined)
   }
   const stream = new LarkNativeProgress(client, 42, 'oc_chat', 'om_root')
   return { stream, client }
@@ -52,7 +55,7 @@ it('closes a late creation after cancellation without posting stale activity', a
   const { stream, client } = writer()
   stream.update('Reading')
   stream.finish(false)
-  await vi.waitFor(() => expect(client.fail).toHaveBeenCalledWith('cot', 'om'))
+  await vi.waitFor(() => expect(client.finish).toHaveBeenCalledWith('cot', 'om', 'error'))
   expect(client.append).not.toHaveBeenCalled()
 })
 
@@ -60,7 +63,7 @@ it('retires a rejected stream once without reopening it on every update', async 
   const { stream, client } = writer()
   client.append.mockRejectedValueOnce(new Error('rejected'))
   stream.update('Reading')
-  await vi.waitFor(() => expect(client.fail).toHaveBeenCalledOnce())
+  await vi.waitFor(() => expect(client.finish).toHaveBeenCalledOnce())
   stream.update('Editing')
   stream.finish(true)
   expect(client.create).toHaveBeenCalledOnce()
@@ -93,4 +96,44 @@ it('rejects copied and repeated Stop actions and permits retry after refusal', a
   expect(stream.matches(click)).toBe(true)
   stream.finish(true)
   expect(stream.matches(click)).toBe(false)
+})
+
+it('finishes a successful turn while the card remains live for a follow-up', async () => {
+  const { stream, client } = writer()
+  const ui = new LocalTurnUi<LarkTurnContext>({ removeStatus: async () => {} })
+  const externalId = 'app:chat'
+  const slot = await ui.open({
+    accountId: 'app',
+    externalId,
+    deliveryId: 'first',
+    existingStatusRef: 'card',
+    meta: {
+      appId: 'app',
+      chatId: 'chat',
+      botName: 'Scout',
+      isGroup: false,
+      inboundMessageId: 'first',
+      nativeProgressEnabled: true,
+      progress: stream
+    }
+  })
+  ui.bindTurnId(externalId, 42)
+  await ui.joinSlot(slot, 'next')
+  stream.update('Reading')
+  await vi.waitFor(() => expect(client.append).toHaveBeenCalledOnce())
+  handle(ui, null, {
+    kind: 'turn-ended',
+    conversation: { source: 'lark', externalId },
+    worktreeId: 'w',
+    paneKey: 'p',
+    at: 43,
+    turnId: 42,
+    stopReason: 'success',
+    stateOnly: true,
+    answerDeliveryId: 'first'
+  })
+  await vi.waitFor(() => expect(client.closed).toHaveBeenCalledWith('cot'))
+  expect(client.append.mock.calls.at(-1)?.[2].at(-1)?.event_type).toBe('RUN_FINISHED')
+  expect(slot.active).toBe(true)
+  expect(slot.deliveryIds).toContain('next')
 })

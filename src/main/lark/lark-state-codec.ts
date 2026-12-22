@@ -79,12 +79,24 @@ const LarkPendingStatusCardSchema = lazyZodSchema(() =>
   })
 )
 
+const PendingProgressSchema = lazyZodSchema(() =>
+  z.object({
+    appId: z.string().min(1),
+    cotId: z.string().min(1),
+    messageId: z.string().min(1),
+    createdAt: z.number(),
+    reason: z.enum(['done', 'error'])
+  })
+)
+export type PendingLarkProgress = z.infer<typeof PendingProgressSchema>
+
 const LarkStateSnapshotSchema = lazyZodSchema(() =>
   z.object({
     version: z.literal(1),
     threads: z.array(LarkThreadRecordSchema),
     seenPeople: z.array(LarkSeenPersonSchema),
     seenMessages: z.array(LarkSeenMessageSchema),
+    pendingProgress: z.array(PendingProgressSchema).optional().catch(undefined),
     pendingStatusCards: z.array(z.unknown()).optional()
   })
 )
@@ -212,6 +224,7 @@ export function serializeSnapshot(snapshot: {
   threads: Iterable<LarkThreadRecord>
   seenPeople: Iterable<LarkSeenPerson>
   seenMessages: Iterable<{ appId: string; messageId: string; seenAt: number }>
+  pendingProgress?: PendingLarkProgress[]
   pendingStatusCards: LarkPendingStatusCard[]
 }): string {
   return JSON.stringify({
@@ -219,6 +232,7 @@ export function serializeSnapshot(snapshot: {
     threads: [...snapshot.threads],
     seenPeople: [...snapshot.seenPeople],
     seenMessages: [...snapshot.seenMessages],
+    ...(snapshot.pendingProgress?.length ? { pendingProgress: snapshot.pendingProgress } : {}),
     ...(snapshot.pendingStatusCards.length > 0
       ? { pendingStatusCards: snapshot.pendingStatusCards }
       : {})

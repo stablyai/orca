@@ -19,6 +19,39 @@ describe('LarkStateStore', () => {
     return store
   }
 
+  it('reconciles unclosed progress after restart without closing live bubbles or other apps', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'lark-progress-'))
+    const file = join(dir, 'state.json')
+    try {
+      const first = new LarkStateStore(file)
+      await first.load()
+      first.progress.opened('a', 'ct_1', 'om_1')
+      first.progress.opened('a', 'ct_2', 'om_2')
+      first.progress.defer('a', 'ct_2', 'done')
+      first.progress.opened('b', 'ct_b', 'om_b')
+      const send = vi.fn(async () => {})
+      await first.progress.retry('a', async () => {
+        throw new Error('offline')
+      })
+      await first.flush({ throwOnError: true })
+      first.close()
+      const second = new LarkStateStore(file)
+      await second.load()
+      second.progress.opened('a', 'ct_live', 'om_live')
+      await second.progress.retry('a', send)
+      expect(send.mock.calls).toEqual([
+        ['ct_1', 'om_1', 'error'],
+        ['ct_2', 'om_2', 'done']
+      ])
+      second.purgeApp('b')
+      expect(second.progress.snapshot().map((e) => e.cotId)).toEqual(['ct_live'])
+      await second.flush()
+      second.close()
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
   it('deduplicates message_id per appId within the 7-day TTL and accepts after expiry', () => {
     const store = makeStore()
     const t0 = 1_700_000_000_000

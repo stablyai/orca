@@ -222,6 +222,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     removeMember,
     removeMembers,
     addMembers,
+    larkNativeProgress,
     lookAround,
     tidyUp,
     offerAnswer,
@@ -251,6 +252,13 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   }
   if (cancelledWait) {
     next.cancelledWaits = withBotCancelledWait(bot.cancelledWaits, cancelledWait)
+  }
+  if (larkNativeProgress && bot.larkApps) {
+    next.larkApps = bot.larkApps.map((app) =>
+      app.region === 'feishu' && app.appId === larkNativeProgress.appId
+        ? { ...app, nativeProgress: larkNativeProgress.enabled }
+        : app
+    )
   }
   if (lookAround) {
     next.lookAround = patchLookAround(botLookAround(bot), lookAround, Date.now())

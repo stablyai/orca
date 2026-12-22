@@ -6,7 +6,10 @@ import type { LarkTurnSlot, LarkTurnUi } from './lark-status-cards'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import { LARK_WORKING_STATUS_TEXT } from './lark-progress-cards'
 
-type ProgressClient = Pick<LarkRestClient['nativeProgress'], 'create' | 'append' | 'fail'>
+type ProgressClient = Pick<
+  LarkRestClient['nativeProgress'],
+  'create' | 'append' | 'finish' | 'closed'
+>
 type Bubble = Awaited<ReturnType<ProgressClient['create']>>
 
 /** One ordered writer per turn. A slow endpoint retains only the latest pending update. */
@@ -97,11 +100,12 @@ export class LarkNativeProgress {
   }
 
   private async abort(): Promise<void> {
+    const reason = this.ended && !this.failed ? 'done' : 'error'
     this.failed = true
     const bubble = this.bubble
     this.bubble = undefined
     if (bubble) {
-      await this.client.fail(bubble.cotId, bubble.messageId).catch(() => undefined)
+      await this.client.finish(bubble.cotId, bubble.messageId, reason)
     }
   }
 
@@ -134,6 +138,7 @@ export class LarkNativeProgress {
     }
     await this.client.append(cotId, messageId, events)
     if (closing) {
+      this.client.closed(cotId)
       this.bubble = undefined
     }
   }
@@ -162,9 +167,10 @@ export function handle(
   if (event.kind === 'unlinked') {
     slots.forEach((s) => s.meta.progress?.finish(false))
   } else if (event.kind === 'turn-ended') {
-    if (event.stopReason && event.stopReason !== 'success') {
-      slots.find((s) => s.turnId === event.turnId)?.meta.progress?.finish(false)
-    }
+    // A queued follow-up may retain this slot after the original turn ends.
+    slots
+      .find((s) => s.meta.progress?.turnId === event.turnId)
+      ?.meta.progress?.finish(event.stopReason === 'success')
   } else if (client && event.kind === 'turn-started' && !event.adopted) {
     updateNativeProgress(slots, client.nativeProgress, {
       kind: 'activity',

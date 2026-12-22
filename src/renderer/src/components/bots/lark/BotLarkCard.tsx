@@ -12,7 +12,7 @@ import { SettingsSwitchRow } from '@/components/settings/form-controls/SettingsF
 import { refreshBotHost, updateBot } from '@/lib/bot-catalog'
 import { botLarkCalls } from '@/lib/bot-lark-calls'
 import { refreshBotLark, useBotLark } from '@/lib/bot-lark-state'
-import { botLarkApps, type Bot, type BotLarkApp } from '../../../../../shared/bot-types'
+import type { Bot, BotLarkApp } from '../../../../../shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { AttentionDot } from '../AttentionDot'
 import { copyConnectorDiagnostics } from '../bot-connector-diagnostics-copy'
@@ -381,9 +381,7 @@ export function BotLarkCard(p: {
               onChange={(enabled) => {
                 setSavingProgress(true)
                 void updateBot(bot, {
-                  larkApps: botLarkApps(bot).map((entry) =>
-                    entry.appId === app.appId ? { ...entry, nativeProgress: enabled } : entry
-                  )
+                  larkNativeProgress: { appId: app.appId, enabled }
                 })
                   .catch((error: unknown) => toast.error(botErrorMessage(error)))
                   .finally(() => setSavingProgress(false))

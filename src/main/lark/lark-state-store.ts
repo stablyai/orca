@@ -1,4 +1,5 @@
 // Local async JSON state for Feishu/Lark: active threads, seen people, and 7-day message_id dedup.
+import { LarkProgressRecovery } from './lark-progress-recovery'
 import {
   capForApp,
   clonePendingStatusCard,
@@ -23,14 +24,13 @@ const MAX_SEEN_MESSAGES = 50_000
 const MAX_PENDING_CARDS_PER_APP = 500
 const DEFAULT_PERSIST_DEBOUNCE_MS = 50
 
+type SeenMessage = { appId: string; messageId: string; seenAt: number }
+
 export class LarkStateStore {
-  private readonly filePath: string
+  readonly progress = new LarkProgressRecovery(() => this.schedulePersist())
   private readonly threads = new Map<string, LarkThreadRecord>()
   private readonly seenPeople = new Map<string, LarkSeenPerson>()
-  private readonly seenMessages = new Map<
-    string,
-    { appId: string; messageId: string; seenAt: number }
-  >()
+  private readonly seenMessages = new Map<string, SeenMessage>()
   private readonly pendingStatusCards = new Map<string, LarkPendingStatusCard>()
   private insertsSincePrune = 0
   private dirty = false
@@ -42,17 +42,15 @@ export class LarkStateStore {
   private lastWriteError: unknown = null
   private readonly persistDebounceMs: number
 
-  constructor(filePath: string = ':memory:', options?: { persistDebounceMs?: number }) {
-    this.filePath = filePath
+  constructor(
+    readonly path: string = ':memory:',
+    options?: { persistDebounceMs?: number }
+  ) {
     this.persistDebounceMs = options?.persistDebounceMs ?? DEFAULT_PERSIST_DEBOUNCE_MS
   }
 
-  get path(): string {
-    return this.filePath
-  }
-
   async load(): Promise<void> {
-    if (this.filePath === ':memory:') {
+    if (this.path === ':memory:') {
       return
     }
     await this.readSnapshot()
@@ -62,11 +60,12 @@ export class LarkStateStore {
   }
 
   private async readSnapshot(): Promise<void> {
-    const res = await readSnapshotFile(this.filePath)
+    const res = await readSnapshotFile(this.path)
     if (res.status === 'error') {
       return
     }
     if (res.status === 'ok') {
+      this.progress.restore(res.snapshot.pendingProgress)
       const { threads, seenPeople, seenMessages, pendingStatusCards = [] } = res.snapshot
       threads.forEach((t) => this.threads.set(pairKey(t.appId, t.threadId), t))
       seenPeople.forEach((p) => this.seenPeople.set(pairKey(p.appId, p.openId), p))
@@ -251,6 +250,7 @@ export class LarkStateStore {
   }
 
   purgeApp(appId: string): void {
+    this.progress.purge(appId)
     if (
       [this.threads, this.seenPeople, this.seenMessages, this.pendingStatusCards]
         .map((m) => deleteForApp(m, appId))
@@ -265,7 +265,7 @@ export class LarkStateStore {
       clearTimeout(this.persistTimer)
       this.persistTimer = null
     }
-    if (options?.throwOnError && this.filePath !== ':memory:' && !this.loaded) {
+    if (options?.throwOnError && this.path !== ':memory:' && !this.loaded) {
       throw new Error('Lark state store is not loaded')
     }
     if (this.dirty && this.loaded) {
@@ -285,7 +285,7 @@ export class LarkStateStore {
 
   // Debounced: a busy tenant delivers every group message, and each one would rewrite the file.
   private schedulePersist(): void {
-    if (this.filePath === ':memory:' || this.closed) {
+    if (this.path === ':memory:' || this.closed) {
       return
     }
     this.dirty = true
@@ -318,11 +318,12 @@ export class LarkStateStore {
 
   private async writeSnapshot(): Promise<void> {
     await writeSnapshotFile(
-      this.filePath,
+      this.path,
       serializeSnapshot({
         threads: this.threads.values(),
         seenPeople: this.seenPeople.values(),
         seenMessages: this.seenMessages.values(),
+        pendingProgress: this.progress.snapshot(),
         pendingStatusCards: [...this.pendingStatusCards.values()]
       })
     )

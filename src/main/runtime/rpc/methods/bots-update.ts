@@ -39,6 +39,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     throw new Error(BOT_TELEGRAM_OFF)
   }
   if (
+    u.larkNativeProgress !== undefined ||
     u.members !== undefined ||
     u.addMembers !== undefined ||
     u.removeMember !== undefined ||
@@ -81,6 +82,15 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   let projectChanged = false
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
   const bot = await context.runtime.bots.update(params.botId, (current) => {
+    if (
+      u.larkNativeProgress &&
+      (u.larkApps ||
+        !current.larkApps?.some(
+          (app) => app.appId === u.larkNativeProgress?.appId && app.region === 'feishu'
+        ))
+    ) {
+      throw new InvalidArgumentError('Choose a connected Feishu app to change native progress.')
+    }
     prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
     const setupFields = preparedSetup ? preparedSetup.resolve(current) : undefined
     if (preparedSetup && setupFields === null && !hasNonSetupFields) {
