@@ -1,7 +1,10 @@
 import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
+import type { ManagedAgyTerminalRoute } from '../../antigravity/profiles/agy-terminal-routing'
+import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { markQoderWorkspaceTrusted } from '../../qoder/workspace-trust'
 import { markQwenWorkspaceTrusted } from '../../qwen-code/workspace-trust'
 import {
@@ -13,7 +16,11 @@ import {
   markKimiWorkspaceTrusted
 } from './agent-trust-presets'
 import { awaitAgentTrustWriteWithinDeadline } from './agent-trust-write-deadline'
-import { getAntigravityTrustLedgerPath } from './antigravity-workspace-trust-ownership'
+import { grantManagedAntigravityWorkspaceTrust } from './antigravity-profile-trust'
+import {
+  getAntigravityTrustLedgerPath,
+  recordOrcaCreatedAntigravityTrust
+} from './antigravity-workspace-trust-ownership'
 import { runExclusivelyForCodexTrustConfig } from '../../codex/trust/toml/codex-trust-config-mutation-queue'
 import {
   type ClaudeTrustConfigTarget,
@@ -38,6 +45,7 @@ export type WorkspaceTrustHost = {
   kimiHome?: string
   /** The launched agent's env, for agents whose config root an env var moves (Copilot, Qoder, Qwen). */
   agentEnv?: Record<string, string | undefined>
+  antigravityManagedRoute?: ManagedAgyTerminalRoute
   deadlineMs: number
 }
 
@@ -136,8 +144,23 @@ async function writePreset(
       return markQoderWorkspaceTrusted(storedPath, host.agentEnv ?? {}, host.agentHome, '.qoder')
     case 'qwen-code':
       return markQwenWorkspaceTrusted(storedPath, host.agentEnv ?? {}, host.agentHome)
-    case 'antigravity':
+    case 'antigravity': {
+      if (agyProfileRoutingEnabled()) {
+        if (!host.antigravityManagedRoute) {
+          return
+        }
+        const granted = await grantManagedAntigravityWorkspaceTrust({
+          userDataDir: getProfileUserDataPath(),
+          ...host.antigravityManagedRoute,
+          workspacePath: storedPath
+        })
+        if (granted) {
+          recordOrcaCreatedAntigravityTrust(granted.settingsPath, storedPath, granted.entry)
+        }
+        return
+      }
       return markAntigravityWorkspaceTrusted(storedPath, host.agentHome, host.guestWorkspacePath)
+    }
     case 'kimi':
       return markKimiWorkspaceTrusted(
         storedPath,

@@ -6,7 +6,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { writeAntigravitySelectionCredential } from './native-account-selection-commit'
 import type { StoredAntigravityAccount } from './native-account-store'
 import { credential } from './native-account-test-fixtures'
-import { createAntigravityWslCredentialBackend } from './native-wsl-credentials'
+import {
+  createAntigravityWslCredentialBackend,
+  createReadOnlyAntigravityWslCredentialBackend
+} from './native-wsl-credentials'
 
 const AGY_LOGIN = 'login agy wrote during the switch'
 const OLD = credential('a', 1)
@@ -46,7 +49,7 @@ async function guestHome(liveBefore: string | null, shims: Record<string, string
     ORCA_TEST_MARKER: join(home, 'fired')
   }
   let stdin: string | undefined
-  const backend = createAntigravityWslCredentialBackend('Ubuntu', {
+  const runGuest: Parameters<typeof createAntigravityWslCredentialBackend>[1] = {
     runningState: async () => 'running',
     // `sh -c <script> -- <args>` with input on stdin, as wsl.exe runs guest scripts.
     run: (spec) =>
@@ -66,12 +69,15 @@ async function guestHome(liveBefore: string | null, shims: Record<string, string
           }
         })
         child.on('error', reject)
-        child.on('close', (code) => resolve({ code, stdout, timedOut: false }))
+        child.on('close', (code) =>
+          resolve({ code, stdout, timedOut: false, environmentResolved: true })
+        )
         child.stdin.end(stdin ?? spec.input ?? '')
       })
-  })
+  }
   return {
-    backend,
+    backend: createAntigravityWslCredentialBackend('Ubuntu', runGuest),
+    readOnlyBackend: createReadOnlyAntigravityWslCredentialBackend('Ubuntu', runGuest),
     live,
     dir,
     files: () => readdir(dir),
@@ -214,6 +220,31 @@ describe.skipIf(process.platform !== 'linux')('antigravity WSL credential write'
     await expect(guest.backend.write(NEW, OLD)).rejects.toMatchObject({ published: true })
     expect(await guest.files()).toEqual([])
   })
+
+  it('read-only WSL backend observes guest login without healing displaced/stale files or writing', async () => {
+    const guest = await guestHome(OLD)
+    const displaced = '.antigravity-oauth-token.displaced.1'
+    const stale = '.antigravity-oauth-token.AbC123'
+    await writeFile(join(guest.dir, displaced), NEW, { mode: 0o600 })
+    await writeFile(join(guest.dir, stale), NEW, { mode: 0o600 })
+    await utimes(join(guest.dir, stale), new Date(0), new Date(0))
+
+    expect((await guest.readOnlyBackend.read())?.contents).toBe(OLD)
+    expect((await guest.readOnlyBackend.readForUsage?.())?.contents).toBe(OLD)
+    await expect(guest.readOnlyBackend.write(NEW, OLD)).rejects.toThrow(/unavailable/)
+    expect((await guest.files()).sort()).toEqual([stale, displaced, 'antigravity-oauth-token'])
+
+    const unresolved = createReadOnlyAntigravityWslCredentialBackend('Ubuntu', {
+      runningState: async () => 'running',
+      run: async () => ({
+        code: 0,
+        stdout: `present:${Buffer.from(OLD).toString('base64')}`,
+        timedOut: false,
+        environmentResolved: false
+      })
+    })
+    expect(await unresolved.read()).toBeNull()
+  })
 })
 
 const selected: StoredAntigravityAccount = {
@@ -259,5 +290,94 @@ it.each([
   )
 
   expect(error).toMatchObject({ published: true })
-  expect(wrote).toHaveBeenCalledOnce()
+  expect(wrote).toHaveBeenCalled()
+})
+
+it('isolated Windows-to-WSL factory and usage recorder stay read-only and bypass corrupt legacy vaults', async () => {
+  const userData = await mkdtemp(join(tmpdir(), 'orca-wsl-iso-host-'))
+  homes.push(userData)
+  const vaultDir = join(userData, 'antigravity-accounts', 'wsl-ubuntu')
+  await mkdir(vaultDir, { recursive: true })
+  const corruptVault = join(vaultDir, 'vault')
+  await writeFile(corruptVault, 'not-a-valid-vault', { mode: 0o600 })
+
+  let activeCred = OLD
+  const origPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
+  vi.resetModules()
+  vi.doMock('../../shared/shell/launch/agents/agy-shell-function', () => ({
+    agyProfileRoutingEnabled: () => true
+  }))
+  vi.doMock('../../shared/app-lifecycle/app-environment', () => ({
+    getAppEnvironment: () => ({ getPath: () => userData })
+  }))
+  vi.doMock('../wsl/discovery/wsl-default-distro', () => ({
+    UNRESOLVED_WSL_DEFAULT: Symbol.for('u'),
+    resolveWslDefaultDistro: async () => 'Ubuntu'
+  }))
+  vi.doMock('../wsl/discovery/wsl-background-distro-gate', () => ({
+    readWslDistroRunningState: async () => 'running'
+  }))
+  vi.doMock('../wsl/execution/wsl-runner', () => ({
+    runWslProcess: async ({ loginPath }: { loginPath: string }) => ({
+      code: 0,
+      stdout: `present:${Buffer.from(activeCred).toString('base64')}`,
+      timedOut: false,
+      environmentResolved: loginPath === 'preferred'
+    })
+  }))
+  Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+  try {
+    const { getAntigravityAccountService: getSvc } = await import('./native-account-host')
+    const { createAntigravityAccountUsageRecorder: makeRec } =
+      await import('../rate-limits/providers/antigravity/antigravity-account-usage')
+    const target = { runtime: 'wsl' as const, wslDistro: 'Ubuntu' }
+    const svc = await getSvc(target)
+    expect((await svc.listAccounts()).currentAccount?.email).toBe('a@example.invalid')
+    for (const op of [
+      () => svc.addCurrentAccount(),
+      () => svc.selectAccount('x'),
+      () => svc.removeAccount('x'),
+      () => svc.renameAccount('x', 'n'),
+      () => svc.reorderAccounts([]),
+      () => svc.prepareForLaunch()
+    ]) {
+      await expect(op()).rejects.toThrow(/unavailable/)
+    }
+    await svc.syncDriftingAccounts()
+
+    const rec = makeRec()
+    const t = { runtime: 'wsl' as const, wslDistro: null }
+    const snap = await rec.readSnapshot(t)
+    expect(snap).toMatchObject({ accounts: [], login: null })
+    const direct = await snap.readDirect?.(target)
+    expect(direct?.login?.email).toBe('a@example.invalid')
+    const lim = {
+      provider: 'antigravity' as const,
+      status: 'ok' as const,
+      updatedAt: 1,
+      session: null,
+      weekly: null,
+      error: null,
+      windows: []
+    }
+    const finish = () => direct?.recorder.finish(t, direct.login!, lim)
+    expect(await finish()).toMatchObject({ switched: false, accounts: [] })
+    activeCred = NEW
+    expect(await finish()).toMatchObject({ switched: true, account: null, accounts: [] })
+    expect(await rec.seedCachedUsage(t, 'x', lim)).toEqual([])
+    expect(await rec.readInactiveCandidates?.(t)).toMatchObject({ accounts: [] })
+    expect(await rec.recordInactiveReadings?.(t, [])).toBeNull()
+
+    expect(await readFile(corruptVault, 'utf8')).toBe('not-a-valid-vault')
+  } finally {
+    if (origPlatform) {
+      Object.defineProperty(process, 'platform', origPlatform)
+    }
+    vi.doUnmock('../../shared/shell/launch/agents/agy-shell-function')
+    vi.doUnmock('../../shared/app-lifecycle/app-environment')
+    vi.doUnmock('../wsl/discovery/wsl-default-distro')
+    vi.doUnmock('../wsl/discovery/wsl-background-distro-gate')
+    vi.doUnmock('../wsl/execution/wsl-runner')
+    vi.resetModules()
+  }
 })

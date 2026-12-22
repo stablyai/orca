@@ -8,7 +8,7 @@ import type { PtyIpcSpawnState } from './spawn-state'
 
 /** Carries deletions to provider-owned environments, including persistent older daemons. */
 export async function buildPtyIpcSpawnOptions(
-  ctx: PtyIpcSpawnState,
+  ctx: PtyIpcSpawnState & { routedAgy?: boolean },
   validateRestore: () => void
 ): Promise<void> {
   const args = ctx.args
@@ -32,6 +32,7 @@ export async function buildPtyIpcSpawnOptions(
     env: deletions.env,
     envToDelete: ctx.combinedEnvToDelete,
     launchCommand: ctx.launchCommand,
+    launchConfig: ctx.effectiveLaunchConfig,
     cwd: ctx.cwd,
     prevalidatedCwd: ctx.prevalidatedCwd,
     isDaemonHostSpawn: ctx.isDaemonHostSpawn,
@@ -51,6 +52,7 @@ export async function buildPtyIpcSpawnOptions(
     store: ctx.deps.store,
     claudeAuth: ctx.claudeAuth
   })
+  ctx.routedAgy = launch.agy.routedAgy
   ctx.spawnOptions = launch.spawnOptions
   if (args.wslPassiveRestore === true) {
     ctx.spawnOptions.wslPassiveRestore = true
@@ -80,6 +82,8 @@ export async function buildPtyIpcSpawnOptions(
         envToDelete: ctx.combinedEnvToDelete,
         isDaemonHostSpawn: ctx.isDaemonHostSpawn,
         spawnOptions: launch.spawnOptions,
+        resolvedRoute: launch.agy.interactiveRoute,
+        inlineEnv: launch.agy.inlineEnv,
         onAccountPrepared: (accountId, selectionRevision) => {
           ctx.antigravityLaunchAccountId = accountId
           ctx.antigravityLaunchSelectionRevision = selectionRevision

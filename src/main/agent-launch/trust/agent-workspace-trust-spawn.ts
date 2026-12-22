@@ -110,7 +110,8 @@ export function applyAgentWorkspaceTrustToSpawn(
     claudeAuth: args.claudeAuth,
     wslDistro: args.wslDistro,
     connectionId: args.connectionId,
-    codexHome: args.codexHome
+    codexHome: args.codexHome,
+    antigravityManagedRoute: args.antigravityManagedRoute
   }).then((fields) => {
     if (fields.agentWorkspaceTrust) {
       args.spawnOptions.agentWorkspaceTrust = fields.agentWorkspaceTrust

@@ -1,4 +1,4 @@
-import { routeAgyTerminal } from '../../../antigravity/profiles/agy-terminal-routing'
+import { routeAgyTerminalLaunch } from '../../../antigravity/profiles/agy-terminal-routing'
 import { suppressDeniedDaemonExtensions } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
 import { withClaudeAgentViewPlugin } from '../../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view-launch'
@@ -22,7 +22,6 @@ import { resolveConfiguredTerminalShellArgs } from '../host-env/configured-termi
 import { ptySizes } from '../delivery/visibility-state'
 import { shouldSeedPreAttachPtySize } from '../delivery/attached-pty-size'
 import { applyTerminalImageEnvironment } from './terminal-image-environment'
-import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
 import { withSpawnTerminalMcpServers } from '../../../mcp-servers/terminal/terminal-mcp-spawn-step'
 import { planClaudeRootLaunch } from '../../../../shared/agent-launch/permissions/claude-root-bypass-launch'
 import { injectTerminalProjectEnv } from './terminal-project-env'
@@ -54,6 +53,7 @@ export type PtySpawnLaunchOptionsInput = {
   /** Mutated: OpenCode prep may add the keys its launch must drop. */
   envToDelete: string[]
   launchCommand: string | undefined
+  launchConfig?: PtySpawnIpcArgs['launchConfig']
   cwd: string | undefined
   /** Window only: the renderer validated cwd; a daemon re-validates it in its own process. */
   prevalidatedCwd?: string
@@ -78,13 +78,7 @@ export type PtySpawnLaunchOptionsInput = {
   claudeAuth: TrustInput['claudeAuth']
 }
 
-export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptionsInput): Promise<{
-  spawnOptions: PtySpawnOptions
-  env: Record<string, string> | undefined
-  launchCommand: string | undefined
-  /** What the host's MCP server list gave the pane; null when it was left as main leaves it. */
-  terminalMcp: TerminalMcpPaneLaunch | null
-}> {
+export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptionsInput) {
   const { args, store } = input
   const connectionId = args.connectionId ?? undefined
   const launchAgent = isTuiAgent(args.launchAgent) ? args.launchAgent : undefined
@@ -156,7 +150,12 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     env: [env, process.env]
   })
   const initial = rootLaunch?.command ?? viewedCommand
-  const launchCommand = await routeAgyTerminal(initial, shell, isLocalHostShell, env, args)
+  const launchConfig = input.launchConfig ?? args.launchConfig
+  const agy = await routeAgyTerminalLaunch(initial, shell, isLocalHostShell, env, {
+    launchConfig,
+    env: args.env
+  })
+  const launchCommand = agy.command
   promoteAgentTeamsShimPath(env, input.requestedAgentTeamsPath)
   const spawnOptions: PtySpawnOptions = {
     cols: args.cols,
@@ -209,7 +208,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     spawnOptions.startupIngress = startupIngress
   }
   const trustWrite = applyAgentWorkspaceTrustToSpawn({
-    launchAgent: args.launchAgent,
+    launchAgent: agy.routedAgy ? 'antigravity' : args.launchAgent,
     worktreeId: args.worktreeId,
     trustWorktreeId: args.trustWorktreeId,
     cwd: input.cwd,
@@ -221,6 +220,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     wslDistro: input.expectedWslDistro,
     connectionId: connectionId ?? null,
     codexHome: input.selectedCodexHomePath,
+    antigravityManagedRoute: agy.managedRoute,
     spawnOptions
   })
   if (trustWrite) {
@@ -255,7 +255,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
         : undefined
     }
   }
-  return { spawnOptions, env, launchCommand, terminalMcp: mcp.pane }
+  return { spawnOptions, env, launchCommand, terminalMcp: mcp.pane, agy }
 }
 
 export type PtySpawnSizeSeed = {

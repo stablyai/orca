@@ -9,9 +9,13 @@ import {
   type AgentStartupShell
 } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import { envSelectsAgyAdcAuth, envValue } from '../antigravity-chat-credential'
 import { pinnedProfile, selectedAgyProfile, selectedAgyAccountId } from './agy-profile-launch'
 import { appAgyLauncher } from './agy-headless-launch'
 import { usableAgyLauncher } from './agy-worker-path'
+
+export type ManagedAgyTerminalRoute = { accountId: string; profileDir: string }
+export type AgyTerminalRoute = ManagedAgyTerminalRoute | null
 
 export async function installAgyLauncher(
   env: NodeJS.ProcessEnv,
@@ -38,22 +42,98 @@ export async function installAgyLauncher(
   return data
 }
 
-export async function routeAgyTerminal(
+type LaunchRoute = {
+  routedAgy: boolean
+  managedRoute?: ManagedAgyTerminalRoute
+  interactiveRoute?: AgyTerminalRoute
+  inlineEnv?: NodeJS.ProcessEnv
+}
+
+export async function routeAgyTerminal(...args: Parameters<typeof routeAgyTerminalLaunch>) {
+  return (await routeAgyTerminalLaunch(...args)).command
+}
+
+export async function routeAgyTerminalLaunch(
   command: string | undefined,
   shell: AgentStartupShell,
   local: boolean,
   env: NodeJS.ProcessEnv,
   args: { launchConfig?: SleepingAgentLaunchConfig; env?: NodeJS.ProcessEnv } = {}
 ) {
+  const result: LaunchRoute = { routedAgy: false }
   if (!local) {
     stripAgyHostEnvironment(env, { ...args.launchConfig?.agentEnv, ...args.env })
-    return command
+  } else {
+    const data = await installAgyLauncher(env)
+    if (data && command) {
+      command = await pinAgyCommand(command, shell, data, args.launchConfig, env, result)
+    }
   }
-  const data = await installAgyLauncher(env)
-  if (!data) {
-    return command
+  return { command, ...result }
+}
+
+function interactive(argv: string[]) {
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]
+    if (arg === '--') {
+      break
+    }
+    if (/^--?(?:p|print|prompt|help|h|version|v|hub|input-format|output-format)(?:=|$)/.test(arg)) {
+      return false
+    }
+    if (
+      /^--?(?:i|prompt-interactive|model|agent|add-dir|effort|conversation|r|resume|project|new-project|mode|settings|log-file)$/.test(
+        arg
+      )
+    ) {
+      i++
+    } else if (
+      /^(?:acp|agents?|changelog|conversations|help|install|login|logout|mcp|mic-serve|models|plugins?|remote-control|server|update|usage|version)$/.test(
+        arg
+      )
+    ) {
+      return false
+    }
   }
-  return command && pinAgyCommand(command, shell, data, args.launchConfig, env)
+  return true
+}
+
+function defaultOverrides(prefix: string, shell: AgentStartupShell) {
+  const overrides: NodeJS.ProcessEnv = {}
+  const parsed = tokenizeStartupCommand(prefix, shell)
+  if (!parsed.ok) {
+    return null
+  }
+  const { tokens } = parsed
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]
+    if (token === '-i' || token === '--ignore-environment') {
+      return null
+    }
+    const unset =
+      token === '-u' || token === 'Remove-Item'
+        ? tokens[++i]?.replace(/^Env:/, '')
+        : token.match(/^--unset=(\w+)$/)?.[1]
+    const assignment = /^(?:\$env:)?(\w+)=(.*)$/s.exec(token)
+    const key = unset ?? assignment?.[1]
+    if (
+      !key ||
+      !/^(?:AGY_.*|HOME|USERPROFILE|GEMINI_HOME|XDG_.*|DBUS_SESSION_BUS_ADDRESS)$/i.test(key)
+    ) {
+      continue
+    }
+    const value = shell === 'powershell' ? assignment?.[2].replace(/;$/, '') : assignment?.[2]
+    if (value && /[$`~%!]/.test(value)) {
+      return null
+    }
+    overrides[shell === 'posix' ? key : key.toUpperCase()] = value
+  }
+  for (const [key, value] of Object.entries(overrides)) {
+    if (key !== 'AGY_ADC_AUTH' && value !== envValue(process.env, key)) {
+      return null
+    }
+  }
+  return envSelectsAgyAdcAuth(overrides) ? null : overrides
 }
 
 export async function pinAgyCommand(
@@ -61,7 +141,8 @@ export async function pinAgyCommand(
   shell: AgentStartupShell,
   data: string,
   config?: SleepingAgentLaunchConfig,
-  env?: NodeJS.ProcessEnv
+  env?: NodeJS.ProcessEnv,
+  result?: LaunchRoute
 ) {
   const { start, end } = unwrapAgentCommandSlice(command, shell)
   const parsed = tokenizeStartupCommand(command.slice(start, end), shell)
@@ -72,19 +153,45 @@ export async function pinAgyCommand(
   while (shell === 'posix' && /^[A-Za-z_][A-Za-z0-9_]*=/.test(parsed.tokens[head])) {
     head++
   }
+  if (shell === 'posix' && parsed.tokens[head] === 'env') {
+    head++
+    while (/^(?:-i|--ignore-environment|--unset=\w+|\w+=.*)$/.test(parsed.tokens[head])) {
+      head++
+    }
+    if (parsed.tokens[head] === '--') {
+      head++
+    }
+  }
   const span = parsed.spans[head]
   if (!span || span.divergesFromShell || !/^agy(?:\.exe)?$/i.test(parsed.tokens[head])) {
     return command
   }
   let pin = config?.agentEnv.ORCA_AGY_PIN
+  let route: AgyTerminalRoute = null
   if (pin === undefined) {
     const profile = await selectedAgyProfile(data)
     pin = profile ? `id:${profile.accountId}` : 'default'
+    route = profile
   } else if (pin !== 'default') {
     if (!pin.startsWith('id:')) {
       throw new Error('Invalid saved agy account.')
     }
-    await pinnedProfile(data, pin.slice(3), homedir())
+    const accountId = pin.slice(3)
+    const profileDir = await pinnedProfile(data, accountId, homedir())
+    route = { accountId, profileDir }
+  }
+  if (result) {
+    result.routedAgy = true
+    result.managedRoute = route ?? undefined
+    if (interactive(parsed.tokens.slice(head + 1))) {
+      const overrides = route
+        ? undefined
+        : defaultOverrides(command.slice(0, start + span.start), shell)
+      if (overrides !== null) {
+        result.interactiveRoute = route
+        result.inlineEnv = overrides
+      }
+    }
   }
   if (config) {
     config.agentEnv = { ...config.agentEnv, ORCA_AGY_PIN: pin }

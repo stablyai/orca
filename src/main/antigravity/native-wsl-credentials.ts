@@ -260,3 +260,16 @@ export function createAntigravityWslCredentialBackend(
     }
   }
 }
+
+export function createReadOnlyAntigravityWslCredentialBackend(
+  distro: string,
+  deps: WslCredentialDeps = defaultDeps
+): AntigravityCredentialBackend {
+  const read = createAntigravityWslCredentialBackend(distro, deps).readForUsage!
+  return { read, readForUsage: read, write: rejectReadOnlyWslMutation }
+}
+export async function rejectReadOnlyWslMutation(): Promise<never> {
+  throw new Error(
+    'Antigravity account switching in WSL is unavailable with isolated Antigravity profiles.'
+  )
+}

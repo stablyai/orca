@@ -1,5 +1,7 @@
 import { getLaunchEnvValue } from '../../configuration/homes/codex-real-home-path'
 import { join } from 'node:path'
+import { agyProfileRoutingEnabled } from '../../../../shared/shell/launch/agents/agy-shell-function'
+import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import { WorkerThreadRequestQueue } from '../../../worker-threads/worker-thread-request-queue'
 import { getOrcaUserDataPath } from '../../configuration/homes/codex-home-paths'
 import { runExclusivelyForCodexTrustConfig } from '../toml/codex-trust-config-mutation-queue'
@@ -182,7 +184,18 @@ export function removeOrcaCreatedAntigravityTrustOffMain(workspacePath: string):
   const ledgerPath = getAntigravityTrustLedgerPath()
   return runExclusivelyForCodexTrustConfig(ledgerPath, async () => {
     try {
-      await request((id) => ({ id, kind: 'removeAntigravityOwned', workspacePath, ledgerPath }))
+      if (agyProfileRoutingEnabled()) {
+        const profileUserDataDir = getProfileUserDataPath()
+        await request((id) => ({
+          id,
+          kind: 'removeAntigravityProfileOwned',
+          workspacePath,
+          ledgerPath,
+          profileUserDataDir
+        }))
+      } else {
+        await request((id) => ({ id, kind: 'removeAntigravityOwned', workspacePath, ledgerPath }))
+      }
     } catch (error) {
       console.warn('[antigravity-trust] Failed to remove an Orca-created trust entry:', error)
     }

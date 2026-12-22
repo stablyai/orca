@@ -1,9 +1,13 @@
 import { AGY_FILE_STORAGE } from './agy-file-storage'
+import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
 import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
 import { InFlightPromiseDedupe } from '../../../shared/concurrency/in-flight-promise-dedupe'
 import assert from 'node:assert/strict'
 import { profileAccounts, SIGN_IN_AGAIN } from './antigravity-profile-accounts'
-import { privateEntry } from '../antigravity-private-file'
+import { mkdir, writeFile } from 'node:fs/promises'
+import * as credentials from '../native-credential-codec'
+import { decodeUtf8CredentialBytes } from '../native-file-credential-stage'
+import { privateEntry, readPrivateBytes } from '../antigravity-private-file'
 import { pinAgyWorkerPath } from './agy-worker-path'
 import { antigravityUserHome } from '../antigravity-chat-user-skills'
 import { homedir } from 'node:os'
@@ -13,14 +17,16 @@ import { probeAgyIsolationCapability } from './agy-isolation-capability'
 import { isSafeAntigravityConversationId } from '../antigravity-brain-paths'
 import { nativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
 import { basename, join, dirname } from 'node:path'
-import { lstatIfPresent } from '../../filesystem/merged-directory-link'
+import { privateFile } from './antigravity-history-destination'
 import {
   ANTIGRAVITY_UNIFIED_SESSION_FILE,
   antigravityTokenFileForSlot
 } from '../native-credential-slot'
 import {
   ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME,
+  antigravityProfileAppDataDir,
   assertCommitted,
+  profileDirectoryIdentity,
   readAntigravityHostPointer,
   requireAntigravityProfile
 } from './antigravity-profile-paths'
@@ -118,18 +124,7 @@ async function managedAgyBinary(
     throw new Error(`Cannot isolate this agy installation (${result.status}).`)
   }
   const app = ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME
-  const entry = async (name: string) => {
-    const file = await lstatIfPresent(join(profile, app, name))
-    if (
-      file &&
-      (!file.isFile() ||
-        file.nlink !== 1n ||
-        (process.getuid && Number(file.uid) !== process.getuid()))
-    ) {
-      throw new Error('Unsafe agy login file.')
-    }
-    return file
-  }
+  const entry = (name: string) => privateFile(join(profile, app, name))
   const unified = !!(await entry(ANTIGRAVITY_UNIFIED_SESSION_FILE))
   if (!(await entry(antigravityTokenFileForSlot(unified ? 'unified' : 'legacy')))?.size) {
     throw new Error('Missing private agy login.')
@@ -223,6 +218,7 @@ export async function resolveAgyProfileLaunch(
   env.ORCA_AGY_USER_DATA = data
   env.GEMINI_HOME = profile
   await pinAgyWorkerPath(env, capability.binaryPath)
+  const profileIdentity = agyProfileRoutingEnabled() ? await avatarIdentity(profile) : undefined
   await pinnedProfile(data, basename(profile), user)
   return {
     program: capability.binaryPath,
@@ -230,6 +226,83 @@ export async function resolveAgyProfileLaunch(
       args[0] === 'acp'
         ? ['acp', '--gemini-dir', profile, '--app-data-dir', app, ...args.slice(1)]
         : ['--gemini_dir', profile, '--app_data_dir', app, ...args],
-    env
+    env,
+    profileDir: profile,
+    profileIdentity
+  }
+}
+
+const avatarIdentity = (profile: string) =>
+  Promise.all([profile, antigravityProfileAppDataDir(profile)].map(profileDirectoryIdentity))
+
+type Login = credentials.AntigravityNativeCredential
+export async function resolveAgyAvatarSource(
+  system: (user: string, folder: string, env: NodeJS.ProcessEnv) => Promise<Login | undefined>,
+  launch: Awaited<ReturnType<typeof resolveAgyProfileLaunch>> | null,
+  inherited: NodeJS.ProcessEnv = process.env,
+  signal?: AbortSignal
+) {
+  let program = launch?.program
+  const env = launch?.env ?? inherited
+  const userHome = antigravityUserHome(env)
+  const profile = launch?.profileDir
+  const app = ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME
+  const check = async () =>
+    assert.deepEqual(await avatarIdentity(profile!), launch?.profileIdentity)
+  if (profile) {
+    await check()
+  } else {
+    const command = program ?? 'agy'
+    const pathEnv = env.PATH ?? env.Path
+    const result = await probeAgyIsolationCapability({ command, pathEnv, userHome, signal })
+    assert(result.status === 'supported')
+    program = result.binaryPath
+  }
+  return async function stage(folder: string, args: string[], runId: string) {
+    const home = join(folder, '.gemini')
+    const auth: NodeJS.ProcessEnv = { GEMINI_HOME: home, ...AGY_FILE_STORAGE }
+    const target = join(home, app)
+    const put = (name: string, bytes: Buffer | string) =>
+      writeFile(join(target, name), bytes, { mode: 0o600, flag: 'wx' })
+    await mkdir(target, { recursive: true, mode: 0o700 })
+    let login
+    if (profile) {
+      await check()
+      const read = async (name: string, limit: number) => {
+        const path = join(profile, app, name)
+        const entry = await privateFile(path)
+        return entry && readPrivateBytes(path, entry, limit)
+      }
+      const id = await read('installation_id', 128)
+      assert(id && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id.toString().trim()))
+      const settings = await read('settings.json', 1024 * 1024)
+      const unified = env.AGY_UNIFIED_LOGIN === 'true'
+      const token = await read(antigravityTokenFileForSlot(unified ? 'unified' : 'legacy'), 65536)
+      assert(token)
+      login = credentials.parseAntigravityNativeCredential(decodeUtf8CredentialBytes(token))
+      assert.equal(login.unified, unified)
+      await check()
+      await put('installation_id', id)
+      if (settings) {
+        await put('settings.json', settings)
+      }
+    } else {
+      login = await system(userHome, folder, env)
+    }
+    if (login) {
+      auth.AGY_UNIFIED_LOGIN = String(login.unified)
+      await put(antigravityTokenFileForSlot(login.unified ? 'unified' : 'legacy'), login.contents)
+      if (login.unified) {
+        await put(ANTIGRAVITY_UNIFIED_SESSION_FILE, '')
+      }
+    }
+    const homeId = await profileDirectoryIdentity(home)
+    const current = (path: string) => profileDirectoryIdentity(path).catch(() => null)
+    return {
+      valid: async () => (await current(folder)) === runId && (await current(home)) === homeId,
+      program,
+      args: ['--gemini_dir', home, '--app_data_dir', app, ...args],
+      env: overlayEnvironmentVariables(env, auth, process.platform)
+    }
   }
 }

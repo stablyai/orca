@@ -14,7 +14,7 @@ import { isRuntimeWslBackgroundStart, type RuntimePtySpawnState } from './spawn-
 import { prepareAntigravityAccountForSpawnOptions } from '../../../antigravity/native-account-launch'
 
 export async function buildRuntimePtySpawnOptions(
-  ctx: RuntimePtySpawnState
+  ctx: RuntimePtySpawnState & { routedAgy?: boolean }
 ): Promise<
   (PtySpawnResult & { stablePaneOwner?: { handle: string; tabId: string; leafId: string } }) | null
 > {
@@ -80,6 +80,7 @@ export async function buildRuntimePtySpawnOptions(
     store: ctx.deps.store,
     claudeAuth: ctx.claudeAuth
   })
+  ctx.routedAgy = launch.agy.routedAgy
   ctx.spawnOptions = launch.spawnOptions
   ctx.env = launch.env
   if (launch.env) {
@@ -102,6 +103,8 @@ export async function buildRuntimePtySpawnOptions(
         envToDelete: deletions.envToDelete,
         isDaemonHostSpawn: ctx.isDaemonHostSpawn,
         spawnOptions: launch.spawnOptions,
+        resolvedRoute: launch.agy.interactiveRoute,
+        inlineEnv: launch.agy.inlineEnv,
         onAccountPrepared: (accountId, selectionRevision) => {
           ctx.antigravityLaunchAccountId = accountId
           ctx.antigravityLaunchSelectionRevision = selectionRevision

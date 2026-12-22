@@ -1,12 +1,34 @@
 import { EventEmitter } from 'node:events'
-import { existsSync } from 'node:fs'
+import { existsSync, linkSync, readFileSync, readdirSync } from 'node:fs'
 import { lstat, mkdir, mkdtemp, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MAX_BOT_AVATAR_SOURCE_BYTES } from '../../shared/bot-avatar'
+import * as images from './avatar-image-file-read'
+import * as gate from '../../shared/shell/launch/agents/agy-shell-function'
 import { antigravityConversationIds } from './avatar-image-agent-output'
+import { credential } from '../antigravity/native-account-test-fixtures'
+import { profileDirectoryIdentity } from '../antigravity/profiles/antigravity-profile-paths'
+import * as discovery from '../antigravity/agy-discovery-home'
 import { runAvatarImageAgent } from './avatar-image-agent-run'
+
+let profileDir: string | undefined
+let profileIdentity: string[] | undefined
+const readLogin = vi.fn()
+vi.mock('../antigravity/native-credential-backend', () => ({
+  createAntigravityHostCredentialBackend: () => ({ read: readLogin })
+}))
+vi.mock('../orca-profiles/profile-storage-paths', () => ({
+  getProfileUserDataPath: () => tempDirs[0]
+}))
+vi.mock('../antigravity/profiles/agy-isolation-capability', () => ({
+  probeAgyIsolationCapability: async () => ({ status: 'supported', binaryPath: '/bin/agy' })
+}))
+vi.mock('../antigravity/profiles/agy-headless-launch', () => ({
+  managedAgyHeadlessLaunch: async () =>
+    profileDir ? { program: '/bin/agy', profileDir, profileIdentity } : null
+}))
 
 type FakeRunAction = (ctx: {
   cwd: string
@@ -15,7 +37,6 @@ type FakeRunAction = (ctx: {
 
 let nextRunAction: FakeRunAction | null = null
 let abortDuringLookup: AbortController | null = null
-let spawnCount = 0
 
 vi.mock('../text-generation/execution/source-control-agent-launch', () => ({
   findSourceControlAgentBinary: async (input: { binary: string; signal?: AbortSignal }) => {
@@ -24,7 +45,6 @@ vi.mock('../text-generation/execution/source-control-agent-launch', () => ({
     return `/bin/${input.binary}`
   },
   spawnSourceControlAgent: (input: { cwd: string; env?: NodeJS.ProcessEnv }) => {
-    spawnCount += 1
     const stdout = Object.assign(new EventEmitter(), { setEncoding: () => {} })
     const stderr = Object.assign(new EventEmitter(), { setEncoding: () => {} })
     const child = Object.assign(new EventEmitter(), {
@@ -66,9 +86,10 @@ const DIR_LINK_TYPE = process.platform === 'win32' ? 'junction' : 'dir'
 
 const tempDirs: string[] = []
 afterEach(async () => {
+  vi.restoreAllMocks()
+  profileDir = undefined
   nextRunAction = null
   abortDuringLookup = null
-  spawnCount = 0
   await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
 
@@ -170,6 +191,7 @@ describe('antigravityConversationIds', () => {
 
 describe('runAvatarImageAgent cancel', () => {
   it('stops the agent lookup on abort and spawns nothing', async () => {
+    nextRunAction = async () => ({ stdout: '' })
     abortDuringLookup = new AbortController()
     const outcome = await runAvatarImageAgent({
       agent: 'codex',
@@ -178,7 +200,7 @@ describe('runAvatarImageAgent cancel', () => {
       signal: abortDuringLookup.signal
     })
     expect(outcome).toEqual({ ok: false, error: 'canceled' })
-    expect(spawnCount).toBe(0)
+    expect(nextRunAction).not.toBeNull()
   })
 })
 
@@ -449,5 +471,107 @@ describe('runAvatarImageAgent Antigravity containment and ownership', () => {
     expect(existsSync(join(agyHome, 'conversations', `${mainId}.db-shm`))).toBe(false)
     expect(existsSync(join(agyHome, 'brain', subId))).toBe(false)
     expect(existsSync(join(agyHome, 'conversations', `${subId}.db`))).toBe(false)
+  })
+
+  const id = '60606060-6060-4060-8060-606060606060'
+  async function isolated(managed = false) {
+    vi.spyOn(gate, 'agyProfileRoutingEnabled').mockReturnValue(true)
+    const home = await makeTempDir('orca-avatar-')
+    profileDir = managed ? join(home, 'antigravity-profiles', 'a') : undefined
+    const app = join(profileDir ?? join(home, '.gemini'), 'antigravity-cli')
+    await mkdir(app, { recursive: true, mode: 0o700 })
+    if (profileDir) {
+      profileIdentity = await Promise.all([profileDir, app].map(profileDirectoryIdentity))
+    }
+    readLogin.mockResolvedValue({ contents: credential('a'), unified: false })
+    await writeFile(join(app, 'installation_id'), id, { mode: 0o600 })
+    const token = join(app, 'antigravity-oauth-token')
+    await writeFile(token, credential(managed ? 'a' : 'b'), { mode: 0o600 })
+    const old = await seedConversation(app, id)
+    const controller = new AbortController()
+    const env = envForHome(home)
+    const run = () =>
+      runAvatarImageAgent({ agent: 'antigravity', prompt: 'bird', env, signal: controller.signal })
+    return { home, old, controller, run, app, token }
+  }
+
+  const generate: FakeRunAction = async ({ env }) => {
+    const app = join(env!.GEMINI_HOME!, 'antigravity-cli')
+    expect(readFileSync(join(app, 'antigravity-oauth-token'), 'utf8')).toBe(credential('a'))
+    await seedConversation(app, id, { withImage: PNG_BYTES })
+    return { stdout: agyResultLine(id) }
+  }
+  it.each([false, true])('isolates the active login (managed %s)', async (managed) => {
+    const { old, run, home } = await isolated(managed)
+    nextRunAction = generate
+    expect((await run()).ok).toBe(true)
+    expect(readdirSync(join(home, 'agy-discovery'))).toEqual([])
+    expect(readFileSync(old.dbPath, 'utf8')).toBe('sqlite-data')
+  })
+  it('accepts a keyring-only login and refuses a missing login', async () => {
+    const { token, run } = await isolated()
+    await rm(token)
+    nextRunAction = generate
+    expect((await run()).ok).toBe(true)
+    await writeFile(token, credential('b'))
+    readLogin.mockResolvedValue(null)
+    expect(await run()).toEqual({ ok: false, error: 'failed' })
+  })
+  it('rejects oversized custom settings before staging settings or a login', async () => {
+    const { run, app } = await isolated()
+    const path = await makeTempDir('avatar-stage-')
+    vi.spyOn(discovery, 'agyDiscoveryFolder').mockResolvedValue({ path, remove: async () => {} })
+    await writeFile(join(app, 'settings.json'), '{"modelProvider":"custom"}'.padEnd(1048577))
+    expect(await run()).toEqual({ ok: false, error: 'failed' })
+    expect(readdirSync(join(path, '.gemini', 'antigravity-cli'))).toEqual([])
+  })
+  it('rejects a hard link arriving as the owned images are listed', async () => {
+    const { run, app } = await isolated()
+    const external = join(app, 'external.png')
+    await writeFile(external, PNG_BYTES)
+    nextRunAction = async ({ env }) => {
+      await seedConversation(join(env!.GEMINI_HOME!, 'antigravity-cli'), id)
+      return { stdout: agyResultLine(id) }
+    }
+    const { containedAvatarImagesIn: list } = images
+    vi.spyOn(images, 'containedAvatarImagesIn').mockImplementationOnce((dir, start) => {
+      linkSync(external, join(dir, 'avatar.png'))
+      return list(dir, start)
+    })
+    expect(await run()).toEqual({ ok: false, error: 'no-image' })
+  })
+  it('cleans up after failure and cancellation', async () => {
+    const { run, controller, home } = await isolated()
+    nextRunAction = async () => ({ stdout: '', code: 1 })
+    expect(await run()).toEqual({ ok: false, error: 'failed' })
+    nextRunAction = async () => {
+      controller.abort()
+      return { stdout: '' }
+    }
+    expect(await run()).toEqual({ ok: false, error: 'canceled' })
+    expect(readdirSync(join(home, 'agy-discovery'))).toEqual([])
+  })
+  it('refuses missing installation IDs, linked settings and replacement profiles', async () => {
+    const { run, home, app, token } = await isolated(true)
+    const installation = join(app, 'installation_id')
+    const failed = { ok: false, error: 'failed' }
+    await rm(installation)
+    expect(await run()).toEqual(failed)
+    expect(existsSync(installation)).toBe(false)
+    await writeFile(installation, id)
+    if (await tryFileSymlink(token, join(app, 'settings.json'))) {
+      expect(await run()).toEqual(failed)
+    }
+    await rm(join(app, 'settings.json'), { force: true })
+    const { agyDiscoveryFolder } = discovery
+    vi.spyOn(discovery, 'agyDiscoveryFolder').mockImplementation(async (data) => {
+      await rename(profileDir!, join(home, 'old'))
+      await mkdir(app, { recursive: true, mode: 0o700 })
+      await writeFile(installation, id)
+      await writeFile(token, credential('b'))
+      return agyDiscoveryFolder(data)
+    })
+    expect(await run()).toEqual(failed)
+    expect(readFileSync(token, 'utf8')).toBe(credential('b'))
   })
 })

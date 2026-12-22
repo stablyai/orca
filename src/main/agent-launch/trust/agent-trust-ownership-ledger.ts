@@ -36,6 +36,7 @@ export type AgentTrustOwnershipLedger = {
     forget?: readonly CreatedTrustRecord[]
   }) => CreatedTrustRecord[]
   getWritten: (configPath: string, projectPath: string) => string | null
+  listRecords: (projectPath: string) => CreatedTrustRecord[]
   listConfigFiles: (projectPath: string) => string[]
   forget: (configPath: string, projectPath: string) => void
 }
@@ -136,6 +137,13 @@ export function createAgentTrustOwnershipLedger(
     },
     apply,
     getWritten: (configPath, projectPath) => find(read(), configPath, projectPath)?.written ?? null,
+    listRecords: (projectPath) => {
+      const ledger = read()
+      return Object.keys(ledger.created).flatMap((configPath) => {
+        const entry = find(ledger, configPath, projectPath)
+        return entry ? [{ configPath, projectPath, written: entry.written }] : []
+      })
+    },
     listConfigFiles: (projectPath) =>
       Object.entries(read().created)
         .filter(([, entries]) => entries.some((recorded) => matches(recorded, projectPath)))

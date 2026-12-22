@@ -1,3 +1,4 @@
+import { agyProfileRoutingEnabled } from '../../../../shared/shell/launch/agents/agy-shell-function'
 import { hasCustomCodexHomeOverrideForLaunch } from '../../configuration/homes/codex-real-home-path'
 import { syncSystemCodexResourcesIntoManagedHome } from '../../configuration/homes/codex-home-paths'
 import { assertNamedCodexHome } from './codex-project-trust-home-guard'
@@ -12,7 +13,10 @@ import {
   listCodexProjectTrustOwnedConfigs,
   removeOrcaCreatedProjectTrust
 } from './codex-project-trust-transaction'
-import { removeOrcaCreatedAntigravityTrust } from '../../../agent-launch/trust/antigravity-workspace-trust-removal'
+import {
+  removeOrcaCreatedAntigravityProfileTrust,
+  removeOrcaCreatedAntigravityTrust
+} from '../../../agent-launch/trust/antigravity-workspace-trust-removal'
 import type {
   CodexProjectTrustWorkerRequest,
   CodexProjectTrustWorkerResponse
@@ -51,8 +55,20 @@ export function handleCodexProjectTrustRequest(
         removeOrcaCreatedProjectTrust(request.configPath, request.projectPath, request.ledgerPath)
         return { id: request.id, ok: true }
       case 'removeAntigravityOwned':
+        if (agyProfileRoutingEnabled()) {
+          throw new Error('External Antigravity trust removal is disabled.')
+        }
         removeOrcaCreatedAntigravityTrust(request.ledgerPath, request.workspacePath)
         return { id: request.id, ok: true }
+      case 'removeAntigravityProfileOwned':
+        return removeOrcaCreatedAntigravityProfileTrust(
+          request.ledgerPath,
+          request.workspacePath,
+          request.profileUserDataDir
+        ).then(
+          () => ({ id: request.id, ok: true }),
+          (error: unknown) => ({ id: request.id, ok: false, error: toTransportedError(error) })
+        )
     }
   } catch (error) {
     return { id: request.id, ok: false, error: toTransportedError(error) }

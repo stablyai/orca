@@ -1,4 +1,6 @@
 import { homedir } from 'node:os'
+import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
+import type { ManagedAgyTerminalRoute } from '../../antigravity/profiles/agy-terminal-routing'
 import {
   AGENT_TRUST_WRITE_DEADLINE_MS,
   SHORT_AGENT_TRUST_WRITE_DEADLINE_MS
@@ -28,6 +30,7 @@ export type AgentTrustLaunchContext = {
   connectionId: string | null
   /** CODEX_HOME Orca injects after this step; the env does not carry it yet. */
   codexHome?: string | null
+  antigravityManagedRoute?: ManagedAgyTerminalRoute
 }
 
 export type AgentTrustSpawnFields = {
@@ -86,6 +89,11 @@ export async function applyAgentWorkspaceTrust(
   workspacePath: string,
   context: AgentTrustLaunchContext
 ): Promise<AgentTrustSpawnFields> {
+  const isolatedAgy = preset === 'antigravity' && agyProfileRoutingEnabled()
+  const route = context.antigravityManagedRoute
+  if (isolatedAgy && (!route || context.connectionId || isWslLaunch(workspacePath, context))) {
+    return {}
+  }
   if (context.connectionId) {
     // Forward to the SSH relay so trust is written on the agent’s host.
     return { agentWorkspaceTrust: { workspacePath } }
@@ -105,6 +113,7 @@ export async function applyAgentWorkspaceTrust(
     return {
       homes: localHomePaths(workspacePath, effectiveEnv),
       agentHome,
+      antigravityManagedRoute: route,
       claudeConfig: () =>
         resolveLocalClaudeTrustConfigAsync({
           workspacePath,

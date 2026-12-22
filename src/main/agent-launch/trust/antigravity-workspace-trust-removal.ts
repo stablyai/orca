@@ -1,8 +1,22 @@
+import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { readdir } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { privateEntry } from '../../antigravity/antigravity-private-file'
+import {
+  antigravityProfileDir,
+  antigravityProfilesRoot,
+  isValidAntigravityAccountId,
+  profileContext
+} from '../../antigravity/profiles/antigravity-profile-paths'
 import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
-import { createAgentTrustOwnershipLedger } from './agent-trust-ownership-ledger'
+import {
+  createAgentTrustOwnershipLedger,
+  type CreatedTrustRecord
+} from './agent-trust-ownership-ledger'
+import { managedAntigravitySettingsPath, editManagedTrust } from './antigravity-profile-trust'
 
 /**
  * Worker-only: removes the `trustedWorkspaces` entries Orca appended for `workspacePath`, keeping
@@ -41,4 +55,73 @@ function removeEntry(settingsPath: string, entry: string): void {
     config.trustedWorkspaces = remaining
     writeFileAtomically(settingsPath, `${JSON.stringify(config, null, 2)}\n`)
   }
+}
+
+let rootIndex:
+  | { root: string; generation?: string; names: Set<string>; folded: Set<string> }
+  | undefined
+
+export async function removeOrcaCreatedAntigravityProfileTrust(
+  ledgerPath: string,
+  workspacePath: string,
+  data: string
+): Promise<void> {
+  assert(
+    typeof data === 'string' && isAbsolute(data) && !/^[\\/]{2}/.test(data),
+    'Expected local absolute profile directory.'
+  )
+  const ownership = createAgentTrustOwnershipLedger(() => ledgerPath, resolve)
+  const root = antigravityProfilesRoot(data)
+  const candidates = ownership.listRecords(workspacePath).flatMap((record) => {
+    const id = relative(root, record.configPath).split(sep)[0]
+    return isValidAntigravityAccountId(id) &&
+      managedAntigravitySettingsPath(data, id) === record.configPath
+      ? [{ id, record }]
+      : []
+  })
+  if (!candidates.length) {
+    return
+  }
+  const generation = async () => {
+    const entry = await privateEntry(root)
+    return entry && [entry.dev, entry.ino, entry.ctimeNs, entry.mtimeNs].join('-')
+  }
+  let index = rootIndex
+  rootIndex = undefined
+  const initial = await generation()
+  const checkRoot = async () => assert.equal(await generation(), initial)
+  await profileContext(data, homedir())
+  await checkRoot()
+  const load = async () => {
+    const entries = initial ? await readdir(root) : []
+    const folded = new Set(entries.map((name) => name.toLowerCase()))
+    return { root, generation: initial, names: new Set(entries), folded }
+  }
+  if (index?.root !== root || index.generation !== initial) {
+    index = await load()
+  }
+  const forget: CreatedTrustRecord[] = []
+  for (const { id, record } of candidates) {
+    try {
+      const dir = antigravityProfileDir(data, id)
+      if (!index.folded.has(id.toLowerCase()) && (await privateEntry(dir).catch(() => true))) {
+        index = await load()
+        assert(index.folded.has(id.toLowerCase()))
+      }
+      if (index.names.has(id)) {
+        await checkRoot()
+        if (!(await editManagedTrust(dir, record.written, false, checkRoot))) {
+          continue
+        }
+      } else if (index.folded.has(id.toLowerCase())) {
+        continue
+      }
+      forget.push(record)
+    } catch (error) {
+      console.warn('[antigravity-trust] Failed to remove an Orca-created trust entry:', error)
+    }
+  }
+  await checkRoot()
+  ownership.apply({ forget })
+  rootIndex = index
 }

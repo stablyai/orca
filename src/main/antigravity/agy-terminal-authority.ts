@@ -17,11 +17,13 @@ const paneKeyByPtyId = new Map<string, string>()
 /** A host terminal is spawning for `paneKey` with `env`; it replaces the pane's earlier answer. */
 export function noteAgyTerminalAuthority(
   paneKey: string,
-  env: NodeJS.ProcessEnv,
+  env: NodeJS.ProcessEnv | null,
   envToDelete: readonly string[] = []
 ): void {
   authorityByPaneKey.set(paneKey, {
-    foreign: agyLaunchIsForeign(env, { envToDelete }).catch(() => false)
+    foreign: env
+      ? agyLaunchIsForeign(env, { envToDelete }).catch(() => false)
+      : Promise.resolve(false)
   })
 }
 
