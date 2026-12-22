@@ -1,7 +1,33 @@
 import { describe, expect, it } from 'vitest'
-import { PushBurstSlots, pushBurstHolder } from './push-burst-slots'
+import { agentTurnNotificationFields } from '../../../shared/notifications/agent-turn-notification-fields'
+import { PushBurstSlots, pushAlertId, pushBurstHolder } from './push-burst-slots'
 
 describe('PushBurstSlots', () => {
+  it('covers the delivered turn but not a new one in the same workspace after the burst', async () => {
+    const slots = new PushBurstSlots()
+    const devices = [{ pushRegistration: { tokenDigest: 'phone' } }]
+    const slot = slots.reserve(pushBurstHolder('device', 'phone'), 'workspace', 1_000)
+    if (!slot) {
+      throw new Error('the first push must hold its slot')
+    }
+    const alertId = (turnEndedAt: number) =>
+      pushAlertId({
+        paneKey: 'tab:leaf',
+        ...agentTurnNotificationFields(
+          { state: 'done', stateStartedAt: 1_000, turnEndedAt },
+          'done',
+          null
+        )
+      })
+    slots.recordDelivery(slot, Promise.resolve('phone'), alertId(1_000))
+
+    const request = { subject: 'workspace', tokenDigests: ['phone'] }
+    const covered = (turnEndedAt: number) =>
+      slots.coveredDigests(devices, { ...request, alertId: alertId(turnEndedAt) }, 61_000)
+    expect(await covered(1_000)).toEqual(['phone'])
+    expect(await covered(9_000)).toEqual([])
+  })
+
   it('releases stale coverage and admits a new push after the clock moves backwards', async () => {
     const slots = new PushBurstSlots()
     const holder = pushBurstHolder('phone', 'digest')

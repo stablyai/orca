@@ -251,6 +251,7 @@ export class TerminalAgentPhonePush {
       paneKey,
       ...(notificationId ? { notificationId } : {}),
       ...(agentState ? { agentState } : {}),
+      ...(request.agentAttentionAt ? { agentAttentionAt: request.agentAttentionAt } : {}),
       emittedAt: now,
       ...(!desktopAllowed ? { desktopAllowed: false } : {})
     })

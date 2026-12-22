@@ -7,6 +7,7 @@ import type { MobileNotificationEvent } from './notifications/runtime-mobile-not
 import { isAgentSessionQuestionAttentionKey } from '../../../shared/agent-session/view/agent-session-attention'
 import {
   PushBurstSlots,
+  pushAlertId,
   pushBurstHolder,
   pushBurstSubject,
   type ExecutionHostPushCoverage
@@ -110,7 +111,8 @@ export class PushDispatcher {
       .ask(executionHost, {
         // Phones past the cap are not asked about, so they keep this desktop's copy.
         tokenDigests: tokenDigests.slice(0, NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS),
-        subject: pushBurstSubject(event)
+        subject: pushBurstSubject(event),
+        alertId: pushAlertId(event)
       })
       .catch((error: unknown) => {
         console.warn('[push] Could not ask the execution host which phones it pushes:', error)
@@ -136,6 +138,8 @@ export class PushDispatcher {
       if (!plan) {
         return
       }
+      const alertId =
+        event.type === 'notification' && !event.executionHost ? pushAlertId(event) : undefined
       for (const sound of [true, false]) {
         const targets = plan.targets.filter(
           (target) => (target.registration.filter.sound !== false) === sound
@@ -153,7 +157,8 @@ export class PushDispatcher {
                 slot,
                 queued.then((ids) =>
                   ids.has(registration.registrationId) ? registration.tokenDigest : undefined
-                )
+                ),
+                alertId
               )
             }
           }

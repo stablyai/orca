@@ -2,11 +2,40 @@ import {
   isNotificationCooldownActive,
   reserveNotificationCooldown
 } from '../../../shared/notifications/notification-burst-cooldown'
-import type { NotificationPushCoverageRequest } from '../../../shared/rpc-contract/notifications/notifications-params'
+import {
+  NOTIFICATION_PUSH_COVERAGE_MAX_ID_CHARS,
+  type NotificationPushCoverageRequest
+} from '../../../shared/rpc-contract/notifications/notifications-params'
+import type { MobileNotificationDispatchEvent } from './notifications/runtime-mobile-notification-controller'
 
 // Keyed news is announced once by its producer, so only its own repeat may collapse it.
 export function pushBurstSubject(event: { attentionKey?: string; worktreeId?: string }): string {
   return event.attentionKey ?? event.worktreeId ?? 'global'
+}
+
+// Pane keys are already host-relative here. Desktop dismissal ids still refer to the mirror.
+export function pushAlertId(
+  event: Pick<
+    MobileNotificationDispatchEvent,
+    'paneKey' | 'agentState' | 'agentAttentionAt' | 'attentionKey'
+  >
+): string | undefined {
+  if (event.attentionKey) {
+    return event.attentionKey.length <= NOTIFICATION_PUSH_COVERAGE_MAX_ID_CHARS
+      ? event.attentionKey
+      : undefined
+  }
+  const { paneKey, agentState, agentAttentionAt } = event
+  if (
+    !paneKey ||
+    !agentState ||
+    !Number.isSafeInteger(agentAttentionAt) ||
+    paneKey.length > NOTIFICATION_PUSH_COVERAGE_MAX_ID_CHARS
+  ) {
+    return
+  }
+  const id = `${agentState}:${agentAttentionAt}:${paneKey}`
+  return id.length <= NOTIFICATION_PUSH_COVERAGE_MAX_ID_CHARS ? id : undefined
 }
 
 function slotKey(holder: string, subject: string): string {
@@ -37,8 +66,10 @@ type SlotDevice = { pushRegistration?: { tokenDigest?: string } }
 /** One push per phone and subject per cooldown, whichever host's push the gateway took first. */
 export class PushBurstSlots {
   private readonly reservedAt = new Map<string, number>()
-  // Per held slot: the token digest of the phone registration the gateway took its push for.
-  private readonly deliveries = new Map<string, Promise<string | undefined>>()
+  private readonly deliveries = new Map<
+    string,
+    { digest: Promise<string | undefined>; alertId?: string }
+  >()
 
   /** The slot this push holds for a pushBurstHolder key, or null while an earlier push holds it. */
   reserve(holder: string, subject: string, at: number): string | null {
@@ -47,7 +78,7 @@ export class PushBurstSlots {
       return null
     }
     this.deliveries.delete(slot)
-    // Bounded by the cooldown map, which forgets expired slots.
+    // Keep delivery records within the cooldown map's capacity.
     for (const key of this.deliveries.keys()) {
       if (!this.reservedAt.has(key)) {
         this.deliveries.delete(key)
@@ -56,8 +87,8 @@ export class PushBurstSlots {
     return slot
   }
 
-  recordDelivery(slot: string, deliveredDigest: Promise<string | undefined>): void {
-    this.deliveries.set(slot, deliveredDigest)
+  recordDelivery(slot: string, digest: Promise<string | undefined>, alertId?: string): void {
+    this.deliveries.set(slot, { digest, alertId })
   }
 
   /** Of the asked phones, those a push the gateway took holds the subject's slot for. */
@@ -81,8 +112,15 @@ export class PushBurstSlots {
       const answers = asked.map(async (digest) => {
         const slot = slotKey(digestHolder(digest), request.subject)
         const at = this.reservedAt.get(slot)
-        const held = isNotificationCooldownActive(at, now)
-        return held && (await Promise.race([this.deliveries.get(slot), late])) === digest
+        const delivery = this.deliveries.get(slot)
+        if (!delivery || at === undefined) {
+          return []
+        }
+        // A late mirror may reuse this slot only for the very same alert.
+        const same =
+          request.alertId !== undefined && request.alertId === delivery.alertId && now >= at
+        return (same || isNotificationCooldownActive(at, now)) &&
+          (await Promise.race([delivery.digest, late])) === digest
           ? [digest]
           : []
       })

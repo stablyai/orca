@@ -222,6 +222,7 @@ export function createNotificationDeliveryService(
             ...(request.notificationId ? { notificationId: request.notificationId } : {}),
             // Push needs real agent state to distinguish input/completion and silence running agents.
             ...(request.agentState ? { agentState: request.agentState } : {}),
+            ...(request.agentAttentionAt ? { agentAttentionAt: request.agentAttentionAt } : {}),
             ...(request.attentionKey ? { attentionKey: request.attentionKey } : {}),
             ...(mobileStructuredOrigin ? { structuredOrigin: mobileStructuredOrigin } : {})
           })
