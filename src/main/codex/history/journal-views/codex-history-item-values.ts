@@ -1,4 +1,3 @@
-import { fitsHistoryOutputBudget } from './codex-history-workspace'
 import { createHash } from 'node:crypto'
 import { setImmediate } from 'node:timers/promises'
 import { nativeChatToolCallScript } from '../../../../shared/native-chat/tools/native-chat-tool-call-script'
@@ -28,12 +27,15 @@ import {
 import { imagePath, generatedImageUrl } from '../../structured/items/codex-image-item-translation'
 import { readRecord, readString, readTextContent } from '../../app-server/codex-item-field-readers'
 import {
-  capToolOutputPayload,
   isCapCut,
   capJournalToolOutputEdges,
   JOURNAL_TOOL_OUTPUT_CAP_BYTES
 } from '../../../native-chat/agent-session-journal/journal-tool-output-cap'
-import { HISTORY_ASSOCIATION, HISTORY_ITEM_TIMINGS } from './codex-history-source-facts'
+import {
+  HISTORY_ASSOCIATION,
+  HISTORY_ITEM_TIMINGS,
+  historyToolOutputText
+} from './codex-history-source-facts'
 
 function copyKnown(
   source: Record<string, unknown>,
@@ -110,21 +112,11 @@ export function historySourceItem(item: CodexThreadItem): CodexThreadItem | null
     }
     case 'dynamicToolCall': {
       const text = codexDynamicToolOutput(item)
-      const capped = text === null ? null : capToolOutputPayload(text)
       payload = {
         ...copyKnown(item, ['namespace', 'tool']),
         ...(item.arguments !== undefined ? { arguments: toolCallArguments(item.arguments) } : {}),
         ...toolExecutionMetadata(item),
-        // Catch-up retains and stages the save-time cut copy, so one huge unsaved dynamic tool
-        // result cannot blow the bounded import workspace or plan and skip the whole window.
-        ...(capped === null ? {} : { contentItems: [{ type: 'inputText', text: capped.head }] })
-      }
-      if (capped?.truncated) {
-        payload = attachCodexCappedOutputMeta(payload, {
-          head: capped.head,
-          byteLength: capped.byteLength,
-          digest: capped.digest
-        })
+        ...(text === null ? {} : { contentItems: [{ type: 'inputText', text }] })
       }
       break
     }
@@ -213,18 +205,21 @@ export function capHistoryToolOutput(
   saved: AgentJournalRenderItem | null,
   check: () => void,
   alreadyFinal = false,
-  outputBudget?: (empty: CodexThreadItem) => number
+  previousCommand?: unknown
 ): Promise<CodexThreadItem> | null {
-  if (item.type !== 'commandExecution' && item.type !== 'mcpToolCall') {
+  const text = historyToolOutputText(item)
+  if (text === null || isUtf8ByteLengthWithinLimit(text, JOURNAL_TOOL_OUTPUT_CAP_BYTES)) {
     return null
   }
   const body = saved?.body?.kind === 'tool-call' ? saved.body : null
   const previous = body && body.state !== 'running' ? body.output : undefined
-  if (codexItemRunState(item) === 'running' && !item.error && !previous && !alreadyFinal) {
-    return null
-  }
-  const text = item.type === 'commandExecution' ? codexCommandOutput(item) : mcpToolOutput(item)
-  if (text === null || isUtf8ByteLengthWithinLimit(text, JOURNAL_TOOL_OUTPUT_CAP_BYTES)) {
+  if (
+    item.type !== 'dynamicToolCall' &&
+    codexItemRunState(item) === 'running' &&
+    !item.error &&
+    !previous &&
+    !alreadyFinal
+  ) {
     return null
   }
   // Earlier releases could save an output whole. Never shorten it on reopen.
@@ -235,12 +230,18 @@ export function capHistoryToolOutput(
   ) {
     return null
   }
-  return cutHistoryToolOutput(item, text, check, previous, outputBudget)
+  return cutHistoryToolOutput(
+    item,
+    text,
+    check,
+    previous,
+    previousCommand ?? readRecord(body?.input).command
+  )
 }
 
 // Only prefilter short commands here. The journal worker parses the full script and MCP arguments.
-function actionScript(item: CodexThreadItem) {
-  const command = item.command
+export function historyActionScript(item: CodexThreadItem, previousCommand?: unknown) {
+  const command = item.command ?? previousCommand
   return item.type === 'commandExecution' && typeof command === 'string' && command.length <= 8192
     ? nativeChatToolCallScript('shell', { command })
     : undefined
@@ -251,12 +252,16 @@ async function cutHistoryToolOutput(
   text: string,
   check: () => void,
   previous: AgentJournalBoundedPayload | undefined,
-  outputBudget?: (empty: CodexThreadItem) => number
+  previousCommand: unknown
 ): Promise<CodexThreadItem> {
   const hash = createHash('sha256')
-  const actions = previous
-    ? null
-    : collectPRActionOutput(actionScript(item), JOURNAL_TOOL_OUTPUT_CAP_BYTES)
+  const actions =
+    previous && isCapCut(previous)
+      ? null
+      : collectPRActionOutput(
+          historyActionScript(item, previousCommand),
+          JOURNAL_TOOL_OUTPUT_CAP_BYTES
+        )
   let byteLength = 0
   for (let offset = 0; offset < text.length;) {
     if (offset) {
@@ -273,16 +278,11 @@ async function cutHistoryToolOutput(
   const payload = (head: string) =>
     item.type === 'commandExecution'
       ? { aggregatedOutput: head }
-      : item.error
-        ? { error: { message: head } }
-        : { result: { content: [{ type: 'text', text: head }] } }
-  // If the matching lines overflow, keep the original capture path for outputs that fit it.
-  if (evidence === null && outputBudget) {
-    const remaining = outputBudget({ ...item, ...payload('') })
-    if (byteLength <= remaining && (await fitsHistoryOutputBudget(text, remaining, check))) {
-      return item
-    }
-  }
+      : item.type === 'dynamicToolCall'
+        ? { contentItems: [{ type: 'inputText', text: head }] }
+        : item.error
+          ? { error: { message: head } }
+          : { result: { content: [{ type: 'text', text: head }] } }
   // V8 slices can retain the whole reply. Copy just the edges, preserving UTF-16 code units.
   const digest = hash.digest('hex')
   const head =
@@ -296,7 +296,9 @@ async function cutHistoryToolOutput(
         )
   return {
     ...item,
-    ...(actions ? { prActionOutput: evidence ?? '' } : {}),
+    ...(evidence
+      ? { prActionOutput: evidence.urls ?? '', prPushOutput: evidence.updates ?? '' }
+      : {}),
     ...attachCodexCappedOutputMeta(payload(head), { head, byteLength, digest })
   }
 }

@@ -7,12 +7,7 @@ import {
   codexItemBody,
   codexMessageBlocks
 } from '../../structured/items/codex-structured-item-translation'
-import {
-  codexCommandOutput,
-  codexDynamicToolOutput,
-  mcpToolOutput,
-  readCodexCappedOutputMeta
-} from '../../structured/items/codex-item-result-readers'
+import { readCodexCappedOutputMeta } from '../../structured/items/codex-item-result-readers'
 import {
   isCapCut,
   isWholeOfCutOutput
@@ -23,7 +18,8 @@ import { readCodexCollabStates } from '../../structured/items/codex-collab-agent
 import {
   HISTORY_TOOL_CALL_TYPES,
   historyInvocationFields,
-  STATUS_TRACKED_TOOL_TYPES
+  STATUS_TRACKED_TOOL_TYPES,
+  historyToolOutputText
 } from './codex-history-source-facts'
 
 /** Saved presentation supplies only the constraints and sparse payload it actually retains. */
@@ -183,47 +179,11 @@ export function constrainSavedHistoryItem(
       ) {
         item.durationMs = body.durationMs
       }
-      const output =
-        item.type === 'commandExecution'
-          ? codexCommandOutput(item)
-          : item.type === 'mcpToolCall'
-            ? mcpToolOutput(item)
-            : item.type === 'dynamicToolCall'
-              ? codexDynamicToolOutput(item)
-              : null
-      const matches =
-        body.output?.truncated && output !== null && isWholeOfCutOutput(output, body.output)
-      if (
-        body.output &&
-        isCapCut(body.output) &&
-        body.state !== 'running' &&
-        output !== null &&
-        (item.type === 'commandExecution' ||
-          item.type === 'mcpToolCall' ||
-          item.type === 'dynamicToolCall')
-      ) {
+      const output = historyToolOutputText(item)
+      if (body.output && isCapCut(body.output) && body.state !== 'running' && output !== null) {
         const capped = readCodexCappedOutputMeta(item, output)
-        if (
-          !matches &&
-          (capped?.digest !== body.output.digest || capped.byteLength !== body.output.byteLength)
-        ) {
+        if (capped?.digest !== body.output.digest || capped.byteLength !== body.output.byteLength) {
           return null
-        }
-      }
-      if (matches && body.output) {
-        // Hold the saved cut copy, not the whole provider output, so catch-up memory stays bounded.
-        if (item.type === 'commandExecution') {
-          item.aggregatedOutput = body.output.head
-        }
-        if (item.type === 'mcpToolCall') {
-          if (item.error == null) {
-            item.result = { content: [{ type: 'text', text: body.output.head }] }
-          } else {
-            item.error = { ...readRecord(item.error), message: body.output.head }
-          }
-        }
-        if (item.type === 'dynamicToolCall') {
-          item.contentItems = [{ type: 'inputText', text: body.output.head }]
         }
       }
       if (item.type === 'collabAgentToolCall' && body.output?.truncated) {

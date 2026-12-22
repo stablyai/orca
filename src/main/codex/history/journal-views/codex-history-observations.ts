@@ -251,11 +251,13 @@ export function createCodexHistoryObservations(input: {
             },
             chosen.saved
           )
-        const linked = observed.parentCallId ?? observed.parentToolCallId ?? previous?.parent
-        const credit = prior.has(key) || typeof linked !== 'string' ? (previous?.bytes ?? 0) : 0
-        const remaining = CODEX_RESTORE_MAX_BYTES - bytes + credit - input.retainedHelperBytes()
-        const budget = (empty: CodexThreadItem) => remaining - sizeOf(empty)
-        const capped = capHistoryToolOutput(observed, chosen.saved, input.check, final, budget)
+        const capped = capHistoryToolOutput(
+          observed,
+          chosen.saved,
+          input.check,
+          final,
+          previous?.item.command
+        )
         if (capped) {
           observed = await capped
         }

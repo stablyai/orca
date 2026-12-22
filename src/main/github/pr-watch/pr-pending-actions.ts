@@ -70,22 +70,24 @@ function obligationsOf(
   chatId: string,
   item: ItemWrite,
   finishedAt: number,
-  output?: string
+  output?: { urls: string; updates: string }
 ): PRPendingObligation[] {
   const call = finishedShellCall(chatId, item, finishedAt)
   if (!call) {
     return []
   }
-  if (output !== undefined) {
-    call.output = output
-  }
   return [
-    ...pullRequestsOpenedByCall(call).map((target) => ({ kind: 'opened' as const, target })),
-    ...pushUpdatesByCall(call).map(({ branch, ...evidence }) => ({
-      kind: 'pushed' as const,
-      target: { branch },
-      evidence
-    }))
+    ...pullRequestsOpenedByCall(output ? { ...call, output: output.urls } : call).map((target) => ({
+      kind: 'opened' as const,
+      target
+    })),
+    ...pushUpdatesByCall(output ? { ...call, output: output.updates } : call).map(
+      ({ branch, ...evidence }) => ({
+        kind: 'pushed' as const,
+        target: { branch },
+        evidence
+      })
+    )
   ]
 }
 
@@ -121,7 +123,7 @@ export function capturePRPendingAction(
   item: ItemWrite,
   committedAt: number,
   previous: AgentJournalItemBody | undefined,
-  prActionOutput?: string
+  prActionOutput?: { urls: string; updates: string }
 ): void {
   if (
     item.body.kind !== 'tool-call' ||

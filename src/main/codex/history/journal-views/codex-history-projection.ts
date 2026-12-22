@@ -1,3 +1,4 @@
+import { historyActionScript } from './codex-history-item-values'
 import { incompletePrEvidence } from '../../../github/pr-watch/pr-action-output'
 import { journalLifecycleItemMutation } from '../../../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
@@ -112,13 +113,12 @@ export function projectCodexHistoryItem(
       delete body.durationMs
     }
   }
-  if (body.kind === 'tool-call' && body.output?.truncated) {
+  if (body.kind === 'tool-call' && body.output && body.output.truncated) {
     const old = saved?.body?.kind === 'tool-call' ? saved.body : null
     if (
-      old?.output?.digest === body.output.digest && old.state !== 'running'
-        ? old.incompletePrEvidence
-        : typeof item.prActionOutput === 'string' &&
-          incompletePrEvidence(body.output.head, item.prActionOutput)
+      typeof item.prActionOutput === 'string'
+        ? incompletePrEvidence(body.output.head, item.prActionOutput, historyActionScript(item))
+        : old?.output?.digest === body.output.digest && old.incompletePrEvidence
     ) {
       body.incompletePrEvidence = true
     }
@@ -152,9 +152,10 @@ export function codexHistoryMutation(
   if (
     body.kind === 'tool-call' &&
     body.output?.truncated &&
-    typeof source?.prActionOutput === 'string'
+    typeof source?.prActionOutput === 'string' &&
+    typeof source.prPushOutput === 'string'
   ) {
-    mutation.prActionOutput = source.prActionOutput
+    mutation.prActionOutput = { urls: source.prActionOutput, updates: source.prPushOutput }
   }
   return mutation
 }

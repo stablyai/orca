@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest'
 import { codexJournalItem } from './codex-structured-item-translation'
-import { historySourceItem } from '../../history/journal-views/codex-history-item-values'
+import {
+  capHistoryToolOutput,
+  historySourceItem
+} from '../../history/journal-views/codex-history-item-values'
 import { projectCodexHistoryItem } from '../../history/journal-views/codex-history-projection'
 import { constrainSavedHistoryItem } from '../../history/journal-views/codex-history-saved-constraints'
 import { retainedSize } from '../../history/journal-views/codex-history-workspace'
@@ -106,36 +109,7 @@ it('lets App Server history settle a dynamic tool row saved while it was running
   expect(projectCodexHistoryItem(source, saved)).toMatchObject({ state: 'failed' })
 })
 
-it('retains only the cut copy of an unsaved large dynamic tool result during catch-up', () => {
-  const whole = `${'line of report output\n'.repeat(60_000)}done`
-  const source = historySourceItem({
-    ...call,
-    status: 'completed',
-    contentItems: [{ type: 'inputText', text: whole }]
-  })!
-  // Bounded ahead of the 16 MiB import workspace and catch-up plan budgets.
-  expect(retainedSize(source, null)).toBeLessThan(68 * 1024)
-  // The retained text is the saved cut copy byte for byte, so saved rows reconcile without churn.
-  const saved = capJournalToolOutput(
-    {
-      itemId: 'call-1',
-      revision: 1,
-      sequence: 1,
-      observedAt: 0,
-      body: codexJournalItem({
-        ...call,
-        status: 'completed',
-        contentItems: [{ type: 'inputText', text: whole }]
-      }).body!
-    },
-    undefined
-  )
-  expect(source.contentItems).toEqual([
-    { type: 'inputText', text: saved.body.kind === 'tool-call' ? saved.body.output!.head : '' }
-  ])
-})
-
-it('holds the saved cut copy of a large dynamic tool result during catch-up', () => {
+it('holds the saved cut copy of a large dynamic tool result during catch-up', async () => {
   const whole = `${'line of report output\n'.repeat(60_000)}done`
   const report = (text: string): CodexThreadItem => ({
     ...call,
@@ -154,12 +128,13 @@ it('holds the saved cut copy of a large dynamic tool result during catch-up', ()
   )
   const head = saved.body.kind === 'tool-call' ? saved.body.output!.head : ''
   expect(saved.body.kind === 'tool-call' && saved.body.output?.truncated).toBe(true)
-  const kept = constrainSavedHistoryItem(saved, historySourceItem(report(whole))!)
+  const source = (await capHistoryToolOutput(historySourceItem(report(whole))!, saved, () => {}))!
+  const kept = constrainSavedHistoryItem(saved, source)
   expect(kept?.contentItems).toEqual([{ type: 'inputText', text: head }])
   expect(retainedSize(kept, saved)).toBeLessThan(4 * 1024)
 })
 
-it('preserves original byteLength, digest, and truncated: true for newly imported >64 KiB dynamic tool results', () => {
+it('preserves original byteLength, digest, and truncated: true for newly imported >64 KiB dynamic tool results', async () => {
   const whole = `${'line of report output\n'.repeat(60_000)}done`
   const raw: CodexThreadItem = {
     ...call,
@@ -176,7 +151,9 @@ it('preserves original byteLength, digest, and truncated: true for newly importe
     },
     undefined
   )
-  const projected = projectCodexHistoryItem(historySourceItem(raw)!, null)
+  const source = (await capHistoryToolOutput(historySourceItem(raw)!, null, () => {}))!
+  expect(retainedSize(source, null)).toBeLessThan(68 * 1024)
+  const projected = projectCodexHistoryItem(source, null)
   expect(projected).toEqual(expected.body)
   expect(projected?.kind === 'tool-call' && projected.output?.truncated).toBe(true)
   expect(
@@ -186,7 +163,7 @@ it('preserves original byteLength, digest, and truncated: true for newly importe
   ).toBe(true)
   // Facts about the whole output never describe an output a later observation replaced.
   const replaced = projectCodexHistoryItem(
-    { ...historySourceItem(raw)!, contentItems: [{ type: 'inputText', text: 'short' }] },
+    { ...source, contentItems: [{ type: 'inputText', text: 'short' }] },
     null
   )
   expect(replaced?.kind === 'tool-call' && replaced.output).toMatchObject({

@@ -35,6 +35,12 @@ const COMMAND_SEPARATOR = /&&|\|\||[;|\n]/u
 const LISTS_CHANGE_REQUESTS =
   /\b(?:gh\s+(?:pr\s+(?:list|status)|search\s+prs|api)|glab\s+(?:mr\s+list|api))\b/u
 const URL_LINE = /^[ \t]*(https?:\/\/\S+)[ \t]*$/gmu
+export function pullRequestCreateProviders(code: string) {
+  return new Set(
+    CREATE_RUNS.filter(({ run }) => code.match(run) !== null).map(({ provider }) => provider)
+  )
+}
+
 function createCount(code: string): number {
   return CREATE_RUNS.reduce((count, { run }) => count + [...code.matchAll(run)].length, 0)
 }
@@ -144,10 +150,11 @@ function parseChangeRequestUrl(url: string): NativeChatOpenedPullRequest | null 
     : null
 }
 
-export function* changeRequestUrls(text: string): Generator<string> {
+export function* changeRequestsInOutput(text: string): Generator<NativeChatOpenedPullRequest> {
   for (const [, url = ''] of text.matchAll(URL_LINE)) {
-    if (parseChangeRequestUrl(url)) {
-      yield url
+    const parsed = parseChangeRequestUrl(url)
+    if (parsed) {
+      yield parsed
     }
   }
 }
@@ -189,9 +196,7 @@ export function pullRequestsOpenedBy(
       return [segment, ...ownBodies.map(({ text }) => text)]
     })
     .join('\n')
-  const creators = new Set(
-    CREATE_RUNS.filter(({ run }) => code.match(run) !== null).map(({ provider }) => provider)
-  )
+  const creators = pullRequestCreateProviders(code)
   const opened = new Map<string, NativeChatOpenedPullRequest>()
   for (const [, url = ''] of output.matchAll(URL_LINE)) {
     const parsed = parseChangeRequestUrl(url)

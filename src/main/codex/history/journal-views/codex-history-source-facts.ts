@@ -138,15 +138,18 @@ function fillsKnown(previous: unknown, next: unknown): boolean {
   return isDeepStrictEqual(previous, next)
 }
 
+export function historyToolOutputText(item: CodexThreadItem) {
+  return item.type === 'commandExecution'
+    ? codexCommandOutput(item)
+    : item.type === 'mcpToolCall'
+      ? mcpToolOutput(item)
+      : item.type === 'dynamicToolCall'
+        ? codexDynamicToolOutput(item)
+        : null
+}
+
 function outputIdentity(item: CodexThreadItem) {
-  const text =
-    item.type === 'commandExecution'
-      ? codexCommandOutput(item)
-      : item.type === 'mcpToolCall'
-        ? mcpToolOutput(item)
-        : item.type === 'dynamicToolCall'
-          ? codexDynamicToolOutput(item)
-          : null
+  const text = historyToolOutputText(item)
   if (text === null) {
     return null
   }
@@ -185,9 +188,15 @@ function results(item: CodexThreadItem): Record<string, unknown> {
     Object.entries(item).filter(
       ([key]) =>
         !Object.hasOwn(anchors, key) &&
-        !['prActionOutput', 'id', 'status', 'threadId', 'turnId', ...HISTORY_ITEM_TIMINGS].includes(
-          key
-        )
+        ![
+          'prActionOutput',
+          'prPushOutput',
+          'id',
+          'status',
+          'threadId',
+          'turnId',
+          ...HISTORY_ITEM_TIMINGS
+        ].includes(key)
     )
   )
 }

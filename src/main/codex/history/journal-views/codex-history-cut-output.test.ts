@@ -49,15 +49,20 @@ function observed(output: string): CodexThreadItem {
   }
 }
 
-it('holds the saved cut copy in place of the whole output, and charges what it holds', () => {
+it('holds the saved cut copy in place of the whole output, and charges what it holds', async () => {
   const saved = savedCommand(whole)
   const head = saved.body.kind === 'tool-call' ? saved.body.output!.head : ''
-  const kept = constrainSavedHistoryItem(saved, observed(whole))
+  const check = async (text: string) => {
+    const item = await capHistoryToolOutput(observed(text), saved, () => {})
+    assert(item)
+    return constrainSavedHistoryItem(saved, item)
+  }
+  const kept = await check(whole)
   expect(kept?.aggregatedOutput).toBe(head)
   // The whole output is about 1.2 MiB; what catch-up keeps is the journal's own cut string.
   expect(retainedSize(kept, saved)).toBeLessThan(4 * 1024)
   // A new result must not replace the recorded identity of a completed call.
-  expect(constrainSavedHistoryItem(saved, observed(`${whole}!`))).toBeNull()
+  expect(await check(`${whole}!`)).toBeNull()
 })
 
 it('rebuilds an item from the cut copy with the saved payload, so nothing is rewritten', () => {
@@ -69,7 +74,7 @@ it('rebuilds an item from the cut copy with the saved payload, so nothing is rew
   expect(withSavedCutOutput(rebuilt, saved)).toEqual(saved.body)
 })
 
-it('holds the saved cut copy of a failed MCP call, whose output is its error', () => {
+it('holds the saved cut copy of a failed MCP call, whose output is its error', async () => {
   const saved = savedCommand(whole)
   const head = saved.body.kind === 'tool-call' ? saved.body.output!.head : ''
   const failed: CodexThreadItem = {
@@ -78,7 +83,9 @@ it('holds the saved cut copy of a failed MCP call, whose output is its error', (
     status: 'completed',
     error: { message: whole }
   }
-  const kept = constrainSavedHistoryItem(saved, failed)
+  const source = await capHistoryToolOutput(failed, saved, () => {})
+  assert(source)
+  const kept = constrainSavedHistoryItem(saved, source)
   expect(kept?.error).toEqual({ message: head })
   expect(retainedSize(kept, saved)).toBeLessThan(4 * 1024)
 })
@@ -181,6 +188,7 @@ it('does not attribute a PR from the preview when another URL was cut from the m
       incomplete: Boolean(body.incompletePrEvidence)
     }
   }
-  expect(await evidence('complete')).toEqual({ opened: [42], incomplete: false })
   expect(await evidence(`${url}41`)).toEqual({ opened: [], incomplete: true })
+  const repeated = `https://gitlab.com/example/project/-/merge_requests/1\n${url}42/files\n`
+  expect(await evidence(repeated.repeat(2_000))).toEqual({ opened: [42], incomplete: false })
 })
