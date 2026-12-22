@@ -106,8 +106,12 @@ export function BotItemOtherMentions({
         if (event.key === 'Tab') {
           return false
         }
-        event.preventDefault()
-        return true
+        if (mentions.listed.loading) {
+          event.preventDefault()
+          return true
+        }
+        picker.dismiss(autocomplete.triggerKey)
+        return false
       }
       event.preventDefault()
       mentions.chooseMention(files[activeIndex]!)
