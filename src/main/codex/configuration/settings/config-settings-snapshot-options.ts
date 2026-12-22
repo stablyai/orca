@@ -2,6 +2,7 @@ import type { CodexSettingsBaseline, CodexSettingsConflict } from './config-sett
 
 export type CodexSettingsBaselineSnapshotOptions = {
   resourceSourceHomeKey?: string
+  resourceReconciliationPending?: boolean
   expectedBaseline?: string
   publishedConfig?: string
   conflicts?: ReadonlyMap<string, CodexSettingsConflict>

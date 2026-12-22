@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import {
+  type BigIntStats,
   cpSync,
   lstatSync,
   mkdirSync,
@@ -7,19 +8,16 @@ import {
   readFileSync,
   readlinkSync,
   renameSync,
-  rmdirSync,
   rmSync,
-  symlinkSync,
-  unlinkSync
+  symlinkSync
 } from 'node:fs'
-import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
   publishFileWithoutOverwrite,
   writeFileAtomicallyIfUnchanged
 } from '../../../filesystem/atomic-file-publication'
 import { digestFileContent } from '../../../filesystem/file-content-observation'
-import { codexHomeStateKey, codexRuntimeHomePath } from './codex-home-state'
+import { codexHomeStateKey, codexRuntimeHomePath, getOrcaUserDataPath } from './codex-home-state'
 import { getSystemCodexHomePath } from './codex-home-override'
 import {
   assertResourceMigration,
@@ -28,35 +26,32 @@ import {
   linkTargetsMatch,
   markCopiedResource,
   readResourceMarker,
+  removeResourceEntry,
+  requireResourceStats,
   resourceMarkerOwnsLink,
   targetIsOwnedFallbackCopy,
   type CodexResourceCopyPaths
 } from './codex-managed-home-resource-copy-marker'
 import { syncSystemCodexRulesIntoManagedHome } from './codex-managed-home-rules'
-import { observe, observeResolvedPathEntry } from '../codex-path-observation'
+import {
+  observe,
+  observeResolvedPathEntry,
+  type CodexPathObservation
+} from '../codex-path-observation'
 
-const CODEX_GLOBAL_INSTRUCTIONS_ENTRY = 'AGENTS.md'
-
-// The Codex app installs these under ~/.codex; Codex rejects them from any other home.
-export const CODEX_BUNDLED_MARKETPLACES_ENTRY = join('.tmp', 'bundled-marketplaces')
-export const CODEX_BUNDLED_MARKETPLACE_NAMES = ['openai-bundled', 'openai-bundled-alpha'] as const
-
-const CODEX_SKILLS_ENTRY = 'skills'
-const CODEX_SYSTEM_SKILLS_DIR = '.system'
-
-const CODEX_SYSTEM_RESOURCE_ENTRIES = [
+import {
+  CODEX_GLOBAL_INSTRUCTIONS_ENTRY,
   CODEX_SKILLS_ENTRY,
-  'hooks',
-  'plugins',
-  'plugin-state',
-  'profile-v2',
-  'themes',
-  'prompts',
-  CODEX_BUNDLED_MARKETPLACES_ENTRY,
-  CODEX_GLOBAL_INSTRUCTIONS_ENTRY
-] as const
+  CODEX_SYSTEM_SKILLS_DIR,
+  CODEX_SYSTEM_RESOURCE_ENTRIES
+} from './codex-managed-home-resource-entries'
 
 export { getSystemCodexHomePath }
+export { getOrcaUserDataPath } from './codex-home-state'
+export {
+  CODEX_BUNDLED_MARKETPLACES_ENTRY,
+  CODEX_BUNDLED_MARKETPLACE_NAMES
+} from './codex-managed-home-resource-entries'
 
 /** Path only; use when a read-only caller must not materialize the mirror. */
 export function resolveOrcaManagedCodexHomePath(): string {
@@ -86,29 +81,16 @@ export function getCodexSessionBackfillStateDirPath(): string {
   return join(getOrcaUserDataPath(), 'codex-session-backfill')
 }
 
-export function getOrcaUserDataPath(): string {
-  if (process.env.ORCA_USER_DATA_PATH) {
-    return process.env.ORCA_USER_DATA_PATH
-  }
-  // Offline CLI hooks run outside Electron and must resolve the same userData path.
-  if (process.platform === 'darwin') {
-    return join(homedir(), 'Library', 'Application Support', 'orca')
-  }
-  if (process.platform === 'win32') {
-    return join(process.env.APPDATA?.trim() || join(homedir(), 'AppData', 'Roaming'), 'orca')
-  }
-  const xdgConfigHome = process.env.XDG_CONFIG_HOME
-  return join(xdgConfigHome?.trim() ? xdgConfigHome : join(homedir(), '.config'), 'orca')
-}
-
 export function syncSystemCodexResourcesIntoManagedHome(
   managedHomePath?: string,
   systemHomePath = getSystemCodexHomePath(),
-  previousSourceKey?: string
+  previousSourceKey?: string,
+  resourceReconciliationPending = false
 ): void {
-  const targetHome = managedHomePath ?? getOrcaManagedCodexHomePath()
+  const targetHome = managedHomePath ?? resolveOrcaManagedCodexHomePath()
   const changingResource =
-    previousSourceKey !== undefined && previousSourceKey !== codexHomeStateKey(systemHomePath)
+    resourceReconciliationPending ||
+    (previousSourceKey !== undefined && previousSourceKey !== codexHomeStateKey(systemHomePath))
   const migration = { previousSourceKey, changingResource }
   for (const entryName of CODEX_SYSTEM_RESOURCE_ENTRIES) {
     linkSystemCodexResource(systemHomePath, targetHome, entryName, migration)
@@ -172,13 +154,14 @@ function linkSystemCodexResource(
     if (!current && !owned && !legacyOwned) {
       return
     }
-    if (!removeSymlinkEntry(targetPath)) {
+    if (!removeResourceEntry(targetPath)) {
       throw new Error(`Cannot detach Codex resource ${entryName} from its previous home`)
     }
   }
   const removeOnly = sourceObservation.kind === 'absent' || (instructions && !sourceFile)
   // Unreadable targets must not enter the copier's removal path.
-  const targetObservation = observe(() => lstatSync(targetPath, { bigint: true }))
+  const observeTarget = (path = targetPath) => observe(() => lstatSync(path, { bigint: true }))
+  const targetObservation = observeTarget()
   if (targetObservation.kind === 'indeterminate') {
     assertResourceMigration(changingResource, false)
     return
@@ -253,7 +236,12 @@ function linkSystemCodexResource(
       }
     }
   }
-  copySystemCodexResourceAsOwnedFallback(copyPaths, changingResource, readInstructions)
+  copySystemCodexResourceAsOwnedFallback(
+    copyPaths,
+    changingResource,
+    readInstructions,
+    observeTarget
+  )
 }
 
 // `codex login` installs its regenerable skills/.system into a new home before Orca links the user's skills.
@@ -270,22 +258,29 @@ function holdsOnlyCodexSystemSkills(skillsPath: string): boolean {
 function copySystemCodexResourceAsOwnedFallback(
   paths: CodexResourceCopyPaths,
   changingResource: boolean,
-  readInstructions: () => Buffer
+  readInstructions: () => Buffer,
+  observeTarget: (path?: string) => CodexPathObservation<BigIntStats>
 ): void {
   const { sourcePath, targetPath, managedHomePath, entryName } = paths
   const stage =
     entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY ? undefined : `${targetPath}.orca-${randomUUID()}`
+  let reservation: BigIntStats | undefined
+  let reserved = false
   try {
     if (stage) {
       cpSync(sourcePath, stage, { recursive: true, force: false, errorOnExist: true })
     }
-    const proof = stage ? { stage } : { digest: digestFileContent(readInstructions()) }
+    const proof = stage
+      ? { stage: requireResourceStats(observeTarget(stage)) }
+      : { digest: digestFileContent(readInstructions()) }
     const staged = markCopiedResource(managedHomePath, entryName, sourcePath, proof)
     if (stage) {
       if (staged?.isDirectory()) {
         // POSIX rename replaces empty directories. Claim the name exclusively first.
         if (process.platform !== 'win32') {
           mkdirSync(targetPath)
+          reserved = true
+          reservation = requireResourceStats(observeTarget())
         }
         renameSync(stage, targetPath)
       } else if (!publishFileWithoutOverwrite(stage, targetPath)) {
@@ -298,30 +293,17 @@ function copySystemCodexResourceAsOwnedFallback(
       }
     }
   } catch (copyError) {
-    clearCopiedResourceMarker(managedHomePath, entryName)
+    const cleanupComplete =
+      !reserved ||
+      (reservation && removeResourceEntry(targetPath, { expected: reservation, observeTarget }))
+    if (cleanupComplete) {
+      clearCopiedResourceMarker(managedHomePath, entryName)
+    }
     console.warn('[codex-home] Resource sync failed:', entryName, copyError)
-    assertResourceMigration(changingResource, false)
+    assertResourceMigration(changingResource || !cleanupComplete, false)
   } finally {
     if (stage) {
       rmSync(stage, { recursive: true, force: true })
     }
-  }
-}
-
-function removeSymlinkEntry(targetPath: string): boolean {
-  try {
-    unlinkSync(targetPath)
-    return true
-  } catch {
-    if (process.platform !== 'win32') {
-      return false
-    }
-  }
-
-  try {
-    rmdirSync(targetPath)
-    return true
-  } catch {
-    return false
   }
 }

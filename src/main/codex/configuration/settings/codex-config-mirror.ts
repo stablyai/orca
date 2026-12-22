@@ -98,12 +98,15 @@ function mirrorSystemConfigIntoManagedCodexHome(homes: CodexSettingsPromotionHom
   }
   // Bootstrap seeded homes only; advancing an existing baseline would strand unmirrored changes.
   const existing = result.status === 'skipped-missing-source' && readCodexSettingsBaseline(runtime)
+  const pending =
+    existing && (existing.pendingSourceChange || existing.resourceReconciliationPending)
+  const migration = [plan.resourceSourceHomeKey, plan.resourceReconciliationPending] as const
   const reconcileResources =
     homes.syncResources && !homes.guestHome
-      ? () => syncSystemCodexResourcesIntoManagedHome(runtime, system, plan.resourceSourceHomeKey)
+      ? () => syncSystemCodexResourcesIntoManagedHome(runtime, system, ...migration)
       : undefined
   const complete =
-    (existing && !existing.pendingSourceChange && !reconcileResources) ||
+    (existing && !pending && !reconcileResources) ||
     snapshotCodexRuntimeSettingsBaseline(runtime, {
       ...mirrorSnapshotOptions(plan, result),
       existingBaseline: existing && !existing.pendingSourceChange ? existing : undefined,

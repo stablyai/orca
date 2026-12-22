@@ -7,6 +7,7 @@ import {
   planCodexSourceChange,
   previousResourceSource,
   recoverSourceChange,
+  resourceReconciliationSnapshots,
   type CodexSettingsPromotionPlan
 } from './config-settings-source-change'
 import { observeAgentStateFile } from '../codex-path-observation'
@@ -49,9 +50,8 @@ export function snapshotCodexRuntimeSettingsBaseline(
   options: CodexSettingsBaselineSnapshotOptions = {}
 ): boolean {
   try {
-    const runtimeTomlPath = join(runtimeHomePath, 'config.toml')
     // An empty baseline lets the first Codex write be detected and promoted.
-    const observation = observeAgentStateFile(runtimeTomlPath)
+    const observation = observeAgentStateFile(join(runtimeHomePath, 'config.toml'))
     if (observation.kind === 'indeterminate') {
       throw observation.error
     }
@@ -60,9 +60,7 @@ export function snapshotCodexRuntimeSettingsBaseline(
     const source = options.systemHomePath ?? getSystemCodexHomePath()
     const baseline = options.existingBaseline ?? snapshotSettings(runtimeConfig, source, options)
     let expected = options.expectedBaseline ?? options.existingBaseline?.observed
-    const snapshots = options.reconcileResources
-      ? [baseline, { ...baseline, resourceSourceHomeKey: baseline.sourceHomeKey ?? '' }]
-      : [baseline]
+    const snapshots = resourceReconciliationSnapshots(baseline, !!options.reconcileResources)
     for (const [index, snapshot] of snapshots.entries()) {
       if (index > 0) {
         options.reconcileResources?.()
@@ -187,6 +185,7 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
       observedRuntimeConfig: null,
       expectedBaseline: baseline?.observed,
       resourceSourceHomeKey: previousResourceSource(baseline),
+      resourceReconciliationPending: baseline?.resourceReconciliationPending,
       previousSource: changedSource ? baseline : undefined
     }
     return hostSource
@@ -238,6 +237,7 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
   const clean = nothingToWrite && conflicts.size === 0 && runtimeValuesToPreserve.size === 0
   const pending = {
     resourceSourceHomeKey: baseline?.resourceSourceHomeKey,
+    resourceReconciliationPending: baseline?.resourceReconciliationPending,
     conflicts,
     expectedBaseline: baseline?.observed,
     runtimeValuesToPreserve,

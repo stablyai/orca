@@ -17,11 +17,14 @@ import {
 } from '../../../filesystem/atomic-file-publication'
 import type { CodexSettingsPromotionHomes } from './config-settings-promotion'
 import type { CodexRegistrationPromotion } from './config-plugin-registration-promotion'
-import type {
-  CodexSettingsConflict,
-  PendingSourceChange
+import {
+  readStoredMcpServers,
+  readStoredRegistrations,
+  type CodexSettingsConflict,
+  type PendingSourceChange
 } from './config-settings-source-change-types'
 export type { CodexSettingsConflict } from './config-settings-source-change-types'
+export { readStoredRegistrations } from './config-settings-source-change-types'
 
 /**
  * Tab edits a one-way WSL build (v1.4.27x) kept as marked lines in the managed copy instead of
@@ -53,6 +56,7 @@ const SETTINGS_BASELINE_FILE = '.orca-config-settings-baseline.json'
 
 export type CodexSettingsBaseline = {
   resourceSourceHomeKey?: string
+  resourceReconciliationPending?: boolean
   /** Exact bytes observed on disk for guarded handoffs. */
   observed?: string
   settings: ReadonlyMap<string, string | null>
@@ -79,6 +83,7 @@ type StoredGuestCarryForward = {
 
 type StoredSettingsBaseline = {
   resourceSourceHomeKey?: string
+  resourceReconciliationPending?: boolean
   version: 1 | 2 | 3
   settings: Record<string, string | null>
   conflicts?: Record<string, CodexSettingsConflict>
@@ -150,6 +155,7 @@ function readParsedCodexSettingsBaseline(
       tracksRegistrations: parsed.version === 3,
       sourceHomeKey: parsed.sourceHomeKey,
       resourceSourceHomeKey: parsed.resourceSourceHomeKey,
+      resourceReconciliationPending: parsed.resourceReconciliationPending === true,
       pendingSourceChange: parsed.pendingSourceChange,
       nativeSource: parsed.nativeSource === true,
       ...(parsed.guestCarryForward !== undefined && {
@@ -201,30 +207,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)
 }
 
-function readStoredMcpServers(stored: string[] | undefined): ReadonlySet<string> {
-  return new Set((stored ?? []).filter((name): name is string => typeof name === 'string'))
-}
-
-export function readStoredRegistrations(
-  stored: Record<string, Record<string, string>> | undefined
-): Map<string, ReadonlyMap<string, string>> {
-  const registrations = new Map<string, ReadonlyMap<string, string>>()
-  for (const [key, fields] of Object.entries(stored ?? {})) {
-    if (!fields || typeof fields !== 'object' || Array.isArray(fields)) {
-      continue
-    }
-    registrations.set(
-      key,
-      new Map(
-        Object.entries(fields).filter((entry): entry is [string, string] => {
-          return typeof entry[1] === 'string'
-        })
-      )
-    )
-  }
-  return registrations
-}
-
 /** Invalid or oversized derived state can be rebuilt after a successful read. */
 function isRebuildableBaselineError(error: unknown): boolean {
   return (
@@ -243,6 +225,7 @@ export function writeCodexSettingsBaseline(
     version: 3,
     sourceHomeKey: baseline.sourceHomeKey,
     resourceSourceHomeKey: baseline.resourceSourceHomeKey,
+    resourceReconciliationPending: baseline.resourceReconciliationPending || undefined,
     pendingSourceChange: baseline.pendingSourceChange,
     settings: Object.fromEntries(baseline.settings),
     mcpServers: [...baseline.mcpServers]
@@ -337,7 +320,10 @@ export async function assertCodexLaunchSource(homes: CodexSettingsPromotionHomes
     if (!ready || (parsed.sourceHomeKey ?? '') !== source) {
       throw new Error('Sync pending settings with the previous CODEX_HOME before launching Codex.')
     }
-    if (parsed.resourceSourceHomeKey !== undefined && parsed.resourceSourceHomeKey !== source) {
+    if (
+      parsed.resourceReconciliationPending ||
+      (parsed.resourceSourceHomeKey !== undefined && parsed.resourceSourceHomeKey !== source)
+    ) {
       throw new Error(
         'Sync global instructions and managed resources with the selected CODEX_HOME before launching Codex.'
       )

@@ -1,18 +1,12 @@
 import { digestFileContent } from '../../../filesystem/file-content-observation'
-import {
-  type BigIntStats,
-  lstatSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync
-} from 'node:fs'
+import { type BigIntStats, mkdirSync, readFileSync, rmdirSync, rmSync, unlinkSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { parseWslUncPath, toLinuxPath } from '../../../../shared/file-access/wsl-paths'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { observeResolvedPathEntry } from '../codex-path-observation'
+import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { codexHomeStateKey } from './codex-home-state'
+import type { CodexPathObservation } from '../codex-path-observation'
 
 // A recorded link must still point at its original source. A copied instruction must still match its digest.
 function getResourceCopyMarkerPath(managedHomePath: string, entryName: string): string {
@@ -30,15 +24,13 @@ export function markCopiedResource(
   managedHomePath: string,
   entryName: string,
   sourcePath: string,
-  ownership?: { link: true } | { digest: string } | { stage: string }
+  ownership?: { link: true } | { digest: string } | { stage: BigIntStats }
 ): BigIntStats | undefined {
-  const stage =
-    ownership && 'stage' in ownership ? lstatSync(ownership.stage, { bigint: true }) : undefined
+  const stage = ownership && 'stage' in ownership ? ownership.stage : undefined
   const proof = stage ? { copyId: copyIdentity(stage) } : ownership
   const markerPath = getResourceCopyMarkerPath(managedHomePath, entryName)
   mkdirSync(dirname(markerPath), { recursive: true })
-  writeFileSync(markerPath, `${JSON.stringify({ sourcePath, ...proof }, null, 2)}\n`, {
-    encoding: 'utf-8',
+  writeFileAtomically(markerPath, `${JSON.stringify({ sourcePath, ...proof }, null, 2)}\n`, {
     mode: 0o600
   })
   return stage
@@ -67,6 +59,13 @@ export function assertResourceMigration(changing: boolean, complete: boolean): v
   if (changing && !complete) {
     throw new Error('Cannot verify managed resources after a CODEX_HOME switch')
   }
+}
+
+export function requireResourceStats(observation: CodexPathObservation<BigIntStats>): BigIntStats {
+  if (observation.kind !== 'present') {
+    throw new Error('Cannot identify the staged or reserved Codex resource')
+  }
+  return observation.value
 }
 
 export function linkTargetsMatch(actualTarget: string, expectedTarget: string): boolean {
@@ -115,7 +114,10 @@ function parseMarker(text: string): Marker | null {
 
 export function readResourceMarker(managedHomePath: string, entryName: string): ResourceMarker {
   try {
-    return parseMarker(readFileSync(getResourceCopyMarkerPath(managedHomePath, entryName), 'utf-8'))
+    return (
+      parseMarker(readFileSync(getResourceCopyMarkerPath(managedHomePath, entryName), 'utf-8')) ??
+      'indeterminate'
+    )
   } catch (error) {
     return isDefinitiveAbsence(error) ? null : 'indeterminate'
   }
@@ -139,6 +141,46 @@ export function clearCopiedResourceMarker(managedHomePath: string, entryName: st
     recursive: true,
     force: true
   })
+}
+
+export function removeResourceEntry(
+  targetPath: string,
+  reservation?: {
+    expected: BigIntStats
+    observeTarget: () => CodexPathObservation<BigIntStats>
+  }
+): boolean {
+  if (reservation) {
+    const current = reservation.observeTarget()
+    const expected = reservation.expected
+    if (current.kind === 'absent') {
+      return true
+    }
+    if (
+      current.kind !== 'present' ||
+      !expected.ino ||
+      current.value.dev !== expected.dev ||
+      current.value.ino !== expected.ino ||
+      current.value.birthtimeNs !== expected.birthtimeNs
+    ) {
+      return false
+    }
+  } else {
+    try {
+      unlinkSync(targetPath)
+      return true
+    } catch {
+      if (process.platform !== 'win32') {
+        return false
+      }
+    }
+  }
+  try {
+    rmdirSync(targetPath)
+    return true
+  } catch {
+    return false
+  }
 }
 
 export function targetIsOwnedFallbackCopy(
@@ -166,10 +208,6 @@ export function targetIsOwnedFallbackCopy(
         if (!sameSource && !legacyResourceLinkMatches(original, entryName, previousSourceKey)) {
           return null
         }
-        const source = observeResolvedPathEntry(original)
-        if (source.kind !== 'present' || !source.value.isFile()) {
-          return null
-        }
       }
       const paths = recorded.digest ? [targetPath] : [targetPath, original]
       const [digest, originalDigest] = paths.map((path) => digestFileContent(readFileSync(path)))
@@ -177,16 +215,6 @@ export function targetIsOwnedFallbackCopy(
         return digest === recorded.digest ? { digest } : false
       }
       return digest === originalDigest ? { digest } : null
-    }
-    // A crash before publication can leave a marker beside a subsequently restored directory.
-    if (recorded.copyId !== copyIdentity(target)) {
-      return null
-    }
-    if (
-      isSameCopySource(recorded.sourcePath, sourcePath) ||
-      (marketplace && target.isDirectory())
-    ) {
-      return true
     }
     return null
   } catch {

@@ -3,6 +3,20 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { normalizeRuntimePathForLocalPlatform } from '../../../../shared/file-access/cross-platform-path'
 
+export function getOrcaUserDataPath(): string {
+  if (process.env.ORCA_USER_DATA_PATH) {
+    return process.env.ORCA_USER_DATA_PATH
+  }
+  if (process.platform === 'darwin') {
+    return join(homedir(), 'Library', 'Application Support', 'orca')
+  }
+  if (process.platform === 'win32') {
+    return join(process.env.APPDATA?.trim() || join(homedir(), 'AppData', 'Roaming'), 'orca')
+  }
+  const xdgConfigHome = process.env.XDG_CONFIG_HOME
+  return join(xdgConfigHome?.trim() ? xdgConfigHome : join(homedir(), '.config'), 'orca')
+}
+
 // Unscoped state predates CODEX_HOME support and belongs only to ~/.codex.
 export function codexHomeStateKey(home: string): string {
   const key = normalizeRuntimePathForLocalPlatform(resolve(home), process.platform)

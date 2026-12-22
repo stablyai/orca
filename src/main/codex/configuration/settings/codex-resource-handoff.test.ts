@@ -19,11 +19,41 @@ import { codexHomeStateKey } from '../homes/codex-home-state'
 import { syncSystemConfigIntoManagedCodexHome } from './codex-config-mirror'
 import { assertCodexLaunchSource, readCodexSettingsBaseline } from './config-settings-baseline'
 
-const deniedSymlink = vi.hoisted(() => ({ target: '', race: false }))
+const deniedSymlink = vi.hoisted(() => ({
+  target: '',
+  race: false,
+  renameTarget: '',
+  readTarget: '',
+  cleanupFails: false,
+  replaceReservation: false
+}))
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFs>()
   return {
     ...actual,
+    readFileSync(...args: Parameters<typeof actual.readFileSync>) {
+      if (args[0] === deniedSymlink.readTarget) {
+        throw Object.assign(new Error('Source unreadable'), { code: 'EACCES' })
+      }
+      return actual.readFileSync(...args)
+    },
+    renameSync(...args: Parameters<typeof actual.renameSync>) {
+      if (args[1] === deniedSymlink.renameTarget) {
+        if (deniedSymlink.replaceReservation) {
+          actual.renameSync(args[1], `${args[1]}.reserved`)
+          actual.mkdirSync(args[1])
+          actual.writeFileSync(join(String(args[1]), 'private'), 'mine')
+        }
+        throw Object.assign(new Error('Publication denied'), { code: 'EACCES' })
+      }
+      return actual.renameSync(...args)
+    },
+    rmdirSync(...args: Parameters<typeof actual.rmdirSync>) {
+      if (args[0] === deniedSymlink.target && deniedSymlink.cleanupFails) {
+        throw Object.assign(new Error('Cleanup denied'), { code: 'EACCES' })
+      }
+      return actual.rmdirSync(...args)
+    },
     cpSync(...args: Parameters<typeof actual.cpSync>) {
       actual.cpSync(...args)
       if (deniedSymlink.race && String(args[1]).startsWith(`${deniedSymlink.target}.orca-`)) {
@@ -70,6 +100,10 @@ beforeEach(() => {
 afterEach(() => {
   deniedSymlink.target = ''
   deniedSymlink.race = false
+  deniedSymlink.renameTarget = ''
+  deniedSymlink.readTarget = ''
+  deniedSymlink.cleanupFails = false
+  deniedSymlink.replaceReservation = false
   rmSync(root, { recursive: true, force: true })
 })
 
@@ -233,7 +267,7 @@ it.skipIf(process.platform === 'win32')(
   }
 )
 
-it('replaces a marked bundled marketplace fallback when the selected home changes', () => {
+it('requires unverifiable marketplace copies to be moved aside before switching homes', () => {
   const entry = join('.tmp', 'bundled-marketplaces')
   deniedSymlink.target = join(runtime, entry)
   for (const home of [first, second]) {
@@ -241,6 +275,9 @@ it('replaces a marked bundled marketplace fallback when the selected home change
     writeFileSync(join(home, entry, 'source'), home === first ? 'A' : 'B')
   }
   expect(sync(first)).toBe(true)
+  expect(sync(second)).toBe(false)
+  expect(readFileSync(join(runtime, entry, 'source'), 'utf8')).toBe('A')
+  rmSync(join(runtime, entry), { recursive: true })
   expect(sync(second)).toBe(true)
   expect(readFileSync(join(runtime, entry, 'source'), 'utf8')).toBe('B')
 })
@@ -258,7 +295,7 @@ it('keeps a switch pending when a marked skills directory may contain private ch
   expect(sync(second)).toBe(true)
 })
 
-it('replaces an intermediate marketplace copy after a later resource blocks the switch', () => {
+it('keeps an intermediate marketplace copy pending until it can be safely replaced', () => {
   const entry = join('.tmp', 'bundled-marketplaces')
   deniedSymlink.target = join(runtime, entry)
   const third = join(root, 'third')
@@ -267,12 +304,17 @@ it('replaces an intermediate marketplace copy after a later resource blocks the 
     writeFileSync(join(home, entry, 'source'), home)
   }
   writeFileSync(join(third, 'config.toml'), 'model = "C"\n')
-  seedInstructionCopy(false)
-  writeFileSync(join(first, 'AGENTS.md'), 'changed')
+  writeFileSync(join(second, 'AGENTS.md'), 'B')
+  expect(sync(first)).toBe(true)
+  rmSync(join(runtime, entry), { recursive: true })
+  deniedSymlink.readTarget = join(second, 'AGENTS.md')
   expect(sync(second)).toBe(false)
   expect(readFileSync(join(runtime, entry, 'source'), 'utf8')).toBe(second)
   expect(readCodexSettingsBaseline(runtime)?.resourceSourceHomeKey).toBe(codexHomeStateKey(first))
-  writeFileSync(join(first, 'AGENTS.md'), 'instructions A')
+  deniedSymlink.readTarget = ''
+  expect(sync(third)).toBe(false)
+  expect(readFileSync(join(runtime, entry, 'source'), 'utf8')).toBe(second)
+  rmSync(join(runtime, entry), { recursive: true })
   expect(sync(third)).toBe(true)
   expect(readFileSync(join(runtime, entry, 'source'), 'utf8')).toBe(third)
 })
@@ -308,4 +350,100 @@ it('does not claim a restored marketplace directory using another copy’s marke
   writeFileSync(join(target, 'private'), 'mine')
   expect(sync(second)).toBe(false)
   expect(readFileSync(join(target, 'private'), 'utf8')).toBe('mine')
+})
+
+it('preserves same-source directory edits without treating filesystem identity as content proof', () => {
+  const target = join(runtime, 'plugins')
+  deniedSymlink.target = target
+  mkdirSync(join(first, 'plugins'))
+  writeFileSync(join(first, 'plugins', 'plugin'), 'A')
+  expect(sync(first)).toBe(true)
+  writeFileSync(join(target, 'plugin'), 'private')
+  expect(sync(first)).toBe(true)
+  expect(readFileSync(join(target, 'plugin'), 'utf8')).toBe('private')
+})
+
+it('refuses returning to the acknowledged home while an intermediate resource copy remains', async () => {
+  const target = join(runtime, 'plugins')
+  deniedSymlink.target = target
+  mkdirSync(join(second, 'plugins'))
+  writeFileSync(join(second, 'plugins', 'plugin'), 'B')
+  writeFileSync(join(second, 'AGENTS.md'), 'B')
+  expect(sync(first)).toBe(true)
+  deniedSymlink.readTarget = join(second, 'AGENTS.md')
+  expect(sync(second)).toBe(false)
+  expect(readFileSync(join(target, 'plugin'), 'utf8')).toBe('B')
+  expect(readCodexSettingsBaseline(runtime)?.resourceReconciliationPending).toBe(true)
+  deniedSymlink.readTarget = ''
+  expect(sync(first)).toBe(false)
+  await expect(
+    assertCodexLaunchSource({ runtimeHomePath: runtime, systemHomePath: first })
+  ).rejects.toThrow('global instructions')
+  rmSync(target, { recursive: true })
+  expect(sync(first)).toBe(true)
+  await expect(
+    assertCodexLaunchSource({ runtimeHomePath: runtime, systemHomePath: first })
+  ).resolves.toBeUndefined()
+})
+
+it('requires rule restoration after an interrupted switch even on return to the original home', async () => {
+  for (const home of [first, second]) {
+    mkdirSync(join(home, 'rules'))
+  }
+  writeFileSync(join(first, 'rules', 'a.rules'), 'restriction A')
+  writeFileSync(join(second, 'rules', 'b.rules'), 'approval B')
+  expect(sync(first)).toBe(true)
+  deniedSymlink.renameTarget = join(runtime, 'rules', '_orca-global-b.rules')
+  expect(sync(second)).toBe(false)
+  expect(readdirSync(join(runtime, 'rules'))).toEqual([])
+  deniedSymlink.renameTarget = ''
+  deniedSymlink.readTarget = join(first, 'rules', 'a.rules')
+  expect(sync(first)).toBe(false)
+  expect(readCodexSettingsBaseline(runtime)?.resourceSourceHomeKey).toBe(codexHomeStateKey(first))
+  await expect(
+    assertCodexLaunchSource({ runtimeHomePath: runtime, systemHomePath: first })
+  ).rejects.toThrow('global instructions')
+  deniedSymlink.readTarget = ''
+  expect(sync(first)).toBe(true)
+  expect(readFileSync(join(runtime, 'rules', '_orca-global-a.rules'), 'utf8')).toBe('restriction A')
+})
+
+it.skipIf(process.platform === 'win32').each(['cleaned', 'denied', 'replaced'])(
+  'keeps failed directory publication recoverable without deleting concurrent targets: %s',
+  async (cleanup) => {
+    const target = join(runtime, 'plugins')
+    mkdirSync(join(second, 'plugins'))
+    writeFileSync(join(second, 'plugins', 'plugin'), 'B')
+    expect(sync(first)).toBe(true)
+    deniedSymlink.target = target
+    deniedSymlink.renameTarget = target
+    deniedSymlink.cleanupFails = cleanup === 'denied'
+    deniedSymlink.replaceReservation = cleanup === 'replaced'
+    expect(sync(second)).toBe(false)
+    expect(readCodexSettingsBaseline(runtime)?.resourceReconciliationPending).toBe(true)
+    if (cleanup === 'cleaned') {
+      expect(readdirSync(runtime)).not.toContain('plugins')
+    } else {
+      expect(readFileSync(markerPath('plugins'), 'utf8')).toContain('copyId')
+      if (cleanup === 'replaced') {
+        expect(readFileSync(join(target, 'private'), 'utf8')).toBe('mine')
+      }
+      expect(sync(first)).toBe(false)
+      await expect(
+        assertCodexLaunchSource({ runtimeHomePath: runtime, systemHomePath: first })
+      ).rejects.toThrow('global instructions')
+      rmSync(target, { recursive: true })
+    }
+    deniedSymlink.renameTarget = ''
+    expect(sync(second)).toBe(true)
+    expect(readFileSync(join(target, 'plugin'), 'utf8')).toBe('B')
+  }
+)
+
+it('keeps corrupt copy ownership pending rather than acknowledging it as private', () => {
+  seedInstructionCopy(true)
+  writeFileSync(markerPath(), '{"sourcePath":')
+  expect(sync(second)).toBe(false)
+  expect(readFileSync(join(runtime, 'AGENTS.md'), 'utf8')).toBe('instructions A')
+  expect(readCodexSettingsBaseline(runtime)?.resourceReconciliationPending).toBe(true)
 })

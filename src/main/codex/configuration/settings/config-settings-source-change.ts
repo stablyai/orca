@@ -17,6 +17,7 @@ import {
 
 export type CodexSettingsPromotionPlan = {
   resourceSourceHomeKey?: string
+  resourceReconciliationPending?: boolean
   previousSource?: CodexSettingsBaseline
   expectedBaseline?: string
   publishedConfig?: string
@@ -53,8 +54,25 @@ export function snapshotSettings(
     mcpServerRoot: options.mirroredMcpServerRoot ?? false,
     sourceHomeKey: codexHomeStateKey(source),
     resourceSourceHomeKey: options.resourceSourceHomeKey,
+    resourceReconciliationPending: options.resourceReconciliationPending,
     nativeSource: options.nativeSource
   }
+}
+
+export function resourceReconciliationSnapshots(
+  baseline: CodexSettingsBaseline,
+  reconcile: boolean
+): CodexSettingsBaseline[] {
+  return reconcile
+    ? [
+        { ...baseline, resourceReconciliationPending: true },
+        {
+          ...baseline,
+          resourceSourceHomeKey: baseline.sourceHomeKey ?? '',
+          resourceReconciliationPending: false
+        }
+      ]
+    : [baseline]
 }
 
 function baselineSettings(
@@ -189,6 +207,7 @@ export function recoverSourceChange(
       tracksRegistrations: true,
       sourceHomeKey: pending.sourceHomeKey,
       resourceSourceHomeKey: previousResourceSource(baseline),
+      resourceReconciliationPending: baseline.resourceReconciliationPending,
       mcpServers: new Set(pending.mcpServers),
       mcpServerRoot: pending.mcpServerRoot
     }
@@ -208,6 +227,7 @@ export function recoverSourceChange(
     tracksRegistrations: true,
     sourceHomeKey: pending.sourceHomeKey,
     resourceSourceHomeKey: previousResourceSource(baseline),
+    resourceReconciliationPending: baseline.resourceReconciliationPending,
     mcpServers: new Set(pending.mcpServers),
     mcpServerRoot: pending.mcpServerRoot
   }
@@ -244,6 +264,7 @@ export function planCodexSourceChange(
     ...emptyPromotionPlan(),
     previousSource: baseline,
     resourceSourceHomeKey: previousResourceSource(baseline),
+    resourceReconciliationPending: baseline.resourceReconciliationPending,
     expectedBaseline: baseline.observed,
     observedRuntimeConfig: runtimeConfig,
     mirroredMcpServers: baseline.mcpServers,
