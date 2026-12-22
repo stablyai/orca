@@ -201,7 +201,7 @@ export async function resolveAgyProfileLaunch(
         for (const dir of [dirname(slot), slot, dirname(db)]) {
           assert((await privateEntry(dir))?.isDirectory())
         }
-        env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE = '1'
+        Object.assign(env, AGY_FILE_STORAGE)
         args = ['--gemini_dir', dirname(slot), '--app_data_dir', basename(slot), ...args]
       }
     }
