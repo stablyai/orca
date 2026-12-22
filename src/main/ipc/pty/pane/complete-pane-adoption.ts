@@ -45,6 +45,8 @@ import {
   rendererSerializerReadiness
 } from './serializer-state'
 
+let pluginInstallPending = false
+
 export async function completePaneAdoption(
   args: StablePaneSpawnContext & {
     owner: StablePaneOwner
@@ -245,7 +247,14 @@ export async function completePaneAdoption(
         ptyHookSettings(() => args.store?.getSettings(), false).options().allowLocalHook
       void restorePluginFolders(result.id, initial, result.launchAgent)
         .then(async (files) => {
-          const agents = pluginAgents.filter((a) => files?.[a] && current()?.(a))
+          if (pluginInstallPending || !pluginAgents.some((a) => files?.[a] && current()?.(a))) {
+            return
+          }
+          pluginInstallPending = true
+          await new Promise<void>((resolve) => setImmediate(resolve))
+          // A pane discovered after this pass reads the map needs its own pass.
+          pluginInstallPending = false
+          const agents = pluginAgents.filter((a) => current()?.(a))
           if (agents.length) {
             await installManagedAgentHooks(args.store?.getSettings(), {
               agents,
