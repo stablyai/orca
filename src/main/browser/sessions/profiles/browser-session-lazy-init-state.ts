@@ -3,6 +3,11 @@ import type { BrowserSessionProfile } from '../../../../shared/browser/workspace
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { SessionCookieSnapshotUnreadReason } from '../../cookies/session-restore/browser-session-cookie-snapshot-file'
 import { awaitBrowserSessionProxies } from '../proxy/browser-session-proxy'
+import {
+  COOKIE_RESTORE_UNREAD_ERROR,
+  formatCookieRestoreUnreadError,
+  isKeychainUnreadReason
+} from './browser-session-lazy-init-unread'
 import type {
   BrowserSessionLazyInitializer,
   EnsureBrowserSessionInitOptions
@@ -36,12 +41,7 @@ type BoundedOutcome<T> =
   | { status: 'rejected'; error: unknown }
   | { status: 'timeout' }
 
-const COOKIE_RESTORE_UNREAD_ERROR = 'browser_session_cookie_restore_unread'
 const COOKIE_RESTORE_INCOMPLETE_ERROR = 'browser_session_cookie_restore_incomplete'
-
-export const formatCookieRestoreUnreadError = (
-  reason: SessionCookieSnapshotUnreadReason | null
-): string => (reason ? `${COOKIE_RESTORE_UNREAD_ERROR}:${reason}` : COOKIE_RESTORE_UNREAD_ERROR)
 
 export const isCookieRestoreRecoverableByClearError = (error: unknown): boolean =>
   error instanceof Error &&
@@ -197,10 +197,7 @@ export function startPartitionCookieRestore(args: {
     const detail = saveNow.readSessionCookieRestoreDetail(profile.partition)
     if (detail.outcome === 'unread') {
       const { unreadReason } = detail
-      if (
-        allowUnreadKeychain &&
-        (unreadReason === 'keychain_locked' || unreadReason === 'keychain_unavailable')
-      ) {
+      if (allowUnreadKeychain && isKeychainUnreadReason(unreadReason)) {
         state.unreadKeychainReason = unreadReason
         console.warn(
           `[browser-session-cookies] Continuing without saved cookies for ${profile.id} (${unreadReason}); sealed snapshot preserved`

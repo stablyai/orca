@@ -9,11 +9,11 @@ import {
   awaitRetainedCookieNavWait,
   CookieClearInProgress,
   createPartitionInitState,
-  formatCookieRestoreUnreadError,
   isCookieRestoreRecoverableByClearError,
   startPartitionCookieRestore,
   type PartitionInitState
 } from './browser-session-lazy-init-state'
+import { verifyUnreadKeychainResolvedForCookies } from './browser-session-lazy-init-unread'
 import type { BrowserSessionProfileMap } from './browser-session-profile-map'
 
 export type EnsureBrowserSessionInitOptions = {
@@ -80,9 +80,11 @@ export class BrowserSessionLazyInitializer {
     }
     state.unreadKeychainReason = null
     if (!state.cookieRestore) {
-      state.cookieRestoreNeedsRetry = false
-      state.cookieRestoreSettled = true
-      state.cookieRestoreNavWait = null
+      Object.assign(state, {
+        cookieRestoreNeedsRetry: false,
+        cookieRestoreSettled: true,
+        cookieRestoreNavWait: null
+      })
     }
   }
 
@@ -128,9 +130,10 @@ export class BrowserSessionLazyInitializer {
     if (!state || state.deferred) {
       return null
     }
-    const proxyWait = this.pendingProxyNavWait(partition, state, false)
-    const cookieWait = this.pendingCookieNavWait(partition, state, false)
-    const waits = [proxyWait, cookieWait].filter((wait): wait is Promise<void> => wait !== null)
+    const waits = [
+      this.pendingProxyNavWait(partition, state, false),
+      this.pendingCookieNavWait(partition, state, false)
+    ].filter((wait): wait is Promise<void> => wait !== null)
     if (waits.length === 0) {
       return null
     }
@@ -243,10 +246,13 @@ export class BrowserSessionLazyInitializer {
     if (waits.length > 0) {
       await Promise.all(waits)
     }
-    this.assertActiveProfile(partition, wasLocalProfile)
     if (cookiesOnly && !options?.allowUnreadSnapshot && state.unreadKeychainReason) {
-      throw new Error(formatCookieRestoreUnreadError(state.unreadKeychainReason))
+      await verifyUnreadKeychainResolvedForCookies(partition, state.unreadKeychainReason, () =>
+        this.assertActiveProfile(partition, wasLocalProfile)
+      )
+      state.unreadKeychainReason = null
     }
+    this.assertActiveProfile(partition, wasLocalProfile)
   }
 
   private pendingProxyNavWait(
@@ -320,10 +326,9 @@ export class BrowserSessionLazyInitializer {
       return run
     }
     return run.catch((error: unknown) => {
-      if (isCookieRestoreRecoverableByClearError(error)) {
-        return
+      if (!isCookieRestoreRecoverableByClearError(error)) {
+        throw error
       }
-      throw error
     })
   }
 }

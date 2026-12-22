@@ -219,15 +219,33 @@ describe('BrowserSessionLazyInitializer invariants', () => {
         await expect(
           serve.ensureInitialized(PROFILE.partition, { waitForCookieRestore: true })
         ).rejects.toThrow(`browser_session_cookie_restore_unread:${reason}`)
+        // A background clear retry that recovers the snapshot also unblocks cookie-only callers.
+        mockState.restoreOutcome.mockReturnValue('complete')
+        mockState.unreadReason.mockReturnValue(null)
         await expect(
-          serve.ensureInitialized(PROFILE.partition, {
+          serve.ensureInitialized(PROFILE.partition, { waitForCookieRestore: true })
+        ).resolves.toBeUndefined()
+        // Explicit clear recovery still works even without a background retry.
+        mockState.restoreOutcome.mockReturnValue('unread')
+        mockState.unreadReason.mockReturnValue(reason)
+        const serveCleared = createInitializer()
+        serveCleared.reset(true)
+        serveCleared.deferIfUnmaterialized(PROFILE.partition)
+        await expect(
+          serveCleared.ensureInitialized(PROFILE.partition, {
+            readiness: 'navigation',
+            waitForCookieRestore: true
+          })
+        ).resolves.toBeUndefined()
+        await expect(
+          serveCleared.ensureInitialized(PROFILE.partition, {
             readiness: 'cookies',
             allowUnreadSnapshot: true
           })
         ).resolves.toBeUndefined()
-        serve.markCookiesCleared(PROFILE.partition)
+        serveCleared.markCookiesCleared(PROFILE.partition)
         await expect(
-          serve.ensureInitialized(PROFILE.partition, { waitForCookieRestore: true })
+          serveCleared.ensureInitialized(PROFILE.partition, { waitForCookieRestore: true })
         ).resolves.toBeUndefined()
       }
 
