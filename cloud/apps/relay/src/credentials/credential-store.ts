@@ -241,9 +241,15 @@ export class RelayCredentialStore {
           return attempts < maxAttempts ? INVITE_BUSY : null
         }
         const cooldownUntil = optionalNumber(invite, 'cooldown_until') ?? 0
-        if (attempts >= maxAttempts) return null
-        if (state === 'reserved' || (state === 'cooldown' && cooldownUntil > now)) return INVITE_BUSY
-        if (state !== 'available' && state !== 'cooldown') return null
+        if (attempts >= maxAttempts) {
+          return null
+        }
+        if (state === 'reserved' || (state === 'cooldown' && cooldownUntil > now)) {
+          return INVITE_BUSY
+        }
+        if (state !== 'available' && state !== 'cooldown') {
+          return null
+        }
         const leaseExpiresAt = Math.min(
           expiresAt,
           now + RELAY_PROTOCOL_LIMITS.inviteReservationLeaseMs
