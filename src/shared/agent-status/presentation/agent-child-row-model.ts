@@ -1,4 +1,5 @@
 /** Share child labels/details across sidebar and chat. Prefer host children views; retain subagents/task-roster builders until no supported publisher/paired host requires each legacy shape. Delete each legacy builder when its last publisher is gone. */
+import { groupedBy } from '../../collections/grouped-by'
 import type { AgentSessionBackgroundTask } from '../../agent-session/background-tasks/agent-session-background-task-wire'
 import type { AgentChildWorkKind } from '../child-work/agent-status-child-work'
 import { resolveAgentChildWorkFreshness } from '../child-work/agent-status-child-work-freshness'
@@ -178,18 +179,24 @@ function agentChildRowDetail(
 
 function rowFromView(
   view: AgentChildWorkView,
-  views: readonly AgentChildWorkView[],
-  ownedByOwner: ReadonlyMap<string, AgentChildWorkView[]>,
+  ownedByOwner: ReadonlyMap<string | undefined, readonly AgentChildWorkView[]>,
   context: AgentChildRowContext,
   path: ReadonlySet<string>
 ): AgentChildRowModel {
   const displayState = withFreshness(
-    deriveAgentChildDisplayState(view, agentChildWorkOwnedLiveness(views, view.id)),
+    deriveAgentChildDisplayState(view, agentChildWorkOwnedLiveness(ownedByOwner, view.id)),
     context
   )
   const settled = view.membership === 'settled'
   const named = childName({ ...view, id: view.providerId ?? view.id })
-  const nextPath = new Set(path).add(view.id)
+  const ownedChildren = ownedByOwner.get(view.id)
+  let owned: AgentChildRowModel[] = []
+  if (ownedChildren && ownedChildren.length > 0) {
+    const nextPath = new Set(path).add(view.id)
+    owned = ownedChildren
+      .filter((ownedChild) => !nextPath.has(ownedChild.id))
+      .map((ownedChild) => rowFromView(ownedChild, ownedByOwner, context, nextPath))
+  }
   return {
     id: view.id,
     ...(view.providerId !== undefined ? { providerId: view.providerId } : {}),
@@ -217,9 +224,7 @@ function rowFromView(
     ...(view.totalTokens !== undefined ? { totalTokens: view.totalTokens } : {}),
     canStop: agentChildWorkViewOffersStop(view),
     settled,
-    owned: (ownedByOwner.get(view.id) ?? [])
-      .filter((owned) => !nextPath.has(owned.id))
-      .map((owned) => rowFromView(owned, views, ownedByOwner, context, nextPath))
+    owned
   }
 }
 
@@ -228,18 +233,10 @@ export function buildAgentChildRowModels(
   views: readonly AgentChildWorkView[],
   context: AgentChildRowContext
 ): AgentChildRowModel[] {
-  const ownedByOwner = new Map<string, AgentChildWorkView[]>()
-  for (const view of views) {
-    if (view.parentChildWorkId !== undefined) {
-      ownedByOwner.set(view.parentChildWorkId, [
-        ...(ownedByOwner.get(view.parentChildWorkId) ?? []),
-        view
-      ])
-    }
-  }
-  return views
-    .filter((view) => view.parentChildWorkId === undefined)
-    .map((view) => rowFromView(view, views, ownedByOwner, context, new Set()))
+  const ownedByOwner = groupedBy(views, (view) => view.parentChildWorkId)
+  return (ownedByOwner.get(undefined) ?? []).map((view) =>
+    rowFromView(view, ownedByOwner, context, new Set())
+  )
 }
 
 /** Legacy subagents from older hosts/CLI panes have lifecycle/spawn times but no child evidence clock. */

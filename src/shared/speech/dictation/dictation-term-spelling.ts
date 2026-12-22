@@ -1,3 +1,4 @@
+import { escapeRegex } from '../../text/regex-escaping'
 import type { DictationTerm } from './dictation-dictionary'
 import { createNearMissMatcher, type NearMissMatcher } from './dictation-near-miss'
 
@@ -90,7 +91,7 @@ export function createDictationDictionary(
   languages?: readonly string[]
 ): ((text: string) => string) | null {
   const byKey = new Map<string, Spelling>()
-  const unspacedAliases: [heardAs: string, term: string][] = []
+  const unspacedAliases = new Map<string, string>()
   let longestKey = 0
   const keyEnds = new Set<number>()
   const add = (key: string, value: Spelling): void => {
@@ -103,7 +104,9 @@ export function createDictationDictionary(
   // A "heard as" is what the user asked for, so it beats another term spelled the same.
   for (const { term, heardAs } of terms ?? []) {
     if (heardAs && UNSPACED_SCRIPT_RE.test(heardAs)) {
-      unspacedAliases.push([heardAs, term])
+      if (!unspacedAliases.has(heardAs)) {
+        unspacedAliases.set(heardAs, term)
+      }
     } else if (heardAs) {
       add(wordKey(heardAs), spelling(term))
     }
@@ -122,16 +125,22 @@ export function createDictationDictionary(
       typedTerms.push([key, value])
     }
   }
-  if (byKey.size === 0 && unspacedAliases.length === 0) {
+  if (byKey.size === 0 && unspacedAliases.size === 0) {
     return null
   }
+  // Longest first: a short alias can be the start of a longer one ("ギット" in "ギットハブ").
+  const unspacedAliasRe = new RegExp(
+    [...unspacedAliases.keys()]
+      .sort((a, b) => b.length - a.length)
+      .map(escapeRegex)
+      .join('|'),
+    'g'
+  )
   const nearMiss = createNearMissMatcher(typedTerms, languages)
   const dictionary: Dictionary = { byKey, longestKey, keyEnds }
   return (text) => {
-    for (const [alias, term] of unspacedAliases) {
-      if (text.includes(alias)) {
-        text = text.split(alias).join(term)
-      }
+    if (unspacedAliases.size > 0) {
+      text = text.replace(unspacedAliasRe, (alias) => unspacedAliases.get(alias) ?? alias)
     }
     return byKey.size > 0 ? replaceWordRuns(text, dictionary, nearMiss) : text
   }

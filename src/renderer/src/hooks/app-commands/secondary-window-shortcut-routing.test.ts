@@ -9,6 +9,7 @@ import { useAppStore } from '@/store/index'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import type { DetectedDoubleTap } from '../../../../shared/keybindings/modifier-double-tap-detector'
 import type { KeybindingOverrides } from '../../../../shared/keybindings/types'
+import type { ActivePluginCommand } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { createKeyboardDoubleTapReader } from './keyboard-double-tap-reader'
 import { createSecondaryWindowShortcutRouter } from './secondary-window-shortcut-routing'
 
@@ -16,12 +17,14 @@ const notify = vi.fn()
 const laterOwner = vi.fn()
 let detected: DetectedDoubleTap | null = null
 let keybindings: KeybindingOverrides = {}
+let pluginCommands: ActivePluginCommand[] = []
 const route = createSecondaryWindowShortcutRouter(notify)
 const routeKeyDown = (event: KeyboardEvent): void =>
   route(event, detected, {
     keybindings,
     terminalShortcutPolicy: 'orca-first',
-    floatingWorkspaceShortcutsActive: false
+    floatingWorkspaceShortcutsActive: false,
+    pluginCommands
   })
 
 function press(input: KeyboardEventInit, target: EventTarget = window): KeyboardEvent {
@@ -60,8 +63,10 @@ describe('secondary window shortcut routing', () => {
     removeAppKeyListener('keydown', laterOwner)
     detected = null
     keybindings = {}
+    pluginCommands = []
     notify.mockReset()
     laterOwner.mockReset()
+    Reflect.deleteProperty(window, 'api')
     document.body.replaceChildren()
     useAppStore.setState(useAppStore.getInitialState(), true)
   })
@@ -99,6 +104,25 @@ describe('secondary window shortcut routing', () => {
     detected = { modifier: 'Shift' }
     expect(press({ key: 'Shift', code: 'ShiftLeft', shiftKey: true }).defaultPrevented).toBe(true)
     expect(useAppStore.getState().activeModal).toBe('worktree-palette')
+  })
+
+  it('runs a global plugin command bound to a main-intercepted chord instead of the built-in', () => {
+    const invokeCommand = vi.fn(async () => undefined)
+    Object.assign(window, { api: { plugins: { invokeCommand } } })
+    pluginCommands = [
+      {
+        pluginKey: 'local.sample',
+        pluginName: 'Sample',
+        id: 'go',
+        title: 'Go',
+        context: 'global',
+        handler: { type: 'worker' },
+        keybindings: [{ key: 'Mod+K', when: 'global' }]
+      }
+    ]
+    expect(press(ctrl('k', 'KeyK')).defaultPrevented).toBe(true)
+    expect(invokeCommand).toHaveBeenCalledWith({ pluginKey: 'local.sample', commandId: 'go' })
+    expect(useAppStore.getState().activeModal).toBe('none')
   })
 
   it('swallows held index jumps and reports terminal capture like main', () => {

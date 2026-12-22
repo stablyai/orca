@@ -35,9 +35,9 @@ export function findCompanionGitMember(
   )
 }
 
-/** A member commit, push or opened diff is the user's act: it may start the member's stopped WSL distro (E9). */
-const asMemberUserAct = <T>(member: TaskFolderMemberCheckout, act: () => Promise<T>) =>
-  guardWslUncPathAccess(member.checkoutPath, act, { wake: true })
+/** Only a user act (commit, push, a diff's open or Retry) may wake the member's stopped WSL distro (E9). */
+const onMember = <T>(member: TaskFolderMemberCheckout, wake: boolean, act: () => Promise<T>) =>
+  guardWslUncPathAccess(member.checkoutPath, act, { wake })
 
 export async function commitCompanionMember(args: {
   store: CompanionMetaStore
@@ -57,7 +57,7 @@ export async function commitCompanionMember(args: {
     throw new Error('Companion repository not found in this workspace')
   }
 
-  return asMemberUserAct(member, async () => {
+  return onMember(member, true, async () => {
     const committedStagedOnly = await prepareReviewedCommit(member, args)
     await assertMemberIdentity(member)
     await runTaskFolderGit(member.checkoutPath, ['commit', '-m', trimmedMessage])
@@ -130,7 +130,7 @@ export async function pushCompanionMember(args: {
   if (!member) {
     throw new Error('Companion repository not found in this workspace')
   }
-  return asMemberUserAct(member, () => pushFoundCompanionMember(member, args.expectedStatus))
+  return onMember(member, true, () => pushFoundCompanionMember(member, args.expectedStatus))
 }
 
 async function pushFoundCompanionMember(
@@ -234,12 +234,13 @@ export async function getCompanionFileDiff(args: {
   filePath: string
   oldPath?: string
   untracked?: boolean
+  wakeWslDistro?: boolean
 }): Promise<{ diff: string }> {
   const member = findCompanionGitMember(args.store, args.worktreeId, args.memberRootPath)
   if (!member) {
     throw new Error('Repository not found in this workspace')
   }
-  return asMemberUserAct(member, async () => {
+  return onMember(member, args.wakeWslDistro === true, async () => {
     await assertMemberIdentity(member)
     const normalizedRel = checkedDiffPath(args.filePath, member.checkoutPath)
     if (args.untracked) {

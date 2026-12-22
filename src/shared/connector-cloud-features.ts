@@ -56,6 +56,9 @@ export const CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE = 'prompts.audience'
  *  bot that left the thread; without it no bot leaves a thread on that cloud. */
 export const CONNECTOR_CLOUD_MENTIONED_FEATURE = 'sends.mentioned'
 
+/** The cloud supports `orca bot reply --leave-thread` on Discord guild threads (silence + reopen). */
+export const CONNECTOR_CLOUD_DISCORD_LEAVE_THREAD_FEATURE = 'discord.leaveThread'
+
 /** The cloud takes a turn's answer up to maxLongAnswerBytes; without it this Orca keeps to
  *  maxLastAssistantMessageBytes. Its own constant, as the cloud's contract keeps it. */
 export const CONNECTOR_CLOUD_LONG_ANSWERS_FEATURE = 'answers.long'
@@ -122,6 +125,14 @@ export const CONNECTOR_RESUME_FEATURE = 'resume'
 /** Both peers list this once host-only item-ask sync and typed item_answer delivery are active.
  *  Kept unadvertised until activation. */
 export const CONNECTOR_ITEM_ASK_CARD_FEATURE = 'item.ask.card'
-
 /** Listed by a host that periodically refreshes open Slack question cards and handles poll refills. */
 export const CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE = 'item.ask.card.refresh'
+
+/** The cloud reads `source` on `/v1/connector/actions` to scope resolution strictly to that app. */
+export const CONNECTOR_CLOUD_SCOPED_ACTIONS_FEATURE = 'actions.source'
+
+/** Cloud feature flag required to leave threads on Slack or Discord. */
+export const leaveThreadCloudFeature = (source: 'slack' | 'discord'): string =>
+  source === 'discord'
+    ? CONNECTOR_CLOUD_DISCORD_LEAVE_THREAD_FEATURE
+    : CONNECTOR_CLOUD_MENTIONED_FEATURE

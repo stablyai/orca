@@ -29,7 +29,7 @@ export async function assertBundledRipgrepRootDistroRunning(
   const blocked = await blockedWslDistroForPath(rootPath, routedDistro)
   if (blocked?.state === 'offline') {
     // Quick open and search in an offline bridge project: Move or Remove, never "retry".
-    throw new WslBridgeOfflineError(blocked.distro, blocked.drive)
+    throw new WslBridgeOfflineError(blocked.distro, blocked.drive, blocked.driveProject)
   }
   if (blocked?.state === 'stopped') {
     // Retrying the listing is background too, so the hint names the act that starts it.

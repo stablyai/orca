@@ -68,7 +68,11 @@ vi.mock('../task-folder/task-folder-git', async (importOriginal) => ({
   }
 }))
 vi.mock('../../../ipc/filesystem/access/filesystem-allowed-roots', () => ({
-  getAllowedRoots: async () => ['C:\\tasks', '\\\\wsl.localhost\\Ubuntu\\home\\me']
+  getAllowedRoots: async () => [
+    'C:\\tasks',
+    '\\\\wsl.localhost\\Ubuntu\\home\\me',
+    '\\\\wsl.localhost\\Kali\\home\\me'
+  ]
 }))
 // The collector runs after the caller authorized its members; a test may start the distro in between.
 vi.mock('./multi-repo-status-aggregator', async (importOriginal) => {
@@ -83,12 +87,18 @@ vi.mock('./multi-repo-status-aggregator', async (importOriginal) => {
 })
 
 import { resetWslStoppedDistroHoldsForTests } from '../../../wsl/filesystem/wsl-stopped-distro-hold'
+import {
+  noteWslBridgeOffline,
+  resetWslBridgeOfflineForTests,
+  setWslBridgeOfflineProjectRoots
+} from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { collectMultiRepoWorkspaceStatus } from './multi-repo-status-aggregator'
 import { collectAuthorizedMultiRepoStatus } from './task-folder-workspace-status'
 import {
   commitCompanionMember,
   pushCompanionMember
 } from '../task-folder/project-worktree-companion-actions'
+import { GIT_TASK_FOLDER_METHODS } from '../../rpc/methods/source-control/git/git-task-folder-methods'
 
 const platform = process.platform
 const member = '\\\\wsl.localhost\\Ubuntu\\home\\me\\api'
@@ -212,4 +222,78 @@ it("lets the user's push start the member's distro, so the next poll reads it", 
   ).resolves.toMatchObject({ branch: 'main' })
   await poll(debianMember)
   expect(fake.spawned.filter((cwd) => cwd === debianMember)).toEqual([debianMember])
+})
+
+it("refuses a phone's diff re-read in a stopped distro; its open or Retry may start the distro", async () => {
+  // Its own distro: earlier tests woke theirs, and a just-woken distro's stop is not held.
+  const alpineMember = '\\\\wsl.localhost\\Alpine\\home\\me\\api'
+  const method = GIT_TASK_FOLDER_METHODS.find((entry) => entry.name === 'git.taskFolderMemberDiff')!
+  const runtime = {
+    showManagedWorktree: async () => ({ id: 'folder::fix', hostId: 'local' }),
+    requireStore: () => storeWith(alpineMember)
+  }
+  const diff = (raw: Record<string, unknown>) =>
+    method.handler(
+      method.params.parse({
+        worktree: 'id:folder::fix',
+        memberRootPath: alpineMember,
+        filePath: 'a.txt',
+        ...raw
+      }),
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the diff handler reads only these two runtime members.
+      { runtime } as unknown as Parameters<typeof method.handler>[1]
+    )
+  await expect(diff({})).rejects.toThrow(/is not running/)
+  expect(shareTouches()).toEqual([])
+  expect(fake.spawned).toEqual([])
+  await expect(diff({ wakeWslDistro: true })).resolves.toHaveProperty('diff')
+  expect(fake.running).toBe(true)
+})
+
+it("reads a member whose distro started outside Orca on the user's Refresh, and ends the stopped hold", async () => {
+  // Its own distro: earlier tests woke theirs, and a just-woken distro's stop is not held.
+  const kaliMember = '\\\\wsl.localhost\\Kali\\home\\me\\api'
+  const method = GIT_TASK_FOLDER_METHODS.find((entry) => entry.name === 'git.taskFolderStatus')!
+  const runtime = {
+    showManagedWorktree: async () => ({ id: 'folder::fix', hostId: 'local' }),
+    requireStore: () => storeWith(kaliMember)
+  }
+  const status = (raw: Record<string, unknown>) =>
+    method.handler(
+      method.params.parse({ worktree: 'id:folder::fix', ...raw }),
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the status handler reads only these two runtime members.
+      { runtime } as unknown as Parameters<typeof method.handler>[1]
+    )
+  const errors = (snapshot: Awaited<ReturnType<typeof status>>) =>
+    snapshot.repositories.map((repo) => repo.error ?? null)
+
+  expect(errors(await status({}))).toEqual([expect.stringMatching(/is not running/)])
+  // Started outside Orca: a poll still trusts the held "stopped" answer.
+  fake.running = true
+  expect(errors(await status({}))).toEqual([expect.stringMatching(/is not running/)])
+
+  expect(errors(await status({ wakeWslDistro: true }))).toEqual([null])
+  expect(errors(await status({}))).toEqual([null])
+})
+
+it("never boots an offline bridge member's distro on Refresh, even through another allowed root in it", async () => {
+  noteWslBridgeOffline(true)
+  setWslBridgeOfflineProjectRoots(() => [member])
+  try {
+    const status = await collectAuthorizedMultiRepoStatus(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the status read uses only host-qualified meta and allowed roots, both stubbed.
+      storeWith(member) as never,
+      {
+        worktreeId: 'folder::fix',
+        workspaceRoot: 'C:\\tasks\\fix',
+        discoverNested: false,
+        wakeWslDistro: true
+      }
+    )
+    expect(status.repositories[0]?.error).toMatch(/WSL_BRIDGE_OFFLINE 'Ubuntu'/)
+    expect(shareTouches()).toEqual([])
+    expect(fake.spawned).toEqual([])
+  } finally {
+    resetWslBridgeOfflineForTests()
+  }
 })
