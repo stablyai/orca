@@ -197,6 +197,13 @@ export default function ProjectCell({
       />
     )
   }
+  if (value?.kind === 'text') {
+    return (
+      <span className="min-w-0 self-center truncate text-xs text-muted-foreground">
+        {value.text}
+      </span>
+    )
+  }
   if (value?.kind === 'labels') {
     return (
       <div className="flex flex-wrap gap-1">
