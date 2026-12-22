@@ -226,6 +226,10 @@ export function readBotHostListed(hostId: ExecutionHostId): boolean {
   return entryOf(hostId)?.listed === 'read'
 }
 
+/** Whether some bot of `hostId` passes `expects`; true until its bots are listed. */
+export const botsExpect = (hostId: ExecutionHostId, expects: (bot: Bot) => boolean): boolean =>
+  !readBotHostListed(hostId) || readHostBots(hostId).some(expects)
+
 /** The hosts whose bots are listed, in sidebar order, offline ones included. */
 export function readBotHostIds(): readonly ExecutionHostId[] {
   return hostIds

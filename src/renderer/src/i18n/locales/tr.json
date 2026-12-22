@@ -35280,10 +35280,10 @@
       "keep": "Tut",
       "keepFailed": "Uygulama çubuğu kaydedilemedi. Tekrar deneyin.",
       "keptTitle": "Uygulama çubuğu ve Etkinlik Merkezi açık",
-      "keptDescription": "Bunları istediğiniz zaman Ayarlar › Deneysel bölümünden değiştirebilir veya kapatabilirsiniz.",
+      "keptDescription": "Bunları istediğiniz zaman Ayarlar bölümünden değiştirebilir veya kapatabilirsiniz.",
       "openSettings": "Ayarları Aç",
       "declinedTitle": "Uygulama çubuğu kapalı kalacak",
-      "declinedDescription": "Uygulama çubuğunu istediğiniz zaman Ayarlar › Deneysel bölümünden açabilirsiniz."
+      "declinedDescription": "Uygulama çubuğunu istediğiniz zaman Ayarlar › Görünüm bölümünden açabilirsiniz."
     }
   },
   "chats": {
@@ -36087,6 +36087,11 @@
     "failedDiskFull": "Diskiniz dolu.",
     "failedNotFound": "Orca bu bilgisayarda {{agent}} uygulamasını bulamadı.",
     "failedVersion": "Bu {{agent}} sürümü canlı durumu desteklemiyor.",
-    "failedSave": "Orca ayarlarınızı kaydedemedi."
+    "failedSave": "Orca ayarlarınızı kaydedemedi.",
+    "noticeTitle": "Canlı ajan durumu açık",
+    "noticeBody": "Orca, ajanların ne zaman çalıştığını, girdinizi beklediğini veya işini bitirdiğini görebilmeniz için CLI kancalarını kurdu.",
+    "noticeSettingsLink": "Ayarlar › Ajanlar",
+    "turnOff": "Kapat",
+    "gotIt": "Anladım"
   }
 }

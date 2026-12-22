@@ -148,7 +148,7 @@
       "fullPageView": "This page has no row in the sidebar",
       "archived": "Archived workspaces aren’t listed in the sidebar",
       "botsOff": "Bots aren’t shown in the sidebar, so this bot isn’t listed",
-      "projectsHidden": "Show Projects and workspaces to reveal this workspace",
+      "projectsHidden": "Show Projects to reveal this workspace",
       "botHidden": "This bot is paused and hidden by Bot options",
       "renameBotPage": "A bot’s or group’s page isn’t a worktree. To rename it, use Rename in its row’s menu.",
       "renameUnlisted": "This workspace isn’t listed in the sidebar right now, so it can’t be renamed there."
@@ -1152,7 +1152,6 @@
         "keptDescription": "You can change them anytime in Settings › Appearance."
       },
       "description": "Keep at least one section visible.",
-      "projects": "Projects and workspaces",
       "botsUnavailable": "Bots are turned off."
     },
     "chat": {
@@ -24265,6 +24264,22 @@
         "checks_other": "{{count}} checks",
         "last-check": "Last goal check"
       },
+      "piGoal": {
+        "label": "Goal",
+        "statusLabel": "Status",
+        "objectiveLabel": "Goal",
+        "usageLabel": "Usage",
+        "tokenUsage": "{{used}} / {{budget}} tokens",
+        "status": {
+          "active": "active",
+          "continuation": "continuing",
+          "paused": "paused",
+          "resumed": "resumed",
+          "cleared": "cleared",
+          "budgetLimited": "budget reached",
+          "complete": "achieved"
+        }
+      },
       "fileLinks": {
         "notFound": "File not found: {{value0}}",
         "unverifiable": "Couldn't check {{value0}}: {{value1}}",
@@ -25881,7 +25896,13 @@
       },
       "paste": {
         "clipboardUnpastable": "Couldn't paste the copied file. Try dragging it into the terminal."
-      }
+      },
+      "draftRestored": "Unsent draft restored in chat",
+      "draftChanged": "The pane or draft changed. Reopen the menu to try again.",
+      "restoreDraft": "Restore Previous Chat Draft",
+      "draftCopied": "Copied draft text and any file references",
+      "draftCopyFailed": "Couldn't copy the draft",
+      "copyPreviousDraft": "Copy Previous Chat Draft"
     },
     "settings": {
       "TerminalRendering": {
@@ -28065,7 +28086,11 @@
       "turnOffAndStop": "Turn off and stop server"
     },
     "paneMove": {
-      "failed": "Couldn't move the pane to a new tab."
+      "failed": "Couldn't move the pane to a new tab.",
+      "pending": "Moving pane… Input is paused.",
+      "toTabFailed": "Couldn't move the pane into this tab.",
+      "unconfirmed": "Orca couldn't confirm the pane move. Check your tabs before trying again.",
+      "draftsUnavailable": "This pane can only move once Orca has loaded saved chat drafts."
     },
     "claudeOldTerminalBanner": {
       "title": "This terminal was opened before Orca's Claude account update, so claude here uses System default's login.",
@@ -31627,7 +31652,8 @@
         "face": "Generate a picture",
         "agent": "Generate with {{agent}}",
         "setupAgents": "Set up Codex, Grok or Antigravity to generate pictures.",
-        "signInForPicture": "Sign in to generate a picture"
+        "signInForPicture": "Sign in to generate a picture",
+        "checking": "Checking…"
       }
     },
     "linear": {
@@ -35650,10 +35676,10 @@
       "keep": "Keep it",
       "keepFailed": "Couldn’t save the App rail. Try again.",
       "keptTitle": "App rail and Activity Center are on",
-      "keptDescription": "You can change or turn them off anytime in Settings › Experimental.",
+      "keptDescription": "You can change or turn them off anytime in Settings.",
       "openSettings": "Open Settings",
       "declinedTitle": "App rail stays off",
-      "declinedDescription": "You can turn on App rail anytime in Settings › Experimental."
+      "declinedDescription": "You can turn on App rail anytime in Settings › Appearance."
     }
   },
   "chats": {
@@ -36175,6 +36201,11 @@
     "failedDiskFull": "Your disk is full.",
     "failedNotFound": "Orca couldn’t find {{agent}} on this computer.",
     "failedVersion": "This {{agent}} version doesn’t support live status.",
-    "failedSave": "Orca couldn’t save your settings."
+    "failedSave": "Orca couldn’t save your settings.",
+    "noticeTitle": "Live agent status is on",
+    "noticeBody": "Orca set up CLI hooks so you can see when agents are working, waiting for your input, or done.",
+    "noticeSettingsLink": "Settings › Agents",
+    "turnOff": "Turn off",
+    "gotIt": "Got it"
   }
 }
