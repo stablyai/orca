@@ -292,9 +292,6 @@ function describeFailedTurnHold(recipient: string, limit: UsageLimitHold | undef
     const at = formatUsageLimitResetClock(limit.continueAt ?? limit.resetsAt)
     return `Queued. ${recipient} stopped at its usage limit; Orca continues it at ${at}, then delivers this.`
   }
-  if (limit.state === 'none') {
-    return `Queued. ${recipient} stopped at its usage limit and Orca has no reset time to promise; delivery waits until the chat continues.`
-  }
   if (limit.state === 'off' && limit.off === 'asleep') {
     return `Queued. ${recipient} stopped at its usage limit while its workspace sleeps; Orca can continue it once the workspace wakes, then delivers this.`
   }
@@ -302,9 +299,10 @@ function describeFailedTurnHold(recipient: string, limit: UsageLimitHold | undef
     return `Queued. ${recipient} stopped at its usage limit and Orca has not scheduled a continue for it; delivery waits until the chat continues.`
   }
   const why = {
+    none: 'Orca has no reset time to promise',
     off: 'automatic continue is off in Settings',
     cancelled: 'automatic continue was cancelled for this chat',
     failed: 'automatic continue gave up on this chat'
   }[limit.state]
-  return `Queued. ${recipient} stopped at its usage limit and Orca will not continue it on its own (${why}); delivery waits until a person continues the chat.`
+  return `Queued. ${recipient} stopped at its usage limit and ${why}. If delivery still waits once the workspace is awake and quota is available, a person may need to continue the chat.`
 }

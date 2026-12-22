@@ -254,6 +254,7 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
         ...fresh.usageMetadata,
         // Error kind and attempt belong to this failure, not an older snapshot.
         failureKind: fresh.usageMetadata?.failureKind,
+        refreshNeedsGhSetup: fresh.usageMetadata?.refreshNeedsGhSetup,
         attemptedAccount: fresh.usageMetadata?.attemptedAccount,
         authFailureAccount: fresh.usageMetadata?.authFailureAccount,
         lastSuccessfulSource:

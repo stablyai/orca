@@ -32,6 +32,7 @@ import type {
 import { withSpan } from '../../observability/tracer'
 import type { ReadAiVaultFirstUserPromptArgs } from '../prompts/session-first-user-prompt-read'
 import type { OpenCodeWslRuntime } from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-runtime'
+import { isAiVaultServiceChildMessage } from './session-scanner-service-protocol'
 
 import { sessionSearchServiceInit } from '../../ai-vault-search/session-search-service-init'
 import { getSessionParseCachePersistenceOptions } from '../parse-cache/session-parse-cache-options'
@@ -111,7 +112,11 @@ export function spawnAiVaultServiceProcess(
           )
         } catch (error) {
           if (usesDesktopBunAot) {
-            recordBunAotStartupFailure('scanner', 'startup_failed')
+            const code =
+              error instanceof Error && 'code' in error && typeof error.code === 'string'
+                ? error.code
+                : null
+            recordBunAotStartupFailure('scanner', code ? `spawn_error_${code}` : 'spawn_error')
           }
           throw error
         }
@@ -133,14 +138,9 @@ export function spawnAiVaultServiceProcess(
     registerBunAotStartupChild(child, 'scanner')
   }
   const onScannerReadyMessage = (message: unknown): void => {
-    if (
-      typeof message === 'object' &&
-      message !== null &&
-      'type' in message &&
-      message.type === 'ready'
-    ) {
+    if (isAiVaultServiceChildMessage(message) && message.type === 'ready') {
       child.off('message', onScannerReadyMessage)
-      healthProbe.markReady(child.pid)
+      healthProbe.markReady(message.pid)
     }
   }
   child.on('message', onScannerReadyMessage)
