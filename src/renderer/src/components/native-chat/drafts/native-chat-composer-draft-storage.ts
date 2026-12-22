@@ -1,6 +1,7 @@
 // Use IndexedDB so drafts do not compete with settings for localStorage quota.
 
 import type { JSONContent } from '@tiptap/react'
+import type { PendingPaneEdit } from './native-chat-pane-draft-edits'
 import {
   parseExecutionHostId,
   type ExecutionHostId
@@ -53,9 +54,10 @@ export type StoredNativeChatComposerDraft = NativeChatComposerDraft & {
 
 export type CopiedPaneDraft = {
   readonly sourceAt: number
-  readonly origin: { scope: string; pending?: StoredNativeChatComposerDraft }
+  readonly origin: { scope: string; pending?: PendingPaneEdit }
   readonly installed: StoredNativeChatComposerDraft
-  readonly pendingDestination?: StoredNativeChatComposerDraft
+  readonly destination?: StoredNativeChatComposerDraft
+  readonly pendingDestination?: PendingPaneEdit
 }
 
 export type DeferredDraftRemoval = {

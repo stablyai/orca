@@ -64,38 +64,41 @@ it('keeps a draft with the same live pane across two frames and a failed first r
   })
 })
 
-it('reunites a disconnected draft only with its original host, workspace, leaf and process', async () => {
-  const storage = createMemoryNativeChatComposerDraftStorage()
-  const owner = {
-    workspaceId: WT,
-    executionHostId: LOCAL_EXECUTION_HOST_ID,
-    panePtyId: 'live'
-  } as const
-  const draft = { text: 'Unsent', images: [], savedAt: 1, owner }
-  storage.drafts.set(`old:${LEAF_A}`, draft)
-  storage.drafts.set(`foreign:${LEAF_A}`, {
-    ...draft,
-    owner: { ...owner, executionHostId: toRuntimeExecutionHostId('other') }
-  })
-  storage.drafts.set(`unrelated:${LEAF_A}`, {
-    ...draft,
-    owner: { ...owner, workspaceId: 'elsewhere' }
-  })
-  storage.drafts.set(`old:${LEAF_B}`, { ...draft, owner: { ...owner, panePtyId: 'gone' } })
-  setNativeChatComposerDraftStorageForTests(storage)
-  onTestFinished(clearNativeChatComposerDraftsForTests)
-  const { init } = setupLocal(
-    [pane('live', 1), { leafId: LEAF_B, ptyId: 'replacement' }],
-    SPLIT_ROOT
-  )
-  await init()
-  await hydrateNativeChatComposerDrafts()
-  await nativeChatComposerDraftWritesSettled()
-  expect([...storage.drafts.keys()].sort()).toEqual([
-    `foreign:${LEAF_A}`,
-    `old:${LEAF_B}`,
-    `tab-1:${LEAF_A}`,
-    `unrelated:${LEAF_A}`
-  ])
-  expect(storage.drafts.get(`tab-1:${LEAF_A}`)?.text).toBe('Unsent')
-})
+it.each(['live', undefined])(
+  'recovers a disconnected draft only for the same host, workspace, leaf and any known process (%s)',
+  async (panePtyId) => {
+    const storage = createMemoryNativeChatComposerDraftStorage()
+    const owner = {
+      workspaceId: WT,
+      executionHostId: LOCAL_EXECUTION_HOST_ID,
+      panePtyId
+    } as const
+    const draft = { text: 'Unsent', images: [], savedAt: 1, owner }
+    storage.drafts.set(`old:${LEAF_A}`, draft)
+    storage.drafts.set(`foreign:${LEAF_A}`, {
+      ...draft,
+      owner: { ...owner, executionHostId: toRuntimeExecutionHostId('other') }
+    })
+    storage.drafts.set(`unrelated:${LEAF_A}`, {
+      ...draft,
+      owner: { ...owner, workspaceId: 'elsewhere' }
+    })
+    storage.drafts.set(`old:${LEAF_B}`, { ...draft, owner: { ...owner, panePtyId: 'gone' } })
+    setNativeChatComposerDraftStorageForTests(storage)
+    onTestFinished(clearNativeChatComposerDraftsForTests)
+    const { init } = setupLocal(
+      [pane('live', 1), { leafId: LEAF_B, ptyId: 'replacement' }],
+      SPLIT_ROOT
+    )
+    await init()
+    await hydrateNativeChatComposerDrafts()
+    await nativeChatComposerDraftWritesSettled()
+    expect([...storage.drafts.keys()].sort()).toEqual([
+      `foreign:${LEAF_A}`,
+      `old:${LEAF_B}`,
+      `tab-1:${LEAF_A}`,
+      `unrelated:${LEAF_A}`
+    ])
+    expect(storage.drafts.get(`tab-1:${LEAF_A}`)?.text).toBe('Unsent')
+  }
+)

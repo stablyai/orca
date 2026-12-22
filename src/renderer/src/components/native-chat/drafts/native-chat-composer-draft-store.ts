@@ -39,7 +39,8 @@ import { nativeChatPastedTextToken } from '../paste/native-chat-pasted-text-refe
 import { isNativeChatDocumentPickedSkill } from '../composer/editor/native-chat-prompt-skill-offset'
 import {
   sameNativeChatComposerDraftDocument,
-  sameNativeChatComposerDraftImages
+  sameNativeChatComposerDraftImages,
+  samePastedTextFiles
 } from './native-chat-composer-draft-comparison'
 import { persistNativeChatComposerDraft } from './native-chat-composer-draft-persistence'
 import {
@@ -54,6 +55,7 @@ import {
   withNativeChatComposerDraftAddition
 } from './native-chat-composer-draft-addition'
 import { ownerForDraftSave } from './native-chat-pane-draft-moves'
+import { rememberPaneEdit } from './native-chat-pane-draft-edits'
 import { journalNativeChatComposerDraftAddition } from './native-chat-composer-draft-journal'
 
 /** Edit scopes share input machinery but never enter draft persistence. */
@@ -111,20 +113,6 @@ export function finishNativeChatComposerSubmission(
       true
     )
   }
-}
-
-function samePastedTextFiles(
-  left: Readonly<Record<string, string>> | undefined,
-  right: Readonly<Record<string, string>> | undefined
-): boolean {
-  if (left === right) {
-    return true
-  }
-  const keys = Object.keys(left ?? {})
-  return (
-    keys.length === Object.keys(right ?? {}).length &&
-    keys.every((key) => right && Object.hasOwn(right, key) && left?.[key] === right[key])
-  )
 }
 
 /** Coalesce typing, persist hand-backs/clears immediately, and remove empty drafts so sent input cannot return. */
@@ -203,6 +191,7 @@ export function updateNativeChatComposerDraft(
     ...(targetSelection ? { targetSelection } : {}),
     ...(unsavedText === undefined ? {} : { unsavedText })
   }
+  rememberPaneEdit(scopeKey, record, records.get(scopeKey))
   installNativeChatDraftRecord(scopeKey, record, position)
   reconcileRestoredImageChecks(scopeKey, record.images)
   notifyScope(scopeKey)

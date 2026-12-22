@@ -8,7 +8,8 @@ import {
 import { withNativeChatComposerDraftAddition } from './native-chat-composer-draft-addition'
 import {
   sameNativeChatComposerDraftDocument,
-  sameNativeChatComposerDraftImages
+  sameNativeChatComposerDraftImages,
+  samePastedTextFiles
 } from './native-chat-composer-draft-comparison'
 import type {
   NativeChatComposerDraftImage as Image,
@@ -34,7 +35,9 @@ export function joinPaneDrafts(destination: Draft | null, source: Draft): Draft 
 
 function sameText(left: Draft, right: Draft): boolean {
   return (
-    left.text === right.text && sameNativeChatComposerDraftDocument(left.document, right.document)
+    left.text === right.text &&
+    left.skillOrigin === right.skillOrigin &&
+    sameNativeChatComposerDraftDocument(left.document, right.document)
   )
 }
 
@@ -91,13 +94,13 @@ function editedText(base: Draft, input: Draft, latest: Draft) {
   }
   const local = textLeftAfterSubmission(input.text, base.text)
   const other = textLeftAfterSubmission(latest.text, base.text)
-  if (local?.text) {
+  if (base.text && local?.text) {
     if (!latest.text) {
       return justInsertion(input, local)
     }
     const at = other
       ? local.from + (other.from <= local.from ? other.text.length : 0)
-      : local.from === 0 && base.text
+      : local.from === 0
         ? 0
         : latest.text.length
     return insertEdit(latest, input, at, local)
@@ -132,6 +135,18 @@ function editedImages(base: Draft, input: Draft, latest: Draft): readonly Image[
   return [...images.values()]
 }
 
+function editedPastes(base: Draft, input: Draft, latest: Draft, text: string) {
+  const files = { ...latest.pastedTextFiles }
+  for (const [id, path] of Object.entries(input.pastedTextFiles ?? {})) {
+    if (path !== base.pastedTextFiles?.[id]) {
+      files[id] = path
+    }
+  }
+  return Object.fromEntries(
+    Object.entries(files).filter(([id]) => text.includes(nativeChatPastedTextToken(id)))
+  )
+}
+
 /** Apply only changes since the optimistic move to the two records actually read in storage. */
 export function rebasePaneDraft(
   shown: Draft | null,
@@ -143,6 +158,7 @@ export function rebasePaneDraft(
   const latest = stored ?? EMPTY
   if (
     sameText(base, latest) &&
+    samePastedTextFiles(base.pastedTextFiles, latest.pastedTextFiles) &&
     sameNativeChatComposerDraftImages(base.images, latest.images) &&
     JSON.stringify(base.targetSelection) === JSON.stringify(latest.targetSelection)
   ) {
@@ -163,11 +179,7 @@ export function rebasePaneDraft(
     skillOrigin,
     images,
     targetSelection,
-    pastedTextFiles: Object.fromEntries(
-      Object.entries({ ...latest.pastedTextFiles, ...input.pastedTextFiles }).filter(([id]) =>
-        text.includes(nativeChatPastedTextToken(id))
-      )
-    ),
+    pastedTextFiles: editedPastes(base, input, latest, text),
     owner: input.owner ?? base.owner ?? latest.owner,
     savedAt: Math.max(input.savedAt, latest.savedAt)
   }

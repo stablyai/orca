@@ -120,7 +120,13 @@ export async function detachTerminalPaneToTab(
   if (!leafId) {
     return null
   }
-  const release = holdPaneTabMove(args.getStore(), args.worktreeId, args.sourceTabId, leafId)
+  const release = holdPaneTabMove(
+    args.getStore(),
+    args.worktreeId,
+    args.sourceTabId,
+    leafId,
+    args.livePtyId
+  )
   if (!release) {
     return null
   }

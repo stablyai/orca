@@ -1,9 +1,6 @@
 // Persist whole memory records, journal unconfirmed changes on unload, and adopt other windows’ confirmed writes.
 
-import { basename } from '@/lib/path'
-import { isNativeChatKeptPastePath } from '../paste/native-chat-image-paste'
-import { isNativeChatPastedImagePath } from '../../../../../shared/native-chat/attachments/native-chat-image-label'
-import { isAgentSessionAttachmentStorePath } from '../../../../../shared/agent-session/agent-session-attachments'
+import { savedForm } from './native-chat-composer-draft-saved-form'
 import {
   dirtyScopes,
   deferredRemovals,
@@ -17,12 +14,12 @@ import {
   refusedScopes,
   unconfirmed,
   reconcileRestoredImageChecks,
-  type DraftRecord,
   type UnconfirmedDraftChange
 } from './native-chat-composer-draft-memory'
 import type { AppendBeforeLoad, DraftAppend } from './native-chat-composer-draft-load'
 import * as paneDrafts from './native-chat-pane-draft-moves'
 import { writeMovedPaneDraft } from './native-chat-pane-draft-write'
+import { failedPaneWrites, paneWrites, replayedPaneEdits } from './native-chat-pane-draft-edits'
 import {
   journalNativeChatComposerDraftChanges,
   pruneNativeChatComposerDraftJournal
@@ -30,7 +27,6 @@ import {
 import {
   nativeChatComposerDraftStorage,
   parseStoredNativeChatComposerDraft,
-  type NativeChatComposerDraftImage,
   type StoredNativeChatComposerDraft
 } from './native-chat-composer-draft-storage'
 
@@ -44,40 +40,15 @@ const inFlight = new Set<Promise<boolean>>()
 const scopeWrites = new Map<string, Set<Promise<boolean>>>()
 let channel: BroadcastChannel | null = null
 
-/** An image the draft names but can no longer send, so the user can attach it again. */
-export function unavailableNativeChatComposerDraftImage(
-  image: NativeChatComposerDraftImage
-): NativeChatComposerDraftImage {
-  return image.unavailableName === undefined
-    ? { id: image.id, path: '', unavailableName: basename(image.path) }
-    : image
-}
-
-/** A local paste in Orca's paste folder: it outlives the run, so a restore can show and send it. */
-export function isKeptLocalPaste(image: NativeChatComposerDraftImage): boolean {
-  return !image.connectionId && isNativeChatKeptPastePath(image.path)
-}
-
-/** Omit launch seeds; retain durable local/server pastes, reduce other pastes to unavailable names, and drop empty records. */
-function savedForm(record: DraftRecord): StoredNativeChatComposerDraft | null {
-  const { unsavedText, skillOrigin, ...saved } = record
-  const images = saved.images.map((image) =>
-    isNativeChatPastedImagePath(image.path) &&
-    !isKeptLocalPaste(image) &&
-    !isAgentSessionAttachmentStorePath(image.path)
-      ? unavailableNativeChatComposerDraftImage(image)
-      : image
-  )
-  const text = saved.text === unsavedText ? '' : saved.text
-  if (text === '' && images.length === 0 && !saved.targetSelection) {
-    return null
-  }
-  return { ...saved, ...(text !== '' && skillOrigin ? { skillOrigin } : {}), text, images }
-}
+export {
+  isKeptLocalPaste,
+  unavailableNativeChatComposerDraftImage
+} from './native-chat-composer-draft-saved-form'
 
 function confirm(scopeKey: string, change: UnconfirmedDraftChange): void {
   if (unconfirmed.get(scopeKey) === change) {
     unconfirmed.delete(scopeKey)
+    replayedPaneEdits.delete(scopeKey)
     if (refusedScopes.delete(scopeKey)) {
       notifyScope(scopeKey)
     }
@@ -98,6 +69,7 @@ function markScopeRefused(scopeKey: string, error: unknown): void {
 }
 
 function refuse(scopeKey: string, change: UnconfirmedDraftChange, error: unknown): void {
+  failedPaneWrites.add(change)
   if (unconfirmed.get(scopeKey) !== change) {
     return
   }
@@ -114,11 +86,13 @@ function persist(scopeKey: string): void {
   const change = { draft, at, retire: paneDrafts.retiringPaneDrafts(scopeKey, at) }
   unconfirmed.set(scopeKey, change)
   const storage = nativeChatComposerDraftStorage()
-  const write = change.retire
-    ? writeMovedPaneDraft(scopeKey, change, change.retire)
-    : draft
-      ? storage.write(scopeKey, draft)
-      : storage.remove([scopeKey])
+  const replay = replayedPaneEdits.get(scopeKey)
+  const write =
+    change.retire || replay
+      ? writeMovedPaneDraft(scopeKey, change, replay)
+      : draft
+        ? storage.write(scopeKey, draft)
+        : storage.remove([scopeKey])
   const written = write.then(
     () => {
       confirm(scopeKey, change)
@@ -129,6 +103,7 @@ function persist(scopeKey: string): void {
       return false
     }
   )
+  paneWrites.set(change, written)
   track(scopeKey, written)
 }
 

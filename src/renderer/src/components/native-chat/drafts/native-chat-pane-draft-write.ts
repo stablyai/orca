@@ -1,4 +1,12 @@
 import { joinPaneDrafts, rebasePaneDraft } from './native-chat-pane-draft-rebase'
+import { savedForm } from './native-chat-composer-draft-saved-form'
+import {
+  capturedPaneEdits,
+  hasPendingPaneEdit,
+  paneWrites,
+  type PendingPaneEdit,
+  type ReplayedPaneEdit
+} from './native-chat-pane-draft-edits'
 import { noteRestoredNativeChatDraft } from './native-chat-draft-attachment-staging'
 import {
   deferredRemovals,
@@ -20,12 +28,14 @@ import {
 
 // The next queued edit is relative to what the user saw before the previous transaction settled.
 const written = new WeakMap<
-  CopiedPaneDraft['origin'],
+  CopiedPaneDraft['origin'] | ReplayedPaneEdit,
   { scope: string; input: Draft | null; at: number | undefined }
 >()
 
-function latestDraft(stored: Draft | null, local?: Draft): Draft | null {
-  return local && (!stored || local.savedAt > stored.savedAt) ? local : stored
+function latestDraft(stored: Draft | null, local?: PendingPaneEdit): Draft | null {
+  return hasPendingPaneEdit(local)
+    ? rebasePaneDraft(local.before && savedForm(local.before), savedForm(local.draft), stored)
+    : stored
 }
 
 function resolveTransfer(
@@ -46,48 +56,67 @@ function resolveTransfer(
       : destination
   const committed = previous && previous.at === stored?.savedAt
   let incoming: Draft | null = null
-  let pending: Draft | undefined
+  let pending: PendingPaneEdit | undefined
+  let shown = committed ? previous.input : last.installed
+  let following = false
   for (const [key, copy] of retire) {
     const source = parseStoredNativeChatComposerDraft(sources.get(key))
     const local = key === copy.origin.scope ? copy.origin.pending : pending
-    const latest = committed ? source : latestDraft(source, local)
+    const latest = committed && !following ? source : latestDraft(source, local)
     if (latest) {
       incoming = incoming ? joinPaneDrafts(latest, incoming) : latest
     }
+    // A prior write saw only the earlier destination, before subsequent tabs contributed text.
+    following ||= !!committed && previous.scope === key
+    if (following && copy.destination) {
+      shown = shown ? joinPaneDrafts(copy.destination, shown) : copy.destination
+    }
     pending = copy.pendingDestination
   }
-  const local = last.origin.scope === scope ? last.origin.pending : last.pendingDestination
-  const held = committed ? destination : latestDraft(destination, local)
+  const local =
+    !committed && last.origin.scope === scope ? last.origin.pending : last.pendingDestination
+  const held = committed && !following ? destination : latestDraft(destination, local)
   const latest = incoming ? joinPaneDrafts(held, incoming) : held
-  return rebasePaneDraft(committed ? previous.input : last.installed, input, latest)
+  return rebasePaneDraft(shown, input, latest)
 }
 
 export async function writeMovedPaneDraft(
   scope: string,
   change: UnconfirmedDraftChange,
-  retire: ReadonlyMap<string, CopiedPaneDraft>
+  replay?: ReplayedPaneEdit
 ): Promise<void> {
-  const input = change.draft
+  const { draft: input, retire } = change
+  const earlier = capturedPaneEdits(retire).flatMap(({ submitted }) =>
+    submitted ? (paneWrites.get(submitted) ?? []) : []
+  )
+  if (earlier.length) {
+    await Promise.all(earlier)
+  }
   let result = input
   await nativeChatComposerDraftStorage().update(
     scope,
     (stored, sources) => {
-      result = resolveTransfer(
-        scope,
-        input,
-        parseStoredNativeChatComposerDraft(stored),
-        sources,
-        retire
-      )
+      const current = parseStoredNativeChatComposerDraft(stored)
+      if (retire) {
+        result = resolveTransfer(scope, input, current, sources, retire)
+      } else if (replay) {
+        const previous = written.get(replay)
+        const before = previous && previous.at === current?.savedAt ? previous.input : replay.before
+        result = rebasePaneDraft(before, input, current)
+      }
       if (result && result !== input) {
         result = { ...result, savedAt: nextSavedAt(result.savedAt) }
       }
-      for (const copy of retire.values()) {
-        written.set(copy.origin, { scope, input, at: result?.savedAt })
+      const revision = { scope, input, at: result?.savedAt }
+      if (replay) {
+        written.set(replay, revision)
+      }
+      for (const copy of retire?.values() ?? []) {
+        written.set(copy.origin, revision)
       }
       return result
     },
-    retire.keys()
+    retire?.keys()
   )
   if (result === input || unconfirmed.get(scope) !== change) {
     return

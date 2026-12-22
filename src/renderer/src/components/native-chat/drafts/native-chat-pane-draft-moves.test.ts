@@ -107,6 +107,29 @@ it('keeps a queued addition and revisions another window saved on both sides of 
   expect(readNativeChatComposerDraft(to).text).toBe('Destination\n\nEdited elsewhere\n\nLocal')
 })
 
+it('preserves a concurrent save between reading a moved draft and committing recovery', async () => {
+  const storage = createMemoryNativeChatComposerDraftStorage()
+  const initial = { text: 'First', images: [], savedAt: 1 }
+  storage.drafts.set(to, initial)
+  setNativeChatComposerDraftStorageForTests(storage)
+  localStorage.setItem(
+    'orca:nativeChatComposerDraftJournal:v1',
+    JSON.stringify([
+      {
+        scopeKey: to,
+        at: 2,
+        draft: { ...initial, text: 'First\n\nLocal', savedAt: 2 },
+        transfer: { from: [from], shown: initial }
+      }
+    ])
+  )
+  const loading = hydrateNativeChatComposerDrafts()
+  storage.drafts.set(to, { ...initial, text: 'Other window', savedAt: 3 })
+  await loading
+  await nativeChatComposerDraftWritesSettled()
+  expect(storage.drafts.get(to)?.text).toBe('Other window\n\nLocal')
+})
+
 it('retains edits made between moves when the first transfer could not be saved', async () => {
   const storage = createMemoryNativeChatComposerDraftStorage()
   storage.drafts.set(from, { text: 'First', images: [], savedAt: 1 })

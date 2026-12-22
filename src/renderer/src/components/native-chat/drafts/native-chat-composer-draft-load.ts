@@ -2,6 +2,7 @@
 
 import { noteRestoredNativeChatDraft } from './native-chat-draft-attachment-staging'
 import { joinPaneDrafts } from './native-chat-pane-draft-rebase'
+import { pendingPaneEdit, rememberPaneEdit } from './native-chat-pane-draft-edits'
 import {
   forgetPaneDraftMove,
   noteSavedPaneDraft,
@@ -13,7 +14,6 @@ import {
 import {
   deferredRemovals,
   dirtyScopes,
-  hasLocalChange,
   isNativeChatSetupDraft,
   installNativeChatDraftRecord,
   load,
@@ -141,6 +141,9 @@ function applyLoaded(
       continue
     }
     const { draft, changed, position } = withAppends(scopeKey, stored, readAtSequence)
+    if (changed) {
+      rememberPaneEdit(scopeKey, draft, stored)
+    }
     if (destination) {
       if (changed) {
         dirtyScopes.add(scopeKey)
@@ -197,12 +200,10 @@ export function installMovedPaneDraft(
     savedAt,
     pane: {
       sourceAt: draft.savedAt,
-      origin: previous?.origin ?? {
-        scope: from,
-        pending: hasLocalChange(from) ? draft : undefined
-      },
+      origin: previous?.origin ?? { scope: from, pending: pendingPaneEdit(from, draft) },
       installed,
-      pendingDestination: hasLocalChange(to) ? current : undefined
+      destination: current,
+      pendingDestination: pendingPaneEdit(to, current)
     }
   })
   dirtyScopes.add(from)

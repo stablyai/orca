@@ -12,6 +12,7 @@ import {
   type UnconfirmedDraftChange
 } from './native-chat-composer-draft-memory'
 import { pruneNativeChatComposerDraftJournal } from './native-chat-composer-draft-journal'
+import { replayedPaneEdits } from './native-chat-pane-draft-edits'
 import type {
   CopiedPaneDraft,
   NativeChatComposerDraftOwner
@@ -19,7 +20,7 @@ import type {
 import { nativeChatDraftScopeSupportsStagedRemoteUploads } from './native-chat-draft-scope'
 
 const PREFIX = 'orca:nativeChatPendingPaneMoves:v1:'
-type Recovery = { worktreeId: string; ptyId: string; executionHostId?: string }
+type Recovery = { worktreeId: string; ptyId?: string; executionHostId?: string }
 type Recoveries = ReverseIndexedMap<string, Recovery, string>
 const moves = new Map<string, string>()
 const checkpoints = new Map<string, string[]>()
@@ -58,12 +59,17 @@ export function ownerForDraftSave(
 
 /** A different client may have moved the pane while this window was closed. */
 export function noteSavedPaneDraft(scope: string, owner?: NativeChatComposerDraftOwner): void {
-  if (!owner?.panePtyId || !isPaneScope(scope)) {
+  if (!owner || !isPaneScope(scope)) {
     return
   }
-  pendingPaneDraftRecoveries().set(scope, {
+  const candidates = pendingPaneDraftRecoveries()
+  const checkpoint = candidates.get(scope)
+  candidates.set(scope, {
     worktreeId: owner.workspaceId,
-    ptyId: owner.panePtyId,
+    ptyId:
+      checkpoint?.worktreeId === owner.workspaceId
+        ? (checkpoint.ptyId ?? owner.panePtyId)
+        : owner.panePtyId,
     executionHostId: owner.executionHostId
   })
 }
@@ -228,6 +234,7 @@ export function confirmDraftRemovals(
         continue
       }
       dirtyScopes.delete(source)
+      replayedPaneEdits.delete(source)
       refusedScopes.delete(source)
       pruneNativeChatComposerDraftJournal(source, retired.sourceAt)
       forgetPaneDraftMove(source)
@@ -250,6 +257,7 @@ export function forgetPaneDraftMove(source: string): void {
 }
 
 export function resetPaneDraftMovesForTests(): void {
+  replayedPaneEdits.clear()
   onLoaded.clear()
   startup = undefined
   checkpoints.clear()

@@ -42,7 +42,9 @@ export function recoverFramePaneDrafts(
       continue
     }
     const owners = new Map<string, { tabId: string; ptyId: string; host: string } | null>()
+    const tabs = new Set<string>()
     for (const tab of cache[worktreeId]?.tabs ?? []) {
+      tabs.add(tab.entityId)
       for (const { leafId, ptyId } of tab.terminal?.panes ?? []) {
         owners.set(
           leafId,
@@ -60,13 +62,21 @@ export function recoverFramePaneDrafts(
       if (target === null || (executionHostId && target && target.host !== executionHostId)) {
         continue
       }
-      if (source && target && source.tabId !== target.tabId && target.ptyId === ptyId) {
+      // Pre-upgrade drafts have only the host and stable leaf UUID. Require the old tab to be gone.
+      if (
+        source &&
+        target &&
+        source.tabId !== target.tabId &&
+        (ptyId
+          ? target.ptyId === ptyId
+          : executionHostId === target.host && !tabs.has(source.tabId))
+      ) {
         const move = {
           worktreeId,
           sourceTabId: source.tabId,
           targetTabId: target.tabId,
           leafId: source.leafId,
-          ptyId
+          ptyId: target.ptyId
         }
         if (isTerminalLeafMoveRequest(move)) {
           moveNativeChatPaneDraft(move)

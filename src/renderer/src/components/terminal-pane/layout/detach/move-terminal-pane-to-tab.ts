@@ -26,7 +26,13 @@ export function moveTerminalPaneToTab(args: {
 }): void {
   const { source, target, leafId, ptyId, targetLeafId, side } = args
   const { worktreeId } = source
-  const release = holdPaneTabMove(useAppStore.getState(), worktreeId, source.entityId, leafId)
+  const release = holdPaneTabMove(
+    useAppStore.getState(),
+    worktreeId,
+    source.entityId,
+    leafId,
+    ptyId
+  )
   if (!release) {
     args.preview.restore()
     return

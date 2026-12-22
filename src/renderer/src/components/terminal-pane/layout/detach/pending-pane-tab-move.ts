@@ -22,7 +22,8 @@ export function holdPaneTabMove(
   state: Pick<AppState, 'terminalLayoutsByTabId'>,
   worktreeId: string,
   tabId: string,
-  leafId: string
+  leafId: string,
+  livePtyId: string | null | undefined
 ): ((outcome?: 'unconfirmed') => void) | null {
   if (movingLeaves.has(leafId)) {
     return null
@@ -39,7 +40,11 @@ export function holdPaneTabMove(
     return null
   }
   movingLeaves.add(leafId)
-  const done = trackPaneDraftMove(paneKey, worktreeId, layout?.ptyIdsByLeafId?.[leafId])
+  const done = trackPaneDraftMove(
+    paneKey,
+    worktreeId,
+    livePtyId ?? layout?.ptyIdsByLeafId?.[leafId]
+  )
   return (outcome) => {
     movingLeaves.delete(leafId)
     done?.(outcome)
