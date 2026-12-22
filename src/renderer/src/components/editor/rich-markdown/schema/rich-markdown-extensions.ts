@@ -1,4 +1,3 @@
-import { createMarkdownTokenizerStart } from '../../markdown/source-scanning/markdown-tokenizer-start'
 import {
   getRenderedAttributes,
   mergeAttributes,
@@ -13,9 +12,8 @@ import Placeholder from '@tiptap/extension-placeholder'
 import { RichMarkdownTaskItem } from '../lists/rich-markdown-task-item'
 import { createRichMarkdownTable } from '../tables/rich-markdown-table'
 import { TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
-import { BlockMath } from '@tiptap/extension-mathematics'
-import { MARKDOWN_MATH_KATEX_SETTINGS } from '../../../../../../shared/markdown/markdown-math-rules'
 import { createRichMarkdownExtension } from './rich-markdown-extension'
+import { RichMarkdownBlockMath } from './rich-markdown-block-math'
 import { RichMarkdownInlineMath } from './rich-markdown-inline-math'
 import { RichMarkdownClipboardLinkOrigin } from '../clipboard/rich-markdown-clipboard-link-origin'
 import {
@@ -272,18 +270,7 @@ export function createRichMarkdownExtensions({
     TableHeader,
     TableCell,
     RichMarkdownInlineMath,
-    BlockMath.extend({
-      markdownTokenizer:
-        BlockMath.config.markdownTokenizer &&
-        typeof BlockMath.config.markdownTokenizer !== 'function'
-          ? {
-              ...BlockMath.config.markdownTokenizer,
-              start: createMarkdownTokenizerStart('$$')
-            }
-          : BlockMath.config.markdownTokenizer
-    }).configure({
-      katexOptions: { ...MARKDOWN_MATH_KATEX_SETTINGS, displayMode: true, throwOnError: false }
-    }),
+    RichMarkdownBlockMath,
     createRichMarkdownLiteral(codec.transport),
     ...(htmlSuperscriptLinks
       ? [createRichMarkdownHtmlSuperscriptLink(codec.transport, htmlSuperscriptLinkContext!)]

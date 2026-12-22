@@ -47,3 +47,18 @@ it.each<[source: string, math: string[]]>([
 ])('%j', (source, math) => {
   expect(openAndSave(source)).toEqual({ math, saved: source })
 })
+
+// A `$$` that opens no formula is text, so it must not start a new line in the saved paragraph.
+it.each([
+  'The shell expands $$ to its own PID.',
+  'kill $$; echo done\n\nThen wait for $$ to exit.',
+  '> the PID is $$ here',
+  'first line\nPID $$ on the second'
+])('keeps a lone $$ inside its line: %j', (source) => {
+  expect(openAndSave(source).saved).toBe(source)
+})
+
+it('still reads display math after prose', () => {
+  expect(openAndSave('Energy:\n$$\nE = mc^2\n$$').saved).toBe('Energy:\n\n$$\nE = mc^2\n$$')
+  expect(openAndSave('Energy $$E = mc^2$$').saved).toBe('Energy \n\n$$\nE = mc^2\n$$')
+})
