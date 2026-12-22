@@ -5,7 +5,7 @@ import { roomMentions } from './bot-group-mentions'
 
 // What may stand between an address list and its command, full-width punctuation escaped.
 const LEADING_SEPARATORS = /^[\s,:!?\uFF0C\u3001\uFF1A\uFF01\uFF1F]+/u
-const INDENTED_CODE = /\n(?: {4}|\t)\s*$/
+const INDENTED_CODE = /\n(?: {4}| {0,3}\t)[ \t]*$/
 
 /** The `/compact` a post is once its leading `@Name`s are read, or null for ordinary words. Text after
  *  it steers the summary, as in any chat; `@Name`s alone there only address it. */
