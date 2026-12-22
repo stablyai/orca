@@ -14,6 +14,7 @@ export type CodexTurnHost = {
   connection: Pick<CodexAppServerConnection, 'request'>
   threadId: string
   recordDaybreak?: CodexSession['recordDaybreak']
+  admittedProgram?: CodexSession['admittedProgram']
   permissions?: CodexSession['permissions']
   options: Map<string, string>
   appliedTurnOptions?: Readonly<Record<string, string>>

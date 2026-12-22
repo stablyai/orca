@@ -47,10 +47,13 @@ export function codexDaybreakRecorder(
 }
 
 /** Neither steer nor a turn/start that may implicitly steer may change the running program. */
-export function checkCodexTurnProgram(host: CodexTurnHost, requested: string | undefined): void {
-  const running =
-    host.appliedTurnOptions?.cyberAccessProgram ?? host.appliedTurnInputOptions?.cyberAccessProgram
-  if (codexCyberAccessProgram(running) !== codexCyberAccessProgram(requested)) {
+export function checkCodexTurnProgram(
+  host: CodexTurnHost,
+  turnId: string,
+  requested: string | undefined
+): void {
+  const running = host.admittedProgram
+  if (running?.turnId !== turnId || running.program !== codexCyberAccessProgram(requested)) {
     refuseLiveInput()
   }
 }
@@ -99,8 +102,10 @@ export function checkedDaybreakModel(
   choices: Readonly<Record<string, string>>,
   verified: string | undefined
 ): string | undefined {
-  if (codexStopTarget(host) !== null) {
-    checkCodexTurnProgram(host, choices.cyberAccessProgram)
+  const target = codexStopTarget(host)
+  if (target) {
+    const turnId = 'turnId' in target ? target.turnId : target.opening
+    checkCodexTurnProgram(host, turnId, choices.cyberAccessProgram)
   }
   if (choices.cyberAccessProgram !== 'daybreakBlue') {
     return undefined

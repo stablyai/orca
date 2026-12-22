@@ -198,19 +198,20 @@ export function agentLaunchDaybreakActive(
   entry?: AgentPickerEntry,
   draft?: AgentPickerDraft
 ): boolean {
-  return Boolean(
-    entry?.keptSetup &&
-    entry.agent === 'codex' &&
-    draft?.surface === 'chat' &&
-    draft.choices.options?.cyberAccessProgram === 'daybreakBlue' &&
-    entry.catalogRead === 'settled' &&
-    entry.catalog.origin !== 'unknown' &&
-    !entry.catalog.unavailable &&
-    !entry.catalog.listingInProgress &&
-    entry.catalog.models.some(
-      (model) => model.id === draft.choices.model && model.supportsDaybreakBlue
-    )
-  )
+  if (
+    !entry?.keptSetup ||
+    entry.agent !== 'codex' ||
+    draft?.surface !== 'chat' ||
+    draft.choices.options?.cyberAccessProgram !== 'daybreakBlue' ||
+    entry.catalogRead !== 'settled' ||
+    entry.catalog.origin === 'unknown' ||
+    entry.catalog.unavailable ||
+    entry.catalog.listingInProgress
+  ) {
+    return false
+  }
+  const model = draft.choices.model ?? agentLaunchSetupState(entry, draft).currentModel
+  return entry.catalog.models.some((row) => row.id === model && row.supportsDaybreakBlue)
 }
 
 /** The model, level and speed a launch with this draft uses. */

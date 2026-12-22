@@ -228,7 +228,12 @@ export async function startCodexTurn(
     }
     throw error
   }
-  host.recordDaybreak?.(requested.cyberAccessProgram === 'daybreakBlue')
+  const turnId = readCodexTurnId(answer)
+  const blue = requested.cyberAccessProgram === 'daybreakBlue'
+  if (turnId) {
+    host.admittedProgram = { turnId, program: blue ? 'daybreakBlue' : 'standard' }
+  }
+  host.recordDaybreak?.(blue)
   host.appliedTurnOptions = { ...previousApplied, ...requested }
   host.appliedTurnInputOptions = codexMessageInputOptions(
     inputChoices,
@@ -240,7 +245,7 @@ export async function startCodexTurn(
     },
     requested
   )
-  return { turnId: readCodexTurnId(answer), via: 'start' }
+  return { turnId, via: 'start' }
 }
 
 /** Replies establish admission; exact echoes establish identity. Timeouts cannot disprove delivery. */

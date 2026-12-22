@@ -28,6 +28,7 @@ export type CodexMessageCompilerInputs = {
 export type StructuredMessageSteeringInputs =
   | { kind: 'other' }
   | { kind: 'codex-unavailable' }
+  | { kind: 'codex-unknown-program' }
   | {
       kind: 'codex'
       compiler: Pick<CodexMessageCompilerInputs, 'active' | 'activeInput' | 'defaults'>
@@ -113,6 +114,9 @@ export function structuredMessageSteeringOptionsDiffer(
   }
   if (input.kind === 'codex-unavailable') {
     return false
+  }
+  if (input.kind === 'codex-unknown-program') {
+    return true
   }
   const active = input.compiler.activeInput
   const next = codexMessageInputOptions(

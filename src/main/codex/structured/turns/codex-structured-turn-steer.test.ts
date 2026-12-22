@@ -48,6 +48,7 @@ function compactingHost() {
     dispatchEchoes: createCodexDispatchEchoes(),
     connection: { request },
     activeTurnIds,
+    admittedProgram: { turnId: 'compact-turn', program: 'standard' },
     turnOpenWaits
   }
   const endCompaction = (): void => {

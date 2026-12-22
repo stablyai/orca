@@ -8,6 +8,7 @@ import type { AgentJournalAnsweredTurnIdentity } from '../../../../shared/agent-
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { randomUUID } from 'node:crypto'
 import type { AgentJournalDispatchRejection } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import type { CodexCyberAccessProgram } from '../../../../shared/agent-session/options/codex-cyber-access-program'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import type { openCodexAppServerConnection } from '../../app-server/codex-app-server-connection'
 import type { CodexAcquisitionWindow } from '../acquisition/codex-structured-acquisition-window'
@@ -178,6 +179,8 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
   threadId: string
   historyMode?: 'legacy' | 'paginated'
   recordDaybreak?: (enabled: boolean) => void
+  /** A turn/start reply on this connection is the only program evidence for a live steer. */
+  admittedProgram?: { turnId: string; program: CodexCyberAccessProgram }
   /** Provider facts from this acquisition, not another copy of the chat's selected mode. */
   permissions?: {
     acquiredMode: AgentChatPermissionChoice

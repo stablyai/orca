@@ -47,6 +47,7 @@ export async function steerCodexTurn(
       }
       checkCodexTurnProgram(
         host,
+        expectedTurnId,
         input.turnOptions
           ? input.turnOptions.cyberAccessProgram
           : host.options.get('cyberAccessProgram')

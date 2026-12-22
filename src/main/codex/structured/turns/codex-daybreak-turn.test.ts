@@ -115,3 +115,56 @@ it('refuses Blue if a standard turn opens while the model listing is in flight',
     StructuredAgentSessionInputNotAdmitted
   )
 })
+
+it.each(['reattach', 'timeout'])(
+  'refuses steering without the running program after %s',
+  async (scenario) => {
+    const running = new Set(['reattached'])
+    const host: CodexTurnHost = {
+      threadId: 'thread',
+      options: new Map([['model', 'mainline']]),
+      activeTurnIds: running,
+      appliedTurnInputOptions: { cyberAccessProgram: 'daybreakBlue' },
+      dispatchEchoes: createCodexDispatchEchoes(),
+      turnOpenWaits: createCodexTurnOpenWaits(),
+      connection: {
+        async request(method) {
+          if (method === 'model/list') {
+            return {
+              data: [{ id: 'mainline', availableAccessPrograms: { cyber: ['daybreakBlue'] } }]
+            }
+          }
+          if (method === 'turn/start') {
+            running.add('unconfirmed')
+            throw new Error('transport timeout')
+          }
+          throw new Error('unexpected steer')
+        }
+      }
+    }
+    const blue = { model: 'mainline', cyberAccessProgram: 'daybreakBlue' }
+    if (scenario === 'reattach') {
+      await expect(
+        startCodexTurn(host, {
+          body,
+          clientMessageId: 'again',
+          turnOptions: blue,
+          liveTurnId: 'reattached'
+        })
+      ).rejects.toBeInstanceOf(StructuredAgentSessionInputNotAdmitted)
+      return
+    }
+    running.clear()
+    await expect(
+      startCodexTurn(host, { body, clientMessageId: 'blue', turnOptions: blue })
+    ).rejects.toThrow('transport timeout')
+    await expect(
+      startCodexTurn(host, {
+        body,
+        clientMessageId: 'plain',
+        turnOptions: {},
+        liveTurnId: 'unconfirmed'
+      })
+    ).rejects.toBeInstanceOf(StructuredAgentSessionInputNotAdmitted)
+  }
+)

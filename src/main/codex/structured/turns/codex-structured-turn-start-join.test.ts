@@ -203,6 +203,7 @@ function hostWith(runningTurnId: string | null, replyTurnId: string) {
   const host = {
     threadId: 'thread',
     activeTurnIds: new Set(runningTurnId ? [runningTurnId] : []),
+    admittedProgram: runningTurnId ? { turnId: runningTurnId, program: 'standard' } : undefined,
     abortedTurnIds: new Set(runningTurnId ? [runningTurnId] : []),
     options: new Map<string, string>(),
     dispatchEchoes,
