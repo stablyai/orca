@@ -23386,6 +23386,7 @@
         "otherDevice": "einem anderen Gerät"
       },
       "notices": {
+        "pullRequestClosedUnmerged": "{{pr}} wurde geschlossen, ohne zusammengeführt zu werden.",
         "contextCleared": "Kontext geleert",
         "compaction": "Kontext komprimiert",
         "details": "Details",

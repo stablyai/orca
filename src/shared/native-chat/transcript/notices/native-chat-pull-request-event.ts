@@ -29,6 +29,14 @@ export type PullRequestEventIdentity = {
 
 const ID_PREFIX = 'pr-event:'
 const ID_PATTERN = /^pr-event:([^/]+)\/([^/]+)\/([^/#]+)#(\d+):([0-9a-f]{7,64}):(\d+)$/u
+const CLOSED_ID_PATTERN = /^pr-closed:[^/]+\/[^/]+\/([^/#]+#\d+):-?\d+$/u
+
+export function pullRequestClosedLabel(itemId: string): string | null {
+  const identity = parseAgentJournalItemKey(itemId)
+  return identity?.provider === 'orca'
+    ? (CLOSED_ID_PATTERN.exec(identity.clientMessageId)?.[1] ?? null)
+    : null
+}
 
 export function pullRequestKey(pr: {
   forgeHost: string

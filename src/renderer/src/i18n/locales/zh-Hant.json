@@ -23376,6 +23376,7 @@
         "otherDevice": "其他裝置"
       },
       "notices": {
+        "pullRequestClosedUnmerged": "{{pr}} 已關閉，未合併。",
         "contextCleared": "上下文已清除",
         "compaction": "已壓縮上下文",
         "details": "詳情",

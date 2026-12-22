@@ -14,7 +14,11 @@ import { NativeChatAutomaticSwitchRow } from '../reasoning/NativeChatSwitchingAc
 import { NativeChatAutoReviewDenialRow } from './NativeChatAutoReviewDenialRow'
 import { NativeChatPullRequestEventLine } from './NativeChatPullRequestEventLine'
 import { NativeChatEventRow } from '../events/NativeChatEventRow'
-import { PULL_REQUEST_EVENT_PRESENTATION } from '../../../../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
+import {
+  PULL_REQUEST_CLOSED_PRESENTATION,
+  PULL_REQUEST_EVENT_PRESENTATION,
+  pullRequestClosedLabel
+} from '../../../../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatChecklist } from '../../tools/tasks/NativeChatTaskList'
 import {
@@ -272,6 +276,17 @@ export function NativeChatNoticeRow({
   const continueOffered =
     orcaStop?.turnItemId !== undefined && orcaStop.turnItemId === orcaStopView.offeredTurnItemId
   const failure = readWholeAgentSessionFailureFact(block.failure)
+  const closedPR =
+    block.presentation === PULL_REQUEST_CLOSED_PRESENTATION && messageId
+      ? pullRequestClosedLabel(messageId)
+      : null
+  const closedNotice = closedPR
+    ? t(
+        'components.native-chat.notices.pullRequestClosedUnmerged',
+        '{{pr}} was closed without merging.',
+        { pr: closedPR }
+      )
+    : null
   const text = named
     ? nativeChatOrcaStopRowText(
         orcaStop.cause,
@@ -279,7 +294,8 @@ export function NativeChatNoticeRow({
         { continueAvailable, remoteHost },
         sayNativeChatOrcaStopTranslated
       )
-    : (hostCopyStatusRowText(block, t) ??
+    : (closedNotice ??
+      hostCopyStatusRowText(block, t) ??
       nativeChatFailureNoticeText({
         text: block.text,
         failure,

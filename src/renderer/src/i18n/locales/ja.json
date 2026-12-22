@@ -22795,6 +22795,7 @@
         "otherDevice": "別のデバイス"
       },
       "notices": {
+        "pullRequestClosedUnmerged": "{{pr}} はマージされずにクローズされました。",
         "contextCleared": "コンテキストをクリアしました",
         "compaction": "コンテキストを圧縮しました",
         "details": "詳細",

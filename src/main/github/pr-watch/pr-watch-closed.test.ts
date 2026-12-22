@@ -391,11 +391,6 @@ it('delivers CI when SQLite rejects the close notice and retries the close', asy
     await vi.waitFor(() => expect(warn).toHaveBeenCalled())
     await vi.waitFor(async () => expect(await journal.reads.hasRecordedItem(ciId)).toBe(true))
     expect(await journal.reads.hasRecordedItem(closeId)).toBe(false)
-    expect(refresh.schedule).toHaveBeenCalledWith(
-      { prKey: 'github.com/stablyai/orca#42' },
-      expect.objectContaining({ linkedPRNumber: 42 }),
-      expect.any(Number)
-    )
     db.prepare('UPDATE close_write_failure_fixture SET active = 0').run()
     observe()
     await vi.waitFor(async () => {
@@ -404,6 +399,13 @@ it('delivers CI when SQLite rejects the close notice and retries the close', asy
       )
     })
     expect(db.prepare('SELECT occurrence FROM pr_check_events').all()).toEqual([{ occurrence: 1 }])
+    expect(refresh.schedule.mock.calls).toEqual([
+      [
+        { prKey: 'github.com/stablyai/orca#42' },
+        expect.objectContaining({ linkedPRNumber: 42 }),
+        eventAt + 62_000
+      ]
+    ])
   } finally {
     service.stop()
     db.close()

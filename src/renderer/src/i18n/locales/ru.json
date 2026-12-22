@@ -24189,6 +24189,7 @@
         "otherDevice": "другом устройстве"
       },
       "notices": {
+        "pullRequestClosedUnmerged": "Запрос на слияние {{pr}} закрыт без слияния.",
         "contextCleared": "Контекст очищен",
         "compaction": "Контекст сокращён",
         "details": "Подробности",

@@ -23389,6 +23389,7 @@
         "otherDevice": "başka bir cihaz"
       },
       "notices": {
+        "pullRequestClosedUnmerged": "{{pr}} birleştirilmeden kapatıldı.",
         "contextCleared": "Bağlam temizlendi",
         "compaction": "Bağlam sıkıştırıldı",
         "details": "Ayrıntılar",

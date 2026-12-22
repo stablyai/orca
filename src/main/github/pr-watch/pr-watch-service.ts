@@ -268,10 +268,10 @@ export class PRWatchService {
     await (pr.state === 'merged' || pr.state === 'closed'
       ? this.deps.database.write({ kind: 'delete-moved', prKey })
       : this.earlierHeads.scheduleMoved(prKey, active))
-    if (this.stopped) {
+    if (this.stopped || retryClose) {
       return
     }
-    if (!retryClose && prWatchSettled(pr)) {
+    if (prWatchSettled(pr)) {
       await this.endChatWatch(prKey)
       return
     }

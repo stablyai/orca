@@ -24410,6 +24410,7 @@
         "otherDevice": "outro dispositivo"
       },
       "notices": {
+        "pullRequestClosedUnmerged": "{{pr}} foi fechado sem ser mesclado.",
         "compaction": "Contexto compactado",
         "details": "Detalhes",
         "plan": "Plano",
