@@ -34,7 +34,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
   async syncWindowGraph(
     windowId: number,
     graph: RuntimeSyncWindowGraph | RuntimeRendererSyncWindowGraph,
-    options?: { includeAgentSenders?: boolean }
+    options?: { includeAgentSenders?: boolean; permanentHeadless?: boolean }
   ): Promise<RuntimeSyncWindowGraphResult> {
     return this.installWindowGraph(windowId, graph, options)()
   }
@@ -44,7 +44,11 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
   protected installWindowGraph(
     windowId: number,
     graph: RuntimeSyncWindowGraph | RuntimeRendererSyncWindowGraph,
-    options?: { includeAgentSenders?: boolean; republishedByMain?: boolean }
+    options?: {
+      includeAgentSenders?: boolean
+      republishedByMain?: boolean
+      permanentHeadless?: boolean
+    }
   ): () => RuntimeSyncWindowGraphResult | Promise<RuntimeSyncWindowGraphResult> {
     // Reject duplicate bare tab ids before mutating authority/state or indexes could route PTYs to the wrong worktree.
     assertUniqueRuntimeGraphTabIds(graph.tabs)
@@ -55,7 +59,9 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
     const rendererGraph = graph
     if (windowId === HEADLESS_RUNTIME_WINDOW_ID) {
       this.headlessGraphFallbackAvailable = true
-      this.servesHeadlessGraph = true
+      if (options?.permanentHeadless !== false) {
+        this.servesHeadlessGraph = true
+      }
       this.rendererGeneration = null
     }
     const previousActiveScoped = this.activeScopedTitleAuthority
