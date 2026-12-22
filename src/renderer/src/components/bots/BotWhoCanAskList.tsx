@@ -290,6 +290,7 @@ export function BotWhoCanAskList({
             bot={bot}
             others={others}
             brief
+            outsiders={service.outsiders}
             className="mb-2 text-xs leading-5 text-muted-foreground"
           />
         )}
@@ -377,9 +378,9 @@ export function BotWhoCanAskList({
               approvers={approvers}
             />
           ) : null}
-          <p className="mt-2.5 text-xs text-muted-foreground">
-            {service.outsiders ?? service.notYet}
-          </p>
+          {service.outsiders === null ? (
+            <p className="mt-2.5 text-xs text-muted-foreground">{service.notYet}</p>
+          ) : null}
         </>
       )}
     </>
