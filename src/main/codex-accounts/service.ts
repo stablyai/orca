@@ -123,7 +123,8 @@ export class CodexAccountService {
       configMirror: this.configMirror,
       managedHomePaths: this.managedHomePaths,
       managedHomes: this.managedHomes,
-      login: (managedHomePath) => this.runCodexLogin(managedHomePath)
+      login: (managedHomePath) => this.runCodexLogin(managedHomePath),
+      onAccountReauthenticated: lifecycle.onAccountReauthenticated
     })
     // Host homes finish within this tick; a WSL home's check runs in the distro, off the main thread.
     void this.configMirror.safeSyncToManagedHomes()
@@ -140,7 +141,9 @@ export class CodexAccountService {
 
   async addAccount(target?: CodexAccountAddTarget): Promise<CodexRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.serializeMutation(() => this.registration.add(target))
+    return this.serializeMutation(() =>
+      this.registration.add(target, (home) => this.runCodexLogin(home, undefined, target?.copyLink))
+    )
   }
 
   /** Adds a host account, or re-authenticates `accountId`, through a device code opened on another device. */
@@ -286,7 +289,8 @@ export class CodexAccountService {
 
   private async runCodexLogin(
     managedHomePath: string,
-    deviceChannel?: HostAccountSignInChannel
+    deviceChannel?: HostAccountSignInChannel,
+    copyLink = false
   ): Promise<void> {
     // A device flow cancelled while queued must never spawn a login.
     if (deviceChannel?.signal.aborted) {
@@ -316,7 +320,8 @@ export class CodexAccountService {
           cancelThisLogin = cancel
         },
         onAuthUrl: (url) => this.setPendingLoginUrl(url),
-        openWslAuthUrl: this.openWslLoginUrl,
+        copyLink,
+        openWslAuthUrl: copyLink ? null : this.openWslLoginUrl,
         ...(deviceChannel
           ? {
               deviceAuth: {

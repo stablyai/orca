@@ -9,6 +9,7 @@ import {
   type LinearApiKeyDialogHost
 } from '@/components/integrations/task-trackers/linear-api-key-dialog'
 import { Button } from '@/components/ui/button'
+import { SettingsGroupScrollRows } from '@/components/settings/section-layout/SettingsGroup'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import {
   getProviderRuntimeContextKey,
@@ -193,74 +194,81 @@ function LinearIntegrationCardView({
       />
       {connected ? (
         <div className="space-y-2">
-          {workspaces.map((workspace) => {
-            const testResult = testResultByWorkspace[workspace.id]
-            const testing = testingWorkspaceId === workspace.id
-            return (
-              <div key={workspace.id} className={subordinateRowClass}>
-                <div className="min-w-0 grow basis-48">
-                  <p className="wrap-anywhere text-sm font-medium text-foreground">
-                    {workspace.organizationName}
-                  </p>
-                  <p className="wrap-anywhere text-xs text-muted-foreground">
-                    {workspace.displayName}
-                    {workspace.email ? ` · ${workspace.email}` : ''}
-                  </p>
-                </div>
-                <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-3">
-                  {' '}
-                  {testResult?.state === 'ok' ? (
-                    <span className="flex shrink-0 items-center gap-1 text-xs text-status-success">
-                      <CheckCircle2 className="size-3.5" />
-                      {t(
-                        'auto.components.settings.task.tracker.integration.cards.a2c0015fb8',
-                        'Verified'
-                      )}
-                    </span>
-                  ) : null}
-                  {testResult?.state === 'error' ? (
-                    <span className="flex min-w-0 max-w-[220px] shrink items-center gap-1 truncate text-xs text-destructive">
-                      <AlertCircle className="size-3.5 shrink-0" />
-                      <span className="truncate">{testResult.error}</span>
-                    </span>
-                  ) : null}
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void handleTest(workspace.id)}
-                    disabled={testing || writeBlockedNote !== null}
-                  >
-                    {testing ? (
-                      <>
-                        <LoaderCircle className="size-3.5 mr-1.5 animate-spin" />
+          <SettingsGroupScrollRows
+            rowCount={workspaces.length}
+            label={t('auto.components.settings.TasksPane.09ae2d7c51', 'Linear')}
+            inset
+            rowsClassName="space-y-2"
+          >
+            {workspaces.map((workspace) => {
+              const testResult = testResultByWorkspace[workspace.id]
+              const testing = testingWorkspaceId === workspace.id
+              return (
+                <div key={workspace.id} className={subordinateRowClass}>
+                  <div className="min-w-0 grow basis-48">
+                    <p className="wrap-anywhere text-sm font-medium text-foreground">
+                      {workspace.organizationName}
+                    </p>
+                    <p className="wrap-anywhere text-xs text-muted-foreground">
+                      {workspace.displayName}
+                      {workspace.email ? ` · ${workspace.email}` : ''}
+                    </p>
+                  </div>
+                  <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-3">
+                    {' '}
+                    {testResult?.state === 'ok' ? (
+                      <span className="flex shrink-0 items-center gap-1 text-xs text-status-success">
+                        <CheckCircle2 className="size-3.5" />
                         {t(
-                          'auto.components.settings.task.tracker.integration.cards.3e7c10d286',
-                          'Testing...'
+                          'auto.components.settings.task.tracker.integration.cards.a2c0015fb8',
+                          'Verified'
                         )}
-                      </>
-                    ) : (
-                      t(
-                        'auto.components.settings.task.tracker.integration.cards.c24e56c532',
-                        'Test'
-                      )
-                    )}
-                  </Button>
-                  <button
-                    disabled={writeBlockedNote !== null}
-                    onClick={() => void handleDisconnect(workspace.id)}
-                    aria-label={t(
-                      'auto.components.settings.task.tracker.integration.cards.dd3529015d',
-                      'Disconnect {{value0}}',
-                      { value0: workspace.organizationName }
-                    )}
-                    className="rounded-md p-1 text-muted-foreground/50 transition-colors hover:text-destructive disabled:pointer-events-none disabled:opacity-40"
-                  >
-                    <Unlink className="size-3.5" />
-                  </button>
+                      </span>
+                    ) : null}
+                    {testResult?.state === 'error' ? (
+                      <span className="flex min-w-0 max-w-[220px] shrink items-center gap-1 truncate text-xs text-destructive">
+                        <AlertCircle className="size-3.5 shrink-0" />
+                        <span className="truncate">{testResult.error}</span>
+                      </span>
+                    ) : null}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void handleTest(workspace.id)}
+                      disabled={testing || writeBlockedNote !== null}
+                    >
+                      {testing ? (
+                        <>
+                          <LoaderCircle className="size-3.5 mr-1.5 animate-spin" />
+                          {t(
+                            'auto.components.settings.task.tracker.integration.cards.3e7c10d286',
+                            'Testing...'
+                          )}
+                        </>
+                      ) : (
+                        t(
+                          'auto.components.settings.task.tracker.integration.cards.c24e56c532',
+                          'Test'
+                        )
+                      )}
+                    </Button>
+                    <button
+                      disabled={writeBlockedNote !== null}
+                      onClick={() => void handleDisconnect(workspace.id)}
+                      aria-label={t(
+                        'auto.components.settings.task.tracker.integration.cards.dd3529015d',
+                        'Disconnect {{value0}}',
+                        { value0: workspace.organizationName }
+                      )}
+                      className="rounded-md p-1 text-muted-foreground/50 transition-colors hover:text-destructive disabled:pointer-events-none disabled:opacity-40"
+                    >
+                      <Unlink className="size-3.5" />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            )
-          })}
+              )
+            })}
+          </SettingsGroupScrollRows>
         </div>
       ) : !checking ? (
         <Button

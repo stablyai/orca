@@ -73,7 +73,8 @@ const LOSSY_GIT_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
   'dirty-files',
   'unknown-base',
   'git-status-error',
-  'ssh-disconnected'
+  'ssh-disconnected',
+  'wsl-stopped'
 ])
 
 /** Cheap pre-Git check: whether a summary could possibly be a dedicated bot worktree or carry bot holds. */

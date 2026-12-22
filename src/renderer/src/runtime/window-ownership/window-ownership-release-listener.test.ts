@@ -25,7 +25,7 @@ vi.mock('@/components/editor/save/flush/editor-pending-flush', () => ({
   hasEditorFrameFlush: vi.fn(() => false)
 }))
 
-vi.mock('@/lib/simulator/tabs/simulator-pane-shutdown-scheduler', () => ({
+vi.mock('@/lib/simulator/tabs/simulator-pane-shutdown-timers', () => ({
   cancelPendingSimulatorPaneShutdown: vi.fn()
 }))
 

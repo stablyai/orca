@@ -35,6 +35,9 @@ export function getSidebarSleepingSweepRetainedIds(): ReadonlySet<string> {
   return committedRetainedIds
 }
 
+export const isRestoringWorktreeAwake = (worktreeId: string): boolean =>
+  !hasWorktreeSleepIntent(worktreeId)
+
 /** Rows the "Hide sleeping" sweep must keep through a transient PTY rebind gap (#15996). */
 export function useSleepingSweepRetention(
   args: SweepActivityInputs & {
@@ -84,10 +87,9 @@ export function useSleepingSweepRetention(
       nowMs: recomputeOn([graceTick], () => Date.now())
     })
     // Why: startup's not-yet-reattached tabs were never seen live, so they earn no grace and would flash out (#46997).
-    const isAwake = (worktreeId: string): boolean => !hasWorktreeSleepIntent(worktreeId)
-    const restoringIds = restoringWorktreeIds.every(isAwake)
+    const restoringIds = restoringWorktreeIds.every(isRestoringWorktreeAwake)
       ? restoringWorktreeIds
-      : restoringWorktreeIds.filter(isAwake)
+      : restoringWorktreeIds.filter(isRestoringWorktreeAwake)
     return { retainedIds, nextExpiryInMs, state, restoringIds }
   }, [
     enabled,

@@ -84,6 +84,8 @@ export type PendingOfferOptions = {
   // Desktop UI only; absent keeps headless offers valid until scanned.
   offerTtlMs?: number
   createdByDeviceId?: string
+  // For one phone that asked: never reused, rotated or counted beside the QR on screen.
+  separate?: boolean
   // Caller-chosen id so Relay invites can mint before any pending row touches orca-devices.json.
   deviceId?: string
 }
@@ -101,6 +103,11 @@ export type DeviceKeyLookup =
 // Never-scanned QR tokens are not paired devices.
 export function isPairedMobileDevice(device: DeviceEntry): boolean {
   return device.scope === 'mobile' && device.lastSeenAt > 0
+}
+
+// Never-scanned offers and same-computer pairings are not remote clients (#74772).
+export function isPairedRemoteClientDevice(device: DeviceEntry): boolean {
+  return device.lastSeenAt > 0 && device.pairingReach !== 'this-computer'
 }
 
 // Hide a mobile bearer anchor once one or more persistent mobile key forks replace it.

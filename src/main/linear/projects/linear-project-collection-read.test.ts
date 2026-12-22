@@ -6,7 +6,7 @@ vi.mock('../accounts/linear-account-client', () => ({
   isAuthError: () => false
 }))
 
-import { listProjects } from './linear-project-queries'
+import { getProject, listProjects } from './linear-project-queries'
 import { listProjectIssues } from './linear-project-issue-queries'
 import { listCustomViewIssues } from '../custom-views/linear-custom-view-queries'
 
@@ -33,6 +33,11 @@ const entry = (id: string, wait?: () => Promise<void>) => ({
       }
     }
   }
+})
+
+it('rejects a padded all-workspaces selector for a single project', async () => {
+  state.entries = [entry('alpha'), entry('beta')]
+  await expect(getProject('project', ' all ')).rejects.toThrow()
 })
 
 it('preserves the date-only deadline through project and custom view reads', async () => {

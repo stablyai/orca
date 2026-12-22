@@ -293,10 +293,13 @@ export async function shutdownLocalPty(
   }
 }
 
-export function killOrphanedLocalPtys(currentGeneration: number): { id: string }[] {
+export function killOrphanedLocalPtys(
+  currentGeneration: number,
+  canSweep: (id: string) => boolean
+): { id: string }[] {
   const killed: { id: string }[] = []
   for (const [id, proc] of ptyProcesses) {
-    if ((ptyLoadGeneration.get(id) ?? -1) < currentGeneration) {
+    if ((ptyLoadGeneration.get(id) ?? -1) < currentGeneration && canSweep(id)) {
       requestPtyTermination(id, proc)
       killed.push({ id })
     }

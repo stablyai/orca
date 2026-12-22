@@ -8,6 +8,7 @@ import {
   type HookDefinition
 } from '../agent-hooks/installation/configuration/hook-config-schema'
 import {
+  hasNonEmptySiblingArgs,
   hookDefinitionHasManagedCommand,
   removeManagedCommands
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
@@ -15,9 +16,13 @@ import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/
 import {
   isPlainObject,
   parseHooksJsonText,
-  readHooksJson
+  readHooksJson,
+  readHooksJsonWithRaw
 } from '../agent-hooks/installation/configuration/hooks-json-read'
-import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
+import {
+  withoutManagedHooks,
+  writeHooksJson
+} from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import {
   refreshManagedScriptIfPresent,
@@ -136,9 +141,12 @@ export class CursorHookService {
       const hasCommand = definitions.some(
         (definition) =>
           isPlainObject(definition) &&
-          (definition.command === command ||
+          ((!hasNonEmptySiblingArgs(definition) && definition.command === command) ||
             (Array.isArray(definition.hooks) &&
-              definition.hooks.some((hook) => isPlainObject(hook) && hook.command === command)))
+              definition.hooks.some(
+                (hook) =>
+                  isPlainObject(hook) && !hasNonEmptySiblingArgs(hook) && hook.command === command
+              )))
       )
       if (hasCommand) {
         presentCount += 1
@@ -271,15 +279,15 @@ export class CursorHookService {
 
   remove(): AgentHookInstallStatus {
     const configPath = getConfigPath()
-    const config = readHooksJson(configPath)
+    const { config, raw } = readHooksJsonWithRaw(configPath)
     if (!config) {
       return parseErrorStatus(configPath, 'Could not parse Cursor hooks.json')
     }
 
-    const nextHooks = { ...config.hooks }
-    stripManagedCursorHookEntries(nextHooks)
-    const nextConfig = { ...config, hooks: nextHooks }
-    writeHooksJson(configPath, nextConfig)
+    const next = withoutManagedHooks(config, raw, isCursorManagedCommand)
+    if (next) {
+      writeHooksJson(configPath, next)
+    }
     return this.getStatus()
   }
 }
