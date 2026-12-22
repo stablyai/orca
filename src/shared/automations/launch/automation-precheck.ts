@@ -60,7 +60,7 @@ export function getAutomationPrecheckSkipDetail(run: {
   if (run.status !== 'skipped_precheck' || !run.precheckResult) {
     return null
   }
-  const lines = run.precheckResult.stderr.split(/\r?\n/)
+  const lines = run.precheckResult.stderr.split(/\r\n|\r|\n/)
   const stderrLine = lines.findLast((line) => line.trim() !== '')?.trim()
   if (!stderrLine) {
     return null

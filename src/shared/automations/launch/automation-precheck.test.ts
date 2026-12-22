@@ -19,6 +19,12 @@ describe('getAutomationPrecheckSkipDetail', () => {
     ).toEqual({ exitCode: 1, stderrLine: 'ValueError: bad' })
   })
 
+  it('treats bare carriage returns from progress output as line breaks', () => {
+    expect(
+      getAutomationPrecheckSkipDetail(skipped('progress 10%\rprogress 90%\rError: boom\r', 2))
+    ).toEqual({ exitCode: 2, stderrLine: 'Error: boom' })
+  })
+
   it('keeps an unknown exit code as null', () => {
     expect(getAutomationPrecheckSkipDetail(skipped('killed', null))).toEqual({
       exitCode: null,
