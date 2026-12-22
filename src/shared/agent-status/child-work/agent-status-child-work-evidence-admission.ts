@@ -5,11 +5,12 @@ import type {
   AgentChildWorkAdmissionResult,
   AgentChildWorkObservationFields
 } from './agent-status-child-work-admission'
-import type {
-  AgentChildWorkOperation,
-  AgentChildWorkOutcome,
-  AgentChildWorkOutcomeBasis,
-  AgentChildWorkRecord
+import {
+  AGENT_CHILD_WORK_LABEL_MAX_LENGTH,
+  type AgentChildWorkOperation,
+  type AgentChildWorkOutcome,
+  type AgentChildWorkOutcomeBasis,
+  type AgentChildWorkRecord
 } from './agent-status-child-work'
 import type {
   AgentChildWorkFactsEvidence,
@@ -25,6 +26,10 @@ import {
   STRUCTURED_CHILD_WORK_PROVENANCE,
   type AgentChildWorkEvidenceScope
 } from './agent-status-child-work-evidence-resolution'
+import {
+  isChildWorkTokenCount,
+  normalizeChildWorkText
+} from './agent-status-child-work-value-guards'
 
 /** A child's first run, matching the provider roster's first attempt. */
 const FIRST_GENERATION = 1
@@ -247,12 +252,16 @@ export function applyAgentChildWorkFacts(
   if (record?.kind !== 'agent') {
     return
   }
-  const { model = record.model, effort = record.effort } = edge
-  // A repeated read must not commit and publish again.
+  // Compare what admission would store: a repeated read must not commit and publish again.
+  const model =
+    normalizeChildWorkText(edge.model, AGENT_CHILD_WORK_LABEL_MAX_LENGTH) ?? record.model
+  const effort =
+    normalizeChildWorkText(edge.effort, AGENT_CHILD_WORK_LABEL_MAX_LENGTH) ?? record.effort
+  const totalTokens = isChildWorkTokenCount(edge.totalTokens) ? edge.totalTokens : 0
   if (
     model === record.model &&
     effort === record.effort &&
-    (edge.totalTokens ?? 0) <= (record.totalTokens ?? 0)
+    totalTokens <= (record.totalTokens ?? 0)
   ) {
     return
   }
@@ -260,7 +269,7 @@ export function applyAgentChildWorkFacts(
     ...record,
     model,
     effort,
-    totalTokens: edge.totalTokens,
+    totalTokens: totalTokens || undefined,
     aliases: currentAgentChildWorkAliases(ctx, record).aliases,
     fence: record.invocation,
     lifetime: 'current'

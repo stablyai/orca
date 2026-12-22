@@ -191,7 +191,7 @@ describe('OpenCode child sessions', () => {
     // A model read before OpenCode saved any tokens must not show a total of 0.
     const [modelled] = send(
       'orca/opencode/child_facts',
-      { rootSessionId: 'root', childSessionId: 'child', model: 'model-a' },
+      { rootSessionId: 'root', childSessionId: 'child', model: 'model-a', totalTokens: 0 },
       3
     )
     expect(modelled).toMatchObject({ model: 'model-a' })
@@ -220,6 +220,19 @@ describe('OpenCode child sessions', () => {
     expect(facts('child', 99_999, 7)[0].totalTokens).toBe(100_000)
     // Nothing new commits nothing, whether repeated or partial.
     expect(facts('child', 100_000, 7)[0].revision).toBe(updated.revision)
+    // Stored text is normalized and an unusable total dropped, so neither counts as new.
+    const unnormalized = send(
+      'orca/opencode/child_facts',
+      {
+        rootSessionId: 'root',
+        childSessionId: 'child',
+        model: ' model-a ',
+        effort: ' high ',
+        totalTokens: 100_000.5
+      },
+      7
+    )
+    expect(unnormalized[0].revision).toBe(updated.revision)
     const partial = send(
       'orca/opencode/child_facts',
       { rootSessionId: 'root', childSessionId: 'child' },
@@ -248,6 +261,19 @@ describe('OpenCode child sessions', () => {
       settledAt: 9,
       totalTokens: 7
     })
+
+    const relabel = (labels: { model?: string; effort?: string }) =>
+      send(
+        'orca/opencode/child_facts',
+        { rootSessionId: 'root', childSessionId: 'child', ...labels },
+        11
+      )[0]
+    const relaxed = relabel({ effort: 'low' })
+    expect(relaxed).toMatchObject({ model: 'model-a', effort: 'low' })
+    expect(relabel({ model: ' ', effort: '' }).revision).toBe(relaxed.revision)
+    const long = relabel({ model: 'm'.repeat(513) })
+    expect(long.model).toBe('m'.repeat(512))
+    expect(relabel({ model: 'm'.repeat(513) }).revision).toBe(long.revision)
   })
 })
 
