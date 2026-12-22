@@ -34,6 +34,8 @@ export function useBotGroupComposerRoom(
   room: NativeChatComposerRoom | undefined
   mentionNames: string[]
   recipientId: string | null
+  /** The session of the member picked in "Replies:", whatever the draft says. */
+  pickedSessionId: string | undefined
   localBots: readonly Bot[]
 } {
   const t = useTranslate()
@@ -61,6 +63,11 @@ export function useBotGroupComposerRoom(
     const draft = sentDraft(readNativeChatDraftCache(draftScope))
     return group && draft !== null ? botGroupSingleRecipient(draft, group, localBots) : null
   })
+  const pick = group?.replyMode
+  const pickedSessionId =
+    pick?.kind === 'bot'
+      ? group?.members.find((member) => member.botId === pick.botId)?.sessionId
+      : undefined
   // This computer's members, then bots on paired computers as the room saved them.
   const memberBots = useMemo(
     () => [
@@ -110,11 +117,12 @@ export function useBotGroupComposerRoom(
             icon: <Users className="size-5 shrink-0 p-0.5 text-muted-foreground" />
           }
         ],
-        placeholder: t('bots.groups.composerPlaceholder', 'Message the group, @ to mention a bot')
+        placeholder: t('bots.groups.composerPlaceholder', 'Message the group, @ to mention a bot'),
+        holdsContextUsage: pickedSessionId !== undefined
       },
-    [changeGroup, group, localBots, memberBots, sentDraft, t]
+    [changeGroup, group, localBots, memberBots, pickedSessionId, sentDraft, t]
   )
-  return { room, mentionNames, recipientId, localBots }
+  return { room, mentionNames, recipientId, pickedSessionId, localBots }
 }
 
 const NO_NOTICES: readonly NativeChatComposerNotice[] = []

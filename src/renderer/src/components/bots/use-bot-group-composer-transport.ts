@@ -45,11 +45,13 @@ export function useBotGroupComposerTransport(props: {
   /** The room's members on its host, whom a quoted reply addresses. */
   bots: readonly Bot[]
   chosen: BotGroupSession | undefined
+  contextUsage?: BotGroupSession['contextUsage']
   onSent: (message: BotGroupMessage) => void
   onError: (error: string | null) => void
   onSubmitted?: () => void
 }) {
-  const { roomId, threadId, group, bots, chosen, onSent, onError, onSubmitted } = props
+  const { roomId, threadId, group, bots, chosen, contextUsage, onSent, onError, onSubmitted } =
+    props
   const t = useTranslate()
   const followUps = useAppStoreKey('settings', (settings) =>
     settings ? (settings.botFollowUps ?? 'steer') : undefined
@@ -188,6 +190,7 @@ export function useBotGroupComposerTransport(props: {
     worktreeId: group && folderWorkspaceKey(group.folderWorkspaceId),
     optionsSurface: chosen?.optionSurface ?? NO_OPTIONS,
     optionSnapshot: chosen?.optionSnapshot ?? [],
+    contextUsage,
     sendOut,
     ...(sendBlockedReason !== null ? { sendBlockedReason } : {}),
     send: async (text, attachments, request) => {
