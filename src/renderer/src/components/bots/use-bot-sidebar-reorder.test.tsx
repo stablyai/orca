@@ -158,12 +158,17 @@ describe('dragging several bots with folders', () => {
     })
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(60)
   })
-  afterEach(() => vi.restoreAllMocks())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
 
   async function drag(selected: number[], grabbed: number, over: string, clientY: number) {
     let shown: unknown
     const view = render(<FolderHarness selected={selected} onDrag={(next) => (shown = next)} />)
     document.elementFromPoint = () => view.getByTestId(over)
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame))
     const pointer = { bubbles: true, buttons: 1, pointerId: 5, pointerType: 'mouse', clientX: 100 }
     const row = view.getByTestId(FOLDER_ENTRIES[grabbed]!.id)
     await act(async () => {
@@ -172,8 +177,8 @@ describe('dragging several bots with folders', () => {
     // One move is enough: it both starts the drag and shows where it lands.
     await act(async () => {
       window.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientY }))
-      await new Promise((resolve) => setTimeout(resolve, 60))
     })
+    await act(async () => frames.splice(0).forEach((frame) => frame(16)))
     const result = shown
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
