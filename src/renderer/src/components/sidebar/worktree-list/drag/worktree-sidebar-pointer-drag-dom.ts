@@ -63,6 +63,7 @@ export type SidebarDragPreview = {
   readonly left: number
   readonly width: number
   readonly height: number
+  readonly scale: number
   /** The list's box, from the drag's latest own reading. */
   listRect?: DOMRect
 }
@@ -73,7 +74,7 @@ export function keepListRect(lifted: SidebarDragPreview | undefined, listRect: D
   }
 }
 
-export const SIDEBAR_DRAG_PREVIEW_SCALE = 1.015
+const SIDEBAR_DRAG_PREVIEW_SCALE = 1.015
 // Keep the destination title visible while the pointer rests inside it.
 const NESTING_GRAB = { offsetX: -16, offsetY: -16 }
 
@@ -134,5 +135,13 @@ export function createSidebarDragPreview(args: {
     offsetY
   })
   document.body.appendChild(preview)
-  return { preview, offsetX, offsetY, left: rect.left, width: rect.width, height: rect.height }
+  return {
+    preview,
+    offsetX,
+    offsetY,
+    left: rect.left,
+    width: rect.width,
+    height: rect.height,
+    scale: SIDEBAR_DRAG_PREVIEW_SCALE
+  }
 }

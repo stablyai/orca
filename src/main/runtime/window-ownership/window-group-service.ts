@@ -77,6 +77,8 @@ export class WindowGroupOwnership {
     state.readWorkspace = (ws) => layoutReaderOf(this.ports())(ws)
   }
 
+  isTransferring = (ws: WorkspaceIdentity): boolean => this.state.isTransferring(ws)
+
   /** What `windowKey` draws of a workspace: all, none, or some of its groups. */
   shareOf(windowKey: string, ws: WorkspaceIdentity): WorkspaceShare {
     return shareOf(this.state, (key) => this.read(key), windowKey, ws)

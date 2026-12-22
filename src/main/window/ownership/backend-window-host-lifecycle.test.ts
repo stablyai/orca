@@ -22,6 +22,10 @@ import {
   workspaceIdentityOf
 } from '../../../shared/window-ownership/window-claims'
 import {
+  OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL,
+  OWNERSHIP_DROP_HIGHLIGHT_CHANNEL
+} from '../../../shared/window-ownership/window-ownership-contracts'
+import {
   closeTestStores,
   createStore,
   makeRepo,
@@ -543,6 +547,52 @@ describe('backend window host restore, restart reseed, quit freeze, and crash gu
       peer3?.disconnect()
       peer2?.disconnect()
       peer1.disconnect()
+      rig.dispose()
+    }
+  })
+
+  it('refuses a tab of a workspace the backend is moving, until that move ends or the backend stops', async () => {
+    const [ws1, ws2] = ['folder::r1', 'folder::r2']
+    const rig = createBridgeRig(profileDir)
+    const peer = attachBackendPeer({
+      existingFolderWorkspaces: [ws1, ws2],
+      mainControl: rig.forwarder.handleRuntimeControl
+    })
+    const other = new FakeWindow()
+    other.bounds = { x: 5000, y: 0, width: 800, height: 600 }
+    regWin(other, 'workspace', 'win-other')
+    const outlineFor = (workspaceKey: string): unknown => {
+      const items = { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey, canMoveToNewWindow: true }
+      const [onDrag] = [...(harness.ipcListeners.get(OWNERSHIP_DROP_HIGHLIGHT_CHANNEL) ?? [])]
+      onDrag?.({ sender: rig.mainWin.webContents }, { x: 5100, y: 100, items })
+      return other.webContents.sent.findLast(
+        ({ channel }) => channel === OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL
+      )?.payload
+    }
+    try {
+      rig.connect(peer, 'inc-1')
+      await rig.bridge.restoreStartupWindows(asWin(rig.mainWin), rig.windowListReady)
+      const during: unknown[] = []
+      harness.onOpenWindow = () => during.push(outlineFor(ws1))
+      await rig.claimSecondary(peer, ws1)
+      expect(during).toEqual([{ state: 'refused' }])
+      await vi.waitFor(() => expect(outlineFor(ws1)).toBeNull())
+
+      harness.onOpenWindow = () => {
+        during.push(outlineFor(ws2))
+        rig.disconnect(peer)
+      }
+      void peer.runtime.windowOwnership.claim(
+        { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: ws2 },
+        'new-window',
+        { cause: 'user' }
+      )
+      await vi.waitFor(() => expect(during).toHaveLength(2))
+      expect(during[1]).toEqual({ state: 'refused' })
+      expect(outlineFor(ws2)).toBeNull()
+    } finally {
+      peer.disconnect()
+      other.destroy()
       rig.dispose()
     }
   })

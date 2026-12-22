@@ -26,6 +26,7 @@ export { shouldActivateTabDragFromDistanceSample }
 
 export type TabDragPointerSensorOptions = PointerSensorOptions & {
   onWindowDrop?: (event: PointerEvent, data: unknown) => boolean
+  onPointerMove?: (event: PointerEvent, data: unknown, start: PointerCoordinates) => void
   /** Return true when drag-end teardown waits for a later synchronous `completeEnd()` call. */
   onHoldEnd?: (event: DragEndEvent, completeEnd: () => void) => boolean
 }
@@ -197,6 +198,11 @@ export class TabDragPointerSensor implements SensorInstance {
     if (event.cancelable) {
       event.preventDefault()
     }
+    this.props.options.onPointerMove?.(
+      event,
+      this.props.context.current.active?.data.current,
+      this.initialCoordinates
+    )
     this.props.onMove(coordinates)
   }
 

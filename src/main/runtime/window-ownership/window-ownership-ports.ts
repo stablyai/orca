@@ -76,6 +76,8 @@ export type WindowOwnershipWindowPort = {
   ): Promise<MainOwnershipReleaseResponse | null>
   notifyReleaseAborted(windowKey: string, transferId: string): void
   broadcastChanged(snapshot: WindowOwnershipSnapshot): void
+  /** Every workspace a running move holds; only a host in another process needs telling. */
+  sendTransfersChanged?(workspaces: readonly WorkspaceIdentity[]): void
   sendMoved(windowKey: string, notice: OwnershipMovedNotice): void
   sendMoveFailed(windowKey: string, notice: OwnershipMoveFailedNotice): void
   /** Carry per-bot sidebar fold state across windows before closing sources or broadcasting claims. */

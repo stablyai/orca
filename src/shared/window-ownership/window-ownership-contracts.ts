@@ -97,11 +97,19 @@ export type WindowDropHighlightItem = {
   readonly availability?: WindowMovePlanAvailability
 }
 
+/** A dragged tab, as the window it is dragged from describes it. */
+export type WindowDropTab = {
+  readonly hostId: ExecutionHostId
+  readonly workspaceKey: string
+  /** False for the last tab of a tab window: it is already in a window of its own. */
+  readonly canMoveToNewWindow: boolean
+}
+
 export type WindowDropHighlightRequest = {
   readonly x: number
   readonly y: number
   /** Sent on the first outside frame or when dragged items change; omitted on coordinate-only moves. */
-  readonly items?: readonly WindowDropHighlightItem[]
+  readonly items?: readonly WindowDropHighlightItem[] | WindowDropTab
   /** Sent only alongside `items`. */
   readonly label?: WindowDropLabel
 }
