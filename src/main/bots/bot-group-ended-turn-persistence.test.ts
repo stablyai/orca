@@ -2,19 +2,24 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { agentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
 import type {
   AgentJournalItemBody,
-  AgentJournalRenderItem
+  AgentJournalRenderItem,
+  AgentJournalSubmission
 } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { DISPATCH_REJECTED_CANCELLED } from '../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { BOT_GROUP_METHODS } from '../runtime/rpc/methods/bot-groups'
 import { completedGroupReplies } from './bot-group-completed-replies'
 import { readBotGroup } from './bot-group-delivery'
+import { makeBot } from './bot-finished-chat-close.test-fixture'
 import { noteBotGroupMemberReply } from './bot-group-latest'
 import { runtimeBotGroups } from './bot-group-runtime'
 import { readBotGroupReplies } from './bot-group-transcript-read'
+import { reserveGroupTurns } from './bot-group-turn-reservation'
 import { journalSubmission } from './bot-journal-submission.test-fixture'
 
 const journal = vi.hoisted(() => vi.fn())
@@ -125,6 +130,99 @@ function seedGroup(groups: ReturnType<typeof openRuntime>['groups'], id = 'room-
 }
 
 describe('ended group turn persistence and bounded room reads', () => {
+  it('recovers each follow-up boundary when the turn ended before its reply was saved', async () => {
+    const { groups } = openRuntime()
+    seedGroup(groups)
+    const groupId = 'room-1'
+    const posts = ['first', 'second', 'third'].map((operationId) =>
+      groups.store.append({
+        id: operationId,
+        groupId,
+        author: { kind: 'owner' },
+        text: operationId,
+        createdAt: 10,
+        turns: [{ ...TURN, operationId }]
+      })
+    )
+    const prompt = (text: string): AgentJournalItemBody => ({
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text }]
+    })
+    const snapshot = turnSnapshot('first', {}, prompt('second'), prompt('third'), say('Done'))
+    for (const [id, row] of [
+      ['second', 2],
+      ['third', 3]
+    ] as const) {
+      snapshot.submissions.push(
+        journalSubmission({
+          clientMessageId: `${id}-attempt`,
+          queuedMessageId: id,
+          providerItemId: snapshot.items[row].itemId,
+          answeredInTurn: { via: 'steer', turnItemId: 'first' }
+        })
+      )
+    }
+    journal.mockResolvedValueOnce({ snapshot })
+    await completedGroupReplies(groups, posts, { groupId })
+    expect(groups.store.message('first')?.turns[0]).toMatchObject({
+      reply: null,
+      continuedBy: 'second'
+    })
+    expect(groups.store.message('second')?.turns[0]).toMatchObject({
+      reply: null,
+      continuedBy: 'third'
+    })
+    expect(groups.store.message('third')?.turns[0].reply).toBe('Done')
+  })
+
+  it('keeps a mail wake steered into a running turn from saving that turn as its own', async () => {
+    const { groups } = openRuntime()
+    seedGroup(groups)
+    const groupId = 'room-1'
+    const posts = [
+      groups.store.append({
+        id: 'open',
+        groupId,
+        author: { kind: 'owner' },
+        text: 'Plan the release',
+        createdAt: 10,
+        turns: [{ ...TURN, operationId: 'open' }]
+      }),
+      groups.store.append({
+        id: 'mail',
+        groupId,
+        author: { kind: 'bot', id: 'bot-0', name: 'Scout' },
+        text: "Scout read Peer's reply",
+        createdAt: 11,
+        turns: [{ ...TURN, operationId: 'mail', mailbox: true }]
+      })
+    ]
+    const snapshot = turnSnapshot(
+      'open',
+      { outcome: 'success', durationMs: 1_080_821 },
+      { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Peer replied' }] },
+      say('Summary')
+    )
+    snapshot.submissions.push(
+      journalSubmission({
+        clientMessageId: 'mail',
+        providerItemId: snapshot.items[2].itemId,
+        answeredInTurn: { via: 'steer', turnItemId: 'open' }
+      })
+    )
+    journal.mockResolvedValueOnce({ snapshot })
+    await completedGroupReplies(groups, posts, { groupId })
+    expect(groups.store.message('open')?.turns[0]).toMatchObject({
+      reply: 'Summary',
+      durationMs: 1_080_821
+    })
+    const mail = groups.store.message('mail')?.turns[0]
+    expect(mail?.durationMs).toBeUndefined()
+    expect(mail?.outcome).toBeUndefined()
+    expect(mail).toMatchObject({ reply: null, openerKeepsTurn: true })
+  })
+
   it('keeps retired turn journals out of a cold room page while preserving their lazy reads and older pages', async () => {
     const { groups } = openRuntime()
     seedGroup(groups)
@@ -422,5 +520,56 @@ describe('ended group turn persistence and bounded room reads', () => {
       outcome: 'success',
       durationMs: 45_000
     })
+  })
+
+  it('quotes the posts a member missed when its last turn was refused before reaching its chat', async () => {
+    const { groups } = openRuntime()
+    seedGroup(groups)
+    const groupId = 'room-1'
+    for (const [id, text, turns] of [
+      ['asked', '@Scout plan it', [{ ...TURN, operationId: 'asked', reply: 'Planned' }]],
+      ['note', 'Ship on Friday', []],
+      ['dropped', '@Scout ready?', [{ ...TURN, operationId: 'dropped' }]]
+    ] as const) {
+      groups.store.append({
+        id,
+        groupId,
+        author: { kind: 'owner' },
+        text,
+        createdAt: 1,
+        turns: [...turns]
+      })
+    }
+    const refused = {
+      dispatchState: 'rejected',
+      reason: DISPATCH_REJECTED_CANCELLED,
+      rejection: agentSessionFailureFact('cancelled', { neverReachedAgent: true }),
+      answeredInTurn: null
+    } satisfies Partial<AgentJournalSubmission>
+    const contextAfter = async (...submissions: AgentJournalSubmission[]) => {
+      journal.mockResolvedValueOnce({ snapshot: { items: [], submissions } })
+      const bot = { ...makeBot(), id: TURN.botId, name: TURN.botName }
+      const { contexts } = await reserveGroupTurns(
+        groups,
+        groups.store.get(groupId),
+        undefined,
+        [bot],
+        [bot.id],
+        () => 'next'
+      )
+      return JSON.parse(contexts.get('next') ?? '')
+    }
+    expect(
+      await contextAfter(journalSubmission({ clientMessageId: 'dropped', ...refused }))
+    ).toEqual([
+      { author: { kind: 'owner' }, text: 'Ship on Friday' },
+      { author: { kind: 'owner' }, text: '@Scout ready?' }
+    ])
+    // A queued card sent again counts by its latest attempt.
+    const retried = await contextAfter(
+      journalSubmission({ clientMessageId: 'dropped-1', queuedMessageId: 'dropped', ...refused }),
+      journalSubmission({ clientMessageId: 'dropped-2', queuedMessageId: 'dropped' })
+    )
+    expect(retried).toEqual([])
   })
 })

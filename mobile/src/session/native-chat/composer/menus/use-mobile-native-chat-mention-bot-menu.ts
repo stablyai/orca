@@ -1,10 +1,15 @@
 // The bots part of the `@` list: their rows above the files, a bot's chats in place of both, and
 // what picking either writes, as the desktop's `@` list does.
 import { useCallback, useMemo, useState } from 'react'
-import type { ComposerAutocomplete } from '../../../../../../src/shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import {
+  isMentionTriggerAt,
+  type ComposerAutocomplete
+} from '../../../../../../src/shared/native-chat/input/composer/native-chat-composer-autocomplete'
+import {
+  isExplicitMentionFilePathQuery,
   nativeChatRoomNameMatches,
-  rankNativeChatRoomMembers
+  rankNativeChatRoomMembers,
+  type RankableMember
 } from '../../../../../../src/shared/native-chat/input/native-chat-room-mentions'
 import {
   botMentionChatsMatching,
@@ -13,35 +18,76 @@ import {
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MENU_ROWS_PER_GROUP } from './mobile-native-chat-composer-menu'
+import {
+  recordMobileNativeChatRecentMention,
+  useMobileNativeChatRecentMentions
+} from './mobile-native-chat-recent-mentions'
 import type { ComposerMenuRow, MentionBotRow } from './MobileNativeChatComposerMenu'
 import type { MentionBot, MentionBots } from './use-mobile-native-chat-mention-bots'
 
 /** A bot's chats open under the `@` typed at `triggerKey`, found by `query`. */
-type Drill = { botId: string; triggerKey: string; query: string }
+type Drill = { botKey: string; triggerKey: string; query: string }
 type BotRow = Extract<ComposerMenuRow, { kind: 'bot' }>
 type Mention = Extract<ComposerAutocomplete, { mode: 'mention' }>
 
+type PreparedMentionBots = {
+  members: readonly RankableMember[]
+  byKey: ReadonlyMap<string, MentionBot>
+}
+
+const preparedBotsCache = new WeakMap<readonly MentionBot[], PreparedMentionBots>()
+
+function preparedOf(bots: readonly MentionBot[]): PreparedMentionBots {
+  const cached = preparedBotsCache.get(bots)
+  if (cached) {
+    return cached
+  }
+  const members: RankableMember[] = []
+  const byKey = new Map<string, MentionBot>()
+  for (const bot of bots) {
+    byKey.set(bot.key, bot)
+    members.push({
+      name: bot.name,
+      key: bot.key,
+      recentKey: bot.key,
+      ...(bot.purpose ? { detail: bot.purpose } : {}),
+      ...(bot.paused ? { unavailable: 'paused' } : {})
+    })
+  }
+  const prepared: PreparedMentionBots = { members, byKey }
+  preparedBotsCache.set(bots, prepared)
+  return prepared
+}
+
+function fileOnlyMatch(key: string, before: string, exited: boolean): boolean {
+  const start = Number(key.slice(2))
+  const ws = isMentionTriggerAt(before, start) ? before.slice(start + 1).search(/\s/) : null
+  if (ws === null || ws < 0) {
+    return ws === -1 && !exited
+  }
+  let i = before.indexOf('@', start + ws + 2)
+  while (i !== -1 && !isMentionTriggerAt(before, i)) {
+    i = before.indexOf('@', i + 1)
+  }
+  return i === -1
+}
+
 export function useMobileNativeChatMentionBotMenu(bots: MentionBots | undefined) {
   const t = useMobileTranslation()
+  const recent = useMobileNativeChatRecentMentions()
   const [drill, setDrill] = useState<Drill | null>(null)
-  const members = useMemo(
-    () =>
-      bots?.bots.map((bot) => ({
-        name: bot.name,
-        key: bot.id,
-        ...(bot.purpose ? { detail: bot.purpose } : {}),
-        ...(bot.paused ? { unavailable: 'paused' } : {})
-      })) ?? [],
-    [bots]
-  )
+  const [fileOnly, setFileOnly] = useState<{ key: string; exited: boolean } | null>(null)
   /** A spaced `@` query stays open while it names a bot, or filters the open bot's chats. */
   const nameMatches = useMemo(
     () =>
       bots
         ? (query: string) =>
-            drill ? query.startsWith(drill.query) : nativeChatRoomNameMatches(members, query)
+            !isExplicitMentionFilePathQuery(query) &&
+            (drill
+              ? query.startsWith(drill.query)
+              : nativeChatRoomNameMatches(preparedOf(bots.bots).members, query))
         : undefined,
-    [bots, drill, members]
+    [bots, drill]
   )
 
   /** The `@` list: a bot's chats alone while they show, else the bots above the files. */
@@ -61,41 +107,51 @@ export function useMobileNativeChatMentionBotMenu(bots: MentionBots | undefined)
           ...chatRows(bots, open, mention.query.slice(drill.query.length), t)
         ]
       }
-      const byId = new Map(bots.bots.map((bot) => [bot.id, bot]))
-      const botRows = rankNativeChatRoomMembers(members, mention.query)
-        .matches.slice(0, MENU_ROWS_PER_GROUP)
-        .flatMap((match): MentionBotRow[] => {
-          const bot = byId.get(match.value)
-          return bot
-            ? [{ kind: 'bot', id: `bot:${bot.id}`, bot, chats: bots.chatPicks && !bot.paused }]
-            : []
-        })
+      const { members, byKey } = preparedOf(bots.bots)
+      const ranked = rankNativeChatRoomMembers(members, mention.query, recent)
+      const botRows = ranked.matches.flatMap((match, index): MentionBotRow[] => {
+        const bot = byKey.get(match.value)
+        return bot
+          ? [
+              {
+                kind: 'bot',
+                id: `bot:${bot.key}`,
+                bot,
+                chats: bots.chatPicks && !bot.paused,
+                section: ranked.recentCount > 0 && index < ranked.recentCount ? 'recent' : 'bots'
+              }
+            ]
+          : []
+      })
       return [...botRows, ...files]
     },
-    [bots, drill, members, t]
+    [bots, drill, recent, t]
   )
 
   const openChats = (row: BotRow, mention: Mention | null): void => {
     if (mention) {
-      setDrill({ botId: row.bot.id, triggerKey: mention.triggerKey, query: mention.query })
-      bots?.readChats(row.bot.id)
+      setDrill({ botKey: row.bot.key, triggerKey: mention.triggerKey, query: mention.query })
+      bots?.readChats(row.bot.key)
     }
   }
 
   /** What picking `row` writes in place of the `@` query; null when it writes nothing. */
   const pick = (row: MentionBotRow, mention: Mention | null): string | null => {
     switch (row.kind) {
-      case 'bot':
-        if (row.bot.paused) {
+      case 'bot': {
+        const current = bots ? preparedOf(bots.bots).byKey.get(row.bot.key) : undefined
+        if (!current || current.paused) {
           return null
         }
         // The chat's own bot alone is this chat: its row opens its other chats instead.
-        if (row.bot.own) {
-          openChats(row, mention)
+        if (current.own) {
+          openChats({ ...row, bot: current }, mention)
           return null
         }
         setDrill(null)
-        return botMentionToken(row.bot)
+        recordMobileNativeChatRecentMention(current.key)
+        return botMentionToken(current)
+      }
       case 'bot-back':
         setDrill(null)
         return null
@@ -110,24 +166,52 @@ export function useMobileNativeChatMentionBotMenu(bots: MentionBots | undefined)
           : botMentionToken(row.bot, row.chat.id)
       case 'bot-chats-state':
         if (row.state === 'error') {
-          bots?.readChats(row.bot.id)
+          bots?.readChats(row.bot.key)
         }
         return null
     }
   }
 
-  /** Called while rendering: once its `@` is gone, the bot's chats close, so a later `@` starts at
-   *  the bots. */
-  const follow = (mention: Mention | null): void => {
-    if (drill && (!mention || !bots || !openBot(bots, drill, mention))) {
-      setDrill(null)
-    }
-  }
+  const follow = useCallback(
+    (mention: Mention | null, beforeCaret?: string): void => {
+      if (drill && (!mention || !bots || !openBot(bots, drill, mention))) {
+        setDrill(null)
+      }
+      if (!fileOnly) {
+        return
+      }
+      if (
+        mention === null &&
+        beforeCaret !== undefined &&
+        fileOnlyMatch(fileOnly.key, beforeCaret, true)
+      ) {
+        if (!fileOnly.exited) {
+          setFileOnly({ key: fileOnly.key, exited: true })
+        }
+      } else if (mention === null || fileOnly.exited || mention.triggerKey !== fileOnly.key) {
+        setFileOnly(null)
+      }
+    },
+    [bots, drill, fileOnly]
+  )
 
   return {
     nameMatches,
     listed,
-    fileQuery: (mention: Mention) => searchedFiles(bots, drill, mention),
+    isDrillOpen: (mention: Mention) => Boolean(bots && openBot(bots, drill, mention)),
+    isFileOnlyActive: (beforeCaret: string) =>
+      fileOnly !== null && fileOnlyMatch(fileOnly.key, beforeCaret, fileOnly.exited),
+    isFileOnlyMention: (mention: Mention | null) =>
+      mention !== null &&
+      ((fileOnly !== null && !fileOnly.exited && fileOnly.key === mention.triggerKey) ||
+        isExplicitMentionFilePathQuery(mention.query)),
+    openFileOnly: (triggerKey: string) => {
+      setDrill(null)
+      setFileOnly({ key: triggerKey, exited: false })
+    },
+    clearFileOnly: () => setFileOnly(null),
+    fileQuery: (mention: Mention, only = false) =>
+      searchedFiles(only ? undefined : bots, drill, mention),
     openChats,
     pick,
     follow
@@ -145,8 +229,10 @@ function searchedFiles(
 }
 
 function openBot(bots: MentionBots, drill: Drill | null, mention: Mention): MentionBot | undefined {
-  return drill?.triggerKey === mention.triggerKey && mention.query.startsWith(drill.query)
-    ? bots.bots.find((bot) => bot.id === drill.botId)
+  return drill?.triggerKey === mention.triggerKey &&
+    !isExplicitMentionFilePathQuery(mention.query) &&
+    mention.query.startsWith(drill.query)
+    ? preparedOf(bots.bots).byKey.get(drill.botKey)
     : undefined
 }
 
@@ -156,7 +242,7 @@ function chatRows(
   filter: string,
   t: Translate
 ): MentionBotRow[] {
-  const read = bots.chats(bot.id)
+  const read = bots.chats(bot.key)
   const state = (value: 'loading' | 'error' | 'none' | 'no-match'): MentionBotRow[] => [
     { kind: 'bot-chats-state', id: 'bot-chats-state', bot, state: value }
   ]

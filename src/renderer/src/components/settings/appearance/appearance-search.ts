@@ -114,7 +114,7 @@ export const getZoomEntries = () => (isWebClientLocation() ? [] : getZoomEntryCa
 
 export const getTypographyEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
-    title: translate('auto.components.settings.appearance.search.aff6e6afdf', 'IDE font'),
+    title: translate('auto.components.settings.appearance.search.aff6e6afdf', 'Interface font'),
     description: translate(
       'auto.components.settings.appearance.search.07c7c38fac',
       'Choose the font used by the Orca interface.'
@@ -147,7 +147,7 @@ export const getFollowSymlinkedDirectoriesEntry = (
   title: t('settings.followSymlinkedDirectories', 'Follow symlinked directories'),
   description: t(
     'settings.followSymlinkedDirectoriesDescription',
-    'Search linked folders in Quick Open and expand local linked folders in File Explorer.'
+    'Include linked folders in Quick Open and expand local links in File Explorer.'
   ),
   keywords: [
     ...translateSearchKeyword(
@@ -207,7 +207,10 @@ export const getLayoutEntries = createLocalizedCatalog((): SettingsSearchEntry[]
 
 export const getTitlebarEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
-    title: translate('auto.components.settings.appearance.search.fb2353b8dd', 'Titlebar app name'),
+    title: translate(
+      'auto.components.settings.appearance.search.fb2353b8dd',
+      'App name in title bar'
+    ),
     description: translate(
       'auto.components.settings.appearance.search.18b4c4c30b',
       'Show Orca in the titlebar.'
@@ -230,7 +233,7 @@ export function getTilingWindowModeEntry(t: Translate = translate): SettingsSear
     title: t('settings.appearance.tilingWindowMode.title', 'Tiling window manager mode'),
     description: t(
       'settings.appearance.tilingWindowMode.description',
-      'Hide the minimize and maximize buttons and bring workspace tabs to the top edge. Move and resize the window with your window manager.'
+      'Hide minimize and maximize controls and move tabs to the top. Use your window manager to move or resize Orca.'
     ),
     keywords: [
       ...translateSearchKeyword(

@@ -16,14 +16,13 @@ import {
   isAgentStatusStartupSnapshotReady
 } from '@/hooks/ipc-events/agent-status/agent-status-startup-snapshot'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
+import { showPaneStartFailure } from '../spawn/main-pane-start-wait'
 import {
-  adoptMainBinding,
-  showPaneStartFailure,
-  waitsForMainPaneStart
-} from '../spawn/main-pane-start-wait'
-import { startDeferredSessionReattach } from '../reattach/deferred-session-reattach-connect'
-import { resolveTerminalTabId } from '../terminal-tab-id'
+  reattachRoutedPaneAfterStart,
+  ROUTED_RESTART_BIND_TIMEOUT_MS
+} from './routed-pane-restart-reattach'
 import { writeStartupCwdFallbackNotice } from '../startup/startup-cwd-fallback-notice'
+import { armPaneOwnerRetry, isPaneOwnerRefusal } from '../host-ownership/pane-owner-recovery'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 /**
@@ -96,8 +95,11 @@ export function restartMainStartedPane(
   /** Main ran nothing (a paired server's twin): the window restarts it, as before. */
   asToday?: () => void
 ): void {
-  // Main stops the replaced terminal itself; the window must not kill it on dispose.
-  const replaced = session.claimPendingReplacedPtyId()
+  // Main stops the replaced terminal itself; fall back to the saved binding after markExited() clears transport ptyId.
+  const replaced =
+    session.claimPendingReplacedPtyId() ??
+    session.deps.restoredPtyIdByLeafId?.[session.pane.leafId] ??
+    null
   // One Restart sends one restartPane; a later connect of this session attaches.
   session.deps.restartsPane = undefined
   const today = asToday
@@ -138,74 +140,7 @@ export function restartMainStartedPane(
   }
 }
 
-export const ROUTED_RESTART_BIND_TIMEOUT_MS = 10_000
-
-function reattachRoutedPaneAfterStart(
-  session: ConnectPanePtySession,
-  replacedPtyId: string | null
-): void {
-  const attach = (): void => {
-    if (session.disposed) {
-      return
-    }
-    adoptMainBinding(session, useAppStore.getState())
-    const ptyId = session.deps.restoredPtyIdByLeafId?.[session.pane.leafId] ?? null
-    if (ptyId && ptyId !== replacedPtyId) {
-      session.resetFreshSpawnFollowOutput()
-      startDeferredSessionReattach(session, ptyId, { afterMainStart: true })
-      return
-    }
-    let settled = false
-    const finish = (): void => {
-      if (settled) {
-        return
-      }
-      settled = true
-      clearTimeout(timeout)
-      unsubscribe()
-      const idx = session.waitTeardowns.indexOf(teardown)
-      if (idx !== -1) {
-        session.waitTeardowns.splice(idx, 1)
-      }
-    }
-    const teardown = (): void => finish()
-    const unsubscribe = useAppStore.subscribe((state) => {
-      const tabId = resolveTerminalTabId(state, session.deps.tabId)
-      const nextPtyId =
-        state.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId?.[session.pane.leafId] ?? null
-      const start = state.terminalPaneStartsByPaneKey[session.cacheKey]
-      const status = start?.status
-      if (status === 'failed') {
-        finish()
-        showPaneStartFailure(session, start.reason)
-        return
-      }
-      if (
-        !nextPtyId ||
-        nextPtyId === replacedPtyId ||
-        status === 'starting' ||
-        status === 'resuming'
-      ) {
-        return
-      }
-      finish()
-      if (!session.disposed) {
-        adoptMainBinding(session, state)
-        session.resetFreshSpawnFollowOutput()
-        startDeferredSessionReattach(session, nextPtyId, { afterMainStart: true })
-      }
-    })
-    // Bound wait so a restart whose replacement handle never arrives surfaces a failure instead of hanging blank (S3).
-    const timeout = setTimeout(() => {
-      finish()
-      showPaneStartFailure(session, 'terminal_not_started')
-    }, ROUTED_RESTART_BIND_TIMEOUT_MS)
-    session.waitTeardowns.push(teardown)
-  }
-  if (!waitsForMainPaneStart(session, attach)) {
-    attach()
-  }
-}
+export { ROUTED_RESTART_BIND_TIMEOUT_MS }
 
 async function connectMainStartedPane(session: ConnectPanePtySession): Promise<boolean> {
   recordPtyConnectDiagnostic(`pane=${session.pane.id} -> ATTACH MAIN-STARTED PANE`)
@@ -217,8 +152,14 @@ async function connectMainStartedPane(session: ConnectPanePtySession): Promise<b
     .declarePendingPaneSerializer(session.cacheKey)
     .catch(() => null)
   const answered: { reply: PaneAttachReply<unknown> | null } = { reply: null }
+  let paneOwnerRefusal = false
   const outputCallbacks = session.captureTransportOutputCallbacks(
-    (message: string) => session.reportError(message),
+    (message: string) => {
+      if (isPaneOwnerRefusal(message)) {
+        paneOwnerRefusal = true
+      }
+      session.reportError(message)
+    },
     // As the window's own start: an exit it attaches to reads its startup (Git Bash capacity).
     toProcessExitStartup(session.paneStartup),
     null
@@ -262,6 +203,10 @@ async function connectMainStartedPane(session: ConnectPanePtySession): Promise<b
       await abandon()
       if (answer && answer.state !== 'attached') {
         onPaneAttachMiss(session, answer, () => reattachMainStartedPane(session))
+      } else if (paneOwnerRefusal) {
+        armPaneOwnerRetry(session, outputCallbacks.generation, () =>
+          reattachMainStartedPane(session)
+        )
       }
       return false
     }
@@ -302,6 +247,15 @@ async function connectMainStartedPane(session: ConnectPanePtySession): Promise<b
       }
     }
     return accepted
+  } catch (error) {
+    await abandon()
+    const message = error instanceof Error ? error.message : String(error)
+    if (isCurrent() && isPaneOwnerRefusal(message)) {
+      session.reportError(message)
+      armPaneOwnerRetry(session, outputCallbacks.generation, () => reattachMainStartedPane(session))
+      return false
+    }
+    throw error
   } finally {
     if (session.mainStartAttach === mainStartAttach) {
       session.mainStartAttach = null

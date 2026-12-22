@@ -30,6 +30,9 @@ export function restartContinuationMessage(
 export const AGENT_SESSION_RESTART_CONTINUATION_NOTE =
   'Orca asked this agent to continue after a restart. Your own prompt was not re-sent.'
 
+export const AGENT_SESSION_RESTART_CONTINUATION_ASKED_NOTE =
+  'Orca asked the agent to continue after the restart.'
+
 /** Record what prevented continuation and the next step; the user's next message continues manually. */
 export const AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE =
   "Orca couldn't continue this chat after the restart. Send a message to continue it."

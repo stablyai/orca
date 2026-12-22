@@ -3,6 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { BotSchema, type Bot } from '../../shared/bot-types'
+import { FakeTelegramServer } from './__tests__/fake-telegram-server'
+import { TelegramBotApiClient } from './telegram-bot-api'
+import { deliverTelegramAnswer } from './telegram-bridge-delivery'
 import type { TelegramBotCredential } from './telegram-credential-store'
 import { TelegramRecentContext } from './telegram-recent-context'
 import { TelegramRouter } from './telegram-router'
@@ -54,8 +57,12 @@ const PIP_CRED: TelegramBotCredential = {
 
 describe('TelegramRouter', () => {
   const dirs: string[] = []
+  const servers: FakeTelegramServer[] = []
 
-  afterEach(() => {
+  afterEach(async () => {
+    while (servers.length > 0) {
+      await servers.pop()!.close()
+    }
     for (const dir of dirs.splice(0)) {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -179,7 +186,14 @@ describe('TelegramRouter', () => {
     if (mention.kind === 'message') {
       expect(mention.externalId).toBe('telegram:100001001:-500:chain:101')
       expect(mention.text).toBe('check logs')
-      expect(mention.contextBlock).toContain('Staging latency jumped to 800ms.')
+      expect(mention.context).toEqual([
+        {
+          kind: 'earlier',
+          userId: '500001',
+          name: 'Maya',
+          text: 'Staging latency jumped to 800ms.'
+        }
+      ])
     }
 
     // Group migrates to supergroup -100500.
@@ -291,7 +305,14 @@ describe('TelegramRouter', () => {
     expect(topicFollowUp.kind).toBe('message')
     if (topicFollowUp.kind === 'message') {
       expect(topicFollowUp.externalId).toBe('telegram:100001001:-100999:topic:200')
-      expect(topicFollowUp.contextBlock).toContain('Priya Nair: I saw the same crash on Linux.')
+      expect(topicFollowUp.context).toEqual([
+        {
+          kind: 'no_access',
+          userId: '700001',
+          name: 'Priya Nair',
+          text: 'I saw the same crash on Linux.'
+        }
+      ])
     }
 
     // In a non-forum supergroup, replying to a top-level bot message sets message_thread_id === reply_to_message.message_id and MUST be seen as a reply.
@@ -313,5 +334,296 @@ describe('TelegramRouter', () => {
       }
     })
     expect(nonForumReply.kind).toBe('message')
+  })
+
+  it('routes private-chat topics to separate conversations while keeping General as the flat DM', async () => {
+    const scout = makeBot('bot-scout', 'Scout')
+    const { router, nowRef } = createRouter([scout])
+    const nowSec = Math.floor(nowRef.value / 1000)
+
+    const topicA = await router.routeUpdate(SCOUT_CRED, {
+      update_id: 30,
+      message: {
+        message_id: 401,
+        message_thread_id: 400,
+        is_topic_message: true,
+        chat: { id: 500001, type: 'private' },
+        from: { id: 500001, is_bot: false, first_name: 'Maya' },
+        date: nowSec,
+        text: 'draft release notes'
+      }
+    })
+    const topicB = await router.routeUpdate(SCOUT_CRED, {
+      update_id: 31,
+      message: {
+        message_id: 402,
+        message_thread_id: 405,
+        is_topic_message: true,
+        chat: { id: 500001, type: 'private' },
+        from: { id: 500001, is_bot: false, first_name: 'Maya' },
+        date: nowSec + 1,
+        text: 'check billing metrics'
+      }
+    })
+    const general = await router.routeUpdate(SCOUT_CRED, {
+      update_id: 32,
+      message: {
+        message_id: 403,
+        message_thread_id: 1,
+        is_topic_message: true,
+        chat: { id: 500001, type: 'private' },
+        from: { id: 500001, is_bot: false, first_name: 'Maya' },
+        date: nowSec + 2,
+        text: 'quick question in general'
+      }
+    })
+
+    expect(topicA).toMatchObject({
+      kind: 'message',
+      externalId: 'telegram:100001001:500001:topic:400',
+      target: { kind: 'topic', threadId: 400 }
+    })
+    expect(topicB).toMatchObject({
+      kind: 'message',
+      externalId: 'telegram:100001001:500001:topic:405',
+      target: { kind: 'topic', threadId: 405 }
+    })
+    expect(general).toMatchObject({
+      kind: 'message',
+      externalId: 'telegram:100001001:500001:dm',
+      target: { kind: 'dm' }
+    })
+  })
+
+  it('keeps forum General quote-replies out of topics while preserving real forum topic routing and replies', async () => {
+    const scout = makeBot('bot-scout', 'Scout')
+    const { router, stateStore, nowRef } = createRouter([scout])
+    const nowSec = Math.floor(nowRef.value / 1000)
+    const fake = new FakeTelegramServer()
+    servers.push(fake)
+    const baseUrl = await fake.start()
+    fake.registerBot(SCOUT_CRED.botToken, {
+      id: 100001001,
+      is_bot: true,
+      first_name: 'Scout',
+      username: SCOUT_CRED.botUsername
+    })
+    const client = new TelegramBotApiClient({ token: SCOUT_CRED.botToken, apiBaseUrl: baseUrl })
+    const forumChat = {
+      id: -100777,
+      type: 'supergroup' as const,
+      is_forum: true,
+      title: 'Build Forum'
+    }
+    const owner = { id: 500001, is_bot: false, first_name: 'Maya' }
+    const teammate = { id: 700001, is_bot: false, first_name: 'Priya' }
+    const botUser = { id: 100001001, is_bot: true, first_name: 'Scout' }
+
+    // Mention in General starts a chain; unmentioned messages in General stay ignored.
+    const generalMention = await router.routeUpdate(SCOUT_CRED, {
+      update_id: 40,
+      message: {
+        message_id: 510,
+        chat: forumChat,
+        from: owner,
+        date: nowSec,
+        text: `@${SCOUT_CRED.botUsername} check macOS build`
+      }
+    })
+    expect(generalMention).toMatchObject({
+      kind: 'message',
+      externalId: 'telegram:100001001:-100777:chain:510',
+      target: { kind: 'chain', rootMessageId: 510 }
+    })
+
+    const unmentionedGeneral = await router.routeUpdate(SCOUT_CRED, {
+      update_id: 41,
+      message: {
+        message_id: 511,
+        chat: forumChat,
+        from: owner,
+        date: nowSec + 1,
+        text: 'plain follow-up without mention or reply'
+      }
+    })
+    expect(unmentionedGeneral.kind).toBe('ignore')
+
+    // Quote-reply to the root message in General sets message_thread_id=510 without is_topic_message.
+    const generalRootReply = await router.routeUpdate(SCOUT_CRED, {
+      update_id: 42,
+      message: {
+        message_id: 512,
+        message_thread_id: 510,
+        chat: forumChat,
+        from: owner,
+        date: nowSec + 2,
+        text: 'and check windows too',
+        reply_to_message: { message_id: 510, chat: forumChat, from: owner, date: nowSec }
+      }
+    })
+    expect(generalRootReply).toMatchObject({
+      kind: 'message',
+      externalId: 'telegram:100001001:-100777:chain:510',
+      target: { kind: 'chain', rootMessageId: 510 }
+    })
+    if (generalRootReply.kind !== 'message') {
+      throw new Error('Expected General root quote-reply to route')
+    }
+    const [botReply] = await deliverTelegramAnswer({
+      client,
+      stateStore,
+      externalId: generalRootReply.externalId,
+      target: generalRootReply.target,
+      markdown: 'Windows is green.',
+      botName: 'Scout',
+      replyToMessageId: 512
+    })
+    const generalSend = fake.recordedCalls.at(-1)
+    expect(generalSend?.method).toBe('sendMessage')
+    expect(generalSend?.body.message_thread_id).toBeUndefined()
+    expect(generalSend?.body.reply_parameters).toMatchObject({ message_id: 512 })
+
+    // Quote-reply to the bot's reply in General still carries message_thread_id=510 without is_topic_message.
+    const generalBotReply = await router.routeUpdate(SCOUT_CRED, {
+      update_id: 43,
+      message: {
+        message_id: 513,
+        message_thread_id: 510,
+        chat: forumChat,
+        from: owner,
+        date: nowSec + 3,
+        text: 'what about linux?',
+        reply_to_message: {
+          message_id: botReply!.message_id,
+          chat: forumChat,
+          from: botUser,
+          date: nowSec + 2
+        }
+      }
+    })
+    expect(generalBotReply).toMatchObject({
+      kind: 'message',
+      externalId: 'telegram:100001001:-100777:chain:510',
+      target: { kind: 'chain', rootMessageId: 510 }
+    })
+
+    // Quote-replying to someone else's unbound message in General with @mention stays in General (no topic id).
+    const generalQuoteSomeoneWithMention = await router.routeUpdate(SCOUT_CRED, {
+      update_id: 44,
+      message: {
+        message_id: 521,
+        message_thread_id: 520,
+        chat: forumChat,
+        from: owner,
+        date: nowSec + 4,
+        text: `@${SCOUT_CRED.botUsername} explain this`,
+        reply_to_message: { message_id: 520, chat: forumChat, from: teammate, date: nowSec }
+      }
+    })
+    expect(generalQuoteSomeoneWithMention).toMatchObject({
+      kind: 'message',
+      externalId: 'telegram:100001001:-100777:chain:521',
+      target: { kind: 'chain', rootMessageId: 521 }
+    })
+    if (generalQuoteSomeoneWithMention.kind !== 'message') {
+      throw new Error('Expected General @mention quote-reply to route')
+    }
+    await deliverTelegramAnswer({
+      client,
+      stateStore,
+      externalId: generalQuoteSomeoneWithMention.externalId,
+      target: generalQuoteSomeoneWithMention.target,
+      markdown: 'Explained.',
+      botName: 'Scout',
+      replyToMessageId: 521
+    })
+    expect(fake.recordedCalls.at(-1)?.body.message_thread_id).toBeUndefined()
+
+    // Quote-replying to someone else's unbound message in General without @mention stays ignored.
+    const generalQuoteSomeoneUnmentioned = await router.routeUpdate(SCOUT_CRED, {
+      update_id: 45,
+      message: {
+        message_id: 522,
+        message_thread_id: 520,
+        chat: forumChat,
+        from: owner,
+        date: nowSec + 5,
+        text: 'good catch',
+        reply_to_message: { message_id: 520, chat: forumChat, from: teammate, date: nowSec }
+      }
+    })
+    expect(generalQuoteSomeoneUnmentioned.kind).toBe('ignore')
+
+    // A message in a real topic (is_topic_message: true) still routes to that topic and sends with its topic id.
+    const realTopicMention = await router.routeUpdate(SCOUT_CRED, {
+      update_id: 46,
+      message: {
+        message_id: 621,
+        message_thread_id: 620,
+        is_topic_message: true,
+        chat: forumChat,
+        from: owner,
+        date: nowSec + 6,
+        text: `@${SCOUT_CRED.botUsername} track release`,
+        reply_to_message: { message_id: 620, chat: forumChat, from: teammate, date: nowSec - 10 }
+      }
+    })
+    expect(realTopicMention).toMatchObject({
+      kind: 'message',
+      externalId: 'telegram:100001001:-100777:topic:620',
+      target: { kind: 'topic', threadId: 620 }
+    })
+    if (realTopicMention.kind !== 'message') {
+      throw new Error('Expected real topic mention to route')
+    }
+    const [topicBotReply] = await deliverTelegramAnswer({
+      client,
+      stateStore,
+      externalId: realTopicMention.externalId,
+      target: realTopicMention.target,
+      markdown: 'Tracking.',
+      botName: 'Scout'
+    })
+    expect(fake.recordedCalls.at(-1)?.body.message_thread_id).toBe(620)
+
+    // A quote-reply inside a real topic still routes to that topic (and replying to another user is still detected).
+    const realTopicReplyToBot = await router.routeUpdate(SCOUT_CRED, {
+      update_id: 47,
+      message: {
+        message_id: 622,
+        message_thread_id: 620,
+        is_topic_message: true,
+        chat: forumChat,
+        from: owner,
+        date: nowSec + 7,
+        text: 'add canary check too',
+        reply_to_message: {
+          message_id: topicBotReply!.message_id,
+          chat: forumChat,
+          from: botUser,
+          date: nowSec + 6
+        }
+      }
+    })
+    expect(realTopicReplyToBot).toMatchObject({
+      kind: 'message',
+      externalId: 'telegram:100001001:-100777:topic:620',
+      target: { kind: 'topic', threadId: 620 }
+    })
+
+    const realTopicReplyToOther = await router.routeUpdate(SCOUT_CRED, {
+      update_id: 48,
+      message: {
+        message_id: 623,
+        message_thread_id: 620,
+        is_topic_message: true,
+        chat: forumChat,
+        from: owner,
+        date: nowSec + 8,
+        text: 'thanks Priya',
+        reply_to_message: { message_id: 625, chat: forumChat, from: teammate, date: nowSec + 5 }
+      }
+    })
+    expect(realTopicReplyToOther.kind).toBe('ignore')
   })
 })
