@@ -35854,7 +35854,6 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "Geri taşı",
-      "moveBackToMain": "Ana pencereye taşı",
       "moveBackToProject": "Proje penceresine geri taşı",
       "moveBackToBot": "Bot penceresine geri taşı"
     },

@@ -35646,7 +35646,6 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "移回",
-      "moveBackToMain": "移至主視窗",
       "moveBackToProject": "移回專案視窗",
       "moveBackToBot": "移回機器人視窗"
     },

@@ -80,7 +80,6 @@ export async function quiesceAndCommitLoop(params: {
     readonly heldInputByPty: ReadonlyMap<string, readonly MainHeldPtyInputSegment[]>
     readonly deliveredHeldPtys: Set<string>
     readonly quiescedWorkspacesBySource: ReadonlyMap<string, ReadonlySet<WorkspaceIdentity>>
-    readonly allowReQuiesce: boolean
   }) => CommitOwnershipTransferResult
 }): Promise<{ readonly ok: true } | { readonly ok: false; readonly code: ClaimRefusalCode }> {
   const { state, ports, locked, quiesceTimeoutMs, targetWindowKey, skipQuiesceForWindows, commit } =
@@ -148,8 +147,7 @@ export async function quiesceAndCommitLoop(params: {
       const attempt = commit({
         heldInputByPty,
         deliveredHeldPtys,
-        quiescedWorkspacesBySource,
-        allowReQuiesce: round < MAX_REQUIESCE_ROUNDS
+        quiescedWorkspacesBySource
       })
       if (!attempt.ok && attempt.code === 'needs_quiesce') {
         for (const change of attempt.unquiescedChanges) {

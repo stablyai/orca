@@ -35835,7 +35835,6 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "되돌리기",
-      "moveBackToMain": "기본 창으로 이동",
       "moveBackToProject": "프로젝트 창으로 되돌리기",
       "moveBackToBot": "봇 창으로 되돌리기"
     },

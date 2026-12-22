@@ -332,4 +332,40 @@ describe('mixed sidebar windows', () => {
     await vi.waitFor(() => expect(closedWindows).toEqual([alone]))
     expect(claimsOf(alone)).toBeUndefined()
   })
+
+  it('refuses Move Back, keeping the window, while something in it is still unsaved on the last pass', async () => {
+    const { service, closedWindows, setOnRequestRelease } = makeMixedHarness()
+    const win = await service.claim(botClaim('bot-1', BOT_1_HOME), 'new-window', { cause: 'user' })
+    if (!win.ok) {
+      throw new Error(win.code)
+    }
+    const arriving = [WS_1, WS_2, WS_3]
+    setOnRequestRelease(async (windowKey) => {
+      const next = windowKey === win.windowKey ? arriving.shift() : undefined
+      if (next) {
+        await service.claim(wsClaim(next), { windowKey }, { cause: 'user' })
+      }
+    })
+    const released = await service.release(win.windowKey)
+    expect(arriving).toEqual([])
+    expect(released.ok).toBe(false)
+    expect(closedWindows).toEqual([])
+    expect(service.ownerOf(workspaceIdentityOf(HOST, WS_3))).toBe(win.windowKey)
+  })
+
+  it('leaves everything in its window when Main closes during a move to Main', async () => {
+    const { service, closedWindows, liveWindows, readyWindows, setOnRequestRelease } =
+      makeMixedHarness()
+    const win = await service.claim(wsClaim(WS_1), 'new-window', { cause: 'user' })
+    if (!win.ok) {
+      throw new Error(win.code)
+    }
+    setOnRequestRelease(() => {
+      liveWindows.delete(MAIN_WINDOW_KEY)
+      readyWindows.delete(MAIN_WINDOW_KEY)
+    })
+    expect((await service.release(win.windowKey)).ok).toBe(false)
+    expect(closedWindows).toEqual([])
+    expect(service.ownerOf(workspaceIdentityOf(HOST, WS_1))).toBe(win.windowKey)
+  })
 })

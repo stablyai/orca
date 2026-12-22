@@ -14,7 +14,6 @@ import {
   claimWindowItems,
   focusWindowByKey,
   isMainWindow,
-  releaseWindowItem,
   releaseWindowItems
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { formatBotClaimRefusal } from '@/runtime/window-ownership/window-ownership-toast-labels'
@@ -24,6 +23,10 @@ import {
   type WindowOwnershipSnapshot
 } from '../../../../shared/window-ownership/window-claims'
 import type { WindowMoveDestination } from '../../../../shared/window-ownership/window-ownership-contracts'
+import {
+  landsOnlyInMain,
+  releaseDestinationsOf
+} from '../../../../shared/window-ownership/window-release-destinations'
 
 /** Window actions section for a multi-selected Bots sidebar batch menu. */
 export function BotBatchWindowMenuItems({
@@ -91,9 +94,7 @@ export function BotBatchWindowMenuItems({
 
   const handleMoveBack = (): void => {
     const clear = onClearSelection
-    const work = soleTargetWindowKey
-      ? releaseWindowItem(soleTargetWindowKey)
-      : releaseWindowItems(poppedDirectClaims)
+    const work = releaseWindowItems(poppedDirectClaims, soleTargetWindowKey ?? undefined)
     void work
       .then((ok) => {
         if (ok) {
@@ -152,11 +153,13 @@ export function BotBatchWindowMenuItems({
           })
       : t('sidebar.windowMenu.openInNewWindow', 'Open in New Window')
 
-  const moveBackLabel = allEligiblePopped
-    ? t('sidebar.windowMenu.moveBackToMainWindow', 'Move to Main Window')
-    : t('sidebar.windowMenu.moveCountBackToMainWindow', 'Move {{count}} to Main Window', {
-        count: poppedDirectClaims.length
-      })
+  const moveBackLabel = !landsOnlyInMain(releaseDestinationsOf(poppedDirectClaims, snapshot))
+    ? t('tabWindow.moveBack', 'Move Back')
+    : allEligiblePopped
+      ? t('sidebar.windowMenu.moveBackToMainWindow', 'Move to Main Window')
+      : t('sidebar.windowMenu.moveCountBackToMainWindow', 'Move {{count}} to Main Window', {
+          count: poppedDirectClaims.length
+        })
 
   return (
     <>
@@ -168,7 +171,7 @@ export function BotBatchWindowMenuItems({
           </ContextMenuItem>
           <ContextMenuItem onSelect={handleMoveBack}>
             <LogIn className="size-3.5 rotate-180" />
-            {t('sidebar.windowMenu.moveBackToMainWindow', 'Move to Main Window')}
+            {moveBackLabel}
           </ContextMenuItem>
         </>
       ) : (

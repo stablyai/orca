@@ -4,6 +4,10 @@ import {
   type WindowOwnershipSnapshot,
   type WindowWorkspaceRef
 } from '../../../shared/window-ownership/window-claims'
+import {
+  landsOnlyInMain,
+  windowReleaseDestinations
+} from '../../../shared/window-ownership/window-release-destinations'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import {
   canMoveWorkspaceToNewWindowFromFocused,
@@ -133,6 +137,16 @@ export function canMoveFocusedWindowBackToMain(): boolean {
   )
 }
 
+export function focusedWindowMovesBackOnlyToMain(): boolean {
+  const ownership = resolveWindowMenuOwnership()
+  const focusedKey = focusedFullWindow()?.windowKey
+  return (
+    !ownership ||
+    focusedKey === undefined ||
+    landsOnlyInMain(windowReleaseDestinations(focusedKey, ownership.claimsSnapshot()))
+  )
+}
+
 export function buildWindowMenuState(): AppWindowMenuState {
   const ownership = resolveWindowMenuOwnership()
   const canMoveWorkspaceToNewWindow = canMoveFocusedWorkspaceToNewWindow()
@@ -179,6 +193,7 @@ export function buildWindowMenuState(): AppWindowMenuState {
       sendToFocusedFullWindow('ui:moveActiveTabToNewWindow')
     },
     canMoveBackToMainWindow,
+    moveBackLandsOnlyInMain: focusedWindowMovesBackOnlyToMain(),
     onMoveBackToMainWindow: () => {
       const currentOwnership = resolveWindowMenuOwnership()
       const currentFocused = focusedFullWindow()

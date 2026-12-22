@@ -32,6 +32,7 @@ type ActiveHighlight = {
   readonly targetWindowKey: string
   readonly state: WindowDropHighlight['state']
   readonly label?: WindowDropLabel
+  readonly nameWithheld: boolean
   readonly detachWatchers: () => void
 }
 
@@ -108,9 +109,12 @@ export function createWindowDropHighlightCoordinator(deps: {
   // While the dragged row itself is visible, the target draws only its outline.
   const showActive = ({ sourceWebContentsId, targetWindowKey, state, label }: ActiveHighlight) => {
     const rowShown = floatingRow?.isShownFor(sourceWebContentsId)
+    // Decided again on every send: the target may have got a shared bot since the last one.
+    const named =
+      state === 'allowed' && label && !holdsSharedBot(targetWindowKey, core.currentClaimsSnapshot())
     sendState(
       targetWindowKey,
-      rowShown ? { state, rowShown } : label ? { state: 'allowed', label } : { state }
+      rowShown ? { state, rowShown } : named ? { state, label } : { state }
     )
     floatingRow?.setRefused(sourceWebContentsId, state === 'refused')
   }
@@ -204,10 +208,12 @@ export function createWindowDropHighlightCoordinator(deps: {
         snapshot,
         isWindowLive
       })
+      const nameWithheld = holdsSharedBot(target, snapshot)
       if (
         active?.sourceWebContentsId === source.webContentsId &&
         active.targetWindowKey === target &&
-        active.state === state
+        active.state === state &&
+        active.nameWithheld === nameWithheld
       ) {
         return
       }
@@ -226,7 +232,8 @@ export function createWindowDropHighlightCoordinator(deps: {
         sourceWebContentsId: source.webContentsId,
         targetWindowKey: target,
         state,
-        label: state === 'refused' || holdsSharedBot(target, snapshot) ? undefined : session?.label,
+        label: session?.label,
+        nameWithheld,
         detachWatchers: attachWatchers(source, targetEntry)
       }
       showActive(active)
