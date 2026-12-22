@@ -17,13 +17,20 @@ if (token) {
   headers.Authorization = `Bearer ${token}`
 }
 
-async function fetchJson(url) {
-  const response = await fetch(url, { headers })
+async function queryGitHub(query, variables) {
+  const response = await fetch('https://api.github.com/graphql', {
+    method: 'POST',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ query, variables })
+  })
   if (!response.ok) {
     throw new Error(`GitHub API request failed: ${response.status} ${response.statusText}`)
   }
-
-  return response.json()
+  const { data, errors } = await response.json()
+  if (errors?.length) {
+    throw new Error(`Incomplete GitHub response: ${errors[0].message}`)
+  }
+  return data
 }
 
 // Why rules releases are excluded: every running app fetches them every few hours, so they
@@ -43,22 +50,78 @@ export function countReleaseDownloads(releases) {
   return total
 }
 
-async function getTotalReleaseDownloads() {
-  let page = 1
-  let total = 0
-
-  while (true) {
-    const releases = await fetchJson(
-      `https://api.github.com/repos/${repository}/releases?per_page=100&page=${page}`
-    )
-
-    if (releases.length === 0) {
-      return total
+// GitHub's default release listing stops at 1,000. Explicit creation order gives stable cursors.
+const releasesQuery = `
+  query($owner: String!, $name: String!, $after: String) {
+    repository(owner: $owner, name: $name) {
+      releases(first: 20, after: $after, orderBy: {field: CREATED_AT, direction: ASC}) {
+        totalCount
+        pageInfo { hasNextPage endCursor }
+        nodes {
+          id
+          tag_name: tagName
+          draft: isDraft
+          releaseAssets(first: 50) {
+            nodes { download_count: downloadCount }
+            pageInfo { hasNextPage endCursor }
+          }
+        }
+      }
     }
+  }`
 
-    total += countReleaseDownloads(releases)
-    page += 1
+const assetsQuery = `
+  query($id: ID!, $after: String!) {
+    node(id: $id) {
+      ... on Release {
+        releaseAssets(first: 100, after: $after) {
+          nodes { download_count: downloadCount }
+          pageInfo { hasNextPage endCursor }
+        }
+      }
+    }
+  }`
+
+function nextCursor({ hasNextPage, endCursor }, after) {
+  if (hasNextPage && (!endCursor || endCursor === after)) {
+    throw new Error('GitHub did not advance the page cursor')
   }
+  return hasNextPage ? endCursor : null
+}
+
+async function getReleaseAssets({ id, releaseAssets }) {
+  const assets = [...releaseAssets.nodes]
+  let after = nextCursor(releaseAssets.pageInfo)
+  while (after) {
+    const { node } = await queryGitHub(assetsQuery, { id, after })
+    assets.push(...node.releaseAssets.nodes)
+    after = nextCursor(node.releaseAssets.pageInfo, after)
+  }
+  return assets
+}
+
+async function getTotalReleaseDownloads() {
+  const [owner, name] = repository.split('/')
+  const seen = new Set()
+  let after = null
+  let total = 0
+  do {
+    const data = await queryGitHub(releasesQuery, { owner, name, after })
+    const { nodes, pageInfo, totalCount } = data.repository.releases
+    for (const release of nodes) {
+      if (seen.has(release.id)) {
+        throw new Error(`Duplicate release: ${release.tag_name}`)
+      }
+      seen.add(release.id)
+      const assets = await getReleaseAssets(release)
+      total += countReleaseDownloads([{ ...release, assets }])
+    }
+    after = nextCursor(pageInfo, after)
+    if (!after && seen.size !== totalCount) {
+      throw new Error(`Read ${seen.size} of ${totalCount} releases`)
+    }
+  } while (after)
+  return total
 }
 
 function formatDownloads(total) {
