@@ -2,7 +2,7 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { memo, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { useShallow } from '@/store/shallow'
 import {
   registerAgentSubjectReadCapture,
@@ -40,9 +40,10 @@ import {
   readBotBackgroundSessionTabs,
   subscribeBotBackgroundSessionTabs
 } from '../../../bots/bot-background-sessions'
+import { useSharedBotTablessAttention } from './shared-bot-tabless-attention'
 
 /** Subscribe per open tab: attention needs that tab’s surface/liveness, and reading it retires its host-pushed phone alerts. */
-function StructuredAgentSessionAttention({
+const StructuredAgentSessionAttention = memo(function StructuredAgentSessionAttention({
   tab,
   owner
 }: {
@@ -51,7 +52,7 @@ function StructuredAgentSessionAttention({
 }): React.JSX.Element | null {
   const target = useMemo(() => structuredAgentSessionTargetForHost(owner), [owner])
   return target ? <StructuredAgentSessionOwnedAttention tab={tab} target={target} /> : null
-}
+})
 
 function StructuredAgentSessionOwnedAttention({
   tab,
@@ -313,6 +314,7 @@ export function StructuredAgentSessionAttentionBridge(): React.JSX.Element | nul
       return true
     })
   }, [tabs, background])
+  useSharedBotTablessAttention()
   return sessions.length ? <SessionAttentionTargets sessions={sessions} /> : null
 }
 

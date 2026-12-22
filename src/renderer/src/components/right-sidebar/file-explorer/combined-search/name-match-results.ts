@@ -159,8 +159,20 @@ export function findNameMatches({
       continue
     }
     total += 1
+    // A longer path cannot beat a basename hit even if its own basename matches.
+    const full = kept.length === limit
+    if (full) {
+      const last = kept.at(-1)
+      if (last?.nameHit && relativePath.length > last.relativePath.length) {
+        continue
+      }
+    }
     const nameStart = getBasenameStart(relativePath)
-    const lowerName = relativePath.slice(nameStart).toLowerCase()
+    // A lowercase mapping can expand a directory segment.
+    const lowerName =
+      lowerPath.length === relativePath.length
+        ? lowerPath.slice(nameStart)
+        : relativePath.slice(nameStart).toLowerCase()
     const candidate = {
       relativePath,
       nameStart,
@@ -170,7 +182,7 @@ export function findNameMatches({
       kept.push(candidate)
       continue
     }
-    if (kept.length === limit && compareRanked(candidate, kept[limit - 1]) >= 0) {
+    if (full && compareRanked(candidate, kept[limit - 1]) >= 0) {
       continue
     }
     let index = kept.length

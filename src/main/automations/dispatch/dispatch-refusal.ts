@@ -72,7 +72,9 @@ export async function describeStoppedWslDistroRefusal(
   const blocked = await blockedWslDistroForPath(target.cwd, wslDistro)
   if (blocked?.state === 'offline') {
     // An offline bridge project (slice 10): no start lifts it, so the copy names Move or Remove.
-    return automationRunFailure('wslBridgeOffline', { distro: blocked.distro })
+    return automationRunFailure(blocked.drive ? 'wslBridgeOfflineDrive' : 'wslBridgeOffline', {
+      distro: blocked.distro
+    })
   }
   return blocked ? automationRunFailure('wslDistroStopped', { distro: blocked.distro }) : null
 }
@@ -80,10 +82,12 @@ export async function describeStoppedWslDistroRefusal(
 /** A tick's refusal: the synchronous reasons, then a stopped WSL distro (an async read). */
 export async function describeScheduledTickRefusal(
   store: Store,
-  input: Parameters<typeof describeScheduledRefusal>[0]
+  input: Parameters<typeof describeScheduledRefusal>[0] & { command?: Automation['command'] }
 ): Promise<AutomationRunFailure | null> {
+  // Commands run in main, so they need no launcher.
+  const canDispatch = input.canDispatch || Boolean(input.command)
   return (
-    describeScheduledRefusal(input) ??
+    describeScheduledRefusal({ target: input.target, canDispatch }) ??
     (input.target.ok ? await describeStoppedWslDistroRefusal(store, input.target) : null)
   )
 }

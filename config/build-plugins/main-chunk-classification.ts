@@ -1,7 +1,8 @@
 import {
   PACKED_BACKEND_AGENT_SESSION_CHUNK,
   PACKED_BACKEND_ORCHESTRATION_DB_CHUNK,
-  PACKED_BACKEND_WORKSPACE_CLEANUP_CHUNK
+  PACKED_BACKEND_WORKSPACE_CLEANUP_CHUNK,
+  TERMINAL_EMULATION_CHUNK
 } from './main-chunk-classification-rules'
 import {
   classifyMainLazyChunk,
@@ -22,6 +23,7 @@ export type MainChunkGraphSets = {
   agentSessionStartupRpcIds: Set<string>
   orchestrationDbIds: Set<string>
   workspaceCleanupRunnerIds: Set<string>
+  terminalEmulationIds: Set<string>
   workerCoreIds: Set<string>
   lightweightWorkerIds: Set<string>
   watchdogWorkerIds: Set<string>
@@ -32,6 +34,7 @@ export type MainChunkGraphSets = {
   zodIsolatedWorkerIds: Set<string>
   zodIsolatedStaticIds: Set<string>
   daemonIds: Set<string>
+  nonDaemonIds: Set<string>
   cliIds: Set<string>
   profileIndexIds: Set<string>
   unpackedWorkerIds: Set<string>
@@ -146,6 +149,17 @@ export function classifyMainBuildModule(
       ? `${UNPACKED_CHUNK_PREFIX}workers-zod-light-startup`
       : `${UNPACKED_CHUNK_PREFIX}workers-zod-light`
   }
+  if (
+    sets.terminalEmulationIds.has(id) &&
+    !isMainStatic &&
+    !isDesktopStatic &&
+    !sets.cliIds.has(id) &&
+    !sets.zodIsolatedWorkerIds.has(id) &&
+    !sets.unpackedWorkerIds.has(id) &&
+    !sets.packedWorkerIds.has(id)
+  ) {
+    return TERMINAL_EMULATION_CHUNK
+  }
   if (sets.daemonIds.has(id) && sets.zodIsolatedWorkerIds.has(id)) {
     return `${UNPACKED_CHUNK_PREFIX}daemon-zod-isolated`
   }
@@ -153,7 +167,8 @@ export function classifyMainBuildModule(
     if (isMainStatic) {
       return `${UNPACKED_CHUNK_PREFIX}daemon-startup`
     }
-    return isDesktopStatic
+    // Only the two daemon entries may reach the bootstrap chunk. Shared helpers include the Firefox LZ4 decoder.
+    return sets.nonDaemonIds.has(id)
       ? `${UNPACKED_CHUNK_PREFIX}daemon-desktop`
       : `${UNPACKED_CHUNK_PREFIX}daemon`
   }

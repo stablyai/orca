@@ -23,6 +23,8 @@ const RELAY_GC_CLAIM_SUFFIX = '.gc-claim'
 const RELAY_GC_OWNER_NAME = '.gc-owner'
 // Ten minutes exceeds bounded rename/launch handoffs while permitting crashed-claim recovery.
 const RELAY_GC_CLAIM_STALE_SECONDS = 10 * 60
+// Matches the install lock's own wait-progress cadence.
+const CLAIM_WAIT_REPORT_MS = 60_000
 
 export function relayGcClaimPath(remoteRelayDir: string): string {
   return `${remoteRelayDir}${RELAY_GC_CLAIM_SUFFIX}`
@@ -196,7 +198,8 @@ export class RelayGcClaimBusyError extends Error {
  * Waits for a GC claim to clear, stealing it once stale. `deadlineAt` (a Date.now() time) bounds
  * the wait: an error that never clears (an unreadable probe, a failing steal) reads as "claimed"
  * on every pass, and must not hold a connect, and every connect queued behind it, forever.
- * Past the deadline it throws `busyError()`, else a RelayGcClaimBusyError.
+ * Past the deadline it throws `busyError()`, else a RelayGcClaimBusyError. `onClaimed` reports a
+ * held claim (on the first held pass, then each minute) with the time left before it gives up.
  */
 export async function waitForRelayGcClaimRelease(
   conn: RemoteInstallTransport,
@@ -205,9 +208,15 @@ export async function waitForRelayGcClaimRelease(
   signal?: AbortSignal,
   {
     deadlineAt = Date.now() + RELAY_GC_CLAIM_STALE_SECONDS * 1000 + 60_000,
-    busyError
-  }: { deadlineAt?: number; busyError?: () => Error } = {}
+    busyError,
+    onClaimed
+  }: {
+    deadlineAt?: number
+    busyError?: () => Error
+    onClaimed?: (givesUpInMs: number) => void
+  } = {}
 ): Promise<void> {
+  let lastReportAt = Number.NEGATIVE_INFINITY
   while (true) {
     // A transport that refuses every command (a stopped distro's no-boot fence) would read
     // "claimed" until the deadline; its refusal ends the wait at once.
@@ -220,6 +229,10 @@ export async function waitForRelayGcClaimRelease(
     signal?.throwIfAborted()
     if (!claimed) {
       return
+    }
+    if (onClaimed && Date.now() - lastReportAt >= CLAIM_WAIT_REPORT_MS) {
+      lastReportAt = Date.now()
+      onClaimed(Math.max(0, deadlineAt - lastReportAt))
     }
     const claimPath = relayGcClaimPath(remoteRelayDir)
     const recovered = await stealInstallLock(conn, host, claimPath, RELAY_GC_CLAIM_STALE_SECONDS, {

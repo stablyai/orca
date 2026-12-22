@@ -51,6 +51,8 @@ export abstract class AgentBrowserBridgeActionEffects extends AgentBrowserBridge
         const error = this.browserManager.getBrowserPageLoadError(browserPageId)
         return error ? `${error.description} (${error.code})` : null
       },
+      httpStatus: () => this.browserManager.getBrowserPageHttpStatus(browserPageId),
+      authNoticeProfile: () => this.resolveAuthNoticeProfile(browserPageId),
       hasDeltaBaseline: () => {
         const session = this.sessions.get(sessionName)
         return session?.hasDeltaBaseline === true && !this.isDaemonIdledOut(session)
