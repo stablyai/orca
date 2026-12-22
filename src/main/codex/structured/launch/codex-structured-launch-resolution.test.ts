@@ -6,6 +6,7 @@ import {
   readFileSync,
   rmSync,
   unlinkSync,
+  utimesSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -245,6 +246,8 @@ describe('Codex history across account switches', () => {
     'matching copy',
     '10/20/30',
     'missing first',
+    'stale rewind',
+    'behind last account',
     ...(canDeny ? ['unreadable'] : [])
   ])('resumes a moved chat with separate history (%s)', async (mode) => {
     const root = mkdtempSync(join(tmpdir(), 'codex-account-switch-'))
@@ -330,6 +333,36 @@ describe('Codex history across account switches', () => {
       await run(homeB, homeC)
       expect(readFileSync(at(homeC), 'utf8')).toBe('one\n')
       expect(readFileSync(branch(homeC), 'utf8')).toBe('existing branch\n')
+      return
+    }
+    if (mode === 'stale rewind') {
+      const branch2 = (home: string) =>
+        at(home).replace('.jsonl', '_01a1873b-dd61-7641-926c-60dddd810889.jsonl')
+      write(homeB, 'one\n')
+      write(homeC, 'one\n')
+      writeFileSync(branch(homeA), 'rewind-1\n')
+      writeFileSync(branch(homeC), 'rewind-1\n')
+      writeFileSync(branch(homeB), 'rewind-1\nturn-on-b\n')
+      writeFileSync(branch2(homeB), 'rewind-2\n')
+      for (const file of [at(homeA), branch(homeA), at(homeC), branch(homeC)]) {
+        utimesSync(file, 1_700_000_000, 1_700_000_000)
+      }
+      for (const file of [at(homeB), branch(homeB), branch2(homeB)]) {
+        utimesSync(file, 1_700_000_010, 1_700_000_010)
+      }
+      await run(homeB, homeC)
+      expect(readFileSync(at(homeC), 'utf8')).toBe('one\n')
+      expect(readFileSync(branch(homeC), 'utf8')).toBe('rewind-1\n')
+      expect(existsSync(branch2(homeC))).toBe(false)
+      return
+    }
+    if (mode === 'behind last account') {
+      write(homeB, 'one\n')
+      utimesSync(at(homeB), 1_700_000_000, 1_700_000_000)
+      write(homeA, 'one\ntwo\nthree\n')
+      utimesSync(at(homeA), 1_700_000_010, 1_700_000_010)
+      await run(homeB, homeC)
+      expect(readFileSync(at(homeC), 'utf8')).toBe('one\ntwo\nthree\n')
       return
     }
     if (mode === 'unreadable') {

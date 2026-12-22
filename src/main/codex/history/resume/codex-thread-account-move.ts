@@ -90,7 +90,7 @@ export async function moveCodexThreadIntoAccountHome(
     lastHome &&
     lastHome !== homes.fromHome &&
     lastHome !== homes.toHome &&
-    (await addLastAccountRollouts(first, lastHome, homes.toHome))
+    (await addLastAccountRollouts(first, lastHome, homes))
   ) {
     return
   }
@@ -100,19 +100,30 @@ export async function moveCodexThreadIntoAccountHome(
   }
 }
 
+async function newestMtime(rollouts: Map<string, string>): Promise<bigint> {
+  let newest = 0n
+  for (const path of rollouts.values()) {
+    const { mtimeNs } = await stat(path, { bigint: true })
+    newest = mtimeNs > newest ? mtimeNs : newest
+  }
+  return newest
+}
+
 async function addLastAccountRollouts(
   first: string,
   lastHome: string,
-  toHome: string
+  { fromHome, toHome }: { fromHome: string; toHome: string }
 ): Promise<boolean> {
   let installedFirst = false
   try {
-    const [source, target] = await Promise.all([
+    const [source, target, original] = await Promise.all([
       threadRollouts(lastHome, first),
-      threadRollouts(toHome, first)
+      threadRollouts(toHome, first),
+      threadRollouts(fromHome, first)
     ])
     const base = source.get(first)
-    if (!base) {
+    // The last account may never have run a turn since the original account did.
+    if (!base || (await newestMtime(original)) > (await newestMtime(source))) {
       return false
     }
     if (target.size) {
@@ -120,6 +131,14 @@ async function addLastAccountRollouts(
       const existing = target.get(first)
       if (!existing || !(await codexRolloutsMatch(base, existing))) {
         return false
+      }
+      if ([...source.keys()].some((id) => !target.has(id))) {
+        for (const [id, path] of target) {
+          const other = source.get(id)
+          if (id !== first && other && !(await codexRolloutsMatch(other, path))) {
+            return false
+          }
+        }
       }
     } else {
       await installRolloutIntoHome(await realpath(base), toHome)
