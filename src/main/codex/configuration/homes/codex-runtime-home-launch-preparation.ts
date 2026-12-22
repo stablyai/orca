@@ -1,3 +1,6 @@
+import type { TargetAccount } from '../../../runtime/agent-session/launch/structured-agent-account-route'
+import type { NamedLaunchOptions } from '../../../codex-accounts/runtime-home/routing/named-codex-launch-home'
+import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { agentHookHostSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
 import { readAgentHookAdmissionPhase } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
@@ -15,18 +18,23 @@ import type { CodexSettingsPromotionHomes } from '../settings/config-settings-pr
 import { syncSystemConfigIntoManagedCodexHome } from '../settings/codex-config-mirror'
 
 export function createCodexRuntimeHomeLaunchPreparation(deps: {
-  getRuntimeHome: () => Pick<CodexRuntimeHomeService, 'prepareForCodexLaunchAsync'> | null
+  getRuntimeHome: () =>
+    | (Pick<CodexRuntimeHomeService, 'prepareForCodexLaunchAsync'> &
+        Partial<Pick<CodexRuntimeHomeService, 'prepareNamedCodexLaunch'>>)
+    | null
   getSettings: () => GlobalSettings | undefined
 }) {
   return async (
     target?: CodexAccountSelectionTarget,
     launchEnv?: NodeJS.ProcessEnv,
-    launchContext?: CodexHomeLaunchContext
+    launchContext?: CodexHomeLaunchContext & Pick<NamedLaunchOptions, 'onVerified'>,
+    targetAccount?: TargetAccount
   ): Promise<string | null> => {
     const runtimeHome = deps.getRuntimeHome()
     if (!runtimeHome) {
       throw new Error('Codex runtime home service is not initialized')
     }
+    const verification: { check?: () => void } = {}
     let mirrorHomes: CodexSettingsPromotionHomes | undefined
     let configComplete = false
     let configResult: { value: boolean } | { error: unknown } | undefined
@@ -58,7 +66,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
     }
     try {
       // Propagate home failures: null selects the system account, which could launch the wrong identity (STA-4422).
-      const runtimeHomePath = await runtimeHome.prepareForCodexLaunchAsync(target, launchEnv, {
+      const options: NamedLaunchOptions = {
         unavailableManagedHomePath: launchContext?.unavailableManagedHomePath,
         assertHome: launchContext?.assertHome,
         reusePreparedLaunch: launchContext?.reusePreparedLaunch,
@@ -67,7 +75,28 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
           : (homes) => {
               mirrorHomes = homes
             }
-      })
+      }
+      let runtimeHomePath: string | null
+      if (targetAccount) {
+        if (target?.runtime === 'wsl' || !runtimeHome.prepareNamedCodexLaunch) {
+          throw launchAccountFencedError()
+        }
+        options.onVerified = (check) => {
+          verification.check = () => check(runtimeHomePath)
+          launchContext?.onVerified?.(check)
+        }
+        runtimeHomePath = await runtimeHome.prepareNamedCodexLaunch(
+          targetAccount,
+          launchEnv,
+          options
+        )
+        if (!verification.check) {
+          throw launchAccountFencedError()
+        }
+        verification.check()
+      } else {
+        runtimeHomePath = await runtimeHome.prepareForCodexLaunchAsync(target, launchEnv, options)
+      }
       if (launchContext?.reusePreparedLaunch) {
         configComplete = true
         return runtimeHomePath
@@ -76,11 +105,13 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
       const birthProof = target?.runtime !== 'wsl' && pendingAgentHookBirthProof()
       if (birthProof) {
         await birthProof
+        verification.check?.()
       }
       if (runtimeHomePath === null && target?.runtime !== 'wsl') {
         if (launchesCodex) {
           await reconcileCodexHooksForLaunch()
         }
+        verification.check?.()
         return null
       }
       const hookTarget =
@@ -130,6 +161,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
           pollForMarker: launchContext?.pollWindowsSandboxMarker !== false
         })
       }
+      verification.check?.()
       return runtimeHomePath
     } finally {
       if (!configComplete) {

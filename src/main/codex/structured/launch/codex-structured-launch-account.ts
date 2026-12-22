@@ -1,3 +1,5 @@
+import type { StructuredAgentLaunchBasis } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
+import type { NamedPreparation } from '../../../codex-accounts/runtime-home/routing/named-codex-launch-home'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { fileStatSignature } from '../../../filesystem/file-stat-signature'
 import { join } from 'node:path'
@@ -33,6 +35,7 @@ export type CodexPreparedLaunchAccount = {
   home: AgentSessionAccountHome
   route: AgentSessionLaunchedAccountRoute
   accountId?: string
+  checkNamed?: () => void
 }
 
 export function classifyPreparedCodexLaunchAccount(
@@ -91,17 +94,25 @@ export function verifyCodexLaunchAccountBinding(
 }
 
 export function codexRunAccount(
-  launch: { codexHome: string | null; launchAccount?: CodexLaunchAccountBinding },
+  launch: {
+    codexHome: string | null
+    launchAccount?: CodexLaunchAccountBinding
+    checkNamed?: () => void
+  },
   connection?: Pick<CodexAppServerConnection, 'relay' | 'launchAccount'>
 ): AgentSessionLaunchAccountProof {
+  launch.checkNamed?.()
   if (connection?.relay?.reattached === true || connection?.relay?.rebuilt === true) {
     return { kind: 'kept' }
   }
   const binding = connection?.launchAccount ?? launch.launchAccount
-  const codexHome = binding?.codexHome ?? launch.codexHome
+  const codexHome = launch.checkNamed
+    ? binding?.codexHome
+    : (binding?.codexHome ?? launch.codexHome)
   const route = binding?.route ?? 'unknown'
   return {
     kind: 'fresh',
+    ...(launch.checkNamed ? { preparedCodexHome: launch.codexHome } : {}),
     route,
     ...(codexHome
       ? { accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, codexHome) }
@@ -210,8 +221,24 @@ export async function codexReplayAccountMatches(
 type PrepareHome = NonNullable<RuntimeConstructionDependencies['prepareCodexStructuredLaunch']>
 export function fencedCodexLaunchPreparer(
   prepare: PrepareHome | null,
-  fence?: AgentSessionAccountHome
+  fence?: AgentSessionAccountHome,
+  named?: NamedPreparation
 ): PrepareHome | null {
+  if (named) {
+    const base = prepare
+    if (!base) {
+      throw launchAccountFencedError()
+    }
+    prepare = async (input) => {
+      const path = await base({
+        ...input,
+        targetAccount: named.targetAccount,
+        onVerified: named.onVerified
+      })
+      named.verify(path)
+      return path
+    }
+  }
   if (!fence) {
     return prepare
   }
@@ -232,4 +259,41 @@ export function fencedCodexLaunchPreparer(
     await assertHome(home)
     return home
   }
+}
+
+export async function resolvePreparedAccount(
+  basis: StructuredAgentLaunchBasis,
+  selection: AgentSessionAccountHome | CodexPreparedLaunchAccount | null | undefined,
+  environment?: NodeJS.ProcessEnv
+) {
+  const prepared = selection && 'home' in selection ? selection : null
+  if (basis.targetAccount && !prepared?.checkNamed) {
+    throw launchAccountFencedError()
+  }
+  const selectedHome = selection && 'home' in selection ? selection.home : selection
+  const accountHome = requireLegacyAgentSessionAccountHome(selectedHome ?? basis.record.accountHome)
+  const codexHome = accountHome.path || environment?.CODEX_HOME || getSystemCodexHomePath()
+  if (
+    basis.accountFence &&
+    (!selection || !(await codexReplayAccountMatches(basis.accountFence, { codexHome })))
+  ) {
+    throw launchAccountFencedError()
+  }
+  const launchAccount = verifyCodexLaunchAccountBinding(prepared, codexHome)
+  const checkNamed = prepared?.checkNamed
+  const target = basis.targetAccount
+  if (target) {
+    if (
+      !checkNamed ||
+      !target.current() ||
+      basis.start?.current() === false ||
+      (target.accountId === null
+        ? launchAccount.route !== 'system'
+        : launchAccount.route !== 'managed' || launchAccount.accountId !== target.accountId)
+    ) {
+      throw launchAccountFencedError()
+    }
+    checkNamed()
+  }
+  return { selectedHome, accountHome, codexHome, launchAccount, checkNamed }
 }

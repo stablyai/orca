@@ -1,3 +1,5 @@
+import { codexRunAccount } from '../../../codex/structured/launch/codex-structured-launch-account'
+import { PI_RPC_AGENT } from '../../../pi/rpc-agent-definition'
 import { writeFile } from 'node:fs/promises'
 import { claudeStateFile } from '../../../claude-accounts/sign-in/claude-account-folder'
 import { createClaudeAccountRouting } from '../host/testing/structured-agent-session-claude-account-routing.test-fixture'
@@ -152,29 +154,72 @@ it('preserves a kept child launch note account key on normal reattach so account
   }
 })
 
-it('refuses a bound Codex acquisition before another process starts', async () => {
-  const rig = await createQueuedMessageTestRig({ restartable: true })
-  try {
-    const { host, store } = rig
-    const { sessions, lifetime } = host.collaboratorsForTests()
-    await eventually(() => expect(sessions.get(SESSION)?.child?.phase).toBe('ready'))
-    await host.serialize(SESSION, () =>
-      lifetime.stopAgent(SESSION, { cause: 'evict', resting: true })
-    )
-    const fence = store.requireWritableRecord(SESSION).lease.runtimeFence
-    const result = await host.attach(QUEUED_RIG_CALLER, hostTestAttachParams(fence), {
-      targetAccount: { accountId: 'other', current: () => true }
+it.each(['match', 'wrong account', 'wrong home', 'kept'])(
+  'checks a named Codex proof and releases rejected starts: %s',
+  async (mode) => {
+    const home = '/profiles/a'
+    let running = false
+    const rig = await createQueuedMessageTestRig({
+      restartable: true,
+      wrapAdapter: (adapter) => ({
+        ...adapter,
+        acquire: async (input) => {
+          const acquired = await adapter.acquire(input)
+          if (!input.targetAccount) {
+            return acquired
+          }
+          running = true
+          const launchAccount =
+            mode === 'kept'
+              ? { kind: 'kept' as const }
+              : codexRunAccount({
+                  codexHome: home,
+                  checkNamed: () => {},
+                  launchAccount: {
+                    route: 'managed',
+                    accountId: mode === 'wrong account' ? 'b' : 'a',
+                    codexHome: mode === 'wrong home' ? '/profiles/b' : home
+                  }
+                })
+          return { ...acquired, launchAccount }
+        },
+        releaseAcquisition: async (input) => {
+          const released = await adapter.releaseAcquisition!(input)
+          if (released) {
+            running = false
+          }
+          return released
+        }
+      })
     })
-    expect(result).toMatchObject({
-      ok: false,
-      refusal: { details: { reason: 'accountSwitchInProgress' } }
-    })
-    expect(rig.starts).toHaveBeenCalledTimes(1)
-    expect(store.requireWritableRecord(SESSION).lease.ownerProcess).toBeNull()
-  } finally {
-    await rig.dispose()
+    try {
+      const { host, store } = rig
+      const { sessions, lifetime } = host.collaboratorsForTests()
+      await eventually(() => expect(sessions.get(SESSION)?.child?.phase).toBe('ready'))
+      await host.serialize(SESSION, () =>
+        lifetime.stopAgent(SESSION, { cause: 'evict', resting: true })
+      )
+      const fence = store.requireWritableRecord(SESSION).lease.runtimeFence
+      const result = await host.attach(QUEUED_RIG_CALLER, hostTestAttachParams(fence), {
+        targetAccount: { accountId: 'a', current: () => true }
+      })
+      expect(result.ok).toBe(mode === 'match')
+      expect(running).toBe(mode === 'match')
+      const record = store.requireWritableRecord(SESSION)
+      if (mode === 'match') {
+        expect(record.launchedAccount).toMatchObject({
+          route: 'managed',
+          accountId: 'a',
+          accountHome: { path: home }
+        })
+      } else {
+        expect(record.lease.ownerProcess).toBeNull()
+      }
+    } finally {
+      await rig.dispose()
+    }
   }
-})
+)
 
 it('binds the Claude launch to a saved profile independently of selection and replay authority', async () => {
   const rig = await createQueuedMessageTestRig({ agent: 'claude' })
@@ -211,6 +256,19 @@ it('binds the Claude launch to a saved profile independently of selection and re
       spawnToken: 'fresh',
       targetAccount: { accountId: 'b', current: () => true }
     }
+    const unsupported = composeStructuredLaunch(
+      PI_RPC_AGENT,
+      {
+        store: rig.store,
+        resolveWorkspacePath: async () => rig.root,
+        resolveBaseEnvironment: async () => ({}),
+        resolveAgentEnvironment: async () => ({})
+      },
+      async () => {
+        throw new Error('unexpected provider launch')
+      }
+    )
+    await expect(unsupported(input)).rejects.toMatchObject({ reason: 'accountSwitchInProgress' })
     const launch = await resolve(input)
     expect(launch.accountRecipe).toEqual({
       route: 'managed',

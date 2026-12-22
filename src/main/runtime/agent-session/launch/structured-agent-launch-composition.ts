@@ -269,8 +269,8 @@ export function composeStructuredLaunch<L>(
   part: StructuredAgentLaunchPartResolver<L>
 ): StructuredAgentLaunchResolver<L> {
   return async (input) => {
-    const { identity, spawnToken } = input
-    if (input.targetAccount && (definition.agent !== 'claude' || !input.targetAccount.current())) {
+    const { identity, spawnToken, targetAccount: target } = input
+    if (target && (!['claude', 'codex'].includes(definition.agent) || !target.current())) {
       throw launchAccountFencedError()
     }
     const resolved = await composedPart(definition, sources, part, input)
