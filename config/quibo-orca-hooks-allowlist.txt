@@ -16,8 +16,6 @@ src/preload/api-types.ts
 src/preload/index.ts
 src/shared/rpc-contract/rpc-params-catalog.generated.ts
 
-# Translations and package manifests
-src/renderer/src/i18n/en-runtime-required.json
-src/renderer/src/i18n/locales/
+# Package manifests
 package.json
 pnpm-lock.yaml

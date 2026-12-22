@@ -2,7 +2,7 @@
 
 Rule: **Quibo decides, Orca executes.** New Quibo code lives in Quibo-owned paths and reaches Orca through thin hooks.
 
-Orca's files are **not** unmodified on `main`: they carry the hooks, the Orca→Quibo rename and UI edits made before this plan. [Section 9](#9-the-wrapper-boundary-on-main) describes the real boundary and the rules. The other sections describe the target design, not necessarily what `main` does today.
+Orca's files are **not** unmodified on `main`: they carry the hooks, the Orca→Quibo name in some files, and older product edits. [Section 9](#9-the-wrapper-boundary-on-main) describes the real boundary and the rules. The other sections describe the target design, not necessarily what `main` does today.
 
 ## 1. Where things live (per-org Orca profiles)
 
@@ -149,77 +149,65 @@ Orca stays **signed out of Orca Cloud** (`connector-cloud`) on every profile. Sl
 
 ## 9. The wrapper boundary on `main`
 
-Measured on 2026-12-22 at `848522fedfa`, against upstream `53042fb6dba8`, the last Orca commit whose content is in `main`. Re-measure before quoting these numbers ([commands](#re-measure)).
+Quibo wraps Orca in four ways: its own folders, thin hooks in Orca files, a branding layer, and upstream syncs that are real merges. Numbers below compare Q-467 with upstream `4fe3b356d0d`, the last synced commit ([commands](#re-measure)).
 
 ### Quibo-owned paths
 
-None of these folders exist in upstream, so they cannot conflict in a sync.
+A path is Quibo-owned if it contains `quibo` or is in the list at the top of [`quibo-core-guard.mjs`](../../../config/scripts/quibo-core-guard.mjs) (mostly Notion, Factory and Library folders). The main ones:
 
-| Area         | Paths                                                                                                                                                              |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Packages     | `src/packages/quibo/`, `src/packages/quibo-engine/`                                                                                                                |
-| Plugin       | `resources/plugins/launch/quibo.quibo-factory/`                                                                                                                    |
-| Main process | `src/main/quibo-control-room/`, `src/main/quibo-providers/`, `src/main/quibo-usage/` (no app code imports it yet), `src/main/notion/`, `src/main/factory-workers/` |
-| IPC and RPC  | `src/main/ipc/notion/`, `src/main/runtime/integrations/notion/`, `src/main/runtime/rpc/methods/quibo/`, `src/main/runtime/rpc/methods/integrations/notion/`        |
-| Shared types | `src/shared/quibo/`, `src/shared/notion/`, `src/shared/factory-workers/`                                                                                           |
-| Renderer     | `quibo-shell/`, `quibo-sidebars/`, `quibo-hosts/`, `quibo-insights/`, `quibo-tickets/`, `factory-page/` and `library-page/` under `src/renderer/src/components/`   |
-| Docs         | `docs/quibo/`                                                                                                                                                      |
-
-Some Quibo files also sit inside Orca folders, such as `src/main/ipc/accounts/quibo-providers.ts` and `src/renderer/src/components/app-rail/FactoryRailButton.tsx`.
+| Area         | Paths                                                                                                                                       |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Packages     | `src/packages/quibo/`, `src/packages/quibo-engine/`                                                                                         |
+| Plugin       | `resources/plugins/launch/quibo.quibo-factory/`                                                                                             |
+| Main process | `src/main/quibo/`, `src/main/quibo-control-room/`, `src/main/quibo-providers/`, `src/main/quibo-usage/` (bundled into the plugin, not main) |
+| Shared       | `src/shared/quibo/`                                                                                                                         |
+| Renderer     | `src/renderer/src/components/quibo-*/`, `src/renderer/src/i18n/quibo/`                                                                      |
 
 ### Hooks in Orca files
 
-A hook is a few lines in an Orca file that import or register Quibo code. The main ones:
+A hook is a few lines in an Orca file that import or register Quibo code. [`config/quibo-orca-hooks-allowlist.txt`](../../../config/quibo-orca-hooks-allowlist.txt) lists the Orca files a PR may change without an exception:
 
-| Hook       | Orca file                                                                                                | What it connects                                                                         |
-| ---------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Shell      | `src/renderer/src/app-shell/AppWorkspaceShell.tsx`                                                       | Mounts `QuiboWorkspaceHost` instead of Orca's layout, plus the Factory and Library pages |
-| Status bar | `src/renderer/src/app-shell/AppRootSurfaces.tsx`                                                         | Hides Orca's status bar in the Quibo shell                                               |
-| RPC        | `src/main/runtime/rpc/methods/rpc-method-registry.ts`, `lazy-integration-rpc-method-groups.ts`           | `quibo.*` and `notion.*` methods                                                         |
-| IPC        | `src/main/ipc/register-core-handlers/lazy-account-and-diagnostic-ipc-handlers.ts`                        | `quiboProviders:getStatus`                                                               |
-| Preload    | `src/preload/index.ts`, `src/preload/api-types.ts`                                                       | `notion` and `quiboProviders` APIs                                                       |
-| Plugin     | `src/main/plugins/bootstrap/plugin-bundled-approval.ts`, `resources/plugins/launch/bundled-plugins.json` | Ships the factory plugin enabled, with a fixed capability list                           |
+- **Shell:** `AppWorkspaceShell.tsx` mounts `QuiboWorkspaceHost` instead of Orca's layout, and `AppRootSurfaces.tsx` hides Orca's status bar. Setting `quibo.legacyShell` to `1` in local storage brings Orca's layout back.
+- **RPC, IPC and preload:** register the `quibo.*` and `notion.*` methods, `quiboProviders:getStatus`, and the `notion` and `quiboProviders` APIs.
+- **Plugin:** ships the factory plugin enabled, with a fixed capability list.
+- **Package manifests:** `package.json` and `pnpm-lock.yaml`.
 
-The Quibo shell is part of the renderer, not of the plugin. It is the default; setting `quibo.legacyShell` to `1` in local storage brings Orca's layout back.
+The allowlist does not name every hook. More than 150 changed Orca files import Quibo code and almost none of them are on it; many do so for branding. Changing one of those needs the `orca-core-touch-ok` label.
 
-Orca's startup tips do not open over the Quibo shell: `quibo-shell/startup-tips-hold.ts` keeps `chatUiLaunchTipVariant` null while a tip is due, and Orca's startup gate waits for it. The tips stay unseen, so Orca's layout still shows them.
+### Branding
+
+Orca files keep upstream's text, and the Quibo name is added when text is shown. See [BRANDING.md](../BRANDING.md).
 
 ### Known leftovers
 
-`main` changes 2765 upstream files and deletes 3.
+`main` still changes 584 upstream files and deletes 3.
 
-- **Bulk rename.** 2376 of the 2765 differ only by the Orca→Quibo name. Most come from `a8801816bdf` (Q-119).
-- **Other edits.** The remaining 389 include the hooks, workflows, icons, locales, build config and product changes.
-- **Pre-wrap UI edits.** 110 of those 389 are in `src/renderer/src/components/`, for example `native-chat/NativeChatResolvedView.tsx`, `app-rail/AppRail.tsx` and `diff-comments/DiffCommentDraftCard.tsx`. All 110 were already edited before this plan landed (#397). Many hold Quibo logic inline, so they are not thin hooks.
-- **Broken merge-base.** #348 brought in upstream up to `53042fb6dba8` but was squashed into `48bee7fe5c9`, a commit with one parent. Git still sees `3512efee0a40` (2026-12-18) as the merge-base and replays 936 upstream commits that `main` already contains. A trial merge of upstream `ef98e9e3d4c` conflicts in 208 files; with the ancestry restored it conflicts in 18. The fix is commit `a144d82f0dd`, which adds the missing parent without changing any file. It is in open PR #359, not on `main`, and that PR must be merged with a merge commit.
+- **Name only.** 105 differ only by the Orca→Quibo name, 54 of them in `src/renderer/`; many of those are tests that expect branded output.
+- **Other edits.** The other 479 hold the hooks, build config and product changes. Some keep Quibo logic inline, so they are not thin hooks.
+- **Workflows.** Every upstream workflow file matches upstream, except two that are deleted here: `ci-typecheck-cache.yml` and `ci-cache-warmup-unit-transforms.yml`. New workflow files start enabled, and both would run on pushes to `main`. Upstream's other workflows are disabled in the repo's Actions settings, except `claude-keychain.yml`.
 
 ### Rules
 
-1. **Upstream syncs are real merges with two parents, and are never squashed or rebased.** Follow [UPSTREAM-SYNC.md](../UPSTREAM-SYNC.md) and choose **Create a merge commit**. GitHub also allows squash and rebase on this repo, so nothing enforces this yet.
+1. **Upstream syncs are real merges with two parents, never squashed or rebased.** Follow [UPSTREAM-SYNC.md](../UPSTREAM-SYNC.md). GitHub also allows squash and rebase on this repo, so nothing enforces this.
 2. **New code goes in Quibo-owned paths.** If Orca must call it, add a hook and keep the logic on the Quibo side.
-3. **Orca-owned files change only through the hooks allowlist**, `config/quibo-orca-hooks-allowlist.txt`. The list and its CI check come from Q-431 (ticket #102, in progress) and are not on `main` yet; until then, reviewers apply this rule. Upstream syncs are the exception, because they change Orca files by design.
-4. **Leftovers only shrink.** Do not add to them; move logic out to Quibo-owned paths when you work on one of those files.
+3. **Other Orca files stay as they are.** The `orca-boundary` job in `quibo-ci.yml` fails a PR that changes or adds files outside Quibo-owned paths and the allowlist, unless it has the `orca-core-touch-ok` label. See [GIT.md](../GIT.md#keeping-the-fork-mergeable).
+4. **Leftovers only shrink.** Move logic out to Quibo-owned paths when you work on one of those files.
 
 After every sync, `src/packages/quibo-engine/src/orca-adapter/contract.test.ts` checks that the RPC method names the adapter uses still exist in Orca. `isolation-rbac.test.ts`, next to it, covers org isolation and RBAC. Both run in `quibo-ci`.
 
 ### Re-measure
 
 ```sh
-git fetch origin && git fetch upstream
-BASE=53042fb6dba8   # last upstream commit whose content is in main
+BASE=4fe3b356d0d   # last synced upstream commit
 
 # Upstream files changed (M) or deleted (D) by Quibo
-git diff --no-renames --diff-filter=MD --name-status $BASE origin/main | cut -f1 | sort | uniq -c
+git diff --no-renames --diff-filter=MD --name-status $BASE HEAD | cut -f1 | sort | uniq -c
 
-# Merge-base git uses, and files that would conflict in a sync
-git merge-base origin/main upstream/main
-git merge-tree --write-tree --name-only --no-messages origin/main upstream/main | tail -n +2 | wc -l
+# Upstream workflows that differ
+git diff --name-status --diff-filter=MD $BASE HEAD -- .github/workflows
 
-# Same trial with the lost parent restored (creates an unreferenced commit, changes no branch)
-FIXED=$(git commit-tree 'origin/main^{tree}' -p origin/main -p $BASE -m trial)
-git merge-tree --write-tree --name-only --no-messages $FIXED upstream/main | tail -n +2 | wc -l
+# The same check CI runs, on committed work
+node config/scripts/verify-quibo-orca-boundary.mjs origin/main
 ```
 
-The rename-only count compares each changed file after replacing "Quibo" with "Orca", ignoring case, whitespace, commas, parentheses and "a"/"an".
-
-`config/scripts/quibo-core-guard.mjs` compares against the merge-base, so until the ancestry is repaired it also counts upstream's own changes and reports far more files.
+The name-only count compares each changed file after treating "Quibo" and "Orca" as the same word and ignoring case in the name, whitespace, commas, parentheses and "a"/"an". A file counts as importing Quibo code if it gained an import from a Quibo, Notion, Factory or Library path.
