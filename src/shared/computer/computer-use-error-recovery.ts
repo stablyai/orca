@@ -24,7 +24,7 @@ export function computerUseErrorRecoveryData(
       if (message && /: a window title matches blocked password manager "[^"]*"$/.test(message)) {
         return recoverWith(
           'The app itself may be fine: one of its window titles names a password manager, often because of the active browser tab. Ask the user to switch to another tab or close it.',
-          'Then run `orca computer get-app-state --app <app> --json` and check whether an earlier action already took effect before retrying it.',
+          'Then run `orca computer get-app-state --app <app> --json` and check whether an earlier action already took effect before retrying it. If you cannot tell, ask the user before repeating it.',
           'If that window is the password manager itself, do not continue with it; ask the user to handle it manually.'
         )
       }
