@@ -1,3 +1,4 @@
+import { installBotBudgetJournalFixture } from '../../../../bot-budget-journal.test-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { BOT_REQUEST_UNREAD_NOTE_PAIRED } from '../../../../../bots/bot-request-pending-view'
 import { tmpdir } from 'node:os'
@@ -119,6 +120,7 @@ describe('agent mail between paired Orca servers', () => {
     )
     vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) => panes[handle] ?? null)
     runtime.setOrchestrationDb(db)
+    installBotBudgetJournalFixture(runtime)
     return {
       db,
       runtime,
