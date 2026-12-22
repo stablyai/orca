@@ -5,6 +5,7 @@ import { hasSeparateHookSessionAdmission, readHookSessionContext } from '../pane
 import { extractAgentProviderSession } from '../../agent-session/lifecycle/agent-session-resume'
 import { resolveAgentStatusIdentity } from '../../agent-status/identity/agent-status-identity'
 import type { HookProcessVerdict } from './hook-process-root-evidence'
+import { isClaudeSubagentLifecycleEvent } from '../providers/claude/lifecycle/claude-subagent-roster'
 
 /** Refuse before provider folds can mutate prompt, tool or child state. */
 export function isInheritedHookStatus(
@@ -224,7 +225,11 @@ function transitionHookPresence(
       // The owner's own hook keeps how it was recorded: a fallback is never proved by itself.
       // Scoped-session agents keep their admitted root binding; other agents follow their latest session.
       const { suspended: _suspended, session: ownerSession, ...kept } = owner
-      const session = hasSeparateHookSessionAdmission(owner.agent)
+      const keepOwnerSession =
+        hasSeparateHookSessionAdmission(owner.agent) ||
+        (owner.agent === 'claude' &&
+          isClaudeSubagentLifecycleEvent(incoming.hookEventName, incoming.toolAgentId))
+      const session = keepOwnerSession
         ? ownerSession
         : (incoming.providerSession?.id ?? ownerSession)
       return {

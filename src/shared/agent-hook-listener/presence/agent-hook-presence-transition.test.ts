@@ -11,11 +11,15 @@ function claudeHook(args: {
   sessionId?: string
   process?: typeof OWNER_PROCESS
   agentPresence?: AgentHookEventPayload['agentPresence']
+  hookEventName?: string
+  toolAgentId?: string
 }): AgentHookEventPayload {
   return {
     paneKey: PANE_KEY,
     connectionId: null,
     payload: { agentType: 'claude', state: 'working', prompt: '' },
+    ...(args.hookEventName ? { hookEventName: args.hookEventName } : {}),
+    ...(args.toolAgentId ? { toolAgentId: args.toolAgentId } : {}),
     ...(args.sessionId ? { providerSession: { key: 'session_id', id: args.sessionId } } : {}),
     agentPresence: args.agentPresence ?? {
       agent: 'claude',
@@ -39,6 +43,32 @@ describe('previewHookPresence owner session updates', () => {
     expect(next.agentPresence?.session).toBe('session-2')
     expect(next.agentPresence?.process).toEqual(OWNER_PROCESS)
     expect(next.agentPresence?.sessionOwner).toBe(true)
+  })
+
+  it('keeps the previous owner session when a Claude child lifecycle hook reports another session', () => {
+    const previous = previewHookPresence(
+      claudeHook({ sessionId: 'lead-session' }),
+      undefined
+    ).transitioned!
+
+    for (const child of [
+      { hookEventName: 'SubagentStart', toolAgentId: 'child-1' },
+      { hookEventName: 'SubagentStop', toolAgentId: 'child-1' },
+      { hookEventName: 'StopFailure', toolAgentId: 'child-1' },
+      { hookEventName: 'TeammateIdle' }
+    ]) {
+      const next = previewHookPresence(
+        claudeHook({ sessionId: 'child-session', ...child }),
+        previous
+      ).transitioned!
+      expect(next.agentPresence?.session).toBe('lead-session')
+    }
+
+    const lead = previewHookPresence(
+      claudeHook({ sessionId: 'next-lead-session', hookEventName: 'StopFailure' }),
+      previous
+    ).transitioned!
+    expect(lead.agentPresence?.session).toBe('next-lead-session')
   })
 
   it('keeps the previous owner session when a follow-up hook omits providerSession', () => {
