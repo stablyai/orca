@@ -37,6 +37,7 @@ export function NativeChatAttachmentThumbnail({
       src={picture.url}
       alt=""
       draggable={false}
+      onError={onUnavailable}
       // A PDF page is white paper; a picture keeps its own background.
       className={cn(
         'size-full object-cover',

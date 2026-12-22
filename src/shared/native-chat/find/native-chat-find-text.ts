@@ -14,8 +14,9 @@ import { NATIVE_CHAT_FIND_SEGMENT_BREAK } from './native-chat-find-match-count'
 import { plainMarkdownParagraphText } from '../../markdown/plain-markdown-paragraph'
 import { boundUnclosedHtmlComments } from '../../markdown/markdown-html-comment-guard'
 import { agentMessageDisplayText } from '../../agent-session/view/messages/agent-message-display-text'
+import { nativeChatReplyAttachmentDisplay } from '../attachments/native-chat-reply-attachment-display'
 import {
-  nativeChatReplyAttachmentDisplay,
+  nativeChatFindCardName,
   stripNativeChatAttachmentTokens
 } from '../attachments/native-chat-text-attachment-references'
 
@@ -30,8 +31,8 @@ function createProcessor() {
     .use(commentMarkdownRehypePlugins)
 }
 
-/** The markdown a stored message draws in the transcript as prose, or null for rows drawn otherwise. */
-export function nativeChatFindSource(message: NativeChatMessage): string | null {
+/** A drawn row's prose, and the paths of the files a reply shows as cards; null for rows drawn otherwise. */
+function drawnRow(message: NativeChatMessage): { text: string; paths: string[] } | null {
   if (
     (message.role !== 'user' && message.role !== 'assistant') ||
     message.restartContinuation ||
@@ -46,13 +47,30 @@ export function nativeChatFindSource(message: NativeChatMessage): string | null 
     message.drawnMarkdown ??
     agentMessageDisplayText(message.blocks, message.from, message.shortened) ??
     nativeChatMessageCopyText(message)
-  // Rows draw their `@` files as cards outside the searched prose; count each file once, by its card.
-  const text = message.from
-    ? raw
-    : message.role === 'user'
-      ? stripNativeChatAttachmentTokens(raw)
-      : nativeChatReplyAttachmentDisplay(raw).text
-  return text.trim() ? text : null
+  // Rows draw their `@` files as cards, not as the raw path.
+  if (message.from) {
+    return { text: raw, paths: [] }
+  }
+  return message.role === 'user'
+    ? { text: stripNativeChatAttachmentTokens(raw), paths: [] }
+    : nativeChatReplyAttachmentDisplay(raw)
+}
+
+/** The markdown a stored message draws in the transcript as prose, or null for rows drawn otherwise. */
+export function nativeChatFindSource(message: NativeChatMessage): string | null {
+  const text = drawnRow(message)?.text
+  return text?.trim() ? text : null
+}
+
+/** Everything Find counts for a stored message, in drawn order: its prose, then its reply cards' names. */
+export function nativeChatFindMessageText(message: NativeChatMessage): string {
+  const row = drawnRow(message)
+  if (!row) {
+    return ''
+  }
+  const names = row.paths.flatMap((path) => nativeChatFindCardName(path) ?? [])
+  const prose = row.text.trim() ? [nativeChatFindText(row.text)] : []
+  return [...prose, ...names].join(NATIVE_CHAT_FIND_SEGMENT_BREAK)
 }
 
 function isMath(node: Nodes): boolean {

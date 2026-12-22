@@ -5,6 +5,9 @@ import { afterEach, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
+import { nativeChatFindMessageText } from '../../../../../../shared/native-chat/find/native-chat-find-text'
+import { nativeChatFindEntryOf } from '../../viewport/find/native-chat-host-find'
+import { findDomTextSearchRanges } from '@/lib/text-search/dom-text-search-highlights'
 import { NativeChatAssistantMessageRow } from './NativeChatAssistantMessageRow'
 
 afterEach(() => cleanup())
@@ -58,4 +61,19 @@ it('keeps sentence punctuation after a stored path as text, not in the file name
   const { container } = renderReply(`I attached @${STORED}. Open it below.`)
   expect(screen.getByRole('button', { name: /report\.pdf/ }).textContent).not.toContain('pdf.')
   expect(container.textContent).toContain('I attached. Open it below.')
+})
+
+it("draws a card's file name as the same Find match the host counts for the reply", () => {
+  const text = `Here is report.pdf: @${STORED}`
+  const { container } = renderReply(text)
+  const drawn = findDomTextSearchRanges(container, 'report.pdf').map(nativeChatFindEntryOf)
+  expect(drawn).toEqual(['assistant-1', 'assistant-1'])
+  const hostText = nativeChatFindMessageText({
+    id: 'assistant-1',
+    role: 'assistant',
+    blocks: [{ type: 'text', text }],
+    timestamp: null,
+    source: 'transcript'
+  })
+  expect(hostText.split('report.pdf')).toHaveLength(3)
 })

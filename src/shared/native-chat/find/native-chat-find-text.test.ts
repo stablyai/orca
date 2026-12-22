@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { NativeChatMessage } from '../native-chat-types'
-import { nativeChatFindSource, nativeChatFindText } from './native-chat-find-text'
+import {
+  nativeChatFindMessageText,
+  nativeChatFindSource,
+  nativeChatFindText
+} from './native-chat-find-text'
 
 function message(role: 'user' | 'assistant', text: string): NativeChatMessage {
   return {
@@ -37,5 +41,19 @@ describe('nativeChatFindSource with carded text attachments', () => {
     expect(
       nativeChatFindSource(message('assistant', `Attached @${stored}. Read @/src/app.ts.`))
     ).toBe('Attached. Read @/src/app.ts.')
+  })
+
+  it('keeps card names of stored reply files findable, as drawn and after the prose', () => {
+    const dir =
+      '/home/bot/.config/orca/agent-session-attachments/f36a7726-a8ef-4a43-be04-dc00aed42659'
+    expect(nativeChatFindMessageText(message('assistant', `@${dir}/report.pdf`))).toBe('report.pdf')
+    expect(
+      nativeChatFindMessageText(
+        message('assistant', `Made @${dir}/__q3__.pdf and @${dir}/chart.png.`)
+      )
+    ).toBe('Made and.\u0000__q3__.pdf\u0000chart.png')
+    // The pasted-text card shows a translated label, which the host can't know.
+    expect(nativeChatFindMessageText(message('assistant', `@${dir}/orca-paste-1.txt`))).toBe('')
+    expect(nativeChatFindMessageText(message('user', `@${dir}/report.pdf`))).toBe('')
   })
 })

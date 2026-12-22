@@ -17,7 +17,8 @@ import {
   chatTextAttachmentName,
   isAbsoluteChatPath,
   isAttachmentCardPath,
-  isChatAttachmentStorePath
+  isChatAttachmentStorePath,
+  nativeChatFindCardName
 } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { createNativeChatFileHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
 import {
@@ -146,12 +147,14 @@ function AttachmentButton({
   path,
   runtimeContext,
   stagedScope,
-  withPreview
+  withPreview,
+  findEntry
 }: {
   path: string
   runtimeContext?: RuntimeFileOperationArgs | null
   stagedScope?: string | null
   withPreview?: boolean
+  findEntry?: string
 }) {
   const t = useTranslate()
   useUiLanguageRevision()
@@ -217,6 +220,7 @@ function AttachmentButton({
             : nativeChatFileType(path)
         }
         uploadState={uploadState}
+        findEntry={nativeChatFindCardName(path) === null ? undefined : findEntry}
         preview={
           withPreview &&
           !previewUnavailable &&
@@ -277,6 +281,7 @@ export function NativeChatTextAttachments({
   stagedScope,
   display,
   withPreviews = false,
+  findEntry,
   renderText
 }: {
   content: string
@@ -288,6 +293,8 @@ export function NativeChatTextAttachments({
   display?: (content: string) => { text: string; paths: string[] }
   /** Draw stored images and PDFs on their cards. */
   withPreviews?: boolean
+  /** The stored message whose host Find text counts these cards' names. */
+  findEntry?: string
   renderText: (text: string) => ReactNode
 }) {
   const stagedPaths = useNativeChatStagedScopePaths(stagedScope)
@@ -316,6 +323,7 @@ export function NativeChatTextAttachments({
       runtimeContext={runtimeContext}
       stagedScope={stagedScope}
       withPreview={withPreviews}
+      findEntry={findEntry}
     />
   ))
   return (

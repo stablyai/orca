@@ -32,7 +32,8 @@ export function NativeChatFileCard({
   meta,
   uploadState,
   action,
-  preview
+  preview,
+  findEntry
 }: {
   variant: 'row' | 'card'
   path: string
@@ -44,6 +45,8 @@ export function NativeChatFileCard({
   action: NativeChatFileCardAction | null
   /** A card's picture of the file (an image, a PDF's first page), drawn above its name. */
   preview?: ReactNode
+  /** The stored message whose host Find text counts a card's name. */
+  findEntry?: string
 }): React.JSX.Element {
   const row = variant === 'row'
   const uploadCtx = useContext(NativeChatComposerHostOfflineContext)
@@ -80,7 +83,12 @@ export function NativeChatFileCard({
         </span>
       ) : (
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-sm text-chat-foreground">{name}</span>
+          <span
+            className="truncate text-sm text-chat-foreground"
+            data-native-chat-find-entry={findEntry}
+          >
+            {name}
+          </span>
           <span className="truncate text-xs">{meta}</span>
         </span>
       )}
