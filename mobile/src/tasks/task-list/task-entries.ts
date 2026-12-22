@@ -56,15 +56,17 @@ export function forYouSections(
   searchText: string
 ): Record<TaskSection, TaskItem[]> {
   const words = searchText.toLowerCase().split(/\s+/).filter(Boolean)
-  const seen = new Set<string>()
   const rows: Record<TaskSection, TaskItem[]> = { review: [], mine: [], assigned: [] }
-  for (const stream of streams) {
-    for (const item of stream.items) {
-      // One merge request can carry several to-dos.
-      const key = item.provider === 'gitlabTodo' ? item.source.targetUrl : item.key
-      if (!seen.has(key) && matches(item, words)) {
-        seen.add(key)
-        rows[sectionOf(stream, item)].push(item)
+  // One merge request can carry several to-dos; it shows once, where it asks most of you.
+  const seen = new Set<string>()
+  for (const section of ['review', 'mine', 'assigned'] as const) {
+    for (const stream of streams) {
+      for (const item of stream.items) {
+        const key = item.provider === 'gitlabTodo' ? item.source.targetUrl : item.key
+        if (sectionOf(stream, item) === section && !seen.has(key) && matches(item, words)) {
+          seen.add(key)
+          rows[section].push(item)
+        }
       }
     }
   }

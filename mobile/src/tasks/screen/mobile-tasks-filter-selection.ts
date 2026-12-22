@@ -2,6 +2,7 @@ import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tas
 import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
 import { translate } from '../../i18n/mobile-i18n'
 import { scopeGitHubTaskSearch } from '../../../../src/shared/work-items/task-github-search'
+import { hasExplicitTaskScope, withTaskScope } from '../../../../src/shared/work-items/task-query'
 import { linearWorkspaceSelect } from '../screen-state/mobile-task-runtime-operations'
 import {
   TrackerAccountDestinationError,
@@ -17,7 +18,11 @@ type TaskFilterModel = ConnectionPresentationModel
 function listGitHubTasks(model: TaskFilterModel, kind: GitHubTaskKind, state: TaskState): void {
   const typed =
     model.tasksView === 'board' ? '' : githubSearchFieldText(model.query, model.baseQuery)
-  const query = githubQueryFromSearchField(typed, taskBaseQuery(kind, state))
+  const query = githubQueryFromSearchField(
+    // A submitted `label:bug` names the last tab's kind, which must not come along.
+    hasExplicitTaskScope(typed) ? withTaskScope(typed, kind === 'prs' ? 'pr' : 'issue') : typed,
+    taskBaseQuery(kind, state)
+  )
   model.setGithubKind(kind)
   model.setTaskState(state)
   model.setQuery(query)

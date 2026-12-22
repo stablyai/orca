@@ -121,7 +121,7 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
               title={t('tasks.tasksCreateDrawers.source', 'Create in')}
               value={PROVIDER_LABELS[createSource]}
               picker
-              disabled={!taskUiReady}
+              disabled={!taskUiReady || creatingTask}
               onPress={() => setPickingSource(true)}
             />
           ) : null}
@@ -159,7 +159,7 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
         </ListGroup>
       </BottomDrawer>
       <PickerModal
-        visible={visible && pickingSource}
+        visible={visible && pickingSource && !creatingTask}
         title={t('tasks.tasksCreateDrawers.source', 'Create in')}
         options={createSources.map((source) => ({ value: source, label: PROVIDER_LABELS[source] }))}
         selected={createSource}

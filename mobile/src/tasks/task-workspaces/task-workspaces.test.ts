@@ -58,3 +58,43 @@ it('opens the workspace of the same task, never of the same number elsewhere', (
   expect(opened(github('web', 'someone/fork', 7, 'pr'))).toBeNull()
   expect(opened(github('billing', 'acme/billing', 7, 'issue'))).toBeNull()
 })
+
+it('tells apart two Jira sites that use the same key', () => {
+  const jira = (site: string): TaskItem => ({
+    key: site,
+    provider: 'jira',
+    title: '',
+    subtitle: '',
+    status: '',
+    updatedAt: '',
+    source: {
+      id: '1',
+      key: 'ENG-7',
+      title: '',
+      url: `https://${site}.atlassian.net/browse/ENG-7`,
+      project: { id: '1', key: 'ENG', name: 'Engineering' },
+      issueType: { id: '1', name: 'Task' },
+      status: { id: '1', name: 'To Do', categoryKey: 'new', categoryName: 'To Do' },
+      labels: [],
+      createdAt: '',
+      updatedAt: ''
+    }
+  })
+  const workspaces = linkedTaskWorkspaces([
+    row('one', 'web', {
+      linkedItems: [
+        {
+          provider: 'jira',
+          type: 'issue',
+          number: 0,
+          title: '',
+          url: 'https://one.atlassian.net/browse/ENG-7',
+          jiraIdentifier: 'ENG-7'
+        }
+      ]
+    })
+  ])
+
+  expect(workspaceForTask(jira('one'), workspaces)?.worktreeId).toBe('one')
+  expect(workspaceForTask(jira('two'), workspaces)).toBeNull()
+})

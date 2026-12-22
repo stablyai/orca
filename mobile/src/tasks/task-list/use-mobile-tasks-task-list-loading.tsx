@@ -112,9 +112,12 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
               setLoading(false)
               setTaskListSettled(true)
               if (options.silent) {
+                // Until it settles, a load that replaces this one clears its spinner.
+                unsettledLoadRef.current = generation
                 setRefreshing(true)
                 await refreshTaskStreams({ wakeWslDistro: options.wakeWslDistro })
                 if (isCurrent()) {
+                  unsettledLoadRef.current = 0
                   setRefreshing(false)
                 }
               }
@@ -228,10 +231,10 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
               if (activeWakeRef.current?.generation === generation) {
                 activeWakeRef.current = null
               }
+              await streamsRead
               if (unsettledLoadRef.current === generation) {
                 unsettledLoadRef.current = 0
               }
-              await streamsRead
               if (isCurrent()) {
                 setLoading(false)
                 setRefreshing(false)

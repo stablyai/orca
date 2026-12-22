@@ -8,7 +8,7 @@ import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import { useMobileTasksProjectLoadingActions } from '../project-board/use-mobile-tasks-project-loading-actions'
-import type { RuntimeHydrationModel } from '../screen-state/use-mobile-tasks-runtime-hydration'
+import type { TaskStreamsModel } from './use-task-streams'
 import { useMobileTasksProviderLoadActions } from './use-mobile-tasks-provider-load-actions'
 import { useMobileTasksTaskListLoading } from './use-mobile-tasks-task-list-loading'
 import { useMobileTasksTaskPaginationActions } from './use-mobile-tasks-task-pagination-actions'
@@ -240,8 +240,8 @@ function mountTasksHarness(
       activeGitHubProjectHost: 'github.com',
       activeGitHubProjectViewId: null
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests supply the slice of RuntimeHydrationModel read by the task-list loading hooks.
-    const base = baseInput as unknown as RuntimeHydrationModel
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests supply the slice of TaskStreamsModel read by the task-list loading hooks.
+    const base = baseInput as unknown as TaskStreamsModel
 
     const providerActions = useMobileTasksProviderLoadActions(base)
     const listLoading = useMobileTasksTaskListLoading(providerActions)

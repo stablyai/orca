@@ -112,7 +112,16 @@ function attachmentNames(
         attachment.linearWorkspaceId === workspaceId)
     )
   }
-  return item.provider === 'jira' && sameText(key, item.source.key)
+  if (item.provider !== 'jira' || !sameText(key, item.source.key)) {
+    return false
+  }
+  // Two sites can use the same key.
+  const site = siteOf(attachment.url)
+  return !site || site === siteOf(item.source.url)
+}
+
+function siteOf(url: string | undefined): string | null {
+  return url && URL.canParse(url) ? new URL(url).host : null
 }
 
 const AGENT_RANK = { 'needs-you': 2, working: 1 } as const
