@@ -49,6 +49,7 @@ import type {
   BrowserDownloadFinishedEvent,
   BrowserDownloadProgressEvent,
   BrowserDownloadRequestedEvent,
+  BrowserOpenLinkInOrcaTabEvent,
   BrowserPermissionDeniedEvent,
   BrowserPopupEvent,
   BrowserTargetUrlChangedEvent
@@ -196,9 +197,7 @@ export type BrowserApi = {
   onPaneFocus: (
     callback: (data: { worktreeId: string | null; browserPageId: string }) => void
   ) => () => void
-  onOpenLinkInOrcaTab: (
-    callback: (event: { browserPageId: string; url: string; activate?: boolean }) => void
-  ) => () => void
+  onOpenLinkInOrcaTab: (callback: (event: BrowserOpenLinkInOrcaTabEvent) => void) => () => void
   cancelDownload: (args: { downloadId: string }) => Promise<boolean>
   /** Copies a download a paired server saved into this computer's Downloads; `canceled` only if Cancel stopped it, rejects on failure. */
   copyServerDownload: CopyBrowserServerDownload
