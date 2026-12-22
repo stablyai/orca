@@ -91,8 +91,7 @@ function newStagedCommandPath(directory = tmpdir()): string {
   return join(directory, `${STAGED_STARTUP_COMMAND_PREFIX}${randomBytes(8).toString('hex')}.sh`)
 }
 
-/** Write the command for a wrapped shell to read, delete and run at its first prompt. A file, not an env value: `ps` shows
- * the environment and Linux caps one variable at 128 KiB. Undefined when it cannot be written, so the caller types instead. */
+/** Write the command for a wrapped shell to run at its first prompt; `ps` shows env values and Linux caps them at 128 KiB. */
 export function stageStartupCommandForShell(
   command: string,
   shellPath: string

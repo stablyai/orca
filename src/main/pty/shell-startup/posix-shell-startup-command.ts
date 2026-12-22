@@ -3,6 +3,9 @@ import { basename, win32 as pathWin32 } from 'node:path'
 /** Path of the staged command. The shell that deletes the file runs it, so it runs at most once. */
 export const POSIX_SHELL_STARTUP_COMMAND_FILE_ENV = 'ORCA_POSIX_SHELL_STARTUP_COMMAND_FILE'
 
+export const posixShellStartupCommandEnv = (file: string | undefined): Record<string, string> =>
+  file ? { [POSIX_SHELL_STARTUP_COMMAND_FILE_ENV]: file } : {}
+
 export function supportsPosixShellStartupCommand(shellPath: string): boolean {
   const shellName = pathWin32.basename(basename(shellPath)).toLowerCase()
   return shellName === 'bash' || shellName === 'zsh' || shellName === 'fish'

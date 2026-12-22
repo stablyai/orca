@@ -28,7 +28,7 @@ import {
 import { SHELL_READY_MARKER } from './daemon-shell-ready-marker'
 import { isWslShellName } from '../../../shared/shell/launch/local-windows-terminal-runtime'
 import { addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
-import { POSIX_SHELL_STARTUP_COMMAND_FILE_ENV } from '../../pty/shell-startup/posix-shell-startup-command'
+import { posixShellStartupCommandEnv } from '../../pty/shell-startup/posix-shell-startup-command'
 
 const ORCA_USER_DATA_PATH_ENV = 'ORCA_USER_DATA_PATH'
 
@@ -168,9 +168,7 @@ export function getShellLaunchConfig(
   }
 ): ShellLaunchConfig {
   const shellName = pathWin32.basename(basename(shellPath)).toLowerCase()
-  const startupCommandEnv: Record<string, string> = options?.startupCommandFile
-    ? { [POSIX_SHELL_STARTUP_COMMAND_FILE_ENV]: options.startupCommandFile }
-    : {}
+  const startupCommandEnv = posixShellStartupCommandEnv(options?.startupCommandFile)
 
   if (shellName === 'zsh') {
     if (features.length === 0) {

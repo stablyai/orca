@@ -78,7 +78,6 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
     const launch = createPtyShellLaunchPlan(opts, env)
 
     stagedCommand.scriptPath = launch.startupCommandFile
-
     await preflightPtySpawn({
       validationCwd: launch.validationCwd,
       cwdWasExplicit: opts.cwd !== undefined,

@@ -65,8 +65,7 @@ export class SessionShellReadyBarrier {
   private preReadyStdinQueue: string[] = []
   private typedAhead = false
   private shellPid: number | null = null
-  // Held commands live only in this slot and the queue: sending empties them, exit empties them, so a command is
-  // typed at most once and never after exit.
+  // Commands wait only here and in the queue; sending and exit both empty them, so one is typed once, never after exit.
   private handoff: { file: string; typed: (program: string | undefined) => string } | null = null
   private readonly postReadyFlushGate: PostReadyFlushGate
 
@@ -132,8 +131,7 @@ export class SessionShellReadyBarrier {
 
   /** Track unsubmitted input typed while a startup command is held or armed, so its write can clear the line first. */
   observeTypedInput(data: string): void {
-    const holding = this.preReadyStdinQueue.length > 0 || this.handoff !== null
-    if (!holding || !data || extractOnlyTerminalQueryReplies(data)) {
+    if (!this.hasQueuedInput || !data || extractOnlyTerminalQueryReplies(data)) {
       return
     }
     this.typedAhead = hasTrailingTypedLine(data)

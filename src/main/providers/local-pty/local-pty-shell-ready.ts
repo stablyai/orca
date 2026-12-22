@@ -7,7 +7,7 @@ import {
 import { getFishCodexShellLaunchPreflight } from '../../../shared/shell/launch/agents/codex-shell-function'
 import { getFishClaudeShellFunction } from '../../../shared/shell/launch/agents/claude-shell-function'
 import { getFishXdgDataDirsLaunchEnv } from '../../pty/shell-startup/fish-xdg-data-dirs-handoff'
-import { POSIX_SHELL_STARTUP_COMMAND_FILE_ENV } from '../../pty/shell-startup/posix-shell-startup-command'
+import { posixShellStartupCommandEnv } from '../../pty/shell-startup/posix-shell-startup-command'
 import { getFishShellReadyInitCommand } from '../../pty/shell-startup/shell-templates'
 import {
   encodeShellStartupFeatures,
@@ -77,9 +77,7 @@ export function getShellLaunchConfig(
         ...inheritedZdotdirEnv(resolveInheritedZdotdir(process.env)),
         ZDOTDIR: `${getShellReadyWrapperRoot()}/zsh`,
         [SHELL_STARTUP_FEATURE_ENV]: encodeShellStartupFeatures(wrapperFeatures),
-        ...(startupCommandFile !== undefined
-          ? { [POSIX_SHELL_STARTUP_COMMAND_FILE_ENV]: startupCommandFile }
-          : {})
+        ...posixShellStartupCommandEnv(startupCommandFile)
       },
       supportsReadyMarker: features.includes('ready')
     }
@@ -98,9 +96,7 @@ export function getShellLaunchConfig(
       args,
       env: {
         [SHELL_STARTUP_FEATURE_ENV]: encodeShellStartupFeatures(wrapperFeatures),
-        ...(startupCommandFile !== undefined
-          ? { [POSIX_SHELL_STARTUP_COMMAND_FILE_ENV]: startupCommandFile }
-          : {})
+        ...posixShellStartupCommandEnv(startupCommandFile)
       },
       supportsReadyMarker: features.includes('ready')
     }
@@ -132,10 +128,7 @@ export function getShellLaunchConfig(
           startupCommandFile !== undefined
         )}\n${getFishCodexShellLaunchPreflight() + getFishClaudeShellFunction()}`
       ],
-      env:
-        startupCommandFile !== undefined
-          ? { [POSIX_SHELL_STARTUP_COMMAND_FILE_ENV]: startupCommandFile }
-          : {},
+      env: posixShellStartupCommandEnv(startupCommandFile),
       supportsReadyMarker: features.includes('ready')
     }
   }
