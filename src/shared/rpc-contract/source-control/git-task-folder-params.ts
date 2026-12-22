@@ -5,6 +5,7 @@ import { WorktreeSelector } from './git-core-params'
 
 export const GitTaskFolderStatus = lazyZodSchema(() =>
   WorktreeSelector.extend({
+    memberRootPath: z.string().min(1).optional(),
     /** The user's Refresh, which may start stopped member distros; older hosts drop it. */
     wakeWslDistro: z.boolean().optional()
   })

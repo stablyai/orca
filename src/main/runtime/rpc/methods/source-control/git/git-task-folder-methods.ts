@@ -42,6 +42,7 @@ export const GIT_TASK_FOLDER_METHODS = [
       // Members come from this host's own metadata, so a client cannot widen what is read.
       return collectAuthorizedMultiRepoStatus(runtime.requireStore(), {
         worktreeId,
+        memberRootPath: params.memberRootPath,
         workspaceRoot: '',
         discoverNested: false,
         wakeWslDistro: params.wakeWslDistro
