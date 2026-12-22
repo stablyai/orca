@@ -96,9 +96,11 @@ export function nativeChatBotNoteAskedItems(
 }
 
 /** Whether a saved automation's row draws as its webhook setup card (Copy URL); a wait stays a
- *  wait row, even when a hook can end it. */
-export function nativeChatSavedAutomationDrawsWebhookCard(message: NativeChatMessage): boolean {
-  const automation = message.automationSaved?.automation
+ *  wait row, even when a hook can end it. The rows that draw the card read it too. */
+export function nativeChatSavedAutomationDrawsWebhookCard(
+  saved: NativeChatMessage['automationSaved']
+): boolean {
+  const automation = saved?.automation
   return automation !== undefined && !automation.once && automationHookId(automation) !== null
 }
 
@@ -123,7 +125,7 @@ export function nativeChatBotChatRowKind(message: NativeChatMessage): NativeChat
     return message.from !== undefined || message.automationRun !== undefined ? 'update' : 'kept'
   }
   if (message.automationSaved) {
-    return nativeChatSavedAutomationDrawsWebhookCard(message)
+    return nativeChatSavedAutomationDrawsWebhookCard(message.automationSaved)
       ? NATIVE_CHAT_BOT_CARD_ROW_KIND.webhook
       : 'update'
   }

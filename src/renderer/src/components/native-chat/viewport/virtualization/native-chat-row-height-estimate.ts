@@ -65,8 +65,9 @@ const TOOL_RUN_CHROME_PX = 16
 const COLLAPSED_REASONING_PX = 24
 /** A collapsed one-line event, agent mail, handoff, or bot update fold row (`h-7` / `min-h-7`). */
 export const NATIVE_CHAT_ONE_LINE_ROW_PX = 28
-/** A closed webhook setup card: frame and heading, name and hint lines, the Copy URL row. */
-const WEBHOOK_SETUP_CARD_PX = 128
+/** A closed webhook setup card: frame and heading, name and hint lines, the Copy URL row. Measured
+ *  113.3px with a one-line name; the row gap is the virtualizer's, not the card's. */
+const WEBHOOK_SETUP_CARD_PX = 113
 /** One clamped `Needs you` row (`min-h-7`, matching other timeline rows) and the `gap-1.5` between items. */
 const NEEDS_YOU_ROW_PX = NATIVE_CHAT_ONE_LINE_ROW_PX
 const NEEDS_YOU_GAP_PX = 6
@@ -147,7 +148,7 @@ export function nativeChatRowContentMetrics(
     role: message.role,
     compactAgentMessage:
       agentMessageIsCompact(message) || nativeChatMessageDrawsOneLineRow(message),
-    webhookSetupCard: nativeChatSavedAutomationDrawsWebhookCard(message),
+    webhookSetupCard: nativeChatSavedAutomationDrawsWebhookCard(message.automationSaved),
     textLines,
     userFolds: message.role === 'user' && nativeChatUserMessageFolds(markdown),
     imageCount: content.prose.filter((block) => block.type === 'image-ref').length,

@@ -44,7 +44,7 @@ const ONE_LINE_CARDS: ReadonlySet<NativeChatBotCardKind> = new Set([
 export function nativeChatMessageDrawsOneLineRow(message: NativeChatMessage): boolean {
   if (message.automationSaved) {
     // A webhook automation draws as its boxed setup card.
-    return !nativeChatSavedAutomationDrawsWebhookCard(message)
+    return !nativeChatSavedAutomationDrawsWebhookCard(message.automationSaved)
   }
   if (
     message.automationRunNotStarted ||

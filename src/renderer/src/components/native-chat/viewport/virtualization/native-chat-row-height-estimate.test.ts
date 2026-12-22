@@ -39,6 +39,8 @@ const heightOf = (automation: BotAutomationFacts): number => {
 
 it('estimates a saved webhook automation as its setup card, not as a one-line row', () => {
   expect(heightOf(HOOKED)).toBeGreaterThan(NATIVE_CHAT_ONE_LINE_ROW_PX)
+  // The closed card measured 113.3px in the app (one-line name, row gap left out).
+  expect(Math.abs(heightOf(HOOKED) - 113.3)).toBeLessThan(8)
   // Without a webhook, and as a wait a hook can end, the saved row stays one line.
   expect(heightOf(AUTOMATION)).toBe(NATIVE_CHAT_ONE_LINE_ROW_PX)
   expect(heightOf({ ...HOOKED, once: {} })).toBe(NATIVE_CHAT_ONE_LINE_ROW_PX)

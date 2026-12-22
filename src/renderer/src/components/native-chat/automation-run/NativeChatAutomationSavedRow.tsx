@@ -8,6 +8,7 @@ import { botAgentLabel } from '@/components/bots/bot-presentation'
 import { launchModelLabel } from '@/components/agent/agent-launch-model-label'
 import { webhookResultsTo, webhookUnknownBotName } from '@/components/bots/webhooks/webhook-copy'
 import { automationHookId } from '../../../../../shared/automation-event-triggers'
+import { nativeChatSavedAutomationDrawsWebhookCard } from '../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import { automationRowMark } from '../../../../../shared/automations/automation-chat-row'
@@ -82,7 +83,10 @@ export function NativeChatAutomationSavedRow({
   )
   const toggle = useRef<HTMLButtonElement>(null)
   const wording = useAutomationRunWording(automation)
-  const hookId = automationHookId(automation)
+  // The fold, row gaps and height estimate read the same rule, so the card is never folded away.
+  const hookId = nativeChatSavedAutomationDrawsWebhookCard(saved)
+    ? automationHookId(automation)
+    : null
   const botName = useBotForChat(owner)?.name ?? webhookUnknownBotName()
   const when = botAutomationWhen(automation)
   const facts = [
