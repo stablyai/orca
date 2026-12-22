@@ -194,7 +194,7 @@ export async function readBotChatTreeParts(
   const placed = everyPlaced.filter(
     ({ dispatch }) => !(dispatch.workerSessionId && host.chatDeleted?.(dispatch.workerSessionId))
   )
-  const { shown: shownChats, hidden: workerChats } = partitionWorkerChats(chats, placed, rootOf)
+  const { shown: shownChats, hidden: workerChats } = partitionWorkerChats(chats, placed, build)
   const page =
     params.chatId !== undefined
       ? {

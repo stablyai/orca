@@ -125,7 +125,7 @@ index 9f7df4f9ccfa172145be94917eb11c9b77100c3a..e5d226737e9edf394f39711bdbca8791
    }
  }
 diff --git a/src/common/buffer/Buffer.ts b/src/common/buffer/Buffer.ts
-index b3ad14ee041fac933a7f90bf66fe7985eef4beed..3e1b4e3f83231d810d633d3bd9991185da52568a 100644
+index b3ad14ee041fac933a7f90bf66fe7985eef4beed..7408fb14535922a5aa373d77825ed715af656075 100644
 --- a/src/common/buffer/Buffer.ts
 +++ b/src/common/buffer/Buffer.ts
 @@ -170,9 +170,9 @@ export class Buffer extends Disposable implements IBuffer {
@@ -153,6 +153,24 @@ index b3ad14ee041fac933a7f90bf66fe7985eef4beed..3e1b4e3f83231d810d633d3bd9991185
      }
  
      this._cols = newCols;
+@@ -465,14 +471,9 @@ export class Buffer extends Disposable implements IBuffer {
+       // Adjust viewport as needed
+       let viewportAdjustments = linesToAdd - trimmedLines;
+       while (viewportAdjustments-- > 0) {
+-        if (this.ybase === 0) {
+-          if (this.y < newRows - 1) {
+-            this.y++;
+-            this.lines.pop();
+-          } else {
+-            this.ybase++;
+-            this.ydisp++;
+-          }
++        if (this.ybase === 0 && this.y < newRows - 1) {
++          this.y++;
++          this.lines.pop();
+         } else {
+           // Ensure ybase does not exceed its maximum value
+           if (this.ybase < Math.min(this.lines.maxLength, this.lines.length + countToInsert) - newRows) {
 diff --git a/src/common/buffer/BufferLine.ts b/src/common/buffer/BufferLine.ts
 index d21032f31175f9f6d738b5724e4365e85a2e2a54..49cae3c03b80c4579c5a170453de8c857639ae8f 100644
 --- a/src/common/buffer/BufferLine.ts
