@@ -55,9 +55,11 @@ function writeServers(
     credentials = new Map(),
     file = snapshot.file,
     replaceSignInWithHeaders = false,
+    expectedFingerprints,
     committed
   }: Pick<ChangeOptions, 'rename' | 'credentials' | 'replaceSignInWithHeaders'> & {
     file?: BotToolsSnapshot['file']
+    expectedFingerprints?: ReadonlyMap<string, unknown>
     /** Runs once the file is written, before the dropped values are cleaned up. */
     committed?: () => void
   } = {}
@@ -140,7 +142,7 @@ function writeServers(
     }
   }
   // Publishes every value or throws having written none, so a refusal has nothing to roll back.
-  changeBotToolCredentials(folder, added)
+  changeBotToolCredentials(folder, added, undefined, expectedFingerprints)
   let written: boolean
   try {
     for (const [id, url] of signIns) {
@@ -248,6 +250,7 @@ function changeSnapshot(
       credentials,
       file,
       replaceSignInWithHeaders,
+      expectedFingerprints: expectedVersion === undefined ? undefined : snapshot.credentials,
       committed: () => advanceBotToolsEpoch(folder)
     })
   })

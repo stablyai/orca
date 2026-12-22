@@ -14,6 +14,7 @@ import {
   refuseUnsealedSecrets,
   sealEntry,
   serializeStoredFile,
+  storedCredentialFingerprint,
   type Stored,
   type StoredFile
 } from './bot-tool-credential-envelope'
@@ -207,16 +208,7 @@ export function botToolCredentialFingerprints(
     if (!fingerprints) {
       const store = sealed!
       fingerprints = new Map(
-        [...ids].sort().map((id) => {
-          const slot = store[id]
-          const entry = slot?.entry
-          return [
-            id,
-            entry?.kind === 'oauth'
-              ? [entry.kind, entry.url, entry.grant]
-              : (slot?.envelope ?? null)
-          ]
-        })
+        [...ids].sort().map((id) => [id, storedCredentialFingerprint(store, id)])
       )
       sealed = undefined
     }
@@ -239,7 +231,8 @@ const signInManaged = () => new BotFailureError('toolSignInManaged')
 export function changeBotToolCredentials(
   folder: string,
   added: ReadonlyMap<string, BotToolCredential>,
-  removed: ReadonlySet<string> = new Set()
+  removed: ReadonlySet<string> = new Set(),
+  expectedFingerprints?: ReadonlyMap<string, unknown>
 ): BotToolOAuthEntry[] {
   if (added.size === 0 && removed.size === 0) {
     return []
@@ -251,6 +244,12 @@ export function changeBotToolCredentials(
   const text = readFileText(path)
   const file = parseFile(folder, text)
   const current = file.stored
+  for (const [id, expected] of expectedFingerprints ?? []) {
+    const currentFingerprint = storedCredentialFingerprint(current, id)
+    if (JSON.stringify(currentFingerprint) !== JSON.stringify(expected)) {
+      throw new BotFailureError('toolCredentialsRaced')
+    }
+  }
   for (const id of added.keys()) {
     if (entryOf(current, id)?.kind === 'oauth') {
       throw signInManaged()

@@ -8,6 +8,7 @@ import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-s
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import {
   botToolCredentialsPath,
+  changeBotToolCredentials,
   commitBotToolOAuth,
   newBotToolCredentialId,
   readBotToolCredential,
@@ -266,6 +267,28 @@ describe('saving a tool', () => {
     await expect(
       changeBotToolServers(folder, () => [{ ...tool, headers: { authorization: 'three' } }], before)
     ).rejects.toThrow('Tools changed')
+  })
+
+  it('refuses to overwrite a credential changed after the editor version check', async () => {
+    const folder = tempDir('bot-tools-file-')
+    await writeBotToolServers(folder, [{ ...notion, headers: { authorization: 'one' } }])
+    const [server] = await readBotToolServers(folder)
+    const id = server && 'credential' in server ? server.credential! : ''
+    const { version } = await readBotToolsSnapshot(folder)
+    const second = { url: notion.url, headers: { authorization: 'second', 'X-New': 'kept' } }
+
+    await expect(
+      changeBotToolServers(
+        folder,
+        () => {
+          // Another runtime publishes after this edit resolved its values but before it writes.
+          changeBotToolCredentials(folder, new Map([[id, second]]))
+          return [{ ...notion, headers: { authorization: 'stale' } }]
+        },
+        version
+      )
+    ).rejects.toThrow('The bot’s tool credentials changed in another Orca. Try again.')
+    expect(readBotToolCredential(folder, id)).toEqual(second)
   })
 
   // Windows ignores folder modes, and the atomic writer retries permission errors there.

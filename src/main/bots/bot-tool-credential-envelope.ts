@@ -154,6 +154,12 @@ export function parseStoredFile(folder: string, text: string | null): StoredFile
   return { stored, unparsedEnvelopes, olderLayout }
 }
 
+export function storedCredentialFingerprint(stored: Stored, id: string): unknown {
+  const slot = stored[id]
+  const entry = slot?.entry
+  return entry?.kind === 'oauth' ? [entry.kind, entry.url, entry.grant] : (slot?.envelope ?? null)
+}
+
 /** The file text to write, or null when no entries (readable or preserved) remain. */
 export function serializeStoredFile(file: StoredFile): string | null {
   const hasEnvelopes = Object.keys(file.stored).length > 0
