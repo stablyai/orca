@@ -3,6 +3,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import * as z from 'zod'
+import { isUnreadableError } from '../../shared/secure-storage/secure-file'
 import { writeSecureFileAsync } from '../../shared/secure-storage/secure-file-async-write'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 
@@ -25,6 +26,9 @@ export class AccountPhonesStore {
   private readonly told: Record<'announced' | 'emailed', string[]> = { announced: [], emailed: [] }
   private loaded: Promise<void> | null = null
   private writes: Promise<void> = Promise.resolve()
+  private unsaved = false
+  // A file that could not be read is read again, and never written over.
+  private unreadable = false
 
   constructor(userDataPath: string) {
     this.path = join(userDataPath, FILENAME)
@@ -35,6 +39,7 @@ export class AccountPhonesStore {
       .then((text) => Saved.parse(JSON.parse(text)))
       .then(
         ({ removed, announced, emailed }) => {
+          this.unreadable = false
           this.removed.unshift(...removed)
           this.told.announced.unshift(...announced)
           this.told.emailed.unshift(...emailed)
@@ -42,6 +47,10 @@ export class AccountPhonesStore {
         (error: NodeJS.ErrnoException) => {
           if (error.code !== 'ENOENT') {
             console.warn('[phone-access] could not read the removed phones', error)
+          }
+          this.unreadable = isUnreadableError(error)
+          if (this.unreadable) {
+            this.loaded = null
           }
         }
       )
@@ -96,18 +105,32 @@ export class AccountPhonesStore {
     void this.save()
   }
 
+  /** Writes again what an earlier write could not. */
+  retrySave(): void {
+    if (this.unsaved) {
+      void this.save()
+    }
+  }
+
   private save(): Promise<void> {
+    this.unsaved = true
     this.writes = this.writes
       .then(() => this.load())
-      .then(() =>
-        writeSecureFileAsync(this.path, JSON.stringify({ removed: this.removed, ...this.told }), {
-          durable: true
-        })
-      )
-      .then(() => {})
-      .catch((error: unknown) =>
+      .then(async () => {
+        if (this.unreadable) {
+          throw new Error('the saved phones could not be read')
+        }
+        this.unsaved = false
+        await writeSecureFileAsync(
+          this.path,
+          JSON.stringify({ removed: this.removed, ...this.told }),
+          { durable: 'compatible' }
+        )
+      })
+      .catch((error: unknown) => {
+        this.unsaved = true
         console.warn('[phone-access] could not save the removed phones', error)
-      )
+      })
     return this.writes
   }
 }

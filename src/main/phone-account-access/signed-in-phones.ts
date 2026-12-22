@@ -66,6 +66,7 @@ export class SignedInPhones {
 
   async signOutRemoved(): Promise<void> {
     const { signedInAccount, signOutPhone, store } = this.deps
+    store.retrySave()
     const account = signedInAccount()
     const waiting = account ? store.toSignOut(account) : []
     await Promise.all(
@@ -79,8 +80,9 @@ export class SignedInPhones {
   }
 
   /** Whether to show a notice of this phone: once per sign-in, though it may open this computer again. */
-  announceOnce({ sessionId }: AccountPhone): boolean {
+  async announceOnce({ sessionId }: AccountPhone): Promise<boolean> {
     const { store } = this.deps
+    await store.load()
     const first = !store.wasTold('announced', sessionId)
     if (first) {
       store.noteTold('announced', sessionId)

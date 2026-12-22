@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useConfirmationDialog } from '../dismiss/confirmation/confirmation-dialog-context'
@@ -10,12 +10,17 @@ const signedInPhone = (deviceId: string) =>
 /** Asks before a phone signed in to Orca is removed, since that signs it out everywhere. */
 export function useConfirmPhoneRemoval(): (deviceId: string) => Promise<boolean> {
   const confirm = useConfirmationDialog()
+  // A second click while the question is still opening asks nothing more.
+  const asking = useRef(false)
   return useCallback(
     async (deviceId) => {
       const phone = signedInPhone(deviceId)
-      return (
-        !phone ||
-        (await confirm({
+      if (!phone || asking.current) {
+        return !phone
+      }
+      asking.current = true
+      try {
+        return await confirm({
           title: translate('auto.components.mobile.phoneRemoval.title', 'Remove {{deviceName}}?', {
             deviceName: phone.name
           }),
@@ -25,8 +30,10 @@ export function useConfirmPhoneRemoval(): (deviceId: string) => Promise<boolean>
           ),
           confirmLabel: translate('auto.components.mobile.phoneRemoval.remove', 'Remove'),
           confirmVariant: 'destructive'
-        }))
-      )
+        })
+      } finally {
+        asking.current = false
+      }
     },
     [confirm]
   )
