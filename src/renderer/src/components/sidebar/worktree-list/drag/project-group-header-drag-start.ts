@@ -16,6 +16,22 @@ import {
   type ProjectGroupHeaderDragSession
 } from './project-group-header-drag-contract'
 
+export function measureDragHeaderRects(
+  container: HTMLElement,
+  drag: Pick<
+    ProjectGroupHeaderDragSession,
+    'bucketKey' | 'rootProjectHeaderKeys' | 'rootProjectHeaderHostId'
+  >
+): ProjectGroupHeaderDragSession['headerRects'] {
+  return drag.rootProjectHeaderKeys
+    ? measureRootProjectHeaderDragRects(
+        container,
+        drag.rootProjectHeaderKeys,
+        drag.rootProjectHeaderHostId
+      ).map((rect) => ({ ...rect, groupId: rect.key }))
+    : measureProjectGroupHeaderDragRects(container, drag.bucketKey)
+}
+
 export function createProjectGroupHeaderDragSession(args: {
   event: PointerEvent<HTMLElement>
   allowWindowDrop?: boolean
@@ -72,16 +88,11 @@ export function createProjectGroupHeaderDragSession(args: {
     ignoredPenPointerIds: new Set(),
     rootProjectHeaderKeys,
     rootProjectHeaderHostId,
-    headerRects: rootProjectHeaderKeys
-      ? measureRootProjectHeaderDragRects(
-          container,
-          rootProjectHeaderKeys,
-          rootProjectHeaderHostId
-        ).map((rect) => ({
-          ...rect,
-          groupId: rect.key
-        }))
-      : measureProjectGroupHeaderDragRects(container, bucketKey),
+    headerRects: measureDragHeaderRects(container, {
+      bucketKey,
+      rootProjectHeaderKeys,
+      rootProjectHeaderHostId
+    }),
     handleEl,
     startX: args.event.clientX,
     startY: args.event.clientY,

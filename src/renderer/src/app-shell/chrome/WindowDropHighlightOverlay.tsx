@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { ArrowDownToLine, Ban } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
 import type {
   WindowDropHighlight,
   WindowDropLabel
 } from '../../../../shared/window-ownership/window-ownership-contracts'
+import { cn } from '@/lib/class-names'
 import { isMac } from './app-window-chrome'
 
 function dropText(t: ReturnType<typeof useTranslate>, label: WindowDropLabel | undefined): string {
@@ -24,6 +24,29 @@ function dropText(t: ReturnType<typeof useTranslate>, label: WindowDropLabel | u
     case 'items':
       return t('window.dropHighlight.dropItems', 'Drop {{count}} items here', { count })
   }
+}
+
+export function WindowDropPill({
+  allowed,
+  text
+}: {
+  allowed: boolean
+  text: string
+}): React.JSX.Element {
+  const Icon = allowed ? ArrowDownToLine : Ban
+  return (
+    <div
+      className={cn(
+        'flex items-center gap-2 rounded-full border bg-popover px-3.5 py-1.5 text-xs font-medium shadow-floating',
+        allowed
+          ? 'border-theme-accent/35 text-popover-foreground'
+          : 'border-floating-border text-muted-foreground'
+      )}
+    >
+      <Icon className={cn('size-3.5', allowed ? 'text-theme-accent' : 'text-muted-foreground')} />
+      <span>{text}</span>
+    </div>
+  )
 }
 
 export function WindowDropHighlightOverlay(): React.JSX.Element | null {
@@ -49,26 +72,16 @@ export function WindowDropHighlightOverlay(): React.JSX.Element | null {
         allowed && isMac && 'rounded-lg'
       )}
     >
-      <div
-        className={cn(
-          'flex items-center gap-2 rounded-full border bg-popover px-3.5 py-1.5 text-xs font-medium shadow-floating',
-          allowed
-            ? 'border-theme-accent/35 text-popover-foreground'
-            : 'border-floating-border text-muted-foreground'
-        )}
-      >
-        {allowed ? (
-          <>
-            <ArrowDownToLine className="size-3.5 text-theme-accent" />
-            <span>{dropText(t, highlight.label)}</span>
-          </>
-        ) : (
-          <>
-            <Ban className="size-3.5 text-muted-foreground" />
-            <span>{t('window.dropHighlight.cannotDropHere', "Can't drop here")}</span>
-          </>
-        )}
-      </div>
+      {highlight.rowShown ? null : (
+        <WindowDropPill
+          allowed={allowed}
+          text={
+            highlight.state === 'allowed'
+              ? dropText(t, highlight.label)
+              : t('window.dropHighlight.cannotDropHere', "Can't drop here")
+          }
+        />
+      )}
     </div>
   )
 }

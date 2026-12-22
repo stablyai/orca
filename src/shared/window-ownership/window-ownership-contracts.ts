@@ -82,8 +82,8 @@ export type WindowDropLabel =
 export const WINDOW_DROP_LABEL_MAX_CHARS = 40
 
 export type WindowDropHighlight =
-  | { readonly state: 'allowed'; readonly label?: WindowDropLabel }
-  | { readonly state: 'refused' }
+  | { readonly state: 'allowed'; readonly label?: WindowDropLabel; readonly rowShown?: true }
+  | { readonly state: 'refused'; readonly rowShown?: true }
 
 export type WindowMovePlanAvailability = {
   readonly available: boolean

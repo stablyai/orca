@@ -111,7 +111,7 @@ export function useWorktreeDragRuntime(args: {
       if (!isMultiCardDrag(drag)) {
         return
       }
-      const outside = isOutsideDropWindow({ clientX: drag.currentX, clientY: drag.currentY })
+      const outside = isOutsideDropWindow(drag.currentX, drag.currentY)
       if (outside === drag.outside) {
         return
       }

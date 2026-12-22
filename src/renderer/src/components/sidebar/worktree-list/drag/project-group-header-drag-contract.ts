@@ -8,6 +8,7 @@ import type {
   ProjectGroupHeaderDragItem,
   ProjectGroupHeaderDragRect
 } from './project-group-header-drop'
+import type { SidebarDragPreview } from './worktree-sidebar-pointer-drag-dom'
 import { REPO_HEADER_ACTION_SELECTOR } from './project-header-drag-contract'
 
 export type ProjectGroupDragState = {
@@ -36,6 +37,7 @@ export type UseProjectGroupHeaderDragArgs = RootProjectHeaderDrag & {
   getScrollContainer: () => HTMLElement | null
   /** Drag a floating copy of the row, as workspace rows do, rather than lifting it in place. */
   floatingPreview?: boolean
+  getLiftedRow?: () => SidebarDragPreview | undefined
   onWindowDrop?: (event: globalThis.PointerEvent, groupId: string) => boolean
   getWindowDropSource?: (groupId: string) => WindowDropHighlightSource | null
   /** Sees every move and frame first; true when it finds the drop itself. */

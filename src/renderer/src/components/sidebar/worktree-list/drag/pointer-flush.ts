@@ -38,6 +38,7 @@ export type WorktreePointerDragFrameArgs = {
   setWorktreeLift: React.Dispatch<React.SetStateAction<WorktreeLift | null>>
   setDragOverStatus: (status: WorkspaceStatus | null) => void
   setPinDragOver: (pinDragOver: boolean) => void
+  onPlaced?: () => void
 }
 
 /** Take the cards this target moves out of the list. A single card only ever leaves its slot empty. */
@@ -97,6 +98,11 @@ function clearInsertionLine(args: WorktreePointerDragFrameArgs): void {
 }
 
 export function flushWorktreePointerDragFrame(args: WorktreePointerDragFrameArgs): void {
+  placeWorktreePointerDrag(args)
+  args.onPlaced?.()
+}
+
+function placeWorktreePointerDrag(args: WorktreePointerDragFrameArgs): void {
   const { drag, ctx } = args
   drag.frameId = null
   if (!drag.active || !drag.preview) {

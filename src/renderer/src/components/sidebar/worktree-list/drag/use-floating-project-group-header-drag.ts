@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react'
-import { classifyWindowDropRelease } from '@/lib/workspace/ownership/window-drop'
+import { isOutsideDropWindow } from '@/lib/workspace/ownership/window-drop'
 import { matchesDragPointerEnd, matchesDragPointerMove } from './drag-pointer-match'
 import type { UseProjectGroupHeaderDragArgs } from './project-group-header-drag-contract'
 import { useProjectGroupHeaderDrag } from './project-group-header-drag'
@@ -25,14 +25,7 @@ function positionPreview(floating: FloatingDrag) {
   const { badge, hideBadgeInLocalWindow, pointer } = floating
   if (badge && hideBadgeInLocalWindow) {
     // Inside the window without folders only the grabbed row reorders; outside, all selected items move.
-    const local =
-      classifyWindowDropRelease({
-        clientX: pointer.pointerX,
-        clientY: pointer.pointerY,
-        viewportWidth: window.innerWidth,
-        viewportHeight: window.innerHeight
-      }) === 'local'
-    const display = local ? 'none' : ''
+    const display = isOutsideDropWindow(pointer.pointerX, pointer.pointerY) ? '' : 'none'
     if (badge.style.display !== display) {
       badge.style.display = display
     }
@@ -42,10 +35,11 @@ function positionPreview(floating: FloatingDrag) {
 
 /** A header drag that carries a floating copy of its row, as workspace rows do, with the others sliding open. */
 export function useFloatingProjectGroupHeaderDrag(
-  args: Omit<UseProjectGroupHeaderDragArgs, 'floatingPreview'>
+  args: Omit<UseProjectGroupHeaderDragArgs, 'floatingPreview' | 'getLiftedRow'>
 ) {
-  const drag = useProjectGroupHeaderDrag({ ...args, floatingPreview: true })
   const floatingRef = useRef<FloatingDrag | null>(null)
+  const getLiftedRow = useCallback(() => floatingRef.current?.shown ?? undefined, [])
+  const drag = useProjectGroupHeaderDrag({ ...args, floatingPreview: true, getLiftedRow })
   const { onHandlePointerDown } = drag
   const draggingGroupId = drag.state.draggingGroupId
   useEffect(() => {

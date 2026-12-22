@@ -58,7 +58,7 @@ export function useWorktreePointerDragWindowEvents(args: {
       followWindowEdge(drag)
       event.preventDefault()
       event.stopPropagation()
-      dropHighlight.update(event, workspaceDropHighlightSource(drag.pickedCopies))
+      dropHighlight.update(event, workspaceDropHighlightSource(drag.pickedCopies), drag.lifted)
       scheduleWorktreePointerDragFrame(drag)
     }
 

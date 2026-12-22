@@ -128,7 +128,7 @@ export function useBotMultiDrag(args: {
 
   /** The drop target under the pointer. The drag draws it and the release saves it. */
   function targetAt({ clientX: x, clientY: y }: DragPoint): BotDropTarget | null {
-    const beyond = isOutsideDropWindow({ clientX: x, clientY: y })
+    const beyond = isOutsideDropWindow(x, y)
     if (beyond !== latest.current.outside) {
       held.current = null
       // The rows leave or return before anything is measured against them.
