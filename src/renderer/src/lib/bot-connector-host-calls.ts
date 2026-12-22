@@ -52,7 +52,6 @@ import { BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD } from '../../../shared/rpc-con
 import type { ConnectorConnectRedeem } from '../../../../cloud/packages/connector-contract/src/connect-messages'
 import { CONNECT_UPDATE_HOST } from '@/components/bots/bot-host-copy'
 import { botHostTarget } from './bot-hosts'
-import { tellConnectionChange } from './connection-read-reuse'
 import { BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
 
 /** A trip's end: the linked account, or null when it ends at "Open Orca" and its deep link redeems. */
@@ -78,7 +77,7 @@ function call<T>(
 ): Promise<BotSlackResult<T>> {
   const target = botHostTarget(hostId)
   const requiredCapability = scope?.requiredCapability
-  const answer = callRuntimeRpc<BotSlackResult<T>>(target, method, params, {
+  return callRuntimeRpc<BotSlackResult<T>>(target, method, params, {
     timeoutMs,
     ...(scope?.expectedEnvironmentPairingRevision === undefined
       ? {}
@@ -96,8 +95,7 @@ function call<T>(
           }
         }
       : {})
-  })
-  return tellConnectionChange(hostId, method, answer).catch(() => ({
+  }).catch(() => ({
     ok: false,
     error: BOT_SLACK_DESKTOP_ERRORS.failed
   }))

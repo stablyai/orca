@@ -1,5 +1,5 @@
 import { useAppStore } from '@/store'
-import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -18,24 +18,23 @@ export function hostConnectorAccount(hostId: ExecutionHostId): string | null {
   return hostId === LOCAL_EXECUTION_HOST_ID ? signedInOrcaAccount() : hostId
 }
 
-const accountListeners = new Set<() => void>()
-let shownAccount: string | null = null
-let watching = false
+/** `hostConnectorAccount`, re-rendering when it changes. */
+export function useHostConnectorAccount(hostId: ExecutionHostId | undefined): string | null {
+  const own = useAppStoreKey('orcaProfileAuthStatus', (status) => status?.cloud?.userId ?? null)
+  return hostId === undefined || hostId === LOCAL_EXECUTION_HOST_ID ? own : hostId
+}
 
-/** Calls `listener` when this window signs in, out, or in as someone else. Starts on first use, not
- *  import: importers may mock the store. */
-export function onSignedInOrcaAccountChange(listener: () => void): () => void {
-  if (!watching) {
-    watching = true
-    shownAccount = signedInOrcaAccount()
-    subscribeAppStoreKeys(['orcaProfileAuthStatus'], () => {
-      const account = signedInOrcaAccount()
-      if (account !== shownAccount) {
-        shownAccount = account
-        Array.from(accountListeners).forEach((notify) => notify())
-      }
-    })
+let counted: { account: string | null; changes: number } | null = null
+
+/** How often this window signed in, out, or in as someone else since the first call. */
+export function orcaAccountChanges(): number {
+  if (!counted) {
+    counted = { account: signedInOrcaAccount(), changes: 0 }
+    subscribeAppStoreKeys(['orcaProfileAuthStatus'], orcaAccountChanges)
   }
-  accountListeners.add(listener)
-  return () => accountListeners.delete(listener)
+  const account = signedInOrcaAccount()
+  if (account !== counted.account) {
+    counted = { account, changes: counted.changes + 1 }
+  }
+  return counted.changes
 }

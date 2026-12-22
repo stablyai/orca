@@ -26,15 +26,6 @@ function webhooks(runtime: OrcaRuntimeService): WebhookHostService {
   return service
 }
 
-/** `change`, after which every window and phone reads the hook again, not only who asked. */
-async function tellingClients<T>(runtime: OrcaRuntimeService, change: Promise<T>): Promise<T> {
-  try {
-    return await change
-  } finally {
-    runtime.notifyConnectorStatusChanged()
-  }
-}
-
 // No CLI command or agent tool calls reveal, rotate or secret: keys stay out of transcripts. Owner
 // scope can still reach them, as it can everything on this host.
 export const WEBHOOK_METHODS = [
@@ -120,7 +111,10 @@ export const WEBHOOK_METHODS = [
     share: 'not-shared',
     params: WebhookRotate,
     handler: async ({ hookId, ...body }, { runtime }) =>
-      tellingClients(runtime, webhooks(runtime).rotate(hookId, body))
+      webhooks(runtime)
+        .rotate(hookId, body)
+        // Every window reads the hook again, not only who asked.
+        .finally(() => runtime.notifyConnectorStatusChanged())
   }),
   defineMethod({
     name: 'webhooks.secret',
@@ -128,6 +122,8 @@ export const WEBHOOK_METHODS = [
     share: 'not-shared',
     params: WebhookSecret,
     handler: async (params, { runtime }) =>
-      tellingClients(runtime, webhooks(runtime).setSecret(params))
+      webhooks(runtime)
+        .setSecret(params)
+        .finally(() => runtime.notifyConnectorStatusChanged())
   })
 ]

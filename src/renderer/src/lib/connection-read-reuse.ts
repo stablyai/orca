@@ -1,28 +1,26 @@
 // The one rule for when a bot's connection information, read from Orca Cloud, is shown again without
-// asking: for five minutes, as the same account on the same computer, unless something changed or a
-// setup was open since it was asked. Slack, the account connectors and webhooks all go by it.
+// asking. Its callers hand it only finished, healthy answers; those are good for five minutes, unless
+// something changed since they were asked or a setup is or was open.
 import type { BotChangeKind } from '../../../shared/bots/bot-change-scope'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import { onBotsChanged } from './bots-changed-window-event'
-import { connectorSetupsSettled } from './connector-setup-open'
-import { hostConnectorAccount, onSignedInOrcaAccountChange } from './signed-in-orca-account'
+import { isAnyConnectorSetupOpen } from './connector-setup-open'
+import { orcaAccountChanges } from './signed-in-orca-account'
 
-export const CONNECTION_READ_REUSE_MS = 5 * 60_000
+const REUSE_MS = 5 * 60_000
 
 /** What held when a read was asked. */
 export type ConnectionReadStamp = {
   readonly hostId: ExecutionHostId
   readonly at: number
-  readonly account: string | null
   readonly changes: number
-  readonly setups: number | null
+  readonly duringSetup: boolean
 }
 
-/** `kinds`: the host notices that can mean these reads changed. `onChange`: after each change, from
- *  a notice, this app or the account, for reads on screen. */
+/** `kinds`: the host notices that can mean these reads changed. `onChange`: for reads on screen. */
 export function createConnectionReadReuse(
   kinds: readonly BotChangeKind[],
   onChange?: (hostId: ExecutionHostId) => void
@@ -30,73 +28,45 @@ export function createConnectionReadReuse(
   const changesByHost = new Map<ExecutionHostId, number>()
   let watching = false
 
-  /** Something on the host may have changed: what was read before is asked again when next shown. */
   const changed = (hostId: ExecutionHostId): void => {
     changesByHost.set(hostId, (changesByHost.get(hostId) ?? 0) + 1)
     onChange?.(hostId)
   }
 
-  // From the first read on, so nothing is read before its changes are heard.
-  const watch = (): void => {
-    if (watching) {
-      return
-    }
-    watching = true
-    onBotsChanged(changed, undefined, { kinds })
-    onSignedInOrcaAccountChange(() => changed(LOCAL_EXECUTION_HOST_ID))
-  }
+  // A paired server keeps its own account, and tells of its changes itself.
+  const changesOf = (hostId: ExecutionHostId): number =>
+    (changesByHost.get(hostId) ?? 0) +
+    (hostId === LOCAL_EXECUTION_HOST_ID ? orcaAccountChanges() : 0)
 
   /** Taken before asking, so a change while the read is out still counts. */
   const stamp = (hostId: ExecutionHostId): ConnectionReadStamp => {
-    watch()
+    if (!watching) {
+      watching = true
+      onBotsChanged(changed, undefined, { kinds })
+    }
     return {
       hostId,
       at: Date.now(),
-      account: hostConnectorAccount(hostId),
-      changes: changesByHost.get(hostId) ?? 0,
-      setups: connectorSetupsSettled()
+      changes: changesOf(hostId),
+      duringSetup: isAnyConnectorSetupOpen()
     }
   }
 
-  /** Whether a read still out will answer as of now. */
-  const isCurrent = ({ hostId, account, changes, setups }: ConnectionReadStamp): boolean =>
-    account === hostConnectorAccount(hostId) &&
-    changes === (changesByHost.get(hostId) ?? 0) &&
-    setups === connectorSetupsSettled()
+  /** Whether nothing changed since, so a read still out can be joined. */
+  const isCurrent = (read: ConnectionReadStamp): boolean => read.changes === changesOf(read.hostId)
 
-  /** How much longer a good answer is shown without asking; 0 once it must be asked again. */
+  /** How much longer a healthy answer is shown without asking; 0 once it must be asked again. */
   const reusableFor = (read: ConnectionReadStamp | null | undefined): number => {
-    if (!read || read.setups === null) {
+    if (!read || read.duringSetup || isAnyConnectorSetupOpen() || !isCurrent(read)) {
       return 0
     }
-    // A clock set back must not stretch it.
     const age = Date.now() - read.at
-    return age >= 0 && isCurrent(read) ? Math.max(0, CONNECTION_READ_REUSE_MS - age) : 0
+    // A clock set back must not stretch it.
+    return age >= 0 ? Math.max(0, REUSE_MS - age) : 0
   }
 
-  /** Calls `listener` when this window's account changes, once these reads count as changed. */
-  const onAccountChange = (listener: () => void): (() => void) => {
-    watch()
-    return onSignedInOrcaAccountChange(listener)
-  }
-
-  return { changed, stamp, isCurrent, reusableFor, onAccountChange }
+  return { changed, stamp, isCurrent, reusableFor }
 }
 
 /** The bot's Slack app and the host account's GitHub, Linear, Discord and linked accounts. */
 export const connectorReads = createConnectionReadReuse(['settings', 'bot'])
-
-// Every call that can change what the host's connector reads answer.
-const CHANGES_CONNECTIONS =
-  /^bots\.(?:slack|linear|github|discord|links|connect)\.(?!(?:state|list|members|users|people|guilds)$)/
-
-/** `answer`, after which reads from before the call, or sent while it ran, are not shown again unasked. */
-export function tellConnectionChange<T>(
-  hostId: ExecutionHostId,
-  method: string,
-  answer: Promise<T>
-): Promise<T> {
-  return CHANGES_CONNECTIONS.test(method)
-    ? answer.finally(() => connectorReads.changed(hostId))
-    : answer
-}

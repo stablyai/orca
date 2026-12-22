@@ -20,9 +20,6 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-environment-call', () => ({
     return { ok: true, result: { ok: true, value: undefined } }
   }
 }))
-vi.mock('./connection-read-reuse', () => ({
-  tellConnectionChange: (_hostId: unknown, _method: unknown, answer: unknown) => answer
-}))
 
 import { botSlackCalls } from './bot-connector-host-calls'
 

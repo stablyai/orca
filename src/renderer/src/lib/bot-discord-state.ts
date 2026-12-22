@@ -7,6 +7,8 @@ import {
 } from '../../../shared/connector-bot-discord-contract'
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../shared/connector-bot-slack-contract'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { botDiscordServers } from '../../../shared/bot-types'
+import { readHostBots } from './bot-catalog-snapshot'
 import { botDiscordCalls } from './bot-connector-host-calls'
 import { connectorReturnUrl } from './browser-return-watch'
 import {
@@ -70,7 +72,16 @@ function linkShape(current: BotDiscordView): string | null {
 const discord = createConnectorHostState<BotDiscordView>({
   loading: { status: 'loading' },
   ask: askDiscord,
-  reuse: (view) => view.status === 'ready' || view.status === 'off',
+  // Linked, and Orca is in every server a bot answers in.
+  healthy: (view, hostId) =>
+    view.status === 'off' ||
+    (view.status === 'ready' &&
+      view.discord.accounts.length > 0 &&
+      view.discord.guilds.length > 0 &&
+      view.discord.guilds.every(({ installed, joined }) => installed && joined) &&
+      readHostBots(hostId)
+        .flatMap(botDiscordServers)
+        .every((saved) => view.discord.guilds.some(({ guildId }) => guildId === saved.guildId))),
   shape: linkShape,
   followBotsSettings: () => true,
   returnUrl: () => lastCallbackOriginUrl
