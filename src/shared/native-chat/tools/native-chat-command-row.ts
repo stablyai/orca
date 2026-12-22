@@ -13,7 +13,7 @@ const MAX_ROW_TEXT_LENGTH = 400
 /** Enough to pass a long `cd` without reading a script's whole body. */
 const MAX_TIDIED_LENGTH = 4000
 // Joins lines continued with a backslash; a path's own trailing backslash has no space before it.
-const LINE_CONTINUATION = /[ \t]\\\r?\n\s*/g
+const LINE_CONTINUATION = /[ \t]\\\r?\n[ \t]*/g
 
 export type NativeChatCommandRow = {
   text: string
@@ -33,7 +33,7 @@ function rowText(text: string): string {
 const SETUP_LINE =
   /^(?:#.*(?:\r?\n|$)|set(?:[ \t]+[-+]\w+(?:[ \t]+[a-z]+)?)+[ \t\r]*(?:&&|;|\n)|\\\r?\n)\s*/
 // Code a path can run: a substitution, a redirect, or a bare parenthesis (PowerShell, zsh).
-const RUNS_CODE = /[`<>]|\$\(|^[^"']*\(/
+const RUNS_CODE = /[`<>]|\$\(|^(?:[^"']|"[^"]*"|'[^']*')*\(/
 
 /** A script cut to its first real line: plain `cd`s, comments and `set` lines go, and "…" stands for later lines. */
 function firstRealLine(script: string): string {

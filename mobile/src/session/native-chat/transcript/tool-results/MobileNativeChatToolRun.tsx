@@ -23,7 +23,6 @@ import { pairNativeChatToolResults } from '../../../../../../src/shared/native-c
 import { nativeChatToolRunHeader } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-header'
 import { nativeChatToolRunSentence } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-sentence'
 import { nativeChatCommandDescription } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-input-text'
-import { nativeChatTidyCommand } from '../../../../../../src/shared/native-chat/tools/native-chat-tidy-command'
 import { buildEditCards } from '../../../../../../src/shared/native-chat/tools/native-chat-edit-cards'
 import {
   isToolCallBlock,
@@ -188,7 +187,7 @@ export const ToolRun = memo(function ToolRun({
   const latestCall = live ? calls.at(-1) : undefined
   const latestWords =
     (latestCall ? nativeChatCommandDescription(latestCall.input) : null) ??
-    (latestCallLabel ? nativeChatTidyCommand(latestCallLabel) || null : null)
+    (latestCallLabel || null)
   const failed = header.failedCallCount > 0
   const fallbackLabel =
     header.fallbackLabel === 'result'
