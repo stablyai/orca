@@ -2,16 +2,31 @@
 
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { getByRole } from '@testing-library/react'
+import { getByRole, queryAllByLabelText } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentJournalQuestion } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { StructuredAgentSessionHostCapabilityState } from '../../../../../shared/agent-session/capabilities/structured-agent-session-host-capability'
+import { AGENT_SESSION_QUESTION_ANSWER_NOTES_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { NativeChatStructuredQuestionCard } from './NativeChatStructuredQuestionCard'
+
+const host = vi.hoisted(() => ({
+  notes: 'unknown' as StructuredAgentSessionHostCapabilityState
+}))
+
+// As the real hook, a card with no host to ask reads `unknown`.
+vi.mock('@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability', () => ({
+  useStructuredAgentSessionHostCapabilityState: (target: unknown, capability: string) =>
+    target !== null && capability === AGENT_SESSION_QUESTION_ANSWER_NOTES_RUNTIME_CAPABILITY
+      ? host.notes
+      : 'unknown'
+}))
 
 let container: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 
 beforeEach(() => {
+  host.notes = 'unknown'
   vi.useFakeTimers()
   container = document.createElement('div')
   document.body.appendChild(container)
@@ -37,7 +52,10 @@ const question = (n: number, skippable = true): AgentJournalQuestion => ({
   ...(skippable ? { skippable: true as const } : {})
 })
 
-function renderCard(questions: AgentJournalQuestion[]) {
+function renderCard(
+  questions: AgentJournalQuestion[],
+  props: Partial<Parameters<typeof NativeChatStructuredQuestionCard>[0]> = {}
+) {
   const onAnswer = vi.fn()
   const onCancel = vi.fn()
   act(() => {
@@ -47,6 +65,7 @@ function renderCard(questions: AgentJournalQuestion[]) {
           questions={questions}
           onAnswer={onAnswer}
           onCancel={onCancel}
+          {...props}
         />
       </TooltipProvider>
     )
@@ -175,4 +194,40 @@ it('counts a picked choice with an empty label as an answer to a required questi
       { questionId: 'q3', optionIds: ['q3:empty'] }
     ]
   })
+})
+
+it('offers a note beside a choice only when the host takes a pick and a note together', () => {
+  const typed = { ...question(1), freeTextQuestionId: 'q1' }
+  const notes = (): number => queryAllByLabelText(container, 'Add a note').length
+  const local = { kind: 'local' } as const
+
+  // Named by target alone, without attachTo, as a bot group's card names its host.
+  host.notes = 'supported'
+  renderCard([typed], { target: local })
+  expect(notes()).toBe(2)
+
+  host.notes = 'unsupported'
+  renderCard([typed], { target: local })
+  expect(notes()).toBe(0)
+
+  // A host not yet heard from, or whose probe failed, is taken as one without notes.
+  host.notes = 'unknown'
+  renderCard([typed], { target: local })
+  expect(notes()).toBe(0)
+
+  // A chat's card names its host through attachTo.
+  host.notes = 'supported'
+  const attachTo = {
+    target: local,
+    paneKey: 'p',
+    tabId: 't',
+    sessionId: 's',
+    runtimeEnvironmentId: null
+  }
+  renderCard([typed], { attachTo })
+  expect(notes()).toBe(2)
+
+  // With no host named, there is none to take a note.
+  renderCard([typed])
+  expect(notes()).toBe(0)
 })

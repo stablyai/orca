@@ -8,7 +8,6 @@ import {
   AGENT_SESSION_QUESTION_ANSWER_MAX_BYTES,
   agentSessionPromptQuestions,
   agentSessionProviderQuestionAnswers,
-  foldAgentSessionPickIntoNote,
   isValidAgentSessionQuestionAnswers,
   legacyAgentSessionQuestionAnswers,
   legacyAgentSessionSelectedOptionId,
@@ -129,26 +128,10 @@ async function resolvedWithSameChoice(
     (prompt.kind === 'question' && prompt.resolution.selectedOptionId !== null
       ? (legacyAgentSessionQuestionAnswers(prompt, prompt.resolution.selectedOptionId) ?? undefined)
       : undefined)
-  // A retry may send a pick and its note apart or folded into one, as its host probe answered.
-  const folded = (asked: AgentJournalQuestionItem, answers: AgentSessionQuestionAnswer[]) =>
-    JSON.stringify(
-      foldAgentSessionPickIntoNote(agentSessionPromptQuestions(asked), answers).map(
-        ({ questionId, optionIds, other, attachments }) => [
-          questionId,
-          optionIds,
-          other?.trim() || null,
-          attachments ?? []
-        ]
-      )
-    )
   const sameChoice =
-    (choice?.selectedOptionId === prompt.resolution.selectedOptionId &&
-      files(choice.answers) === files(saved) &&
-      notes(choice.answers) === notes(saved)) ||
-    (prompt.kind === 'question' &&
-      choice?.answers &&
-      saved &&
-      folded(prompt, choice.answers) === folded(prompt, saved))
+    choice?.selectedOptionId === prompt.resolution.selectedOptionId &&
+    files(choice.answers) === files(saved) &&
+    notes(choice.answers) === notes(saved)
   // Another person's different words on the same decline never reached the agent.
   return sameChoice && input.feedback === prompt.resolution.feedback
     ? { itemId: item.itemId, revision: item.revision, resolution: prompt.resolution }

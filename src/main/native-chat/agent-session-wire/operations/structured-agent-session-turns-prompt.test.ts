@@ -207,10 +207,10 @@ it('answers a retry of typed words saved before answers were kept, spaces and al
   expect((await performPrompt(ctx, retry)).ok).toBe(true)
 })
 
-it('answers a retry that sends the saved pick and note folded or apart', async () => {
+it('does not answer a retry that sends a saved pick and note as typed words, or the reverse', async () => {
   const split = { questionId: 'q1', optionIds: ['main'], other: 'wider' }
-  const folded = { questionId: 'q1', optionIds: [], other: 'main, wider' }
-  const retry = (stored: typeof split | typeof folded, sent: typeof split | typeof folded) => {
+  const typed = { questionId: 'q1', optionIds: [], other: 'main, wider' }
+  const retry = (stored: typeof split | typeof typed, sent: typeof split | typeof typed) => {
     const saved: AgentJournalRenderItem = {
       ...card,
       body: {
@@ -240,7 +240,87 @@ it('answers a retry that sends the saved pick and note folded or apart', async (
     const input = { itemId, expectedRevision: 1, kind: 'question' as const, answers: [sent] }
     return performPrompt(ctx, input)
   }
-  expect((await retry(split, folded)).ok).toBe(true)
-  expect((await retry(folded, split)).ok).toBe(true)
-  expect((await retry(split, { ...folded, other: 'main, narrower' })).ok).toBe(false)
+  expect((await retry(split, split)).ok).toBe(true)
+  expect((await retry(split, typed)).ok).toBe(false)
+  expect((await retry(typed, split)).ok).toBe(false)
+})
+
+it('does not answer a retry that changes the spaces of words an empty-taking input kept', async () => {
+  const saved: AgentJournalRenderItem = {
+    ...card,
+    body: {
+      kind: 'question',
+      question: 'Commit message?',
+      options: [],
+      freeTextQuestionId: 'q1',
+      freeTextInput: { allowEmpty: true },
+      resolution: {
+        state: 'resolved',
+        selectedOptionId: `q1:${encodeURIComponent('  x')}`,
+        answers: [{ questionId: 'q1', optionIds: [], other: '  x' }],
+        resolvedBy: 'client',
+        resolvedAt: 1
+      }
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the retry path reads only these fields.
+  const ctx = {
+    sessionId: 's',
+    fence: 1,
+    resolvedBy: 'client',
+    now: () => 2,
+    logger: { warn: () => {}, error: () => {} },
+    readWork: async () => ({ current: true }),
+    journal: { reads: { item: async () => saved } }
+  } as unknown as AgentSessionTurnContext
+  const retry = (other: string) =>
+    performPrompt(ctx, {
+      itemId,
+      expectedRevision: 1,
+      kind: 'question',
+      answers: [{ questionId: 'q1', optionIds: [], other }]
+    })
+  expect((await retry('  x')).ok).toBe(true)
+  expect((await retry('x')).ok).toBe(false)
+})
+
+it('does not answer a retry that picks another choice of the same name with the same note', async () => {
+  const saved: AgentJournalRenderItem = {
+    ...card,
+    body: {
+      kind: 'question',
+      question: 'Which branch?',
+      options: [
+        { id: 'o1', label: 'main' },
+        { id: 'o2', label: 'main' }
+      ],
+      freeTextQuestionId: 'q1',
+      resolution: {
+        state: 'resolved',
+        selectedOptionId: 'o1',
+        answers: [{ questionId: 'q1', optionIds: ['o1'], other: 'wider' }],
+        resolvedBy: 'client',
+        resolvedAt: 1
+      }
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the retry path reads only these fields.
+  const ctx = {
+    sessionId: 's',
+    fence: 1,
+    resolvedBy: 'client',
+    now: () => 2,
+    logger: { warn: () => {}, error: () => {} },
+    readWork: async () => ({ current: true }),
+    journal: { reads: { item: async () => saved } }
+  } as unknown as AgentSessionTurnContext
+  const retry = (optionId: string) =>
+    performPrompt(ctx, {
+      itemId,
+      expectedRevision: 1,
+      kind: 'question',
+      answers: [{ questionId: 'q1', optionIds: [optionId], other: 'wider' }]
+    })
+  expect((await retry('o1')).ok).toBe(true)
+  expect((await retry('o2')).ok).toBe(false)
 })

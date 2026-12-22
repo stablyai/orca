@@ -2,7 +2,6 @@ import '../../../../../shared/agent-session/view/agent-session-attention-capabil
 import {
   AGENT_SESSION_CONTINUATION_CONTEXT_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUESTION_ANSWERS_RUNTIME_CAPABILITY,
-  AGENT_SESSION_QUESTION_ANSWER_NOTES_RUNTIME_CAPABILITY,
   AGENT_SESSION_ITEM_DETAIL_RUNTIME_CAPABILITY
 } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import {
@@ -115,15 +114,6 @@ export function supportsStructuredAgentSessionQuestionAnswers(
   return structuredAgentSessionHostSupports(
     target,
     AGENT_SESSION_QUESTION_ANSWERS_RUNTIME_CAPABILITY
-  )
-}
-
-export function supportsStructuredAgentSessionQuestionAnswerNotes(
-  target: RuntimeClientTarget
-): Promise<boolean> {
-  return structuredAgentSessionHostSupports(
-    target,
-    AGENT_SESSION_QUESTION_ANSWER_NOTES_RUNTIME_CAPABILITY
   )
 }
 

@@ -231,6 +231,63 @@ describe('NativeChatQuestionCard', () => {
     expect(onAnswer).toHaveBeenCalledWith([{ indices: [0], other: 'but wider' }])
   })
 
+  describe('where a single pick takes no note', () => {
+    const answerField = (): HTMLTextAreaElement =>
+      container.querySelector<HTMLTextAreaElement>('[data-native-chat-answer-field]')!
+    const type = (value: string): void => {
+      act(() => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+        setter.call(answerField(), value)
+        answerField().dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    }
+
+    it('offers no note beside a choice', () => {
+      renderCard({ prompt: tabsOrSpaces, singlePickTakesNote: false })
+      expect(optionRows()).toHaveLength(2)
+      expect(queryByLabelText(container, 'Add a note')).toBeNull()
+    })
+
+    it('sends only the typed words when they follow a pick', () => {
+      vi.useFakeTimers()
+      const onAnswer = vi.fn()
+      renderCard({ prompt: tabsOrSpaces, onAnswer, singlePickTakesNote: false })
+      act(() => optionRows()[1]!.click())
+      type('but wider')
+      expect(optionRows()[1]!.getAttribute('aria-pressed')).toBe('false')
+      act(() => vi.runAllTimers())
+      expect(onAnswer).not.toHaveBeenCalled()
+      pressKey({ key: 'Enter' }, answerField())
+      expect(onAnswer).toHaveBeenCalledWith([{ indices: [], other: 'but wider' }])
+    })
+
+    it('sends only the pick, and advances, when it follows typed words', () => {
+      vi.useFakeTimers()
+      const onAnswer = vi.fn()
+      renderCard({ prompt: tabsOrSpaces, onAnswer, singlePickTakesNote: false })
+      type('but wider')
+      act(() => optionRows()[1]!.click())
+      act(() => vi.runAllTimers())
+      expect(onAnswer).toHaveBeenCalledTimes(1)
+      expect(onAnswer).toHaveBeenCalledWith([{ indices: [1], other: '' }])
+      // The words leave the answer, not the field.
+      expect(answerField().value).toBe('but wider')
+    })
+
+    it('still sends picks and typed words together on a multi-select question', () => {
+      const onAnswer = vi.fn()
+      renderCard({
+        prompt: { questions: [{ ...tabsOrSpaces.questions[0]!, multiSelect: true }] },
+        onAnswer,
+        singlePickTakesNote: false
+      })
+      act(() => optionRows()[0]!.click())
+      type('both')
+      pressKey({ key: 'Enter' }, answerField())
+      expect(onAnswer).toHaveBeenCalledWith([{ indices: [0], other: 'both' }])
+    })
+  })
+
   it('submits with a second Enter on the last step instead of deselecting the pick', () => {
     vi.useFakeTimers()
     container.setAttribute('data-native-chat-root', 'true')

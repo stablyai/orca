@@ -277,6 +277,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     retainHistory,
     trimHistory,
     prompts,
+    target,
     awaitingPromptAuthority: transportState.awaitingPromptAuthority,
     pending: sends.pending,
     /** A shared agent's held messages' lines, under the rows `messages` draws for them. */

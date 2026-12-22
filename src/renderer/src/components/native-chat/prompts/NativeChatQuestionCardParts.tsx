@@ -36,6 +36,9 @@ export type NativeChatQuestionCardProps = {
   /** Deliver the chosen answer (per-question option indices + free text). */
   onAnswer: (selections: AskAnswerSelection[]) => void
   allowOther?: boolean | readonly boolean[]
+  /** Whether a single-select pick and typed words go together; off (a host that takes only one of
+   *  them), each clears the other. */
+  singlePickTakesNote?: boolean
   freeTextInputs?: readonly (AgentJournalFreeTextInput | undefined)[]
   /** Dismiss the prompt (sends Escape to the agent). Without it (an item's question has nothing
    *  to dismiss) the card has no ×, and an unanswered last step shows Submit, off, instead of Skip. */

@@ -1,11 +1,9 @@
 import {
   supportsStructuredAgentSessionQuestionAnswers,
-  supportsStructuredAgentSessionQuestionAnswerNotes,
   supportsStructuredAgentSessionPromptCancel
 } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import {
   agentSessionPromptQuestions,
-  foldAgentSessionPickIntoNote,
   isAgentSessionPickWithNote,
   legacyAgentSessionSelectedOptionId,
   type AgentSessionPromptResponse
@@ -37,29 +35,24 @@ export async function respondToStructuredAgentSessionPrompt({
       ...(response.feedback !== undefined ? { feedback: response.feedback } : {})
     }
   } else {
-    // Files were offered only by a host that takes them, so a failed probe must not drop them.
+    const questions = body.kind === 'question' ? agentSessionPromptQuestions(body) : []
+    // Files and a note beside a pick were offered only by a host that takes them, so a failed probe
+    // must not drop them: the packed optionId of a lone question has no room for either.
     // Negotiated before mutate fingerprints the call: older hosts reject the strict field.
     const structured =
-      answers.some((answer) => answer.attachments?.length) ||
-      (await supportsStructuredAgentSessionQuestionAnswers(action.target))
-    const questions = body.kind === 'question' ? agentSessionPromptQuestions(body) : []
-    const pickedWithNote = answers.some((answer) =>
-      isAgentSessionPickWithNote(
-        questions.find((entry) => entry.id === answer.questionId),
-        answer
-      )
-    )
-    // The packed optionId of a lone question has no room for a note beside its pick.
-    const keepsNote =
-      pickedWithNote &&
-      structured &&
-      (await supportsStructuredAgentSessionQuestionAnswerNotes(action.target))
-    const sent = keepsNote ? answers : foldAgentSessionPickIntoNote(questions, answers)
+      answers.some(
+        (answer) =>
+          answer.attachments?.length ||
+          isAgentSessionPickWithNote(
+            questions.find((entry) => entry.id === answer.questionId),
+            answer
+          )
+      ) || (await supportsStructuredAgentSessionQuestionAnswers(action.target))
     if (structured) {
-      fields = { ...promptTarget, answers: sent }
+      fields = { ...promptTarget, answers }
     } else {
       const optionId =
-        body.kind === 'question' ? legacyAgentSessionSelectedOptionId(body, sent) : null
+        body.kind === 'question' ? legacyAgentSessionSelectedOptionId(body, answers) : null
       if (optionId === null) {
         return null
       }
