@@ -1,5 +1,6 @@
 // The checks, in the order they run. Each returns { status: 'pass' | 'fail' | 'skip', detail }.
 import { sleep, waitUntilReady } from '../../../config/scripts/quibo-cdp-smoke-ready.mjs'
+import { checkAnnouncements } from './announcements.mjs'
 import { fail, openSection, pass, skip } from './check-helpers.mjs'
 import { describeOpenDialog, findOpenDialog } from './dialogs.mjs'
 import { checkFactory } from './factory.mjs'
@@ -269,5 +270,6 @@ export const CHECKS = [
   { id: 'top-bar', name: 'Top bar drags the window', run: checkTopBar },
   // Before Tasks, which may select another organisation.
   { id: 'factory', name: 'Factory tabs load', run: checkFactory },
-  { id: 'tasks', name: 'Tasks loads Notion tasks', run: checkTasks }
+  { id: 'tasks', name: 'Tasks loads Notion tasks', run: checkTasks },
+  { id: 'announcements', name: 'No Orca tips or announcements', run: checkAnnouncements }
 ]

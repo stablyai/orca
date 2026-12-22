@@ -6,7 +6,7 @@ import { withTerminalWebglPrime } from '@/lib/pane-manager/terminal-rendering/te
 import type { AppChromeLayout } from '../../app-shell/chrome/use-app-chrome-layout'
 import type { FloatingWorkspacePanelState } from '../floating-terminal/workspace/use-floating-workspace-panel'
 import { QuiboShell } from './QuiboShell'
-import { installStartupTipsHold } from './startup-tips-hold'
+import { installOrcaAnnouncementsHold } from './orca-announcements-hold'
 
 export { shouldUseQuiboShell } from './quibo-shell-mode'
 
@@ -22,7 +22,7 @@ type QuiboWorkspaceHostProps = {
 }
 
 export function QuiboWorkspaceHost(_props: QuiboWorkspaceHostProps): React.JSX.Element {
-  useEffect(installStartupTipsHold, [])
+  useEffect(installOrcaAnnouncementsHold, [])
   const renderTerminalSlot = (isVisible: boolean): React.JSX.Element => (
     <TerminalWorkbenchContainer isVisible={isVisible}>
       <Suspense fallback={null}>

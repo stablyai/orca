@@ -53,6 +53,12 @@ Many messages in `src/shared` and `src/main` (host errors, refusals, notices) ar
 
 Help says Quibo. It names the `quibo` command only when run from the packaged Mac app, because Windows ships `orca` and Linux `orca-ide`. Commands suggested in errors and JSON follow the same rule, but the rest of that text, and prompts sent to agents, still say Orca.
 
+## Orca's announcements
+
+Orca's startup tips, tours, intro cards, star prompt and what's-new notes never show in Quibo; only notes written for Quibo do. [`orca-announcements-hold.ts`](../../src/renderer/src/components/quibo-shell/orca-announcements-hold.ts) closes them through Orca's own state, so no Orca file changes. `upstream-services.ts` turns off the star prompt and the update feed that what's-new notes come from. Tours started from the setup guide still run, because someone asked for them.
+
+After each Orca sync, look for new ones and add them to the hold and to `scripts/smoke/real-app/announcements.mjs`.
+
 ## Checking for renames
 
 ```sh

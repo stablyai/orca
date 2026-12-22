@@ -9,8 +9,9 @@ import { chromium } from 'playwright-core'
 import { describeCdpError } from '../../../config/scripts/quibo-cdp-smoke.mjs'
 import { waitUntilReady } from '../../../config/scripts/quibo-cdp-smoke-ready.mjs'
 import { waitForPageTarget } from '../../../config/scripts/quibo-cdp-smoke-targets.mjs'
+import { stopWatchingAnnouncements, watchAnnouncements } from './announcements.mjs'
 import { CHECKS } from './checks.mjs'
-import { describeOpenDialog, dismissStartupTip, findOpenDialog } from './dialogs.mjs'
+import { describeOpenDialog, findOpenDialog } from './dialogs.mjs'
 import { openSidebar } from './shell-state.mjs'
 
 const USAGE = `Usage: pnpm smoke:real-app [--port 9229] [--app <path to Quibo.app>] [--out-dir <dir>]
@@ -115,18 +116,12 @@ async function attemptCheck(check, context) {
   }
 }
 
-/** The tip can open at any moment, so a check that failed under it gets a second try without it. */
-async function runWithoutTip(check, context) {
-  const { page, timeoutMs } = context
-  await dismissStartupTip(page, timeoutMs)
-  let result = await attemptCheck(check, context)
-  if (result.status === 'fail' && (await dismissStartupTip(page, timeoutMs))) {
-    result = await attemptCheck(check, context)
-  }
+async function runNamingDialog(check, context) {
+  const result = await attemptCheck(check, context)
   if (result.status !== 'fail') {
     return result
   }
-  const dialog = await findOpenDialog(page)
+  const dialog = await findOpenDialog(context.page)
   const blocked = dialog && describeOpenDialog(dialog)
   return !blocked || result.detail === blocked
     ? result
@@ -135,7 +130,7 @@ async function runWithoutTip(check, context) {
 
 async function runCheck(check, context) {
   const startedAt = Date.now()
-  let result = await runWithoutTip(check, context)
+  let result = await runNamingDialog(check, context)
   const { errors, pageStartedAt } = context
   const own = errors.filter(
     ({ at }) =>
@@ -167,7 +162,7 @@ async function runChecks(browser, options) {
   }
   const { session, errors } = await watchErrors(page)
   const pageStartedAt = await page.evaluate(() => performance.timeOrigin)
-  await dismissStartupTip(page, timeoutMs)
+  await watchAnnouncements(page)
   const restore = await openSidebar(page, timeoutMs)
   const checks = []
   try {
@@ -183,6 +178,7 @@ async function runChecks(browser, options) {
       }
     }
   } finally {
+    await stopWatchingAnnouncements(page)
     await restore()
   }
   return { app, checks }
