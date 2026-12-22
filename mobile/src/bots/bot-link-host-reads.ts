@@ -142,17 +142,16 @@ export async function readBotComputerAnswers(
   return [own, ...answers]
 }
 
-/** A server paired directly and also relayed is one computer: its direct answer stands. A server
+/** A server paired directly and also relayed is one computer: prefer its direct inventory when readable. A server
  *  two computers relay is one too: the first relay that lists its bots and can make one there stands,
  *  else the first that lists them, else the first. */
 export function withoutRelayedTwins<T extends BotLinkComputerAnswer>(answers: readonly T[]): T[] {
-  const direct = new Set(
-    answers.flatMap((entry) =>
-      entry.executionHost === LOCAL_EXECUTION_HOST_ID && entry.installationId
-        ? [entry.installationId]
-        : []
-    )
-  )
+  const direct = new Map<string, boolean>()
+  for (const { executionHost, installationId, answer } of answers) {
+    if (executionHost === LOCAL_EXECUTION_HOST_ID && installationId) {
+      direct.set(installationId, answer.kind === 'bots' || direct.get(installationId) === true)
+    }
+  }
   // A relay passes bots.create on only when its own build takes it.
   const relaysCreate = new Set(
     answers.flatMap((entry) =>
@@ -174,7 +173,12 @@ export function withoutRelayedTwins<T extends BotLinkComputerAnswer>(answers: re
   const chosen = new Map<string, T>()
   for (const entry of answers) {
     const id = entry.installationId
-    if (entry.executionHost === LOCAL_EXECUTION_HOST_ID || !id || direct.has(id)) {
+    if (
+      entry.executionHost === LOCAL_EXECUTION_HOST_ID ||
+      !id ||
+      direct.get(id) ||
+      (direct.has(id) && entry.answer.kind !== 'bots')
+    ) {
       continue
     }
     const kept = chosen.get(id)
@@ -182,10 +186,10 @@ export function withoutRelayedTwins<T extends BotLinkComputerAnswer>(answers: re
       chosen.set(id, entry)
     }
   }
-  return answers.filter(
-    (entry) =>
-      entry.executionHost === LOCAL_EXECUTION_HOST_ID ||
-      !entry.installationId ||
-      chosen.get(entry.installationId) === entry
-  )
+  return answers.filter((entry) => {
+    const relay = entry.installationId && chosen.get(entry.installationId)
+    return relay
+      ? relay === entry
+      : !entry.installationId || entry.executionHost === LOCAL_EXECUTION_HOST_ID
+  })
 }

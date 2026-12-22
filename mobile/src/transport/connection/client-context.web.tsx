@@ -72,6 +72,7 @@ export function RpcClientProvider({
       getRelayHostReachability: () => client.getRelayHostReachability(),
       subscribeHostState: (_hostId: string, listener: (next: ConnectionState) => void) =>
         subscribeHostState(listener),
+      getRegisteredClient: (hostId) => (acquiredRef.current.has(hostId) ? client : null),
       getAllClients: () =>
         [...acquiredRef.current].map((hostId) => ({
           hostId,

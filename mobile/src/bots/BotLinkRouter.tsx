@@ -234,14 +234,18 @@ function BotLinkResolver({
     const redeemingHostIds = answers.flatMap(({ hostId, answer }) =>
       answer.kind === 'bots' ? [hostId] : []
     )
+    const current = () => liveRef.current && isPendingBotLink(link)
     void redeemOnFirstHost(redeemingHostIds, (key) => {
+      if (!current()) {
+        return Promise.resolve({ kind: 'failed' as const })
+      }
       const computer = computers.get(key)
       const client = computer && clientFor(computer.pairedHostId)
       return client && computer
         ? redeemBotAccessRequest(botPlaceClient(client, computer), target.token)
         : Promise.resolve({ kind: 'failed' as const })
     }).then((redemption) => {
-      if (!liveRef.current) {
+      if (!current()) {
         return
       }
       if (redemption.kind === 'not-here') {
@@ -264,7 +268,7 @@ function BotLinkResolver({
         )
       )
     })
-  }, [target, answers, computers, clientFor, onDone, t])
+  }, [link, target, answers, computers, clientFor, onDone, t])
 
   useEffect(() => {
     if (

@@ -93,11 +93,12 @@ export function useBotLinkHostAnswers(): BotLinkHostAnswers {
       setAnswered((previous) => new Map(previous).set(hostId, answers))
     }
     for (const [hostId, pending] of discoveries.current) {
-      if (
-        pending &&
-        context.getKnownState(hostId) === 'disconnected' &&
-        context.getClientId(hostId) === null
-      ) {
+      if (!pending || context.getRegisteredClient(hostId)) {
+        continue
+      }
+      // A replacement has no registered client during its credential read.
+      const state = context.getKnownState(hostId)
+      if (state === null || state === 'disconnected') {
         pending.controller.abort()
         record(hostId, [unreachable(hostId)])
       }
@@ -107,8 +108,14 @@ export function useBotLinkHostAnswers(): BotLinkHostAnswers {
       if (deadlinePassed.current || previous === null) {
         continue
       }
-      // A Relay warning can outlast a failed dial while another route is still recovering.
-      if (entry.state === 'auth-failed') {
+      // A single Relay refusal can still recover on LAN. Only a confirmed rejection is terminal.
+      const pending = context.getPendingPath(entry.hostId)
+      if (
+        entry.state !== 'connected' &&
+        (pending === null || pending === 'relay') &&
+        (context.isPairingRejected(entry.hostId) ||
+          (entry.state === 'auth-failed' && entry.path !== 'relay'))
+      ) {
         previous?.controller.abort()
         record(entry.hostId, [unreachable(entry.hostId)])
       } else if (entry.state === 'connected') {
@@ -127,7 +134,11 @@ export function useBotLinkHostAnswers(): BotLinkHostAnswers {
         void readBotLinkComputerAnswers(entry.client, entry.hostId, {
           signal: controller.signal
         }).then((answers) => {
-          if (controller.signal.aborted || hostConnectionEpoch(entry.client) !== epoch) {
+          if (
+            controller.signal.aborted ||
+            context.getRegisteredClient(entry.hostId) !== entry.client ||
+            hostConnectionEpoch(entry.client) !== epoch
+          ) {
             return
           }
           // A retained client can recover before the deadline, even before a pending path is known.
@@ -163,9 +174,13 @@ export function useBotLinkHostAnswers(): BotLinkHostAnswers {
     [ready, computers]
   )
 
-  const clientFor = (hostId: string) =>
-    clients.find((entry) => entry.hostId === hostId)?.client ?? null
-  return { hosts: hosts ?? NO_HOSTS, answers, computers, clientFor, failed: catalogFailed.current }
+  return {
+    hosts: hosts ?? NO_HOSTS,
+    answers,
+    computers,
+    clientFor: context.getRegisteredClient,
+    failed: catalogFailed.current
+  }
 }
 
 function unreachable(pairedHostId: string): BotLinkComputerAnswer {
