@@ -23,7 +23,7 @@ export function WslDistroStoppedCard({
         unverifiable
           ? t(
               'components.native-chat.hostOutage.unverifiable',
-              "Quibo couldn't check whether {{distro}} is running",
+              "Orca couldn't check whether {{distro}} is running",
               { distro }
             )
           : t('components.native-chat.hostOutage.stopped', '{{distro}} is stopped', {

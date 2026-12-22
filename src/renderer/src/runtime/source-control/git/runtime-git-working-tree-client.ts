@@ -62,7 +62,7 @@ export async function resolveRuntimeGitConflict(
       throw new Error(
         translate(
           'auto.runtime.runtimeGitWorkingTreeClient.resolveConflictNeedsNewerHost',
-          'Resolving conflicts needs a newer Quibo on this host. Update Quibo on that host.'
+          'Resolving conflicts needs a newer Orca on this host. Update Orca on that host.'
         )
       )
     }
@@ -182,7 +182,7 @@ export async function discardStagedRuntimeGitPaths(
     throw new Error(
       translate(
         'auto.runtime.runtimeGitWorkingTreeClient.discardStagedNeedsNewerHost',
-        'Safe staged discard needs a newer Quibo on this host. Update Quibo, or use Unstage and review the changes before discarding.'
+        'Safe staged discard needs a newer Orca on this host. Update Orca, or use Unstage and review the changes before discarding.'
       )
     )
   }

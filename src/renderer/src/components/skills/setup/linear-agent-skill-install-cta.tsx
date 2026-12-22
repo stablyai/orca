@@ -135,7 +135,7 @@ function BundledLinearAgentSkillInstallCta(): React.JSX.Element {
                   : replacePaths
                     ? t(
                         'auto.components.settings.AgentSkillSetupPanel.replaceWithOrcaCopy',
-                        'Replace with Quibo’s'
+                        'Replace with Orca’s'
                       )
                     : action.kind === 'run' && action.changes
                       ? bundledSkillSetupActionLabel(action.changes, t)

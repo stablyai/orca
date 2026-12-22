@@ -7,7 +7,10 @@ if (!upstream) {
   console.error('Name the last synced upstream commit; see docs/quibo/UPSTREAM-SYNC.md.')
   process.exit(2)
 }
-const scope = folders.length > 0 ? folders : ['src/cli', 'src/shared', 'src/main', 'mobile']
+const scope =
+  folders.length > 0
+    ? folders
+    : ['src/cli', 'src/shared', 'src/main', 'src/renderer', 'src/preload', 'mobile']
 // Existing installs hold these: they are written to disk and later matched word for word.
 const KEPT = new Set([
   'src/main/amp/agent-status-plugin-source.ts: AMP_PLUGIN_MARKER',
@@ -32,7 +35,60 @@ const HOOK_TESTS = new Set([
   'src/main/telegram/telegram-bridge.test.ts',
   'src/main/telegram/telegram-prompt-cards.test.ts',
   'src/main/telegram/telegram-reply-drain.test.ts',
-  'src/main/updater/windows-bridge-onehop/windows-bridge-onehop.test.ts'
+  'src/main/updater/windows-bridge-onehop/windows-bridge-onehop.test.ts',
+  'src/renderer/src/components/agent-hooks/AgentHookNotices.test.tsx',
+  'src/renderer/src/components/automations/runs/automation-run-agent-codes.test.ts',
+  'src/renderer/src/components/bots/bot-presentation.test.ts',
+  'src/renderer/src/components/bots/discord/discord-setup-auto-attach.test.tsx',
+  'src/renderer/src/components/bots/google/google-new-app-entry.test.tsx',
+  'src/renderer/src/components/bots/google/set-bot-google.test.ts',
+  'src/renderer/src/components/bots/items/BotItemActivityCard.test.tsx',
+  'src/renderer/src/components/bots/items/bot-item-file-open.test.ts',
+  'src/renderer/src/components/bots/sharing/bot-share-error-copy.test.ts',
+  'src/renderer/src/components/bots/slack/SlackSetupProblem.test.tsx',
+  'src/renderer/src/components/bots/team-share/BotTeamShareDialog.test.tsx',
+  'src/renderer/src/components/browser-pane/workspace-doc/doc-preview-artifact-share.test.ts',
+  'src/renderer/src/components/editor/document-media/BinaryFileDefaultAppButton.wsl-host.test.tsx',
+  'src/renderer/src/components/integrations/source-control/GiteaServerUrlForm.test.tsx',
+  'src/renderer/src/components/integrations/source-control/bitbucket-integration-card.test.tsx',
+  'src/renderer/src/components/integrations/task-trackers/use-host-jira-connection.test.tsx',
+  'src/renderer/src/components/native-chat/drafts/native-chat-staged-upload-refusals.test.ts',
+  'src/renderer/src/components/native-chat/messages/diagnostics/NativeChatProviderDetails.host-copy.test.tsx',
+  'src/renderer/src/components/new-workspace/source-search/jira-source-status-message.test.ts',
+  'src/renderer/src/components/right-sidebar/file-explorer/panel/file-explorer-read-error.test.ts',
+  'src/renderer/src/components/right-sidebar/source-control/branches/use-branch-picker.wsl-refusal.test.ts',
+  'src/renderer/src/components/settings/accounts/providers/GrokAccountsSection.test.tsx',
+  'src/renderer/src/components/settings/agents/ClaudeSubagentNavigationSetting.test.tsx',
+  'src/renderer/src/components/settings/chat/ChatNamingSetting.test.tsx',
+  'src/renderer/src/components/settings/general/general-settings-search-keywords.test.ts',
+  'src/renderer/src/components/settings/runtime-environments/updates/RemoteServerUpdateDialog.test.tsx',
+  'src/renderer/src/components/settings/terminal/themes/ServerTerminalThemeSection.test.tsx',
+  'src/renderer/src/components/settings/workspace-cleanup/workspace-cleanup-apply-result.test.ts',
+  'src/renderer/src/components/settings/wsl/hosts/WslHostRow.test.tsx',
+  'src/renderer/src/components/sidebar/updates/SidebarUpdatePill.test.tsx',
+  'src/renderer/src/components/sidebar/workspace-creation/base-ref-update/local-base-ref-suggestion-toast.test.tsx',
+  'src/renderer/src/components/sidebar/worktree-list/controls/sidebar-relayed-wsl-host-metadata.test.ts',
+  'src/renderer/src/components/sidebar/worktree-list/rows/FolderGroupWslBridgeOfflineIndicator.test.tsx',
+  'src/renderer/src/components/sidebar/worktree-list/rows/RepoScanUnavailableIndicator.wsl-bridge-offline.test.tsx',
+  'src/renderer/src/components/terminal-pane/errors/TerminalErrorToast.owner-unverified.test.tsx',
+  'src/renderer/src/components/terminal-pane/errors/TerminalErrorToast.wsl-distro-missing.test.tsx',
+  'src/renderer/src/components/wsl-drive-project/wsl-runtime-retired-notice.test.ts',
+  'src/renderer/src/components/wsl-move/WslMoveNotFoundLine.test.tsx',
+  'src/renderer/src/components/wsl-move/wsl-worktree-repair-rows.test.tsx',
+  'src/renderer/src/hooks/ipc-events/bot-deep-link-ipc-bridge.test.ts',
+  'src/renderer/src/lib/agent-session/launch/inventory/use-relayed-wsl-host-unavailable.test.tsx',
+  'src/renderer/src/lib/agent-session/open/paired-server-open.test.ts',
+  'src/renderer/src/lib/agent-session/resume/history/launch-ai-vault-session.relayed-idle.test.ts',
+  'src/renderer/src/lib/agent-session/resume/history/launch-ai-vault-session.wsl-stopped.test.ts',
+  'src/renderer/src/lib/browser/cookies/browser-cookie-import-toast.test.ts',
+  'src/renderer/src/lib/cli/cli-user-facing-detail.test.ts',
+  'src/renderer/src/lib/host-copy/host-copy-fixed-sentences.test.ts',
+  'src/renderer/src/runtime/errors/ipc-error-wsl-bridge-offline.test.ts',
+  'src/renderer/src/runtime/files/reads/runtime-file-default-app-open-wsl-host.test.ts',
+  'src/renderer/src/runtime/hosted-terminals/creation/web-runtime-terminal-creation.relayed-idle.test.ts',
+  'src/renderer/src/runtime/hosted-terminals/creation/web-runtime-terminal-creation.test.ts',
+  'src/renderer/src/runtime/hosts/platform/execution-host-facts.test.ts',
+  'src/renderer/src/store/slices/worktrees/teardown/remove-worktree-archive-warning.test.ts'
 ])
 const isKept = (file, line) =>
   HOOK_TESTS.has(file) || KEPT.has(`${file}: ${/^\+(?:export )?const (\w+)/.exec(line)?.[1] ?? ''}`)

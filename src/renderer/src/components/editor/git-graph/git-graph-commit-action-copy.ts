@@ -2,6 +2,7 @@ import { translate } from '@/i18n/i18n'
 import { displayIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { Translate } from '@/i18n/use-translate'
 import type { GitCommitActionResult } from '../../../../../shared/git/commands/git-commit-action'
+import { brandDisplayText } from '../../../../../shared/quibo/display-text'
 
 export type GitGraphCommitAction =
   | 'checkout'
@@ -13,11 +14,13 @@ export function gitGraphActionMessage(result: GitCommitActionResult): string | u
   const message = result.message && displayIpcErrorMessage(result.message)
   if (
     message ===
-    "Quibo couldn't create the branch. Check this repository in a terminal, then try again."
+    brandDisplayText(
+      "Orca couldn't create the branch. Check this repository in a terminal, then try again."
+    )
   ) {
     return translate(
       'gitGraph.createBranchFailed',
-      "Quibo couldn't create the branch. Check this repository in a terminal, then try again."
+      "Orca couldn't create the branch. Check this repository in a terminal, then try again."
     )
   }
   if (message === 'Commit or stash your changes, then try again.') {

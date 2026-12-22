@@ -307,7 +307,7 @@ export function AgentCliUpdateCheckSetting({
       t('agentCliUpdate.policy', 'Your team manages updates')
     )
   ) : mode === 'off' ? (
-    t('agentCliUpdate.offHelp', 'Quibo won’t check for CLI updates')
+    t('agentCliUpdate.offHelp', 'Orca won’t check for CLI updates')
   ) : mode === 'auto' && !paired ? (
     t('agentCliUpdate.automaticHelp', 'Update supported CLIs between sessions')
   ) : (

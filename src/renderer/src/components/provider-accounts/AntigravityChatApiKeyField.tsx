@@ -8,6 +8,7 @@ import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { Label } from '../ui/label'
 import { ManagedRuntimeLinkButton } from '../managed-runtime/ManagedRuntimeLinkButton'
+import { brandDisplayText } from '../../../../shared/quibo/display-text'
 
 const GET_KEY_URL = 'https://aistudio.google.com/apikey'
 
@@ -84,8 +85,8 @@ export function AntigravityChatApiKeyField({
       .catch((cause: unknown) =>
         setError(
           cause instanceof Error
-            ? cause.message
-            : t('accounts.antigravity.apiKeySaveFailed', "Quibo couldn't save the key. Try again.")
+            ? brandDisplayText(cause.message)
+            : t('accounts.antigravity.apiKeySaveFailed', "Orca couldn't save the key. Try again.")
         )
       )
       .finally(() => setPending(false))

@@ -33,7 +33,19 @@ describe('brandDisplayText', () => {
   it('matches phrases that still exist upstream', () => {
     const source = execFileSync(
       'git',
-      ['grep', '-hF', 'Orca', '--', 'shared', 'main', ':!shared/quibo', ':!*.test.*'],
+      [
+        'grep',
+        '-hF',
+        'Orca',
+        '--',
+        'shared',
+        'main',
+        'renderer/src',
+        'preload',
+        ':!shared/quibo',
+        ':!renderer/src/i18n',
+        ':!*.test.*'
+      ],
       {
         cwd: join(import.meta.dirname, '../..'),
         encoding: 'utf8',

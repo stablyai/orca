@@ -3,11 +3,12 @@ import { toast } from 'sonner'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { brandName } from '../../../../../../shared/quibo/branding'
 
 const EXAMPLE_PROMPTS: string[] = [
-  'Using Quibo CLI, open https://github.com/notifications and click the first unread pull request.',
-  "Take a screenshot of my open Linear board with the Quibo CLI and tell me what's blocked.",
-  'With Quibo CLI, go to our staging app, log in (my cookies are imported), and verify the checkout flow works.'
+  'Using Orca CLI, open https://github.com/notifications and click the first unread pull request.',
+  "Take a screenshot of my open Linear board with the Orca CLI and tell me what's blocked.",
+  'With Orca CLI, go to our staging app, log in (my cookies are imported), and verify the checkout flow works.'
 ]
 
 function showCopyError(error: unknown): void {
@@ -35,7 +36,7 @@ export function BrowserUseExamples(): React.JSX.Element {
         )}
       </p>
       <ul className="mt-3 space-y-2">
-        {EXAMPLE_PROMPTS.map((prompt) => (
+        {EXAMPLE_PROMPTS.map(brandName).map((prompt) => (
           <li
             key={prompt}
             className="flex items-start gap-2 rounded-lg border border-border/50 bg-background/60 px-3 py-2"

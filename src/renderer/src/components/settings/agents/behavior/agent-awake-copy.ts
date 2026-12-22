@@ -68,7 +68,7 @@ export function getAgentAwakeLidNote(
   }
   return t(
     'auto.components.settings.agent-awake-copy.lidNoteDefault',
-    'Quibo requests that this device stay awake with the lid closed if power settings allow.'
+    'Orca requests that this device stay awake with the lid closed if power settings allow.'
   )
 }
 

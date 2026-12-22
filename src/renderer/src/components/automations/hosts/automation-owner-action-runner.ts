@@ -41,6 +41,7 @@ import {
   updateAutomationForOwner,
   updateOrphanAutomation
 } from './automation-scoped-list-client'
+import { brandDisplayText } from '../../../../../shared/quibo/display-text'
 
 export type AutomationOwnerConflict = {
   code: AutomationOwnerConflictCode | 'unsupported_host_scope'
@@ -83,7 +84,7 @@ function conflictOutcome(
       code,
       message:
         message && message.trim() !== code
-          ? stripAutomationOwnerConflictCode(message)
+          ? brandDisplayText(stripAutomationOwnerConflictCode(message))
           : automationOwnerConflictMessage(code),
       recovery: CONFLICT_RECOVERY[code]
     }
@@ -100,7 +101,7 @@ function classify(error: unknown): AutomationActionOutcome<never> {
       status: 'conflict',
       conflict: {
         code: 'unsupported_host_scope',
-        message: stripAutomationOwnerConflictCode(error.message),
+        message: brandDisplayText(stripAutomationOwnerConflictCode(error.message)),
         recovery: 'update-server'
       }
     }
@@ -109,7 +110,7 @@ function classify(error: unknown): AutomationActionOutcome<never> {
     status: 'failed',
     message:
       error instanceof Error
-        ? stripAutomationOwnerConflictCode(error.message)
+        ? brandDisplayText(stripAutomationOwnerConflictCode(error.message))
         : translate(
             'auto.components.automations.ownerAction.failed',
             'That automation action did not complete.'

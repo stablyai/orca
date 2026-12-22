@@ -60,7 +60,7 @@ afterEach(() => {
   Object.values(mocks).forEach((mock) => mock.mockReset())
 })
 
-describe('the "Open Quibo" fallback of Sign in with Slack', () => {
+describe('the "Open Orca" fallback of Sign in with Slack', () => {
   it('says Slack linked and opens the linked accounts', async () => {
     mocks.redeem.mockResolvedValue({ ok: true, value: {} })
     await openConnectorLink('slack')

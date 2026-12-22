@@ -141,7 +141,7 @@ export function buildFileLinkActions(
               openDetectedFilePath(filePath, line, column, { ...deps, openWithSystemDefault: true })
           }
         : null
-      : // Why: "Open folder" may list it in Quibo, so a local folder keeps its own OS row.
+      : // Why: "Open folder" may list it in Orca, so a local folder keeps its own OS row.
         looksLikeFolder && !canOpenWithSystemDefault
         ? null
         : opensInPlace

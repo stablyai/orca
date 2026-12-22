@@ -83,7 +83,7 @@ export function getChecksPanelReviewState(
       ),
       description: t(
         'auto.components.right.sidebar.checks.panel.review.active.body',
-        'Quibo is checking {{provider}} for a {{reviewLabel}} on this branch.',
+        'Orca is checking {{provider}} for a {{reviewLabel}} on this branch.',
         { reviewLabel, provider: providerName }
       ),
       composerMode: 'hidden',
@@ -108,7 +108,7 @@ export function getChecksPanelReviewState(
       ),
       description: t(
         'auto.components.right.sidebar.checks.panel.review.positive.body',
-        'Quibo has saved {{reviewLabel}} information for this branch but could not confirm its current status.',
+        'Orca has saved {{reviewLabel}} information for this branch but could not confirm its current status.',
         { reviewLabel }
       ),
       composerMode: 'hidden',
@@ -176,7 +176,7 @@ export function getChecksPanelReviewState(
       ),
       description: t(
         'auto.components.right.sidebar.checks.panel.review.active.body',
-        'Quibo is checking {{provider}} for a {{reviewLabel}} on this branch.',
+        'Orca is checking {{provider}} for a {{reviewLabel}} on this branch.',
         { reviewLabel, provider: providerName }
       ),
       composerMode: mode,
@@ -194,7 +194,7 @@ export function getChecksPanelReviewState(
       ),
       description: t(
         'auto.components.right.sidebar.checks.panel.review.git_loading.body',
-        'Quibo is checking this branch before showing create or publish actions.'
+        'Orca is checking this branch before showing create or publish actions.'
       ),
       composerMode: 'hidden',
       workflowAction: null,
@@ -210,7 +210,7 @@ export function getChecksPanelReviewState(
       ),
       description: t(
         'auto.components.right.sidebar.checks.panel.review.git_error.body',
-        "Quibo could not confirm this branch's upstream from this environment. Retry before publishing or creating a {{reviewLabel}}.",
+        "Orca could not confirm this branch's upstream from this environment. Retry before publishing or creating a {{reviewLabel}}.",
         { reviewLabel }
       ),
       composerMode: 'hidden',
@@ -238,7 +238,7 @@ export function getChecksPanelReviewState(
     ),
     description: t(
       'auto.components.right.sidebar.checks.panel.review.unknown.body',
-      'Quibo has not confirmed the {{reviewLabel}} status for this branch. Retry to check again.',
+      'Orca has not confirmed the {{reviewLabel}} status for this branch. Retry to check again.',
       { reviewLabel }
     ),
     composerMode: 'hidden',

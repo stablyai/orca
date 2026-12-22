@@ -106,7 +106,7 @@ export function GeneralSupportStarAction(): React.JSX.Element | null {
       disabled={pending}
       aria-label={t(
         'auto.components.settings.GeneralSupportSection.6922c1fa2b',
-        'Star Quibo on GitHub'
+        'Star Orca on GitHub'
       )}
     >
       {pending ? (

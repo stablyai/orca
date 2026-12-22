@@ -60,7 +60,7 @@ export function WorktreeCardWslBridgeOfflineBadge({
           <div className="text-muted-foreground">
             {t(
               'wslMove.offline.workspaceWhy',
-              'Quibo no longer opens folders inside WSL from Windows. Remove it from Quibo (its files stay in WSL), or open it from a WSL terminal.'
+              'Orca no longer opens folders inside WSL from Windows. Remove it from Orca (its files stay in WSL), or open it from a WSL terminal.'
             )}
           </div>
         </div>

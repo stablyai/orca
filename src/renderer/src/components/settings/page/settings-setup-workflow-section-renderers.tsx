@@ -30,13 +30,13 @@ export function renderOrcaAccountSettingsSection(
   return model.showDesktopOnlySettings ? (
     <SettingsSection
       id="orca-account"
-      title={t('auto.components.settings.orcaAccount.title', 'Quibo Account')}
+      title={t('auto.components.settings.orcaAccount.title', 'Orca Account')}
       description={
         serverName === null
           ? t('auto.components.settings.orcaAccount.description', 'Share work instantly.')
           : t(
               'components.settings.orcaAccount.server.sectionDescription',
-              'The Quibo account {{host}} runs as, for its bots’ Slack, GitHub, Linear and webhooks.',
+              'The Orca account {{host}} runs as, for its bots’ Slack, GitHub, Linear and webhooks.',
               { host: serverName }
             )
       }
@@ -68,7 +68,7 @@ export function renderSetupGuideSettingsSection(
       title={t('auto.components.settings.Settings.6d119427ef', 'Onboarding checklist')}
       description={t(
         'auto.components.settings.Settings.6855b0f77d',
-        'Finish the core workflows that make Quibo useful for parallel agent work.'
+        'Finish the core workflows that make Orca useful for parallel agent work.'
       )}
       searchEntries={navigation.getSectionSearchEntries('setup-guide')}
       bodyClassName="overflow-hidden"
@@ -319,7 +319,7 @@ export function renderWorkspaceCleanupSettingsSection(
       title={t('components.settings.workspaceCleanup.title', 'Workspace Cleanup')}
       description={t(
         'components.settings.workspaceCleanup.description',
-        'Quibo rechecks for unsaved work before removing workspaces.'
+        'Orca rechecks for unsaved work before removing workspaces.'
       )}
       searchEntries={navigation.getSectionSearchEntries('workspace-cleanup')}
     >

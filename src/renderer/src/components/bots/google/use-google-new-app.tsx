@@ -75,7 +75,7 @@ export function useGoogleNewApp(
         <p className="text-xs text-muted-foreground">
           {t(
             'bots.google.updateToSetUpNewApp',
-            'Update Quibo on {{host}} to set up a new Google app.',
+            'Update Orca on {{host}} to set up a new Google app.',
             {
               host
             }

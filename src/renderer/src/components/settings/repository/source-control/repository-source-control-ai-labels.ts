@@ -80,7 +80,7 @@ export function commandTemplateStateLabel(
   return args.inheritedTemplate === DEFAULT_SOURCE_CONTROL_ACTION_COMMAND_TEMPLATES[args.actionId]
     ? t(
         'auto.components.settings.RepositorySourceControlAiLabels.orcaDefaultPrompt',
-        'Quibo default prompt'
+        'Orca default prompt'
       )
     : t(
         'auto.components.settings.RepositorySourceControlAiLabels.globalCustomPrompt',

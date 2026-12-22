@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { brandDisplayText } from '../../../../../../shared/quibo/display-text'
 
 const ELECTRON_IPC_PREFIX = /^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/i
 
@@ -75,7 +76,7 @@ export function formatSshUserFacingError(raw: string | null | undefined): string
       return translate(known.key, known.fallback)
     }
   }
-  return message
+  return brandDisplayText(message)
 }
 
 export function formatSshErrorOrFallback(error: unknown, fallback: string): string {

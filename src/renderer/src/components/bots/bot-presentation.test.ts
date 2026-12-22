@@ -36,7 +36,7 @@ describe('botErrorMessage', () => {
       ok: false,
       error: {
         code: 'items_read_only',
-        message: 'Items were updated by a newer Quibo; update Quibo to change them.',
+        message: 'Items were updated by a newer Orca; update Orca to change them.',
         ...(data ? { data } : {})
       },
       _meta: { runtimeId: 'runtime-1' }

@@ -14,7 +14,7 @@ function stepLabel(step: BotWslSetupStage, t: Translate): string {
     case 'starting-distro':
       return t('bots.new.wslSetup.startingDistro', 'Starting the distro')
     case 'installing-server':
-      return t('bots.new.wslSetup.installing', 'Installing Quibo’s server in ~/.orca-remote')
+      return t('bots.new.wslSetup.installing', 'Installing Orca’s server in ~/.orca-remote')
     case 'connecting':
       return t('bots.new.wslSetup.connecting', 'Connecting')
     case 'finding-agents':
@@ -92,7 +92,7 @@ function FailedBody({
           {state.message ??
             t(
               'bots.new.wslSetup.failedGeneric',
-              'Quibo’s server didn’t start in the distro. Details say what stopped it.'
+              'Orca’s server didn’t start in the distro. Details say what stopped it.'
             )}
         </p>
         {state.detail ? (

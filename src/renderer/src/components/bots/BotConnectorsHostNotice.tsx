@@ -142,7 +142,7 @@ function SignInWaiting({
           {firstSignIn
             ? t(
                 'bots.host.signIn.waitingFirstSystemBrowser',
-                'Log in with the Quibo account {{host}} should use in your browser. Check the page shows {{code}}.',
+                'Log in with the Orca account {{host}} should use in your browser. Check the page shows {{code}}.',
                 { host, code }
               )
             : t(
@@ -288,7 +288,7 @@ function ServerNotice({
           <p>
             {t(
               'bots.host.notice.updateNeeded',
-              'Update Quibo on {{host}} to set up {{name}}’s connectors from here.',
+              'Update Orca on {{host}} to set up {{name}}’s connectors from here.',
               { host, name }
             )}
           </p>
@@ -303,14 +303,12 @@ function ServerNotice({
           </>
         )
       case 'unreachable':
-        return line(
-          t('bots.host.notice.unreachable', '{{host}} can’t reach Quibo Cloud.', { host })
-        )
+        return line(t('bots.host.notice.unreachable', '{{host}} can’t reach Orca Cloud.', { host }))
       case 'cant-save':
         return (
           <>
             {line(
-              t('bots.host.notice.cantSave', '{{host}} can’t save a Quibo sign-in: {{reason}}', {
+              t('bots.host.notice.cantSave', '{{host}} can’t save an Orca sign-in: {{reason}}', {
                 host,
                 reason: state.reason
               })
@@ -318,7 +316,7 @@ function ServerNotice({
             <p>
               {t(
                 'bots.host.notice.cantSaveNext',
-                'Unlock or set up a keychain on {{host}} and restart Quibo there, then sign it in here.',
+                'Unlock or set up a keychain on {{host}} and restart Orca there, then sign it in here.',
                 { host }
               )}
             </p>
@@ -329,11 +327,11 @@ function ServerNotice({
           <>
             {line(
               state.email
-                ? t('bots.host.notice.lapsed', '{{host}}’s Quibo sign-in for {{email}} changed.', {
+                ? t('bots.host.notice.lapsed', '{{host}}’s Orca sign-in for {{email}} changed.', {
                     host,
                     email: state.email
                   })
-                : t('bots.host.notice.lapsedNoEmail', '{{host}}’s Quibo sign-in changed.', {
+                : t('bots.host.notice.lapsedNoEmail', '{{host}}’s Orca sign-in changed.', {
                     host
                   })
             )}
@@ -347,11 +345,11 @@ function ServerNotice({
               ? line(
                   joinSentences(
                     [
-                      t('bots.host.notice.signedOut', '{{host}} is signed out of Quibo.', { host }),
+                      t('bots.host.notice.signedOut', '{{host}} is signed out of Orca.', { host }),
                       state.linkedTo?.email === null
                         ? t(
                             'bots.host.notice.linksBelongElsewhere',
-                            '{{name}}’s connectors belong to another Quibo account.',
+                            '{{name}}’s connectors belong to another Orca account.',
                             { name }
                           )
                         : state.linkedTo?.email
@@ -367,7 +365,7 @@ function ServerNotice({
               : line(
                   t(
                     'bots.host.notice.signedOutFirst',
-                    '{{host}} is signed out of Quibo, so {{name}} can’t use Slack, Linear or GitHub yet.',
+                    '{{host}} is signed out of Orca, so {{name}} can’t use Slack, Linear or GitHub yet.',
                     { host, name }
                   )
                 )}

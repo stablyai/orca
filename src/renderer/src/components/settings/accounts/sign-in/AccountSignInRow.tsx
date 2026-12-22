@@ -57,7 +57,7 @@ export function AccountSignInRow({
             <p className="text-xs text-muted-foreground">
               {t(
                 'accounts.directory.approveAccess',
-                'Quibo adds the account after you approve access.'
+                'Orca adds the account after you approve access.'
               )}
             </p>
           )}

@@ -135,7 +135,7 @@ function ComputerUseSetup(): React.JSX.Element {
   const summaryDescription = checking
     ? t(
         'auto.components.settings.computerUseSummary.checkingDescription',
-        'Quibo is checking macOS privacy permissions for the Computer Use helper.'
+        'Orca is checking macOS privacy permissions for the Computer Use helper.'
       )
     : setupUnavailable
       ? t(

@@ -360,7 +360,7 @@ export function PluginAddsSection({
   }
   return (
     <DetailSection
-      title={t('auto.components.settings.PluginDetailSections.adds', 'Adds to Quibo')}
+      title={t('auto.components.settings.PluginDetailSections.adds', 'Adds to Orca')}
       count={String(total)}
     >
       {rows.map((row) => (

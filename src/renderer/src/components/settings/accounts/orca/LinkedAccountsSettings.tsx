@@ -36,14 +36,14 @@ function linksErrorMessage(code: string, hostName: string | null): string {
   switch (code) {
     case 'signed_out':
       return hostName
-        ? translate('settings.linkedAccounts.signedOutOnHost', 'Sign {{host}} in to Quibo again.', {
+        ? translate('settings.linkedAccounts.signedOutOnHost', 'Sign {{host}} in to Orca again.', {
             host: hostName
           })
-        : translate('settings.linkedAccounts.signedOut', 'Sign in to Quibo again.')
+        : translate('settings.linkedAccounts.signedOut', 'Sign in to Orca again.')
     case 'cloud_unreachable':
       return translate(
         'settings.linkedAccounts.unreachable',
-        'Quibo Cloud could not be reached. Check your connection and try again.'
+        'Orca Cloud could not be reached. Check your connection and try again.'
       )
     default:
       return translate('bots.errors.generic', 'Something went wrong. Try again.')

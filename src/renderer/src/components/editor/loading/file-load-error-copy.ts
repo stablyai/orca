@@ -4,6 +4,7 @@ import {
   REMOTE_FILE_PAGED_READ_UNSUPPORTED_MESSAGE,
   REMOTE_PATH_IS_DIRECTORY_MESSAGE
 } from '@/runtime/files/reads/runtime-paged-file-read'
+import { brandDisplayText } from '../../../../../shared/quibo/display-text'
 
 const PATH_ACCESS_DENIED_PREFIX = 'Access denied: path resolves outside allowed directories'
 
@@ -40,10 +41,12 @@ export function formatFileLoadErrorMessage(message: string): string {
       'Remote path is a directory'
     )
   }
-  if (unwrapped === REMOTE_FILE_PAGED_READ_UNSUPPORTED_MESSAGE) {
+  if (
+    brandDisplayText(unwrapped) === brandDisplayText(REMOTE_FILE_PAGED_READ_UNSUPPORTED_MESSAGE)
+  ) {
     return translate(
       'auto.components.editor.fileLoadError.remotePagedReadUnsupported',
-      'Remote file is larger than the 512 KB this Quibo server can send. Update the server to open it.'
+      'Remote file is larger than the 512 KB this Orca server can send. Update the server to open it.'
     )
   }
   const tooLarge = unwrapped.match(
@@ -56,5 +59,5 @@ export function formatFileLoadErrorMessage(message: string): string {
       { bytes: tooLarge[1] }
     )
   }
-  return unwrapped
+  return brandDisplayText(unwrapped)
 }

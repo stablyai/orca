@@ -147,11 +147,11 @@ export function AppSection({
                 isCollapsed
                   ? t(
                       'auto.components.status.bar.ResourceUsageStatusSegment.e419d27083',
-                      'Expand Quibo'
+                      'Expand Orca'
                     )
                   : t(
                       'auto.components.status.bar.ResourceUsageStatusSegment.53dd5560ae',
-                      'Collapse Quibo'
+                      'Collapse Orca'
                     )
               }
               aria-expanded={!isCollapsed}
@@ -165,7 +165,7 @@ export function AppSection({
           }
         >
           <span className="min-w-0 flex-1 truncate font-medium">
-            {t('auto.components.status.bar.ResourceUsageStatusSegment.288a4dd177', 'Quibo')}
+            {t('auto.components.status.bar.ResourceUsageStatusSegment.288a4dd177', 'Orca')}
           </span>
         </ResourceRowLead>
         <MetricPair cpu={app.cpu} memory={app.memory} />

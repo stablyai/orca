@@ -76,7 +76,7 @@ function ProjectViewTab({
           ? view.name
           : t(
               'auto.components.github.project.ProjectViewWrapper.2edf5e7e77',
-              "{{value0}} — Quibo doesn't support {{value1}} project views yet. File a feature request at {{value2}}.",
+              "{{value0}} — Orca doesn't support {{value1}} project views yet. File a feature request at {{value2}}.",
               { value0: view.name, value1: layoutLabel, value2: ORCA_FEATURE_REQUEST_URL }
             )
       }
@@ -98,7 +98,7 @@ function ProjectViewTab({
   }
   const message = t(
     'projectViews.unsupported.layoutNotSupported',
-    "Quibo doesn't support {{layout}} project views yet.",
+    "Orca doesn't support {{layout}} project views yet.",
     { layout: layoutLabel }
   )
   return (
@@ -122,7 +122,7 @@ function ProjectViewTab({
             {message}{' '}
             {t(
               'projectViews.unsupported.switchLayout',
-              'Switch to a Table, Board, or Roadmap view to work with this project in Quibo.'
+              'Switch to a Table, Board, or Roadmap view to work with this project in Orca.'
             )}
           </p>
           <Button
@@ -244,7 +244,7 @@ export function ProjectItemsEmptyState({
         {table.hiddenByRepoSelection
           ? t(
               'projectViews.empty.repoSelection',
-              'GitHub returned items, but none match the repositories selected in Quibo.'
+              'GitHub returned items, but none match the repositories selected in Orca.'
             )
           : t(
               'auto.components.github.project.ProjectViewList.4f57d2e0b1',

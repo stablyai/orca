@@ -13,6 +13,7 @@ import { readWebDeviceKeySupport } from '../runtime/security/web-device-key-supp
 import { MIGRATED_DEVICE_TOKEN_PREFIX } from '../runtime/security/web-runtime-credential-source'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import { translate } from '@/i18n/i18n'
+import { brandName } from '../../../../shared/quibo/branding'
 
 export type StoredWebRuntimeEnvironment = Omit<PublicKnownRuntimeEnvironment, 'endpoints'> & {
   /** Ids minted by re-pairs before re-pairing kept the id; read-only, never extended. */
@@ -152,7 +153,7 @@ export function createStoredWebRuntimeEnvironment(args: {
   const compatibleEnvironmentIds = sameHost?.compatibleEnvironmentIds ?? []
   return {
     id,
-    name: args.name.trim() || 'Quibo Server',
+    name: args.name.trim() || brandName('Orca Server'),
     createdAt: sameHost?.createdAt ?? now,
     updatedAt: now,
     // Why bump: request fences compare revisions, and the device token they captured is gone.

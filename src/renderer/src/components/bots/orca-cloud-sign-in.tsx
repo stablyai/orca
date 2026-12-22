@@ -86,22 +86,22 @@ export function orcaCloudSignInReason(what: 'slack' | 'github' | 'linear' | 'dis
     case 'slack':
       return translate(
         'bots.cloudSignIn.slack',
-        'Slack connects through Quibo Cloud. Sign in to Quibo to continue.'
+        'Slack connects through Orca Cloud. Sign in to Orca to continue.'
       )
     case 'github':
       return translate(
         'bots.cloudSignIn.github',
-        'GitHub connects through Quibo Cloud. Sign in to Quibo to continue.'
+        'GitHub connects through Orca Cloud. Sign in to Orca to continue.'
       )
     case 'linear':
       return translate(
         'bots.cloudSignIn.linear',
-        'Linear connects through Quibo Cloud. Sign in to Quibo to continue.'
+        'Linear connects through Orca Cloud. Sign in to Orca to continue.'
       )
     case 'discord':
       return translate(
         'bots.cloudSignIn.discord',
-        'Discord connects through Quibo Cloud. Sign in to Quibo to continue.'
+        'Discord connects through Orca Cloud. Sign in to Orca to continue.'
       )
   }
 }

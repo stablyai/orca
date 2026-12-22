@@ -133,14 +133,14 @@ export function StarNagCardBody({
           <div className="flex items-center gap-2">
             <Star className="size-4 fill-amber-400/60 text-amber-400/80" />
             <h3 id="star-nag-heading" className="text-sm font-semibold">
-              {t('auto.components.StarNagCard.5f6df21046', 'Enjoying Quibo?')}
+              {t('auto.components.StarNagCard.5f6df21046', 'Enjoying Orca?')}
             </h3>
           </div>
 
           <p className="text-sm text-muted-foreground">
             {t(
               'auto.components.StarNagCard.30c36231c1',
-              'Quibo is open source. If it helped today, a GitHub star helps other developers find it.'
+              'Orca is open source. If it helped today, a GitHub star helps other developers find it.'
             )}
           </p>
 

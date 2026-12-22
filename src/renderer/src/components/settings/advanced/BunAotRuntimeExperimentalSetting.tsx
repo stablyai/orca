@@ -193,7 +193,7 @@ export function BunAotRuntimeExperimentalSetting({
               <p className="text-xs text-status-warning-text">
                 {t(
                   'settings.experimental.bunAotRuntime.killSwitched',
-                  'Temporarily paused by a remote safety policy. Quibo will use the standard Electron runtime.'
+                  'Temporarily paused by a remote safety policy. Orca will use the standard Electron runtime.'
                 )}
               </p>
             ) : disabledAfterFailure ? (
@@ -269,7 +269,7 @@ export function BunAotRuntimeExperimentalSetting({
             <p className="text-xs text-status-warning-text">
               {t(
                 'settings.experimental.bunAotRuntime.restartBanner',
-                'Restart Quibo to apply the runtime change.'
+                'Restart Orca to apply the runtime change.'
               )}
             </p>
             <Button

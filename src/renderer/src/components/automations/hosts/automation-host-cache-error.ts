@@ -12,6 +12,7 @@ import type {
   AutomationHostQueryError,
   AutomationHostQueryErrorCode
 } from './automation-host-cache-types'
+import { brandDisplayText } from '../../../../../shared/quibo/display-text'
 
 export const AUTOMATION_HOST_RETRY_BASE_MS = 1_000
 export const AUTOMATION_HOST_RETRY_CAP_MS = 30_000
@@ -42,7 +43,7 @@ const CONFLICT_QUERY_CODES: Record<string, AutomationHostQueryErrorCode> = {
 
 function messageOf(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error)
-  return stripAutomationOwnerConflictCode(raw)
+  return brandDisplayText(stripAutomationOwnerConflictCode(raw))
 }
 
 function codeOf(error: unknown): AutomationHostQueryErrorCode {

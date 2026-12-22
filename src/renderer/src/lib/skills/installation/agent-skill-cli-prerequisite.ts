@@ -46,7 +46,7 @@ export async function ensureOrcaCliAvailableForAgentSkillTerminal({
         ? formatCliUserFacingDetail(error.message) || error.message
         : translate(
             'auto.lib.agent.skill.cli.prerequisite.8d6eedf97e',
-            'Failed to register the Quibo CLI in PATH.'
+            'Failed to register the Orca CLI in PATH.'
           )
     )
     return null
@@ -57,12 +57,12 @@ async function showOrcaCliRegistrationPromptToast(delayMs = 700): Promise<void> 
   toast.message(
     translate(
       'auto.lib.agentSkillCliPrerequisite.registrationToastTitle',
-      'Quibo needs to register its CLI on PATH.'
+      'Orca needs to register its CLI on PATH.'
     ),
     {
       description: translate(
         'auto.lib.agentSkillCliPrerequisite.registrationToastDescription',
-        'Approve the system prompt so skill setup can use the Quibo CLI command.'
+        'Approve the system prompt so skill setup can use the Orca CLI command.'
       )
     }
   )
@@ -81,14 +81,14 @@ function showCliPrerequisiteWarning(status: CliInstallStatus): void {
     toast.warning(
       translate(
         'auto.lib.agent.skill.cli.prerequisite.2db0bd7515',
-        'Quibo CLI registration is unavailable'
+        'Orca CLI registration is unavailable'
       ),
       {
         description:
           formatCliUserFacingDetail(status.detail) ||
           translate(
             'auto.lib.agent.skill.cli.prerequisite.15cbedc3e3',
-            'Install the Quibo CLI before running agent skill setup.'
+            'Install the Orca CLI before running agent skill setup.'
           )
       }
     )
@@ -99,14 +99,14 @@ function showCliPrerequisiteWarning(status: CliInstallStatus): void {
     toast.warning(
       translate(
         'auto.lib.agent.skill.cli.prerequisite.e99d7dc36f',
-        'Quibo CLI registration needs attention'
+        'Orca CLI registration needs attention'
       ),
       {
         description:
           formatCliUserFacingDetail(status.detail) ||
           translate(
             'auto.lib.agent.skill.cli.prerequisite.15cbedc3e3',
-            'Install the Quibo CLI before running agent skill setup.'
+            'Install the Orca CLI before running agent skill setup.'
           )
       }
     )
@@ -117,7 +117,7 @@ function showCliPrerequisiteWarning(status: CliInstallStatus): void {
     toast.warning(
       translate(
         'auto.lib.agent.skill.cli.prerequisite.windowsPathUnknown',
-        'Quibo could not check your Windows user PATH'
+        'Orca could not check your Windows user PATH'
       ),
       {
         description:
@@ -136,14 +136,14 @@ function showCliPrerequisiteWarning(status: CliInstallStatus): void {
     toast.warning(
       translate(
         'auto.lib.agent.skill.cli.prerequisite.79371593b0',
-        'Quibo CLI is not visible on PATH yet'
+        'Orca CLI is not visible on PATH yet'
       ),
       {
         description:
           formatCliUserFacingDetail(status.detail) ||
           translate(
             'auto.lib.agent.skill.cli.prerequisite.0f116999f1',
-            'Restart your shell or add the Quibo CLI directory to PATH before setup.'
+            'Restart your shell or add the Orca CLI directory to PATH before setup.'
           )
       }
     )

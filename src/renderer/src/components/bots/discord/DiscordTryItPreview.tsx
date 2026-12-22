@@ -18,8 +18,9 @@ import {
 } from '../../../../../shared/connector-bot-discord-contract'
 import { discordMention } from './bot-discord-copy'
 import { discordNeedsHandle } from './discord-setup-step'
+import { brandName } from '../../../../../shared/quibo/branding'
 
-const DISCORD_MENTION_PREFIX = '@Quibo'
+const DISCORD_MENTION_PREFIX = brandName('@Orca')
 
 export function DiscordTryItPreview({
   bot,
@@ -45,7 +46,7 @@ export function DiscordTryItPreview({
   return (
     <section aria-labelledby={headingId} className="space-y-2">
       <h3 id={headingId} className="text-xs font-medium">
-        {t('bots.discord.setup.tryIt', 'Try it in any channel Quibo can see')}
+        {t('bots.discord.setup.tryIt', 'Try it in any channel Orca can see')}
       </h3>
       {/* A sample, not a real conversation: screen readers get what to type instead. */}
       <p className="sr-only">

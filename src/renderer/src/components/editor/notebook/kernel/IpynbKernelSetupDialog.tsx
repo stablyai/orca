@@ -41,7 +41,7 @@ function setupCopy(mode: SetupMode, env: string, folder: string, t: Translate = 
         ),
         description: t(
           'auto.components.editor.IpynbViewer.venvDescription',
-          "Quibo will create a .venv in {{folder}} from '{{env}}', install ipykernel into it, and run this notebook there.",
+          "Orca will create a .venv in {{folder}} from '{{env}}', install ipykernel into it, and run this notebook there.",
           { env, folder }
         ),
         action: t('auto.components.editor.IpynbViewer.createVenv', 'Create .venv')

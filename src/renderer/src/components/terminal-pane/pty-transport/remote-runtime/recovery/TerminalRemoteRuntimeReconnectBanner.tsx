@@ -68,11 +68,11 @@ export function TerminalRemoteRuntimeReconnectBanner({
         data={{ 'data-terminal-remote-runtime-reconnect-banner': 'server-replaced' }}
         title={t(
           'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.serverReplacedTitle',
-          'This host runs a different Quibo server'
+          'This host runs a different Orca server'
         )}
         body={t(
           'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.serverReplacedBody',
-          'Quibo connects to the host as a different SSH user, or its server was reinstalled, so reconnecting can’t restore this terminal. Forget this server in Settings, then connect the SSH host to pair with its current server.'
+          'Orca connects to the host as a different SSH user, or its server was reinstalled, so reconnecting can’t restore this terminal. Forget this server in Settings, then connect the SSH host to pair with its current server.'
         )}
         action={{
           label: t(
@@ -95,7 +95,7 @@ export function TerminalRemoteRuntimeReconnectBanner({
         )}
         body={t(
           'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.pairingRefusedBody',
-          "Quibo couldn't pair with it again over SSH. Nothing on the host was stopped. Reconnect to try again."
+          "Orca couldn't pair with it again over SSH. Nothing on the host was stopped. Reconnect to try again."
         )}
         action={reconnectAction(onReconnect, t)}
       />

@@ -5,6 +5,7 @@ import {
   type ChromeWebStoreMainWorldBridge
 } from './browser-extension-web-store-main-world'
 import { adaptChromeWebStoreWordingForOrca } from './browser-extension-web-store-wording'
+import { APP_NAME } from '../../../../shared/quibo/branding'
 
 /**
  * Written out here (a test pins them to src/shared/browser-extension-webstore.ts): this module is
@@ -40,7 +41,7 @@ export function installChromeWebStoreBridge(): void {
         )
         return reply
       } catch {
-        return { error: 'Quibo could not handle this request' }
+        return { error: 'Orca could not handle this request' }
       }
     },
     onEvent: (handler) => {
@@ -51,5 +52,5 @@ export function installChromeWebStoreBridge(): void {
     func: installChromeWebStoreApis,
     args: [bridge, typeof process !== 'undefined' ? (process.versions.chrome ?? '') : '']
   })
-  contextBridge.executeInMainWorld({ func: adaptChromeWebStoreWordingForOrca })
+  contextBridge.executeInMainWorld({ func: adaptChromeWebStoreWordingForOrca, args: [APP_NAME] })
 }

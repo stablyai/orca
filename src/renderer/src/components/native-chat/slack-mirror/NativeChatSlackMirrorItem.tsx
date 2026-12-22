@@ -85,7 +85,7 @@ export function NativeChatSlackMirrorItem(): React.JSX.Element | null {
                 "Your messages and {{bot}}'s replies also post to this Slack thread",
                 { bot: mirror.botName }
               )
-            : t('components.native-chat.slackMirror.tooltipOff', 'Your messages stay in Quibo')}
+            : t('components.native-chat.slackMirror.tooltipOff', 'Your messages stay in Orca')}
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="start" side="top" sideOffset={6} className="w-72">

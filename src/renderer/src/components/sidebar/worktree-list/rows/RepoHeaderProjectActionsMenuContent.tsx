@@ -54,7 +54,7 @@ function getWorktreeVisibilityMenuLabel(
   return visibility === 'show'
     ? t(
         'auto.components.sidebar.repoHeaderProjectActions.hideNonOrcaWorktrees',
-        'Hide non-Quibo worktrees'
+        'Hide non-Orca worktrees'
       )
     : t(
         'auto.components.sidebar.repoHeaderProjectActions.showHiddenWorktrees',

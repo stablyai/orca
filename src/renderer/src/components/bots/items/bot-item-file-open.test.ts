@@ -116,7 +116,7 @@ const openFilePathMock = vi.fn(async () => true)
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X) Quibo' })
+  vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X) Orca' })
   vi.stubGlobal('window', {
     ...globalThis.window,
     api: { shell: { openFilePath: openFilePathMock } }

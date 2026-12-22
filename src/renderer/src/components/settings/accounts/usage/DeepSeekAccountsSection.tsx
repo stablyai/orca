@@ -128,7 +128,7 @@ export function DeepSeekAccountsSection({
             <p className="text-xs text-muted-foreground">
               {t(
                 'auto.components.settings.DeepSeekAccountsSection.detailsUnavailable',
-                'DeepSeek API key details are only readable on the computer running Quibo.'
+                'DeepSeek API key details are only readable on the computer running Orca.'
               )}
             </p>
           ) : apiKeyConfigured ? (
@@ -166,16 +166,16 @@ export function DeepSeekAccountsSection({
                 {hostLabel === null
                   ? t(
                       'auto.components.settings.DeepSeekAccountsSection.usingEnvHelp',
-                      'Quibo reads DEEPSEEK_API_KEY from this computer’s environment. Save a key below to override it.'
+                      'Orca reads DEEPSEEK_API_KEY from this computer’s environment. Save a key below to override it.'
                     )
                   : !hostNamed
                     ? t(
                         'auto.components.settings.DeepSeekAccountsSection.usingEnvOnHostHelpNoName',
-                        'Quibo reads DEEPSEEK_API_KEY from the remote server’s environment. Save a key below to override it.'
+                        'Orca reads DEEPSEEK_API_KEY from the remote server’s environment. Save a key below to override it.'
                       )
                     : t(
                         'auto.components.settings.DeepSeekAccountsSection.usingEnvOnHostHelp',
-                        'Quibo reads DEEPSEEK_API_KEY from {{host}}’s environment. Save a key below to override it.',
+                        'Orca reads DEEPSEEK_API_KEY from {{host}}’s environment. Save a key below to override it.',
                         { host: hostLabel }
                       )}
               </p>
@@ -234,7 +234,7 @@ export function DeepSeekAccountsSection({
         <p className="text-xs text-muted-foreground">
           {t(
             'auto.components.settings.DeepSeekAccountsSection.hostOnly',
-            'Change the DeepSeek API key in the desktop app on the computer running Quibo.'
+            'Change the DeepSeek API key in the desktop app on the computer running Orca.'
           )}
         </p>
       ) : null}

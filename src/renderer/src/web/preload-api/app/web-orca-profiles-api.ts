@@ -4,6 +4,7 @@ import {
   createDefaultLocalOrcaProfile
 } from '../../../../../shared/orca-profiles/orca-profiles'
 import { noopUnsubscribe } from '../web-storage'
+import { brandName } from '../../../../../shared/quibo/branding'
 
 export function createWebOrcaProfilesApi(): Partial<PreloadApi> {
   const webOrcaProfileAuthStatus = () =>
@@ -12,7 +13,7 @@ export function createWebOrcaProfilesApi(): Partial<PreloadApi> {
       configured: false,
       state: 'unconfigured' as const,
       persistence: 'none' as const,
-      setupMessage: 'Quibo Cloud sign-in is not available in the browser fallback.'
+      setupMessage: brandName('Orca Cloud sign-in is not available in the browser fallback.')
     })
   return {
     orcaProfiles: {

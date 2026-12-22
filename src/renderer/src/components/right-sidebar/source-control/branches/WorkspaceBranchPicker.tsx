@@ -121,7 +121,7 @@ export function WorkspaceBranchPicker({
     : statusReadError
       ? t(
           'sourceControl.branchPicker.statusFailed',
-          "Quibo couldn't read this checkout's changes. Refresh Source Control before switching."
+          "Orca couldn't read this checkout's changes. Refresh Source Control before switching."
         )
       : !statusKnown
         ? t(

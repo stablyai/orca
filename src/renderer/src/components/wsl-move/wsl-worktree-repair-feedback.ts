@@ -65,7 +65,7 @@ function blockedRecordLine(record: WslWorktreeRepairBlockedRecord, t: Translate)
     case 'unreadable':
       return t(
         'wslMove.repair.blockedUnreadable',
-        '{{path}} (Quibo can’t access its folder)',
+        '{{path}} (Orca can’t access its folder)',
         record
       )
     case 'out-of-reach':
@@ -105,7 +105,7 @@ export function reportWslWorktreeRepairThrew(t: Translate = translate): void {
   toast.error(
     t(
       'wslMove.repair.failed',
-      'Quibo couldn’t repair these worktrees. Nothing was deleted. Check them with git worktree list, then try again.'
+      'Orca couldn’t repair these worktrees. Nothing was deleted. Check them with git worktree list, then try again.'
     )
   )
 }

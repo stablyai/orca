@@ -23,7 +23,8 @@
         "installLockWait_other": "Warte, bis eine andere Quibo-Installation in dieser Distribution fertig ist. Andernfalls übernimmt Quibo in etwa {{count}} Minuten.",
         "installLockWaitGivesUp_one": "Warte, bis eine andere Quibo-Installation in dieser Distribution fertig ist. Andernfalls hört Quibo in etwa {{count}} Minute auf zu warten.",
         "installLockWaitGivesUp_other": "Warte, bis eine andere Quibo-Installation in dieser Distribution fertig ist. Andernfalls hört Quibo in etwa {{count}} Minuten auf zu warten.",
-        "installLockWaitHolderGone": "Die andere Quibo-Installation in dieser Distribution wurde beendet. Quibo übernimmt in wenigen Sekunden."
+        "installLockWaitHolderGone": "Die andere Quibo-Installation in dieser Distribution wurde beendet. Quibo übernimmt in wenigen Sekunden.",
+        "guestUnanswered": "Die Distribution läuft, hat aber nicht auf Quibos Prüfanfrage geantwortet."
       }
     },
     "hiddenProjects": {
@@ -41,7 +42,8 @@
   },
   "browser": {
     "googleCookieClear": {
-      "explanationUpdated": "Quibo überspringt gerätegebundene Google-Cookies. Lösche bei Anmeldeproblemen die Google-Cookies im aktiven Profil und melde dich erneut an. Bei anderen Websites bleibst du angemeldet."
+      "explanationUpdated": "Quibo überspringt gerätegebundene Google-Cookies. Lösche bei Anmeldeproblemen die Google-Cookies im aktiven Profil und melde dich erneut an. Bei anderen Websites bleibst du angemeldet.",
+      "confirmDescription": "Du wirst in Quibos Browser für dieses Profil von Google abgemeldet. Andere Websites bleiben angemeldet."
     },
     "loadFailure": {
       "certificateAuthorityInvalid": "Quibo vertraut der Zertifizierungsstelle nicht, die das Zertifikat für {{value0}} ausgestellt hat.",
@@ -80,6 +82,12 @@
       "toast": {
         "keptChanged_one": "{{count}} in Quibo geänderte Website beibehalten: {{sites}}",
         "keptChanged_other": "{{count}} in Quibo geänderte Websites beibehalten: {{sites}}"
+      }
+    },
+    "passkey": {
+      "notice": {
+        "macosDetail": "Touch ID und iCloud-Schlüsselbund sind in Quibos Browser nicht verfügbar.",
+        "systemDetail": "System-Passkeys sind in Quibos Browser nicht verfügbar."
       }
     }
   },
@@ -138,7 +146,9 @@
         },
         "reauthUnavailable": "Touch ID kann gerade nicht verwendet werden, daher zeigt, kopiert oder füllt Quibo kein Passwort aus, das Touch ID erfordert.",
         "deleteConfirmDescription": "Quibo füllt es nicht mehr aus. Dies kann nicht rückgängig gemacht werden.",
-        "profileDescription": "Quibo füllt Anmeldedaten aus {{profile}} nur aus, wenn du sie unter einem Anmeldefeld auswählst."
+        "profileDescription": "Quibo füllt Anmeldedaten aus {{profile}} nur aus, wenn du sie unter einem Anmeldefeld auswählst.",
+        "offerToSaveDescription": "Nach der Anmeldung auf einer Website in Quibos Browser anbieten, die Anmeldedaten zu speichern.",
+        "description": "Gespeicherte Anmeldedaten für Quibos Browser: hinzufügen, importieren, bearbeiten und löschen."
       }
     },
     "agents": {
@@ -169,7 +179,8 @@
         "windowsUserPathRegistry": {
           "readKeyFailed": "Quibo konnte den Registrierungsschlüssel für den Windows-Benutzer-PATH nicht lesen.",
           "readValueFailed": "Quibo konnte den Registrierungswert für den Windows-Benutzer-PATH nicht lesen."
-        }
+        },
+        "description": "Quibos eigene Terminals haben es bereits."
       }
     },
     "groupHooks": {
@@ -245,7 +256,11 @@
     "mcpServers": {
       "toast": {
         "staleTerminalsAllBusy_one": "{{count}} laufende Sitzung arbeitet noch. Starte sie neu, sobald sie inaktiv ist, um die MCP-Server von Quibo erneut zu verbinden.",
-        "staleTerminalsAllBusy_other": "{{count}} laufende Sitzungen arbeiten noch. Starte sie neu, sobald sie inaktiv sind, um die MCP-Server von Quibo erneut zu verbinden."
+        "staleTerminalsAllBusy_other": "{{count}} laufende Sitzungen arbeiten noch. Starte sie neu, sobald sie inaktiv sind, um die MCP-Server von Quibo erneut zu verbinden.",
+        "staleTerminalsRestart_one": "Starte es neu, um Quibos MCP-Server wieder zu verbinden.",
+        "staleTerminalsRestart_other": "Starte sie neu, um Quibos MCP-Server wieder zu verbinden.",
+        "staleTerminalsRestartManual_one": "Starte es selbst neu, um Quibos MCP-Server wieder zu verbinden.",
+        "staleTerminalsRestartManual_other": "Starte sie selbst neu, um Quibos MCP-Server wieder zu verbinden."
       },
       "fileAgent": {
         "title": "Quibo die MCP-Datei von {{agent}} bearbeiten lassen?",
@@ -616,7 +631,7 @@
       },
       "useMacTccAttributionSeveredNotice": {
         "title": "macOS-Berechtigungen gelten möglicherweise nicht für Quibo-Terminals",
-        "description": "Die laufenden Quibo-Terminals werden von einem Daemon bereitgestellt, der von einer früheren Quibo-Installation gestartet wurde. macOS wendet Orcas Berechtigungen für Bedienungshilfen, Automation oder geschützte Dateien möglicherweise nicht auf diese Terminals an. Den Daemon unter „Sitzungen verwalten“ neu starten, um den Zugriff wiederherzustellen. Dadurch werden alle laufenden Quibo-Terminals geschlossen.",
+        "description": "Die laufenden Quibo-Terminals werden von einem Daemon bereitgestellt, der von einer früheren Quibo-Installation gestartet wurde. macOS wendet Quibos Berechtigungen für Bedienungshilfen, Automation oder geschützte Dateien möglicherweise nicht auf diese Terminals an. Den Daemon unter „Sitzungen verwalten“ neu starten, um den Zugriff wiederherzustellen. Dadurch werden alle laufenden Quibo-Terminals geschlossen.",
         "folderAccessDescription": "macOS blockiert den Zugriff des Quibo-Terminaldienstes auf diesen Ordner. Bis das Problem behoben ist, können dort ausgeführte Befehle fehlschlagen."
       },
       "ipcEvents": {
@@ -912,7 +927,8 @@
           "unwritable": "Quibo kann nicht in diesen Ordner schreiben",
           "unreadable": "Quibo kann nicht alle Dateien lesen",
           "otherBuild": "Von einer anderen Quibo-Version installiert",
-          "otherBuildKept": "Beibehalten: von einer anderen Quibo-Version geschrieben"
+          "otherBuildKept": "Beibehalten: von einer anderen Quibo-Version geschrieben",
+          "differsFromOrca": "Diese Kopie weicht von Quibos Kopie ab"
         },
         "skillFreshnessAutoUpdate": {
           "strandedTitle": "Quibo konnte deine Änderungen an {{value0}} nicht sichern",
@@ -1138,7 +1154,9 @@
         "MacFolderAccessFixDialog": {
           "stepAllow": "Quibo unter „Dateien und Ordner“ zulassen",
           "stepAllowDenied": "Quibo hat bereits die Berechtigung, aber macOS wendet sie nicht auf den Terminaldienst an. Durch Zurücksetzen wird die Berechtigung bei macOS erneut angefordert. Bei der Abfrage auf „Erlauben“ klicken.",
-          "stepReallow": "Quibo den Zugriff auf {{folder}} erneut erlauben"
+          "stepReallow": "Quibo den Zugriff auf {{folder}} erneut erlauben",
+          "stepRestart": "Quibos Terminaldienst neu starten",
+          "lead": "macOS blockiert den Zugriff von Quibos Terminaldienst auf diesen Ordner."
         }
       },
       "setup": {
@@ -1662,7 +1680,7 @@
             "orcaVersion": "Quibo auf diesem Host: {{version}}",
             "stopOrcaDescription": "Stoppt Quibo auf dem SSH-Host und entfernt es aus dieser Liste.",
             "updateOrcaOnHost": "Quibo auf diesem Host aktualisieren",
-            "forceUpdateUncounted": "Quibo konnte die Terminals auf diesem Host nicht zählen. Das Update wird nur ausgeführt, wenn dort kein Terminal-Daemon läuft, und alle Terminals, die Orcas Server selbst ausführt, werden beendet."
+            "forceUpdateUncounted": "Quibo konnte die Terminals auf diesem Host nicht zählen. Das Update wird nur ausgeführt, wenn dort kein Terminal-Daemon läuft, und alle Terminals, die Quibos Server selbst ausführt, werden beendet."
           },
           "description": "Quibo installiert sich auf einem leeren SSH-Host und hält sich selbst aktuell.",
           "search": {
@@ -1684,7 +1702,8 @@
             "policyRefused": "Nicht abgeschlossen: Quibo aktiviert diesen Build auf diesem Host nicht. Den Host prüfen und erneut aktualisieren oder zuerst Quibo aktualisieren, falls zuletzt eine neuere Quibo-Version ihn ausgeführt hat.",
             "hostNewer": "Nicht abgeschlossen: Der Server dieses Hosts wurde zuletzt von einer neueren Quibo-Version ausgeführt. Quibo aktualisieren und dann erneut versuchen.",
             "preflightFailed": "Nicht abgeschlossen: Der neue Quibo-Server hat seine Startprüfung auf diesem Host nicht bestanden. Quibo hat den Host daher unverändert gelassen."
-          }
+          },
+          "reassurance": "Über SSH verbinden. Nur Quibos Liste der Projekte, Tabs und Terminals wird auf den Host verschoben. Code und Dateien bleiben an ihrem Ort."
         },
         "sshHostServer": {
           "sourceChanged": "Auf diesem Computer gibt es Projekte oder Ordner für diesen Host, die auf dessen Quibo-Server noch fehlen, häufig hinzugefügt von einer älteren Quibo-Version. Diese auf den Quibo-Server des Hosts verschieben oder die Version des Servers beibehalten, um erneut eine Verbindung herzustellen.",
@@ -1761,7 +1780,10 @@
           "stoppedServer": "Der Quibo-Server auf diesem Host wurde gestoppt und konnte nicht neu gestartet werden. Aktualisiere, um ihn zu reparieren; offene Terminals laufen weiter.",
           "stoppedServerTerminalsRunning": "Der Quibo-Server auf diesem Host wurde gestoppt und kann nicht aktualisiert werden, solange seine Terminals laufen. Schließe sie und aktualisiere dann.",
           "stoppedServerRetry": "Der Quibo-Server auf diesem Host wurde gestoppt und konnte nicht neu gestartet werden. Versuche das Update erneut.",
-          "stoppedServerConfirm": "Der Quibo-Server auf diesem Host läuft nicht, daher wird darin nichts ausgeführt. Das Update startet den neuen Server, und Terminals im beibehaltenen Terminal-Daemon laufen weiter."
+          "stoppedServerConfirm": "Der Quibo-Server auf diesem Host läuft nicht, daher wird darin nichts ausgeführt. Das Update startet den neuen Server, und Terminals im beibehaltenen Terminal-Daemon laufen weiter.",
+          "restartAsWslHost": {
+            "description": "Beendet alle Terminals und Agenten auf {{host}}, auch die von einem SSH-Host geöffneten, und startet Quibos Server dann als WSL-Host neu."
+          }
         },
         "restartServer": {
           "action": "Quibo-Server neu starten…",
@@ -1814,7 +1836,8 @@
         "bundledSkillSetupCopy": {
           "attentionUnwritable": "Handlungsbedarf · Quibo kann nicht in {{folder}} schreiben",
           "attentionUnreadable": "Handlungsbedarf · Quibo kann nicht alle Dateien in dieser Kopie lesen",
-          "attentionSharedNotCurrent": "Handlungsbedarf · Die von diesem Ordner verwendete gemeinsame Kopie stammt nicht von Quibo"
+          "attentionSharedNotCurrent": "Handlungsbedarf · Die von diesem Ordner verwendete gemeinsame Kopie stammt nicht von Quibo",
+          "attentionDiffersFromOrca": "Handlungsbedarf · Diese Kopie weicht von Quibos Kopie ab"
         },
         "recoverServer": {
           "none": "Es ist keine Sperre mehr vorhanden. Erneut verbinden, um den Quibo-Server dieses Hosts zu starten.",
@@ -1822,7 +1845,8 @@
           "manualDeleteWarning": "Nur ausführen, wenn auf keinem anderen Rechner mit diesem gemeinsamen Home-Verzeichnis Quibo für dieses Profil läuft."
         },
         "claudeSubagentNavigation": {
-          "helpTooltip": "Quibo lädt ein lokales Plugin in neuen Claude-CLI-Terminals und fügt ein Tastenkürzel hinzu. Erfordert Claude 2.1.300+ und Agenten-Status-Hooks. Gelöschte Tastenkürzel bleiben gelöscht."
+          "helpTooltip": "Quibo lädt ein lokales Plugin in neuen Claude-CLI-Terminals und fügt ein Tastenkürzel hinzu. Erfordert Claude 2.1.300+ und Agenten-Status-Hooks. Gelöschte Tastenkürzel bleiben gelöscht.",
+          "description": "Subagenten mit Quibos Claude-CLI-Plugin aus der Seitenleiste öffnen."
         },
         "notification": {
           "settings": {
@@ -1835,7 +1859,8 @@
         "PluginUpdateAllDialog": {
           "needsOrca": "Benötigt Quibo {{value0}} oder neuer",
           "newEvents": "Reagiert auf mehr Quibo-Ereignisse",
-          "newHooks": "Kann ändern oder stoppen, was Quibo und deine Agenten tun"
+          "newHooks": "Kann ändern oder stoppen, was Quibo und deine Agenten tun",
+          "replacesAction": "{{value0}} wird anstelle von Quibos {{value1}} ausgeführt"
         },
         "PluginUpdateReview": {
           "uncompared": "Quibo konnte diese Version nicht mit der genehmigten vergleichen. Prüfe vor dem Update, worauf sie zugreifen kann."
@@ -1858,7 +1883,8 @@
         },
         "PluginInstallConsent": {
           "editsFileTypes": "Öffnet und bearbeitet {{value0}}-Dateien in Quibo. Es kann die geöffneten Dateien lesen.",
-          "fullAccessSummary": "Führt eigenen Code aus. Kann deine Dateien lesen, gespeicherte Anmeldungen, SSH-Schlüssel und das Netzwerk nutzen, andere Programme ausführen und Quibo einschließlich deiner Terminals und Agenten steuern. Updates können den Code ändern."
+          "fullAccessSummary": "Führt eigenen Code aus. Kann deine Dateien lesen, gespeicherte Anmeldungen, SSH-Schlüssel und das Netzwerk nutzen, andere Programme ausführen und Quibo einschließlich deiner Terminals und Agenten steuern. Updates können den Code ändern.",
+          "replacesAction": "{{value0}} wird anstelle von Quibos {{value1}} ausgeführt. Du kannst das auf der Plugin-Seite wieder umstellen."
         },
         "PluginManagerRows": {
           "bundledWithOrca": "Mit Quibo mitgeliefert",
@@ -1900,6 +1926,9 @@
         },
         "RepositorySourceControlAiLabels": {
           "orcaDefaultPrompt": "Quibo-Standardprompt"
+        },
+        "StatusBarUsageFormatSetting": {
+          "previewBuiltin": "Leer lassen, um Quibos integriertes Format zu verwenden."
         }
       },
       "right": {
@@ -2109,7 +2138,8 @@
       "feature": {
         "wall": {
           "AgentCapabilitiesSetupAction": {
-            "c61c91e642": "Agenten die Koordination über Quibo ermöglichen, um große Aufgaben mit mehreren Schritten bis zum Abschluss voranzubringen."
+            "c61c91e642": "Agenten die Koordination über Quibo ermöglichen, um große Aufgaben mit mehreren Schritten bis zum Abschluss voranzubringen.",
+            "5e8fe5a72d": "Agenten direkten Zugriff auf Quibos Browser geben, damit sie Seiten testen, Screenshots erstellen und anhand der angezeigten Inhalte handeln können."
           },
           "BrowserUseSkillSetupCard": {
             "cbc45022d4": "Ermöglicht Agenten, im Browser von Quibo zu navigieren und Seiten zu prüfen."
@@ -2135,7 +2165,9 @@
                     "copy": {
                       "43781563c3": "Die Web-App direkt in Quibo nutzen. Ein beliebiges Element auswählen und dessen exakten Quellcode und Stile mit einem Klick an einen Agenten senden.",
                       "42525ba8a4": "Wichtige Repos in Quibo einbinden, um die Arbeit mit Agenten ohne Ordnersuche zu starten.",
-                      "agentSkillsName": "Agenten mit Quibo-Skills ausstatten"
+                      "agentSkillsName": "Agenten mit Quibo-Skills ausstatten",
+                      "908898c3ee": "Quibos Browser verwenden",
+                      "agentSkillsDescription": "Die Skills installieren, mit denen Agenten Quibos Browser steuern, den Computer bedienen und Aufgaben mit mehreren Schritten koordinieren."
                     }
                   }
                 }
@@ -2417,6 +2449,11 @@
           "PluginDeclarativeView": {
             "unsupported": "{{value0}} ist in dieser Quibo-Version nicht verfügbar"
           }
+        },
+        "PluginCommandReplacementRow": {
+          "title": "{{value0}} wird anstelle von Quibos {{value1}} ausgeführt",
+          "detail": "Über das Tastenkürzel, die Befehlspalette und Menüs. Schlägt das Plugin fehl, wird Quibos eigene Version ausgeführt.",
+          "switch": "{{value0}} anstelle von Quibos {{value1}} verwenden"
         }
       },
       "agent-workspace-trust-decision": {
@@ -2688,7 +2725,7 @@
     "terminalPane": {
       "TerminalContextMenu": {
         "copyOrcaSessionId": "Quibo-Sitzungs-ID kopieren",
-        "orcaSessionIdTooltip": "Orcas ID für diesen Agenten, getrennt von der eigenen Sitzungs-ID der Agenten-CLI. Agenten verwenden sie, um sich über Quibo gegenseitig anzusprechen.",
+        "orcaSessionIdTooltip": "Quibos ID für diesen Agenten, getrennt von der eigenen Sitzungs-ID der Agenten-CLI. Agenten verwenden sie, um sich über Quibo gegenseitig anzusprechen.",
         "orcaSessionIdCopied": "Quibo-Sitzungs-ID kopiert",
         "orcaSessionIdCopyFailed": "Quibo-Sitzungs-ID konnte nicht kopiert werden"
       },
@@ -2704,7 +2741,8 @@
       },
       "nativeChat": {
         "usageLimitContinueCopy": "Ist der Zeitpunkt bekannt, fordert Quibo den Agenten nach dem Zurücksetzen auf, mit denselben Modellen weiterzuarbeiten, auch für Unteragenten.",
-        "usageLimitContinueUnsupported": "Aktualisiere Quibo auf {{host}}, um diese Einstellung dort zu ändern."
+        "usageLimitContinueUnsupported": "Aktualisiere Quibo auf {{host}}, um diese Einstellung dort zu ändern.",
+        "linkPreviewsCopy": "Bewege den Mauszeiger über Weblinks im Chat oder Terminal, um eine Vorschau zu sehen. Die Website kann Quibos Anfrage sehen."
       },
       "voice": {
         "vocabulary": {
@@ -2716,7 +2754,8 @@
         "unsupportedHost": "Auf diesem Host läuft eine Quibo-Version ohne automatische Bereinigung. Aktualisiere Quibo dort, um diese Einstellungen zu verwenden."
       },
       "recoverServer": {
-        "confirmCheckHomeFolder": "Kein anderer Rechner, der diesen Home-Ordner teilt, führt Quibo aus"
+        "confirmCheckHomeFolder": "Kein anderer Rechner, der diesen Home-Ordner teilt, führt Quibo aus",
+        "summary": "Ein früherer Lauf hat eine Sperre hinterlassen, daher kann Quibos Server nicht starten."
       },
       "agents": {
         "deleteHistoryWithWorkspace": {
@@ -2828,9 +2867,9 @@
       "message": "Quibo konnte seine lokale Befehlsübertragung nicht starten.",
       "detail": "Quibo funktioniert weiterhin, aber Befehle wie orca status, orca terminal und orchestration sind in dieser Sitzung nicht verfügbar.\n\n{{guidance}}\n\nUrsache: {{cause}}",
       "guidance": {
-        "permissionDenied": "Quibo konnte seine Laufzeitdatei nicht schreiben. Die Berechtigungen für Orcas Datenordner prüfen und anschließend neu starten.",
+        "permissionDenied": "Quibo konnte seine Laufzeitdatei nicht schreiben. Die Berechtigungen für Quibos Datenordner prüfen und anschließend neu starten.",
         "storageUnavailable": "Der Datenträger ist möglicherweise voll oder schreibgeschützt. Speicherplatz freigeben und Quibo anschließend neu starten.",
-        "invalidPath": "Orcas Datenordner fehlt möglicherweise, wurde verschoben oder sein Pfad ist zu lang. Den Ordner wiederherstellen oder einen kürzeren Pfad verwenden und Quibo anschließend neu starten.",
+        "invalidPath": "Quibos Datenordner fehlt möglicherweise, wurde verschoben oder sein Pfad ist zu lang. Den Ordner wiederherstellen oder einen kürzeren Pfad verwenden und Quibo anschließend neu starten.",
         "addressInUse": "Ein anderer Prozess belegt möglicherweise den Port. Quibo neu starten, um es erneut zu versuchen.",
         "unknown": "Quibo neu starten, um es erneut zu versuchen."
       }
@@ -2861,7 +2900,7 @@
     },
     "variables": {
       "assistantMessage": "Die erste Antwort des Agenten, sofern sie Quibo vorliegt.",
-      "basePrompt": "Orcas integrierter Prompt für diese Aktion, einschließlich des Kontexts, den Quibo sicher erfassen kann."
+      "basePrompt": "Quibos integrierter Prompt für diese Aktion, einschließlich des Kontexts, den Quibo sicher erfassen kann."
     },
     "textGeneration": {
       "errors": {
@@ -2947,7 +2986,8 @@
       "alsoStop": "Auch den laufenden Server stoppen (schließt alle Codex-Sitzungen, die ihn nutzen, auch außerhalb von Quibo)"
     },
     "claudeOldTerminalBanner": {
-      "dialogDescription": "Quibo speichert jedes Claude-Konto jetzt in einem eigenen Ordner. In einem neuen Terminal verwendet claude das ausgewählte Konto."
+      "dialogDescription": "Quibo speichert jedes Claude-Konto jetzt in einem eigenen Ordner. In einem neuen Terminal verwendet claude das ausgewählte Konto.",
+      "title": "Dieses Terminal wurde vor Quibos Update für Claude-Konten geöffnet. Daher verwendet claude hier die Anmeldung von „Systemstandard“."
     },
     "claudeDiffPanelNotice": {
       "title": "Claude Code kann in breiten Terminals ein eigenes Diff-Panel neben dem Chat öffnen. Dieses Panel gehört zu Claude, nicht zu Quibo."
@@ -3599,7 +3639,11 @@
       "parts": {
         "olderHost": "{{host}} braucht ein Quibo-Update, um Skills und Zeitpläne hinzuzufügen"
       },
-      "defaultHostNoBots": "Quibo auf deinem Standard-Host {{host}} kann noch keine Bots ausführen."
+      "defaultHostNoBots": "Quibo auf deinem Standard-Host {{host}} kann noch keine Bots ausführen.",
+      "wslSetup": {
+        "installing": "Quibos Server wird in ~/.orca-remote installiert",
+        "failedGeneric": "Quibos Server ist in der Distribution nicht gestartet. Die Details zeigen, was ihn gestoppt hat."
+      }
     },
     "errors": {
       "purposeTooLongForHost": "Quibo auf {{host}} erlaubt höchstens 200 Zeichen für den Zweck. Kürze ihn oder aktualisiere Quibo auf {{host}}."
@@ -3799,6 +3843,9 @@
         "notThisSignIn": "Diese Adresse gehört nicht zu der Google-Anmeldung, die Quibo gerade auf diesem Computer gestartet hat. Starte den Vorgang in Quibo erneut.",
         "pasteWholeAddress": "Diese Adresse gehört nicht zu der Google-Anmeldung, die Quibo gerade auf diesem Computer gestartet hat. Starte den Vorgang in Quibo erneut und füge die vollständige Adresse aus dem Browser ein.",
         "notForThisOrca": "Diese Anmeldung ist nicht für diese Quibo-Instanz bestimmt. Kehre zu Quibo zurück und versuche es erneut."
+      },
+      "disconnect": {
+        "revokeNote": "Bots nutzen dieses Konto hier nicht mehr, und Google widerruft Quibos Zugriff überall, wo er erlaubt war."
       }
     },
     "tools": {

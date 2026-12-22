@@ -14,18 +14,6 @@
       }
     }
   },
-  "agentCliUpdate": {
-    "defaultOnBody": "Quibo installs agent updates where it can, or reminds you."
-  },
-  "agentHooks": {
-    "failedNotFound": "Quibo couldn’t find {{agent}} on this computer.",
-    "failedPermission": "Quibo doesn’t have permission to change the <file>{{agent}} settings file</file>.",
-    "failedPermissionMany": "Quibo doesn’t have permission to change their <file>settings files</file>.",
-    "failedRead": "Quibo couldn’t read the <file>{{agent}} settings file</file>.",
-    "failedReadMany": "Quibo couldn’t read their <file>settings files</file>.",
-    "failedSave": "Quibo couldn’t save your settings.",
-    "noticeBody": "Quibo set up CLI hooks so you can see when agents are working, waiting for your input, or done."
-  },
   "agentLaunch": {
     "opencode": {
       "versionUnreadable": "Quibo could not read the OpenCode version. Run the configured OpenCode command with --version to check its output, or omit the model choice."
@@ -41,11 +29,6 @@
       "wslTranscriptFsSlow": "WSL transcript files are temporarily unavailable because filesystem access is taking too long. Try again shortly or restart Quibo if the issue continues."
     }
   },
-  "appRail": {
-    "intro": {
-      "eyebrow": "New in Quibo"
-    }
-  },
   "auto": {
     "components": {
       "NativeChatResumeToast": {
@@ -59,15 +42,6 @@
           "save": {
             "bytesUpdateRequired": "Saving binary files here requires a newer Quibo server. Update the Quibo server and try again."
           }
-        }
-      },
-      "mobile": {
-        "DesktopPairingNotificationToast": {
-          "accountPhoneBody": "{{deviceName}} connected using your Quibo account."
-        },
-        "phoneRemoval": {
-          "description": "It will be signed out of Quibo and can’t open your computers anymore.",
-          "stillSignedIn": "Quibo couldn’t sign the phone out yet, so it can still open your other computers. Quibo will keep trying."
         }
       },
       "right": {
@@ -504,6 +478,13 @@
         "hosts_one": "{{count}} host",
         "hosts_other": "{{count}} hosts"
       },
+      "orca": {
+        "botBlocked": "[BLOCKED: Orca Cloud]",
+        "botsTitle": "Orca Bots ({{value}})",
+        "label": "Orca bots and automations for {{org}}",
+        "profileSummary": "Profile: <code>{{profile}}</code> · Zero Orca Cloud enforced · Mode: <strong>{{mode}}</strong>",
+        "title": "{{org}} · Orca Bots & Automations"
+      },
       "sidebar": {
         "repos_one": "{{count}} repo",
         "repos_other": "{{count}} repos"
@@ -600,9 +581,6 @@
         "stackParentAmbiguous": "Quibo found multiple open pull requests for the parent branch {{base}}.",
         "stackParentUnverified": "Quibo could not verify the parent pull request. Retry in a moment."
       }
-    },
-    "multiRepo": {
-      "repoNotLoaded": "This repository’s checkout isn’t loaded in Quibo yet."
     },
     "textGeneration": {
       "errors": {

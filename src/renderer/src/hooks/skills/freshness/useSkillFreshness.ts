@@ -12,6 +12,7 @@ import {
   type BundledSkillUnsupportedReason
 } from '@/runtime/skills/bundled/runtime-bundled-skills-client'
 import { INSTALLED_AGENT_SKILLS_CHANGED_EVENT } from '../discovery/installed-agent-skills-change-event'
+import { brandName } from '../../../../../shared/quibo/branding'
 
 // Alt-tab fires focus repeatedly; briefly reuse a completed plan to avoid re-reading and re-hashing every target.
 const FOCUS_RESCAN_COOLDOWN_MS = 15_000
@@ -137,7 +138,7 @@ async function refreshPlan(force: boolean): Promise<void> {
       publishSnapshot({
         ...IDLE,
         targetKey,
-        error: readIpcErrorDetail(cause) ?? 'Could not inspect Quibo skills.'
+        error: readIpcErrorDetail(cause) ?? brandName('Could not inspect Orca skills.')
       })
     }
   }

@@ -254,7 +254,7 @@ export function SlackConfigTokenForm({
           <p className="text-sm text-muted-foreground">
             {t(
               'bots.slack.token.kept',
-              'Quibo Cloud keeps this token encrypted so your next bots in this workspace can reuse it.'
+              'Orca Cloud keeps this token encrypted so your next bots in this workspace can reuse it.'
             )}
           </p>
         </>

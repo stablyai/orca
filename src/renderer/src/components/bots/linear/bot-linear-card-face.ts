@@ -73,7 +73,7 @@ export function linearCardFace(
     status: workspace.installed
       ? null
       : {
-          label: translate('settings.bots.linearStatus.notInstalled', 'Quibo not installed'),
+          label: translate('settings.bots.linearStatus.notInstalled', 'Orca not installed'),
           tone: 'attention'
         },
     linked: true

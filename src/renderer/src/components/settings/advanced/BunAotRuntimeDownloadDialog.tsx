@@ -95,17 +95,17 @@ export function BunAotRuntimeDownloadDialog({
             {mode === 'disable'
               ? t(
                   'settings.experimental.bunAotRuntime.dialog.disableDesc',
-                  'Quibo will switch back to the standard Electron helper runtime on restart.'
+                  'Orca will switch back to the standard Electron helper runtime on restart.'
                 )
               : killSwitched
                 ? t(
                     'settings.experimental.bunAotRuntime.killSwitched',
-                    'Temporarily paused by a remote safety policy. Quibo will use the standard Electron runtime.'
+                    'Temporarily paused by a remote safety policy. Orca will use the standard Electron runtime.'
                   )
                 : status?.state === 'ready'
                   ? t(
                       'settings.experimental.bunAotRuntime.dialog.readyDesc',
-                      'Restart Quibo to launch background helpers with the compiled Bun AOT runtime.'
+                      'Restart Orca to launch background helpers with the compiled Bun AOT runtime.'
                     )
                   : t(
                       'settings.experimental.bunAotRuntime.dialog.downloadDesc',

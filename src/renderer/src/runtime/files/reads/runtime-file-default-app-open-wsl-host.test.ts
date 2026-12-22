@@ -30,8 +30,8 @@ vi.mock('./runtime-remote-file-download', () => ({
 import { openRuntimeFileWithDefaultApp } from './runtime-file-default-app-open'
 import { downloadAndOpenRemoteTerminalFile } from '@/components/terminal-pane/links/files/terminal-remote-file-download-open'
 
-const WINDOWS_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Quibo'
-const MAC_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) Quibo'
+const WINDOWS_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Orca'
+const MAC_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) Orca'
 
 const openFilePath = vi.fn(async () => true)
 const downloadFile = vi.fn()

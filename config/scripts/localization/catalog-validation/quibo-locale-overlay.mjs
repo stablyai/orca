@@ -54,7 +54,7 @@ export async function writeMergedCatalog(root, surface, basePath, merged) {
   await fs.rename(temporary, target)
 }
 
-/** A call's inline default as users read it: src/main keeps Orca's text and translateMain brands it. */
+/** A call's inline default as users read it: Orca's files keep its text and translate() brands it. */
 export function shownDefault(relativePath, fallback) {
-  return fallback && relativePath.startsWith('src/main/') ? brandName(fallback) : fallback
+  return fallback && /^src\/(?:main|renderer)\//.test(relativePath) ? brandName(fallback) : fallback
 }

@@ -58,7 +58,7 @@ function deepSeekCredentialFailureDetail(
   if (outcome.hostOnly) {
     return t(
       'auto.components.settings.DeepSeekAccountsSection.hostOnly',
-      'Change the DeepSeek API key in the desktop app on the computer running Quibo.'
+      'Change the DeepSeek API key in the desktop app on the computer running Orca.'
     )
   }
   if (outcome.error == null) {

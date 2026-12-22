@@ -96,7 +96,7 @@ export function WslBridgeOfflineIndicator({
               <div className="text-xs font-normal text-muted-foreground">
                 {t(
                   'wslMove.offline.wayBack',
-                  'To open WSL projects from Windows for now, turn off WSL hosts in Settings, then restart Quibo.'
+                  'To open WSL projects from Windows for now, turn off WSL hosts in Settings, then restart Orca.'
                 )}
               </div>
             ) : null}
@@ -124,7 +124,7 @@ export function WslBridgeOfflineIndicator({
           </>
         ) : step === 'restart' ? (
           <DropdownMenuItem onSelect={() => restartOrcaFromUi(t)}>
-            {t('wslMove.offline.restart', 'Restart Quibo')}
+            {t('wslMove.offline.restart', 'Restart Orca')}
           </DropdownMenuItem>
         ) : step === 'move' ? (
           <DropdownMenuItem onSelect={() => void moveWslBridgeDistro(distro, only())}>
@@ -143,7 +143,7 @@ export function WslBridgeOfflineIndicator({
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuItem variant="destructive" onSelect={onRemove}>
-          {t('wslMove.offline.remove', 'Remove from Quibo…')}
+          {t('wslMove.offline.remove', 'Remove from Orca…')}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

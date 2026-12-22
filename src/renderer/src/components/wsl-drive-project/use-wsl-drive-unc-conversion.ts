@@ -55,11 +55,11 @@ export function useWslDriveUncConversion(
       })
     } catch {
       setStep({ kind: 'idle' })
-      toast.error(t('wslDriveUnc.failed', 'Quibo could not convert this project.'))
+      toast.error(t('wslDriveUnc.failed', 'Orca could not convert this project.'))
       return
     }
     if (result.outcome === 'restarting') {
-      toast(t('wslDriveUnc.restarting', 'Restarting Quibo to convert this project…'))
+      toast(t('wslDriveUnc.restarting', 'Restarting Orca to convert this project…'))
       return
     }
     if (result.outcome === 'confirm-worktree-links') {

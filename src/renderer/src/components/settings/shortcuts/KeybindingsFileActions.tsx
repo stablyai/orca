@@ -134,7 +134,7 @@ export function KeybindingsFileActions(): React.JSX.Element {
           ? error.message
           : t(
               'auto.components.settings.KeybindingsFileActions.dd532a01ce',
-              'Failed to open keybindings in Quibo.'
+              'Failed to open keybindings in Orca.'
             )
       )
     }
@@ -185,7 +185,7 @@ export function KeybindingsFileActions(): React.JSX.Element {
         onClick={() => void editKeybindingsInOrca()}
       >
         <FileText className="size-3" />
-        {t('auto.components.settings.KeybindingsFileActions.ad58206841', 'Edit file in Quibo')}
+        {t('auto.components.settings.KeybindingsFileActions.ad58206841', 'Edit file in Orca')}
       </Button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>

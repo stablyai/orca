@@ -11,6 +11,7 @@ import { antigravityChatAuthMethodLabel } from './AntigravityChatAuthMethodItems
 import { AntigravityChatApiKeyField } from './AntigravityChatApiKeyField'
 import { AntigravityChatGcpFields } from './AntigravityChatGcpFields'
 import type { AntigravityChatAuth, AntigravityChatAuthMethod } from './use-antigravity-chat-auth'
+import { brandDisplayText } from '../../../../shared/quibo/display-text'
 
 const ignore = (): void => {}
 
@@ -68,7 +69,8 @@ export function AntigravityChatAuthMethodForm({
     setError(null)
     auth.save(draft).then(
       (current) => current && close(true),
-      (cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause))
+      (cause: unknown) =>
+        setError(brandDisplayText(cause instanceof Error ? cause.message : String(cause)))
     )
   }
   const apiKey = method === 'gemini-api-key'

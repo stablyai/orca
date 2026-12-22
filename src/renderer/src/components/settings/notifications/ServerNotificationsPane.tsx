@@ -76,7 +76,7 @@ export function ServerNotificationsPane({
           setting.state === 'unsupported'
             ? t(
                 'components.settings.notifications.server.unsupported',
-                'Update Quibo on {{host}} to change its notifications here.',
+                'Update Orca on {{host}} to change its notifications here.',
                 { host }
               )
             : t(

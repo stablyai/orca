@@ -345,19 +345,19 @@ function TerminalContextMenuItems({
           copy={{
             label: t(
               'components.terminalPane.TerminalContextMenu.copyOrcaSessionId',
-              'Copy Quibo Session ID'
+              'Copy Orca Session ID'
             ),
             tooltip: t(
               'components.terminalPane.TerminalContextMenu.orcaSessionIdTooltip',
-              "Quibo's ID for this agent, separate from the agent CLI's own session ID. Agents use it to refer to each other through Quibo."
+              "Orca's ID for this agent, separate from the agent CLI's own session ID. Agents use it to refer to each other through Orca."
             ),
             copied: t(
               'components.terminalPane.TerminalContextMenu.orcaSessionIdCopied',
-              'Quibo session ID copied'
+              'Orca session ID copied'
             ),
             failed: t(
               'components.terminalPane.TerminalContextMenu.orcaSessionIdCopyFailed',
-              'Unable to copy Quibo session ID'
+              'Unable to copy Orca session ID'
             )
           }}
         />

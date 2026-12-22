@@ -184,7 +184,7 @@ function PluginPanel({
         {isWebClientLocation()
           ? t(
               'auto.components.right.sidebar.PluginPanel.needsDesktop',
-              'This panel runs only in the Quibo desktop app.'
+              'This panel runs only in the Orca desktop app.'
             )
           : t(
               'auto.components.right.sidebar.PluginPanel.needsIsolatedFrames',

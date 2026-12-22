@@ -22,6 +22,7 @@ Four lines in `src/main` keep "Quibo" where upstream says "Orca", because instal
 - `pnpm sync:localization-catalog` and `pnpm sync:localization-runtime-catalog` read the merged catalogs and write only the overlay. The localization checks read the merged result too.
 - An inline default may say "Orca" where the catalog says "Quibo"; the checks accept a difference in name only.
 - New upstream text that says "Orca" shows as "Orca" until the overlay has an entry for it.
+- Text that means the Orca product must say "Orca" in English too, but `translate` brands its default. Give the key an entry that says "Orca" in `i18n/quibo/en.json`; `pnpm sync:localization-runtime-catalog` then ships it, and the entry wins over the default. The five `quibo.shell.orca.*` labels work this way.
 - The phone app has its own catalogs in `mobile/src/i18n`, with Orca's text. `mobile-i18n.ts` puts Quibo's name in every string when a language loads (`brandLocaleCatalog`), so new upstream text needs no entry and the phone web bundle gets no extra file. Text only Quibo has, such as Notion's, goes in `mobile/src/i18n/locales`.
 
 ## Untranslated messages
@@ -31,7 +32,16 @@ Many messages in `src/shared` and `src/main` (host errors, refusals, notices) ar
 - It runs in toasts, the shared IPC and host error readers, terminal notices, chat option descriptions, bot activity, and phone toasts and bot cards. Inline `translate` defaults go through `brandName`.
 - Never brand a message before it is shown: code compares the original text.
 - A component that shows `error.message` itself, without the shared readers, still shows "Orca". Use `extractIpcErrorMessage`, or wrap the text in `brandDisplayText`.
+- Code that compares text it got from a shared reader sees "Quibo". Wrap the text it compares with in `brandDisplayText` too, as `git-graph-commit-action-copy.ts` does.
+- Messages the window builds itself are listed in `renderer-display-phrases.ts`.
 - A test fails when upstream rewords a listed phrase.
+
+### Text built in `src/renderer` and `src/preload`
+
+- Text that is not a `translate` default has a hook where it is shown: `brandName` around fixed text (the `@Quibo` mention, the name put into `{{browser}}` or `{{endpoint}}`, "Quibo Server", example prompts, notices written into a terminal), or `brandDisplayText` around an error shown inline.
+- The HTML files keep upstream's titles. Desktop windows ignore them; `web/main.tsx` brands the browser tab's title as it starts.
+- The Chrome Web Store wording runs in the store's own page and can't import, so the bridge passes it `APP_NAME`.
+- CLI status text reaches the window as main wrote it. `formatCliUserFacingDetail` matches it, then brands what it can't translate.
 
 ### Text that leaves `src/main`
 
@@ -49,4 +59,4 @@ Help says Quibo. It names the `quibo` command only when run from the packaged Ma
 node config/quibo-branding/verify-upstream-text.mjs <last synced upstream commit> [folder or file…]
 ```
 
-It fails on any line that differs from upstream only by name, in `src/cli`, `src/shared`, `src/main` and `mobile` by default. Tests that expect a hook's output are listed in `HOOK_TESTS`. The last sync (Q-443) is `4fe3b356d0d`.
+It fails on any line that differs from upstream only by name, in `src/cli`, `src/shared`, `src/main`, `src/renderer`, `src/preload` and `mobile` by default. Tests that expect a hook's output are listed in `HOOK_TESTS`. The last sync (Q-443) is `4fe3b356d0d`.

@@ -170,7 +170,7 @@ function DeleteWorktreeFailureToastBody({
               onRemoveFromOrca()
             }}
           >
-            {t('auto.components.sidebar.ForgetSshWorkspaceDialog.forget', 'Remove from Quibo')}
+            {t('auto.components.sidebar.ForgetSshWorkspaceDialog.forget', 'Remove from Orca')}
           </Button>
         ) : null}
         {canWaiveArchiveHook ? (

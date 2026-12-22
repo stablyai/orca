@@ -149,7 +149,7 @@ export function ZcodePlanAccountsSection({
             <p className="text-xs text-muted-foreground">
               {t(
                 'auto.components.settings.ZcodePlanAccountsSection.detailsUnavailable',
-                'Plan credential details are only readable on the computer running Quibo.'
+                'Plan credential details are only readable on the computer running Orca.'
               )}
             </p>
           ) : apiKeyConfigured ? (
@@ -191,16 +191,16 @@ export function ZcodePlanAccountsSection({
                 {hostLabel === null
                   ? t(
                       'auto.components.settings.ZcodePlanAccountsSection.usingCliHelp',
-                      'Quibo reads the selected Coding Plan from the ZCode CLI credential store on this computer. Save an API key below to link the plan here instead.'
+                      'Orca reads the selected Coding Plan from the ZCode CLI credential store on this computer. Save an API key below to link the plan here instead.'
                     )
                   : !hostNamed
                     ? t(
                         'auto.components.settings.ZcodePlanAccountsSection.usingCliOnHostHelpNoName',
-                        'Quibo reads the selected Coding Plan from the ZCode CLI credential store on the remote server. Save an API key below to link the plan there instead.'
+                        'Orca reads the selected Coding Plan from the ZCode CLI credential store on the remote server. Save an API key below to link the plan there instead.'
                       )
                     : t(
                         'auto.components.settings.ZcodePlanAccountsSection.usingCliOnHostHelp',
-                        'Quibo reads the selected Coding Plan from the ZCode CLI credential store on {{host}}. Save an API key below to link the plan there instead.',
+                        'Orca reads the selected Coding Plan from the ZCode CLI credential store on {{host}}. Save an API key below to link the plan there instead.',
                         { host: hostLabel }
                       )}
               </p>
@@ -256,7 +256,7 @@ export function ZcodePlanAccountsSection({
         <p className="text-xs text-muted-foreground">
           {t(
             'auto.components.settings.ZcodePlanAccountsSection.hostOnly',
-            'Change the plan site and API key in the desktop app on the computer running Quibo.'
+            'Change the plan site and API key in the desktop app on the computer running Orca.'
           )}
         </p>
       ) : null}
@@ -374,7 +374,7 @@ export function ZcodePlanAccountsSection({
         <p className="text-xs text-muted-foreground">
           {t(
             'auto.components.settings.ZcodePlanAccountsSection.keyHelp',
-            'Use your coding tool’s plan key. Changing sites changes where Quibo sends it.'
+            'Use your coding tool’s plan key. Changing sites changes where Orca sends it.'
           )}
         </p>
       </SearchableSetting>

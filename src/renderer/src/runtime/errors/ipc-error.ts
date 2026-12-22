@@ -80,10 +80,10 @@ export function unwrapIpcErrorMessage(
         'projectSetup.sourceLinkUnconfirmed',
         'The destination was added, but the source link could not be confirmed. Reconnect the source and retry this setup.'
       )
-    case 'Update Quibo on this host to link folder projects.':
+    case 'Update Orca on this host to link folder projects.':
       return t(
         'projectSetup.folderLinkUpdateRequired',
-        'Update Quibo on this host to link folder projects.'
+        'Update Orca on this host to link folder projects.'
       )
     default: {
       const missingFolder = FOLDER_MISSING_REFUSAL.exec(unwrapped)
@@ -115,21 +115,21 @@ export function unwrapIpcErrorMessage(
       if (offline?.driveProject) {
         return t(
           'wslMove.offline.driveProjectRefusal',
-          'This workspace is inside {{distro}}, which Quibo no longer opens from Windows. Remove it from Quibo (its files stay in {{distro}}), or open it from a WSL terminal.',
+          'This workspace is inside {{distro}}, which Orca no longer opens from Windows. Remove it from Orca (its files stay in {{distro}}), or open it from a WSL terminal.',
           { distro: offline.distro }
         )
       }
       if (offline?.drive) {
         return t(
           'wslMove.offline.driveRefusal',
-          'Windows-drive projects opened through {{distro}} are offline. Open them at their Windows drive path, or remove them from Quibo.',
+          'Windows-drive projects opened through {{distro}} are offline. Open them at their Windows drive path, or remove them from Orca.',
           { distro: offline.distro }
         )
       }
       if (offline) {
         return t(
           'wslMove.offline.refusal',
-          'Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Quibo.',
+          'Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca.',
           { distro: offline.distro }
         )
       }

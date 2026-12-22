@@ -37,13 +37,13 @@ export function accountStatusCopy(
   if (state === 'unconfigured') {
     return t(
       'auto.components.settings.orcaAccount.unavailable',
-      'Quibo sign-in is unavailable in this build.'
+      'Orca sign-in is unavailable in this build.'
     )
   }
   if (state === 'local') {
     return t(
       'auto.components.settings.orcaAccount.signedOut',
-      'Sign in to use Artifacts, Quibo Relay and other cloud features.'
+      'Sign in to use Artifacts, Orca Relay and other cloud features.'
     )
   }
   return t('auto.components.settings.orcaAccount.checking', 'Checking account status…')
@@ -89,7 +89,7 @@ export function OrcaAccountHeader({
       </div>
       <div className="min-w-0 grow basis-48 space-y-1">
         <p className="text-sm font-medium">
-          {name?.trim() || t('auto.components.settings.orcaAccount.account', 'Quibo account')}
+          {name?.trim() || t('auto.components.settings.orcaAccount.account', 'Orca account')}
         </p>
         <p className="text-xs text-muted-foreground wrap-anywhere">{line}</p>
       </div>
@@ -155,7 +155,7 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
             <OrcaSignInButton size="sm" disabled={!canConnect}>
               {authStatus?.state === 'reconnect-required'
                 ? t('auto.components.settings.orcaAccount.signInAgain', 'Sign in again')
-                : t('auto.components.settings.orcaAccount.signIn', 'Sign in to Quibo')}
+                : t('auto.components.settings.orcaAccount.signIn', 'Sign in to Orca')}
             </OrcaSignInButton>
           )}
           {connected ? null : <OrcaSignInWaitNotice className="basis-full" />}
@@ -175,7 +175,7 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
             <p>
               {t(
                 'auto.components.settings.orcaAccount.managed',
-                'Your team manages some Quibo settings.'
+                'Your team manages some Orca settings.'
               )}
             </p>
             {showReporting && (
@@ -211,7 +211,7 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
                     <p>
                       {t(
                         'auto.components.settings.orcaAccount.reportingDisclosure',
-                        'The Devices view shows your Quibo version, release channel, device name, platform, update status, required plugins Quibo couldn’t install, and when the device last reported.'
+                        'The Devices view shows your Orca version, release channel, device name, platform, update status, required plugins Orca couldn’t install, and when the device last reported.'
                       )}
                     </p>
                   </div>
@@ -237,17 +237,17 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
                 title={t('auto.components.settings.orcaAccount.artifactsTitle', 'Artifact sharing')}
                 description={t(
                   'auto.components.settings.orcaAccount.artifactsDescription',
-                  'Publish HTML and Markdown files, then manage every shared link from Quibo.'
+                  'Publish HTML and Markdown files, then manage every shared link from Orca.'
                 )}
               />
               {MOBILE_ENTRY_POINTS_ENABLED ? (
                 <AccountBenefit
                   icon={Smartphone}
                   className="@min-[480px]/benefits:pl-6"
-                  title={t('auto.components.settings.orcaAccount.relayTitle', 'Quibo Relay')}
+                  title={t('auto.components.settings.orcaAccount.relayTitle', 'Orca Relay')}
                   description={t(
                     'auto.components.settings.orcaAccount.relayDescription',
-                    'Connect Quibo Mobile to this desktop across cellular or any Wi-Fi.'
+                    'Connect Orca Mobile to this desktop across cellular or any Wi-Fi.'
                   )}
                 />
               ) : null}

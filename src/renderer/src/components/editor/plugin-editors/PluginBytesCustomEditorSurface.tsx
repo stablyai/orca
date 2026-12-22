@@ -23,6 +23,7 @@ import {
   sha256Hex,
   subscribeEditorBytes
 } from '../save/bytes/editor-bytes-documents'
+import { brandDisplayText } from '../../../../../shared/quibo/display-text'
 
 type BytesState =
   | { status: 'ok' }
@@ -152,7 +153,7 @@ export default function PluginBytesCustomEditorSurface({
       <SurfaceMessage>
         {t(
           'auto.components.editor.PluginBytesCustomEditorSurface.unsupported',
-          "{{value0}} can't read this file from where it is stored. Update the Quibo server that hosts it, or switch to Source.",
+          "{{value0}} can't read this file from where it is stored. Update the Orca server that hosts it, or switch to Source.",
           { value0: editor.title }
         )}
       </SurfaceMessage>
@@ -164,7 +165,7 @@ export default function PluginBytesCustomEditorSurface({
         {t(
           'auto.components.editor.PluginBytesCustomEditorSurface.readFailed',
           "{{value0}} couldn't be read for {{value1}}. {{value2}}",
-          { value0: name, value1: editor.title, value2: state.message }
+          { value0: name, value1: editor.title, value2: brandDisplayText(state.message) }
         )}
       </SurfaceMessage>
     )

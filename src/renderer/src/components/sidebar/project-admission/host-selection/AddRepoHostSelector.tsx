@@ -135,7 +135,7 @@ export function AddRepoHostSelector({
                   <Popover open={addHostOpen} onOpenChange={setAddHostOpen}>
                     <PopoverTrigger asChild>
                       <CommandItem
-                        value="Add remote host SSH host Quibo server"
+                        value="Add remote host SSH host Orca server"
                         density="flush"
                         onSelect={() => setAddHostOpen(true)}
                       >
@@ -144,11 +144,11 @@ export function AddRepoHostSelector({
                             onAddWslHost
                               ? t(
                                   'auto.components.sidebar.AddRepoHostSelector.addRemoteHostDetailWithWsl',
-                                  'SSH host, Quibo server, or WSL distro'
+                                  'SSH host, Orca server, or WSL distro'
                                 )
                               : t(
                                   'auto.components.sidebar.AddRepoHostSelector.addRemoteHostDetail',
-                                  'SSH host or Quibo server'
+                                  'SSH host or Orca server'
                                 )
                           }
                         >
@@ -198,7 +198,7 @@ export function AddRepoHostSelector({
                         <FilePathCursorTooltip
                           path={t(
                             'auto.components.sidebar.AddRepoHostSelector.addRemoteServerDetail',
-                            'Quibo on another computer, no SSH needed.'
+                            'Orca on another computer, no SSH needed.'
                           )}
                         >
                           <button
@@ -231,7 +231,7 @@ export function AddRepoHostSelector({
                         <FilePathCursorTooltip
                           path={t(
                             'auto.components.sidebar.AddRepoHostSelector.addWslHostDetailNative',
-                            'Run a Quibo server inside a WSL 2 distro.'
+                            'Run an Orca server inside a WSL 2 distro.'
                           )}
                         >
                           <button

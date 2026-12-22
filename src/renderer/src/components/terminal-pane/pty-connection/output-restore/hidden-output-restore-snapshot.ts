@@ -30,6 +30,7 @@ import { restoredSnapshotPaintsPrintableContent } from '../../snapshots/restored
 import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import { brandName } from '../../../../../../shared/quibo/branding'
 
 export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession): void {
   // Abandonment discards bytes the mirror already scanned; restore its Kitty flags into xterm after grounding.
@@ -48,10 +49,14 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
     if (!shouldWritePtyOutputForeground(session.deps.isVisibleRef.current)) {
       return
     }
-    writeTerminalOutput(session.pane.terminal, HIDDEN_OUTPUT_RESTORE_UNAVAILABLE_WARNING, {
-      foreground: true,
-      beforeWrite: session.beforeTerminalOutputWrite
-    })
+    writeTerminalOutput(
+      session.pane.terminal,
+      brandName(HIDDEN_OUTPUT_RESTORE_UNAVAILABLE_WARNING),
+      {
+        foreground: true,
+        beforeWrite: session.beforeTerminalOutputWrite
+      }
+    )
     const ptyId = session.transport.getPtyId()
     const episode = session.hiddenOutputRestoreLatestDropEpisode
     if (ptyId !== null && episode !== null) {

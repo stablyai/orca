@@ -94,7 +94,7 @@ function formatForkSyncResult(result: GitForkSyncResult): { title: string; descr
       blockedDescription ??
       translate(
         'auto.components.settings.RepositoryForkSyncSection.blockedFallback',
-        'Quibo could not fast-forward this fork safely.'
+        'Orca could not fast-forward this fork safely.'
       )
   }
 }

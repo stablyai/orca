@@ -162,7 +162,7 @@ export const getAccountsOpencodeSearchEntries = createLocalizedCatalog(() => [
     ),
     description: translate(
       'auto.components.settings.AccountsPane.opencodeGo.apiKey.description',
-      'Optional override. Quibo checks the key saved by /connect first, then OPENCODE_API_KEY.'
+      'Optional override. Orca checks the key saved by /connect first, then OPENCODE_API_KEY.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.accounts.search.8dcbef1856', 'opencode', {

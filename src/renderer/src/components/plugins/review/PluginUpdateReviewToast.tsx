@@ -132,7 +132,7 @@ function ToastPlugin({
         <p className="text-xs text-muted-foreground">
           {t(
             'auto.components.settings.PluginUpdateReviewToast.uncompared',
-            'Quibo couldn’t compare it with the version you approved.'
+            'Orca couldn’t compare it with the version you approved.'
           )}
         </p>
       )}

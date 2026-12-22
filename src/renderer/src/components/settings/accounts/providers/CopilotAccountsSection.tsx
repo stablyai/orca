@@ -162,7 +162,7 @@ export function CopilotAccountsSection(): React.JSX.Element {
       }
       description={t(
         'auto.components.settings.CopilotAccountsSection.subtitle',
-        'Read credits from your local Copilot CLI login. Quibo never uses or stores your GitHub token.'
+        'Read credits from your local Copilot CLI login. Orca never uses or stores your GitHub token.'
       )}
       action={
         <a
@@ -206,7 +206,7 @@ export function CopilotAccountsSection(): React.JSX.Element {
                 {readingSource
                   ? t(
                       'auto.components.settings.CopilotAccountsSection.signedInFrom',
-                      'Signed in. Quibo reads AI credits from {{source}}.',
+                      'Signed in. Orca reads AI credits from {{source}}.',
                       { source: readingSource }
                     )
                   : t(

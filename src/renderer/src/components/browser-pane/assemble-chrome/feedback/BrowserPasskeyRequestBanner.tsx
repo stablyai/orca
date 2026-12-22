@@ -37,11 +37,11 @@ export function BrowserPasskeyRequestBanner({
   const detail = isMac
     ? t(
         'browser.passkey.notice.macosDetail',
-        "Touch ID and iCloud Keychain aren't available in Quibo's browser."
+        "Touch ID and iCloud Keychain aren't available in Orca's browser."
       )
     : t(
         'browser.passkey.notice.systemDetail',
-        "System passkeys aren't available in Quibo's browser."
+        "System passkeys aren't available in Orca's browser."
       )
 
   const singleRowAlign = onOpenExternal ? '@[660px]:items-center' : '@[500px]:items-center'

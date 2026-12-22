@@ -33,7 +33,7 @@ export function TilingModeRestartBanner(): React.JSX.Element {
         <p className="text-xs text-muted-foreground">
           {t(
             'settings.appearance.tilingWindowMode.restartDescription',
-            'Restart Quibo to apply the window frame change.'
+            'Restart Orca to apply the window frame change.'
           )}
         </p>
       </div>

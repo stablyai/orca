@@ -29,12 +29,12 @@ export function wslMoveScopeRefusalReason(reason: string, t: Translate = transla
     case 'git-unreadable':
       return t(
         'wslMove.scopeRefused.gitUnreadable',
-        'Quibo couldn’t read its Git details in time to check them, so it stays on this computer. Check again in a moment.'
+        'Orca couldn’t read its Git details in time to check them, so it stays on this computer. Check again in a moment.'
       )
     case 'mapped-drive-unverifiable':
       return t(
         'wslMove.scopeRefused.mappedDriveUnverifiable',
-        'Quibo couldn’t check where its drive letter points just now. Open the drive in File Explorer so Windows reconnects it, then choose Check again.'
+        'Orca couldn’t check where its drive letter points just now. Open the drive in File Explorer so Windows reconnects it, then choose Check again.'
       )
     case 'host-path-conflict':
       return t(

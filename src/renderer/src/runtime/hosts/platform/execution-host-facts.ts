@@ -51,7 +51,7 @@ const sshPlatformWithheld = (): string =>
 const hostUnresolvedWithheld = (): string =>
   translate(
     'auto.lib.executionHostFacts.hostUnresolvedWithheld',
-    'Quibo cannot tell which host owns this workspace yet.'
+    'Orca cannot tell which host owns this workspace yet.'
   )
 
 function resolveLocalPlatform(

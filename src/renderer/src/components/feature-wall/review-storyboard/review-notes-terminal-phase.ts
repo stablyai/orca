@@ -76,7 +76,7 @@ export async function runTerminalPhase(ctx: TerminalPhaseContext): Promise<void>
   if (loadedEl) {
     const loadedText = translate(
       'auto.components.feature.wall.reviewStoryboard.loadedNotes',
-      'Loaded {{count}} review notes from Quibo',
+      'Loaded {{count}} review notes from Orca',
       { count: NOTE_TARGETS.length }
     )
     loadedEl.replaceChildren(

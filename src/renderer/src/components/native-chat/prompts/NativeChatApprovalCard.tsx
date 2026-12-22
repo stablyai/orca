@@ -382,7 +382,7 @@ export function NativeChatApprovalCard({
                     <p data-native-chat-approval-needs-newer-orca="true" className="break-words">
                       {t(
                         'components.native-chat.approval.needsNewerOrca',
-                        'This request needs a newer version of Quibo.'
+                        'This request needs a newer version of Orca.'
                       )}
                     </p>
                   ) : null}

@@ -8,7 +8,7 @@ import type { Translate } from '@/i18n/use-translate'
 
 export function formatSummary(report: CrashReportRecord, t: Translate = translate): string {
   if (report.reason === 'main-thread-hang') {
-    return t('crashReport.freeze.summary', 'Quibo stopped responding')
+    return t('crashReport.freeze.summary', 'Orca stopped responding')
   }
   if (isReactErrorBoundaryReport(report)) {
     const surface = typeof report.details.surface === 'string' ? report.details.surface : null
@@ -35,11 +35,11 @@ export function getDialogTitle(report: CrashReportRecord | null, t: Translate = 
   return report && isReactErrorBoundaryReport(report)
     ? t(
         'auto.components.crash.report.CrashReportDialogSurface.uiErrorTitle',
-        'Quibo hit a recoverable UI error'
+        'Orca hit a recoverable UI error'
       )
     : t(
         'auto.components.crash.report.CrashReportDialogSurface.closedTitle',
-        'Quibo closed unexpectedly'
+        'Orca closed unexpectedly'
       )
 }
 
@@ -81,7 +81,7 @@ export function getNotesPlaceholder(
   t: Translate = translate
 ): string {
   if (report?.reason === 'main-thread-hang') {
-    return t('crashReport.freeze.notes', 'Optional: what were you doing before Quibo froze?')
+    return t('crashReport.freeze.notes', 'Optional: what were you doing before Orca froze?')
   }
   if (!report) {
     return t(

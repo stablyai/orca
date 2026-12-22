@@ -17,6 +17,7 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 import { Button } from '../../../ui/button'
 import { showHostCancelFailure } from './account-add-cancel-target'
 import { Input } from '../../../ui/input'
+import { brandDisplayText } from '../../../../../../shared/quibo/display-text'
 
 function PastedCodeForm(props: {
   owner: RuntimeClientTarget
@@ -39,7 +40,7 @@ function PastedCodeForm(props: {
         setPending(true)
         void submitHostAccountSignInCode(props.owner, props.provider, trimmed)
           .catch((error: unknown) =>
-            setRefusal(error instanceof Error ? error.message : String(error))
+            setRefusal(brandDisplayText(error instanceof Error ? error.message : String(error)))
           )
           .finally(() => setPending(false))
       }}

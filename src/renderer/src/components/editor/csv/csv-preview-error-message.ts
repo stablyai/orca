@@ -1,12 +1,13 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { CsvPreviewError, type CsvPreviewErrorCode } from './csv-preview-error'
+import { brandDisplayText } from '../../../../../shared/quibo/display-text'
 
 export function formatCsvPreviewError(error: unknown, t?: Translate): string {
   if (error instanceof CsvPreviewError) {
     return translateCsvPreviewErrorCode(error.code, t)
   }
-  return error instanceof Error ? error.message : String(error)
+  return brandDisplayText(error instanceof Error ? error.message : String(error))
 }
 
 function translateCsvPreviewErrorCode(code: CsvPreviewErrorCode, t: Translate = translate): string {

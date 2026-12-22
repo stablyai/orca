@@ -65,7 +65,7 @@ export function wslDriveUncConversionMessages(
       return [
         translate(
           'wslDriveUnc.pauseFailed',
-          'Quibo could not pause this project’s terminals, so nothing changed.'
+          'Orca could not pause this project’s terminals, so nothing changed.'
         )
       ]
   }
@@ -89,7 +89,7 @@ function refusalMessages(
     messages.push(
       translate(
         'wslDriveUnc.worktrees.unreadable',
-        'Quibo couldn’t read these workspace folders: {{paths}}. Check that their drive is available, then try again.',
+        'Orca couldn’t read these workspace folders: {{paths}}. Check that their drive is available, then try again.',
         { paths: unreadable }
       )
     )
@@ -130,7 +130,7 @@ function offlineBlockerMessage(
   if (blocker.kind === 'wsl-authored-worktrees') {
     return translate(
       'wslDriveUnc.offline.wslWorktrees',
-      'WSL Git created these workspaces outside a Windows drive, so Git for Windows can’t use them: {{paths}}. You can remove this project from Quibo. Your files stay where they are.',
+      'WSL Git created these workspaces outside a Windows drive, so Git for Windows can’t use them: {{paths}}. You can remove this project from Orca. Your files stay where they are.',
       { paths: blocker.paths.join(', ') }
     )
   }
@@ -140,13 +140,13 @@ function offlineBlockerMessage(
       const paths = blocker.repoIds.map((id) => repoPath?.(id) ?? id).join(', ')
       return translate(
         'wslDriveUnc.offline.projectSplitNamed',
-        'Quibo can’t open this whole project at {{drivePath}}. It also holds {{paths}}, which Quibo doesn’t open through {{distro}}. Remove what’s listed from Quibo first to open the rest at {{drivePath}}, or remove this project. Your files stay where they are.',
+        'Orca can’t open this whole project at {{drivePath}}. It also holds {{paths}}, which Orca doesn’t open through {{distro}}. Remove what’s listed from Orca first to open the rest at {{drivePath}}, or remove this project. Your files stay where they are.',
         { paths, distro, drivePath }
       )
     }
     return translate(
       'wslDriveUnc.offline.projectSplit',
-      'This project also holds another repository Quibo can’t open at {{drivePath}} together with it. You can remove the project from Quibo. Your files stay where they are.',
+      'This project also holds another repository Orca can’t open at {{drivePath}} together with it. You can remove the project from Orca. Your files stay where they are.',
       { drivePath }
     )
   }
@@ -156,14 +156,14 @@ function offlineBlockerMessage(
   if (blocker.reason === 'mixed-locations') {
     return translate(
       'wslDriveUnc.offline.mixed',
-      'Some of this project’s folders are inside WSL, not on a Windows drive, so Quibo can’t open it at {{drivePath}}. You can remove it from Quibo. Your files stay where they are.',
+      'Some of this project’s folders are inside WSL, not on a Windows drive, so Orca can’t open it at {{drivePath}}. You can remove it from Orca. Your files stay where they are.',
       { drivePath }
     )
   }
   return blocker.reason === 'not-windows-drive-mount'
     ? translate(
         'wslDriveUnc.offline.notDriveMount',
-        'In {{distro}}, this folder isn’t mounted from {{drivePath}}, so Quibo can’t open it there. You can remove it from Quibo. Your files stay where they are.',
+        'In {{distro}}, this folder isn’t mounted from {{drivePath}}, so Orca can’t open it there. You can remove it from Orca. Your files stay where they are.',
         { distro, drivePath }
       )
     : null
@@ -178,13 +178,13 @@ function blockerMessage(
     case 'drive-mounts-unreadable':
       return translate(
         'wslDriveUnc.blocker.mountsUnreadable',
-        'Quibo couldn’t read the drives {{distro}} mounts, so nothing changed. Try again.',
+        'Orca couldn’t read the drives {{distro}} mounts, so nothing changed. Try again.',
         { distro }
       )
     case 'conversion-pending':
       return translate(
         'wslDriveUnc.blocker.pending',
-        'Quibo is already converting a project. It finishes when Quibo restarts.'
+        'Orca is already converting a project. It finishes when Orca restarts.'
       )
     case 'windows-git-missing':
       return wslDriveProjectBlockerMessage(blocker)
@@ -199,7 +199,7 @@ function blockerMessage(
       if (blocker.cause === 'differing-saved-data') {
         return translate(
           'wslDriveUnc.blocker.differingState',
-          'Quibo saved different details for this folder under both its WSL path and {{drivePath}}, so nothing changed.',
+          'Orca saved different details for this folder under both its WSL path and {{drivePath}}, so nothing changed.',
           { drivePath }
         )
       }
@@ -211,14 +211,14 @@ function blockerMessage(
       }
       return translate(
         'wslDriveUnc.blocker.state',
-        'Quibo found saved state for this project it can’t convert safely, so nothing changed.'
+        'Orca found saved state for this project it can’t convert safely, so nothing changed.'
       )
     case 'not-convertible':
       switch (blocker.reason) {
         case 'duplicate-windows-project':
           return translate(
             'wslDriveUnc.blocker.duplicate',
-            '{{drivePath}} is already a project in Quibo.',
+            '{{drivePath}} is already a project in Orca.',
             { drivePath }
           )
         case 'mixed-locations':
@@ -235,7 +235,7 @@ function blockerMessage(
         case 'overlaps-refused-project':
           return translate(
             'wslDriveUnc.blocker.overlap',
-            'This project shares folders with a project Quibo can’t convert, so they would split.'
+            'This project shares folders with a project Orca can’t convert, so they would split.'
           )
         case 'not-local':
         case 'not-in-scope':

@@ -16,6 +16,7 @@ import { AntigravityChatAuthMethodForm } from './AntigravityChatAuthMethodForm'
 import { antigravityChatAuthMethodLabel } from './AntigravityChatAuthMethodItems'
 import { antigravityChatBillingSource } from './antigravity-chat-billing-words'
 import type { AntigravityChatAuth } from './use-antigravity-chat-auth'
+import { brandDisplayText } from '../../../../shared/quibo/display-text'
 
 /** The non-Google chat method as one row (no Switch, Active or order) or its open form. `indent`
  *  leaves the order handle's column empty so its name lines up with the accounts'. */
@@ -77,11 +78,12 @@ export function AntigravityChatAuthMethodRow({
         ])
   const switchToGoogle = (): void => {
     setError(null)
-    auth
-      .save({ method: 'oauth-personal' })
-      .catch((cause: unknown) =>
-        setError({ on: config, message: cause instanceof Error ? cause.message : String(cause) })
-      )
+    auth.save({ method: 'oauth-personal' }).catch((cause: unknown) =>
+      setError({
+        on: config,
+        message: brandDisplayText(cause instanceof Error ? cause.message : String(cause))
+      })
+    )
   }
   const moreLabel = t('accounts.rowMenu.moreActionsFor', 'More actions for {{label}}', {
     label: name

@@ -19,7 +19,7 @@ const SOURCES: PluginMarketplaceHostSourceState[] = [
     source: { kind: 'git', url: 'https://github.com/stablyai/orca-plugins.git', ref: 'main' },
     addedAt: 0,
     marketplace: {
-      name: 'Quibo Official Plugins',
+      name: 'Orca Official Plugins',
       owner: 'stablyai',
       resolvedCommit: 'a',
       fetchedAt: 0
@@ -36,7 +36,7 @@ const SOURCES: PluginMarketplaceHostSourceState[] = [
     },
     addedAt: 0,
     marketplace: {
-      name: 'Quibo Community Plugins',
+      name: 'Orca Community Plugins',
       owner: 'stablyai',
       resolvedCommit: 'b',
       fetchedAt: 0
@@ -244,7 +244,7 @@ function listing(
   const official = sourceId === OFFICIAL_ID
   return {
     marketplaceSourceId: sourceId,
-    marketplaceName: official ? 'Quibo Official Plugins' : 'Quibo Community Plugins',
+    marketplaceName: official ? 'Orca Official Plugins' : 'Orca Community Plugins',
     marketplaceOwner: 'stablyai',
     marketplaceCommit: 'c'.repeat(40),
     pluginKey,

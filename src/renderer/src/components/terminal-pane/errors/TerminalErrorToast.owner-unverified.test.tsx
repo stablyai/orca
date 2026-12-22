@@ -6,7 +6,7 @@ import { TerminalErrorToast } from './TerminalErrorToast'
 
 afterEach(cleanup)
 
-it('tells the user to quit and reopen Quibo when an older daemon may hold the pane', () => {
+it('tells the user to quit and reopen Orca when an older daemon may hold the pane', () => {
   render(
     <TooltipProvider>
       <TerminalErrorToast
@@ -51,5 +51,5 @@ it('says the session runs in another tab when Retry skipped a duplicate resume',
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })))
   expect(screen.getByText('This agent session is already running in another tab.')).toBeTruthy()
   expect(screen.queryByText(/Still held/)).toBeNull()
-  expect(screen.queryByText(/Quit and reopen Quibo/)).toBeNull()
+  expect(screen.queryByText(/Quit and reopen Orca/)).toBeNull()
 })

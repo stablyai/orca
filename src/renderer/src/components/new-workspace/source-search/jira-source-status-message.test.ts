@@ -14,7 +14,7 @@ const disconnected: JiraUrlSourceState = {
 }
 
 describe('the Jira disconnected status', () => {
-  it('names the machine whose Quibo connects Jira for a relayed WSL host', () => {
+  it('names the machine whose Orca connects Jira for a relayed WSL host', () => {
     expect(getJiraSourceStatusMessage(disconnected, undefined, 'Windows PC')).toBe(
       'Connect Jira for this project’s WSL host in Quibo on Windows PC to link this issue'
     )

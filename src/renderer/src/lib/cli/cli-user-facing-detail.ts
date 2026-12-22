@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { brandDisplayText } from '../../../../shared/quibo/display-text'
 
 const KNOWN_CLI_DETAILS: {
   test: RegExp | string
@@ -12,9 +13,9 @@ const KNOWN_CLI_DETAILS: {
     fallback: 'Development mode uses a generated launcher for validation only.'
   },
   {
-    test: 'The bundled CLI launcher is missing from this Quibo build.',
+    test: 'The bundled CLI launcher is missing from this Orca build.',
     key: 'auto.lib.cli.detail.launcherMissing',
-    fallback: 'The bundled CLI launcher is missing from this Quibo build.'
+    fallback: 'The bundled CLI launcher is missing from this Orca build.'
   },
   {
     test: 'CLI registration is not implemented on this platform.',
@@ -27,9 +28,9 @@ const KNOWN_CLI_DETAILS: {
     fallback: 'CLI registration is unavailable on this build.'
   },
   {
-    test: 'CLI registration is managed on the Quibo server, not in the web browser.',
+    test: 'CLI registration is managed on the Orca server, not in the web browser.',
     key: 'auto.web.preloadApi.cliManagedOnServer',
-    fallback: 'CLI registration is managed on the Quibo server, not in the web browser.'
+    fallback: 'CLI registration is managed on the Orca server, not in the web browser.'
   },
   {
     test: 'WSL CLI registration is unavailable.',
@@ -47,9 +48,9 @@ const KNOWN_CLI_DETAILS: {
     fallback: 'No WSL distribution is available.'
   },
   {
-    test: 'The Windows Quibo CLI launcher is missing.',
+    test: 'The Windows Orca CLI launcher is missing.',
     key: 'auto.lib.cli.detail.windowsLauncherMissing',
-    fallback: 'The Windows Quibo CLI launcher is missing.'
+    fallback: 'The Windows Orca CLI launcher is missing.'
   },
   {
     test: 'Unable to resolve the WSL home directory.',
@@ -62,14 +63,14 @@ const KNOWN_CLI_DETAILS: {
     fallback: 'Could not reach the WSL distro. Try again.'
   },
   {
-    test: 'WSL Windows interop is unavailable; Quibo cannot launch the Windows CLI from WSL.',
+    test: 'WSL Windows interop is unavailable; Orca cannot launch the Windows CLI from WSL.',
     key: 'auto.lib.cli.detail.wslInteropUnavailable',
-    fallback: 'WSL Windows interop is unavailable; Quibo cannot launch the Windows CLI from WSL.'
+    fallback: 'WSL Windows interop is unavailable; Orca cannot launch the Windows CLI from WSL.'
   },
   {
-    test: 'The Quibo launcher exists, but Quibo could not check your Windows user PATH.',
+    test: 'The Orca launcher exists, but Orca could not check your Windows user PATH.',
     key: 'auto.lib.cli.detail.windowsPathCheckFailed',
-    fallback: 'The Quibo launcher exists, but Quibo could not check your Windows user PATH.'
+    fallback: 'The Orca launcher exists, but Orca could not check your Windows user PATH.'
   },
   {
     test: /WSL command timed out after (\d+)ms\.?/i,
@@ -87,7 +88,7 @@ const KNOWN_CLI_DETAILS: {
     test: /^EACCES:\s*permission denied,\s*readlink\s+['"](.+)['"]$/i,
     key: 'auto.lib.cli.detail.readlinkPermissionDenied',
     fallback:
-      'Quibo does not have permission to inspect {{path}}. Check the path and its parent directory permissions, then try again.',
+      'Orca does not have permission to inspect {{path}}. Check the path and its parent directory permissions, then try again.',
     vars: (match) => ({ path: match?.[1] ?? 'orca' })
   },
   {
@@ -106,15 +107,15 @@ const KNOWN_CLI_DETAILS: {
     })
   },
   {
-    test: /(.+) exists but is not an (?:Orca|Quibo) launcher script\.?$/,
+    test: /(.+) exists but is not an Orca launcher script\.?$/,
     key: 'auto.lib.cli.detail.notOrcaLauncherScript',
-    fallback: '{{path}} exists but is not a Quibo launcher script.',
+    fallback: '{{path}} exists but is not an Orca launcher script.',
     vars: (match) => ({ path: match?.[1] ?? '' })
   },
   {
-    test: /(.+) exists but is not an (?:Orca|Quibo) symlink\.?$/,
+    test: /(.+) exists but is not an Orca symlink\.?$/,
     key: 'auto.lib.cli.detail.notOrcaSymlink',
-    fallback: '{{path}} exists but is not a Quibo symlink.',
+    fallback: '{{path}} exists but is not an Orca symlink.',
     vars: (match) => ({ path: match?.[1] ?? '' })
   },
   {
@@ -124,9 +125,9 @@ const KNOWN_CLI_DETAILS: {
     vars: (match) => ({ path: match?.[1] ?? '' })
   },
   {
-    test: /(.+) contains an older (?:Orca|Quibo) launcher\.?$/,
+    test: /(.+) contains an older Orca launcher\.?$/,
     key: 'auto.lib.cli.detail.olderLauncher',
-    fallback: '{{path}} contains an older Quibo launcher.',
+    fallback: '{{path}} contains an older Orca launcher.',
     vars: (match) => ({ path: match?.[1] ?? '' })
   },
   {
@@ -136,9 +137,9 @@ const KNOWN_CLI_DETAILS: {
     vars: (match) => ({ path: match?.[1] ?? 'orca' })
   },
   {
-    test: /^(.+) does not point to the current (?:Orca|Quibo) AppImage payload\.?$/,
+    test: /^(.+) does not point to the current Orca AppImage payload\.?$/,
     key: 'auto.lib.cli.detail.appImagePayloadStale',
-    fallback: '{{commandPath}} does not point to the current Quibo AppImage payload.',
+    fallback: '{{commandPath}} does not point to the current Orca AppImage payload.',
     vars: (match) => ({ commandPath: match?.[1] ?? 'orca' })
   },
   {
@@ -175,31 +176,29 @@ function registerPathToken(raw: string | undefined): string {
 
 /** Map stable English "Register … to use Orca from …" status details. */
 function formatRegisterCliDetail(normalized: string): string | null {
-  const wsl = normalized.match(/^Register\s*(.*?)\s+to use (?:Orca|Quibo) from WSL\.?$/i)
+  const wsl = normalized.match(/^Register\s*(.*?)\s+to use Orca from WSL\.?$/i)
   if (wsl) {
     return translate(
       'auto.lib.cli.detail.registerForWsl',
-      'Register {{path}} to use Quibo from WSL.',
+      'Register {{path}} to use Orca from WSL.',
       { path: registerPathToken(wsl[1]) }
     )
   }
-  const terminal = normalized.match(
-    /^Register\s*(.*?)\s+to use (?:Orca|Quibo) from the terminal\.?$/i
-  )
+  const terminal = normalized.match(/^Register\s*(.*?)\s+to use Orca from the terminal\.?$/i)
   if (terminal) {
     return translate(
       'auto.lib.cli.detail.registerForTerminal',
-      'Register {{path}} to use Quibo from the terminal.',
+      'Register {{path}} to use Orca from the terminal.',
       { path: registerPathToken(terminal[1]) }
     )
   }
   const windowsShell = normalized.match(
-    /^Register\s*(.*?)\s+to use (?:Orca|Quibo) from Command Prompt or PowerShell\.?$/i
+    /^Register\s*(.*?)\s+to use Orca from Command Prompt or PowerShell\.?$/i
   )
   if (windowsShell) {
     return translate(
       'auto.lib.cli.detail.registerForWindowsShell',
-      'Register {{path}} to use Quibo from Command Prompt or PowerShell.',
+      'Register {{path}} to use Orca from Command Prompt or PowerShell.',
       { path: registerPathToken(windowsShell[1]) }
     )
   }
@@ -227,5 +226,5 @@ export function formatCliUserFacingDetail(raw: string | null | undefined): strin
       return translate(known.key, known.fallback, known.vars?.(match, normalized))
     }
   }
-  return normalized
+  return brandDisplayText(normalized)
 }
