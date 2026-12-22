@@ -98,6 +98,8 @@ type PRDetailContext = {
   participants: GitHubAssignableUser[]
   viewedStates: PRFileViewedStatesResult | null
   metadata?: PRDetailMetadata
+  /** The body has attachments, whose URLs only the REST read's rendered body carries. */
+  needsRenderedBody?: boolean
 }
 
 function sourceFailed(
@@ -176,14 +178,13 @@ async function readPRDetailContext(
           )
         }
         const metadata = metadataSchema.safeParse(pr)
-        // Attachment URLs still need the rendered body from the REST read.
         if (
           metadata.success &&
-          !sourceFailed(envelope, 'pullRequest', 'body', 'headRefOid', 'baseRefOid') &&
-          githubBodyImageCandidates(metadata.data.body).size === 0
+          !sourceFailed(envelope, 'pullRequest', 'body', 'headRefOid', 'baseRefOid')
         ) {
           const { body, headRefOid, baseRefOid } = metadata.data
           result.metadata = { body, headSha: headRefOid, baseSha: baseRefOid }
+          result.needsRenderedBody = githubBodyImageCandidates(body).size > 0
         }
       }
       const files = filesSchema.safeParse(envelope.data?.repository?.viewedPullRequest)
@@ -237,6 +238,7 @@ export async function getPRDetailContext(
   return {
     participants,
     viewedStates: context.viewedStates ?? null,
-    metadata: context.metadata
+    metadata: context.metadata,
+    needsRenderedBody: context.needsRenderedBody
   }
 }

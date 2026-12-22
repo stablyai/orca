@@ -54,6 +54,9 @@ export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames
     if (workspace.connectionId || (!launch.command && !requested?.command)) {
       return
     }
+    let startupCwd = resolveTerminalStartupCwd(workspace.path, cwd) ?? workspace.path
+    let unknownStartupCwd = false
+    let wslRuledOut = process.platform !== 'win32'
     if (process.platform === 'win32') {
       if (
         ![requested?.command, launch.command].some(
@@ -72,7 +75,6 @@ export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames
           workspace,
           tabId
         )
-      const startupCwd = resolveTerminalStartupCwd(workspace.path, cwd) ?? workspace.path
       // wsl.exe can select its default distro before Orca has discovered the name.
       if (
         getWslContextFromWorktreeId(workspace.id) ||
@@ -93,18 +95,38 @@ export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames
             },
             pty
           )
-          if (startup.cwd && isWslUncPath(startup.cwd)) {
+          if (
+            (startup.cwd && (isWslUncPath(startup.cwd) || startup.cwd.startsWith('/'))) ||
+            (startup.prevalidatedCwd && isWslUncPath(startup.prevalidatedCwd))
+          ) {
             return
           }
+          if (startup.cwd) {
+            startupCwd = startup.cwd
+            wslRuledOut = true
+          } else {
+            unknownStartupCwd = true
+          }
+        } else {
+          unknownStartupCwd = true
         }
+      } else {
+        wslRuledOut = true
       }
+    }
+    const scope = {
+      cwd: unknownStartupCwd ? null : startupCwd,
+      ...(!unknownStartupCwd && !isWslUncPath(workspace.path)
+        ? { missingCwdFallback: workspace.path }
+        : {}),
+      ...(wslRuledOut ? { wslDistro: null } : {})
     }
     const saved = requested?.checkResume === 'saved' ? requested : undefined
     if (requested?.command && requested.command !== launch.command) {
-      await assertTerminalStartAllowed(this, requested.command, saved)
+      await assertTerminalStartAllowed(this, requested.command, saved, scope)
     }
     if (launch.command) {
-      await assertTerminalStartAllowed(this, launch.command, saved)
+      await assertTerminalStartAllowed(this, launch.command, saved, scope)
     }
   }
 

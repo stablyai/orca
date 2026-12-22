@@ -58,9 +58,32 @@ export function parseClaudeResumeArgs(
       markers: ['--session-id']
     })
   }
-  // --continue/-c take no ID; a following token is a prompt.
-  return resumeInvocationFromOptions(folded, {
-    targetless: ['--continue', '-c'],
+  const hasContinue = folded.includes('--continue') || folded.includes('-c')
+  const marker = resumeInvocationFromOptions(folded, {
+    targetless: [],
     markers: ['--resume', '-r', '--session-id']
   })
+  // Combining --continue with another resume flag or --worktree cannot stay provably scoped to cwd.
+  if (marker) {
+    return hasContinue ? { target: null } : marker
+  }
+  if (hasContinue) {
+    const leavesCwdScope = folded.some(
+      (token) =>
+        token === '-w' ||
+        token === '--worktree' ||
+        token.startsWith('--worktree=') ||
+        token === '--from-pr' ||
+        token.startsWith('--from-pr=') ||
+        token === '--teleport' ||
+        token.startsWith('--teleport=') ||
+        token === '--tmux' ||
+        (token.startsWith('-') &&
+          !token.startsWith('--') &&
+          token.length > 2 &&
+          /[wr]/.test(token.slice(1)))
+    )
+    return leavesCwdScope ? { target: null } : { target: null, scope: 'cwd' }
+  }
+  return null
 }
