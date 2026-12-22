@@ -93,6 +93,7 @@ export function createBrowserScreencastEmulatedViewport(deps: {
   let failedHostViewportSize: { width: number; height: number } | null = null
   let resizingHostViewportCount = 0
   let pendingHostRollback = false
+  // Final debugger detach can drop even a successfully restored transient size.
   let hostViewportTouched = false
   let released = false
   let requestVersion = 0
@@ -121,15 +122,10 @@ export function createBrowserScreencastEmulatedViewport(deps: {
       return
     }
     lastHostViewportSize = nextSize
-    const version = requestVersion
     guestViewSize = null
     return options
       .setHostViewport(nextSize, restorePreset ? { restorePreset: true } : undefined)
-      .then((restored) => {
-        if (restorePreset && restored !== false && version === requestVersion) {
-          hostViewportTouched = false
-        }
-      })
+      .then(() => undefined)
       .catch(() => undefined)
   }
 

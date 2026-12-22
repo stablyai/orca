@@ -43,15 +43,15 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
         }
       }
       if (options?.restorePreset) {
-        return this.enqueueViewportOp(browserPageId, () => {
+        await this.enqueueViewportOp(browserPageId, () => {
           // Check ownership at execution time so a replacement stream cannot be clobbered by a queued restore.
           if ((this.screencastHostViewportGenByTabId.get(browserPageId) ?? 0) !== restoreGen) {
-            return Promise.resolve(true)
+            return Promise.resolve(false)
           }
           this.screencastHostViewportGenByTabId.delete(browserPageId)
           const preset = this.viewportPresetByTabId.get(browserPageId)
           if (preset?.guestWebContentsId !== guestWebContentsId || preset.requested === null) {
-            return Promise.resolve(true)
+            return Promise.resolve(false)
           }
           this.viewportScrollStateByTabId.delete(browserPageId)
           return this.doSetViewportOverrideImpl(
