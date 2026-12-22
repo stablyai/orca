@@ -14896,7 +14896,8 @@
           },
           "decisionFailed": "Impossible d'enregistrer la décision d'autorisation. Réessayez.",
           "fullAccessWarning": "Accès complet : s’exécute comme un programme normal et peut lire vos fichiers, utiliser vos identifiants enregistrés et vos clés SSH, utiliser le réseau, lancer d’autres programmes et contrôler Orca, y compris vos terminaux et vos agents.",
-          "uiWarning": "Exécute le code de l’éditeur dans Orca pour dessiner sa vue. Orca indique à quoi il peut accéder et demande avant de l’activer."
+          "uiWarning": "Exécute le code de l’éditeur dans Orca pour dessiner sa vue. Orca indique à quoi il peut accéder et demande avant de l’activer.",
+          "agentSkillsWarning": "Donne à vos agents ses skills, des instructions qu’ils peuvent suivre quand ils agissent pour vous. Orca les place dans les dossiers de skills globaux des agents qu’il trouve, donc les agents lancés en dehors d’Orca les reçoivent aussi."
         },
         "PluginConsentProvenance": {
           "official": "Officiel",
@@ -16225,7 +16226,8 @@
           "accessFailed": "Impossible de lire ses accès",
           "retry": "Réessayer",
           "noAccessReach": "Rien en dehors de ses propres fichiers",
-          "customEditor": "Éditeur"
+          "customEditor": "Éditeur",
+          "agentSkill": "Skill d’agent"
         },
         "PluginManagerRows": {
           "requiredByTeam": "Requis par votre équipe",
@@ -16308,7 +16310,8 @@
           "readyToUpdate": "Prêtes à être mises à jour",
           "movedRepository": "Provient d’un autre dépôt",
           "readsRawBytes": "Peut désormais lire et modifier les fichiers non textuels qu’il ouvre, tels que les images",
-          "changesContentKind": "Traite désormais différemment les fichiers qu’il ouvre"
+          "changesContentKind": "Traite désormais différemment les fichiers qu’il ouvre",
+          "newAgentSkills": "Skills d’agent"
         },
         "PluginDetailInfo": {
           "previous": "Précédente",
@@ -16458,7 +16461,8 @@
           "addsVmRecipes": "Ajoute des recettes de VM",
           "addsMcpServers": "Ajoute des serveurs MCP",
           "opensAndEditsFiles": "Ouvre et modifie des fichiers",
-          "runsPluginCode": "Exécute le code du plugin"
+          "runsPluginCode": "Exécute le code du plugin",
+          "addsAgentSkills": "Ajoute des skills d’agent"
         },
         "pluginTryAction": {
           "incompleteLanguage": "Ce pack de langue est trop incomplet pour l’utiliser."

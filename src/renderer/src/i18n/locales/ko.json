@@ -14016,7 +14016,8 @@
           },
           "decisionFailed": "권한 결정을 저장할 수 없습니다. 다시 시도하세요.",
           "fullAccessWarning": "전체 액세스: 일반 프로그램처럼 실행되며 파일을 읽고, 저장된 로그인 정보와 SSH 키를 사용하고, 네트워크를 사용하고, 다른 프로그램을 실행하고, 터미널과 에이전트를 포함해 Orca를 제어할 수 있습니다.",
-          "uiWarning": "게시자의 코드를 Orca 내에서 실행하여 뷰를 그립니다. Orca는 접근할 수 있는 항목을 보여 주고 활성화 전에 확인합니다."
+          "uiWarning": "게시자의 코드를 Orca 내에서 실행하여 뷰를 그립니다. Orca는 접근할 수 있는 항목을 보여 주고 활성화 전에 확인합니다.",
+          "agentSkillsWarning": "에이전트에 스킬을 제공합니다. 에이전트가 사용자를 대신해 작업할 때 따를 수 있는 지침입니다. Orca는 찾은 에이전트의 전역 스킬 폴더에 넣으므로 Orca 밖에서 실행한 에이전트도 사용할 수 있습니다."
         },
         "PluginConsentProvenance": {
           "official": "공식",
@@ -15333,7 +15334,8 @@
           "accessFailed": "접근 범위를 읽지 못했습니다",
           "retry": "다시 시도",
           "noAccessReach": "자체 파일 외에는 접근하지 않음",
-          "customEditor": "편집기"
+          "customEditor": "편집기",
+          "agentSkill": "에이전트 스킬"
         },
         "PluginManagerRows": {
           "requiredByTeam": "팀에서 필수로 지정함",
@@ -15416,7 +15418,8 @@
           "readyToUpdate": "업데이트 준비됨",
           "movedRepository": "다른 저장소에서 제공됩니다",
           "readsRawBytes": "이제 여는 비텍스트 파일(예: 이미지)을 읽고 변경할 수 있습니다",
-          "changesContentKind": "이제 여는 파일을 다른 방식으로 처리합니다"
+          "changesContentKind": "이제 여는 파일을 다른 방식으로 처리합니다",
+          "newAgentSkills": "에이전트 스킬"
         },
         "PluginDetailInfo": {
           "previous": "이전 버전",
@@ -15565,7 +15568,8 @@
           "addsVmRecipes": "VM 레시피를 추가합니다",
           "addsMcpServers": "MCP 서버를 추가합니다",
           "opensAndEditsFiles": "파일을 열고 편집합니다",
-          "runsPluginCode": "플러그인 코드를 실행합니다"
+          "runsPluginCode": "플러그인 코드를 실행합니다",
+          "addsAgentSkills": "에이전트 스킬 추가"
         },
         "pluginTryAction": {
           "incompleteLanguage": "이 언어 팩은 번역이 너무 불완전해서 전환할 수 없습니다."

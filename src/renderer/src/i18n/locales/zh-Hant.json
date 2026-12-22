@@ -15110,7 +15110,8 @@
           },
           "decisionFailed": "無法儲存權限決定。請重試。",
           "fullAccessWarning": "完整存取：以一般程式執行，可以讀取你的檔案、使用你已儲存的登入資訊和 SSH 金鑰、使用網路、執行其他程式，並控制 Orca（包括你的終端機和代理程式）。",
-          "uiWarning": "在 Orca 中執行發布者的程式碼來繪製其檢視畫面。Orca 會顯示它能存取什麼，並在啟用前徵求你的同意。"
+          "uiWarning": "在 Orca 中執行發布者的程式碼來繪製其檢視畫面。Orca 會顯示它能存取什麼，並在啟用前徵求你的同意。",
+          "agentSkillsWarning": "為你的代理程式提供其技能，即代理程式代你操作時可能遵循的指示。Orca 會將技能放入找到的代理程式的全域技能資料夾，因此在 Orca 之外啟動的代理程式也能使用。"
         },
         "PluginConsentProvenance": {
           "official": "官方",
@@ -16336,7 +16337,8 @@
           "readyToUpdate": "可以更新",
           "movedRepository": "來自另一個存放庫",
           "readsRawBytes": "現在可以讀取並修改其開啟的非文字檔案（例如圖片）",
-          "changesContentKind": "現在會以不同方式處理其開啟的檔案"
+          "changesContentKind": "現在會以不同方式處理其開啟的檔案",
+          "newAgentSkills": "代理程式技能"
         },
         "PluginUpdateReview": {
           "title": "檢視 {{value0}} 的更新",
@@ -16436,7 +16438,8 @@
           "mcpServer": "MCP 伺服器",
           "logs": "記錄",
           "copyLogs": "複製",
-          "noAccessReach": "不會存取自身檔案以外的任何內容"
+          "noAccessReach": "不會存取自身檔案以外的任何內容",
+          "agentSkill": "代理程式技能"
         },
         "PluginFilterPopover": {
           "kind": "類別",
@@ -16568,7 +16571,8 @@
           "addsVmRecipes": "新增虛擬機器環境範本",
           "addsMcpServers": "新增 MCP 伺服器",
           "opensAndEditsFiles": "開啟並編輯檔案",
-          "runsPluginCode": "執行外掛程式碼"
+          "runsPluginCode": "執行外掛程式碼",
+          "addsAgentSkills": "新增代理程式技能"
         },
         "pluginTryAction": {
           "incompleteLanguage": "此語言套件過於不完整，無法切換。"

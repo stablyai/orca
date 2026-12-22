@@ -14016,7 +14016,8 @@
           },
           "decisionFailed": "権限の選択を保存できませんでした。再試行してください。",
           "fullAccessWarning": "フルアクセス：通常のプログラムとして実行され、ファイルの読み取り、保存済みのログイン情報や SSH キーの使用、ネットワークの使用、他のプログラムの実行、ターミナルや Agent を含む Orca の操作ができます。",
-          "uiWarning": "発行元のコードを Orca 内で実行してビューを描画します。Orca はアクセスできる対象を表示し、有効化の前に確認します。"
+          "uiWarning": "発行元のコードを Orca 内で実行してビューを描画します。Orca はアクセスできる対象を表示し、有効化の前に確認します。",
+          "agentSkillsWarning": "Agent にスキルを提供します。Agent があなたの代わりに動くときに従う指示です。Orca は見つけた Agent のグローバルなスキルフォルダーに配置するため、Orca の外で起動した Agent も使えます。"
         },
         "PluginConsentProvenance": {
           "official": "公式",
@@ -15333,7 +15334,8 @@
           "retry": "再試行",
           "noAccessReach": "自身のファイル以外にはアクセスしません",
           "customEditor": "エディター",
-          "mcpServer": "MCP サーバー"
+          "mcpServer": "MCP サーバー",
+          "agentSkill": "Agent スキル"
         },
         "PluginManagerRows": {
           "requiredByTeam": "チームが必須に指定",
@@ -15416,7 +15418,8 @@
           "movedRepository": "別のリポジトリから提供されます",
           "newMcpServers": "MCP サーバー",
           "readsRawBytes": "画像などの非テキストファイルの読み取り・変更が可能になります",
-          "changesContentKind": "開くファイルの処理方法が変更されます"
+          "changesContentKind": "開くファイルの処理方法が変更されます",
+          "newAgentSkills": "Agent スキル"
         },
         "PluginDetailInfo": {
           "previous": "以前のバージョン",
@@ -15565,7 +15568,8 @@
           "addsVmRecipes": "VM レシピを追加します",
           "opensAndEditsFiles": "ファイルを開いて編集します",
           "runsPluginCode": "プラグインのコードを実行します",
-          "addsMcpServers": "MCP サーバーを追加します"
+          "addsMcpServers": "MCP サーバーを追加します",
+          "addsAgentSkills": "Agent スキルを追加"
         },
         "pluginTryAction": {
           "incompleteLanguage": "この言語パックは未完成の部分が多いため、切り替えられません。"

@@ -9,7 +9,8 @@ export const PLUGIN_TEMPLATE_NAMES = [
   'panel',
   'components',
   'worker-panel',
-  'hook'
+  'hook',
+  'skill'
 ] as const
 
 export type PluginTemplateName = (typeof PLUGIN_TEMPLATE_NAMES)[number]

@@ -15114,7 +15114,8 @@
           },
           "decisionFailed": "İzin kararı kaydedilemedi. Tekrar deneyin.",
           "fullAccessWarning": "Tam erişim: normal bir program gibi çalışır; dosyalarınızı okuyabilir, kayıtlı oturum bilgilerinizi ve SSH anahtarlarınızı kullanabilir, ağı kullanabilir, başka programlar çalıştırabilir ve terminalleriniz ile ajanlarınız dahil Orca'yı kontrol edebilir.",
-          "uiWarning": "Görünümünü çizmek için yayıncının kodunu Orca içinde çalıştırır. Orca nelerin erişebileceğini gösterir ve etkinleştirmeden önce sorar."
+          "uiWarning": "Görünümünü çizmek için yayıncının kodunu Orca içinde çalıştırır. Orca nelerin erişebileceğini gösterir ve etkinleştirmeden önce sorar.",
+          "agentSkillsWarning": "Ajanlarınıza becerilerini verir; ajanların sizin adınıza çalışırken izleyebileceği talimatlar. Orca bunları bulduğu ajanların genel beceri klasörlerine koyar, bu yüzden Orca dışında başlattığınız ajanlar da bunları alır."
         },
         "PluginConsentProvenance": {
           "official": "Resmi",
@@ -16340,7 +16341,8 @@
           "movedRepository": "Farklı bir depodan geliyor",
           "replacesAction": "Orca’nın {{value1}} işlemi yerine {{value0}} çalışır",
           "readsRawBytes": "Artık açtığı görseller gibi metin olmayan dosyaları okuyabilir ve değiştirebilir",
-          "changesContentKind": "Artık açtığı dosyaları farklı şekilde işliyor"
+          "changesContentKind": "Artık açtığı dosyaları farklı şekilde işliyor",
+          "newAgentSkills": "Ajan becerileri"
         },
         "PluginUpdateReview": {
           "title": "{{value0}} güncellemesini incele",
@@ -16440,7 +16442,8 @@
           "mcpServer": "MCP sunucusu",
           "logs": "Günlükler",
           "copyLogs": "Kopyala",
-          "noAccessReach": "Kendi dosyaları dışında hiçbir şey"
+          "noAccessReach": "Kendi dosyaları dışında hiçbir şey",
+          "agentSkill": "Ajan becerisi"
         },
         "PluginFilterPopover": {
           "kind": "Kategori",
@@ -16572,7 +16575,8 @@
           "addsVmRecipes": "VM tarifleri ekler",
           "addsMcpServers": "MCP sunucuları ekler",
           "opensAndEditsFiles": "Dosyaları açar ve düzenler",
-          "runsPluginCode": "Eklenti kodunu çalıştırır"
+          "runsPluginCode": "Eklenti kodunu çalıştırır",
+          "addsAgentSkills": "Ajan becerileri ekler"
         },
         "pluginTryAction": {
           "incompleteLanguage": "Bu dil paketi geçiş yapılamayacak kadar eksik."

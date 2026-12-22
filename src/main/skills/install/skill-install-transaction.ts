@@ -44,6 +44,7 @@ import {
   createSkillInstallReceipt,
   skillInstallConflictResult,
   skillInstallFailureResult,
+  skillInstallOwnerConflict,
   skillInstallReplacementAllowed,
   skillInstallUnchangedResult
 } from './skill-install-transaction-result'
@@ -71,6 +72,12 @@ export type LocalSkillInstallInput = {
   expectedPackageDigest?: string
   expectedPackageId?: string
   expectedVersionId?: string
+  /** Installs only when the destination is missing or its receipt names this package, checked
+   *  under the lock, so a caller that owns a name never takes over another package's skill. */
+  requiredReceiptPackageId?: string
+  /** Recorded in the receipt as `installedBy`; with `requiredReceiptPackageId`, the destination's
+   *  receipt must record it too. */
+  installedBy?: string
   sourceBundleDigest?: string
   conflictResolution?: 'replace-unmodified' | 'replace-and-discard-local' | 'cancel'
   filesystem?: SkillInstallFilesystem
@@ -172,6 +179,10 @@ export async function installLocalExtractedSkillPackage(
       receipt: previous,
       filesystem
     })
+    const ownerConflict = skillInstallOwnerConflict(input, extracted.manifest, previous, state)
+    if (ownerConflict) {
+      return ownerConflict
+    }
     let receipt = createSkillInstallReceipt({
       request: input,
       manifest: extracted.manifest,

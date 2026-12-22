@@ -14245,7 +14245,8 @@
           },
           "decisionFailed": "No se pudo guardar la decisión sobre los permisos. Inténtalo de nuevo.",
           "fullAccessWarning": "Acceso total: se ejecuta como un programa normal y puede leer tus archivos, usar tus inicios de sesión guardados y claves SSH, usar la red, ejecutar otros programas y controlar Orca, incluidas tus terminales y agentes.",
-          "uiWarning": "Ejecuta el código del editor dentro de Orca para dibujar su vista. Orca muestra a qué puede acceder y pregunta antes de activarlo."
+          "uiWarning": "Ejecuta el código del editor dentro de Orca para dibujar su vista. Orca muestra a qué puede acceder y pregunta antes de activarlo.",
+          "agentSkillsWarning": "Da a tus agentes sus skills, instrucciones que pueden seguir cuando actúan por ti. Orca las coloca en las carpetas globales de skills de los agentes que encuentra, así que los agentes que inicias fuera de Orca también las reciben."
         },
         "PluginConsentProvenance": {
           "official": "Oficial",
@@ -15569,7 +15570,8 @@
           "retry": "Reintentar",
           "noAccessReach": "Nada fuera de sus propios archivos",
           "customEditor": "Editor",
-          "mcpServer": "Servidor MCP"
+          "mcpServer": "Servidor MCP",
+          "agentSkill": "Skill de agente"
         },
         "PluginManagerRows": {
           "requiredByTeam": "Requerido por tu equipo",
@@ -15652,7 +15654,8 @@
           "newMcpServers": "Servidores MCP",
           "replacesAction": "{{value0}} se ejecuta en lugar de {{value1}} de Orca",
           "readsRawBytes": "Ahora puede leer y modificar los archivos que no son de texto que abre, como imágenes",
-          "changesContentKind": "Ahora gestiona de forma distinta los archivos que abre"
+          "changesContentKind": "Ahora gestiona de forma distinta los archivos que abre",
+          "newAgentSkills": "Skills de agente"
         },
         "PluginDetailInfo": {
           "previous": "Anterior",
@@ -15802,7 +15805,8 @@
           "addsVmRecipes": "Agrega recetas de VM",
           "opensAndEditsFiles": "Abre y edita archivos",
           "runsPluginCode": "Ejecuta código del complemento",
-          "addsMcpServers": "Agrega servidores MCP"
+          "addsMcpServers": "Agrega servidores MCP",
+          "addsAgentSkills": "Añade skills de agente"
         },
         "pluginTryAction": {
           "incompleteLanguage": "Este paquete de idioma está demasiado incompleto para cambiar a él."

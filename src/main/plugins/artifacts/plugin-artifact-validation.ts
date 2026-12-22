@@ -11,6 +11,12 @@ import { PLUGIN_NEW_FILE_TEMPLATE_MAX_BYTES } from '../../../shared/plugins/cont
 import { validatePluginImageArtifacts } from '../media/plugin-image-artifact-validation'
 import { validatePluginFontArtifacts } from '../media/plugin-font-files'
 import { PLUGIN_FONT_FILE_MAX_BYTES } from '../../../shared/plugins/contributions/plugin-font-contribution'
+import {
+  isTransientReadError,
+  resolvePluginSkills,
+  validatePluginSkillArtifacts,
+  type PluginSkill
+} from './plugin-skill-folder'
 import { PLUGIN_PANEL_ENTRY_MAX_BYTES } from '../../../shared/plugins/frames/plugin-frame-entry-limits'
 import {
   PLUGIN_WORKER_ENTRY_MAX_BYTES,
@@ -97,6 +103,7 @@ function declaredArtifactPaths(manifest: PluginManifest): DeclaredArtifact[] {
         declaredFile(`font "${font.family}"`, face.path, PLUGIN_FONT_FILE_MAX_BYTES)
       )
     ),
+    ...c.skills.map((skill) => ({ label: 'skill', path: skill.path, kind: 'directory' as const })),
     ...c.syntaxes.flatMap((syntax) => [
       ...declaredFile(
         `syntax "${syntax.id}" grammar`,
@@ -203,6 +210,10 @@ export async function validatePluginInstallContent(
   if (!fonts.ok) {
     return fonts
   }
+  const skills = await validatePluginSkillArtifacts(rootDir, manifest)
+  if (!skills.ok) {
+    return skills
+  }
   const vmRecipeIds = new Set<string>()
   for (const contribution of manifest.contributes.vmRecipes) {
     try {
@@ -238,6 +249,32 @@ export async function validatePluginInstallContent(
     }
   }
   return { ok: true }
+}
+
+/** The skills a discovered plugin adds; a dev folder, never installed, also gets install's font
+ *  checks. Installed trees never change in place, so their fonts were checked once at install. */
+export async function validateDiscoveredPluginFiles(
+  rootDir: string,
+  manifest: PluginManifest,
+  isDev: boolean
+): Promise<
+  { ok: true; skills?: Pick<PluginSkill, 'name' | 'providers'>[] } | { ok: false; error: string }
+> {
+  const fonts = isDev ? await validatePluginFontArtifacts(rootDir, manifest) : { ok: true as const }
+  if (!fonts.ok || manifest.contributes.skills.length === 0) {
+    return fonts
+  }
+  try {
+    const skills = await resolvePluginSkills(rootDir, manifest.contributes.skills)
+    return { ok: true, skills: skills.map(({ name, providers }) => ({ name, providers })) }
+  } catch (error) {
+    // Why valid: a folder that can't be read now has not changed, and failing here would remove
+    // its placed skills. The skill sync reads the folder again, keeps them and retries.
+    if (isTransientReadError(error)) {
+      return { ok: true }
+    }
+    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+  }
 }
 
 /** Every check install runs on a plugin's files, in install's order. */

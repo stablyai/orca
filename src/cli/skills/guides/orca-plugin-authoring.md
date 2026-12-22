@@ -3,7 +3,8 @@ name: orca-plugin-authoring
 description: >-
   Build, debug, test, and publish Orca plugins end to end: app, terminal, and icon themes,
   syntaxes, language packs, custom editors, HTML or TSX components sidebar panels, palette
-  commands and shortcuts, and Node worker commands that react to workspace and agent events.
+  commands and shortcuts, agent skills and MCP servers for the agents Orca launches, and Node
+  worker commands that react to workspace and agent events.
   Use when the user asks to make, change, fix, or ship an Orca plugin, to add a panel,
   command, theme, editor, or language to Orca, or works in a folder with an orca-plugin.json.
   Use `orca-cli` only to list, enable, or disable plugins that are already installed.
@@ -46,9 +47,10 @@ Use the lowest `execution` profile that covers the request; it decides what the 
 | A virtual machine environment recipe                                                | `declarative`; `contributes.vmRecipes`                              | hand-written; fields in `references/manifest.md` |
 | A status bar item (a worker can update it)                                          | `declarative`; `contributes.statusBarItems`                         | `references/recipes.md`                          |
 | An MCP server for agents Orca launches                                              | `declarative`; `contributes.mcpServers`                             | hand-written; fields in `references/manifest.md` |
+| An agent skill (a `SKILL.md` folder) for agents Orca launches                       | `declarative`; `contributes.skills`                                 | `--template skill`; `references/recipes.md`      |
 
 Examples are in `examples/plugins/` of github.com/stablyai/orca. Sidebar cards, task sources,
-connections and skills are reserved and not buildable yet: say so instead of faking
+connections and agent harnesses are reserved and not buildable yet: say so instead of faking
 them. A panel cannot type into a terminal; only a worker
 with `terminal:send` can.
 

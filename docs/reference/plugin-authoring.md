@@ -484,6 +484,38 @@ ones the user added themselves. Each one has a `name` and either a `url` (a remo
   update again. Disabling or uninstalling the plugin removes them and signs them out.
 - When a name is already taken on that host, Orca gives yours a free one (`acme-2`).
 
+### Agent skills
+
+`contributes.skills` gives the agents Orca launches on a host your
+[agent skills](https://agentskills.io). Each entry's `path` is one skill folder (it holds a
+`SKILL.md`) or a folder whose subfolders each hold one:
+
+```json
+"execution": "declarative",
+"contributes": {
+  "skills": [{ "path": "skills", "providers": ["agent-skills", "claude", "codex"] }]
+}
+```
+
+```markdown
+---
+name: release-notes
+description: Draft release notes from the commits since the last tag. Use when the user asks for release notes.
+---
+```
+
+- Each `SKILL.md` needs `name`, equal to its folder name, and `description` frontmatter. A skill
+  folder may not hold links.
+- While the plugin is enabled, Orca installs each skill under its own name with Skill Sharing's
+  installer: into the shared `~/.agents/skills` and the skill folders of the agents it finds on that
+  host. `providers` limits those agents; `agent-skills` is the shared folder, which always gets them.
+  Skills of one plugin land side by side, so one can read another at `../<name>/SKILL.md`; files
+  outside the skill folders are not installed.
+- Orca never replaces or removes a skill of the same name that it did not install, or one changed
+  since; it leaves that skill out and logs it as a conflict.
+- Skills are bound to the reviewed files, so changing one asks the user to approve the update again.
+  Disabling, uninstalling or blocking the plugin removes them; an update replaces them.
+
 ## 2. Load it while you work
 
 From the plugin folder, run:
@@ -680,7 +712,7 @@ pnpm validate:plugin path/to/plugin
 orca plugin validate path/to/plugin
 ```
 
-`orca plugin create <dir> --template <theme|terminal-theme|icon-theme|syntax|language-pack|editor|panel|components|worker-panel>`
+`orca plugin create <dir> --template <theme|terminal-theme|icon-theme|syntax|language-pack|editor|panel|components|worker-panel|hook|skill>`
 scaffolds a plugin that passes these checks, and `orca plugin inspect <dir>` shows what it would be
 allowed to do and its content hash.
 
@@ -792,10 +824,9 @@ arbitrary plugin UI:
 - `connections`: account providers with a host-run sign-in.
 - `agentHarnesses`: new coding-agent harnesses described as data.
 - `sidebarCards`: declarative left-sidebar cards whose values a worker updates.
-- `skills`: agent skills shipped as files.
 - `hooks`: agent lifecycle hooks for the agents Orca launches.
 
-`skills` and `hooks` will mean what they mean in agent-plugin formats such as Claude Code's. Orca does not reserve `agents`, because those formats use it for subagent files.
+`hooks` will mean what it means in agent-plugin formats such as Claude Code's. Orca does not reserve `agents`, because those formats use it for subagent files.
 
 See [the manifest reference](plugin-manifest.md#planned-contribution-points) for details.
 

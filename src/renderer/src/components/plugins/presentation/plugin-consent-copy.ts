@@ -12,6 +12,9 @@ export function pluginTrustLabel(trust: PluginTrust, t: Translate = translate): 
     if (trust.serversOnly) {
       return t('auto.components.settings.pluginConsentCopy.addsMcpServers', 'Adds MCP servers')
     }
+    if (trust.skillsOnly) {
+      return t('auto.components.settings.pluginConsentCopy.addsAgentSkills', 'Adds agent skills')
+    }
     return trust.recipesOnly
       ? t('auto.components.settings.pluginConsentCopy.addsVmRecipes', 'Adds VM recipes')
       : t('auto.components.settings.pluginConsentCopy.addsCommands', 'Adds commands')
@@ -37,7 +40,7 @@ export function pluginTrustWarnings(trust: PluginTrust, t: Translate = translate
       )
     )
   }
-  if (trust.declarative) {
+  if (trust.declarative && !trust.skillsOnly) {
     warnings.push(
       trust.serversOnly
         ? t(
@@ -48,6 +51,15 @@ export function pluginTrustWarnings(trust: PluginTrust, t: Translate = translate
             'auto.components.settings.PluginConsentDialog.instructionalWarning',
             'Its commands can act for you or your agents'
           )
+    )
+  }
+  // Why apart from the rest: a plugin that also adds commands or servers still gives agents skills.
+  if (trust.declarative && trust.skills) {
+    warnings.push(
+      t(
+        'auto.components.settings.PluginConsentDialog.agentSkillsWarning',
+        'Gives your agents its skills, instructions they may follow when they act for you. Orca puts them in the global skill folders of the agents it finds, so agents you start outside Orca get them too.'
+      )
     )
   }
   if (trust.panel && !trust.worker) {

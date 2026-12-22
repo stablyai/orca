@@ -1,6 +1,5 @@
 import {
   OFFICIAL_MARKETPLACE_GIT_SOURCE,
-  isMarketplaceListingSupported,
   isOfficialMarketplaceGitSource,
   pluginMarketplaceGitSourceSchema,
   type PluginMarketplaceEntry,
@@ -230,13 +229,7 @@ export class PluginMarketplaceService {
     const states = await this.listCachedSnapshots()
     return states.flatMap(({ source, snapshot }) =>
       snapshot.marketplace.plugins
-        // Why: hide packs whose contribution kind this build no longer
-        // supports (themes/icons/skills) so users never reach a dead install.
-        .filter(
-          (entry) =>
-            (!pluginKeys || pluginKeys.has(entry.id)) &&
-            isMarketplaceListingSupported(entry.categories)
-        )
+        .filter((entry) => !pluginKeys || pluginKeys.has(entry.id))
         .flatMap((entry) => this.listingFromEntry(source, snapshot, entry) ?? [])
     )
   }
@@ -252,10 +245,7 @@ export class PluginMarketplaceService {
       return null
     }
     const snapshot = await this.store.readSnapshot(source.id)
-    // Preview/install key lookups must reject unsupported packs too.
-    const entry = snapshot?.marketplace.plugins.find(
-      (plugin) => plugin.id === pluginKey && isMarketplaceListingSupported(plugin.categories)
-    )
+    const entry = snapshot?.marketplace.plugins.find((plugin) => plugin.id === pluginKey)
     return snapshot && entry ? this.listingFromEntry(source, snapshot, entry) : null
   }
 

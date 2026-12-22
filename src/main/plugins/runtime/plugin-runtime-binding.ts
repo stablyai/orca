@@ -10,6 +10,7 @@ import { installPluginHookRunner } from '../hooks/plugin-hook-participants'
 import { installPluginOpenedTerminalPruning } from '../workers/host-api/plugin-opened-terminals'
 import { installPluginAutomationOwnershipEnd } from '../contributions/plugin-automation-ownership'
 import { installPluginMcpServerSync } from '../contributions/plugin-mcp-server-sync'
+import { installPluginSkillSync } from '../contributions/plugin-skill-sync'
 import { mcpHostListFolder } from '../../mcp-servers/mcp-host-list-folder'
 import { sharedMcpProcesses } from '../../mcp-servers/shared-process/shared-mcp-processes'
 import { installPluginResidentWorkerWarmer } from '../workers/worker-admission/plugin-resident-worker'
@@ -136,6 +137,8 @@ export function bindPluginRuntime(
     void sharedMcpProcesses.reconcile(mcpHostListFolder()).catch(() => {})
   })
   registerCleanup?.(stopMcpServerSync)
+  const stopSkillSync = installPluginSkillSync(service, () => runtime.getRuntimeId())
+  registerCleanup?.(stopSkillSync)
   installPluginResidentWorkerWarmer(service)
   return delegate
 }

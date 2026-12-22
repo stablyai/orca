@@ -15175,7 +15175,8 @@
           },
           "decisionFailed": "Could not save the permission decision. Try again.",
           "fullAccessWarning": "Full access: runs as a normal program and can read your files, use your saved logins and SSH keys, use the network, run other programs and control Orca, including your terminals and agents.",
-          "uiWarning": "Runs the publisher's code inside Orca to draw its view. Orca shows what it can access and asks before enabling it."
+          "uiWarning": "Runs the publisher's code inside Orca to draw its view. Orca shows what it can access and asks before enabling it.",
+          "agentSkillsWarning": "Gives your agents its skills, instructions they may follow when they act for you. Orca puts them in the global skill folders of the agents it finds, so agents you start outside Orca get them too."
         },
         "PluginConsentProvenance": {
           "official": "Official",
@@ -16438,7 +16439,8 @@
           "accessFailed": "Couldn’t read its access",
           "retry": "Retry",
           "noAccessReach": "Nothing outside its own files",
-          "customEditor": "Editor"
+          "customEditor": "Editor",
+          "agentSkill": "Agent skill"
         },
         "PluginManagerRows": {
           "requiredByTeam": "Required by your team",
@@ -16521,7 +16523,8 @@
           "readyToUpdate": "Ready to update",
           "movedRepository": "Comes from a different repository",
           "readsRawBytes": "Can now read and change non-text files it opens, such as images",
-          "changesContentKind": "Now handles the files it opens differently"
+          "changesContentKind": "Now handles the files it opens differently",
+          "newAgentSkills": "Agent skills"
         },
         "PluginAuthor": {
           "publisher": "Publisher",
@@ -16630,7 +16633,8 @@
           "addsVmRecipes": "Adds VM recipes",
           "addsMcpServers": "Adds MCP servers",
           "opensAndEditsFiles": "Opens and edits files",
-          "runsPluginCode": "Runs plugin code"
+          "runsPluginCode": "Runs plugin code",
+          "addsAgentSkills": "Adds agent skills"
         },
         "PluginContributionActionCommand": {
           "run": "Run",

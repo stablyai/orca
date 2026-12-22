@@ -75,6 +75,17 @@ keep their value and `visible: false` hides it. Bind a key to the same command w
 `contributes.keybindings` (`{ "command", "key": "Mod+Shift+K" }`).
 `ORCA plugin shot <plugin-key> --status-bar` saves a PNG of the status bar with the item drawn.
 
+## Agent skills for the agents Orca launches
+
+`declarative`; `contributes.skills` entries name one skill folder or a folder of them
+(`{ "path": "skills", "providers": ["agent-skills", "claude"] }`). Each `SKILL.md` needs `name`
+(its folder name) and `description` frontmatter; no links. While the plugin is enabled Orca
+installs each skill under its own name into `~/.agents/skills` and the detected agents' folders
+(`providers` limits them), and removes it when the plugin is disabled or uninstalled. A skill of
+the same name that Orca did not install is never touched: it is logged as a conflict. Skills of one
+plugin sit side by side, so `../<name>/SKILL.md` links between them work. Changing a skill asks the
+user to approve the update. `ORCA plugin create <dir> --template skill` scaffolds one.
+
 ## Changing or refusing what Orca does (hooks)
 
 `trusted-worker` with `main`; list each hook in `contributes.hooks` (`{ "event": "terminal.send" }`)
