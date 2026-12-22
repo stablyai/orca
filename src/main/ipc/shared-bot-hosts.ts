@@ -8,6 +8,7 @@ import type { SharedBotHostsState } from '../../shared/bots/shared-bot-hosts'
 import type { ConnectorCloud } from '../connector-cloud/connector-cloud'
 import type { InviteWake, InviteWakeEvent } from '../connector-cloud/connector-invite-wake'
 import type { SharedBotHosts } from '../bots/shared-with-me/shared-bot-hosts'
+import { setSharedBotHostSidebarOrder } from '../bots/shared-with-me/shared-bot-mine-apply'
 import { SwitchedSharedBotHosts } from '../bots/shared-with-me/switched-shared-bot-hosts'
 import { sharedBotsCloud } from '../bots/shared-with-me/shared-bots-cloud'
 import {
@@ -30,6 +31,12 @@ const SendAgainArgs = lazyZodSchema(() =>
   z.object({
     environmentId: z.string().min(1),
     clientMessageId: z.string().min(1)
+  })
+)
+const SidebarOrderArgs = lazyZodSchema(() =>
+  z.object({
+    environmentId: z.string().min(1),
+    sidebarOrder: z.number().int().nonnegative()
   })
 )
 
@@ -95,7 +102,8 @@ export function registerSharedBotHostsHandlers(args: {
     'sharedBotHosts:list',
     'sharedBotHosts:sendAgain',
     'sharedBotHosts:accept',
-    'sharedBotHosts:decline'
+    'sharedBotHosts:decline',
+    'sharedBotHosts:setSidebarOrder'
   ]
   for (const channel of channels) {
     ipcMain.removeHandler(channel)
@@ -118,6 +126,18 @@ export function registerSharedBotHostsHandlers(args: {
     'sharedBotHosts:decline',
     (_event, raw: unknown) => teamSharingOn() && hosts.decline(ShareArgs.parse(raw).shareId)
   )
+  ipcMain.handle('sharedBotHosts:setSidebarOrder', async (_event, raw: unknown) => {
+    const { environmentId, sidebarOrder } = SidebarOrderArgs.parse(raw)
+    if (!teamSharingOn()) {
+      return false
+    }
+    await hosts.ready()
+    const outcome = setSharedBotHostSidebarOrder(hosts.store, environmentId, sidebarOrder)
+    if (outcome === 'changed') {
+      send(hosts.state())
+    }
+    return outcome !== null
+  })
   setSharedHosts(
     keptSharedHostRegistry(
       hosts.store,

@@ -81,6 +81,7 @@ export type StructuredAgentLaunchBasis = {
   /** Exists, belongs to this agent, runs on this host, and pins what this agent drives. */
   record: AgentSessionRecord
   start?: StructuredLaunchRequest['start']
+  accountFence?: AgentSessionRecord['accountHome']
   launchDirectory(): Promise<string>
   baseEnvironment(): Promise<Record<string, string>>
   /** The user's overlay for this agent; empty when none. */
@@ -116,6 +117,7 @@ export type StructuredLaunchRequest = {
   identity: AgentSessionJournalIdentity
   /** The reservation's token, which the seal hands the child. */
   spawnToken: string
+  accountFence?: AgentSessionRecord['accountHome']
   start?: { startedFor: string | undefined; passive: boolean; current: () => boolean }
   permissionMode?: AgentChatPermissionChoice
 }
@@ -169,13 +171,13 @@ async function composedPart<L>(
   definition: StructuredAgentDefinition,
   sources: StructuredAgentLaunchSources,
   part: StructuredAgentLaunchPartResolver<L>,
-  input: Pick<StructuredLaunchRequest, 'identity' | 'permissionMode' | 'start'> & {
+  input: Pick<StructuredLaunchRequest, 'identity' | 'permissionMode' | 'start' | 'accountFence'> & {
     spawnToken?: string
   }
 ): Promise<
   StructuredAgentLaunchPart<L> & { cwd: string; explicitLaunchEnv: Record<string, string> }
 > {
-  const { identity, permissionMode, spawnToken, start } = input
+  const { identity, permissionMode, spawnToken, start, accountFence } = input
   const read = spawnToken === undefined
   const record = admittedRecord(definition, sources.store, identity.sessionId)
   const launchEnv = once(() => sources.resolveAgentLaunchEnv?.(definition.agent) ?? {})
@@ -195,6 +197,7 @@ async function composedPart<L>(
   const basis: StructuredAgentLaunchBasis = {
     record,
     start,
+    accountFence,
     launchDirectory,
     baseEnvironment: () => environments.base(),
     launchEnv,

@@ -2,11 +2,13 @@ import { dirname, join, win32 } from 'node:path'
 import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import {
-  buildWindowsHookPowerShellCommand,
-  isSafeUnicodeWindowsBatchHookPath
+  buildCmdInlinePaneGuardPrefix,
+  buildWindowsGuardedCmdHookCommand
+} from '../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
+import {
+  isSafeUnicodeWindowsBatchHookPath,
+  wrapWindowsHookCommand
 } from '../agent-hooks/installation/commands/windows-hook-command'
-import { wrapWindowsDirectCmdHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
-import { wrapWindowsPowerShellEncodedCommand } from '../agent-hooks/installation/commands/windows-powershell-hook-launcher'
 import {
   createManagedCommandMatcher,
   hasNonEmptySiblingArgs,
@@ -128,20 +130,23 @@ export function getPosixManagedCommand(scriptPath: string, eventName: CursorEven
 export function getWindowsManagedCommand(scriptPath: string, eventName: CursorEvent): string {
   const response = getCursorHookResponse(eventName)
   const entryPath = response === '{}' ? scriptPath : getWindowsPromptWrapperScriptPath(scriptPath)
-  const direct = wrapWindowsDirectCmdHookCommand(entryPath)
-  if (direct) {
-    return direct
+  const guarded = buildWindowsGuardedCmdHookCommand(entryPath, {
+    quoting: 'cmd-inline',
+    fallbackStdout: response
+  })
+  if (guarded) {
+    return guarded
   }
-  const command = buildWindowsHookPowerShellCommand(
+  const encoded = wrapWindowsHookCommand(
     scriptPath,
     { [CURSOR_HOOK_RESPONSE_ENV]: response },
-    { fallbackStdout: response }
+    {
+      useProcessPolicyEnvironment: isSafeUnicodeWindowsBatchHookPath(scriptPath),
+      fallbackStdout: response,
+      utf8: true
+    }
   )
-  // PowerShell 5.1 defaults to the ANSI code page when translating hook stdin.
-  return wrapWindowsPowerShellEncodedCommand(
-    `[Console]::InputEncoding = New-Object System.Text.UTF8Encoding; $OutputEncoding = [Console]::InputEncoding; ${command}`,
-    { useProcessPolicyEnvironment: isSafeUnicodeWindowsBatchHookPath(scriptPath) }
-  )
+  return `${buildCmdInlinePaneGuardPrefix(response)}${encoded}`
 }
 
 export function getPosixShellManagedCommand(scriptPath: string, eventName: CursorEvent): string {

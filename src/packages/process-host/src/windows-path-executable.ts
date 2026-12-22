@@ -1,7 +1,6 @@
 import { lstatSync, statSync } from 'node:fs'
 import { win32 } from 'node:path'
 import {
-  clearStalledWindowsPathDirectories,
   defaultIsFileAsync,
   normalizeWindowsDirKey,
   probeCandidateAsync,
@@ -38,11 +37,11 @@ const executableCache = new Map<string, CacheEntry>()
 const inFlightAsync = new Map<string, Promise<WindowsPathExecutableAsyncResult>>()
 let cacheGeneration = 0
 
+// Clearing cached results cannot cancel filesystem work that still occupies a probe slot.
 export function clearWindowsPathExecutableCache(): void {
   cacheGeneration += 1
   executableCache.clear()
   inFlightAsync.clear()
-  clearStalledWindowsPathDirectories()
 }
 
 function pruneExecutableCache(now: number): void {

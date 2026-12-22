@@ -1,6 +1,10 @@
 import type { BridgeTerminalToolbar } from '../native-capabilities/bridge-terminal-key'
 import type { ForegroundNudgeReason } from '../../../transport/connection/connection-state'
 import {
+  BRIDGE_WORKSPACE_PEER_ROUTES_GRANT,
+  acceptsWorkspacePeerHref
+} from '../page-lifecycle/workspace-peer-route-support'
+import {
   BRIDGE_CONNECTOR_RETURN_GRANT,
   BRIDGE_EXTERNAL_LINK_GRANT,
   BRIDGE_FAULT_GRANT,
@@ -93,6 +97,7 @@ export function createBridgeClientNotifications(
     // Check grants before reporting navigation accepted; the closed shell notify union would otherwise drop the frame.
     notifyNavigate: (href, replace = false) =>
       deps.hasGrant('navigate') &&
+      acceptsWorkspacePeerHref(href, deps.hasGrant(BRIDGE_WORKSPACE_PEER_ROUTES_GRANT)) &&
       post({
         v: BRIDGE_PROTOCOL_VERSION,
         type: 'notify',

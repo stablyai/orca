@@ -14,6 +14,8 @@ const SLACK_IDENTITY_LINE =
   "- Slack is always you, the bot: `orca slack` (`find [--search '<words>' --workspace <name>]|read|post|react|edit`; correct a post with `slack edit <ref>`, never a second post; ask your owner if a place or workspace is ambiguous)."
 const LARK_APP_LINE =
   '- Feishu / Lark, as yourself: `orca lark find`, `read`, `post`, `react` (`orca lark --help`; never use it in the waking thread — use `orca bot reply`).'
+const TELEGRAM_APP_LINE =
+  '- Telegram, as yourself: `orca telegram find`, `post` (`orca telegram --help`; never use it in the waking thread — use `orca bot reply`).'
 const IMESSAGE_APP_LINE =
   '- iMessage: paired owner only via `orca bot post --to owner` when routed there.'
 
@@ -55,14 +57,15 @@ describe('per-bot chat app rules outside the shared preamble cache', () => {
       agent: 'claude',
       soul: null,
       memory: null,
-      chatApps: ['lark', 'telegram', 'imessage']
+      chatApps: ['lark', 'telegram', 'discord', 'imessage']
     })
     expect(withLocalApps).toContain(LARK_APP_LINE)
+    expect(withLocalApps).toContain(TELEGRAM_APP_LINE)
     expect(withLocalApps).toContain(IMESSAGE_APP_LINE)
     expect(withLocalApps).toContain('Multiple chat apps are connected:')
     expect(withLocalApps).not.toContain('Slack is always you, the bot:')
     // Unavailable CLI entry points are omitted until registered.
-    expect(withLocalApps).not.toContain('telegram find')
+    expect(withLocalApps).not.toContain('discord find')
 
     // Single-app Slack bot never gets the multi-app line.
     expect(withSlack).not.toContain('Multiple chat apps are connected:')
