@@ -57,7 +57,7 @@ export async function saveMobileChatImage(
   }
 ): Promise<string> {
   const { attachmentSessionId: sessionId, connectionId, waitForReconnect } = args
-  if (!sessionId || connectionId) {
+  if (!sessionId) {
     return saveMobileClipboardImageAsTempFile(client, image, { connectionId, waitForReconnect })
   }
   const content = normalizeMobileClipboardImageBase64(image)
@@ -149,7 +149,10 @@ export async function uploadMobileNativeChatImages<S>(
     if (!uploadStarted) {
       uploadStarted = true
       onUploadStart?.()
-      connectionId = await getConnectionId()
+      // Structured uploads belong to the chat host, even for a worktree with a nested SSH target.
+      if (!attachmentSessionId) {
+        connectionId = await getConnectionId()
+      }
     }
     if (canContinue?.() === false) {
       break
