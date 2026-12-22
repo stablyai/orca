@@ -7,6 +7,7 @@ import {
 } from '../../../../shared/worktree/removal/removal'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import type { GitExecOptions } from '../../command-runner/git-exec-options'
+import { forEachPorcelainV1Record } from '../../source-control/status/porcelain-v1-records'
 import { resolveGitDir } from '../../source-control/resolve-git-dir'
 import { isAtOrInsideLink } from '../../../../shared/git/paths/git-shared-link-rows'
 import type {
@@ -256,8 +257,12 @@ function getBlockingUntrackedStatusEntries(
         .replace(/\\/g, '/')
     )
     .filter((entry) => entry && !entry.split('/').includes('..'))
-  return status
-    .split('\0')
-    .filter(Boolean)
-    .filter((entry) => !entry.startsWith('?? ') || !isAtOrInsideLink(entry.slice(3), ignored))
+  const blocking: string[] = []
+  forEachPorcelainV1Record(status, (entry, originalPath) => {
+    if (entry.startsWith('?? ') && isAtOrInsideLink(entry.slice(3), ignored)) {
+      return
+    }
+    blocking.push(originalPath ? `${entry.slice(0, 3)}${originalPath} -> ${entry.slice(3)}` : entry)
+  })
+  return blocking
 }
