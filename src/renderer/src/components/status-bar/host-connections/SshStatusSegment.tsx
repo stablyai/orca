@@ -22,16 +22,12 @@ import {
   toSshExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { buildExecutionHostRegistry } from '../../../../../shared/execution-host/execution-host-registry'
-import {
-  getManagedOrcadSshTargetId,
-  pickerExecutionHosts
-} from '../../../../../shared/execution-host/managed-orcad-execution-host'
+import { pickerExecutionHosts } from '../../../../../shared/execution-host/managed-orcad-execution-host'
 import {
   isListedRemoteServer,
   runtimePairingRepairRoute
 } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { RuntimeHostStatusRow } from './RuntimeHostStatusRow'
-import { RemoteRunnerHealthCard } from './RemoteRunnerHealthCard'
 import { moreSshHostsLabel } from './ssh-status-segment-copy'
 import { SshHostFindPopover } from './SshHostFindPopover'
 import { splitSshStatusMenuRows } from './ssh-status-menu-rows'
@@ -136,7 +132,6 @@ export const SshStatusSegment = React.memo(function SshStatusSegment(): React.JS
           const repairRoute = runtimePairingRepairRoute(environment)
           return {
             id: environment.id,
-            sshTargetId: getManagedOrcadSshTargetId(environment),
             label: registryHost?.label || environment.name || environment.id,
             blockedReason,
             blocked: blockedReason
@@ -289,41 +284,25 @@ export const SshStatusSegment = React.memo(function SshStatusSegment(): React.JS
             {t('auto.components.status.bar.SshStatusSegment.6e8a9a4242', 'Remote Hosts')}
           </div>
           {menuRows.connectedRuntimeHosts.map((host) => (
-            <React.Fragment key={host.id}>
-              <RuntimeHostStatusRow
-                label={host.label}
-                state={host.state}
-                detail={runtimeHostConnectionDetail(host.remoteControl, t)}
-                diagnostics={host.remoteControl}
-                blocked={host.blocked}
-                onConnect={() => connectRuntimeHost(host.id)}
-                onDisconnect={() => disconnectRuntimeHost(host.id)}
-                onRecover={() => openRecovery(host)}
-              />
-              {host.sshTargetId ? (
-                <RemoteRunnerHealthCard
-                  sshTargetId={host.sshTargetId}
-                  environmentId={host.id}
-                  open={menuOpen}
-                />
-              ) : null}
-            </React.Fragment>
+            <RuntimeHostStatusRow
+              key={host.id}
+              label={host.label}
+              state={host.state}
+              detail={runtimeHostConnectionDetail(host.remoteControl, t)}
+              diagnostics={host.remoteControl}
+              blocked={host.blocked}
+              onConnect={() => connectRuntimeHost(host.id)}
+              onDisconnect={() => disconnectRuntimeHost(host.id)}
+              onRecover={() => openRecovery(host)}
+            />
           ))}
           {menuRows.connectedTargets.map((target) => (
-            <React.Fragment key={target.id}>
-              <SshTargetStatusRow
-                targetId={target.id}
-                label={target.label}
-                status={target.status}
-              />
-              {target.status === 'connected' ? (
-                <RemoteRunnerHealthCard
-                  sshTargetId={target.id}
-                  environmentId={null}
-                  open={menuOpen}
-                />
-              ) : null}
-            </React.Fragment>
+            <SshTargetStatusRow
+              key={target.id}
+              targetId={target.id}
+              label={target.label}
+              status={target.status}
+            />
           ))}
           {menuRows.inactiveRuntimeHosts.map((host) => (
             <RuntimeHostStatusRow

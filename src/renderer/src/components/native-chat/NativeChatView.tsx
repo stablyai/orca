@@ -1,7 +1,5 @@
 import { BotChatRoom } from '../bots/use-bot-chat-composer-room'
-import { useFactoryWorkerChatStore } from '@/lib/factory-workers/factory-worker-chat-store'
-import { NativeChatSessionGate } from './host-access/NativeChatSessionGate'
-import type { NativeChatPaneResolution } from './pane/routing/native-chat-pane-resolution'
+import { QuiboChatSessionGate as NativeChatSessionGate } from '../quibo-extensions/QuiboChatSessionGate'
 import { NativeChatStructuredSession } from './NativeChatStructuredSession'
 import { NativeChatResolvedView } from './NativeChatResolvedView'
 import { useNativeChatStatusEntry } from './session/status/use-native-chat-status-entry'
@@ -56,41 +54,6 @@ function NativeChatBridgeView({
     terminalTabId,
     preferredPaneKey
   )
-  const factoryWorker = useFactoryWorkerChatStore((state) =>
-    targetPtyId ? state.panesByPtyId[targetPtyId] : undefined
-  )
-  const renderResolved = (resolution: NativeChatPaneResolution): React.JSX.Element => (
-    <NativeChatTabTranscriptScope
-      sessionId={resolution.sessionId}
-      tabId={terminalTabId}
-      isVisible={isVisible}
-    >
-      <NativeChatResolvedView
-        paneKey={resolution.paneKey}
-        agent={resolution.agent}
-        sessionId={resolution.sessionId}
-        transcriptPath={resolution.transcriptPath}
-        isVisible={isVisible}
-        isFocusedGroup={isFocusedGroup}
-        targetPtyId={targetPtyId}
-        terminalTabId={terminalTabId}
-        ownsTabWideLaunchDraft={ownsTabWideLaunchDraft}
-        onSwitchToTerminal={onSwitchToTerminal}
-        readTerminalDraft={readTerminalDraft}
-        contextMenuActions={contextMenuActions}
-      />
-    </NativeChatTabTranscriptScope>
-  )
-  // Core vouches for the session, so the hook-status gate (which a herdr pane never passes) is skipped.
-  if (factoryWorker) {
-    return renderResolved({
-      paneKey,
-      agent: factoryWorker.agent,
-      sessionId: factoryWorker.sessionId,
-      transcriptPath: null,
-      ptyId: targetPtyId
-    })
-  }
   return (
     <NativeChatSessionGate
       paneKey={paneKey}
@@ -99,7 +62,28 @@ function NativeChatBridgeView({
       agentStatusEntry={agentStatusEntry}
       ptyId={targetPtyId}
     >
-      {renderResolved}
+      {(resolution) => (
+        <NativeChatTabTranscriptScope
+          sessionId={resolution.sessionId}
+          tabId={terminalTabId}
+          isVisible={isVisible}
+        >
+          <NativeChatResolvedView
+            paneKey={resolution.paneKey}
+            agent={resolution.agent}
+            sessionId={resolution.sessionId}
+            transcriptPath={resolution.transcriptPath}
+            isVisible={isVisible}
+            isFocusedGroup={isFocusedGroup}
+            targetPtyId={targetPtyId}
+            terminalTabId={terminalTabId}
+            ownsTabWideLaunchDraft={ownsTabWideLaunchDraft}
+            onSwitchToTerminal={onSwitchToTerminal}
+            readTerminalDraft={readTerminalDraft}
+            contextMenuActions={contextMenuActions}
+          />
+        </NativeChatTabTranscriptScope>
+      )}
     </NativeChatSessionGate>
   )
 }

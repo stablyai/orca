@@ -6,17 +6,18 @@ import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { CornerDownLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import { toast } from 'sonner'
 import { FAILED_DRAFT_TOAST_ACTION_CLASS } from './diff-comment-draft-submit'
 import { installOpenDraftAddReviewNoteGuard } from '../editor/commands/editor-shortcuts'
-import type { FactoryDraftTarget, FactoryTargets } from './diff-comment-factory-target'
-
-// '@' cannot appear in an agent name, so this never collides with a real target.
-const NOTE_TARGET = '@note'
+import {
+  FactoryQueueButton,
+  useFactoryDraftTarget,
+  type FactoryDraftSubmit,
+  type FactoryTargetLoader
+} from '../quibo-extensions/use-factory-draft-target'
 
 export type DiffCommentDraftCardProps = {
   lineNumber: number
@@ -28,8 +29,8 @@ export type DiffCommentDraftCardProps = {
   initialBody?: string
   onBodyChange?: (body: string) => void
   onCancel: () => void
-  onSubmit: (body: string, target?: FactoryDraftTarget) => Promise<boolean>
-  loadTargets?: () => Promise<FactoryTargets | null>
+  onSubmit: FactoryDraftSubmit
+  loadTargets?: FactoryTargetLoader
   onContentResize?: () => void
 }
 
@@ -45,10 +46,10 @@ export function DiffCommentDraftCard({
   startLine,
   imageUploadAddress,
   placeholder,
-  submitLabel,
-  submittingLabel,
+  submitLabel: noteLabel,
+  submittingLabel: noteBusyLabel,
   onCancel,
-  onSubmit,
+  onSubmit: submitNote,
   loadTargets,
   onContentResize,
   initialBody = '',
@@ -58,6 +59,8 @@ export function DiffCommentDraftCard({
   const [body, setBody] = useState(initialBody)
   const bodyRef = useRef(body)
   const [submitting, setSubmitting] = useState(false)
+  const { submitLabel, submittingLabel, onSubmit, targetPicker, queueForReview } =
+    useFactoryDraftTarget({ loadTargets, submitNote, noteLabel, noteBusyLabel, submitting })
   const imagePending = useGitHubImagePending()
   const mountedRef = useMountedRef()
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
@@ -84,31 +87,6 @@ export function DiffCommentDraftCard({
   useEffect(() => {
     onContentResizeRef.current = onContentResize
   }, [onContentResize])
-
-  const [factory, setFactory] = useState<FactoryTargets | null>(null)
-  const [targetName, setTargetName] = useState(NOTE_TARGET)
-  const loadTargetsRef = useRef(loadTargets)
-  useEffect(() => {
-    void loadTargetsRef.current?.().then((loaded) => {
-      if (mountedRef.current) {
-        setFactory(loaded)
-      }
-    })
-  }, [mountedRef])
-  const sendTarget =
-    factory && targetName !== NOTE_TARGET
-      ? { name: targetName, ticketId: factory.ticketId }
-      : undefined
-  const idleLabel = sendTarget
-    ? t(
-        'auto.components.diff.comments.DiffCommentPopover.sendToFactoryAgent',
-        'Send to Factory Agent'
-      )
-    : (submitLabel ?? t('auto.components.diff.comments.DiffCommentPopover.5fa4bfebaa', 'Add note'))
-  const busyLabel = sendTarget
-    ? t('auto.components.diff.comments.DiffCommentPopover.sendingToFactoryAgent', 'Sending...')
-    : (submittingLabel ??
-      t('auto.components.diff.comments.DiffCommentPopover.5e9b3d0c2e', 'Adding...'))
 
   const labelId = useId()
   const headerLabel =
@@ -184,7 +162,7 @@ export function DiffCommentDraftCard({
     return () => document.removeEventListener('mousedown', onDocumentMouseDown)
   }, [imagePending.pendingRef, onCancel])
 
-  const handleSubmit = async (queue = false): Promise<void> => {
+  const handleSubmit = async (submit = onSubmit): Promise<void> => {
     if (submitting || imagePending.pendingRef.current) {
       return
     }
@@ -196,7 +174,7 @@ export function DiffCommentDraftCard({
     textareaRef.current?.focus()
     setSubmitting(true)
     try {
-      const result = await onSubmit(bodyState.body, sendTarget && { ...sendTarget, queue })
+      const result = await submit(bodyState.body)
       if (result === false && mountedRef.current) {
         setSubmitting(false)
       }
@@ -275,61 +253,34 @@ export function DiffCommentDraftCard({
         />
         {field.hint}
 
-        {factory && (
-          // Inline rather than a dropdown: a portal click reads as outside the card and cancels it.
-          <ToggleGroup
-            type="single"
-            variant="segmented-pill"
-            size="sm"
-            className="max-w-full flex-wrap"
-            aria-label={t(
-              'auto.components.diff.comments.DiffCommentPopover.factoryTarget',
-              'Send to'
-            )}
-            value={targetName}
-            onValueChange={(value) => value && setTargetName(value)}
-            disabled={submitting}
-          >
-            <ToggleGroupItem value={NOTE_TARGET}>
-              {t('auto.components.diff.comments.DiffCommentPopover.factoryTargetNote', 'Note')}
-            </ToggleGroupItem>
-            {factory.agents.map((target) => (
-              <ToggleGroupItem key={target.name} value={target.name}>
-                {target.role === 'architect'
-                  ? t(
-                      'auto.components.diff.comments.DiffCommentPopover.factoryTargetArchitect',
-                      'Architect'
-                    )
-                  : target.name}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        )}
+        {targetPicker}
 
         {/* Footer */}
         <div className="orca-diff-comment-popover-footer">
           <Button type="button" variant="ghost" size="sm" onClick={onCancel} disabled={submitting}>
             {t('auto.components.diff.comments.DiffCommentPopover.2b3ce6d394', 'Cancel')}
           </Button>
-          {sendTarget && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => void handleSubmit(true)}
+          {queueForReview && (
+            <FactoryQueueButton
               disabled={!canSubmit}
-            >
-              {t('auto.components.diff.comments.DiffCommentPopover.addToReview', 'Add to Review')}
-            </Button>
+              onClick={() => void handleSubmit(queueForReview)}
+            />
           )}
           <Button
             type="button"
             size="sm"
-            aria-label={idleLabel}
+            aria-label={
+              submitLabel ??
+              t('auto.components.diff.comments.DiffCommentPopover.5fa4bfebaa', 'Add note')
+            }
             onClick={() => void handleSubmit()}
             disabled={!canSubmit}
           >
-            {submitting ? busyLabel : idleLabel}
+            {submitting
+              ? (submittingLabel ??
+                t('auto.components.diff.comments.DiffCommentPopover.5e9b3d0c2e', 'Adding...'))
+              : (submitLabel ??
+                t('auto.components.diff.comments.DiffCommentPopover.5fa4bfebaa', 'Add note'))}
             {!submitting && <CornerDownLeft className="ml-1 size-3 opacity-70" />}
           </Button>
         </div>
