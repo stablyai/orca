@@ -59,6 +59,7 @@ export function useMobileNativeChatPromptController({
   | 'nativeChatCollapsedPrompt'
   | 'nativeChatAsk'
   | 'nativeChatAskPending'
+  | 'nativeChatQuestionLiveText'
   | 'nativeChatAskSendSource'
   | 'nativeChatAskKey'
   | 'dismissNativeChatAsk'
@@ -73,6 +74,7 @@ export function useMobileNativeChatPromptController({
     ask: nativeChatAskPrompt,
     structuredAnswer,
     answerPending,
+    questionLiveText,
     newestAsyncQuestionRow
   } = useMobileNativeChatPrompts({
     enabled,
@@ -151,6 +153,7 @@ export function useMobileNativeChatPromptController({
     ...promptCards,
     nativeChatAsk: askDismissal.showAsk || askDismissal.collapsedAsk ? nativeChatAskPrompt : null,
     nativeChatAskPending: answerPending,
+    nativeChatQuestionLiveText: questionLiveText,
     nativeChatAskSendSource: structured
       ? {
           submissions: structured.submissions,

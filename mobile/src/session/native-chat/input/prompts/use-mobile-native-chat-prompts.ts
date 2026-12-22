@@ -3,7 +3,7 @@ import {
   newestShownAsyncQuestionRow,
   scanPendingAsks
 } from '../../../../../../src/shared/native-chat/input/native-chat-ask'
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { shownStructuredAgentSessionAsyncQuestions } from '../../../../../../src/shared/agent-session/view/structured-agent-session-async-questions'
 import type { AgentStatusEntry } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
 import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
@@ -12,6 +12,12 @@ import {
   type ChatApproval
 } from '../../../../../../src/shared/native-chat/input/native-chat-interactive-prompt'
 import { nativeChatPromptWaitStartedAt } from '../../../../../../src/shared/native-chat/input/approvals/native-chat-prompt-dismiss-key'
+import {
+  takeNewAsyncQuestions,
+  type SeenAsyncQuestions
+} from '../../../../../../src/shared/native-chat/input/questions/native-chat-new-async-questions'
+import type { MobileDictationLiveText } from '../../../../dictation/use-mobile-dictation-announcements'
+import { useAccessibilityAnnouncer } from '../../../../platform/accessibility/accessibility-announcer'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import {
   useMobileStructuredAsyncQuestion,
@@ -27,6 +33,8 @@ export type MobileNativeChatPrompts = {
   waitStartedAt: number | null
   /** Set in a structured chat, whose ask is answered by a send rather than a terminal write. */
   structuredAnswer: ReturnType<typeof useMobileStructuredAsyncQuestion>['answer']
+  /** A new question the shell could not speak, for the page's live region. */
+  questionLiveText: MobileDictationLiveText
   /** A structured chat's newest shown question row, which its host saves Skip through. */
   newestAsyncQuestionRow?: string
 }
@@ -47,6 +55,20 @@ export function useMobileNativeChatPrompts(args: {
     () => (!transcriptLoading ? scanPendingAsks(messages) : null),
     [messages, transcriptLoading]
   )
+  const announce = useAccessibilityAnnouncer()
+  const [questionLiveText, setQuestionLiveText] = useState({ id: 0, text: '' })
+  const seen = useRef<SeenAsyncQuestions | null>(null)
+  const askedHere = enabled && structured !== null ? scan?.contributors : undefined
+  useEffect(() => {
+    const words = askedHere ? takeNewAsyncQuestions(seen, args.asyncSourceScope, askedHere) : ''
+    if (words) {
+      void announce(words).then((spoken) => {
+        if (!spoken) {
+          setQuestionLiveText((current) => ({ id: current.id + 1, text: words }))
+        }
+      })
+    }
+  }, [askedHere, args.asyncSourceScope, announce])
   const queuedCards = structured?.queued?.cards
   const queuedTexts = useMemo(() => queuedCards?.map((card) => card.text), [queuedCards])
   const skippedThrough = structured?.asyncQuestionSkip?.skippedThrough
@@ -98,6 +120,7 @@ export function useMobileNativeChatPrompts(args: {
       answerPending: scan?.answerPending === true,
       waitStartedAt: null,
       structuredAnswer: structuredAsk.answer,
+      questionLiveText,
       newestAsyncQuestionRow: newestShownAsyncQuestionRow(
         contributors,
         args.asyncSourceScope,
@@ -109,6 +132,7 @@ export function useMobileNativeChatPrompts(args: {
   const shown = enabled || card?.kind === 'approval' ? card : null
   return {
     structuredAnswer: null,
+    questionLiveText,
     permission: shown?.kind === 'approval' ? shown.approval : null,
     ask: shown?.kind === 'question' ? shown.prompt : null,
     waitStartedAt: nativeChatPromptWaitStartedAt(shown, status)

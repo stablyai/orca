@@ -54,6 +54,17 @@ describe('a question asked without waiting', () => {
     input: { questions: titles.map((title) => ({ title, options: ['Friday', 'Monday'] })) }
   })
 
+  const claudeAsk: NativeChatBlock = {
+    type: 'tool-call',
+    name: 'AskUserQuestion',
+    callId: 'ask-1',
+    input: {
+      questions: [
+        { question: day, header: 'Day', options: [{ label: 'Friday' }], multiSelect: false }
+      ]
+    }
+  }
+
   it.each<[string, NativeChatBlock[], 'row' | 'text only']>([
     [
       'written whole, with its choices',
@@ -67,7 +78,8 @@ describe('a question asked without waiting', () => {
     ['question changed', [text('Which day should the letter go out?'), ask(day)], 'row'],
     ['other words only', [text('The draft is ready.'), ask(day)], 'row'],
     ['several, one not written', [text(day), ask(day, sign)], 'row'],
-    ['unreadable question', [text(day), ask()], 'row']
+    ['unreadable question', [text(day), ask()], 'row'],
+    ['a tool that waits for its answer', [text(day), claudeAsk], 'row']
   ])('never disappears: %s', (_, blocks, shown) => {
     const { prose, tools } = splitNativeChatBlocks(blocks)
     expect(tools).toEqual(shown === 'row' ? [blocks.at(-1)] : [])
