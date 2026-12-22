@@ -169,10 +169,30 @@ function summarizeStructuredAgentContextFacts({
   }
   // `unknown`, or a kind a newer host writes that this client cannot measure.
   if (fact?.kind !== 'estimate') {
+    if (metrics.sessionCostUsd !== undefined || metrics.sessionStartedAt !== undefined) {
+      return {
+        usedTokens: null,
+        windowTokens: null,
+        percentage: 0,
+        estimated: false,
+        categories: [],
+        ...metrics
+      }
+    }
     return null
   }
   // The writer holds estimates back across a model change, so the newest window is this model's.
   if (!window) {
+    if (metrics.sessionCostUsd !== undefined || metrics.sessionStartedAt !== undefined) {
+      return {
+        usedTokens: null,
+        windowTokens: null,
+        percentage: 0,
+        estimated: false,
+        categories: [],
+        ...metrics
+      }
+    }
     return null
   }
   const usedTokens = contextTokensFromUsage(fact.usage)
