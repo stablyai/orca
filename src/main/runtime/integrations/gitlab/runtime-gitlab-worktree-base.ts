@@ -1,6 +1,7 @@
 import type { GitPushTarget } from '../../../../shared/worktree/types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import { normalizeGitErrorMessage } from '../../../../shared/git/remotes/git-remote-error'
 import { requireRepoLocalGitRoute } from '../../../workspaces/execution-host/repo-execution-host'
 import { fetchReviewHead } from '../../../git/remotes/compare-base-ref-fetch'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
@@ -143,10 +144,10 @@ async function resolveGitLabMrBaseInRepo(
       gitOptions: localGitExecOptions
     })
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const reason = normalizeGitErrorMessage(error, 'fetch')
     return reviewStartPointFailure('fetchFailed', {
       ref: `${remote}/${sourceBranch}`,
-      detail: message.split('\n')[0]
+      detail: reason
     })
   }
   const remoteRef = `${remote}/${sourceBranch}`
