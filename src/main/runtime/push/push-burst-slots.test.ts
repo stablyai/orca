@@ -12,7 +12,8 @@ function device(tokenDigest: string, registrationId = `reg-${tokenDigest}`) {
 
 describe('PushBurstSlots', () => {
   it('covers the delivered turn but not a new one in the same workspace after the burst', async () => {
-    const slots = new PushBurstSlots()
+    let now = 1_000
+    const slots = new PushBurstSlots(() => now)
     const devices = [device('phone'), device('other')]
     const slot = slots.reserve(pushBurstHolder('device', 'phone'), 'workspace', 1_000)
     const other = slots.reserve(pushBurstHolder('other', 'other'), 'workspace', 56_001)
@@ -35,12 +36,11 @@ describe('PushBurstSlots', () => {
     )
 
     const request = { subject: 'workspace', tokenDigests: ['phone', 'other'] }
-    let now = 61_000
+    now = 61_000
     const covered = (turnEndedAt: number, live = devices) =>
       slots.coveredDigests(
         { listDevices: () => live },
-        { ...request, alertId: alertId(turnEndedAt) },
-        () => now
+        { ...request, alertId: alertId(turnEndedAt) }
       )
     expect(await covered(1_000)).toEqual(['phone'])
     expect(await covered(9_000)).toEqual([])
@@ -60,7 +60,8 @@ describe('PushBurstSlots', () => {
   })
 
   it('releases stale coverage and admits a new push after the clock moves backwards', async () => {
-    const slots = new PushBurstSlots()
+    let now = 61_000
+    const slots = new PushBurstSlots(() => now)
     const holder = pushBurstHolder('phone', 'digest')
     const slot = slots.reserve(holder, 'subject', 60_000)
     if (!slot) {
@@ -72,8 +73,12 @@ describe('PushBurstSlots', () => {
     )
     const devices = { listDevices: () => [device('digest')] }
     const request = { subject: 'subject', tokenDigests: ['digest'] }
-    expect(await slots.coveredDigests(devices, request, () => 61_000)).toEqual(['digest'])
-    expect(await slots.coveredDigests(devices, request, () => 1_000)).toEqual([])
+    expect(await slots.coveredDigests(devices, request)).toEqual(['digest'])
+    expect(
+      await slots.coveredDigests({ listDevices: () => [device('digest', 'new-pairing')] }, request)
+    ).toEqual([])
+    now = 1_000
+    expect(await slots.coveredDigests(devices, request)).toEqual([])
     expect(slots.reserve(holder, 'subject', 1_000)).not.toBeNull()
     expect(slots.reserve(holder, 'subject', 1_001)).toBeNull()
     expect(slots.reserve(holder, 'subject', 6_000)).not.toBeNull()

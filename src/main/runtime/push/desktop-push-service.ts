@@ -151,23 +151,22 @@ export class DesktopPushService {
     if (!this.registerThrottle.allow(input.deviceId)) {
       return { registered: false, reason: 'throttled' }
     }
+    const tokenDigest = mobilePushTokenDigest(input)
     const result = await runKeyedSerializedOperation(this.deviceOperations, input.deviceId, () =>
-      this.registerAfterCleanup(input)
+      this.registerAfterCleanup(input, tokenDigest)
     )
     if (result.registered) {
-      await this.cleanLinkedAnchor(
-        input.deviceId,
-        mobilePushTokenDigest(input),
-        'same-token'
-      ).catch((error: unknown) =>
-        console.warn('[push] Failed to clean up superseded anchor push registration:', error)
+      await this.cleanLinkedAnchor(input.deviceId, tokenDigest, 'same-token').catch(
+        (error: unknown) =>
+          console.warn('[push] Failed to clean up superseded anchor push registration:', error)
       )
     }
     return result
   }
 
   private async registerAfterCleanup(
-    input: MobilePushRegisterInput
+    input: MobilePushRegisterInput,
+    tokenDigest: string
   ): Promise<MobilePushRegisterResult> {
     if (this.outbox.isUnreadable()) {
       return { registered: false, reason: 'registration_storage_failed' }
@@ -186,6 +185,10 @@ export class DesktopPushService {
       return { registered: false, reason: 'gateway_unreachable' }
     }
     const previous = this.registry.getDevice(input.deviceId)?.pushRegistration
+    // The worker can switch recipients before the gateway reply reaches this host.
+    if (previous?.tokenDigest && previous.tokenDigest !== tokenDigest) {
+      this.dispatcher.suspendCoverage(previous.registrationId)
+    }
     const result = await this.client.registerDevice(input)
     if (!result.ok) {
       return {
@@ -200,6 +203,7 @@ export class DesktopPushService {
     }
     void this.flushUnregisterOutbox()
     if (!failure) {
+      this.dispatcher.confirmCoverage(result.registrationId)
       this.badgeSync.noteRegistered(result.registrationId, input, previous)
     }
     return failure

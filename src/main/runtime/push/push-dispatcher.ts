@@ -58,6 +58,8 @@ const NOTHING_QUEUED: ReadonlyMap<string, number> = new Map()
 
 export class PushDispatcher {
   private readonly slots = new PushBurstSlots()
+  // A queued send follows the registration's latest token. Null while a change is unconfirmed.
+  private readonly recipientVersions = new Map<string, symbol | null>()
   private readonly outcomes = new PushOutcomeCounters()
   private stopped = false
   private readonly client: Pick<PushGatewayClient, 'send'>
@@ -125,10 +127,29 @@ export class PushDispatcher {
       })
   }
 
+  // A lost registration reply leaves the previous token uncertain until the next confirmed registration.
+  suspendCoverage(registrationId: string): void {
+    const current = new Set(
+      this.registry.listDevices().map((row) => row.pushRegistration?.registrationId)
+    )
+    for (const id of this.recipientVersions.keys()) {
+      if (!current.has(id)) {
+        this.recipientVersions.delete(id)
+      }
+    }
+    this.recipientVersions.set(registrationId, null)
+  }
+
+  confirmCoverage(registrationId: string): void {
+    if (this.recipientVersions.get(registrationId) === null) {
+      this.recipientVersions.set(registrationId, Symbol())
+    }
+  }
+
   /** Of these phones, the ones a push the gateway took already holds the subject's slot for. */
   async coveredTokenDigests(request: PushCoverageRequest): Promise<string[]> {
     return !this.stopped && this.deliveryMode !== 'disabled'
-      ? this.slots.coveredDigests(this.registry, request)
+      ? this.slots.coveredDigests(this.registry, request, this.recipientVersions)
       : []
   }
 
@@ -152,7 +173,8 @@ export class PushDispatcher {
             0
           )
           for (const { slot, registration } of batch) {
-            if (slot) {
+            const version = this.recipientVersions.get(registration.registrationId)
+            if (slot && version !== null) {
               this.slots.recordDelivery(
                 slot,
                 queued.then((receipts) => {
@@ -162,6 +184,7 @@ export class PushDispatcher {
                     : {
                         digest: registration.tokenDigest,
                         registrationId: registration.registrationId,
+                        version,
                         expiresAt
                       }
                 }),

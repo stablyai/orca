@@ -62,15 +62,22 @@ export type ExecutionHostPushCoverage = {
   ) => Promise<ReadonlySet<string>>
 }
 
-type PushReceipt = { digest: string | undefined; registrationId: string; expiresAt: number }
+type PushReceipt = {
+  digest: string | undefined
+  registrationId: string
+  expiresAt: number
+  version?: symbol
+}
 
 /** One push per phone and subject per cooldown, whichever host's push the gateway took first. */
 export class PushBurstSlots {
   private readonly reservedAt = new Map<string, number>()
   private readonly deliveries = new Map<
     string,
-    { receipt: Promise<PushReceipt | undefined>; alertId?: string }
+    { receipt: Promise<PushReceipt | undefined>; alertId?: string; origin: number }
   >()
+
+  constructor(private readonly now: () => number = Date.now) {}
 
   /** The slot this push holds for a pushBurstHolder key, or null while an earlier push holds it. */
   reserve(holder: string, subject: string, at: number): string | null {
@@ -89,16 +96,17 @@ export class PushBurstSlots {
   }
 
   recordDelivery(slot: string, receipt: Promise<PushReceipt | undefined>, alertId?: string): void {
-    this.deliveries.set(slot, { receipt, alertId })
+    // Anchor elapsed time per send. A later wall-clock correction cannot extend the gateway queue.
+    this.deliveries.set(slot, { receipt, alertId, origin: this.now() - performance.now() })
   }
 
   /** Of the asked phones, those a push the gateway took holds the subject's slot for. */
   async coveredDigests(
     registry: Pick<PushDispatcherRegistry, 'listDevices'>,
     request: NotificationPushCoverageRequest,
-    now: () => number = Date.now
+    versions?: ReadonlyMap<string, symbol | null>
   ): Promise<string[]> {
-    const askedAt = now()
+    const askedAt = this.now()
     const registered = new Set(
       registry.listDevices().flatMap(({ pushRegistration }) => pushRegistration?.tokenDigest ?? [])
     )
@@ -124,29 +132,34 @@ export class PushBurstSlots {
           return
         }
         const receipt = await Promise.race([delivery.receipt, late])
-        return receipt?.digest === digest ? { ...receipt, digest, held } : undefined
+        return receipt?.digest === digest
+          ? { ...receipt, digest, held, origin: delivery.origin }
+          : undefined
       })
       const receipts = await Promise.all(answers)
       // Another phone's retry can outlast an earlier receipt.
-      const answeredAt = now()
-      // A second pairing shares the phone token but cannot receive work queued for a removed registration.
+      const answeredAt = this.now()
+      const ticks = performance.now()
+      // A second pairing shares the token but cannot receive work queued for a removed registration.
       const registeredById = new Map<string, string>()
-      if (receipts.some((receipt) => receipt && !receipt.held)) {
-        for (const { pushRegistration } of registry.listDevices()) {
-          if (pushRegistration?.tokenDigest) {
-            registeredById.set(pushRegistration.registrationId, pushRegistration.tokenDigest)
-          }
+      for (const { pushRegistration } of registry.listDevices()) {
+        if (pushRegistration?.tokenDigest) {
+          registeredById.set(pushRegistration.registrationId, pushRegistration.tokenDigest)
         }
       }
       return receipts.flatMap((receipt) => {
-        if (!receipt) {
+        if (
+          !receipt ||
+          registeredById.get(receipt.registrationId) !== receipt.digest ||
+          versions?.get(receipt.registrationId) !== receipt.version
+        ) {
           return []
         }
-        const exact =
-          answeredAt >= askedAt &&
-          answeredAt < receipt.expiresAt &&
-          registeredById.get(receipt.registrationId) === receipt.digest
-        return receipt.held || exact ? [receipt.digest] : []
+        if (!receipt.expiresAt) {
+          return receipt.held ? [receipt.digest] : []
+        }
+        const valid = Math.max(answeredAt, receipt.origin + ticks) < receipt.expiresAt
+        return valid && (receipt.held || answeredAt >= askedAt) ? [receipt.digest] : []
       })
     } finally {
       clearTimeout(timer)
