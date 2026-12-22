@@ -54,6 +54,7 @@ import {
 } from '../../host-access/native-chat-host-setup'
 import { agentSessionFailureDetailText } from '../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
 import { readWholeAgentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionNotSignedInHostAgentName } from '../../../../../../shared/agent-session/failures/agent-session-availability-sentences'
 import { nativeChatFailureNoticeText } from './native-chat-failure-notice-text'
 import { nativeChatHostDetailText } from './native-chat-host-detail-text'
 import { NativeChatTranscriptSignInNotice } from '../../host-access/NativeChatSignInRow'
@@ -276,6 +277,13 @@ export function NativeChatNoticeRow({
   const continueOffered =
     orcaStop?.turnItemId !== undefined && orcaStop.turnItemId === orcaStopView.offeredTurnItemId
   const failure = readWholeAgentSessionFailureFact(block.failure)
+  const matchedNotSignedInAgentName =
+    failure?.kind === 'notSignedIn' ? agentSessionNotSignedInHostAgentName(block.text) : undefined
+  const notSignedInHostAgentName =
+    agentName !== undefined && matchedNotSignedInAgentName === (hostAgentName ?? agentName)
+      ? agentName
+      : matchedNotSignedInAgentName
+  const failureAgentName = notSignedInHostAgentName ?? agentName
   const text = named
     ? nativeChatOrcaStopRowText(
         orcaStop.cause,
@@ -287,7 +295,7 @@ export function NativeChatNoticeRow({
       nativeChatFailureNoticeText({
         text: block.text,
         failure,
-        agentName,
+        agentName: failureAgentName,
         hostAgentName,
         hostLabel,
         remoteHost,
@@ -354,10 +362,19 @@ export function NativeChatNoticeRow({
   if (!named && failure?.kind === 'notSignedIn') {
     // The fact names the failure, so an older host's longer sentence still reads as the short one;
     // words beyond the standard sentence stay under Details.
-    const hostWords = nativeChatSignInHostWords(block.text, failure, agentName)
+    const storedText =
+      notSignedInHostAgentName === undefined && block.text.trim() !== ''
+        ? block.text.trim()
+        : undefined
+    const hostWords = nativeChatSignInHostWords(block.text, failure, failureAgentName)
     const rawDetail = detail?.trim()
-    const signInDetail =
-      hostWords && rawDetail
+    const signInDetail = storedText
+      ? rawDetail && storedText.includes(rawDetail)
+        ? nativeChatHostDetailText(rawDetail, t)
+        : rawDetail
+          ? shownDetail
+          : undefined
+      : hostWords && rawDetail
         ? hostWords.includes(rawDetail)
           ? hostWords.split(rawDetail).join(nativeChatHostDetailText(rawDetail, t))
           : `${hostWords}\n\n${shownDetail}`
@@ -365,6 +382,8 @@ export function NativeChatNoticeRow({
     return (
       <NativeChatTranscriptSignInNotice
         agentName={agentName}
+        sentenceAgentName={failureAgentName}
+        storedText={storedText}
         account={failure.account}
         rowId={messageId}
         fallback={row}

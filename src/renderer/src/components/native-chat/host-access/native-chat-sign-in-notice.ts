@@ -5,6 +5,7 @@ import { agentSessionSetupFor } from '../../../../../shared/agent-session/lifecy
 import type { AgentSessionAccountKind } from '../../../../../shared/agent-session/failures/agent-session-availability'
 import type { AgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureSentence } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
+import { agentSessionNotSignedInHostAgentName } from '../../../../../shared/agent-session/failures/agent-session-availability-sentences'
 import { openAgentSettingsAction } from '@/components/settings/navigation/open-agent-settings'
 import {
   isNativeChatSignInFailureKind,
@@ -74,7 +75,8 @@ export function nativeChatSignInHostWords(
   if (!words) {
     return undefined
   }
-  const context = agentName ? { agentName } : {}
+  const resolvedAgentName = agentSessionNotSignedInHostAgentName(words) ?? agentName
+  const context = resolvedAgentName ? { agentName: resolvedAgentName } : {}
   const standard = (['row', 'rejection'] as const).flatMap((surface) =>
     [context, { ...context, messageSubmitted: false }, { ...context, retryControl: true }].map(
       (wording) => agentSessionFailureSentence(fact, surface, wording)

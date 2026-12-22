@@ -19,11 +19,12 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
   submissions: readonly AgentJournalSubmission[]
   journalItems: readonly AgentJournalRenderItem[]
   agentName: string
+  hostAgentName?: string
   startFailures?: readonly AgentSessionFailureFact[]
   /** A shared agent's held messages' own lines, by the same row ids. */
   heldNotices?: ReadonlyMap<string, NativeChatDeliveryNotice>
 }): ReadonlyMap<string, NativeChatDeliveryNotice> {
-  const { agentName, pending, submissions } = args
+  const { agentName, hostAgentName = agentName, pending, submissions } = args
   // Only rejection wording needs journal items; pending delivery comes from submissions alone.
   const hasRejected = submissions.some(
     (submission) => submission.dispatchState === 'rejected' && !dispatchWasWithdrawn(submission)
@@ -43,11 +44,20 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
         pending,
         submissions,
         agentName,
+        hostAgentName,
         startFailures,
         commandItemIds
       }),
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- notice text is translated.
-    [pending, submissions, agentName, startFailures, commandItemIds, languageRevision]
+    [
+      pending,
+      submissions,
+      agentName,
+      hostAgentName,
+      startFailures,
+      commandItemIds,
+      languageRevision
+    ]
   )
   const notices = useMemo(() => (held?.size ? new Map([...held, ...own]) : own), [own, held])
   // Reuse unchanged notices/maps across submission batches to avoid rerendering rows.
@@ -107,6 +117,7 @@ function sameNoticesKept(
       before.failureKind === notice.failureKind &&
       before.signIn?.agentName === notice.signIn?.agentName &&
       before.signIn?.account === notice.signIn?.account &&
+      before.signIn?.historical === notice.signIn?.historical &&
       before.waiting === notice.waiting &&
       (before.onRetry === undefined) === (notice.onRetry === undefined) &&
       (before.onSendAgain === undefined) === (notice.onSendAgain === undefined) &&
