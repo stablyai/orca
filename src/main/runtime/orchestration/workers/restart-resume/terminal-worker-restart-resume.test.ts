@@ -245,6 +245,48 @@ describe('TerminalWorkerRestartResume', () => {
     })
   }
 
+  it('checks the live moved pane key when resuming an offered worker whose tab changed', async () => {
+    const dispatchId = lostWorker('working')
+    const leaf = '11111111-1111-4111-8111-111111111111'
+    const oldPane = `tab_old:${leaf}`
+    const newPane = `tab_new:${leaf}`
+    db!.db
+      .prepare('UPDATE dispatch_contexts SET assignee_pane_key = ? WHERE id = ?')
+      .run(oldPane, dispatchId)
+    const reopen = vi.fn(async () => ({ handle: 'term_reopened' }))
+    const checkedPanes: string[] = []
+    const sendPrompt = vi.fn(async () => true)
+    const resume = new TerminalWorkerRestartResume({
+      getDb: () => db ?? null,
+      resumeWorkOnRestart: () => false,
+      reopen,
+      closeTerminal: async () => undefined,
+      reportResting: async () => undefined,
+      reportContinueWithheld: async () => undefined,
+      decideHeldRest: () => {},
+      offersChanged: () => {},
+      terminalAuthority: () => ({
+        paneKey: newPane,
+        processIncarnation: 'pty-restored:22222222-2222-4222-8222-222222222222'
+      }),
+      handleForPane: (key) => (key === oldPane || key === newPane ? 'term_moved' : null),
+      paneConversation: (key, sessionId) => {
+        checkedPanes.push(key)
+        return key === newPane && sessionId === 'thread-1' ? 'own' : 'unknown'
+      },
+      paneSessions: () => [],
+      waitForAgentReady: async () => true,
+      sendPrompt,
+      setTimer: () => ({ cancel: () => {} })
+    })
+    expect(resume.holdForReopen(dispatchId, vi.fn())).toBe(true)
+
+    expect(await resume.resumeOffered(dispatchId, vi.fn())).toBe(true)
+    expect(checkedPanes).toEqual([newPane])
+    expect(reopen).not.toHaveBeenCalled()
+    expect(db!.getDispatchContextById(dispatchId)?.assignee_pane_key).toBe(newPane)
+  })
+
   it('does not raise an offer again that a person was already shown', () => {
     const dispatchId = lostWorker('resting')
     const offersChanged = vi.fn()

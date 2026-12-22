@@ -1,19 +1,46 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import * as fs from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type {
   AutomaticSwitchAdapter,
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
+import { AutomaticPaneHolderStore } from '../../session-lifecycle/projection/automatic-pane-holders'
+import {
+  createAntigravityAutomaticTerminalAdapter,
+  createClaudeAutomaticTerminalAdapter
+} from '../../session-lifecycle/projection/automatic-terminal-adapters'
+import { createCodexAutomaticTerminalAdapter } from '../../session-lifecycle/projection/codex-automatic-terminal-adapter'
 import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { detectClaudeTerminalUsageLimit } from './terminal-usage-limit-detect'
-import { makePty, makeRow, movedToDone, NOW } from './terminal-usage-limit.test-fixture'
+import {
+  detectAntigravityTerminalUsageLimit,
+  detectClaudeTerminalUsageLimit,
+  detectCodexTerminalUsageLimit
+} from './terminal-usage-limit-detect'
+import {
+  makeMockRuntime,
+  makePty,
+  makeRow,
+  movedToDone,
+  NOW
+} from './terminal-usage-limit.test-fixture'
 import { TerminalUsageLimit } from './terminal-usage-limit'
+import { takeTerminalOnward, type PendingTerminalOnward } from './terminal-usage-limit-onward'
+import { createPersistedPaneAccountOps } from '../identity/terminal-pane-account-match'
 import {
   isTerminalPaneAccountsWarm,
   resetTerminalPaneAccountRegistryForTests,
   warmTerminalPaneAccounts
 } from '../identity/terminal-pane-account-registry'
+
+let paneAccountDir: string | null = null
+vi.mock('../../../codex/configuration/homes/codex-home-paths', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>()
+  return { ...actual, getOrcaUserDataPath: () => paneAccountDir ?? tmpdir() }
+})
 
 function harness(count: number, warm?: () => Promise<boolean>, now = () => NOW) {
   let host = 'a'
@@ -101,6 +128,10 @@ afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
   resetTerminalPaneAccountRegistryForTests()
+  if (paneAccountDir) {
+    rmSync(paneAccountDir, { recursive: true, force: true })
+    paneAccountDir = null
+  }
 })
 
 it('moves ten limited panes independently, leaves healthy panes on A and handles subsequent limits', async () => {
@@ -155,4 +186,209 @@ it('consumes an already-started rejection at the deadline', async () => {
   const rejected = Promise.reject(new Error('expired'))
   expect(await awaitWithinDeadline(rejected, 0, () => 0)).toEqual({ ok: false })
   await new Promise<void>((resolve) => setImmediate(resolve))
+})
+
+it.each(['codex', 'claude', 'antigravity'] as const)(
+  'switches a %s pane whose tab changed after its account was persisted',
+  async (provider) => {
+    paneAccountDir = mkdtempSync(join(tmpdir(), `orca-moved-${provider}-`))
+    const leaf = '65d25c4b-e211-4572-ba1d-58df10dbb08f'
+    const oldPane = `08246227-92a4-4d56-9b8c-64bde6f3a2cb:${leaf}`
+    const newPane = `595d32b9-687a-47b7-b8ef-c0372075dea2:${leaf}`
+    const ptyId = `pty-${provider}`
+    const incId = `inc-${provider}`
+    const session = {
+      key: provider === 'antigravity' ? ('conversation_id' as const) : ('session_id' as const),
+      id: `sess-${provider}`
+    }
+    writeFileSync(
+      join(paneAccountDir, 'terminal-pane-accounts.json'),
+      JSON.stringify({
+        version: 1,
+        panes: {
+          [ptyId]: {
+            provider,
+            paneKey: oldPane,
+            incarnationId: incId,
+            launchTokenHash: `tok-${provider}`,
+            accountId: 'acct-a',
+            sessionId: session.id
+          }
+        }
+      })
+    )
+    const pty = { ...makePty(ptyId), incarnationId: incId, launchAgent: provider }
+    const ptysById = new Map([[ptyId, pty]])
+    let hostAccount = 'acct-a'
+    const failure =
+      provider === 'codex'
+        ? { error: 'usage_limit_exceeded', message: 'You have hit your usage limit' }
+        : provider === 'antigravity'
+          ? { error: 'quota_exhausted', message: 'Quota exceeded for this model' }
+          : { error: 'rate_limit', message: "You've hit your limit · resets 8pm (UTC)" }
+    const row = makeRow({
+      agentType: provider,
+      paneKey: newPane,
+      providerSession: session,
+      mainAgent: { state: 'done', outcome: 'failure', stateStartedAt: NOW - 1000, failure }
+    })
+    const persistedPaneAccounts = createPersistedPaneAccountOps(
+      ptysById,
+      (record) => ({ paneKey: record?.ptyId === ptyId ? newPane : null }),
+      {
+        getHydratedLaunchTokenHashForPaneKey: (key) =>
+          key === newPane ? `tok-${provider}` : undefined
+      }
+    )
+    const baseRuntime = makeMockRuntime(pty, {
+      ptysById,
+      persistedPaneAccounts,
+      isReattachedPty: () => true,
+      paneOfPty: (record) => ({ paneKey: record?.ptyId === ptyId ? newPane : null }),
+      getPtyRecordForPaneKey: (key) => (key === newPane || key === oldPane ? pty : undefined),
+      getAgentStatusRowsForPane: (key) => (key === newPane ? [row] : []),
+      claudePaneOf: () => ({ pty, session }),
+      listClaudePanes: () => [{ pty, session }],
+      agyTerminalOf: () => ({ pty, session }),
+      snapshotAgyHostPtys: () => [pty],
+      store: () => ({ getSettings: () => ({}) })
+    })
+    const terminal =
+      provider === 'codex'
+        ? {
+            ...createCodexAutomaticTerminalAdapter({
+              ...baseRuntime,
+              codexPaneAccount: () => null,
+              store: () => ({
+                getSettings: () => ({
+                  codexAccountHistorySharing: 'shared',
+                  activeCodexManagedAccountId: hostAccount
+                })
+              })
+            }),
+            limit: detectCodexTerminalUsageLimit,
+            paneStillMoves: async () => true
+          }
+        : provider === 'claude'
+          ? {
+              ...createClaudeAutomaticTerminalAdapter(baseRuntime),
+              hostAccount: () => hostAccount,
+              limit: detectClaudeTerminalUsageLimit,
+              paneStillMoves: async () => true
+            }
+          : {
+              ...createAntigravityAutomaticTerminalAdapter(baseRuntime),
+              hostAccount: () => hostAccount,
+              limit: detectAntigravityTerminalUsageLimit,
+              paneStillMoves: async () => true
+            }
+
+    const restarted: string[] = []
+    const mover = new AutomaticPaneMover({
+      isSwitchingEnabled: () => true,
+      continuesAfterUsageLimit: () => true,
+      phaseOf: () => 'done',
+      restartRefusalBeforeStop: () => null,
+      restartAgentPaneInPlace: async (id) => {
+        restarted.push(id)
+        return { ok: true, ptyId: `${id}-next`, followupAccepted: Promise.resolve(true) }
+      }
+    })
+    const switchAccount = vi.fn<AutomaticSwitchAdapter['switch']>(async ({ cuts: [cut] }) => {
+      hostAccount = 'acct-b'
+      return { ...cut, movedTo: 'acct-b' }
+    })
+    const adapter: AutomaticSwitchAdapter = {
+      provider,
+      label: provider,
+      after: () => 0,
+      idle: () => true,
+      stateKey: () => hostAccount,
+      switch: switchAccount,
+      terminal
+    }
+    const trigger = new TerminalUsageLimit({
+      adapters: () => new Map([[provider, adapter]]),
+      isSwitchingEnabled: () => true,
+      paneMover: () => mover,
+      hostLaunchHome: async () => ({ variable: 'HOME', path: '/tmp/home' }),
+      readHookRow: (key) => (key === newPane ? row : null),
+      phaseOf: () => 'done',
+      readCooldowns: () => ({}),
+      now: () => NOW
+    })
+
+    trigger.observe(movedToDone({ paneKey: newPane, transition: 'errored' }))
+    const outcome = await trigger.awaitLimitSwitch(newPane, row.stateStartedAt)
+    expect(outcome).toEqual({ outcome: 'moved', continued: true })
+    expect(switchAccount).toHaveBeenCalledTimes(1)
+    expect(restarted).toEqual([ptyId])
+  }
+)
+
+it('preserves onward account walks and holder uniqueness after a pane moves tabs', async () => {
+  const leaf = '65d25c4b-e211-4572-ba1d-58df10dbb08f'
+  const oldPane = `tab-old:${leaf}`
+  const newPane = `tab-new:${leaf}`
+  const pending = new Map<string, PendingTerminalOnward>([
+    [
+      oldPane,
+      {
+        provider: 'codex',
+        originalCut: { chain: 0, turnItemId: '1', turnEndedAt: NOW - 2000 },
+        cutId: `terminal:${oldPane}`,
+        ptyId: 'pty-2',
+        incarnationId: 'inc-2',
+        accountId: 'acct-b',
+        sourceAccountId: 'acct-a',
+        sessionId: 'sess-1'
+      }
+    ]
+  ])
+  const signedOutRow = makeRow({
+    agentType: 'codex',
+    paneKey: newPane,
+    mainAgent: {
+      state: 'done',
+      outcome: 'failure',
+      stateStartedAt: NOW,
+      failure: { error: 'unauthorized', message: 'signed out' }
+    }
+  })
+  const onward = takeTerminalOnward(pending, newPane, signedOutRow, {
+    provider: 'codex',
+    terminal: {}
+  })
+  expect(onward).toMatchObject({ accountId: 'acct-b', ptyId: 'pty-2', signedOutAt: NOW })
+  expect(pending.size).toBe(0)
+
+  // A cached holder snapshot containing a pre-move pane key must not flag the moved pane as shared.
+  const holders = new AutomaticPaneHolderStore()
+  const pty = { ...makePty('pty-1'), incarnationId: 'inc-1' }
+  const session = { key: 'session_id' as const, id: 'sess-shared-check' }
+  const oldTarget: AutomaticSwitchTerminalPane = {
+    agent: 'codex',
+    pty,
+    paneKey: oldPane,
+    session
+  }
+  const movedTarget: AutomaticSwitchTerminalPane = {
+    agent: 'codex',
+    pty,
+    paneKey: newPane,
+    session
+  }
+  const terminal = {
+    agents: ['codex' as const],
+    resumes: true,
+    hostAccount: () => 'acct-b',
+    paneAccount: () => 'acct-a',
+    ptyIds: () => ['pty-1'],
+    sessionRowPaneKeys: () => [newPane],
+    paneForKey: (key: string) => (key === oldPane || key === newPane ? movedTarget : null),
+    panes: async () => [oldTarget]
+  }
+  await holders.scan('codex', terminal, 'acct-b')
+  holders.noteRestarted('codex', 'pty-other', 'pty-1', newPane, session.id)
+  expect(await holders.isShared('codex', terminal, movedTarget, 'acct-b')).toBe(false)
 })

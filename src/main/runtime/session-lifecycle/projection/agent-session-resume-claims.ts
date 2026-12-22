@@ -1,3 +1,4 @@
+import { isEquivalentPaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -53,7 +54,7 @@ export class AgentSessionResumeClaims {
     const held = this.find(session)
     if (held) {
       // Why: overlapping opens of one pane resume alongside each other (claimSleepRecordForPane).
-      if (held.paneKey !== paneKey) {
+      if (!isEquivalentPaneKey(held.paneKey, paneKey)) {
         return null
       }
       held.unsettled += 1

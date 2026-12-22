@@ -7,7 +7,10 @@ import {
   paneResumeHintRecord,
   type PaneResumeHint
 } from '../../../../shared/agent-session/lifecycle/resume/pane-resume-hint'
-import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import {
+  isEquivalentPaneKey,
+  makePaneKey
+} from '../../../../shared/workspace-layout/stable-pane-id'
 import { paneHoldsSession } from '../../terminal/surface/main-terminal-surfaces'
 import { OrcaRuntimeWithApplyMobileSessionTabNavigation } from './apply-mobile-session-tab-navigation'
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
@@ -213,8 +216,8 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
         .filter(
           (row) =>
             !row.paneSleep &&
-            row.paneKey !== ownPaneKey &&
-            row.paneKey !== legacyOwnPaneKey &&
+            (!ownPaneKey || !isEquivalentPaneKey(row.paneKey, ownPaneKey)) &&
+            (!legacyOwnPaneKey || !isEquivalentPaneKey(row.paneKey, legacyOwnPaneKey)) &&
             agentProviderSessionsEqual(session.agent, row.providerSession, session.providerSession)
         )
         .map((row) => row.paneKey)

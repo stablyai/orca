@@ -179,10 +179,14 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
     const dispatch = db.getDispatchContextById(dispatchId)
     const paneKey = dispatch?.assignee_pane_key ?? ''
     const handle = paneKey ? this.deps.handleForPane(paneKey) : null
-    const live = handle ? this.deps.terminalAuthority(handle)?.processIncarnation : undefined
+    const authority = handle ? this.deps.terminalAuthority(handle) : null
+    const live = authority?.processIncarnation
     const bound = live !== undefined && live === dispatch?.process_incarnation
     // Its pane runs its own conversation, bound or restored late: never a second copy, nor another's.
-    const inPane = this.deps.paneConversation(paneKey, claim.session.providerSession.id)
+    const inPane = this.deps.paneConversation(
+      authority?.paneKey ?? paneKey,
+      claim.session.providerSession.id
+    )
     const own = inPane === 'own' || (bound && inPane === 'unknown')
     // A repeat Resume while this one runs shares its answer.
     worker.answer =

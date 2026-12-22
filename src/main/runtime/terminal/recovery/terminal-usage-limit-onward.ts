@@ -22,6 +22,7 @@ import {
   type TerminalLimitSwitchOutcome,
   type TerminalUsageLimitDeps
 } from './terminal-usage-limit-detect'
+import { isEquivalentPaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 
 export type PendingTerminalOnward = {
   provider: AutomaticSwitchProvider
@@ -47,11 +48,21 @@ export function takeTerminalOnward(
   adapter: { provider: AutomaticSwitchProvider; terminal?: unknown } | undefined,
   limit?: AutomaticSwitchTerminalLimit | null
 ): ActiveTerminalOnward | null {
-  const pending = map.get(paneKey)
+  let pendingKey = paneKey
+  let pending = map.get(paneKey)
+  if (!pending) {
+    for (const [key, value] of map) {
+      if (isEquivalentPaneKey(key, paneKey)) {
+        pendingKey = key
+        pending = value
+        break
+      }
+    }
+  }
   if (!pending) {
     return null
   }
-  map.delete(paneKey)
+  map.delete(pendingKey)
   if (
     !row ||
     !adapter?.terminal ||
@@ -108,7 +119,11 @@ export function rememberTerminalOnward<
   if (typeof acct !== 'string' || acct === sourceAccountId) {
     return
   }
-  map.delete(paneKey)
+  for (const key of map.keys()) {
+    if (isEquivalentPaneKey(key, paneKey)) {
+      map.delete(key)
+    }
+  }
   if (map.size >= 64) {
     map.delete(map.keys().next().value!)
   }
