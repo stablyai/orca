@@ -11,13 +11,7 @@ export type AnnotationSourceEntry = {
   baseOffset: number
 }
 
-type RangeCandidate = {
-  source: Element
-  segments: StableAnnotationSegment[]
-  localStart: number
-  length: number
-  start: number
-}
+type RangeCandidate = { range: Range; start: number }
 
 type NormalizedSegmentText = {
   text: string
@@ -113,8 +107,28 @@ export function resolveFallbackAnnotationRange(
   root: HTMLElement,
   entries: readonly AnnotationSourceEntry[],
   quote: string,
-  startOffset: number
+  startOffset: number,
+  details?: Element
 ): Range | null {
+  const normalizedQuote = normalizeAnnotationWhitespace(quote)
+  if (!normalizedQuote) {
+    return null
+  }
+  const addCandidate = (
+    candidates: RangeCandidate[],
+    entry: AnnotationSourceEntry,
+    localStart: number,
+    length: number
+  ): void => {
+    const range = rangeInStableSegments(entry.source, entry.segments, localStart, length)
+    if (
+      range &&
+      (!details || details.contains(range.startContainer)) &&
+      normalizeAnnotationWhitespace(serializeVisibleRangeText(range, root)) === normalizedQuote
+    ) {
+      candidates.push({ range, start: entry.baseOffset + localStart })
+    }
+  }
   const exactCandidates: RangeCandidate[] = []
   for (const entry of entries) {
     let searchFrom = 0
@@ -123,27 +137,14 @@ export function resolveFallbackAnnotationRange(
       if (localStart === -1) {
         break
       }
-      exactCandidates.push({
-        source: entry.source,
-        segments: entry.segments,
-        localStart,
-        length: quote.length,
-        start: entry.baseOffset + localStart
-      })
+      addCandidate(exactCandidates, entry, localStart, quote.length)
       searchFrom = localStart + 1
     }
   }
   if (exactCandidates.length > 0) {
-    const picked = pickClosestCandidate(exactCandidates, startOffset, quote.length)
-    return picked
-      ? rangeInStableSegments(picked.source, picked.segments, picked.localStart, picked.length)
-      : null
+    return pickClosestCandidate(exactCandidates, startOffset, quote.length)?.range ?? null
   }
 
-  const normalizedQuote = normalizeAnnotationWhitespace(quote)
-  if (!normalizedQuote) {
-    return null
-  }
   const normalizedCandidates: RangeCandidate[] = []
   for (const entry of entries) {
     const normalized = buildNormalizedSegmentText(entry.segments)
@@ -155,28 +156,11 @@ export function resolveFallbackAnnotationRange(
       }
       const rawStart = normalized.rawStarts[matchStart]!
       const rawEnd = normalized.rawEnds[matchStart + normalizedQuote.length - 1]!
-      normalizedCandidates.push({
-        source: entry.source,
-        segments: entry.segments,
-        localStart: rawStart,
-        length: rawEnd - rawStart,
-        start: entry.baseOffset + rawStart
-      })
+      addCandidate(normalizedCandidates, entry, rawStart, rawEnd - rawStart)
       searchFrom = matchStart + 1
     }
   }
-  const picked = pickClosestCandidate(normalizedCandidates, startOffset, normalizedQuote.length)
-  if (!picked) {
-    return null
-  }
-  const candidate = rangeInStableSegments(
-    picked.source,
-    picked.segments,
-    picked.localStart,
-    picked.length
+  return (
+    pickClosestCandidate(normalizedCandidates, startOffset, normalizedQuote.length)?.range ?? null
   )
-  return candidate &&
-    normalizeAnnotationWhitespace(serializeVisibleRangeText(candidate, root)) === normalizedQuote
-    ? candidate
-    : null
 }

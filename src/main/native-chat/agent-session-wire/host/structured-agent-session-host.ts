@@ -1,5 +1,6 @@
 import * as usageLimit from '../recovery/structured-agent-session-host-background'
 import { createStructuredAgentSessionConversationReads } from './structured-agent-session-conversation-reads'
+import { withdrawUnrecordedSend } from '../delivery/structured-agent-session-withdraw-unrecorded-send'
 import { createStructuredAgentSessionHostContexts } from './structured-agent-session-host-contexts'
 import { continuationContextReader as contextReader } from '../recovery/structured-agent-session-continuation-context'
 import { structuredAgentStartJournal } from '../acquisition/structured-agent-start-journal'
@@ -307,6 +308,8 @@ export class StructuredAgentSessionHost {
   automationRun = this.reads.automationRun
   queuedSendAnswer = this.reads.queuedSendAnswer
   sendAnswer = this.reads.sendAnswer
+  withdrawUnrecordedSend = (sessionId: string, messageId: string, callerKey: string) =>
+    withdrawUnrecordedSend(this, sessionId, messageId, callerKey)
   mailObservation = this.reads.mailObservation
   holdMailSources = this.reads.holdMailSources
   wakeQueuedMessages = this.queued.refresh

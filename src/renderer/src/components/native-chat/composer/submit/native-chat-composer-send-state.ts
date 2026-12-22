@@ -103,7 +103,9 @@ export function nativeChatComposerSendState(
   // A draft left in a read-only chat must not hide Stop.
   const hasDraft =
     !(transport && input.disabled) &&
-    (!!input.hasAnnotations || input.draft.trim() !== '' || input.imageAttachments.length > 0)
+    ((!!input.hasAnnotations && !input.goalMode && !input.disabled) ||
+      input.draft.trim() !== '' ||
+      input.imageAttachments.length > 0)
   // Like Enter, a typed draft sends while the agent works; only an empty one offers Stop.
   const sendButtonDisabled = input.editSession
     ? sendHeld || !input.editSession.canSave

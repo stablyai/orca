@@ -458,6 +458,7 @@ const NOT_LAYOUT_WRITES = new Set([
   'agentSession.rewindCheckpoint',
   'agentSession.send',
   'agentSession.sendRecorded',
+  'agentSession.withdrawUnrecordedSend',
   'agentSession.setOption',
   'agentSession.setTargetSelection',
   'agentSession.signInEnv',

@@ -30,18 +30,21 @@ vi.mock('./bot-structured-host', async (load) => ({
 const GROUP = 'room-1'
 const ROOM_MESSAGE = 'room-msg-2'
 let rig: QueuedMessageTestRig | undefined
-let dir: string | undefined
+let cleanupDatabase: (() => void) | undefined
 afterEach(async () => {
   await rig?.dispose()
   rig = undefined
-  if (dir) {
-    rmSync(dir, { recursive: true, force: true })
-  }
+  cleanupDatabase?.()
+  cleanupDatabase = undefined
 })
 
 it('a Stop returns the queued card of a stopped turn and shows its room turn as not started', async () => {
-  dir = mkdtempSync(join(tmpdir(), 'orca-stop-return-'))
+  const dir = mkdtempSync(join(tmpdir(), 'orca-stop-return-'))
   const db = new OrchestrationDb(join(dir, 'o.db'))
+  cleanupDatabase = () => {
+    db.close()
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
+  }
   const bot = {
     id: 'bot-0',
     name: 'Scout',

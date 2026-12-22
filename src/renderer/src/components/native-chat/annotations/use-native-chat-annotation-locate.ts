@@ -71,18 +71,16 @@ export function useNativeChatAnnotationLocate(
     if (!root || !enabled) {
       return
     }
-    const reveal = (cancelPending = false): boolean => {
+    const reveal = (): boolean => {
       const range = resolveNativeChatAnnotationRange(root, anchor)
       if (!range?.startContainer.parentElement) {
         return false
       }
-      if (cancelPending) {
-        messageListRef?.current?.cancelNavigation?.()
-      }
+      messageListRef?.current?.cancelNavigation?.()
       scrollAnnotationRangeIntoView(root, range, messageListRef?.current?.revealFindMatch)
       return true
     }
-    if (reveal(true)) {
+    if (reveal()) {
       return
     }
     // Message is already in the DOM but the quote did not resolve: paging cannot bring it back.

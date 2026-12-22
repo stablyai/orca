@@ -104,7 +104,12 @@ export function NativeChatAnnotationOverlay({
         schedule()
       }
     })
-    observer.observe(root, { childList: true, subtree: true, characterData: true })
+    observer.observe(root, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributeFilter: ['open']
+    })
     const resize = new ResizeObserver(schedule)
     resize.observe(root)
     root.addEventListener('scroll', schedule, true)

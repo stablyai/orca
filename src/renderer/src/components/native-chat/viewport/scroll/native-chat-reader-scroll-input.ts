@@ -216,8 +216,9 @@ export function useNativeChatReaderScrollInput(
         return
       }
       onReaderScroll()
-      onLeaveEnd()
       transcript.scrollTop = target
+      // The virtualizer takes its next target from scrollTop when the reader leaves the end.
+      onLeaveEnd()
     },
     [onLeaveEnd, onReaderScroll, scrollRef]
   )

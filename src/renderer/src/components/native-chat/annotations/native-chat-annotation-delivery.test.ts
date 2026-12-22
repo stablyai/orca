@@ -582,7 +582,11 @@ it('surfaces prior-boot attempted deliveries for explicit restore after host syn
   expect(reopened.store.getSnapshot().notes).toEqual([])
   expect(reopened.store.getSnapshot().hasUnconfirmedDelivery).toBe(true)
 
-  expect(reopened.store.restoreUnconfirmedDeliveries()).toBe(true)
+  expect(await reopened.store.restoreUnconfirmedDeliveries(async () => false)).toBe(false)
+  expect(reopened.prepare('Another message').text).toBe('Another message')
+  expect(
+    await reopened.store.restoreUnconfirmedDeliveries(async (id) => id === 'attempted-send')
+  ).toBe(true)
   expect(reopened.store.getSnapshot().hasUnconfirmedDelivery).toBeUndefined()
   expect(reopened.store.getSnapshot().notes.map((n) => n.comment)).toEqual([
     'Attempted before reload.'
@@ -620,6 +624,29 @@ it('surfaces stale cross-tab unissued deliveries only for explicit restore after
   otherTab.reconcile([], [], undefined, true)
   expect(otherTab.store.getSnapshot().notes).toEqual([])
   expect(otherTab.store.getSnapshot().hasUnconfirmedDelivery).toBe(true)
-  expect(otherTab.store.restoreUnconfirmedDeliveries()).toBe(true)
+  expect(
+    await otherTab.store.restoreUnconfirmedDeliveries(async (id) => id === 'other-tab-send')
+  ).toBe(true)
   expect(otherTab.store.getSnapshot().notes.map((n) => n.comment)).toEqual(['Other tab unissued.'])
+  expect(first.store.markDeliveryIssued('other-tab-send')).toBe(false)
+})
+
+it('keeps notes reserved when admission wins during restore and consumes them on late acceptance', async () => {
+  const first = await open()
+  first.store.add(anchor, 'Send once.')
+  const send = first.prepare('Original')
+  send.reserve('queue-send', { unissued: true })
+  send.markIssued('queue-send')
+  vi.resetModules()
+  const reopened = await open()
+  reopened.reconcile([], [], undefined, true)
+  const result = reopened.store.restoreUnconfirmedDeliveries(async () => {
+    reopened.reconcile([], [{ messageId: 'queue-send', state: 'waiting' }])
+    return false
+  })
+  expect(reopened.prepare('Before').text).toBe('Before')
+  expect(await result).toBe(false)
+  expect(reopened.prepare('After').text).toBe('After')
+  reopened.reconcile([submission('accepted')])
+  expect(reopened.stored.read().notes).toEqual([])
 })

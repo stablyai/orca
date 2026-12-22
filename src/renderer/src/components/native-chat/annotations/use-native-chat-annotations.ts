@@ -60,6 +60,7 @@ export function useNativeChatAnnotationHighlights(
       characterData: true,
       attributes: true,
       attributeFilter: [
+        'open',
         'data-native-chat-message-id',
         'data-native-chat-annotation-message-id',
         'data-native-chat-quote-source'

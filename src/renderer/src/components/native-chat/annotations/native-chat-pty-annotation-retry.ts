@@ -11,6 +11,7 @@ function sameAnchor(a: NativeChatAnnotationAnchor, b: NativeChatAnnotationAnchor
     a.messageId === b.messageId &&
     a.startOffset === b.startOffset &&
     a.endOffset === b.endOffset &&
+    a.detailsIndex === b.detailsIndex &&
     a.quote === b.quote
   )
 }

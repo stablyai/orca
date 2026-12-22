@@ -58,6 +58,7 @@ export type NativeChatSurfaceArgs = {
   tabId: string
   /** Scopes the link popover: it closes when the conversation changes. */
   annotationScopeKey?: string
+  withdrawUnrecordedSend?: (messageId: string) => Promise<boolean>
   sessionId: string | null
   isVisible: boolean
   isFocusedGroup: boolean
@@ -86,6 +87,7 @@ export function useNativeChatSurface({
   tabId,
   sessionId,
   annotationScopeKey,
+  withdrawUnrecordedSend,
   isVisible,
   isFocusedGroup,
   composerRef,
@@ -125,6 +127,7 @@ export function useNativeChatSurface({
   const onPaste = useNativeChatPasteBridge({ rootRef, composerRef, questionAnswerInputRef })
   const annotations = useNativeChatAnnotationReview({
     scopeKey: annotationScopeKey,
+    withdrawUnrecordedSend,
     rootRef,
     composerRef,
     enabled: active && conversationShown,

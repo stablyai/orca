@@ -8,7 +8,10 @@ import {
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-send-recorded-params'
 import type { StructuredSendAnswer } from '../../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-send-answer'
 import { defineMethod } from '../../../core'
-import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
+import {
+  requireInstalledStructuredHost,
+  structuredCallerFor
+} from '../creation/structured-agent-session-gate'
 
 /** Recorded in any state, as a loaded row or card settles a send; a rejection stays in history, as a live reply's does. */
 function sendRecorded(answer: StructuredSendAnswer): boolean {
@@ -27,6 +30,21 @@ function sendRecorded(answer: StructuredSendAnswer): boolean {
 }
 
 export const STRUCTURED_AGENT_SESSION_SEND_RECORDED_METHODS = [
+  defineMethod({
+    name: 'agentSession.withdrawUnrecordedSend',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: SendRecordedParams,
+    handler: async ({ sessionId, clientMessageId }, ctx) => {
+      const host = await requireInstalledStructuredHost(ctx, sessionId)
+      const withdrawn = await host.withdrawUnrecordedSend(
+        sessionId,
+        clientMessageId,
+        structuredCallerFor(ctx).callerKey
+      )
+      return { withdrawn }
+    }
+  }),
   defineMethod({
     name: 'agentSession.sendRecorded',
     permission: 'workspace',

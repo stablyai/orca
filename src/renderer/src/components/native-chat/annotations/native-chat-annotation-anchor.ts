@@ -5,6 +5,9 @@ import {
 import { formulaHasVisibleOverlap } from '../../../../../shared/markdown/markdown-math-overlap'
 import {
   createStyleCaches,
+  enclosingClosedDetailsBody,
+  firstDirectSummary,
+  isClosedDetails,
   isHiddenLeaf,
   isSelectableElement,
   type StyleCaches
@@ -20,6 +23,7 @@ import {
   stableSourceSegments
 } from './native-chat-annotation-anchor-segments'
 import {
+  normalizeAnnotationWhitespace,
   resolveFallbackAnnotationRange,
   type AnnotationSourceEntry
 } from './native-chat-annotation-anchor-match'
@@ -29,6 +33,7 @@ export type NativeChatAnnotationAnchor = {
   messageId: string
   startOffset: number
   endOffset?: number
+  detailsIndex?: number
 }
 
 const SOURCE_SELECTOR = '[data-native-chat-quote-source]'
@@ -203,9 +208,19 @@ export function readNativeChatAnnotationAnchor(
   if (endOffset <= startOffset) {
     return null
   }
-  return raw.trim() === quote && endOffset - startOffset === quote.length
-    ? { quote, messageId, startOffset }
-    : { quote, messageId, startOffset, endOffset }
+  const anchor: NativeChatAnnotationAnchor = { quote, messageId, startOffset }
+  if (raw.trim() !== quote || endOffset - startOffset !== quote.length) {
+    anchor.endOffset = endOffset
+  }
+  const details = first.parentElement?.closest('details')
+  if (
+    details &&
+    message.contains(details) &&
+    !firstDirectSummary(details, caches)?.contains(first)
+  ) {
+    anchor.detailsIndex = Array.from(message.querySelectorAll('details')).indexOf(details)
+  }
+  return anchor
 }
 
 export function resolveNativeChatAnnotationRange(
@@ -225,28 +240,58 @@ export function resolveNativeChatAnnotationRange(
     anchor.endOffset !== undefined ? anchor.endOffset - anchor.startOffset : anchor.quote.length
   const caches = createStyleCaches()
   for (const message of findAnnotationMessages(root, anchor.messageId)) {
+    const details =
+      anchor.detailsIndex === undefined
+        ? undefined
+        : message.querySelectorAll('details')[anchor.detailsIndex]
+    if (
+      anchor.detailsIndex !== undefined &&
+      (!details || isClosedDetails(details) || enclosingClosedDetailsBody(details, caches))
+    ) {
+      continue
+    }
     const entries: AnnotationSourceEntry[] = []
     let baseOffset = 0
     for (const source of messageSources(root, message)) {
       const segments = stableSourceSegments(source, caches)
       const text = stableSegmentsText(segments)
       const localOffset = anchor.startOffset - baseOffset
-      if (localOffset >= 0 && localOffset + length <= text.length) {
-        if (anchor.endOffset === undefined) {
-          if (text.slice(localOffset, localOffset + length) === anchor.quote) {
-            return rangeInStableSegments(source, segments, localOffset, length)
-          }
-        } else {
-          const candidate = rangeInStableSegments(source, segments, localOffset, length)
-          if (candidate && serializeVisibleRangeText(candidate, root).trim() === anchor.quote) {
-            return candidate
-          }
+      if (
+        localOffset >= 0 &&
+        localOffset + length <= text.length &&
+        (anchor.endOffset !== undefined ||
+          text.slice(localOffset, localOffset + length) === anchor.quote)
+      ) {
+        const candidate = rangeInStableSegments(source, segments, localOffset, length)
+        if (
+          candidate &&
+          (!details || details.contains(candidate.startContainer)) &&
+          serializeVisibleRangeText(candidate, root).trim() === anchor.quote
+        ) {
+          return candidate
         }
       }
       entries.push({ source, segments, text, baseOffset })
       baseOffset += text.length
     }
-    const fallback = resolveFallbackAnnotationRange(root, entries, anchor.quote, anchor.startOffset)
+    // Older anchors have no details index. A hidden copy makes an offset change ambiguous.
+    if (
+      !details &&
+      Array.from(message.querySelectorAll('details:not([open])')).some((closed) =>
+        normalizeAnnotationWhitespace(closed.textContent ?? '').includes(
+          normalizeAnnotationWhitespace(anchor.quote)
+        )
+      )
+    ) {
+      continue
+    }
+    const fallback = resolveFallbackAnnotationRange(
+      root,
+      entries,
+      anchor.quote,
+      anchor.startOffset,
+      details
+    )
     if (fallback) {
       return fallback
     }

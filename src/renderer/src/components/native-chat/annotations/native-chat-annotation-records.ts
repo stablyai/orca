@@ -89,6 +89,11 @@ export function isNativeChatAnnotationAnchor(value: unknown): value is NativeCha
     typeof value.startOffset === 'number' &&
     Number.isSafeInteger(value.startOffset) &&
     value.startOffset >= 0 &&
+    (!('detailsIndex' in value) ||
+      value.detailsIndex === undefined ||
+      (typeof value.detailsIndex === 'number' &&
+        Number.isSafeInteger(value.detailsIndex) &&
+        value.detailsIndex >= 0)) &&
     (!('endOffset' in value) ||
       value.endOffset === undefined ||
       (typeof value.endOffset === 'number' &&

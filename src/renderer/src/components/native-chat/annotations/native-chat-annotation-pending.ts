@@ -41,7 +41,9 @@ export type NativeChatAnnotationsStore = {
   markDeliveryAdmitted: (messageId: string) => boolean
   settleDelivery: (messageId: string, outcome: 'accepted' | 'returned' | 'waiting') => boolean
   setUnconfirmedDeliveries: (messageIds: readonly string[]) => void
-  restoreUnconfirmedDeliveries: () => boolean
+  restoreUnconfirmedDeliveries: (
+    withdraw: (messageId: string) => Promise<boolean>
+  ) => Promise<boolean>
   reportReadError: (message: string) => void
 }
 
@@ -62,7 +64,7 @@ export const DISABLED_ANNOTATIONS_STORE: NativeChatAnnotationsStore = {
   markDeliveryAdmitted: () => false,
   settleDelivery: () => false,
   setUnconfirmedDeliveries: () => {},
-  restoreUnconfirmedDeliveries: () => false,
+  restoreUnconfirmedDeliveries: async () => false,
   reportReadError: () => {}
 }
 

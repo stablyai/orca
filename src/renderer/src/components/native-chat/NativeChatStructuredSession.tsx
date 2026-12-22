@@ -1,4 +1,5 @@
 import { useNativeChatStructuredSessionController } from './use-native-chat-structured-session-controller'
+import { withdrawAnnotationSend } from './annotations/use-native-chat-annotation-delivery'
 import { useBotLinkPrompt } from '@/lib/agent-session/open/bot-link-item-target'
 import { NativeChatPairedServerAskStack } from './paired-server-asks/NativeChatPairedServerAskStack'
 import { NativeChatUsageLimitActionsProvider } from './usage/NativeChatUsageLimitActions'
@@ -171,6 +172,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   const install = useNativeChatInstallSlot(activeProps, installLayout, sessionActive, harnessSwitch)
   const surface = useNativeChatSurface({
     annotationScopeKey: JSON.stringify(['structured', props.target, props.sessionId]),
+    withdrawUnrecordedSend: (id) => withdrawAnnotationSend(props.target, props.sessionId, id),
     tabId: props.tabId,
     sessionId: props.sessionId,
     isVisible: props.isVisible,

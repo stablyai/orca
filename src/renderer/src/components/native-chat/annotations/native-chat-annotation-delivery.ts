@@ -116,13 +116,16 @@ export function markNativeChatAnnotationDeliveryIssued(
   storage: ReturnType<typeof nativeChatAnnotationDeliveryStorage>,
   messageId: string,
   payloadFingerprint?: string
-): { ok: true } | { ok: false; error: string } {
+): { ok: true } | { ok: false; error?: string } {
   const { delivery, readError } = storage.readOne(messageId)
   if (readError) {
     return { ok: false, error: readError }
   }
   if (!delivery) {
     return { ok: true }
+  }
+  if (delivery.returned) {
+    return { ok: false }
   }
   const { unissued: _unissued, ...rest } = delivery
   const attempted = delivery.attempted ?? currentNativeChatAnnotationTabBoot()

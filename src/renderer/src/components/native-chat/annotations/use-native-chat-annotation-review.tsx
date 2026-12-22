@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { toast } from 'sonner'
 import { MessageSquare, Pencil, RotateCw, Trash2 } from 'lucide-react'
 import { Button } from '../../ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '../../ui/popover'
@@ -20,12 +21,14 @@ import { NativeChatAnnotationOverlay } from './NativeChatAnnotationOverlay'
 
 export function useNativeChatAnnotationReview({
   scopeKey,
+  withdrawUnrecordedSend,
   rootRef,
   composerRef,
   enabled,
   messageListRef
 }: {
   scopeKey?: string
+  withdrawUnrecordedSend?: (messageId: string) => Promise<boolean>
   rootRef: RefObject<HTMLElement | null>
   composerRef: RefObject<NativeChatComposerHandle | null>
   enabled: boolean
@@ -194,9 +197,16 @@ export function useNativeChatAnnotationReview({
               <p role="status" className="min-w-0 flex-1">
                 {copy.unconfirmedSend}
               </p>
-              {iconButton(copy.restoreUnconfirmed, <RotateCw />, () => {
-                review.restoreUnconfirmedDeliveries()
-              })}
+              {withdrawUnrecordedSend &&
+                iconButton(copy.restoreUnconfirmed, <RotateCw />, () => {
+                  void review
+                    .restoreUnconfirmedDeliveries(withdrawUnrecordedSend)
+                    .then((restored) => {
+                      if (!restored) {
+                        toast.error(copy.unconfirmedSend)
+                      }
+                    })
+                })}
             </div>
           ) : null}
           {portal && (

@@ -63,6 +63,10 @@ export const WORK_METHODS = [
   { method: 'agentSession.ensure', params: attachParams() },
   { method: 'agentSession.send', params: sendParams() },
   {
+    method: 'agentSession.withdrawUnrecordedSend',
+    params: { sessionId: SESSION, clientMessageId: envelope().clientOperationId }
+  },
+  {
     method: 'agentSession.queuedMessageSend',
     params: { envelope: envelope(), messageId: 'queued-1' }
   },

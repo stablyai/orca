@@ -1,4 +1,5 @@
 import {
+  isUnconfirmedPriorNativeChatAnnotationDelivery,
   markNativeChatAnnotationDeliveryAdmitted,
   markNativeChatAnnotationDeliveryIssued,
   recoverReturnedNativeChatAnnotationEditor,
@@ -91,7 +92,7 @@ export function createNativeChatAnnotationDeliveryActions(args: {
         )
         if (!result.ok) {
           refresh()
-          return reportError(new Error(result.error))
+          return result.error ? reportError(new Error(result.error)) : false
         }
         return true
       } catch (error) {
@@ -125,10 +126,28 @@ export function createNativeChatAnnotationDeliveryActions(args: {
       unconfirmedDeliveryIds.current = next
       refresh()
     },
-    restoreUnconfirmedDeliveries: () => {
+    restoreUnconfirmedDeliveries: async (withdraw) => {
       let ok = true
       for (const id of unconfirmedDeliveryIds.current) {
-        if (!settleDelivery(id, 'returned')) {
+        try {
+          if ((await withdraw(id)) !== true) {
+            ok = false
+            continue
+          }
+          const { delivery, readError } = deliveries.readOne(id)
+          if (readError) {
+            return reportError(new Error(readError))
+          }
+          if (
+            unconfirmedDeliveryIds.current.has(id) &&
+            delivery &&
+            isUnconfirmedPriorNativeChatAnnotationDelivery(delivery) &&
+            !settleDelivery(id, 'returned')
+          ) {
+            ok = false
+          }
+        } catch {
+          // An older or unreachable host cannot rule out late admission.
           ok = false
         }
       }

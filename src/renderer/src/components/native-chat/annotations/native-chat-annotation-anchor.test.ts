@@ -438,6 +438,47 @@ describe('native chat annotation anchors', () => {
     expect(resolvedDouble?.endOffset).toBe(26)
   })
 
+  it('does not move a saved quote out of a collapsed details body', () => {
+    const root = document.createElement('div')
+    document.body.append(root)
+    const source = reply(root, 'folded', [])
+    source.innerHTML = '<p>target</p><details open><summary>S</summary><p>target</p></details>'
+    const details = source.querySelector('details')!
+    const text = details.querySelector('p')!.firstChild!
+    const range = document.createRange()
+    range.selectNodeContents(text)
+    const anchor = readNativeChatAnnotationAnchor(root, range)!
+    details.removeAttribute('open')
+    expect(resolveNativeChatAnnotationRange(root, anchor)).toBeNull()
+    expect(
+      resolveNativeChatAnnotationRange(root, {
+        messageId: 'folded',
+        quote: 'target',
+        startOffset: 7
+      })
+    ).toBeNull()
+    details.insertAdjacentHTML('afterend', '<p>target</p>')
+    expect(resolveNativeChatAnnotationRange(root, anchor)).toBeNull()
+    details.setAttribute('open', '')
+    expect(resolveNativeChatAnnotationRange(root, anchor)?.startContainer).toBe(text)
+  })
+
+  it('skips a concatenation across paragraphs at both the saved and nearest offsets', () => {
+    const root = document.createElement('div')
+    document.body.append(root)
+    const source = reply(root, 'paragraphs', [])
+    source.innerHTML = `${'<p>x</p>\n'.repeat(4)}<p>foobar</p>\n<p>foo</p>\n<p>bar</p>`
+    const original = source.querySelectorAll('p')[4]!.firstChild
+    for (const startOffset of [8, 10]) {
+      const range = resolveNativeChatAnnotationRange(root, {
+        messageId: 'paragraphs',
+        quote: 'foobar',
+        startOffset
+      })
+      expect(range?.startContainer).toBe(original)
+    }
+  })
+
   it('recovers passages shifted by details toggle and rejects empty or whitespace-only quotes', () => {
     const root = document.createElement('div')
     document.body.append(root)

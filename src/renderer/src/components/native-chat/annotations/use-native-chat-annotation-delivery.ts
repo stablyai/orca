@@ -1,4 +1,6 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalRenderItem,
@@ -14,6 +16,19 @@ import {
 } from './native-chat-annotation-delivery'
 
 type DeliveryCard = { messageId: string; state: 'waiting' | 'returned'; text?: string }
+
+export async function withdrawAnnotationSend(
+  target: RuntimeClientTarget,
+  sessionId: string,
+  clientMessageId: string
+): Promise<boolean> {
+  const result = await callStructuredAgentSession<{ withdrawn: boolean }>(
+    target,
+    'agentSession.withdrawUnrecordedSend',
+    { sessionId, clientMessageId }
+  )
+  return result.withdrawn
+}
 
 type DeliveryState = {
   submissions: readonly AgentJournalSubmission[]
