@@ -32,6 +32,8 @@ export async function tearDownRemovedWorktreeRendererState(args: {
   /** The catalog the host's removal produced, when the host stamps it. */
   catalogVersion?: WorktreeCatalogVersion
   confirmedDiscards?: ConfirmedUnsavedDiscards
+  /** Skip bare-ID VM cleanup when forgetting an unstamped orphan with no confirmed host or route. */
+  skipEphemeralVmCleanup?: boolean
 }): Promise<void> {
   const { set, get, worktreeId, hostId, requiredExecutionHostId, beforeRemoval } = args
   // Record removal version before await so earlier listings cannot restore its row.
@@ -70,15 +72,17 @@ export async function tearDownRemovedWorktreeRendererState(args: {
     backendOwnsPtyTeardown: true
   })
   // Why: dispose the SSH relay AFTER terminal teardown so a still-mounted pane can't hit a gone relay and toast "SSH not active".
-  const runtimeCleanup = await cleanupEphemeralVmRuntimesForDeleted(
-    requiredExecutionHostId
-      ? {
-          hostScopedWorkspaces: [
-            { workspaceId: worktreeId, executionHostId: requiredExecutionHostId }
-          ]
-        }
-      : { workspaceIds: [worktreeId] }
-  )
+  const runtimeCleanup = args.skipEphemeralVmCleanup
+    ? { destroyedSshTargetIds: [] }
+    : await cleanupEphemeralVmRuntimesForDeleted(
+        requiredExecutionHostId
+          ? {
+              hostScopedWorkspaces: [
+                { workspaceId: worktreeId, executionHostId: requiredExecutionHostId }
+              ]
+            }
+          : { workspaceIds: [worktreeId] }
+      )
   const tabs = get().tabsByWorktree[worktreeId] ?? []
   const tabIds = new Set(tabs.map((t) => t.id))
 

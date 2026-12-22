@@ -27,7 +27,9 @@ import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
 import {
   readWorktreeDeleteIdentities,
-  resolveWorktreeBatchDeleteTargets
+  resolveWorktreeBatchDeleteTargets,
+  type WorktreeBatchDeleteOptions,
+  type WorktreeDeleteIdentity
 } from './worktree-delete-request'
 import { showWorkspaceListChangedToast } from '../../worktree-list/listing/stale-workspace-list-toast'
 import { leaveActiveWorktreeBeingDeleted } from '@/lib/workspace/activation/active-worktree-removal-successor'
@@ -38,6 +40,7 @@ type ForgetSshWorkspaceModalData = {
   worktreeDeleteIdentities?: unknown
   displayName: string
   resolution: SshWorkspaceForgetResolution
+  onDeleted?: WorktreeBatchDeleteOptions['onDeleted']
 }
 
 function isForgetModalData(data: unknown): data is ForgetSshWorkspaceModalData {
@@ -52,7 +55,31 @@ function forgetResolutionHostId(resolution: SshWorkspaceForgetResolution): Execu
   if (resolution.kind === 'saved' || resolution.kind === 'ghost') {
     return toSshExecutionHostId(resolution.targetId)
   }
-  return resolution.kind === 'wsl-offline' ? resolution.executionHostId : null
+  return resolution.kind === 'wsl-offline' || resolution.kind === 'orphaned-project'
+    ? resolution.executionHostId
+    : null
+}
+
+export function isForgetWorkspaceSelectionCurrent(
+  state: ReturnType<typeof useAppStore.getState>,
+  selectedIdentities: readonly WorktreeDeleteIdentity[],
+  resolution: SshWorkspaceForgetResolution
+): boolean {
+  if (selectedIdentities.length !== 1) {
+    return false
+  }
+  const targets = resolveWorktreeBatchDeleteTargets(
+    selectedIdentities,
+    (id, hostId) => getWorktreeOnHostFromState(state, id, hostId),
+    { includeMainWorktrees: resolution.kind === 'orphaned-project' }
+  )
+  if (targets?.length !== 1) {
+    return false
+  }
+  if (resolution.kind === 'orphaned-project') {
+    return !state.repos.some((repo) => repo.id === targets[0].repoId)
+  }
+  return true
 }
 
 export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
@@ -111,16 +138,8 @@ export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
 
   // Why (STA-11912): a replacement at the same host and id must not inherit this confirmation.
   const selectedIdentities = readWorktreeDeleteIdentities(modalData.worktreeDeleteIdentities)
-  const isSelectedWorkspaceCurrent = (): boolean => {
-    if (selectedIdentities.length !== 1) {
-      return false
-    }
-    const state = useAppStore.getState()
-    const targets = resolveWorktreeBatchDeleteTargets(selectedIdentities, (id, hostId) =>
-      getWorktreeOnHostFromState(state, id, hostId)
-    )
-    return targets?.length === 1
-  }
+  const isSelectedWorkspaceCurrent = (): boolean =>
+    isForgetWorkspaceSelectionCurrent(useAppStore.getState(), selectedIdentities, resolution)
   const refuseReplacedSelection = (): void => {
     showWorkspaceListChangedToast()
     if (mountedRef.current) {
@@ -160,6 +179,7 @@ export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
         return
       }
       done()
+      modalData.onDeleted?.([removalTarget])
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err))
       if (mountedRef.current) {
@@ -186,24 +206,30 @@ export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
                   '{{name}} has files in {{distro}}, which Orca no longer opens from Windows. Orca stops its terminals and forgets it, leaving every file where it is.',
                   { name: displayName, distro: resolution.distro }
                 )
-              : resolution.kind !== 'saved'
+              : resolution.kind === 'orphaned-project'
                 ? t(
-                    'components.sidebar.ForgetSshWorkspaceDialog.ghostHostLine',
-                    '{{host}} is no longer a saved host. Its files stay on it.',
-                    { host: hostLabel }
+                    'components.sidebar.ForgetSshWorkspaceDialog.orphanedProjectLine',
+                    '{{name}} belongs to a project that is no longer in Orca. Orca stops its terminals and removes it from the sidebar, leaving its files on disk.',
+                    { name: displayName }
                   )
-                : // Why only disconnected: other states may still recover, so the copy stays neutral.
-                  connectionStatus === 'disconnected'
+                : resolution.kind !== 'saved'
                   ? t(
-                      'components.sidebar.ForgetSshWorkspaceDialog.disconnectedHostLine',
-                      '{{host}} isn’t connected. Its files stay on the host.',
+                      'components.sidebar.ForgetSshWorkspaceDialog.ghostHostLine',
+                      '{{host}} is no longer a saved host. Its files stay on it.',
                       { host: hostLabel }
                     )
-                  : t(
-                      'components.sidebar.ForgetSshWorkspaceDialog.filesStayLine',
-                      'Its files stay on {{host}}.',
-                      { host: hostLabel }
-                    )}
+                  : // Why only disconnected: other states may still recover, so the copy stays neutral.
+                    connectionStatus === 'disconnected'
+                    ? t(
+                        'components.sidebar.ForgetSshWorkspaceDialog.disconnectedHostLine',
+                        '{{host}} isn’t connected. Its files stay on the host.',
+                        { host: hostLabel }
+                      )
+                    : t(
+                        'components.sidebar.ForgetSshWorkspaceDialog.filesStayLine',
+                        'Its files stay on {{host}}.',
+                        { host: hostLabel }
+                      )}
           </DialogDescription>
         </DialogHeader>
 

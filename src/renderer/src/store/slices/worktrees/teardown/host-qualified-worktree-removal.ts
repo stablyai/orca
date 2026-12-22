@@ -1,15 +1,33 @@
 /** Pin every removal step to confirmed host; same repoId::path on another machine may hold different uncommitted work (STA-4343). */
 import type { WorktreeSliceGet } from '../listing/worktree-slice-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import {
+  getWorktreeOperationOwnerHostIds,
   resolveWorktreeOperationRoute,
   resolveWorktreeOperationRouteForHost,
+  resolveWorktreeOperationRouteResult,
   type WorktreeOperationRoute
 } from '@/lib/workspace/ownership/worktree-operation-route'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { captureWorktreeOperationGenerationGuard } from '@/lib/workspace/ownership/worktree-operation-generation'
 import { getWorktreeRemovalHostChangedError } from '../listing/worktree-slice-constants'
 import { resolveSameIdSurvivingHostId } from './host-qualified-worktree-row-removal'
 import { ambiguousWorkspaceOwnerMessage } from '@/lib/workspace/ownership/duplicate-paired-servers'
+
+function isUnambiguousOrphanForget(
+  state: ReturnType<WorktreeSliceGet>,
+  worktreeId: string
+): boolean {
+  const repoId = getRepoIdFromWorktreeId(worktreeId)
+  return (
+    resolveWorktreeOperationRouteResult(state, worktreeId).kind === 'missing' &&
+    getWorktreeOperationOwnerHostIds(state, worktreeId).length === 0 &&
+    !state.repos.some((repo) => repo.id === repoId) &&
+    (selectWorktreesByRepo(state)[repoId] ?? []).some((row) => row.id === worktreeId)
+  )
+}
 
 /** Resolve confirmed host when given, otherwise use focus-free owner routing. */
 function resolveHostQualifiedRemovalRoute(
@@ -47,7 +65,18 @@ export function beginHostQualifiedRemoval(
   const resolveRemovalRoute = (): WorktreeOperationRoute | null =>
     resolveHostQualifiedRemovalRoute(get, worktreeId, requiredExecutionHostId)
   const removalRoute = resolveRemovalRoute()
-  if (!removalRoute && (!forgetLocalOnly || !requiredExecutionHostId)) {
+  // Allow forgetting a lone orphaned row whose project is gone without weakening ambiguous-owner guards.
+  const canForgetUnambiguousOrphan =
+    !removalRoute &&
+    forgetLocalOnly &&
+    !requiredExecutionHostId &&
+    !isPairedWebClientWindow() &&
+    isUnambiguousOrphanForget(get(), worktreeId)
+  if (
+    !removalRoute &&
+    !canForgetUnambiguousOrphan &&
+    (!forgetLocalOnly || !requiredExecutionHostId)
+  ) {
     // Early refusal bypasses removal’s catch; clear optimistic deleting state or its spinner outlives the toast.
     get().clearWorktreeDeleteState(worktreeId)
     return { ok: false, error: ambiguousWorkspaceOwnerMessage(get(), worktreeId) }

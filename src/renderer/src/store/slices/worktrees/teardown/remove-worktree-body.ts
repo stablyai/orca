@@ -1,6 +1,9 @@
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { runtimeTargetForOwnerEnvironment } from '../../../../runtime/rpc/targets/runtime-client-target'
+import { RuntimeRpcCallError } from '../../../../runtime/rpc/calls/runtime-rpc-result'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { forgetHugeRepoWarningDismissalsForWorktrees } from '@/lib/source-control/warnings/source-control-huge-repo-warning-dismissals'
 import { forgetWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
 import {
@@ -56,6 +59,13 @@ export type AdmittedWorktreeRemoval = Pick<
 export type CompleteWorktreeRemoval = (
   removal: AdmittedWorktreeRemoval
 ) => ReturnType<WorktreeSlice['removeWorktree']>
+
+function isLocalRepoNotFoundError(error: unknown, repoId: string): boolean {
+  return (
+    !(error instanceof RuntimeRpcCallError) &&
+    readIpcErrorDetail(error) === `Repo not found: ${repoId}`
+  )
+}
 
 export function createCompleteWorktreeRemoval(
   set: WorktreeSliceSet,
@@ -113,11 +123,11 @@ export function createCompleteWorktreeRemoval(
         assertCurrent: () => removalGenerationGuard?.assertCurrent()
       })
     } catch (error) {
-      if (
-        !policy.forgetLocalOnly &&
-        target.kind !== 'local' &&
-        (isRuntimeRepoNotFoundError(error) || isRuntimeSelectorNotFoundError(error))
-      ) {
+      const missingOnOwner =
+        target.kind !== 'local'
+          ? isRuntimeRepoNotFoundError(error) || isRuntimeSelectorNotFoundError(error)
+          : !policy.options?.requireMissingCheckout && isLocalRepoNotFoundError(error, repoId)
+      if (!policy.forgetLocalOnly && !isPairedWebClientWindow() && missingOnOwner) {
         // Missing means stale mirror; ambiguous or changed ownership must fail closed.
         const currentResolution = requiredExecutionHostId
           ? resolveWorktreeOperationRouteResultForHost(get(), worktreeId, requiredExecutionHostId)
@@ -231,7 +241,8 @@ export function createCompleteWorktreeRemoval(
       requiredExecutionHostId,
       beforeRemoval,
       catalogVersion: removalResult?.catalogVersion,
-      confirmedDiscards: options?.confirmedDiscards
+      confirmedDiscards: options?.confirmedDiscards,
+      skipEphemeralVmCleanup: policy.forgetLocalOnly && !requiredExecutionHostId && !removalRoute
     })
     const preservedBranch = removalResult?.preservedBranch
     const cleanup = rememberPreservedBranchCleanup(
