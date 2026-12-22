@@ -1,16 +1,35 @@
-// Finds the dialog that covers the app, and closes it only when it is the known startup tip.
+// Finds the dialog that covers the app, and closes it only when it is one of Orca's startup tips.
 import { readdirSync, readFileSync } from 'node:fs'
 import { waitUntilReady } from '../../../config/scripts/quibo-cdp-smoke-ready.mjs'
 
-const LOCALES = new URL('../../../src/renderer/src/i18n/locales/', import.meta.url)
+const I18N = new URL('../../../src/renderer/src/i18n/', import.meta.url)
 const SHORTCUT = '<shortcut>'
 
-// The tip has no id in the DOM, so its title is matched, in any language the app may be using.
-const TIP_TITLES = readdirSync(LOCALES)
-  .filter((file) => file.endsWith('.json'))
-  .map((file) => JSON.parse(readFileSync(new URL(file, LOCALES), 'utf8')))
-  .map((locale) => locale.featureTips?.cmdJPalette?.title)
-  .filter((title) => title?.includes(SHORTCUT))
+// Every title a startup tip can show: some change it by page or by progress.
+const readTipTitles = ({ featureTips: tips }) => [
+  tips?.voice?.title,
+  tips?.sessionSearch?.title,
+  tips?.sessionSearch?.indexingTitle,
+  tips?.sessionSearch?.readyTitle,
+  tips?.orcaCli?.title,
+  tips?.cmdJPalette?.title,
+  tips?.chatUiHere?.title,
+  tips?.botsTeammate?.title,
+  tips?.botsTeammate?.itemsTitle,
+  tips?.botsTeammate?.groupTitle
+]
+
+// Most tips have no id in the DOM, so titles are matched, in any language the app may be using.
+// `quibo/` holds the titles that show the branded name.
+const TIP_TITLES = ['locales/', 'quibo/']
+  .map((folder) => new URL(folder, I18N))
+  .flatMap((folder) =>
+    readdirSync(folder)
+      .filter((file) => file.endsWith('.json'))
+      .map((file) => JSON.parse(readFileSync(new URL(file, folder), 'utf8')))
+  )
+  .flatMap(readTipTitles)
+  .filter(Boolean)
   .map((title) => title.split(SHORTCUT).map((part) => part.trim()))
 
 /** Reads the topmost modal dialog, and clicks its close button if `tipTitles` names it. */
@@ -37,9 +56,12 @@ function readOpenDialog(tipTitles) {
   const heading = document.getElementById(dialog.getAttribute('aria-labelledby'))
   const title = text(heading) || dialog.getAttribute('aria-label') || 'untitled'
   const key = text(heading?.querySelector('kbd'))
-  const isTip =
-    Boolean(key) &&
-    tipTitles.some(([before, after]) => [before, key, after].filter(Boolean).join(' ') === title)
+  // A title without a shortcut has one part, and must match whole.
+  const isTip = tipTitles.some(([before, ...after]) =>
+    after.length > 0
+      ? Boolean(key) && [before, key, ...after].filter(Boolean).join(' ') === title
+      : before === title
+  )
   if (isTip) {
     dialog.querySelector('[data-slot="dialog-close"]')?.click()
   }
