@@ -8,7 +8,11 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
 import { WorktreeCatalogUnavailableError } from '../../../shared/worktree/catalog/worktree-catalog-availability'
-import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
+import {
+  areWorktreePathsEqual,
+  dedupeWorktreesByPath,
+  gitListingDrivePathSpelling
+} from '../../git/worktrees/catalog/worktree-path-comparison'
 import {
   isUnavailableWorktreeCatalogRoot,
   listRegisteredWorktreeCatalog
@@ -131,4 +135,51 @@ it('rejects an ancestor repository whose only rows under the empty mount are unp
   await expect(listRegisteredWorktreeCatalog(mount)).rejects.toBeInstanceOf(
     WorktreeCatalogUnavailableError
   )
+})
+
+it('preserves the registered symlink path for the main worktree after a repository root rename (#76125)', async () => {
+  const original = join(scratch, 'original')
+  const renamed = join(scratch, 'renamed')
+  const expectedMain = gitListingDrivePathSpelling(original)
+  await mkdir(original)
+  await git(original, 'init', '-qb', 'main')
+  await git(original, 'commit', '--allow-empty', '-qm', 'seed')
+  await rename(original, renamed)
+  await symlink(renamed, original, 'junction')
+
+  const rows = await listRegisteredWorktreeCatalog(original)
+  expect(rows).toHaveLength(1)
+  expect(rows[0]?.isMainWorktree).toBe(true)
+  expect(rows[0]?.path).toBe(expectedMain)
+  expect(areWorktreePathsEqual(rows[0].path, renamed)).toBe(false)
+})
+
+it('rewrites only the main worktree row when external and nested linked worktrees exist (#76125)', async () => {
+  const original = join(scratch, 'repo-original')
+  const renamed = join(scratch, 'repo-renamed')
+  const externalWt = join(scratch, 'external-wt')
+  const nestedWt = join(original, '.worktrees', 'nested')
+  const expectedMain = gitListingDrivePathSpelling(original)
+  await mkdir(original)
+  await git(original, 'init', '-qb', 'main')
+  await git(original, 'commit', '--allow-empty', '-qm', 'seed')
+  await git(original, 'worktree', 'add', '-q', '-b', 'ext', externalWt)
+  await git(original, 'worktree', 'add', '-q', '-b', 'nested', nestedWt)
+  await rename(original, renamed)
+  await symlink(renamed, original, 'junction')
+
+  const rows = await listRegisteredWorktreeCatalog(original)
+  expect(rows).toHaveLength(3)
+  expect(dedupeWorktreesByPath(rows)).toHaveLength(3)
+
+  const mainRows = rows.filter((row) => row.isMainWorktree)
+  expect(mainRows).toHaveLength(1)
+  expect(mainRows[0]?.path).toBe(expectedMain)
+
+  const linkedRows = rows.filter((row) => !row.isMainWorktree)
+  expect(linkedRows).toHaveLength(2)
+  for (const row of linkedRows) {
+    expect(areWorktreePathsEqual(row.path, original)).toBe(false)
+  }
+  expect(linkedRows.some((row) => areWorktreePathsEqual(row.path, externalWt))).toBe(true)
 })

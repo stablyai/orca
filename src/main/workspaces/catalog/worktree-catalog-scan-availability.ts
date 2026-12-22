@@ -5,7 +5,7 @@ import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '../../../shared/concurrency/abort-signal-reason'
-import { toWslExecutionSpace } from '../../../shared/file-access/wsl-paths'
+import { isWslUncPath, toWslExecutionSpace } from '../../../shared/file-access/wsl-paths'
 import { readGitCommandFailureText } from '../../../shared/git/commands/git-command-failure-text'
 import { isUnavailablePathError } from '../../filesystem/path-availability-watch'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
@@ -16,6 +16,7 @@ import {
 } from '../../git/worktrees/worktree-operation-options'
 import {
   areWorktreePathsEqual,
+  gitListingDrivePathSpelling,
   isWorktreePathDescendant,
   resolveRevParsePath,
   translateWorktreePath
@@ -50,18 +51,28 @@ export async function listRegisteredWorktreeCatalog(
   options: GitWorktreeExecOptions = {}
 ): Promise<GitWorktreeInfo[]> {
   const rows = await listVisibleWorktreeGraphSharedStrict(repoPath, options)
-  if (
-    rows.length > 0 &&
-    !rows.some((row) => rowProvesRegisteredRoot(row, repoPath)) &&
-    !(await catalogProvesCanonicalRoot(repoPath, rows, options.signal)) &&
-    !(await catalogProvesExternalBareStore(repoPath, rows, options))
-  ) {
-    // Git discovers ancestor repositories when an empty mount directory overlays the expected root.
-    throw new WorktreeCatalogUnavailableError(
-      `Git could not confirm the registered repository at ${repoPath}.`
-    )
+  if (rows.length === 0) {
+    return annotateSparseCheckoutStatus(repoPath, rows, options)
   }
-  return annotateSparseCheckoutStatus(repoPath, rows, options)
+  let catalogRows = rows
+  const hasDirectRootRow = rows.some(
+    (row) => !row.prunable && areWorktreePathsEqual(row.path, repoPath)
+  )
+  if (!hasDirectRootRow) {
+    const canonicalRows = await resolveCanonicalRootRows(repoPath, rows, options)
+    if (canonicalRows) {
+      catalogRows = canonicalRows
+    } else if (
+      !rows.some((row) => rowProvesRegisteredRoot(row, repoPath)) &&
+      !(await catalogProvesExternalBareStore(repoPath, rows, options))
+    ) {
+      // Git discovers ancestor repositories when an empty mount directory overlays the expected root.
+      throw new WorktreeCatalogUnavailableError(
+        `Git could not confirm the registered repository at ${repoPath}.`
+      )
+    }
+  }
+  return annotateSparseCheckoutStatus(repoPath, catalogRows, options)
 }
 
 async function catalogProvesExternalBareStore(
@@ -109,29 +120,69 @@ function rowProvesRegisteredRoot(row: GitWorktreeInfo, root: string): boolean {
   return (row.isBare || !row.locked) && isWorktreePathDescendant(row.path, root)
 }
 
-async function catalogProvesCanonicalRoot(
+async function resolveCanonicalRootRows(
   repoPath: string,
   rows: readonly GitWorktreeInfo[],
-  signal?: AbortSignal
-): Promise<boolean> {
+  options: GitWorktreeExecOptions
+): Promise<GitWorktreeInfo[] | null> {
   const readPath = (path: string): Promise<string | null> =>
     waitForPromiseWithSignal(
       realpath(path).catch(() => null),
-      signal
+      options.signal
     )
   const canonical = await readPath(repoPath)
-  if (!canonical || rows.some((row) => rowProvesRegisteredRoot(row, canonical))) {
-    return canonical !== null
+  if (!canonical) {
+    return null
   }
-  if (process.platform === 'darwin') {
+  let proved = false
+  const directMatchedIndices: number[] = []
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]
+    if (!row.prunable && areWorktreePathsEqual(row.path, canonical)) {
+      proved = true
+      if (!row.isBare) {
+        directMatchedIndices.push(i)
+      }
+    } else if (rowProvesRegisteredRoot(row, canonical)) {
+      proved = true
+    }
+  }
+  if (!proved && process.platform === 'darwin') {
     const fold = (path: string): string => path.normalize('NFC').toLowerCase()
     // Matching spellings only narrow candidates. The filesystem must still prove the alias.
     const folded = fold(canonical)
-    for (const row of rows) {
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i]
       if (!row.prunable && fold(row.path) === folded && (await readPath(row.path)) === canonical) {
-        return true
+        proved = true
+        if (!row.isBare) {
+          directMatchedIndices.push(i)
+        }
       }
     }
   }
-  return false
+  if (!proved) {
+    return null
+  }
+  // Keep raw Git paths for WSL repos or when another row (including prunable) already uses repoPath.
+  if (
+    options.wslDistro ||
+    isWslUncPath(repoPath) ||
+    rows.some((row) => areWorktreePathsEqual(row.path, repoPath))
+  ) {
+    return [...rows]
+  }
+  const targetIndex =
+    directMatchedIndices.length === 1
+      ? directMatchedIndices[0]
+      : directMatchedIndices.find((idx) => rows[idx].isMainWorktree)
+  if (targetIndex === undefined) {
+    return [...rows]
+  }
+  const rewritten = [...rows]
+  rewritten[targetIndex] = {
+    ...rows[targetIndex],
+    path: gitListingDrivePathSpelling(repoPath)
+  }
+  return rewritten
 }

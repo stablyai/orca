@@ -81,7 +81,10 @@ function rewriteFolderUpgradeWorktrees(
   // Apply after raw Git caches: this repo's locator must not leak into another registration.
   return dedupeWorktreesByPath(
     worktrees.map((worktree) =>
-      areWorktreePathsEqual(worktree.path, gitRoot) ? { ...worktree, path: repo.path } : worktree
+      areWorktreePathsEqual(worktree.path, gitRoot) ||
+      areWorktreePathsEqual(worktree.path, repo.path)
+        ? { ...worktree, path: repo.path }
+        : worktree
     )
   )
 }
