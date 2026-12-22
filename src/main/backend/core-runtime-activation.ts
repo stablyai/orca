@@ -30,6 +30,7 @@ import { adoptWslHostLoginEnvironmentLogged } from '../orcad/host-runtime/orcad-
 import { createOrcadStartupTimingForHost } from '../orcad/diagnostics/orcad-startup-timing'
 import { restoreOrcadTerminalAuthority } from '../orcad/host-runtime/orcad-restored-terminal-authority'
 import { installOrcadFeatureReadiness } from '../runtime/rpc/startup/orcad-readiness'
+import { clearRuntimeMetadataIfOwned } from '../runtime/rpc/server/runtime-metadata'
 import { isAgentStatusHooksEnabled } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
   commitOrcadCandidateWithHealth,
@@ -276,7 +277,15 @@ export async function activateBackendRuntime(
   pairedEnvironments.bindRpc(rpc)
   runtime.setAgentSenderPeerKey(() => rpc.getE2EEPublicKey())
   // Stop RPC before cleanup can tear down writers and runtime state.
-  registerCleanup(() => rpc.stop())
+  registerCleanup(async () => {
+    await rpc.stop()
+    try {
+      // The next launch probes a leftover endpoint, and mirrored WSL can drop that connect instead of refusing it.
+      clearRuntimeMetadataIfOwned(runtimeUserDataPath, process.pid, runtime.getRuntimeId())
+    } catch (error) {
+      console.error('[orcad] Failed to clear runtime metadata:', error)
+    }
+  })
   await timed('rpc', () => rpc.start())
   // Nothing below may reach a client until a candidate's supervisor has durably committed it.
   const collectHealth = await commitOrcadCandidateWithHealth(
