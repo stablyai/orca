@@ -327,3 +327,5 @@ export function useQuiboShellState() {
     launchTicket
   }
 }
+
+export type QuiboShellState = ReturnType<typeof useQuiboShellState>

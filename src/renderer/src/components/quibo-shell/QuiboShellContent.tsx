@@ -1,0 +1,101 @@
+import type React from 'react'
+import { useTranslate } from '@/i18n/use-translate'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { QuiboControlRoomHome } from './QuiboControlRoomHome'
+import { QuiboNeedsYouView } from './QuiboNeedsYouView'
+import { QuiboTasksView } from './QuiboTasksView'
+import { busyTaskId, launchTaskById } from './quibo-work-items'
+import type { QuiboShellState } from './use-quibo-shell-state'
+
+type HomeProps = React.ComponentProps<typeof QuiboControlRoomHome>
+
+type QuiboShellContentProps = {
+  state: QuiboShellState
+  sprintCounts: HomeProps['sprintCounts']
+  runningSessions: HomeProps['runningSessions']
+  automationsSlot: React.ReactNode
+  settingsSlot: React.ReactNode
+}
+
+// The workspace browser is hidden while Tasks is open, so a link opened there would not be seen.
+const openExternal = (url: string): void => {
+  openAppHttpLink(url, { destination: 'system' })
+}
+
+/** The active section's view. Agents renders nothing here: QuiboShell keeps its terminal mounted. */
+export function QuiboShellContent({
+  state,
+  sprintCounts,
+  runningSessions,
+  automationsSlot,
+  settingsSlot
+}: QuiboShellContentProps): React.JSX.Element | null {
+  const t = useTranslate()
+  return state.orgsError ? (
+    <div
+      data-quibo-orgs-error=""
+      className="m-6 rounded-[10px] border border-[#232327] bg-[#131316] p-6"
+    >
+      <div className="text-[14px] font-semibold text-[#ececef]">
+        {t('quibo.shell.couldNotReach', 'Could not reach {{computer}}', {
+          computer: state.activeComputer.label
+        })}
+      </div>
+      <p className="mt-1.5 text-[12.5px] text-[#a1a1aa]">{state.orgsError}</p>
+      <button
+        type="button"
+        onClick={() => void state.refreshAll()}
+        className="mt-4 rounded-md bg-[#ececef] px-3 py-1.5 text-[12px] font-semibold text-[#0b0b0c]"
+      >
+        {t('quibo.shell.retry', 'Retry')}
+      </button>
+    </div>
+  ) : state.section === 'home' ? (
+    <QuiboControlRoomHome
+      activeComputer={state.activeComputer}
+      activeOrg={state.activeOrg}
+      snapshot={state.snapshot}
+      workItems={state.workItems}
+      sprintCounts={sprintCounts}
+      health={state.health}
+      healthChecking={state.healthChecking}
+      fleet={state.fleet}
+      onSelectComputer={state.selectComputer}
+      automations={state.automations}
+      claudeLimits={state.claudeLimits}
+      runningSessions={runningSessions}
+      busyActionId={state.busyActionId}
+      actionNotice={state.actionNotice}
+      onNavigate={state.setSection}
+      onApprove={(item) => void state.decideApproval(item, 'approved')}
+      onRefresh={() => void state.refreshAll()}
+    />
+  ) : state.section === 'needs-you' ? (
+    <QuiboNeedsYouView
+      activeOrg={state.activeOrg}
+      snapshot={state.snapshot}
+      workItems={state.workItems}
+      showComputer={Boolean(state.activeComputer.isAllMachines) && state.fleet.length > 1}
+      busyActionId={state.busyActionId}
+      actionNotice={state.actionNotice}
+      onDecide={(item, decision) => void state.decideApproval(item, decision)}
+      onLaunchTicket={(ticket) => void state.launchTicket(ticket)}
+      onRefresh={() => void state.refreshAll()}
+    />
+  ) : state.section === 'tasks' ? (
+    <QuiboTasksView
+      target={state.target}
+      activeOrg={state.activeOrg}
+      snapshot={state.snapshot}
+      busyActionId={busyTaskId(state.workItems, state.busyActionId)}
+      actionNotice={state.actionNotice}
+      onLaunchTicket={(id) => launchTaskById(state.workItems, id, state.launchTicket)}
+      onOpenExternal={openExternal}
+      onRefreshEngine={() => void state.refreshAll()}
+    />
+  ) : state.section === 'agents' ? null : state.section === 'automations' ? (
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{automationsSlot}</div>
+  ) : (
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{settingsSlot}</div>
+  )
+}

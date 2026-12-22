@@ -1,46 +1,27 @@
 import type React from 'react'
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { toggleWorktreePaletteFromShortcut } from '@/hooks/app-commands/settings-sidebar-ipc-bridge'
-import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { QuiboProjectSummary } from '../../../../shared/quibo/control-room-types'
-import type { TopLevelView } from '../../../../shared/ui-chrome/ui-chrome-types'
 import { QuiboAgentsView, type QuiboSessionTab } from './QuiboAgentsView'
-import { QuiboControlRoomHome } from './QuiboControlRoomHome'
-import { QuiboNeedsYouView } from './QuiboNeedsYouView'
 import { QuiboOrgRail } from './QuiboOrgRail'
+import { sectionToTopLevelView } from './quibo-section-view'
 import { sessionTicketSlug } from './quibo-session-ticket'
+import { QuiboShellContent } from './QuiboShellContent'
 import { QuiboSidebar } from './QuiboSidebar'
 import { QuiboStatusBar } from './QuiboStatusBar'
 import { useLhSprintCounts } from './use-lh-sprint-counts'
-import { QUIBO_SHELL_THEME_VARS, type QuiboSectionId } from './quibo-shell-types'
-import { QuiboTasksView } from './QuiboTasksView'
+import { QUIBO_SHELL_THEME_VARS } from './quibo-shell-types'
 import { QuiboTopBar } from './QuiboTopBar'
-import { busyTaskId, launchTaskById } from './quibo-work-items'
+import { useQuiboSettingsReturn } from './use-quibo-settings-return'
 import { useQuiboShellState } from './use-quibo-shell-state'
 import { useQuiboSidebarCollapsed } from './use-quibo-sidebar-collapsed'
 
 // The home-folder pseudo-project ("Home", "Home 16", "Home-abc123") is not an org repo.
 function isHomeFolderRepo(name: string): boolean {
   return /^home([\s-]+[\w-]+)?$/i.test(name.trim())
-}
-
-function sectionToTopLevelView(section: QuiboSectionId): TopLevelView {
-  if (section === 'agents') {
-    return 'terminal'
-  }
-  if (section === 'tasks') {
-    return 'tasks'
-  }
-  if (section === 'automations') {
-    return 'automations'
-  }
-  if (section === 'settings') {
-    return 'settings'
-  }
-  return 'activity'
 }
 
 type QuiboShellProps = {
@@ -64,19 +45,7 @@ export function QuiboShell({
   const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   const activeView = useAppStoreKey('activeView')
   const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useQuiboSidebarCollapsed()
-  const lastNonSettingsSectionRef = useRef<QuiboSectionId>('home')
-  const enteredSettingsRef = useRef(false)
-  useEffect(() => {
-    if (state.section !== 'settings') {
-      lastNonSettingsSectionRef.current = state.section
-      enteredSettingsRef.current = false
-    } else if (activeView === 'settings') {
-      enteredSettingsRef.current = true
-    } else if (enteredSettingsRef.current) {
-      enteredSettingsRef.current = false
-      setSection(lastNonSettingsSectionRef.current)
-    }
-  }, [state.section, activeView, setSection])
+  useQuiboSettingsReturn(state.section, activeView, setSection)
   const openSettingsForActiveHost = useCallback(
     (pane: 'general' | 'accounts' = 'general') => {
       appStoreActions.openSettingsTarget({ pane, repoId: null, hostScope: state.target })
@@ -148,11 +117,6 @@ export function QuiboShell({
     }
     return [...byName.values()]
   }, [hostRepos, worktreesByRepo, state.snapshot?.projects])
-
-  const handleOpenExternal = useCallback((url: string) => {
-    // The workspace browser is hidden while Tasks is open, so a link opened there would not be seen.
-    openAppHttpLink(url, { destination: 'system' })
-  }, [])
 
   const handleSelectSession = useCallback(
     (worktreeId: string) => {
@@ -303,73 +267,13 @@ export function QuiboShell({
           aria-busy={orgDataBusy || undefined}
           className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[#0b0b0c]"
         >
-          {state.orgsError ? (
-            <div
-              data-quibo-orgs-error=""
-              className="m-6 rounded-[10px] border border-[#232327] bg-[#131316] p-6"
-            >
-              <div className="text-[14px] font-semibold text-[#ececef]">
-                {t('quibo.shell.couldNotReach', 'Could not reach {{computer}}', {
-                  computer: state.activeComputer.label
-                })}
-              </div>
-              <p className="mt-1.5 text-[12.5px] text-[#a1a1aa]">{state.orgsError}</p>
-              <button
-                type="button"
-                onClick={() => void state.refreshAll()}
-                className="mt-4 rounded-md bg-[#ececef] px-3 py-1.5 text-[12px] font-semibold text-[#0b0b0c]"
-              >
-                {t('quibo.shell.retry', 'Retry')}
-              </button>
-            </div>
-          ) : state.section === 'home' ? (
-            <QuiboControlRoomHome
-              activeComputer={state.activeComputer}
-              activeOrg={state.activeOrg}
-              snapshot={state.snapshot}
-              workItems={state.workItems}
-              sprintCounts={lhSprintCounts}
-              health={state.health}
-              healthChecking={state.healthChecking}
-              fleet={state.fleet}
-              onSelectComputer={state.selectComputer}
-              automations={state.automations}
-              claudeLimits={state.claudeLimits}
-              runningSessions={runningSessionsForHome}
-              busyActionId={state.busyActionId}
-              actionNotice={state.actionNotice}
-              onNavigate={state.setSection}
-              onApprove={(item) => void state.decideApproval(item, 'approved')}
-              onRefresh={() => void state.refreshAll()}
-            />
-          ) : state.section === 'needs-you' ? (
-            <QuiboNeedsYouView
-              activeOrg={state.activeOrg}
-              snapshot={state.snapshot}
-              workItems={state.workItems}
-              showComputer={Boolean(state.activeComputer.isAllMachines) && state.fleet.length > 1}
-              busyActionId={state.busyActionId}
-              actionNotice={state.actionNotice}
-              onDecide={(item, decision) => void state.decideApproval(item, decision)}
-              onLaunchTicket={(ticket) => void state.launchTicket(ticket)}
-              onRefresh={() => void state.refreshAll()}
-            />
-          ) : state.section === 'tasks' ? (
-            <QuiboTasksView
-              target={state.target}
-              activeOrg={state.activeOrg}
-              snapshot={state.snapshot}
-              busyActionId={busyTaskId(state.workItems, state.busyActionId)}
-              actionNotice={state.actionNotice}
-              onLaunchTicket={(id) => launchTaskById(state.workItems, id, state.launchTicket)}
-              onOpenExternal={handleOpenExternal}
-              onRefreshEngine={() => void state.refreshAll()}
-            />
-          ) : state.section === 'agents' ? null : state.section === 'automations' ? (
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{automationsSlot}</div>
-          ) : (
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{settingsSlot}</div>
-          )}
+          <QuiboShellContent
+            state={state}
+            sprintCounts={lhSprintCounts}
+            runningSessions={runningSessionsForHome}
+            automationsSlot={automationsSlot}
+            settingsSlot={settingsSlot}
+          />
           <div
             className={agentsVisible ? 'flex min-h-0 flex-1 overflow-hidden' : 'hidden'}
             aria-hidden={!agentsVisible}
