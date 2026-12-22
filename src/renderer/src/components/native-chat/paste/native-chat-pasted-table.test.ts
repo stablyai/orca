@@ -27,6 +27,12 @@ describe('pastedTableMarkdown', () => {
     )
   })
 
+  it('doubles a backslash before a cell line break so it does not escape the <br>', () => {
+    expect(pastedTableMarkdown('a\tb\n"x\\\r\ny\\\nz"\tw', TABLE_HTML, 1000)).toBe(
+      '| a | b |\n| --- | --- |\n| x\\\\<br>y\\\\<br>z | w |'
+    )
+  })
+
   it('handles a long backslash run without a pipe in linear time', () => {
     const run = '\\'.repeat(100_000)
     const start = performance.now()
