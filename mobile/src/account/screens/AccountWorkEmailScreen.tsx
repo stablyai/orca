@@ -21,24 +21,26 @@ export function AccountWorkEmailScreen() {
   const on = useSignInScreen()
   const [email, setEmail] = useState('')
   const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [failed, setFailed] = useState<{ email: string; message: string | null } | null>(null)
   if (!on) {
     return null
   }
 
   const workEmail = email.trim()
+  // Only for the email it was about: it can be edited meanwhile.
+  const error = failed?.email === workEmail ? failed.message : null
   const ready = /^\S+@\S+$/.test(workEmail)
   const submit = async () => {
     if (!ready || pending) {
       return
     }
     setPending(true)
-    setError(null)
+    setFailed(null)
     const result = await phoneAccount
       .signIn({ method: 'company', workEmail })
       .catch(() => 'failed' as const)
     setPending(false)
-    setError(signInProblem(result, t))
+    setFailed({ email: workEmail, message: signInProblem(result, t) })
   }
   const label = t('account.workEmail.placeholder', 'Email')
 
@@ -60,10 +62,7 @@ export function AccountWorkEmailScreen() {
         </Text>
         <TextField
           value={email}
-          onChangeText={(next) => {
-            setEmail(next)
-            setError(null)
-          }}
+          onChangeText={setEmail}
           placeholder={label}
           accessibilityLabel={label}
           autoFocus
