@@ -132,7 +132,7 @@ export function BotSidebarRow({
   age,
   line,
   lineHasButton = false,
-  mark = status === 'working' && !windowMarkerKey ? 'working' : null,
+  mark,
   fold = null,
   hoverDetails,
   menuHeader = null,
@@ -153,6 +153,7 @@ export function BotSidebarRow({
   >(null)
   const isMultiSelected = selection?.isMultiSelected === true
   const isWindowMarker = Boolean(windowMarkerKey)
+  const ownMark = status === 'working' && !isWindowMarker ? 'working' : null
   // Working shows once, in the time's place, where every working row shows it.
   const badgeStatus = status === 'working' ? null : status
   const badge = {
@@ -258,7 +259,7 @@ export function BotSidebarRow({
                         ) : (
                           age
                         ),
-                        mark,
+                        mark: mark === undefined ? ownMark : mark,
                         fold
                       })}
                 >
