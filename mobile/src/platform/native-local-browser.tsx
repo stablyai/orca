@@ -55,6 +55,11 @@ function openedFullScreen(tab: Tab, fromPlaced: boolean): FullScreen {
 }
 
 const NO_TUNNEL = { status: 'unavailable' } as const
+const STREAM_HANDOFFS: ReadonlySet<BridgeBrowserViewEnding> = new Set([
+  'streamed',
+  'streamedFullScreen',
+  'failed'
+])
 
 function settingNetwork(drawing: MobileBrowserDrawing): MobileLocalBrowserNetwork {
   return drawing === 'phone' ? 'phone' : 'host'
@@ -221,7 +226,12 @@ export function useNativeLocalBrowser(
           frame: startingFrame.current ?? parsed.frame,
           generation: 0,
           end: (ended, left) =>
-            resolve({ ended, ...(left ? { viewMode: left.viewMode, url: left.url } : {}) })
+            resolve({
+              ended,
+              ...(left ? { viewMode: left.viewMode } : {}),
+              // The address the user browsed to goes back only to the stream that carries it on.
+              ...(left && STREAM_HANDOFFS.has(ended) ? { url: left.url } : {})
+            })
         })
         if (parsed.fullScreen) {
           setFullScreen(openedFullScreen(tab, true))
