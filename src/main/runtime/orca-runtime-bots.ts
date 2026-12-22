@@ -242,7 +242,8 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
     store: () => this.store,
     // Closed items also go to each bot's memory/journal/.
     notify: (scope) => this.botJournal(scope),
-    sendMail: (mail) => this.botSessions.sendItemMail(mail)
+    sendMail: (mail) => this.botSessions.sendItemMail(mail),
+    orchestrationDb: () => this.getExistingOrchestrationDb()
   })
 
   protected override structuredMailReportItem = botItemOfReport(this.botItems)
@@ -337,6 +338,9 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   }
 
   notifyBotsChanged = (scope: BotChangeScope = {}): void => this.botChangeNotices.changed(scope)
+
+  /** Connector settings can change before this host has any bots. */
+  notifyConnectorStatusChanged = (): void => this.botChangeNotices.connectorStatusChanged()
   readonly notifySharedBotsChanged = (): void => this.emitBotsChanged({ kinds: ['bot'] })
   private emitBotsChanged(scope: BotChangeScope): void {
     this.notifier?.botsChanged?.(scope)

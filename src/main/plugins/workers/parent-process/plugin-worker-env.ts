@@ -157,6 +157,7 @@ export function resolvePluginHostAotLaunch(): {
     ...(serialization === 'json' ? { [PLUGIN_HOST_STRUCTURED_IPC_ENV]: '1' } : {})
   }
   deleteEnvKeys(env, ['ELECTRON_RUN_AS_NODE', 'BUN_BE_BUN', 'BUN_OPTIONS'])
+  env.BUN_OPTIONS = '--smol'
   return {
     program,
     args: buildOrcaInternalChildArgs('plugin-host-entry'),

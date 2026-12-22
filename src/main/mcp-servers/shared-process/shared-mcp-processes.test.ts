@@ -24,9 +24,10 @@ import { SharedMcpProcess } from './shared-mcp-process'
 import { SharedMcpProcesses } from './shared-mcp-processes'
 
 // A stdio MCP server whose one tool names the process that answered and its MARK env; it logs the
-// resource subscriptions it's asked for.
+// resource subscriptions it's asked for. With LINGER it outlives SIGTERM and its stdin ending.
 const SERVER = `
 require('node:fs').appendFileSync(process.argv[2], process.pid + '\\n')
+if (process.env.LINGER) { process.on('SIGTERM', () => {}); setInterval(() => {}, 60_000) }
 let buf = ''
 const send = (m) => process.stdout.write(JSON.stringify(m) + '\\n')
 process.stdin.on('data', (c) => {
@@ -42,7 +43,7 @@ process.stdin.on('data', (c) => {
     else send({ jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'no' } })
   }
 })
-process.stdin.on('end', () => process.exit(0))
+process.stdin.on('end', () => process.env.LINGER || process.exit(0))
 `
 
 const ID = 'server-0001'
@@ -56,6 +57,8 @@ describe('SharedMcpProcesses', () => {
   let stored: McpCommandServer | null
   let spawned: number
   let started: Promise<void>
+  let onServers: () => void
+  let onPrepare: (server: McpCommandServer) => void
   let processes: SharedMcpProcesses
   /** The relay's cut for every call, and the last call's handling. */
   let relay: { cut: AbortController; handling: Promise<void> }
@@ -67,11 +70,17 @@ describe('SharedMcpProcesses', () => {
     stored = { name: 'pid', command: 'node', args, env: { MARK: 'one' } }
     spawned = 0
     started = Promise.resolve()
+    onServers = () => {}
+    onPrepare = () => {}
     relay = { cut: new AbortController(), handling: Promise.resolve() }
     processes = new SharedMcpProcesses({
-      servers: async () => new Map(stored ? [[ID, stored]] : []),
+      servers: async () => {
+        onServers()
+        return new Map(stored ? [[ID, stored]] : [])
+      },
       prepare: async (server) => {
         spawned += 1
+        onPrepare(server)
         await started
         return {
           program: process.execPath,
@@ -208,6 +217,34 @@ describe('SharedMcpProcesses', () => {
     stored = null
     await expect(whoami(b.client)).rejects.toThrow()
     await stopped(second.pid)
+  })
+
+  it('starts no child while a stopped one still runs, though the start between them never began', async () => {
+    stored = { ...stored!, env: { MARK: 'one', LINGER: '1' } }
+    const first = await whoami((await connect()).client)
+    let firstAliveAtThree: boolean | undefined
+    onPrepare = (server) => {
+      if (server.env?.MARK === 'three') {
+        firstAliveAtThree = alive(first.pid)
+      }
+    }
+    const nextServersRead = () => new Promise<void>((resolve) => (onServers = resolve))
+    // 'two' stops the first child and waits for its exit; 'three' stops 'two' before it began.
+    stored = { ...stored!, env: { MARK: 'two' } }
+    let read = nextServersRead()
+    const second = postInitialize()
+    await read
+    stored = { ...stored!, env: { MARK: 'three' } }
+    read = nextServersRead()
+    const third = connect()
+    await read
+    await new Promise(setImmediate)
+    expect(firstAliveAtThree).not.toBe(true)
+    process.kill(first.pid, 'SIGKILL')
+    expect(await whoami((await third).client)).toMatchObject({ mark: 'three' })
+    expect(firstAliveAtThree).toBe(false)
+    expect(spawned).toBe(2)
+    await second.then((r) => r.text()).catch(() => {})
   })
 
   it('stops the child when the only agent gave up while it was starting', async () => {

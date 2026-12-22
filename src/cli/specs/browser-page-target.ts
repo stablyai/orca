@@ -11,6 +11,7 @@ const NOT_PAGE_TARGETED = new Set([
   'tab profile list',
   'tab profile create',
   'tab profile delete',
+  'tab profile set-default',
   'browser identity get',
   'browser identity set',
   'cookie sources'
