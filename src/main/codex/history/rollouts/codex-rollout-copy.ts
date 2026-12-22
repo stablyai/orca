@@ -80,23 +80,13 @@ export async function linkStagedRollout(
  */
 export async function copyCodexRolloutWithoutOverwrite(
   sourcePath: string,
-  targetPath: string,
-  assertCurrent?: () => void
+  targetPath: string
 ): Promise<'copied' | 'existing'> {
   const temporaryPath = join(dirname(targetPath), `.orca-backfill-${randomUUID()}.tmp`)
   const source = await stat(sourcePath, { bigint: true })
   try {
-    assertCurrent?.()
     await stageRolloutCopy(source, sourcePath, temporaryPath)
-    assertCurrent?.()
-    const result = await linkStagedRollout(temporaryPath, targetPath, () => {
-      assertCurrent?.()
-      return true
-    })
-    if (result === 'refused') {
-      throw new Error('Rollout installation cancelled')
-    }
-    return result
+    return await linkStagedRollout(temporaryPath, targetPath)
   } finally {
     try {
       await removeStagedCopy(temporaryPath)
