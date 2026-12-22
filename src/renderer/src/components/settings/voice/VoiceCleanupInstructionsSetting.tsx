@@ -72,6 +72,7 @@ export function VoiceCleanupInstructionsSetting({
         />
         {draftChanged ? (
           <FieldResetButton
+            fieldLabel={label}
             placement="top-right"
             onReset={() => setDraft(BUILT_IN_DICTATION_CLEANUP_INSTRUCTIONS)}
           />

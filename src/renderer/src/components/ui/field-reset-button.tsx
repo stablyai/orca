@@ -7,8 +7,14 @@ import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip'
 export type FieldResetButtonProps = {
   onReset: () => void
   disabled?: boolean
-  /** Defaults to "Reset to default". */
+  /** Names the field for screen readers: "Reset <field> to default". */
+  fieldLabel?: string
+  /** Replaces the accessible name built from `fieldLabel`. */
   ariaLabel?: string
+  /** Defaults to "Reset to default". */
+  tooltip?: string
+  /** For fields that save on blur and remount: a press must not blur the field and lose the click. */
+  keepFieldFocus?: boolean
   /** Anchor inside a `relative` field wrapper: centered for inputs, top-right for textareas. */
   placement?: 'center' | 'top-right'
   className?: string
@@ -18,12 +24,20 @@ export type FieldResetButtonProps = {
 export function FieldResetButton({
   onReset,
   disabled,
+  fieldLabel,
   ariaLabel,
+  tooltip,
+  keepFieldFocus = false,
   placement = 'center',
   className
 }: FieldResetButtonProps): React.JSX.Element {
   const t = useTranslate()
-  const label = t('auto.components.sidebar.HostRenameDialog.4d5e6f7a8b', 'Reset to default')
+  const label = tooltip ?? t('components.ui.fieldReset.toDefault', 'Reset to default')
+  const fieldName = fieldLabel
+    ? t('components.ui.fieldReset.fieldToDefault', 'Reset {{field}} to default', {
+        field: fieldLabel
+      })
+    : label
 
   return (
     <Tooltip>
@@ -33,13 +47,14 @@ export function FieldResetButton({
           variant="ghost-muted"
           size="icon-xs"
           disabled={disabled}
-          aria-label={ariaLabel ?? label}
+          aria-label={ariaLabel ?? fieldName}
           className={cn(
             'absolute',
             // Top-right clears a classic textarea scrollbar.
             placement === 'top-right' ? 'top-1.5 right-4' : 'top-1/2 right-1 -translate-y-1/2',
             className
           )}
+          onMouseDown={keepFieldFocus ? (event) => event.preventDefault() : undefined}
           onClick={onReset}
         >
           <RotateCcw className="size-3" />

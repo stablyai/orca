@@ -243,6 +243,7 @@ export function TerminalAdvancedSection({
                 />
                 {wordSeparatorChanged ? (
                   <FieldResetButton
+                    fieldLabel={wordSeparatorsLabel}
                     onReset={() => commitWordSeparatorDraft(TERMINAL_DEFAULT_WORD_SEPARATOR)}
                   />
                 ) : null}

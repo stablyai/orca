@@ -170,16 +170,17 @@ function LocalWorkspaceDirectorySetting({
     }
   }
 
+  const directoryLabel = t(
+    'auto.components.settings.GeneralWorkspaceSettingsSection.9d0ef6a2a6',
+    'Workspace directory'
+  )
   // Match sidebar multi-host gating; local-only users need no scope picker.
   const showScopePicker = hostOptions.some((host) => host.id !== LOCAL_EXECUTION_HOST_ID)
 
   return (
     <SearchableSetting
       id={GENERAL_SETTING_ANCHORS.folder}
-      title={t(
-        'auto.components.settings.GeneralWorkspaceSettingsSection.9d0ef6a2a6',
-        'Workspace directory'
-      )}
+      title={directoryLabel}
       description={t(
         'auto.components.settings.GeneralWorkspaceSettingsSection.a246f5ce6f',
         'Where Orca creates workspace folders.'
@@ -188,12 +189,7 @@ function LocalWorkspaceDirectorySetting({
       className="space-y-2 py-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Label htmlFor={inputId}>
-          {t(
-            'auto.components.settings.GeneralWorkspaceSettingsSection.9d0ef6a2a6',
-            'Workspace directory'
-          )}
-        </Label>
+        <Label htmlFor={inputId}>{directoryLabel}</Label>
         {showScopePicker && (
           <div className="flex max-w-full flex-wrap items-center gap-1.5">
             <Label htmlFor={scopeId} variant="settings">
@@ -244,7 +240,7 @@ function LocalWorkspaceDirectorySetting({
             adornment={hasOverride ? 'trailing' : 'none'}
             density="smallNarrow"
           />
-          {hasOverride && <FieldResetButton onReset={resetOverride} />}
+          {hasOverride && <FieldResetButton fieldLabel={directoryLabel} onReset={resetOverride} />}
         </div>
         <Button
           variant="outline"

@@ -26946,6 +26946,10 @@
       "dialog": {
         "cancel": "Cancel",
         "tryAgain": "Try again"
+      },
+      "fieldReset": {
+        "fieldToDefault": "Reset {{field}} to default",
+        "toDefault": "Reset to default"
       }
     },
     "terminal": {

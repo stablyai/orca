@@ -26328,6 +26328,10 @@
       "dialog": {
         "cancel": "Cancelar",
         "tryAgain": "Reintentar"
+      },
+      "fieldReset": {
+        "fieldToDefault": "Restablecer {{field}} al valor predeterminado",
+        "toDefault": "Restablecer al valor predeterminado"
       }
     },
     "notes": {

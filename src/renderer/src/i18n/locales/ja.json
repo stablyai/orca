@@ -25869,6 +25869,10 @@
       "dialog": {
         "cancel": "キャンセル",
         "tryAgain": "再試行"
+      },
+      "fieldReset": {
+        "fieldToDefault": "{{field}} をデフォルトにリセット",
+        "toDefault": "デフォルトに戻す"
       }
     },
     "notes": {

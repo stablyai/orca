@@ -25858,6 +25858,10 @@
       "dialog": {
         "cancel": "취소",
         "tryAgain": "다시 시도"
+      },
+      "fieldReset": {
+        "fieldToDefault": "{{field}}을(를) 기본값으로 재설정",
+        "toDefault": "기본값으로 재설정"
       }
     },
     "notes": {

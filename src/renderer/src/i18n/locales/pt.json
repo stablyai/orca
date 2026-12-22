@@ -28320,6 +28320,10 @@
       "dialog": {
         "cancel": "Cancelar",
         "tryAgain": "Tentar novamente"
+      },
+      "fieldReset": {
+        "fieldToDefault": "Redefinir {{field}} para o padrão",
+        "toDefault": "Restaurar padrão"
       }
     },
     "bots": {

@@ -26984,6 +26984,10 @@
       "dialog": {
         "cancel": "Annuler",
         "tryAgain": "Réessayer"
+      },
+      "fieldReset": {
+        "fieldToDefault": "Réinitialiser {{field}} à la valeur par défaut",
+        "toDefault": "Rétablir la valeur par défaut"
       }
     },
     "notes": {

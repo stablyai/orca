@@ -31,6 +31,8 @@ export function AgentCommandOverrideInput({
   const [cmdDraft, setCmdDraft] = useState(draftSeed)
   const { pending, write } = useAgentLaunchFieldWrite()
   const noteId = useId()
+  const trimmedDraft = cmdDraft.trim()
+  const draftIsDefault = !trimmedDraft || trimmedDraft === defaultCmd
   const resetCmd = (): void =>
     write(
       '',
@@ -41,15 +43,14 @@ export function AgentCommandOverrideInput({
     if (disabled || pending) {
       return
     }
-    const trimmed = cmdDraft.trim()
-    if (!trimmed || trimmed === defaultCmd) {
+    if (draftIsDefault) {
       resetCmd()
     } else {
-      write(trimmed, () => onSaveOverride(trimmed))
+      write(trimmedDraft, () => onSaveOverride(trimmedDraft))
     }
   }
 
-  const showReset = Boolean(cmdOverride) && !disabled
+  const showReset = !draftIsDefault && !disabled
   const commandLabel = t('auto.components.settings.AgentsPane.2e45ca29b6', 'Command')
 
   return (
@@ -83,7 +84,9 @@ export function AgentCommandOverrideInput({
           adornment={showReset ? 'trailing' : 'none'}
           className="h-7"
         />
-        {showReset && <FieldResetButton onReset={resetCmd} />}
+        {showReset && (
+          <FieldResetButton fieldLabel={commandLabel} keepFieldFocus onReset={resetCmd} />
+        )}
       </div>
       {note ? (
         <p id={noteId} className="text-2xs text-muted-foreground">
@@ -129,10 +132,8 @@ export function AgentDefaultArgsInput({
   const chipButtonRef = useRef<HTMLButtonElement>(null)
   const argsDraft = onDraftChange ? argsOverride : (draft ?? argsOverride)
   const { pending, write } = useAgentLaunchFieldWrite()
-  const showReset =
-    argsOverride !== defaultArgs ||
-    argsDraft !== defaultArgs ||
-    Boolean(onResetArgs && choiceChips?.length)
+  const argumentsLabel = t('auto.components.settings.AgentsPane.cfb3f35775', 'Arguments')
+  const showReset = argsDraft !== defaultArgs || Boolean(onResetArgs && choiceChips?.length)
   const chipFlags = choiceChips?.map((chip) => chip.flag).join(' ')
   useLayoutEffect(() => {
     const input = inputRef.current
@@ -171,16 +172,12 @@ export function AgentDefaultArgsInput({
 
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      {hideLabel ? null : (
-        <span className="text-xs text-muted-foreground">
-          {t('auto.components.settings.AgentsPane.cfb3f35775', 'Arguments')}
-        </span>
-      )}
+      {hideLabel ? null : <span className="text-xs text-muted-foreground">{argumentsLabel}</span>}
       <div className="relative min-w-0">
         <div
           className={cn(
             'scrollbar-sleek relative max-h-42 min-h-7 min-w-0 overflow-x-hidden overflow-y-auto rounded-md border border-input px-3 py-0.75 shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30',
-            showReset && 'pr-8'
+            showReset && 'pr-10'
           )}
           onBlur={(event) => {
             if (
@@ -223,7 +220,7 @@ export function AgentDefaultArgsInput({
             value={argsDraft}
             disabled={disabled}
             readOnly={pending}
-            aria-label={t('auto.components.settings.AgentsPane.cfb3f35775', 'Arguments')}
+            aria-label={argumentsLabel}
             onChange={(event) =>
               (onDraftChange ?? setDraft)(event.target.value.replace(/[\r\n]/g, ''))
             }
@@ -268,7 +265,8 @@ export function AgentDefaultArgsInput({
         {showReset && (
           <FieldResetButton
             placement="top-right"
-            className="top-0.5 right-1"
+            className="top-0.5"
+            fieldLabel={argumentsLabel}
             disabled={disabled}
             onReset={() => {
               if (!onDraftChange) {
@@ -325,7 +323,7 @@ export function AgentDefaultEnvInput({
     }
   }
 
-  const showReset = draftSeed !== defaultEnvText || envDraft !== defaultEnvText
+  const showReset = envDraft !== defaultEnvText
   const environmentLabel = t('auto.components.settings.AgentsPane.8fbe1f37c1', 'Environment')
 
   return (
@@ -366,6 +364,7 @@ export function AgentDefaultEnvInput({
         />
         {showReset && (
           <FieldResetButton
+            fieldLabel={environmentLabel}
             onReset={() => {
               setDraft(envDraft)
               write(

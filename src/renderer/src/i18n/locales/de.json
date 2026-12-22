@@ -26948,6 +26948,10 @@
       "dialog": {
         "cancel": "Abbrechen",
         "tryAgain": "Erneut versuchen"
+      },
+      "fieldReset": {
+        "fieldToDefault": "{{field}} auf Standard zurücksetzen",
+        "toDefault": "Auf Standard zurücksetzen"
       }
     },
     "notes": {

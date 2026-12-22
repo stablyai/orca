@@ -40,6 +40,7 @@ export function AgentSessionSourceHomeInput({
   const commit = (): void => {
     onSave(draft.trim())
   }
+  const showReset = draft.trim() !== ''
   const label = t(
     'auto.components.settings.AgentsPane.codexSessionSource',
     'Import Codex conversations from'
@@ -89,11 +90,13 @@ export function AgentSessionSourceHomeInput({
           placeholder={runtimeLabel}
           spellCheck={false}
           variant="code"
-          adornment={value.trim() ? 'trailing' : 'none'}
+          adornment={showReset ? 'trailing' : 'none'}
           className="h-7"
         />
-        {value.trim() && (
+        {showReset && (
           <FieldResetButton
+            fieldLabel={label}
+            keepFieldFocus
             onReset={() => {
               onSave('')
               setDraft('')

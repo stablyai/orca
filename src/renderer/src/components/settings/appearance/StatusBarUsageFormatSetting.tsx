@@ -138,7 +138,10 @@ export function StatusBarUsageFormatSetting({
           onChange={(event) => onChange({ ...format, template: event.target.value })}
         />
         {hasTemplate ? (
-          <FieldResetButton onReset={() => onChange({ ...format, template: '' })} />
+          <FieldResetButton
+            fieldLabel={entry.title}
+            onReset={() => onChange({ ...format, template: '' })}
+          />
         ) : null}
       </div>
       <div className="space-y-1 text-[11px] text-muted-foreground">

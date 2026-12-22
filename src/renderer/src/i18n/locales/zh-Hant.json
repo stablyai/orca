@@ -26938,6 +26938,10 @@
       "dialog": {
         "cancel": "取消",
         "tryAgain": "再試一次"
+      },
+      "fieldReset": {
+        "fieldToDefault": "將 {{field}} 重設為預設",
+        "toDefault": "重設為預設值"
       }
     },
     "notes": {

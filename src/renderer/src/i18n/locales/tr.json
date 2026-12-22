@@ -26887,6 +26887,10 @@
       "dialog": {
         "cancel": "İptal",
         "tryAgain": "Tekrar dene"
+      },
+      "fieldReset": {
+        "fieldToDefault": "{{field}} ayarını varsayılana sıfırla",
+        "toDefault": "Varsayılana sıfırla"
       }
     },
     "RepositoryBrowserProfileSection": {

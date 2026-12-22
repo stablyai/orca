@@ -27963,6 +27963,10 @@
       "dialog": {
         "cancel": "Отмена",
         "tryAgain": "Повторить"
+      },
+      "fieldReset": {
+        "fieldToDefault": "Сбросить «{{field}}» к значению по умолчанию",
+        "toDefault": "Сбросить до значения по умолчанию"
       }
     },
     "notes": {

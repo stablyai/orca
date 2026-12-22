@@ -25831,6 +25831,10 @@
       "dialog": {
         "cancel": "取消",
         "tryAgain": "重试"
+      },
+      "fieldReset": {
+        "fieldToDefault": "将 {{field}} 重置为默认",
+        "toDefault": "重置为默认值"
       }
     },
     "terminal": {
