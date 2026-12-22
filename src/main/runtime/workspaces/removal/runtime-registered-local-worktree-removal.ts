@@ -168,6 +168,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     repo,
     registeredWorktree,
     force: args.force,
+    discardSubmoduleWork: args.allowUnverifiedPtyStop === true,
     localOptions,
     hasLocalOptions: args.hasLocalOptions,
     checkoutGuard: args.target.checkoutGuard,
@@ -240,7 +241,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         refreshed,
         gate,
         stopSignal,
-        guard.verify,
+        prepared.verifyBeforeDelete,
         guard.markerOptions
       )
     if (!background) {
