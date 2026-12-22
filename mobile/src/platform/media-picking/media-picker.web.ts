@@ -186,13 +186,19 @@ function recentPhotosPicker(verbs: NativeVerbs): MediaPicker['pickRecentPhotos']
     return null
   }
   return async () => {
-    const { items } = await verbs.pickRecentPhotos()
+    const { items } = await verbs.pickRecentPhotos().catch((error: unknown) => {
+      throw mapImageMediaVerbError(error)
+    })
     if (items.length === 0) {
       return null
     }
+    const skipped = await captureLastPickSkipped(verbs)
     return {
       recentPhotos: {
-        [Symbol.asyncIterator]: () => readPicked(verbs, items, 'library')
+        [Symbol.asyncIterator]: async function* () {
+          yield* readPicked(verbs, items, 'library')
+          throwSkippedImageError(skipped)
+        }
       },
       // Releasing a handle the reader already released is a normal false.
       release: () => void releaseAllStagedMedia(verbs, items)

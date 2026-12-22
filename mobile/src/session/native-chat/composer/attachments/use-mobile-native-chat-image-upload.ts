@@ -107,6 +107,7 @@ export function useMobileNativeChatImageUpload(args: {
         countNativeChatDraftImagesInFlight(destination.scope)
       // Refuse before opening the picker or mutating pending state when no slot is left.
       if (availableSlots() < 1) {
+        release?.()
         onError?.()
         showToast(
           translate(

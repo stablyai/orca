@@ -21,7 +21,10 @@ import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { LIST_LEADING_INSET, ListGroup, ListRow } from '../../../../components/list/ListGroup'
 import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
 import { useMediaPicker } from '../../../../platform/media-picking/media-picker'
-import type { MobileComposerImagePick } from '../../../../platform/media-picking/media-picker-contract'
+import type {
+  MobileComposerImagePick,
+  MobileRecentPhotoPick
+} from '../../../../platform/media-picking/media-picker-contract'
 import { MobileRecentPhotosSheet } from './MobileRecentPhotosSheet'
 import {
   COMPOSER_CONTROL_HIT_SLOP,
@@ -39,6 +42,15 @@ type AddSheet = {
   openFileMenu: () => void
   openSlashMenu: (kind: 'skill' | 'command') => void
   skillCount: number
+}
+
+function failedRecentPhotoPick(error: unknown): MobileRecentPhotoPick {
+  return {
+    recentPhotos: {
+      [Symbol.asyncIterator]: () => ({ next: () => Promise.reject(error) })
+    },
+    release: () => {}
+  }
 }
 
 /** The composer's + button: the add-to-message sheet in a structured chat, else the photo library. */
@@ -86,7 +98,8 @@ export function MobileNativeChatComposerAttachButton({
         ? () => {
             pickRecentPhotos().then(
               (pick) => pick && onAttachImages(pick),
-              (error: unknown) => console.warn('[add-to-message] recent photos failed', error)
+              // The upload's own error toast explains a refused pick, such as an oversized photo.
+              (error: unknown) => onAttachImages(failedRecentPhotoPick(error))
             )
           }
         : undefined
