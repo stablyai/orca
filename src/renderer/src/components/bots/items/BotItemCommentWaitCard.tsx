@@ -25,7 +25,7 @@ export function BotItemCommentWaitCard({
   held: boolean
   onShown: (commentId: string) => void
 }): React.JSX.Element {
-  const text = useBotItemCommentWait(bot, item, comment)
+  const text = useBotItemCommentWait(bot, item, comment, held)
   const [lastText, setLastText] = useState(text)
   if (text !== null && text !== lastText) {
     setLastText(text)

@@ -8,8 +8,8 @@ import {
   botItemCommentWaitText
 } from '../../../../../shared/bots/bot-item-comment-wait'
 import {
-  BOT_ITEM_COMMENT_CUE_DELAY_MS,
-  createBotItemSendingCueHook
+  createBotItemSendingCueHook,
+  SENDING_CUE_DELAY_MS
 } from '../../../../../shared/bots/bot-item-pending-comment-row'
 import { useSessionFeed } from '../../native-chat/session/status/structured-agent-session-status-hooks'
 
@@ -19,15 +19,18 @@ const useBotItemSendingCue = createBotItemSendingCueHook({ useEffect, useState }
 export function useBotItemCommentWait(
   bot: BotOnHost,
   item: BotItem,
-  comment: BotItemEvent
+  comment: BotItemEvent,
+  sentHere: boolean
 ): string | null {
   const t = useTranslate()
   const now = useNow(60_000)
   const mail = botItemCommentMailOf(item, comment)
   const sessionId = mail?.sessionId ?? ''
   const { feed, subscribe } = useSessionFeed(sessionId, botTarget(bot))
-  // A paired host's clock can run ahead of this one.
-  const [showAt] = useState(() => Math.min(comment.at, Date.now()) + BOT_ITEM_COMMENT_CUE_DELAY_MS)
+  // A paired host's clock can differ from this one's.
+  const [showAt] = useState(
+    () => (sentHere ? Date.now() : Math.min(comment.at, Date.now())) + SENDING_CUE_DELAY_MS
+  )
   const shown = useBotItemSendingCue(showAt)
   const text = useSyncExternalStore(subscribe, () =>
     botItemCommentWaitText(mail, comment.at, feed.getSnapshot().get(sessionId), now, t)
