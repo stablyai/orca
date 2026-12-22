@@ -237,9 +237,10 @@ export class TerminalUsageLimit {
       !entry.superseded &&
       this.deps.now() < deadline &&
       isTerminalPaneCurrent(this.deps, isAgentPaneIdlePhase, terminal, pane, entry.stateStartedAt)
+    const captured = worker ?? capture?.(pane)
     return continueLimitedTerminal({
-      dispatchId: capture ? (entry.dispatchId ?? null) : undefined,
-      worker: worker ?? capture?.(pane),
+      dispatchId: entry.dispatchId === undefined ? captured?.dispatchId : entry.dispatchId,
+      worker: captured,
       inFlightMap: this.inFlightSwitchByProvider,
       pendingOnwardByPane: this.pendingOnwardByPane,
       row,

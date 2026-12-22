@@ -1,5 +1,6 @@
 import { expect, vi } from 'vitest'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
+import SyncDatabase from '../../../sqlite/sync-database'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -95,9 +96,13 @@ export const makeMockRuntime = (
 const coldCases = [
   ['no file', 'ordinary'],
   ['cold empty', 'ordinary'],
+  ['locked file', 'ordinary'],
   ['cold assigned', 'continued', 'reattach'],
   ['opens empty', 'ordinary'],
-  ['opens assigned', 'untouched']
+  ['opens assigned', 'continued'],
+  ['opens during stop', 'continued'],
+  ['opens after stop', 'continued'],
+  ['opens at spawn', 'continued']
 ] as const
 
 export const restartCases = [
@@ -152,6 +157,11 @@ export function restartMover(
     if (scenario !== 'no file') {
       db.db.prepare('VACUUM INTO ?').run(file)
     }
+    if (scenario === 'locked file') {
+      const lock = new SyncDatabase(file)
+      lock.exec('BEGIN EXCLUSIVE')
+      db.onClose(() => lock.close())
+    }
     runtime['_orchestrationDb'] = null
     runtime['orchestrationDbServicesStarted'] = false
     db.onClose(() => {
@@ -163,7 +173,7 @@ export function restartMover(
     })
     runtime['orchestrationDbPath'] = vi.fn(() => file)
   }
-  return new AutomaticPaneMover({
+  const mover = new AutomaticPaneMover({
     paneRestartDispatchId: (key) => runtime.paneRestartDispatchId(key),
     capturePaneRestartWorker: (p) => runtime.capturePaneRestartWorker(p),
     isSwitchingEnabled: () => true,
@@ -172,23 +182,34 @@ export function restartMover(
     restartRefusalBeforeStop: () => null,
     restartAgentPaneInPlace: (...args) => runtime.restartAgentPaneInPlace(...args)
   })
+  const openAt = (step: (typeof coldCases)[number][0]) => {
+    if (scenario === step) {
+      runtime.getExistingOrchestrationDbForReceipts()
+    }
+  }
+  return { mover, openAt }
 }
 
 export function expectRestartDatabase(
   runtime: OrcaRuntimeService,
   scenario: (typeof restartCases)[number][0],
-  paneKey: string,
   dispatchId: string,
-  expected: (typeof restartCases)[number][1]
+  expected: (typeof restartCases)[number][1],
+  heldBeforeExit: boolean
 ) {
-  if (scenario === 'cold empty' || scenario === 'no file') {
+  if (expected === 'continued' || expected === 'ordinary') {
+    expect(heldBeforeExit).toBe(expected === 'continued' && !scenario.startsWith('opens '))
+  }
+  if (scenario === 'cold empty' || scenario === 'no file' || scenario === 'locked file') {
     expect(runtime['orchestrationDbPath']).not.toHaveBeenCalled()
     expect(runtime['_orchestrationDb']).toBeNull()
   } else if (expected === 'continued') {
     const assignment = runtime['_orchestrationDb']?.getDispatchContextById(dispatchId)
-    expect(assignment?.process_incarnation).toBe('pty-new:inc-new')
-  } else if (scenario === 'opens assigned') {
-    expect(runtime['_orchestrationDb']?.getActiveDispatchForPane(paneKey)?.id).toBe(dispatchId)
+    const afterExit = scenario === 'opens after stop' || scenario === 'opens at spawn'
+    expect(assignment?.status).toBe('dispatched')
+    expect(assignment?.process_incarnation).toBe(
+      afterExit ? 'pty-mailbox:mailbox-incarnation' : 'pty-new:inc-new'
+    )
   }
 }
 
