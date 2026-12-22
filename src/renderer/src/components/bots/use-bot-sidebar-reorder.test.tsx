@@ -103,7 +103,7 @@ const FOLDER_LAYOUT: FolderLayout = {
 const FOLDER_ENTRIES = [...ENTRIES, makeEntry('bot-4', 'Delta', 3)]
 const FOLDER_ROWS = [{ id: 'folder:f' }, ...FOLDER_ENTRIES]
 
-function FolderHarness({ selected, onDrag }: { selected: number[]; onDrag: (d: unknown) => void }) {
+function FolderHarness({ selected }: { selected: number[] }) {
   const listRef = useRef<HTMLDivElement | null>(null)
   const reorder = useBotSidebarReorder(FOLDER_ENTRIES, listRef, true, true, {
     layout: FOLDER_LAYOUT,
@@ -113,11 +113,14 @@ function FolderHarness({ selected, onDrag }: { selected: number[]; onDrag: (d: u
     selectedEntries: selected.map((index) => FOLDER_ENTRIES[index]!),
     clearSelection: () => {}
   })
-  onDrag(reorder.listDrag)
+  const { slot, grabbedStays, lifted } = reorder.listDrag ?? {}
   return (
     <>
       <div data-testid="header" data-sidebar-section-header="bots" />
       <div ref={listRef} data-testid="bot-list">
+        <output>
+          {JSON.stringify({ slot, grabbedStays, lifted: [...(lifted?.keys() ?? [])] })}
+        </output>
         <div data-bot-rows="">
           {FOLDER_ROWS.filter(({ id }) => !reorder.listDrag?.lifted.has(id)).map(({ id }) => (
             <div
@@ -164,8 +167,7 @@ describe('dragging several bots with folders', () => {
   })
 
   async function drag(selected: number[], grabbed: number, over: string, clientY: number) {
-    let shown: unknown
-    const view = render(<FolderHarness selected={selected} onDrag={(next) => (shown = next)} />)
+    const view = render(<FolderHarness selected={selected} />)
     document.elementFromPoint = () => view.getByTestId(over)
     const frames: FrameRequestCallback[] = []
     vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame))
@@ -179,7 +181,7 @@ describe('dragging several bots with folders', () => {
       window.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientY }))
     })
     await act(async () => frames.splice(0).forEach((frame) => frame(16)))
-    const result = shown
+    const result: unknown = JSON.parse(view.getByRole('status').textContent ?? '')
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     })
@@ -196,7 +198,7 @@ describe('dragging several bots with folders', () => {
     // Leaving the folder moves Alpha; Beta is loose already.
     expect(await drag([0, 1], 1, 'header', 40)).toMatchObject({
       grabbedStays: true,
-      lifted: new Map([['local/bot-1', 0]])
+      lifted: ['local/bot-1']
     })
   })
 })
