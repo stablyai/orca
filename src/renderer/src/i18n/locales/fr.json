@@ -3049,10 +3049,6 @@
           "bots": "bots",
           "items": "éléments"
         }
-      },
-      "threadsView": {
-        "title": "Vue des fils",
-        "description": "Afficher dans la barre latérale les conversations avec les agents de tous les espaces de travail."
       }
     },
     "recoverServer": {
@@ -10823,8 +10819,8 @@
             "shellEnvTitle": "Partager les variables du shell avec les chats",
             "shellEnvCopy": "Claude et Codex héritent de toutes les variables exportées du shell de connexion. Désactivez pour choisir celles à partager.",
             "shellEnvToggleLabel": "Activer l'utilisation de l'environnement de votre shell",
-            "resumeTitle": "Reprendre les chats en cours au redémarrage",
-            "resumeCopy": "Reprenez les chats qui étaient en cours lorsque Orca a été fermé ou mis à jour.",
+            "resumeTitle": "Reprendre les agents en cours au redémarrage",
+            "resumeCopy": "Reprenez les chats interrompus au redémarrage d’Orca. Au redémarrage de cet ordinateur, rouvrez aussi les agents de terminal compatibles et demandez à ceux qui travaillaient de continuer.",
             "resumeToggleLabel": "Activer la reprise automatique après un redémarrage"
           },
           "agentDashboard": {
@@ -36675,7 +36671,9 @@
     "expand": "Développer les fils",
     "collapse": "Réduire les fils",
     "reopen": "Rouvrir le fil",
-    "markDone": "Marquer comme terminé",
+    "moveToDone": "Déplacer vers Terminés",
+    "finished": "Agent terminé",
+    "finishedUnread": "Agent terminé · Non lu",
     "delete": "Supprimer le fil",
     "deleteTitle": "Supprimer le fil « {{title}} » ?",
     "deleteClosed": "Le fil sera retiré de la barre latérale. Les sessions enregistrées et les fichiers de l’espace de travail seront conservés.",

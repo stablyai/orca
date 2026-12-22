@@ -11,6 +11,7 @@ import { asLarkNumber, asLarkString } from './lark-http-transport'
 import {
   extractLarkMessageText,
   isLarkAddressedToOther,
+  larkConversationExternalId,
   parseLarkConversationExternalId
 } from './lark-message-text'
 import { LarkPairingCodeBook } from './lark-pairing-codes'
@@ -151,10 +152,16 @@ export class LarkRouter {
     }
     const attachments =
       text === null ? listLarkMessageAttachments(event.msgType, event.content) : []
-    const decision = this.admission.evaluate(bot, app.ownerOpenId, {
+    const muteThreadId = isGroup ? (thread?.threadId ?? event.threadId ?? event.rootId) : undefined
+    const decision = await this.admission.evaluateThread(bot, app.ownerOpenId, {
       accountId: app.appId,
       botSenderId: app.botOpenId,
-      place: { kind: isGroup ? 'group' : 'dm', chatId: event.chatId, threadId: thread?.threadId },
+      place: {
+        kind: isGroup ? 'group' : 'dm',
+        chatId: event.chatId,
+        threadId: thread?.threadId,
+        externalId: muteThreadId ? larkConversationExternalId(app.appId, muteThreadId) : undefined
+      },
       author,
       text,
       hasContent: text !== null || attachments.some((a) => a.kind !== 'unsupported'),

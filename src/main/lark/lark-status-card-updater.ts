@@ -13,6 +13,7 @@ import {
 } from './lark-bridge-delivery'
 import { buildNoteCard, buildSettledStatusCard, type LarkCard2 } from './lark-cards'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
+import { larkMentionText } from './lark-mentions'
 import type { LarkReplyDrainer } from './lark-reply-drainer'
 import type { LarkRestClient } from './lark-rest-client'
 import { isLarkSendPermissionError, type LarkSendOutcome } from './lark-send-permission'
@@ -97,6 +98,9 @@ export async function deliverLarkTurnReply(params: {
     )
     return
   }
+  // Before the fold, so the answer follows it at once.
+  const answer =
+    outcome === 'no_answer' ? undefined : await larkMentionText(client, target, markdown)
   let folded = false
   if (claimed && !claimed.alreadyPatched) {
     folded = await updater(true)!(
@@ -109,19 +113,14 @@ export async function deliverLarkTurnReply(params: {
   const legacyInPlace = claimed?.alreadyPatched
     ? { statusCardMessageId: claimed.messageId, updateStatusCard: updater() }
     : undefined
-  if (outcome === 'no_answer') {
-    await deliverLarkCard(client, target, buildNoteCard(markdown), {
-      ...replyOpts,
-      ...legacyInPlace
-    })
+  const options = { ...replyOpts, ...legacyInPlace }
+  if (!answer) {
+    await deliverLarkCard(client, target, buildNoteCard(markdown), options)
     return
   }
   const footerText = resolveLarkAnswerFooter(target.botName, fill, folded)
-  const sentId = await deliverLarkAnswer(client, target, markdown, footerText, {
-    ...replyOpts,
-    ...legacyInPlace
-  })
-  recordLarkSentReply(sentId, markdown)
+  const sentId = await deliverLarkAnswer(client, target, { ...answer, footerText }, options)
+  recordLarkSentReply(sentId, answer.plain)
 }
 
 /** Handles a direct (non-stateOnly) turn-ended event through the same outcome/delivery path as the outbox. */

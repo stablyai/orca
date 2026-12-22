@@ -3418,10 +3418,6 @@
           "bots": "bots",
           "items": "Einträge"
         }
-      },
-      "threadsView": {
-        "title": "Thread-Ansicht",
-        "description": "Agentengespräche aus allen Arbeitsbereichen in der Seitenleiste anzeigen."
       }
     },
     "recoverServer": {
@@ -11028,8 +11024,8 @@
           "dd6f0a1d45": "Haustier",
           "0e89a574ae": "Schwebendes animiertes Haustier unten rechts.",
           "nativeChat": {
-            "resumeTitle": "Laufende Chats nach Neustart fortsetzen",
-            "resumeCopy": "Chats fortsetzen, die beim Beenden oder Aktualisieren von Orca noch gearbeitet haben.",
+            "resumeTitle": "Laufende Agenten nach Neustart fortsetzen",
+            "resumeCopy": "Unterbrochene Chats beim Neustart von Orca fortsetzen. Nach einem Neustart dieses Computers auch unterstützte Terminal-Agenten wieder öffnen und zuvor arbeitende Agenten zum Fortfahren auffordern.",
             "resumeToggleLabel": "Automatisches Fortsetzen nach einem Neustart umschalten",
             "shellEnvNamesLabel": "Zu übergebende Shell-Variablen",
             "shellEnvNamePlaceholder": "Variablenname",
@@ -36011,7 +36007,9 @@
     "expand": "Threads ausklappen",
     "collapse": "Threads einklappen",
     "reopen": "Thread erneut öffnen",
-    "markDone": "Als erledigt markieren",
+    "moveToDone": "Nach „Erledigt“ verschieben",
+    "finished": "Agent fertig",
+    "finishedUnread": "Agent fertig · Ungelesen",
     "delete": "Thread löschen",
     "deleteTitle": "Thread „{{title}}“ löschen?",
     "deleteClosed": "Der Thread wird aus der Seitenleiste entfernt. Gespeicherte Sitzungen und Dateien im Arbeitsbereich bleiben erhalten.",

@@ -4,6 +4,7 @@ export type { LarkReplyDrainerDeps, FilledRow }
 import { SingleCardHandoffs } from './lark-single-card-handoffs'
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
+import { notifyLocalLeaveLineTaken } from '../external-conversations/external-conversation-leave-lines'
 import {
   drainLocalReplies,
   localReplyText
@@ -144,8 +145,13 @@ export class LarkReplyDrainer {
             hadFailure = true
             console.warn('[lark-bridge] reply delivery failed; will retry', { appId, error })
           },
-          (_first, ids) => {
+          (first, ids) => {
             void this.deps.clearAckReactions?.(appId, ids)?.catch(() => undefined)
+            notifyLocalLeaveLineTaken(
+              'lark',
+              first.conversation.externalId,
+              first.fill.turnStartedAt
+            )
           }
         )
         if (stale() || paused()) {
