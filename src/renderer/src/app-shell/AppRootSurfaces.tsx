@@ -203,7 +203,9 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
           </ModalBoundary>
         ) : null}
         <AgentCliUpdateFailedDialogHost />
-        <AiVaultHandoffDialogHost />
+        <Suspense fallback={null}>
+          <AiVaultHandoffDialogHost />
+        </Suspense>
         <AgentHookNotices />
         {/* The viewer must outlive the virtualized chat row that opened it. */}
         {activeModal === 'diagram-viewer' ? (

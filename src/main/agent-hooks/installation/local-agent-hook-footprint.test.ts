@@ -27,6 +27,7 @@ type StallState = {
 }
 type MockState = {
   home: string
+  rotateOnOpen?: string
   shortReadPath: string
   stall: StallState | null
   fsCalls: number
@@ -36,6 +37,7 @@ type MockState = {
 const { state, resetState } = vi.hoisted(() => {
   const fresh = (): MockState => ({
     home: '',
+    rotateOnOpen: undefined,
     shortReadPath: '',
     stall: null,
     fsCalls: 0,
@@ -77,6 +79,10 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     })
   const open: typeof actual.open = async (path, ...rest) => {
     state.fsCalls++
+    if (path === state.rotateOnOpen) {
+      await actual.rename(path, `${path}.bak`)
+      await actual.writeFile(path, '{}')
+    }
     const handle = await actual.open(path, ...rest)
     if (state.shortReadPath && String(path) === state.shortReadPath) {
       const target = state.shortReadPath
@@ -245,6 +251,20 @@ afterEach(() => {
 })
 
 describe('readLocalAgentHookFootprint', () => {
+  it('finds the first backup created as a listed agent file opens', async () => {
+    const { home, env } = makeTempHome()
+    const path = join(home, '.kiro', 'agents', 'custom.json')
+    writeFile(
+      path,
+      '{"hooks":[{"name":"orca-agent-status-SessionStart","action":{"command":"echo ok"}}]}'
+    )
+    state.rotateOnOpen = path
+    expect(await readLocalAgentHookFootprint({ homeDir: home, env, platform: 'linux' })).toBe(
+      'present'
+    )
+    expect(readFileSync(path, 'utf8')).toBe('{}')
+  })
+
   it('detects every file created or changed by each registry and plugin installer on its own', async () => {
     const registryMap = new Map<string, (typeof MANAGED_AGENT_HOOK_INSTALLERS)[number][1]>(
       MANAGED_AGENT_HOOK_INSTALLERS

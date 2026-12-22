@@ -8,7 +8,7 @@ export type AgentSessionCreateOperation = {
   readonly clientOperationId: string
   run<TResult>(
     invoke: (clientOperationId: string) => Promise<TResult>,
-    recover?: (error: RuntimeRpcCallError) => Promise<TResult>
+    recover?: (error: unknown) => Promise<TResult>
   ): Promise<TResult>
 }
 
@@ -39,6 +39,9 @@ export function createAgentSessionCreateOperation(): AgentSessionCreateOperation
             throw error
           }
         }
+      }
+      if (recover) {
+        return recover(lastError)
       }
       throw lastError
     }

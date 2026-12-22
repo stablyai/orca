@@ -182,12 +182,12 @@ export function guardAgentCreate(
     }
     throw new DOMException('Agent launch cancelled', 'AbortError')
   }
-  const recoverAgentCreate = async (error: RuntimeRpcCallError) => {
+  const recoverAgentCreate = async (error: unknown) => {
     if (!handoffReceipt?.createUnconfirmed) {
       throw error
     }
     // Never let a failed lookup authorize a legacy create or erase the original uncertainty.
-    const recovered = await replay(error.code)
+    const recovered = await replay(error instanceof RuntimeRpcCallError ? error.code : undefined)
     if (!recovered?.ok) {
       throw error
     }

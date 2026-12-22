@@ -194,7 +194,9 @@ export async function readTaskListRows(
   return {
     items: results
       .flatMap((result) => result.items)
-      .sort((a, b) => taskTime(b.updatedAt) - taskTime(a.updatedAt)),
+      .map((item) => ({ item, updatedAt: taskTime(item.updatedAt) }))
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .map(({ item }) => item),
     notice: failedCount > 0 ? buildPartialRepositoryNotice(failedCount, repos.length) : ''
   }
 }

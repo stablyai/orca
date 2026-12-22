@@ -47,7 +47,9 @@ it.each([
   ['lost after a dropped request on an older host', 'unconfirmed', 0],
   ['lost after a dropped reply on an older host', 'unconfirmed', 1],
   ['available after a dropped request', true, 1],
-  ['available after a dropped request and final lost response', 'unconfirmed', 1],
+  ['available after a dropped request and final lost response', 'unconfirmed', 1, true],
+  ['available after lookup following two lost replies', true, 1, true],
+  ['available with two lost replies on an older host', 'unconfirmed', 1],
   ['available with a lost legacy response', 'unconfirmed', 1],
   ['available with runtime_timeout', 'unconfirmed', 1, true],
   ['available with legacy remote_runtime_unavailable', 'unconfirmed', 1],
@@ -224,6 +226,9 @@ it.each([
           }
         }
         terminals.add(id)
+        if (destination.includes('two lost replies') && !params.clientOperationReplayOnly) {
+          throw new Error('Lost create reply')
+        }
         if (!dropped && destination.endsWith('following reply loss')) {
           dropped = true
           throw new Error('Lost first create reply')

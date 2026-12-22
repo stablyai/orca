@@ -21314,9 +21314,6 @@
           "4c22bc9913": "Harici otomasyon silindi.",
           "3a4c476aa0": "Otomasyon yeniden çalıştırılamadı.",
           "a1bdb57008": "Otomasyon çalıştırması kuyruğa alındı.",
-          "8a3226f172": "Ayarları Aç",
-          "d2a01b0b6f": "Bunu Ayarlar'dan değiştirebilirsiniz.",
-          "690b94da54": "Bir sonraki sefer bu onayı atlayacağız.",
           "b11170a008": "Otomasyon kaydedilemedi.",
           "2a20596d6b": "Otomasyon kaydedildi.",
           "244727e655": "Otomasyon güncellendi.",
@@ -21876,6 +21873,9 @@
           "92bac3217e": "Bir daha sorma"
         },
         "skip": {
+          "saved": "Bir sonraki sefer bu onayı atlayacağız.",
+          "savedDescription": "Bunu Ayarlar'dan değiştirebilirsiniz.",
+          "openSettings": "Ayarları Aç",
           "preference": {
             "0b0cb6e3f9": "Onay tercihi kaydedilemedi."
           }
@@ -33090,8 +33090,9 @@
       "groupAttachFailed": "Dosyalar eklenemedi. Biraz sonra yeniden göndermeyi deneyin.",
       "groupMentionAmbiguous": "Göndermeden önce belirsiz bot bahsetmesini düzeltin.",
       "groupMentionUnavailable": "Göndermeden önce kullanılamayan veya belirsiz bot bahsetmesini düzeltin.",
-      "groupReplierNotMember": "Oda yanıtları bölümünde mevcut bir oda üyesi seçin.",
+      "groupReplierNotMember": "Önce “Yanıtlar:” altında bir oda üyesi seçin.",
       "groupMailNeverStarted": "Bu posta hiçbir tur başlatmadı.",
+      "groupRemoteCompact": "{{name}}, {{host}} üzerinde çalışıyor; bu yüzden buradan sıkıştırılamaz.",
       "groupRemoteUnreachable": "{{host}} cihazına ulaşılamadı. {{detail}}",
       "groupRemoteUnreachableRetry": "{{host}} cihazına ulaşılamadı. {{detail}} Yeniden denemek için tekrar gönderin.",
       "composioKeyCantCreateSessions": "Bu Composio anahtarı oturum oluşturamıyor. {{permission}} izni gerekir.",
@@ -35355,8 +35356,14 @@
     "remindHelp": "Güncelleme hatırlatmalarını göster",
     "auto": "Otomatik güncelle",
     "policy": "Güncellemeleri ekibiniz yönetiyor",
-    "invite": "Ajan CLI’ları otomatik güncellensin mi?",
-    "keep": "Hatırlatmaya devam et",
+    "defaultOn": "En yeni modellere daha erken ulaşın",
+    "defaultOnBody": "Orca mümkün olduğunda ajan güncellemelerini yükler, aksi halde size hatırlatır.",
+    "gotIt": "Anladım",
+    "turnOff": "Otomatik güncellemeyi kapat",
+    "turnedOff": "Otomatik güncelleme kapalı",
+    "turnedOffBody": "Güncelleme hatırlatmaları almaya devam edersiniz.",
+    "latestModel": "En yeni model",
+    "newBadge": "Yeni",
     "thisComputer": "Bu bilgisayar",
     "updating": "Güncelleniyor…",
     "tryAgain": "Yeniden deneyin",

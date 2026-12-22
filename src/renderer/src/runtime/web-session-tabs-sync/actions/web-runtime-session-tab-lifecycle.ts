@@ -40,7 +40,7 @@ import { isServerFrameDrawnWorkspace } from '../frame-drawn/frame-drawn-server-w
 import { redrawServerLayoutWorkspace } from '../../workspace-layout/server/server-layout-apply-routes'
 import { userTabCloseParams } from '../closing/web-session-user-tab-close-params'
 
-export async function activateWebRuntimeSessionTab(args: {
+type TabActivationArgs = {
   worktreeId: string
   tabId: string
   environmentId?: string | null
@@ -50,7 +50,9 @@ export async function activateWebRuntimeSessionTab(args: {
   expectedCurrentLocalTabId?: string | null
   expectedPairingRevision?: number
   isCurrent?: () => boolean
-}): Promise<boolean> {
+}
+
+export async function activateWebRuntimeSessionTab(args: TabActivationArgs): Promise<boolean> {
   // COMPAT(legacy-relay-bridge, revisit 2027-01-15): an older relay runs a pane in this tab, and
   // activating that pane on the managed server would start a second shell there that no tab shows.
   // A click names no leaf, so the pane on screen does; the server would otherwise pick the first.
@@ -151,17 +153,10 @@ function resolveTabEnvironmentId(environmentId: string | null | undefined): stri
 
 async function callWebRuntimeSessionTabMethod(
   method: 'session.tabs.activate' | 'session.tabs.close',
-  args: {
-    worktreeId: string
-    tabId: string
-    environmentId?: string | null
+  args: TabActivationArgs & {
     reason?: RuntimeSessionTabCloseReason
     publicationEpoch?: string | null
     terminalHandle?: string | null
-    leafId?: string | null
-    expectedCurrentLocalTabId?: string | null
-    expectedPairingRevision?: number
-    isCurrent?: () => boolean
     force?: boolean
     replay?: true
   }
@@ -234,7 +229,9 @@ async function callWebRuntimeSessionTabMethod(
         args.worktreeId,
         hostTabId,
         args.leafId ?? undefined,
-        args.expectedCurrentLocalTabId
+        args.expectedCurrentLocalTabId,
+        undefined,
+        args.isCurrent
       )
     }
     const userCloseParams =
@@ -288,7 +285,13 @@ async function callWebRuntimeSessionTabMethod(
     return 'applied'
   } catch (error) {
     if (activationHostTabId) {
-      clearWebSessionFocusIntentIfMatches(intentOwner, args.worktreeId, activationHostTabId)
+      clearWebSessionFocusIntentIfMatches(
+        intentOwner,
+        args.worktreeId,
+        activationHostTabId,
+        undefined,
+        args.isCurrent
+      )
     }
     // tab_not_found/terminal_tab_not_found prove absence: keep suppression without TTL or stale snapshots resurrect unclosable panes (#9194, #21189). selector_not_found is transient worktree discovery (remote-browser-stream-errors.ts); every other failure remains retryable.
     const hostHasNoSuchTab =

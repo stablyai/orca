@@ -65,7 +65,7 @@ export async function revealRecoveredHandoff(
         webTerminalPlacementParentTabId(pending.hostTabId) ===
           webTerminalPlacementParentTabId(terminal.tabId)
       ) {
-        clearWebSessionFocusIntentIfMatches(owner, worktreeId, pending.hostTabId, leafId)
+        clearWebSessionFocusIntentIfMatches(owner, worktreeId, pending.hostTabId, leafId, current)
       }
     }
   }
