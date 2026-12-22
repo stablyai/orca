@@ -23637,7 +23637,9 @@
         "elsewhereRow_one": "{{chat}}，有 {{count}} 个工作智能体正在运行，点击打开聊天",
         "elsewhereRowStatic_one": "{{chat}}，有 {{count}} 个工作智能体正在运行",
         "elsewhereSpoken_one": "其他聊天中有 {{count}} 个工作智能体正在运行",
-        "unknownAgent": "智能体"
+        "unknownAgent": "智能体",
+        "workflowCount_other": "{{count}} 个工作流",
+        "workflowCount_one": "{{count}} 个工作流"
       },
       "webhookSetup": {
         "heading": "设置 Webhook",

@@ -6,7 +6,7 @@ import type { WorkerDockExpandedDetail } from './worker-dock-open'
 import { WorkerDockGroupedRows } from './WorkerDockGroupedRows'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { cn } from '@/lib/class-names'
-import { workerDockChip, workerDockSummary } from './worker-dock-summary'
+import { workerDockChip, workerDockChipMark, workerDockSummary } from './worker-dock-summary'
 import {
   workerDockAgentGroupLabel,
   workerDockEmptyCopy,
@@ -289,7 +289,7 @@ export function WorkerDockRoster(props: {
             label={chip.label}
             spokenLabel={chip.spoken}
             ariaLabel={ownShown ? undefined : chip.spoken}
-            commandsOnly={named.commands > 0 && named.workers === 0 && named.subagents === 0}
+            mark={workerDockChipMark(named)}
             latest={topRow ? workerDockSpokenTitle(topRow.kind, workerDockRowTitle(topRow)) : count}
             total={named.total}
             expanded={props.expanded}

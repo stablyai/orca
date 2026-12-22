@@ -23824,7 +23824,9 @@
         "elsewhereRow_one": "{{chat}}、{{count}} 個のワーカーが実行中、チャットを開く",
         "elsewhereRowStatic_one": "{{chat}}、{{count}} 個のワーカーが実行中",
         "elsewhereSpoken_one": "他のチャットで {{count}} 個のワーカーが実行中",
-        "unknownAgent": "Agent"
+        "unknownAgent": "Agent",
+        "workflowCount_other": "ワークフロー {{count}} 件",
+        "workflowCount_one": "ワークフロー {{count}} 件"
       },
       "webhookSetup": {
         "heading": "Webhook を設定",

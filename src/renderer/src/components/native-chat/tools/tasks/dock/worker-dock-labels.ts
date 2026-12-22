@@ -91,6 +91,14 @@ export function workerDockCommandCount(t: Translate, count: number): string {
   })
 }
 
+/** "1 workflow", "2 workflows": counted apart from commands in the chip and its spoken form. */
+export function workerDockWorkflowCount(t: Translate, count: number): string {
+  return t('components.native-chat.workerDock.workflowCount', '{{count}} workflows', {
+    count,
+    defaultValue_one: '{{count}} workflow'
+  })
+}
+
 /** Both counts as one message, so a language can order and join them its own way. */
 export function workerDockMixedCount(
   t: Translate,

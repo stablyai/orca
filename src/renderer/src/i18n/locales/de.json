@@ -25146,7 +25146,9 @@
         "subagentCount_other": "{{count}} Unteragenten",
         "subagentsAndCommandsRegion": "Unteragenten und Hintergrundbefehle",
         "allMixedRegion": "Worker, Unteragenten und Hintergrundbefehle",
-        "unknownAgent": "Agent"
+        "unknownAgent": "Agent",
+        "workflowCount_one": "{{count}} Workflow",
+        "workflowCount_other": "{{count}} Workflows"
       },
       "webhookSetup": {
         "heading": "Webhook einrichten",

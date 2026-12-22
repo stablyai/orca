@@ -347,7 +347,7 @@ describe('kinds', () => {
       workers: [worker('a')],
       tasks: [{ id: 'flow-1', kind: 'workflow', description: 'Release flow', state: 'working' }]
     })
-    expect(chip()).toHaveTextContent('1 worker · 1 command')
+    expect(chip()).toHaveTextContent('1 worker · 1 workflow')
   })
 
   it('opens a monitor’s run, not an agent view', () => {

@@ -25146,7 +25146,9 @@
         "elsewhereRow_one": "{{chat}}，{{count}} 個工作者正在執行，開啟聊天",
         "elsewhereRowStatic_one": "{{chat}}，{{count}} 個工作者正在執行",
         "elsewhereSpoken_one": "其他聊天中有 {{count}} 個工作者正在執行",
-        "unknownAgent": "代理程式"
+        "unknownAgent": "代理程式",
+        "workflowCount_other": "{{count}} 個工作流程",
+        "workflowCount_one": "{{count}} 個工作流程"
       },
       "webhookSetup": {
         "heading": "設定 Webhook",

@@ -6,7 +6,8 @@ import {
   workerDockIsSubagentKind,
   workerDockJoinCounts,
   workerDockSubagentCount,
-  workerDockWorkerCount
+  workerDockWorkerCount,
+  workerDockWorkflowCount
 } from './worker-dock-labels'
 import type { WorkerDockRowView } from './WorkerDockRow'
 
@@ -16,9 +17,12 @@ export function workerDockCountText(
   t: Translate,
   workers: number,
   subagents: number,
-  commands: number
+  /** Every background row, workflows included. */
+  background: number,
+  workflows = 0
 ): { chip: string; spoken: string } {
-  if (!workers && !subagents && !commands) {
+  const commands = background - workflows
+  if (!workers && !subagents && !background) {
     return { chip: '', spoken: '' }
   }
   const chipParts: string[] = []
@@ -33,10 +37,15 @@ export function workerDockCountText(
     chipParts.push(text)
     spokenParts.push(text)
   }
+  if (workflows) {
+    const text = workerDockWorkflowCount(t, workflows)
+    chipParts.push(text)
+    spokenParts.push(text)
+  }
   if (commands) {
-    const background = workerDockBackgroundCommandCount(t, commands)
-    spokenParts.push(background)
-    chipParts.push(workers || subagents ? workerDockCommandCount(t, commands) : background)
+    const named = workerDockBackgroundCommandCount(t, commands)
+    spokenParts.push(named)
+    chipParts.push(workers || subagents || workflows ? workerDockCommandCount(t, commands) : named)
   }
   return {
     chip: workerDockJoinCounts(t, chipParts, false),
@@ -54,10 +63,14 @@ export function workerDockSummary(
   let running = 0
   let workers = 0
   let subagents = 0
+  let workflows = 0
   const kinds = new Set<string>()
   for (const row of identities) {
     const kind = row.kind ?? rows.get(row.id)?.kind ?? 'worker'
     kinds.add(kind)
+    if (kind === 'workflow') {
+      workflows++
+    }
     // Orchestration workers, provider subagents, and background commands are counted apart.
     if (workerDockIsSubagentKind(kind)) {
       subagents++
@@ -75,7 +88,7 @@ export function workerDockSummary(
   // Every listed row, for the all-failed check and whether anything is shown at all.
   const total = identities.length
   const commands = total - workers - subagents
-  const { chip, spoken } = workerDockCountText(t, workers, subagents, commands)
+  const { chip, spoken } = workerDockCountText(t, workers, subagents, commands, workflows)
   const status = failures
     ? t('components.native-chat.workerDock.failedCount', '{{count}} failed', { count: failures })
     : needsYou
@@ -96,6 +109,7 @@ export function workerDockSummary(
     workers,
     subagents,
     commands,
+    workflows,
     label: chip,
     spoken,
     count: [spoken, status].filter(Boolean).join(' · ')
@@ -122,9 +136,10 @@ export function workerDockChipLabel(
       workers: number
       subagents: number
       commands: number
+      workflows: number
       label: string
     }
-    rows: { workers: number; subagents: number; commands: number }
+    rows: { workers: number; subagents: number; commands: number; workflows: number }
     empty: string | null
   }
 ): string {
@@ -132,7 +147,7 @@ export function workerDockChipLabel(
     return empty
   }
   if (!summary.total) {
-    return workerDockCountText(t, rows.workers, rows.subagents, rows.commands).chip
+    return workerDockCountText(t, rows.workers, rows.subagents, rows.commands, rows.workflows).chip
   }
   if (summary.failures === summary.total) {
     return t('components.native-chat.workerDock.failedCount', '{{count}} failed', {
@@ -164,12 +179,12 @@ export function workerDockChipLabel(
 export function workerDockNamedCounts(
   t: Translate,
   summary: ReturnType<typeof workerDockSummary>,
-  held: { workers: number; subagents: number; commands: number }
+  held: { workers: number; subagents: number; commands: number; workflows: number }
 ): ReturnType<typeof workerDockSummary> {
   if (summary.total) {
     return summary
   }
-  const text = workerDockCountText(t, held.workers, held.subagents, held.commands)
+  const text = workerDockCountText(t, held.workers, held.subagents, held.commands, held.workflows)
   return {
     ...summary,
     ...held,
@@ -194,4 +209,20 @@ export function workerDockChip(
       ? label.slice(0, label.length - named.label.length) + named.spoken
       : label
   return { label, spoken, named }
+}
+
+/** What the chip's running mark stands for when only one sort of background work is listed. */
+export function workerDockChipMark(named: {
+  workers: number
+  subagents: number
+  commands: number
+  workflows: number
+}): 'terminal' | 'workflow' | undefined {
+  if (named.workers || named.subagents || !named.commands) {
+    return undefined
+  }
+  if (!named.workflows) {
+    return 'terminal'
+  }
+  return named.workflows === named.commands ? 'workflow' : undefined
 }

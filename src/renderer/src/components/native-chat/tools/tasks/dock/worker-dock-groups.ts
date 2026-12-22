@@ -62,8 +62,12 @@ export function useWorkerDockGroupedOrder(identities: readonly WorkerDockIdentit
   }
   let workers = 0
   let subagents = 0
+  let workflows = 0
   for (const row of items) {
     const kind = kindOf(row, rows)
+    if (kind === 'workflow') {
+      workflows++
+    }
     if (workerDockIsSubagentKind(kind)) {
       subagents++
     } else if (workerDockIsAgentKind(kind)) {
@@ -77,7 +81,7 @@ export function useWorkerDockGroupedOrder(identities: readonly WorkerDockIdentit
     holding: held !== null,
     setHeld,
     isCommand,
-    counts: { workers, subagents, commands: items.length - workers - subagents }
+    counts: { workers, subagents, commands: items.length - workers - subagents, workflows }
   }
 }
 

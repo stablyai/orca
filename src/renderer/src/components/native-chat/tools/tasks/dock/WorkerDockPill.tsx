@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, type KeyboardEvent, type RefObject } from '
 import { ChevronUp } from 'lucide-react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { cn } from '@/lib/class-names'
-import { WorkerDockGlyph } from './WorkerDockGlyph'
+import { WorkerDockGlyph, type WorkerDockChipMark as ChipMark } from './WorkerDockGlyph'
 import { workerChipAnchor } from './worker-chip-slot'
 import type { WorkerDockGlyph as Glyph } from './worker-dock-card-order'
 
@@ -24,9 +24,9 @@ export const WORKER_DOCK_SURFACE_CLASS =
 
 /** The chip's one dot: the worst state among the workers. Red needs you, the dot grid while
  *  work runs, yellow waiting, green done; false (nothing could be read) is a grey ring. */
-function WorkerDockChipDot({ glyph, terminal }: { glyph: Glyph | false; terminal: boolean }) {
+function WorkerDockChipDot({ glyph, mark }: { glyph: Glyph | false; mark?: ChipMark }) {
   if (glyph === 'running') {
-    return <WorkerDockGlyph glyph="running" chip terminal={terminal} />
+    return <WorkerDockGlyph glyph="running" chip mark={mark} />
   }
   return (
     <span aria-hidden="true" className="inline-flex size-3 shrink-0 items-center justify-center">
@@ -66,7 +66,7 @@ export function WorkerDockPill({
   label,
   spokenLabel = label,
   ariaLabel,
-  commandsOnly = false,
+  mark,
   latest,
   total,
   expanded,
@@ -82,8 +82,8 @@ export function WorkerDockPill({
   spokenLabel?: string
   /** The chip's whole accessible name, when it lists no worker of this chat (Other chats only). */
   ariaLabel?: string
-  /** Only background commands are listed: the running chip draws a terminal, not the worker grid. */
-  commandsOnly?: boolean
+  /** Only commands, or only workflows, are listed: the running chip draws that mark, not the grid. */
+  mark?: ChipMark
   /** The most relevant worker's title, for assistive technology. */
   latest: string
   total: number
@@ -125,7 +125,7 @@ export function WorkerDockPill({
         }
       }}
     >
-      <WorkerDockChipDot glyph={glyph} terminal={commandsOnly} />
+      <WorkerDockChipDot glyph={glyph} mark={mark} />
       <WorkerDockChipLabel label={label} />
       <ChevronUp
         aria-hidden="true"

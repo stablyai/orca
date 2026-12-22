@@ -24121,7 +24121,9 @@
         "elsewhereRow_one": "{{chat}}, 워커 {{count}}개 실행 중, 채팅 열기",
         "elsewhereRowStatic_one": "{{chat}}, 워커 {{count}}개 실행 중",
         "elsewhereSpoken_one": "다른 채팅에서 워커 {{count}}개 실행 중",
-        "unknownAgent": "에이전트"
+        "unknownAgent": "에이전트",
+        "workflowCount_one": "워크플로 {{count}}개",
+        "workflowCount_other": "워크플로 {{count}}개"
       },
       "webhookSetup": {
         "heading": "웹훅 설정",

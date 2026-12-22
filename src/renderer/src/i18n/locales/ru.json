@@ -26068,7 +26068,11 @@
         "workersAndSubagentsRegion": "Исполнители и субагенты",
         "subagentCount_few": "Субагентов: {{count}}",
         "subagentCount_many": "Субагентов: {{count}}",
-        "unknownAgent": "Агент"
+        "unknownAgent": "Агент",
+        "workflowCount_one": "{{count}} рабочий процесс",
+        "workflowCount_other": "{{count}} рабочих процессов",
+        "workflowCount_few": "{{count}} рабочих процесса",
+        "workflowCount_many": "{{count}} рабочих процессов"
       },
       "webhookSetup": {
         "heading": "Настройка вебхука",
