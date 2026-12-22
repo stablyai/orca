@@ -176,17 +176,7 @@ export class RuntimeTerminalList {
       if (!inTarget(pty.worktreeId, targetId)) {
         continue
       }
-      try {
-        terminals.push(this.deps.buildPtySummary(pty, worktreesById))
-      } catch (error) {
-        // One lane's unbound spawn must not fail every caller's fleet-wide list; it lists once bound.
-        if (
-          targetId ||
-          !(error instanceof Error && error.message === 'terminal_surface_ownership_unavailable')
-        ) {
-          throw error
-        }
-      }
+      terminals.push(this.deps.buildPtySummary(pty, worktreesById))
     }
     const requestedHandles = opts.handles ? new Set(opts.handles) : null
     const matching = requestedHandles

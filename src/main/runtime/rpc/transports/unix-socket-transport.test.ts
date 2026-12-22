@@ -34,16 +34,16 @@ it('runs a request only while its caller still waits for the reply', async () =>
   })
   await transport.start()
 
-  // A caller that timed out while main was stalled: its request and its close are both queued.
+  // A caller that gave up while main was stalled; end() flushes its request before the close on every platform.
   const gone = await connected(endpoint)
-  gone.write('gone\n')
-  gone.destroy()
+  gone.end('gone\n')
 
   const live = await connected(endpoint)
   const answer = new Promise<string>((resolve) => live.once('data', (d) => resolve(String(d))))
   live.write('live\n')
   expect(await answer).toBe('{"ok":true}\n')
   live.destroy()
+  gone.destroy()
 
   expect(dispatched).toEqual(['live'])
 })
