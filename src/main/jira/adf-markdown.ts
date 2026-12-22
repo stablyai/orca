@@ -1,4 +1,4 @@
-import { escapeTablePipes, formatMarkdownTable } from './adf-markdown-table'
+import { renderTable } from './adf-markdown-table'
 import { escapeMarkdownLinkDestination } from './adf-media-destination'
 import { isAdfInlineNode } from './adf-nodes'
 import { renderTaskList } from './adf-task-list'
@@ -23,6 +23,8 @@ export type JiraAdfMediaResolver = (attrs: JiraAdfMediaAttrs) => string | null
 
 export type AdfToMarkdownOptions = {
   resolveMedia?: JiraAdfMediaResolver
+  /** A GFM cell holds one line, so blocks inside it drop their multi-line Markdown syntax. */
+  inTable?: boolean
 }
 
 function asRecord(value: unknown): JiraAdfRecord {
@@ -109,16 +111,11 @@ function renderMediaMarkdown(
   return unresolvedMediaPlaceholder(attrs)
 }
 
-function renderInline(
-  value: unknown,
-  options?: AdfToMarkdownOptions,
-  inTable = false,
-  heading = false
-): string {
+function renderInline(value: unknown, options?: AdfToMarkdownOptions, heading = false): string {
   return renderAdfInline(
     asArray(value),
     (node) => renderMediaMarkdown(node, options),
-    inTable,
+    options?.inTable,
     heading
   )
 }
@@ -178,10 +175,18 @@ function renderList(
     .join('\n')
 }
 
-function renderCodeBlock(record: JiraAdfRecord): MarkdownBlock {
+function renderCodeBlock(record: JiraAdfRecord, options?: AdfToMarkdownOptions): MarkdownBlock {
   const text = asArray(record.content)
     .map((child) => asString(asRecord(child).text))
     .join('')
+  if (options?.inTable) {
+    const lines = text.split(/\r\n?|\n/).map((line) => {
+      // GFM cannot hold a backslash before a pipe in cell code, so that line stays plain text.
+      const marks = line.includes('\\|') ? [] : [{ type: 'code' }]
+      return line.trim() ? renderInline([{ type: 'text', text: line, marks }], options) : ''
+    })
+    return { kind: 'block', text: lines.join('<br>') }
+  }
   let longest = 2
   for (const match of text.matchAll(/`+/g)) {
     longest = Math.max(longest, match[0].length)
@@ -189,32 +194,6 @@ function renderCodeBlock(record: JiraAdfRecord): MarkdownBlock {
   const fence = '`'.repeat(longest + 1)
   const language = asString(asRecord(record.attrs).language).replace(/[\r\n`]/g, '')
   return { kind: 'block', text: `${fence}${language}\n${text}\n${fence}` }
-}
-
-function renderTable(record: JiraAdfRecord, options?: AdfToMarkdownOptions): string | null {
-  const rows: string[][] = []
-  for (const rawRow of asArray(record.content)) {
-    const cells: string[] = []
-    for (const rawCell of asArray(asRecord(rawRow).content)) {
-      const cell = asRecord(rawCell)
-      const attrs = asRecord(cell.attrs)
-      const blocks = asArray(cell.content)
-      if (
-        positiveInteger(attrs.colspan, 1) !== 1 ||
-        positiveInteger(attrs.rowspan, 1) !== 1 ||
-        blocks.length !== 1 ||
-        asRecord(blocks[0]).type !== 'paragraph'
-      ) {
-        return null
-      }
-      const text = renderInline(asRecord(blocks[0]).content, options, true)
-      cells.push(escapeTablePipes(text))
-    }
-    if (cells.length) {
-      rows.push(cells)
-    }
-  }
-  return rows.length ? formatMarkdownTable(rows) : ''
 }
 
 function renderBlockquote(record: JiraAdfRecord, options?: AdfToMarkdownOptions): MarkdownBlock {
@@ -247,11 +226,18 @@ function renderBlock(node: unknown, options?: AdfToMarkdownOptions): MarkdownBlo
   if (type === 'paragraph') {
     return { kind: 'block', text: renderInline(record.content, options) }
   }
+  if (type === 'heading' && options?.inTable) {
+    const bold = asArray(record.content).map((child) => {
+      const node = asRecord(child)
+      return { ...node, marks: [...asArray(node.marks), { type: 'strong' }] }
+    })
+    return { kind: 'block', text: renderInline(bold, options) }
+  }
   if (type === 'heading') {
     const prefix = '#'.repeat(headingLevel(asRecord(record.attrs).level))
     return {
       kind: 'block',
-      text: `${prefix} ${renderInline(record.content, options, false, true).trim()}`.trim()
+      text: `${prefix} ${renderInline(record.content, options, true).trim()}`.trim()
     }
   }
   if (type === 'bulletList') {
@@ -268,7 +254,7 @@ function renderBlock(node: unknown, options?: AdfToMarkdownOptions): MarkdownBlo
     return { kind: 'list', text: renderTaskList(record, renderItem) }
   }
   if (type === 'codeBlock') {
-    return renderCodeBlock(record)
+    return renderCodeBlock(record, options)
   }
   if (type === 'blockquote') {
     return renderBlockquote(record, options)
@@ -288,8 +274,10 @@ function renderBlock(node: unknown, options?: AdfToMarkdownOptions): MarkdownBlo
       ])
     }
   }
-  if (type === 'table') {
-    const table = renderTable(record, options)
+  if (type === 'table' && !options?.inTable) {
+    const renderCell = (content: unknown) =>
+      joinBlocks(renderBlocks(content, { ...options, inTable: true }))
+    const table = renderTable(record, renderCell)
     if (table !== null) {
       return { kind: 'block', text: table }
     }
