@@ -4,7 +4,13 @@ import { stageBesideStreamedText } from '../../../../../../shared/agent-session/
 import type { NativeChatTranscriptSlot } from './native-chat-transcript-slots'
 import { anchorNativeChatTimedRows } from '../../../../../../shared/native-chat/transcript/native-chat-timed-row-anchors'
 
-export type NativeChatTimedRow = { key: string; at: number; node: React.ReactNode }
+export type NativeChatTimedRow = {
+  key: string
+  at: number
+  /** The chat's start is loaded, so no history is left for this row to wait for. */
+  noOlder?: boolean
+  node: React.ReactNode
+}
 
 export type NativeChatTimedRowPlacement = {
   /** Keyed by message id: the rows drawn after that message, oldest first. */

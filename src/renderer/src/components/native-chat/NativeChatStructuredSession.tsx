@@ -181,7 +181,11 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     modPaneTarget: activeAgent === 'claude' ? props.target : null,
     ...paneCommands
   })
-  const withPlacedRows = useNativeChatModPlacedRows(surface.modPanes?.placed, session.messages)
+  const withPlacedRows = useNativeChatModPlacedRows(
+    surface.modPanes?.placed,
+    session.messages,
+    controller.hasOlder
+  )
   const hostFind = useStructuredNativeChatHostFind(
     props.target,
     props.sessionId,

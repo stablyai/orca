@@ -64,7 +64,7 @@ type Props = Pick<
 export function MobileNativeChatRowList(props: Props): ReactElement {
   return (
     <MobileNativeChatPromptCardStateContext value={props.promptCardState}>
-      <MobileModPlacement messages={props.rows}>
+      <MobileModPlacement messages={props.rows} hasOlder={props.hasHeader}>
         <MobileNativeChatRows {...props} />
       </MobileModPlacement>
     </MobileNativeChatPromptCardStateContext>

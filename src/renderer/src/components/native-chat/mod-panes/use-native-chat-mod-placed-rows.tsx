@@ -37,7 +37,8 @@ function withOwnRows(own: TimedRows): (rows: TimedRows) => TimedRows {
 /** The chat's timed rows with the ones mods put in the conversation (`$.ui.place`) among them. */
 export function useNativeChatModPlacedRows(
   placed: readonly AgentSessionModPlacedRow[] = NONE,
-  messages: readonly NativeChatMessage[]
+  messages: readonly NativeChatMessage[],
+  hasOlder: boolean
 ): (rows: TimedRows) => TimedRows {
   // Only a row the host could not date reads the messages.
   const unseen = placed.some((row) => row.at === null)
@@ -47,8 +48,15 @@ export function useNativeChatModPlacedRows(
       const at = modPlacedRowTime(row, dates)
       return at === null
         ? []
-        : [{ key: `mod-placed:${row.requestId}`, at, node: <ModPlacedRow row={row} /> }]
+        : [
+            {
+              key: `mod-placed:${row.requestId}`,
+              at,
+              noOlder: !hasOlder,
+              node: <ModPlacedRow row={row} />
+            }
+          ]
     })
     return withOwnRows(own)
-  }, [dates, placed])
+  }, [dates, hasOlder, placed])
 }

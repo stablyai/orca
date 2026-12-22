@@ -138,16 +138,25 @@ export function useNativeChatModPanes({
       if (event.reader === null ? !active : event.reader !== reader) {
         return
       }
-      void asks.answer(event.askId, () =>
-        // Another chat may have taken this one's place, and its composer.
-        shown.current === askedIn
-          ? answerNativeChatModAsk(event.ask, composerRef.current, event.reader !== null)
-          : Promise.resolve({ done: false })
+      const pressed = event.reader !== null
+      void asks.answer(
+        event.askId,
+        () =>
+          // Another chat may have taken this one's place, and its composer.
+          shown.current === askedIn
+            ? answerNativeChatModAsk(event.ask, composerRef.current, pressed)
+            : Promise.resolve({ done: false }),
+        // With a question in the composer's place, a phone may still have a draft.
+        pressed ? undefined : { able: () => (composerRef.current?.readDraft?.() ?? null) !== null }
       )
     }
   )
 
   useEffect(() => {
+    if (scope === null) {
+      // The chat went to another agent, perhaps before its stream said the mods ended.
+      sites.setLive(false)
+    }
     if (!reads || scope === null || sessionId === null) {
       return
     }

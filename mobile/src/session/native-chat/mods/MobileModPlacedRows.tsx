@@ -16,16 +16,18 @@ const PlacementContext = createContext<ReadonlyMap<
 /** Finds the shown message each placed row follows, by time. */
 export function MobileModPlacement({
   messages,
+  hasOlder,
   children
 }: {
   messages: readonly NativeChatMessage[]
+  hasOlder: boolean
   children: ReactNode
 }): React.JSX.Element {
   const rows = useContext(MobileModPlacedContext)
   const placement = useMemo(() => {
     const timed = (rows ?? []).flatMap((row) => {
       const at = modPlacedRowTime(row, messages)
-      return at === null ? [] : [{ key: row.requestId, at, row }]
+      return at === null ? [] : [{ key: row.requestId, at, noOlder: !hasOlder, row }]
     })
     if (timed.length === 0) {
       return null
@@ -42,7 +44,7 @@ export function MobileModPlacement({
       }
     }
     return placed
-  }, [rows, messages])
+  }, [rows, messages, hasOlder])
   return <PlacementContext value={placement}>{children}</PlacementContext>
 }
 
