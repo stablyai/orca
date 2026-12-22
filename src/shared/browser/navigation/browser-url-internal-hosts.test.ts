@@ -28,22 +28,11 @@ describe('internal addresses with paths or query params', () => {
     )
   })
 
-  it('keeps numeric fractions as search queries instead of IPv4 single-label hosts', () => {
-    expect(looksLikeSearchQuery('24/7')).toBe(true)
-    expect(looksLikeSearchQuery('9/11')).toBe(true)
-    expect(looksLikeSearchQuery('3/4')).toBe(true)
-    expect(normalizeBrowserNavigationUrl('24/7', 'google')).toBe(
-      'https://www.google.com/search?q=24%2F7'
-    )
-    expect(normalizeBrowserNavigationUrl('9/11', 'google')).toBe(
-      'https://www.google.com/search?q=9%2F11'
-    )
-    expect(normalizeBrowserNavigationUrl('3/4', 'google')).toBe(
-      'https://www.google.com/search?q=3%2F4'
-    )
-  })
-
   it.each([
+    ['24/7', 'https://www.google.com/search?q=24%2F7'],
+    ['10/2.5', 'https://www.google.com/search?q=10%2F2.5'],
+    ['2.5/10', 'https://www.google.com/search?q=2.5%2F10'],
+    ['127.1/24', 'http://127.0.0.1/24'],
     ['2.5', 'https://www.google.com/search?q=2.5'],
     ['3.14', 'https://www.google.com/search?q=3.14'],
     ['10.5', 'https://www.google.com/search?q=10.5'],
