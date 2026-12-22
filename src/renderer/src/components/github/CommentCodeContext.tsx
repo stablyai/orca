@@ -15,7 +15,10 @@ import {
   updateCommentCodeContextExpansionState,
   type CommentCodeContextLineUpdate
 } from '@/components/github/comment-code-context-state'
-import { getPrCommentCodeContext } from '@/components/github/pr-comment-code-context'
+import {
+  getOutdatedPrCommentCodeContext,
+  getPrCommentCodeContext
+} from '@/components/github/pr-comment-code-context'
 import { getPRFileContentsRenderLimit } from '@/components/github/pr-file-diff-mapping'
 import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
 import type { PRComment } from '../../../../shared/github/comments/comment-types'
@@ -82,7 +85,7 @@ export function CommentCodeContext({
     [comment.path, files]
   )
   const line = comment.line
-  const startLine = comment.startLine ?? line
+  const isOutdated = comment.isOutdated === true
 
   useEffect(() => {
     setContents(null)
@@ -90,7 +93,7 @@ export function CommentCodeContext({
     setWslRefusal(null)
     const wakeWslDistro = wakeOnNextLoad.current
     wakeOnNextLoad.current = false
-    if (!repoPath || !file || !headSha || !baseSha || !line || file.isBinary) {
+    if (isOutdated || !repoPath || !file || !headSha || !baseSha || !line || file.isBinary) {
       return
     }
     let cancelled = false
@@ -127,6 +130,7 @@ export function CommentCodeContext({
     baseSha,
     file,
     headSha,
+    isOutdated,
     line,
     loadPRFileContents,
     prNumber,
@@ -168,7 +172,12 @@ export function CommentCodeContext({
     [comment.id]
   )
 
-  if (wslRefusal) {
+  const historicalContext = isOutdated ? getOutdatedPrCommentCodeContext(comment) : null
+  if (isOutdated && !historicalContext) {
+    return null
+  }
+
+  if (!isOutdated && wslRefusal) {
     return (
       <div className="mb-3 flex items-center gap-2 rounded-md border border-border/40 bg-muted/20 px-3 py-2 text-[12px] text-muted-foreground">
         <span className="min-w-0 flex-1">{wslRefusal}</span>
@@ -186,11 +195,11 @@ export function CommentCodeContext({
     )
   }
 
-  if (!comment.path || !line || !file || file.isBinary || error) {
+  if (!comment.path || !line || (!isOutdated && (!file || file.isBinary || error))) {
     return null
   }
 
-  if (!contents) {
+  if (!isOutdated && !contents) {
     return (
       <div className="mb-3 flex items-center gap-2 rounded-md border border-border/40 bg-muted/20 px-3 py-2 text-[12px] text-muted-foreground">
         <LoaderCircle className="size-3.5 animate-spin" />
@@ -199,40 +208,27 @@ export function CommentCodeContext({
     )
   }
 
-  if (getPRFileContentsRenderLimit(contents).limited) {
-    return null
-  }
-
   // Why: LEFT threads count lines of the removed (original) text.
-  const source =
-    comment.side === 'LEFT' ? contents.original : contents.modified || contents.original
-  const codeContext = getPrCommentCodeContext({
-    source,
-    line,
-    startLine,
-    contextBefore,
-    contextAfter,
-    fallbackLines: CODE_CONTEXT_FALLBACK_LINES,
-    maxBlockLines: CODE_CONTEXT_MAX_BLOCK_LINES
-  })
+  const currentContext =
+    !isOutdated && contents && !getPRFileContentsRenderLimit(contents).limited
+      ? getPrCommentCodeContext({
+          source:
+            comment.side === 'LEFT' ? contents.original : contents.modified || contents.original,
+          line,
+          startLine: comment.startLine,
+          contextBefore,
+          contextAfter,
+          fallbackLines: CODE_CONTEXT_FALLBACK_LINES,
+          maxBlockLines: CODE_CONTEXT_MAX_BLOCK_LINES
+        })
+      : null
+  const codeContext = historicalContext ?? currentContext
   if (!codeContext) {
     return null
   }
-  const {
-    selectedLines,
-    totalLines,
-    commentFrom,
-    commentTo,
-    from,
-    to,
-    blockRange,
-    shouldUseBlockRange,
-    canExpandAbove,
-    canExpandBelow,
-    canExpandBlock
-  } = codeContext
+  const { selectedLines, commentFrom, commentTo, from, to } = codeContext
   const language = detectLanguage(comment.path)
-  const blockTooltip = shouldUseBlockRange
+  const blockTooltip = currentContext?.shouldUseBlockRange
     ? t(
         'auto.components.github.CommentCodeContext.showSurroundingCodeBlock',
         'Show surrounding code block'
@@ -267,11 +263,36 @@ export function CommentCodeContext({
             </span>
           )}
         </div>
-        <ButtonGroup
-          className="text-muted-foreground"
-          aria-label={t('auto.components.GitHubItemDialog.d43736d09c', 'Code context controls')}
-        >
-          {(contextBefore > 0 || contextAfter > 0) && (
+        {currentContext && (
+          <ButtonGroup
+            className="text-muted-foreground"
+            aria-label={t('auto.components.GitHubItemDialog.d43736d09c', 'Code context controls')}
+          >
+            {(contextBefore > 0 || contextAfter > 0) && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-xs"
+                    className="size-7 border-border/55 bg-background/35 text-muted-foreground shadow-none hover:bg-accent hover:text-accent-foreground"
+                    onClick={() => {
+                      setContextBefore(0)
+                      setContextAfter(0)
+                    }}
+                    aria-label={t(
+                      'auto.components.GitHubItemDialog.b1574e8ac2',
+                      'Reset code context'
+                    )}
+                  >
+                    <UndoDot className="size-3.5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {t('auto.components.GitHubItemDialog.b1574e8ac2', 'Reset code context')}
+                </TooltipContent>
+              </Tooltip>
+            )}
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -279,99 +300,82 @@ export function CommentCodeContext({
                   variant="outline"
                   size="icon-xs"
                   className="size-7 border-border/55 bg-background/35 text-muted-foreground shadow-none hover:bg-accent hover:text-accent-foreground"
-                  onClick={() => {
-                    setContextBefore(0)
-                    setContextAfter(0)
-                  }}
+                  disabled={!currentContext.canExpandAbove}
+                  onClick={() =>
+                    setContextBefore((current) =>
+                      Math.min(current + CODE_CONTEXT_EXPAND_STEP, commentFrom - 1)
+                    )
+                  }
                   aria-label={t(
-                    'auto.components.GitHubItemDialog.b1574e8ac2',
-                    'Reset code context'
+                    'auto.components.GitHubItemDialog.307c98e8e3',
+                    'Show {{value0}} more lines above',
+                    { value0: CODE_CONTEXT_EXPAND_STEP }
                   )}
                 >
-                  <UndoDot className="size-3.5" />
+                  <ArrowUp className="size-3.5" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent>
-                {t('auto.components.GitHubItemDialog.b1574e8ac2', 'Reset code context')}
+                {t('auto.components.GitHubItemDialog.5664681624', 'Show more lines above')}
               </TooltipContent>
             </Tooltip>
-          )}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-xs"
-                className="size-7 border-border/55 bg-background/35 text-muted-foreground shadow-none hover:bg-accent hover:text-accent-foreground"
-                disabled={!canExpandAbove}
-                onClick={() =>
-                  setContextBefore((current) =>
-                    Math.min(current + CODE_CONTEXT_EXPAND_STEP, commentFrom - 1)
-                  )
-                }
-                aria-label={t(
-                  'auto.components.GitHubItemDialog.307c98e8e3',
-                  'Show {{value0}} more lines above',
-                  { value0: CODE_CONTEXT_EXPAND_STEP }
-                )}
-              >
-                <ArrowUp className="size-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>
-              {t('auto.components.GitHubItemDialog.5664681624', 'Show more lines above')}
-            </TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-xs"
-                className="size-7 border-border/55 bg-background/35 text-muted-foreground shadow-none hover:bg-accent hover:text-accent-foreground"
-                disabled={!canExpandBelow}
-                onClick={() =>
-                  setContextAfter((current) =>
-                    Math.min(current + CODE_CONTEXT_EXPAND_STEP, totalLines - commentTo)
-                  )
-                }
-                aria-label={t(
-                  'auto.components.GitHubItemDialog.showMoreLinesBelow',
-                  'Show {{value0}} more lines below',
-                  { value0: CODE_CONTEXT_EXPAND_STEP }
-                )}
-              >
-                <ArrowDown className="size-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>
-              {t('auto.components.GitHubItemDialog.06c06e58ba', 'Show more lines below')}
-            </TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-xs"
-                className="size-7 border-border/55 bg-background/35 text-muted-foreground shadow-none hover:bg-accent hover:text-accent-foreground"
-                disabled={!canExpandBlock}
-                onClick={() => {
-                  setContextBefore((current) =>
-                    Math.max(current, Math.max(0, commentFrom - blockRange.startLine))
-                  )
-                  setContextAfter((current) =>
-                    Math.max(current, Math.max(0, blockRange.endLine - commentTo))
-                  )
-                }}
-                aria-label={blockTooltip}
-              >
-                <Braces className="size-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{blockTooltip}</TooltipContent>
-          </Tooltip>
-        </ButtonGroup>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon-xs"
+                  className="size-7 border-border/55 bg-background/35 text-muted-foreground shadow-none hover:bg-accent hover:text-accent-foreground"
+                  disabled={!currentContext.canExpandBelow}
+                  onClick={() =>
+                    setContextAfter((current) =>
+                      Math.min(
+                        current + CODE_CONTEXT_EXPAND_STEP,
+                        currentContext.totalLines - commentTo
+                      )
+                    )
+                  }
+                  aria-label={t(
+                    'auto.components.GitHubItemDialog.showMoreLinesBelow',
+                    'Show {{value0}} more lines below',
+                    { value0: CODE_CONTEXT_EXPAND_STEP }
+                  )}
+                >
+                  <ArrowDown className="size-3.5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>
+                {t('auto.components.GitHubItemDialog.06c06e58ba', 'Show more lines below')}
+              </TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon-xs"
+                  className="size-7 border-border/55 bg-background/35 text-muted-foreground shadow-none hover:bg-accent hover:text-accent-foreground"
+                  disabled={!currentContext.canExpandBlock}
+                  onClick={() => {
+                    setContextBefore((current) =>
+                      Math.max(
+                        current,
+                        Math.max(0, commentFrom - currentContext.blockRange.startLine)
+                      )
+                    )
+                    setContextAfter((current) =>
+                      Math.max(current, Math.max(0, currentContext.blockRange.endLine - commentTo))
+                    )
+                  }}
+                  aria-label={blockTooltip}
+                >
+                  <Braces className="size-3.5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>{blockTooltip}</TooltipContent>
+            </Tooltip>
+          </ButtonGroup>
+        )}
       </div>
       <Suspense
         fallback={
