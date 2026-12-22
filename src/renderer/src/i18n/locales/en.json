@@ -36488,7 +36488,7 @@
         "botLocalOnly": "[Local only]",
         "automationsTitle": "Per-Org Automations ({{value}})",
         "noAutomations": "No automations configured for this organization.",
-        "automationState": "{{state}} · last: {{lastRun}}",
+        "automationState": "{{state}} · last: <lastRun></lastRun>",
         "stateDryRun": "DRY-RUN",
         "stateEnabled": "ENABLED",
         "statePaused": "PAUSED",
@@ -36499,6 +36499,22 @@
           "slackOff": "Slack Socket Mode: OFF (in-app only)",
           "approve": "Approve ({{kind}})",
           "reject": "Reject"
+        },
+        "status": {
+          "idle": "Idle",
+          "running": "Running",
+          "paused": "Paused",
+          "error": "Error",
+          "dispatched": "Dispatched",
+          "dryRun": "Dry run",
+          "blockedQuota": "Blocked by quota",
+          "never": "Never"
+        },
+        "trigger": {
+          "notion": "Notion",
+          "github": "GitHub",
+          "webhook": "Webhook",
+          "schedule": "Schedule"
         }
       },
       "orgRail": {

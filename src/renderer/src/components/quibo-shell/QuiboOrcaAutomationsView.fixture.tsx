@@ -42,6 +42,22 @@ export const active = defineFixture({
           status: 'paused',
           soulSummary: 'Prepares releases',
           orcaCloudSignedIn: true
+        },
+        {
+          ...bot,
+          id: 'b3',
+          name: 'Docs bot',
+          status: 'idle',
+          soulSummary: 'Drafts release notes',
+          orcaCloudSignedIn: false
+        },
+        {
+          ...bot,
+          id: 'b4',
+          name: 'Metrics bot',
+          status: 'error',
+          soulSummary: 'Collects weekly numbers',
+          orcaCloudSignedIn: false
         }
       ]}
       automations={[
@@ -67,6 +83,13 @@ export const active = defineFixture({
           source: 'notion',
           enabled: false,
           lastRunStatus: 'never'
+        },
+        {
+          ...automation,
+          id: 'a4',
+          name: 'Deploy notice',
+          source: 'webhook',
+          lastRunStatus: 'blocked-quota'
         }
       ]}
       onRunAutomation={() => {}}

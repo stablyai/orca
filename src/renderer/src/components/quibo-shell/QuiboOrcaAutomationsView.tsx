@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react'
 import { Trans } from 'react-i18next'
+import { Badge } from '@/components/ui/badge'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -9,6 +10,11 @@ import {
   type OrcaBotSummary,
   type OrgQuotaSummary
 } from './orca-view-model'
+import {
+  getOrcaStatusBadgeVariant,
+  getOrcaStatusLabel,
+  getOrcaTriggerLabel
+} from './orca-status-labels'
 
 export type QuiboOrcaAutomationsViewProps = {
   readonly orgId: string
@@ -18,6 +24,11 @@ export type QuiboOrcaAutomationsViewProps = {
   readonly automations: readonly OrcaAutomationSummary[]
   readonly quota: OrgQuotaSummary
   readonly onRunAutomation?: (automationId: string) => void
+}
+
+function OrcaStatusBadge({ status }: { readonly status: string }): ReactElement {
+  const t = useTranslate()
+  return <Badge variant={getOrcaStatusBadgeVariant(status)}>{getOrcaStatusLabel(status, t)}</Badge>
 }
 
 export function QuiboOrcaAutomationsView(props: QuiboOrcaAutomationsViewProps): ReactElement {
@@ -101,7 +112,8 @@ export function QuiboOrcaAutomationsView(props: QuiboOrcaAutomationsViewProps): 
           <ul>
             {orgBots.map((bot) => (
               <li key={bot.id}>
-                <strong>{bot.name}</strong> ({bot.status}) — {bot.soulSummary}{' '}
+                <strong>{bot.name}</strong> <OrcaStatusBadge status={bot.status} /> —{' '}
+                {bot.soulSummary}{' '}
                 <span>
                   {bot.orcaCloudSignedIn
                     ? t('quibo.shell.orca.botBlocked', '[BLOCKED: Orca Cloud]')
@@ -130,15 +142,22 @@ export function QuiboOrcaAutomationsView(props: QuiboOrcaAutomationsViewProps): 
           <ul>
             {orgAutomations.map((rule) => (
               <li key={rule.id}>
-                <strong>{rule.name}</strong> [{rule.source}] ·{' '}
-                {t('quibo.shell.orca.automationState', '{{state}} · last: {{lastRun}}', {
-                  state: rule.dryRun
-                    ? t('quibo.shell.orca.stateDryRun', 'DRY-RUN')
-                    : rule.enabled
-                      ? t('quibo.shell.orca.stateEnabled', 'ENABLED')
-                      : t('quibo.shell.orca.statePaused', 'PAUSED'),
-                  lastRun: rule.lastRunStatus
-                })}
+                <strong>{rule.name}</strong> [{getOrcaTriggerLabel(rule.source, t)}] ·{' '}
+                <Trans
+                  i18n={i18n}
+                  defaults={t(
+                    'quibo.shell.orca.automationState',
+                    '{{state}} · last: <lastRun></lastRun>'
+                  )}
+                  values={{
+                    state: rule.dryRun
+                      ? t('quibo.shell.orca.stateDryRun', 'DRY-RUN')
+                      : rule.enabled
+                        ? t('quibo.shell.orca.stateEnabled', 'ENABLED')
+                        : t('quibo.shell.orca.statePaused', 'PAUSED')
+                  }}
+                  components={{ lastRun: <OrcaStatusBadge status={rule.lastRunStatus} /> }}
+                />{' '}
                 {props.onRunAutomation ? (
                   <button
                     type="button"
