@@ -3044,10 +3044,6 @@
       "pairComputer": "컴퓨터를 페어링하면 여기에 해당 컴퓨터의 봇이 표시됩니다.",
       "needsNewerOrca": "봇을 사용하려면 더 최신 버전이 필요합니다.",
       "search": "봇 검색",
-      "filterNeedsYou": "확인 필요 항목만",
-      "filterPaused": "일시 중지됨",
-      "filterPausedLabel": "일시 중지된 봇 표시",
-      "clearSearchAndFilters": "검색 및 필터 지우기",
       "newGroupOn": "새 그룹을 만들 컴퓨터",
       "new": "새 봇 또는 그룹",
       "loading": "봇 불러오는 중…",
@@ -3057,7 +3053,10 @@
       "pairTitle": "휴대폰에서 봇 사용하기",
       "firstBody": "템플릿을 선택하거나 봇이 할 일을 설명하세요.",
       "discoveryFailed": "{{host}}의 서버를 불러오지 못했습니다.",
-      "readFailed": "{{host}}의 봇을 불러오지 못했습니다."
+      "readFailed": "{{host}}의 봇을 불러오지 못했습니다.",
+      "invites": "초대",
+      "cantReachMany": "컴퓨터 {{count}}대에 연결할 수 없습니다. 다시 연결되면 봇이 표시됩니다.",
+      "allBots": "모든 봇"
     },
     "computers": {
       "pairComputer": "컴퓨터 페어링"
@@ -3175,7 +3174,6 @@
       "nothingNeedsYou": "확인이 필요한 항목이 없습니다",
       "moreInSessions": "세션에 {{count}}개 더",
       "ask": {
-        "question": "질문이 있습니다",
         "plan": "계획 검토 대기 중",
         "runProgram": "{{program}} 실행 요청",
         "runCommand": "명령 실행 요청",

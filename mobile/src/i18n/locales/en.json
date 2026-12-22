@@ -1049,10 +1049,6 @@
       "pairComputer": "Pair a computer to see its bots here.",
       "needsNewerOrca": "Bots need a newer version.",
       "search": "Search bots",
-      "filterNeedsYou": "Needs you only",
-      "filterPaused": "Paused",
-      "filterPausedLabel": "Show paused bots",
-      "clearSearchAndFilters": "Clear search and filters",
       "newGroupOn": "New group on",
       "new": "New bot or group",
       "loading": "Loading bots…",
@@ -1062,7 +1058,10 @@
       "pairTitle": "Bots on your phone",
       "firstBody": "Start with a template or describe what you want your bot to do.",
       "discoveryFailed": "Couldn’t load the servers on {{host}}.",
-      "readFailed": "Couldn’t load bots on {{host}}."
+      "readFailed": "Couldn’t load bots on {{host}}.",
+      "invites": "Invites",
+      "cantReachMany": "Can’t reach {{count}} computers. Their bots show when they’re back.",
+      "allBots": "All bots"
     },
     "computers": {
       "pairComputer": "Pair a computer"
@@ -1107,7 +1106,6 @@
       "nothingNeedsYou": "Nothing needs you",
       "moreInSessions": "{{count}} more in Sessions",
       "ask": {
-        "question": "Has a question for you",
         "plan": "Plan ready for your review",
         "runProgram": "Wants to run {{program}}",
         "runCommand": "Wants to run a command",

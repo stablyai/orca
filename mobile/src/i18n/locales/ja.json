@@ -3117,10 +3117,6 @@
       "pairComputer": "コンピュータとペアリングすると、そのコンピュータのボットがここに表示されます。",
       "needsNewerOrca": "ボットを使うには、バージョンの更新が必要です。",
       "search": "ボットを検索",
-      "filterNeedsYou": "対応が必要な項目のみ",
-      "filterPaused": "一時停止中",
-      "filterPausedLabel": "一時停止中のボットを表示",
-      "clearSearchAndFilters": "検索とフィルターをクリア",
       "newGroupOn": "新しいグループの作成先",
       "new": "新規ボットまたはグループ",
       "loading": "ボットを読み込み中…",
@@ -3130,7 +3126,10 @@
       "pairTitle": "スマートフォンでボットを使う",
       "firstBody": "テンプレートを選ぶか、ボットにしてほしいことを入力してください。",
       "discoveryFailed": "{{host}} のサーバーを読み込めませんでした。",
-      "readFailed": "{{host}} のボットを読み込めませんでした。"
+      "readFailed": "{{host}} のボットを読み込めませんでした。",
+      "invites": "招待",
+      "cantReachMany": "{{count}} 台のコンピューターに接続できません。オンラインに戻るとボットが表示されます。",
+      "allBots": "すべてのボット"
     },
     "computers": {
       "pairComputer": "コンピュータをペアリング"
@@ -3175,7 +3174,6 @@
       "nothingNeedsYou": "確認が必要なものはありません",
       "moreInSessions": "セッションにあと {{count}} 件",
       "ask": {
-        "question": "質問があります",
         "plan": "プランの確認待ち",
         "runProgram": "{{program}} を実行しようとしています",
         "runCommand": "コマンドを実行しようとしています",

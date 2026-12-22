@@ -3200,10 +3200,6 @@
       "pairComputer": "Appairez un ordinateur pour voir ses bots ici.",
       "needsNewerOrca": "Les bots nécessitent une version plus récente.",
       "search": "Rechercher des bots",
-      "filterNeedsYou": "À traiter uniquement",
-      "filterPaused": "En pause",
-      "filterPausedLabel": "Afficher les bots en pause",
-      "clearSearchAndFilters": "Effacer la recherche et les filtres",
       "new": "Nouveau bot ou groupe",
       "loading": "Chargement des bots…",
       "unavailable": "Bots indisponibles",
@@ -3212,7 +3208,10 @@
       "pairTitle": "Vos bots sur mobile",
       "firstBody": "Choisissez un modèle ou décrivez ce que votre bot doit faire.",
       "discoveryFailed": "Impossible de charger les serveurs de {{host}}.",
-      "readFailed": "Impossible de charger les bots de {{host}}."
+      "readFailed": "Impossible de charger les bots de {{host}}.",
+      "invites": "Invitations",
+      "cantReachMany": "Impossible de joindre {{count}} ordinateurs. Leurs bots s’afficheront une fois la connexion rétablie.",
+      "allBots": "Tous les bots"
     },
     "computers": {
       "pairComputer": "Appairer un ordinateur"
@@ -3258,7 +3257,6 @@
       "nothingNeedsYou": "Rien ne nécessite votre attention",
       "moreInSessions": "{{count}} de plus dans Sessions",
       "ask": {
-        "question": "A une question pour vous",
         "plan": "Plan prêt pour votre relecture",
         "runProgram": "Veut exécuter {{program}}",
         "runCommand": "Veut exécuter une commande",
@@ -3271,7 +3269,7 @@
         "openSite": "Veut ouvrir {{site}}",
         "useTool": "Veut utiliser {{tool}}"
       },
-      "moreWaiting": "{{count}} autres en attente"
+      "moreWaiting": "Encore {{count}} en attente"
     }
   },
   "hooks": {

@@ -1,11 +1,16 @@
+import { markdownPreviewLine } from '../components/markdown/parsing/markdown-preview-line'
 import { agentToolPreviewInput } from '../../../src/shared/agent-status/presentation/agent-tool-preview'
+import { parseAskFromToolInput } from '../../../src/shared/native-chat/input/native-chat-ask'
 import { nativeChatToolCategory } from '../../../src/shared/native-chat/tools/native-chat-tool-icon'
 import { mcpToolIdentity } from '../../../src/shared/native-chat/tools/native-chat-tool-identity'
 import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { Translate } from '../i18n/mobile-i18n'
 import { isQuestionTool } from '../session/tabs/mobile-session-tab-rows'
 
-type AskSource = Pick<RuntimeWorktreeAgentRow, 'toolName' | 'toolInput' | 'lastAssistantMessage'>
+type AskSource = Pick<
+  RuntimeWorktreeAgentRow,
+  'state' | 'toolName' | 'toolInput' | 'lastAssistantMessage'
+>
 
 const oneLine = (text: string | null | undefined) => text?.replace(/\s+/g, ' ').trim() ?? ''
 
@@ -20,7 +25,12 @@ export function commandProgram(command: string): string | null {
       .trim()
       .split(/\s+/)
       .filter((word) => word && !ENV_ASSIGNMENT.test(word))
-    const head = words[0] === 'sudo' || words[0] === 'env' ? words[1] : words[0]
+    const wrapped = words[0] === 'sudo' || words[0] === 'env'
+    const head = wrapped ? words[1] : words[0]
+    // A wrapper's options can take values ("sudo -u root pnpm"), so what follows them is a guess.
+    if (wrapped && head?.startsWith('-')) {
+      return null
+    }
     if (!head || SETUP_WORDS.has(head)) {
       continue
     }
@@ -38,20 +48,36 @@ const fileName = (path: string) =>
     .split(/[\\/]/)
     .pop() ?? ''
 
+/** The question itself, from a question tool's input: its JSON, or the plain text a host previews. */
+function askedQuestion(agent: AskSource): string {
+  const input = agent.toolInput?.trim() ?? ''
+  const question = parseAskFromToolInput(agent.toolName ?? undefined, input)?.questions[0]?.question
+  // JSON a host cut short parses as nothing, and isn't words.
+  return markdownPreviewLine(question ?? (/^(\{|\[\s*[{"])/.test(input) ? '' : input))
+}
+
 /**
- * What a waiting agent wants, in a few plain words for Feed, never the raw command or patch: "Wants to
- * run pnpm", "Wants to edit auth.ts", the question it asks, or the first line of what it said. Null when
- * it has nothing to say.
+ * What a waiting agent wants, in a few plain words for Feed, never the raw command or patch: the
+ * question it asks, "Wants to run pnpm", "Wants to edit auth.ts", or the first line of what it said.
+ * Always something: a host can say only that a chat waits, and a list without it would read as "nothing
+ * needs you". A turn that merely ended is done, never waiting, so it isn't asked about here.
  */
-export function feedAskLine(agent: AskSource, t: Translate): string | null {
+export function feedAskLine(agent: AskSource, t: Translate): string {
   const toolName = agent.toolName?.trim() || undefined
-  const said = oneLine(agent.lastAssistantMessage?.split('\n').find((line) => line.trim()))
+  const said = markdownPreviewLine(
+    agent.lastAssistantMessage?.split('\n').find((line) => line.trim()) ?? ''
+  )
+  const waitsForAnswer = t('chat.askRow.waitingForYou', 'Waiting for your answer')
   if (isQuestionTool(toolName)) {
-    return said || t('home.feed.ask.question', 'Has a question for you')
+    return askedQuestion(agent) || said || waitsForAnswer
   }
-  // No tool and nothing said: its turn just ended, which is your turn, not an ask.
   if (!toolName) {
-    return said || null
+    return (
+      said ||
+      (agent.state === 'blocked'
+        ? t('bots.row.permissionNeeded', 'Permission needed')
+        : waitsForAnswer)
+    )
   }
   if (toolName === 'ExitPlanMode') {
     return t('home.feed.ask.plan', 'Plan ready for your review')

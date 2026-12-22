@@ -1,60 +1,62 @@
 import { memo, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { LIST_LEADING_SLOT } from '../components/list/ListRow'
 import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { homeListStylesSheet } from './home-list-styles'
 
 /**
- * One Needs you line: who asks on the left (a bot's face or an agent's mark), its main words (a bot's
- * ask, or a chat's workspace), a muted note after them (how many more, or the chat's ask), and its age. Every line here waits on you, so no state icon.
+ * One Needs you row, on the Working rows' two lines: who asks (a bot, or a chat's workspace) with its
+ * face or agent mark on the left, then what it asks, how many more it has, and its age. Every row
+ * here waits on you, so none carries a state icon.
  */
 export const MobileHomeFeedAskRow = memo(function MobileHomeFeedAskRow(props: {
   leading: ReactNode
-  text: string
-  note?: string
-  age: string | null
-  accessibilityLabel: string
+  title: string
+  ask: string
+  /** Its asks behind this one. */
+  more: number
+  age: string
   onPress: () => void
 }) {
   const styles = useThemedStyles(stylesSheet)
+  const list = useThemedStyles(homeListStylesSheet)
+  const more = props.more > 0 ? `+${props.more}` : null
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={props.accessibilityLabel}
+      accessibilityLabel={[props.title, props.ask, more, props.age].filter(Boolean).join(', ')}
       onPress={props.onPress}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+      style={({ pressed }) => [list.row, pressed && list.rowPressed]}
     >
-      <View style={styles.lane}>{props.leading}</View>
-      {/* The ask gives way first, so its note (where, or how many more) stays readable. */}
-      <View style={styles.line}>
-        <Text style={styles.text} numberOfLines={1}>
-          {props.text}
+      <View style={list.status}>{props.leading}</View>
+      <View style={styles.text}>
+        <Text style={styles.title} numberOfLines={1}>
+          {props.title}
         </Text>
-        {props.note ? (
-          <Text style={styles.note} numberOfLines={1}>
-            {props.note}
+        <View style={styles.askLine}>
+          <Text style={styles.ask} numberOfLines={1}>
+            {props.ask}
           </Text>
-        ) : null}
+          {more ? <Text style={styles.more}>{more}</Text> : null}
+          <Text style={styles.age}>{props.age}</Text>
+        </View>
       </View>
-      {props.age ? <Text style={styles.age}>{props.age}</Text> : null}
     </Pressable>
   )
 })
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    minHeight: 46,
-    paddingLeft: spacing.lg,
+  text: {
+    flex: 1,
+    minWidth: 0,
+    paddingTop: 9,
+    paddingBottom: 11,
     paddingRight: spacing.lg,
-    backgroundColor: colors.groupedPage
+    gap: 1
   },
-  pressed: { backgroundColor: colors.translucentFill },
-  lane: { width: LIST_LEADING_SLOT, alignItems: 'center', justifyContent: 'center' },
-  line: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
-  text: { ...type.rowTitle, flexShrink: 1, minWidth: 0, color: colors.textPrimary },
-  note: { ...type.rowSubtitle, flexShrink: 0, maxWidth: '50%', color: colors.textMuted },
-  age: { ...type.meta, flexShrink: 0, color: colors.textMuted }
+  title: { ...type.rowTitle, fontWeight: '500', color: colors.textPrimary },
+  askLine: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
+  ask: { ...type.rowSubtitle, flexShrink: 1, maxWidth: '80%', color: colors.textMuted },
+  more: { ...type.rowSubtitle, flexShrink: 0, color: colors.textMuted },
+  age: { ...type.meta, flexShrink: 0, marginLeft: 'auto', color: colors.textMuted }
 }))

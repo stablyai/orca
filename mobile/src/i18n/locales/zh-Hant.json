@@ -3117,10 +3117,6 @@
       "pairComputer": "請先配對電腦，才能在這裡查看其機器人。",
       "needsNewerOrca": "機器人需要較新版本的 Orca。",
       "search": "搜尋機器人",
-      "filterNeedsYou": "只看需要你的機器人",
-      "filterPaused": "已暫停",
-      "filterPausedLabel": "顯示已暫停的機器人",
-      "clearSearchAndFilters": "清除搜尋和篩選",
       "newGroupOn": "在哪台電腦建立新群組",
       "new": "新機器人或群組",
       "loading": "正在載入機器人…",
@@ -3130,7 +3126,10 @@
       "pairTitle": "在手機上使用機器人",
       "firstBody": "選擇範本，或描述你想讓機器人做的事。",
       "discoveryFailed": "無法載入 {{host}} 上的伺服器。",
-      "readFailed": "無法載入 {{host}} 上的機器人。"
+      "readFailed": "無法載入 {{host}} 上的機器人。",
+      "invites": "邀請",
+      "cantReachMany": "無法連線至 {{count}} 台電腦。恢復連線後會顯示其機器人。",
+      "allBots": "所有機器人"
     },
     "computers": {
       "pairComputer": "配對電腦"
@@ -3175,7 +3174,6 @@
       "nothingNeedsYou": "目前沒有需要你處理的事項",
       "moreInSessions": "「工作階段」中還有 {{count}} 個",
       "ask": {
-        "question": "有問題要問你",
         "plan": "計畫等待你審閱",
         "runProgram": "想執行 {{program}}",
         "runCommand": "想執行指令",
