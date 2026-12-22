@@ -1,3 +1,4 @@
+import { rethrowFileWriteError } from '../filesystem/file-write-error'
 import {
   copyFileSync,
   chmodSync,
@@ -184,6 +185,8 @@ function writeConfigToml(configPath: string, text: string): void {
       copyFileSync(configPath, `${configPath}.bak`)
     }
     renameSync(tmpPath, configPath)
+  } catch (error) {
+    rethrowFileWriteError(error, configPath)
   } finally {
     if (existsSync(tmpPath)) {
       try {

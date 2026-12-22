@@ -64,13 +64,14 @@ export function useBotSidebarReorder(
   canReorder: boolean,
   manual: boolean,
   showOrder: (ids: readonly string[]) => void,
-  folderDrag?: FolderDrag
+  groupedDrag?: FolderDrag
 ) {
   const botIdsByBucket = useMemo(
     () => new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, entries.map(({ id }) => id)]]),
     [entries]
   )
-  const folders = folderDrag?.layout.folders
+  const folders = groupedDrag?.layout.folders
+  const folderDrag = canReorder ? groupedDrag : undefined
   const dragItemById = useMemo(() => {
     const items = new Map<string, ProjectGroupHeaderDragItem>(
       // Outside Manual, emit every entry on a real move so switching to Manual stays in sync even if old slots match.
@@ -224,6 +225,7 @@ export function useBotSidebarReorder(
   }
   return {
     state: drag.state,
+    isDragArmed: () => drag.sessionRef.current !== null,
     draggedKeys: batch.keys,
     onHandlePointerDown,
     offsets: canReorder && !folderDrag ? drag.state.previewOffsetsById : undefined,
