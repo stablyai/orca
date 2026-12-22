@@ -17,6 +17,7 @@ import {
 } from '../../../../shared/markdown/comment-markdown-remark-plugins'
 import { remarkChatMath } from '../../../../shared/markdown/chat-markdown-math'
 import { copyChatMathSelection } from './chat-markdown-math-selection'
+import { copyChatListSelection } from './chat-markdown-list-selection'
 import rehypeRaw from 'rehype-raw'
 import { remarkPlainParagraph } from './remark-plain-paragraph'
 import rehypeSanitize, { type Options as SanitizeSchema } from 'rehype-sanitize'
@@ -284,6 +285,9 @@ const CommentMarkdown = React.memo(
                 onCopy?.(event)
                 if (math && !event.defaultPrevented) {
                   copyChatMathSelection(event)
+                }
+                if (!event.defaultPrevented) {
+                  copyChatListSelection(event)
                 }
               }}
               {...rest}
