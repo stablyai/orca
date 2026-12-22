@@ -123,7 +123,7 @@ export class FakeApp {
         json(400, { error: 'invalid_client_metadata' })
         return
       }
-      this.registeredScope = (this.registrationScope === 'keep' && scope) || ''
+      this.registeredScope = (this.registrationScope === 'keep' && scope) || this.defaultScope
       json(201, {
         ...rest,
         ...(this.registrationScope === 'keep' && scope ? { scope } : {}),

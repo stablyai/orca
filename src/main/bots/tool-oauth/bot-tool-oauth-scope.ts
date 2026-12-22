@@ -12,18 +12,11 @@ function registeredScope(client: OAuthClientInformationMixed): string | undefine
   return 'scope' in client && typeof client.scope === 'string' ? client.scope : undefined
 }
 
-/**
- * Whether Orca registers without naming a scope and only asks at sign-in. A server that takes client
- * ID metadata documents serves clients that declare none, and may lock a declared one on its consent
- * screen.
- */
+/** Such a server takes clients that name no scope, and may lock a named one on its consent screen. */
 export const declaresNoScope = (metadata: AuthorizationServerMetadata): boolean =>
   metadata.client_id_metadata_document_supported === true
 
-/**
- * A registration is reusable only if every scope now wanted was registered with it, or none was
- * where Orca declares none.
- */
+/** A registration is reusable only if it holds every scope now wanted, or none if `declaresNone`. */
 export function registrationCovers(
   client: OAuthClientInformationMixed,
   wanted: string | undefined,

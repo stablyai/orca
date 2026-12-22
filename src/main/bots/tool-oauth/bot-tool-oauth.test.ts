@@ -156,7 +156,6 @@ describe('Orca signing in to a bot’s app', () => {
 
   it('declares no scope at a server that takes metadata documents, and still asks for all of them', async () => {
     app.metadata.client_id_metadata_document_supported = true
-    app.defaultScope = 'read'
     for (let round = 0; round < 2; round += 1) {
       const attempt = await beginBotToolSignIn(key, { redirectUri: REDIRECT })
       expect(new URL(attempt.authorizationUrl).searchParams.get('scope')).toBe(
@@ -166,6 +165,16 @@ describe('Orca signing in to a bot’s app', () => {
     }
     // Registered once, with no scope, and that registration serves the next sign-in too.
     expect(app.hitsTo('/register').map((hit) => registration(hit.body).scope)).toEqual([undefined])
+  })
+
+  it('asks only for the default scope a server ties an undeclared client to', async () => {
+    app.metadata.client_id_metadata_document_supported = true
+    app.bindScopes = true
+    app.defaultScope = 'read'
+    const attempt = await beginBotToolSignIn(key, { redirectUri: REDIRECT })
+    expect(new URL(attempt.authorizationUrl).searchParams.get('scope')).toBe('read')
+    await attempt.complete({ code: app.approve(attempt.authorizationUrl), iss: app.base })
+    expect(botToolSignInState(key)).toMatchObject({ state: 'signed-in' })
   })
 
   it('keeps a scoped registration for its own sign-in only once the server takes metadata documents', async () => {
