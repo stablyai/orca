@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
+import { tabOrderAnchor } from '../../../../shared/workspace-layout/tab-groups/tab-order'
 import type {
   RuntimeMobileSessionTabCloseResult,
   RuntimeSessionTabsReopenClosedResult
@@ -214,6 +215,28 @@ async function createFor(
   return reply.result.tabId ?? null
 }
 
+function placeWithinPinPartition(
+  layout: WorkspaceLayout | undefined,
+  tabId: string,
+  isPinned: boolean,
+  place: ClosedTabPlace
+): ClosedTabPlace {
+  const group = layout?.groups.find((entry) => entry.id === place.groupId)
+  if (!layout || !group) {
+    return place
+  }
+  const order = group.tabOrder.filter((id) => id !== tabId)
+  const anchorIndex = place.afterTabId === null ? -1 : order.indexOf(place.afterTabId)
+  const savedIndex = place.afterTabId === null || anchorIndex >= 0 ? anchorIndex + 1 : place.index
+  const pinnedIds = new Set(layout.tabs.filter((tab) => tab.isPinned).map((tab) => tab.id))
+  // A bot's unpinned Home can precede the pinned tabs.
+  const pinnedEnd = order.findLastIndex((id) => pinnedIds.has(id)) + 1
+  // Why: only an unpinned tab can land inside a pinned run that grew after it closed.
+  const index = isPinned ? savedIndex : Math.max(savedIndex, pinnedEnd)
+  const boundedIndex = Math.min(index, order.length)
+  return { ...place, index: boundedIndex, afterTabId: tabOrderAnchor(order, boundedIndex) ?? null }
+}
+
 /** Puts the new tab back at its index and gives it its old name, color and pin. */
 async function restoreTabFields(
   host: ClosedTabReopenHost,
@@ -224,13 +247,19 @@ async function restoreTabFields(
 ): Promise<void> {
   const commands: WindowLayoutCommand[] = []
   if (place) {
+    const position = placeWithinPinPartition(
+      host.layoutWorkspace(workspace),
+      tabId,
+      record.isPinned === true,
+      place
+    )
     commands.push({
       type: 'moveTab',
       workspace,
       tabId,
-      toGroupId: place.groupId,
-      index: place.index,
-      afterTabId: place.afterTabId,
+      toGroupId: position.groupId,
+      index: position.index,
+      afterTabId: position.afterTabId,
       ...(record.isPinned ? { isPinned: true } : {})
     })
   }
