@@ -60,6 +60,7 @@ async function bots() {
     ensureStructuredAgentSessionHost: async () => {},
     requireStore: () => ({ getSettings: () => ({}) }),
     getOrchestrationDb: () => ({ recordBotConversationActsFor: () => {} }),
+    acquireWorktreeChatLease: async () => () => {},
     resolveStructuredAgentSessionCreateIntent: async ({
       envelope
     }: {

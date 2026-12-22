@@ -196,84 +196,92 @@ export async function commitStructuredAgentSessionCreate(args: {
     ...(args.placedByWindow ? { placedByWindow: true } : {}),
     ...(args.tabPlacement ? { placement: args.tabPlacement } : {})
   }
-  if (prepared.atRest) {
-    return prepared.host.create(args.caller, prepared.attachParams, {
-      ...prepared.atRest,
-      ...(prepared.catalogModels ? { catalogModels: prepared.catalogModels } : {}),
+  const { workspaceId, executionHostId } = prepared.attachParams.location
+  const release = await args.runtime.acquireWorktreeChatLease(workspaceId, executionHostId)
+  try {
+    if (prepared.atRest) {
+      return await prepared.host.create(args.caller, prepared.attachParams, {
+        ...prepared.atRest,
+        ...(prepared.catalogModels ? { catalogModels: prepared.catalogModels } : {}),
+        ...(prepared.hostLaunchDirectory
+          ? { hostLaunchDirectory: prepared.hostLaunchDirectory }
+          : {}),
+        ...(tab
+          ? {
+              // A chat closed while it was being made gets no tab to show before main closes it.
+              publishTab: () => {
+                const sessionId = prepared.attachParams.envelope.sessionId
+                const tableId =
+                  prepared.attachParams.surfaceTabId ?? structuredAgentSessionTabId(sessionId)
+                args.capture?.({ tableId, presentation: { raw: null, saved: [] } })
+                if (structuredAgentSessionClosedBeforeCreate(sessionId)) {
+                  return Promise.resolve()
+                }
+                return args.runtime.publishStructuredAgentSessionTab({
+                  person: tab.person,
+                  workspaceId: tab.workspaceId,
+                  sessionId,
+                  agent: tab.agent,
+                  activate: args.activate,
+                  ...tabPlace,
+                  ...(prepared.attachParams.surfaceTabId
+                    ? { tabId: prepared.attachParams.surfaceTabId }
+                    : {})
+                })
+              }
+            }
+          : {})
+      })
+    }
+    const result = await prepared.host.attach(args.caller, prepared.attachParams, {
       ...(prepared.hostLaunchDirectory
         ? { hostLaunchDirectory: prepared.hostLaunchDirectory }
         : {}),
-      ...(tab
-        ? {
-            // A chat closed while it was being made gets no tab to show before main closes it.
-            publishTab: () => {
-              const sessionId = prepared.attachParams.envelope.sessionId
-              const tableId =
-                prepared.attachParams.surfaceTabId ?? structuredAgentSessionTabId(sessionId)
-              args.capture?.({ tableId, presentation: { raw: null, saved: [] } })
-              if (structuredAgentSessionClosedBeforeCreate(sessionId)) {
-                return Promise.resolve()
-              }
-              return args.runtime.publishStructuredAgentSessionTab({
-                person: tab.person,
-                workspaceId: tab.workspaceId,
-                sessionId,
-                agent: tab.agent,
-                activate: args.activate,
-                ...tabPlace,
-                ...(prepared.attachParams.surfaceTabId
-                  ? { tabId: prepared.attachParams.surfaceTabId }
-                  : {})
-              })
-            }
-          }
-        : {})
+      ...(prepared.catalogModels ? { catalogModels: prepared.catalogModels } : {})
     })
-  }
-  const result = await prepared.host.attach(args.caller, prepared.attachParams, {
-    ...(prepared.hostLaunchDirectory ? { hostLaunchDirectory: prepared.hostLaunchDirectory } : {}),
-    ...(prepared.catalogModels ? { catalogModels: prepared.catalogModels } : {})
-  })
-  if (!result.ok || !prepared.tab) {
-    return result
-  }
-  const surfaceTabId =
-    result.value.tabId ??
-    prepared.attachParams.surfaceTabId ??
-    structuredAgentSessionTabId(result.value.sessionId)
-  args.capture?.({ tableId: surfaceTabId, presentation: { raw: null, saved: [] } })
-  // A chat closed while it was being made gets no tab to show before main closes it.
-  if (structuredAgentSessionClosedBeforeCreate(result.value.sessionId)) {
-    return result
-  }
-  try {
-    await args.runtime.publishStructuredAgentSessionTab({
-      person: prepared.tab.person,
-      workspaceId: prepared.tab.workspaceId,
-      sessionId: result.value.sessionId,
-      agent: prepared.tab.agent,
-      activate: args.activate,
-      ...tabPlace,
-      ...(surfaceTabId ? { tabId: surfaceTabId } : {})
-    })
-  } catch (error) {
-    prepared.host.deps.logger.warn('publishing the tab of a created chat failed', {
-      scope: 'create-tab-publication',
-      sessionId: result.value.sessionId,
-      error
-    })
-    return {
-      ok: false,
-      refusal: refuse(
-        'agent_session_operation_unknown',
-        { reason: 'tabUnconfirmed' },
-        'The chat may have been created, but its tab could not be confirmed.'
-      )
+    if (!result.ok || !prepared.tab) {
+      return result
     }
+    const surfaceTabId =
+      result.value.tabId ??
+      prepared.attachParams.surfaceTabId ??
+      structuredAgentSessionTabId(result.value.sessionId)
+    args.capture?.({ tableId: surfaceTabId, presentation: { raw: null, saved: [] } })
+    // A chat closed while it was being made gets no tab to show before main closes it.
+    if (structuredAgentSessionClosedBeforeCreate(result.value.sessionId)) {
+      return result
+    }
+    try {
+      await args.runtime.publishStructuredAgentSessionTab({
+        person: prepared.tab.person,
+        workspaceId: prepared.tab.workspaceId,
+        sessionId: result.value.sessionId,
+        agent: prepared.tab.agent,
+        activate: args.activate,
+        ...tabPlace,
+        ...(surfaceTabId ? { tabId: surfaceTabId } : {})
+      })
+    } catch (error) {
+      prepared.host.deps.logger.warn('publishing the tab of a created chat failed', {
+        scope: 'create-tab-publication',
+        sessionId: result.value.sessionId,
+        error
+      })
+      return {
+        ok: false,
+        refusal: refuse(
+          'agent_session_operation_unknown',
+          { reason: 'tabUnconfirmed' },
+          'The chat may have been created, but its tab could not be confirmed.'
+        )
+      }
+    }
+    // Read after publishing, which is what gives the chat its tab.
+    const tabId = prepared.host.getSessionTabId?.(result.value.sessionId)
+    return tabId ? { ...result, value: { ...result.value, tabId } } : result
+  } finally {
+    release()
   }
-  // Read after publishing, which is what gives the chat its tab.
-  const tabId = prepared.host.getSessionTabId?.(result.value.sessionId)
-  return tabId ? { ...result, value: { ...result.value, tabId } } : result
 }
 
 export async function createStructuredAgentSessionForWorktree(args: {

@@ -402,7 +402,8 @@ describe('a launch step that timed out is withdrawn', () => {
         agent: 'claude',
         options: {},
         location: { workspaceId: 'r1::wt1' }
-      })
+      }),
+      acquireWorktreeChatLease: async () => () => {}
     } as unknown as OrcaRuntimeService
 
     type Founder = Awaited<
