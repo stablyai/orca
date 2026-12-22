@@ -4,7 +4,6 @@ import type { SubprocessHandle } from '../sessions/session-subprocess-handle'
 import type { WslGuestRoot } from '../../../shared/shell/wsl/wsl-guest-root-marker'
 import { buildStartupCommandSubmission } from '../../../shared/shell/launch/startup-command-submission'
 import {
-  discardStagedStartupCommand,
   stageStartupCommand,
   startupStagingFailureNotice,
   type StartupCommandStaging
@@ -243,10 +242,9 @@ export async function spawnAndPublishSession(
     session.writeStartupCommand(buildStagedSubmission(command))
   } else if (command && startupCommandFile) {
     // A start file that execs into another program never reaches its prompt; stage again for the program that replaced it.
-    session.handStartupCommandToShell(startupCommandFile, (program) => {
-      discardStagedStartupCommand(staging.current)
-      return buildStagedSubmission(command, program)
-    })
+    session.handStartupCommandToShell(startupCommandFile, (program) =>
+      buildStagedSubmission(command, program)
+    )
   }
 
   return {

@@ -1,3 +1,4 @@
+import { writeStartupCommandForShell } from '../../../shared/shell/launch/startup-command-staging'
 import { isHostStoppingOrShuttingDown } from '../../startup/quit/host-shutdown-state'
 import {
   isDaemonRestartInFlight,
@@ -139,6 +140,14 @@ export async function spawnLocalPty(
       const concurrentWinner = reattachId ? reattachLocalPty(id, args.cols, args.rows) : null
       if (concurrentWinner) {
         return concurrentWinner
+      }
+      const { startupCommandFile } = plan
+      if (startupCommandFile && args.command) {
+        if (
+          !(await writeStartupCommandForShell(startupCommandFile, args.command, plan.shellPath))
+        ) {
+          plan.startupCommandFile = undefined
+        }
       }
       const pendingSpawn = spawn({
         shellPath: plan.shellPath,

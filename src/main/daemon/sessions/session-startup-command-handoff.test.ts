@@ -61,9 +61,8 @@ describe('a startup command is sent exactly once, never after exit', () => {
     barrier.setHandoff(file, () => 'claude\r')
     expect(barrier.hasQueuedInput).toBe(true)
 
-    await vi.advanceTimersByTimeAsync(5_000)
-
-    expect(writes).toEqual(['claude\r'])
+    await vi.advanceTimersByTimeAsync(1_000)
+    await vi.waitFor(() => expect(writes).toEqual(['claude\r']))
     expect(barrier.hasQueuedInput).toBe(false)
   })
 

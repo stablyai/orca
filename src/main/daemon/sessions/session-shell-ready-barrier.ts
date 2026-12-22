@@ -13,8 +13,8 @@ import {
 } from '../../pty/shell-startup/shell-startup-output-scanner'
 import type { HeadlessEmulator } from '../emulation/headless-emulator'
 import type { SubprocessHandle } from './session-subprocess-handle'
-import { existsSync } from 'node:fs'
 import { basename } from 'node:path'
+import { reclaimStartupCommand } from '../../../shared/shell/launch/startup-command-staging'
 import { readStartupCommandReader } from '../../pty/shell-startup/startup-command-reader'
 import type { ShellReadyState } from '../protocol/daemon-rpc-contract'
 
@@ -108,11 +108,7 @@ export class SessionShellReadyBarrier {
 
   /** A startup command still waits for the shell; it may start an agent with no other event. */
   get hasQueuedInput(): boolean {
-    return this.preReadyStdinQueue.length > 0 || this.handoffWaiting
-  }
-
-  private get handoffWaiting(): boolean {
-    return this.handoff !== null && existsSync(this.handoff.file)
+    return this.preReadyStdinQueue.length > 0 || this.handoff !== null
   }
 
   /** Queues `data` when the gate is closed; false means the caller must write it through. */
@@ -281,10 +277,13 @@ export class SessionShellReadyBarrier {
       rootPid: pid
     })
     if (typing === 'unsafe') {
-      this.reportReadiness('startup-command-not-typed', { program, held: this.handoffWaiting })
+      this.reportReadiness('startup-command-not-typed', { program })
+      // The shell still has its file and runs it if it reaches a prompt.
+      this.clearPendingWrites()
       return
     }
-    if (this.handoffWaiting && this.handoff) {
+    const reclaimed = this.handoff !== null && (await reclaimStartupCommand(this.handoff.file))
+    if (reclaimed && this.handoff) {
       this.preReadyStdinQueue.push(this.handoff.typed(program))
     }
     this.handoff = null

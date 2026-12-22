@@ -1,6 +1,6 @@
 import { win32 as pathWin32 } from 'node:path'
 import { shouldUseShellReadyStartupDelivery } from '../../../shared/agent-launch/startup/codex-startup-delivery'
-import { stageStartupCommandForShell } from '../../../shared/shell/launch/startup-command-staging'
+import { newStagedCommandPath } from '../../../shared/shell/launch/startup-command-staging'
 import { expandWindowsPathEnvironmentVariables } from '../../../shared/shell/launch/windows-environment-expansion'
 import { boundWindowsPathEnv } from '../../../shared/shell/launch/windows-path-budget'
 import { dropInheritedOrcaFishHistory } from '../../pty/history/fish-history-session'
@@ -101,12 +101,11 @@ export function finalizeLocalPtySpawnEnvironment(args: {
       inheritedXdgDataDirs: env.XDG_DATA_DIRS,
       shellArgs: plan.shellArgs
     }
-    let stagedCommandFile: string | undefined
+    plan.startupCommandFile = codexStartupCommand === undefined ? undefined : newStagedCommandPath()
     plan.getFallbackShellReadyConfig = (shell) => {
-      const startupCommandFile =
-        codexStartupCommand !== undefined && supportsPosixShellStartupCommand(shell)
-          ? (stagedCommandFile ??= stageStartupCommandForShell(codexStartupCommand, shell))
-          : undefined
+      const startupCommandFile = supportsPosixShellStartupCommand(shell)
+        ? plan.startupCommandFile
+        : undefined
       // Wrapped Codex runs from the prompt hook; no PTY command write needs line-editor double-echo protection.
       const waitsForShellReady =
         Boolean(spawn.command) && (!isCodexStartupCommand || codexRequiresShellReady)

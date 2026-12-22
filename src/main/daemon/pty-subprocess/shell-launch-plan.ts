@@ -45,7 +45,7 @@ import {
   POSIX_SHELL_STARTUP_COMMAND_FILE_ENV,
   supportsPosixShellStartupCommand
 } from '../../pty/shell-startup/posix-shell-startup-command'
-import { stageStartupCommandForShell } from '../../../shared/shell/launch/startup-command-staging'
+import { newStagedCommandPath } from '../../../shared/shell/launch/startup-command-staging'
 import { resolveWslSessionContext } from './wsl-session-context'
 import { finalizeDaemonPtyEnvironment, rescrubDaemonPtyEnvironment } from './spawn-environment'
 import type { PtySubprocessOptions } from './pty-subprocess'
@@ -218,7 +218,7 @@ export function createPtyShellLaunchPlan(
         hasStartupCommand: Boolean(opts.command),
         startupCommandFile:
           opts.command && supportsPosixShellStartupCommand(shellPath)
-            ? stageStartupCommandForShell(opts.command, shellPath)
+            ? newStagedCommandPath()
             : undefined,
         inheritedXdgDataDirs: env.XDG_DATA_DIRS,
         inheritedZdotdir: env.ZDOTDIR,

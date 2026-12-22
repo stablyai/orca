@@ -33,17 +33,26 @@ let home: string
 let ran: string
 let host: TerminalHost
 let output: string
+let events: string[]
 
 beforeEach(() => {
   scratch = mkdtempSync(join(tmpdir(), 'orca-startup-delivery-'))
   home = join(scratch, 'home')
   ran = join(scratch, 'ran.txt')
   mkdirSync(join(home, '.config', 'fish'), { recursive: true })
+  // Ubuntu's global zshrc otherwise asks about insecure completion folders on CI machines.
+  writeFileSync(join(home, '.zshenv'), 'skip_global_compinit=1\n')
+  vi.stubEnv('XDG_CONFIG_HOME', join(home, '.config'))
+  vi.stubEnv('XDG_DATA_HOME', join(home, '.local', 'share'))
   vi.stubEnv('ORCA_USER_DATA_PATH', join(scratch, 'user-data'))
   vi.stubEnv('ORCA_USE_RUST_PTY_HOST', '0')
   vi.stubEnv('ORCA_DISABLE_MACOS_LOGIN_SHELL', '1')
   output = ''
-  host = new TerminalHost({ spawnSubprocess: createPtySubprocess })
+  events = []
+  host = new TerminalHost({
+    spawnSubprocess: createPtySubprocess,
+    reportReadinessEvent: (event) => events.push(event)
+  })
 })
 
 afterEach(async () => {
@@ -85,7 +94,6 @@ async function start(shell: string, command: string, shellReadyTimeoutMs = 15_00
 
 const lines = (path: string): string[] =>
   existsSync(path) ? readFileSync(path, 'utf8').trim().split('\n') : []
-const settle = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 const eventually = (check: () => void): Promise<void> => vi.waitFor(check, { timeout: 15_000 })
 /** Asks for one key like Oh My Zsh's update question, gives up after a second, and records what it got. */
 const oneKeyQuestion = (shell: string, answer: string): string =>
@@ -117,9 +125,9 @@ describe.skipIf(process.platform === 'win32')(
         expect(readFileSync(inherited, 'utf8')).not.toContain('launched')
         expect(stripVTControlCharacters(output).replace(/\s/g, '')).toContain('sleep30')
 
-        await settle(300)
+        const prompts = output.split(']133;A').length
         host.write('pane', '\x03')
-        await settle(500)
+        await eventually(() => expect(output.split(']133;A').length).toBeGreaterThan(prompts))
         host.write('pane', `history > ${scratch}/history.txt; echo typed >> ${ran}\r`)
         await eventually(() => expect(lines(ran)).toEqual(['launched', 'typed']))
         // fish 3 has no way to add to its history.
@@ -149,8 +157,9 @@ describe.skipIf(process.platform === 'win32')(
         writeStartFile(shell, exec)
         await start(shell, `echo launched >> ${ran}`, 1_500)
         await eventually(() => expect(lines(ran)).toEqual(['launched']))
-        await settle(500)
-        expect(lines(ran)).toEqual(['launched'])
+        // A second delivery would land before a command typed after the first.
+        host.write('pane', `echo typed >> ${ran}\r`)
+        await eventually(() => expect(lines(ran)).toEqual(['launched', 'typed']))
       }
     )
 
@@ -160,7 +169,7 @@ describe.skipIf(process.platform === 'win32')(
     ])('waits out a %s that outlasts the ready timeout', async (_name, question) => {
       writeStartFile(ZSH, question)
       await start(ZSH, `echo launched >> ${ran}`, 1_500)
-      await settle(3_000)
+      await eventually(() => expect(events).toContain('startup-command-not-typed'))
       expect(lines(join(home, 'answer.txt'))).toEqual([])
       host.write('pane', 'y\r')
       await eventually(() => expect(lines(ran)).toEqual(['launched']))
@@ -170,7 +179,7 @@ describe.skipIf(process.platform === 'win32')(
     it.runIf(process.platform === 'darwin')('types nothing at a login prompt', async () => {
       writeStartFile(ZSH, 'exec /usr/bin/login')
       await start(ZSH, `echo launched >> ${ran}`, 1_500)
-      await settle(3_000)
+      await eventually(() => expect(events).toContain('startup-command-not-typed'))
       expect(output).toContain('login:')
       expect(output).not.toContain('launched')
     })

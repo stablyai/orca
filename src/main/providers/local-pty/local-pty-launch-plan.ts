@@ -53,6 +53,7 @@ export type LocalPtyLaunchPlan = {
   startupCommandDeliveredInShellArgs: boolean
   windowsFallbackAttempts: ReturnType<typeof buildWindowsPowerShellSpawnAttempts>
   shellReadyLaunch: ReturnType<typeof getShellLaunchConfig> | null
+  startupCommandFile?: string | undefined
   getFallbackShellReadyConfig:
     | ((shell: string) => ReturnType<typeof getShellLaunchConfig>)
     | undefined

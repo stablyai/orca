@@ -1,7 +1,8 @@
 /** Stage long/multiline launches on the PTY host: ready markers may precede raw mode, so MAX_CANON truncates long lines
  * (1024 bytes on macOS), and raw newlines submit early in bash 3.2. Self-delete scripts before starting the agent. */
 import { randomBytes } from 'node:crypto'
-import { readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
+import { readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -80,33 +81,50 @@ function stagedScriptLine(shellName: string | null, quotedPath: string): string 
     : `/bin/sh ${quotedPath}`
 }
 
+const stagedScript = (quotedPath: string, command: string): string =>
+  `command rm -f -- ${quotedPath}\n${command}\n`
+
 let staleSweepStarted = false
 
-function newStagedCommandPath(directory = tmpdir()): string {
+export function newStagedCommandPath(directory = tmpdir()): string {
   if (!staleSweepStarted) {
     staleSweepStarted = true
     // Crash cleanup must not delay launch.
-    setTimeout(() => sweepStaleStagedStartupCommands({ directory }), 0).unref?.()
+    setTimeout(() => void sweepStaleStagedStartupCommands({ directory }), 0).unref?.()
   }
   return join(directory, `${STAGED_STARTUP_COMMAND_PREFIX}${randomBytes(8).toString('hex')}.sh`)
 }
 
+const longCommandPath = (path: string): string => path.replace(/\.sh$/, '-long.sh')
+
 /** Write the command for a wrapped shell to run at its first prompt; `ps` shows env values and Linux caps them at 128 KiB. */
-export function stageStartupCommandForShell(
+export async function writeStartupCommandForShell(
+  path: string,
   command: string,
   shellPath: string
-): string | undefined {
-  const line =
-    stagingShellName(shellPath) === 'zsh' && encoder.encode(command).byteLength > ZSH_LINE_MAX_BYTES
-      ? stageStartupCommand({ command, shellPath }).command
-      : stripSubmitTerminator(command)
-  const path = newStagedCommandPath()
+): Promise<boolean> {
+  const options = { mode: 0o600, flag: 'wx' }
+  let line = stripSubmitTerminator(command)
   try {
-    writeFileSync(path, line, { mode: 0o600, flag: 'wx' })
-    return path
+    if (stagingShellName(shellPath) === 'zsh' && encoder.encode(line).length > ZSH_LINE_MAX_BYTES) {
+      const quotedPath = quoteStartupArg(longCommandPath(path), 'posix')
+      await writeFile(longCommandPath(path), stagedScript(quotedPath, line), options)
+      line = stagedScriptLine('zsh', quotedPath)
+    }
+    await writeFile(path, line, options)
+    return true
   } catch {
-    return undefined
+    return false
   }
+}
+
+/** Take back a command its shell has not run. False when the shell already took the file. */
+export async function reclaimStartupCommand(path: string): Promise<boolean> {
+  void rm(longCommandPath(path), { force: true }).catch(() => {})
+  return rm(path).then(
+    () => true,
+    () => false
+  )
 }
 
 export function stageStartupCommand(args: {
@@ -125,11 +143,10 @@ export function stageStartupCommand(args: {
   const quotedPath = quoteStartupArg(scriptPath, 'posix')
   try {
     // Unlink before the agent starts; the shell continues reading its open file.
-    writeFileSync(
-      scriptPath,
-      `command rm -f -- ${quotedPath}\n${stripSubmitTerminator(args.command)}\n`,
-      { mode: 0o600, flag: 'wx' }
-    )
+    writeFileSync(scriptPath, stagedScript(quotedPath, stripSubmitTerminator(args.command)), {
+      mode: 0o600,
+      flag: 'wx'
+    })
   } catch (error) {
     return {
       command: args.command,
@@ -169,12 +186,15 @@ export function discardStagedStartupCommand(
 }
 
 /** Age-gate crash cleanup so another instance’s fresh launch survives. */
-export function sweepStaleStagedStartupCommands(args: { directory?: string; now?: number }): void {
+export async function sweepStaleStagedStartupCommands(args: {
+  directory?: string
+  now?: number
+}): Promise<void> {
   const directory = args.directory ?? tmpdir()
   const now = args.now ?? Date.now()
   let names: string[]
   try {
-    names = readdirSync(directory)
+    names = await readdir(directory)
   } catch {
     return
   }
@@ -184,8 +204,8 @@ export function sweepStaleStagedStartupCommands(args: { directory?: string; now?
     }
     const path = join(directory, name)
     try {
-      if (now - statSync(path).mtimeMs > STAGED_STARTUP_COMMAND_STALE_MS) {
-        rmSync(path, { force: true })
+      if (now - (await stat(path)).mtimeMs > STAGED_STARTUP_COMMAND_STALE_MS) {
+        await rm(path, { force: true })
       }
     } catch {
       // Raced another instance's sweep.

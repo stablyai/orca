@@ -103,8 +103,8 @@ export function getFishShellReadyInitCommand(
     set -l __orca_command (string collect < "\$${POSIX_SHELL_STARTUP_COMMAND_FILE_ENV}")
     command rm -f -- "\$${POSIX_SHELL_STARTUP_COMMAND_FILE_ENV}"
     set -e ${POSIX_SHELL_STARTUP_COMMAND_FILE_ENV}
-    # fish 3 has no way to add to its history.
-    history append -- "$__orca_command" 2>/dev/null
+    # fish 3 cannot add to its history: it searches instead, and without \`builtin\` it would open a pager.
+    builtin history append -- "$__orca_command" >/dev/null 2>&1
     builtin printf '%s\\n' "$__orca_command"
     eval "$__orca_command"
     return $status

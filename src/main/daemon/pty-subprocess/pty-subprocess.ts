@@ -1,5 +1,8 @@
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
-import { discardStagedStartupCommand } from '../../../shared/shell/launch/startup-command-staging'
+import {
+  reclaimStartupCommand,
+  writeStartupCommandForShell
+} from '../../../shared/shell/launch/startup-command-staging'
 import type { PtyCreationDisposition } from '../../../shared/terminal/pty/lifecycle/pty-creation-disposition'
 import { TerminalCreationWork } from '../terminal-host/terminal-creation-work'
 import type { SubprocessHandle } from '../sessions/session-subprocess-handle'
@@ -71,13 +74,21 @@ export async function checkPtySpawnHealth(): Promise<void> {
 /** Plan first so validation uses the host or WSL cwd that spawn will actually use. */
 export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<SubprocessHandle> {
   const work = new TerminalCreationWork()
-  const stagedCommand: { scriptPath?: string | undefined } = {}
+  let startupCommandFile: string | undefined
   try {
     const size = normalizePtySize(opts.cols, opts.rows)
     const env = createDaemonPtyEnvironment(opts)
     const launch = createPtyShellLaunchPlan(opts, env)
 
-    stagedCommand.scriptPath = launch.startupCommandFile
+    startupCommandFile = launch.startupCommandFile
+    if (startupCommandFile && opts.command) {
+      if (
+        !(await writeStartupCommandForShell(startupCommandFile, opts.command, launch.shellPath))
+      ) {
+        startupCommandFile = undefined
+        launch.startupCommandDeliveredInShellArgs = false
+      }
+    }
     await preflightPtySpawn({
       validationCwd: launch.validationCwd,
       cwdWasExplicit: opts.cwd !== undefined,
@@ -143,10 +154,12 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
       launch.windowsFallbackAttempts,
       spawned.shellPath
     )
-    handle.startupCommandFile = launch.startupCommandFile
+    handle.startupCommandFile = startupCommandFile
     return startupCommand === undefined ? handle : { ...handle, startupCommand }
   } catch (error) {
-    discardStagedStartupCommand(stagedCommand)
+    if (startupCommandFile) {
+      await reclaimStartupCommand(startupCommandFile)
+    }
     throw error
   } finally {
     await work.finish()
