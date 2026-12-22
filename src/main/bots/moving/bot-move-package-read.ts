@@ -17,6 +17,7 @@ import {
   BOT_MOVE_PACKAGE_TAG_BYTES,
   BotMovePackageError,
   botMovePackageKeyBytes,
+  isMissing,
   parseBotMovePackageManifest,
   sha256OfFile,
   type BotMovePackageManifest
@@ -129,7 +130,9 @@ export async function readBotMovePackage(input: {
   rowSchemas: Record<string, number>
 }): Promise<BotMovePackageManifest> {
   const key = botMovePackageKeyBytes(input.key)
-  const { size } = await stat(input.packagePath)
+  const { size } = await stat(input.packagePath).catch((error: unknown) => {
+    throw isMissing(error) ? new BotMovePackageError('bot-move-package-missing') : error
+  })
   if (size > BOT_MOVE_PACKAGE_MAX_BYTES) {
     throw new BotMovePackageError('bot-move-package-size-limit')
   }
@@ -162,7 +165,11 @@ export async function readBotMovePackage(input: {
     throw new BotMovePackageError('bot-move-package-unreadable')
   }
   await mkdir(dirname(input.destinationDirectory), { recursive: true })
-  await mkdir(input.destinationDirectory, { mode: 0o700 })
+  await mkdir(input.destinationDirectory, { mode: 0o700 }).catch((error: unknown) => {
+    throw (error as NodeJS.ErrnoException).code === 'EEXIST'
+      ? new BotMovePackageError('bot-move-package-destination-exists')
+      : error
+  })
   try {
     // Started once its folder exists, so a refused folder leaves no stream open. pipeline tears every
     // stage down together, whichever fails or is abandoned first.

@@ -3,7 +3,7 @@
 // memory. The key and the sealed file's SHA-256 travel over the pairing channel, never with the file.
 import { createCipheriv, createHash, randomBytes } from 'node:crypto'
 import { createReadStream, createWriteStream } from 'node:fs'
-import { appendFile, mkdir, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { appendFile, lstat, mkdir, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { PassThrough, Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
@@ -74,6 +74,8 @@ export type BotMovePackageFailure =
   | 'bot-move-package-unreadable'
   | 'bot-move-package-file-mismatch'
   | 'bot-move-package-schema-mismatch'
+  | 'bot-move-package-missing'
+  | 'bot-move-package-destination-exists'
 
 export class BotMovePackageError extends Error {
   constructor(readonly code: BotMovePackageFailure) {
@@ -165,6 +167,10 @@ export function botMovePackageKeyBytes(key: string): Buffer {
   return bytes
 }
 
+export function isMissing(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException | null)?.code === 'ENOENT'
+}
+
 export async function sha256OfFile(path: string): Promise<string> {
   const hash = createHash('sha256')
   await pipeline(createReadStream(path), hash)
@@ -184,8 +190,14 @@ async function describe(entry: BotMovePackageEntry): Promise<BotMovePackageFile>
       sha256: createHash('sha256').update(entry.bytes).digest('hex')
     }
   }
-  const { size } = await stat(entry.sourcePath)
-  return { path: entry.path, role, size, sha256: await sha256OfFile(entry.sourcePath) }
+  // A link is never followed: its target may sit outside the bot's home.
+  const info = await lstat(entry.sourcePath).catch((error: unknown) => {
+    throw isMissing(error) ? new BotMovePackageError('bot-move-package-changed') : error
+  })
+  if (!info.isFile()) {
+    throw new BotMovePackageError('bot-move-package-path')
+  }
+  return { path: entry.path, role, size: info.size, sha256: await sha256OfFile(entry.sourcePath) }
 }
 
 /** Passes the bytes through and fails if they aren't exactly `file`: a source changed while packing. */
@@ -281,7 +293,7 @@ export async function writeBotMovePackage(input: {
   const cipher = createCipheriv('aes-256-gcm', botMovePackageKeyBytes(key), iv)
   const hash = createHash('sha256')
   const temporary = `${input.outputPath}.${randomBytes(6).toString('hex')}.tmp`
-  await mkdir(dirname(input.outputPath), { recursive: true, mode: 0o700 })
+  const created = await mkdir(dirname(input.outputPath), { recursive: true, mode: 0o700 })
   const head = Buffer.concat([MAGIC, iv])
   hash.update(head)
   const hashed = new Transform({
@@ -311,6 +323,18 @@ export async function writeBotMovePackage(input: {
     return { manifest, sha256: hash.digest('hex'), bytes, key }
   } catch (error) {
     await rm(temporary, { force: true })
+    // A refused pack leaves none of the folders it made; one something else wrote into stays.
+    for (let folder = dirname(input.outputPath); created; folder = dirname(folder)) {
+      if (
+        !(await rmdir(folder).then(
+          () => true,
+          () => false
+        )) ||
+        folder === created
+      ) {
+        break
+      }
+    }
     throw error
   }
 }

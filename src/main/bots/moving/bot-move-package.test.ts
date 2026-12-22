@@ -1,4 +1,14 @@
-import { mkdtemp, open, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  open,
+  readFile,
+  readdir,
+  rm,
+  stat,
+  symlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -99,6 +109,37 @@ describe('bot move package', () => {
       .digest('hex')
     await expectRefused(read({ sha256: forged }), 'bot-move-package-unreadable')
     expect(await readdir(folder)).not.toContain('in')
+  })
+
+  it('never follows a link, and says when the package is gone or the destination is taken', async () => {
+    await writeFile(join(folder, 'secret'), 'outside the home')
+    await symlink(join(folder, 'secret'), join(folder, 'link'))
+    await expectRefused(
+      writeBotMovePackage({
+        outputPath: join(folder, 'outbox', 'reviewer.orcamove'),
+        moveId: 'move-1',
+        botName: 'reviewer',
+        rowSchemas: {},
+        entries: [{ path: 'home/link.md', sourcePath: join(folder, 'link') }]
+      }),
+      'bot-move-package-path'
+    )
+
+    const written = await pack()
+    const read = (packagePath: string) =>
+      readBotMovePackage({
+        packagePath,
+        sha256: written.sha256,
+        key: written.key,
+        destinationDirectory: join(folder, 'in'),
+        rowSchemas: { items: 3 }
+      })
+    await expectRefused(read(join(folder, 'gone.orcamove')), 'bot-move-package-missing')
+    await mkdir(join(folder, 'in'))
+    await expectRefused(
+      read(join(folder, 'outbox', 'reviewer.orcamove')),
+      'bot-move-package-destination-exists'
+    )
   })
 
   it('refuses in-memory entries past the size limit before copying them', async () => {
