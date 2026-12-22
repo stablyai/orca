@@ -72,7 +72,7 @@ export function bodyParts(part: Part | undefined): Part[] {
     if (node.filename) {
       return
     }
-    if (node.mimeType === 'text/plain') {
+    if (node.mimeType === 'text/plain' && (node.body?.data || node.body?.attachmentId)) {
       plain.push(node)
     } else if (node.mimeType === 'text/html') {
       html.push(node)
