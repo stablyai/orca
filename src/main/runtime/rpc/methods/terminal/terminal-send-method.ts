@@ -68,15 +68,14 @@ export const TERMINAL_SEND_METHODS = [
       ) => {
         const inputSource = terminalInputSourceForClient(params.client, caller)
         await assertTerminalSendTextsWithinLimit(params)
-        if (params.text) {
-          await assertLegacyAiVaultResumeCommandAllowed(params.text, () =>
-            runtime.ensureStructuredAgentSessionHost()
-          )
-        }
-        if (params.resolvedLaunchDraft?.text) {
-          await assertLegacyAiVaultResumeCommandAllowed(params.resolvedLaunchDraft.text, () =>
-            runtime.ensureStructuredAgentSessionHost()
-          )
+        for (const text of [params.text, params.resolvedLaunchDraft?.text]) {
+          if (text) {
+            await assertLegacyAiVaultResumeCommandAllowed(
+              text,
+              () => runtime.ensureStructuredAgentSessionHost(),
+              () => runtime.resolveTerminalResumeScopeForHandle?.(params.terminal)
+            )
+          }
         }
         const canonicalClient = canonicalMobileViewportClient(params.client, pairedDeviceId)
         const queryReplyClientId = validateMobileQueryReplyClientId(

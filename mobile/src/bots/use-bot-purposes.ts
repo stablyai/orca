@@ -1,3 +1,4 @@
+import { doesBotNoticeAffectPurposes } from '../../../src/shared/bots/bot-change-scope'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -37,10 +38,7 @@ export const botPurposesQuery = defineHostQuery({
       if (source && key && key[4].clientId !== botClientId(source)) {
         return false
       }
-      return (
-        event.type === 'botsChanged' &&
-        (!event.kinds || event.kinds.some((kind) => kind === 'bot' || kind === 'settings'))
-      )
+      return event.type === 'botsChanged' && doesBotNoticeAffectPurposes(event)
     }
   }
 })
