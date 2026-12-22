@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS case_chats (
   case_id    TEXT NOT NULL,
   bot_id     TEXT NOT NULL,
   session_id TEXT NOT NULL UNIQUE,
+  opened     INTEGER NOT NULL DEFAULT 0 CHECK (opened IN (0, 1)),
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (case_id, bot_id)
 );
@@ -73,6 +74,19 @@ export function getCaseBinding(
   return row ? { caseId: row.case_id, botId: row.bot_id } : undefined
 }
 
+/** An opened chat must never be recreated if its session record subsequently goes away. */
+export function isCaseChatOpened(this: OrchestrationDb, sessionId: string): boolean {
+  return (
+    this.db
+      .prepare('SELECT 1 FROM case_chats WHERE session_id = ? AND opened = 1')
+      .get(sessionId) !== undefined
+  )
+}
+
+export function markCaseChatOpened(this: OrchestrationDb, sessionId: string): void {
+  this.db.prepare('UPDATE case_chats SET opened = 1 WHERE session_id = ?').run(sessionId)
+}
+
 /** The message already sent for this action, if any. */
 export function getCaseAction(
   this: OrchestrationDb,
@@ -129,6 +143,8 @@ export type CaseMailStoreMethods = {
   getCaseChat: typeof getCaseChat
   reserveCaseChat: typeof reserveCaseChat
   getCaseBinding: typeof getCaseBinding
+  isCaseChatOpened: typeof isCaseChatOpened
+  markCaseChatOpened: typeof markCaseChatOpened
   getCaseAction: typeof getCaseAction
   recordCaseAction: typeof recordCaseAction
   isCaseMailStrict: typeof isCaseMailStrict
@@ -140,6 +156,8 @@ export function attachCaseMailStore(ctor: { prototype: object }): void {
     getCaseChat,
     reserveCaseChat,
     getCaseBinding,
+    isCaseChatOpened,
+    markCaseChatOpened,
     getCaseAction,
     recordCaseAction,
     isCaseMailStrict,

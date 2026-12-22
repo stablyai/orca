@@ -5,6 +5,7 @@ import { parseBotItemEventId } from '../../../../../../shared/bots/bot-items'
 import { startBotSession } from '../../../../../bots/bot-chat-session'
 import { showBotSessionTab } from '../../../../../bots/bot-session-tab-show'
 import { createChatOrcaSessionIdResolver } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
+import { readAgentSessionRecordStore } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -82,9 +83,11 @@ export async function caseChat(
   title: string
 ): Promise<string> {
   const db = runtime.getOrchestrationDb()
-  const known = db.getCaseChat(caseId, bot.id)
-  const proposed = known ?? randomUUID()
-  const id = known ?? db.reserveCaseChat(caseId, bot.id, proposed)
+  const id = db.getCaseChat(caseId, bot.id) ?? db.reserveCaseChat(caseId, bot.id, randomUUID())
+  if (db.isCaseChatOpened(id)) {
+    const reach = await botChatMailReach(runtime, bot, id)
+    return reach.kind === 'reachable' ? reach.sessionId : unavailable(caseId, bot, id)
+  }
   let pending = opening.get(db)
   if (!pending) {
     pending = new Map()
@@ -94,22 +97,32 @@ export async function caseChat(
   if (inFlight) {
     return inFlight
   }
-  if (known || id !== proposed) {
-    const reach = await botChatMailReach(runtime, bot, id)
-    return reach.kind === 'reachable' ? reach.sessionId : unavailable(caseId, bot, id)
-  }
-  const created = startBotSession(runtime, bot, {
-    sessionId: id,
-    background: true,
-    actsFor: { actsFor: [{ kind: 'owner' }] },
-    userConversationName: title,
-    refuseDuringShutdown: true
-  }).then(async () => {
+  const created = (async () => {
+    await runtime.ensureStructuredAgentSessionHost()
+    const reach = botChatMailReachNow(runtime, bot, id)
+    if (reach.kind === 'reachable') {
+      db.markCaseChatOpened(id)
+      return reach.sessionId
+    }
+    const records = readAgentSessionRecordStore()
+    // An interrupted reservation can finish only under its original id, and only with no existing record.
+    if (reach.kind === 'closed' || !records || records.getRecord(id)) {
+      return unavailable(caseId, bot, id)
+    }
+    await startBotSession(runtime, bot, {
+      sessionId: id,
+      background: true,
+      actsFor: { actsFor: [{ kind: 'owner' }] },
+      userConversationName: title,
+      refuseDuringShutdown: true
+    })
+    const live = checkCaseChat(runtime, caseId, bot, id)
+    db.markCaseChatOpened(id)
     await showBotSessionTab(runtime, bot, id).catch((error: unknown) =>
       console.warn('[bots] could not show a case chat tab', error)
     )
-    return checkCaseChat(runtime, caseId, bot, id)
-  })
+    return live
+  })()
   pending.set(id, created)
   try {
     return await created

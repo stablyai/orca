@@ -24,6 +24,7 @@ describe('case mail store', () => {
     try {
       expect(db.getCaseChat('case-1', 'bot-a')).toBeUndefined()
       expect(db.reserveCaseChat('case-1', 'bot-a', 'session-a')).toBe('session-a')
+      expect(db.isCaseChatOpened('session-a')).toBe(false)
       expect(db.reserveCaseChat('case-1', 'bot-a', 'session-b')).toBe('session-a')
       expect(db.getCaseChat('case-1', 'bot-a')).toBe('session-a')
       expect(db.getCaseBinding('session-a')).toEqual({ caseId: 'case-1', botId: 'bot-a' })
@@ -39,6 +40,24 @@ describe('case mail store', () => {
       expect(reopened.getCaseChat('case-1', 'bot-a')).toBe('session-a')
       expect(reopened.reserveCaseChat('case-1', 'bot-a', 'session-c')).toBe('session-a')
       expect(reopened.getCaseBinding('session-a')).toEqual({ caseId: 'case-1', botId: 'bot-a' })
+      expect(reopened.isCaseChatOpened('session-a')).toBe(false)
+      reopened.markCaseChatOpened('session-a')
+      expect(reopened.isCaseChatOpened('session-a')).toBe(true)
+    } finally {
+      reopened.close()
+    }
+  })
+
+  it('remembers that a chat was already opened even when the native record is no longer available', () => {
+    const { db, path } = openDatabase()
+    db.reserveCaseChat('case', 'bot', 'session')
+    db.markCaseChatOpened('session')
+    db.close()
+
+    const reopened = new OrchestrationDb(path)
+    try {
+      expect(reopened.reserveCaseChat('case', 'bot', 'replacement')).toBe('session')
+      expect(reopened.isCaseChatOpened('session')).toBe(true)
     } finally {
       reopened.close()
     }
