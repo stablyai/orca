@@ -10,12 +10,8 @@ import type { AgentSessionJournal } from '../../native-chat/agent-session-journa
 import { resolveGitHubApiRepositoryCandidates } from '../repositories/github-api-repository'
 import { observedPRCheckRollup } from '../client/lookup/pr-refresh-outcome-assembly'
 import * as refresh from '../pull-requests/refresh/pr-refresh-coordinator'
-import {
-  prWatchSettled,
-  prWatchPlanDueAt,
-  prWatchReadPlan,
-  type PRWatchJob
-} from '../pull-requests/refresh/pr-refresh-watch-jobs'
+import type { PRWatchJob } from '../pull-requests/refresh/pr-refresh-watch-jobs'
+import { PRBotReviewScan, type ChatWatch } from './pr-bot-review-scan'
 import { PREarlierHeadJobs } from './pr-earlier-head-jobs'
 import { PREventDeliveryTrigger } from './pr-event-delivery'
 import { isCommitInPRHead, resolvePRCommitSha } from './pr-head-check-read'
@@ -31,12 +27,11 @@ const ACTION_WINDOW_MS = 14 * 24 * 60 * 60_000
 const STARTUP_SPACING_MS = 10_000
 const STALE_READ_RETRY_MS = 10_000
 
-type ChatWatch = { candidate: reads.GitHubPRRefreshCandidate; lastActionAt: number }
-
 export class PRWatchService {
   private readonly chatWatches = new Map<string, ChatWatch>()
   private readonly resume: PRPendingActionResume
   private readonly earlierHeads: PREarlierHeadJobs
+  private readonly reviews: PRBotReviewScan
   private readonly deliveries: PREventDeliveryTrigger
   private readonly applyHeadRead: ReturnType<typeof createPRWatchHeadRecorder>
   private stopObserving: (() => void) | null = null
@@ -48,6 +43,14 @@ export class PRWatchService {
   constructor(private readonly deps: PRWatchServiceDeps) {
     this.now = deps.now ?? Date.now
     this.deliveries = new PREventDeliveryTrigger(deps)
+    this.reviews = new PRBotReviewScan(deps, {
+      now: this.now,
+      current: (key) => (this.stopped ? undefined : this.chatWatches.get(key)),
+      active: (watch) => watch.lastActionAt + ACTION_WINDOW_MS > this.now(),
+      finish: (key, work) => this.inOrder(key, () => this.updateWatches([key], work)),
+      end: (key, watch) => this.endChatWatch(key, watch),
+      owe: (chatId) => this.deliveries.owe(chatId, deps.openJournal(chatId))
+    })
     this.applyHeadRead = createPRWatchHeadRecorder(deps, this.deliveries, () => this.stopped)
     this.resume = new PRPendingActionResume({
       ...deps,
@@ -199,7 +202,8 @@ export class PRWatchService {
       if (candidate) {
         this.chatWatches.set(prKey, {
           candidate,
-          lastActionAt: Math.max(existing?.lastActionAt ?? 0, action.observedAt)
+          lastActionAt: Math.max(existing?.lastActionAt ?? 0, action.observedAt),
+          lastReviewReadAt: existing?.lastReviewReadAt
         })
         refresh.schedulePRWatchRead({ prKey }, candidate, dueAt)
       }
@@ -250,7 +254,7 @@ export class PRWatchService {
     const pr = outcome.kind === 'found' ? outcome.pr : null
     const prKey = pr ? prKeyOf(pr) : null
     const headSha = pr?.headSha
-    if (!pr || !headSha || !prKey) {
+    if (!pr || !headSha || !prKey || outcome.kind !== 'found') {
       return
     }
     await this.resume.verifyRead(candidate, pr, outcome.fetchedAt)
@@ -283,15 +287,7 @@ export class PRWatchService {
       if (this.stopped) {
         return
       }
-      if (prWatchSettled(pr)) {
-        await this.endChatWatch(prKey, active)
-        return
-      }
-      const plan = prWatchReadPlan(outcome)
-      const nextDueAt = plan && prWatchPlanDueAt(plan)
-      if (plan && nextDueAt !== null) {
-        refresh.schedulePRWatchRead({ prKey }, active.candidate, nextDueAt, { defer: true, plan })
-      }
+      this.reviews.accept(prKey, active, outcome)
     })
   }
 
