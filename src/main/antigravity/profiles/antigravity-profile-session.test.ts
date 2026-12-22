@@ -622,3 +622,44 @@ it.skipIf(process.platform === 'win32')(
     }
   }
 )
+
+it('checks the first private login for chats, Google method detection and pictures', async () => {
+  const { antigravityAgySignIn, noteAgyLoginChanged } = await import('../antigravity-chat-route')
+  const { detectAntigravityChatAuth } = await import('../antigravity-chat-auth-detect')
+  const { antigravityAvatarSignIn } =
+    await import('../../avatar-generation/antigravity-avatar-sign-in')
+  const { data, home, external, add } = await terminalFixture()
+  const env = { HOME: home, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' }
+  const check = async (ready: boolean) => {
+    const config = { method: 'oauth-personal' } as const
+    const detected = await detectAntigravityChatAuth({
+      config: () => config,
+      launchEnv: async () => ({ ...env, AGY_LLM_GATEWAY_URL: 'https://example.invalid' }),
+      apiKeyStatus: async () => ({ saved: false, inEnvironment: false })
+    })
+    expect.soft(detected.googleSignIn.personal).toBe(ready)
+    expect.soft(detected.gateway?.available).toBe(false)
+    expect.soft(detected.agySignedOut).toBe(!ready)
+    expect.soft(await antigravityAvatarSignIn(env)).toBe(ready ? 'ready' : 'signed-out')
+    const input = {
+      command: join(data, 'bin', 'agy'),
+      homePath: home,
+      env,
+      envToDelete: [],
+      stateDirectory: data,
+      settings: {},
+      startsProgram: false
+    }
+    expect.soft(await antigravityAgySignIn(input)).toBe(ready ? 'signedIn' : 'signedOut')
+  }
+  noteAgyLoginChanged()
+  await add('first', 1)
+  await check(true)
+  await mk(join(external, 'antigravity-cli'))
+  await fs.writeFile(join(external, 'antigravity-cli', token), credential('other'), { mode: 0o600 })
+  await profileAccounts().edit((s) => ({
+    accounts: s.accounts.map((a) => ({ ...a, needsReauth: true }))
+  }))
+  await check(false)
+  noteAgyLoginChanged()
+})
