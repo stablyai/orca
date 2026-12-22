@@ -14,8 +14,8 @@ export function loadJournalRolloutConfig(): Promise<void> {
 }
 
 /**
- * Baked-on journal rollout flag for this launch: on unless the rollout block turned it off. Only
- * the desktop receives that block, so a remote host's store follows its build default.
+ * Baked-on rollout flag as of this call: on unless the newest block this process holds turned it
+ * off. Only the packaged Electron app polls for blocks; other hosts use one saved in their profile.
  */
 export function journalRolloutFlagForLaunch(
   flag: RolloutFlagName,

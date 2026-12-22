@@ -1,7 +1,3 @@
-import {
-  getAppEnvironment,
-  hasAppEnvironment
-} from '../../../../shared/app-lifecycle/app-environment'
 import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
@@ -15,7 +11,7 @@ import type { RefreshOpenAtRestHistoryContext } from './structured-agent-session
 import type { StructuredAgentSessionGoneRun } from './structured-agent-session-conversation-open'
 import type { StructuredAgentSessionHostSession } from './structured-agent-session-host-types'
 import { sameProviderChild } from './structured-agent-session-provider-child'
-import { latestRolloutConfig, resolveRolloutFlag } from '../../../updater/rollout/rollout-flags'
+import { journalRolloutFlagForLaunch } from '../../agent-session-journal/journal-rollout-flag'
 
 /** Memory-only boundary of the latest terminal provider turn commit on an open handle. */
 export type StructuredAgentSessionTurnCommit = {
@@ -53,25 +49,13 @@ function sourceKey(view: AgentSessionConversationView) {
   ])
 }
 
-// Read per return so a remote kill switch applies without a restart; only the desktop polls it.
-function terminalHistorySyncEnabled(): boolean {
-  if (!hasAppEnvironment()) {
-    return true
-  }
-  return resolveRolloutFlag('terminal-history-sync', {
-    config: latestRolloutConfig(),
-    appVersion: getAppEnvironment().getVersion(),
-    installId: null
-  })
-}
-
 export async function releaseStaleChild(
   context: RefreshOpenAtRestHistoryContext,
   session: StructuredAgentSessionHostSession,
   record: AgentSessionConversationView,
   prove: NonNullable<StructuredAgentSessionAdapter['proveExternalHistoryAdvance']>
 ): Promise<AgentSessionConversationView | null> {
-  if (!terminalHistorySyncEnabled()) {
+  if (!journalRolloutFlagForLaunch('terminal-history-sync')) {
     return null
   }
   const { deps, sessions, runtimeState, retireIdleChild, signal } = context
