@@ -10,7 +10,6 @@ import {
 } from 'react'
 import { hostScopeKey } from '../../query/host-query-key'
 import { persistedHostQueryKey, restoreStoredHostQueries } from '../../query/host-query-persistence'
-import { translate } from '../../i18n/mobile-i18n'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import {
@@ -21,16 +20,15 @@ import {
 import { githubSearchFieldText } from '../screen/github-task-search-field'
 import { readTaskList, taskStreamQuery, type TaskListSnapshot } from '../screen-state/task-queries'
 import { taskStreamKey, taskStreamStorage } from '../screen-state/task-query-storage'
+import type { TasksWslWake } from './github-work-item-list-fetch'
+import { planStreamReads, taskListSnapshotFailure } from './task-stream-batch-read'
 import { streamFailure, useStreamFailures } from './task-stream-failures'
 import { useTabSettled } from './use-tab-settled'
 import { useTaskSources } from './use-task-sources'
 import { readTaskListRows } from './task-list-read'
 import { taskStreams, type TaskStream } from './task-streams'
 import { taskBaseQuery } from './task-view'
-import type {
-  ProviderLoadActionsModel,
-  TasksWslWake
-} from './use-mobile-tasks-provider-load-actions'
+import type { ProviderLoadActionsModel } from './use-mobile-tasks-provider-load-actions'
 
 // Drawn by the screen and read by hand; the meta makes the write-behind keep it.
 const STREAM_META = { streamBacked: true, persist: taskStreamStorage.persist }
@@ -50,6 +48,7 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
     client,
     clientRef,
     connState,
+    fetchGitHubItemsBatch,
     fetchGitHubItemsPage,
     githubKind,
     hiddenSources,
@@ -113,6 +112,7 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
   const runRef = useRef(0)
   // What a read needs beyond its params, which already change with these.
   const inputs = {
+    fetchGitHubItemsBatch,
     fetchGitHubItemsPage,
     jiraConnection,
     selectedGitLabTodoRepoId,
@@ -172,19 +172,14 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
                 },
                 signal
               )
-        const host = { hostId, client }
-        const snapshot = await readTaskList(queryClient, host, stream.params, read, taskStreamQuery)
-        // A repo's issues can fail while the read succeeds; the section must not look merely empty.
-        const failed = snapshot.github?.sourceErrors[0]?.source
-        return failed
-          ? translate(
-              'tasks.legacySurface.loadIssuesFailed',
-              "Couldn't load issues from {{source}}.",
-              {
-                source: `${failed.owner}/${failed.repo}`
-              }
-            )
-          : (snapshot.notice ?? '')
+        const snapshot = await readTaskList(
+          queryClient,
+          { hostId, client },
+          stream.params,
+          read,
+          taskStreamQuery
+        )
+        return taskListSnapshotFailure(snapshot)
       } catch (err) {
         return streamFailure(provider, err)
       }
@@ -208,24 +203,35 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
       const reads = inFlight.get(client) ?? new Map<string, Promise<string>>()
       inFlight.set(client, reads)
       setReading(true)
+      const planned = planStreamReads({
+        client,
+        hostId,
+        queryClient,
+        streams,
+        reads,
+        failures: failuresRef.current,
+        freshMs: STREAM_FRESH_MS,
+        join,
+        repoListEnsureLoaded,
+        getSelectedRepoIds: () => inputsRef.current.selectedRepoIds,
+        fetchGitHubItemsPage: (...args) => inputsRef.current.fetchGitHubItemsPage(...args),
+        fetchGitHubItemsBatch: (...args) => inputsRef.current.fetchGitHubItemsBatch(...args),
+        readStream: (stream) => readStream(client, stream, rest),
+        wakeWslDistro: rest.wakeWslDistro
+      })
       await Promise.all(
-        streams.map(async (stream) => {
-          const queryKey = taskStreamKey(hostId, stream.params)
-          const key = hashKey(queryKey)
-          const out = join ? reads.get(key) : undefined
-          const readAt = queryClient.getQueryState(queryKey)?.dataUpdatedAt ?? 0
-          const fresh = Date.now() - readAt < STREAM_FRESH_MS && !failuresRef.current[key]
-          if (join && !out && fresh) {
+        planned.map(async (entry) => {
+          if (entry.skip) {
             return
           }
-          const read = out ?? readStream(client, stream, rest)
-          reads.set(key, read)
+          const read = entry.start()
+          reads.set(entry.key, read)
           const failure = await read
           // A read that a newer one replaced has nothing to say.
-          if (reads.get(key) === read) {
-            reads.delete(key)
+          if (reads.get(entry.key) === read) {
+            reads.delete(entry.key)
             if (clientRef.current === client) {
-              noteFailure(key, failure)
+              noteFailure(entry.key, failure)
             }
           }
         })
@@ -243,6 +249,7 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
       noteFailure,
       queryClient,
       readStream,
+      repoListEnsureLoaded,
       streams,
       taskStateHydrated,
       tasksSupported

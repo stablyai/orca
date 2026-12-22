@@ -14,7 +14,10 @@ import { readHostMachineWithin } from '../../../hosts/platform-probe/runtime-hos
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../../../hosts/platform-probe/runtime-machine-name'
 import { botShareScopedView } from '../../../../bots/team-share/bot-share-scoped-view'
 import { workspaceTeammateOf } from '../../../../bots/team-share/agent-workspace-tracker'
-import { ensureBundledMobileWebBundleCheckedAsync } from '../mobile-delivery/bundled-mobile-web-bundle'
+import {
+  ensureBundledMobileWebBundleCheckedAsync,
+  warmBundledMobileWebBundle
+} from '../mobile-delivery/bundled-mobile-web-bundle'
 import { warmGitBashAvailabilityWithin } from '../../../../pty/shell-startup/git-bash'
 import { sessionTabsHideAllAgentSessions } from '../session-tabs/session-tab-agent-status-projection'
 import { isWorkerFleetOn } from '../../../orchestration/federation/worker-fleet-switch'
@@ -51,8 +54,10 @@ export const STATUS_METHODS = [
       // (updates are the owner's); any other teammate, only what their Orca checks.
       const teammate = workspaceTeammateOf(context)
       const share = teammate ? undefined : botShareScopedView(context)?.['status.get']
+      warmBundledMobileWebBundle()
       if (share) {
         const { appVersion } = await getRemoteServerUpdaterSnapshot(runtime.getRuntimeId())
+        await ensureBundledMobileWebBundleCheckedAsync()
         return share({ ...runtime.getStatus(), appVersion })
       }
       // Why: the status bar polls host usage; it needs ~100 bytes, not the full status.
@@ -67,10 +72,9 @@ export const STATUS_METHODS = [
       }
       // Bound friendly-name waiting below the CLI status timeout; slow lookup falls back to hostname, never host-down.
       // Hardware shares that bound; a slow first probe omits hostMachine until a later read.
-      const [, hostMachine, , , hostResources] = await Promise.all([
+      const [, hostMachine, , hostResources] = await Promise.all([
         runtime.machineNameReady(),
         readHostMachineWithin(MACHINE_NAME_PUBLISH_WAIT_MS),
-        ensureBundledMobileWebBundleCheckedAsync(),
         warmGitBashAvailabilityWithin(MACHINE_NAME_PUBLISH_WAIT_MS),
         // What placement may give new work here (arch §8.9); a failed read leaves it out.
         Promise.resolve()
@@ -78,6 +82,8 @@ export const STATUS_METHODS = [
           .catch(() => null)
       ])
       const snapshot = await getRemoteServerUpdaterSnapshot(runtime.getRuntimeId())
+      // A cached miss can expire while other providers answer.
+      await ensureBundledMobileWebBundleCheckedAsync()
       const hostDescriptor = getPublishedHostDescriptor(runtime.getRuntimeId())
       // What a coordinator may require of this host; only said while the worker fleet is on.
       const hostComputerUse = isWorkerFleetOn(runtime)
