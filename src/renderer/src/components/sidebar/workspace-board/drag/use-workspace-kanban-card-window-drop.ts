@@ -38,6 +38,10 @@ export function useWorkspaceKanbanCardWindowDrop(): {
       follow: (event, copies, lifted) => {
         // Between lanes the card stays in this window; its floating copy is made only once it leaves.
         const outside = isOutsideDropWindow(event.clientX, event.clientY)
+        if (outside && lifted) {
+          // The card is see-through, which only reads well on a lane.
+          lifted.preview.style.background = 'var(--sidebar)'
+        }
         tracker.update(
           event,
           outside ? workspaceDropHighlightSource(copies) : null,
