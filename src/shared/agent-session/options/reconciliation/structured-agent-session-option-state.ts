@@ -92,7 +92,8 @@ export function structuredAgentSessionOptionStamp(
       >
     | undefined
 ): string {
-  return [
+  // An agent's own mode id may hold any separator.
+  return JSON.stringify([
     summary?.model,
     summary?.fallbackModel,
     summary?.steering,
@@ -103,7 +104,5 @@ export function structuredAgentSessionOptionStamp(
     summary?.interactionMode,
     summary?.agentInteractionMode,
     summary?.reportedInteractionMode
-  ]
-    .map((value) => value ?? '')
-    .join('|')
+  ])
 }

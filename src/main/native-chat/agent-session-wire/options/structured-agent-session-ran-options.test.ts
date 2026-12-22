@@ -61,3 +61,17 @@ it('moves the option stamp when another client saves one of the agent modes', ()
   expect(new Set([goal, review, plan].map(structuredAgentSessionOptionStamp)).size).toBe(3)
   expect(saved(plan, 'plan')).toBeNull()
 })
+
+it('keeps the stamps of a saved and a running agent mode apart whatever their ids hold', () => {
+  expect(
+    structuredAgentSessionOptionStamp({
+      agentInteractionMode: 'goal|review',
+      reportedInteractionMode: 'build'
+    })
+  ).not.toBe(
+    structuredAgentSessionOptionStamp({
+      agentInteractionMode: 'goal',
+      reportedInteractionMode: 'review|build'
+    })
+  )
+})
