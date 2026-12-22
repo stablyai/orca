@@ -7,12 +7,14 @@ import {
   agentPermissionHasTerminalChoice
 } from '../permissions/tui-agent-permission-choice'
 import { isTuiAgent } from '../catalog/tui-agent-config'
+import { CODEX_PROFILE_HOME_BINDING_OPTION_ID } from '../startup/codex-profile'
 import {
   composeAgentLaunchModel,
   hasIndependentAgentLaunchOptions
 } from '../../agent-session/options/launch/agent-session-option-launch'
 import { getAgentSessionOptionLaunchCatalog } from '../../agent-session/options/agent-session-option-catalog'
 import { isAgentSessionOptions } from '../../agent-session/lifecycle/agent-session-record'
+import { AGENT_PROFILE_OPTION_ID, supportsAgentProfiles } from '../profiles/agent-profiles'
 
 /** Compose model/effort for this terminal; send permission mode only where the agent has a flag. */
 export function toAgentLaunchPreferences(
@@ -30,10 +32,24 @@ export function toAgentLaunchPreferences(
       ? sessionOptions.effort.trim()
       : undefined
   const mode = readLaunchPermissionChoice(sessionOptions)
+  const rawProfile = sessionOptions[AGENT_PROFILE_OPTION_ID]
+  const profile =
+    typeof rawProfile === 'string' && rawProfile && supportsAgentProfiles(agent)
+      ? rawProfile
+      : undefined
+  const profileHomeBinding = sessionOptions[CODEX_PROFILE_HOME_BINDING_OPTION_ID]
   const preferences: AgentLaunchPreferences = {
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {}),
-    ...(mode && isTuiAgent(agent) && agentPermissionHasTerminalChoice(agent, mode) ? { mode } : {})
+    ...(mode && isTuiAgent(agent) && agentPermissionHasTerminalChoice(agent, mode) ? { mode } : {}),
+    ...(profile
+      ? {
+          profile,
+          ...(agent === 'codex' && typeof profileHomeBinding === 'string'
+            ? { profileHomeBinding }
+            : {})
+        }
+      : {})
   }
   return Object.keys(preferences).length > 0 ? preferences : undefined
 }

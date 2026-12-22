@@ -35,12 +35,14 @@ export type AgentModelCatalogProbe = ((
     selectedModels?: readonly string[]
     operation?: StructuredAgentResolutionOperation
     publish?: AgentModelCatalogProgress
+    profile?: string
   }
 ) => Promise<AgentModelCatalogSuccess>) & {
   resolveLegacy?: (
     home: AgentSessionAccountHome,
     operation?: StructuredAgentResolutionOperation,
-    lookup?: AgentModelCatalogLookup
+    lookup?: AgentModelCatalogLookup,
+    profile?: string
   ) => Promise<AgentModelCatalogResolvedProbe>
   resolve?: (
     home: AgentSessionAccountHome,
@@ -48,7 +50,8 @@ export type AgentModelCatalogProbe = ((
     lookup?: AgentModelCatalogLookup,
     operation?: StructuredAgentResolutionOperation,
     /** Where a chat would launch, for resolving the executable; the listing still runs in `cwd`. */
-    launchDirectory?: string
+    launchDirectory?: string,
+    profile?: string
   ) => Promise<AgentModelCatalogResolvedProbe>
 }
 

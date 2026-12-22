@@ -9,15 +9,13 @@ import { pooledRelayRunOf as codexPooledRunOf } from '../../../provider-relay/pr
 import { pinProviderRelayFront } from '../../../provider-relay/provider-relay-front-pins'
 import { agentOwnMcpServerNames } from '../../../mcp-servers/agent-own-mcp-server-names'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
-import { pathEnvRelativeTo } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import {
-  assertStructuredAgentResolutionCurrent,
-  resolutionSignal,
-  resolveAgainAfterRefreshOnMissingProgram,
-  type StructuredAgentCommand,
-  type StructuredAgentResolutionOperation
-} from '../../../native-chat/agent-launch/structured-agent-command-resolution'
+import type { StructuredAgentCommand } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
+import { resolveCodexStructuredInvocation } from './codex-structured-invocation'
+export {
+  resolveCodexStructuredInvocation,
+  type CodexStructuredInvocation,
+  type CodexStructuredInvocationDeps
+} from './codex-structured-invocation'
 // How a durable session record becomes a Codex process launch.
 //
 // Every input except the account is read back from the record the store already made durable,
@@ -44,7 +42,6 @@ export {
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { moveCodexThreadIntoAccountHome } from '../../history/resume/codex-thread-account-move'
 import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { resolveCodexCommandAsync } from '../../../codex-cli/command'
 import type { StructuredAgentLaunchPartResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type { CodexStructuredLaunch } from '../session-lifecycle/codex-structured-session-state'
 import { codexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
@@ -62,7 +59,11 @@ import {
   nothingExchangedOn,
   type SavedProviderTurnReads
 } from '../../../native-chat/agent-session-journal/journal-provider-turn-saved'
-import { readWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
+import {
+  CODEX_PROFILE_HOME_BINDING_OPTION_ID,
+  CODEX_PROFILE_SESSION_OPTION_ID
+} from '../../../../shared/agent-launch/startup/codex-profile'
+import { resolveCodexChatProfile } from './codex-profile-thread-config'
 
 export type CodexStructuredLaunchPartDeps = {
   resolveLaunchArgs: () => Promise<string[]> | string[]
@@ -83,73 +84,6 @@ export type CodexStructuredLaunchPartDeps = {
   sharedServers?: () => boolean
   /** This host's opt-in to Codex async compaction, read at each thread start/resume. */
   backgroundCompaction?: () => boolean
-}
-
-export type CodexStructuredInvocationDeps = Pick<
-  CodexStructuredLaunchPartDeps,
-  'resolveCommand'
-> & {
-  signal?: AbortSignal
-  operation?: StructuredAgentResolutionOperation
-  /** Fresh spawn environment, never persisted in the session record. */
-  resolveEnvironment?: () => Promise<NodeJS.ProcessEnv>
-  /** Refresh after a missing binary; absence disables retry. */
-  refreshEnvironmentAfterMiss?: (askedAt: number) => Promise<void>
-  /** Resolve relative PATH entries from the spawn directory; defaults to Orca's cwd. */
-  resolveWorkingDirectory?: () => Promise<string> | string
-}
-
-/** The resolver's own shape, so a renamed field can't silently read as absent. */
-export type CodexStructuredInvocation = StructuredAgentCommand & {
-  environment: NodeJS.ProcessEnv | undefined
-}
-
-/** Keep session launches and catalog probes on the same binary/environment resolution path. */
-export function resolveCodexStructuredInvocation(
-  deps: CodexStructuredInvocationDeps
-): Promise<CodexStructuredInvocation> {
-  return resolveAgainAfterRefreshOnMissingProgram(
-    () => readCodexStructuredInvocation(deps),
-    deps.refreshEnvironmentAfterMiss,
-    {
-      env: ({ environment }) => environment,
-      cwd: deps.resolveWorkingDirectory,
-      signal: resolutionSignal(deps.signal, deps.operation)
-    },
-    deps.operation
-  )
-}
-
-async function readCodexStructuredInvocation(
-  deps: CodexStructuredInvocationDeps
-): Promise<CodexStructuredInvocation> {
-  const signal = resolutionSignal(deps.signal, deps.operation)
-  assertStructuredAgentResolutionCurrent(deps.operation)
-  const environment = await waitForPromiseWithSignal(
-    Promise.resolve(deps.resolveEnvironment?.()),
-    signal
-  )
-  assertStructuredAgentResolutionCurrent(deps.operation)
-  const cwd = await waitForPromiseWithSignal(
-    Promise.resolve(deps.resolveWorkingDirectory?.()),
-    signal
-  )
-  assertStructuredAgentResolutionCurrent(deps.operation)
-  signal?.throwIfAborted()
-  const pathEnv = pathEnvRelativeTo(
-    readWindowsDiscoveryPath(environment) ?? environment?.PATH ?? environment?.Path,
-    cwd ?? process.cwd()
-  )
-  const homePath = environment?.HOME ?? environment?.USERPROFILE
-  const options = {
-    pathEnv,
-    ...(homePath ? { homePath } : {}),
-    ...(signal ? { signal } : {})
-  }
-  const invocation = deps.resolveCommand
-    ? await waitForPromiseWithSignal(Promise.resolve(deps.resolveCommand(options)), signal)
-    : { command: await resolveCodexCommandAsync(options), prefixArgs: [] }
-  return { ...invocation, environment }
 }
 
 export function withLaunchModel(
@@ -212,6 +146,18 @@ export function codexStructuredLaunchPart(
       throw new Error('Codex launch superseded')
     }
     const moving = !agentSessionAccountHomesEqual(accountHome, recordHome)
+    const {
+      config: profileConfig,
+      servers: profileServers,
+      stdioNames: profileStdioNames
+    } = await resolveCodexChatProfile({
+      profile: record.options?.[CODEX_PROFILE_SESSION_OPTION_ID],
+      binding: record.options?.[CODEX_PROFILE_HOME_BINDING_OPTION_ID],
+      resumeThreadId,
+      codexHome,
+      accountId: launchAccount.accountId,
+      previousHome: moving && resumeThreadId ? recordHome.path : undefined
+    })
     if (!kept && !basis.start?.passive && resumeThreadId && moving) {
       if (!(await waitForConfirmedCodexThreadUnload(resumeThreadId))) {
         throw new KeptProviderRelayUnreachableError(record.sessionId, 'tree-close-unproven')
@@ -240,7 +186,8 @@ export function codexStructuredLaunchPart(
         { ...environment, CODEX_HOME: codexHome, ORCA_CODEX_HOME: undefined },
         launchDirectory
       )),
-      ...codexArgsMcpServerNames(args)
+      ...codexArgsMcpServerNames(args),
+      ...Object.keys(profileServers)
     ])
     // A front only the skipped host servers needed isn't this launch's: it may share a server.
     if (offered.front !== null && !tools.usesRelay) {
@@ -250,10 +197,11 @@ export function codexStructuredLaunchPart(
       ? codexReadOnlyThreadConfig(basis.readOnly)
       : tools.servers.length > 0
         ? await import('../../../bots/bot-tools-codex').then(
+            // A bot's own servers stay beside the owner's, so one may still be a url server named like the profile's.
             async ({ codexBotToolsThreadConfig, readCodexStdioToolNames }) =>
               codexBotToolsThreadConfig(
                 tools,
-                await readCodexStdioToolNames(codexHome),
+                new Set([...(await readCodexStdioToolNames(codexHome)), ...profileStdioNames]),
                 record.sessionId
               )
           )
@@ -291,6 +239,7 @@ export function codexStructuredLaunchPart(
           ? {}
           : { permissionPolicy: codexStructuredPermissionPolicy(basis.permissionMode ?? 'ask') }),
         ...(model ? { model } : {}),
+        ...(profileConfig ? { profileConfig } : {}),
         ...(developerInstructions ? { developerInstructions } : {}),
         ...(visuals ? { visuals } : {}),
         // Refused even empty: a project linked later must then reach it as a list with paths.

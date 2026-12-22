@@ -6,6 +6,7 @@ import { OptionalExecutionHostId } from '../workspaces/worktree-params'
 import { RepoSelector } from '../github/github-repo-target-params'
 import { NATIVE_CHAT_AGENTS } from '../../agent-launch/permissions/agent-chat-permission-support'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
+import { AGENT_PROFILE_AGENTS } from '../../agent-launch/profiles/agent-profiles'
 import type { WorkspaceLaunchKind } from '../../agent-launch/contracts/workspace-launch-kind'
 import type { ProjectExecutionRuntimeResolution } from '../../execution-host/project-execution-runtime'
 
@@ -56,6 +57,12 @@ export const PreflightAgentDetection = lazyZodSchema(() =>
 export const PreflightAgentRefresh = PreflightAgentDetection.safeExtend({
   userInitiated: z.boolean().optional()
 })
+
+export const PreflightAgentProfiles = lazyZodSchema(() =>
+  PreflightAgentDetection.safeExtend({
+    agent: z.enum(AGENT_PROFILE_AGENTS)
+  })
+)
 
 export const PreflightAgentModels = lazyZodSchema(() =>
   z.strictObject({

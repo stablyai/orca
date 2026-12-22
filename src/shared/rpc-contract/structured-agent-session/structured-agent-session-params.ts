@@ -145,6 +145,8 @@ export const ModelCatalogParams = lazyZodSchema(() =>
     savedOnly: z.boolean().optional(),
     // Lists the agent's catalog again first; gate on the relist capability for the same reason.
     relist: z.literal(true).optional(),
+    // Lists under the selected named config profile; gated on the profile-catalog capability.
+    profile: Identifier('Invalid profile').optional(),
     selectedModel: Identifier('Invalid selected model').optional()
   })
 )

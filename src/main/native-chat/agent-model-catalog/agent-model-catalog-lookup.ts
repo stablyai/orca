@@ -37,6 +37,7 @@ export function createAgentModelCatalogLookup(
         workspacePath: params.workspacePath,
         inSessionWorkspace: params.inSessionWorkspace,
         legacy: params.legacy,
+        ...(params.profile ? { profile: params.profile } : {}),
         passive,
         bindingKey,
         identity

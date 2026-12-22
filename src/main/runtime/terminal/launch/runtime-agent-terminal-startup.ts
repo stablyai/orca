@@ -40,9 +40,12 @@ import {
   resolveQoderTerminalCommand
 } from './qoder-terminal-command-resolution'
 import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import { resolveAgentLaunchCommand } from '../../../../shared/agent-launch/startup/tui-agent-launch-command'
 import { resolveWslSessionContext } from '../../../daemon/pty-subprocess/wsl-session-context'
 import { assertTuiAgentLaunchEnabled } from '../../../agent-launch/disabled-agent-launch-refusal'
 import { resolveWslHostAgentLaunchInputs } from './wsl-host-agent-terminal-launch'
+import { withHostAccountLaunchEnv } from './terminal-account-launch-env'
+export { withHostAccountLaunchEnv } from './terminal-account-launch-env'
 
 /** No launch command could be built for a requested `startupAgent`. */
 export class AgentLaunchUnbuildableError extends Error {}
@@ -145,26 +148,6 @@ export async function resolveAgentTerminalCreateOptions(
   return runtime ? { ...qoderLaunch, launchRuntime: runtime } : qoderLaunch
 }
 
-/** Desktop-selected account env overrides the launch plan; explicit caller env/accountEnv still wins. */
-export function withHostAccountLaunchEnv(
-  requested: Pick<TerminalCreateOptions, 'env' | 'accountEnv'>,
-  launch: TerminalCreateOptions,
-  accountEnv: Readonly<Record<string, string>>
-): TerminalCreateOptions {
-  if (Object.keys(accountEnv).length === 0) {
-    return launch
-  }
-  return {
-    ...launch,
-    env: {
-      ...launch.env,
-      ...accountEnv,
-      ...requested.env,
-      ...requested.accountEnv
-    }
-  }
-}
-
 async function buildRuntimeAgentTerminalStartupOptions(
   workspace: TerminalWorkspaceLaunchScope,
   opts: TerminalCreateOptions,
@@ -229,8 +212,14 @@ async function buildRuntimeAgentTerminalStartupOptions(
   if (!startupPlan) {
     // Explicit agents without plans must not become bare shells that never reach readiness.
     if (opts.startupAgent) {
+      // The plan keeps null for its callers; the resolver says why, such as a profile refusal.
+      const { inputs } = scope
+      const resolved = resolveAgentLaunchCommand({
+        ...inputs,
+        shell: resolveStartupShell(inputs.platform, inputs.shell)
+      })
       throw new AgentLaunchUnbuildableError(
-        `Could not build launch command for ${opts.startupAgent}.`
+        `Could not build launch command for ${opts.startupAgent}.${resolved.ok ? '' : ` ${resolved.error}`}`
       )
     }
     return opts

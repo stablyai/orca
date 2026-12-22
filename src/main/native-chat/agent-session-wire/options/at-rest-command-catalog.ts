@@ -2,6 +2,7 @@ import { AtRestCommandDemand } from './at-rest-command-demand'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionSlashCommand } from '../../../../shared/agent-session/agent-session-wire'
 import { agentSessionPinnedLaunchDirectory } from '../../../runtime/agent-session/records/agent-session-record-launch-directory'
+import { atRestCommandKey } from './at-rest-command-key'
 import type {
   AtRestCommandChange,
   StructuredAgentSessionAtRestCommands
@@ -151,13 +152,7 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
 
   // Folder pins and accounts can expose different skills.
   private key(record: AgentSessionRecord): string {
-    return JSON.stringify([
-      record.provider,
-      // A selected account changes through retireContext, not per chat.
-      this.source.resolveAccountHome ? null : record.accountHome,
-      record.location.workspaceId,
-      agentSessionPinnedLaunchDirectory(record)
-    ])
+    return atRestCommandKey(record, this.source.resolveAccountHome !== undefined)
   }
 
   private readEntry(record: AgentSessionRecord, independent = false): Entry | undefined {

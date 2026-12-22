@@ -121,6 +121,8 @@ export type AcpLaunchInvocationDeps = {
   resolveWorkingDirectory?: () => Promise<string> | string
   /** The chat launching: one whose agent the terminal host kept reattaches without its program. */
   chat?: string
+  /** The profile this chat was opened with, applied to the agent home its process starts on. */
+  chatProfile?: string
 } & Pick<
   AcpStructuredLaunchPartDeps,
   'resolveCommand' | 'homePath' | 'inheritedEnv' | 'dataDirectory'

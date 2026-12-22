@@ -13,8 +13,9 @@ export function scopedAgentModelCatalogLister(input: {
   probe: AgentModelCatalogProbe | undefined
   probeHome: AgentSessionAccountHome | null
   workspacePath: string | undefined
+  profile?: string
 }): AgentModelCatalogListModels {
-  const { resolved, probe, probeHome, workspacePath } = input
+  const { resolved, probe, probeHome, workspacePath, profile } = input
   return async (selectedModels, operation, publish) => {
     const signal = operation.signal
       ? AbortSignal.any([input.signal, operation.signal])
@@ -34,6 +35,7 @@ export function scopedAgentModelCatalogLister(input: {
         signal,
         workspacePath,
         ...(selectedModels ? { selectedModels } : {}),
+        ...(profile ? { profile } : {}),
         operation,
         publish
       })

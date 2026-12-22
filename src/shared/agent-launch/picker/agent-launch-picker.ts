@@ -4,6 +4,11 @@ import { agentPickerLaunchChoices } from './agent-launch-picker-effective-choice
 import { codexChatPickDefaults } from './agent-launch-picker-codex-defaults'
 import { agentPickerPanelArguments } from './agent-launch-picker-arguments'
 import { agentPickerArgumentsKnown } from './agent-launch-picker-authority'
+import {
+  withAgentPickerCodexProfile,
+  withoutAgentProfileInputs
+} from './agent-launch-picker-profile-inputs'
+export { withAgentPickerCodexProfile } from './agent-launch-picker-profile-inputs'
 
 import { agentPickerOptions } from './agent-launch-picker-catalog'
 import { projectAgentLaunchInputViews } from '../choices/agent-launch-profile'
@@ -26,6 +31,12 @@ import type {
   AgentChatPermissionMode
 } from '../permissions/agent-chat-permission-mode'
 import type { CurrentActionSelection } from '../../source-control/ai/recipes/source-control-action-selection'
+import {
+  AGENT_PROFILE_OPTION_ID,
+  isAgentProfileName,
+  supportsAgentProfileChat,
+  supportsAgentProfiles
+} from '../profiles/agent-profiles'
 
 export type AgentPickerSurface = 'chat' | 'terminal'
 export type AgentPickerDraftOwner = object
@@ -62,6 +73,8 @@ export type AgentPickerEntry = {
   coherentCatalog?: boolean
   catalogRead?: 'pending' | 'settled' | 'failed' | 'unsupported'
   ownerKey?: string
+  /** The active chat whose saved profile scopes this entry's model catalog. */
+  catalogSessionId?: string
   draftTarget?: { key: string; worktreeId?: string; repoId?: string; executionHostId: string }
   /** The workspace the agent launches in, whose files and skills its first prompt can name. */
   worktreeId?: string
@@ -96,6 +109,12 @@ export type AgentPickerDraft = {
   }
   /** The first prompt typed in the panel, set only on the launch: never part of a kept setup. */
   prompt?: string
+  /** Codex only: the `--profile` this one launch starts with; a host without profile chats opens a terminal. */
+  codexProfile?: string
+  /** Account that owned the profile when picked; null names the system default. */
+  codexProfileAccountId?: string | null
+  /** Token issued for the profile catalog home; the executing host rechecks it before launch. */
+  codexProfileHomeBinding?: string
 }
 
 export function agentPickerDraft(
@@ -144,6 +163,28 @@ export function editAgentPickerArguments(draft: AgentPickerDraft, text: string):
   return { ...draft, arguments: text || null }
 }
 
+/** The named profile a launch draft holds, when the agent and value allow it. */
+export function agentPickerSelectedProfile(draft: AgentPickerDraft): string | undefined {
+  const profile = draft.choices.options?.[AGENT_PROFILE_OPTION_ID]
+  return profile && supportsAgentProfiles(draft.agent) && isAgentProfileName(draft.agent, profile)
+    ? profile
+    : undefined
+}
+
+/** A host without chat profiles launches a selected profile on the terminal instead. */
+export function agentPickerLaunchSurface<Surface extends AgentPickerSurface | undefined>(
+  draft: AgentPickerDraft | undefined,
+  requested: Surface,
+  chatTakesProfile = true
+): Surface | 'terminal' {
+  return requested === 'chat' &&
+    draft &&
+    agentPickerSelectedProfile(draft) &&
+    (!supportsAgentProfileChat(draft.agent) || (draft.agent === 'codex' && !chatTakesProfile))
+    ? 'terminal'
+    : requested
+}
+
 export function agentPickerLaunchInputs(draft: AgentPickerDraft, entry?: AgentPickerEntry) {
   const authorized = !entry || agentPickerArgumentsKnown(entry, draft)
   const current = entry ? agentPickerPanelArguments(entry, draft) : undefined
@@ -174,15 +215,31 @@ export function agentPickerLaunchInputs(draft: AgentPickerDraft, entry?: AgentPi
         ...agentPickerOptions(draft.agent, choices.model, 'terminal').map((option) => option.id)
       ])
     })
-  return projectAgentLaunchInputViews(draft.agent, choices, result, {
+  const inputs = projectAgentLaunchInputViews(draft.agent, choices, result, {
     ...(authorized && draft.arguments !== undefined ? { agentArgs: draft.arguments } : {}),
     modelContext: entry?.terminal.model,
     sourceKeys: current?.context.literalKeys,
     permissionContext: entry?.terminal.permissionMode
   })
+  return draft.surface === 'chat' && !supportsAgentProfileChat(draft.agent)
+    ? withoutAgentProfileInputs(inputs)
+    : inputs
 }
 
 export function agentPickerFreshLaunchInputs(
+  draft: AgentPickerDraft,
+  destination: { surface: AgentPickerSurface; executionHostId: ExecutionHostId | undefined },
+  entry?: AgentPickerEntry
+) {
+  const inputs = agentPickerFreshLaunchSurfaceInputs(draft, destination, entry)
+  const profileInputs =
+    destination.surface === 'chat' && !supportsAgentProfileChat(draft.agent)
+      ? withoutAgentProfileInputs(inputs)
+      : inputs
+  return withAgentPickerCodexProfile(draft, profileInputs)
+}
+
+function agentPickerFreshLaunchSurfaceInputs(
   draft: AgentPickerDraft,
   destination: { surface: AgentPickerSurface; executionHostId: ExecutionHostId | undefined },
   entry?: AgentPickerEntry
@@ -198,16 +255,17 @@ export function agentPickerFreshLaunchInputs(
   if (destination.surface === 'chat' && entry && draft.agent === 'codex' && draft.choices.model) {
     const defaults = codexChatPickDefaults(entry, { ...draft, surface: 'chat' })
     if (Object.keys(defaults).length) {
-      return agentPickerLaunchInputs(
-        {
-          ...draft,
-          choices: { ...draft.choices, options: { ...defaults, ...draft.choices.options } }
-        },
-        entry
-      )
+      const choices = {
+        ...draft.choices,
+        options: { ...defaults, ...draft.choices.options }
+      }
+      return agentPickerLaunchInputs({ ...draft, surface: 'chat', choices }, entry)
     }
   }
-  return agentPickerLaunchInputs(draft, entry)
+  return agentPickerLaunchInputs(
+    destination.surface === 'chat' ? { ...draft, surface: 'chat' } : draft,
+    entry
+  )
 }
 
 export function agentPickerButtonOrder(entry: AgentPickerEntry): AgentPickerSurface[] {
@@ -232,7 +290,8 @@ export function agentPickerEntriesFromRows(
   detected: readonly TuiAgent[],
   seed: (agent: TuiAgent) => Pick<AgentPickerEntry, 'terminal' | 'structured' | 'arguments'>,
   label: (agent: TuiAgent) => string,
-  defaultAgent: TuiAgent | 'blank' | null | undefined
+  defaultAgent: TuiAgent | 'blank' | null | undefined,
+  catalogSession?: { agent: string; sessionId: string }
 ): AgentPickerEntry[] {
   // Why: rows are grouped by surface, so first appearance would rank every chat agent above every CLI one.
   const entries = orderAgentLaunchPickerAgents(defaultAgent, [
@@ -251,6 +310,9 @@ export function agentPickerEntriesFromRows(
       ],
       defaultSurface: chatDefault ? 'chat' : 'terminal',
       ...seed(agent),
+      ...(catalogSession && catalogSession.agent === agent
+        ? { catalogSessionId: catalogSession.sessionId }
+        : {}),
       catalog: { origin: 'unknown' }
     }
   })

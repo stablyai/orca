@@ -9,6 +9,11 @@ import { agentSessionFailureSentence } from '../../../../shared/agent-session/fa
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentSessionOptionResult } from '../../../../shared/agent-session/agent-session-wire'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import {
+  AGENT_PROFILE_OPTION_ID,
+  isAgentProfileName,
+  supportsAgentProfileChat
+} from '../../../../shared/agent-launch/profiles/agent-profiles'
 import { agentChatPermissionModes } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
@@ -22,6 +27,10 @@ import {
   structuredAgentSessionPickReply
 } from './structured-agent-session-pick-reply'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
+import {
+  CODEX_PROFILE_HOME_BINDING_OPTION_ID,
+  codexProfileInvalidMessage
+} from '../../../../shared/agent-launch/startup/codex-profile'
 import { queuedPickApprovalRefusal } from '../operations/structured-agent-session-provider-handoff'
 
 function acceptsOptionPick(
@@ -55,6 +64,40 @@ export function structuredAgentSessionOptionOverridesRefusal(
         { reason: 'optionRejected' },
         `${provider} has no session option named ${key}`
       )
+}
+
+/** A chat's create options: its turn options, plus the launch-only profile for agents whose chat
+ * starts on one. A later option pick can never change it. */
+export function structuredAgentSessionCreateOptionsRefusal(
+  agents: Pick<StructuredAgentRegistry, 'definition'>,
+  provider: string,
+  options: Readonly<Record<string, string>>
+) {
+  const {
+    [AGENT_PROFILE_OPTION_ID]: profile,
+    [CODEX_PROFILE_HOME_BINDING_OPTION_ID]: binding,
+    ...turnOptions
+  } = options
+  if (profile === undefined || !supportsAgentProfileChat(provider)) {
+    return structuredAgentSessionOptionOverridesRefusal(agents, provider, options)
+  }
+  if (!isAgentProfileName(provider, profile)) {
+    return refuse(
+      'agent_session_operation_invalid',
+      { reason: 'optionRejected' },
+      provider === 'codex'
+        ? codexProfileInvalidMessage(profile)
+        : `${provider} profile "${profile}" is not a valid profile name`
+    )
+  }
+  if (binding !== undefined && !/^[a-f0-9]{64}$/.test(binding)) {
+    return refuse(
+      'agent_session_operation_invalid',
+      { reason: 'optionRejected' },
+      `${provider} has no session option named ${CODEX_PROFILE_HOME_BINDING_OPTION_ID}`
+    )
+  }
+  return structuredAgentSessionOptionOverridesRefusal(agents, provider, turnOptions)
 }
 
 /** Records literal picks for registered keys; the native control owns value acceptance. */

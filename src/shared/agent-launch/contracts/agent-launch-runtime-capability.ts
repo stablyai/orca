@@ -70,6 +70,15 @@ export const AGENT_LAUNCH_PI_MODEL_RUNTIME_CAPABILITY = 'agent.launch.pi-model.v
 // Host-advertised: supports DSH --model/--effort in Chat mode and refuses terminal launches.
 export const AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY = 'agent.launch.dsh-model.v1' as const
 
+// Host-advertised: starts a Codex terminal with the `profile` launch choice as `--profile <name>`.
+export const AGENT_LAUNCH_CODEX_PROFILE_RUNTIME_CAPABILITY =
+  'agent.launch.codex-profile.v1' as const
+
+// Host-advertised: also opens a Codex chat with the `profile` launch choice, its threads started,
+// resumed and forked with that profile's config. Older hosts start a profile only as a terminal.
+export const AGENT_LAUNCH_CODEX_PROFILE_CHAT_RUNTIME_CAPABILITY =
+  'agent.launch.codex-profile-chat.v1' as const
+
 // Host-advertised: accepts a reserved chat ID in any Orca ID spelling; older hosts refuse one not
 // spelled `<agent>_…`.
 export const AGENT_LAUNCH_PLAIN_SESSION_ID_RUNTIME_CAPABILITY =
@@ -103,6 +112,8 @@ export const AGENT_LAUNCH_RUNTIME_CAPABILITIES = [
   AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PI_MODEL_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_CODEX_PROFILE_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_CODEX_PROFILE_CHAT_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PLAIN_SESSION_ID_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_SETUP_TRUST_MISMATCH_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_DRAFT_PROMPT_RUNTIME_CAPABILITY

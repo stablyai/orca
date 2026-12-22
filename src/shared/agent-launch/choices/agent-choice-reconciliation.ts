@@ -12,6 +12,7 @@ import {
 } from './agent-launch-choices'
 import { agentPermissionChoices } from '../permissions/tui-agent-permission-choice'
 import type { TuiAgent } from '../catalog/tui-agent'
+import { AGENT_PROFILE_OPTION_ID } from '../profiles/agent-profiles'
 
 export type AgentChoiceArgsInput = {
   agent: TuiAgent
@@ -82,9 +83,11 @@ export function reconcileAgentChoiceArgsDetailed(input: AgentChoiceArgsInput) {
         const independent = getAgentSessionOptionLaunchCatalog(agent)?.unknownModelOptions ?? []
         target.options = Object.fromEntries(
           Object.entries(target.options).filter(([id]) => {
+            // A profile selects configuration, never a model variant.
             const retain =
-              (value === null || previousModel === undefined) &&
-              independent.some((option) => option.id === id && option.apply.launchArgs)
+              id === AGENT_PROFILE_OPTION_ID ||
+              ((value === null || previousModel === undefined) &&
+                independent.some((option) => option.id === id && option.apply.launchArgs))
             if (!retain && publish) {
               effects.options = { ...effects.options, [id]: null }
             }

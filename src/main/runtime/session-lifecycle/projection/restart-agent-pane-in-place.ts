@@ -70,7 +70,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         : manual
           ? session.worker
           : undefined
-      const resume = await this.resolvePaneRestart(pty, session)
+      const resume = await this.resolvePaneRestart(pty, session, false, true)
       if (!resume) {
         return { ok: false, reason: 'no_resume_command' }
       }
@@ -225,6 +225,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
             },
             command: resume.command,
             env: resume.env,
+            envToDelete: resume.envToDelete,
             startupCommandDelivery: resume.startupCommandDelivery,
             ...(prompt &&
               followup && {

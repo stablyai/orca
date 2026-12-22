@@ -1,4 +1,4 @@
-// What a bot's Codex chat adds to a structured launch.
+// What a bot's Codex chat, or a chat with a Codex profile, adds to a structured launch.
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import type { CodexLaunchAccountBinding } from '../../app-server/codex-app-server-connection-types'
 
@@ -11,6 +11,8 @@ export type CodexBotLaunchOptions = {
   ephemeral?: true
   /** Read-only sessions' config: MCP servers, plugins and web search off. */
   threadConfig?: Record<string, unknown>
+  /** The chat's Codex profile file, sent as config on every thread open, under Orca's own keys. */
+  profileConfig?: Record<string, unknown>
   /** The bot's linked-skills folder, an extra root Codex rereads as Orca updates it;
    *  developerInstructions says how to use its skills. */
   linkedSkillsRoot?: string

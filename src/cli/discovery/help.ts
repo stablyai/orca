@@ -228,6 +228,9 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
   if (command === 'chat rename' && flag === 'name') {
     return '--name <text>         New name for the chat'
   }
+  if (flag === 'profile' && (command === 'agent launch' || command === 'worktree create')) {
+    return '--profile <name>      Codex config profile (<name>.config.toml in the Codex home)'
+  }
   if (flag === 'key' && command === 'computer hotkey') {
     return '--key <key-combo>      Modifier chord with one key, e.g. CmdOrCtrl+A; a punctuation key is its unshifted character (CmdOrCtrl+, or CmdOrCtrl+Shift+/)'
   }

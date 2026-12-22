@@ -1,23 +1,11 @@
 import { uniqueSourceArgValue } from '../choices/agent-choice-args'
 import { getAgentResumeLaunchModelArgs } from './agent-resume-argv'
+import { isAntigravityDashLeveledModel } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
+import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
 import {
   removeOverriddenAgentSessionArgs,
   resolveAgentSessionOptionLaunch
 } from '../../agent-session/options/launch/agent-session-option-launch'
-import {
-  isAntigravityDashLeveledModel,
-  removeAntigravityEffortArgs
-} from '../../agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
-import { resolveAgentChoiceLayers, yieldAgentChoicesToArgs } from '../choices/agent-choice-layers'
-import { resolveTuiAgentLaunchRawArgs } from '../choices/tui-agent-launch-defaults'
-import {
-  hasExtraAgentArgs,
-  parseExtraAgentArgs,
-  mergeParsedExtraAgentArgs
-} from './automation-extra-agent-args'
-import type { AgentLaunchProfileSettings } from '../choices/tui-agent-launch-defaults'
-import { readLaunchPermissionChoice } from '../permissions/tui-agent-permission-choice'
-import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
 import { insertBeforeAgentArgTerminator } from '../../agent-session/options/launch/agent-session-option-agent-args'
 import { getTuiAgentLaunchCommand, TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import {
@@ -26,6 +14,8 @@ import {
   type AgentStartupShell
 } from './tui-agent-startup-shell'
 import type { TuiAgent } from '../catalog/tui-agent'
+import { isCodexExecutable } from './codex-profile'
+import { codexProfileHomeBindingEnv, withCodexProfile } from './codex-profile-command'
 import {
   STARTUP_UPDATE_PROMPT_SUPPRESSION_ARGS,
   STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV
@@ -41,11 +31,6 @@ function agentTerminalInputArgs(
   return agent === 'codex' && platform !== null && platform !== 'win32'
     ? ['-c', 'disable_paste_burst=true']
     : []
-}
-
-function isCodexExecutable(token: string | undefined): boolean {
-  const basename = token?.split(/[\\/]/).pop()?.toLowerCase()
-  return basename !== undefined && /^codex(?:\.(?:exe|cmd|bat|ps1))?$/.test(basename)
 }
 
 /** Appends the per-launch terminal input flags to a recorded agent command. */
@@ -97,11 +82,24 @@ export function resolveAgentLaunchCommand(args: {
   agentHostPlatform?: NodeJS.Platform | null
 }): ResolvedAgentLaunchCommand {
   const override = args.cmdOverrides[args.agent]
-  const command =
+  const trailingTokens = args.agentArgs?.trim()
+    ? tokenizeStartupCommand(args.agentArgs.trim(), args.shell)
+    : { ok: true as const, tokens: [], spans: [] }
+  if (!trailingTokens.ok) {
+    return { ok: false, error: `CLI arguments are invalid: ${trailingTokens.error}` }
+  }
+  const profiled = withCodexProfile(
+    args,
     override ||
-    getTuiAgentLaunchCommand(TUI_AGENT_CONFIG[args.agent], args.platform, {
-      isRemote: args.isRemote
-    })
+      getTuiAgentLaunchCommand(TUI_AGENT_CONFIG[args.agent], args.platform, {
+        isRemote: args.isRemote
+      }),
+    trailingTokens.tokens
+  )
+  if (!profiled.ok) {
+    return profiled
+  }
+  const command = profiled.command
   const suppressionArgs = args.suppressStartupUpdatePrompt
     ? (STARTUP_UPDATE_PROMPT_SUPPRESSION_ARGS[args.agent] ?? [])
     : []
@@ -114,12 +112,6 @@ export function resolveAgentLaunchCommand(args: {
     args.agentHostPlatform === undefined ? args.platform : args.agentHostPlatform,
     args.shell
   )
-  const trailingTokens = args.agentArgs?.trim()
-    ? tokenizeStartupCommand(args.agentArgs.trim(), args.shell)
-    : { ok: true as const, tokens: [], spans: [] }
-  if (!trailingTokens.ok) {
-    return { ok: false, error: `CLI arguments are invalid: ${trailingTokens.error}` }
-  }
   const modelContext =
     args.sessionOptions && !args.sessionOptions.model && args.agentArgs
       ? uniqueSourceArgValue(args.agent, args.agentArgs, 'model')
@@ -193,6 +185,10 @@ export function resolveAgentLaunchCommand(args: {
   const resumeArgs = render(
     insertBeforeAgentArgTerminator(args.agent, keptTokens, resumeOptionArgs)
   )
+  const startupEnv = {
+    ...(args.suppressStartupUpdatePrompt ? STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[args.agent] : {}),
+    ...codexProfileHomeBindingEnv(args)
+  }
   return {
     ok: true,
     command: withArgs(render(launchTokens), launchHead),
@@ -206,108 +202,8 @@ export function resolveAgentLaunchCommand(args: {
         : {})
     },
     appliedSessionOptions: resolvedOptions.appliedValues,
-    ...(args.suppressStartupUpdatePrompt && STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[args.agent]
-      ? { startupEnv: STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[args.agent] }
-      : {})
+    ...(Object.keys(startupEnv).length ? { startupEnv } : {})
   }
 }
 
-/** Resolve authored defaults against the original raw text before compiling either into argv. */
-export function terminalSessionOptionInputs(args: {
-  agent: TuiAgent
-  settings?: AgentLaunchProfileSettings | null
-  sessionOptions: Readonly<Record<string, SessionOptionValue>> | undefined
-  yieldToAgentArgs?: boolean
-  agentArgs: string | null | undefined
-  shell: AgentStartupShell
-  command?: string
-  extraAgentArgs?: string
-}): {
-  agentArgs?: string | null
-  sessionOptions?: Record<string, SessionOptionValue>
-  sessionOptionsOverrideAgentArgs?: true
-} {
-  const permission = readLaunchPermissionChoice(args.sessionOptions)
-  let raw =
-    args.agentArgs === undefined
-      ? resolveTuiAgentLaunchRawArgs(
-          args.agent,
-          args.settings,
-          permission ? 'own' : undefined,
-          args.shell
-        )
-      : args.agentArgs
-  const extras = hasExtraAgentArgs(args.extraAgentArgs)
-    ? parseExtraAgentArgs({ agent: args.agent, extraAgentArgs: args.extraAgentArgs })
-    : undefined
-  if (extras && !extras.ok) {
-    throw new Error(extras.error)
-  }
-  if (extras?.ok) {
-    const merged = mergeParsedExtraAgentArgs({
-      agent: args.agent,
-      defaultArgs: raw,
-      extras,
-      shell: args.shell
-    })
-    if (!merged.ok) {
-      throw new Error(merged.error)
-    }
-    raw = merged.agentArgs
-  }
-  const authored = args.settings?.agentLaunchChoices?.[args.agent]
-  let defaultValues = {
-    ...authored?.options,
-    ...(authored?.model ? { model: authored.model } : {})
-  }
-  if (Object.keys(defaultValues).length) {
-    const command = tokenizeStartupCommand(args.command ?? '', args.shell)
-    defaultValues = yieldAgentChoicesToArgs(args.agent, defaultValues, [
-      ...(command.ok ? command.tokens : []),
-      ...(extras?.ok ? extras.tokens : [])
-    ])
-  }
-  const { model: defaultModel, ...defaultOptions } = defaultValues
-  const choices = resolveAgentChoiceLayers({
-    agent: args.agent,
-    defaults: { ...(defaultModel ? { model: defaultModel } : {}), options: defaultOptions },
-    action: args.sessionOptions
-      ? {
-          ...(typeof args.sessionOptions.model === 'string'
-            ? { model: args.sessionOptions.model }
-            : {}),
-          options: Object.fromEntries(
-            Object.entries(args.sessionOptions)
-              .filter(([id]) => !['model', 'mode', 'permissionMode'].includes(id))
-              .map(([id, value]) => [id, String(value)])
-          ),
-          ...(permission ? { permissionMode: permission } : {})
-        }
-      : undefined,
-    argumentOwner: args.agentArgs === undefined ? 'defaults' : 'launch',
-    userArgs: raw,
-    launchPreferencesYieldToAgentArgs: args.yieldToAgentArgs,
-    shell: args.shell
-  })
-  const sessionOptions = {
-    ...choices.options,
-    ...(choices.model ? { model: choices.model } : {}),
-    ...(choices.permissionMode ? { permissionMode: choices.permissionMode } : {})
-  }
-  // A requested `-<level>` id keeps its level over default args it does not yield to (#66043).
-  if (
-    raw &&
-    args.agentArgs === undefined &&
-    !args.yieldToAgentArgs &&
-    isAntigravityDashLeveledModel(args.agent, args.sessionOptions?.model) &&
-    !extras?.kinds.has('effort')
-  ) {
-    raw = removeAntigravityEffortArgs(raw, args.shell)
-  }
-  return {
-    agentArgs: raw,
-    ...(Object.keys(sessionOptions).length > 0
-      ? { sessionOptions, sessionOptionsOverrideAgentArgs: true as const }
-      : {})
-  }
-}
+export { terminalSessionOptionInputs } from './tui-terminal-session-option-inputs'

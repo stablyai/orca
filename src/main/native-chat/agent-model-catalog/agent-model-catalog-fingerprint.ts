@@ -1,5 +1,9 @@
 import { createHash } from 'node:crypto'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import {
+  AGENT_PROFILE_OPTION_ID,
+  agentChatProfile
+} from '../../../shared/agent-launch/profiles/agent-profiles'
 import type {
   AgentModelCatalogSessionAccess,
   AgentModelCatalogStore
@@ -14,6 +18,8 @@ export type AgentModelCatalogIdentity = {
   agent: string
   /** Native host uses null; each WSL distro has its own CLI. */
   wslDistro: string | null
+  /** Named config profile whose model set this catalog lists. */
+  profile?: string
   /** Include only for catalogs whose membership varies by folder. */
   folder?: string
 } & (
@@ -34,6 +40,7 @@ export function agentModelCatalogFingerprint(identity: AgentModelCatalogIdentity
         identity.agent,
         ...parts,
         identity.wslDistro ?? '',
+        ...(identity.profile ? [identity.profile] : []),
         ...(identity.folder ? [identity.folder] : [])
       ])
     )
@@ -53,19 +60,29 @@ export function agentModelCatalogIdentityForRecord(
 }
 
 export function agentModelCatalogFingerprintForRecord(
-  record: Pick<AgentSessionRecord, 'provider' | 'accountHome' | 'location'>,
-  folder?: string
+  record: Pick<AgentSessionRecord, 'provider' | 'accountHome' | 'location'> & {
+    options?: AgentSessionRecord['options']
+  },
+  folder?: string,
+  profile?: string
 ): string {
-  return agentModelCatalogFingerprint({ ...agentModelCatalogIdentityForRecord(record), folder })
+  return agentModelCatalogFingerprint({
+    ...agentModelCatalogIdentityForRecord(record),
+    folder,
+    profile: profile ?? agentChatProfile(record.provider, record.options?.[AGENT_PROFILE_OPTION_ID])
+  })
 }
 
 /** A chat keys by the account pinned at launch; native probes cannot list a WSL-pinned one. */
 export function recordCatalogKey(
-  record: Pick<AgentSessionRecord, 'provider' | 'accountHome' | 'location'>,
-  folder?: string
+  record: Pick<AgentSessionRecord, 'provider' | 'accountHome' | 'location'> & {
+    options?: AgentSessionRecord['options']
+  },
+  folder?: string,
+  profile?: string
 ): { fingerprint: string; accountHome: AgentSessionRecord['accountHome'] | null } {
   return {
-    fingerprint: agentModelCatalogFingerprintForRecord(record, folder),
+    fingerprint: agentModelCatalogFingerprintForRecord(record, folder, profile),
     accountHome:
       record.location.executionHostId === 'local' && record.location.wslDistro === null
         ? record.accountHome

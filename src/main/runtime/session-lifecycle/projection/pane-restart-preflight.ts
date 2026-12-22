@@ -262,7 +262,8 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
   protected async resolvePaneRestart(
     pty: RuntimePtyWorktreeRecord,
     session: PaneRestartSession,
-    exact = !!session.manualMove
+    exact = !!session.manualMove,
+    verifyCodexProfile = false
   ) {
     const { providerSession } = session
     if (exact && !providerSession) {
@@ -273,11 +274,11 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
       undefined,
       exact ? { readOnly: true } : undefined
     )
-      .then((workspace) => {
+      .then(async (workspace) => {
         if (exact && workspace.connectionId) {
           return null
         }
-        return providerSession
+        const launch = providerSession
           ? this.resolveMobileSessionResumeCommand(workspace, {
               ...session,
               providerSession,
@@ -290,7 +291,19 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
                 this.store.getSettings().disabledTuiAgents,
                 () => this.resolveAgentLaunchRuntime(workspace, session.agent)
               )) ??
-              this.resolveMobileSessionTerminalCommand(workspace, { agent: session.agent }))
+              (await this.resolveMobileSessionTerminalCommand(workspace, {
+                agent: session.agent
+              })))
+        if (verifyCodexProfile && launch?.launchAgent === 'codex') {
+          await this.ptyController?.verifyCodexRestartProfile?.({
+            workspace,
+            pty,
+            tabId: this.paneOfPty(pty).tabId ?? '',
+            launch,
+            session
+          })
+        }
+        return launch
       })
       .then((resume) => {
         if (exact && resume) {

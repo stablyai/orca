@@ -19,6 +19,11 @@ import {
   findCatalogModel,
   getAgentSessionOptionLaunchCatalog
 } from '../../agent-session/options/agent-session-option-catalog'
+import {
+  AGENT_PROFILE_OPTION_ID,
+  supportsAgentProfileChat,
+  supportsAgentProfiles
+} from '../profiles/agent-profiles'
 
 export type AgentPickerEdit =
   | { kind: 'choice'; patch: AgentChoicePatch }
@@ -27,6 +32,8 @@ export type AgentPickerEdit =
   | { kind: 'arguments'; text: string; model?: string }
   | { kind: 'accept-arguments' }
   | { kind: 'remove-chip'; key: string; model?: string }
+  | { kind: 'codex-profile'; value: string; accountId: string | null; profileHomeBinding: string }
+  | { kind: 'codex-profile'; value: undefined }
 
 /** Accept the latest complete buffer once; earlier keystrokes have no semantic receipt. */
 export function acceptAgentPickerArguments(
@@ -145,6 +152,23 @@ export function applyAgentPickerEdit(
   draft: AgentPickerDraft,
   edit: AgentPickerEdit
 ): AgentPickerDraft {
+  if (edit.kind === 'codex-profile') {
+    const {
+      codexProfile: _previous,
+      codexProfileAccountId: _accountId,
+      codexProfileHomeBinding: _binding,
+      ...rest
+    } = draft
+    // The surface stays: a launch opens a terminal only where the host has no profile chats.
+    return edit.value === undefined
+      ? rest
+      : {
+          ...rest,
+          codexProfile: edit.value,
+          codexProfileAccountId: edit.accountId,
+          codexProfileHomeBinding: edit.profileHomeBinding
+        }
+  }
   if (entry.textGeneration && edit.kind === 'choice') {
     const choices = { ...draft.choices, options: { ...draft.choices.options } }
     const changed = new Set(draft.textChanges)
@@ -256,7 +280,7 @@ export function applyAgentPickerEdit(
             visible.choices.model ?? edit.model
           )
         : undefined
-  return publishAccepted(
+  const next = publishAccepted(
     entry,
     draft,
     result,
@@ -264,4 +288,11 @@ export function applyAgentPickerEdit(
     false,
     domain ? domain.arguments : draft.arguments !== undefined ? result.userArgs || null : undefined
   )
+  const profilePicked =
+    edit.kind === 'choice' &&
+    typeof edit.patch.options?.[AGENT_PROFILE_OPTION_ID] === 'string' &&
+    supportsAgentProfiles(entry.agent) &&
+    !supportsAgentProfileChat(entry.agent) &&
+    entry.surfaces.includes('terminal')
+  return profilePicked ? { ...next, surface: 'terminal' } : next
 }

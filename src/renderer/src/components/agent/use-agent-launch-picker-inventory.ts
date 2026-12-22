@@ -1,4 +1,4 @@
-import { getAgentSessionOptionLaunchCatalog } from '../../../../shared/agent-session/options/agent-session-option-catalog'
+import { buildAgentPickerInventoryEntries } from './agent-picker-inventory-build'
 import { fingerprintString } from '../../../../shared/text/string-fingerprint'
 import { recomputeOn } from '@/lib/recompute-on'
 import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/chat-provider-agents'
@@ -34,35 +34,35 @@ import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/sessi
 import { readHostStructuredAgentsForRuntime } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import { resolveWorktreeModelDiscoveryRuntime } from '../native-chat/session/options/catalog/native-chat-session-option-discovery'
-import { agentPickerListsCliModels } from './agent-launch-picker-cli-model-catalog'
 import {
   agentPickerModelCatalogReads,
   readAgentPickerLaunchSupport
 } from './agent-launch-picker-host-reads'
 import { AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY } from '../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
-import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import {
   currentAgentPickerAcquisition,
   observeAgentPickerAcquisition
 } from './agent-launch-picker-acquisition'
-import {
-  agentPickerChoiceSeeds,
-  type AgentPickerDefaultSettings
-} from '../../../../shared/agent-launch/picker/agent-launch-picker-defaults'
-import {
-  agentPickerEntriesFromRows,
-  type AgentPickerEntry
-} from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import type { AgentPickerDefaultSettings } from '../../../../shared/agent-launch/picker/agent-launch-picker-defaults'
+import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 
 export { useAgentPickerInventoryEntries, type AgentPickerInventorySource }
 export function useAgentLaunchPickerInventory(
   worktreeId: string | undefined,
   model: NewTabAgentMenuModel,
   open: boolean,
-  selected?: AgentPickerEntry['agent']
+  selected?: AgentPickerEntry['agent'],
+  catalogSession?: { agent: string; sessionId: string }
 ): AgentPickerEntry[] {
   return useAgentPickerInventoryEntries(
-    useAgentLaunchPickerInventorySource(worktreeId, model, open, selected)
+    useAgentLaunchPickerInventorySource(
+      worktreeId,
+      model,
+      open,
+      selected,
+      'configured',
+      catalogSession
+    )
   )
 }
 export function useAgentLaunchPickerInventorySource(
@@ -70,7 +70,8 @@ export function useAgentLaunchPickerInventorySource(
   model: NewTabAgentMenuModel,
   open: boolean,
   selected?: AgentPickerEntry['agent'],
-  seedSource: 'configured' | 'chat' = 'configured'
+  seedSource: 'configured' | 'chat' = 'configured',
+  catalogSession?: { agent: string; sessionId: string }
 ): AgentPickerInventorySource {
   const store = useAppStateView()
   const viewActive = useAppStateViewActive()
@@ -184,6 +185,7 @@ export function useAgentLaunchPickerInventorySource(
           worktreeId,
           selector,
           executionHostId,
+          ...(catalogSession ? [catalogSession.agent, catalogSession.sessionId] : []),
           model.state === 'settled' ? model.rows : [],
           model.state === 'settled' ? model.detection.detectedIds : [],
           model.state === 'settled' ? model.defaultTuiAgent : undefined,
@@ -203,6 +205,7 @@ export function useAgentLaunchPickerInventorySource(
       worktreeId,
       selector,
       executionHostId,
+      catalogSession,
       model,
       settings,
       registeredAgents,
@@ -212,25 +215,16 @@ export function useAgentLaunchPickerInventorySource(
     ]
   )
   const build = (defaults: AgentPickerDefaultSettings | null | undefined) =>
-    model.state === 'settled'
-      ? agentPickerEntriesFromRows(
-          model.rows,
-          model.detection.detectedIds ?? [],
-          (agent) => agentPickerChoiceSeeds(agent, defaults, seedSource),
-          getAgentLabel,
-          model.defaultTuiAgent
-        ).map((entry) => ({
-          ...entry,
-          coherentCatalog,
-          ...((!target && !(cliDiscoveryRuntime && agentPickerListsCliModels(entry))) ||
-          !entry.surfaces.length ||
-          (registeredAgents &&
-            !registeredAgents.some(({ agent }) => agent === entry.agent) &&
-            !getAgentSessionOptionLaunchCatalog(entry.agent))
-            ? { catalogRead: 'unsupported' as const }
-            : {})
-        }))
-      : []
+    buildAgentPickerInventoryEntries({
+      model,
+      defaults,
+      registeredAgents,
+      hasTarget: Boolean(target),
+      cliDiscoveryRuntime: Boolean(cliDiscoveryRuntime),
+      coherentCatalog,
+      seedSource,
+      catalogSession
+    })
   // Remote createSupport returns the interactive chat seed, even in a settings picker.
   const needsChatSupport = (entry: AgentPickerEntry) =>
     entry.surfaces.includes('chat') && (entry.agent !== 'codex' || seedSource === 'chat')

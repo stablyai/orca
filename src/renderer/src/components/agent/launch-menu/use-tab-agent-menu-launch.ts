@@ -4,6 +4,7 @@ import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
   agentPickerFreshLaunchInputs,
+  agentPickerLaunchSurface,
   type AgentPickerDraft,
   type AgentPickerEntry
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
@@ -22,6 +23,7 @@ import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { translate } from '@/i18n/i18n'
 import { readAgentMenuTerminalPending } from './agent-menu-launch-facts'
 import { botChatDefaults } from '../../terminal/keyboard-shortcuts/agent-tab-shortcut-launch'
+import { codexProfileChatOffered } from '@/lib/agent-session/launch/codex-profile-chat-support'
 
 export type QuickLaunchAgentMenuItemsProps = {
   worktreeId: string
@@ -69,10 +71,15 @@ export function useTabAgentMenuLaunch({
 }) {
   const runLaunch = useCallback(
     (row: NewTabAgentMenuRow, draft?: AgentPickerDraft, pickerEntry?: AgentPickerEntry) => {
+      const surface = agentPickerLaunchSurface(
+        draft,
+        row.kind === 'chat' ? 'chat' : 'terminal',
+        codexProfileChatOffered(row.executionHostId)
+      )
       if (
         disabled ||
         row.kind === 'chat-unavailable' ||
-        (row.kind !== 'chat' &&
+        (surface !== 'chat' &&
           readAgentMenuTerminalPending(useAppStore.getState(), readRuntimeStatuses(), {
             worktreeId
           }))
@@ -90,7 +97,7 @@ export function useTabAgentMenuLaunch({
         focusIntent: captureNativeChatComposerFocusIntent(),
         ...(row.kind === 'chat' || row.kind === 'cli'
           ? {
-              requestedSurface: row.kind === 'chat' ? ('chat' as const) : ('terminal' as const),
+              requestedSurface: surface,
               selectedExecutionHostId: row.executionHostId
             }
           : {}),
@@ -99,7 +106,7 @@ export function useTabAgentMenuLaunch({
           ? agentPickerFreshLaunchInputs(
               draft,
               {
-                surface: row.kind === 'chat' ? 'chat' : 'terminal',
+                surface,
                 executionHostId: row.executionHostId
               },
               pickerEntry

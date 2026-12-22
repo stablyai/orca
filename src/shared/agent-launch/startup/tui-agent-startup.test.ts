@@ -9,6 +9,32 @@ import {
 } from '../../shell/launch/startup-command-submission'
 import type { TuiAgent } from '../catalog/tui-agent'
 import { TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
+import { toAgentLaunchPreferences } from '../choices/agent-launch-preferences'
+import { resolveAgentStartupPlanInputs } from './agent-startup-plan-inputs'
+
+it('carries a Codex profile home binding in fresh terminal launches and preferences', () => {
+  const binding = 'ab'.repeat(32)
+  const sessionOptions = { profile: 'work', codexProfileHomeBinding: binding }
+  const inputs = resolveAgentStartupPlanInputs({
+    agent: 'codex',
+    settings: {},
+    platform: 'linux',
+    shell: 'posix',
+    isRemote: false,
+    sessionOptions
+  })
+  for (const prompt of ['', 'Investigate this']) {
+    const plan = buildAgentStartupPlan({ ...inputs, prompt, allowEmptyPromptLaunch: true })
+    expect(plan?.launchCommand).toContain("'--profile' 'work'")
+    expect(plan?.launchCommand).not.toContain(binding)
+    expect(plan?.env?.ORCA_CODEX_PROFILE_HOME_BINDING).toBe(binding)
+    expect(JSON.stringify(plan?.launchConfig)).not.toContain(binding)
+  }
+  expect(toAgentLaunchPreferences(sessionOptions, 'codex')).toEqual({
+    profile: 'work',
+    profileHomeBinding: binding
+  })
+})
 
 function promptLaunch(
   agentArgs: string,
