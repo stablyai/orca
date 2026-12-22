@@ -7,7 +7,6 @@ import {
   CalendarDays,
   Camera,
   ChartColumn,
-  ChevronDown,
   ChevronRight,
   ClipboardList,
   Clock,
@@ -71,6 +70,10 @@ import {
 } from 'lucide-react-native'
 import { createElement } from 'react'
 import { Pressable, Text, View } from 'react-native'
+import { DisclosureChevron } from '../../components/list/DisclosureChevron'
+import { REDUCED_MOTION_FADE_MS } from '../../components/motion/content-resize-motion'
+import { cssTransition, MotionView } from '../../components/motion/css-transition'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { MobileRepoIcon, REPO_LUCIDE_ICONS } from '../../components/icons/MobileRepoIcon'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
@@ -157,6 +160,10 @@ function folderGlyph(name: string): LucideIcon {
   return Object.hasOwn(icons, name) ? icons[name] : Layers
 }
 
+// The line and the faces trade places on the fade Presence gives the folder's bots (200 ms, in-out
+// quad): the box's own curve is front-loaded, so on it the faces popped in.
+const SWAP = cssTransition(['opacity', 'transform'], REDUCED_MOTION_FADE_MS, [0.45, 0, 0.55, 1])
+const FACES_FROM_SCALE = 0.9
 const SHOWN_FACES = 3
 const FACE = 20
 // Below the 32 pt tile, centred in a 62 pt row, with a small gap.
@@ -191,12 +198,12 @@ export function MobileHomeBotFolderRow(props: {
         count,
         defaultValue_one: '{{count}} bot'
       })
-  const Chevron = folded ? ChevronRight : ChevronDown
+  const reduceMotion = useReduceMotion()
   return (
     <View style={styles.cell}>
-      {folded || count === 0 ? null : (
+      <MotionView pointerEvents="none" style={[styles.rail, SWAP, { opacity: folded ? 0 : 1 }]}>
         <LineageRail depth={1} fades={false} top={RAIL_TOP} center={BOT_RAIL_CENTER} />
-      )}
+      </MotionView>
       <Pressable
         onPress={props.onToggle}
         accessibilityRole="button"
@@ -230,9 +237,21 @@ export function MobileHomeBotFolderRow(props: {
             <Text numberOfLines={1} style={styles.sub}>
               {line}
             </Text>
-            <Chevron size={13} color={colors.textMuted} />
+            <DisclosureChevron expanded={!folded} collapsedDeg={0} expandedDeg={90}>
+              <ChevronRight size={13} color={colors.textMuted} />
+            </DisclosureChevron>
             <View style={styles.fill} />
-            {folded ? <FolderFaces rows={rows} /> : null}
+            <MotionView
+              style={[
+                SWAP,
+                {
+                  opacity: folded ? 1 : 0,
+                  transform: [{ scale: folded || reduceMotion ? 1 : FACES_FROM_SCALE }]
+                }
+              ]}
+            >
+              <FolderFaces rows={rows} />
+            </MotionView>
           </View>
         </View>
       </Pressable>
@@ -268,6 +287,7 @@ function FolderFaces({ rows }: { rows: readonly HomeBotRow[] }) {
 
 const stylesSheet = themedStyleSheet((colors) => ({
   cell: { backgroundColor: colors.groupedPage },
+  rail: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,6 +1,7 @@
 import { Fragment, useMemo, useState } from 'react'
 import { arrangeByFolders } from '../../../../src/shared/bots/bot-folder-mirror'
 import { View } from 'react-native'
+import { Presence } from '../../components/motion/AutoHeight'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing } from '../../theme/mobile-theme'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
@@ -164,11 +165,13 @@ export function MobileHomeBotsList(props: {
               t={t}
               onToggle={() => setFolds((prev) => new Map(prev).set(folder.id, !folded))}
             />
-            {folded
-              ? null
-              : folder.rows.map((row, at) =>
-                  botRow(row, at === folder.rows.length - 1 ? 'last' : 'middle')
-                )}
+            <Presence>
+              {folded
+                ? null
+                : folder.rows.map((row, at) =>
+                    botRow(row, at === folder.rows.length - 1 ? 'last' : 'middle')
+                  )}
+            </Presence>
           </Fragment>
         )
       })}
