@@ -3263,7 +3263,7 @@
         "openSite": "Veut ouvrir {{site}}",
         "useTool": "Veut utiliser {{tool}}"
       },
-      "moreWaiting": "{{count}} autres en attente"
+      "moreWaiting": "Encore {{count}} en attente"
     }
   },
   "hooks": {

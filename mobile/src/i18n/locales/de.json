@@ -3184,7 +3184,7 @@
         "openSite": "Möchte {{site}} öffnen",
         "useTool": "Möchte {{tool}} verwenden"
       },
-      "moreWaiting": "{{count}} weitere warten"
+      "moreWaiting": "Noch {{count}} wartend"
     }
   },
   "hooks": {

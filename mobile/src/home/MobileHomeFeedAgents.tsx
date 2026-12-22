@@ -1,7 +1,7 @@
 import { ChevronRight } from 'lucide-react-native'
 import { memo, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { rowNeedsYou, type AgentListRow } from '../agents/agent-list-rows'
+import { rowWorks, type AgentListRow } from '../agents/agent-list-rows'
 import { MobileAgentListRow, type AgentListRowHandlers } from '../agents/MobileAgentListRows'
 import { LIST_LEADING_SLOT } from '../components/list/ListRow'
 import type { HostProfile } from '../host-catalog/host-profile'
@@ -34,6 +34,8 @@ const noToggle = () => {}
 export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
   rows: readonly AgentListRow[]
   asks: readonly FeedAsk[]
+  /** Some bot's asks are still being read, so an empty list doesn't mean nothing waits. */
+  asksLoading: boolean
   hosts: readonly HostProfile[]
   handlers: AgentListRowHandlers
   /** Chats or the bots' questions are still being read: only the placeholder shows, so the
@@ -52,7 +54,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const { asks } = props
-  const working = props.rows.filter((row) => !rowNeedsYou(row))
+  const working = props.rows.filter((row) => rowWorks(row, props.now))
   const hostById = new Map(props.hosts.map((host) => [host.id, host]))
   // Named only when what's working really spans computers.
   const nameDesktop = new Set(working.map((agent) => agent.hostId)).size > 1
@@ -142,7 +144,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
             />
           ) : null}
         </>
-      ) : working.length === 0 ? (
+      ) : working.length === 0 && !props.asksLoading ? (
         <Text style={styles.calm}>{t('home.feed.nothingNeedsYou', 'Nothing needs you')}</Text>
       ) : null}
       {working.length > 0 ? (

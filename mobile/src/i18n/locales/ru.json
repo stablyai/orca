@@ -3342,7 +3342,7 @@
         "openSite": "Хочет открыть {{site}}",
         "useTool": "Хочет использовать {{tool}}"
       },
-      "moreWaiting": "Ещё {{count}} ждут"
+      "moreWaiting": "Ещё в ожидании: {{count}}"
     }
   },
   "hooks": {

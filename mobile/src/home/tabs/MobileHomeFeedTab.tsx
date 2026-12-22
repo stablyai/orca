@@ -183,6 +183,7 @@ export function MobileHomeFeedTab(
                 first={!hasBots}
                 onSeeAll={props.onSeeAllAgents}
                 asks={asks}
+                asksLoading={loading}
                 now={data.agentList.now}
                 onSeeAllAsks={props.onSeeAllAsks}
                 bots={data.bots.rows}

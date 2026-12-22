@@ -25,7 +25,12 @@ export function commandProgram(command: string): string | null {
       .trim()
       .split(/\s+/)
       .filter((word) => word && !ENV_ASSIGNMENT.test(word))
-    const head = words[0] === 'sudo' || words[0] === 'env' ? words[1] : words[0]
+    const wrapped = words[0] === 'sudo' || words[0] === 'env'
+    const head = wrapped ? words[1] : words[0]
+    // A wrapper's options can take values ("sudo -u root pnpm"), so what follows them is a guess.
+    if (wrapped && head?.startsWith('-')) {
+      return null
+    }
     if (!head || SETUP_WORDS.has(head)) {
       continue
     }
