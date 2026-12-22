@@ -21,10 +21,7 @@ import {
 } from '../../../network/system-proxy-child-env'
 import { shouldRetrySystemProxyConnectionFailure } from '../../../network/system-proxy-pac-rules'
 import { resolvePathEnvKey } from '../../../pty/environment/windows-path-segment-merge'
-import {
-  inheritWindowsDiscoveryPath,
-  readWindowsDiscoveryPath
-} from '../../../pty/environment/windows-app-path'
+import * as windows from '../../../pty/environment/windows-app-path'
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
 import * as usage from './antigravity-usage-command'
 import {
@@ -90,7 +87,7 @@ function envWithInstallDirectoriesOnPath(
   const isWin = platform === 'win32'
   const sep = isWin ? ';' : ':'
   const pathKey = resolvePathEnvKey(env, platform)
-  const existing = (readWindowsDiscoveryPath(env, platform) ?? env[pathKey] ?? '')
+  const existing = (windows.readWindowsDiscoveryPath(env, platform) ?? env[pathKey] ?? '')
     .split(sep)
     .filter(Boolean)
   const keys = new Set(existing.map((e) => (isWin ? e.replace(/^"(.*)"$/, '$1').toLowerCase() : e)))
@@ -116,7 +113,7 @@ export function buildAntigravityHostProbeEnv(
   if (platform === 'win32') {
     deleteAlternateCaseKeys(env, 'AGY_CLI_DISABLE_AUTO_UPDATE')
   }
-  inheritWindowsDiscoveryPath(baseEnv, env, platform)
+  windows.inheritWindowsDiscoveryPath(baseEnv, env, platform)
   return env
 }
 
