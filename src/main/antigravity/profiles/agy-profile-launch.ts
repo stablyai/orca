@@ -108,7 +108,7 @@ export const sharedAgyHistory = (home = homedir()) =>
   join(home, '.gemini', ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME)
 
 async function linkTerminalHistory(profile: string, home: string) {
-  const links = []
+  const links: { link: string; target: string }[] = []
   for (const name of ['conversations', 'brain']) {
     const shared = join(sharedAgyHistory(home), name)
     await mkdir(shared, { recursive: true, mode: 0o700 })
