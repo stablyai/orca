@@ -2,7 +2,7 @@ import { isBrowserEngineSidecarLaunch } from '../runtime/rpc/callers/browser-eng
 import { readLinuxBackend } from './electron-secret-store'
 import { runAfterFirstWindowShown } from '../startup/main-window/first-window-deferral'
 import {
-  invalidateSecretProtectionReport,
+  markSecretProtectionReportSkipped,
   reportSecretProtectionGap
 } from './secret-protection-report'
 
@@ -33,7 +33,7 @@ export function scheduleSecretProtectionGapReport({
     isBrowserEngineSidecarLaunch() &&
     readLinuxBackend() === 'gnome_libsecret'
   ) {
-    invalidateSecretProtectionReport(options)
+    void markSecretProtectionReportSkipped(options)
     return
   }
 

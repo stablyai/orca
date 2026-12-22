@@ -1,6 +1,7 @@
 import { app } from 'electron'
 import { access, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { BROWSER_SIDECAR_COOKIE_WARNING } from '../../../../shared/browser/runtime/browser-sidecar-lifetime'
 import { readLinuxBackend } from '../../../host/electron-secret-store'
 import { isBrowserEngineSidecarLaunch } from '../../../runtime/rpc/callers/browser-engine-sidecar-launch'
 import { isBrowserRoutePartition } from '../../routing/partitions/browser-route-identity'
@@ -118,9 +119,8 @@ function sidecarCookieKeyringFailure(): Promise<CookieKeyringIssue | null> | und
     sidecarKeyring = undefined
     if (!warnedAboutKeyring) {
       warnedAboutKeyring = true
-      console.warn(
-        `[secrets] The GNOME keyring is ${state}. Session cookies cannot be saved. To restore a saved session, unlock it and restart the browser service.`
-      )
+      console.warn(BROWSER_SIDECAR_COOKIE_WARNING)
+      process.send?.(BROWSER_SIDECAR_COOKIE_WARNING, () => {})
     }
     return state === 'locked' ? 'keychain_locked' : 'keychain_unavailable'
   })())
