@@ -15,6 +15,7 @@ import {
   groupByProject,
   itemEntries,
   mergeWithGitHub,
+  missingKeptOtherEntries,
   otherSourceItems,
   projectEntries
 } from '../task-list/task-entries'
@@ -22,12 +23,52 @@ import { taskBaseQuery } from '../task-list/task-view'
 import { tasksEmptyLabel } from '../task-list/mobile-task-view-options'
 
 const EMPTY_ENTRIES: TaskListEntry[] = []
+const EMPTY_ITEMS: TaskItem[] = []
+const EMPTY_KEYS: ReadonlySet<string> = new Set()
 const EMPTY_SOURCE_ERRORS: TaskWorkspacesModel['githubSourceErrors'] = []
 const EMPTY_SOURCE_FALLBACKS: TaskWorkspacesModel['githubSourceFallbacks'] = []
 
 type GithubListSyncState = {
   key: string
   stalePages: TaskWorkspacesModel['githubPages'] | null
+}
+
+type KeptPendingOtherRowsState = {
+  key: string
+  keys: ReadonlySet<string>
+}
+
+function nextKeptPendingOtherRowsState(
+  current: KeptPendingOtherRowsState,
+  listKey: string,
+  trackedPendingItems: readonly TaskItem[]
+): KeptPendingOtherRowsState | null {
+  if (listKey === '') {
+    return current.key !== '' || current.keys.size > 0 ? { key: '', keys: EMPTY_KEYS } : null
+  }
+  if (trackedPendingItems.length === 0) {
+    return current.key !== listKey && current.keys.size > 0
+      ? { key: listKey, keys: EMPTY_KEYS }
+      : null
+  }
+  if (current.key !== listKey) {
+    return { key: listKey, keys: new Set(trackedPendingItems.map((item) => item.key)) }
+  }
+  let missing = false
+  for (const item of trackedPendingItems) {
+    if (!current.keys.has(item.key)) {
+      missing = true
+      break
+    }
+  }
+  if (!missing) {
+    return null
+  }
+  const keys = new Set(current.keys)
+  for (const item of trackedPendingItems) {
+    keys.add(item.key)
+  }
+  return { key: listKey, keys }
 }
 
 function nextGithubListSyncState(
@@ -148,31 +189,92 @@ export function useMobileTasksConnectionPresentation(model: TaskWorkspacesModel)
     tasksView !== 'board' &&
     model.listsGitHub &&
     (model.loading || (canLoadGitHub && !model.taskListSettled && !model.error) || staleGithubItems)
+  const isMixedList = tasksView === 'issues' || tasksView === 'prs'
+  const keptOtherRowsKey = isMixedList ? githubListKey : ''
+  const otherItems = useMemo<readonly TaskItem[]>(
+    () => (isMixedList ? otherSourceItems(model.streamRows, tasksView, taskState) : EMPTY_ITEMS),
+    [isMixedList, model.streamRows, taskState, tasksView]
+  )
+  const pendingNewestOtherItems = useMemo<readonly TaskItem[]>(() => {
+    if (!githubListPending || !isMixedList || model.taskSort === 'repository') {
+      return EMPTY_ITEMS
+    }
+    return otherItems.length === 0 ? EMPTY_ITEMS : mergeWithGitHub([], otherItems, false)
+  }, [githubListPending, isMixedList, model.taskSort, otherItems])
+  // Remember non-GitHub rows shown while GitHub loads under Newest sort so its date watermark does not hide them.
+  const trackedPendingItems = model.taskSort === 'updated' ? pendingNewestOtherItems : EMPTY_ITEMS
+  const [keptPendingOthers, setKeptPendingOthers] = useState<KeptPendingOtherRowsState>(() =>
+    keptOtherRowsKey !== '' && trackedPendingItems.length > 0
+      ? { key: keptOtherRowsKey, keys: new Set(trackedPendingItems.map((item) => item.key)) }
+      : { key: keptOtherRowsKey, keys: EMPTY_KEYS }
+  )
+  const nextKeptPendingOthers = nextKeptPendingOtherRowsState(
+    keptPendingOthers,
+    keptOtherRowsKey,
+    trackedPendingItems
+  )
+  if (nextKeptPendingOthers !== null) {
+    setKeptPendingOthers(nextKeptPendingOthers)
+  }
+  const activeKeptPendingOthers = nextKeptPendingOthers ?? keptPendingOthers
+  const keptOtherKeys =
+    keptOtherRowsKey !== '' && activeKeptPendingOthers.key === keptOtherRowsKey
+      ? activeKeptPendingOthers.keys
+      : EMPTY_KEYS
   // While GitHub's read for this filter is pending, project only ready stream rows so stale GitHub rows never leak.
-  const displayedEntries = useMemo<TaskListEntry[]>(() => {
-    if (!githubListPending || (tasksView !== 'issues' && tasksView !== 'prs')) {
+  const steadyBaseEntries = useMemo<TaskListEntry[]>(() => {
+    if (!githubListPending || !isMixedList) {
       return model.displayedEntries
     }
-    const others = otherSourceItems(model.streamRows, tasksView, taskState)
-    if (others.length === 0) {
+    if (otherItems.length === 0) {
       return EMPTY_ENTRIES
     }
     if (model.taskSort === 'repository') {
       const project = (item: TaskItem) => taskProject(item, model.reposById)
       const compareProjects = (a: TaskItem, b: TaskItem) =>
         project(a).label.localeCompare(project(b).label, undefined, { sensitivity: 'base' })
-      return projectEntries(groupByProject(others, compareProjects), project)
+      return projectEntries(groupByProject(otherItems, compareProjects), project)
     }
-    return itemEntries(mergeWithGitHub([], others, false))
+    return pendingNewestOtherItems.length === 0
+      ? EMPTY_ENTRIES
+      : itemEntries(pendingNewestOtherItems)
   }, [
     githubListPending,
+    isMixedList,
     model.displayedEntries,
     model.reposById,
-    model.streamRows,
     model.taskSort,
-    taskState,
-    tasksView
+    otherItems,
+    pendingNewestOtherItems
   ])
+  const keptOtherEntries = useMemo<TaskListEntry[]>(() => {
+    if (
+      githubListPending ||
+      !isMixedList ||
+      model.taskSort !== 'updated' ||
+      !model.githubHasMorePages ||
+      keptOtherKeys.size === 0
+    ) {
+      return EMPTY_ENTRIES
+    }
+    const missing = missingKeptOtherEntries(steadyBaseEntries, otherItems, keptOtherKeys)
+    return missing.length === 0 ? EMPTY_ENTRIES : missing
+  }, [
+    githubListPending,
+    isMixedList,
+    keptOtherKeys,
+    model.githubHasMorePages,
+    model.taskSort,
+    otherItems,
+    steadyBaseEntries
+  ])
+  const displayedEntries = useMemo<TaskListEntry[]>(
+    () =>
+      keptOtherEntries.length === 0
+        ? steadyBaseEntries
+        : [...steadyBaseEntries, ...keptOtherEntries],
+    [keptOtherEntries, steadyBaseEntries]
+  )
   // Until a source has rows to show (or every source settles), an empty list is unread, not empty: keep the spinner up.
   const listed = tasksView === 'board' ? model.items.length : displayedEntries.length
   const error = model.error || model.streamNotice
@@ -204,6 +306,8 @@ export function useMobileTasksConnectionPresentation(model: TaskWorkspacesModel)
     headerVerdict,
     baseQuery,
     displayedEntries,
+    keptOtherEntries,
+    steadyBaseEntries,
     emptyLabel,
     error,
     githubCanRetryPage: !githubListPending && model.githubCanRetryPage,

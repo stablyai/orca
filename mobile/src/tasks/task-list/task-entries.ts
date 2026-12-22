@@ -117,6 +117,26 @@ export function mergeWithGitHub(
   return [...merged, ...github.slice(next)]
 }
 
+/** Previously shown non-GitHub rows omitted behind GitHub's current page watermark, newest first. */
+export function missingKeptOtherEntries(
+  entries: readonly TaskListEntry[],
+  others: readonly TaskItem[],
+  keepKeys: ReadonlySet<string>
+): TaskListEntry[] {
+  if (keepKeys.size === 0 || others.length === 0) {
+    return []
+  }
+  const seen = new Set(entries.map((entry) => entry.key))
+  const missing: TaskItem[] = []
+  for (const item of others) {
+    if (keepKeys.has(item.key) && !seen.has(item.key)) {
+      seen.add(item.key)
+      missing.push(item)
+    }
+  }
+  return missing.length === 0 ? [] : itemEntries(newestFirst(missing))
+}
+
 /** The other sources' rows that belong on an Issues or Pull requests tab. */
 export function otherSourceItems(
   streams: readonly TaskStreamRows[],
