@@ -11,6 +11,7 @@ function skipPhoneRemovalConfirm(): void {
   persistConfirmationSkipPreference({
     updates: { skipRemovePhoneConfirm: true },
     settingsSectionId: 'general-skip-remove-phone-confirm',
+    quiet: true,
     updateSettings: updateSettingsOrThrow,
     openSettingsPage,
     openSettingsTarget
