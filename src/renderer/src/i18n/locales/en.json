@@ -25585,7 +25585,14 @@
       },
       "groupMember": {
         "sendInRoom": "Send messages in the group chat."
-      }
+      },
+      "translateReasoning": "Translate reasoning",
+      "showReasoningOriginal": "View original",
+      "showReasoningTranslation": "View translation",
+      "translatingReasoning": "Translating reasoning…",
+      "retryTranslation": "Retry translation",
+      "translationFailed": "Translation failed",
+      "translationDisclosure": "Sends this reasoning to Bing."
     },
     "tab": {
       "bar": {

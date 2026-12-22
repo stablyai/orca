@@ -24310,7 +24310,14 @@
         "hoursMinutesSeconds": "{{hours}} 小时 {{minutes}} 分 {{seconds}} 秒",
         "minutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
         "seconds": "{{seconds}} 秒"
-      }
+      },
+      "translateReasoning": "翻译思考",
+      "showReasoningOriginal": "查看原文",
+      "showReasoningTranslation": "查看译文",
+      "translatingReasoning": "正在翻译思考…",
+      "retryTranslation": "重试翻译",
+      "translationFailed": "翻译失败",
+      "translationDisclosure": "会把这部分思考内容发送给 Bing。"
     },
     "tab": {
       "bar": {
