@@ -6172,7 +6172,8 @@
       "status": "狀態",
       "team": "團隊",
       "updated": "更新時間",
-      "updatedSortDescription": "最新活動優先"
+      "updatedSortDescription": "最新活動優先",
+      "newest": "最新"
     },
     "pickerProjection": {
       "allRepos": "所有存放庫",

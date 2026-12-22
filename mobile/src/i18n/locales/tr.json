@@ -6092,7 +6092,8 @@
       "team": "Takım",
       "updated": "Güncellenme",
       "updatedSortDescription": "En yeni etkinlik önce",
-      "pullRequestsKind": "Pull request'ler"
+      "pullRequestsKind": "Pull request'ler",
+      "newest": "En yeni"
     },
     "pickerProjection": {
       "allRepos": "Tüm repolar",

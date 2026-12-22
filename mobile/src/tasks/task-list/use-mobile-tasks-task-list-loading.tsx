@@ -1,3 +1,4 @@
+import { githubRowsPerRepo, refreshGitHubTasks } from './github-task-order'
 import { useQueryClient } from '@tanstack/react-query'
 import { translate } from '../../i18n/mobile-i18n'
 import { linearIssueReadFailureMessage } from '../../../../src/shared/secure-storage/integration-credential-errors'
@@ -111,6 +112,8 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
               silent?: boolean
               wakeWslDistro?: TasksWslWake
               preservePendingWake?: boolean
+              /** Re-read after a change to one row: the pages below stay loaded, so the list keeps its place. */
+              keepPages?: boolean
             } = {}
           ): Promise<void> => {
             if (!client || connState !== 'connected' || !tasksSupported || !taskStateHydrated) {
@@ -213,13 +216,25 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
                 return
               }
               shown(provider, params)
-              setItems(snapshot.items)
+              const { github, items: read } = snapshot
+              setItems((current) =>
+                github && options.keepPages
+                  ? refreshGitHubTasks(
+                      current.filter((item) => item.provider === 'github'),
+                      snapshot.items,
+                      githubRowsPerRepo(repos.length)
+                    )
+                  : read
+              )
               setError(snapshot.notice ?? '')
               if (snapshot.github) {
                 setGithubRepoSources((current) => ({ ...current, ...snapshot.github.sources }))
                 setGithubSourceErrors(snapshot.github.sourceErrors)
                 setGithubSourceFallbacks(snapshot.github.sourceFallbacks)
-                setGithubPages([snapshot.items])
+                setGithubPages((pages) => [
+                  snapshot.items,
+                  ...(options.keepPages ? pages.slice(1) : [])
+                ])
                 setFirstPageIncompleteRepoIds(snapshot.incompleteRepoIds ?? [])
                 if (readRepoIds?.size) {
                   const listKey = taskListKey(hostId, params)
@@ -324,7 +339,7 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
         clientRef.current === client &&
         client?.getGeneration?.() === generation
       ) {
-        void loadTasks({ silent: true })
+        void loadTasks({ silent: true, keepPages: true })
       }
     }
   }, [client, clientRef, loadTasks, loadGenerationRef])

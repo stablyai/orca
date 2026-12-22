@@ -303,20 +303,27 @@ export function gitlabViewOptions(t: Translate): PickerOption<GitLabView>[] {
   ]
 }
 
-export function sortOptions(t: Translate): PickerOption<TaskSort>[] {
+export function sortOptions(t: Translate, provider: TaskProvider): PickerOption<TaskSort>[] {
   return [
-    {
-      value: 'updated',
-      label: t('tasks.options.updated', 'Updated'),
-      subtitle: t('tasks.options.updatedSortDescription', 'Newest activity first')
-    },
+    // GitHub pages come newest opened first; the other sources' come by activity.
+    provider === 'github'
+      ? { value: 'updated', label: t('tasks.options.newest', 'Newest') }
+      : {
+          value: 'updated',
+          label: t('tasks.options.updated', 'Updated'),
+          subtitle: t('tasks.options.updatedSortDescription', 'Newest activity first')
+        },
     {
       value: 'repository',
       label: t('tasks.options.repository', 'Repository'),
-      subtitle: t(
-        'tasks.options.repositorySortDescription',
-        'Group by repository, then newest activity'
-      )
+      ...(provider === 'github'
+        ? {}
+        : {
+            subtitle: t(
+              'tasks.options.repositorySortDescription',
+              'Group by repository, then newest activity'
+            )
+          })
     }
   ]
 }

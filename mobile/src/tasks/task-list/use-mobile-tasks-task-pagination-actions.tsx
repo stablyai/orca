@@ -8,11 +8,7 @@ import {
 } from '../../../../src/shared/work-items/work-item-empty-page'
 import { translate } from '../../i18n/mobile-i18n'
 import type { TaskListLoadingModel } from './use-mobile-tasks-task-list-loading'
-import {
-  CROSS_REPO_DISPLAY_LIMIT,
-  PER_REPO_FETCH_LIMIT,
-  getTaskPagePerRepoLimit
-} from '../../../../src/shared/work-items/work-item-pagination'
+import { githubRowsPerRepo } from './github-task-order'
 import { useCallback, useState } from 'react'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
@@ -182,11 +178,7 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
     fallbackTotalPages: githubPages.length,
     provenPageLimit
   })
-  const githubPerRepoLimit = getTaskPagePerRepoLimit(
-    selectedHostedRepos.length,
-    PER_REPO_FETCH_LIMIT,
-    CROSS_REPO_DISPLAY_LIMIT
-  )
+  const githubPerRepoLimit = githubRowsPerRepo(selectedHostedRepos.length)
   // One full per-repo page may have more; all-repo mode skips counts and relies on this to reach page two.
   const githubCanLoadUncountedNextPage =
     !githubCountedTotalPages &&
@@ -357,6 +349,10 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
     retryGitHubIssueSourceFetch,
     githubTotalPages,
     githubCanLoadUncountedNextPage,
+    githubPerRepoLimit,
+    // Reading a page keeps this, so rows held for it don't show and then move.
+    githubHasMorePages:
+      !nextPageStopped && (githubPages.length < githubTotalPages || githubCanLoadUncountedNextPage),
     githubCanShowPagination,
     githubCanRetryPage,
     handleGitHubPageChange,

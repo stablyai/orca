@@ -70,7 +70,9 @@ function taskRowMeta(item: TaskItem, t: Translate): string {
       : item.provider === 'jira'
         ? `${item.subtitle} · ${item.status}`
         : item.subtitle
-  return [lead, formatUpdatedAt(item.updatedAt, t)].filter(Boolean).join(' · ')
+  // GitHub lists run by when an item was opened, so its age says that too.
+  const at = item.provider === 'github' ? (item.source.createdAt ?? item.updatedAt) : item.updatedAt
+  return [lead, formatUpdatedAt(at, t)].filter(Boolean).join(' · ')
 }
 
 /** One task as a grouped-list row: state glyph, one-line title, "acme-web #482 · 1h". */

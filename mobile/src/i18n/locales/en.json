@@ -6258,7 +6258,8 @@
       "updatedSortDescription": "Newest activity first",
       "repository": "Repository",
       "repositorySortDescription": "Group by repository, then newest activity",
-      "pullRequestsKind": "Pull requests"
+      "pullRequestsKind": "Pull requests",
+      "newest": "Newest"
     },
     "projectComments": {
       "comments_one": "{{count}} comment",

@@ -6084,7 +6084,8 @@
       "status": "状态",
       "team": "团队",
       "updated": "已更新",
-      "updatedSortDescription": "最新活动优先"
+      "updatedSortDescription": "最新活动优先",
+      "newest": "最新"
     },
     "pagination": {
       "pageUnreachable": "第 {{page}} 页超出了 GitHub 搜索可返回的范围",

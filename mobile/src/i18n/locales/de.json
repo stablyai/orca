@@ -6176,7 +6176,8 @@
       "status": "Status",
       "team": "Team",
       "updated": "Aktualisiert",
-      "updatedSortDescription": "Neueste Aktivität zuerst"
+      "updatedSortDescription": "Neueste Aktivität zuerst",
+      "newest": "Neueste"
     },
     "pickerProjection": {
       "allRepos": "Alle Repos",
