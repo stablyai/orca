@@ -95,6 +95,13 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
   onMenuClosed: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const [fileMenuOpen, setFileMenuOpen] = React.useState(false)
+  const changeFileMenu = (open: boolean) => {
+    setFileMenuOpen(open)
+    if (!open) {
+      onMenuClosed()
+    }
+  }
   const copyPathLabel = t('auto.components.right.sidebar.SearchResultItems.3596b9668d', 'Copy Path')
   const activateIfPrimary = (event: React.MouseEvent<HTMLElement>, permanent: boolean): void => {
     if (
@@ -176,9 +183,10 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
         return content
       }
       return (
-        <ContextMenu onOpenChange={(open) => !open && onMenuClosed()}>
+        <ContextMenu open={fileMenuOpen} onOpenChange={changeFileMenu}>
           <ContextMenuTrigger asChild>{content}</ContextMenuTrigger>
           <FileExplorerRowContextMenu
+            closeMenu={fileMenuOpen ? () => changeFileMenu(false) : null}
             node={node}
             isExpanded={false}
             deleteShortcutLabel={rowActions.deleteShortcutLabel}

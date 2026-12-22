@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useLayoutEffect, useRef, useState } from 'react'
 import { Link, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { resolveRemoteFileUrlTarget } from '@/components/editor/monaco/remote-file-url-target'
@@ -83,45 +83,58 @@ async function prepareLink({ node, worktreeId }: Props): Promise<PreparedLink | 
   }
 }
 
-export function FileExplorerRemoteUrlItem({ node, worktreeId }: Props): React.JSX.Element {
+async function copyRemoteLink(props: Props, signal: AbortSignal): Promise<boolean> {
+  // A remote or an unindexed child's ref can change under an open menu. Resolve only on selection.
+  const link = await prepareLink(props)
+  if (signal.aborted || !link?.isCurrent()) {
+    return false
+  }
+  await window.api.ui.writeClipboardText(link.href)
+  return true
+}
+
+export function FileExplorerRemoteUrlItem({
+  node,
+  worktreeId,
+  closeMenu
+}: Props & { closeMenu: () => void }): React.JSX.Element {
   const t = useTranslate()
-  const [result, setResult] = useState<(Props & { link: PreparedLink | null }) | null>(null)
-  // Radix mounts this child only inside an open menu. A Git reply can enable Copy, never write.
-  useEffect(() => {
-    let active = true
-    const timer = window.setTimeout(() => {
-      void prepareLink({ node, worktreeId })
-        .catch(() => null)
-        .then((link) => {
-          if (active) {
-            setResult({ node, worktreeId, link })
-          }
-        })
-    }, 150)
-    return () => {
-      active = false
-      window.clearTimeout(timer)
+  const [busy, setBusy] = useState(false)
+  const pending = useRef<AbortController | null>(null)
+  // The parent unmounts the item on dismissal, even during the menu's exit animation.
+  useLayoutEffect(() => () => pending.current?.abort(), [])
+
+  const copy = async (event: Event) => {
+    // Keep the menu open until Git replies. Escape or choosing another command cancels the copy.
+    event.preventDefault()
+    if (pending.current) {
+      return
     }
-  }, [node, worktreeId])
-  const ready = result?.node === node && result.worktreeId === worktreeId
-  const copy = async () => {
-    const failed = () =>
+    const request = new AbortController()
+    pending.current = request
+    setBusy(true)
+    const { signal } = request
+    const cancel = () => {
+      request.abort()
+      closeMenu()
+    }
+    window.addEventListener('blur', cancel, { signal })
+    window.addEventListener('copy', cancel, { signal, capture: true })
+    window.addEventListener('cut', cancel, { signal, capture: true })
+    const copied = await copyRemoteLink({ node, worktreeId }, signal).catch(() => false)
+    if (signal.aborted) {
+      return
+    }
+    cancel()
+    if (!copied) {
       toast.error(
         t('auto.components.editor.richMarkdownLinkClipboard.copyLinkFailed', 'Failed to copy link')
       )
-    try {
-      if (!ready || !result.link?.isCurrent()) {
-        failed()
-        return
-      }
-      await window.api.ui.writeClipboardText(result.link.href)
-    } catch {
-      failed()
     }
   }
   return (
-    <ContextMenuItem disabled={!ready} aria-busy={!ready} onSelect={() => void copy()}>
-      {ready ? <Link /> : <Loader2 className="animate-spin" />}
+    <ContextMenuItem disabled={busy} aria-busy={busy} onSelect={(event) => void copy(event)}>
+      {busy ? <Loader2 className="animate-spin" /> : <Link />}
       {t('auto.components.editor.MonacoGutterContextMenu.7b57b1b468', 'Copy Remote URL')}
     </ContextMenuItem>
   )

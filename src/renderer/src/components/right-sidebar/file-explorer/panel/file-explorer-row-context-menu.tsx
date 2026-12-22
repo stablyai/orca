@@ -79,9 +79,10 @@ type FileExplorerRowContextMenuProps = Pick<
   | 'onRequestDelete'
   | 'onCollapseFolderSubtree'
   | 'onFindInFolder'
->
+> & { closeMenu: (() => void) | null }
 
 export function FileExplorerRowContextMenu({
+  closeMenu,
   node,
   isExpanded,
   deleteShortcutLabel,
@@ -192,8 +193,13 @@ export function FileExplorerRowContextMenu({
           <ContextMenuShortcut>{copyRelativePathShortcutLabel}</ContextMenuShortcut>
         ) : null}
       </ContextMenuItem>
-      {activeWorktreeId && shouldShowCopyRemoteUrlAction(node, selectionSize) && (
-        <FileExplorerRemoteUrlItem node={node} worktreeId={activeWorktreeId} />
+      {closeMenu && activeWorktreeId && shouldShowCopyRemoteUrlAction(node, selectionSize) && (
+        <FileExplorerRemoteUrlItem
+          key={JSON.stringify([activeWorktreeId, node.path])}
+          node={node}
+          worktreeId={activeWorktreeId}
+          closeMenu={closeMenu}
+        />
       )}
       {!node.isDirectory && (
         <ContextMenuItem disabled={writesBlocked} onSelect={() => onDuplicate(node)}>
