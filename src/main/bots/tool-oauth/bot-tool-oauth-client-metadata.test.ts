@@ -162,13 +162,30 @@ describe('signing in with Orca’s client ID metadata document', () => {
 
   it('opens no page that can’t work at a server that only takes a document', async () => {
     onlyDocument()
-    published = async () => new Response(null, { status: 404 })
-    await expect(signIn()).rejects.toMatchObject({ code: 'unavailable' })
+    for (const answer of [
+      new Response(null, { status: 404 }),
+      Response.json({ ...orcaClientMetadata(), client_id: 'https://orca.dev/other.json' })
+    ]) {
+      published = async () => answer
+      await expect(signIn()).rejects.toMatchObject({ code: 'unavailable' })
+    }
+    expect(app.hitsTo('/token')).toHaveLength(0)
 
-    // No answer here says nothing about the server, which may hold a copy.
-    published = () => Promise.reject(new TypeError('fetch failed'))
-    await signIn()
+    // What only this computer may get says nothing about the server, which can still read it.
+    const oversized = JSON.stringify({ ...orcaClientMetadata(), client_id: 'x'.repeat(70_000) })
+    const answers: (() => Promise<Response>)[] = [
+      () => Promise.reject(new TypeError('fetch failed')),
+      async () => new Response('<html>Blocked</html>', { status: 403 }),
+      async () => new Response(null, { status: 302, headers: { location: 'https://proxy.test/' } }),
+      async () => new Response('<html>Sign in to this network</html>'),
+      async () => new Response(oversized)
+    ]
+    for (const answer of answers) {
+      published = answer
+      await signIn()
+    }
     expect(stored()?.record.client).toEqual({ client_id: CLIENT_METADATA_URL })
+    expect(app.hitsTo('/token')).toHaveLength(answers.length)
   })
 
   it('stays signed in when the server can’t read its document, and recovers by itself', async () => {
