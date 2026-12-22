@@ -15,7 +15,7 @@ import { NativeChatAutomationSavedRow } from '../../automation-run/NativeChatAut
 import { NativeChatVisualOwnerContext } from '../../media/visuals/native-chat-visual-owner'
 import { MessageRow } from './NativeChatMessageRow'
 
-const HOOK = 'wh_SavedRowCardTest1'
+const HOOK = 'wh_SavedRowCardTe01'
 
 let container: HTMLDivElement
 let root: ReturnType<typeof createRoot>
@@ -108,9 +108,11 @@ it('keeps the saved row itself on the shared rule, even for a wait a hook can en
   const wait = saved({ ...HOOKED, id: 'auto-4', once: {} })
   act(() =>
     root.render(
-      <NativeChatVisualOwnerContext.Provider value={OWNER}>
-        <NativeChatAutomationSavedRow saved={wait.automationSaved!} timestamp={0} />
-      </NativeChatVisualOwnerContext.Provider>
+      <TooltipProvider>
+        <NativeChatVisualOwnerContext.Provider value={OWNER}>
+          <NativeChatAutomationSavedRow saved={wait.automationSaved!} timestamp={0} />
+        </NativeChatVisualOwnerContext.Provider>
+      </TooltipProvider>
     )
   )
   await settle()

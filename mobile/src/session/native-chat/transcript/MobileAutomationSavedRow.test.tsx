@@ -17,7 +17,43 @@ vi.mock('../../../platform/external-links/external-link', () => ({ openExternalL
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() }
 }))
+vi.mock('react-native-reanimated', () => ({
+  default: { View: 'AnimatedView', createAnimatedComponent: (c: unknown) => c },
+  useSharedValue: (v: unknown) => ({ value: v }),
+  useAnimatedStyle: () => ({}),
+  withTiming: (v: unknown) => v,
+  withRepeat: (v: unknown) => v,
+  cancelAnimation: () => {},
+  Easing: { linear: (v: number) => v, bezier: () => (v: number) => v }
+}))
+vi.mock('react-native-gesture-handler', () => {
+  const chain = (): unknown => {
+    const proxy: unknown = new Proxy({}, { get: () => () => proxy })
+    return proxy
+  }
+  return {
+    Gesture: new Proxy({}, { get: () => chain }),
+    GestureDetector: ({ children }: { children?: unknown }) => children
+  }
+})
+vi.mock('./MobileAutomationRunInstructions', () => ({
+  MobileAutomationRunInstructions: () => null
+}))
+vi.mock('../../../components/code-presentation/MobileSourceCopyButton', () => ({
+  MobileSourceCopyButton: () => null
+}))
+vi.mock('./messages/MobileNativeChatEventSheet', () => ({ MobileNativeChatEventSheet: () => null }))
+vi.mock('react-native-svg', () => ({
+  default: 'Svg',
+  Svg: 'Svg',
+  Circle: 'Circle',
+  Path: 'Path',
+  Rect: 'Rect',
+  G: 'G'
+}))
 vi.mock('react-native', () => ({
+  findNodeHandle: () => null,
+  TurboModuleRegistry: () => null,
   Pressable: 'Pressable',
   StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
   Text: 'Text',
@@ -40,7 +76,7 @@ vi.mock(
   () => new Proxy({}, { get: (_, name) => String(name), has: () => true })
 )
 
-const HOOK = 'wh_PhoneSavedRowTst1'
+const HOOK = 'wh_PhoneSavedRow001'
 
 const PLAIN: BotAutomationFacts = {
   id: 'auto-1',
