@@ -20,6 +20,7 @@ import { bindStartFreshSpawn } from './spawn/fresh-spawn-start'
 
 import { bindFreshSpawnFollowReset } from './output/fresh-spawn-follow-reset'
 import { bindReplacedProcessInputModes } from './output/replaced-process-input-modes'
+import { cancelFreshSpawnIfNeeded } from './spawn/deferred-spawn-release'
 import { deferHiddenAgentResume } from './spawn/hidden-agent-resume-deferral'
 import { attachToMainResumedSleepPane, mainResumedSleepPane } from './spawn/main-resumed-sleep-pane'
 import { startPaneThroughMainThenAttach } from './spawn/main-pane-start-request'
@@ -83,7 +84,7 @@ export function bindDeferredColdRestoreAndSnapshot(session: ConnectPanePtySessio
     options: FreshSpawnOptions = {},
     automatic?: boolean
   ): Promise<string | null> => {
-    if (startup?.resumeSource?.cancelled) {
+    if (cancelFreshSpawnIfNeeded(session, startup)) {
       return Promise.resolve(null)
     }
     const mainPane = mainResumedSleepPane(session, startup)

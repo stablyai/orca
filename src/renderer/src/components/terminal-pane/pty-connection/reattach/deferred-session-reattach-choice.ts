@@ -54,6 +54,8 @@ export function attachExistingLivePanePty(
 export function runDeferredSessionReattachChoice(session: ConnectPanePtySession): void {
   // An explicit replacement owns its startup; saved recovery state must not substitute another agent.
   if (session.pendingReplacedPtyId || session.deps.restartsPane) {
+    // A dead pane has no PTY to replace, but its Restart still owns deferred retries.
+    session.userRestart = true
     session.deps.restartsPane = undefined
     session.startFreshSpawn()
     return

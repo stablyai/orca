@@ -177,10 +177,15 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
         (candidate) => candidate.type === 'terminal' && candidate.id === tab.id
       )
       const session = this.getWorkspaceSessionForWorktree(worktreeId)
-      const shouldMaterializePendingTerminal =
+      const needsStart =
         publicTab?.type === 'terminal' &&
         // A window may still list a slept pane's stopped terminal: main's own record decides.
-        (publicTab.status !== 'ready' || sleptPaneAwaitsWake(session, pane, this.ptysById)) &&
+        (publicTab.status !== 'ready' || sleptPaneAwaitsWake(session, pane, this.ptysById))
+      const heldByRemoval =
+        automatic && needsStart && this.isRemovingTabWorkspace(worktreeId, pane.tabId)
+      const shouldMaterializePendingTerminal =
+        needsStart &&
+        !heldByRemoval &&
         // Explicit tab opens wake slept panes (#11598); refuse only automatic probes.
         (!automatic ||
           (!this.isDeliberatelyParkedPane(worktreeId, tab) &&
@@ -262,14 +267,15 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
       if (!automatic) {
         recordShownTerminalUserOpen(this, worktreeId, targetTab.id)
       }
-      if (targetsHost && (!windowOwns(worktreeId) || !this.notifier?.focusTerminal)) {
+      const focusHost = targetsHost && !heldByRemoval
+      if (focusHost && (!windowOwns(worktreeId) || !this.notifier?.focusTerminal)) {
         if (
           !targetTab.isActive &&
           this.shouldPersistHeadlessMobileSessionActivation(snapshot!, targetTab)
         ) {
           this.activateHeadlessMobileSessionTerminalTab(worktreeId, snapshot!, targetTab)
         }
-      } else if (targetsHost) {
+      } else if (focusHost) {
         this.notifier?.focusTerminal?.(targetTab.parentTabId, worktreeId, targetTab.leafId)
       }
       return this.applyMobileSessionTabNavigation(

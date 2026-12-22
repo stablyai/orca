@@ -13,6 +13,7 @@ import {
   waitsForMainPaneStart
 } from './main-pane-start-wait'
 import { startDeferredSessionReattach } from '../reattach/deferred-session-reattach-connect'
+import { holdsDeletedWorkspaceRestore } from './deferred-spawn-release'
 import { mainStartsPane } from './main-starts-pane'
 import { settlePaneStartOwner } from '@/store/terminals/tabs/creation/pane-start-owner'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
@@ -36,6 +37,11 @@ export function startPaneThroughMain(
   const tabId = parsePaneKey(session.cacheKey)?.tabId
   if (!tabId) {
     return false
+  }
+  // Reopen explicitly starts a held pane and has no automatic exit handler.
+  if (handlers.exited && holdsDeletedWorkspaceRestore(session)) {
+    handlers.exited()
+    return true
   }
   recordPtyConnectDiagnostic(`pane=${session.pane.id} -> START THROUGH MAIN`)
   const refused = (code: string): void => {
