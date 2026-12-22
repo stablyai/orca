@@ -91,16 +91,14 @@ export async function saveBotUpdate(
   writeHome: (value: Bot) => Promise<void>,
   durable = false
 ): Promise<void> {
-  // Finish the fallible Home work before moving an existing registration. The generated
-  // files don't contain the launch. Publish the profile as soon as the move completes.
-  await writeHome(next)
-  let release: ((durable: boolean) => Promise<void>) | undefined
+  // A refused registration change must leave Home untouched, even on a read-only disk.
+  const preparing = store.prepareBotUpdate?.(previous, next)
+  const release = preparing && (await preparing)
   let renamed = false
   let saved = false
   let committed = true
   try {
-    const preparing = store.prepareBotUpdate?.(previous, next)
-    release = preparing && (await preparing)
+    await writeHome(next)
     if (next.name !== previous.name) {
       store.updateFolderWorkspace(previous.folderWorkspaceId, { name: next.name })
       renamed = true
@@ -114,7 +112,7 @@ export async function saveBotUpdate(
     }
   } catch (error) {
     // Home writes are idempotent. Retry a transient failure before rolling the profile back.
-    // If both attempts fail, leave the updated record with its Home and report the failure.
+    // A second failure must surface before any older profile replaces a saved edit.
     await writeHome(previous).catch(() => writeHome(previous))
     if (renamed) {
       store.updateFolderWorkspace(previous.folderWorkspaceId, { name: previous.name })

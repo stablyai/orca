@@ -6,6 +6,7 @@ import {
 } from '../../shared/bots/bot-older-build-support'
 import type { HookFilesByBot, HookPartition } from './webhook-host-newer-agent-hooks'
 import type { WebhookHostLedger } from './webhook-host-ledger'
+import { webhookRetryDelayMs } from './webhook-call-outcomes'
 
 function hookPartition(bot: Bot): HookPartition {
   if (botRequiresDaybreak(bot)) {
@@ -18,7 +19,8 @@ function hookPartition(bot: Bot): HookPartition {
 export function webhookBotFiles(
   store: Pick<Store, 'getBots' | 'beforeBotUpdate' | 'flushPendingOrThrowAsync'>
 ): { current: HookFilesByBot; protect: (ledger: WebhookHostLedger) => () => void } {
-  const hidden = new Map<string, symbol>()
+  type Transfer = { retry?: NodeJS.Timeout }
+  const hidden = new Map<string, Transfer>()
   const current: HookFilesByBot = () => {
     const files = new Map<string, 'newer' | 'daybreak'>()
     for (const bot of splitBotsByOlderBuildSupport(store.getBots()).newer) {
@@ -34,35 +36,53 @@ export function webhookBotFiles(
     let stopped = false
     async function prepare(id: string, destination: HookPartition): Promise<() => Promise<void>> {
       // A quick re-enable must not release an earlier opt-out before it is durable.
-      if (hidden.has(id)) {
+      const prior = hidden.get(id)
+      if (prior) {
         await store.flushPendingOrThrowAsync({ trackedOnly: true })
+        clearTimeout(prior.retry)
       }
-      const ticket = Symbol()
+      const ticket: Transfer = {}
+      let failures = 0
       hidden.set(id, ticket)
       try {
         // Check the return path now. The older host may read it only after the profile commits.
         await ledger.moveBotHooks(id, destination, destination !== 'daybreak')
       } catch (error) {
-        if (!stopped && hidden.get(id) === ticket) {
+        if (prior) {
+          // A refused edit must not cancel an earlier committed handoff.
+          await finish()
+        } else if (!stopped && hidden.get(id) === ticket) {
           hidden.delete(id)
           ledger.refile()
         }
         throw error
       }
-      return async () => {
+      async function finish(): Promise<void> {
         if (stopped || hidden.get(id) !== ticket) {
           return
         }
         const saved = store.getBots().find((bot) => bot.id === id)
         if (saved && !botRequiresDaybreak(saved)) {
-          // Keep the ticket on failure so a subsequent edit can retry the transfer.
-          await ledger.moveBotHooks(id, hookPartition(saved))
+          try {
+            await ledger.moveBotHooks(id, hookPartition(saved))
+          } catch {
+            // The profile is durable. Keep its notifications and retry only the handoff.
+            if (!stopped && hidden.get(id) === ticket) {
+              if (failures === 0) {
+                console.warn('[webhooks] retrying a protected registration transfer')
+              }
+              ticket.retry = setTimeout(() => void finish(), webhookRetryDelayMs(failures++, null))
+              ticket.retry.unref?.()
+            }
+            return
+          }
         }
         if (!stopped && hidden.get(id) === ticket) {
           hidden.delete(id)
           ledger.refile()
         }
       }
+      return finish
     }
     const detach = store.beforeBotUpdate((previous, next) => {
       const enabling = botRequiresDaybreak(next)
@@ -73,6 +93,9 @@ export function webhookBotFiles(
     })
     return () => {
       stopped = true
+      for (const ticket of hidden.values()) {
+        clearTimeout(ticket.retry)
+      }
       detach()
     }
   }

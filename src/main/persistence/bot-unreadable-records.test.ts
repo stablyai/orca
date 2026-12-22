@@ -80,15 +80,22 @@ describe('unreadable bot records', () => {
       if (condition === 'blocked') {
         mkdirSync(join(root, 'webhook-host-daybreak.json'))
       }
-      const update = saveBotUpdate(store, ordinary, blue, async () => {})
+      const home = join(testState.dir, 'home.json')
+      writeFileSync(home, 'before')
+      const update = saveBotUpdate(store, ordinary, blue, async (value) => {
+        if (condition === 'blocked' && value === ordinary) {
+          throw new Error('Home cannot be restored')
+        }
+        writeFileSync(home, value === ordinary ? 'before' : 'after')
+      })
       const latest = changed ? { ...hook, epoch: 6 } : hook
       if (changed) {
-        // Let the Home write settle, then change the ledger while its file read is in flight.
-        await Promise.resolve()
+        // Invalidate the in-flight read before it can publish its snapshot.
         ledger.saveHook(latest)
       }
       if (blocked) {
         await expect(update).rejects.toThrow()
+        expect(readFileSync(home, 'utf8')).toBe('before')
         expect(store.getBots()[0]?.launch).toBeUndefined()
       } else {
         await update
@@ -152,7 +159,7 @@ describe('unreadable bot records', () => {
     await quit(store)
   })
 
-  it.each(['ready', 'rollback', 'retry', 'signed out', 'another owner'])(
+  it.each(['ready', 'rollback', 'retry', 'signed out', 'another owner', 'owner switched'])(
     'keeps hooks protected until the matching profile write is durable (%s)',
     async (scenario) => {
       const ordinary = makeTestBot({ id: 'existing', agent: 'codex' })
@@ -163,7 +170,7 @@ describe('unreadable bot records', () => {
       seed({ bots: [], botsRequiringDaybreak: [blue] })
       const store = createStore()
       const files = webhookBotFiles(store)
-      const account =
+      let account =
         scenario === 'signed out' ? null : scenario === 'another owner' ? 'other' : 'owner'
       const ledger = new WebhookHostLedger(testState.dir, () => account, files.current)
       const detach = files.protect(ledger)
@@ -211,6 +218,9 @@ describe('unreadable bot records', () => {
               throw new Error('full')
             }
             await flush(opts)
+            if (scenario === 'owner switched') {
+              account = 'other'
+            }
           })
         const update = () => saveBotUpdate(store, blue, ordinary, async () => {})
         if (scenario === 'rollback') {
@@ -221,6 +231,16 @@ describe('unreadable bot records', () => {
         }
         await update()
         save.mockRestore()
+        if (scenario === 'owner switched') {
+          expect(readPersistedState().bots?.[0]?.id).toBe(ordinary.id)
+          expect(visible()).toEqual([])
+          expect(ledger.hooks()).toEqual([])
+          const edit = { ...ordinary, name: 'Another name' }
+          await expect(saveBotUpdate(store, ordinary, edit, async () => {})).rejects.toThrow()
+          expect(store.getBots()[0]?.name).toBe(ordinary.name)
+          account = 'owner'
+          await vi.waitFor(() => expect(visible()).toHaveLength(1), { timeout: 5000 })
+        }
       }
       expect(readPersistedState().bots?.map((bot) => bot.id)).toEqual([ordinary.id])
       expect(visible()).toMatchObject([
