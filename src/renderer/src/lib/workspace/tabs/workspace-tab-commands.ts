@@ -6,10 +6,13 @@ import {
 import { useAppStore } from '@/store/index'
 import {
   guardPinnedTabClose,
+  isUnifiedTabPinned,
   resolvePinnedTabLabel,
+  shouldConfirmPinnedTabClose,
   shouldConfirmUnpinnedTabClose
 } from '@/store/slices/tabs/closing/pinned-tab-close-guard'
 import { createWorkspaceTabCloseCommands } from '@/lib/workspace/tabs/close/workspace-tab-close-commands'
+import { captureStructuredAgentSessionIdentity } from '@/lib/agent-session/structured-agent-session-busy'
 import { hasUnsentBrowserNotes } from '@/store/slices/browser/annotations/browser-page-annotation'
 import { captureWorkspaceEmptiedReaction } from '@/lib/workspace/tabs/close/workspace-emptied-reaction'
 import {
@@ -241,13 +244,36 @@ export function dispatchWorkspaceTabCommand(command: WorkspaceTabCommand): boole
         // The unpinned prompt already stands in for the busy-chat prompt.
         skipRunningProcessConfirm: command.bulk || asksUnpinned
       })
+    const isPromptedSession = asksUnpinned
+      ? captureStructuredAgentSessionIdentity(target.worktreeId, tab)
+      : null
+    const closeAfterPrompt = () => {
+      if (isPromptedSession) {
+        // Consent covers only the session shown in the prompt; a reused tab ID must ask again.
+        if (!isPromptedSession()) {
+          return
+        }
+        const live = useAppStore.getState()
+        if (
+          isUnifiedTabPinned(live, target.worktreeId, tab.id) &&
+          shouldConfirmPinnedTabClose(live)
+        ) {
+          dispatchWorkspaceTabCommand({
+            ...command,
+            target: { kind: 'tab', worktreeId: target.worktreeId, tabId: tab.id }
+          })
+          return
+        }
+      }
+      close()
+    }
     if (tab.contentType === 'terminal' || command.bulk) {
       close()
     } else {
       guardPinnedTabClose({
         isPinned: tab.isPinned === true,
         tabLabel: resolvePinnedTabLabel(state, target.worktreeId, tab.id),
-        onClose: close,
+        onClose: closeAfterPrompt,
         unsentNotes,
         interactiveUnpinned: asksUnpinned
       })

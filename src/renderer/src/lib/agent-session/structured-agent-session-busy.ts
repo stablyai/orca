@@ -27,6 +27,36 @@ function summaryBusy(summary: AgentSessionStatusSummary | null | undefined): boo
   )
 }
 
+function environmentPairing(environmentId: string | null): number | undefined {
+  return environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined
+}
+
+function environmentRuntime(environmentId: string | null): string | undefined {
+  return environmentId ? readRuntimeHostStatusEntry(environmentId)?.status?.runtimeId : undefined
+}
+
+/** True while the tab ID still names the captured session on the captured host. */
+export function captureStructuredAgentSessionIdentity(
+  workspaceId: string,
+  tab: Tab
+): () => boolean {
+  const target = structuredAgentSessionTargetForHost(tab.executionHostId)
+  const environmentId = target?.kind === 'environment' ? target.environmentId : null
+  const identity = (item: Tab | undefined) => [
+    item?.worktreeId,
+    item?.contentType,
+    item?.entityId,
+    item?.executionHostId,
+    environmentPairing(environmentId),
+    environmentRuntime(environmentId)
+  ]
+  const captured = identity(tab)
+  return () =>
+    identity(
+      useAppStore.getState().unifiedTabsByWorktree[workspaceId]?.find((item) => item.id === tab.id)
+    ).every((value, index) => value === captured[index])
+}
+
 export function admitStructuredAgentSession(
   workspaceId: string,
   tab: Tab,
@@ -36,23 +66,7 @@ export function admitStructuredAgentSession(
   const target = structuredAgentSessionTargetForHost(tab.executionHostId)
   const owner = getStructuredAgentSessionReadOwner(tab.entityId, target, tab.executionHostId ?? '')
   const environmentId = target?.kind === 'environment' ? target.environmentId : null
-  const pairing = (): number | undefined =>
-    environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined
-  const runtime = (): string | undefined =>
-    environmentId ? readRuntimeHostStatusEntry(environmentId)?.status?.runtimeId : undefined
-  const identity = (item: Tab | undefined) => [
-    item?.worktreeId,
-    item?.contentType,
-    item?.entityId,
-    item?.executionHostId,
-    pairing(),
-    runtime()
-  ]
-  const captured = identity(tab)
-  const valid = (): boolean =>
-    identity(
-      useAppStore.getState().unifiedTabsByWorktree[workspaceId]?.find((item) => item.id === tab.id)
-    ).every((value, index) => value === captured[index])
+  const valid = captureStructuredAgentSessionIdentity(workspaceId, tab)
   const localBusy = (): boolean | undefined => {
     const state = useAppStore.getState()
     const status = state.agentStatusByPaneKey.get(chatPaneKey(tab.entityId))?.state
@@ -88,8 +102,8 @@ export function admitStructuredAgentSession(
       {
         signal,
         timeoutMs: 2_000,
-        expectedEnvironmentPairingRevision: pairing(),
-        expectedEnvironmentRuntimeId: runtime()
+        expectedEnvironmentPairingRevision: environmentPairing(environmentId),
+        expectedEnvironmentRuntimeId: environmentRuntime(environmentId)
       }
     )
     const page = result.page
