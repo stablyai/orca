@@ -60,14 +60,9 @@ export class RuntimeClientSettingsController {
   private readonly historyCleanup = new HistoryCleanupSave()
 
   constructor(
-    private readonly store: Pick<
-      RuntimeStore,
-      | 'getSettings'
-      | 'updateSettings'
-      | 'flushPendingOrThrowAsync'
-      | 'runDurableMutation'
-      | 'isWritesFrozen'
-    > | null,
+    private readonly store:
+      | (hookReconcile.SettingsStore & Pick<RuntimeStore, 'flushPendingOrThrowAsync'>)
+      | null,
     private readonly notifyReposChanged: (() => void) | undefined = undefined,
     private readonly sharingServices: RuntimeSharingServicePresence | undefined = undefined,
     private readonly isHeadless: () => boolean = () => false
@@ -187,14 +182,24 @@ export class RuntimeClientSettingsController {
         throw new Error('Artifact sharing is turned off by your team.')
       }
     }
-    const beforeSettings = this.store.getSettings()
     const heldProof = hookReconcile.pendingBirthProof()
+    const pending = hookReconcile.loadAgentHookEdit(this.store, updates, heldProof)
+    const hooks = pending ? await pending : null
+    let beforeSettings = this.store.getSettings()
     // Legacy clients can select an agent or a shell, but cannot select None.
     const patch = buildRuntimeClientSettingsPatch(beforeSettings, updates, process.platform)
-    this.historyCleanup.apply(this.store, updates, patch)
+    if (hooks) {
+      const saved = await hooks.saveAgentHookEdit(this.store, patch)
+      beforeSettings = saved.before
+      if (!hookReconcile.isModeOnlyHookEdit(updates)) {
+        await saved.hookResult
+      }
+    } else {
+      this.historyCleanup.apply(this.store, updates, patch)
+    }
     const settings = this.store.getSettings()
     trackAutomaticAccountSwitchingSettingUpdate(beforeSettings, settings, updates)
-    await hookReconcile.reconcileAgentView(beforeSettings, settings, updates, this.store)
+    await hookReconcile.reconcileAgentView(beforeSettings, settings, updates, this.store, heldProof)
     // Nesting or workspaceDir changes move the worktree roots the base-directory watcher follows.
     if (runtimeClientSettingsUpdateMovesWorktreeRoots(updates)) {
       this.notifyReposChanged?.()
