@@ -12,6 +12,7 @@ import type { ActiveDownload } from './downloads/browser-active-download'
 import type { CdpUserAgentOverrideState } from './navigation/browser-user-agent-override-state'
 import type { PendingMainFrameNavigation } from './navigation/browser-main-frame-navigation'
 import type { PendingPermissionEvent, PendingPopupEvent } from './browser-manager-event-forwarding'
+import type { BrowserManagerSettings } from './browser-manager-settings'
 import type { BrowserGuestPolicy } from './registration/browser-guest-policy-profile'
 import type { PopupOwnerContext } from '../popups/browser-popup-ownership'
 import type {
@@ -23,13 +24,6 @@ import type { BrowserGrabCancelReason } from '../../../../shared/browser/element
 import { BrowserManagerViewportScrollState } from './viewport/browser-manager-viewport-scroll-state'
 import { BrowserGuestDevToolsDock } from '../devtools/browser-guest-devtools-dock'
 import { createKeyedTrailingEdgeCoalescer } from '../../../runtime/client/events/keyed-trailing-edge-coalescer'
-
-export type BrowserManagerSettings = {
-  keybindings?: KeybindingOverrides
-  mobileEmulatorEnabled?: boolean
-  /** Absent = inactive, so guests never claim the floating chords by default. */
-  floatingWorkspaceShortcutsActive?: boolean
-}
 
 /** A link a headless serve page asked to open as an Orca tab beside it. */
 export type OffscreenBrowserTabOpenRequest = {

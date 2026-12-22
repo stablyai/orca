@@ -3492,6 +3492,18 @@
     "openIn": {
       "labelRequired": "Enter a menu label to save this app.",
       "commandRequired": "Enter a terminal command to save this app."
+    },
+    "input": {
+      "swipeNavigation": {
+        "title": "Swipe back and forward",
+        "description": "Swipe sideways on the trackpad to move through workspace and browser history. macOS trackpad settings still apply.",
+        "keywords": {
+          "swipe": "swipe",
+          "trackpad": "trackpad",
+          "gesture": "gesture",
+          "history": "history"
+        }
+      }
     }
   },
   "menu": {

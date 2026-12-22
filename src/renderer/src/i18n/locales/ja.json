@@ -2374,6 +2374,18 @@
     "openIn": {
       "labelRequired": "このアプリを保存するには、メニューのラベルを入力してください。",
       "commandRequired": "このアプリを保存するには、ターミナルコマンドを入力してください。"
+    },
+    "input": {
+      "swipeNavigation": {
+        "title": "スワイプで戻る/進む",
+        "description": "トラックパッドを左右にスワイプして、ワークスペースとブラウザの履歴を移動します。macOS のトラックパッド設定も引き続き適用されます。",
+        "keywords": {
+          "swipe": "スワイプ",
+          "trackpad": "トラックパッド",
+          "gesture": "ジェスチャー",
+          "history": "履歴"
+        }
+      }
     }
   },
   "menu": {

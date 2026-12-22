@@ -2,8 +2,11 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { Label } from '../../ui/label'
 import { Switch } from '../../ui/switch'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
-import { getInputPaneSearchEntries } from './input-search'
+import { getInputPaneSearchEntries, getSwipeNavigationSearchEntry } from './input-search'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { isDefaultPrimarySelectionMiddleClickPasteUserAgent } from '@/hooks/clipboard/primary-selection/usePrimarySelectionPaste'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -17,6 +20,9 @@ export function InputPane({ settings, updateSettings }: InputPaneProps): React.J
   const enabled =
     settings.primarySelectionMiddleClickPaste ??
     isDefaultPrimarySelectionMiddleClickPasteUserAgent()
+
+  const swipeEntry = getSwipeNavigationSearchEntry()
+  const swipeEnabled = settings.swipeHistoryNavigation !== false
 
   return (
     <SettingsGroup>
@@ -59,6 +65,16 @@ export function InputPane({ settings, updateSettings }: InputPaneProps): React.J
           }
         />
       </SearchableSetting>
+      {getRendererAppPlatform() === 'darwin' && !isWebClientLocation() ? (
+        <SearchableSetting {...swipeEntry}>
+          <SettingsSwitchRow
+            label={swipeEntry.title}
+            description={swipeEntry.description}
+            checked={swipeEnabled}
+            onChange={() => updateSettings({ swipeHistoryNavigation: !swipeEnabled })}
+          />
+        </SearchableSetting>
+      ) : null}
     </SettingsGroup>
   )
 }

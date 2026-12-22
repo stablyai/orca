@@ -2374,6 +2374,18 @@
     "openIn": {
       "labelRequired": "请输入菜单标签以保存此应用。",
       "commandRequired": "请输入终端命令以保存此应用。"
+    },
+    "input": {
+      "swipeNavigation": {
+        "title": "轻扫后退和前进",
+        "description": "在触控板上左右轻扫，可浏览工作区和浏览器的历史记录。macOS 触控板设置仍然适用。",
+        "keywords": {
+          "swipe": "轻扫",
+          "trackpad": "触控板",
+          "gesture": "手势",
+          "history": "历史记录"
+        }
+      }
     }
   },
   "menu": {

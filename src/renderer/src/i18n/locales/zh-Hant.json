@@ -3469,6 +3469,18 @@
     "openIn": {
       "labelRequired": "請輸入選單標籤以儲存此應用程式。",
       "commandRequired": "請輸入終端機命令以儲存此應用程式。"
+    },
+    "input": {
+      "swipeNavigation": {
+        "title": "輕掃以返回和前進",
+        "description": "在觸控板上左右輕掃，即可瀏覽工作區和瀏覽器的歷史記錄。macOS 的觸控板設定仍然適用。",
+        "keywords": {
+          "swipe": "輕掃",
+          "trackpad": "觸控板",
+          "gesture": "手勢",
+          "history": "歷史記錄"
+        }
+      }
     }
   },
   "menu": {

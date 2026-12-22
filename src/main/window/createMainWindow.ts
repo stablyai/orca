@@ -207,7 +207,7 @@ export function createMainWindow(
     // Keep hidden-window throttling; native sizing/frame invalidation recovers wake without an active viewport.
     mainWindow.webContents.setBackgroundThrottling(true)
     installMacosVisibilityRepaint(mainWindow)
-    installMainWindowSwipeNavigation(mainWindow)
+    installMainWindowSwipeNavigation(mainWindow, nativeSettings)
   }
 
   // The global resume broadcast notifies renderers. This listener repairs the native window.

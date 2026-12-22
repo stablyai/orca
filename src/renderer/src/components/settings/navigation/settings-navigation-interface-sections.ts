@@ -7,7 +7,10 @@ import { getChatNamingSearchEntry } from '@/components/settings/chat/chat-naming
 import { getChatInlineVisualsSearchEntry } from '@/components/settings/chat/chat-inline-visuals-search'
 import { getChatLaunchSearchEntries } from '@/components/settings/chat/chat-launch-search'
 import { getChatPermissionSearchEntry } from '@/components/settings/chat/chat-permission-search'
-import { getInputPaneSearchEntries } from '@/components/settings/input/input-search'
+import {
+  getInputPaneSearchEntries,
+  getSwipeNavigationSearchEntry
+} from '@/components/settings/input/input-search'
 import { getNotificationsPaneSearchEntries } from '@/components/settings/notifications/notifications-search'
 import { getShortcutsPaneSearchEntries } from '@/components/settings/shortcuts/shortcuts-search'
 import { getStatsPaneSearchEntries } from '@/components/stats/stats-search'
@@ -85,7 +88,10 @@ export function buildInterfaceSettingsSections(
         'Selection and editing behavior.'
       ),
       icon: TextCursorInput,
-      searchEntries: getInputPaneSearchEntries(),
+      searchEntries: [
+        ...getInputPaneSearchEntries(),
+        ...(showDesktopOnlySettings && isMac ? [getSwipeNavigationSearchEntry()] : [])
+      ],
       group: 'interface'
     },
     ...(showDesktopOnlySettings

@@ -101,6 +101,7 @@ export async function initializeMainProcessAccountServices(
   whenBrowserHubLoaded(({ browserManager }) =>
     browserManager.setSettingsResolver(() => ({
       keybindings: core.keybindings?.getOverrides(),
+      swipeHistoryNavigation: store.getSettings().swipeHistoryNavigation,
       floatingWorkspaceShortcutsActive:
         core.keybindings?.committedFloatingWorkspaceShortcutsActive()
     }))

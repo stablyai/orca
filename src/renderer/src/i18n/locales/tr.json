@@ -3452,6 +3452,18 @@
     "openIn": {
       "labelRequired": "Bu uygulamayı kaydetmek için bir menü etiketi girin.",
       "commandRequired": "Bu uygulamayı kaydetmek için bir terminal komutu girin."
+    },
+    "input": {
+      "swipeNavigation": {
+        "title": "Kaydırarak geri ve ileri git",
+        "description": "Çalışma alanı ve tarayıcı geçmişinde gezinmek için izleme dörtgeninde yana kaydırın. macOS izleme dörtgeni ayarları geçerli olmaya devam eder.",
+        "keywords": {
+          "swipe": "kaydırma",
+          "trackpad": "izleme dörtgeni",
+          "gesture": "hareket",
+          "history": "geçmiş"
+        }
+      }
     }
   },
   "menu": {

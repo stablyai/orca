@@ -4513,6 +4513,18 @@
     "openIn": {
       "labelRequired": "Informe um rótulo de menu para salvar este app.",
       "commandRequired": "Informe um comando de terminal para salvar este app."
+    },
+    "input": {
+      "swipeNavigation": {
+        "title": "Deslizar para voltar e avançar",
+        "description": "Deslize para os lados no trackpad para percorrer o histórico de espaços de trabalho e do navegador. Os ajustes de trackpad do macOS continuam valendo.",
+        "keywords": {
+          "swipe": "deslizar",
+          "trackpad": "trackpad",
+          "gesture": "gesto",
+          "history": "histórico"
+        }
+      }
     }
   },
   "auto": {

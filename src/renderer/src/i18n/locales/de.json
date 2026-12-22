@@ -3452,6 +3452,18 @@
     "openIn": {
       "labelRequired": "Gib eine Menübeschriftung ein, um diese App zu speichern.",
       "commandRequired": "Gib einen Terminalbefehl ein, um diese App zu speichern."
+    },
+    "input": {
+      "swipeNavigation": {
+        "title": "Wischen für Zurück und Vorwärts",
+        "description": "Wische auf dem Trackpad seitwärts, um im Arbeitsbereichs- und Browserverlauf zu navigieren. Die Trackpad-Einstellungen von macOS gelten weiterhin.",
+        "keywords": {
+          "swipe": "wischen",
+          "trackpad": "trackpad",
+          "gesture": "geste",
+          "history": "verlauf"
+        }
+      }
     }
   },
   "menu": {
