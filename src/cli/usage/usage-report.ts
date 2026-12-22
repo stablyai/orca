@@ -51,7 +51,7 @@ export function buildUsageReport(
       const selected = key === 'antigravity' ? antigravityActiveSelected(state, accountId) : null
       providers.push(toReportEntry(limits, { accountId, active: true, selected }, now))
     } else {
-      const pending = pendingActiveEntry(key, state, saved, now)
+      const pending = pendingActiveEntry(key, state, saved)
       if (pending) {
         providers.push(pending)
       }

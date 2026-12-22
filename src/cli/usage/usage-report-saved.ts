@@ -7,6 +7,10 @@ import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
 } from '../../shared/agent-accounts/managed-account-types'
+import { claudeAccountDistroKey } from '../../shared/claude-account-identity'
+import { getWslSelectionKey } from '../../shared/agent-accounts/codex/codex-selection-lane'
+import { getSelectedClaudeAccountIdForTarget } from '../../main/claude-accounts/selection/runtime-selection'
+import { getSelectedCodexAccountIdForTarget } from '../../main/codex-accounts/account-management/runtime-selection'
 import type { UsageProviderKey } from './usage-report'
 import {
   activeAccountId,
@@ -38,15 +42,33 @@ const UNREAD_ANTIGRAVITY_REASON: Record<InactiveAntigravityReadStatus, string | 
   'not-read': 'Updates when this account is active'
 }
 
-/** The saved account selected for the runtime the reading covers. */
+/** The runtime the provider's reading covers. */
+function readTarget(key: ManagedProvider, state: RateLimitState) {
+  return key === 'claude' ? state.claudeTarget : state.codexTarget
+}
+
+/** The saved account selected for the runtime the reading covers, by the provider's own rules. */
 function selectedAccountId(key: ManagedProvider, state: RateLimitState, saved: SavedAccounts) {
-  const accounts = saved[key]
-  const target = key === 'claude' ? state.claudeTarget : state.codexTarget
-  const selection = accounts?.activeAccountIdsByRuntime
-  if (target?.runtime === 'wsl') {
-    return target.wslDistro ? (selection?.wsl?.[target.wslDistro] ?? null) : null
-  }
-  return selection ? selection.host : (accounts?.activeAccountId ?? null)
+  const byRuntime = saved[key]?.activeAccountIdsByRuntime
+  // As in settings, the legacy single id stands in only when no per-runtime map exists.
+  const id = byRuntime ? null : (saved[key]?.activeAccountId ?? null)
+  const target = readTarget(key, state)
+  return key === 'claude'
+    ? getSelectedClaudeAccountIdForTarget(
+        { activeClaudeManagedAccountId: id, activeClaudeManagedAccountIdsByRuntime: byRuntime },
+        target
+      )
+    : getSelectedCodexAccountIdForTarget(
+        { activeCodexManagedAccountId: id, activeCodexManagedAccountIdsByRuntime: byRuntime },
+        target
+      )
+}
+
+/** Whether a saved WSL selection key names the distro the reading covers; null means `__default__`. */
+function coversWslKey(key: ManagedProvider, state: RateLimitState, savedKey: string): boolean {
+  const target = readTarget(key, state)
+  const distroKey = key === 'claude' ? claudeAccountDistroKey : getWslSelectionKey
+  return target?.runtime === 'wsl' && distroKey(savedKey) === distroKey(target.wslDistro)
 }
 
 /**
@@ -69,12 +91,14 @@ function unlistedEntries(
     ...listed.map((account) => account.accountId)
   ])
   const selection = accounts.activeAccountIdsByRuntime
+  const target = readTarget(key, state)
   // Runtimes other than the one read: the host never reads their selected accounts in the background.
+  // Keys the read runtime covers stay out, so an ambiguous alias isn't reported as selected elsewhere.
   const selectedIn = new Map<string | null, string>([
-    ...Object.entries(selection?.wsl ?? {}).map(
-      ([distro, id]) => [id, `in WSL ${distro}`] as const
-    ),
-    [selection?.host ?? null, 'on the host']
+    ...Object.entries(selection?.wsl ?? {})
+      .filter(([distro]) => !coversWslKey(key, state, distro))
+      .map(([distro, id]) => [id, `in WSL ${distro}`] as const),
+    ...(target?.runtime === 'wsl' ? [[selection?.host ?? null, 'on the host'] as const] : [])
   ])
   return accounts.accounts
     .filter((account) => !skip.has(account.id))
@@ -158,8 +182,7 @@ export function antigravityActiveSelected(
 export function pendingActiveEntry(
   key: UsageProviderKey,
   state: RateLimitState,
-  saved: SavedAccounts,
-  now: number
+  saved: SavedAccounts
 ): UsageReportEntry | null {
   const limits = state[key]
   const read = { fetching: limits?.status === 'fetching', error: limits?.error ?? null }
@@ -180,7 +203,6 @@ export function pendingActiveEntry(
     active: true,
     selected: antigravitySelected(roster, live)
   }
-  return live.rateLimits
-    ? toReportEntry(live.rateLimits, account, now)
-    : unreadEntry('antigravity', account, read)
+  // The roster's cached reading may belong to the outgoing account during a switch, so don't show it.
+  return unreadEntry('antigravity', account, read)
 }

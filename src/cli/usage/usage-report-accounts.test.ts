@@ -165,6 +165,65 @@ describe('usage report accounts', () => {
     ])
   })
 
+  it('resolves a WSL selection by the provider rules before the first reading names one', () => {
+    const rows = (
+      target: { runtime: 'wsl'; wslDistro: string | null },
+      wsl: Record<string, string>,
+      key: 'claude' | 'codex' = 'claude'
+    ) => {
+      const accounts = [...new Set(Object.values(wsl))].map((id) => ({ id }))
+      const selection = {
+        accounts,
+        activeAccountId: null,
+        activeAccountIdsByRuntime: { host: null, wsl }
+      }
+      return buildUsageReport(state({ claudeTarget: target, codexTarget: target }), NOW, {
+        [key]: selection
+      }).providers.map((entry) => [entry.accountId, entry.active, entry.error])
+    }
+    // Claude matches distro aliases case-insensitively.
+    expect(rows({ runtime: 'wsl', wslDistro: 'ubuntu' }, { Ubuntu: 'saved-1' })).toEqual([
+      ['saved-1', true, null]
+    ])
+    // The exact spelling wins over an alias.
+    expect(rows({ runtime: 'wsl', wslDistro: 'ubuntu' }, { Ubuntu: 'a', ubuntu: 'b' })).toEqual([
+      ['b', true, null],
+      ['a', false, null]
+    ])
+    // Ambiguous aliases select nothing, and neither account counts as selected elsewhere.
+    expect(rows({ runtime: 'wsl', wslDistro: 'UBUNTU' }, { Ubuntu: 'a', ubuntu: 'b' })).toEqual([
+      ['a', false, null],
+      ['b', false, null]
+    ])
+    // The host reads a null distro when the only selection sits under `__default__`.
+    for (const key of ['claude', 'codex'] as const) {
+      expect(rows({ runtime: 'wsl', wslDistro: null }, { __default__: 'd-1' }, key)).toEqual([
+        ['d-1', true, null]
+      ])
+    }
+  })
+
+  it('hides the cached roster reading while the live Antigravity account is unconfirmed', () => {
+    // During a switch the roster can still mark the outgoing account active with its old reading.
+    const report = buildUsageReport(
+      state({
+        antigravityAccounts: [
+          {
+            accountId: 'outgoing',
+            email: null,
+            active: true,
+            selected: true,
+            rateLimits: limits('antigravity')
+          }
+        ]
+      }),
+      NOW
+    )
+    expect(report.providers).toMatchObject([
+      { accountId: 'outgoing', active: true, selected: true, status: 'unread', windows: [] }
+    ])
+  })
+
   it('marks inactive Antigravity accounts unselected when the roster names the selection', () => {
     const roster = (selected: boolean | undefined) => [
       { accountId: 'chosen', email: null, active: false, selected, rateLimits: null },
