@@ -116,7 +116,12 @@ function formatRunSummary(run: WorkspaceCleanupRun): string {
           chats.freedBytes > 0 ? ` (${formatBytes(chats.freedBytes)})` : ''
         }${chats.failed > 0 ? `, ${chats.failed} failed` : ''}.`
       : ''
-  return `Removed ${counts.removed}${archived}, kept ${counts.kept}, failed ${counts.failed}.${freed}${chatLine}`
+  const storage = run.appStorage
+  const storageLine =
+    storage && storage.freedBytes > 0
+      ? ` Freed ${formatBytes(storage.freedBytes)} of caches and temporary data.`
+      : ''
+  return `Removed ${counts.removed}${archived}, kept ${counts.kept}, failed ${counts.failed}.${freed}${chatLine}${storageLine}`
 }
 
 export function formatWorkspaceCleanupRun(run: WorkspaceCleanupRun): string {

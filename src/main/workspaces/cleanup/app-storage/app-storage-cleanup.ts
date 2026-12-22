@@ -1,12 +1,19 @@
 import { execFile } from 'node:child_process'
-import { lstat, readdir, rm, truncate } from 'node:fs/promises'
+import { rm, truncate } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import {
   isNativeChatScratchFolderName,
-  nativeChatScratchFolderName,
-  nativeChatScratchRootFor
+  nativeChatScratchFolderName
 } from '../../../native-chat/conversation-files/native-chat-scratch-folder'
+import {
+  containsGitDirectory,
+  measureTreeBytes,
+  resolveContainedDirectory,
+  safeLstat,
+  safeReaddir,
+  safeRealpath
+} from './app-storage-tree'
 
 const execFileAsync = promisify(execFile)
 
@@ -33,85 +40,8 @@ export type AppStorageSweepOptions = {
   signal?: AbortSignal
 }
 
-async function safeLstat(targetPath: string) {
-  try {
-    return await lstat(targetPath)
-  } catch {
-    return null
-  }
-}
-
-async function safeReaddir(dirPath: string) {
-  try {
-    return await readdir(dirPath, { withFileTypes: true })
-  } catch {
-    return null
-  }
-}
-
-async function measureTreeBytes(rootPath: string, signal?: AbortSignal): Promise<number> {
-  if (signal?.aborted) {
-    return 0
-  }
-  const rootStat = await safeLstat(rootPath)
-  if (!rootStat || rootStat.isSymbolicLink()) {
-    return 0
-  }
-  if (!rootStat.isDirectory()) {
-    return rootStat.size
-  }
-  let total = 0
-  const stack: string[] = [rootPath]
-  while (stack.length > 0) {
-    if (signal?.aborted) {
-      return total
-    }
-    const dir = stack.pop()
-    if (!dir) {
-      continue
-    }
-    const entries = await safeReaddir(dir)
-    if (!entries) {
-      continue
-    }
-    for (const entry of entries) {
-      const childPath = join(dir, entry.name)
-      const stat = await safeLstat(childPath)
-      if (!stat || stat.isSymbolicLink()) {
-        continue
-      }
-      if (stat.isDirectory()) {
-        stack.push(childPath)
-      } else if (stat.isFile()) {
-        total += stat.size
-      }
-    }
-  }
-  return total
-}
-
-/** Checks top level and one level down so any user Git checkout inside scratch is never deleted. */
-async function containsShallowGitDirectory(dirPath: string): Promise<boolean> {
-  const entries = await safeReaddir(dirPath)
-  if (!entries) {
-    return true
-  }
-  for (const entry of entries) {
-    if (entry.name === '.git') {
-      return true
-    }
-    if (entry.isDirectory() && !entry.isSymbolicLink()) {
-      const nested = await safeLstat(join(dirPath, entry.name, '.git'))
-      if (nested) {
-        return true
-      }
-    }
-  }
-  return false
-}
-
 async function sweepOrphanedScratch(
-  userDataPath: string,
+  realRoot: string,
   activeSessionIds: ReadonlySet<string> | null,
   now: number,
   signal?: AbortSignal
@@ -119,7 +49,10 @@ async function sweepOrphanedScratch(
   if (activeSessionIds === null || signal?.aborted) {
     return { removed: 0, freedBytes: 0 }
   }
-  const scratchRoot = nativeChatScratchRootFor(userDataPath)
+  const scratchRoot = await resolveContainedDirectory(realRoot, ['chat-scratch'])
+  if (!scratchRoot) {
+    return { removed: 0, freedBytes: 0 }
+  }
   const entries = await safeReaddir(scratchRoot)
   if (!entries) {
     return { removed: 0, freedBytes: 0 }
@@ -143,7 +76,7 @@ async function sweepOrphanedScratch(
     if (!stat || stat.isSymbolicLink() || !stat.isDirectory() || stat.mtimeMs > cutoff) {
       continue
     }
-    if (await containsShallowGitDirectory(folderPath)) {
+    if (await containsGitDirectory(folderPath, signal)) {
       continue
     }
     const size = await measureTreeBytes(folderPath, signal)
@@ -162,11 +95,16 @@ async function sweepOrphanedScratch(
 }
 
 async function sweepAgedFiles(
-  dirPath: string,
+  realRoot: string,
+  segments: readonly string[],
   matches: (name: string) => boolean,
   cutoffMs: number,
   signal?: AbortSignal
 ): Promise<AppStorageSweepResult> {
+  const dirPath = await resolveContainedDirectory(realRoot, segments)
+  if (!dirPath) {
+    return { removed: 0, freedBytes: 0 }
+  }
   const entries = await safeReaddir(dirPath)
   if (!entries) {
     return { removed: 0, freedBytes: 0 }
@@ -196,8 +134,8 @@ async function sweepAgedFiles(
   return { removed, freedBytes }
 }
 
-async function trimOversizedCookieDiagLog(userDataPath: string): Promise<AppStorageSweepResult> {
-  const diagPath = join(userDataPath, 'cookie-import-diag.log')
+async function trimOversizedCookieDiagLog(realRoot: string): Promise<AppStorageSweepResult> {
+  const diagPath = join(realRoot, 'cookie-import-diag.log')
   const stat = await safeLstat(diagPath)
   if (!stat || stat.isSymbolicLink() || !stat.isFile() || stat.size <= MAX_COOKIE_DIAG_LOG_BYTES) {
     return { removed: 0, freedBytes: 0 }
@@ -211,24 +149,25 @@ async function trimOversizedCookieDiagLog(userDataPath: string): Promise<AppStor
 }
 
 async function pruneAgentPnpmStore(
-  userDataPath: string,
+  realRoot: string,
   signal?: AbortSignal
 ): Promise<AppStorageSweepResult> {
   if (signal?.aborted) {
     return { removed: 0, freedBytes: 0 }
   }
-  const storeDir = join(userDataPath, 'agent-dependency-cache', 'pnpm')
-  const stat = await safeLstat(storeDir)
-  if (!stat || stat.isSymbolicLink() || !stat.isDirectory()) {
+  const storeDir = await resolveContainedDirectory(realRoot, ['agent-dependency-cache', 'pnpm'])
+  if (!storeDir) {
     return { removed: 0, freedBytes: 0 }
   }
   const before = await measureTreeBytes(storeDir, signal)
   if (signal?.aborted || before === 0) {
     return { removed: 0, freedBytes: 0 }
   }
-  const pnpmBin = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm'
+  const isWin = process.platform === 'win32'
+  const command = isWin ? process.env.ComSpec || 'cmd.exe' : 'pnpm'
+  const args = isWin ? ['/d', '/s', '/c', 'pnpm.cmd store prune'] : ['store', 'prune']
   try {
-    await execFileAsync(pnpmBin, ['store', 'prune'], {
+    await execFileAsync(command, args, {
       timeout: PNPM_PRUNE_TIMEOUT_MS,
       windowsHide: true,
       signal,
@@ -246,32 +185,39 @@ async function pruneAgentPnpmStore(
 export async function sweepDisposableAppStorage(
   options: AppStorageSweepOptions
 ): Promise<AppStorageSweepResult> {
+  const realRoot = await safeRealpath(options.userDataPath)
+  if (!realRoot) {
+    return { removed: 0, freedBytes: 0 }
+  }
   const now = options.now ?? Date.now()
-  const { userDataPath, activeSessionIds, signal } = options
+  const { activeSessionIds, signal } = options
   const parts = [
-    await sweepOrphanedScratch(userDataPath, activeSessionIds, now, signal),
+    await sweepOrphanedScratch(realRoot, activeSessionIds, now, signal),
     await sweepAgedFiles(
-      join(userDataPath, 'Crashpad', 'completed'),
+      realRoot,
+      ['Crashpad', 'completed'],
       (name) => name.toLowerCase().endsWith('.dmp'),
       now - CRASH_DUMP_RETENTION_MS,
       signal
     ),
     await sweepAgedFiles(
-      join(userDataPath, 'Crashpad', 'pending'),
+      realRoot,
+      ['Crashpad', 'pending'],
       (name) => name.toLowerCase().endsWith('.dmp'),
       now - CRASH_DUMP_RETENTION_MS,
       signal
     ),
     await sweepAgedFiles(
-      join(userDataPath, 'logs'),
+      realRoot,
+      ['logs'],
       (name) => ROTATED_LOG_NAME_RE.test(name),
       now - ROTATED_LOG_RETENTION_MS,
       signal
     ),
-    await trimOversizedCookieDiagLog(userDataPath)
+    await trimOversizedCookieDiagLog(realRoot)
   ]
   if (options.prunePnpmStore) {
-    parts.push(await pruneAgentPnpmStore(userDataPath, signal))
+    parts.push(await pruneAgentPnpmStore(realRoot, signal))
   }
   return parts.reduce(
     (acc, part) => ({

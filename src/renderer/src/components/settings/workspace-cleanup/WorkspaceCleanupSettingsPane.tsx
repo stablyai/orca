@@ -178,26 +178,15 @@ export function WorkspaceCleanupSettingsPane({
       'components.settings.workspaceCleanup.automatic.masterTitle',
       'Automatic Orca cleanup'
     )
-    void flow
-      .applyChange({
-        buildNext: (latest) =>
-          enable
-            ? getRecommendedWorkspaceCleanupRules(supportsBotWorkspaces)
-            : getDisabledWorkspaceCleanupRules(latest),
-        request: () => (enable ? { kind: 'enable', ruleTitle: title } : null),
-        pendingKey: null,
-        initialPhase: enable ? 'checking' : 'saving'
-      })
-      .then((outcome) => {
-        if (
-          enable &&
-          outcome === 'saved' &&
-          owner.kind === 'local' &&
-          settings?.deleteOrcaChatsWithWorkspace !== true
-        ) {
-          void updateSettings({ deleteOrcaChatsWithWorkspace: true })
-        }
-      })
+    void flow.applyChange({
+      buildNext: (latest) =>
+        enable
+          ? getRecommendedWorkspaceCleanupRules(supportsBotWorkspaces)
+          : getDisabledWorkspaceCleanupRules(latest),
+      request: () => (enable ? { kind: 'enable', ruleTitle: title } : null),
+      pendingKey: null,
+      initialPhase: enable ? 'checking' : 'saving'
+    })
   }
 
   const allRecommendedOn = isFullRecommendedCleanupEnabled(currentRules, supportsBotWorkspaces)
@@ -218,7 +207,7 @@ export function WorkspaceCleanupSettingsPane({
       )}
       description={t(
         'components.settings.workspaceCleanup.automatic.masterDescription',
-        'Automatically remove merged, unchanged, and 7-day inactive workspaces, finished bots and workers, chats of deleted workspaces, and disposable app caches. Uncommitted work and unmerged branches are always kept.'
+        'Automatically remove merged, unchanged, and 7-day inactive workspaces, finished bots and workers, and disposable app caches. Uncommitted work and unmerged branches are always kept.'
       )}
       checked={hasEnabledWorkspaceCleanupRule(currentRules)}
       disabled={flow.busy}

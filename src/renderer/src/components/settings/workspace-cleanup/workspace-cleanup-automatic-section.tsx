@@ -169,20 +169,20 @@ export function WorkspaceCleanupAutomaticSection({
     })
   }
   const details: string[] = []
-  if (!anyRuleOn) {
-    details.push(
-      t(
-        'components.settings.workspaceCleanup.automatic.offDetail',
-        'Turn on a rule to remove workspaces on a schedule.'
-      )
-    )
-  } else if (running) {
+  if (running) {
     details.push(runningText)
   } else {
     if (lastRun) {
       details.push(formatLastRun(lastRun, readAt, t))
     }
-    if (report?.nextRunAt) {
+    if (!anyRuleOn) {
+      details.push(
+        t(
+          'components.settings.workspaceCleanup.automatic.offDetail',
+          'Turn on a rule to remove workspaces on a schedule.'
+        )
+      )
+    } else if (report?.nextRunAt) {
       details.push(
         t('components.settings.workspaceCleanup.status.nextRun', 'Next run {{when}}.', {
           when: formatRunTime(Math.max(0, report.nextRunAt - readAt), t)
@@ -246,7 +246,7 @@ export function WorkspaceCleanupAutomaticSection({
       </span>
     </>
   )
-  const showHeading = showRules || matchesSettingsSearch(query, [search.status])
+  const showHeading = showRules || matchesSettingsSearch(query, [search.status, search.master])
   return (
     <>
       {announcer}

@@ -26474,7 +26474,7 @@
           "runNow": "Clean up now",
           "customizeRules": "Customize rules",
           "masterTitle": "Automatic Orca cleanup",
-          "masterDescription": "Automatically remove merged, unchanged, and 7-day inactive workspaces, finished bots and workers, chats of deleted workspaces, and disposable app caches. Uncommitted work and unmerged branches are always kept.",
+          "masterDescription": "Automatically remove merged, unchanged, and 7-day inactive workspaces, finished bots and workers, and disposable app caches. Uncommitted work and unmerged branches are always kept.",
           "summaryRecommended": "All recommended rules active",
           "summaryCustom": "Custom rules active",
           "summaryOff": "All rules off"

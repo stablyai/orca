@@ -26,10 +26,7 @@ export class AppStorageSweepSchedule {
       now - this.lastPnpmPruneAt >= PNPM_STORE_PRUNE_INTERVAL_MS
     try {
       const store = getStructuredAgentSessionHost()?.deps.store
-      const activeSessionIds =
-        store && !store.readOnly
-          ? new Set(store.listRecords().map((record) => record.sessionId))
-          : null
+      const activeSessionIds = store && !store.readOnly ? new Set(store.listHeldSessionIds()) : null
       const result = await sweepDisposableAppStorage({
         userDataPath: getProfileUserDataPath(),
         activeSessionIds,

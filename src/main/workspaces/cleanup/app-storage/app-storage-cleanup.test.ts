@@ -1,4 +1,4 @@
-import { access, mkdir, mkdtemp, rm, stat, utimes, writeFile } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -134,5 +134,36 @@ describe('sweepDisposableAppStorage', () => {
 
     expect(result).toEqual({ removed: 0, freedBytes: 0 })
     expect(await exists(orphanScratch)).toBe(true)
+  })
+
+  it('rejects symlinked storage directories and preserves deeply nested git checkouts', async () => {
+    const userDataPath = await mkdtemp(join(tmpdir(), 'orca-app-storage-symlink-'))
+    const externalDir = await mkdtemp(join(tmpdir(), 'orca-app-storage-external-'))
+    tempDirs.push(userDataPath, externalDir)
+
+    const externalLog = join(externalDir, 'important.log.1')
+    await writeFile(externalLog, 'keep-me')
+    await touch(externalLog, NOW - ROTATED_LOG_RETENTION_MS - 60_000)
+    await symlink(externalDir, join(userDataPath, 'logs'))
+
+    const deepGitScratch = join(
+      userDataPath,
+      'chat-scratch',
+      nativeChatScratchFolderName('deep-git-session')
+    )
+    await mkdir(join(deepGitScratch, 'group', 'repo', '.git'), { recursive: true })
+    await writeFile(join(deepGitScratch, 'group', 'repo', 'work.ts'), 'export const x = 1')
+    await touch(deepGitScratch, NOW - SCRATCH_RETENTION_MS - 60_000)
+
+    const result = await sweepDisposableAppStorage({
+      userDataPath,
+      activeSessionIds: new Set(),
+      now: NOW,
+      prunePnpmStore: false
+    })
+
+    expect(result).toEqual({ removed: 0, freedBytes: 0 })
+    expect(await exists(externalLog)).toBe(true)
+    expect(await exists(deepGitScratch)).toBe(true)
   })
 })
