@@ -12,11 +12,15 @@ import {
   dropNativeChatPendingAttachmentsForTab,
   settleNativeChatPendingAttachment
 } from '../attachments/chips/native-chat-pending-attachment-cache'
+import { replayNativeChatComposerDraftJournal } from './native-chat-composer-draft-journal'
 import { hydrateNativeChatComposerDrafts } from './native-chat-composer-draft-load'
 import { moveNativeChatPaneDraft } from './native-chat-composer-draft-move'
 import { nativeChatComposerDraftWritesSettled } from './native-chat-composer-draft-persistence'
 import { deleteNativeChatComposerDraftsForTab } from './native-chat-composer-draft-removal'
-import { appendToNativeChatComposerDraft } from './native-chat-composer-draft-store'
+import {
+  appendToNativeChatComposerDraft,
+  readNativeChatComposerDraft
+} from './native-chat-composer-draft-store'
 import {
   createMemoryNativeChatComposerDraftStorage,
   setNativeChatComposerDraftStorageForTests
@@ -85,3 +89,28 @@ it.each([
     expect(storage.drafts.get(expected)?.text).toBe('Unsent')
   }
 )
+
+it('retires only the revision incorporated into the move when another window saves first', async () => {
+  const storage = createMemoryNativeChatComposerDraftStorage()
+  storage.drafts.set(from, { text: 'First', images: [], savedAt: 1 })
+  setNativeChatComposerDraftStorageForTests(storage)
+  await hydrateNativeChatComposerDrafts()
+  storage.drafts.set(from, { text: 'Edited elsewhere', images: [], savedAt: 2 })
+  moveNativeChatPaneDraft(move)
+  await nativeChatComposerDraftWritesSettled()
+  expect([...storage.drafts].map(([scope, draft]) => [scope, draft.text])).toEqual([
+    [to, 'Edited elsewhere']
+  ])
+  expect(readNativeChatComposerDraft(to).text).toBe('Edited elsewhere')
+})
+
+it('does not replay a cleared addition after an earlier move retires the same source', () => {
+  const storage = createMemoryNativeChatComposerDraftStorage()
+  replayNativeChatComposerDraftJournal(storage.drafts, [
+    { scopeKey: from, at: 2, addition: { text: 'Cleared' } },
+    { scopeKey: from, at: 3, draft: null },
+    { scopeKey: from, at: 1, draft: null },
+    { scopeKey: from, at: 4, addition: { text: 'Retained' } }
+  ])
+  expect(storage.drafts.get(from)?.text).toBe('Retained')
+})

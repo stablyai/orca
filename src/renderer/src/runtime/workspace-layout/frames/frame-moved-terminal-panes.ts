@@ -1,6 +1,7 @@
 import { moveNativeChatPaneDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-move'
 import {
   forgetPaneDraftMove,
+  onPaneDraftsLoaded,
   pendingPaneDraftMoves,
   pendingPaneDraftRecoveries
 } from '@/components/native-chat/drafts/native-chat-pane-draft-moves'
@@ -13,41 +14,67 @@ import {
 } from '../../../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
 import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 
+/** Draft loading and the first layout snapshot can finish in either order. */
+export function recoverLatePaneDrafts(
+  cache: { readonly current: WorkspaceLayoutCache },
+  shown: ReadonlySet<string>,
+  live: () => boolean
+): () => void {
+  return onPaneDraftsLoaded(() => {
+    if (live() && shown.size) {
+      recoverFramePaneDrafts(cache.current, shown)
+    }
+  })
+}
+
 /** Another client may have moved the pane again, including back to the original tab. */
 export function recoverFramePaneDrafts(
   cache: WorkspaceLayoutCache,
-  changed: readonly string[]
+  changed: readonly string[] | ReadonlySet<string>
 ): void {
   const recoveries = pendingPaneDraftRecoveries()
   if (!recoveries.size) {
     return
   }
-  for (const [from, { worktreeId, ptyId }] of recoveries) {
-    if (!changed.includes(worktreeId)) {
+  for (const worktreeId of changed) {
+    const candidates = recoveries.keysFor(worktreeId)
+    if (!candidates.size) {
       continue
     }
-    const source = parsePaneKey(from)
-    const target = cache[worktreeId]?.tabs.find((tab) =>
-      tab.terminal?.panes.some((pane) => pane.leafId === source?.leafId)
-    )
-    const binding = target?.terminal?.panes.find((pane) => pane.leafId === source?.leafId)?.ptyId
-    if (target && !binding) {
-      continue
-    }
-    if (source && target && source.tabId !== target.entityId && binding === ptyId) {
-      const move = {
-        worktreeId,
-        sourceTabId: source.tabId,
-        targetTabId: target.entityId,
-        leafId: source.leafId,
-        ptyId
-      }
-      if (isTerminalLeafMoveRequest(move)) {
-        moveNativeChatPaneDraft(move)
+    const owners = new Map<string, { tabId: string; ptyId: string; host: string } | null>()
+    for (const tab of cache[worktreeId]?.tabs ?? []) {
+      for (const { leafId, ptyId } of tab.terminal?.panes ?? []) {
+        owners.set(
+          leafId,
+          !ptyId || owners.has(leafId)
+            ? null
+            : { tabId: tab.entityId, ptyId, host: tab.executionHostId }
+        )
       }
     }
-    if (!pendingPaneDraftMoves().has(from)) {
-      forgetPaneDraftMove(from)
+    for (const from of candidates) {
+      const source = parsePaneKey(from)
+      const target = source && owners.get(source.leafId)
+      const { ptyId, executionHostId } = recoveries.get(from)!
+      // An empty binding can be followed by a separate handle frame.
+      if (target === null || (executionHostId && target && target.host !== executionHostId)) {
+        continue
+      }
+      if (source && target && source.tabId !== target.tabId && target.ptyId === ptyId) {
+        const move = {
+          worktreeId,
+          sourceTabId: source.tabId,
+          targetTabId: target.tabId,
+          leafId: source.leafId,
+          ptyId
+        }
+        if (isTerminalLeafMoveRequest(move)) {
+          moveNativeChatPaneDraft(move)
+        }
+      }
+      if (!pendingPaneDraftMoves().has(from)) {
+        forgetPaneDraftMove(from)
+      }
     }
   }
 }

@@ -60,12 +60,9 @@ export function createIndexedDbNativeChatComposerDraftStorage(
       settledRequest(
         (await database()).transaction(DRAFTS, 'readonly').objectStore(DRAFTS).get(scopeKey)
       ),
-    write: (scopeKey, draft: StoredNativeChatComposerDraft, retire) =>
+    write: (scopeKey, draft: StoredNativeChatComposerDraft) =>
       change((drafts) => {
         drafts.put(draft, scopeKey)
-        for (const key of retire ?? []) {
-          drafts.delete(key)
-        }
       }),
     remove: (scopeKeys) =>
       change((drafts) => {
@@ -73,18 +70,27 @@ export function createIndexedDbNativeChatComposerDraftStorage(
           drafts.delete(scopeKey)
         }
       }),
-    update: async (scopeKey, apply) => {
+    update: async (scopeKey, apply, retire) => {
       const transaction = (await database()).transaction(DRAFTS, 'readwrite')
       const done = committedTransaction(transaction)
       const drafts = transaction.objectStore(DRAFTS)
+      // Requests in one transaction finish in order, so the last read sees every source.
+      const sources = new Map<string, unknown>()
+      for (const key of retire ?? []) {
+        const source = drafts.get(key)
+        source.onsuccess = () => sources.set(key, source.result)
+      }
       const read = drafts.get(scopeKey)
       // Why inside the read's callback: the write must land in the same transaction as the read.
       read.onsuccess = () => {
-        const next = apply(read.result)
+        const next = apply(read.result, sources)
         if (next) {
           drafts.put(next, scopeKey)
         } else {
           drafts.delete(scopeKey)
+        }
+        for (const key of sources.keys()) {
+          drafts.delete(key)
         }
         transaction.commit?.()
       }

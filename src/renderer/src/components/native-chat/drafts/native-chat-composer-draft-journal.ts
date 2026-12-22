@@ -117,7 +117,10 @@ export function replayNativeChatComposerDraftJournal(
       continue
     }
     const stored = drafts.get(entry.scopeKey)
-    if (stored && stored.savedAt >= entry.at) {
+    if ((removedAt.get(entry.scopeKey) ?? -Infinity) >= entry.at) {
+      continue
+    }
+    if (stored && (stored.savedAt > entry.at || (entry.draft && stored.savedAt === entry.at))) {
       pruneNativeChatComposerDraftJournal(entry.scopeKey, entry.at)
       continue
     }
@@ -153,7 +156,9 @@ export function journalNativeChatComposerDraftChanges(
   if (changes.size === 0) {
     return
   }
-  const kept = readEntries().filter((entry) => isAddition(entry) || !changes.has(entry.scopeKey))
+  const kept = readEntries().filter(
+    (entry) => isAddition(entry) || entry.at > (changes.get(entry.scopeKey)?.at ?? -Infinity)
+  )
   let used = JSON.stringify(kept.filter((entry) => !isAddition(entry) && entry.draft)).length
   const added: JournalEntry[] = []
   const retired = new Map<string, number>()
@@ -169,8 +174,8 @@ export function journalNativeChatComposerDraftChanges(
     if (entry.draft) {
       used += size
     }
-    for (const source of changes.get(entry.scopeKey)?.retire ?? []) {
-      retired.set(source, Math.max(entry.at, retired.get(source) ?? 0))
+    for (const [source, { savedAt }] of changes.get(entry.scopeKey)?.retire ?? []) {
+      retired.set(source, Math.max(savedAt, retired.get(source) ?? 0))
     }
   }
   if (added.length > 0) {

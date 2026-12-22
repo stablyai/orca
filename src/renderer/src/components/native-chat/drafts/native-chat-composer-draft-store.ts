@@ -53,6 +53,7 @@ import {
   withIndependentNativeChatComposerDraft,
   withNativeChatComposerDraftAddition
 } from './native-chat-composer-draft-addition'
+import { ownerForDraftSave } from './native-chat-pane-draft-moves'
 import { journalNativeChatComposerDraftAddition } from './native-chat-composer-draft-journal'
 
 /** Edit scopes share input machinery but never enter draft persistence. */
@@ -187,8 +188,7 @@ export function updateNativeChatComposerDraft(
   }
   // A setup's first non-empty input creates its session source; other scopes have none.
   retainLaunchDraftSource(reference)
-  // Why stamped once: a conversation never moves to another workspace, so its owner stays true.
-  const owner = current.owner ?? change.owner ?? resolveNativeChatComposerDraftOwner(scopeKey)
+  const owner = ownerForDraftSave(scopeKey, current.owner ?? change.owner)
   const record: DraftRecord = {
     text,
     ...(pastedTextFiles && Object.keys(pastedTextFiles).length ? { pastedTextFiles } : {}),

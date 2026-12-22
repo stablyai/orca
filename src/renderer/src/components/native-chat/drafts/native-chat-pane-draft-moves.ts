@@ -1,110 +1,177 @@
+import { ReverseIndexedMap } from '../../../../../shared/collections/reverse-indexed-map'
+import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import {
   deferredRemovals,
   dirtyScopes,
+  installNativeChatDraftRecord,
+  load,
+  nextSavedAt,
+  notifyScope,
+  reconcileRestoredImageChecks,
+  resolveNativeChatComposerDraftOwner,
+  unconfirmed,
   records,
   refusedScopes,
   type UnconfirmedDraftChange
 } from './native-chat-composer-draft-memory'
 import { pruneNativeChatComposerDraftJournal } from './native-chat-composer-draft-journal'
+import {
+  nativeChatComposerDraftStorage,
+  parseStoredNativeChatComposerDraft,
+  type NativeChatComposerDraftOwner
+} from './native-chat-composer-draft-storage'
+import { withNativeChatComposerDraftAddition } from './native-chat-composer-draft-addition'
+import { noteRestoredNativeChatDraft } from './native-chat-draft-attachment-staging'
 import { nativeChatDraftScopeSupportsStagedRemoteUploads } from './native-chat-draft-scope'
 
-const KEY = 'orca:nativeChatPendingPaneMoves:v1'
-type Recovery = { worktreeId: string; ptyId: string; other?: string }
+const PREFIX = 'orca:nativeChatPendingPaneMoves:v1:'
+type Recovery = { worktreeId: string; ptyId: string; executionHostId?: string }
+type Recoveries = ReverseIndexedMap<string, Recovery, string>
 const moves = new Map<string, string>()
-let startup: Map<string, Recovery> | undefined
+const checkpoints = new Map<string, string[]>()
+let startup: Recoveries | undefined
+const onLoaded = new Set<() => void>()
+
+export function onPaneDraftsLoaded(listener: () => void): () => void {
+  if (!load.hydrated) {
+    onLoaded.add(listener)
+  }
+  return () => onLoaded.delete(listener)
+}
+
+export function paneDraftsLoaded(): void {
+  for (const listener of onLoaded) {
+    listener()
+  }
+  onLoaded.clear()
+}
+
+/** Stamp older drafts on the next edit or move, only when the original route still agrees. */
+export function ownerForDraftSave(
+  scope: string,
+  owner?: NativeChatComposerDraftOwner
+): NativeChatComposerDraftOwner | undefined {
+  if (!owner || owner.panePtyId || !isPaneScope(scope)) {
+    return owner ?? resolveNativeChatComposerDraftOwner(scope)
+  }
+  const live = resolveNativeChatComposerDraftOwner(scope)
+  return live?.panePtyId &&
+    live.workspaceId === owner.workspaceId &&
+    live.executionHostId === owner.executionHostId
+    ? live
+    : owner
+}
+
+/** A different client may have moved the pane while this window was closed. */
+export function noteSavedPaneDraft(scope: string, owner?: NativeChatComposerDraftOwner): void {
+  if (!owner?.panePtyId || !isPaneScope(scope)) {
+    return
+  }
+  pendingPaneDraftRecoveries().set(scope, {
+    worktreeId: owner.workspaceId,
+    ptyId: owner.panePtyId,
+    executionHostId: owner.executionHostId
+  })
+}
 
 /** Only moves witnessed in this window can redirect unread drafts. */
 export function pendingPaneDraftMoves(): ReadonlyMap<string, string> {
   return moves
 }
 
-function readRecovery(): Map<string, Recovery> {
-  const pending = new Map<string, Recovery>()
+function rememberCheckpoint(scope: string, key: string): void {
+  const keys = checkpoints.get(scope) ?? []
+  keys.push(key)
+  checkpoints.set(scope, keys)
+}
+
+function removeCheckpoint(key: string): void {
   try {
-    const raw = localStorage.getItem(KEY)
-    const entries: unknown = raw && JSON.parse(raw)
-    if (Array.isArray(entries)) {
-      for (const entry of entries) {
-        if (!Array.isArray(entry)) {
-          continue
-        }
-        const [scope, worktreeId, ptyId, other] = entry
-        if (
-          typeof scope === 'string' &&
-          parsePaneKey(scope) &&
-          !nativeChatDraftScopeSupportsStagedRemoteUploads(scope) &&
-          typeof worktreeId === 'string' &&
-          typeof ptyId === 'string' &&
-          ptyId
-        ) {
-          const validOther =
-            typeof other === 'string' &&
-            !nativeChatDraftScopeSupportsStagedRemoteUploads(other) &&
-            parsePaneKey(other)?.leafId === parsePaneKey(scope)?.leafId
-          pending.set(scope, { worktreeId, ptyId, ...(validOther ? { other } : {}) })
-        }
+    localStorage.removeItem(key)
+  } catch {
+    // Interrupted moves are rechecked against the live pane on next launch.
+  }
+}
+
+function isPaneScope(scope: unknown): scope is string {
+  return (
+    typeof scope === 'string' &&
+    !!parsePaneKey(scope) &&
+    !nativeChatDraftScopeSupportsStagedRemoteUploads(scope)
+  )
+}
+
+function readRecovery(): Recoveries {
+  const candidates = new ReverseIndexedMap<string, Recovery, string>((value) => [value.worktreeId])
+  try {
+    for (let index = 0; index < localStorage.length; index++) {
+      const key = localStorage.key(index)
+      if (!key?.startsWith(PREFIX)) {
+        continue
+      }
+      const raw = localStorage.getItem(key)
+      let entry: unknown
+      try {
+        entry = raw && JSON.parse(raw)
+      } catch {
+        continue
+      }
+      if (!Array.isArray(entry)) {
+        continue
+      }
+      const [scope, worktreeId, ptyId, other] = entry
+      if (
+        !isPaneScope(scope) ||
+        typeof worktreeId !== 'string' ||
+        typeof ptyId !== 'string' ||
+        !ptyId
+      ) {
+        continue
+      }
+      rememberCheckpoint(scope, key)
+      candidates.set(scope, { worktreeId, ptyId })
+      if (
+        isPaneScope(other) &&
+        !candidates.has(other) &&
+        parsePaneKey(other)?.leafId === parsePaneKey(scope)?.leafId
+      ) {
+        candidates.set(other, { worktreeId, ptyId })
       }
     }
   } catch {
     // A window without local storage can still finish its observed moves.
   }
-  return pending
+  return candidates
 }
 
-function writeRecovery(pending: Map<string, Recovery>): void {
-  try {
-    if (pending.size) {
-      const entries = Array.from(pending, ([scope, { worktreeId, ptyId, other }]) => [
-        scope,
-        worktreeId,
-        ptyId,
-        other
-      ])
-      localStorage.setItem(KEY, JSON.stringify(entries))
-    } else {
-      localStorage.removeItem(KEY)
-    }
-  } catch {
-    // The saved copy stays in IndexedDB until the move commits.
-  }
+export function pendingPaneDraftRecoveries(): Recoveries {
+  return (startup ??= readRecovery())
 }
 
-/** Storage and the unload journal can hold opposite sides. Only a fresh frame chooses the owner. */
+/** Give each attempt its own key. A refusal in another window must never clear this one. */
 export function preparePaneDraftMove(
   from: string,
   worktreeId: string,
   ptyId: string | null,
   other?: string
-): void {
-  if (ptyId) {
-    const pending = readRecovery()
-    startup ??= recoveryCandidates(pending)
-    startup.delete(from)
-    const previous = pending.get(from)
-    if (
-      previous?.worktreeId !== worktreeId ||
-      previous.ptyId !== ptyId ||
-      previous.other !== other
-    ) {
-      pending.set(from, { worktreeId, ptyId, other })
-      writeRecovery(pending)
-    }
+): (() => void) | undefined {
+  if (!ptyId) {
+    return
   }
-}
-
-function recoveryCandidates(pending: Map<string, Recovery>): Map<string, Recovery> {
-  const candidates = new Map(pending)
-  for (const binding of pending.values()) {
-    if (binding.other && !candidates.has(binding.other)) {
-      candidates.set(binding.other, binding)
+  const candidates = pendingPaneDraftRecoveries()
+  const key = PREFIX + createNonSecureContextUuid()
+  try {
+    localStorage.setItem(key, JSON.stringify([from, worktreeId, ptyId, other]))
+    if (!other) {
+      return () => removeCheckpoint(key)
     }
+    rememberCheckpoint(from, key)
+  } catch {
+    // The saved copy stays in IndexedDB until the move commits.
   }
-  return candidates
-}
-
-export function pendingPaneDraftRecoveries(): ReadonlyMap<string, Recovery> {
-  return (startup ??= recoveryCandidates(readRecovery()))
+  candidates.delete(from)
+  return undefined
 }
 
 export function rememberPaneDraftMove(from: string, to: string): void {
@@ -128,16 +195,67 @@ export function rememberPaneDraftMove(from: string, to: string): void {
 }
 
 /** Only retire a source after its contents have been folded into this exact write. */
-export function retiringPaneDrafts(scope: string, at: number): string[] | undefined {
-  let retire: string[] | undefined
+export function retiringPaneDrafts(scope: string, at: number): UnconfirmedDraftChange['retire'] {
+  let retire: Map<string, { savedAt: number; unchanged: boolean }> | undefined
   for (const [source, to] of moves) {
     const removal = deferredRemovals.get(source)
-    if (to === scope && removal && at >= removal.savedAt && !records.has(source)) {
-      retire ??= []
-      retire.push(source)
+    if (
+      to === scope &&
+      removal?.copiedAt !== undefined &&
+      at >= removal.savedAt &&
+      !records.has(source)
+    ) {
+      retire ??= new Map()
+      retire.set(source, {
+        savedAt: removal.copiedAt,
+        unchanged: !removal.merged && at === removal.savedAt
+      })
     }
   }
   return retire
+}
+
+/** A different window may have edited the source, or completed the same move, since pickup. */
+export async function writeMovedPaneDraft(
+  scope: string,
+  change: UnconfirmedDraftChange,
+  retire: NonNullable<UnconfirmedDraftChange['retire']>
+): Promise<void> {
+  let result = change.draft
+  await nativeChatComposerDraftStorage().update(
+    scope,
+    (stored, sources) => {
+      for (const [key, { savedAt, unchanged }] of retire) {
+        const source = parseStoredNativeChatComposerDraft(sources.get(key))
+        const latest = source ?? (unchanged ? parseStoredNativeChatComposerDraft(stored) : null)
+        if (!latest || latest.savedAt <= savedAt) {
+          continue
+        }
+        if (!result || (unchanged && result === change.draft && retire.size === 1)) {
+          result = latest
+        } else {
+          const held = new Set(result.images.map(({ id }) => id))
+          const newer = { ...latest, images: latest.images.filter(({ id }) => !held.has(id)) }
+          result = { ...latest, ...result, ...withNativeChatComposerDraftAddition(result, newer) }
+        }
+        result = { ...result, savedAt: nextSavedAt(latest.savedAt) }
+      }
+      return result
+    },
+    retire.keys()
+  )
+  if (
+    !result ||
+    result === change.draft ||
+    unconfirmed.get(scope) !== change ||
+    dirtyScopes.has(scope)
+  ) {
+    return
+  }
+  noteRestoredNativeChatDraft(scope, result)
+  reconcileRestoredImageChecks(scope, result.images, records.get(scope)?.images ?? [])
+  installNativeChatDraftRecord(scope, result)
+  notifyScope(scope)
 }
 
 export function confirmDraftRemovals(
@@ -154,12 +272,13 @@ export function confirmDraftRemovals(
       continue
     }
     if (moves.has(source)) {
-      if (!change.retire?.includes(source)) {
+      const retired = change.retire?.get(source)
+      if (!retired || retired.savedAt !== pending.copiedAt) {
         continue
       }
       dirtyScopes.delete(source)
       refusedScopes.delete(source)
-      pruneNativeChatComposerDraftJournal(source, change.at)
+      pruneNativeChatComposerDraftJournal(source, retired.savedAt)
       forgetPaneDraftMove(source)
       channel?.postMessage({ scopeKey: source })
     } else {
@@ -173,13 +292,15 @@ export function confirmDraftRemovals(
 export function forgetPaneDraftMove(source: string): void {
   moves.delete(source)
   startup?.delete(source)
-  const pending = readRecovery()
-  if (pending.delete(source)) {
-    writeRecovery(pending)
+  for (const key of checkpoints.get(source) ?? []) {
+    removeCheckpoint(key)
   }
+  checkpoints.delete(source)
 }
 
 export function resetPaneDraftMovesForTests(): void {
+  onLoaded.clear()
   startup = undefined
+  checkpoints.clear()
   moves.clear()
 }

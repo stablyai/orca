@@ -21,7 +21,7 @@ import {
   type UnconfirmedDraftChange
 } from './native-chat-composer-draft-memory'
 import type { AppendBeforeLoad, DraftAppend } from './native-chat-composer-draft-load'
-import { confirmDraftRemovals, retiringPaneDrafts } from './native-chat-pane-draft-moves'
+import * as paneDrafts from './native-chat-pane-draft-moves'
 import {
   journalNativeChatComposerDraftChanges,
   pruneNativeChatComposerDraftJournal
@@ -83,7 +83,7 @@ function confirm(scopeKey: string, change: UnconfirmedDraftChange): void {
   }
   pruneNativeChatComposerDraftJournal(scopeKey, change.at)
   channel?.postMessage({ scopeKey })
-  if (confirmDraftRemovals(scopeKey, change, channel)) {
+  if (paneDrafts.confirmDraftRemovals(scopeKey, change, channel)) {
     flushNativeChatComposerDrafts()
   }
 }
@@ -110,13 +110,15 @@ function persist(scopeKey: string): void {
   const record = isNativeChatSetupDraft(scopeKey) ? undefined : records.get(scopeKey)
   const draft = record ? savedForm(record) : null
   const at = draft?.savedAt ?? nextSavedAt()
-  const retire = retiringPaneDrafts(scopeKey, at)
+  const retire = paneDrafts.retiringPaneDrafts(scopeKey, at)
   const change: UnconfirmedDraftChange = { draft, at, retire }
   unconfirmed.set(scopeKey, change)
   const storage = nativeChatComposerDraftStorage()
-  const write = draft
-    ? storage.write(scopeKey, draft, retire)
-    : storage.remove([scopeKey, ...(retire ?? [])])
+  const write = retire
+    ? paneDrafts.writeMovedPaneDraft(scopeKey, change, retire)
+    : draft
+      ? storage.write(scopeKey, draft)
+      : storage.remove([scopeKey])
   const written = write.then(
     () => {
       confirm(scopeKey, change)
@@ -206,7 +208,7 @@ function appendBeforeLoad(scopeKey: string, append: DraftAppend): void {
         entry.committed = true
         pruneNativeChatComposerDraftJournal(scopeKey, appendedAt)
         channel?.postMessage({ scopeKey })
-        if (confirmDraftRemovals(scopeKey, { at: appendedAt }, channel)) {
+        if (paneDrafts.confirmDraftRemovals(scopeKey, { at: appendedAt }, channel)) {
           flushNativeChatComposerDrafts()
         }
         return true

@@ -12,12 +12,7 @@ import {
   installMovedPaneDraft
 } from './native-chat-composer-draft-load'
 import { persistNativeChatComposerDraft } from './native-chat-composer-draft-persistence'
-import {
-  rememberPaneDraftMove,
-  preparePaneDraftMove,
-  pendingPaneDraftMoves,
-  forgetPaneDraftMove
-} from './native-chat-pane-draft-moves'
+import { rememberPaneDraftMove, preparePaneDraftMove } from './native-chat-pane-draft-moves'
 import {
   deferredRemovals,
   installNativeChatDraftRecord,
@@ -73,12 +68,7 @@ export function trackPaneDraftMove(
   if (!ptyId || (load.hydrated && !load.gaveUp && !records.has(from))) {
     return
   }
-  preparePaneDraftMove(from, worktreeId, ptyId)
-  return () => {
-    if (!pendingPaneDraftMoves().has(from)) {
-      forgetPaneDraftMove(from)
-    }
-  }
+  return preparePaneDraftMove(from, worktreeId, ptyId)
 }
 
 function movePendingInput(from: string, to: string): void {

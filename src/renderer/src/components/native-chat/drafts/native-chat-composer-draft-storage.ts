@@ -42,6 +42,8 @@ export type NativeChatComposerDraft = {
 export type NativeChatComposerDraftOwner = {
   readonly workspaceId: string
   readonly executionHostId: ExecutionHostId
+  /** Lets a window that missed a live move find the same terminal when it next connects. */
+  readonly panePtyId?: string
 }
 
 export type StoredNativeChatComposerDraft = NativeChatComposerDraft & {
@@ -49,21 +51,27 @@ export type StoredNativeChatComposerDraft = NativeChatComposerDraft & {
   readonly owner?: NativeChatComposerDraftOwner
 }
 
+export type DeferredDraftRemoval = {
+  destinationScope: string
+  savedAt: number
+  copiedAt?: number
+  merged?: boolean
+}
+
 /** Resolve writes/removals only after commit; reject refused persistence. */
 export type NativeChatComposerDraftStorage = {
   loadAll(): Promise<ReadonlyMap<string, unknown>>
   read(scopeKey: string): Promise<unknown>
-  /** Retire the previous pane addresses in the same transaction as the destination write. */
-  write(
-    scopeKey: string,
-    draft: StoredNativeChatComposerDraft,
-    retire?: readonly string[]
-  ): Promise<void>
+  write(scopeKey: string, draft: StoredNativeChatComposerDraft): Promise<void>
   remove(scopeKeys: readonly string[]): Promise<void>
-  /** Reads the stored record and writes what `apply` makes of it, as one change. */
+  /** Read all involved drafts, write the result and retire its sources in one transaction. */
   update(
     scopeKey: string,
-    apply: (stored: unknown) => StoredNativeChatComposerDraft | null
+    apply: (
+      stored: unknown,
+      sources: ReadonlyMap<string, unknown>
+    ) => StoredNativeChatComposerDraft | null,
+    retire?: Iterable<string>
   ): Promise<void>
 }
 
@@ -78,14 +86,11 @@ export function createMemoryNativeChatComposerDraftStorage(): NativeChatComposer
     refuseWrites: false,
     loadAll: async () => new Map(drafts),
     read: async (scopeKey: string) => drafts.get(scopeKey),
-    write: (scopeKey: string, draft: StoredNativeChatComposerDraft, retire?: readonly string[]) => {
+    write: (scopeKey: string, draft: StoredNativeChatComposerDraft) => {
       if (storage.refuseWrites) {
         return Promise.reject(new DOMException('refused', 'QuotaExceededError'))
       }
       drafts.set(scopeKey, draft)
-      for (const key of retire ?? []) {
-        drafts.delete(key)
-      }
       return Promise.resolve()
     },
     remove: (scopeKeys: readonly string[]) => {
@@ -96,12 +101,23 @@ export function createMemoryNativeChatComposerDraftStorage(): NativeChatComposer
     },
     update: (
       scopeKey: string,
-      apply: (stored: unknown) => StoredNativeChatComposerDraft | null
+      apply: (
+        stored: unknown,
+        sources: ReadonlyMap<string, unknown>
+      ) => StoredNativeChatComposerDraft | null,
+      retire?: Iterable<string>
     ) => {
       if (storage.refuseWrites) {
         return Promise.reject(new DOMException('refused', 'QuotaExceededError'))
       }
-      const next = apply(drafts.get(scopeKey))
+      const sources = new Map<string, unknown>()
+      for (const key of retire ?? []) {
+        sources.set(key, drafts.get(key))
+      }
+      const next = apply(drafts.get(scopeKey), sources)
+      for (const key of sources.keys()) {
+        drafts.delete(key)
+      }
       if (next) {
         drafts.set(scopeKey, next)
       } else {
@@ -185,8 +201,13 @@ function parseOwner(value: unknown): NativeChatComposerDraftOwner | undefined {
   }
   const { workspaceId, executionHostId } = value
   const host = typeof executionHostId === 'string' ? parseExecutionHostId(executionHostId) : null
+  const panePtyId = value.panePtyId
   return typeof workspaceId === 'string' && host
-    ? { workspaceId, executionHostId: host.id }
+    ? {
+        workspaceId,
+        executionHostId: host.id,
+        ...(typeof panePtyId === 'string' && panePtyId ? { panePtyId } : {})
+      }
     : undefined
 }
 

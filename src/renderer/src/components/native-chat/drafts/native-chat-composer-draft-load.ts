@@ -4,6 +4,9 @@ import { noteRestoredNativeChatDraft } from './native-chat-draft-attachment-stag
 import { withNativeChatComposerDraftAddition } from './native-chat-composer-draft-addition'
 import {
   forgetPaneDraftMove,
+  noteSavedPaneDraft,
+  ownerForDraftSave,
+  paneDraftsLoaded,
   pendingPaneDraftMoves,
   resetPaneDraftMovesForTests
 } from './native-chat-pane-draft-moves'
@@ -140,6 +143,7 @@ function applyLoaded(
       moved.set(scopeKey, draft)
       continue
     }
+    noteSavedPaneDraft(scopeKey, draft.owner)
     noteRestoredNativeChatDraft(scopeKey, draft)
     reconcileRestoredImageChecks(scopeKey, draft.images, records.get(scopeKey)?.images ?? [])
     installNativeChatDraftRecord(
@@ -170,11 +174,23 @@ function applyLoaded(
 /** Carry the full record, including a selection or an unsaved launch seed with no typed text. */
 export function installMovedPaneDraft(from: string, to: string, draft: DraftRecord): void {
   const current = records.get(to)
-  const savedAt = nextSavedAt()
+  const savedAt = nextSavedAt(draft.savedAt)
+  const owner = ownerForDraftSave(to, current?.owner ?? draft.owner)
   const merged = current
-    ? { ...draft, ...current, ...withNativeChatComposerDraftAddition(current, draft), savedAt }
-    : { ...draft, savedAt }
-  deferredRemovals.set(from, { destinationScope: to, savedAt })
+    ? {
+        ...draft,
+        ...current,
+        ...withNativeChatComposerDraftAddition(current, draft),
+        savedAt,
+        owner
+      }
+    : { ...draft, savedAt, owner }
+  deferredRemovals.set(from, {
+    destinationScope: to,
+    savedAt,
+    copiedAt: draft.savedAt,
+    merged: !!current
+  })
   dirtyScopes.add(from)
   dirtyScopes.add(to)
   noteRestoredNativeChatDraft(to, merged)
@@ -188,6 +204,7 @@ function finishLoading(): void {
   load.editedBeforeLoad.clear()
   load.appendsBeforeLoad.clear()
   load.deletionsBeforeLoad.length = 0
+  paneDraftsLoaded()
 }
 
 function retryLater(error: unknown): void {
