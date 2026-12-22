@@ -35,12 +35,13 @@ import {
   mergeFolderWorkspace
 } from '../folder-workspace-model'
 
-// During WSL moves, project repairs stay in memory to avoid mutating the source store.
+// Repairs stay in memory for read-only listings, and during WSL moves to avoid mutating the source store.
 function folderMetaWriter(
   store: Store,
-  repo: Repo
+  repo: Repo,
+  persist: boolean
 ): (worktreeId: string, updates: Partial<WorktreeMeta>) => WorktreeMeta {
-  if (!isWslMoveRepoBlocked(repo)) {
+  if (persist && !isWslMoveRepoBlocked(repo)) {
     return (worktreeId, updates) =>
       store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), updates)
   }
@@ -56,8 +57,8 @@ function folderMetaWriter(
   }
 }
 
-export function listFolderWorkspaces(store: Store, repo: Repo): Worktree[] {
-  const writeMeta = folderMetaWriter(store, repo)
+export function listFolderWorkspaces(store: Store, repo: Repo, persist = true): Worktree[] {
+  const writeMeta = folderMetaWriter(store, repo, persist)
   const ownerCount = store.getRepoRegistrations?.(repo.id).length ?? 1
   const { ids, metadata } = readFolderWorkspaceListing(store, repo, ownerCount)
   const ownership = getProjectHostSetupWorktreeMeta(store.getProjectHostSetups(), repo)
@@ -88,7 +89,11 @@ export function listFolderWorkspaces(store: Store, repo: Repo): Worktree[] {
 }
 
 /** A folder project's stored rows, or null when another host's metadata claims one of them. */
-export function listFolderRepoWorktrees(store: Store, repo: Repo): DetectedWorktree[] | null {
+export function listFolderRepoWorktrees(
+  store: Store,
+  repo: Repo,
+  persist = true
+): DetectedWorktree[] | null {
   const rootId = getFolderWorkspaceRootId(repo)
   const instancePrefix = `${rootId}${FOLDER_WORKSPACE_INSTANCE_SEPARATOR}`
   const folderWorkspaceIds: string[] = []
@@ -100,12 +105,20 @@ export function listFolderRepoWorktrees(store: Store, repo: Repo): DetectedWorkt
   }
   return hasConflictingStoredWorktreeOwner(store, repo, folderWorkspaceIds)
     ? null
-    : projectWorktreeLineageWithHostPeers(store, repo, buildFolderDetectedWorktrees(store, repo))
+    : projectWorktreeLineageWithHostPeers(
+        store,
+        repo,
+        buildFolderDetectedWorktrees(store, repo, persist)
+      )
 }
 
-export function buildFolderDetectedWorktrees(store: Store, repo: Repo): DetectedWorktree[] {
+export function buildFolderDetectedWorktrees(
+  store: Store,
+  repo: Repo,
+  persist = true
+): DetectedWorktree[] {
   const settings = store.getSettings()
-  const worktrees = listFolderWorkspaces(store, repo)
+  const worktrees = listFolderWorkspaces(store, repo, persist)
   const worktreeVisibilitySourceMatcher = createWorktreeVisibilitySourceMatcher(
     [repo.path, ...worktrees.map((worktree) => worktree.path)],
     resolveCustomWorktreeVisibilitySources(repo, settings.worktreeVisibilityDefaults),

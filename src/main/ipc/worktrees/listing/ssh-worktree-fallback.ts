@@ -180,21 +180,25 @@ export function buildDetectedGitWorktrees(
     store,
     repo,
     preserveFolderUpgradeWorktreePath(repo, gitWorktrees),
-    allMetaOverride
+    { allMeta: allMetaOverride, persist: true }
   )
 }
 
-/** For rows the catalog owner already put on this project's own path, so building them touches no disk. */
+/**
+ * For rows the catalog owner already put on this project's own path, so building them reads no disk.
+ * Only a listing that checked Git may `persist` what it discovers: path adoption and metadata backfill.
+ */
 export function buildDetectedCatalogWorktrees(
   store: Store,
   repo: Repo,
   gitWorktrees: GitWorktreeInfo[],
-  allMetaOverride?: Record<string, WorktreeMeta>
+  options: { allMeta?: Record<string, WorktreeMeta>; persist: boolean }
 ): DetectedWorktree[] {
+  const allMetaOverride = options.allMeta
   const settings = store.getSettings()
   const knownOrcaLayouts = buildKnownOrcaWorkspaceLayouts(settings, repo)
   const isLegacyRepoForVisibility = isLegacyRepoForExternalWorktreeVisibility(repo)
-  const adopted = adoptUnicodeVariantWorktreeMeta(store, repo, gitWorktrees)
+  const adopted = options.persist && adoptUnicodeVariantWorktreeMeta(store, repo, gitWorktrees)
   // A caller's snapshot predates the re-key.
   const allMeta =
     adopted && allMetaOverride
@@ -239,7 +243,7 @@ export function buildDetectedCatalogWorktrees(
       isLegacyRepoForVisibility,
       worktreeVisibilitySourceMatcher
     })
-    if (!detected.visible) {
+    if (!detected.visible || !options.persist) {
       return detected
     }
 

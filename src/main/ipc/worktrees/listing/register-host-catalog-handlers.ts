@@ -38,7 +38,9 @@ export function registerHostCatalogHandlers(
 ): void {
   const { store } = context
 
-  ipc.handle('worktrees:listKnownLocal', () => listKnownLocalWorktrees(store))
+  ipc.handle('worktrees:listKnownLocal', (_event, args: { repoIds: string[] }) =>
+    listKnownLocalWorktrees(store, args.repoIds)
+  )
 
   ipc.handle(
     'worktrees:listKnownForExecutionHost',

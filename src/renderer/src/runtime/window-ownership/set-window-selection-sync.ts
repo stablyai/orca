@@ -43,6 +43,7 @@ function pickOwnedWorktree(
       if (
         worktree.id === excludedId ||
         worktree.isArchived ||
+        worktree.unverified ||
         isWorktreeRetiredByRemoval(worktree) ||
         getDeleteStateForWorktreeHost(worktree, state.deleteStateByWorktreeId)?.isDeleting ||
         !isWorkspaceOwnedByThisWindow(worktree.id, worktree.hostId)

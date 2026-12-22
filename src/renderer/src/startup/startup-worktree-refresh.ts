@@ -50,8 +50,8 @@ export async function refreshStartupWorktrees(
   }
   const scanRepos = useAppStore.getState().repos
   // The scan starts after the known rows land, so it compares against them like any later refresh.
-  const localRefresh = showKnownLocalWorktrees(useAppStore.setState).then(() =>
-    refreshHost('local')
+  const localRefresh = showKnownLocalWorktrees(useAppStore.setState, useAppStore.getState).then(
+    () => refreshHost('local')
   )
   let catalogsSucceeded = true
   try {

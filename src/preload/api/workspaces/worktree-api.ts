@@ -74,8 +74,8 @@ export type WorktreeApi = {
     ): Promise<HostQualifiedDetectedWorktreeResult | DetectedWorktreeListResult>
     (args: LegacyDetectedWorktreeRequest): Promise<DetectedWorktreeListResult>
   }
-  /** This computer's projects as last listed, without a scan; absent where the window has no main. */
-  listKnownLocal?: () => Promise<DetectedWorktreeListResult[]>
+  /** These local projects as last listed, without a scan; absent where the window has no main. */
+  listKnownLocal?: (args: { repoIds: string[] }) => Promise<DetectedWorktreeListResult[]>
   listKnownForExecutionHost?: (
     args: ListKnownWorktreesForExecutionHostArgs
   ) => Promise<HostQualifiedKnownWorktreeResult>

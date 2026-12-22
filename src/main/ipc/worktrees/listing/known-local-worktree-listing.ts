@@ -11,6 +11,7 @@ import type {
 import { composeWorktreeId } from '../../../../shared/worktree/id'
 import type { Store } from '../../../persistence/loading-store/store'
 import { resolveWorktreeScanRuntime } from '../../../runtime/workspaces/catalog/runtime-worktree-scan-cache'
+import { getLocalWorktreeCatalogVersion } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import { peekWorktreeCatalog } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
 import { withoutInFlightWorktreeCreates } from '../../../workspaces/creation/worktree-create-in-flight'
 import { resolveLocalProjectRuntimesForRepos } from '../../../workspaces/execution-host/local-project-runtime-resolution'
@@ -23,13 +24,19 @@ import { buildDetectedCatalogWorktrees } from './ssh-worktree-fallback'
 import { findExactRepoOwner, hasConflictingStoredWorktreeOwner } from './worktree-host-ownership'
 
 /**
- * This computer's projects as last listed, without scanning. Projects that need a scan to answer
- * (never listed, changed since, last scan failed) are left out. Never authoritative.
+ * The visible rows of these local projects as last listed, without scanning or writing anything.
+ * Projects that need a scan to answer (never listed, changed since, last scan failed) are left out.
  */
-export function listKnownLocalWorktrees(store: Store): DetectedWorktreeListResult[] {
+export function listKnownLocalWorktrees(
+  store: Store,
+  repoIds: readonly string[]
+): DetectedWorktreeListResult[] {
+  const requested = new Set(repoIds)
   const repos = store
     .getRepos()
-    .filter((repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID)
+    .filter(
+      (repo) => requested.has(repo.id) && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+    )
   const runtimes = resolveLocalProjectRuntimesForRepos(store, repos)
   const allMeta = store.getAllWorktreeMeta()
   const pendingRemovals = snapshotPendingWorktreeRemovals()
@@ -44,7 +51,7 @@ export function listKnownLocalWorktrees(store: Store): DetectedWorktreeListResul
     return hasConflictingStoredWorktreeOwner(store, repo, ids)
       ? null
       : projectPendingWorktreeRemovals(
-          buildDetectedCatalogWorktrees(store, repo, rows, allMeta),
+          buildDetectedCatalogWorktrees(store, repo, rows, { allMeta, persist: false }),
           (worktree) => worktree.id,
           true,
           pendingRemovals
@@ -55,13 +62,17 @@ export function listKnownLocalWorktrees(store: Store): DetectedWorktreeListResul
     if (!findExactRepoOwner(store, repo.id, LOCAL_EXECUTION_HOST_ID)) {
       continue
     }
-    const worktrees = isFolderRepo(repo) ? listFolderRepoWorktrees(store, repo) : listGitRows(repo)
-    if (worktrees) {
+    const rows = isFolderRepo(repo)
+      ? listFolderRepoWorktrees(store, repo, false)
+      : listGitRows(repo)
+    const worktrees = rows?.filter((worktree) => worktree.visible)
+    if (worktrees?.length) {
       known.push({
         repoId: repo.id,
         repoKind: getRepoKind(repo),
         authoritative: false,
         source: 'git',
+        catalogVersion: getLocalWorktreeCatalogVersion(repo.id),
         worktrees
       })
     }

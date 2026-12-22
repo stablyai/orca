@@ -12,10 +12,14 @@ import { gitListingDrivePathSpelling } from '../../../git/worktrees/catalog/work
 import type { Store } from '../../../persistence/loading-store/store'
 import { mergeWorktreeMetaForWrite } from '../../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
 import { partialRuntimeStore } from '../../../runtime/construction/test-context/runtime-store-partial-fixture'
+import { resolveWorktreeScanRuntime } from '../../../runtime/workspaces/catalog/runtime-worktree-scan-cache'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { setWorktreeCatalogRouteResolver } from '../../../workspaces/catalog/repo-worktree-catalog-route'
 import { listDetectedWorktreesForCapturedRepo } from './detected-provider-listing'
-import { invalidateDetectedWorktreeScanCache } from './detected-worktree-scan-cache'
+import {
+  invalidateDetectedWorktreeScanCache,
+  readDesktopWorktreeCatalog
+} from './detected-worktree-scan-cache'
 import { listKnownLocalWorktrees } from './known-local-worktree-listing'
 
 const git = promisify(execFile)
@@ -55,7 +59,7 @@ it('answers from the last good scan only, and never as proof of what exists', as
   const store = fixtureStore as unknown as Store
   const scan = () => listDetectedWorktreesForCapturedRepo(store, repo, () => true)
   const knownPaths = () =>
-    listKnownLocalWorktrees(store).map((result) => [
+    listKnownLocalWorktrees(store, [repo.id, remote.id]).map((result) => [
       result.repoId,
       result.authoritative,
       result.worktrees.map((worktree) => worktree.path)
@@ -93,3 +97,66 @@ it('answers from the last good scan only, and never as proof of what exists', as
     await removeTree(scratch)
   }
 }, 30_000)
+
+it('writes nothing while reading, and sends only visible rows of the requested projects', async () => {
+  const scratch = await realpath(await mkdtemp(join(tmpdir(), 'orca-known-read-only-')))
+  const repoPath = gitListingDrivePathSpelling(join(scratch, 'project'))
+  const hiddenPath = gitListingDrivePathSpelling(join(scratch, 'hidden'))
+  const accentedPath = gitListingDrivePathSpelling(join(scratch, 'caf\u00e9'))
+  const repo: Repo = {
+    id: 'read-only',
+    path: repoPath,
+    displayName: 'Project',
+    badgeColor: 'blue',
+    addedAt: 0,
+    kind: 'git',
+    externalWorktreeVisibility: 'hide'
+  }
+  const folder: Repo = { ...repo, id: 'read-only-folder', path: scratch, kind: 'folder' }
+  const unrequested: Repo = { ...folder, id: 'unrequested' }
+  const repos = [repo, folder, unrequested]
+  // Saved under the path spelling an older build wrote; a normal listing moves it.
+  const staleId = composeWorktreeId(repo.id, accentedPath.normalize('NFD'))
+  const metadata: Record<string, WorktreeMeta> = {
+    [staleId]: mergeWorktreeMetaForWrite(undefined, { displayName: 'Old spelling' })
+  }
+  const setWorktreeMeta = vi.fn(() => mergeWorktreeMetaForWrite(undefined, {}))
+  const adoptWorktreeIdentity = vi.fn(() => true)
+  const fixtureStore = {
+    ...partialRuntimeStore({
+      getRepos: () => repos,
+      getRepo: (id) => repos.find((row) => row.id === id),
+      getProjectHostSetups: () => [],
+      getAllWorktreeMeta: () => metadata,
+      setWorktreeMeta,
+      getSettings: () => ({ workspaceDir: join(scratch, 'orca-workspaces') })
+    }),
+    adoptWorktreeIdentity
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The fixture provides the store reads and metadata writes used by these listings.
+  const store = fixtureStore as unknown as Store
+  setWorktreeCatalogRouteResolver(null)
+  try {
+    await mkdir(repoPath)
+    const identity = ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid']
+    await git('git', ['init', '-qb', 'main'], { cwd: repoPath })
+    await git('git', [...identity, 'commit', '--allow-empty', '-qm', 'seed'], { cwd: repoPath })
+    await git('git', ['worktree', 'add', '-qb', 'hidden', hiddenPath], { cwd: repoPath })
+    await git('git', ['worktree', 'add', '-qb', 'accented', accentedPath], { cwd: repoPath })
+    // Background readers warm the catalog without the sidebar listing's discovery writes.
+    const { runtimeKey } = resolveWorktreeScanRuntime(store, repo)
+    await readDesktopWorktreeCatalog(store, repo, runtimeKey, {}, false)
+
+    const known = listKnownLocalWorktrees(store, [repo.id, folder.id])
+    expect(
+      known.map((result) => [result.repoId, result.worktrees.map((worktree) => worktree.path)])
+    ).toEqual([
+      [repo.id, [repoPath]],
+      [folder.id, [scratch]]
+    ])
+    expect(setWorktreeMeta).not.toHaveBeenCalled()
+    expect(adoptWorktreeIdentity).not.toHaveBeenCalled()
+  } finally {
+    await removeTree(scratch)
+  }
+})
