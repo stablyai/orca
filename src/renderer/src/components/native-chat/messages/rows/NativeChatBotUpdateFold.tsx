@@ -65,11 +65,14 @@ function foldMarks(updates: readonly NativeChatMessage[], t: Translate): NativeC
   return picked.toReversed()
 }
 
-type FoldAvatarHost = { key: string; message: NativeChatMessage }
+type FoldSenderDialog = { key: string; message: NativeChatMessage }
 
 /** Newest agent message per distinct sender: the closed fold's dialog hosts, kept apart from the
  *  representative marks so a newer sender replacing a mark cannot orphan an open dialog. */
-function foldAvatarHosts(updates: readonly NativeChatMessage[], t: Translate): FoldAvatarHost[] {
+function foldSenderDialogs(
+  updates: readonly NativeChatMessage[],
+  t: Translate
+): FoldSenderDialog[] {
   const bySender = new Map<string, NativeChatMessage>()
   for (const message of updates) {
     if (!message.from || nativeChatBotUpdateLine(message, t).mark !== 'agent') {
@@ -139,7 +142,7 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
   const transcriptScroll = useContext(NativeChatTranscriptScrollContext)
   const count = useMemo(() => nativeChatBotFoldCount(updates), [updates])
   const liveMarks = useMemo(() => foldMarks(updates, t), [updates, t])
-  const avatarHosts = useMemo(() => foldAvatarHosts(updates, t), [updates, t])
+  const senderDialogs = useMemo(() => foldSenderDialogs(updates, t), [updates, t])
   const head = useNativeChatCalmFoldHead(count, updates.at(-1)!, liveMarks)
   const [shownMember, setShownMember] = useState<string>()
   const revealKey =
@@ -247,7 +250,7 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
         <NativeChatTimelineRightSlot kind="chevron" open={open} revealOnHover />
       </div>
       {markEnlargeKey
-        ? avatarHosts.map(({ key, message }) => (
+        ? senderDialogs.map(({ key, message }) => (
             <span key={key} hidden>
               <NativeChatAgentMessageMark
                 message={message}
