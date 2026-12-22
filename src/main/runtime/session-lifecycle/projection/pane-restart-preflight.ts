@@ -1,6 +1,7 @@
 import { isResumableTuiAgent } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { WorktreeSleepResumeCapture } from '../../terminal/stop/worktree-sleep-resume-records'
+import { indexedPaneBinding } from './stored-pane-binding'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { localAgentHostPlatform } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -31,14 +32,23 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
     const { tabId, leafId } = pane
     const { worktreeId } = pty
     const resumed = { agent, providerSession: session }
-    const refusal = () =>
-      this.restartRefusalBeforeStop(pty) ??
-      (!this.isRestoredPaneBoundTo({ worktreeId, tabId, leafId }, pty.ptyId)
+    const refusal = () => {
+      if (!this.terminalViewSubscribers.everyRemoteViewFollowsHostRespawn(pty.ptyId)) {
+        return 'viewer_cannot_follow'
+      }
+      const ref = { worktreeId, tabId, leafId }
+      const local = this.store?.getWorkspaceSession?.('local')
+      const localBinding = local?.terminalLayoutsByTabId?.[tabId]?.ptyIdsByLeafId?.[leafId]
+      return (localBinding && indexedPaneBinding(ref, local) !== pty.ptyId) ||
+        indexedPaneBinding(ref, this.getWorkspaceSessionForWorktree(worktreeId), this.store) !==
+          pty.ptyId
         ? 'saved_layout_differs'
-        : this.agentPaneRestartsByPaneKey.has(`${worktreeId}\0${tabId}\0${leafId}`) ||
-            this.agentSessionResumeClaims.isHeld(resumed)
-          ? 'busy'
-          : null)
+        : this.agentPaneRestartsByPaneKey.has(`${worktreeId}\0${tabId}\0${leafId}`)
+          ? 'restart_in_progress'
+          : this.agentSessionResumeClaims.isHeld(resumed)
+            ? 'resume_in_progress'
+            : null
+    }
     const rejected = refusal()
     if (rejected) {
       return rejected
@@ -58,7 +68,11 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
     if (exact && !providerSession) {
       return null
     }
-    return this.resolveTerminalWorkspaceLaunchScope(`id:${physicalWorkspaceOf(pty.worktreeId)}`)
+    return this.resolveTerminalWorkspaceLaunchScope(
+      `id:${physicalWorkspaceOf(pty.worktreeId)}`,
+      undefined,
+      exact ? { readOnly: true } : undefined
+    )
       .then((workspace) => {
         if (exact && workspace.connectionId) {
           return null
@@ -88,7 +102,6 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
       .catch(() => null)
   }
 }
-
 // A detached pane can have exact adapter evidence but no hook row left to capture.
 export function retainManualResume(
   capture: WorktreeSleepResumeCapture | null,
