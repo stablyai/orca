@@ -58,8 +58,8 @@ export type PublicKnownRuntimeEnvironment = Omit<KnownRuntimeEnvironment, 'endpo
   endpoints: PublicRuntimeAccessEndpoint[]
   /** Digest of the host's persisted E2EE public key, which its pairing handshake proves. */
   hostKeyFingerprint?: string
-  /** Another saved SSH-managed entry shares this server's canonical host key (via findManagedSshTwin). */
-  hasManagedSshTwin?: boolean
+  /** Orchestration peer fingerprint (base64url SHA-256 of raw host public key bytes) for direct pairings. */
+  peerFingerprint?: string
 }
 
 /** `serverStop` only for a host whose owning service stops a server (a WSL host, E11). */
@@ -88,6 +88,7 @@ export function createEnvironmentFromPairingOffer(args: {
   now: number
   offer: PairingOffer
   runtimeId?: string | null
+  hostPlatform?: NodeJS.Platform
   source?: RuntimeEnvironmentSource
   connectionDependency?: 'ssh-tunnel'
 }): KnownRuntimeEnvironment {
@@ -101,6 +102,7 @@ export function createEnvironmentFromPairingOffer(args: {
     ...(args.offer.pairedDeviceId ? { pairedDeviceId: args.offer.pairedDeviceId } : {}),
     lastUsedAt: null,
     runtimeId: args.runtimeId ?? null,
+    ...(args.hostPlatform ? { hostPlatform: args.hostPlatform } : {}),
     ...(args.source ? { source: args.source } : {}),
     ...(args.connectionDependency ? { connectionDependency: args.connectionDependency } : {}),
     endpoints: [

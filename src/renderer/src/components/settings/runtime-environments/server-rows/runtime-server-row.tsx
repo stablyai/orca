@@ -40,8 +40,10 @@ import {
   managedServerHasConfirmation,
   ManagedServerMenuItems,
   managedServerHasPrimaryAction,
+  managedServerHasUpdateAction,
   managedServerForgettable,
-  ManagedServerPrimaryAction
+  ManagedServerPrimaryAction,
+  ManagedServerUpdateAction
 } from '../managed-servers/managed-server-row-content'
 import type { ManagedServerLifecycle } from '../managed-servers/use-managed-server-lifecycle'
 import { openRemoteServerUpdateDialog } from '../updates/RemoteServerUpdateDialog'
@@ -89,7 +91,7 @@ type RuntimeServerRowProps = {
 export function RuntimeServerRow({
   environment,
   duplicateOfNames = NO_DUPLICATES,
-  hasManagedSshTwin = environment.hasManagedSshTwin ?? false,
+  hasManagedSshTwin = false,
   details,
   isActive,
   remoteUpdate,
@@ -128,7 +130,7 @@ export function RuntimeServerRow({
   const canConnect = !(row.accessRevoked && repairable)
   const updateActionable = remoteUpdate?.phase === 'available' || remoteUpdate?.phase === 'failed'
   const deployment = getOrcadSshDeployment(environment)
-  // Solo SSH-managed deployments are decommissioned via Stop/Forget; Remove only drops non-managed servers or redundant SSH-managed twins.
+  // The backend refuses to remove a solo SSH-managed server; Stop and Forget decommission it.
   const canRemove = !deployment || hasManagedSshTwin
   const sshAccess = environment.sshAccess
   const pendingSshAccess = environment.pendingSshAccessOperation
@@ -137,8 +139,8 @@ export function RuntimeServerRow({
   const needsRecheck =
     row.connectionState === 'runtime-unavailable' ||
     row.connectionState === 'workspace-window-closed'
-  // Updates live in the row menu and the list's Update all, so the row keeps only recovery actions.
-  const primary: 'managed' | 'repair' | 'connect' | 'retry' | 'recheck' | null =
+  // Recovery wins ahead of Connect/Retry; healthy outdated SSH-managed rows show Update inline.
+  const primary: 'managed' | 'repair' | 'connect' | 'retry' | 'recheck' | 'managed-update' | null =
     managed && managedServerHasPrimaryAction(managed)
       ? 'managed'
       : row.accessRevoked && repairable
@@ -150,7 +152,9 @@ export function RuntimeServerRow({
             : 'connect'
           : needsRecheck && onRecheck
             ? 'recheck'
-            : null
+            : managed && managedServerHasUpdateAction(managed)
+              ? 'managed-update'
+              : null
 
   const status: ServerRowStatus = getRuntimeServerStatusIndicator(
     {
@@ -230,6 +234,8 @@ export function RuntimeServerRow({
   const primaryAction =
     primary === 'managed' && managed ? (
       <ManagedServerPrimaryAction lifecycle={managed} />
+    ) : primary === 'managed-update' && managed ? (
+      <ManagedServerUpdateAction lifecycle={managed} />
     ) : primary === 'repair' ? (
       <Button
         ref={repairTriggerRef}
@@ -325,7 +331,7 @@ export function RuntimeServerRow({
         menuTriggerRef={menuTriggerRef}
         menuItems={
           <RuntimeServerRowMenuItems
-            showUpdate={updateActionable}
+            showUpdate={updateActionable && !managed}
             updateDisabled={
               remoteServerUpdatesRunning || isRemoteServerUpdateInFlight(remoteUpdate)
             }

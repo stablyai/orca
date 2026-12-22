@@ -137,6 +137,7 @@ describe('group room seat automation caller authorization', () => {
       bots: { list: () => [BOT_A, BOT_B] },
       getRuntimeId: () => 'test-runtime',
       getOrchestrationDb: () => db,
+      getExistingOrchestrationDb: () => db,
       listAutomationRuns: () => [],
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
       automationOwnerPrecondition: () => null,

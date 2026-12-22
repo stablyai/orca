@@ -18,7 +18,7 @@ import {
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { readSavedRuntimeEnvironmentIds } from '../runtime-environments/catalog/runtime-environment-saved-ids'
 import { listPendingManagedOrcadMigrations } from '../../managed-server/lifecycle/orcad-managed-migration-status'
-import { closeOrcadManagedTunnel } from '../../managed-server/lifecycle/orcad-managed-tunnel'
+import { loadedManagedOrcadTunnels } from '../../managed-server/lifecycle/orcad-managed-loaded-state'
 import { rotateSshProviderAuthority } from '../../ssh/connection/authority/ssh-provider-authority'
 import {
   getSshTargetRegistryStore,
@@ -173,7 +173,7 @@ function updateSshTarget(id: string, updates: SshTargetUpdateInput): SshTarget |
       !allowsDirectSshRelay(updated) &&
       (!before || fingerprintRuntimeSshTarget(before) !== fingerprintRuntimeSshTarget(updated))
     void runTargetLifecycle(id, async () => {
-      await closeOrcadManagedTunnel(environmentId)
+      await loadedManagedOrcadTunnels()?.close(environmentId)
       if (redial) {
         await connectionManager?.disconnect(id)
       }

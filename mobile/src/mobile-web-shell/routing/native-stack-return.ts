@@ -60,9 +60,13 @@ function exactKey({ segments, query }: HrefParts): string {
   return JSON.stringify([segments, params])
 }
 
-// A session is its path and executionHost; paneKey, name and standalone ride on the entry without naming another one.
+// A session is its path, executionHost and peer; paneKey, name and standalone do not name another one.
 function sessionKey({ segments, query }: HrefParts): string {
-  return JSON.stringify([segments, query.get('executionHost') ?? ''])
+  return JSON.stringify([
+    segments,
+    query.get('executionHost') ?? '',
+    query.get('expectedPeerFingerprint') ?? ''
+  ])
 }
 
 function routeParts(route: NativeStackRoute, parentNames: readonly string[]): HrefParts | null {

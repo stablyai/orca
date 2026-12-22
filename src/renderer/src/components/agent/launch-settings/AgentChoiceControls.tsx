@@ -1,5 +1,6 @@
 import { modelMenuOptions } from '../../../../../shared/agent-session/options/view/model-menu-options'
 import { orderEffortLevels } from '../../../../../shared/agent-session/options/view/effort-level-order'
+import { savedModelLabel } from '../../../../../shared/agent-session/options/model-catalog/model-id-label'
 import type {
   AgentChoicePatch,
   AgentDedicatedChoices
@@ -25,12 +26,14 @@ import { AgentChoiceMenu } from './AgentChoiceMenu'
 import { sourceControlActionRouteHint } from './agent-choice-route-hint'
 import { useTranslate } from '@/i18n/use-translate'
 import {
-  nativeChatSessionChoiceLabel,
   nativeChatSessionOptionLabel,
   sayNativeChatSessionOptionEnglish,
   type NativeChatSessionOptionSay
 } from '../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
-import { sayNativeChatSessionOptionTranslated } from '@/components/native-chat/session/options/controls/native-chat-session-option-labels-text'
+import {
+  sayNativeChatSessionOptionTranslated,
+  translatedSessionChoiceLabel
+} from '@/components/native-chat/session/options/controls/native-chat-session-option-labels-text'
 import { modelPickerSections } from '../../../../../shared/agent-session/options/model-catalog/legacy-agent-models'
 
 const AGENT_DEFAULT_VALUE = '__agent_default__'
@@ -186,7 +189,9 @@ export function AgentChoiceFields({
               label,
               ...(legacy ? { legacy } : {})
             })),
-            ...(unlistedModel ? [{ value: unlistedModel, label: unlistedModel }] : [])
+            ...(unlistedModel
+              ? [{ value: unlistedModel, label: savedModelLabel(agent, unlistedModel) }]
+              : [])
           ]}
           onChange={(model) => onSelect({ model: model === AGENT_DEFAULT_VALUE ? null : model })}
         />
@@ -223,9 +228,7 @@ export function AgentChoiceFields({
           option.kind.type === 'select'
             ? option.kind.choices.map((choice) => ({
                 ...choice,
-                label: translatedCatalogLabel(choice.label, (say) =>
-                  nativeChatSessionChoiceLabel(choice, say, option.id)
-                )
+                label: translatedSessionChoiceLabel(choice, option.id)
               }))
             : [
                 {

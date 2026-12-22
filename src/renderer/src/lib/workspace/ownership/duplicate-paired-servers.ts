@@ -47,35 +47,19 @@ export function duplicatePairedServerNames(
     : []
 }
 
-/**
- * Whether another saved SSH-managed entry shares this server's host key, so Remove can drop
- * this redundant entry without leaving the host unmanaged (matches findManagedSshTwin).
- */
+/** Renderer view of `findManagedSshTwin`: `peerFingerprint` hashes the decoded key, so Base64 spelling is irrelevant. */
 export function hasManagedSshTwin(
   environments: readonly Pick<
     PublicKnownRuntimeEnvironment,
-    'id' | 'hostKeyFingerprint' | 'orcadDeployment' | 'hasManagedSshTwin'
+    'id' | 'peerFingerprint' | 'orcadDeployment'
   >[],
   environmentId: string
 ): boolean {
-  const self = environments.find((environment) => environment.id === environmentId)
-  if (!self || !getOrcadSshDeployment(self)) {
-    return false
-  }
-  // Prefer the backend's canonical twin verdict when present (handles padded/unpadded and
-  // URL-safe Base64 key spellings and multi-endpoint entries without altering fingerprints).
-  if (typeof self.hasManagedSshTwin === 'boolean') {
-    return self.hasManagedSshTwin
-  }
-  const key = self.hostKeyFingerprint
-  if (!key) {
-    return false
-  }
-  return environments.some(
-    (other) =>
-      other.id !== environmentId &&
-      other.hostKeyFingerprint === key &&
-      getOrcadSshDeployment(other) !== undefined
+  const managed = environments.filter((environment) => getOrcadSshDeployment(environment))
+  const key = managed.find((environment) => environment.id === environmentId)?.peerFingerprint
+  return (
+    key !== undefined &&
+    managed.some((other) => other.id !== environmentId && other.peerFingerprint === key)
   )
 }
 

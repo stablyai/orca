@@ -4,7 +4,10 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { PRComment } from '../../../../shared/github/comments/comment-types'
 import { mapGraphQLReactionGroups } from '../../comments/comment-reactions'
-import { tailDiffHunk } from '../../../../shared/github/comments/pr-comment-diff-hunk'
+import {
+  tailDiffHunk,
+  tailOriginalDiffHunk
+} from '../../../../shared/github/comments/pr-comment-diff-hunk'
 import { viewerAuthorship } from '../../../source-control/comment-viewer-authorship'
 
 const commentSchema = lazyZodSchema(() =>
@@ -46,6 +49,7 @@ const threadSchema = lazyZodSchema(() =>
     originalLine: z.number().nullable(),
     originalStartLine: z.number().nullable(),
     diffSide: z.string().nullish().catch(undefined),
+    startDiffSide: z.string().nullish().catch(undefined),
     rootHunk: z
       .object({ nodes: z.array(z.object({ diffHunk: z.string().nullish() }).nullable()) })
       .nullish()
@@ -219,10 +223,7 @@ export async function mapPRConversationSources(sources: PRConversationSources): 
       for (const c of thread.comments.nodes.filter(hasDatabaseId)) {
         reviewComments.push(
           Object.assign(await mapGraphQLComment(c), {
-            // Left-side threads count old-file lines, which the shared tail numbering cannot place.
-            ...(c === thread.comments.nodes[0] && thread.diffSide !== 'LEFT'
-              ? rootDiffHunk(thread.rootHunk)
-              : {}),
+            ...(c === thread.comments.nodes[0] ? rootDiffHunk(thread) : {}),
             path: c.path,
             threadId: thread.id,
             isResolved: thread.isResolved,
@@ -238,11 +239,30 @@ export async function mapPRConversationSources(sources: PRConversationSources): 
   return { issueComments, reviewSummaries, reviewComments }
 }
 
-function rootDiffHunk(
-  rootHunk: { nodes: ({ diffHunk?: string | null } | null)[] } | null | undefined
-): { diffHunk?: string } {
-  const diffHunk = tailDiffHunk(rootHunk?.nodes[0]?.diffHunk)
-  return diffHunk ? { diffHunk } : {}
+function rootDiffHunk(thread: PRReviewThread): Pick<PRComment, 'diffHunk' | 'originalDiffHunk'> {
+  const hunk = thread.rootHunk?.nodes[0]?.diffHunk
+  if (thread.diffSide !== 'LEFT') {
+    const diffHunk = tailDiffHunk(hunk)
+    return diffHunk ? { diffHunk } : {}
+  }
+
+  const { line, startLine, originalLine, originalStartLine, startDiffSide } = thread
+  // GitHub can repeat the current line on a single deletion while leaving its original start unset.
+  const repeatedStart = startLine === line && originalStartLine === null && startDiffSide === null
+  const matchesOriginal =
+    line === originalLine && (startLine === originalStartLine || repeatedStart)
+  const outdated = line === null && startLine === null
+  const startsOnLeft =
+    startDiffSide === 'LEFT' || (startDiffSide == null && originalStartLine === null)
+  if (originalLine === null || (!matchesOriginal && !outdated) || !startsOnLeft) {
+    return {}
+  }
+  const originalDiffHunk = tailOriginalDiffHunk(
+    hunk,
+    originalLine,
+    originalStartLine ?? originalLine
+  )
+  return originalDiffHunk ? { originalDiffHunk } : {}
 }
 
 const restCommentSchema = lazyZodSchema(() =>
