@@ -120,7 +120,7 @@ export function applyBrowserPasswordFill(
     reason
   })
   const target = context.resolveField(request.fieldToken)
-  const form = target?.isConnected ? context.scanner.scanFormOf(target) : null
+  const form = target?.isConnected ? context.scanner.scanFormOf(target, 'picker') : null
   if (!target || !form) {
     return refuse('field-gone')
   }
@@ -149,7 +149,7 @@ export function applyBrowserPasswordFill(
     }
     writeValue(usernameInput, request.username)
     context.recordFilledValue(usernameInput, request.username)
-    return { requestId: request.requestId, ok: true }
+    return { requestId: request.requestId, ok: true, pickerOnly: parsed.pickerOnly }
   }
   if (refusal) {
     return refuse(refusal)

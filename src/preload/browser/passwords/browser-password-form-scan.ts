@@ -40,7 +40,7 @@ export type BrowserPasswordFormScanner = {
   /** True when any connected input toggled away from `type=password` is currently rendered. */
   hasVisibleToggledPassword: () => boolean
   scan: () => ScannedPasswordForm[]
-  scanFormOf: (input: HTMLInputElement) => ScannedPasswordForm | null
+  scanFormOf: (input: HTMLInputElement, purpose?: 'picker') => ScannedPasswordForm | null
   summaryOf: (form: ScannedPasswordForm) => BrowserPasswordFormSummary
 }
 
@@ -100,30 +100,34 @@ function controlText(element: Element): string {
 
 function formTextOf(root: BrowserPasswordFormRoot): string {
   if (root instanceof HTMLFormElement) {
-    const controls = root.querySelectorAll<HTMLInputElement | HTMLButtonElement>(
-      'button[aria-label], input[type="submit"], input[type="button"]'
+    const buttonValues = Array.from(
+      root.querySelectorAll('input[type="submit"], input[type="button"]')
     )
-    const text = [(root.textContent ?? '').slice(0, FORM_TEXT_LIMIT)]
-    let labels = 0
-    for (const button of controls) {
-      if (button instanceof HTMLInputElement) {
-        text.push(button.value)
-      }
-      if (labels < BUTTON_LIMIT && button.type === 'submit' && button.form === root) {
-        const label = button.getAttribute('aria-label')
-        if (label) {
-          text.push(label.slice(0, 100))
-          labels++
-        }
-      }
-    }
-    return text.join(' ').toLowerCase()
+      .map(controlText)
+      .join(' ')
+    return `${(root.textContent ?? '').slice(0, FORM_TEXT_LIMIT)} ${buttonValues}`.toLowerCase()
   }
   return Array.from(root.querySelectorAll(BUTTON_SELECTOR))
     .slice(0, BUTTON_LIMIT)
     .map((button) => controlText(button).slice(0, 100))
     .join(' ')
     .toLowerCase()
+}
+
+function submitLabels(form: HTMLFormElement): string {
+  const labels: string[] = []
+  const buttons = form.querySelectorAll<HTMLButtonElement | HTMLInputElement>(
+    'button[aria-label], input[type="submit"][aria-label]'
+  )
+  for (const button of buttons) {
+    if (button.type === 'submit' && button.form === form) {
+      labels.push(button.getAttribute('aria-label')?.slice(0, 100) ?? '')
+      if (labels.length === BUTTON_LIMIT) {
+        break
+      }
+    }
+  }
+  return labels.join('\n')
 }
 
 function labelTextOf(input: HTMLInputElement): string {
@@ -249,13 +253,16 @@ export function createBrowserPasswordFormScanner(
 
   const parseGroup = (
     root: BrowserPasswordFormRoot,
-    inputs: readonly HTMLInputElement[]
+    inputs: readonly HTMLInputElement[],
+    purpose?: 'picker'
   ): ScannedPasswordForm | null => {
     const fields = inputs.map(describe).filter((field): field is DomPasswordField => field !== null)
     if (fields.length === 0) {
       return null
     }
-    const parsed = parsePasswordForm({ fields, text: formTextOf(root) })
+    const pickerLabels =
+      purpose === 'picker' && root instanceof HTMLFormElement ? () => submitLabels(root) : undefined
+    const parsed = parsePasswordForm({ fields, text: formTextOf(root), pickerLabels })
     return parsed ? { root, signature: formSignatures.tokenFor(root), parsed } : null
   }
 
@@ -308,9 +315,9 @@ export function createBrowserPasswordFormScanner(
       }
       return forms
     },
-    scanFormOf(input) {
+    scanFormOf(input, purpose) {
       const root = formRootOf(input)
-      return parseGroup(root, groupInputs().get(root) ?? [])
+      return parseGroup(root, groupInputs().get(root) ?? [], purpose)
     },
     summaryOf(form) {
       const { parsed } = form

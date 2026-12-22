@@ -92,7 +92,7 @@ export function createBrowserPasswordFocusTracker(
         return
       }
       const input = inputFromEvent(event)
-      const form = input ? context.scanner.scanFormOf(input) : null
+      const form = input ? context.scanner.scanFormOf(input, 'picker') : null
       const role = input && form ? fieldRoleOf(form, input) : null
       // Saved logins would be the wrong offer on a form that creates an account.
       if (!input || !form || !role || form.parsed.kind === 'signup') {

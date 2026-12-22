@@ -182,7 +182,11 @@ function installGuestHandlers(): void {
       clearFocus(context.state)
     }
   })
-  onGuest(channels.fillResult, readBrowserPasswordFillResult, (_ctx, result) => {
+  onGuest(channels.fillResult, readBrowserPasswordFillResult, (ctx, result) => {
+    // A late fill still replaces the previous account, even after the picker timed out.
+    if (result.pickerOnly) {
+      ctx.state.tracker.clearUsername(ctx.origin)
+    }
     const pending = pendingFills.get(result.requestId)
     if (pending) {
       pendingFills.delete(result.requestId)

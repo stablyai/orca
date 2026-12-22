@@ -154,6 +154,9 @@ export function readBrowserPasswordFillResult(value: unknown): BrowserPasswordFi
   if (!isText(requestId, MAX_SHORT_TEXT) || typeof ok !== 'boolean') {
     return null
   }
+  if (ok && value.pickerOnly === true) {
+    return { requestId, ok, pickerOnly: true }
+  }
   return reason === 'field-gone' ||
     reason === 'not-visible' ||
     reason === 'not-editable' ||

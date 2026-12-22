@@ -273,7 +273,7 @@ export class BrowserPasswordLoginTracker {
     return candidate?.username ?? null
   }
 
-  private clearUsername(origin: string, maxAt = Number.POSITIVE_INFINITY): void {
+  clearUsername(origin: string, maxAt = Number.POSITIVE_INFINITY): void {
     const site = registrableDomainOf(origin)
     if (!site) {
       return
