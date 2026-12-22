@@ -35322,7 +35322,7 @@
     "auto": "自动更新",
     "policy": "更新由团队管理",
     "defaultOn": "更快用上最新模型",
-    "defaultOnBody": "Orca 会在可行时安装更新，否则会提醒你。",
+    "defaultOnBody": "Orca 会在可行时安装智能体更新，否则会提醒你。",
     "gotIt": "知道了",
     "turnOff": "关闭自动更新",
     "turnedOff": "自动更新已关闭",

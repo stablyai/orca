@@ -35308,7 +35308,7 @@
     "auto": "自動更新",
     "policy": "更新はチームが管理しています",
     "defaultOn": "最新モデルをいち早く利用",
-    "defaultOnBody": "Orca が可能な場合は更新をインストールし、それ以外は通知します。",
+    "defaultOnBody": "Orca が可能な場合は Agent の更新をインストールし、それ以外は通知します。",
     "gotIt": "了解",
     "turnOff": "自動更新をオフにする",
     "turnedOff": "自動更新はオフです",

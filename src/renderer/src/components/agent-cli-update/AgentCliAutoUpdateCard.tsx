@@ -87,7 +87,7 @@ export function AgentCliAutoUpdateCard({ onClose }: { onClose: () => void }): Re
           <p className="mt-1 text-xs text-(--notice-description)">
             {t(
               'agentCliUpdate.defaultOnBody',
-              'Orca installs updates where it can, or reminds you.'
+              'Orca installs agent updates where it can, or reminds you.'
             )}
           </p>
           {saveState === 'failed' ? (

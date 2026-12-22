@@ -35446,7 +35446,7 @@
     "auto": "Auto-update",
     "policy": "Your team manages updates",
     "defaultOn": "Get the latest models sooner",
-    "defaultOnBody": "Orca installs updates where it can, or reminds you.",
+    "defaultOnBody": "Orca installs agent updates where it can, or reminds you.",
     "gotIt": "Got it",
     "turnOff": "Turn off auto-update",
     "turnedOff": "Auto-update is off",

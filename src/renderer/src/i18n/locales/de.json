@@ -35319,7 +35319,7 @@
     "auto": "Auto-Update",
     "policy": "Dein Team verwaltet Updates",
     "defaultOn": "Die neuesten Modelle früher erhalten",
-    "defaultOnBody": "Orca installiert Updates, wo es möglich ist, oder erinnert dich daran.",
+    "defaultOnBody": "Orca installiert Agenten-Updates, wo es möglich ist, oder erinnert dich daran.",
     "gotIt": "Verstanden",
     "turnOff": "Auto-Update ausschalten",
     "turnedOff": "Auto-Update ist ausgeschaltet",

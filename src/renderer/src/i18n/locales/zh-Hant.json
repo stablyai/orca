@@ -35313,7 +35313,7 @@
     "auto": "自動更新",
     "policy": "更新由團隊管理",
     "defaultOn": "更快用上最新模型",
-    "defaultOnBody": "Orca 會在可行時安裝更新，否則會提醒您。",
+    "defaultOnBody": "Orca 會在可行時安裝代理程式更新，否則會提醒您。",
     "gotIt": "知道了",
     "turnOff": "關閉自動更新",
     "turnedOff": "自動更新已關閉",

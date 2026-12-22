@@ -221,3 +221,23 @@ it('waits again when the timer fires early, and catches up after sleep', () => {
     byDefault.dispose()
   }
 })
+
+it('does not spin when a corrected clock leaves the deadline a month away', () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: 1_800_000_000_000 })
+  const store = createStore()
+  store.updateOnboarding({ closedAt: null })
+  followAgentCliAutoUpdateDefault(store, '1.0.0').dispose()
+  vi.setSystemTime(Date.now() - 30 * 86_400_000)
+  const reads = vi.spyOn(store, 'getOnboarding')
+  const byDefault = followAgentCliAutoUpdateDefault(store, '1.0.0')
+  try {
+    vi.advanceTimersByTime(60_000)
+    expect(reads).toHaveBeenCalledTimes(1)
+    store.updateOnboarding({ closedAt: Date.now() })
+    byDefault.settle()
+    vi.advanceTimersByTime(86_400_000)
+    expect(store.getSettings().agentCliAutoUpdateDefault).toBe('on')
+  } finally {
+    byDefault.dispose()
+  }
+})

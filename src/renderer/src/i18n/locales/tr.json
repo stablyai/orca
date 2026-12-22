@@ -35357,7 +35357,7 @@
     "auto": "Otomatik güncelle",
     "policy": "Güncellemeleri ekibiniz yönetiyor",
     "defaultOn": "En yeni modellere daha erken ulaşın",
-    "defaultOnBody": "Orca mümkün olduğunda güncellemeleri yükler, aksi halde size hatırlatır.",
+    "defaultOnBody": "Orca mümkün olduğunda ajan güncellemelerini yükler, aksi halde size hatırlatır.",
     "gotIt": "Anladım",
     "turnOff": "Otomatik güncellemeyi kapat",
     "turnedOff": "Otomatik güncelleme kapalı",

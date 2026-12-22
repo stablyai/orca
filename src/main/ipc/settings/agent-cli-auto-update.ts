@@ -4,6 +4,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import { onSystemResume } from '../../power/system-power-lifecycle'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
+  AGENT_CLI_AUTO_UPDATE_FIRST_DAY_MS,
   nextAgentCliAutoUpdateDefault,
   pendingAgentCliAutoUpdateDefault
 } from '../../../shared/updater/agent-cli-update-mode'
@@ -40,7 +41,8 @@ export function followAgentCliAutoUpdateDefault(store: DefaultStore, installedVe
     timer = undefined
     // Past due with onboarding open: closing it settles, so there is nothing to wait for.
     if (pending.startsAt > now) {
-      timer = setTimeout(settle, pending.startsAt - now).unref()
+      const wait = Math.min(pending.startsAt - now, AGENT_CLI_AUTO_UPDATE_FIRST_DAY_MS)
+      timer = setTimeout(settle, wait).unref()
     }
     // Timers pause while the computer sleeps.
     stopResume ??= onSystemResume(settle)

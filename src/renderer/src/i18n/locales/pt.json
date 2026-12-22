@@ -35964,7 +35964,7 @@
     "auto": "Atualização automática",
     "policy": "Sua equipe gerencia as atualizações",
     "defaultOn": "Receba antes os modelos mais recentes",
-    "defaultOnBody": "O Orca instala as atualizações quando possível ou lembra você.",
+    "defaultOnBody": "O Orca instala as atualizações dos agentes quando possível ou lembra você.",
     "gotIt": "Entendi",
     "turnOff": "Desativar atualização automática",
     "turnedOff": "A atualização automática está desativada",
