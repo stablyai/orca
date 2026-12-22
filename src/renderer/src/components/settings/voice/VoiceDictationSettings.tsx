@@ -32,6 +32,7 @@ type VoiceDictationSettingsProps = {
   catalogLoaded: boolean
   selectedModel: SpeechModelManifest | undefined
   selectedState: SpeechModelState | undefined
+  permissionStatus?: React.ReactNode
   permissionPending: boolean
   onToggleVoiceDictation: () => void
   onUpdateVoiceSettings: (updates: Partial<VoiceSettings>) => void
@@ -122,7 +123,12 @@ export function VoiceDictationSettings(props: VoiceDictationSettingsProps): Reac
     <SettingsGroup>
       <SettingsRow
         label={dictationLabel}
-        description={props.catalogLoaded ? dictationStatus(props, shortcut, t) : undefined}
+        description={
+          <>
+            {props.catalogLoaded ? dictationStatus(props, shortcut, t) : null}
+            {props.permissionStatus}
+          </>
+        }
         control={
           <Switch
             checked={voiceSettings.enabled}

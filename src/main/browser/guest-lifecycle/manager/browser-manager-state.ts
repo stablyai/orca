@@ -40,6 +40,7 @@ export type OffscreenBrowserTabOpenRequest = {
   activate: boolean
   /** The paired client whose click or key press opened it, if one did. */
   pairedDeviceId: string | null
+  httpReferrer?: Electron.Referrer
 }
 
 export abstract class BrowserManagerState extends BrowserManagerViewportScrollState {
@@ -145,8 +146,10 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
     browserTabId: string,
     rawUrl: string,
     activate?: boolean,
-    agentOpened?: boolean
+    agentOpened?: boolean,
+    httpReferrer?: Electron.Referrer
   ): boolean
+  protected abstract allowsNamedTabPopup(guestId: number, browserTabId: string): boolean
 
   protected settingsResolver: (() => BrowserManagerSettings) | null = null
   protected readonly webContentsIdByTabId = new Map<string, number>()
@@ -336,12 +339,10 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
     return null
   }
 
-  protected tryConsumePageInitiatedTab(rootGuestWebContentsId: number): boolean {
-    let budget = this.pageInitiatedTabBudgetByRootGuestId.get(rootGuestWebContentsId)
-    if (!budget) {
-      budget = createPageInitiatedTabBudget()
-      this.pageInitiatedTabBudgetByRootGuestId.set(rootGuestWebContentsId, budget)
-    }
+  protected tryConsumePageInitiatedTab(rootId: number): boolean {
+    const map = this.pageInitiatedTabBudgetByRootGuestId
+    const budget = map.get(rootId) ?? createPageInitiatedTabBudget()
+    map.set(rootId, budget)
     return budget.tryConsume(Date.now())
   }
 }

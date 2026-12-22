@@ -33,6 +33,15 @@ describe('automationRunErrorText', () => {
     ).toBe(STORED)
   })
 
+  it('says what an uncoded blocked run is waiting for instead of its detector id', () => {
+    for (const reason of ['agent-trust-workspace', 'codex-trust-workspace']) {
+      expect(automationRunErrorText({ error: `Automation agent is blocked: ${reason}.` }, t)).toBe(
+        'automations.runFailures.blocked.trustWorkspace {}'
+      )
+    }
+    expect(automationRunErrorText({ error: STORED }, t)).toBe(STORED)
+  })
+
   it('words outcomes that name the agent in the phone language', () => {
     const catalog: unknown = JSON.parse(
       readFileSync(new URL('../i18n/locales/zh-Hant.json', import.meta.url), 'utf8')

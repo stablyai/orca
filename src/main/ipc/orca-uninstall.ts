@@ -12,7 +12,7 @@ import {
   type OrcaUninstallPlan,
   type OrcaUninstallRunStepArgs
 } from '../../shared/uninstall/orca-uninstall-types'
-import { getClaudeAgentViewService } from '../claude/agent-view/agent-view-service'
+import { disableHooksForUninstall } from '../agent-hooks/installation/agent-hook-uninstall'
 import type { Store } from '../persistence/loading-store/store'
 import { isHostUninstallFenced } from '../startup/quit/host-shutdown-state'
 import { getLinuxRootPackageType } from '../updater/linux-package/linux-update-package-type'
@@ -59,14 +59,7 @@ function createHost(
     userDataPath,
     uid: process.getuid?.() ?? 0,
     identity,
-    disableAgentStatusHooks: async () => {
-      await store.updateSettingsAndFlush(
-        { agentStatusHooksEnabled: false },
-        { notifyListeners: true }
-      )
-      // Settle the agent-view disable so it can't rewrite the marker after cleanup deletes it.
-      await getClaudeAgentViewService().reconcile(store.getSettings())
-    },
+    disableAgentStatusHooks: () => disableHooksForUninstall(store),
     launchSettings: store.getSettings(),
     getCliStatus: readLocalCliInstallStatus,
     removeCli: removeLocalCliRegistration,

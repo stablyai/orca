@@ -1,3 +1,4 @@
+import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../../../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import type { GitStagingArea as MobileGitStagingArea } from '../../../../../src/shared/git/status/git-status-types'
 
 export type MobileReviewRouteArea = MobileGitStagingArea | 'branch'
@@ -24,6 +25,8 @@ export function buildMobileReviewFileRoute(target: MobileReviewRouteTarget): str
   if (target.worktreeName) {
     params.set('name', target.worktreeName)
   }
+  // Only a tap opens a file: its first reads may start a stopped WSL distro, a remount's may not.
+  params.set(BRIDGE_OPEN_INTENT_ROUTE_PARAM, '1')
   return `/h/${encodeURIComponent(target.hostId)}/review/${encodeURIComponent(
     target.worktreeId
   )}?${params.toString()}`
