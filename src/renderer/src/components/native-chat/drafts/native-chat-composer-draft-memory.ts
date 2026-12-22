@@ -30,6 +30,7 @@ export type UnconfirmedDraftChange = {
   readonly draft: StoredNativeChatComposerDraft | null
   readonly at: number
   readonly retire?: ReadonlyMap<string, CopiedPaneDraft>
+  readonly transfer?: { id: string; previous?: UnconfirmedDraftChange }
 }
 
 export const records = new Map<string, DraftRecord>()

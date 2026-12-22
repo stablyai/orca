@@ -20,7 +20,12 @@ import type {
 import { nativeChatDraftScopeSupportsStagedRemoteUploads } from './native-chat-draft-scope'
 
 const PREFIX = 'orca:nativeChatPendingPaneMoves:v1:'
-type Recovery = { worktreeId: string; ptyId?: string; executionHostId?: string }
+type Recovery = {
+  worktreeId: string
+  ptyId?: string
+  executionHostId?: string
+  awaitingBinding?: true
+}
 type Recoveries = ReverseIndexedMap<string, Recovery, string>
 const moves = new Map<string, string>()
 const checkpoints = new Map<string, string[]>()
@@ -66,6 +71,8 @@ export function noteSavedPaneDraft(scope: string, owner?: NativeChatComposerDraf
   const checkpoint = candidates.get(scope)
   candidates.set(scope, {
     worktreeId: owner.workspaceId,
+    awaitingBinding:
+      checkpoint?.worktreeId === owner.workspaceId ? checkpoint.awaitingBinding : undefined,
     ptyId:
       checkpoint?.worktreeId === owner.workspaceId
         ? (checkpoint.ptyId ?? owner.panePtyId)

@@ -30,7 +30,8 @@ export function recoverLatePaneDrafts(
 /** Another client may have moved the pane again, including back to the original tab. */
 export function recoverFramePaneDrafts(
   cache: WorkspaceLayoutCache,
-  changed: readonly string[] | ReadonlySet<string>
+  changed: readonly string[] | ReadonlySet<string>,
+  transferAuthority?: AppState['transferAgentPaneAuthority']
 ): void {
   const recoveries = pendingPaneDraftRecoveries()
   if (!recoveries.size) {
@@ -42,9 +43,7 @@ export function recoverFramePaneDrafts(
       continue
     }
     const owners = new Map<string, { tabId: string; ptyId: string; host: string } | null>()
-    const tabs = new Set<string>()
     for (const tab of cache[worktreeId]?.tabs ?? []) {
-      tabs.add(tab.entityId)
       for (const { leafId, ptyId } of tab.terminal?.panes ?? []) {
         owners.set(
           leafId,
@@ -57,19 +56,17 @@ export function recoverFramePaneDrafts(
     for (const from of candidates) {
       const source = parsePaneKey(from)
       const target = source && owners.get(source.leafId)
-      const { ptyId, executionHostId } = recoveries.get(from)!
+      const { ptyId, executionHostId, awaitingBinding } = recoveries.get(from)!
       // An empty binding can be followed by a separate handle frame.
       if (target === null || (executionHostId && target && target.host !== executionHostId)) {
         continue
       }
-      // Pre-upgrade drafts have only the host and stable leaf UUID. Require the old tab to be gone.
+      // An older draft lacks a process ID. Its unique leaf can move while siblings keep the tab open.
       if (
         source &&
         target &&
         source.tabId !== target.tabId &&
-        (ptyId
-          ? target.ptyId === ptyId
-          : executionHostId === target.host && !tabs.has(source.tabId))
+        (ptyId ? target.ptyId === ptyId : executionHostId === target.host)
       ) {
         const move = {
           worktreeId,
@@ -79,6 +76,10 @@ export function recoverFramePaneDrafts(
           ptyId: target.ptyId
         }
         if (isTerminalLeafMoveRequest(move)) {
+          if (awaitingBinding) {
+            const { to } = terminalLeafMovePaneKeys(move)
+            transferAuthority?.({ fromPaneKey: from, toPaneKey: to, ptyId: target.ptyId })
+          }
           moveNativeChatPaneDraft(move)
         }
       }
@@ -124,12 +125,21 @@ export function followFramePaneMoves(
     for (const tab of published.tabs) {
       for (const { leafId, ptyId } of tab.terminal?.panes ?? []) {
         const source = departed.get(leafId)
-        if (!source || !ptyId || ptyId !== source.ptyId) {
+        if (!source || (ptyId && ptyId !== source.ptyId)) {
           continue
         }
         const move = { ...source, worktreeId, leafId, targetTabId: tab.entityId }
         if (isTerminalLeafMoveRequest(move)) {
           const { from, to } = terminalLeafMovePaneKeys(move)
+          if (!ptyId) {
+            pendingPaneDraftRecoveries().set(from, {
+              worktreeId,
+              ptyId: source.ptyId,
+              executionHostId: tab.executionHostId,
+              awaitingBinding: true
+            })
+            continue
+          }
           after.transferAgentPaneAuthority({ fromPaneKey: from, toPaneKey: to, ptyId })
           moveNativeChatPaneDraft(move)
         }

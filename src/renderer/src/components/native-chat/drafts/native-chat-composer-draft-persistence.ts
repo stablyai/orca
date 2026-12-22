@@ -1,5 +1,6 @@
 // Persist whole memory records, journal unconfirmed changes on unload, and adopt other windows’ confirmed writes.
 
+import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { savedForm } from './native-chat-composer-draft-saved-form'
 import {
   dirtyScopes,
@@ -83,7 +84,16 @@ function persist(scopeKey: string): void {
   const record = isNativeChatSetupDraft(scopeKey) ? undefined : records.get(scopeKey)
   const draft = record ? savedForm(record) : null
   const at = draft?.savedAt ?? nextSavedAt()
-  const change = { draft, at, retire: paneDrafts.retiringPaneDrafts(scopeKey, at) }
+  const retire = paneDrafts.retiringPaneDrafts(scopeKey, at)
+  const previous = retire && unconfirmed.get(scopeKey)
+  const change = {
+    draft,
+    at,
+    retire,
+    transfer: retire
+      ? { id: createNonSecureContextUuid(), previous: previous?.retire ? previous : undefined }
+      : undefined
+  }
   unconfirmed.set(scopeKey, change)
   const storage = nativeChatComposerDraftStorage()
   const replay = replayedPaneEdits.get(scopeKey)

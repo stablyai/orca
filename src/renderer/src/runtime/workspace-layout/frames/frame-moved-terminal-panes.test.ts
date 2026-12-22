@@ -10,7 +10,10 @@ import {
   setNativeChatComposerDraftStorageForTests
 } from '@/components/native-chat/drafts/native-chat-composer-draft-storage'
 import { clearNativeChatComposerDraftsForTests } from '@/components/native-chat/drafts/native-chat-draft-reset'
-import { retireAgentPaneAuthorityAliases } from '@/store/slices/agent-status/pane-authority/agent-pane-authority'
+import {
+  resolveAgentPaneAuthorityKey,
+  retireAgentPaneAuthorityAliases
+} from '@/store/slices/agent-status/pane-authority/agent-pane-authority'
 import {
   LEAF_A,
   LEAF_B,
@@ -100,5 +103,36 @@ it.each(['live', undefined])(
       `unrelated:${LEAF_A}`
     ])
     expect(storage.drafts.get(`tab-1:${LEAF_A}`)?.text).toBe('Unsent')
+  }
+)
+
+it.each(['live', 'replacement'])(
+  'waits for the original terminal when a moved pane is published before its binding (%s)',
+  async (ptyId) => {
+    const storage = createMemoryNativeChatComposerDraftStorage()
+    const from = `${TAB_ID}:${LEAF_A}`
+    const to = `dest:${LEAF_A}`
+    storage.drafts.set(from, { text: 'Unsent', images: [], savedAt: 1 })
+    setNativeChatComposerDraftStorageForTests(storage)
+    onTestFinished(() => {
+      clearNativeChatComposerDraftsForTests()
+      retireAgentPaneAuthorityAliases(from)
+    })
+    await hydrateNativeChatComposerDrafts()
+    const { init, emit, bind } = setupLocal([pane('live', 1)])
+    await init()
+    const layout = makeLayout(WT, [{ leafId: LEAF_A }])
+    layout.tabs[0] = { ...layout.tabs[0]!, id: 'dest', entityId: 'dest' }
+    layout.groups[0]!.tabIds = ['dest']
+    await emit({ type: 'snapshot', epoch: 'epoch-1', seq: 2, workspaces: [{ key: WT, layout }] })
+    await nativeChatComposerDraftWritesSettled()
+    const unbound = [...storage.drafts.keys()]
+    await bind(3, [pane(ptyId, 2)])
+    await nativeChatComposerDraftWritesSettled()
+    const bound = [...storage.drafts.keys()]
+    const owner = ptyId === 'live' ? to : from
+    expect(unbound).toEqual([from])
+    expect(bound).toEqual([owner])
+    expect(resolveAgentPaneAuthorityKey(from)).toBe(owner)
   }
 )

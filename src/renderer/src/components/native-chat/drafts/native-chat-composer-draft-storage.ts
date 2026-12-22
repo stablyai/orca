@@ -50,6 +50,7 @@ export type NativeChatComposerDraftOwner = {
 export type StoredNativeChatComposerDraft = NativeChatComposerDraft & {
   readonly savedAt: number
   readonly owner?: NativeChatComposerDraftOwner
+  readonly paneTransferId?: string
 }
 
 export type CopiedPaneDraft = {
@@ -263,6 +264,7 @@ export function parseStoredNativeChatComposerDraft(
     ...(skillOrigin ? { skillOrigin } : {}),
     images: images.flatMap((image) => parseImage(image) ?? []),
     savedAt,
+    ...(typeof value.paneTransferId === 'string' ? { paneTransferId: value.paneTransferId } : {}),
     ...(owner ? { owner } : {}),
     ...(targetSelection ? { targetSelection } : {})
   }

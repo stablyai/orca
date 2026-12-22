@@ -8,9 +8,10 @@ import {
 import type { StoredNativeChatComposerDraft as Draft } from './native-chat-composer-draft-storage'
 import { nativeChatDraftScopeSupportsStagedRemoteUploads } from './native-chat-draft-scope'
 
+type EditBase = { before: Draft | null; settled?: Promise<void>; predecessor?: EditBase }
 export type PendingPaneEdit = {
   scope: string
-  before: Draft | null
+  base: EditBase
   draft: Draft
   submitted?: UnconfirmedDraftChange
 }
@@ -19,18 +20,37 @@ export const replayedPaneEdits = new Map<string, ReplayedPaneEdit>()
 export const failedPaneWrites = new WeakSet<UnconfirmedDraftChange>()
 export const paneWrites = new WeakMap<UnconfirmedDraftChange, Promise<boolean>>()
 
-const originals = new WeakMap<Draft, Draft | null>()
+const originals = new WeakMap<Draft, EditBase>()
 
 /** Only the draft before a run of deferred edits matters, never the intermediate keystrokes. */
 export function rememberPaneEdit(scope: string, draft: Draft, before?: Draft): void {
   if (nativeChatDraftScopeSupportsStagedRemoteUploads(scope) || !parsePaneKey(scope)) {
     return
   }
-  const original = before && dirtyScopes.has(scope) ? originals.get(before) : undefined
+  const original = before && originals.get(before)
   if (before) {
     originals.delete(before)
   }
-  originals.set(draft, original === undefined ? (before ?? null) : original)
+  if (original && dirtyScopes.has(scope)) {
+    originals.set(draft, original)
+    return
+  }
+  const base: EditBase = { before: before ?? null }
+  const prior = unconfirmed.get(scope)
+  const issued = prior && paneWrites.get(prior)
+  if (original && issued) {
+    // If an earlier save fails, include its changes in this edit as well.
+    base.predecessor = original
+    base.settled = issued.then(async (saved) => {
+      if (!saved) {
+        await original.settled
+        base.before = original.before
+      }
+      base.settled = undefined
+      base.predecessor = undefined
+    })
+  }
+  originals.set(draft, base)
 }
 
 export function pendingPaneEdit(scope: string, draft?: Draft): PendingPaneEdit | undefined {
@@ -41,7 +61,7 @@ export function pendingPaneEdit(scope: string, draft?: Draft): PendingPaneEdit |
   return {
     scope,
     draft,
-    before: replay ? replay.before : (originals.get(draft) ?? null),
+    base: replay ?? originals.get(draft) ?? { before: null },
     submitted: dirtyScopes.has(scope) ? undefined : unconfirmed.get(scope)
   }
 }

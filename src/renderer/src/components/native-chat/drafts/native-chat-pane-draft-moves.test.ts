@@ -19,7 +19,8 @@ import { nativeChatComposerDraftWritesSettled } from './native-chat-composer-dra
 import { deleteNativeChatComposerDraftsForTab } from './native-chat-composer-draft-removal'
 import {
   appendToNativeChatComposerDraft,
-  readNativeChatComposerDraft
+  readNativeChatComposerDraft,
+  updateNativeChatComposerDraft
 } from './native-chat-composer-draft-store'
 import {
   createMemoryNativeChatComposerDraftStorage,
@@ -171,3 +172,33 @@ it('does not replay a cleared addition after an earlier move retires the same so
   ])
   expect(storage.drafts.get(from)?.text).toBe('Retained')
 })
+
+it.each([true, false])(
+  'only applies input missing from a committed transfer after restart (last save refused = %s)',
+  async (refused) => {
+    const storage = createMemoryNativeChatComposerDraftStorage()
+    storage.drafts.set(from, { text: 'First', images: [], savedAt: 1 })
+    setNativeChatComposerDraftStorageForTests(storage)
+    await hydrateNativeChatComposerDrafts()
+    updateNativeChatComposerDraft(from, { text: 'First edit' }, 'deferred')
+    storage.drafts.set(from, { text: 'Other', images: [], savedAt: 2 })
+    moveNativeChatPaneDraft(move)
+    storage.refuseWrites = refused
+    updateNativeChatComposerDraft(to, { text: 'First edit!' }, 'immediate')
+
+    // Capture the journal before the storage callbacks acknowledge the move.
+    window.dispatchEvent(new Event('pagehide'))
+    const key = 'orca:nativeChatComposerDraftJournal:v1'
+    const pending = JSON.parse(localStorage.getItem(key)!) as { run: string }[]
+    await nativeChatComposerDraftWritesSettled()
+    clearNativeChatComposerDraftsForTests()
+    storage.refuseWrites = false
+    localStorage.setItem(key, JSON.stringify(pending.map((entry) => ({ ...entry, run: 'prior' }))))
+    setNativeChatComposerDraftStorageForTests(storage)
+    await hydrateNativeChatComposerDrafts()
+    await nativeChatComposerDraftWritesSettled()
+    expect([...storage.drafts].map(([scope, draft]) => [scope, draft.text])).toEqual([
+      [to, 'Other edit!']
+    ])
+  }
+)

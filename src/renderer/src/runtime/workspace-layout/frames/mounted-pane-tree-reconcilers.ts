@@ -41,7 +41,7 @@ export function reconcileFramePanes(
   streamOpen: boolean
 ): void {
   if (streamOpen && changed.length) {
-    recoverFramePaneDrafts(cache, changed)
+    recoverFramePaneDrafts(cache, changed, current.transferAgentPaneAuthority)
   }
   const before = previous.terminalLayoutsByTabId
   const after = current.terminalLayoutsByTabId

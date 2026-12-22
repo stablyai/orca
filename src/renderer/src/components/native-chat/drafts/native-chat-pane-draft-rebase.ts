@@ -29,6 +29,8 @@ export function joinPaneDrafts(destination: Draft | null, source: Draft): Draft 
     ...source,
     ...destination,
     ...withNativeChatComposerDraftAddition(destination, { ...source, images }),
+    // A choice made in the moving conversation takes precedence over one left at its old address.
+    targetSelection: source.targetSelection ?? destination.targetSelection,
     savedAt: Math.max(source.savedAt, destination.savedAt)
   }
 }
@@ -107,6 +109,16 @@ function editedText(base: Draft, input: Draft, latest: Draft) {
   }
   if (!input.text) {
     return other?.text ? justInsertion(latest, other) : latest
+  }
+  // An insertion outside the locally replaced or deleted range still has an unambiguous position.
+  if (base.text && other?.text) {
+    const suffix = base.text.slice(other.from)
+    if (input.text.startsWith(base.text.slice(0, other.from))) {
+      return insertEdit(input, latest, other.from, other)
+    }
+    if (input.text.endsWith(suffix)) {
+      return insertEdit(input, latest, input.text.length - suffix.length, other)
+    }
   }
   // Independent replacements cannot be collapsed into a single edit without losing one writer.
   return withNativeChatComposerDraftAddition(latest, {

@@ -34,7 +34,11 @@ const written = new WeakMap<
 
 function latestDraft(stored: Draft | null, local?: PendingPaneEdit): Draft | null {
   return hasPendingPaneEdit(local)
-    ? rebasePaneDraft(local.before && savedForm(local.before), savedForm(local.draft), stored)
+    ? rebasePaneDraft(
+        local.base.before && savedForm(local.base.before),
+        savedForm(local.draft),
+        stored
+      )
     : stored
 }
 
@@ -77,7 +81,7 @@ function resolveTransfer(
     !committed && last.origin.scope === scope ? last.origin.pending : last.pendingDestination
   const held = committed && !following ? destination : latestDraft(destination, local)
   const latest = incoming ? joinPaneDrafts(held, incoming) : held
-  return rebasePaneDraft(shown, input, latest)
+  return rebasePaneDraft(shown && savedForm(shown), input, latest && savedForm(latest))
 }
 
 export async function writeMovedPaneDraft(
@@ -86,9 +90,9 @@ export async function writeMovedPaneDraft(
   replay?: ReplayedPaneEdit
 ): Promise<void> {
   const { draft: input, retire } = change
-  const earlier = capturedPaneEdits(retire).flatMap(({ submitted }) =>
-    submitted ? (paneWrites.get(submitted) ?? []) : []
-  )
+  const earlier = capturedPaneEdits(retire)
+    .flatMap(({ submitted, base }) => [base.settled, submitted && paneWrites.get(submitted)])
+    .filter(Boolean)
   if (earlier.length) {
     await Promise.all(earlier)
   }
@@ -114,7 +118,8 @@ export async function writeMovedPaneDraft(
       for (const copy of retire?.values() ?? []) {
         written.set(copy.origin, revision)
       }
-      return result
+      // A rebase can advance savedAt before a crash interrupts the journal acknowledgement.
+      return result && change.transfer ? { ...result, paneTransferId: change.transfer.id } : result
     },
     retire?.keys()
   )
