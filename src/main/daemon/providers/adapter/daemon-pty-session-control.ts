@@ -244,6 +244,7 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
   ): Promise<void> {
     this.ptyInventory.retire(id, this.ptyInventory.currentIncarnation(id))
     this.activeSessionIds.delete(id)
+    this.focusTracker.forget(id)
     this.hostLossSessionIds.delete(id)
     this.clearSessionAwaitingDaemonRecovery(id)
     this.dirtySessionVersions.delete(id)

@@ -8,6 +8,7 @@ import { describeObservedSkillFile } from '../../skills/package-archive/skill-pa
 import { writeSkillTarGzip } from '../../skills/package-archive/skill-package-tar'
 import { makeTestBot } from '../bot.test-fixture'
 import { useBotToolCredentialsRoot } from '../bot-tool-credentials'
+import { InvalidArgumentError } from '../../runtime/rpc/core'
 import { readBotPackageArchive } from './bot-package-archive'
 import {
   BOT_TRANSPORT_MANIFEST_PATH,
@@ -381,6 +382,12 @@ describe('what a bot export may read', () => {
     await expect(readBotShareable({ bot, home, automations: [] })).rejects.toThrow(
       'SOUL.md is missing or is a link'
     )
+  })
+
+  it('uses the SOUL.md refusal when the bot home is missing', async () => {
+    await expect(
+      readBotShareable({ bot, home: join(root, 'missing-home'), automations: [] })
+    ).rejects.toBeInstanceOf(InvalidArgumentError)
   })
 
   it.skipIf(process.platform === 'win32')(
