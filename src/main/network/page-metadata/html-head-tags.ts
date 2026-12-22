@@ -1,16 +1,54 @@
 import { decodeHtmlEntities } from '../../../shared/text/html-entities'
 import { htmlStartTagEnd } from '../../../shared/text/html-start-tag-end'
 
+function closingTag(
+  html: string,
+  from: number,
+  name: string,
+  xhtml: boolean
+): { start: number; end: number } | null {
+  const close = new RegExp(
+    `</${name}(?=[\\t\\n\\f\\r />])${xhtml ? '|<!--|<!\\[CDATA\\[' : ''}`,
+    'gi'
+  )
+  close.lastIndex = from
+  let match: RegExpExecArray | null
+  while ((match = close.exec(html))) {
+    if (match[0].startsWith('<!')) {
+      const marker = match[0] === '<!--' ? '-->' : ']]>'
+      const end = html.indexOf(marker, close.lastIndex)
+      if (end === -1) {
+        return null
+      }
+      close.lastIndex = end + marker.length
+      continue
+    }
+    const end = htmlStartTagEnd(html, close.lastIndex)
+    return end === -1 ? null : { start: match.index, end }
+  }
+  return null
+}
+
 // Resume after the complete tag or comment to avoid quadratic rescans of malformed input.
 function* htmlTags(
   html: string,
   tagName: string,
   xhtml = false
 ): Generator<{ start: number; end: number }, void> {
-  const open = /<!--|<[a-z][^\t\n\f\r />]*/gi
+  const open = /<!--|<!\[CDATA\[|<[a-z][^\t\n\f\r />]*/gi
   const commentEnd = /--!?>/g
   let match: RegExpExecArray | null
   while ((match = open.exec(html))) {
+    if (match[0].startsWith('<![')) {
+      if (xhtml) {
+        const end = html.indexOf(']]>', open.lastIndex)
+        if (end === -1) {
+          return
+        }
+        open.lastIndex = end + 3
+      }
+      continue
+    }
     if (match[0] === '<!--') {
       if (html[open.lastIndex] === '>' || html.startsWith('->', open.lastIndex)) {
         continue
@@ -38,12 +76,11 @@ function* htmlTags(
       !selfClosing &&
       (name === 'script' || name === 'style' || name === 'title' || name === 'textarea')
     ) {
-      const close = new RegExp(`</${name}\\s*>`, 'gi')
-      close.lastIndex = open.lastIndex
-      if (!close.test(html)) {
+      const close = closingTag(html, open.lastIndex, name, xhtml)
+      if (!close) {
         return
       }
-      open.lastIndex = close.lastIndex
+      open.lastIndex = close.end + 1
     }
   }
 }
@@ -72,14 +109,18 @@ export function extractHtmlTitle(html: string, xhtml = false): string | null {
   if (!title) {
     return null
   }
-  const tagEnd = title.end
-  const close = /<\/title\s*>/gi
-  close.lastIndex = tagEnd + 1
-  const end = close.exec(html)
-  if (!end) {
+  const close = closingTag(html, title.end + 1, 'title', xhtml)
+  if (!close) {
     return null
   }
-  return normalizeHtmlText(html.slice(tagEnd + 1, end.index)) || null
+  const text = html.slice(title.end + 1, close.start)
+  const content = xhtml
+    ? text.replace(
+        /<!--[\s\S]*?-->|<!\[CDATA\[([\s\S]*?)\]\]>/g,
+        (_, literal?: string) => literal?.replaceAll('&', '&amp;') ?? ''
+      )
+    : text
+  return normalizeHtmlText(content) || null
 }
 
 export function findIconHref(html: string, xhtml = false): string | null {

@@ -56,7 +56,7 @@ export async function probeWorkspacePortPage(
     return {
       kind: 'page',
       title: metadata?.title ?? null,
-      faviconDataUrl: metadata ? await fetchFaviconDataUrl(metadata.iconHref, url) : null
+      faviconDataUrl: await fetchFaviconDataUrl(metadata?.iconHref ?? '/favicon.ico', url)
     }
   }
   return NOT_PAGE
