@@ -332,7 +332,7 @@ describe('createWindowDropHighlightTracker', () => {
       deps,
       build: () => {
         buildCalls += 1
-        return items
+        return { items }
       }
     }
 

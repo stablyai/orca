@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowDownToLine, Ban } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import type {
   WindowDropHighlight,
   WindowDropLabel
@@ -40,18 +41,21 @@ export function WindowDropHighlightOverlay(): React.JSX.Element | null {
     <div
       aria-hidden="true"
       data-window-drop-highlight={highlight.state}
-      className={
+      className={cn(
+        'pointer-events-none fixed inset-0 z-[100] flex items-center justify-center animate-in fade-in duration-100 motion-reduce:animate-none',
         allowed
-          ? `pointer-events-none fixed inset-0 z-[100] flex items-center justify-center border-2 border-theme-accent bg-theme-accent/[0.04] dark:bg-theme-accent/[0.03] animate-in fade-in duration-100 motion-reduce:animate-none ${isMac ? 'rounded-lg' : ''}`
-          : 'pointer-events-none fixed inset-0 z-[100] flex items-center justify-center bg-background/45 animate-in fade-in duration-100 motion-reduce:animate-none'
-      }
+          ? 'border-2 border-theme-accent bg-theme-accent/[0.04] dark:bg-theme-accent/[0.03]'
+          : 'bg-background/45',
+        allowed && isMac && 'rounded-lg'
+      )}
     >
       <div
-        className={
+        className={cn(
+          'flex items-center gap-2 rounded-full border bg-popover px-3.5 py-1.5 text-xs font-medium shadow-floating',
           allowed
-            ? 'flex items-center gap-2 rounded-full border border-theme-accent/35 bg-popover px-3.5 py-1.5 text-xs font-medium text-popover-foreground shadow-floating'
-            : 'flex items-center gap-2 rounded-full border border-floating-border bg-popover px-3.5 py-1.5 text-xs font-medium text-muted-foreground shadow-floating'
-        }
+            ? 'border-theme-accent/35 text-popover-foreground'
+            : 'border-floating-border text-muted-foreground'
+        )}
       >
         {allowed ? (
           <>

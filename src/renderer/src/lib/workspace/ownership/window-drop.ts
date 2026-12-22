@@ -57,19 +57,24 @@ type HighlightPointerEvent = Pick<
 
 export type WindowDropHighlightSource = {
   readonly deps: readonly unknown[]
-  readonly build: () => readonly WindowDropHighlightItem[] | null
-  readonly label?: () => WindowDropLabel | undefined
+  readonly build: () => WindowDropPayload | null
 }
 
-/** `names` carries the dragged names; one is shown cut to length, several only as a count. */
+export type WindowDropPayload = {
+  readonly items: readonly WindowDropHighlightItem[]
+  readonly label?: WindowDropLabel
+}
+
+/** One dragged thing is named, cut to length; several are only counted. */
 export function windowDropLabel(
-  names: readonly string[],
-  of: 'bots' | 'workspaces' | 'items'
+  count: number,
+  of: 'bots' | 'workspaces' | 'items',
+  firstName: string | undefined
 ): WindowDropLabel | undefined {
-  if (names.length > 1) {
-    return { kind: 'count', of, count: names.length }
+  if (count > 1) {
+    return { kind: 'count', of, count }
   }
-  const name = names[0]?.trim()
+  const name = firstName?.trim()
   if (!name) {
     return undefined
   }
@@ -126,14 +131,14 @@ export function createWindowDropHighlightTracker(): WindowDropHighlightTracker {
       return
     }
     if (!sameDeps(cachedDeps, current.source.deps)) {
-      const items = current.source.build()
-      if (!items) {
+      const payload = current.source.build()
+      if (!payload) {
         clear()
         return
       }
       cachedDeps = current.source.deps
       lastSent = { x: current.x, y: current.y }
-      updateDropHighlight({ x: current.x, y: current.y, items, label: current.source.label?.() })
+      updateDropHighlight({ x: current.x, y: current.y, ...payload })
       return
     }
     if (lastSent?.x === current.x && lastSent.y === current.y) {

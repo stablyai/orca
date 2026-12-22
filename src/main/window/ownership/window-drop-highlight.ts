@@ -1,5 +1,6 @@
 import { ipcMain, type IpcMainEvent } from 'electron'
 import type { WindowOwnershipSnapshot } from '../../../shared/window-ownership/window-claims'
+import { shareIdOfSharedHostId } from '../../../shared/workspace/identity/shared-folder-workspace-id'
 import { planWindowMoveAction } from '../../../shared/window-ownership/window-move-planner'
 import {
   OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL,
@@ -28,7 +29,7 @@ type HighlightCore = {
 type ActiveHighlight = {
   readonly sourceWebContentsId: number
   readonly targetWindowKey: string
-  readonly highlight: WindowDropHighlight
+  readonly state: WindowDropHighlight['state']
   readonly detachWatchers: () => void
 }
 
@@ -68,6 +69,15 @@ function evaluateTargetHighlight(args: {
   return 'allowed'
 }
 
+/** A window holding a bot shared with other people is never told the name of what is dragged. */
+function holdsSharedBot(windowKey: string, { claims }: WindowOwnershipSnapshot): boolean {
+  return claims.some(
+    (held) =>
+      held.windowKey === windowKey &&
+      held.claims.some((claim) => shareIdOfSharedHostId(claim.hostId) !== null)
+  )
+}
+
 export function createWindowDropHighlightCoordinator(deps: { readonly core: HighlightCore }) {
   const { core } = deps
   let active: ActiveHighlight | null = null
@@ -90,10 +100,7 @@ export function createWindowDropHighlightCoordinator(deps: { readonly core: High
     }
   }
 
-  const clearActive = (notifyTarget: boolean, clearSession = false): void => {
-    if (clearSession) {
-      session = null
-    }
+  const clearActive = (notifyTarget: boolean): void => {
     if (!active) {
       return
     }
@@ -105,9 +112,18 @@ export function createWindowDropHighlightCoordinator(deps: { readonly core: High
     }
   }
 
+  const endDragFrom = (webContentsId: number): void => {
+    if (session?.sourceWebContentsId === webContentsId) {
+      session = null
+    }
+    if (active?.sourceWebContentsId === webContentsId) {
+      clearActive(true)
+    }
+  }
+
   // Close/destroy are already tracked via onAppWindowsChanged; only watch crashes and target minimize here.
   const attachWatchers = (source: AppWindowEntry, target: AppWindowEntry): (() => void) => {
-    const onSourceGone = (): void => clearActive(true, true)
+    const onSourceGone = (): void => endDragFrom(source.webContentsId)
     const onTargetGone = (): void => clearActive(false)
     const onTargetMinimized = (): void => clearActive(true)
     // A closed window throws when asked for its webContents, so detaching can't look them up again.
@@ -127,12 +143,8 @@ export function createWindowDropHighlightCoordinator(deps: { readonly core: High
     if (event.type !== 'unregistered') {
       return
     }
-    if (session?.sourceWebContentsId === event.entry.webContentsId) {
-      session = null
-    }
-    if (active?.sourceWebContentsId === event.entry.webContentsId) {
-      clearActive(true, true)
-    } else if (active?.targetWindowKey === event.entry.windowKey) {
+    endDragFrom(event.entry.webContentsId)
+    if (active?.targetWindowKey === event.entry.windowKey) {
       clearActive(false)
     }
   })
@@ -140,7 +152,8 @@ export function createWindowDropHighlightCoordinator(deps: { readonly core: High
   return {
     update: (source: AppWindowEntry | null, request: WindowDropHighlightRequest): void => {
       if (!source || isAppWindowRendererCrashed(source)) {
-        clearActive(true, true)
+        session = null
+        clearActive(true)
         return
       }
       if (request.items !== undefined) {
@@ -161,17 +174,18 @@ export function createWindowDropHighlightCoordinator(deps: { readonly core: High
         clearActive(true)
         return
       }
+      const snapshot = core.currentClaimsSnapshot()
       const state = evaluateTargetHighlight({
         sourceWindowKey: source.windowKey,
         targetWindowKey: target,
         items,
-        snapshot: core.currentClaimsSnapshot(),
+        snapshot,
         isWindowLive
       })
       if (
         active?.sourceWebContentsId === source.webContentsId &&
         active.targetWindowKey === target &&
-        active.highlight.state === state
+        active.state === state
       ) {
         return
       }
@@ -186,27 +200,24 @@ export function createWindowDropHighlightCoordinator(deps: { readonly core: High
       if (previousTarget && previousTarget !== target) {
         sendState(previousTarget, null)
       }
-      const highlight: WindowDropHighlight =
-        state === 'refused' ? { state } : { state, label: session?.label }
       active = {
         sourceWebContentsId: source.webContentsId,
         targetWindowKey: target,
-        highlight,
+        state,
         detachWatchers: attachWatchers(source, targetEntry)
       }
-      sendState(target, highlight)
+      sendState(
+        target,
+        state === 'refused' || holdsSharedBot(target, snapshot)
+          ? { state }
+          : { state, label: session?.label }
+      )
     },
-    clearFromSender: (webContentsId: number): void => {
-      if (session?.sourceWebContentsId === webContentsId) {
-        session = null
-      }
-      if (active?.sourceWebContentsId === webContentsId) {
-        clearActive(true)
-      }
-    },
+    clearFromSender: endDragFrom,
     dispose: (): void => {
       unsubscribeRegistry()
-      clearActive(true, true)
+      session = null
+      clearActive(true)
     }
   }
 }

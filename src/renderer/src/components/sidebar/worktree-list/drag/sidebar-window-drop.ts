@@ -3,7 +3,8 @@ import {
   dispatchWindowDropClaims,
   dropOutsideWindow,
   windowDropLabel,
-  type WindowDropHighlightSource
+  type WindowDropHighlightSource,
+  type WindowDropPayload
 } from '@/lib/workspace/ownership/window-drop'
 import { useAppStore } from '@/store'
 import {
@@ -27,8 +28,10 @@ function buildProjectDropItems(repo: Repo): readonly WindowDropHighlightItem[] {
 export function projectDropHighlightSource(repo: Repo): WindowDropHighlightSource {
   return {
     deps: [repo],
-    build: () => buildProjectDropItems(repo),
-    label: () => windowDropLabel([repo.displayName], 'items')
+    build: () => ({
+      items: buildProjectDropItems(repo),
+      label: windowDropLabel(1, 'items', repo.displayName)
+    })
   }
 }
 
@@ -38,26 +41,17 @@ export function workspaceDropHighlightSource(
   const state = useAppStore.getState()
   return {
     deps: [copies, selectWorktreesByRepo(state), selectFolderWorkspaces(state), readBots()],
-    build: () => buildWorkspaceDropItems(copies),
-    label: () => windowDropLabel(workspaceDropNames(copies), 'workspaces')
+    build: () => buildWorkspaceDrop(copies)
   }
 }
 
-function workspaceDropNames(copies: DraggedWorktreeCopies): readonly string[] {
-  const rows = dropWriteRows(useAppStore.getState(), copies)
-  return copies.map(
-    (copy) =>
-      rows.status(copy.id).find((candidate) => candidate.hostId === copy.hostId)?.displayName ?? ''
-  )
-}
-
-export function buildWorkspaceDropItems(
-  copies: DraggedWorktreeCopies
-): readonly WindowDropHighlightItem[] {
+function buildWorkspaceDrop(copies: DraggedWorktreeCopies): WindowDropPayload {
   const rows = dropWriteRows(useAppStore.getState(), copies)
   const items: WindowDropHighlightItem[] = []
+  let firstName: string | undefined
   for (const copy of copies) {
     const row = rows.status(copy.id).find((candidate) => candidate.hostId === copy.hostId)
+    firstName ??= row?.displayName
     const hostId = row?.hostId ?? copy.hostId ?? LOCAL_EXECUTION_HOST_ID
     const workspaceKey = row?.id ?? copy.id
     const isBotHome = readHostBots(hostId).some(
@@ -77,7 +71,7 @@ export function buildWorkspaceDropItems(
       }
     })
   }
-  return items
+  return { items, label: windowDropLabel(items.length, 'workspaces', firstName) }
 }
 
 export function dropProjectOutsideWindow(event: PointerEvent, repo: Repo): boolean {
@@ -91,6 +85,6 @@ export function dropWorkspacesOutsideWindow(
   copies: DraggedWorktreeCopies
 ): boolean {
   return dropOutsideWindow(event, (target, point) =>
-    dispatchWindowDropClaims(buildWorkspaceDropItems(copies), target, point)
+    dispatchWindowDropClaims(buildWorkspaceDrop(copies).items, target, point)
   )
 }

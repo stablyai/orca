@@ -3,7 +3,8 @@ import {
   dispatchWindowDropClaims,
   dropOutsideWindow,
   windowDropLabel,
-  type WindowDropHighlightSource
+  type WindowDropHighlightSource,
+  type WindowDropPayload
 } from '@/lib/workspace/ownership/window-drop'
 import type { BotWindowClaim } from '../../../../shared/window-ownership/window-claims'
 import type { WindowDropHighlightItem } from '../../../../shared/window-ownership/window-ownership-contracts'
@@ -130,9 +131,11 @@ export function useBotSidebarReorder(
   const [draggedKeys, setDraggedKeys] = useState<string[]>([])
   const batchRef = useRef<{ keys: string[]; clearSelection?: () => void }>({ keys: [] })
 
-  const buildBotDropItems = useCallback(
-    (draggedIds: readonly string[]): readonly WindowDropHighlightItem[] | null => {
+  const buildBotDrop = useCallback(
+    (draggedIds: readonly string[]): WindowDropPayload | null => {
       const items: WindowDropHighlightItem[] = []
+      let firstName: string | undefined
+      let onlyBots = true
       for (const draggedId of draggedIds) {
         if (draggedId.startsWith('folder:')) {
           return null
@@ -142,6 +145,8 @@ export function useBotSidebarReorder(
           return null
         }
         const item = entry.kind === 'bot' ? entry.bot : entry.group
+        firstName ??= item.name
+        onlyBots &&= entry.kind === 'bot'
         const claim: BotWindowClaim = {
           kind: 'bot',
           hostId: item.hostId,
@@ -156,7 +161,9 @@ export function useBotSidebarReorder(
           }
         })
       }
-      return items.length > 0 ? items : null
+      return items.length > 0
+        ? { items, label: windowDropLabel(items.length, onlyBots ? 'bots' : 'items', firstName) }
+        : null
     },
     [entries]
   )
@@ -175,17 +182,10 @@ export function useBotSidebarReorder(
       const draggedIds = draggedIdsFor(id)
       return {
         deps: [draggedIds, entries, readLiveBotHostIds()],
-        build: () => buildBotDropItems(draggedIds),
-        label: () => {
-          const dragged = entries.filter((entry) => draggedIds.includes(entry.id))
-          return windowDropLabel(
-            dragged.map((entry) => (entry.kind === 'bot' ? entry.bot.name : entry.group.name)),
-            dragged.every((entry) => entry.kind === 'bot') ? 'bots' : 'items'
-          )
-        }
+        build: () => buildBotDrop(draggedIds)
       }
     },
-    [buildBotDropItems, draggedIdsFor, entries]
+    [buildBotDrop, draggedIdsFor, entries]
   )
 
   function outside(event: PointerEvent, id: string) {
@@ -193,9 +193,9 @@ export function useBotSidebarReorder(
     const draggedIds = draggedIdsFor(id)
     const clearSelection = batchRef.current.clearSelection
     return dropOutsideWindow(event, (target, dropPoint) => {
-      const items = buildBotDropItems(draggedIds)
-      return items
-        ? dispatchWindowDropClaims(items, target, dropPoint, { onSuccess: clearSelection })
+      const payload = buildBotDrop(draggedIds)
+      return payload
+        ? dispatchWindowDropClaims(payload.items, target, dropPoint, { onSuccess: clearSelection })
         : undefined
     })
   }

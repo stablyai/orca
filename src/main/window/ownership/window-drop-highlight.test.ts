@@ -20,6 +20,7 @@ import {
   resetAppWindowRegistryForTests,
   type AppWindowKind
 } from '../app-window-registry'
+import { throwLikeDestroyed } from './destroyed-window.test-fixture'
 import { createWindowDropHighlightCoordinator } from './window-drop-highlight'
 
 vi.mock('electron', () => ({ BrowserWindow: { getFocusedWindow: () => null } }))
@@ -61,11 +62,8 @@ function addWindow(args: {
         return
       }
       destroyed = true
-      Object.defineProperty(win, 'webContents', {
-        get: () => {
-          throw new TypeError('Object has been destroyed')
-        }
-      })
+      throwLikeDestroyed(win)
+      throwLikeDestroyed(webContents)
       win.emit('closed')
       webContents.emit('destroyed')
     },
@@ -307,6 +305,38 @@ describe('window-drop-highlight', () => {
     } finally {
       coordinator.dispose()
     }
+  })
+
+  it('never names the dragged item to a window that holds a shared bot', () => {
+    const main = addWindow({
+      windowKey: MAIN_WINDOW_KEY,
+      kind: 'main',
+      bounds: { x: 0, y: 0, width: 800, height: 600 }
+    })
+    const target = addWindow({
+      windowKey: 'win-shared',
+      kind: 'bot',
+      bounds: { x: 800, y: 0, width: 800, height: 600 }
+    })
+    const coordinator = createWindowDropHighlightCoordinator({
+      core: {
+        currentClaimsSnapshot: () => ({
+          claims: [
+            {
+              windowKey: 'win-shared',
+              claims: [BOT_B, { ...BOT_A, hostId: 'runtime:shared-bot-SHAREID' }]
+            }
+          ],
+          ownerByWorkspace: {}
+        }),
+        isWindowClosing: () => false
+      }
+    })
+    const label = { kind: 'name', name: 'Release Notes' } as const
+    coordinator.update(main.entry, { x: 900, y: 200, items: [{ claim: BOT_A }], label })
+    expect(target.sent).toEqual(['allowed'])
+    expect(target.labels).toEqual([])
+    coordinator.dispose()
   })
 
   it('deduplicates messages and clears on leave, cancel/drop, target close, source close, and source crash', () => {
