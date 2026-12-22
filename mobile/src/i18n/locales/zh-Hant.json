@@ -394,6 +394,11 @@
     }
   },
   "chat": {
+    "botContext": {
+      "soulUpdated": "靈魂已更新",
+      "bothUpdated": "靈魂與記憶已更新",
+      "memoryUpdated": "記憶已更新"
+    },
     "tidyUp": {
       "tidiedMemory": "已整理記憶",
       "changes_one": "{{count}} 項變更",

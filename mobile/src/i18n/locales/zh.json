@@ -394,6 +394,11 @@
     }
   },
   "chat": {
+    "botContext": {
+      "soulUpdated": "灵魂已更新",
+      "bothUpdated": "灵魂与记忆已更新",
+      "memoryUpdated": "记忆已更新"
+    },
     "tidyUp": {
       "tidiedMemory": "已整理记忆",
       "changes_one": "{{count}} 项更改",
