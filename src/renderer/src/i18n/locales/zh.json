@@ -36057,6 +36057,7 @@
   },
   "agentHooks": {
     "removeFailedTitle": "无法移除 {{agent}} 的 CLI 钩子",
+    "removeFailedTitleCount": "无法移除 {{n}} 个智能体的 CLI 钩子",
     "tryAgain": "重试",
     "copyPath": "复制路径",
     "copyPaths": "复制路径",
@@ -36071,6 +36072,11 @@
     "failedDiskFull": "你的磁盘已满。",
     "failedNotFound": "Orca 在这台电脑上找不到 {{agent}}。",
     "failedVersion": "此 {{agent}} 版本不支持实时状态。",
-    "failedSave": "Orca 无法保存你的设置。"
+    "failedSave": "Orca 无法保存你的设置。",
+    "noticeTitle": "智能体实时状态已开启",
+    "noticeBody": "Orca 已设置 CLI 钩子，让你可以查看智能体何时正在工作、等待你的输入或已完成。",
+    "noticeSettingsLink": "设置 › 智能体",
+    "turnOff": "关闭",
+    "gotIt": "知道了"
   }
 }

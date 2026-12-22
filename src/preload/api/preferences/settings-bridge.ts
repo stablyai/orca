@@ -15,6 +15,7 @@ import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener
 import type { AgentHookRowState } from './settings-api'
 import {
   AGENT_HOOK_NOTICE_CHANNEL,
+  type AgentHookEdit,
   type AgentHookNotice
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 
@@ -28,12 +29,7 @@ export const settingsApi = {
   setPerfNoticeOff: (args: { id: PerfNoticeId; off: boolean }) =>
     ipcRenderer.invoke('settings:set-perf-notice-off', args),
 
-  setAgentHookEnabled: (args: {
-    agent: string
-    enabled: boolean
-    retry?: boolean
-    explicit?: boolean
-  }): Promise<AgentHookInstallStatus[]> =>
+  setAgentHookEnabled: (args: AgentHookEdit): Promise<AgentHookInstallStatus[]> =>
     ipcRenderer.invoke('settings:set-agent-hook-enabled', args),
 
   getAgentHookRows: (agents: string[]): Promise<AgentHookRowState[]> =>

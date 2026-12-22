@@ -36043,6 +36043,7 @@
   },
   "agentHooks": {
     "removeFailedTitle": "{{agent}} の CLI フックを削除できませんでした",
+    "removeFailedTitleCount": "{{n}} 件のAgentの CLI フックを削除できませんでした",
     "tryAgain": "再試行",
     "copyPath": "パスをコピー",
     "copyPaths": "パスをコピー",
@@ -36057,6 +36058,11 @@
     "failedDiskFull": "ディスクがいっぱいです。",
     "failedNotFound": "このコンピューターで {{agent}} が見つかりませんでした。",
     "failedVersion": "このバージョンの {{agent}} はライブステータスに対応していません。",
-    "failedSave": "Orca は設定を保存できませんでした。"
+    "failedSave": "Orca は設定を保存できませんでした。",
+    "noticeTitle": "Agent のライブステータスはオンです",
+    "noticeBody": "Agent が作業中か、入力待ちか、完了したかを確認できるように、Orca が CLI フックを設定しました。",
+    "noticeSettingsLink": "設定 › Agent",
+    "turnOff": "オフにする",
+    "gotIt": "了解"
   }
 }

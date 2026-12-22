@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { editAgentHooks, turnOnAgentHooks } from '@/components/agent-hooks/AgentHookNotices'
+import { editAgentHooks, setAllAgentHooks } from '@/components/agent-hooks/AgentHookNotices'
 import { Switch } from '@/components/ui/switch'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useTranslate } from '@/i18n/use-translate'
@@ -65,8 +65,8 @@ export function AgentStatusHooksSetting({
         onChange={() => {
           // Turning the switch back on starts with the list closed.
           setOpen(false)
-          void (perAgent && !enabled
-            ? turnOnAgentHooks()
+          void (perAgent
+            ? setAllAgentHooks(!enabled)
             : updateSettings({ agentStatusHooksEnabled: !enabled }))
         }}
         ariaLabel={title}
@@ -195,7 +195,7 @@ function AgentHookRow({
   const save = async (enabled: boolean): Promise<void> => {
     const click = { enabled }
     setTarget(click)
-    await editAgentHooks([{ agent, retry: false }], enabled)
+    await editAgentHooks({ agents: [agent], enabled })
     await reread()
     // A newer click keeps its own target.
     setTarget((current) => (current === click ? null : current))

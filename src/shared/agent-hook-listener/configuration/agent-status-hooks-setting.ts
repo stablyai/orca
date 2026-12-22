@@ -4,6 +4,11 @@ import {
   parseAgentHookAdmission
 } from './agent-hook-consent'
 import type { AgentHookInstallStatus } from './agent-hook-types'
+import type { AgentHookEdit } from './agent-hook-notice'
+import {
+  nativeChatPreferenceFor,
+  type NativeChatDefaultSettings
+} from '../../agent-launch/choices/structured-native-chat-launch-route'
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import {
@@ -55,18 +60,30 @@ export function hasAgentHooksOnDisk(status: AgentHookInstallStatus): boolean {
   return status.state === 'installed' || (status.hasManagedEntries ?? status.managedHooksPresent)
 }
 
+/** Whether the saved settings still ask for this edit. */
+export function isAgentHookEditWanted(
+  settings: AgentStatusHooksSettings & NativeChatDefaultSettings,
+  agent: TuiAgent,
+  { enabled, origin }: Pick<AgentHookEdit, 'enabled' | 'origin'>
+): boolean {
+  return (
+    isAgentStatusHooksEnabledForAgent(settings, agent) === enabled &&
+    (origin !== 'surface' || !nativeChatPreferenceFor(settings, agent))
+  )
+}
+
 /** What a user's edit failed to do; a choice saved since then supersedes its result. */
 export function failedAgentHooks(
-  settings: AgentStatusHooksSettings,
+  settings: AgentStatusHooksSettings & NativeChatDefaultSettings,
   statuses: readonly AgentHookInstallStatus[],
-  { enabled, explicit }: { enabled: boolean; explicit: boolean }
+  edit: Pick<AgentHookEdit, 'enabled' | 'origin'>
 ): AgentHookInstallStatus[] {
   return statuses.filter(
     (status) =>
-      isAgentStatusHooksEnabledForAgent(settings, status.agent) === enabled &&
-      (status.state === 'error' || hasAgentHooksOnDisk(status) !== enabled) &&
+      isAgentHookEditWanted(settings, status.agent, edit) &&
+      (status.state === 'error' || hasAgentHooksOnDisk(status) !== edit.enabled) &&
       // An emptied Grok file is an opt-out that only an explicit enable overrides.
-      (explicit || status.agent !== 'grok' || status.state !== 'not_installed')
+      (edit.origin !== 'surface' || status.agent !== 'grok' || status.state !== 'not_installed')
   )
 }
 

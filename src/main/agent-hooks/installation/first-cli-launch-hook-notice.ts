@@ -6,6 +6,7 @@ import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener
 import type { AgentHookNotice } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import {
   failedAgentHooks,
+  isAgentStatusHooksEnabled,
   isAgentStatusHooksEnabledForAgent,
   type AgentStatusHooksSettings
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
@@ -121,9 +122,9 @@ export function firstLocalCliHookListener(
 }
 
 /**
- * A desktop Settings edit that installed hooks. Call when it commits; the returned step takes its result.
+ * A desktop Settings edit that installed or removed hooks. Call when it commits; the returned step takes its result.
  * A global switch from Chat to CLI that installed every targeted agent shows the notice; any switch to CLI
- * and turning hooks on report which agents failed.
+ * and the main switch report which agents failed.
  */
 export function noteAgentHookSettingsEdit(
   store: FirstCliLaunchStore,
@@ -132,35 +133,28 @@ export function noteAgentHookSettingsEdit(
   explicitlyEnabledHooks = false
 ): (statuses: readonly AgentHookInstallStatus[], send: Send) => Promise<boolean> {
   const toCli = before.agentDefaultSurface === 'chat' && after.agentDefaultSurface !== 'chat'
-  const hooksOn =
-    explicitlyEnabledHooks &&
-    before.agentStatusHooksEnabled === false &&
-    after.agentStatusHooksEnabled !== false
+  const on = isAgentStatusHooksEnabled(after)
+  const master = on !== isAgentStatusHooksEnabled(before) && (explicitlyEnabledHooks || !on)
   // A later surface or hooks edit supersedes this one, so an older result never looks current.
   const edit =
-    before.agentDefaultSurface !== after.agentDefaultSurface || hooksOn ? ++globalEdits : 0
+    before.agentDefaultSurface !== after.agentDefaultSurface || master ? ++globalEdits : 0
   const claimsFirstLaunch = isAwaitingLaunch(after)
   return async (statuses, send) => {
-    const stillOn = (
-      settings: NoticeSettings,
-      agents: readonly AgentHookInstallStatus[]
-    ): boolean =>
-      edit === globalEdits &&
-      settings.agentStatusHooksEnabled !== false &&
-      agents.every((status) => isAgentStatusHooksEnabledForAgent(settings, status.agent))
     const current = store.getSettings()
     const edited = statuses.filter(
       ({ agent, state }) =>
         state !== 'skipped' &&
-        (hooksOn ||
+        (master ||
           (nativeChatPreferenceFor(before, agent) && !nativeChatPreferenceFor(current, agent)))
     )
     if (edited.length) {
+      const wanted = { enabled: on || !master, origin: master ? 'master' : 'surface' } as const
+      const agents = edited.map(({ agent }) => agent)
       send({
         kind: 'settled',
-        agents: edited.map(({ agent }) => agent),
-        failed: failedAgentHooks(current, edited, { enabled: true, explicit: hooksOn }),
-        explicit: hooksOn
+        agents,
+        failed: failedAgentHooks(current, edited, wanted),
+        ...wanted
       })
     }
     const targeted = statuses.filter(
@@ -169,7 +163,10 @@ export function noteAgentHookSettingsEdit(
         (status.skipReason !== 'cli_not_found' && status.skipReason !== 'agent_disabled')
     )
     const stillCli = (settings: NoticeSettings): boolean =>
-      settings.agentDefaultSurface !== 'chat' && stillOn(settings, targeted)
+      edit === globalEdits &&
+      settings.agentDefaultSurface !== 'chat' &&
+      settings.agentStatusHooksEnabled !== false &&
+      targeted.every(({ agent }) => isAgentStatusHooksEnabledForAgent(settings, agent))
     if (
       !toCli ||
       targeted.length === 0 ||

@@ -161,21 +161,16 @@ export function registerSettingsHandlers(
       }
     )
     if (hookResult) {
-      void import('../../agent-hooks/installation/first-cli-launch-hook-notice').then(
-        async (notice) => {
-          const finish = notice.noteAgentHookSettingsEdit(
-            store,
-            before,
-            result,
-            sanitizedArgs.agentStatusHooksEnabled === true
-          )
-          const statuses = await hookResult
-          await finish(statuses, (next) => {
-            if (!event.sender.isDestroyed()) {
-              event.sender.send(AGENT_HOOK_NOTICE_CHANNEL, next)
-            }
-          })
-        }
+      const { noteAgentHookSettingsEdit } =
+        await import('../../agent-hooks/installation/first-cli-launch-hook-notice')
+      const turnedOn = sanitizedArgs.agentStatusHooksEnabled === true
+      const finish = noteAgentHookSettingsEdit(store, before, result, turnedOn)
+      void hookResult.then((statuses) =>
+        finish(statuses, (next) => {
+          if (!event.sender.isDestroyed()) {
+            event.sender.send(AGENT_HOOK_NOTICE_CHANNEL, next)
+          }
+        })
       )
     }
     if ('appIcon' in sanitizedArgs && before.appIcon !== result.appIcon) {

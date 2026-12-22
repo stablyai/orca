@@ -21,6 +21,7 @@ import {
   resetFirstCliLaunchHookNoticeForTesting,
   type FirstCliLaunchStore
 } from './first-cli-launch-hook-notice'
+import { loadAgentHookEdit } from './agent-hook-birth-proof'
 import { skippedStatus } from './managed-agent-hook-status-report'
 
 class FixtureServer extends AgentHookServer {
@@ -233,6 +234,42 @@ it('reports failed installs only for agents switched to CLI or hooks turned on',
   expect(await report(cli, cli)).toEqual([])
   expect(await report(chat, claudeCli, false, chat)).toEqual([])
   expect(await report(off, chat, true, off)).toEqual([[]])
+})
+
+it('reports failed removals once when the main switch goes off, only for a new profile', async () => {
+  const on: Settings = {
+    agentStatusHooksEnabled: true,
+    agentHookAdmission: { version: 3, phase: 'settled' }
+  }
+  const off: Settings = { ...on, agentStatusHooksEnabled: false }
+  const store = profile(off)
+  const status = (agent: 'claude' | 'codex' | 'kimi', state: AgentHookInstallStatus['state']) => ({
+    agent,
+    state,
+    configPath: `/qa/${agent}.json`,
+    managedHooksPresent: state === 'installed',
+    detail: null
+  })
+  const broken = status('claude', 'error')
+  const leftover = status('codex', 'installed')
+  const sent: AgentHookNotice[] = []
+  const finish = noteAgentHookSettingsEdit(store, on, off)
+  await finish([broken, leftover, status('kimi', 'not_installed')], (notice) => sent.push(notice))
+  expect(sent).toEqual([
+    {
+      kind: 'settled',
+      agents: ['claude', 'codex', 'kimi'],
+      failed: [broken, leftover],
+      enabled: false,
+      origin: 'master'
+    }
+  ])
+
+  // A profile without a version 3 record never gets a result to report.
+  const edit = { agentStatusHooksEnabled: false }
+  const existing = { getSettings: (): Settings => ({ agentStatusHooksEnabled: true }) }
+  expect(loadAgentHookEdit(store, edit, null)).not.toBeNull()
+  expect(loadAgentHookEdit(existing, edit, null)).toBeNull()
 })
 
 it('shows no Chat to CLI notice and stays armed when its settle write fails', async () => {

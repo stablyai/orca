@@ -5,7 +5,10 @@ import { Toaster } from 'sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { AgentHookNotice } from '../../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { AgentHookNotices, editAgentHooks } from './AgentHookNotices'
+import { useAppStore } from '@/store'
+import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import type { AgentHookEdit } from '../../../../shared/agent-hook-listener/configuration/agent-hook-notice'
+import { AgentHookNotices, editAgentHooks, setAllAgentHooks } from './AgentHookNotices'
 
 const originalApi = window.api
 
@@ -27,7 +30,7 @@ const broken = (
 })
 
 /** Mounts the notices and returns main's side of them, plus every clipboard write. */
-function mount() {
+function mount(main: Partial<typeof window.api.settings> = {}) {
   let notify: (notice: AgentHookNotice) => void = () => {}
   const copied: string[] = []
   Object.defineProperty(window, 'api', {
@@ -38,6 +41,7 @@ function mount() {
         setAgentHookEnabled: async () => {
           throw new Error('disk I/O error')
         },
+        ...main,
         onAgentHookNotice: (callback: typeof notify) => {
           notify = callback
           return () => {}
@@ -60,7 +64,8 @@ function mount() {
         kind: 'settled',
         agents: failed.map((status) => status.agent),
         failed,
-        explicit: true
+        enabled: true,
+        origin: 'master'
       })
     )
   return { copied, fail }
@@ -132,7 +137,7 @@ it.each<[Partial<AgentHookInstallStatus>, string]>([
 
 it('says when the edit itself was not saved', async () => {
   mount()
-  await act(() => editAgentHooks([{ agent: 'codex', retry: false }], false))
+  await act(() => editAgentHooks({ agents: ['codex'], enabled: false }))
   const toast = await screen.findByRole('alertdialog', {
     name: 'Couldn’t remove CLI hooks for Codex'
   })
@@ -158,4 +163,93 @@ it.each<[Partial<AgentHookInstallStatus>, Partial<AgentHookInstallStatus>, strin
   expect((await screen.findByRole('alertdialog')).textContent).toBe(
     `Couldn’t turn on live status for Claude and Codex${sentence}Try again`
   )
+})
+
+const TRY_AGAIN = { name: 'Try again' }
+
+it('Try again never turns hooks back on after the user turned them off', async () => {
+  const saved = { agentStatusHooksEnabled: true }
+  const installs: string[][] = []
+  const saves = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+  const mainSave = Promise.withResolvers<void>()
+  const answers = saves.map((save) => save.promise)
+  const settings = { ...getDefaultSettings('/qa'), agentStatusHooksEnabled: true }
+  useAppStore.setState({ settings })
+  mount({
+    set: async (updates) => {
+      await (updates.agentStatusHooksEnabled ? mainSave.promise : undefined)
+      return { ...settings, ...Object.assign(saved, updates) }
+    },
+    // Main saves and installs an edit it is not told to drop; the first two saves fail.
+    setAgentHookEnabled: async ({ agents }: AgentHookEdit) => {
+      await answers.shift()
+      saved.agentStatusHooksEnabled = true
+      installs.push(agents)
+      return []
+    }
+  })
+  const open = editAgentHooks({ agents: ['codex'], enabled: true })
+  saves[0].reject(new Error('disk I/O error'))
+  await act(() => open)
+  const tryAgain = await screen.findByRole('button', TRY_AGAIN)
+
+  const late = editAgentHooks({ agents: ['claude'], enabled: true })
+  await act(() => setAllAgentHooks(false))
+  // The open toast is still on screen while it closes.
+  await act(async () => fireEvent.click(tryAgain))
+  saves[1].reject(new Error('disk I/O error'))
+  await act(() => late)
+  await waitFor(() => expect(screen.queryAllByRole('alertdialog')).toEqual([]))
+  expect(saved.agentStatusHooksEnabled).toBe(false)
+  expect(installs).toEqual([])
+
+  // The main switch's own late save, with nothing changing in the store to retire it.
+  const lateOn = setAllAgentHooks(true)
+  await act(() => setAllAgentHooks(false))
+  mainSave.reject(new Error('disk I/O error'))
+  await act(() => lateOn)
+  // Sonner draws a new toast on the next timer.
+  await act(() => new Promise<void>((resolve) => setTimeout(resolve)))
+  expect(screen.queryAllByRole('alertdialog')).toEqual([])
+})
+
+it('keeps another agent’s late failure but not one a newer edit replaced', async () => {
+  const save = Promise.withResolvers<AgentHookInstallStatus[]>()
+  const answers = [save.promise, Promise.resolve([])]
+  mount({ setAgentHookEnabled: async () => answers.shift() ?? [] })
+  const older = editAgentHooks({ agents: ['claude', 'codex'], enabled: true })
+  await act(() => editAgentHooks({ agents: ['claude'], enabled: false }))
+  save.resolve([broken('claude', '/qa/a'), broken('codex', '/qa/b')])
+  await act(() => older)
+  await screen.findByRole('alertdialog', { name: 'Couldn’t turn on live status for Codex' })
+})
+
+it('sends every failed agent in one retry', async () => {
+  const edits: AgentHookEdit[] = []
+  const { fail } = mount({
+    setAgentHookEnabled: async (edit) => {
+      edits.push(edit)
+      return []
+    }
+  })
+  await fail([broken('claude', '/qa/a'), broken('codex', '/qa/b')])
+  await act(async () => fireEvent.click(await screen.findByRole('button', TRY_AGAIN)))
+  expect(edits).toEqual([
+    { agents: ['claude', 'codex'], enabled: true, origin: 'master', retry: 'saved' }
+  ])
+})
+
+it('always says when the main switch was not saved, naming no agent before any is known', async () => {
+  const set = async (): Promise<never> => {
+    throw new Error('disk I/O error')
+  }
+  useAppStore.setState({ settings: getDefaultSettings('/qa'), detectedAgentIds: null })
+  mount({ set })
+  await act(() => setAllAgentHooks(true))
+  const unnamed = 'Agent settings could not be saved. Try again.'
+  await screen.findByRole('alertdialog', { name: unnamed })
+  useAppStore.setState({ detectedAgentIds: ['claude', 'codex', 'gemini'] })
+  await act(() => setAllAgentHooks(false))
+  await screen.findByRole('alertdialog', { name: 'Couldn’t remove CLI hooks for 3 agents' })
+  await waitFor(() => expect(screen.getAllByRole('alertdialog')).toHaveLength(1))
 })

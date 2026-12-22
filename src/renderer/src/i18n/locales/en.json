@@ -36103,6 +36103,7 @@
   },
   "agentHooks": {
     "removeFailedTitle": "Couldn’t remove CLI hooks for {{agent}}",
+    "removeFailedTitleCount": "Couldn’t remove CLI hooks for {{n}} agents",
     "tryAgain": "Try again",
     "copyPath": "Copy path",
     "copyPaths": "Copy paths",
