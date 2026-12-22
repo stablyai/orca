@@ -30,7 +30,11 @@ import { isHookStartupQuitting } from './agent-hook-birth-proof'
 import { recordManagedHookInstallFailure } from './install-telemetry'
 
 export type AgentHookEditResult = Promise<AgentHookInstallStatus[]>
-type RowCommand = { agent: AgentHookWriteTarget; enabled: boolean }
+type RowCommand = {
+  agent: AgentHookWriteTarget
+  enabled: boolean
+  retry?: boolean
+}
 type HookChange = {
   patch: Partial<GlobalSettings>
   targets: AgentHookWriteTarget[]
@@ -61,7 +65,6 @@ export function agentHookTransition(
     !row &&
     (admission.phase === 'waiting' ||
       (!enabled && !(agentHookAdmission?.version === 3 && agentHookAdmission.autoOff === true)) ||
-      (enabled && !admission.selectedHookIds) ||
       !('nativeChatProviders' in edit || 'agentDefaultSurface' in edit))
   ) {
     return unchanged
@@ -77,7 +80,6 @@ export function agentHookTransition(
     ? [row.agent]
     : AGENT_HOOK_WRITE_TARGETS.filter(
         (agent) =>
-          (!enabled || !selected.includes(agent)) &&
           REGISTERED_STRUCTURED_AGENTS.includes(agent) &&
           nativeChatPreferenceFor(before, agent) &&
           !nativeChatPreferenceFor(after, agent)
@@ -86,13 +88,14 @@ export function agentHookTransition(
   if (!targets.length) {
     return unchanged
   }
-  if (row && selected.includes(row.agent) === row.enabled) {
-    if (row.enabled) {
-      return { patch: {}, targets }
-    }
-    return enabled || selected.length
-      ? unchanged
-      : { patch: agentHookMasterPatch(admission, false), targets: [] }
+  if (remove && !selected.includes(row.agent)) {
+    // Hooks can outlive the saved choice, so off always removes them.
+    const patch = enabled || selected.length ? {} : agentHookMasterPatch(admission, false)
+    return { patch, targets, remove }
+  }
+  // Already selected: nothing to save, but the install still repairs hooks missing on disk.
+  if (!remove && (row || enabled) && targets.every((agent) => selected.includes(agent))) {
+    return { patch: {}, targets }
   }
   const selectedHookIds = remove
     ? selected.filter((agent) => agent !== row.agent)
@@ -119,11 +122,16 @@ export function prepareAgentHookEdit(
   edit: Partial<GlobalSettings>,
   row?: RowCommand
 ) {
+  const explicitEnable = row?.enabled === true || edit.agentStatusHooksEnabled === true
   let before: GlobalSettings | undefined
   let change: HookChange = { patch: {}, targets: [] }
   function deriveUpdates(current: GlobalSettings) {
     before = current
-    change = agentHookTransition(current, edit, row)
+    // Try again reads the choice as it lands, so it never reverses a row switched meanwhile.
+    change =
+      row?.retry && isAgentStatusHooksEnabledForAgent(current, row.agent) !== row.enabled
+        ? { patch: {}, targets: [] }
+        : agentHookTransition(current, edit, row)
     return change.patch
   }
   async function dispatch(
@@ -153,14 +161,20 @@ export function prepareAgentHookEdit(
         ...options,
         ...(source === 'runtime'
           ? { keepSharedEntries: isWslHostOrcadProcessAsync }
-          : { userInitiated: true })
+          : { userInitiated: explicitEnable })
       })
     }
     if (hermesLaunchNeedsPlugin(previous, result) && !agents.includes('hermes')) {
       agents.push('hermes')
     }
     return agents.length
-      ? installManagedAgentHooks(result, { ...options, agents, userInitiated: true })
+      ? installManagedAgentHooks(result, {
+          ...options,
+          agents,
+          userInitiated: explicitEnable,
+          // Rows list detected agents, which can live in folders the installer does not search.
+          skipCliCheck: row !== undefined
+        })
       : []
   }
   return {
