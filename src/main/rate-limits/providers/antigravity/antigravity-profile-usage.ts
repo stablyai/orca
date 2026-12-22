@@ -108,7 +108,7 @@ export async function profileUsage(
     throw new Error('Selection changed.')
   }
   if (state.byId.get(id)?.pending) {
-    await store.fill(id, explicitRefresh)
+    await store.fill(id)
   }
   const dir = await paths.requireAntigravityProfile(getProfileUserDataPath(), id, userHome)
   const key = JSON.stringify([dir, state.revision])

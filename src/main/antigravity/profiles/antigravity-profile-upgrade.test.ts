@@ -8,8 +8,9 @@ import * as durable from '../../filesystem/durable-file-write'
 import * as roots from '../../orca-profiles/profile-storage-paths'
 import { createOrcadSecretStore } from '../../orcad/credentials/orcad-secret-store'
 import { credential } from '../native-account-test-fixtures'
+import { pinnedProfile, selectedAgyProfile } from './agy-profile-launch'
 import { profileBackups, removeProfile } from './agy-profile-service'
-import { profileAccounts } from './antigravity-profile-accounts'
+import { profileAccounts, profileAccountState } from './antigravity-profile-accounts'
 import { legacyStore, vaultFile } from './antigravity-profile-upgrade'
 
 const unix = it.skipIf(process.platform === 'win32')
@@ -144,4 +145,35 @@ unix('keeps an explicit System default choice when the unreadable list returns',
   const restored = await store.read()
   expect(restored.accounts.map((a) => a.id)).toEqual(['a', 'b'])
   expect(restored.selectedAccountId).toBeNull()
+})
+
+unix(
+  'retries a locked store once per launch and remembers the failure between launches',
+  async () => {
+    const store = profileAccounts()
+    await store.read()
+    await store.fill('b')
+    await save(row('b', 3))
+    let checks = 0
+    const key = secrets.getSecretStore()
+    secrets.setSecretStore({ ...key, isEncryptionAvailable: () => (++checks, false) })
+    await expect(selectedAgyProfile(data)).rejects.toThrow('Unlock')
+    await store.read()
+    expect(checks).toBe(1)
+    const home = join(data, 'home')
+    expect(await pinnedProfile(data, 'b', home)).toBe(join(store.root, 'b'))
+    expect(checks).toBe(2)
+    secrets.setSecretStore(key)
+    expect((await selectedAgyProfile(data))?.accountId).toBe('a')
+  }
+)
+
+unix('explains the missing accounts until the original store can be read', async () => {
+  const store = profileAccounts()
+  const key = secrets.getSecretStore()
+  secrets.setSecretStore({ ...key, isEncryptionAvailable: () => false })
+  await store.select(null)
+  expect(profileAccountState(await store.read()).listError).toContain('Unlock')
+  secrets.setSecretStore(key)
+  expect(profileAccountState(await store.read(true)).listError).toBeUndefined()
 })

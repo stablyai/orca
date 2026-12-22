@@ -42,7 +42,6 @@ export async function verifyProfileIdentity(token: string, signal: AbortSignal) 
 }
 
 export const SIGN_IN_AGAIN = 'Sign in again to use this Antigravity account.'
-
 export async function readManagedLogin(
   state: ProfileAccounts,
   id: string,
@@ -173,7 +172,7 @@ export function profileAccounts(data = getProfileUserDataPath()) {
     const warm = state && !hasSecretStore()
     return (warm || !(await needsImport(data, state, retry))) && state ? state : cold.run(file, tx)
   }
-  const fill = (id: string, retry = false) => fillProfile(data, id, load, tx, retry)
+  const fill = (id: string) => fillProfile(data, id, load, tx)
   const renew = (seen: ProfileAccounts, id: string, digest: string, check: () => Promise<void>) =>
     tx(async (state) => {
       ensure(state.revision === seen.revision, 'Antigravity accounts changed.')
@@ -188,7 +187,7 @@ export function profileAccounts(data = getProfileUserDataPath()) {
   async function login(id?: string): Promise<auth.ProfileLogin> {
     let start = await (id ? read(true) : read(true).catch(recover))
     if (id && start.byId.get(id)?.pending) {
-      await fill(id, true).catch(() => migration.clearInterruptedFill(data, id, tx))
+      await fill(id).catch(() => migration.clearInterruptedFill(data, id, tx))
       start = (await load()) ?? start
     }
     const expected = id ? account(start, id) : undefined
@@ -272,7 +271,7 @@ export function profileAccounts(data = getProfileUserDataPath()) {
             initial
           )
     }
-    await (id && !halt() && (await read(true)).byId.get(id)?.pending && fill(id, true))
+    await (id && !halt() && (await read(true)).byId.get(id)?.pending && fill(id))
     const dir = id && !halt() ? await paths.requireAntigravityProfile(data, id, homedir()) : null
     return { state: dir ? await withCredentialLock(dir, run) : await run(), changed }
   }
@@ -290,6 +289,7 @@ export function profileAccountState(state: ProfileAccounts): AntigravityAccountS
     selectedAccountId: state.selectedAccountId,
     activeAccountId: a?.id ?? null,
     profileAccounts: true,
+    listError: state.vaultVersion ? undefined : migration.importError(getProfileUserDataPath()),
     currentAccount: a && {
       email: a.email,
       subject: a.subject,
