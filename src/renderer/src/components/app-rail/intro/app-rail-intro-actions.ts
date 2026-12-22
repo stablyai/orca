@@ -144,7 +144,7 @@ export async function keepAppRail(): Promise<void> {
   endIntro()
   toast.success(translate('appRail.intro.keptTitle', 'App rail and Activity Center are on'), {
     description: translate(
-      'appRail.intro.keptInSettings',
+      'appRail.intro.keptDescription',
       'You can change or turn them off anytime in Settings.'
     ),
     action: {
@@ -157,7 +157,7 @@ export async function keepAppRail(): Promise<void> {
 function showDeclinedToast(): void {
   toast(translate('appRail.intro.declinedTitle', 'App rail stays off'), {
     description: translate(
-      'appRail.intro.declinedInAppearance',
+      'appRail.intro.declinedDescription',
       'You can turn on App rail anytime in Settings › Appearance.'
     ),
     action: {
