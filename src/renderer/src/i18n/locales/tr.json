@@ -33584,14 +33584,11 @@
     "workspaces": {
       "showMore": "{{count}} tane daha göster",
       "showFewer": "Daha az göster",
-      "moreAgents_one": "{{count}} ajan daha",
-      "moreAgents_other": "{{count}} ajan daha",
       "hideBotWorkspaces": "Botların çalışma alanlarını gizle",
       "hideBotWorkspacesAria": "Botun oluşturduğu veya devraldığı çalışma alanlarını projelerinde gösterme; yalnızca botun altında listele",
       "madeBy": "Oluşturan: {{name}}",
       "botHeader": "Bot",
       "moveToProject": "Projeye taşı",
-      "moreAgents": "{{count}} ajan daha",
       "heading": "Çalışma alanları · {{total}}"
     },
     "connectorSetup": {

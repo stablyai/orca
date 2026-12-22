@@ -30903,14 +30903,11 @@
     "workspaces": {
       "showMore": "{{count}} weitere anzeigen",
       "showFewer": "Weniger anzeigen",
-      "moreAgents_one": "{{count}} weiterer Agent",
-      "moreAgents_other": "{{count}} weitere Agenten",
       "hideBotWorkspaces": "Arbeitsbereiche von Bots ausblenden",
       "hideBotWorkspacesAria": "Vom Bot erstellte oder übernommene Arbeitsbereiche ausschließlich unter dem Bot auflisten",
       "madeBy": "Erstellt von {{name}}",
       "botHeader": "Bot",
       "moveToProject": "Ins Projekt verschieben",
-      "moreAgents": "{{count}} weitere Agenten",
       "heading": "Arbeitsbereiche · {{total}}"
     },
     "connectorSetup": {

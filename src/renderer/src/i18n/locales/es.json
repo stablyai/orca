@@ -31645,15 +31645,11 @@
     "workspaces": {
       "showMore": "Mostrar {{count}} más",
       "showFewer": "Mostrar menos",
-      "moreAgents_one": "{{count}} agente más",
-      "moreAgents_other": "{{count}} agentes más",
-      "moreAgents_many": "{{count}} agentes más",
       "hideBotWorkspaces": "Ocultar espacios de trabajo de bots",
       "hideBotWorkspacesAria": "Mostrar los espacios de trabajo de un bot, creados o asumidos por él, solo bajo el bot y no en su proyecto",
       "madeBy": "Creado por {{name}}",
       "botHeader": "Bot",
       "moveToProject": "Mover al proyecto",
-      "moreAgents": "{{count}} agentes más",
       "heading": "Espacios de trabajo · {{total}}"
     },
     "connectorSetup": {

@@ -34128,16 +34128,11 @@
     "workspaces": {
       "showMore": "Показать ещё: {{count}}",
       "showFewer": "Показать меньше",
-      "moreAgents_one": "Ещё {{count}} агент",
-      "moreAgents_other": "Ещё {{count}} агента",
-      "moreAgents_few": "Ещё {{count}} агента",
-      "moreAgents_many": "Ещё {{count}} агентов",
       "hideBotWorkspaces": "Скрыть рабочие пространства ботов",
       "hideBotWorkspacesAria": "Показывать рабочие пространства бота, созданные или взятые им на себя, только под этим ботом, а не в их проекте",
       "madeBy": "Создал {{name}}",
       "botHeader": "Бот",
       "moveToProject": "Переместить в проект",
-      "moreAgents": "Ещё агентов: {{count}}",
       "heading": "Рабочие пространства · {{total}}"
     },
     "connectorSetup": {
