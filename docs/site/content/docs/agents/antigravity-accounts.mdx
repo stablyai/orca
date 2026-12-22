@@ -26,6 +26,20 @@ Click **Select** on a saved account. Orca writes that login into `agy`'s own cre
 
 Antigravity in [Chat UI](/docs/agents/native-chat) uses its own sign-in, separate from your `agy` account. Saved `agy` accounts do not choose which account chats use; sign chats in from the **Antigravity** chat row in the same Settings section.
 
+### Use Agent Platform for a saved work account
+
+On the host running Antigravity, create `antigravity-account-auth-route.json` at the top level of Orca's [data folder](/docs/troubleshooting#logs). Use the email already shown on the saved account and the Google Cloud project and location available to the host's Application Default Credentials.
+
+```json
+{
+  "email": "work@example.com",
+  "project": "example-cloud-project",
+  "location": "global"
+}
+```
+
+Select the work account in AI Provider Accounts or with `orca account select --agent antigravity`. Orca applies Agent Platform to chats on that host. Selecting another saved account reverts this mapping to Google sign-in. An authentication change can stop running Antigravity chat turns; their conversation history remains. The route applies to explicit selections on the execution host and leaves Antigravity terminal authentication and WSL distro account selections alone.
+
 ## Where accounts live
 
 - Accounts belong to the machine that runs `agy`. On a [Remote Orca Server](/docs/remote-servers), save and select them on that server.
