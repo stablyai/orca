@@ -208,13 +208,24 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     }
     const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
-    const result = await callBots<BotChatContextResult>(client, 'bots.chats.context', {
-      ...callerChat(),
-      ...(botId ? { botId } : {}),
-      ...(chatId ? { chatId } : {}),
-      ...(botDefault ? { botDefault: true } : {}),
-      ...(scope ? { scope } : {})
-    })
+    let result: Awaited<ReturnType<typeof callBots<BotChatContextResult>>>
+    try {
+      result = await callBots<BotChatContextResult>(client, 'bots.chats.context', {
+        ...callerChat(),
+        ...(botId ? { botId } : {}),
+        ...(chatId ? { chatId } : {}),
+        ...(botDefault ? { botDefault: true } : {}),
+        ...(scope ? { scope } : {})
+      })
+    } catch (error) {
+      if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          'This Orca host does not support per-chat context yet. Update Orca on the host and try again.'
+        )
+      }
+      throw error
+    }
     printResult(result, json, (value) => formatBotChatContext(value, scope !== undefined))
   },
   'bot list': async ({ client, json }) => {
