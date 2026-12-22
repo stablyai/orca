@@ -31067,6 +31067,7 @@
       "emptySubtitle": "有問題儘管問 {{name}}。它會在各個聊天之間記住重要的事。",
       "nothingToReport": "沒有需要回報的內容",
       "mentionPaused": "已暫停",
+      "mentionUnreachable": "無法聯絡",
       "mentionPlaceholder": "有問題儘管問，@ 或 /",
       "mentionLabel": "已提及機器人：{{name}}",
       "mentionMissing": "這個機器人已不存在，此訊息不會送達它",
@@ -31430,9 +31431,7 @@
     },
     "page": {
       "serverDownTitle": "無法連線至 {{host}}",
-      "serverReconnectingTitle": "正在重新連線至 {{host}}",
       "serverDownBody": "請確認 {{host}} 上的 Orca 正在執行，然後重新連線。",
-      "serverReconnectingBody": "與伺服器的連線已中斷。Orca 正在自動重試。",
       "serverReconnect": "重新連線"
     },
     "templates": {
@@ -32712,7 +32711,7 @@
         "settingUp": "正在設定你的 Slack 應用程式…",
         "create": "建立 Slack 應用程式",
         "waiting": "正在等待 Slack…",
-        "waitingDetail": "請在 Slack 中完成設定。如果你的工作區需要管理員核准新應用程式，管理員核准後 {{name}} 就會加入。如果管理員拒絕，點選「重新安裝」會沿用同一個應用程式。",
+        "waitingDetail": "請在 Slack 中完成設定。Slack 可能會要求管理員先核准 {{name}}。管理員核准後，請返回此處。",
         "close": "關閉",
         "installAgain": "重新安裝",
         "uncertain": "Slack 可能已建立一個名為 {{name}} 的應用程式，但 Orca 無法使用它。如果該應用程式存在，請在 Slack 應用程式設定中將其刪除，然後重新設定。",
@@ -32725,7 +32724,7 @@
         "ready": "你的 Slack 應用程式已就緒。請在 Slack 中核准以完成設定。",
         "approve": "在 Slack 中核准",
         "approveAsYourself": "請以你自己的身分在 Slack 中核准。要在其他瀏覽器中核准嗎？",
-        "waitingAdmin": "如果你的工作區需要管理員核准新應用程式，管理員核准後 {{name}} 就會加入。如果管理員拒絕，點選「重新安裝」會沿用同一個應用程式。",
+        "waitingAdmin": "Slack 可能會要求管理員先核准 {{name}}。管理員核准後，請返回此處完成設定。",
         "newLink": "取得新連結",
         "linkCopied": "已複製連結",
         "copyLink": "複製連結",

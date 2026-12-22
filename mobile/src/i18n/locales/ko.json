@@ -7560,7 +7560,7 @@
         "readyTitle": "Slack 앱이 준비되었습니다",
         "prepare": "계속해서 이 봇의 Slack 앱을 설정한 다음 Slack에서 승인하세요.",
         "continue": "설정 계속",
-        "readyDetail": "Slack에서 승인하면 완료됩니다. 워크스페이스에서 새 앱에 관리자 승인이 필요하면, 관리자가 승인한 뒤 {{name}}이(가) 참여합니다.",
+        "readyDetail": "Slack에서 승인하면 완료됩니다. Slack에서 먼저 관리자의 {{name}} 승인을 요구할 수 있습니다. 관리자가 승인하면 여기로 돌아와 다시 승인하세요.",
         "approve": "Slack에서 승인",
         "waiting": "Slack을 기다리는 중…",
         "newLink": "새 링크 받기",

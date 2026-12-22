@@ -7498,7 +7498,7 @@
         "readyTitle": "Slack uygulamanız hazır",
         "prepare": "Bu botun Slack uygulamasını kurmak için devam edin, ardından Slack’te onaylayın.",
         "continue": "Kuruluma devam et",
-        "readyDetail": "Tamamlamak için Slack’te onay verin. Çalışma alanınızda yeni uygulamalar için yönetici onayı gerekiyorsa {{name}} ancak bu onaydan sonra katılır.",
+        "readyDetail": "Tamamlamak için Slack’te onay verin. Slack, önce bir yöneticinin {{name}} için onay vermesini isteyebilir. Onay verildikten sonra buraya dönüp yeniden onay verin.",
         "approve": "Slack’te onayla",
         "waiting": "Slack bekleniyor…",
         "newLink": "Yeni bağlantı al",

@@ -31752,6 +31752,7 @@
       "emptySubtitle": "Pregúntale lo que quieras a {{name}}. Recuerda lo importante entre chats.",
       "nothingToReport": "Nada que informar",
       "mentionPaused": "En pausa",
+      "mentionUnreachable": "Inaccesible",
       "mentionPlaceholder": "Pregunta lo que quieras, @ o /",
       "mentionLabel": "Bot mencionado: {{name}}",
       "mentionMissing": "Este bot ya no existe; este mensaje no le llegará",
@@ -32120,9 +32121,7 @@
     },
     "page": {
       "serverDownTitle": "No se puede conectar con {{host}}",
-      "serverReconnectingTitle": "Reconectando con {{host}}",
       "serverDownBody": "Comprueba que Orca se esté ejecutando en {{host}} y vuelve a conectar.",
-      "serverReconnectingBody": "Se perdió la conexión con el servidor. Orca está reintentando automáticamente.",
       "serverReconnect": "Reconectar"
     },
     "templates": {
@@ -33526,7 +33525,7 @@
         "settingUp": "Configurando tu app de Slack…",
         "create": "Crear app de Slack",
         "waiting": "Esperando a Slack…",
-        "waitingDetail": "Termina en Slack. Si tu espacio de trabajo necesita que un administrador apruebe apps nuevas, {{name}} se une en cuanto lo haga. Si lo rechaza, «Volver a instalar» reutiliza la misma app.",
+        "waitingDetail": "Termina en Slack. Puede que Slack pida que un administrador apruebe {{name}} primero. Cuando lo haga, vuelve aquí.",
         "close": "Cerrar",
         "installAgain": "Volver a instalar",
         "uncertain": "Puede que Slack haya creado una app llamada {{name}} que Orca no puede usar. Si está ahí, elimínala en los ajustes de apps de Slack y luego vuelve a configurarlo.",
@@ -33539,7 +33538,7 @@
         "ready": "Tu app de Slack está lista. Apruébala en Slack para terminar.",
         "approve": "Aprobar en Slack",
         "approveAsYourself": "Aprueba en Slack con tu propia cuenta. ¿Vas a aprobar en otro navegador?",
-        "waitingAdmin": "Si tu espacio de trabajo necesita que un administrador apruebe apps nuevas, {{name}} se une en cuanto lo haga. Si lo rechaza, «Volver a instalar» reutiliza la misma app.",
+        "waitingAdmin": "Puede que Slack pida que un administrador apruebe {{name}} primero. Cuando lo haga, vuelve aquí para terminar.",
         "newLink": "Obtener un enlace nuevo",
         "linkCopied": "Enlace copiado",
         "copyLink": "Copiar enlace",

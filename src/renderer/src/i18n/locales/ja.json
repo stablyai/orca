@@ -31207,6 +31207,7 @@
       "emptySubtitle": "{{name}} に何でも聞いてください。大切なことはチャットをまたいで覚えています。",
       "nothingToReport": "報告することはありません",
       "mentionPaused": "一時停止中",
+      "mentionUnreachable": "送信不可",
       "mentionPlaceholder": "何でも聞いてください、@ または /",
       "mentionLabel": "メンションされたボット: {{name}}",
       "mentionMissing": "このボットは存在しないため、このメッセージは届きません",
@@ -31570,9 +31571,7 @@
     },
     "page": {
       "serverDownTitle": "{{host}} に接続できません",
-      "serverReconnectingTitle": "{{host}} に再接続しています",
       "serverDownBody": "{{host}} で Orca が実行されているか確認してから、再接続してください。",
-      "serverReconnectingBody": "サーバーとの接続が切れました。Orca が自動的に再試行しています。",
       "serverReconnect": "再接続"
     },
     "templates": {
@@ -32957,7 +32956,7 @@
         "settingUp": "Slack アプリをセットアップ中…",
         "create": "Slack アプリを作成",
         "waiting": "Slack を待っています…",
-        "waitingDetail": "Slack で完了してください。ワークスペースで新規アプリの承認に管理者が必要な場合、管理者が承認すると {{name}} が参加します。拒否された場合は、「もう一度インストール」で同じアプリを再利用できます。",
+        "waitingDetail": "Slack で完了してください。Slack で、先に管理者による {{name}} の承認を求められる場合があります。承認されたら、ここに戻ってください。",
         "close": "閉じる",
         "installAgain": "もう一度インストール",
         "uncertain": "Orca が使用できない {{name}} という名前のアプリが Slack に作成された可能性があります。ある場合は Slack アプリの設定で削除してから、もう一度セットアップしてください。",
@@ -32970,7 +32969,7 @@
         "ready": "Slack アプリの準備ができました。Slack で承認して完了してください。",
         "approve": "Slack で承認",
         "approveAsYourself": "ご自身の Slack アカウントで承認してください。別のブラウザで承認しますか？",
-        "waitingAdmin": "ワークスペースで新規アプリの承認に管理者が必要な場合、管理者が承認すると {{name}} が参加します。拒否された場合は、「もう一度インストール」で同じアプリを再利用できます。",
+        "waitingAdmin": "Slack で、先に管理者による {{name}} の承認を求められる場合があります。承認されたら、ここに戻って完了してください。",
         "newLink": "新規リンクを取得",
         "linkCopied": "リンクをコピーしました",
         "copyLink": "リンクをコピー",

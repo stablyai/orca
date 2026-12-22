@@ -67,6 +67,7 @@ export async function artPng(size = 512): Promise<File> {
 
 const NO_IMAGE_AGENTS: AvatarGenerationApi = {
   capability: async () => ({ agents: [] }),
+  antigravitySignIn: async () => 'ready',
   generate: async () => ({ ok: false, error: 'unavailable' }),
   cancel: async () => {}
 }
@@ -178,7 +179,10 @@ export function stubGeneration(
     | 'signed-out'
     | 'late-failure'
     | 'late-image',
-  options?: { remembered?: AvatarImageAgent }
+  options?: {
+    remembered?: AvatarImageAgent
+    antigravitySignIn?: AvatarGenerationApi['antigravitySignIn']
+  }
 ): () => void {
   return () => {
     // Fixtures share one page: a run left going by the one before would show here.
@@ -190,6 +194,7 @@ export function stubGeneration(
     }))
     const api: AvatarGenerationApi = {
       capability: async () => capability,
+      antigravitySignIn: options?.antigravitySignIn ?? (async () => 'ready'),
       generate: async ({ agent }) => {
         if (result === 'running') {
           return new Promise(() => {})

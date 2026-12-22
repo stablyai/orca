@@ -9735,7 +9735,7 @@
         "readyTitle": "Votre app Slack est prête",
         "prepare": "Continuez pour configurer l’app Slack de ce bot, puis approuvez-la dans Slack.",
         "continue": "Poursuivre la configuration",
-        "readyDetail": "Approuvez-la dans Slack pour terminer. Si votre espace de travail exige qu’un administrateur approuve les nouvelles apps, {{name}} le rejoint dès que c’est fait.",
+        "readyDetail": "Approuvez-la dans Slack pour terminer. Slack peut demander qu’un administrateur approuve d’abord {{name}}. Une fois que c’est fait, revenez ici et approuvez-la à nouveau.",
         "approve": "Approuver dans Slack",
         "waiting": "En attente de Slack…",
         "newLink": "Obtenir un nouveau lien",
