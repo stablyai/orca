@@ -1,4 +1,12 @@
 import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+import { BrowserError } from '../../browser-error'
+
+// A dispatched command may have succeeded even if its reply is incomplete.
+export class UnreadableAgentBrowserReply extends BrowserError {
+  constructor(message: string) {
+    super('browser_error', message)
+  }
+}
 
 // agent-browser reads global options anywhere in argv and has no "--", so argv cannot carry
 // user values. `batch` parses commands from stdin without that scan.

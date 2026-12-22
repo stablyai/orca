@@ -9,6 +9,7 @@ import {
   AGENT_BROWSER_BATCH_ARGS,
   agentBrowserBatchInput,
   isAgentBrowserStaleRefError,
+  UnreadableAgentBrowserReply,
   parseAgentBrowserJsonOutput
 } from '../../../browser/agent-browser/protocol/agent-browser-batch-command'
 import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -307,12 +308,15 @@ export class ExternalChromiumBrowserSession {
     if (result.timedOut) {
       throw new BrowserError('browser_timeout', 'Browser command timed out.')
     }
+    if (result.stdoutTruncated) {
+      throw new UnreadableAgentBrowserReply('Browser command output exceeded the capture limit.')
+    }
     try {
       const reply = parseAgentBrowserJsonOutput(result.stdout, { cliArgv }, this.onLaunch)
       return { envelope: read(reply), stderr: result.stderr }
     } catch {
       const detail = sliceAtCodeUnitLimit(result.stderr.trim() || `exit ${result.code}`, 1000)
-      throw new BrowserError('browser_error', `Browser command failed: ${detail}`)
+      throw new UnreadableAgentBrowserReply(`Browser command failed: ${detail}`)
     }
   }
 }

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { RuntimeBrowserCommandHost } from '../../../runtime/browser/commands/browser-command-contracts'
-import type { AgentBrowserOfflineState } from '../../../browser/agent-browser/protocol/agent-browser-offline'
+import type { AgentBrowserOfflineState as OfflineState } from '../../../browser/agent-browser/protocol/agent-browser-offline'
 import { BrowserError } from '../../../browser/browser-error'
 import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
 import type {
@@ -21,10 +21,10 @@ export class ExternalChromiumTabRegistry {
   private readonly pagesByAgentId = new Map<string, ExternalChromiumPageRecord>()
   private readonly activePageIdByWorktree = new Map<string, string>()
   private initialAgentPageId: string | null = null
-  private offlinePages = new WeakMap<ExternalChromiumPageRecord, AgentBrowserOfflineState>()
+  private offlinePages = new WeakMap<ExternalChromiumPageRecord, OfflineState>()
   private firstTarget?: { tabId: string; targetId: string }
-  private initialOffline: AgentBrowserOfflineState = 'unknown'
-  private newTabOffline: AgentBrowserOfflineState = 'unknown'
+  private initialOffline: OfflineState = 'unknown'
+  private newTabOffline: OfflineState = 'unknown'
 
   constructor(
     private readonly session: ExternalChromiumBrowserSession,
@@ -66,23 +66,19 @@ export class ExternalChromiumTabRegistry {
     return { switched: !selected?.active, tab: selected }
   }
 
-  offlineMode(page: ExternalChromiumPageRecord): AgentBrowserOfflineState {
+  offlineMode(page: ExternalChromiumPageRecord): OfflineState {
     return this.offlinePages.get(page) ?? this.initialOffline
   }
 
-  recordOfflineChange(
-    page: ExternalChromiumPageRecord,
-    offline: AgentBrowserOfflineState,
-    toggled = false
-  ): void {
+  recordOfflineChange(page: ExternalChromiumPageRecord, mode: OfflineState, toggled = false): void {
     const previous = this.offlineMode(page)
-    this.offlinePages.set(page, offline)
+    this.offlinePages.set(page, mode)
     // agent-browser applies the last explicit setting to newly created tabs too.
-    this.newTabOffline = offline
-    if (toggled && offline !== 'unknown' && (previous === 'unknown' || previous === offline)) {
+    this.newTabOffline = mode
+    if (toggled && mode !== 'unknown' && (previous === 'unknown' || previous === mode)) {
       throw new BrowserError(
         'browser_error',
-        `The browser restarted during the toggle. Offline mode is now ${offline ? 'on' : 'off'}. ` +
+        `The browser restarted during the toggle. Offline mode is now ${mode ? 'on' : 'off'}. ` +
           'Use orca set offline --state on or --state off to set it explicitly.'
       )
     }

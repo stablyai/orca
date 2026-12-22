@@ -2,7 +2,7 @@ import { resolvePassthroughFrameScopeEffect } from '../../../browser/agent-brows
 import {
   agentBrowserOfflineChange,
   type AgentBrowserOfflineState,
-  timedOutOfflineWrite
+  unconfirmedOfflineWrite
 } from '../../../browser/agent-browser/protocol/agent-browser-offline'
 import type { ExternalChromiumBrowserSession } from './external-chromium-browser-session'
 import {
@@ -116,7 +116,7 @@ export async function runExternalChromiumCommandTrackingFrame(
     }
     return result
   } catch (error) {
-    if (awaitingReply && (await timedOutOfflineWrite(command, error))) {
+    if (awaitingReply && (await unconfirmedOfflineWrite(command, error))) {
       recordOfflineChange('unknown')
     }
     if (isExec) {

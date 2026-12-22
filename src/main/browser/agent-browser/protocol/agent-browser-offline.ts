@@ -1,6 +1,7 @@
 import { setImmediate } from 'node:timers/promises'
 import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { BrowserError } from '../../browser-error'
+import { UnreadableAgentBrowserReply } from './agent-browser-batch-command'
 import {
   BATCH_OPTIONS,
   parseBatchStepTokens
@@ -59,14 +60,16 @@ async function containsOfflineWrite(
   return false
 }
 
-// A timed-out batch can leave an applied write without an acknowledgement.
-export async function timedOutOfflineWrite(
+// Discard the cached mode only if a write may have applied without an acknowledgement.
+export async function unconfirmedOfflineWrite(
   args: readonly string[],
   error: unknown
 ): Promise<boolean> {
   if (
     !(error instanceof BrowserError) ||
-    (error.code !== 'browser_timeout' && !lostReply(error.message))
+    (!(error instanceof UnreadableAgentBrowserReply) &&
+      error.code !== 'browser_timeout' &&
+      !lostReply(error.message))
   ) {
     return false
   }
