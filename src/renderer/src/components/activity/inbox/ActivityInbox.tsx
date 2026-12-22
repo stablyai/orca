@@ -42,7 +42,6 @@ import { ActivityInboxEmpty } from './ActivityInboxEmpty'
 import { ActivityInboxHeaderCount } from './ActivityInboxHeaderCount'
 import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
 import { ActivityInboxToolbar } from './ActivityInboxToolbar'
-import { ActivityDecisions } from './ActivityDecisions'
 import { filterActivityInboxEntries } from './activity-inbox-filters'
 import { ActivityInboxRowHandlersContext } from './ActivityInboxRowControls'
 import { useActivityInboxActions } from './use-activity-inbox-actions'
@@ -298,7 +297,8 @@ export default function ActivityInbox({
   // next (opening one focuses the bot's chat). Otherwise an agent row follows the pane you have focused; until
   // a focus lands, the agent row you opened keeps the highlight.
   const focusedKey = focusedPaneKey === null ? null : `agent:${focusedPaneKey}`
-  const selectedKey = opened && opened.kind !== 'agent' ? opened.key : (focusedKey ?? openedKey)
+  const selectedKey =
+    opened && opened.kind !== 'agent' ? opened.key : (focusedKey ?? opened?.key ?? null)
 
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
@@ -384,7 +384,6 @@ export default function ActivityInbox({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {headerActions}
-      <ActivityDecisions entries={agentEntries} onOpen={threadActions.selectThread} />
       <ActivityInboxHeaderCount rows={shownEntries} target={countTarget} pending={itemsPending} />
       {sources.bots.map(({ bot }) => (
         <ActivityInboxBotItemsReader key={botRefKey(bot)} bot={bot} onItems={onItems} />

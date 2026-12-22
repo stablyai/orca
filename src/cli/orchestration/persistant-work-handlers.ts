@@ -1,6 +1,6 @@
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getPresentStringFlag, getRequiredStringFlag } from '../../arguments/flags'
-import { printResult } from '../../output/command-result-output'
+import { getPresentStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import { printResult } from '../output/command-result-output'
 
 type Work = {
   id: string
@@ -23,16 +23,23 @@ export const ORCHESTRATION_PERSISTANT_WORK_HANDLERS: Record<string, CommandHandl
     const result = await client.call<{ work: Work }>('orchestration.persistant.workCreate', {
       project: getPresentStringFlag(flags, 'project'),
       title: getRequiredStringFlag(flags, 'title'),
-      objective: getRequiredStringFlag(flags, 'objective'),
-      acceptance: getRequiredStringFlag(flags, 'acceptance'),
-      authority: getRequiredStringFlag(flags, 'authority')
+      objective: getPresentStringFlag(flags, 'objective'),
+      acceptance: getPresentStringFlag(flags, 'acceptance'),
+      authority: getPresentStringFlag(flags, 'authority'),
+      // An agent registers the chat it runs in unless told otherwise.
+      sessionId:
+        getPresentStringFlag(flags, 'session-id') ??
+        (process.env.ORCA_AGENT_SESSION_ID || undefined)
     })
     printResult(result, json, (value) => workText(value.work))
   },
   'orchestration work-get': async ({ flags, client, json }) => {
     const result = await client.call<{ work: Work | null }>('orchestration.persistant.workGet', {
       workId: getPresentStringFlag(flags, 'work-id'),
-      sessionId: getPresentStringFlag(flags, 'session-id')
+      // An agent registers the chat it runs in unless told otherwise.
+      sessionId:
+        getPresentStringFlag(flags, 'session-id') ??
+        (process.env.ORCA_AGENT_SESSION_ID || undefined)
     })
     printResult(result, json, (value) => (value.work ? workText(value.work) : 'Work not found.'))
   },

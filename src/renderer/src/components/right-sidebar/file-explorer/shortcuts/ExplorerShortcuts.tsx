@@ -1,5 +1,4 @@
-import { useCurrentProject } from '@/components/persistant/use-current-project'
-import { createContext, useContext, useMemo, useEffect, useSyncExternalStore } from 'react'
+import { createContext, useContext, useMemo, useSyncExternalStore } from 'react'
 import { Check, Folder, Pin, PinOff } from 'lucide-react'
 import { toast } from 'sonner'
 import { ShortcutList } from './ShortcutList'
@@ -27,7 +26,12 @@ import {
   type Shortcuts
 } from './shortcuts'
 
-import { collectionSources, projectCollections } from './project-collections'
+import { projectCollections } from './project-collections'
+import { useWorkBoard } from '@/components/work-board/use-work-board'
+import { workBoardTarget } from '@/components/work-board/work-board-target'
+import { useActiveAgentSession } from '@/components/work-board/use-active-agent-session'
+import { useWorkspaceProjects } from '@/components/work-board/use-workspace-projects'
+import { findWorkspaceProject } from '../../../../../../shared/workspace-setup/orca-yaml-workspace-projects'
 
 const changed = 'orca-explorer-shortcuts'
 function subscribe(refresh: () => void) {
@@ -122,7 +126,7 @@ export function ShortcutMenu({ node }: { node: TreeNode }) {
             <Folder />
             {t('explorer.shortcuts.collections', 'Collections')}
           </ContextMenuSubTrigger>
-          <ContextMenuSubContent className="max-h-64 max-w-64 overflow-y-auto">
+          <ContextMenuSubContent className="max-w-64">
             {state.groups.slice(1).map((group) => (
               <ContextMenuItem
                 key={group.name}
@@ -152,29 +156,28 @@ export function List({
   open: (node: TreeNode) => void
 }) {
   const model = useContext(ShortcutContext)
-  const { statPath, loadDir, isDirStale, dirCache } = tree
+  const { statPath } = tree
   const rootCache =
     visible && tree.sourceWorkspaceId === model?.workspace && !tree.rootError
       ? tree.rootCache
       : undefined
-  const rootPath = model?.root
-  const host = model?.owner
-  useEffect(() => {
-    if (!rootPath || !host || !rootCache) {
-      return
-    }
-    for (const node of collectionSources(rootPath, host, rootCache)) {
-      void loadDir(node.path, 0, { force: isDirStale(node.path), wakeWslDistro: false })
-    }
-  }, [rootPath, host, rootCache, loadDir, isDirStale])
-  const project = useCurrentProject(
-    model?.workspace ?? null,
-    getFileExplorerOperationExecutionHostId(host)
-  )
-  const automatic = useMemo(
-    () => (rootPath && host ? projectCollections(rootPath, host, rootCache, dirCache) : []),
-    [rootPath, host, rootCache, dirCache]
-  )
+  const host = model?.owner ?? { kind: 'unresolved' as const }
+  const target = workBoardTarget(host)
+  const projects = useWorkspaceProjects({
+    target: model ? target : null,
+    workspace: model?.workspace ?? null,
+    root: model?.root ?? null,
+    connectionId: host.kind === 'ssh' ? host.connectionId : undefined,
+    revision: rootCache
+  })
+  // Follow the project of the work this chat belongs to; nothing is guessed from the chat's text.
+  const session = useActiveAgentSession(model?.workspace ?? null)
+  const board = useWorkBoard(model && session && projects.length > 0 ? target : null)
+  const work = session
+    ? board.items?.find((item) => item.sessionIds.includes(session.sessionId))
+    : undefined
+  const project = findWorkspaceProject(projects, work?.work.project)?.name ?? null
+  const automatic = useMemo(() => projectCollections(projects), [projects])
   if (!model) {
     return null
   }
@@ -194,10 +197,10 @@ export function List({
         const guard = captureFileExplorerOperationGuard(workspace, owner)
         const stat = await statPath(path)
         guard.assertCurrent()
-        if (!button.isConnected || stat.escapesWorktree || stat.isDirectory !== item.directory) {
+        if (!button.isConnected || stat.escapesWorktree) {
           return false
         }
-        if (item.directory) {
+        if (stat.isDirectory) {
           appStoreActions.revealInExplorer(workspace, path)
           if (document.activeElement === button) {
             button.closest<HTMLElement>('[data-orca-explorer-shell]')?.focus()

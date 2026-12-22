@@ -11,6 +11,7 @@ const FolderWorkspaceSourceControl = lazy(rightSidebarPanelLoaders.folderSourceC
 const SourceControl = lazy(rightSidebarPanelLoaders.sourceControl)
 const ChecksPanel = lazy(rightSidebarPanelLoaders.checks)
 const PortsPanel = lazy(rightSidebarPanelLoaders.ports)
+const WorkBoardPanel = lazy(rightSidebarPanelLoaders.work)
 const AiVaultSidebarPanel = lazy(rightSidebarPanelLoaders.vault)
 const FolderWorkspaceWorktreesPanel = lazy(rightSidebarPanelLoaders.workspaces)
 const FolderWorkspacePrChecksPanel = lazy(rightSidebarPanelLoaders.prChecks)
@@ -77,6 +78,7 @@ export function RightSidebarPanelContent({
           <SourceControl.WithFallback {...loading} />
         ))}
       {effectiveTab === 'checks' && <ChecksPanel.WithFallback {...loading} />}
+      {effectiveTab === 'work' && <WorkBoardPanel.WithFallback {...loading} />}
       {/* SSH forwarding needs raw ports.detect data absent from the workspace-scoped status popover. */}
       {effectiveTab === 'ports' && (
         <PortsPanel.WithFallback

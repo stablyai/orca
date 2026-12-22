@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { OrchestrationDb } from './orchestration-db'
+import { persistantRow, persistantRows } from './persistant-sql-rows'
 
 export type PersistantKnowledge = {
   id: string
@@ -91,7 +92,7 @@ export function attachPersistantKnowledgeStore(ctor: { prototype: object }): voi
           now
         )
       return fromRow(
-        this.db.prepare('SELECT * FROM persistant_knowledge WHERE id=?').get(id) as KnowledgeRow
+        persistantRow<KnowledgeRow>(this, 'SELECT * FROM persistant_knowledge WHERE id=?', id)!
       )
     },
     listPersistantKnowledge(
@@ -102,17 +103,16 @@ export function attachPersistantKnowledgeStore(ctor: { prototype: object }): voi
       const archived = includeArchived ? '' : ' AND archived_at IS NULL'
       const rows =
         project === undefined
-          ? this.db
-              .prepare(
-                `SELECT * FROM persistant_knowledge WHERE 1=1${archived} ORDER BY updated_at DESC`
-              )
-              .all()
-          : this.db
-              .prepare(
-                `SELECT * FROM persistant_knowledge WHERE (scope='shared' OR project IS ?)${archived} ORDER BY updated_at DESC`
-              )
-              .all(project)
-      return (rows as KnowledgeRow[]).map(fromRow)
+          ? persistantRows<KnowledgeRow>(
+              this,
+              `SELECT * FROM persistant_knowledge WHERE 1=1${archived} ORDER BY updated_at DESC`
+            )
+          : persistantRows<KnowledgeRow>(
+              this,
+              `SELECT * FROM persistant_knowledge WHERE (scope='shared' OR project IS ?)${archived} ORDER BY updated_at DESC`,
+              project
+            )
+      return rows.map(fromRow)
     },
     updatePersistantKnowledge(
       this: OrchestrationDb,
@@ -120,9 +120,11 @@ export function attachPersistantKnowledgeStore(ctor: { prototype: object }): voi
       expectedRevision: number,
       patch: Parameters<PersistantKnowledgeMethods['updatePersistantKnowledge']>[2]
     ) {
-      const current = this.db.prepare('SELECT * FROM persistant_knowledge WHERE id=?').get(id) as
-        | KnowledgeRow
-        | undefined
+      const current = persistantRow<KnowledgeRow>(
+        this,
+        'SELECT * FROM persistant_knowledge WHERE id=?',
+        id
+      )
       if (!current) {
         throw new Error('Unknown Persistant knowledge')
       }
@@ -135,7 +137,7 @@ export function attachPersistantKnowledgeStore(ctor: { prototype: object }): voi
         revision: current.revision + 1,
         updatedAt: Date.now()
       }
-      this.db
+      const result = this.db
         .prepare(
           'UPDATE persistant_knowledge SET scope=?,project=?,kind=?,title=?,body=?,source=?,revision=?,updated_at=? WHERE id=? AND revision=?'
         )
@@ -151,14 +153,19 @@ export function attachPersistantKnowledgeStore(ctor: { prototype: object }): voi
           id,
           expectedRevision
         )
+      if (result.changes !== 1) {
+        throw new Error('Persistant knowledge revision conflict')
+      }
       return fromRow(
-        this.db.prepare('SELECT * FROM persistant_knowledge WHERE id=?').get(id) as KnowledgeRow
+        persistantRow<KnowledgeRow>(this, 'SELECT * FROM persistant_knowledge WHERE id=?', id)!
       )
     },
     archivePersistantKnowledge(this: OrchestrationDb, id: string, expectedRevision: number) {
-      const current = this.db.prepare('SELECT * FROM persistant_knowledge WHERE id=?').get(id) as
-        | KnowledgeRow
-        | undefined
+      const current = persistantRow<KnowledgeRow>(
+        this,
+        'SELECT * FROM persistant_knowledge WHERE id=?',
+        id
+      )
       if (!current) {
         throw new Error('Unknown Persistant knowledge')
       }
@@ -172,7 +179,7 @@ export function attachPersistantKnowledgeStore(ctor: { prototype: object }): voi
         )
         .run(now, expectedRevision + 1, now, id, expectedRevision)
       return fromRow(
-        this.db.prepare('SELECT * FROM persistant_knowledge WHERE id=?').get(id) as KnowledgeRow
+        persistantRow<KnowledgeRow>(this, 'SELECT * FROM persistant_knowledge WHERE id=?', id)!
       )
     }
   })

@@ -3,98 +3,110 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { OrchestrationDb } from './orchestration-db'
-import {
-  persistentWorkBusy,
-  resetPersistentWorkActivityForTests
-} from '../../persistant/persistent-work-activity'
+
+const base = {
+  project: 'Atlas',
+  title: 'Pricing page',
+  objective: 'Ship the new pricing cards',
+  acceptance: '',
+  authority: '',
+  state: 'proposed' as const,
+  ownerDispatchId: null
+}
+
+function addDispatch(
+  db: OrchestrationDb,
+  id: string,
+  status: string,
+  extra: { creator?: string; note?: string; result?: string } = {}
+): void {
+  db.db
+    .prepare('INSERT INTO tasks (id, spec, status, result) VALUES (?, ?, ?, ?)')
+    .run(
+      `task-${id}`,
+      'spec',
+      status === 'completed' ? 'completed' : 'dispatched',
+      extra.result ?? null
+    )
+  db.db
+    .prepare(
+      `INSERT INTO dispatch_contexts (id, task_id, status, creator_dispatch_id, progress_note, progress_updated_at)
+       VALUES (?, ?, ?, ?, ?, datetime('now'))`
+    )
+    .run(id, `task-${id}`, status, extra.creator ?? null, extra.note ?? null)
+}
 
 describe('Persistant work store', () => {
-  it('persists one work across arbitrary sessions and rejects stale updates', () => {
+  it('rejects stale updates and moves a session binding to the newest work', () => {
     const db = new OrchestrationDb(':memory:')
-    const work = db.createPersistantWork({
-      project: 'OpenYards',
-      title: '商业化重构',
-      objective: '形成可决策方案',
-      acceptance: '方案包含依据和风险',
-      authority: '允许调研，不允许发布',
-      state: 'active',
-      ownerDispatchId: null
-    })
-    db.bindPersistantWorkSession(work.id, 'session-a')
-    db.bindPersistantWorkSession(work.id, 'session-b')
-    expect(db.getPersistantWorkForSession('session-a')?.id).toBe(work.id)
-    expect(db.getPersistantWorkForSession('session-b')?.objective).toBe('形成可决策方案')
-    const next = db.updatePersistantWork(work.id, 0, { state: 'review' })
-    expect(next.revision).toBe(1)
-    expect(() => db.updatePersistantWork(work.id, 0, { state: 'completed' })).toThrow(
+    const a = db.createPersistantWork(base)
+    const b = db.createPersistantWork(base)
+    db.bindPersistantWorkSession(a.id, 'session')
+    db.bindPersistantWorkSession(b.id, 'session')
+    expect(db.getPersistantWorkForSession('session')?.id).toBe(b.id)
+    db.updatePersistantWork(a.id, 0, { state: 'active' })
+    expect(() => db.updatePersistantWork(a.id, 0, { state: 'completed' })).toThrow(
       /revision conflict/
     )
     db.close()
   })
-  it('moves a session binding atomically and keeps work records separate', () => {
+
+  it('keeps every worker a work started, and groups the board by what needs the person', () => {
     const db = new OrchestrationDb(':memory:')
-    const input = {
-      project: null,
-      title: '想法',
-      objective: '探索',
-      acceptance: '记录假设',
-      authority: '讨论',
-      state: 'proposed' as const,
-      ownerDispatchId: null
-    }
-    const a = db.createPersistantWork(input)
-    const b = db.createPersistantWork(input)
-    db.bindPersistantWorkSession(a.id, 'same-session')
-    db.bindPersistantWorkSession(b.id, 'same-session')
-    expect(db.getPersistantWorkForSession('same-session')?.id).toBe(b.id)
-    expect(db.listPersistantWorks()).toHaveLength(2)
+    const work = db.createPersistantWork(base)
+    addDispatch(db, 'lead', 'dispatched', { note: 'Cards laid out' })
+    addDispatch(db, 'second', 'completed', { result: 'Copy reviewed\nmore detail' })
+    addDispatch(db, 'child', 'dispatched', { creator: 'lead' })
+    db.linkPersistantWorkDispatch(work.id, 'lead')
+    db.linkPersistantWorkDispatch(work.id, 'second')
+
+    // The first worker stays the lead; a later one must not replace it.
+    expect(db.getPersistantWork(work.id)).toMatchObject({
+      ownerDispatchId: 'lead',
+      state: 'active'
+    })
+    let [item] = db.getPersistantWorkBoard()
+    expect(item!.workers).toEqual({ total: 3, running: 2, failed: 0 })
+    expect(item!.group).toBe('running')
+
+    db.db
+      .prepare('INSERT INTO decision_gates (id, task_id, question, options) VALUES (?, ?, ?, ?)')
+      .run('gate-1', 'task-child', 'Keep the team plan?', '["Keep","Drop"]')
+    ;[item] = db.getPersistantWorkBoard()
+    expect(item!.group).toBe('needs-you')
+    expect(item!.decisions).toEqual([
+      { id: 'gate-1', question: 'Keep the team plan?', options: ['Keep', 'Drop'] }
+    ])
+
+    db.db.prepare("UPDATE decision_gates SET status = 'resolved'").run()
+    db.db.prepare("UPDATE dispatch_contexts SET status = 'completed'").run()
+    ;[item] = db.getPersistantWorkBoard()
+    expect(item!.group).toBe('done')
+
+    const current = db.getPersistantWork(work.id)!
+    db.updatePersistantWork(work.id, current.revision, { state: 'archived' })
+    expect(db.getPersistantWorkBoard()).toEqual([])
     db.close()
   })
 
-  it('survives a runtime restart and lets a second session resume by Work ID', () => {
-    resetPersistentWorkActivityForTests()
+  it('survives a runtime restart with its sessions and workers', () => {
     const directory = mkdtempSync(join(tmpdir(), 'orca-persistant-work-'))
-    const databasePath = join(directory, 'orchestration.sqlite')
+    const path = join(directory, 'orchestration.sqlite')
     try {
-      const firstRuntime = new OrchestrationDb(databasePath)
-      const created = firstRuntime.createPersistantWork({
-        project: 'OpenYards',
-        title: '跨会话恢复',
-        objective: '让另一个会话接管查询',
-        acceptance: '能查到负责人和当前状态',
-        authority: '允许执行分析，不允许发布',
-        state: 'proposed',
-        ownerDispatchId: null
-      })
-      firstRuntime.bindPersistantWorkSession(created.id, 'session-a')
-      const active = firstRuntime.updatePersistantWork(created.id, 0, {
-        state: 'active',
-        ownerDispatchId: 'dispatch:worker-1'
-      })
-      firstRuntime.close()
+      const first = new OrchestrationDb(path)
+      const work = first.createPersistantWork(base)
+      first.bindPersistantWorkSession(work.id, 'session-a')
+      addDispatch(first, 'lead', 'dispatched')
+      first.linkPersistantWorkDispatch(work.id, 'lead')
+      first.close()
 
-      const resumedRuntime = new OrchestrationDb(databasePath)
-      expect(persistentWorkBusy()).toBe(true)
-      expect(resumedRuntime.getPersistantWork(created.id)).toMatchObject({
-        id: created.id,
-        state: 'active',
-        ownerDispatchId: 'dispatch:worker-1',
-        revision: active.revision
+      const second = new OrchestrationDb(path)
+      const [item] = second.getPersistantWorkBoard()
+      expect(item).toMatchObject({
+        sessionIds: ['session-a'],
+        workers: { total: 1, running: 1, failed: 0 }
       })
-      resumedRuntime.bindPersistantWorkSession(created.id, 'session-b')
-      expect(resumedRuntime.getPersistantWorkForSession('session-b')).toMatchObject({
-        id: created.id,
-        objective: '让另一个会话接管查询'
-      })
-      const reviewed = resumedRuntime.updatePersistantWork(created.id, active.revision, {
-        state: 'review'
-      })
-      expect(reviewed.state).toBe('review')
-      expect(() =>
-        resumedRuntime.updatePersistantWork(created.id, active.revision, { state: 'completed' })
-      ).toThrow(/revision conflict/)
-      resumedRuntime.close()
-      resetPersistentWorkActivityForTests()
+      second.close()
     } finally {
       rmSync(directory, { recursive: true, force: true })
     }

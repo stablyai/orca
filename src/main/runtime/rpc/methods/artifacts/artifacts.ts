@@ -75,22 +75,7 @@ export const ARTIFACT_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: WriteRequest,
-    handler: (params, { runtime }) => {
-      if (params.workId) {
-        const work = runtime.getOrchestrationDb().getPersistantWork(params.workId)
-        if (!work) {
-          throw new Error(`Persistant Work not found: ${params.workId}`)
-        }
-        if (
-          /不允许发布|不要发布|不发布|do not publish|no publish|without publishing/i.test(
-            work.authority
-          )
-        ) {
-          throw new Error(`Persistant Work ${params.workId} does not authorize publishing`)
-        }
-      }
-      return runtime.publishArtifact(params)
-    }
+    handler: (params, { runtime }) => runtime.publishArtifact(params)
   }),
   defineMethod({
     name: 'artifacts.update',

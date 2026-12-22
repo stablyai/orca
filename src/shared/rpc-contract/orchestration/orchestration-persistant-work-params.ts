@@ -7,9 +7,9 @@ export const PersistantWorkCreateParams = lazyZodSchema(() =>
     project: OptionalString,
     sessionId: OptionalString,
     title: requiredString('Missing title'),
-    objective: requiredString('Missing objective'),
-    acceptance: requiredString('Missing acceptance'),
-    authority: requiredString('Missing authority')
+    objective: OptionalString,
+    acceptance: OptionalString,
+    authority: OptionalString
   })
 )
 
@@ -36,7 +36,25 @@ export const PersistantWorkUpdateParams = lazyZodSchema(() =>
     acceptance: OptionalString,
     authority: OptionalString,
     state: z
-      .enum(['proposed', 'active', 'blocked', 'review', 'completed', 'failed', 'paused'])
+      .enum([
+        'proposed',
+        'active',
+        'blocked',
+        'review',
+        'completed',
+        'failed',
+        'paused',
+        'archived'
+      ])
       .optional()
+  })
+)
+
+export const PersistantWorkBoardParams = lazyZodSchema(() => z.object({}).optional())
+
+export const PersistantWorkBindSessionParams = lazyZodSchema(() =>
+  z.object({
+    workId: requiredString('Missing workId'),
+    sessionId: requiredString('Missing sessionId')
   })
 )

@@ -1,4 +1,3 @@
-import { Persistant, type DraftTarget } from '@/components/persistant/Persistant'
 import { Fragment } from 'react'
 import { MessageSquarePlus, SquareSplitVertical } from 'lucide-react'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
@@ -22,8 +21,6 @@ import { isHostedBotChatTab } from '../../../../../../shared/bots/bot-home-tab'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { useBotHomeRuleApplies } from '@/lib/bot-host-status'
 import { NativeChatSettingsButton } from '../../appearance/NativeChatSettingsButton'
-import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
 import type { NativeChatHandOff } from './use-native-chat-hand-off'
 
@@ -40,8 +37,7 @@ export function NativeChatPaneHeader({
   nativeChat,
   focused,
   colorScheme,
-  handOff,
-  draftTarget
+  handOff
 }: {
   tabId: string
   worktreeId: string
@@ -49,7 +45,6 @@ export function NativeChatPaneHeader({
   nativeChat: NativeChatTabSession
   focused: boolean
   colorScheme: React.CSSProperties['colorScheme']
-  draftTarget?: DraftTarget
   handOff?: NativeChatHeaderHandOff
 }): React.JSX.Element {
   const t = useTranslate()
@@ -59,11 +54,6 @@ export function NativeChatPaneHeader({
     worktreeId,
     (value) => value?.find((entry) => entry.id === tabId)?.executionHostId
   )
-  const parsedHost = parseExecutionHostId(tabHostId)
-  const runtimeTarget: RuntimeClientTarget =
-    parsedHost?.kind === 'runtime'
-      ? { kind: 'environment' as const, environmentId: parsedHost.environmentId }
-      : { kind: 'local' }
   const bot = useBotForChatTab(worktreeId, tabHostId)
   // A bot's chats stay native chats.
   const onBotPage = bot !== null
@@ -114,15 +104,6 @@ export function NativeChatPaneHeader({
         <BotHomeBanner bot={bot} note={homeNote} opensPage={sharedHost === null} />
       ) : null}
       <div className="pane-title-actions ml-auto flex shrink-0 items-center gap-0">
-        {draftTarget && focused && (
-          <Persistant
-            session={nativeChat.sessionId}
-            host={tabHostId}
-            workspace={worktreeId}
-            target={draftTarget}
-            runtimeTarget={runtimeTarget}
-          />
-        )}
         {handOff && focused ? (
           <Tooltip>
             <TooltipTrigger asChild>
@@ -211,12 +192,10 @@ export function nativeChatPaneHeader(
   >,
   worktreeId: string | null,
   colorScheme: React.CSSProperties['colorScheme'],
-  handOff?: NativeChatHandOff,
-  draftTarget?: DraftTarget
+  handOff?: NativeChatHandOff
 ): React.JSX.Element | null {
   return view.isVisible && worktreeId && view.groupId && !view.contextMenuActions ? (
     <NativeChatPaneHeader
-      draftTarget={draftTarget}
       tabId={view.tabId}
       worktreeId={worktreeId}
       groupId={view.groupId}

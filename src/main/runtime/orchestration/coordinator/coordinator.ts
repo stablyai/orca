@@ -1,4 +1,3 @@
-/* oxlint-disable max-lines -- Coordinator recovery lease stays with the scheduler loop. */
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { totalTaskCount } from '../db/tasks/task-status-queries'
 import type { MessageRow, CoordinatorStatus } from '../db/orchestration-records'
@@ -16,7 +15,7 @@ import {
 } from './dispatch/coordinator-task-dispatch'
 import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../../../../shared/orchestration/workers/nested-worker-depth'
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
-import { coordinatorMessageAction } from './coordinator-message-routing'
+import { holdSchedulerLease, SchedulerLeaseLost } from './coordinator-scheduler-lease'
 
 export type CoordinatorOptions = {
   spec: string
@@ -24,6 +23,7 @@ export type CoordinatorOptions = {
   pollIntervalMs?: number
   maxConcurrent?: number
   worktree?: string
+  /** Runtime that holds this Run's scheduler lease; a restart takes over only an expired one. */
   schedulerOwner?: string
   onLog?: (msg: string) => void
 }
@@ -104,20 +104,15 @@ export class Coordinator {
     escalations: MessageRow[]
   }> {
     this.state.runId = runId
-    if (!this.db.claimCoordinatorRunScheduler(runId, this.opts.schedulerOwner)) {
-      throw new Error(`Coordinator scheduler lease is held for Run ${runId}`)
-    }
+    const owner = this.opts.schedulerOwner
+    holdSchedulerLease(this.db, runId, owner, false)
     this.opts.onLog(`Coordinator run ${runId} started`)
-    let leaseLost = false
 
     try {
       await this.decompose()
 
       while (!this.stopped) {
-        if (!this.db.renewCoordinatorRunScheduler(runId, this.opts.schedulerOwner)) {
-          leaseLost = true
-          throw new Error(`Coordinator scheduler lease was lost for Run ${runId}`)
-        }
+        holdSchedulerLease(this.db, runId, owner, true)
         const converged = await this.tick()
         if (converged) {
           break
@@ -141,7 +136,7 @@ export class Coordinator {
       const finalStatus =
         this.stopped || failedTasks.length > 0 || !allDone ? 'failed' : 'completed'
       this.db.updateCoordinatorRun(runId, finalStatus)
-      this.db.releaseCoordinatorRunScheduler(runId, this.opts.schedulerOwner)
+      this.db.releaseCoordinatorRunScheduler(runId, owner)
       this.opts.onLog(`Coordinator run ${runId} ${finalStatus}`)
 
       return {
@@ -152,12 +147,11 @@ export class Coordinator {
         escalations: this.state.escalations
       }
     } catch (err) {
-      if (leaseLost) {
-        this.db.releaseCoordinatorRunScheduler(runId, this.opts.schedulerOwner, true)
-        throw err
+      // A Run whose lease another runtime took is still running there; do not mark it failed.
+      if (!(err instanceof SchedulerLeaseLost)) {
+        this.db.updateCoordinatorRun(runId, 'failed')
       }
-      this.db.updateCoordinatorRun(runId, 'failed')
-      this.db.releaseCoordinatorRunScheduler(runId, this.opts.schedulerOwner, true)
+      this.db.releaseCoordinatorRunScheduler(runId, owner, true)
       throw err
     }
   }
@@ -196,15 +190,10 @@ export class Coordinator {
     for (const msg of messages) {
       switch (msg.type) {
         case 'worker_done':
-        case 'merge_ready':
           this.handleLifecycleMessage(msg)
           break
         case 'escalation':
           this.handleEscalation(msg)
-          break
-        case 'question':
-        case 'handoff':
-          this.handleOwnerAttention(msg)
           break
         case 'decision_gate':
           openDecisionGateFromMessage(this.db, msg, this.opts.onLog)
@@ -214,14 +203,11 @@ export class Coordinator {
           break
         case 'dispatch':
         case 'heartbeat':
+        case 'handoff':
+        case 'merge_ready':
+        case 'question':
           break
       }
-    }
-
-    if (messages.some((message) => coordinatorMessageAction(message) === 'owner_attention')) {
-      this.opts.onLog(
-        'Owner attention is pending; a coordinator Agent or decision gate must handle it.'
-      )
     }
 
     this.db.markAsRead(
@@ -243,13 +229,9 @@ export class Coordinator {
     }
   }
 
-  private handleOwnerAttention(msg: MessageRow): void {
-    this.opts.onLog(`Owner attention from ${msg.from_handle}: ${msg.subject}`)
-    this.state.escalations.push(msg)
-  }
-
   private handleEscalation(msg: MessageRow): void {
-    this.handleOwnerAttention(msg)
+    this.opts.onLog(`Escalation from ${msg.from_handle}: ${msg.subject}`)
+    this.state.escalations.push(msg)
 
     const circuitBrokenTaskId = applyEscalationToDispatch(this.db, msg, this.opts.onLog)
     if (circuitBrokenTaskId) {

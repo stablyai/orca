@@ -3,6 +3,7 @@ import {
   Files,
   GitBranch,
   House,
+  ListTodo,
   ListChecks,
   MessagesSquare,
   Plug,
@@ -23,7 +24,8 @@ export function getDefaultRightSidebarActivityItems({
   showsHomeTab = isBot,
   needsYou = 0,
   connectorsNeedingOwner = 0,
-  showsPeopleTab = false
+  showsPeopleTab = false,
+  workNeedsYou = 0
 }: {
   t: Translate
   explorerShortcut: string
@@ -36,6 +38,8 @@ export function getDefaultRightSidebarActivityItems({
   connectorsNeedingOwner?: number
   /** The owner's window on the host of a shared-capable agent: who has access, and their workspaces. */
   showsPeopleTab?: boolean
+  /** Work-board items waiting on the person. */
+  workNeedsYou?: number
 }): ActivityBarItem[] {
   return [
     {
@@ -102,6 +106,21 @@ export function getDefaultRightSidebarActivityItems({
           }
         ]
       : []),
+    {
+      id: 'work',
+      icon: ListTodo,
+      title: t('workBoard.heading', 'Work'),
+      shortcut: '',
+      ...(workNeedsYou > 0
+        ? {
+            count: workNeedsYou,
+            countLabel: t('bots.connectors.needYou', '{{count}} need you', {
+              count: workNeedsYou,
+              defaultValue_one: '{{count}} needs you'
+            })
+          }
+        : {})
+    },
     {
       id: 'vault',
       icon: AgentSessionHistoryIcon,

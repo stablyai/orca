@@ -36,7 +36,7 @@ export function ShortcutList({
   const following =
     (state.automatic === undefined && !state.selected && !state.groups[0].items.length) ||
     state.automatic === '/'
-  const matched = project ? automatic.find((g) => g.name === project) : automatic[0]
+  const matched = project ? automatic.find((g) => g.name === project) : undefined
   const auto = following ? matched : automatic.find((g) => g.name === state.automatic)
   const current =
     auto ?? state.groups.find((group) => group.name === state.selected) ?? state.groups[0]

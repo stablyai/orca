@@ -1,4 +1,3 @@
-/* oxlint-disable max-lines */
 import { withWorkerReview } from './start/admission/reviewed-worker-spec'
 import { stopHelperAfterStart } from './worker-stop'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -36,7 +35,10 @@ import type { WorkerStartInput } from './start/worker-start-input'
 import { withTerminalUsage } from './start/worker-start-terminal-usage'
 import { snapshotCoordinatorChatPermission } from './start/worker-chat-permission'
 import { prepareWorkerQuestionLink } from './start/worker-question-link'
-import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
+import {
+  assertPersistantWorkExists,
+  bindPersistantWorkDispatch
+} from './start/persistant-work-binding'
 
 type WorkerStartContext = Pick<RpcContext, 'runtime' | 'orchestrationMutation' | 'callerScope'> &
   Pick<RpcContext, 'orchestrationCompatibilityEvidence' | 'orchestrationCaller'>
@@ -65,46 +67,6 @@ export const ORCHESTRATION_WORKER_START_METHODS = [
   })
 ]
 
-function bindPersistantWorkDispatch(
-  runtime: WorkerStartContext['runtime'],
-  workId: string | undefined,
-  started: unknown,
-  sessionId?: string
-): void {
-  if (!workId) {
-    return
-  }
-  const db = runtime.getOrchestrationDb()
-  const work = db.getPersistantWork(workId)
-  if (!work) {
-    // oxlint-disable-next-line prefer-template
-    throw new OrchestrationError('invalid_argument', 'Unknown Persistant work: ' + workId, {
-      effectsApplied: false
-    })
-  }
-  const dispatchId =
-    started &&
-    typeof started === 'object' &&
-    'dispatchId' in started &&
-    typeof started.dispatchId === 'string'
-      ? started.dispatchId
-      : null
-  if (!dispatchId) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      'Persistant Work binding could not identify the started worker dispatch. The worker may have started, so inspect the Work and worker status before retrying.',
-      { effectsApplied: true }
-    )
-  }
-  db.updatePersistantWork(workId, work.revision, {
-    ownerDispatchId: dispatchId,
-    state: work.state === 'proposed' ? 'active' : work.state
-  })
-  if (sessionId) {
-    db.bindPersistantWorkSession(workId, sessionId)
-  }
-}
-
 /** worker-start, and a follow-up sent to a finished worker, which is worker-start run for the sender. */
 export async function startWorker(
   startParams: z.infer<typeof WorkerStartParams>,
@@ -112,16 +74,7 @@ export async function startWorker(
   startFollowUp?: WorkerFollowUp
 ): Promise<unknown> {
   const { runtime, orchestrationMutation, orchestrationCaller } = ctx
-  if (startParams.workId && !runtime.getOrchestrationDb().getPersistantWork(startParams.workId)) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      // oxlint-disable-next-line prefer-template
-      'Unknown Persistant work: ' + startParams.workId,
-      {
-        effectsApplied: false
-      }
-    )
-  }
+  assertPersistantWorkExists(runtime.getOrchestrationDb(), startParams.workId)
   if (startParams.origin !== undefined && startParams.on) {
     throw new OrchestrationError(
       'invalid_argument',
@@ -167,10 +120,10 @@ export async function startWorker(
       callerScope: ctx.callerScope
     })
     bindPersistantWorkDispatch(
-      runtime,
+      runtime.getOrchestrationDb(),
       params.workId,
       receipt,
-      sessionCallerOf(orchestrationCaller)?.sessionId
+      orchestrationCaller
     )
     await stopHelperAfterStart(runtime, receipt, orchestrationMutation)
     const placed = receipt && typeof receipt === 'object' ? { ...receipt, mode } : receipt
@@ -197,10 +150,10 @@ export async function startWorker(
     followUp
   })
   bindPersistantWorkDispatch(
-    runtime,
+    runtime.getOrchestrationDb(),
     params.workId,
     receipt,
-    sessionCallerOf(orchestrationCaller)?.sessionId
+    orchestrationCaller
   )
   await stopHelperAfterStart(runtime, receipt, orchestrationMutation)
   const note = { itemUid: checked?.itemUid, chatLineage, terminal: params.terminal }

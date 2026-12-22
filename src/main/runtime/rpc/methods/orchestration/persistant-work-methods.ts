@@ -1,5 +1,7 @@
 import { defineOrchestrationMethod } from './access/orchestration-method-access'
 import {
+  PersistantWorkBindSessionParams,
+  PersistantWorkBoardParams,
   PersistantWorkCreateParams,
   PersistantWorkGetParams,
   PersistantWorkListParams,
@@ -61,9 +63,9 @@ export const ORCHESTRATION_PERSISTANT_WORK_METHODS = [
       const work = db.createPersistantWork({
         project: params.project ?? null,
         title: params.title,
-        objective: params.objective,
-        acceptance: params.acceptance,
-        authority: params.authority,
+        objective: params.objective ?? params.title,
+        acceptance: params.acceptance ?? '',
+        authority: params.authority ?? '',
         state: 'proposed',
         ownerDispatchId: null
       })
@@ -105,6 +107,28 @@ export const ORCHESTRATION_PERSISTANT_WORK_METHODS = [
           ...(params.state !== undefined ? { state: params.state } : {})
         })
     })
+  }),
+  defineOrchestrationMethod({
+    name: 'orchestration.persistant.workBoard',
+    access: { kind: 'reads', collection: true, targets: {} },
+    permission: 'workspace',
+    share: 'not-shared',
+    params: PersistantWorkBoardParams,
+    handler: (_params, { runtime }) => ({
+      items: runtime.getOrchestrationDb().getPersistantWorkBoard()
+    })
+  }),
+  defineOrchestrationMethod({
+    name: 'orchestration.persistant.workBindSession',
+    access: { kind: 'writes', targets: {} },
+    permission: 'workspace',
+    share: 'not-shared',
+    params: PersistantWorkBindSessionParams,
+    handler: (params, { runtime }) => {
+      const db = runtime.getOrchestrationDb()
+      db.bindPersistantWorkSession(params.workId, params.sessionId)
+      return { work: db.getPersistantWork(params.workId) ?? null }
+    }
   }),
   defineOrchestrationMethod({
     name: 'orchestration.persistant.workList',

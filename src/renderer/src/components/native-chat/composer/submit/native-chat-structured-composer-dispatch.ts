@@ -29,7 +29,6 @@ import { imageReferencesToPromptMarkers } from '../../../../../../shared/native-
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 import type { NativeChatComposerImageAttachment } from '../../attachments/chips/native-chat-image-attachment'
 import type { StructuredAgentSessionSendRequest } from '../../session/structured/delivery/structured-agent-session-send-slot'
-import { classifyNativeChatWorkIntent } from './native-chat-work-intent'
 
 /** The prompt a structured send carries: image chips become `[Image #N]`, numbered by their
  *  attachment order in this message. */
@@ -123,23 +122,8 @@ export async function dispatchNativeChatStructuredComposerText(
     }
   }
   // The composer still owns its draft until admission, so refusal must precede the handoff.
-  // Keep the optional workflow hint visible and in the same body that is size-checked,
-  // fingerprinted and transmitted. Only ordinary, manually submitted text qualifies.
-  const outgoing =
-    transport.collaborationHint &&
-    !interactionModeCommand &&
-    !attachments.length &&
-    !skills.length &&
-    !intent.prepareAttachments &&
-    !intent.replyCustody &&
-    !intent.targetSelection &&
-    !transport.optionSnapshot.some(
-      (option) => option.kind.currentValue === 'plan' || option.activeValue === 'plan'
-    )
-      ? transport.collaborationHint(prompt)
-      : prompt
   const body = structuredAgentSessionSendBody(
-    outgoing,
+    prompt,
     attachments.map(({ path }) => ({ path, previewUri: '' })),
     skills
   )
@@ -166,20 +150,14 @@ export async function dispatchNativeChatStructuredComposerText(
   const request = { ...(skills.length > 0 ? { skills } : {}), ...sendIntent }
   const admission =
     Object.keys(request).length > 0
-      ? transport.send(outgoing, attachments, request)
-      : transport.send(outgoing, attachments)
+      ? transport.send(prompt, attachments, request)
+      : transport.send(prompt, attachments)
   if (admission instanceof Promise) {
     onPending?.()
   }
   const requiresSession =
     attachments.length > 0 || sendIntent.prepareAttachments !== undefined || skills.length > 0
   const accepted = await admission
-  if (accepted !== false) {
-    const workIntent = classifyNativeChatWorkIntent(prompt)
-    if (workIntent.kind === 'execute') {
-      transport.onWorkIntent?.(workIntent)
-    }
-  }
   return {
     accepted: accepted !== false,
     error:

@@ -43,8 +43,6 @@ export type OrcadManagedIdleExitPorts = {
   agentStates: () => readonly { state: string }[]
   hasChatProviders: () => boolean
   hasStagedMigration: () => boolean
-  /** Persistant work leases are durable work that must survive client disconnect. */
-  persistentWorkBusy?: () => boolean
   /** Enabled schedules or unsettled runs would be lost on exit. */
   automationsBusy: () => boolean
   /** Exit would shut down the emulators Orca started for a workspace. */
@@ -85,7 +83,6 @@ export function createOrcadIdleProbes(
     },
     { name: 'chat-providers', read: () => verdict(ports.hasChatProviders()) },
     { name: 'migration', read: () => verdict(ports.hasStagedMigration()) },
-    { name: 'persistant-work', read: () => verdict(ports.persistentWorkBusy?.() === true) },
     { name: 'automations', read: () => verdict(ports.automationsBusy()) },
     { name: 'emulators', read: async () => verdict(await ports.emulatorsBusy()) },
     {

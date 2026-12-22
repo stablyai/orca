@@ -1,4 +1,3 @@
-/* oxlint-disable max-lines -- Runtime startup owns the durable orchestration recovery hooks. */
 import { announceAgentCliUpdatesFinished } from '../agent-cli-update/agent-cli-update-events'
 import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
 import { chatMailPlace } from '../external-conversations/external-conversation-links'
@@ -55,7 +54,6 @@ import { getHostDisplayLabelOverrides } from '../../shared/execution-host/host-s
 import type { OrchestrationDb } from './orchestration/db/orchestration-db'
 import {
   notifyAgentQuestionLazy,
-  startRestoredCoordinatorLazy,
   startRestoredWorkerMailLazy
 } from './orchestration/restored-worker-mail-startup'
 import type { Bot, BotAgent } from '../../shared/bot-types'
@@ -309,7 +307,6 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
   protected continueRestoredWorkerMail(db: OrchestrationDb): void {
     const isCurrent = () => this._orchestrationDb === db
     startRestoredWorkerMailLazy(this, db, isCurrent)
-    startRestoredCoordinatorLazy(this, db, isCurrent)
     BotHosts.restoreBotGroups(this, () => isCurrent() && !db.isClosed)
     this.startQuestionReconciler(db, (taker, ids, chat) =>
       notifyAgentQuestionLazy(this, taker, ids, chat)

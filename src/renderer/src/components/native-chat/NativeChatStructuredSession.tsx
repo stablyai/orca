@@ -1,5 +1,3 @@
-import { useObserve } from '../persistant/use-observe'
-import { draftTargetFor } from '../persistant/draft-target'
 import { useNativeChatStructuredSessionController } from './use-native-chat-structured-session-controller'
 import { useBotLinkPrompt } from '@/lib/agent-session/open/bot-link-item-target'
 import { NativeChatPairedServerAskStack } from './paired-server-asks/NativeChatPairedServerAskStack'
@@ -82,7 +80,6 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   const provisionalLaunch = useNativeChatProvisionalLaunch(ownerWorktreeId, props.sessionId)
   const { hostExecution, paneKey, composerRef, questionAnswerInputRef, focusComposer, controller } =
     useNativeChatStructuredSessionController(props, provisionalLaunch)
-  useObserve(chatBot ? null : ownerWorktreeId, props, controller)
   const activeAgent = hostExecution.agent ?? props.agent
   const activeProps = activeAgent === props.agent ? props : { ...props, agent: activeAgent }
   useRecheckNativeChatFileLinksWhenTurnEnds(controller.isWorking)
@@ -264,8 +261,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
               activeProps,
               ownerWorktreeId,
               surface.appearance.colorScheme,
-              handOff,
-              draftTargetFor(controller.submissions, composerRef, composerShown)
+              handOff
             )}
             <NativeChatWorkerAutoCloseBanner pane={activeProps} />
             <NativeChatDockTranscript>

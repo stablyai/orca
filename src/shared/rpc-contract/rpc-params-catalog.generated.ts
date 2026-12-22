@@ -841,6 +841,8 @@ import {
   PersistantKnowledgeListParams
 } from './orchestration/orchestration-persistant-knowledge-params'
 import {
+  PersistantWorkBindSessionParams,
+  PersistantWorkBoardParams,
   PersistantWorkCreateParams,
   PersistantWorkGetParams,
   PersistantWorkListParams,
@@ -2314,6 +2316,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.persistant.knowledgeArchive': PersistantKnowledgeArchiveParams,
   'orchestration.persistant.knowledgeCreate': PersistantKnowledgeCreateParams,
   'orchestration.persistant.knowledgeList': PersistantKnowledgeListParams,
+  'orchestration.persistant.workBindSession': PersistantWorkBindSessionParams,
+  'orchestration.persistant.workBoard': PersistantWorkBoardParams,
   'orchestration.persistant.workCreate': PersistantWorkCreateParams,
   'orchestration.persistant.workGet': PersistantWorkGetParams,
   'orchestration.persistant.workList': PersistantWorkListParams,

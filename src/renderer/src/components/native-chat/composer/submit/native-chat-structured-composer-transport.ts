@@ -19,13 +19,9 @@ import type {
 import type { StructuredAgentContextUsage } from '../../../../../../shared/agent-session/conversation-context/structured-agent-session-context-usage'
 import type { NativeChatComposerErrorDetail } from '../controls/native-chat-composer-error-detail'
 import type { NativeChatSideChat } from '../../messages/actions/use-native-chat-side-chat'
-import type { NativeChatWorkIntent } from './native-chat-work-intent'
 
 export type NativeChatStructuredComposerTransport = {
   capturePresentation: CaptureStructuredAgentSessionPresentation
-  collaborationHint?: (text: string) => string
-  /** Optional runtime hook. It is called only after an explicit execution message is accepted. */
-  onWorkIntent?: (intent: NativeChatWorkIntent) => void
   /** A group addresses a quoted reply before the composer adds its quote. */
   addressReply?: (text: string, botId?: string) => { text: string } | { error: string }
   conversationCommands?: readonly AgentSessionConversationCommand[]

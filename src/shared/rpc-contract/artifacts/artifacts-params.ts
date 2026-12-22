@@ -44,8 +44,6 @@ export const WriteRequest = lazyZodSchema(() =>
       contentType: z.enum(['text/html', 'text/markdown']),
       fileName: z.string().min(1).max(512),
       title: z.string().max(512).optional(),
-      /** Optional Persistant Work authorization context for publish operations. */
-      workId: z.string().min(1).max(256).optional(),
       ...CloudOptions
     })
     .refine((request) => artifactWriteRequestByteLength(request) <= ARTIFACT_MAX_REQUEST_BYTES, {

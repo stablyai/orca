@@ -58,8 +58,16 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     path: ['orchestration', 'work-create'],
     summary: 'Create a Persistant Work record',
     usage:
-      'orca orchestration work-create --title <text> --objective <text> --acceptance <text> --authority <text> [--project <name>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'project', 'title', 'objective', 'acceptance', 'authority']
+      'orca orchestration work-create --title <text> [--project <name>] [--objective <text>] [--acceptance <text>] [--authority <text>] [--session-id <id>] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'project',
+      'title',
+      'objective',
+      'acceptance',
+      'authority',
+      'session-id'
+    ]
   },
   {
     path: ['orchestration', 'work-get'],

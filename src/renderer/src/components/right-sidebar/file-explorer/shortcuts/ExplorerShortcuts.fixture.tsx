@@ -7,7 +7,7 @@ function Example() {
   const [state, setState] = useState<Shortcuts>({
     collapsed: false,
     selected: '',
-    automatic: 'OpenYards',
+    automatic: '/',
     groups: [
       {
         name: '',
@@ -16,20 +16,24 @@ function Example() {
           { path: 'docs/product/brief.md', directory: false }
         ]
       },
-      { name: '设计资料', items: [{ path: 'archive/missing.md', directory: false }] }
+      { name: 'Design', items: [{ path: 'archive/missing.md', directory: false }] }
     ]
   })
   return (
     <div className="h-96 bg-background">
       <ShortcutList
+        project="Atlas"
         automatic={[
           {
-            name: 'OpenYards',
+            name: 'Atlas',
             items: [
-              { path: 'notes/openyards', directory: true },
-              { path: 'repos/oy-front', directory: true }
+              { path: 'repos/atlas-web', directory: true },
+              { path: 'repos/atlas-api', directory: true },
+              { path: 'notes/atlas', directory: true },
+              { path: 'notes/atlas/pricing.md', directory: false }
             ]
-          }
+          },
+          { name: 'Orbit', items: [{ path: 'repos/orbit', directory: true }] }
         ]}
         state={state}
         save={(next) => {

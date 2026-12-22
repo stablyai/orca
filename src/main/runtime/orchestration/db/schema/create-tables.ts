@@ -1,4 +1,4 @@
-import { PERSISTANT_WORK_SCHEMA_SQL, restorePersistantWorkLeases } from '../persistant-work-store'
+import { PERSISTANT_WORK_SCHEMA_SQL } from '../persistant-work-store'
 import { PERSISTANT_KNOWLEDGE_SCHEMA_SQL } from '../persistant-knowledge-store'
 import type { OrchestrationDb } from '../orchestration-db'
 import { createCoreTablesSql } from './create-core-tables-sql'
@@ -23,7 +23,6 @@ export function createTables(this: OrchestrationDb): void {
   )
   this.db.exec(PERSISTANT_WORK_SCHEMA_SQL)
   this.db.exec(PERSISTANT_KNOWLEDGE_SCHEMA_SQL)
-  restorePersistantWorkLeases(this)
   // Unreleased builds saved each send's fence as NOT NULL; nothing reads it, and new rows carry none.
   if (this.hasColumn('structured_mail_sends', 'fence')) {
     this.db.exec('ALTER TABLE structured_mail_sends DROP COLUMN fence')

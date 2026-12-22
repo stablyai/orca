@@ -70,8 +70,6 @@ async function startOrcadManagedIdleExit(
     version: string
   }
 ): Promise<void> {
-  const { persistentWorkBusy } =
-    await import('../../../runtime/persistant/persistent-work-activity')
   const { getLocalPtyProvider } = await import('../../../ipc/pty/provider/registry')
   const { getCurrentDaemonPid, getDaemonEndpointFacts, isDaemonTerminalAdmissionClosed } =
     await import('../../../daemon/providers/lifecycle/daemon-provider-state')
@@ -88,7 +86,6 @@ async function startOrcadManagedIdleExit(
     agentStates: input.agentStates,
     hasChatProviders,
     hasStagedMigration: input.hasStagedMigration,
-    persistentWorkBusy,
     automationsBusy: input.automationsBusy,
     emulatorsBusy: input.emulatorsBusy,
     activationFenceExists
