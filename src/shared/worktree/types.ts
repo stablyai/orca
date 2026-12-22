@@ -176,6 +176,8 @@ export type Worktree = {
   taskFolderId?: string
   taskFolderRoot?: string
   taskFolderMembers?: TaskFolderMemberCheckout[]
+  /** This window has not listed the row yet: fit to show, not to judge a branch switch or start work from. */
+  unverified?: true
 } & GitWorktreeInfo
 
 /** Only CLI-created workspaces carry this; missing means not CLI-created, including older rows. */
@@ -246,6 +248,8 @@ export type GitPushTarget = {
   remoteUrl?: string
   /** True when Orca added this remote while preparing a fork-PR worktree. */
   remoteCreated?: boolean
+  /** Local branch that owns this push target; guards untargeted remote operations after external checkouts. */
+  localBranchName?: string
 }
 
 export type GitHubPrStartPoint = {

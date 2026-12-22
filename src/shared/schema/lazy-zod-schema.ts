@@ -1,5 +1,29 @@
 import type { ZodType } from 'zod'
 
+declare const __ORCA_BUN_AOT__: boolean | undefined
+
+type GlobalWithZodInternals = typeof globalThis & {
+  __zod_globalConfig?: Record<string, unknown>
+  __zod_globalRegistry?: unknown
+}
+
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Reads Zod v4's optional globalThis singletons without Reflect.get/set tainting globalThis for Bun AOT.
+const zodGlobals = globalThis as GlobalWithZodInternals
+
+// Zod v4's default JIT uses new Function(), which runs in the slow interpreter inside JIT-less Bun AOT binaries.
+export function enableZodJitlessForBunAot(): void {
+  const existing = zodGlobals.__zod_globalConfig
+  if (typeof existing === 'object' && existing !== null) {
+    existing.jitless = true
+  } else {
+    zodGlobals.__zod_globalConfig = { jitless: true }
+  }
+}
+
+if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+  enableZodJitlessForBunAot()
+}
+
 type ZodGlobalRegistryLike = {
   get(schema: object): Record<string, unknown> | undefined
   add(schema: object, meta: Record<string, unknown>): unknown
@@ -16,7 +40,7 @@ function isZodGlobalRegistryLike(value: unknown): value is ZodGlobalRegistryLike
 
 function getZodGlobalRegistry(): ZodGlobalRegistryLike | undefined {
   // Zod v4 publishes its singleton registry on globalThis when any schema constructs; reading it here avoids an eager runtime import of 'zod'.
-  const candidate: unknown = Reflect.get(globalThis, '__zod_globalRegistry')
+  const candidate = zodGlobals.__zod_globalRegistry
   return isZodGlobalRegistryLike(candidate) ? candidate : undefined
 }
 

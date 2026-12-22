@@ -3,9 +3,15 @@ import { chmod, lstat, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/pr
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { findClaudeSessionFile } from './session-file-resolver-claude-probe'
+import { wslGatedLstat } from '../transcript-filesystem/wsl-transcript-fs-access'
+import { wslTranscriptFsDistroNotRunningError } from '../transcript-filesystem/wsl-transcript-fs-error'
+import {
+  findClaudeCwdSessionFile,
+  findClaudeSessionFile
+} from './session-file-resolver-claude-probe'
 
 vi.mock('node:fs/promises', { spy: true })
+vi.mock('../transcript-filesystem/wsl-transcript-fs-access', { spy: true })
 const actualFs = await vi.importActual<typeof fsPromises>('node:fs/promises')
 
 const roots: string[] = []
@@ -91,4 +97,21 @@ it('still throws on bucket EIO and root projectsDir EACCES under strictErrors', 
   await expect(
     findClaudeSessionFile(projectsDir, 'saved', { cwd: '/elsewhere', strictErrors: true })
   ).rejects.toMatchObject({ code: 'EACCES' })
+})
+
+it('handles WSL UNC cwd-bucket probes under strictErrors: skips EACCES, throws EIO and WSL refusals', async () => {
+  const wslProjects = '\\\\wsl.localhost\\Ubuntu\\home\\alice\\.claude\\projects'
+  const options = { cwd: '/home/alice/repo', cwdBucketOnly: true, strictErrors: true }
+
+  vi.mocked(wslGatedLstat).mockRejectedValue(errno('EACCES'))
+  await expect(findClaudeCwdSessionFile(wslProjects, 'saved', options)).resolves.toBeNull()
+
+  vi.mocked(wslGatedLstat).mockRejectedValueOnce(errno('EIO'))
+  await expect(findClaudeCwdSessionFile(wslProjects, 'saved', options)).rejects.toMatchObject({
+    code: 'EIO'
+  })
+
+  const wslError = wslTranscriptFsDistroNotRunningError('Ubuntu', 'stopped')
+  vi.mocked(wslGatedLstat).mockRejectedValueOnce(wslError)
+  await expect(findClaudeCwdSessionFile(wslProjects, 'saved', options)).rejects.toBe(wslError)
 })

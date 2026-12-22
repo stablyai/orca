@@ -7,6 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { formatRelativeTime } from '@/components/github/work-item-state-presentation'
+import { WorkItemDescriptionUnavailable } from '@/components/github-item-dialog/load-item-details/work-item-details-error-pane'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { MentionOption } from '../page-types'
 import { MentionTextarea } from '../mentions/textarea'
@@ -23,6 +24,8 @@ export function ConversationDescription({
   bodySaving,
   bodyChanged,
   body,
+  bodyUnavailable,
+  onRetryBody,
   bodyImageUrls,
   resolvedBodyDraft,
   bodyTextareaRef,
@@ -43,6 +46,8 @@ export function ConversationDescription({
   bodySaving: boolean
   bodyChanged: boolean
   body: string
+  bodyUnavailable: boolean
+  onRetryBody: () => void
   bodyImageUrls?: Record<string, string>
   resolvedBodyDraft: string
   bodyTextareaRef: React.RefObject<HTMLTextAreaElement | null>
@@ -70,7 +75,7 @@ export function ConversationDescription({
             time: formatRelativeTime(updatedAt, intlLocale)
           })}
         </span>
-        {canEditBody && !loading && detailsLoaded ? (
+        {canEditBody && !loading && detailsLoaded && !bodyUnavailable ? (
           bodyEditing ? (
             <div className="ml-auto flex items-center gap-1">
               <Button
@@ -126,6 +131,8 @@ export function ConversationDescription({
       <div className="px-4 py-4 text-[14px] leading-relaxed text-foreground">
         {loading && !detailsLoaded ? (
           <DescriptionBodyLoading />
+        ) : bodyUnavailable ? (
+          <WorkItemDescriptionUnavailable onRetry={onRetryBody} />
         ) : bodyEditing ? (
           <MentionTextarea
             imageUpload={{

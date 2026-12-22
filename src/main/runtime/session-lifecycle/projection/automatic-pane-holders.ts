@@ -1,3 +1,4 @@
+import { isEquivalentPaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type {
   AutomaticSwitchProvider,
   AutomaticSwitchTerminalAdapter,
@@ -89,7 +90,7 @@ export function classifySnapshotShared(
   const keys = snapshot.holderPaneKeys.get(sessionId)
   if (keys && keys.size > 1 && terminal.paneForKey) {
     for (const key of keys) {
-      if (key === pane.paneKey) {
+      if (isEquivalentPaneKey(key, pane.paneKey)) {
         continue
       }
       if (terminal.paneForKey(key)?.session?.id === sessionId) {
@@ -112,7 +113,7 @@ export function classifySnapshotShared(
     }
   }
   for (const key of terminal.sessionRowPaneKeys(sessionId)) {
-    if (key !== pane.paneKey) {
+    if (!isEquivalentPaneKey(key, pane.paneKey)) {
       return 'rescan'
     }
   }
@@ -130,14 +131,21 @@ export function noteHolderSnapshotRestarted(
     return
   }
   const hadPrevious = snapshot.sessionByPty.has(previousPtyId)
+  const previousPaneKey = snapshot.paneKeyByPty.get(previousPtyId)
   snapshot.ptyIds.delete(previousPtyId)
   snapshot.ptyIds.add(nextPtyId)
   snapshot.sessionByPty.delete(previousPtyId)
   snapshot.paneKeyByPty.delete(previousPtyId)
   snapshot.sessionByPty.set(nextPtyId, sessionId)
   snapshot.paneKeyByPty.set(nextPtyId, paneKey)
-  if (!hadPrevious && sessionId !== null) {
-    addSessionHolder(snapshot, sessionId, paneKey)
+  if (sessionId !== null) {
+    if (!hadPrevious) {
+      addSessionHolder(snapshot, sessionId, paneKey)
+    } else if (previousPaneKey && previousPaneKey !== paneKey) {
+      const keys = snapshot.holderPaneKeys.get(sessionId)
+      keys?.delete(previousPaneKey)
+      keys?.add(paneKey)
+    }
   }
 }
 

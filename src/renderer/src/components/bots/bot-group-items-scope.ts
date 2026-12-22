@@ -5,8 +5,8 @@ import { useBotOthersWorkScope } from '@/lib/bot-own-work'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
 import {
-  botActivityRowChat,
   botNeedChat,
+  botScopedOwnWork,
   botWorkerChatMap,
   type BotGroupItemsScope
 } from '../../../../shared/bots/bot-group-items-scope'
@@ -16,8 +16,7 @@ import {
   type BotItemFilter
 } from '../../../../shared/bots/bot-item-groups'
 import type { BotItem } from '../../../../shared/bots/bot-items'
-import { botActivityRowWaitsOnOwner, botNeedsYouCount } from '../../../../shared/bots/bot-now'
-import { scopeBotActivityForStatus } from '../../../../shared/bots/bot-others-work'
+import { botNeedsYouCount } from '../../../../shared/bots/bot-now'
 import { botAutomationCardRows, botNextRun } from './bot-automation-card'
 import type { OwnerCheckResult } from './items/use-bot-item-view'
 import type { BotItemsShownList, BotItemsShownReadState } from './items/use-bot-items-shown-list'
@@ -103,28 +102,27 @@ export function useScopedMemberNow(
             key: `${memberKey}:${r.key}`,
             hostId: bot.hostId
           }))
-    const own =
-      chatIds && chatIds.length > 0 ? scopeBotActivityForStatus(activity, others, bot.hostId) : null
-    const allChats = chatIds === null
+    const own = botScopedOwnWork({
+      ownNeeds: botNow.ownNeeds,
+      activity,
+      others,
+      hostId: bot.hostId,
+      lookup,
+      matches
+    })
     return {
       needs: needs.length === 0 ? NO_NEEDS : needs,
       needChats: needChats.size === 0 ? NO_NEED_CHATS : needChats,
       stoppedForSignIn,
-      needsYou: own
-        ? botNeedsYouCount(
-            botNow.ownNeeds.filter((n) => matches(botNeedChat(n, lookup))).length,
-            botItemsNeedingOwner(listItems, staleDays, now)
-          )
-        : allChats
+      needsYou:
+        chatIds === null
           ? botNeedsYou
-          : 0,
-      working: own
-        ? [...own.workers, ...own.inProgress].filter(
-            (r) => !botActivityRowWaitsOnOwner(r.dot) && matches(botActivityRowChat(r, lookup))
-          ).length
-        : allChats
-          ? botNow.working
-          : 0
+          : chatIds.length > 0
+            ? botNeedsYouCount(own.asks, botItemsNeedingOwner(listItems, staleDays, now))
+            : 0,
+      working: chatIds === null ? botNow.working : own.working,
+      countedNeeds: own.countedNeeds,
+      countedWorking: own.countedWorking
     }
   }, [
     bot,
@@ -140,20 +138,24 @@ export function useScopedMemberNow(
     others,
     chats
   ])
-  const { needs, needChats, stoppedForSignIn, needsYou, working } = computed
+  const { needs, needChats, stoppedForSignIn } = computed
+  const { needsYou, working, countedNeeds, countedWorking } = computed
+  const counts = useMemo(
+    () => ({ needsYou, working, countedNeeds, countedWorking }),
+    [needsYou, working, countedNeeds, countedWorking]
+  )
   return useMemo(
     () => ({
       needs,
       needChats,
       stoppedForSignIn,
-      needsYou,
-      working,
+      ...counts,
       nextAt,
       chatReady,
       state,
       retry
     }),
-    [needs, needChats, stoppedForSignIn, needsYou, working, nextAt, chatReady, state, retry]
+    [needs, needChats, stoppedForSignIn, counts, nextAt, chatReady, state, retry]
   )
 }
 

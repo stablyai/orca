@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { CircleAlert, Loader2 } from 'lucide-react'
+import { CopyActionButton } from '@/components/clipboard/CopyActionButton'
 import { Button } from '../ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { MobileRelayMintFailure } from '../../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
@@ -21,7 +22,7 @@ export function MobileRelayMintFailureNotice({
   failure: MobileRelayMintFailure
   onUseLan: () => void
   onRetry: () => void
-  onCopyDiagnostics: () => void
+  onCopyDiagnostics: () => Promise<boolean>
   className?: string
   compact?: boolean
   busy?: boolean
@@ -176,17 +177,17 @@ export function MobileRelayMintFailureNotice({
                 : t('auto.components.mobile.MobileRelayMintFailureNotice.retry', 'Retry Relay')}
             </Button>
           ) : null}
-          <Button
-            type="button"
+          <CopyActionButton
+            key={failure.code}
             size={compact ? 'xs' : 'sm'}
-            variant="ghost"
-            onClick={onCopyDiagnostics}
+            variant="ghost-muted"
+            copy={onCopyDiagnostics}
           >
             {t(
               'auto.components.mobile.MobileRelayMintFailureNotice.copyDiagnostics',
               'Copy diagnostics'
             )}
-          </Button>
+          </CopyActionButton>
         </div>
         {canSignIn && browserWaiting ? <OrcaSignInWaitNotice /> : null}
       </div>

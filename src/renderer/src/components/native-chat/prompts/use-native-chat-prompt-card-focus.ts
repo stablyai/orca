@@ -7,7 +7,7 @@ const PROMPT_CARD_WANTS_FOCUS_SELECTOR = '[data-native-chat-prompt-card-focus]'
 export const PROMPT_CARD_FOCUS_TARGET_SELECTOR =
   '[data-native-chat-prompt-card-focus-target]:not(:disabled)'
 
-function focusPromptCard(card: HTMLElement): void {
+export function focusPromptCard(card: HTMLElement): void {
   const target = card.querySelector<HTMLElement>(PROMPT_CARD_FOCUS_TARGET_SELECTOR)
   // Keys typed into a draft the card replaced must not press an answer.
   if (target && !(target instanceof HTMLButtonElement && replacesComposerMidDraft(card))) {

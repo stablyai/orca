@@ -9,7 +9,9 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 type AutomationEditorDialogHeaderProps = {
   isEditing: boolean
   isCreateMode: boolean
+  isSaving: boolean
   templateOpen: boolean
+  templateButtonRef?: React.Ref<HTMLButtonElement>
   templates: AutomationTemplate[]
   onTemplateOpenChange: (open: boolean) => void
   onApplyTemplate: (template: AutomationTemplate) => void
@@ -53,7 +55,9 @@ function getEditorTitle(args: { isEditing: boolean }, t: Translate = translate):
 export function AutomationEditorDialogHeader({
   isEditing,
   isCreateMode,
+  isSaving,
   templateOpen,
+  templateButtonRef,
   templates,
   onTemplateOpenChange,
   onApplyTemplate
@@ -62,34 +66,45 @@ export function AutomationEditorDialogHeader({
   const title = getEditorTitle({ isEditing }, t)
 
   return (
-    <DialogHeader className="flex-row items-center justify-between gap-3 border-b border-border/50 px-5 py-2.5 pr-12 text-left">
-      <DialogTitle className="min-w-0 truncate text-sm font-medium">{title}</DialogTitle>
-      {isCreateMode ? (
-        <div className="flex shrink-0 items-center gap-2">
-          <Popover open={templateOpen} onOpenChange={onTemplateOpenChange}>
-            <PopoverTrigger asChild>
-              <Button type="button" variant="ghost" size="sm">
-                <Sparkles className="size-4" />
-                {t(
-                  'auto.components.automations.AutomationEditorDialogHeader.31f9253920',
-                  'Use template'
-                )}
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent align="end" className="w-96 p-3">
-              <div className="grid gap-2">
-                {templates.map((template) => (
-                  <AutomationTemplateCard
-                    key={template.id}
-                    template={template}
-                    onSelect={() => onApplyTemplate(template)}
-                  />
-                ))}
-              </div>
-            </PopoverContent>
-          </Popover>
-        </div>
-      ) : null}
+    <DialogHeader>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border/50 px-5 py-2.5 pr-12 text-left">
+        <DialogTitle size="compact" className="min-w-0">
+          {title}
+        </DialogTitle>
+        {isCreateMode ? (
+          <div className="flex min-w-0 items-center gap-2">
+            <Popover open={templateOpen} onOpenChange={onTemplateOpenChange}>
+              <PopoverTrigger asChild>
+                <Button
+                  ref={templateButtonRef}
+                  disabled={isSaving}
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-auto min-h-8 whitespace-normal"
+                >
+                  <Sparkles className="size-4" />
+                  {t(
+                    'auto.components.automations.AutomationEditorDialogHeader.31f9253920',
+                    'Use template'
+                  )}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-96 max-w-[calc(100vw-2rem)]">
+                <div className="grid max-h-[calc(var(--radix-popover-content-available-height)-2px)] gap-2 overflow-y-auto scrollbar-sleek p-3">
+                  {templates.map((template) => (
+                    <AutomationTemplateCard
+                      key={template.id}
+                      template={template}
+                      onSelect={() => onApplyTemplate(template)}
+                    />
+                  ))}
+                </div>
+              </PopoverContent>
+            </Popover>
+          </div>
+        ) : null}
+      </div>
     </DialogHeader>
   )
 }
