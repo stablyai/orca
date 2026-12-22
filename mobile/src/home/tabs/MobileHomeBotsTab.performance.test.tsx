@@ -107,6 +107,10 @@ vi.mock('../../components/feedback/MobileStateView', () => ({
   MobileStateView: () => null
 }))
 vi.mock('../../bots/MobileBotRowView', () => ({ MobileBotRowView: () => null }))
+vi.mock('../../bots/MobileOfflineBotHostsSheet', () => ({
+  MobileOfflineBotHostsSheet: () => null,
+  useOfflineBotHostsSheet: () => ({ hosts: null, open: () => {}, close: () => {} })
+}))
 vi.mock('../../bots/use-mobile-bot-usage-limit-stop', () => ({
   useMobileBotUsageLimitStop: () => null
 }))
