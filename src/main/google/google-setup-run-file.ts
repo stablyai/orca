@@ -65,11 +65,12 @@ function* encodeRuns(runs: Runs): Generator<string> {
 export class GoogleSetupRunFile {
   private runs: Runs | null = null
   private loading: Promise<void> | null = null
-  private readFailed = false
+  // Only a transient read failure needs a retry and a replay of the saved runs.
+  retryListeners?: Set<(run: GoogleSetupRun) => void>
   private readonly removals = new Set<string>()
   private readonly changed = new Set<string>()
   private readonly deliveries = new Set<Promise<void>>()
-  private staleTempsSwept = false
+  private staleTempsSwept?: Promise<void>
   private pending: Runs | undefined
   private durable: Runs | undefined
   private writing: Runs | undefined
@@ -86,15 +87,16 @@ export class GoogleSetupRunFile {
     if (error instanceof SyntaxError || error instanceof z.ZodError) {
       console.warn('[bots] invalid Google setup runs file')
     } else if (!isDefinitiveAbsence(error)) {
-      this.readFailed = true
+      this.retryListeners ??= new Set()
       return
     }
+    this.retryListeners = undefined
     this.runs ??= {}
   }
 
   all(view?: 'saved'): Runs {
     // An unreadable profile must stay retryable and never be overwritten as empty.
-    if (!this.runs && !this.readFailed) {
+    if (!this.runs && !this.retryListeners) {
       try {
         this.runs = FileSchema.parse(JSON.parse(this.readSync())).runs
         this.pruneRemoved()
@@ -105,7 +107,20 @@ export class GoogleSetupRunFile {
     return (view === 'saved' ? this.durable : null) ?? this.runs ?? {}
   }
 
-  readonly writingRuns = () => (this.writing === this.runs ? {} : (this.writing ?? {}))
+  // An in-flight page change can still land before a queued Stop. Keep every candidate private.
+  list(view: 'saved' | 'with-pending' = 'saved'): GoogleSetupRun[] {
+    const current = this.all()
+    const saved = this.all('saved')
+    const runs = Object.values(saved)
+    if (current === saved) {
+      return runs
+    }
+    const writing = this.writing === current ? undefined : this.writing
+    return view === 'with-pending'
+      ? runs.concat(Object.values(writing ?? {}), Object.values(current))
+      : runs.filter((run) => current[run.botId])
+  }
+
   readonly hasDecision = (botId: string) => this.decisions.has(botId)
 
   /** Wait only for this bot's decisions. Receipt retries must not block setup reads. */
@@ -123,6 +138,9 @@ export class GoogleSetupRunFile {
         (runs) => {
           this.runs ??= runs
           this.pruneRemoved()
+          const listeners = this.retryListeners
+          this.retryListeners = undefined
+          listeners?.forEach((notify) => this.list().forEach((run) => this.announce(run, notify)))
         },
         (error: unknown) => {
           this.handleReadError(error)
@@ -267,23 +285,24 @@ export class GoogleSetupRunFile {
         if (run.revision === current.revision) {
           this.changed.delete(id)
         }
-        try {
-          this.notify(run)
-        } catch (error) {
-          console.warn('[bots] could not announce saved Google setup runs', error)
-        }
+        this.announce(run)
       }
     }
     return true
   }
 
+  private announce(run: GoogleSetupRun, notify = this.notify): void {
+    try {
+      notify(run)
+    } catch (error) {
+      console.warn('[bots] could not announce saved Google setup runs', error)
+    }
+  }
+
   private async write(runs: Runs): Promise<boolean> {
     const target = this.path()
     const dir = dirname(target)
-    if (!this.staleTempsSwept) {
-      this.staleTempsSwept = true
-      await removeStaleDurableWriteTempFiles(target)
-    }
+    await (this.staleTempsSwept ??= removeStaleDurableWriteTempFiles(target))
     const write = async () => {
       await mkdir(dir, { recursive: true })
       await writeFileDurable(durableWriteTempPath(target), target, encodeRuns(runs), 0o600)

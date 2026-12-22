@@ -327,7 +327,10 @@ describe('Stop setup', () => {
     runs = new GoogleSetupRuns(() => join(dir, 'runs.json'))
     state.runs = runs
     const run = runs.get(BOT.id)
-    expect(run?.state).toBe('cancelled')
+    if (!run) {
+      throw new Error('no run')
+    }
+    expect(run.state).toBe('cancelled')
     // A second Stop (a double click) is a no-op, not an error.
     await write.handler({ botId: BOT.id, change: { action: 'cancel' } }, context)
     expect(runs.get(BOT.id)).toEqual(run)

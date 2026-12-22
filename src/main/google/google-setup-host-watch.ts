@@ -81,7 +81,7 @@ export function installGoogleSetupHostWatch(
       deps,
       { downloadsDir: browser.engineDownloadsDir, workspaceOfPage: workspaceOfPage! },
       {
-        onChange: (listener) => googleSetupRuns().onChange(listener),
+        onChange: (listener) => googleSetupRuns().onChange(listener, 'on-recovery'),
         onForget: (listener) => googleSetupRuns().onForget(listener)
       }
     )

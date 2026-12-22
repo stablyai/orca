@@ -84,6 +84,7 @@ export class GoogleSetupRuns {
   ) {}
 
   readonly load = this.file.load.bind(this.file)
+  readonly list = this.file.list.bind(this.file)
   readonly requireSaved = this.file.requireSaved.bind(this.file)
   readonly trackDelivery = this.file.trackDelivery.bind(this.file)
   readonly settled = this.file.settled.bind(this.file)
@@ -108,19 +109,6 @@ export class GoogleSetupRuns {
     } while (this.file.hasDecision(botId))
     const run = this.get(botId, 'saved')
     return action(run && googleSetupAwaitsKey(run) ? run : null)
-  }
-
-  // An in-flight page change can still land before a queued Stop. Keep every candidate private.
-  list(view: 'saved' | 'with-pending' = 'saved'): GoogleSetupRun[] {
-    const current = this.file.all()
-    const saved = this.file.all('saved')
-    const runs = Object.values(saved)
-    if (current === saved) {
-      return runs
-    }
-    return view === 'with-pending'
-      ? runs.concat(Object.values(this.file.writingRuns()), Object.values(current))
-      : runs.filter((run) => current[run.botId])
   }
 
   stampCards(botId: string, chat: string, refs: GoogleSetupCardRef[]): GoogleSetupCardRef[] {
@@ -157,9 +145,16 @@ export class GoogleSetupRuns {
   }
 
   /** Called after every change, with the run as saved. */
-  onChange(listener: (run: GoogleSetupRun) => void): () => void {
+  onChange(listener: (run: GoogleSetupRun) => void, replay?: 'on-recovery'): () => void {
     this.listeners.add(listener)
-    return () => this.listeners.delete(listener)
+    if (replay && this.file.retryListeners) {
+      this.file.retryListeners.add(listener)
+      void this.load().catch(() => undefined)
+    }
+    return () => {
+      this.file.retryListeners?.delete(listener)
+      this.listeners.delete(listener)
+    }
   }
 
   /** Called after a deleted bot's run is dropped. */

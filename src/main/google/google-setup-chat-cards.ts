@@ -1,6 +1,10 @@
 // The setup cards Orca writes into a bot's chat as its Google setup run moves. Each is written once,
 // on the change that calls for it; the card then draws from the run, so it locks and updates itself.
-import { googleSetupCardKey, type GoogleSetupCardRef } from '../../shared/google/google-setup-card'
+import {
+  googleSetupCardBody,
+  googleSetupCardKey,
+  type GoogleSetupCardRef
+} from '../../shared/google/google-setup-card'
 import {
   GOOGLE_SETUP_STEPS,
   googleSetupAwaitsPath,
@@ -9,6 +13,7 @@ import {
   type GoogleSetupStep
 } from '../../shared/google/google-setup-run'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { writeInChatThrough } from '../bots/bot-chat-status-line'
 import { writeReservedSetupCards } from './google-setup-card-delivery'
 import { googleSetupRuns } from './google-setup-runs'
 
@@ -182,7 +187,11 @@ function postCards(
       // Replay can only reuse the journal identity after the reservation is durable.
       await runs.requireSaved(run.botId)
       const current = runs.get(run.botId)
-      const results = await writeReservedSetupCards(host, current, chat, queued, releasePending)
+      const append = (card: GoogleSetupCardRef): Promise<boolean> => {
+        const id = `${card.runId}:${googleSetupCardKey(card)}:${card.copy ?? 0}`
+        return writeInChatThrough(host, chat, googleSetupCardBody(card), 'google-setup:', id)
+      }
+      const results = await writeReservedSetupCards(current, chat, queued, append, releasePending)
       release()
       const confirmed = results.filter((entry) => entry.written).map((entry) => entry.card)
       const last = latest.get(run.botId)

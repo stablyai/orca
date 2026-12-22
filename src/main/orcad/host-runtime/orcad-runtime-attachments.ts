@@ -74,11 +74,8 @@ export async function attachOrcadRuntimeServices(args: {
   // Agents here set Google up through a paired desktop's browser or this host's engine; their key and secret stay here.
   const { installGoogleSetupHostWatch } = await import('../../google/google-setup-host-watch')
   const { googleSetupRuns } = await import('../../google/google-setup-runs')
-  await googleSetupRuns()
-    .load()
-    .catch((error) => {
-      console.warn('[bots] could not load Google setup runs for download watch', error)
-    })
+  const setup = googleSetupRuns()
+  await setup.load().catch((error) => console.warn('[bots] could not preload Google setup', error))
   const { runtimeBrowserEngineWorktreeIdForTab } =
     await import('../../runtime/browser/installation/runtime-browser-commands-factory')
   registerCleanup(

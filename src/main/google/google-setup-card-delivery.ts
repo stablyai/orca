@@ -1,10 +1,5 @@
-import {
-  googleSetupCardBody,
-  googleSetupCardKey,
-  type GoogleSetupCardRef
-} from '../../shared/google/google-setup-card'
+import { googleSetupCardKey, type GoogleSetupCardRef } from '../../shared/google/google-setup-card'
 import type { GoogleSetupRun } from '../../shared/google/google-setup-run'
-import { writeInChatThrough, type ChatStatusLineHost } from '../bots/bot-chat-status-line'
 
 // Persist the journal identity first. After a crash the same append can safely finish the delivery.
 export function reserveGoogleSetupCards(
@@ -63,10 +58,10 @@ export function confirmGoogleSetupCards(
 }
 
 export function writeReservedSetupCards(
-  host: ChatStatusLineHost,
   run: GoogleSetupRun | null,
   chat: string,
   queued: readonly { card: GoogleSetupCardRef; key: string }[],
+  append: (card: GoogleSetupCardRef) => Promise<boolean>,
   release: (key: string, card: GoogleSetupCardRef) => void
 ): Promise<{ card: GoogleSetupCardRef; written: boolean }[]> {
   const active = queued.filter(({ card, key }) => {
@@ -79,9 +74,7 @@ export function writeReservedSetupCards(
   })
   return Promise.all(
     active.map(async ({ card, key }) => {
-      const id = `${card.runId}:${googleSetupCardKey(card)}:${card.copy ?? 0}`
-      const body = googleSetupCardBody(card)
-      const written = await writeInChatThrough(host, chat, body, 'google-setup:', id)
+      const written = await append(card)
       if (!written) {
         release(key, card)
       }

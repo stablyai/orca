@@ -158,6 +158,7 @@ describe('writing the waiting card again', () => {
     expect(reloaded.get('bot')?.cardChats?.path).toBe('original')
 
     expect(reloaded.stampCards('bot', 'older', [ref])).toEqual([pending])
+    await reloaded.settled()
     const [latest] = runs.stampCards('bot', 'replacement', [ref])
     runs.rememberCardChats([latest], 'replacement')
     runs.rememberCardChats([pending], 'older')
