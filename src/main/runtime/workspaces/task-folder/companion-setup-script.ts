@@ -6,6 +6,7 @@ import type { SetupDecision, SetupTrustMismatch } from '../../../../shared/workt
 import type { ApprovedSetupHashes } from '../../../../shared/worktree/creation/approved-setup-hashes'
 import { resolveHookCommandSourcePolicy } from '../../../../shared/workspace-setup/hooks/hook-command-source-policy'
 import { parseOrcaYaml } from '../../../../shared/workspace-setup/orca-yaml'
+import { getSetupPathEnv } from '../../../workspace-hooks/setup-hook-env-vars'
 import { hashOrcaHookTrustContent } from '../../../workspace-hooks/created-worktree-setup-trust'
 
 export type CompanionSetupStep = {
@@ -132,14 +133,14 @@ export function buildChainedTaskFolderSetupScript(args: {
   }
 
   for (const step of companionSteps) {
+    const paths = Object.entries(getSetupPathEnv(step.sourcePath, step.checkoutPath))
     if (platform === 'win32') {
       blocks.push(
         [
           `echo ==^> [${escapeWindowsCmdEchoText(step.displayName)}] Running setup script`,
           'setlocal',
           `pushd ${windowsCmdQuote(step.checkoutPath)} || exit /b 1`,
-          `set "ORCA_ROOT_PATH=${sanitizeWindowsCmdEnvValue(step.sourcePath)}"`,
-          `set "ORCA_WORKTREE_PATH=${sanitizeWindowsCmdEnvValue(step.checkoutPath)}"`,
+          ...paths.map(([key, value]) => `set "${key}=${sanitizeWindowsCmdEnvValue(value)}"`),
           step.script,
           'popd',
           'endlocal'
@@ -151,8 +152,7 @@ export function buildChainedTaskFolderSetupScript(args: {
           `printf '\\n==> [%s] Running setup script\\n' ${shellSingleQuote(step.displayName)}`,
           '(',
           `  cd ${shellSingleQuote(step.checkoutPath)} || exit 1`,
-          `  export ORCA_ROOT_PATH=${shellSingleQuote(step.sourcePath)}`,
-          `  export ORCA_WORKTREE_PATH=${shellSingleQuote(step.checkoutPath)}`,
+          ...paths.map(([key, value]) => `  export ${key}=${shellSingleQuote(value)}`),
           step.script,
           ')'
         ].join('\n')
