@@ -34,7 +34,7 @@ import { relayedPhoneRoster } from './relayed-device-roster'
 import { allocateTerminalSubscriptionStreamId } from '../methods/terminal/terminal-subscription-stream-id'
 import { isStructuredNativeChatDefaultFor } from '../methods/structured-sessions/structured-agent-session-policy'
 import {
-  isPersistedRuntimePairingHttpsOnly,
+  readPersistedRuntimePairingHttpsOnly,
   resolveRuntimeBrowserLink,
   type CreatedPairingOffer,
   DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE,
@@ -311,7 +311,7 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
       endpoint,
       pairingUrl,
       scope,
-      httpsOnly: args.httpsOnly === true || isPersistedRuntimePairingHttpsOnly(this.runtime),
+      httpsOnly: args.httpsOnly === true || readPersistedRuntimePairingHttpsOnly(this.runtime),
       webClientRoot: this.webClientRoot
     })
     return {

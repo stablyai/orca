@@ -1,9 +1,13 @@
-export type BrowserLinkUnavailableReason = 'https_only_required'
+export type BrowserLinkUnavailableReason = 'https_only_required' | 'https_only_unreadable'
 
 export const BROWSER_LINK_HTTPS_ONLY_GUIDANCE =
   'Browser link withheld because HTTPS-only browser links are required and this endpoint is plain HTTP outside loopback. ' +
   'Configure an HTTPS endpoint (a wss:// custom address or reverse proxy) or use an authenticated tunnel that terminates on loopback, such as an SSH port-forward. ' +
   'The access link still works for Orca clients.'
+
+export const BROWSER_LINK_HTTPS_POLICY_UNREADABLE_GUIDANCE =
+  'Browser link withheld because Orca could not read the HTTPS-only browser links setting and this endpoint is plain HTTP outside loopback. ' +
+  'Restart Orca and create a new link, or use an HTTPS endpoint. The access link still works for Orca clients.'
 
 export type BrowserLinkScheme = 'http' | 'https'
 

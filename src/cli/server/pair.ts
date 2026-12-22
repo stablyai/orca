@@ -17,7 +17,10 @@ import {
   type PairingRevokeDeviceResult
 } from '../../shared/remote-runtime/pairing/pairing-device-admin-contract'
 import { escapeTerminalControlCharacters } from '../../shared/terminal/output/terminal-control-character-escape'
-import { BROWSER_LINK_HTTPS_ONLY_GUIDANCE } from '../../shared/remote-runtime/pairing/browser-link-https-policy'
+import {
+  BROWSER_LINK_HTTPS_ONLY_GUIDANCE,
+  BROWSER_LINK_HTTPS_POLICY_UNREADABLE_GUIDANCE
+} from '../../shared/remote-runtime/pairing/browser-link-https-policy'
 
 /** The terminal this runs in, so a link minted from a paired client's terminal goes when that client is revoked. */
 async function callerTerminal(
@@ -53,6 +56,8 @@ export function formatPairingOffer(offer: PairingCreateOfferResult): string {
       lines.push('', 'Or open it in a browser:', offer.webClientUrl)
     } else if (offer.browserLinkUnavailableReason === 'https_only_required') {
       lines.push('', BROWSER_LINK_HTTPS_ONLY_GUIDANCE)
+    } else if (offer.browserLinkUnavailableReason === 'https_only_unreadable') {
+      lines.push('', BROWSER_LINK_HTTPS_POLICY_UNREADABLE_GUIDANCE)
     }
   }
   if (offer.endpoint) {

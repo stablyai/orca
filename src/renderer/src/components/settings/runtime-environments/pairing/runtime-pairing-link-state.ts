@@ -120,7 +120,10 @@ export function resolveVisibleBrowserLink(args: {
 export function resolveBrowserLinkUnavailableGuidance(args: {
   browserLinkUnavailableReason: BrowserLinkUnavailableReason | null
   httpsOnly: boolean
-}): 'https_only_required' | 'https_only_disabled' | 'unavailable' {
+}): 'https_only_required' | 'https_only_unreadable' | 'https_only_disabled' | 'unavailable' {
+  if (args.browserLinkUnavailableReason === 'https_only_unreadable') {
+    return 'https_only_unreadable'
+  }
   if (args.browserLinkUnavailableReason !== 'https_only_required') {
     return 'unavailable'
   }

@@ -211,10 +211,9 @@ export function createWebClientUrl(endpoint: string, pairingUrl: string): string
   return url.toString()
 }
 
-// Bare test runtimes have no settings store; the opt-in stays off there.
-export function isPersistedRuntimePairingHttpsOnly(
+export function readPersistedRuntimePairingHttpsOnly(
   runtime: Pick<OrcaRuntimeService, 'requireStore'>
-): boolean {
+): boolean | 'unreadable' {
   try {
     const store = runtime.requireStore()
     return isRuntimePairingHttpsOnlyEnabled(
@@ -223,7 +222,8 @@ export function isPersistedRuntimePairingHttpsOnly(
         : store.getSettings().runtimePairingHttpsOnly
     )
   } catch {
-    return false
+    // Fail closed: an unknown policy must not release a plain-HTTP link.
+    return 'unreadable'
   }
 }
 
@@ -231,7 +231,7 @@ export function resolveRuntimeBrowserLink(args: {
   endpoint: string
   pairingUrl: string
   scope: DeviceScope
-  httpsOnly: boolean
+  httpsOnly: boolean | 'unreadable'
   webClientRoot?: string
 }): { webClientUrl: string | null; browserLinkUnavailableReason?: BrowserLinkUnavailableReason } {
   if (!args.webClientRoot || args.scope !== 'runtime') {
@@ -241,8 +241,12 @@ export function resolveRuntimeBrowserLink(args: {
   if (!webClientUrl) {
     return { webClientUrl: null }
   }
-  if (!isBrowserLinkAllowedForUrl(webClientUrl, args.httpsOnly)) {
-    return { webClientUrl: null, browserLinkUnavailableReason: 'https_only_required' }
+  if (!isBrowserLinkAllowedForUrl(webClientUrl, args.httpsOnly !== false)) {
+    return {
+      webClientUrl: null,
+      browserLinkUnavailableReason:
+        args.httpsOnly === 'unreadable' ? 'https_only_unreadable' : 'https_only_required'
+    }
   }
   return { webClientUrl }
 }

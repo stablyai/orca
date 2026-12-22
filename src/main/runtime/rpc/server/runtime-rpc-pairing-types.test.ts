@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { createWebClientUrl, resolveRuntimeBrowserLink } from './runtime-rpc-pairing-types'
+import type { OrcaRuntimeService } from '../../orca-runtime'
+import {
+  createWebClientUrl,
+  readPersistedRuntimePairingHttpsOnly,
+  resolveRuntimeBrowserLink
+} from './runtime-rpc-pairing-types'
 
 const PAIRING_URL = 'orca://pair?code=synthetic'
 
@@ -103,5 +108,55 @@ describe('resolveRuntimeBrowserLink', () => {
         webClientRoot: '/web-root'
       })
     ).toEqual({ webClientUrl: null })
+  })
+})
+
+describe('readPersistedRuntimePairingHttpsOnly', () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal runtime double for the one method under test.
+  const runtimeWith = (requireStore: () => never): Pick<OrcaRuntimeService, 'requireStore'> =>
+    ({ requireStore }) as Pick<OrcaRuntimeService, 'requireStore'>
+
+  it('fails closed when the store is unavailable or the accessor throws', () => {
+    expect(
+      readPersistedRuntimePairingHttpsOnly(
+        runtimeWith(() => {
+          throw new Error('runtime_unavailable')
+        })
+      )
+    ).toBe('unreadable')
+    expect(
+      readPersistedRuntimePairingHttpsOnly(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal store double for the throwing settled accessor.
+        runtimeWith((() => ({
+          getSettledRuntimePairingHttpsOnly: () => {
+            throw new Error('settings read failed')
+          }
+        })) as never)
+      )
+    ).toBe('unreadable')
+    expect(
+      readPersistedRuntimePairingHttpsOnly(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal store double without the settled accessor.
+        runtimeWith((() => ({
+          getSettings: () => {
+            throw new Error('settings read failed')
+          }
+        })) as never)
+      )
+    ).toBe('unreadable')
+  })
+
+  it('keeps a successful off or absent read off', () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal store double for the settled read.
+    const settled = (value: boolean | undefined) =>
+      runtimeWith((() => ({ getSettledRuntimePairingHttpsOnly: () => value })) as never)
+    expect(readPersistedRuntimePairingHttpsOnly(settled(false))).toBe(false)
+    expect(readPersistedRuntimePairingHttpsOnly(settled(undefined))).toBe(false)
+    expect(readPersistedRuntimePairingHttpsOnly(settled(true))).toBe(true)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal store double for the settings fallback read.
+    const settings = (value: boolean | undefined) =>
+      runtimeWith((() => ({ getSettings: () => ({ runtimePairingHttpsOnly: value }) })) as never)
+    expect(readPersistedRuntimePairingHttpsOnly(settings(false))).toBe(false)
+    expect(readPersistedRuntimePairingHttpsOnly(settings(undefined))).toBe(false)
   })
 })

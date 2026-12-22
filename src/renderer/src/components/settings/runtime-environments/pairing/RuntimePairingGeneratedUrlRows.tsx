@@ -112,15 +112,20 @@ export function BrowserLinkRow({
                 'auto.components.settings.RuntimePairingUrlGenerator.httpsOnlyBlockedHelp',
                 'Browser link withheld because HTTPS-only browser links are required, but this address is plain HTTP outside loopback. Configure an HTTPS endpoint (a wss:// custom address or reverse proxy) or use an authenticated tunnel that terminates on loopback. The access link still works for Orca clients.'
               )
-            : guidance === 'https_only_disabled'
+            : guidance === 'https_only_unreadable'
               ? t(
-                  'auto.components.settings.RuntimePairingUrlGenerator.httpsOnlyWasRequiredHelp',
-                  'No browser link was offered for this link because HTTPS-only browser links were required when it was created. HTTPS-only is now off, so create a new link to get a browser link for this address. The access link still works for Orca clients.'
+                  'auto.components.settings.RuntimePairingUrlGenerator.httpsOnlyUnreadableHelp',
+                  'Browser link withheld because Orca could not read the HTTPS-only browser links setting, and this address is plain HTTP outside loopback. Restart Orca and create a new link, or use an HTTPS endpoint. The access link still works for Orca clients.'
                 )
-              : t(
-                  'auto.components.settings.RuntimePairingUrlGenerator.f7cafdc9f3',
-                  'Browser link unavailable in this build. The pairing URL still works for Orca clients.'
-                )
+              : guidance === 'https_only_disabled'
+                ? t(
+                    'auto.components.settings.RuntimePairingUrlGenerator.httpsOnlyWasRequiredHelp',
+                    'No browser link was offered for this link because HTTPS-only browser links were required when it was created. HTTPS-only is now off, so create a new link to get a browser link for this address. The access link still works for Orca clients.'
+                  )
+                : t(
+                    'auto.components.settings.RuntimePairingUrlGenerator.f7cafdc9f3',
+                    'Browser link unavailable in this build. The pairing URL still works for Orca clients.'
+                  )
         }
       />
     )

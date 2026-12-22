@@ -179,6 +179,38 @@ describe('HTTPS-only browser links', () => {
     expect(offer.browserLinkUnavailableReason).toBe('https_only_required')
   })
 
+  it('fails closed at mint when the policy read throws', () => {
+    store.getSettledRuntimePairingHttpsOnly = () => {
+      throw new Error('settings read failed')
+    }
+
+    const lan = mintRuntime('192.168.1.20')
+    if (!lan.available) {
+      throw new Error('offer unavailable')
+    }
+    expect(lan.pairingUrl).toMatch(/^orca:\/\//)
+    expect(lan.webClientUrl).toBeNull()
+    expect(lan.browserLinkUnavailableReason).toBe('https_only_unreadable')
+
+    const explicit = mintRuntime('192.168.1.20', true)
+    if (!explicit.available) {
+      throw new Error('offer unavailable')
+    }
+    expect(explicit.browserLinkUnavailableReason).toBe('https_only_required')
+
+    const loopback = mintRuntime('127.0.0.1')
+    if (!loopback.available) {
+      throw new Error('offer unavailable')
+    }
+    expect(loopback.webClientUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/web-index\.html#pairing=/)
+
+    const secure = mintRuntime('wss://orca.example.com')
+    if (!secure.available) {
+      throw new Error('offer unavailable')
+    }
+    expect(secure.webClientUrl).toMatch(/^https:\/\/orca\.example\.com\/web-index\.html#pairing=/)
+  })
+
   it('rejects IPv4-compatible and DNS-alias loopback spellings at mint ingress when on', () => {
     store.updateSettings({ runtimePairingHttpsOnly: true })
 
