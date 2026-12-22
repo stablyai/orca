@@ -6,7 +6,10 @@ import { useAppStore } from '@/store/index'
 import * as processInspection from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
 import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
 import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { clientOnlyUnverifiableInspection } from '../../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+import {
+  clientOnlyUnverifiableInspection,
+  type TerminalProcessInspection
+} from '../../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import {
   countIo,
   expectIoAtScale
@@ -25,51 +28,50 @@ type StalePaneEntry = {
 
 const SWEEP_STEPS_MS = [300, 1500, 4000, 10_000, 20_000, 30_000] as const
 
-const CODEX_INSPECTION = {
+const CODEX_INSPECTION: TerminalProcessInspection = {
   foregroundProcess: 'codex',
-  hasChildProcesses: true,
-  source: 'runtime' as const
+  hasChildProcesses: true
+}
+
+const STUB_REPO = {
+  id: 'repo-1',
+  name: 'repo-1',
+  path: '/repo',
+  worktreeBasePath: '/repo-wt',
+  defaultBranch: 'main'
+}
+
+const STUB_WORKTREE = {
+  id: 'wt-a',
+  repoId: 'repo-1',
+  path: '/repo/wt-a',
+  branch: 'main',
+  isBare: false,
+  isMain: true
 }
 
 const initialStoreState = useAppStore.getState()
 let runCounter = 0
 
-function makeTab(id: string, worktreeId: string, ptyId: string) {
-  return {
-    id,
-    worktreeId,
-    title: id,
+function staleEntry(ptyId: string): StalePaneEntry {
+  return { ptyId, launchAccountId: 'acct-a', activeAccountId: 'acct-b' }
+}
+
+function seedTerminals(
+  ptyIds: readonly string[],
+  runtimeEnvironments?: { id: string; name: string }[]
+) {
+  const tabs = ptyIds.map((ptyId, index) => ({
+    id: `tab-${runCounter}-${index}`,
+    worktreeId: 'wt-a',
+    title: `tab-${runCounter}-${index}`,
     customTitle: null,
     color: null,
     sortOrder: 0,
     createdAt: 1,
     ptyId,
     launchAgent: 'codex' as const
-  }
-}
-
-function seedTerminals(
-  ptyIds: readonly string[],
-  extra?: {
-    runtimeEnvironments?: { id: string; name: string }[]
-  }
-) {
-  const stubRepo = {
-    id: 'repo-1',
-    name: 'repo-1',
-    path: '/repo',
-    worktreeBasePath: '/repo-wt',
-    defaultBranch: 'main'
-  }
-  const stubWorktree = {
-    id: 'wt-a',
-    repoId: 'repo-1',
-    path: '/repo/wt-a',
-    branch: 'main',
-    isBare: false,
-    isMain: true
-  }
-  const tabs = ptyIds.map((ptyId, index) => makeTab(`tab-${runCounter}-${index}`, 'wt-a', ptyId))
+  }))
   const ptyIdsByTabId = Object.fromEntries(tabs.map((tab, index) => [tab.id, [ptyIds[index]]]))
   useAppStore.setState({
     ...initialStoreState,
@@ -78,22 +80,15 @@ function seedTerminals(
       activeCodexManagedAccountId: 'acct-b',
       activeCodexManagedAccountIdsByRuntime: { host: 'acct-b', wsl: { Ubuntu: 'acct-b' } }
     },
-    repos: [
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only repo fields read by pane lane derivation.
-      stubRepo as never
-    ],
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only repo fields read by pane lane derivation.
+    repos: [STUB_REPO as never],
     projects: [],
-    worktreesByRepo: {
-      'repo-1': [
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only worktree fields read by pane lane derivation.
-        stubWorktree as never
-      ]
-    },
-    ...(extra?.runtimeEnvironments
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only worktree fields read by pane lane derivation.
+    worktreesByRepo: { 'repo-1': [STUB_WORKTREE as never] },
+    ...(runtimeEnvironments
       ? {
-          runtimeEnvironments:
-            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only runtime environment fields read by lane resolution.
-            extra.runtimeEnvironments as never
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only runtime environment fields read by lane resolution.
+          runtimeEnvironments: runtimeEnvironments as never
         }
       : {}),
     tabsByWorktree: { 'wt-a': tabs },
@@ -118,30 +113,38 @@ function installCodexAccountsApi(args: {
   io?: ReturnType<typeof countIo>
   listStalePanes: (input: { ptyIds: string[] }) => Promise<StalePaneEntry[]>
   listRecordedPaneLanes?: (input: { ptyIds: string[] }) => Promise<Record<string, string>>
-  accounts?: { id: string; email: string }[]
 }) {
   const wrap = <T extends (...params: never[]) => unknown>(fn: T): T =>
     args.io ? args.io.wrap('rpc', fn) : fn
   const listStalePanes = vi.fn(wrap(args.listStalePanes))
   const listRecordedPaneLanes = vi.fn(
-    wrap(args.listRecordedPaneLanes ?? (async (): Promise<Record<string, string>> => ({})))
+    wrap(
+      args.listRecordedPaneLanes ??
+        (async ({ ptyIds }): Promise<Record<string, string>> =>
+          Object.fromEntries(ptyIds.map((id) => [id, 'host'])))
+    )
   )
   const list = vi.fn(async () => ({
-    accounts: args.accounts ?? [
+    accounts: [
       { id: 'acct-a', email: 'old@example.test' },
       { id: 'acct-b', email: 'new@example.test' }
     ]
   }))
   vi.stubGlobal('window', {
-    api: {
-      codexAccounts: {
-        listStalePanes,
-        listRecordedPaneLanes,
-        list
-      }
-    }
+    api: { codexAccounts: { listStalePanes, listRecordedPaneLanes, list } }
   })
   return { listStalePanes, listRecordedPaneLanes, list }
+}
+
+function spyCodexInspections(
+  resolveInspection: (ptyId: string) => Promise<TerminalProcessInspection>
+): string[] {
+  const inspectedPtyIds: string[] = []
+  vi.spyOn(processInspection, 'inspectRuntimeTerminalProcess').mockImplementation((ptyId) => {
+    inspectedPtyIds.push(ptyId)
+    return resolveInspection(ptyId)
+  })
+  return inspectedPtyIds
 }
 
 describe('codex stale-pane startup sweep performance and correctness', () => {
@@ -209,28 +212,19 @@ describe('codex stale-pane startup sweep performance and correctness', () => {
 
     installCodexAccountsApi({
       listStalePanes: async ({ ptyIds: queried }) =>
-        queried.includes(stalePtyId)
-          ? [{ ptyId: stalePtyId, launchAccountId: 'acct-a', activeAccountId: 'acct-b' }]
-          : [],
-      listRecordedPaneLanes: async ({ ptyIds: queried }) =>
-        Object.fromEntries(queried.map((id) => [id, 'host']))
+        queried.includes(stalePtyId) ? [staleEntry(stalePtyId)] : []
     })
 
     let staleInspectAttempts = 0
-    const inspectedPtyIds: string[] = []
-    vi.spyOn(processInspection, 'inspectRuntimeTerminalProcess').mockImplementation(
-      async (ptyId) => {
-        inspectedPtyIds.push(ptyId)
-        if (ptyId === stalePtyId) {
-          staleInspectAttempts += 1
-          return staleInspectAttempts === 5
-            ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only inspection fields read by codex restart eligibility.
-              (CODEX_INSPECTION as never)
-            : clientOnlyUnverifiableInspection('terminal_gone')
-        }
-        return clientOnlyUnverifiableInspection('terminal_gone')
+    const inspectedPtyIds = spyCodexInspections(async (ptyId) => {
+      if (ptyId === stalePtyId) {
+        staleInspectAttempts += 1
+        return staleInspectAttempts === 5
+          ? CODEX_INSPECTION
+          : clientOnlyUnverifiableInspection('terminal_gone')
       }
-    )
+      return clientOnlyUnverifiableInspection('terminal_gone')
+    })
 
     sweepRestoredCodexPanesForStaleAccounts(useAppStore.getState())
 
@@ -256,21 +250,9 @@ describe('codex stale-pane startup sweep performance and correctness', () => {
     let switched = false
     installCodexAccountsApi({
       listStalePanes: async ({ ptyIds: queried }) =>
-        switched && queried.includes(targetPtyId)
-          ? [{ ptyId: targetPtyId, launchAccountId: 'acct-a', activeAccountId: 'acct-b' }]
-          : [],
-      listRecordedPaneLanes: async ({ ptyIds: queried }) =>
-        Object.fromEntries(queried.map((id) => [id, 'host']))
+        switched && queried.includes(targetPtyId) ? [staleEntry(targetPtyId)] : []
     })
-
-    const inspectedPtyIds: string[] = []
-    vi.spyOn(processInspection, 'inspectRuntimeTerminalProcess').mockImplementation(
-      async (ptyId) => {
-        inspectedPtyIds.push(ptyId)
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only inspection fields read by codex restart eligibility.
-        return CODEX_INSPECTION as never
-      }
-    )
+    const inspectedPtyIds = spyCodexInspections(async () => CODEX_INSPECTION)
 
     sweepRestoredCodexPanesForStaleAccounts(useAppStore.getState())
 
@@ -301,22 +283,14 @@ describe('codex stale-pane startup sweep performance and correctness', () => {
     let isStale = true
     const api = installCodexAccountsApi({
       listStalePanes: async ({ ptyIds: queried }) =>
-        isStale && queried.includes(stalePtyId)
-          ? [{ ptyId: stalePtyId, launchAccountId: 'acct-a', activeAccountId: 'acct-b' }]
-          : [],
-      listRecordedPaneLanes: async ({ ptyIds: queried }) =>
-        Object.fromEntries(queried.map((id) => [id, 'host']))
+        isStale && queried.includes(stalePtyId) ? [staleEntry(stalePtyId)] : []
     })
 
-    const inspectedPtyIds: string[] = []
     let resolveInspection!: () => void
-    vi.spyOn(processInspection, 'inspectRuntimeTerminalProcess').mockImplementation(
-      (ptyId) =>
+    const inspectedPtyIds = spyCodexInspections(
+      () =>
         new Promise((resolve) => {
-          inspectedPtyIds.push(ptyId)
-          resolveInspection = () =>
-            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only inspection fields read by codex restart eligibility.
-            resolve(CODEX_INSPECTION as never)
+          resolveInspection = () => resolve(CODEX_INSPECTION)
         })
     )
 
@@ -338,14 +312,7 @@ describe('codex stale-pane startup sweep performance and correctness', () => {
     seedTerminals(ptyIds)
 
     installCodexAccountsApi({
-      listStalePanes: async ({ ptyIds: queried }) =>
-        queried.map((ptyId) => ({
-          ptyId,
-          launchAccountId: 'acct-a',
-          activeAccountId: 'acct-b'
-        })),
-      listRecordedPaneLanes: async ({ ptyIds: queried }) =>
-        Object.fromEntries(queried.map((id) => [id, 'host']))
+      listStalePanes: async ({ ptyIds: queried }) => queried.map(staleEntry)
     })
 
     let inFlight = 0
@@ -358,16 +325,14 @@ describe('codex stale-pane startup sweep performance and correctness', () => {
           peakInFlight = Math.max(peakInFlight, inFlight)
           pending.push(() => {
             inFlight -= 1
-            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only inspection fields read by codex restart eligibility.
-            resolve(CODEX_INSPECTION as never)
+            resolve(CODEX_INSPECTION)
           })
         })
     )
 
     const flushAllPending = async () => {
       while (pending.length > 0) {
-        const batch = pending.splice(0)
-        for (const release of batch) {
+        for (const release of pending.splice(0)) {
           release()
         }
         await vi.advanceTimersByTimeAsync(0)
@@ -405,27 +370,18 @@ describe('codex stale-pane startup sweep performance and correctness', () => {
     const localFreshPtyId = `local-fresh-${runCounter}`
     const remotePtyId = toRemoteRuntimePtyId(`remote-${runCounter}`, 'env-1')
     const sshPtyId = `ssh:conn-1@@ssh-${runCounter}`
-    seedTerminals([wslStalePtyId, localFreshPtyId, remotePtyId, sshPtyId], {
-      runtimeEnvironments: [{ id: 'env-1', name: 'Remote Host' }]
-    })
+    seedTerminals(
+      [wslStalePtyId, localFreshPtyId, remotePtyId, sshPtyId],
+      [{ id: 'env-1', name: 'Remote Host' }]
+    )
 
     const api = installCodexAccountsApi({
       listStalePanes: async ({ ptyIds: queried }) =>
-        queried.includes(wslStalePtyId)
-          ? [{ ptyId: wslStalePtyId, launchAccountId: 'acct-a', activeAccountId: 'acct-b' }]
-          : [],
+        queried.includes(wslStalePtyId) ? [staleEntry(wslStalePtyId)] : [],
       listRecordedPaneLanes: async ({ ptyIds: queried }) =>
         Object.fromEntries(queried.map((id) => [id, id === wslStalePtyId ? 'wsl:Ubuntu' : 'host']))
     })
-
-    const inspectedPtyIds: string[] = []
-    vi.spyOn(processInspection, 'inspectRuntimeTerminalProcess').mockImplementation(
-      async (ptyId) => {
-        inspectedPtyIds.push(ptyId)
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only inspection fields read by codex restart eligibility.
-        return CODEX_INSPECTION as never
-      }
-    )
+    const inspectedPtyIds = spyCodexInspections(async () => CODEX_INSPECTION)
 
     await markRestoredStaleCodexSessionsForRestart()
 
