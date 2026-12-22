@@ -23,7 +23,24 @@ import {
   type WorkspaceSessionTerminalBindingReplayOptions
 } from './workspace-session-terminal-binding-replay'
 
-/** Verify incremental membership rebase matches a full unshared-reference rebase, and reports every workspace it changed. */
+function membershipChanges(
+  from: WorkspaceSessionState,
+  to: WorkspaceSessionState
+): MembershipRewrites {
+  const changes: MembershipRewrites = { worktreeIds: new Set(), tabIds: new Set(), whole: false }
+  const worktreeIds = Object.keys({ ...from.tabsByWorktree, ...to.tabsByWorktree })
+  const tabIdsOf = (worktreeId: string): string[] =>
+    [from, to].flatMap((session) => (session.tabsByWorktree[worktreeId] ?? []).map((tab) => tab.id))
+  collectMembershipRewrites(
+    from,
+    to,
+    worktreeIds.map((worktreeId) => ({ worktreeId, tabIds: tabIdsOf(worktreeId) })),
+    changes
+  )
+  return changes
+}
+
+/** Verify incremental membership rebase matches a full unshared-reference rebase, and reports what it changed. */
 export function verifyMembershipRebaseOracle(
   incoming: WorkspaceSessionState,
   prior: WorkspaceSessionState | undefined,
@@ -65,36 +82,22 @@ export function verifyMembershipRebaseOracle(
       )
     )
   }
-  // The report describes this save, so compare it with what this save changed; a full rebase also tidies untouched workspaces.
-  if (actualRewrites && !actualRewrites.whole) {
-    const changed: MembershipRewrites = { worktreeIds: new Set(), tabIds: new Set(), whole: false }
-    const worktreeIds = new Set([
-      ...Object.keys(prior.tabsByWorktree),
-      ...Object.keys(incoming.tabsByWorktree)
-    ])
-    collectMembershipRewrites(
-      incoming,
-      actual,
-      [...worktreeIds].map((worktreeId) => ({
-        worktreeId,
-        tabIds: [
-          ...(prior.tabsByWorktree[worktreeId] ?? []),
-          ...(incoming.tabsByWorktree[worktreeId] ?? [])
-        ].map((tab) => tab.id)
-      })),
-      changed
-    )
-    const wtDiff = diffStringSets(
-      'rewrites.worktreeIds',
-      actualRewrites.worktreeIds,
-      changed.worktreeIds
-    )
-    if (wtDiff) {
-      diffs.push(wtDiff)
+  // A full rebase also tidies workspaces this save left alone, so compare the tab bars of the ones it changed.
+  for (const worktreeId of membershipChanges(prior, incoming).worktreeIds) {
+    for (const field of ['unifiedTabs', 'tabGroups', 'tabGroupLayouts'] as const) {
+      const path = `${field}[${worktreeId}]`
+      diffs.push(
+        ...diffJsonValues(path, actual[field]?.[worktreeId], expected[field]?.[worktreeId])
+      )
     }
-    const tabDiff = diffStringSets('rewrites.tabIds', actualRewrites.tabIds, changed.tabIds)
-    if (tabDiff) {
-      diffs.push(tabDiff)
+  }
+  if (actualRewrites && !actualRewrites.whole) {
+    const changes = membershipChanges(incoming, actual)
+    for (const field of ['worktreeIds', 'tabIds'] as const) {
+      const diff = diffStringSets(`rewrites.${field}`, actualRewrites[field], changes[field])
+      if (diff) {
+        diffs.push(diff)
+      }
     }
   }
   if (diffs.length > 0) {
