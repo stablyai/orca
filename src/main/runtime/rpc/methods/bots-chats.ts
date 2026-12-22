@@ -9,8 +9,6 @@ import type { BotRosterEntry } from '../../../../shared/bot-roster'
 import { quotePosixDoubleQuotedUnlessPlain } from '../../../../shared/shell/launch/shell-argument-quoting'
 import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
 import { BotChatOpen, BotChats, BotChatsSeen } from '../../../../shared/rpc-contract/bots-params'
-import { BotChatCloseParams } from '../../../../shared/rpc-contract/agent-chat-close-params'
-import { closeFinishedBotChat } from '../../agent-conversations/agent-chat-close'
 import { BOT_CHAT_ID_PREFIX } from '../../../../shared/bots/bot-chat-row'
 import { showBotSessionTab } from '../../../bots/bot-session-tab-show'
 import { agentLaunchMovesHostWindow } from './agent-launch/agent-launch-tab-publication'
@@ -51,6 +49,7 @@ export {
 }
 import { refuseUndeliverableSessionRecipientWith } from './orchestration/messaging/session-recipient'
 import { namedOrCallerBot } from './bots-caller-bot'
+import { BOT_CHATS_CLOSE_METHOD } from './bots-chats-close'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'
 import type { OrcaRuntimeService } from '../../orca-runtime'
@@ -160,12 +159,7 @@ export const BOT_CHATS_METHODS = [
   BOT_CHATS_UNSEEN_METHOD,
   BOT_CHATS_SEEN_METHOD,
   BOT_CHATS_OPEN_METHOD,
-  defineMethod({
-    name: 'bots.chats.close',
-    ...notShared('workspace'),
-    params: BotChatCloseParams,
-    handler: (params, context) => closeFinishedBotChat(context, params)
-  })
+  BOT_CHATS_CLOSE_METHOD
 ]
 
 /** A bot's chats on this host once the chat host is open; with `all`, its closed ones too. */

@@ -284,8 +284,6 @@ export function createWebUiApi(): WebUiApi {
     replyTerminalPaneReveal: () => {},
     onApplyAgentPaneActivity: () => noopUnsubscribe,
     replyAgentPaneActivity: () => {},
-    onProbeChatDraft: () => noopUnsubscribe,
-    replyChatDraftProbe: () => {},
     onSplitTerminal: () => noopUnsubscribe,
     onRenameTerminal: () => noopUnsubscribe,
     onSetPaneTitle: () => noopUnsubscribe,
