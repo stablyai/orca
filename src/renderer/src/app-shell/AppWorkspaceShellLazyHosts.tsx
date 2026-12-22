@@ -141,7 +141,7 @@ export function RightSidebarLoadingFallback({
       {...keepPaneFocusPressProps}
       aria-label={t('auto.components.right.sidebar.index.e8e2e4ce74', 'Toggle right sidebar')}
     >
-      <SidebarToggleIcon side="right" size={16} />
+      <SidebarToggleIcon side={stacked ? 'top' : 'right'} size={16} />
     </button>
   )
 

@@ -9,7 +9,7 @@ const KEY_STEP_PX = 16
 const KEY_BIG_STEP_PX = 64
 
 /** The size a key on the sidebar's resize handle asks for, or null when the key doesn't resize. */
-function rightSidebarKeyboardSize(
+export function rightSidebarKeyboardSize(
   event: Pick<KeyboardEvent, 'key' | 'shiftKey'>,
   size: number,
   minSize: number,

@@ -24,9 +24,17 @@ const setPlacement = (placement: string): void =>
     placementStore.current!.setState({ rightSidebarPlacement: placement })
   })
 
+const setWindowSize = (width: number, height: number): void =>
+  act(() => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: height })
+    window.dispatchEvent(new Event('resize'))
+  })
+
 afterEach(() => {
   act(() => usePluginViewCaptureStore.getState().end())
   setPlacement('top')
+  setWindowSize(1024, 768)
 })
 
 it('follows the placement outside a shot', () => {
@@ -53,4 +61,35 @@ it('pins afresh when a new shot begins before the previous one ended', () => {
   setPlacement('right')
   act(() => usePluginViewCaptureStore.getState().begin({ panelWidth: null, dark: null }))
   expect(result.current).toBe(false)
+})
+
+it('puts the panel above the workspace in a portrait window under auto, and follows resizes', () => {
+  setWindowSize(800, 1200)
+  setPlacement('auto')
+  const { result } = renderHook(() => useRightSidebarOnTop())
+  expect(result.current).toBe(true)
+  setWindowSize(1200, 800)
+  expect(result.current).toBe(false)
+  setWindowSize(800, 1200)
+  expect(result.current).toBe(true)
+})
+
+it('keeps the panel beside a landscape window under auto', () => {
+  setWindowSize(1200, 800)
+  setPlacement('auto')
+  const { result } = renderHook(() => useRightSidebarOnTop())
+  expect(result.current).toBe(false)
+  setWindowSize(800, 1200)
+  expect(result.current).toBe(true)
+})
+
+it('keeps the panel beside the workspace while a shot asks for a width, even in a portrait window', () => {
+  setWindowSize(800, 1200)
+  setPlacement('auto')
+  const { result } = renderHook(() => useRightSidebarOnTop())
+  expect(result.current).toBe(true)
+  act(() => usePluginViewCaptureStore.getState().begin({ panelWidth: 400, dark: null }))
+  expect(result.current).toBe(false)
+  act(() => usePluginViewCaptureStore.getState().end())
+  expect(result.current).toBe(true)
 })

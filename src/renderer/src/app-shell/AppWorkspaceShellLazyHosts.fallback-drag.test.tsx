@@ -128,6 +128,8 @@ it('does not keep the loading fallback after a placement change cancels a fallba
   const handle = container.querySelector('[role="separator"]')!
   fireEvent.mouseDown(handle, { clientX: 0, clientY: 300 })
   fireEvent.mouseMove(window, { clientX: 0, clientY: 340 })
+  // The press must have started a resize, or the rest of the test passes without any drag to cancel.
+  expect(handle.classList.contains('is-dragging')).toBe(true)
 
   // The window turns landscape mid-drag: the axis changes and the drag is dropped without a mouseup.
   rerender(host(false))

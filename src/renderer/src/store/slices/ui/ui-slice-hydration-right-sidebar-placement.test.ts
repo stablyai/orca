@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest'
+import { sanitizeRightSidebarPlacement } from './ui-slice-hydration-right-sidebar-placement'
+
+describe('sanitizeRightSidebarPlacement', () => {
+  it('keeps a saved placement and top share', () => {
+    expect(
+      sanitizeRightSidebarPlacement({ rightSidebarPlacement: 'top', rightSidebarTopShare: 0.3 })
+    ).toEqual({ rightSidebarPlacement: 'top', rightSidebarTopShare: 0.3 })
+    expect(sanitizeRightSidebarPlacement({ rightSidebarPlacement: 'right' })).toEqual({
+      rightSidebarPlacement: 'right',
+      rightSidebarTopShare: 0.5
+    })
+    expect(sanitizeRightSidebarPlacement({ rightSidebarPlacement: 'auto' })).toEqual({
+      rightSidebarPlacement: 'auto',
+      rightSidebarTopShare: 0.5
+    })
+  })
+
+  it('falls back to auto and half the height for missing or unknown values', () => {
+    const fallback = { rightSidebarPlacement: 'auto', rightSidebarTopShare: 0.5 }
+    expect(sanitizeRightSidebarPlacement({})).toEqual(fallback)
+    expect(
+      sanitizeRightSidebarPlacement({ rightSidebarPlacement: 'left', rightSidebarTopShare: '0.3' })
+    ).toEqual(fallback)
+    expect(
+      sanitizeRightSidebarPlacement({ rightSidebarPlacement: null, rightSidebarTopShare: NaN })
+    ).toEqual(fallback)
+  })
+
+  it('rejects a top share that would leave no panel or no workspace', () => {
+    for (const share of [0, 1, -0.2, 1.5]) {
+      expect(
+        sanitizeRightSidebarPlacement({ rightSidebarTopShare: share }).rightSidebarTopShare
+      ).toBe(0.5)
+    }
+  })
+})
