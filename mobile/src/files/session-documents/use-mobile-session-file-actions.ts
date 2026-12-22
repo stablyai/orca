@@ -33,7 +33,11 @@ export function useMobileSessionFileActions(scope: MobileSessionTerminalInputMod
     handleTerminalInput
   } = scope
   // A file opened as a workspace tab has no preview route to pop.
-  const [chatFile, setChatFile] = useState<{ fileId: string; chatId: string } | null>(null)
+  const [chatFile, setChatFile] = useState<{
+    fileId: string
+    chatId: string
+    retry?: boolean
+  } | null>(null)
   const chat =
     chatFile && chatFile.fileId === activeSessionTab?.id
       ? scope.sessionTabs.find((tab) => tab.id === chatFile.chatId)
@@ -43,12 +47,26 @@ export function useMobileSessionFileActions(scope: MobileSessionTerminalInputMod
   }
   // Returning to a tab keeps all drafts. Only leaving the workspace needs the exit guard.
   const handleBack = () => {
-    if (chat) {
+    if (chat && chatFile) {
+      setChatFile(null)
       scope.switchSessionTab(chat, {
         onActivationFailed: () => {
-          // A stale terminal handle must not override the host's replacement tab.
+          const sequence = scope.tabSwitchSeqRef.current
+          // A host snapshot can confirm the chat before the activation reply times out.
+          if (scope.pendingSelectionRef.current || activeSessionTabIdRef.current !== chat.id) {
+            scope.selectedSessionTabIdRef.current = chatFile.fileId
+          }
           scope.pendingSelectionRef.current = null
-          void fetchSessionTabs()
+          void fetchSessionTabs().then(() => {
+            // Retry once. A host that repeatedly refuses a listed chat must not trap Back.
+            if (
+              !chatFile.retry &&
+              sequence === scope.tabSwitchSeqRef.current &&
+              activeSessionTabIdRef.current === chatFile.fileId
+            ) {
+              setChatFile({ ...chatFile, retry: true })
+            }
+          })
         }
       })
     } else {
@@ -56,13 +74,11 @@ export function useMobileSessionFileActions(scope: MobileSessionTerminalInputMod
     }
     return true
   }
-  // Keep the web pop registered under sheets, even if a draft becomes dirty or the chat closes.
   const guardExit =
     Platform.OS !== 'web' ||
     scope.dictationLeaveHold.holdsLeave ||
     scope.getDirtyMarkdownDrafts().length > 0
-  useBackClaim(guardExit ? handleBack : null)
-  useBackClaim(Platform.OS === 'web' && chat ? handleBack : null, 'default-pop')
+  useBackClaim(guardExit || chat ? handleBack : null, 'screen-guard')
 
   const { handleFileTap, handleNativeChatFileTap } = useMobileFileTapHandlers<MobileSessionTab>({
     client,

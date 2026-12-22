@@ -2,6 +2,7 @@ import { keepsTerminalPaneVisible } from '../../terminal/session/pane-layout/mob
 import { useCallback } from 'react'
 import { STARTUP_CWD_FALLBACK_SENTENCE } from '../../../../src/shared/shell/launch/startup-cwd-fallback'
 import { isCachedActiveDocumentRetap } from '../../files/session-documents/mobile-session-active-document-retap'
+import { pendingSelectionTabId } from './pending-session-selection'
 import { activateMobileSessionTab } from './mobile-session-tab-activation'
 import { activatedAtWorkspaceRoot } from '../../terminal/session/mobile-session-terminal-reply-schema'
 import { setPendingOpenTarget } from '../../terminal/session/streaming/mobile-terminal-stream-subscribe'
@@ -58,6 +59,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
           client.getState() === 'connected' &&
           tabSwitchSeqRef.current === switchSeq &&
           (pendingSelectionRef.current === pending ||
+            pendingSelectionTabId(pendingSelectionRef.current) === tabId ||
             (pendingSelectionRef.current === null &&
               (activeId === tabId || activeId === previousActiveTabId)))
         ) {
