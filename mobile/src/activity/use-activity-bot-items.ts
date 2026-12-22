@@ -21,8 +21,10 @@ const itemsInput = (bot: ActivityBotRow): ActivityBotItemsInput => ({
 const combineItems = (results: QueryObserverResult<readonly BotItem[]>[]) => ({
   data: results.map((result) => result.data),
   pending: results.some((result) => result.isPending),
-  // A computer that isn't connected never reads, so it doesn't count as on its way.
-  loading: results.some((result) => result.isPending && result.fetchStatus !== 'idle'),
+  // Disconnected hosts never read, and retries after a failed read keep showing the fallback count.
+  loading: results.some(
+    (result) => result.isPending && result.fetchStatus !== 'idle' && result.errorUpdateCount === 0
+  ),
   failed: results.some((result) => result.isError)
 })
 
