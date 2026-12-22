@@ -507,7 +507,7 @@ describe('sendMessageToAgent structured follow-up delivery', () => {
         environmentId: REMOTE_ENV_ID,
         pairingRevision: 1,
         sequence: 1,
-        checkedAt: Date.now(),
+        checkedAt: 1_000,
         status: verifiedStatus,
         verification: 'unavailable',
         transport: 'disconnected'

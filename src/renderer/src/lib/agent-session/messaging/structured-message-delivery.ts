@@ -13,7 +13,6 @@ import {
   isRuntimeHostContactRevoked,
   lastVerifiedRuntimeStatus
 } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { findStructuredAgentSessionReadOwner } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner-registry'
 import { readBots, readBotsEnabled, refreshBotHost } from '@/lib/bot-catalog'
@@ -24,7 +23,6 @@ import {
 } from '@/lib/bot-catalog-snapshot'
 import { readLocalRuntimeCapabilitiesOrUnknown } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { sharedBotHostFor } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import { answersAsTeammateDevice } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 import { readHostStructuredAgents } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import { structuredAgentSteerInterrupts } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
@@ -91,9 +89,6 @@ function resolveQueueFollowUpsPreference(
   const botQueues = botQueueFollowUps(settings)
   if (!readBotsEnabled() || !workspaceMayHaveAgent(worktreeId) || chatQueues === botQueues) {
     return chatQueues
-  }
-  if (isPersonWorkspaceKey(worktreeId)) {
-    return botQueues
   }
   const hostId = getRuntimeTargetHostId(runtime)
   if (resolveWorkspaceAgent(readBots(), worktreeId, hostId) !== null) {
@@ -173,7 +168,7 @@ function cachedHostQueuesMessages(target: RuntimeClientTarget): boolean | null {
         return lastStatus.capabilities?.includes(QUEUED_MESSAGES) === true
       }
       const cached = readCachedRuntimeEnvironmentCapability(envId, QUEUED_MESSAGES)
-      return cached !== null ? cached : answersAsTeammateDevice(target) ? false : null
+      return cached !== null ? cached : sharedBotHostFor(target) !== null ? false : null
     }
   }
   const shared = sharedBotHostFor(target)
@@ -193,7 +188,7 @@ function probeHostQueuesMessages(
       .catch(() => false)
       .then((supported) => ({ kind: 'supported', supported }))
   }
-  if (answersAsTeammateDevice(target)) {
+  if (sharedBotHostFor(target) !== null) {
     return runtimeEnvironmentSupportsCapabilities(
       target.environmentId,
       [QUEUED_MESSAGES],
