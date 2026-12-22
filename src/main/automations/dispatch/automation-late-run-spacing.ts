@@ -61,17 +61,20 @@ export class AutomationLateRunSpacing {
         isLateStart(scheduledFor, claimedAt) &&
         launchedAt !== undefined &&
         launchedAt <= now
-          ? [{ scheduledFor, startedAt: launchedAt }]
+          ? [{ scheduledFor, claimedAt, startedAt: launchedAt }]
           : []
       )
       .toSorted((a, b) => b.startedAt - a.startedAt)
-    this.starts = lateStarts.slice(0, 1)
-    let beganAt = lateStarts[0]?.startedAt ?? -Infinity
-    for (const { startedAt } of lateStarts) {
+    this.starts = lateStarts.filter(
+      ({ startedAt }) => lateStarts[0].startedAt - startedAt < MAX_LATE_RUN_GAP_MS
+    )
+    let beganAt = lateStarts[0]?.claimedAt ?? -Infinity
+    for (const { claimedAt, startedAt } of lateStarts) {
       if (beganAt - startedAt > SAME_LINE_GAP_MS) {
         break
       }
-      beganAt = startedAt
+      // The others waited from the claim on, through its precheck too.
+      beganAt = Math.min(beganAt, claimedAt)
     }
     this.cutOffLineBeganAt = beganAt
   }
