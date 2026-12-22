@@ -10,7 +10,7 @@ import { createOrcadSecretStore } from '../../orcad/credentials/orcad-secret-sto
 import { credential } from '../native-account-test-fixtures'
 import { profileBackups, removeProfile } from './agy-profile-service'
 import { profileAccounts } from './antigravity-profile-accounts'
-import { legacyStore } from './antigravity-profile-upgrade'
+import { legacyStore, vaultFile } from './antigravity-profile-upgrade'
 
 const unix = it.skipIf(process.platform === 'win32')
 const row = (id: string, generation: number) => ({
@@ -62,7 +62,7 @@ unix('compares pending backups without publishing any login', async () => {
   }
 })
 
-unix('discards an interrupted promotion when the old account was deleted', async () => {
+async function interruptPromotion() {
   const store = profileAccounts()
   await store.read()
   const write = durable.writeFileDurable
@@ -75,6 +75,18 @@ unix('discards an interrupted promotion when the old account was deleted', async
   await expect(store.fill('b')).rejects.toThrow('disk full')
   fail.mockRestore()
   expect((await stat(join(store.root, 'b'))).isDirectory()).toBe(true)
+  return store
+}
+
+unix('allows sign-in after an interrupted promotion and damage to the original store', async () => {
+  const store = await interruptPromotion()
+  await writeFile(vaultFile(data), 'damaged')
+  expect((await store.login('b')).account?.needsReauth).toBe(true)
+  await expect(stat(join(store.root, 'b'))).rejects.toMatchObject({ code: 'ENOENT' })
+})
+
+unix('discards an interrupted promotion when the old account was deleted', async () => {
+  const store = await interruptPromotion()
   await save()
   expect((await store.read()).byId.has('b')).toBe(false)
   await expect(stat(join(store.root, 'b'))).rejects.toMatchObject({ code: 'ENOENT' })
