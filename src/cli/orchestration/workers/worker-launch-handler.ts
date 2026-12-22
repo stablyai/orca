@@ -9,7 +9,10 @@ import {
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type { RuntimeClient } from '../../runtime/client'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import {
+  ORCHESTRATION_REVIEW_BEFORE_DONE_CAPABILITY,
+  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
+} from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { isDevCliInvocation } from '../recovery/runtime-compatibility'
@@ -43,9 +46,20 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const terminalFlag = getPresentStringFlag(flags, 'terminal')
     const model = getOptionalStringFlag(flags, 'model')
     const effort = getOptionalStringFlag(flags, 'effort')
-    if (model || effort) {
+    const reviewBeforeDone = flags.has('review-before-done')
+    if (model || effort || reviewBeforeDone) {
       const status = await client.call<RuntimeStatus>('status.get')
       if (
+        reviewBeforeDone &&
+        !status.result.capabilities?.includes(ORCHESTRATION_REVIEW_BEFORE_DONE_CAPABILITY)
+      ) {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          'This Orca host cannot enforce --review-before-done. No worker started.'
+        )
+      }
+      if (
+        (model || effort) &&
         !status.result.capabilities?.includes(
           ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
         )
@@ -62,6 +76,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const deps = getPresentNonBlankStringFlag(flags, 'deps')
     // An empty --parent must fail: a dropped parent silently starts a root worker.
     const parent = getPresentStringFlag(flags, 'parent')
+    const workId = getOptionalStringFlag(flags, 'work-id')
     const item = getOptionalStringFlag(flags, 'item')
     const forQuestion = getOptionalStringFlag(flags, 'for')
     const on = getPresentStringFlag(flags, 'on')
@@ -75,10 +90,12 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const params = {
       task,
       ...(spec ? { spec } : {}),
+      ...(reviewBeforeDone ? { reviewBeforeDone: true } : {}),
       ...(taskTitle ? { taskTitle } : {}),
       ...(deps ? { deps } : {}),
       ...(parent ? { parent } : {}),
       // The host checks the caller is a bot's own chat and the item is open, then records it.
+      ...(workId ? { workId } : {}),
       ...(item ? { origin: `bot-item:${item}` } : {}),
       ...(forQuestion ? { forQuestion } : {}),
       // An empty --on/--worktree/--repo must fail: a dropped selector silently places the worker here.

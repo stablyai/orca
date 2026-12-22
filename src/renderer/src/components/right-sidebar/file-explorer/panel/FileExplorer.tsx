@@ -1,3 +1,4 @@
+import * as Shortcuts from '../shortcuts/ExplorerShortcuts'
 import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import React, { useCallback, useId, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
@@ -78,7 +79,6 @@ function FileExplorerFiles(): React.JSX.Element {
   const activeExpandedDirs = useAppStoreKey('expandedDirs', (expandedDirs) =>
     activeWorktreeId ? expandedDirs[activeWorktreeId] : undefined
   )
-  const collapseAllDirs = appStoreActions.collapseAllDirs
   const activeFileId = useAppStoreKey('activeFileId')
   const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
   const showDotfiles = useAppStoreKey('showDotfilesByWorktree', (showDotfilesByWorktree) =>
@@ -95,26 +95,21 @@ function FileExplorerFiles(): React.JSX.Element {
   const rootChoice = resolveExplorerDisplayRootChoice(rootOptions, savedRoot)
   const rootNavigation = useFileExplorerRootNavigation(activeWorktreeId, rootChoice, rootOptions)
   const worktreePath = workspaceFileRoot(activeWorktree)
+  const shortcuts = Shortcuts.useExplorerShortcuts(activeWorktreeId, worktreePath)
   const displayRootPath = getExplorerDisplayRootPath(worktreePath, rootChoice)
   const displayDepth = getExplorerDisplayDepth(worktreePath, displayRootPath)
   // Search results cover the tree; treat that like the old search view so hidden tree work pauses.
   const searchActive = useAppStoreKey('fileSearchStateByWorktree', (fileSearchStateByWorktree) =>
     activeWorktreeId ? fileSearchStateByWorktree[activeWorktreeId]?.active === true : false
   )
-  const hasPendingSearchTrigger = useAppStoreKey(
-    'fileSearchStateByWorktree',
-    (fileSearchStateByWorktree) => {
-      const state = activeWorktreeId ? fileSearchStateByWorktree[activeWorktreeId] : undefined
-      return state?.seedRequestId !== undefined || state?.focusRequestId !== undefined
-    }
-  )
-  const hasActiveSearchFilters = useAppStoreKey(
-    'fileSearchStateByWorktree',
-    (fileSearchStateByWorktree) => {
-      const state = activeWorktreeId ? fileSearchStateByWorktree[activeWorktreeId] : undefined
-      return Boolean(state?.includePattern.trim() || state?.excludePattern.trim())
-    }
-  )
+  const hasPendingSearchTrigger = useAppStoreKey('fileSearchStateByWorktree', (search) => {
+    const state = activeWorktreeId ? search[activeWorktreeId] : undefined
+    return state?.seedRequestId !== undefined || state?.focusRequestId !== undefined
+  })
+  const hasActiveSearchFilters = useAppStoreKey('fileSearchStateByWorktree', (search) => {
+    const state = activeWorktreeId ? search[activeWorktreeId] : undefined
+    return Boolean(state?.includePattern.trim() || state?.excludePattern.trim())
+  })
   const [searchOpenState, setSearchOpenState] = useState<{
     worktreeId: string | null
     open: boolean
@@ -214,8 +209,8 @@ function FileExplorerFiles(): React.JSX.Element {
     if (!activeWorktreeId || searchActive) {
       return
     }
-    collapseAllDirs(activeWorktreeId)
-  }, [activeWorktreeId, collapseAllDirs, searchActive])
+    appStoreActions.collapseAllDirs(activeWorktreeId)
+  }, [activeWorktreeId, searchActive])
   const handleToggleDotfiles = useCallback(() => {
     if (activeWorktreeId) {
       toggleShowDotfilesForWorktree(activeWorktreeId)
@@ -251,7 +246,6 @@ function FileExplorerFiles(): React.JSX.Element {
     visibleRowCount,
     pathOwner: openInOwner
   })
-  const { setExplorerShellRef } = paneState.rowScrolling
   const {
     bgMenuOpen,
     setBgMenuOpen,
@@ -296,9 +290,9 @@ function FileExplorerFiles(): React.JSX.Element {
   }
 
   return (
-    <>
+    <Shortcuts.ShortcutContext.Provider value={shortcuts}>
       <div
-        ref={setExplorerShellRef}
+        ref={paneState.rowScrolling.setExplorerShellRef}
         tabIndex={-1}
         data-orca-explorer-shell
         data-selected-folder-include-glob={
@@ -352,6 +346,13 @@ function FileExplorerFiles(): React.JSX.Element {
             sparse={!!activeWorktree?.isSparse}
           />
         )}
+        {!searchActive && (
+          <Shortcuts.List
+            tree={tree}
+            visible={!!visibleFilesWorktreePath && displayRootPath === worktreePath}
+            open={paneState.handlers.handleClick}
+          />
+        )}
         <FileExplorerSearchPane
           // Local worktrees share one owner key, so the draft is owned per worktree here.
           key={activeWorktreeId ?? ''}
@@ -403,7 +404,7 @@ function FileExplorerFiles(): React.JSX.Element {
           onStartNew={inlineInputState.startNew}
         />
       )}
-    </>
+    </Shortcuts.ShortcutContext.Provider>
   )
 }
 

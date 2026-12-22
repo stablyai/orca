@@ -12,6 +12,9 @@ export type CoordinatorRun = {
   created_at: string
   completed_at: string | null
   scheduler_lost_at: string | null
+  scheduler_owner: string | null
+  scheduler_epoch: number
+  scheduler_lease_until: string | null
   /** Whose Run it is (`DispatchStarter`), stamped when it was made; null from before. */
   starter_person: string | null
 }
@@ -25,6 +28,9 @@ const COORDINATOR_RUN_COLUMN_LIST = everyColumnOf<CoordinatorRun>()([
   'created_at',
   'completed_at',
   'scheduler_lost_at',
+  'scheduler_owner',
+  'scheduler_epoch',
+  'scheduler_lease_until',
   'starter_person'
 ])
 
@@ -81,6 +87,59 @@ export function getActiveCoordinatorRun(this: OrchestrationDb): CoordinatorRun |
     .get() as CoordinatorRun | undefined
 }
 
+/** Claims one scheduler lease. SQLite's conditional update makes recovery single-owner. */
+export function claimCoordinatorRunScheduler(
+  this: OrchestrationDb,
+  runId: string,
+  owner: string,
+  now = Date.now(),
+  leaseMs = 15_000
+): CoordinatorRun | undefined {
+  const nowIso = new Date(now).toISOString()
+  const leaseUntil = new Date(now + leaseMs).toISOString()
+  const result = this.db
+    .prepare(
+      `UPDATE coordinator_runs
+       SET scheduler_owner = ?, scheduler_epoch = scheduler_epoch + 1,
+           scheduler_lease_until = ?,
+           scheduler_lost_at = CASE WHEN scheduler_owner IS NOT NULL AND scheduler_owner <> ? THEN ? ELSE scheduler_lost_at END
+       WHERE id = ? AND status = 'running'
+         AND (scheduler_owner IS NULL OR scheduler_owner = ? OR scheduler_lease_until IS NULL OR scheduler_lease_until <= ?)`
+    )
+    .run(owner, leaseUntil, owner, nowIso, runId, owner, nowIso)
+  return result.changes === 1 ? this.getCoordinatorRun(runId) : undefined
+}
+
+export function renewCoordinatorRunScheduler(
+  this: OrchestrationDb,
+  runId: string,
+  owner: string,
+  now = Date.now(),
+  leaseMs = 15_000
+): boolean {
+  const leaseUntil = new Date(now + leaseMs).toISOString()
+  return (
+    this.db
+      .prepare(
+        "UPDATE coordinator_runs SET scheduler_lease_until = ? WHERE id = ? AND status = 'running' AND scheduler_owner = ?"
+      )
+      .run(leaseUntil, runId, owner).changes === 1
+  )
+}
+
+export function releaseCoordinatorRunScheduler(
+  this: OrchestrationDb,
+  runId: string,
+  owner: string,
+  lost = false
+): void {
+  this.db
+    .prepare(
+      "UPDATE coordinator_runs SET scheduler_owner = NULL, scheduler_lease_until = NULL, scheduler_lost_at = CASE WHEN ? THEN datetime('now') ELSE scheduler_lost_at END WHERE id = ? AND scheduler_owner = ?"
+    )
+    .run(lost ? 1 : 0, runId, owner)
+}
+
 export function getIdleTerminals(this: OrchestrationDb, excludeHandles: string[] = []): string[] {
   const active = this.db
     .prepare(
@@ -105,6 +164,9 @@ export type CoordinatorRunStoreMethods = {
   getCoordinatorRun: typeof getCoordinatorRun
   updateCoordinatorRun: typeof updateCoordinatorRun
   getActiveCoordinatorRun: typeof getActiveCoordinatorRun
+  claimCoordinatorRunScheduler: typeof claimCoordinatorRunScheduler
+  renewCoordinatorRunScheduler: typeof renewCoordinatorRunScheduler
+  releaseCoordinatorRunScheduler: typeof releaseCoordinatorRunScheduler
   getIdleTerminals: typeof getIdleTerminals
 }
 
@@ -114,6 +176,9 @@ export function attachCoordinatorRunStore(ctor: { prototype: object }): void {
     getCoordinatorRun,
     updateCoordinatorRun,
     getActiveCoordinatorRun,
+    claimCoordinatorRunScheduler,
+    renewCoordinatorRunScheduler,
+    releaseCoordinatorRunScheduler,
     getIdleTerminals
   })
 }

@@ -12,7 +12,9 @@ export function ensurePostMigrationColumns(db: Database.Database): void {
     ['messages', ['answer_sender_snapshot', 'reply_to', 'whole_offer_operation_id']],
     ['federation_relay_items', ['answer_sender_report']],
     ['message_dispatch_provenance', ['sender_snapshot']],
-    ['dispatch_contexts', ['creator_answer_delivery_id']]
+    ['dispatch_contexts', ['creator_answer_delivery_id']],
+    ['coordinator_runs', ['scheduler_owner', 'scheduler_epoch', 'scheduler_lease_until']],
+    ['persistant_knowledge', ['archived_at']]
   ] as const) {
     const existing = new Set(
       db

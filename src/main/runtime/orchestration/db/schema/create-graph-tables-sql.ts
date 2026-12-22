@@ -268,6 +268,9 @@ CREATE TABLE IF NOT EXISTS coordinator_runs (
   created_at          TEXT NOT NULL DEFAULT (datetime('now')),
   completed_at        TEXT,
   scheduler_lost_at   TEXT
+  ,scheduler_owner    TEXT
+  ,scheduler_epoch    INTEGER NOT NULL DEFAULT 0
+  ,scheduler_lease_until TEXT
 );
   `
 }

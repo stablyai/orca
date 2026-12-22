@@ -42,6 +42,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   'include-wsl': '--include-wsl         Ask paired desktops for their WSL hosts',
   'include-visual-layouts': '--include-visual-layouts Include tab and pane topology in JSON output',
   interrupt: '--interrupt            Send as an interrupt-style input when supported',
+  'review-before-done':
+    '--review-before-done   Require a helper review of the final revision before success',
   'keep-open': '--keep-open            Stay open after the worker finishes',
   'spec-file': '--spec-file <path|->  Read the spec from a file or stdin',
   id: '--id <id>             Identifier for a target item or permission',
@@ -95,6 +97,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   'task-title': '--task-title <text>    Concise title for an orchestration task',
   'dispatch-id': '--dispatch-id <id>    Dispatch id to include in orchestration payload JSON',
   'files-modified': '--files-modified <csv> Comma-separated files for orchestration payload JSON',
+  'review-files':
+    '--review-files <csv> Hash local files for a review-pass, review-revise or reviewed phase',
   'report-path': '--report-path <path>  Report path to include in orchestration payload JSON',
   phase: '--phase <text>        Worker phase to include in orchestration payload JSON',
   'timeout-ms': '--timeout-ms <ms>     Maximum wait time before timing out',

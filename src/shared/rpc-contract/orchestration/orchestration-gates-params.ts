@@ -8,7 +8,10 @@ export const RunParams = lazyZodSchema(() =>
     from: OptionalString,
     pollIntervalMs: OptionalFiniteNumber,
     maxConcurrent: OptionalFiniteNumber,
-    worktree: OptionalString
+    worktree: OptionalString,
+    /** Persistant Work ID shared by every session supervising this run. */
+    workId: OptionalString,
+    sessionId: OptionalString
   })
 )
 

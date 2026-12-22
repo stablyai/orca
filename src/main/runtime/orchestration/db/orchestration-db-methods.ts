@@ -1,3 +1,6 @@
+import type { PersistantWorkStoreMethods } from './persistant-work-store'
+import type { PersistantWorkBoardMethods } from './persistant-work-board-store'
+import type { PersistantKnowledgeMethods } from './persistant-knowledge-store'
 import type { AttemptObservationStoreMethods } from './attempt-observation-store'
 import type { BotGroupStoreDbMethods } from './bot-groups/bot-group-store-db'
 import type { CoordinatorRunStoreMethods } from './coordinator-runs/coordinator-run-store'
@@ -70,7 +73,10 @@ import type { MailWakeAttemptStoreMethods } from './messages/mail-wake-attempt-s
 import type { WorkerTerminalResourceStoreMethods } from './worker-terminal/worker-terminal-resource-store'
 import type { WorkerTerminalTransferMethods } from './worker-terminal/worker-terminal-transfer'
 
-export type OrchestrationDbMethods = AttemptObservationStoreMethods &
+export type OrchestrationDbMethods = PersistantWorkStoreMethods &
+  PersistantWorkBoardMethods &
+  PersistantKnowledgeMethods &
+  AttemptObservationStoreMethods &
   BotGroupStoreDbMethods &
   BotRequestStoreMethods &
   BotConversationActsForMethods &

@@ -1,9 +1,12 @@
 import { getOptionalJsonFlag, getOptionalStringFlag } from '../../arguments/flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
 
-export function getOptionalStructuredMessagePayload(
-  flags: Map<string, string | boolean>
-): string | undefined {
+import { reviewFilesDigest } from './review-files'
+
+export async function getOptionalStructuredMessagePayload(
+  flags: Map<string, string | boolean>,
+  cwd: string
+): Promise<string | undefined> {
   const rawPayload = getOptionalJsonFlag(flags, 'payload')
   const taskId = getOptionalStringFlag(flags, 'task-id')
   const dispatchId = getOptionalStringFlag(flags, 'dispatch-id')
@@ -11,6 +14,18 @@ export function getOptionalStructuredMessagePayload(
   const filesModified = getOptionalStringFlag(flags, 'files-modified')
   const reportPath = getOptionalStringFlag(flags, 'report-path')
   const phase = getOptionalStringFlag(flags, 'phase')
+  const reviewFiles = getOptionalStringFlag(flags, 'review-files')
+  if (
+    reviewFiles !== undefined &&
+    (flags.get('type') !== 'worker_done' ||
+      !phase ||
+      !['review-pass', 'review-revise', 'reviewed'].includes(phase))
+  ) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Use --review-files with --type worker_done and --phase review-pass, review-revise or reviewed.'
+    )
+  }
   const hasStructuredPayload =
     taskId !== undefined ||
     dispatchId !== undefined ||
@@ -54,7 +69,8 @@ export function getOptionalStructuredMessagePayload(
     payload.reportPath = reportPath
   }
   if (phase) {
-    payload.phase = phase
+    payload.phase =
+      reviewFiles === undefined ? phase : `${phase}:${await reviewFilesDigest(cwd, reviewFiles)}`
   }
   return JSON.stringify(payload)
 }

@@ -21,6 +21,26 @@ Use it when you need ownership, completion tracking, or a DAG. To send another a
   the Run + worker-start flow below.
 </Callout>
 
+## Persistant Work
+
+Persistant Work gives a long-running piece of work one ID that can be used from any Orca session.
+
+```bash
+orca orchestration work-create \
+  --title "Pricing review" \
+  --objective "Produce a decision-ready pricing proposal" \
+  --acceptance "Includes evidence, risks, and open decisions" \
+  --authority "Research and draft only; do not publish"
+
+orca orchestration work-list
+orca orchestration work-get --work-id <work-id>
+orca orchestration work-update --work-id <work-id> --revision 0 --state active
+```
+
+Pass the same Work ID to orchestration run and `worker-start` calls. A worker start records its
+Dispatch as the Work owner. Another session can query the Work by ID after the original session is
+closed or the runtime has restarted.
+
 Workers can start helper workers up to the **Nested worker depth** in Settings. The default is 4; profiles previously set to 1 move to 4 once, and later choices are kept. Stopping a worker also stops its helpers.
 
 ## Output
@@ -108,6 +128,22 @@ orca orchestration approve --dispatch <dispatchId> --prompt <approvalId> --reaso
 ```
 
 Do not leave completed worker terminals open just to re-read output — use `worker-read` after `worker-release`. Do not substitute a broad `terminal close` when release returns `release_pending` or `release_unknown`; follow the receipt's recovery action.
+
+### Keep a review cycle with one lead
+
+For work that needs independent review, give the lead the goal, acceptance checks and limits.
+
+```bash
+orca orchestration worker-start --environment local --review-before-done --agent codex --worktree current --spec "Align the migration docs. Check for obsolete buttons and stale events. No publishing."
+```
+
+Use a fresh agent on the Run home with room for a helper. The lead is instructed to handle corrections locally and request a fresh read-only review after changes. The reviewer sends a normal successful `worker_done` with findings in the body and `--phase review-pass:<revision>` or `--phase review-revise:<revision>`. Use a full lowercase commit ID or SHA-256 manifest digest. The lead reports success with `--phase reviewed:<revision>`.
+
+Orca accepts that success only after the latest direct helper has reported a pass with a nonempty body for the same ID. Outstanding helpers, unread hand-back mail, pending helper questions and later result or task mail block success. Later status mail also invalidates the review, even a progress note. Use passive task notes for progress. A refused report leaves the lead active. Failures and escalations still reach the coordinator.
+
+For regular files, the reviewer can use `--phase review-pass --review-files docs/a.md,docs/b.md` on the completion report. The lead uses `--phase reviewed --review-files docs/a.md,docs/b.md` from the same directory. Each CLI hashes the sorted relative names, executable bits and file contents at send time. Use slash-separated paths without commas, symbolic links or parent traversal. This mode supports up to 256 files totaling 32 MiB. For deletions, use an independently verified commit or manifest instead.
+
+Orca compares reported IDs. The runtime does not read local files. Agents are responsible for covering all changes, keeping the candidate frozen during review, judging evidence, staying read-only during review and observing the two-repair limit. This option grants no permissions. A new follow-up task needs its own review arrangement.
 
 ## Federated workers (optional)
 

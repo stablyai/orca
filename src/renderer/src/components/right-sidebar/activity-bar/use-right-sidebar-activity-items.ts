@@ -41,6 +41,9 @@ import type { Bot } from '../../../../../shared/bot-types'
 import { usePublishedBotsNeedsYou } from '../../bots/bot-needs-you-published'
 import { useBotGroupMembers } from '../../bots/use-bot-group-members'
 import { useCanViewTeammates } from '@/runtime/teammate-view/teammate-view-owner'
+import { useWorkBoard } from '../../work-board/use-work-board'
+import { workBoardTarget } from '../../work-board/work-board-target'
+import { useFileListOperationOwner } from '../file-explorer/navigation/file-explorer-operation-owner'
 
 export type RightSidebarActivityItems = {
   visibleItems: ActivityBarItem[]
@@ -118,6 +121,12 @@ export function useRightSidebarActivityItems({
   const showsHomeTab = isBot || isGroupHome
   const showsPeopleTab = useCanViewTeammates(bot)
   const connectorsNeedingOwner = botBadges.connectorsNeedingOwner
+  const workOwner = useFileListOperationOwner(activeWorktreeId)
+  const workBoard = useWorkBoard(rightSidebarOpen && !isBot ? workBoardTarget(workOwner) : null)
+  const workNeedsYou = (workBoard.items ?? []).reduce(
+    (sum, item) => (item.group === 'needs-you' ? sum + Math.max(1, item.decisions.length) : sum),
+    0
+  )
   // Creation shows neither the prior chat's workers nor polls for them.
   const hasChatWorkers =
     useFocusedChatWorkers(rightSidebarOpen && !isBot && !creatingWorktree).workers.length > 0 &&
@@ -161,7 +170,8 @@ export function useRightSidebarActivityItems({
       showsHomeTab,
       needsYou,
       connectorsNeedingOwner,
-      showsPeopleTab
+      showsPeopleTab,
+      workNeedsYou
     })
     return [
       ...builtInItems,
@@ -189,6 +199,7 @@ export function useRightSidebarActivityItems({
     needsYou,
     connectorsNeedingOwner,
     showsPeopleTab,
+    workNeedsYou,
     languageRevision,
     t
   ])

@@ -15,6 +15,7 @@ import {
 } from './dispatch/coordinator-task-dispatch'
 import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../../../../shared/orchestration/workers/nested-worker-depth'
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import { holdSchedulerLease, SchedulerLeaseLost } from './coordinator-scheduler-lease'
 
 export type CoordinatorOptions = {
   spec: string
@@ -22,6 +23,8 @@ export type CoordinatorOptions = {
   pollIntervalMs?: number
   maxConcurrent?: number
   worktree?: string
+  /** Runtime that holds this Run's scheduler lease; a restart takes over only an expired one. */
+  schedulerOwner?: string
   onLog?: (msg: string) => void
 }
 
@@ -55,6 +58,7 @@ export class Coordinator {
       pollIntervalMs: options.pollIntervalMs ?? DEFAULT_POLL_MS,
       maxConcurrent: options.maxConcurrent ?? MAX_CONCURRENT_DEFAULT,
       worktree: options.worktree,
+      schedulerOwner: options.schedulerOwner ?? 'runtime:unknown',
       onLog: options.onLog ?? (() => {})
     }
     this.state = {
@@ -100,12 +104,15 @@ export class Coordinator {
     escalations: MessageRow[]
   }> {
     this.state.runId = runId
+    const owner = this.opts.schedulerOwner
+    holdSchedulerLease(this.db, runId, owner, false)
     this.opts.onLog(`Coordinator run ${runId} started`)
 
     try {
       await this.decompose()
 
       while (!this.stopped) {
+        holdSchedulerLease(this.db, runId, owner, true)
         const converged = await this.tick()
         if (converged) {
           break
@@ -129,6 +136,7 @@ export class Coordinator {
       const finalStatus =
         this.stopped || failedTasks.length > 0 || !allDone ? 'failed' : 'completed'
       this.db.updateCoordinatorRun(runId, finalStatus)
+      this.db.releaseCoordinatorRunScheduler(runId, owner)
       this.opts.onLog(`Coordinator run ${runId} ${finalStatus}`)
 
       return {
@@ -139,7 +147,11 @@ export class Coordinator {
         escalations: this.state.escalations
       }
     } catch (err) {
-      this.db.updateCoordinatorRun(runId, 'failed')
+      // A Run whose lease another runtime took is still running there; do not mark it failed.
+      if (!(err instanceof SchedulerLeaseLost)) {
+        this.db.updateCoordinatorRun(runId, 'failed')
+      }
+      this.db.releaseCoordinatorRunScheduler(runId, owner, true)
       throw err
     }
   }

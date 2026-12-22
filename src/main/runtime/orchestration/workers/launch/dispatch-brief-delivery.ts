@@ -21,6 +21,7 @@ import {
   resolveWindowsBriefPointerSandboxHint
 } from './windows-brief-pointer-sandbox-hint'
 import { buildDispatchPreamble } from './worker-dispatch-preamble'
+import { persistantWorkContextNotes } from './persistant-work-context'
 
 export { buildWindowsDispatchBriefPointer }
 
@@ -115,7 +116,8 @@ export function buildStoredDispatchBriefPreamble(args: {
     devMode: args.devMode,
     ...cliTarget,
     ...(briefContext?.baseDrift ? { baseDrift: briefContext.baseDrift } : {}),
-    unreadMail: db.getLatestUnreadMessageSequence(`dispatch:${dispatch.id}`) !== undefined
+    unreadMail: db.getLatestUnreadMessageSequence(`dispatch:${dispatch.id}`) !== undefined,
+    contextNotes: persistantWorkContextNotes(db, dispatch.id)
   })
   return briefContext?.gateContext ? `${preamble}${briefContext.gateContext}` : preamble
 }

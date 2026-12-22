@@ -54,6 +54,50 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca orchestration run-show --id <run_id> [--removed] [--cursor <cursor>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'id', 'removed', 'cursor']
   },
+  {
+    path: ['orchestration', 'work-create'],
+    summary: 'Create a Persistant Work record',
+    usage:
+      'orca orchestration work-create --title <text> [--project <name>] [--objective <text>] [--acceptance <text>] [--authority <text>] [--session-id <id>] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'project',
+      'title',
+      'objective',
+      'acceptance',
+      'authority',
+      'session-id'
+    ]
+  },
+  {
+    path: ['orchestration', 'work-get'],
+    summary: 'Show a Persistant Work record',
+    usage: 'orca orchestration work-get (--work-id <id> | --session-id <id>) [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'work-id', 'session-id']
+  },
+  {
+    path: ['orchestration', 'work-list'],
+    summary: 'List Persistant Work records',
+    usage: 'orca orchestration work-list [--project <name>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'project']
+  },
+  {
+    path: ['orchestration', 'work-update'],
+    summary: 'Update a Persistant Work record with optimistic concurrency',
+    usage:
+      'orca orchestration work-update --work-id <id> --revision <n> [--project <name>] [--title <text>] [--objective <text>] [--acceptance <text>] [--authority <text>] [--state <state>] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'work-id',
+      'revision',
+      'project',
+      'title',
+      'objective',
+      'acceptance',
+      'authority',
+      'state'
+    ]
+  },
   ORCHESTRATION_SEND_COMMAND_SPEC,
   {
     path: ['orchestration', 'check'],

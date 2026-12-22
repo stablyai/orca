@@ -25,6 +25,11 @@ export const ORCHESTRATION_GATE_METHODS = [
     handler: (params, { runtime, orchestrationCaller, callerScope }) => {
       const db = runtime.getOrchestrationDb()
 
+      if (params.workId && !db.getPersistantWork(params.workId)) {
+        // oxlint-disable-next-line prefer-template
+        throw new Error('Persistant work not found: ' + params.workId)
+      }
+
       const existing = db.getActiveCoordinatorRun()
       if (existing) {
         throw new Error(`Coordinator already running: ${existing.id}`)
@@ -36,7 +41,8 @@ export const ORCHESTRATION_GATE_METHODS = [
         coordinatorHandle,
         pollIntervalMs: params.pollIntervalMs,
         maxConcurrent: params.maxConcurrent,
-        worktree: params.worktree
+        worktree: params.worktree,
+        schedulerOwner: runtime.getRuntimeId()
       })
 
       activeCoordinator = coordinator
@@ -48,6 +54,9 @@ export const ORCHESTRATION_GATE_METHODS = [
         starter: startingDispatchCreator(runtime, params.from, orchestrationCaller, callerScope)
           .starter
       })
+      if (params.workId && params.sessionId) {
+        db.bindPersistantWorkSession(params.workId, params.sessionId)
+      }
 
       // Do not await the loop; results persist for taskList/runStatus.
       coordinator.runFromExistingRun(run.id).finally(() => {

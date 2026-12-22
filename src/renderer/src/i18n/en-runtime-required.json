@@ -4328,6 +4328,14 @@
       "updateServerUnreachable": "Couldn't reach the update server. Try again in a few minutes."
     }
   },
+  "workBoard": {
+    "failed_one": "{{count}} worker failed",
+    "failed_other": "{{count}} workers failed",
+    "workersRunning_one": "{{count}} worker running",
+    "workersRunning_other": "{{count}} workers running",
+    "workersTotal_one": "{{count}} worker",
+    "workersTotal_other": "{{count}} workers"
+  },
   "workspace": {
     "links": {
       "linkedCount_one": "{{count}} linked",
