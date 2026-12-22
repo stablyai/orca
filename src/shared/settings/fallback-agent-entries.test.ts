@@ -31,7 +31,7 @@ it('reads agent names and entries: known agents and models, one of each, at most
       sharedFallbackEntries: [
         { agent: 'claude', model: 'opus', effort: 'nope' },
         { agent: 'claude', model: 'opus' },
-        { agent: 'claude', model: 'haiku', effort: 'high' },
+        { agent: 'gemini', model: 'gemini-2.5-pro', effort: 'high' },
         { agent: 'gemini', model: 'not-a-gemini-model' },
         'gemini'
       ]
@@ -39,7 +39,7 @@ it('reads agent names and entries: known agents and models, one of each, at most
   ).toEqual([
     // An effort the model does not offer is cleared; a model the agent lacks drops its entry.
     { agent: 'claude', model: 'opus' },
-    { agent: 'claude', model: 'haiku' },
+    { agent: 'gemini', model: 'gemini-2.5-pro' },
     { agent: 'gemini' }
   ])
 })
@@ -93,7 +93,7 @@ it('parses agent[:model[@effort]] and keeps ":" and "@" inside model ids', () =>
   })
   expect(parse('nope:opus')).toMatchObject({ unknownAgent: 'nope' })
   expect(parse('gemini:opus')).toMatchObject({ error: expect.stringContaining('no model "opus"') })
-  expect(parse('claude:haiku@high')).toMatchObject({
+  expect(parse('gemini:gemini-2.5-pro@high')).toMatchObject({
     error: expect.stringContaining('does not offer effort "high"')
   })
   expect(parse('claude:')).toMatchObject({ error: expect.stringContaining('names no model') })
