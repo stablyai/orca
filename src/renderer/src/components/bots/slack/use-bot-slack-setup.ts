@@ -112,6 +112,9 @@ export function useBotSlackSetup(
   const showOrca = useCallback(
     async (step: SlackOrcaStep, mount: SetupMount, open: boolean) => {
       const { signal } = mount.admission
+      if (open && mounted.current === mount) {
+        setStep({ ...step, busy: true })
+      }
       const opened =
         open &&
         step.link !== null &&
@@ -170,7 +173,7 @@ export function useBotSlackSetup(
       }
       if (sharedAccountId && result.error === CONNECT_ACCOUNT_CHANGED) {
         void refreshBotHostOrcaAccount(bot.hostId, { fresh: true, signal: mount.admission.signal })
-        setStep({ kind: 'token', reconnect: false, error: null })
+        setStep({ kind: 'token', reconnect: false, error: null, only })
         return
       }
       setStep(refusedSlackSetupStep(bot, teamId, sharedAccountId, only, result))
