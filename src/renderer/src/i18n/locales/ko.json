@@ -9487,9 +9487,7 @@
           "codexConfigSyncBlankSource": "{{value0}}이(가) 비어 있어 Codex가 마지막으로 동기화된 설정을 계속 사용합니다. 동기화 폴더의 다운로드가 끝나는 동안에는 정상입니다.",
           "codexConfigSyncManagedHomeUnavailable": "현재 Orca가 이 계정의 Codex 파일을 읽을 수 없어 설정이 동기화되지 않을 수 있습니다. 바이러스 백신이나 백업 도구가 파일을 잠시 잠근 경우가 많으며, 일반적으로 자동으로 해결됩니다.",
           "codexConfigSyncUnreadableSource": "{{value0}} 파일을 읽을 수 없어 Codex가 마지막으로 동기화된 설정을 계속 사용하고 있습니다. 해당 파일의 권한을 확인하세요.",
-          "d5267cce63": "). auth 쿠키로 워크스페이스 탐색은 계속 가능하지만, 사용량 조회에는 auth만으로 충분하지 않습니다. OpenCode Go 인증은 웹 기반이며 Windows와 WSL 터미널에서 공유됩니다.",
           "62ab430f94": "브라우저의 DevTools → 네트워크 → __Host-console_session을 포함한 모든 opencode.ai 요청에서 전체 쿠키 헤더를 붙여넣습니다(예:",
-          "37b4b4a3f7": "auth=…; __Host-console_session=…",
           "0335bd31d5": "속도 제한 가져오기를 위해 __Host-console_session을 포함한 전체 opencode.ai 쿠키 헤더를 붙여넣습니다.",
           "codexLoginLinkPending": "Codex에 로그인할 브라우저나 프로필에서 이 링크를 여세요.",
           "codexLoginLinkCopy": "링크 복사",
@@ -32653,6 +32651,13 @@
         "label": "항목 검색",
         "placeholder": "항목 검색…",
         "noMatches": "“{{query}}”과(와) 일치하는 항목이 없습니다."
+      },
+      "commentWait": {
+        "working": "이 댓글 처리 중…",
+        "busy": "다른 작업 마무리 중…",
+        "compacting": "채팅 압축 중…",
+        "starting": "시작 중…",
+        "attention": "채팅에서 답변 대기 중"
       }
     },
     "search": {
@@ -35504,10 +35509,10 @@
       "keep": "유지",
       "keepFailed": "앱 레일을 저장하지 못했습니다. 다시 시도하세요.",
       "keptTitle": "앱 레일과 활동 센터가 켜졌습니다",
-      "keptDescription": "설정 › 실험적에서 언제든지 변경하거나 끌 수 있습니다.",
+      "keptDescription": "설정에서 언제든지 변경하거나 끌 수 있습니다.",
       "openSettings": "설정 열기",
       "declinedTitle": "앱 레일이 꺼진 상태로 유지됩니다",
-      "declinedDescription": "앱 레일은 설정 › 실험적에서 언제든지 켤 수 있습니다."
+      "declinedDescription": "앱 레일은 설정 › 모양에서 언제든지 켤 수 있습니다."
     }
   },
   "chats": {
@@ -36067,6 +36072,11 @@
     "failedDiskFull": "디스크가 가득 찼습니다.",
     "failedNotFound": "Orca가 이 컴퓨터에서 {{agent}}을(를) 찾지 못했습니다.",
     "failedVersion": "이 {{agent}} 버전은 실시간 상태를 지원하지 않습니다.",
-    "failedSave": "Orca가 설정을 저장하지 못했습니다."
+    "failedSave": "Orca가 설정을 저장하지 못했습니다.",
+    "noticeTitle": "에이전트 실시간 상태가 켜져 있습니다",
+    "noticeBody": "에이전트가 작업 중인지, 입력을 기다리는지, 완료했는지 볼 수 있도록 Orca가 CLI 훅을 설정했습니다.",
+    "noticeSettingsLink": "설정 › 에이전트",
+    "turnOff": "끄기",
+    "gotIt": "확인"
   }
 }

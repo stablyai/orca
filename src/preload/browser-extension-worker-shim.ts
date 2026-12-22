@@ -14,10 +14,8 @@ import {
   createContentScriptSyncForward,
   installContentScriptRelayFilter
 } from './browser/extensions/messaging/browser-extension-content-script-relay'
-import {
-  installBrowserExtensionSenderTabActive,
-  type BrowserExtensionActiveTabsSync
-} from './browser/extensions/messaging/browser-extension-runtime-messaging'
+import { installBrowserExtensionSenderTabActive } from './browser/extensions/messaging/browser-extension-runtime-messaging'
+import { createWorkerActiveTabsController } from './browser/extensions/messaging/browser-extension-worker-active-tabs'
 import {
   installBrowserExtensionDocumentTargets,
   PRELOAD_FIRST_DISCARDED_TAB_ID
@@ -97,14 +95,7 @@ async function invoke(request: unknown): Promise<BrowserExtensionInvokeReply> {
 }
 
 const dispatchers: ((namespace: string, event: string, args: unknown[]) => void)[] = []
-const ACTIVE_TABS_READY_TIMEOUT_MS = 500
-let latestActiveTabIds: number[] | null = null
-let activeTabsSynced = false
-const activeTabsListeners: ((tabIds: number[] | null) => void)[] = []
-let resolveActiveTabsReady: () => void = () => {}
-const activeTabsReady = new Promise<void>((resolve) => {
-  resolveActiveTabsReady = resolve
-})
+const activeTabs = createWorkerActiveTabsController(tokenReady, post)
 
 function deliver(line: string): void {
   let payload: unknown
@@ -125,13 +116,7 @@ function deliver(line: string): void {
     ) {
       const raw = payload.args[0]
       if (Array.isArray(raw)) {
-        const ids = raw.filter((id): id is number => typeof id === 'number')
-        latestActiveTabIds = ids
-        activeTabsSynced = true
-        for (const listener of activeTabsListeners) {
-          listener(ids)
-        }
-        resolveActiveTabsReady()
+        activeTabs.onSnapshotPush(raw.filter((id): id is number => typeof id === 'number'))
       }
       return
     }
@@ -183,9 +168,13 @@ async function connectEvents(): Promise<void> {
   const token = await tokenReady
   let connectedBefore = false
   while (token) {
+    const subscribedOnOpen = activeTabs.isRequested()
     let response: Response | null = null
     try {
-      response = await post(BROWSER_EXTENSION_API_EVENTS_URL, { token })
+      response = await post(BROWSER_EXTENSION_API_EVENTS_URL, {
+        token,
+        ...(subscribedOnOpen ? { activeTabs: true } : {})
+      })
     } catch {
       response = null
     }
@@ -193,6 +182,7 @@ async function connectEvents(): Promise<void> {
       break
     }
     if (response?.body) {
+      activeTabs.onStreamOpened(subscribedOnOpen)
       if (!connectedBefore) {
         connectedBefore = true
         markConnected()
@@ -202,40 +192,14 @@ async function connectEvents(): Promise<void> {
         }
       }
       await readLines(response.body)
-      // Fail closed if the event stream drops while the worker stays alive; reconnect sends a fresh snapshot.
-      latestActiveTabIds = null
-      activeTabsSynced = false
-      for (const listener of activeTabsListeners) {
-        listener(null)
-      }
+      activeTabs.onStreamDropped()
+    } else {
+      activeTabs.onConnectAttemptFailed()
     }
-    resolveActiveTabsReady()
     await new Promise((resolve) => setTimeout(resolve, RECONNECT_DELAY_MS))
   }
-  resolveActiveTabsReady()
+  activeTabs.onEventsStopped()
   markConnected()
-}
-
-const activeTabsSync: BrowserExtensionActiveTabsSync = {
-  subscribe: () => latestActiveTabIds,
-  onChange: (handler) => {
-    activeTabsListeners.push(handler)
-  },
-  whenReady: () => {
-    if (activeTabsSynced) {
-      return Promise.resolve()
-    }
-    return new Promise<void>((resolve) => {
-      const timer = setTimeout(() => {
-        console.warn('[browser-extensions] Active tab sync timed out on worker start')
-        resolve()
-      }, ACTIVE_TABS_READY_TIMEOUT_MS)
-      void activeTabsReady.then(() => {
-        clearTimeout(timer)
-        resolve()
-      })
-    })
-  }
 }
 
 const bridge: BrowserExtensionMainWorldBridge = {
@@ -277,5 +241,5 @@ if (
       createContentScriptSyncForward() ?? undefined
     ) ?? undefined
   )
-  installBrowserExtensionSenderTabActive(activeTabsSync)
+  installBrowserExtensionSenderTabActive(activeTabs.sync)
 }
