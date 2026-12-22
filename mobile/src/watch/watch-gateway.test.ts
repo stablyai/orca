@@ -1,11 +1,17 @@
-import { describe, expect, it } from 'vitest'
-import type { WatchHost } from './watch-contract'
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
+vi.mock('expo-notifications', () => ({}))
+vi.mock('../host-credentials/pairing-keychain', () => ({}))
+
+import type { WatchHost, WatchSnapshot } from './watch-contract'
 import {
   createWatchGatewayController,
   watchSendOutcomeFromHost,
   type WatchGatewayHandlers,
   type WatchSendOutcome
 } from './watch-gateway'
+import { startWatchGateway } from './watch-gateway-live'
 import type { WatchSnapshotChat, WatchSnapshotTerminal } from './watch-snapshot'
 
 function chat(): WatchSnapshotChat {
@@ -409,5 +415,67 @@ describe('watch command routing', () => {
     gate.chats[0] = { ...gate.chats[0], projectedStatus: 'attention' }
     gate.controller.publish()
     expect(gate.pushes).toHaveLength(3)
+  })
+
+  it('publishes offline paired hosts even when no RPC client is open', () => {
+    const pushed: WatchSnapshot[] = []
+    const gateway = startWatchGateway({
+      now: () => 50_000,
+      push: (snapshot) => pushed.push(snapshot),
+      sendReply: () => {},
+      subscribeCommands: () => () => {},
+      openSession: () => {}
+    })
+    try {
+      gateway.setHosts([{ hostId: 'host-1', name: 'MacBook', connection: 'offline' }])
+      expect(pushed).toHaveLength(1)
+      expect(pushed[0]?.hosts).toEqual([
+        { hostId: 'host-1', name: 'MacBook', connection: 'offline' }
+      ])
+      expect(pushed[0]?.sessions).toEqual([])
+    } finally {
+      gateway.stop()
+    }
+  })
+
+  it('degrades a host stuck in connecting to offline after the timeout without spamming', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(10_000)
+    try {
+      const pushed: WatchSnapshot[] = []
+      const gateway = startWatchGateway({
+        now: () => Date.now(),
+        connectingTimeoutMs: 45_000,
+        push: (snapshot) => pushed.push(snapshot),
+        sendReply: () => {},
+        subscribeCommands: () => () => {},
+        openSession: () => {}
+      })
+      try {
+        gateway.setHosts([{ hostId: 'host-1', name: 'MacBook', connection: 'connecting' }])
+        expect(pushed).toHaveLength(1)
+        expect(pushed[0]?.hosts[0]?.connection).toBe('connecting')
+
+        // Repeating setHosts while still connecting must not reset the timeout.
+        vi.advanceTimersByTime(30_000)
+        gateway.setHosts([{ hostId: 'host-1', name: 'MacBook', connection: 'connecting' }])
+        expect(pushed.at(-1)?.hosts[0]?.connection).toBe('connecting')
+
+        vi.advanceTimersByTime(15_000)
+        expect(pushed.at(-1)?.hosts[0]?.connection).toBe('offline')
+
+        const countAfterOffline = pushed.length
+        vi.advanceTimersByTime(60_000)
+        expect(pushed).toHaveLength(countAfterOffline)
+
+        // Reconnecting clears the stale-connecting latch.
+        gateway.setHosts([{ hostId: 'host-1', name: 'MacBook', connection: 'connected' }])
+        expect(pushed.at(-1)?.hosts[0]?.connection).toBe('connected')
+      } finally {
+        gateway.stop()
+      }
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

@@ -22,6 +22,7 @@ final class WatchSessionModel: ObservableObject {
   private let send: (WatchCommand) async -> WatchReply
   private let nextId: () -> String
   private var phone: PhoneWatchTransport?
+  nonisolated(unsafe) private var clockTask: Task<Void, Never>?
 
   init(
     launch: WatchLaunch,
@@ -48,9 +49,27 @@ final class WatchSessionModel: ObservableObject {
       self.now = Date(timeIntervalSince1970: Double(generatedAt + 180_000) / 1000)
     } else {
       self.now = Date()
+      startClock()
     }
     if let snapshot {
       persist(snapshot)
+    }
+  }
+
+  deinit {
+    clockTask?.cancel()
+  }
+
+  private func startClock() {
+    clockTask?.cancel()
+    clockTask = Task { [weak self] in
+      while !Task.isCancelled {
+        try? await Task.sleep(nanoseconds: 30_000_000_000)
+        guard !Task.isCancelled, let self else {
+          return
+        }
+        self.now = Date()
+      }
     }
   }
 
@@ -121,14 +140,15 @@ final class WatchSessionModel: ObservableObject {
   }
 
   var updatedLabel: String {
-    guard let generatedAt = snapshot?.generatedAt else {
-      return "Updated just now"
-    }
-    return WatchAge.updatedLabel(generatedAt: generatedAt, now: now)
+    WatchStatusCopy.statusLabel(snapshot: snapshot, now: now)
   }
 
   var reachabilityLabel: String? {
-    WatchReachabilityCopy.label(reachable: reachable)
+    WatchStatusCopy.availabilityNote(snapshot: snapshot, reachable: reachable, now: now)
+  }
+
+  var emptyState: WatchEmptyState? {
+    WatchStatusCopy.emptyState(snapshot: snapshot, now: now)
   }
 
   func needsInputCount() -> Int {
@@ -139,11 +159,12 @@ final class WatchSessionModel: ObservableObject {
     guard snapshot.generatedAt >= (self.snapshot?.generatedAt ?? 0) else {
       return
     }
-    self.snapshot = snapshot
+    let merged = WatchSnapshotMerge.merge(current: self.snapshot, incoming: snapshot)
+    self.snapshot = merged
     if !screenshot {
       now = Date()
     }
-    persist(snapshot)
+    persist(merged)
   }
 
   private func persist(_ snapshot: WatchSnapshot) {

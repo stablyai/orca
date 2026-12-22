@@ -1,16 +1,18 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { discoverSkills } from './skill-native-discovery'
 
 let directory: string
 
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), 'orca-claude-plugins-'))
+  vi.stubEnv('CLAUDE_CONFIG_DIR', '')
 })
 
 afterEach(async () => {
+  vi.unstubAllEnvs()
   await rm(directory, { recursive: true, force: true })
 })
 
@@ -32,6 +34,23 @@ async function createPluginSkill(
       JSON.stringify({ name: manifestName })
     )
   }
+}
+
+async function writeEnabledPlugin(
+  configDir: string,
+  pluginId: string,
+  skillName: string
+): Promise<void> {
+  const installPath = join(configDir, 'plugins', 'cache', skillName)
+  await createPluginSkill(installPath, skillName, skillName)
+  await writeFile(
+    join(configDir, 'plugins', 'installed_plugins.json'),
+    JSON.stringify({ plugins: { [pluginId]: [{ scope: 'user', installPath }] } })
+  )
+  await writeFile(
+    join(configDir, 'settings.json'),
+    JSON.stringify({ enabledPlugins: { [pluginId]: true } })
+  )
 }
 
 describe('Claude plugin skill discovery', () => {
@@ -146,5 +165,39 @@ describe('Claude plugin skill discovery', () => {
     expect(
       result.skills.filter((skill) => skill.sourceKind === 'plugin').map((skill) => skill.name)
     ).toEqual(['proj-skill'])
+  })
+
+  it('reads plugins from the relocated Claude config dir instead of ~/.claude', async () => {
+    const homeDir = join(directory, 'home')
+    const workConfigDir = join(directory, 'claude-work')
+    await writeEnabledPlugin(join(homeDir, '.claude'), 'default-plug@market', 'default-skill')
+    await writeEnabledPlugin(workConfigDir, 'work-plug@market', 'work-skill')
+
+    const result = await discoverSkills({
+      homeDir,
+      repos: [],
+      refresh: true,
+      sourceKinds: ['plugin'],
+      providerRootOverrides: { claude: join(workConfigDir, 'skills') }
+    })
+
+    expect(result.skills.map((skill) => skill.name)).toEqual(['work-skill'])
+  })
+
+  it('honors CLAUDE_CONFIG_DIR when no provider root overrides are passed', async () => {
+    const homeDir = join(directory, 'home')
+    const envConfigDir = join(directory, 'claude-env')
+    await writeEnabledPlugin(join(homeDir, '.claude'), 'default-plug@market', 'default-skill')
+    await writeEnabledPlugin(envConfigDir, 'env-plug@market', 'env-skill')
+    vi.stubEnv('CLAUDE_CONFIG_DIR', envConfigDir)
+
+    const result = await discoverSkills({
+      homeDir,
+      repos: [],
+      refresh: true,
+      sourceKinds: ['plugin']
+    })
+
+    expect(result.skills.map((skill) => skill.name)).toEqual(['env-skill'])
   })
 })

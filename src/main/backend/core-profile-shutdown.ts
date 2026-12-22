@@ -20,12 +20,16 @@ export class BackendCoreProfileShutdown {
   readonly finalize = async (): Promise<void> => {
     await this.checkpointing?.catch(() => {})
     // Saved while the daemon is still connected; its disconnect runs after this cleanup.
-    const [, flushed] = await Promise.allSettled([
+    const [, flushed, setup] = await Promise.allSettled([
       this.paintLedger?.saveReattachedPaintLedger(),
-      this.store ? flushOrcadProfileStoreForShutdown(this.store, this.paneGrids) : undefined
+      this.store ? flushOrcadProfileStoreForShutdown(this.store, this.paneGrids) : undefined,
+      import('../google/google-setup-runs').then((runs) => runs.settleGoogleSetupRuns())
     ])
     if (flushed.status === 'rejected') {
       throw flushed.reason
+    }
+    if (setup.status === 'rejected') {
+      throw setup.reason
     }
   }
 }

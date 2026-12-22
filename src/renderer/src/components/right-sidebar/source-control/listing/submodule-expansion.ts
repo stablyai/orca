@@ -6,7 +6,6 @@ import {
   flattenSourceControlTree,
   type SourceControlTreeNode
 } from '../../../../../../shared/source-control/listing/source-control-tree'
-import type { FlatEntry } from './use-selection'
 
 export type SubmoduleSectionTreeNode = SourceControlTreeNode<
   GitStatusEntry,
@@ -144,8 +143,11 @@ export function injectExpandedSubmoduleEntries(
   const result: RenderableSubmoduleListItem[] = []
   for (const entry of entries) {
     result.push({ type: 'entry', entry })
+    if (!isExpandableSubmoduleEntry(entry)) {
+      continue
+    }
     const expansionKey = getSubmoduleExpansionKey(entry)
-    if (!isExpandableSubmoduleEntry(entry) || !expandedSubmoduleKeys.has(expansionKey)) {
+    if (!expandedSubmoduleKeys.has(expansionKey)) {
       continue
     }
     const submodulePath = entry.path
@@ -196,23 +198,6 @@ export function injectExpandedSubmoduleEntries(
         submodulePath,
         depth: 1,
         state: 'truncated'
-      })
-    }
-  }
-  return result
-}
-
-/** Select from rendered injected rows so expanded children remain selectable; exclude placeholders. */
-export function collectListSelectionEntries(
-  rows: readonly RenderableSubmoduleListItem[]
-): FlatEntry[] {
-  const result: FlatEntry[] = []
-  for (const row of rows) {
-    if (row.type === 'entry') {
-      result.push({
-        key: `${row.entry.area}::${row.entry.path}`,
-        entry: row.entry,
-        area: row.entry.area
       })
     }
   }

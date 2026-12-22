@@ -14,12 +14,15 @@ struct RootView: View {
     if model.screenshot {
       screenshot
     } else {
-      NavigationStack {
-        TabView {
+      TabView {
+        NavigationStack {
           SessionsView(model: model)
+        }
+        NavigationStack {
           UpdatesView(model: model)
         }
       }
+      .tabViewStyle(.page)
     }
   }
 

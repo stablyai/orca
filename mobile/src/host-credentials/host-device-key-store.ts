@@ -14,6 +14,7 @@ import { decodeCanonicalBase64Bytes } from '../transport/encryption/base64-byte-
 
 // SecureStore keys must match [A-Za-z0-9._-].
 const DEVICE_KEY_PREFIX = 'orca.host-device-key.'
+const DEVICE_KEY_KEYCHAIN_OPTIONS = { accessibility: 'after-first-unlock' } as const
 
 const BaseRecordSchema = z
   .object({
@@ -98,7 +99,7 @@ export async function readHostDeviceKey(hostId: string): Promise<MobileDeviceKey
   if (inFlight) {
     return inFlight
   }
-  const load = readPairingKeychainItem(storageKey(hostId))
+  const load = readPairingKeychainItem(storageKey(hostId), undefined, DEVICE_KEY_KEYCHAIN_OPTIONS)
     .then((raw) => {
       const record = parseRecord(raw)
       keyCache.set(hostId, record)
@@ -135,7 +136,11 @@ export async function getOrCreatePendingHostDeviceKey(
     publicKeyB64: pair.publicKeyB64,
     secretKeyB64: pair.secretKeyB64
   }
-  await writePairingKeychainItem(storageKey(hostId), JSON.stringify(pending))
+  await writePairingKeychainItem(
+    storageKey(hostId),
+    JSON.stringify(pending),
+    DEVICE_KEY_KEYCHAIN_OPTIONS
+  )
   keyCache.set(hostId, pending)
   return pending
 }
@@ -152,7 +157,11 @@ export async function activateHostDeviceKey(
     secretKeyB64: record.secretKeyB64,
     deviceId
   }
-  await writePairingKeychainItem(storageKey(hostId), JSON.stringify(active))
+  await writePairingKeychainItem(
+    storageKey(hostId),
+    JSON.stringify(active),
+    DEVICE_KEY_KEYCHAIN_OPTIONS
+  )
   keyCache.set(hostId, active)
   keyMutationListeners.forEach((listener) => listener(hostId))
   return active

@@ -1,6 +1,9 @@
 import { launchProcessSpecOnWindowsWorker } from '../git/command-runner/process-capture/process-spec-worker-launch'
 import { buildLocalPreflightEnv } from '../ipc/preflight/preflight-local-env'
 import { EventEmitter } from 'node:events'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, assert, beforeEach, expect, it, vi } from 'vitest'
 import { setSyncSpawnBoundary } from '@orca/process-host/spawn-observer'
 import { setDefaultWindowsTaskkillLauncher } from '@orca/process-host/windows-tree-kill'
@@ -272,4 +275,65 @@ it('decodes split multi-byte UTF-8 PATH bytes across worker stdout chunks', asyn
     segments: ['C:\\Users\\café\\bin', 'C:\\tools\\bin'],
     failureReason: 'none'
   })
+})
+
+it('resolves bare Windows CLIs in long-PATH tail directories while keeping child PATH bounded', async () => {
+  vi.useRealTimers()
+  const tailDir = await mkdtemp(join(tmpdir(), 'orca-win-tail-cli-'))
+  try {
+    const exe = join(tailDir, 'tail-agent.exe')
+    const cmd = join(tailDir, 'tail-agent.cmd')
+    const doubleExtCmd = join(tailDir, 'tail-agent.exe.cmd')
+    await writeFile(exe, '')
+    await writeFile(cmd, '')
+    await writeFile(doubleExtCmd, '')
+    const longPath = [
+      ...Array.from(
+        { length: 340 },
+        (_, i) => `C:\\vendor\\dir-${String(i).padStart(3, '0')}\\${'a'.repeat(80)}`
+      ),
+      tailDir
+    ].join(';')
+    const env: NodeJS.ProcessEnv = { ...process.env, PATH: longPath }
+    delete env.Path
+
+    const read = readAgentCliVersion({ program: 'tail-agent', cwd: tailDir, env })
+    await vi.waitFor(() => {
+      send({ type: 'ready' })
+      expect(launches()).toHaveLength(1)
+    })
+    const { id, spec } = latest('spawn')
+    expect(spec.program).toBe(exe)
+    expect((spec.env?.PATH ?? '').length).toBeLessThanOrEqual(30_720)
+    close(id, 'tail-agent 1.2.3\n')
+    expect(await read).toEqual({ version: '1.2.3' })
+
+    const explicitRead = readAgentCliVersion({ program: 'tail-agent.exe', cwd: tailDir, env })
+    await vi.waitFor(() => {
+      expect(launches()).toHaveLength(2)
+    })
+    const explicitLaunch = latest('spawn')
+    expect(explicitLaunch.spec.program).toBe(exe)
+    close(explicitLaunch.id, 'tail-agent 1.2.3\n')
+    expect(await explicitRead).toEqual({ version: '1.2.3' })
+
+    const planted = join(tailDir, 'planted.exe')
+    await writeFile(planted, '')
+    const relativePathEnv: NodeJS.ProcessEnv = {
+      ...process.env,
+      PATH: `.;${Array.from({ length: 340 }, (_, i) => `C:\\vendor\\dir-${String(i).padStart(3, '0')}\\${'a'.repeat(80)}`).join(';')}`
+    }
+    delete relativePathEnv.Path
+    expect(
+      await readAgentCliVersion({ program: 'planted', cwd: tailDir, env: relativePathEnv })
+    ).toEqual({ version: null, started: false })
+    expect(launches()).toHaveLength(2)
+
+    expect(
+      await readAgentCliVersion({ program: 'definitely-missing-agent', cwd: tailDir, env })
+    ).toEqual({ version: null, started: false })
+    expect(launches()).toHaveLength(2)
+  } finally {
+    await rm(tailDir, { recursive: true, force: true })
+  }
 })

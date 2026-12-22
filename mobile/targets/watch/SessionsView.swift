@@ -7,14 +7,23 @@ struct SessionsView: View {
   var body: some View {
     VStack(spacing: 0) {
       footer
-      if model.snapshot == nil {
-        VStack(spacing: 8) {
-          Text("Open Orca on iPhone")
+      if let empty = model.emptyState {
+        VStack(spacing: 6) {
+          Text(empty.title)
             .font(.headline)
             .multilineTextAlignment(.center)
-          Button("Refresh") { model.refresh() }
-            .disabled(model.busy)
+          if let detail = empty.detail {
+            Text(detail)
+              .font(.caption2)
+              .foregroundStyle(palette.mutedForeground)
+              .multilineTextAlignment(.center)
+          }
+          if !model.screenshot {
+            Button("Refresh") { model.refresh() }
+              .disabled(model.busy)
+          }
         }
+        .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else {
         ScrollView {

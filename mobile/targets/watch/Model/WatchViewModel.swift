@@ -31,6 +31,131 @@ enum WatchReachabilityCopy {
   }
 }
 
+enum WatchHostAvailability: Equatable, Sendable {
+  case noSnapshot
+  case connected
+  case connecting
+  case unreachable
+
+  /// A `.connecting` snapshot older than this means the phone stopped trying or went away.
+  static let connectingStaleAfterSeconds: TimeInterval = 45
+
+  static func of(_ snapshot: WatchSnapshot?, now: Date? = nil) -> WatchHostAvailability {
+    guard let snapshot else {
+      return .noSnapshot
+    }
+    if snapshot.hosts.contains(where: { $0.connection == .connected }) {
+      return .connected
+    }
+    if snapshot.hosts.contains(where: { $0.connection == .connecting }) {
+      if let now, isConnectingStale(snapshot: snapshot, now: now) {
+        return .unreachable
+      }
+      return .connecting
+    }
+    return .unreachable
+  }
+
+  private static func isConnectingStale(snapshot: WatchSnapshot, now: Date) -> Bool {
+    let age = now.timeIntervalSince1970 - Double(snapshot.generatedAt) / 1000
+    return age >= connectingStaleAfterSeconds
+  }
+}
+
+struct WatchEmptyState: Equatable, Sendable {
+  var title: String
+  var detail: String?
+}
+
+enum WatchStatusCopy {
+  static func statusLabel(snapshot: WatchSnapshot?, now: Date) -> String {
+    switch WatchHostAvailability.of(snapshot, now: now) {
+    case .noSnapshot:
+      return "Open Orca on iPhone"
+    case .connected:
+      guard let generatedAt = snapshot?.generatedAt else {
+        return "Updated just now"
+      }
+      return WatchAge.updatedLabel(generatedAt: generatedAt, now: now)
+    case .connecting:
+      if let snapshot, !snapshot.sessions.isEmpty {
+        return WatchAge.updatedLabel(generatedAt: snapshot.generatedAt, now: now)
+      }
+      return "Connecting to computer…"
+    case .unreachable:
+      if let snapshot, !snapshot.sessions.isEmpty {
+        return WatchAge.updatedLabel(generatedAt: snapshot.generatedAt, now: now)
+      }
+      return "Couldn't reach any computer"
+    }
+  }
+
+  static func availabilityNote(snapshot: WatchSnapshot?, reachable: Bool, now: Date? = nil) -> String? {
+    if let phoneNote = WatchReachabilityCopy.label(reachable: reachable) {
+      return phoneNote
+    }
+    guard let snapshot, !snapshot.sessions.isEmpty else {
+      return nil
+    }
+    switch WatchHostAvailability.of(snapshot, now: now) {
+    case .unreachable:
+      return "Couldn't reach any computer"
+    case .connecting:
+      return "Connecting to computer…"
+    case .connected, .noSnapshot:
+      return nil
+    }
+  }
+
+  static func emptyState(snapshot: WatchSnapshot?, now: Date? = nil) -> WatchEmptyState? {
+    switch WatchHostAvailability.of(snapshot, now: now) {
+    case .noSnapshot:
+      return WatchEmptyState(title: "Open Orca on iPhone", detail: nil)
+    case .unreachable:
+      guard snapshot?.sessions.isEmpty ?? true else {
+        return nil
+      }
+      return WatchEmptyState(
+        title: "Couldn't reach any computer",
+        detail: "iPhone couldn't connect to Orca on your computer."
+      )
+    case .connecting:
+      guard snapshot?.sessions.isEmpty ?? true else {
+        return nil
+      }
+      return WatchEmptyState(
+        title: "Connecting…",
+        detail: "Waiting for iPhone to reach your computer."
+      )
+    case .connected:
+      guard snapshot?.sessions.isEmpty ?? true else {
+        return nil
+      }
+      return WatchEmptyState(title: "No active sessions", detail: nil)
+    }
+  }
+}
+
+enum WatchSnapshotMerge {
+  /// Preserve cached sessions when the phone sends an empty snapshot because no host is reachable.
+  static func merge(current: WatchSnapshot?, incoming: WatchSnapshot) -> WatchSnapshot {
+    guard let current, !current.sessions.isEmpty else {
+      return incoming
+    }
+    guard incoming.sessions.isEmpty, WatchHostAvailability.of(incoming) != .connected else {
+      return incoming
+    }
+    var preserved = current
+    preserved.hosts = incoming.hosts
+    preserved.sessions = current.sessions.map { session in
+      var copy = session
+      copy.canSend = false
+      return copy
+    }
+    return preserved
+  }
+}
+
 enum WatchOutcomeCopy {
   static func text(for reply: WatchReply) -> String {
     if reply.ok {

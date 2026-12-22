@@ -128,7 +128,7 @@ export function* journalDomainLinkedInputs(scope: JournalSqlScope, messageId: st
 export function journalDomainNewestTurn(scope: JournalSqlScope) {
   const first = scope.db
     .prepare(`SELECT sequence FROM journal_items
-    WHERE session_id=? AND epoch=? AND turn_marker=1
+    WHERE session_id=+? AND epoch=+? AND turn_marker=1
     ORDER BY sequence DESC LIMIT 1`)
     .get(...scope.prefix)
   if (!first) {
@@ -140,8 +140,8 @@ export function journalDomainNewestTurn(scope: JournalSqlScope) {
   for (;;) {
     const rows = scope.db
       .prepare(`SELECT item_id,sequence_index,ordinal FROM journal_items
-      WHERE session_id=? AND epoch=? AND turn_marker=1
-      AND sequence=? AND ordinal>? ORDER BY ordinal LIMIT ?`)
+      WHERE session_id=+? AND epoch=+? AND turn_marker=1
+      AND sequence=+? AND ordinal>? ORDER BY ordinal LIMIT +?`)
       .all(...scope.prefix, Number(first.sequence), after, PAGE)
     for (const row of rows) {
       scope.examined(row)

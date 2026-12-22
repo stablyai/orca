@@ -654,9 +654,11 @@ panels and custom editors, and `import type { OrcaWorkerApi } from 'orca/worker'
 `orca.host.call` checks each method's params and result, and only offers the methods your
 surface may call; `orca.events.on` types each [event payload](plugin-host-api.md#events).
 Development folders skip every `.orca/`, `.git/` and `node_modules/`, at any depth (such as a
-nested `build/node_modules/`): they never count toward the size limits below, and editing them
-never re-reviews the plugin or remounts its frames. An install still hashes every file it copies
-except the root `.git/`, so do not commit them.
+nested `build/node_modules/`), and every linked Git worktree (such as `.claude/worktrees/<name>`)
+unless it holds a file the manifest names. They never count toward the size limits below, and
+editing them never re-reviews the plugin or remounts its frames. Submodules and clones are plugin
+content like any other folder. An install still hashes every file it copies except the root
+`.git/`, so do not commit them.
 
 A plugin folder holds at most 2,000 files and 50 MiB in total. A panel or custom editor `entry`
 is at most 10 MiB, and each `.ts`, `.tsx`, `.mts` or `.jsx` file Orca transpiles at most 1 MiB;

@@ -1,7 +1,12 @@
 // Conversation ID helpers and message text/mention extraction for Feishu/Lark events.
 import type { OwnerPlaceTarget } from '../local-connectors/admission'
+import { escapeRegex } from '../../shared/text/regex-escaping'
+import { resolveLarkCardMentions } from './lark-action-refs'
+import { extractLarkCardText, isOriginalLarkCard2 } from './lark-card-text'
 import { asLarkRecord, asLarkString, type LarkRawRecord } from './lark-http-transport'
 import type { LarkMessageMention } from './lark-ws-events'
+
+export { extractLarkCardText }
 
 /** A post node's text; an anchor keeps its destination beside a different label (`label (href)`)
  *  so the agent receives the address the label hides, without duplicating an already-visible URL.
@@ -121,6 +126,68 @@ export const ATTACHMENT_ONLY_MSG_TYPES: ReadonlySet<string> = new Set([
   'sticker'
 ])
 
+const CARD_MENTION = /<at\b[^>]*\bmention_key=["']?(@_user_\d+)[^>]*>[^<]*<\/at>/gi
+
+const EMPTY_KEYS: ReadonlySet<string> = new Set()
+
+export function isLarkBroadcastMention(
+  mention: Pick<LarkMessageMention, 'key' | 'openId'>
+): boolean {
+  const key = mention.key.trim().toLowerCase()
+  const openId = mention.openId?.trim().toLowerCase()
+  return key === '@_all' || key === '@all' || openId === 'all'
+}
+
+export function isLarkAddressedToOther(
+  mentions: readonly LarkMessageMention[],
+  botOpenId?: string
+): boolean {
+  if (
+    !botOpenId ||
+    mentions.length === 0 ||
+    mentions.some((m) => m.openId === botOpenId) ||
+    mentions.some(isLarkBroadcastMention)
+  ) {
+    return false
+  }
+  return true
+}
+
+// Single-pass longest-key-first replacement avoids prefix collisions, cascading rewrites, and `$` expansion.
+export function replaceLarkMentionPlaceholders(
+  text: string,
+  mentions: readonly LarkMessageMention[],
+  stripKeys: ReadonlySet<string> = EMPTY_KEYS
+): string {
+  const replacements = new Map<string, string>()
+  for (const key of stripKeys) {
+    if (key) {
+      replacements.set(key, '')
+    }
+  }
+  for (const mention of mentions) {
+    if (!mention.key || replacements.has(mention.key)) {
+      continue
+    }
+    if (isLarkBroadcastMention(mention)) {
+      if (mention.key.toLowerCase() !== '@all') {
+        replacements.set(mention.key, '@all')
+      }
+      continue
+    }
+    const name = mention.name?.trim()
+    if (name) {
+      replacements.set(mention.key, `@${name}`)
+    }
+  }
+  if (replacements.size === 0) {
+    return text
+  }
+  const keys = [...replacements.keys()].sort((a, b) => b.length - a.length)
+  const pattern = new RegExp(`(?:${keys.map(escapeRegex).join('|')})(?![A-Za-z0-9_])`, 'g')
+  return text.replace(pattern, (match) => replacements.get(match) ?? match)
+}
+
 export function extractLarkMessageText(
   msgType: string,
   content: string,
@@ -139,6 +206,9 @@ export function extractLarkMessageText(
     const parsed = asLarkRecord(JSON.parse(content))
     if (msgType === 'text') {
       rawText = asLarkString(parsed?.text) ?? ''
+    } else if (msgType === 'interactive') {
+      // Its tags hold the sender's ids; the key each one carries names this app's mention.
+      rawText = extractLarkCardText(content).replace(CARD_MENTION, '$1 ')
     } else if (msgType === 'post') {
       const title = asLarkString(parsed?.title)
       if (!title && !Array.isArray(parsed?.content)) {
@@ -156,11 +226,56 @@ export function extractLarkMessageText(
     }
     rawText = content
   }
-  let cleaned = rawText
-  for (const key of botMentionKeys) {
-    const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    cleaned = cleaned.replace(new RegExp(`${escaped}(?![A-Za-z0-9_])`, 'g'), '')
-  }
-  const text = cleaned.trim()
+  const text = replaceLarkMentionPlaceholders(rawText, mentions, botMentionKeys).trim()
   return !text && postRows?.some(postRowHasAttachment) ? null : text
+}
+
+/** Renders a listed Feishu message for topic history or CLI `read` (cards, mentions, deleted, attachments). */
+export function formatLarkListedMessage(
+  msg: {
+    msgType: string
+    bodyContent?: string
+    deleted?: boolean
+    mentions?: readonly LarkMessageMention[]
+  },
+  options?: {
+    botOpenId?: string
+    localCardText?: string
+    mentionNames?: ReadonlyMap<string, string>
+    placeholder?: boolean
+  }
+): string | null {
+  if (msg.deleted) {
+    return options?.placeholder ? '[deleted message]' : null
+  }
+  if (msg.msgType === 'interactive') {
+    const people = (msg.mentions ?? [])
+      .filter((mention) => !isLarkBroadcastMention(mention))
+      .map((m) => ({ ...m, name: m.name || options?.mentionNames?.get(m.openId ?? '') }))
+    const text = options?.localCardText || extractLarkCardText(msg.bodyContent)
+    return resolveLarkCardMentions(
+      // Only Lark's normal form holds mention keys; an original can say "@_user_1" in its own words.
+      isOriginalLarkCard2(msg.bodyContent) ? text : replaceLarkMentionPlaceholders(text, people),
+      people,
+      options?.mentionNames
+    )
+  }
+  if (msg.msgType === 'merge_forward') {
+    return '[Merged and forwarded messages]'
+  }
+  if (options?.placeholder && ATTACHMENT_ONLY_MSG_TYPES.has(msg.msgType)) {
+    return `[${msg.msgType}]`
+  }
+  const mentions = msg.mentions ?? []
+  const extracted = extractLarkMessageText(
+    msg.msgType,
+    msg.bodyContent ?? '',
+    mentions,
+    options?.botOpenId
+  )
+  if (!extracted) {
+    return options?.placeholder ? `[${msg.msgType}]` : null
+  }
+  const text = extracted.replace(/<at\b[^>]*>([^<]+)<\/at>/g, '@$1').trim()
+  return text || (options?.placeholder ? `[${msg.msgType}]` : null)
 }
