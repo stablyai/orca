@@ -36571,6 +36571,14 @@
       "reparentedTitle": "{{name}} a été déplacé vers {{window}} avec son parent",
       "moveFailedNoActiveWorkspace": "Sélectionnez un espace de travail avant de le déplacer vers une nouvelle fenêtre",
       "moveFailedArchived": "Les espaces de travail archivés ne peuvent pas être ouverts dans une nouvelle fenêtre"
+    },
+    "dropHighlight": {
+      "dropHere": "Déposer ici",
+      "dropNamed": "Déposer {{name}} ici",
+      "dropBots": "Déposer {{count}} bots ici",
+      "dropWorkspaces": "Déposer {{count}} espaces de travail ici",
+      "dropItems": "Déposer {{count}} éléments ici",
+      "cannotDropHere": "Impossible de déposer ici"
     }
   },
   "ownership": {

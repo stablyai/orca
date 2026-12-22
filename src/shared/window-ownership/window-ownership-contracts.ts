@@ -67,6 +67,45 @@ export type TabsMoveRequest = {
 
 export type WindowDropPoint = { readonly x: number; readonly y: number }
 
+export const OWNERSHIP_DROP_HIGHLIGHT_CHANNEL = 'ownership:dropHighlight'
+export const OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL = 'ownership:dropHighlightChanged'
+
+/** Names what is dropped; only a window that accepts the drop ever receives it. */
+export type WindowDropLabel =
+  | { readonly kind: 'name'; readonly name: string }
+  | {
+      readonly kind: 'count'
+      readonly of: 'bots' | 'workspaces' | 'items'
+      readonly count: number
+    }
+
+export const WINDOW_DROP_LABEL_MAX_CHARS = 40
+
+export type WindowDropHighlight =
+  | { readonly state: 'allowed'; readonly label?: WindowDropLabel }
+  | { readonly state: 'refused' }
+
+export type WindowMovePlanAvailability = {
+  readonly available: boolean
+  /** When true (e.g. an offline bot), releasing back to Main stays enabled while claims disable/refuse. */
+  readonly allowReleaseWhenUnavailable?: boolean
+  readonly isBotHome?: boolean
+}
+
+export type WindowDropHighlightItem = {
+  readonly claim: Exclude<WindowClaim, { kind: 'group' }>
+  readonly availability?: WindowMovePlanAvailability
+}
+
+export type WindowDropHighlightRequest = {
+  readonly x: number
+  readonly y: number
+  /** Sent on the first outside frame or when dragged items change; omitted on coordinate-only moves. */
+  readonly items?: readonly WindowDropHighlightItem[]
+  /** Sent only alongside `items`. */
+  readonly label?: WindowDropLabel
+}
+
 export type ClaimOptions = {
   readonly dropPoint?: WindowDropPoint
   readonly cause: ClaimCause

@@ -1,18 +1,20 @@
+import { useEffect, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { WindowClaim } from '../../../../../shared/window-ownership/window-claims'
-import type {
-  ClaimResult,
-  WindowDropPoint,
-  WindowMoveAction
+import {
+  WINDOW_DROP_LABEL_MAX_CHARS,
+  type ClaimResult,
+  type WindowDropHighlightItem,
+  type WindowDropLabel,
+  type WindowDropPoint,
+  type WindowMoveAction
 } from '../../../../../shared/window-ownership/window-ownership-contracts'
 import {
   claimWindowItems,
   currentWindowKey,
   planWindowMoveFromSnapshot,
   releaseWindowItemsToTarget,
-  releaseWindowItemToTarget,
-  type WindowMoveDestinationsOptions
+  releaseWindowItemToTarget
 } from './window-ownership-client'
 
 type DropResult = ClaimResult | boolean | undefined
@@ -48,24 +50,167 @@ export function classifyWindowDropRelease(args: {
   return 'cancel'
 }
 
-/** Plan and execute a window drop for one or more claims; returns undefined if any claim is refused. */
-export function dispatchWindowDropClaims<T extends Exclude<WindowClaim, { kind: 'group' }>>(
-  claims: readonly T[],
+type HighlightPointerEvent = Pick<
+  PointerEvent,
+  'pointerType' | 'clientX' | 'clientY' | 'screenX' | 'screenY'
+>
+
+export type WindowDropHighlightSource = {
+  readonly deps: readonly unknown[]
+  readonly build: () => WindowDropPayload | null
+}
+
+export type WindowDropPayload = {
+  readonly items: readonly WindowDropHighlightItem[]
+  readonly label?: WindowDropLabel
+}
+
+/** One dragged thing is named, cut to length; several are only counted. */
+export function windowDropLabel(
+  count: number,
+  of: 'bots' | 'workspaces' | 'items',
+  firstName: string | undefined
+): WindowDropLabel | undefined {
+  if (count > 1) {
+    return { kind: 'count', of, count }
+  }
+  const name = firstName?.trim()
+  if (!name) {
+    return undefined
+  }
+  if (name.length <= WINDOW_DROP_LABEL_MAX_CHARS) {
+    return { kind: 'name', name }
+  }
+  // A cut through a surrogate pair would leave a broken character before the ellipsis.
+  const cut = name.slice(0, WINDOW_DROP_LABEL_MAX_CHARS - 1).replace(/[\uD800-\uDBFF]$/, '')
+  return { kind: 'name', name: `${cut.trimEnd()}…` }
+}
+
+export type WindowDropHighlightTracker = {
+  update: (event: HighlightPointerEvent, source: WindowDropHighlightSource) => void
+  clear: () => void
+}
+
+function sameDeps(a: readonly unknown[] | null, b: readonly unknown[]): boolean {
+  return (
+    a !== null && a.length === b.length && a.every((value, index) => Object.is(value, b[index]))
+  )
+}
+
+/** Frame-throttled hover tracker that caches dragged items across frames and sends coordinate-only moves. */
+export function createWindowDropHighlightTracker(): WindowDropHighlightTracker {
+  let frameId: number | null = null
+  let pending: {
+    readonly x: number
+    readonly y: number
+    readonly source: WindowDropHighlightSource
+  } | null = null
+  let lastSent: { readonly x: number; readonly y: number } | null = null
+  let cachedDeps: readonly unknown[] | null = null
+
+  const clear = (): void => {
+    if (frameId !== null) {
+      window.cancelAnimationFrame(frameId)
+      frameId = null
+    }
+    pending = null
+    cachedDeps = null
+    if (lastSent) {
+      lastSent = null
+      window.api?.ownership?.updateDropHighlight?.(null)
+    }
+  }
+
+  const flush = (): void => {
+    frameId = null
+    const current = pending
+    pending = null
+    const updateDropHighlight = window.api?.ownership?.updateDropHighlight
+    if (!current || !updateDropHighlight) {
+      lastSent = null
+      return
+    }
+    if (!sameDeps(cachedDeps, current.source.deps)) {
+      const payload = current.source.build()
+      if (!payload) {
+        clear()
+        return
+      }
+      cachedDeps = current.source.deps
+      lastSent = { x: current.x, y: current.y }
+      updateDropHighlight({ x: current.x, y: current.y, ...payload })
+      return
+    }
+    if (lastSent?.x === current.x && lastSent.y === current.y) {
+      return
+    }
+    lastSent = { x: current.x, y: current.y }
+    updateDropHighlight({ x: current.x, y: current.y })
+  }
+
+  return {
+    update: (event, source) => {
+      if (!window.api?.ownership?.updateDropHighlight || event.pointerType === 'touch') {
+        return
+      }
+      const decision = classifyWindowDropRelease({
+        clientX: event.clientX,
+        clientY: event.clientY,
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight
+      })
+      if (
+        decision === 'local' ||
+        !Number.isFinite(event.screenX) ||
+        !Number.isFinite(event.screenY)
+      ) {
+        clear()
+        return
+      }
+      pending = { x: event.screenX, y: event.screenY, source }
+      if (frameId === null) {
+        frameId = window.requestAnimationFrame(flush)
+      }
+    },
+    clear
+  }
+}
+
+/** Lazy per-hook tracker that allocates only on first drag and clears on real unmount. */
+export function useWindowDropHighlightTracker(): WindowDropHighlightTracker {
+  const trackerRef = useRef<WindowDropHighlightTracker | null>(null)
+  useEffect(() => () => trackerRef.current?.clear(), [])
+  return useMemo(
+    () => ({
+      update: (event, source) => {
+        if (!trackerRef.current) {
+          trackerRef.current = createWindowDropHighlightTracker()
+        }
+        trackerRef.current.update(event, source)
+      },
+      clear: () => {
+        trackerRef.current?.clear()
+      }
+    }),
+    []
+  )
+}
+
+/** Plan and execute a window drop for one or more items; returns undefined if any item is refused. */
+export function dispatchWindowDropClaims(
+  items: readonly WindowDropHighlightItem[],
   target: string | null,
   dropPoint: WindowDropPoint,
-  options?: {
-    readonly planOptions?: (claim: T) => WindowMoveDestinationsOptions
-    readonly onSuccess?: () => void
-  }
+  options?: { readonly onSuccess?: () => void }
 ): Promise<ClaimResult> | undefined {
-  if (claims.length === 0) {
+  if (items.length === 0) {
     return undefined
   }
   const sourceWindowKey = currentWindowKey()
   const planned: WindowMoveAction[] = []
-  for (const claim of claims) {
-    const action = planWindowMoveFromSnapshot(claim, target, {
-      ...options?.planOptions?.(claim),
+  for (const item of items) {
+    const action = planWindowMoveFromSnapshot(item.claim, target, {
+      ...item.availability,
       sourceWindowKey
     })
     if (action.action === 'refuse') {
@@ -74,6 +219,7 @@ export function dispatchWindowDropClaims<T extends Exclude<WindowClaim, { kind: 
     planned.push(action)
   }
 
+  const claims = items.map((item) => item.claim)
   const move =
     target === null
       ? claimWindowItems(claims, 'new-window', { dropPoint, sourceWindowKey })

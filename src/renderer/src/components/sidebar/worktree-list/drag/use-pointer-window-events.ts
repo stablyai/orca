@@ -5,6 +5,8 @@ import type {
   WorktreeStatusDropAtIndexArgs
 } from './drop-commit-context'
 import { commitWorktreePointerDrop } from './pointer-commit'
+import { hasPointerBeenReleased } from './header-drag-pointer-release'
+import { workspaceDropHighlightSource } from './sidebar-window-drop'
 import type { WorktreePointerDrag } from './row-state'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import {
@@ -31,12 +33,16 @@ export function useWorktreePointerDragWindowEvents(args: {
     onWorkspaceBoardDragPreviewCommit,
     onDropWorktreesOnWorkspaceBoard
   } = args
-  const { worktreePointerDragRef, clearWorktreeDrag } = args.runtime
+  const { worktreePointerDragRef, dropHighlight, clearWorktreeDrag } = args.runtime
 
   useEffect(() => {
     const handlePointerMove = (event: PointerEvent): void => {
       const drag = worktreePointerDragRef.current
       if (!drag || !matchesDragPointerMove(drag, event)) {
+        return
+      }
+      if (hasPointerBeenReleased(event)) {
+        clearWorktreeDrag()
         return
       }
       drag.currentX = event.clientX
@@ -50,6 +56,7 @@ export function useWorktreePointerDragWindowEvents(args: {
       }
       event.preventDefault()
       event.stopPropagation()
+      dropHighlight.update(event, workspaceDropHighlightSource(drag.pickedCopies))
       scheduleWorktreePointerDragFrame(drag)
     }
 
@@ -69,6 +76,7 @@ export function useWorktreePointerDragWindowEvents(args: {
       }
       event.preventDefault()
       event.stopPropagation()
+      dropHighlight.clear()
       commitWorktreePointerDrop({
         event,
         drag,
@@ -95,6 +103,14 @@ export function useWorktreePointerDragWindowEvents(args: {
       clearWorktreeDrag()
     }
 
+    const handleBlur = (): void => {
+      if (worktreePointerDragRef.current) {
+        clearWorktreeDrag()
+      } else {
+        dropHighlight.clear()
+      }
+    }
+
     addAppKeyListener('keydown', handleKeyDown)
     const stopTrackingPenContacts = trackIndependentPenContacts(
       () => worktreePointerDragRef.current
@@ -102,17 +118,20 @@ export function useWorktreePointerDragWindowEvents(args: {
     window.addEventListener('pointermove', handlePointerMove, { capture: true })
     window.addEventListener('pointerup', handlePointerUp, { capture: true })
     window.addEventListener('pointercancel', handlePointerCancel, { capture: true })
+    window.addEventListener('blur', handleBlur)
     return () => {
       removeAppKeyListener('keydown', handleKeyDown)
       stopTrackingPenContacts()
       window.removeEventListener('pointermove', handlePointerMove, { capture: true })
       window.removeEventListener('pointerup', handlePointerUp, { capture: true })
       window.removeEventListener('pointercancel', handlePointerCancel, { capture: true })
+      window.removeEventListener('blur', handleBlur)
     }
   }, [
     beginWorktreePointerDrag,
     clearWorktreeDrag,
     ctx,
+    dropHighlight,
     onDropWorktreesOnWorkspaceBoard,
     onWorkspaceBoardDragPreviewCommit,
     scheduleWorktreePointerDragFrame,

@@ -1,6 +1,7 @@
 import type { DragPointerSession } from './drag-pointer-match'
 import type { RootProjectHeaderDrag } from './root-project-header-drop'
 import type { PointerEvent, RefObject } from 'react'
+import type { WindowDropHighlightSource } from '@/lib/workspace/ownership/window-drop'
 
 import type {
   ProjectGroupHeaderDragBucketKey,
@@ -34,6 +35,7 @@ export type UseProjectGroupHeaderDragArgs = RootProjectHeaderDrag & {
   /** Drag a floating copy of the row, as workspace rows do, rather than lifting it in place. */
   floatingPreview?: boolean
   onWindowDrop?: (event: globalThis.PointerEvent, groupId: string) => boolean
+  getWindowDropSource?: (groupId: string) => WindowDropHighlightSource | null
 }
 
 export type ProjectGroupHeaderDragController = {

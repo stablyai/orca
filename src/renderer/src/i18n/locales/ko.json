@@ -35890,6 +35890,14 @@
       "reparentedTitle": "{{name}}이(가) 상위 항목과 함께 {{window}}(으)로 이동했습니다",
       "moveFailedNoActiveWorkspace": "새 창으로 이동하기 전에 워크스페이스를 선택하세요",
       "moveFailedArchived": "보관된 워크스페이스는 새 창에서 열 수 없습니다"
+    },
+    "dropHighlight": {
+      "dropHere": "여기에 놓기",
+      "dropNamed": "여기에 {{name}} 놓기",
+      "dropBots": "여기에 봇 {{count}}개 놓기",
+      "dropWorkspaces": "여기에 워크스페이스 {{count}}개 놓기",
+      "dropItems": "여기에 항목 {{count}}개 놓기",
+      "cannotDropHere": "여기에 놓을 수 없음"
     }
   },
   "ownership": {

@@ -36571,6 +36571,14 @@
       "reparentedTitle": "{{name}} se movió a {{window}} junto con su elemento principal",
       "moveFailedNoActiveWorkspace": "Selecciona un espacio de trabajo antes de moverlo a una ventana nueva",
       "moveFailedArchived": "Los espacios de trabajo archivados no se pueden abrir en una ventana nueva"
+    },
+    "dropHighlight": {
+      "dropHere": "Soltar aquí",
+      "dropNamed": "Soltar {{name}} aquí",
+      "dropBots": "Soltar {{count}} bots aquí",
+      "dropWorkspaces": "Soltar {{count}} espacios de trabajo aquí",
+      "dropItems": "Soltar {{count}} elementos aquí",
+      "cannotDropHere": "No se puede soltar aquí"
     }
   },
   "ownership": {
