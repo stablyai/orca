@@ -46,7 +46,7 @@ export function SlackWaitingStep({
           <p className="text-sm text-muted-foreground">
             {t(
               'bots.slack.setup.waitingAdmin',
-              'If your workspace needs an admin to approve new apps, {{name}} joins once they do. If they decline, Install again reuses the same app.',
+              'Slack may ask an admin to approve {{name}} first. Once they do, come back here and choose Install again or Get a new link.',
               { name: botName }
             )}
           </p>
@@ -55,7 +55,7 @@ export function SlackWaitingStep({
         <p className="text-sm text-muted-foreground">
           {t(
             'bots.slack.setup.waitingDetail',
-            'Finish in Slack. If your workspace needs an admin to approve new apps, {{name}} joins once they do. If they decline, Install again reuses the same app.',
+            'Finish in Slack. Slack may ask an admin to approve {{name}} first. Once they do, come back here and choose Install again or Get a new link.',
             { name: botName }
           )}
         </p>
