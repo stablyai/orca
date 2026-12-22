@@ -2,7 +2,14 @@
 export type BotAccessGrant = {
   botName: string
   /** identity: who the connector says they are (handle, real name or email), when asked from a request. */
-  people: readonly { id: string; name: string; identity?: string; role?: true; group?: true }[]
+  people: readonly {
+    id: string
+    name: string
+    identity?: string
+    app?: true
+    role?: true
+    group?: true
+  }[]
   connector: string
   /** The connector's workspace, when it has one, e.g. a Slack workspace. */
   workspace: string | null
