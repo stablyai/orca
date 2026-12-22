@@ -19,7 +19,7 @@ const PENDING_INPUT =
 const APPROVAL_CHOICES = [
   /^Yes, and always allow access to .+ from this project$/,
   /^Yes, and switch to auto mode · auto mode handles these prompts for you$/,
-  /^Yes, and switch to accept edits \(auto-approve file edits and common file commands\) for this session \(shift\+tab\)$/
+  /^Yes, and switch to accept edits \(auto-approve file edits and common file commands\) for this session(?:; Yes, and always allow access to .+ for this session)? \(shift\+tab\)$/
 ]
 
 function permissionRows(rows: string[]) {
@@ -47,7 +47,8 @@ function dialog(rows: string[]): Input | null {
     return header?.startsWith('Question 1/') ? 'empty' : 'later-page'
   }
   if (CODEX_APPROVAL.test(footer)) {
-    const choices = permissionRows(rows.slice(selected))
+    const first = rows.findLastIndex((row) => /^(?:› )?1\. Yes, proceed/.test(row))
+    const choices = permissionRows(rows.slice(first))
     return choices[0] === 'Yes, proceed (y)' &&
       choices.at(-1) ===
         'No, and tell Codex what to do differently (esc) Press enter to confirm or esc to cancel' &&

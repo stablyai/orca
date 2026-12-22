@@ -124,6 +124,21 @@ export const pendingInputs = [
     expected: null
   },
   {
+    name: 'editWithDirectory',
+    agent: 'claude',
+    lines: [
+      ' Do you want to create notes.txt?',
+      ' ❯ 1. Yes',
+      '   2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this',
+      '      session; Yes, and always allow access to ~/demo/repo',
+      '      for this session (shift+tab)',
+      '   3. No',
+      ' tab to amend · esc to cancel'
+    ],
+    draft: null,
+    expected: null
+  },
+  {
     name: 'multiPlain',
     agent: 'claude',
     lines: [

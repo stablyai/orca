@@ -72,7 +72,7 @@ export abstract class OrcaRuntimeWithContinuationGuard extends OrcaRuntimeWithAg
           : ('draft' as const)
       }
       if (screen.sequence < this.getPtyOutputSequence(ptyId)) {
-        return 'screen_unavailable' as const
+        return unknown()
       }
       if (input === 'empty') {
         return null
