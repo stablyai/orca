@@ -208,6 +208,10 @@ it('reuses one private installation ID and reconciles hooks on first login, rest
   expect(await title(external)).toBeDefined()
   const a = await login('first')
   expect((await readAntigravityHookStatus()).state).toBe('installed')
+  if (process.platform !== 'win32') {
+    const db = 'conversation_summaries.db'
+    expect(await fs.readlink(join(a.dir, cli, db))).toBe(join(app, db))
+  }
   const installation = await read(a.dir, cli, 'installation_id')
   expect(installation).toMatch(/^[a-f0-9-]{36}$/)
   expect(await title(a.dir)).toEqual(await title(external))
@@ -351,13 +355,15 @@ it('rejects linked Business destinations and clears invalid stale logins', async
   for (const target of [app, managed]) {
     const snapshot = async () =>
       Promise.all(
-        (await fs.readdir(target))
-          .sort()
-          .map(async (name) => [
+        (await fs.readdir(target)).sort().map(async (name) => {
+          const path = join(target, name)
+          const entry = await fs.lstat(path)
+          return [
             name,
-            (await fs.stat(join(target, name))).mode,
-            await read(target, name)
-          ])
+            entry.mode,
+            entry.isSymbolicLink() ? await fs.readlink(path) : await read(path)
+          ]
+        })
       )
     await fs.writeFile(join(target, token), credential('native'))
     await fs.writeFile(join(target, `${token}-unified`), 'other')
