@@ -12,6 +12,10 @@ import type {
   ImportHandoverStateResult
 } from '../protocol/daemon-handover-protocol'
 import { DaemonClient } from '../transport/client/daemon-client'
+import {
+  waitForRetiredHandoverProcessExit,
+  type RetiredHandoverTarget
+} from './daemon-process-exit-probe'
 import { automaticWorkMarkerPathFor } from '../admission/automatic-work-run-marker-store'
 import { legacyRestoreRecordsPathFor } from '../admission/legacy-restore-records'
 import {
@@ -68,17 +72,17 @@ export async function checkCanImportHandover(
   }
 }
 
-export function removePathsBestEffort(paths: readonly string[]): Promise<void[]> {
-  return Promise.all(paths.map((p) => rm(p, { force: true }).catch(() => {})))
-}
+export const removePathsBestEffort = (paths: readonly string[]): Promise<void[]> =>
+  Promise.all(paths.map((p) => rm(p, { force: true }).catch(() => {})))
 
 export async function retireLegacyHandoverSource(
-  legacyClient: DaemonClient,
+  legacyClient: Pick<DaemonClient, 'getDaemonIdentity' | 'request' | 'disconnect' | 'isConnected'>,
   legacy: { protocolVersion: number; pidPath: string; tokenPath: string; socketPath: string },
   launchNonce: string | undefined
 ): Promise<'retired' | 'retained' | 'unknown'> {
-  const complete = (client: DaemonClient) =>
+  const complete = (client: Pick<DaemonClient, 'request'>) =>
     client.request<CompleteHandoverRetirementResult>('completeHandoverRetirement', undefined, 5_000)
+  let retiredId = legacyClient.getDaemonIdentity()
   let reply
   try {
     reply = await complete(legacyClient)
@@ -90,11 +94,11 @@ export async function retireLegacyHandoverSource(
     const retry = new DaemonClient(legacy)
     try {
       await retry.ensureConnectedWithin(3_000)
-      const identity = retry.getDaemonIdentity()
-      if (identity?.launchNonce !== launchNonce) {
+      retiredId = retry.getDaemonIdentity()
+      if (retiredId?.launchNonce !== launchNonce) {
         return 'unknown'
       }
-      if (identity.retainedForChats) {
+      if (retiredId.retainedForChats) {
         return 'retained'
       }
       reply = await complete(retry)
@@ -107,6 +111,8 @@ export async function retireLegacyHandoverSource(
   if (reply?.retiring !== true) {
     return reply?.retainedForChats ? 'retained' : 'unknown'
   }
+  legacyClient.disconnect()
+  await waitForRetiredHandoverProcessExit(retiredId)
   return 'retired'
 }
 
@@ -235,7 +241,10 @@ export async function rebindCanonicalEndpoint(
 }
 
 export async function recoverAmbiguousSameProtocolHandover(params: {
-  incumbent: Pick<DaemonClient, 'request' | 'disconnect'>
+  incumbent: Pick<DaemonClient, 'request' | 'disconnect'> & {
+    getDaemonIdentity?: DaemonClient['getDaemonIdentity']
+  }
+  incumbentIdentity?: RetiredHandoverTarget
   stagedClient: Pick<DaemonClient, 'request' | 'disconnect'> & {
     ensureConnectedWithin?: DaemonClient['ensureConnectedWithin']
   }
@@ -278,16 +287,16 @@ export async function recoverAmbiguousSameProtocolHandover(params: {
   }
   // Mark incumbent retired BEFORE retiring/rebinding so a rebind throw never shuts down the staged owner.
   params.onIncumbentRetiring()
+  const identity = params.incumbentIdentity ?? params.incumbent.getDaemonIdentity?.()
   const retireReply = await params.incumbent
     .request<CompleteHandoverRetirementResult>('completeHandoverRetirement', undefined, 3_000)
     .catch(() => null)
-  if (retireReply?.retiring === true) {
-    params.onIncumbentRetirementAccepted?.()
-  }
+  void (retireReply?.retiring === true && params.onIncumbentRetirementAccepted?.())
   params.incumbent.disconnect()
   await rebindCanonicalEndpoint(params.stagedClient, params.target)
   await params.cleanupStaging()
   params.stagedClient.disconnect()
+  void (retireReply?.retiring === true && (await waitForRetiredHandoverProcessExit(identity)))
   trackHandover('handover_succeeded')
   return true
 }

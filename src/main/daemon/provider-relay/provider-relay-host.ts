@@ -1,4 +1,5 @@
 import { listedProviderRelayInfo, ProviderRelayChatIndex } from './provider-relay-chat-index'
+import { ok as assert } from 'node:assert'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import type * as protocol from '../protocol/daemon-provider-relay-protocol'
@@ -44,9 +45,7 @@ export class ProviderRelayHost {
   private readonly retention = new ProviderRelayEndedRetention<ProviderRelay>(
     (relay) => void (!relay.live && relay.closeState.settled && this.remove(relay))
   )
-  private readonly cap = new ProviderRelayDetachedCap((event, details) =>
-    this.options.log(event, details)
-  )
+  private readonly cap: ProviderRelayDetachedCap
   private readonly platform: NodeJS.Platform
   readonly windowsJobs: ProviderRelayWindowsJobs
   /** Windows relays only where a kill-on-close job can tie each agent's tree to this daemon. */
@@ -58,6 +57,7 @@ export class ProviderRelayHost {
   readonly toolRelayFront: DaemonToolRelayFront | null
 
   constructor(private readonly options: RelayHostOptions) {
+    this.cap = new ProviderRelayDetachedCap(options.log.bind(options))
     this.platform = options.platform ?? process.platform
     this.windowsJobs = new ProviderRelayWindowsJobs(this.platform, this.relays, () =>
       this.toolRelayFront?.refuseNewAgents()
@@ -276,11 +276,12 @@ export class ProviderRelayHost {
     fenceProof = false,
     callerClientId?: string
   ): protocol.ProviderRelayListResult {
+    assert(!this.disposed, 'Relay host disposed')
     const kept = this.toolRelayFront?.kept
     const relays = this.byChat
       .listed(this.relays, named, chatKeys)
       .map((r) => listedProviderRelayInfo(r, callerClientId, kept?.holds(r.relayId) === true))
-    const fenced = fenceProof && !this.disposed && this.daemonInstance
+    const fenced = fenceProof && this.daemonInstance
     return { ...(fenced && { spawnFencedThroughMs: this.spawnFence.advance() }), relays }
   }
 
@@ -316,9 +317,7 @@ export class ProviderRelayHost {
     return relay
   }
 
-  private registered(relay: ProviderRelay): boolean {
-    return this.relays.get(relay.relayId) === relay
-  }
+  private registered = (relay: ProviderRelay): boolean => this.relays.get(relay.relayId) === relay
 
   private removeIfFinished = (relay: ProviderRelay): void =>
     void (relay.finished && this.remove(relay))

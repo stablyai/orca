@@ -11,6 +11,7 @@ import {
   type AgentSessionOperationDecision,
   type AgentSessionOperationRow
 } from '../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
+import type { AgentSessionDeathEvidence } from '../../../../shared/agent-session/lifecycle/leases/agent-session-death-evidence'
 import {
   agentSessionLeaseIsReleased,
   agentSessionLeaseOwnerVerdict,
@@ -96,6 +97,8 @@ export type AgentSessionReserveResult = {
   record: AgentSessionRecord
   disposition: AgentSessionReserveDisposition
   operationRow: AgentSessionOperationRow
+  /** Released death evidence cleared by this reservation, kept in memory for pre-spawn rollback. */
+  priorDeathEvidence?: AgentSessionDeathEvidence | null
 }
 
 export function evaluateAgentSessionReserveOperation(
@@ -164,8 +167,7 @@ export function applyAgentSessionReservation(
   request: AgentSessionReserveRequest,
   leaseTtlMs: number,
   legacyIds: readonly string[] = []
-): {
-  record: AgentSessionRecord
+): Omit<AgentSessionReserveResult, 'operationRow' | 'disposition'> & {
   disposition: Exclude<AgentSessionReserveDisposition, 'replayed'>
 } {
   validateAgentSessionReservationInput(request)
@@ -213,12 +215,18 @@ export function applyAgentSessionReservation(
     ...(!existing.launchArgs && request.launchArgs ? { launchArgs: [...request.launchArgs] } : {}),
     ...(!existing.launchArgs && request.launchArgs ? { updatedAt: request.now } : {})
   }
-  return reserveAgentSessionOwner({
+  const priorDeath = agentSessionLeaseIsReleased(existing.lease)
+    ? existing.lease.deathEvidence
+    : null
+  const reserved = reserveAgentSessionOwner({
     record: pinned,
     expectedFence: request.expectedFence ?? existing.lease.runtimeFence,
     probe: request.probe,
     reservation
   })
+  return reserved.disposition === 'reserved' && priorDeath
+    ? { ...reserved, priorDeathEvidence: priorDeath }
+    : reserved
 }
 
 /** Refuse another record's current conversation, matching the pre-commit check.

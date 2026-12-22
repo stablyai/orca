@@ -1,15 +1,7 @@
 import { launchAccountFencedError } from '../providers/structured-agent-session-adapter-errors'
 import { readForkMarker, withForkMarker } from '../publication/history/agent-session-fork-marker'
-import {
-  settlePostAcquisitionAttachFailure,
-  settleUnsupportedReservation,
-  warnFailedProviderStart
-} from './structured-agent-session-attach-failure'
-import {
-  failedAcquisitionRefusal,
-  failedAcquisitionSettlement,
-  preSpawnFailureInWords
-} from './structured-agent-session-failed-create-refusal'
+import * as attachFailure from './structured-agent-session-attach-failure'
+import * as failedRefusal from './structured-agent-session-failed-create-refusal'
 import type * as Provider from '../providers/structured-agent-session-adapter'
 
 import type {
@@ -154,32 +146,35 @@ export async function performAttach(
     let acquisitionGeneration: string | null = null
     let launched: Parameters<AttachFlowInput['onAttached']>[3] = {}
     let owner: AttachedOwner = 'kept'
-    let reservedRecord: AgentSessionRecord | null = null
+    let reserved: Awaited<ReturnType<typeof store.reserveOwner>> | null = null
     let unsupportedReservationSettlementAttempted = false
     let replayed = false
     try {
-      const reserved = await withAgentSessionCreatePhase('reserve_owner', input.recordPhase, () =>
-        lock.commit(() =>
-          store.reserveOwner(
-            reserveRequestFor({
-              sessionId,
-              params,
-              authority: input.authority,
-              callerKey: input.callerKey,
-              fingerprint,
-              now: input.now(),
-              models: input.models
-            })
+      const reservation = await withAgentSessionCreatePhase(
+        'reserve_owner',
+        input.recordPhase,
+        () =>
+          lock.commit(() =>
+            store.reserveOwner(
+              reserveRequestFor({
+                sessionId,
+                params,
+                authority: input.authority,
+                callerKey: input.callerKey,
+                fingerprint,
+                now: input.now(),
+                models: input.models
+              })
+            )
           )
-        )
       )
-      record = reserved.record
-      replayed = reserved.disposition === 'replayed'
-      if (input.targetAccount && (replayed || reserved.disposition === 'retry-reservation')) {
+      record = reservation.record
+      replayed = reservation.disposition === 'replayed'
+      if (input.targetAccount && (replayed || reservation.disposition === 'retry-reservation')) {
         throw launchAccountFencedError()
       }
       // Recheck support after reservation; settle pending reservations invalidated by drift.
-      reservedRecord = record
+      reserved = reservation
       if (!supported(record)) {
         if (
           record.lease.claimStatus === 'reserved' &&
@@ -187,18 +182,18 @@ export async function performAttach(
           record.lease.reservedSpawnToken
         ) {
           unsupportedReservationSettlementAttempted = true
-          await settleUnsupportedReservation(input, record)
+          await attachFailure.settleUnsupportedReservation(input, record)
         }
         return unsupportedAgentSessionAttach()
       }
       if (
         replayed &&
-        reserved.operationRow.outcome.status !== 'pending' &&
-        reserved.operationRow.outcome.status !== 'succeeded'
+        reservation.operationRow.outcome.status !== 'pending' &&
+        reservation.operationRow.outcome.status !== 'succeeded'
       ) {
         const replay = resolveAgentSessionReplayOutcome({
           operationId: params.envelope.clientOperationId,
-          outcome: reserved.operationRow.outcome,
+          outcome: reservation.operationRow.outcome,
           reconstruct: () => null
         })
         if (replay.decision === 'refuse') {
@@ -207,7 +202,7 @@ export async function performAttach(
       }
       if (agentSessionLeaseAdmitsWriter(record.lease)) {
         // Keep the existing live owner.
-      } else if (replayed && reserved.operationRow.outcome.status === 'succeeded') {
+      } else if (replayed && reservation.operationRow.outcome.status === 'succeeded') {
         // Successful creates replay at rest after their child ends; next send starts another.
         owner = 'none'
       } else {
@@ -224,12 +219,14 @@ export async function performAttach(
         owner = 'acquired'
       }
     } catch (error) {
+      const reservedRecord = reserved?.record ?? null
       const wording = {
         record: reservedRecord ?? store.getRecord(sessionId),
         newSession: !params.providerHandle
       }
       const spawnToken = reservedRecord?.lease.reservedSpawnToken
       if (reservedRecord && spawnToken && !unsupportedReservationSettlementAttempted) {
+        const prior = reserved?.priorDeathEvidence
         try {
           await store.settleFailedAcquisition({
             sessionId,
@@ -237,7 +234,8 @@ export async function performAttach(
             spawnToken,
             callerKey: input.callerKey,
             operationId: params.envelope.clientOperationId,
-            ...failedAcquisitionSettlement(error, wording),
+            ...failedRefusal.failedAcquisitionSettlement(error, wording),
+            ...(prior ? { priorDeathEvidence: prior } : {}),
             now: input.now()
           })
         } catch (settlementError) {
@@ -248,9 +246,9 @@ export async function performAttach(
         }
       }
       input.onAcquisitionFailed?.(error)
-      const failed = failedAcquisitionRefusal(error, wording)
-      const thrown = failed ? error : preSpawnFailureInWords(error, wording)
-      warnFailedProviderStart(
+      const failed = failedRefusal.failedAcquisitionRefusal(error, wording)
+      const thrown = failed ? error : failedRefusal.preSpawnFailureInWords(error, wording)
+      attachFailure.warnFailedProviderStart(
         input.logger,
         sessionId,
         wording.record,
@@ -297,7 +295,7 @@ export async function performAttach(
         input.onPublish ? input.onPublish(attached, recordOutcome) : recordOutcome()
       )
     } catch (error) {
-      return settlePostAcquisitionAttachFailure(input, record, error)
+      return attachFailure.settlePostAcquisitionAttachFailure(input, record, error)
     }
 
     const fence = record.lease.runtimeFence

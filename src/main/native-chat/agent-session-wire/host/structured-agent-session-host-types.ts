@@ -5,10 +5,7 @@ import type { AgentJournalMessageItem } from '../../../../shared/agent-session/j
 import type * as usageLimitAccounts from '../recovery/structured-agent-session-usage-limit-account-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkerDockPresence } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
-import type {
-  AgentModelCatalogSource,
-  AgentModelCatalogService
-} from '../../agent-model-catalog/agent-model-catalog-service-contract'
+import type * as ModelCatalog from '../../agent-model-catalog/agent-model-catalog-service-contract'
 import type { StructuredAgentSessionDeliveryLoop } from '../delivery/structured-agent-session-delivery-loop'
 import type { StructuredAgentSessionIdleSweepDeps } from '../termination/structured-agent-session-idle-sweep'
 import type * as OpenTypes from './structured-agent-session-conversation-open'
@@ -28,15 +25,9 @@ import type { SubmissionRejectionFact } from '../../../../shared/agent-session/f
 import type { AgentSessionOwnerProbe as OwnerProbe } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type {
-  AgentSessionAccountHome as AccountHome,
-  SwitchAccountHomeResolver
-} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type * as AccountHomes from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { UsageLimitAccountScope } from '../recovery/structured-agent-session-usage-limit-account-scope'
-import type {
-  AgentSessionNamingError,
-  AgentSessionStatusSummary
-} from '../../../../shared/agent-session/agent-session-wire'
+import type * as Wire from '../../../../shared/agent-session/agent-session-wire'
 import type { JournalWriterCommit } from '../../agent-session-journal/journal-writer-changes'
 import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
@@ -122,13 +113,13 @@ export type StructuredAgentSessionProviderChild = StructuredAgentSessionProvider
   /** Launch-time permission mode, memory-only (updated if a first-start Auto falls back to Ask). */
   permissionMode?: AgentChatPermissionChoice
   /** The account home it was launched under, in memory only; absent when its adapter reports none. */
-  readonly accountHome?: AccountHome
+  readonly accountHome?: AccountHomes.AgentSessionAccountHome
   /** The saved account it launched on, when its home can't tell (memory only). */
   readonly accountKey?: string
   /** Selection it was prepared for, when a failed restore leaves `accountKey` elsewhere (memory only). */
   readonly accountTarget?: string
   /** The launch source that may publish observations for this child. */
-  readonly catalogSource?: AgentModelCatalogSource
+  readonly catalogSource?: ModelCatalog.AgentModelCatalogSource
   /** Read adapter-held sends at each decision. */
   readonly heldSends?: () => ReadonlySet<string> | undefined
   readonly exitObservation?: DeferredStructuredAgentSessionEventSink['exitObservation']
@@ -157,6 +148,8 @@ export type StructuredAgentSessionEndedChild = StructuredAgentSessionProviderChi
     endedBeforeAcquire?: true
     /** Relay connection dropped before exit was observed from the agent itself. */
     outcomeLost?: true
+    /** Provider close proved the relayed process tree exited. */
+    treeExited?: true
     startedFor?: string
     observedAt?: number
     /** Order exit against acceptance; requested closes retain their original Stop boundary. */
@@ -182,7 +175,9 @@ export type StructuredAgentSessionHostSession = {
   operationalRevision?: number
   restartSelection?: Provider.RestartSelection
   /** One live restart action owns progress. */
-  restartResume?: NonNullable<AgentSessionStatusSummary['restartResume']> & { operationId: string }
+  restartResume?: NonNullable<Wire.AgentSessionStatusSummary['restartResume']> & {
+    operationId: string
+  }
 }
 
 export type StructuredAgentSessionHostDeps = {
@@ -200,6 +195,7 @@ export type StructuredAgentSessionHostDeps = {
   claimKeyId: string
   probeOwner?: (record: AgentSessionRecord) => Promise<OwnerProbe>
   probeOwners?: (records: readonly AgentSessionRecord[]) => Promise<Map<string, OwnerProbe>>
+  observeRecordedRelayExit?: (record: AgentSessionRecord) => Promise<'gone' | 'kept' | 'unknown'>
   /** Request recovery exit only; lease release needs a later proven-absent probe. */
   stopOwnerProcess?: (pid: number, signal: 'SIGTERM' | 'SIGKILL') => void
   /** null means process enumeration is unsupported, never empty. */
@@ -212,7 +208,7 @@ export type StructuredAgentSessionHostDeps = {
     provider: AgentSessionRecord['provider']
   ) => Promise<Record<string, string> | undefined> | Record<string, string> | undefined
   /** The account `agent` launches under in this chat's location, for a queued cross-agent send. */
-  resolveSwitchAccountHome?: SwitchAccountHomeResolver
+  resolveSwitchAccountHome?: AccountHomes.SwitchAccountHomeResolver
   /** Release gate for send-bound agent selections; production uses the shared gate. */
   isProviderSwitchReleased?: () => boolean
   /** Execution-host path for a new floating session. */
@@ -235,7 +231,7 @@ export type StructuredAgentSessionHostDeps = {
     /** The hold scope of a launch at `home` and its polled usage; undefined when it can't hold. */
     accountUsage?: (
       provider: AgentSessionRecord['provider'],
-      home: AccountHome
+      home: AccountHomes.AgentSessionAccountHome
     ) => Promise<UsageLimitAccountScope | undefined>
     /** Synchronous witness of every source `accountUsage` reads; an attribution holds while it does. */
     accountWitness?: (provider: AgentSessionRecord['provider']) => string
@@ -245,7 +241,10 @@ export type StructuredAgentSessionHostDeps = {
     /** Normalizes a persisted hit account ID (e.g. a prior-boot direct login) before attribution. */
     normalizeHitAccountId?: (provider: AgentSessionRecord['provider'], accountId: string) => string
     /** Fallback hit identity for a pre-fix cut whose launch recorded no `accountId`. */
-    legacyHitAccountId?: (record: AgentSessionRecord, home: AccountHome) => string | undefined
+    legacyHitAccountId?: (
+      record: AgentSessionRecord,
+      home: AccountHomes.AgentSessionAccountHome
+    ) => string | undefined
     /** A saved account's name for the person, as the row shows it. */
     accountLabel?: (
       provider: AgentSessionRecord['provider'],
@@ -308,13 +307,13 @@ export type StructuredAgentSessionHostDeps = {
   ) => void
   /** replay distinguishes restored/projected state from fresh journal events. */
   onSessionStatusChanged?: (
-    summary: AgentSessionStatusSummary,
+    summary: Wire.AgentSessionStatusSummary,
     options: StructuredAgentSessionStatusObserverOptions
   ) => void
   /** Publishes held sessions; absent means no structured sessions in status-store readers. */
   statusSink?: StructuredAgentSessionStatusSink
   /** Absent catalog reads return unknown. */
-  modelCatalog?: AgentModelCatalogService
+  modelCatalog?: ModelCatalog.AgentModelCatalogService
   /** A bot's look-around or tidy-up launches and runs its turns asking, whatever its chat chose. */
   isReadOnlySession?: (sessionId: string) => boolean
   /** An ephemeral session saves no provider history on disk, so usage-limit auto-continue skips it. */
@@ -327,7 +326,7 @@ export type StructuredAgentSessionHostDeps = {
   launchAccountHome?: (
     record: AgentSessionRecord,
     purpose?: 'read' | 'identity'
-  ) => Promise<AccountHome | null>
+  ) => Promise<AccountHomes.AgentSessionAccountHome | null>
   /** The MCP servers a chat's agent launched with from Orca (a bot's own, the host list's), against
    *  what its next launch would get; a chat that got none never refreshes for tools. */
   launchTools?: {
@@ -362,7 +361,7 @@ export type QuietTurnEnd = (id: string, out: 'success' | 'failure', ul?: boolean
 export type SetUserConversationName = StructuredAgentSessionConversationNaming['setUserName']
 
 /** Published only while the chat is still named forName. */
-export type StructuredChatNamingFailure = AgentSessionNamingError & { forName: string }
+export type StructuredChatNamingFailure = Wire.AgentSessionNamingError & { forName: string }
 
 export type StructuredAgentSessionConversationNaming = {
   publishName: (workspaceId: string, sessionId: string) => void

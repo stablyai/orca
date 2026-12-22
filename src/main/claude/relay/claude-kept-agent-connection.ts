@@ -322,13 +322,14 @@ export async function openKeptClaudeAgentConnection(
     },
     executableMissing: false,
     get exitVerdict() {
-      const verdict = managed.rootVerdict === 'exited' ? 'exited' : 'live'
+      const root = managed.rootVerdict === 'exited' ? 'exited' : 'live'
+      const tree =
+        root === 'exited'
+          ? (managed.lastCloseResult?.tree ??
+            (child.closeState().isCloseUnproven ? 'unverifiable' : 'exited'))
+          : 'live'
       const outcomeLost = Boolean(managed.exitStatus?.outcomeLost || child.outcomeLost)
-      return {
-        root: verdict,
-        tree: verdict,
-        ...(outcomeLost ? { outcomeLost: true as const } : {})
-      } as const
+      return { root, tree, ...(outcomeLost ? { outcomeLost: true as const } : {}) } as const
     },
     pauseReading: () => {
       if (!closing && !terminalError) {

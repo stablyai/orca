@@ -1,8 +1,12 @@
 import { closeStructuredAgentSessionHandovers } from '../delivery/structured-agent-session-handing-over'
 import {
   agentSessionLeaseIsReleased,
-  agentSessionLeasePossiblyWriting
+  agentSessionLeasePossiblyWriting,
+  agentSessionOwnerObservationVerdict
 } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import { agentSessionRunPlacement } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
+import { startSpan } from '../../../observability/tracer'
+import { releasedRelayExitCandidate } from '../../../runtime/agent-session/ownership/agent-session-released-relay-exit-transition'
 import type { StructuredAgentSessionConversations } from '../host/structured-agent-session-conversations'
 import type { StructuredAgentSessionStopEnding } from './structured-agent-session-host-stop-event'
 import type {
@@ -14,10 +18,14 @@ import type { StructuredAgentSessionHostRuntimeState } from '../host/structured-
 import { stopAgentSessionProviderRoot } from './structured-agent-session-provider-exit-proof'
 
 export async function stopWorkspaceSleepChat(input: {
-  deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'adapter' | 'logger'>
+  deps: Pick<
+    StructuredAgentSessionHostDeps,
+    'store' | 'adapter' | 'logger' | 'observeRecordedRelayExit'
+  >
   sessions: StructuredAgentSessionConversations
   stopAgent: (sessionId: string, ending: StructuredAgentSessionStopEnding) => Promise<void>
   sessionId: string
+  workspaceId: string
   fence: number
   child: StructuredAgentSessionProviderChild | null | undefined
   owned: boolean
@@ -25,8 +33,9 @@ export async function stopWorkspaceSleepChat(input: {
 }): Promise<boolean> {
   const { deps, sessions, sessionId, child } = input
   let ownedStopped = false
+  let relayVerdict: 'gone' | 'kept' | 'unknown' | 'not-checked' = 'not-checked'
   try {
-    deps.store.requireWritableRecord(sessionId)
+    const record = deps.store.requireWritableRecord(sessionId)
     if (child) {
       await input.stopAgent(sessionId, { cause: 'user-close' })
     } else if (input.owned) {
@@ -64,6 +73,28 @@ export async function stopWorkspaceSleepChat(input: {
           })
         }
       }
+    } else if (deps.observeRecordedRelayExit && record.lease.runtimeFence === input.fence) {
+      const placement = releasedRelayExitCandidate(record)
+      if (placement) {
+        relayVerdict = 'unknown'
+        relayVerdict = await deps.observeRecordedRelayExit(record)
+        if (relayVerdict === 'gone') {
+          await deps.store.updateRecord(
+            sessionId,
+            {
+              kind: 'released-relay-exit-observed',
+              fence: input.fence,
+              placement,
+              observedAt: input.now()
+            },
+            () => {
+              if (sessions.get(sessionId)?.child || deps.adapter.hasOwnedAcquisition?.(sessionId)) {
+                throw new Error('agent_session_ownership_unknown')
+              }
+            }
+          )
+        }
+      }
     }
   } catch (error) {
     deps.logger.warn('workspace chat stop was not proven', {
@@ -81,7 +112,19 @@ export async function stopWorkspaceSleepChat(input: {
     sameProviderChild(ended, child)
   const alreadyStopped =
     after?.lease.runtimeFence === input.fence && workspaceSleepChatAtRest(deps, sessions, sessionId)
-  return childStopped || ownedStopped || alreadyStopped
+  const stopped = childStopped || ownedStopped || alreadyStopped
+  if (!stopped) {
+    startSpan('workspace.sleep.chat-stop-unverifiable', {
+      attributes: {
+        sessionId,
+        workspaceId: input.workspaceId,
+        leaseVerdict: after ? agentSessionOwnerObservationVerdict(after.lease) : 'missing',
+        relayVerdict,
+        placementKind: after ? (agentSessionRunPlacement(after)?.kind ?? 'none') : 'none'
+      }
+    }).end()
+  }
+  return stopped
 }
 
 /** Release alone cannot prove a restarted root stopped; require exit evidence or a never-acquired

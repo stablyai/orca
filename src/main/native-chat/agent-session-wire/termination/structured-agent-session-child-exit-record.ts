@@ -4,6 +4,7 @@ import type { StructuredAgentSessionEndedEvent } from '../providers/structured-a
 export type StructuredAgentSessionChildExit = {
   deathEvidenceKind?: 'kill-delivered'
   outcomeLost?: true
+  treeExited?: true
   heldSends?: ReadonlySet<string>
   expected: boolean
   /** Log only; failure supplies user-facing wording. */
@@ -23,6 +24,7 @@ export function structuredAgentSessionEndedEventExit(
     expected: event.cause === 'requested-close',
     ...(event.deathEvidenceKind ? { deathEvidenceKind: event.deathEvidenceKind } : {}),
     ...(event.outcomeLost ? { outcomeLost: true as const } : {}),
+    ...(event.treeExited ? { treeExited: true as const } : {}),
     reason: event.reason,
     ...(event.failure ? { failure: event.failure } : {}),
     ...(event.observedAt === undefined ? {} : { observedAt: event.observedAt }),
