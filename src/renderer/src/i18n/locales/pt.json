@@ -35397,7 +35397,9 @@
         "noMatchWithGroupsDetail": "Aqui aparecem os grupos dos quais {{name}} participa e as pessoas que o bot já viu em {{org}}.",
         "outsidersWithGroups": "As demais pessoas de {{org}} que não fazem parte de {{groups}} são informadas de que só o proprietário e as pessoas convidadas podem fazer pedidos.",
         "groupNoteOne": "Os membros de {{groups}} podem fazer pedidos a {{name}} usando uma menção com @ nesse grupo. Não podem enviar mensagens diretas ao bot nem aprovar ações.",
-        "groupNoteMany": "Os membros de {{groups}} podem fazer pedidos a {{name}} usando uma menção com @ nesses grupos. Não podem enviar mensagens diretas ao bot nem aprovar ações."
+        "groupNoteMany": "Os membros de {{groups}} podem fazer pedidos a {{name}} usando uma menção com @ nesses grupos. Não podem enviar mensagens diretas ao bot nem aprovar ações.",
+        "hearAppsFeishu": "Para receber as menções de {{names}}, ative “Receive mentions from other bots and users” nas <permissions>permissões de Feishu</permissions>",
+        "hearAppsLark": "Para receber as menções de {{names}}, ative “Receive mentions from other bots and users” nas <permissions>permissões de Lark</permissions>"
       },
       "connection": {
         "diagnosticsCopied": "Diagnóstico copiado para a área de transferência",

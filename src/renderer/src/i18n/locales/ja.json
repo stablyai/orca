@@ -34905,7 +34905,9 @@
         "noMatchWithGroupsDetail": "{{name}} が参加しているグループと、{{org}} で認識したユーザーがここに表示されます。",
         "outsidersWithGroups": "{{org}} で {{groups}} に所属していない他のユーザーには、オーナーまたは招待された人だけが質問できると案内されます。",
         "groupNoteOne": "{{groups}} のメンバーは誰でも、そのグループで {{name}} を @メンションして質問できます。DM の送信や操作の承認はできません。",
-        "groupNoteMany": "{{groups}} のメンバーは誰でも、各グループで {{name}} を @メンションして質問できます。DM の送信や操作の承認はできません。"
+        "groupNoteMany": "{{groups}} のメンバーは誰でも、各グループで {{name}} を @メンションして質問できます。DM の送信や操作の承認はできません。",
+        "hearAppsFeishu": "{{names}} からのメンションを受け取るには、<permissions>Feishu の権限設定</permissions>で「Receive mentions from other bots and users」を有効にしてください",
+        "hearAppsLark": "{{names}} からのメンションを受け取るには、<permissions>Lark の権限設定</permissions>で「Receive mentions from other bots and users」を有効にしてください"
       },
       "connection": {
         "diagnosticsCopied": "診断情報をクリップボードにコピーしました",

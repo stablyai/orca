@@ -34626,7 +34626,9 @@
         "noMatchWithGroupsDetail": "Burada {{name}} botunun üyesi olduğu gruplar ve {{org}} içinde gördüğü kişiler görünür.",
         "outsidersWithGroups": "{{org}} içinde {{groups}} dışında kalan diğer herkese yalnızca bot sahibinin veya davet edilen kişilerin istekte bulunabileceği bildirilir.",
         "groupNoteOne": "{{groups}} grubundaki herkes grupta @ ile {{name}} botundan bahsederek istekte bulunabilir. Bota özel mesaj gönderemez veya işlemleri onaylayamaz.",
-        "groupNoteMany": "{{groups}} gruplarındaki herkes bu gruplarda @ ile {{name}} botundan bahsederek istekte bulunabilir. Bota özel mesaj gönderemez veya işlemleri onaylayamaz."
+        "groupNoteMany": "{{groups}} gruplarındaki herkes bu gruplarda @ ile {{name}} botundan bahsederek istekte bulunabilir. Bota özel mesaj gönderemez veya işlemleri onaylayamaz.",
+        "hearAppsFeishu": "{{names}} bahsetmelerini almak için <permissions>Feishu izinleri</permissions> bölümünde “Receive mentions from other bots and users” iznini etkinleştirin",
+        "hearAppsLark": "{{names}} bahsetmelerini almak için <permissions>Lark izinleri</permissions> bölümünde “Receive mentions from other bots and users” iznini etkinleştirin"
       },
       "connection": {
         "diagnosticsCopied": "Tanılama verileri panoya kopyalandı",

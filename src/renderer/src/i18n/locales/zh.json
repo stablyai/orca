@@ -34764,7 +34764,9 @@
         "noMatchWithGroupsDetail": "这里会显示 {{name}} 所在的群组，以及它在 {{org}} 中见过的人员。",
         "outsidersWithGroups": "{{org}} 中不属于 {{groups}} 的其他人会收到提示，告知只有所有者或受邀者可以提问。",
         "groupNoteOne": "{{groups}} 的所有成员都可以在该群组中 @{{name}} 提问，但不能给它发私信或批准操作。",
-        "groupNoteMany": "{{groups}} 的所有成员都可以在这些群组中 @{{name}} 提问，但不能给它发私信或批准操作。"
+        "groupNoteMany": "{{groups}} 的所有成员都可以在这些群组中 @{{name}} 提问，但不能给它发私信或批准操作。",
+        "hearAppsFeishu": "要接收 {{names}} 的 @ 消息，请在 <permissions>飞书权限设置</permissions>中开启“获取群组中其他机器人和用户@当前机器人的消息”（Receive mentions from other bots and users）",
+        "hearAppsLark": "要接收 {{names}} 的 @ 消息，请在 <permissions>Lark 权限设置</permissions>中开启“获取群组中其他机器人和用户@当前机器人的消息”（Receive mentions from other bots and users）"
       },
       "connection": {
         "diagnosticsCopied": "诊断信息已复制到剪贴板",

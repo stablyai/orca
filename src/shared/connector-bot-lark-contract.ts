@@ -159,4 +159,6 @@ export type ConnectorLarkPeopleResult = {
   groups?: ConnectorLarkGroup[]
   complete?: boolean
 }
+/** Whether the app may hear other apps in groups; absent when Feishu/Lark didn't say. */
+export type ConnectorLarkHearsAppsResult = { hearsApps?: boolean }
 export type ConnectorLarkDiagnosticsResult = { json: string }

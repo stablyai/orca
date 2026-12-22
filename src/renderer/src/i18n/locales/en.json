@@ -34923,7 +34923,9 @@
         "noMatchWithGroupsDetail": "Groups {{name}} is in and people it has seen in {{org}} appear here.",
         "outsidersWithGroups": "Everyone else in {{org}} outside {{groups}} is told that only the owner or invited people can ask.",
         "groupNoteOne": "Everyone in {{groups}} can ask by @mentioning {{name}} in that group. They can’t message it directly or approve actions.",
-        "groupNoteMany": "Everyone in {{groups}} can ask by @mentioning {{name}} in those groups. They can’t message it directly or approve actions."
+        "groupNoteMany": "Everyone in {{groups}} can ask by @mentioning {{name}} in those groups. They can’t message it directly or approve actions.",
+        "hearAppsFeishu": "To hear {{names}}, turn on “Receive mentions from other bots and users” in <permissions>Feishu permissions</permissions>",
+        "hearAppsLark": "To hear {{names}}, turn on “Receive mentions from other bots and users” in <permissions>Lark permissions</permissions>"
       },
       "connection": {
         "diagnosticsCopied": "Diagnostics copied to clipboard",

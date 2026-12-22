@@ -34745,7 +34745,9 @@
         "noMatchWithGroupsDetail": "這裡會顯示 {{name}} 所在的群組，以及它曾在 {{org}} 中見過的人員。",
         "outsidersWithGroups": "{{org}} 中不屬於 {{groups}} 的其他人會收到提示，說明只有擁有者或受邀人員可以提問。",
         "groupNoteOne": "{{groups}} 中的所有人都可以在該群組中 @ 提及 {{name}} 來提問，但無法私訊它或核准操作。",
-        "groupNoteMany": "{{groups}} 中的所有人都可以在這些群組中 @ 提及 {{name}} 來提問，但無法私訊它或核准操作。"
+        "groupNoteMany": "{{groups}} 中的所有人都可以在這些群組中 @ 提及 {{name}} 來提問，但無法私訊它或核准操作。",
+        "hearAppsFeishu": "要接收 {{names}} 的 @ 訊息，請在 <permissions>Feishu 權限設定</permissions>中開啟「獲取群組中其他機器人和用戶@當前機器人的消息」（Receive mentions from other bots and users）",
+        "hearAppsLark": "要接收 {{names}} 的 @ 訊息，請在 <permissions>Lark 權限設定</permissions>中開啟「獲取群組中其他機器人和用戶@當前機器人的消息」（Receive mentions from other bots and users）"
       },
       "connection": {
         "diagnosticsCopied": "已將診斷資訊複製到剪貼簿",
