@@ -572,7 +572,7 @@ it.skipIf(process.platform === 'win32')(
     })
     await proof
     expect(timedOutEnv.GROK_HOME).toBeUndefined()
-    expect(footprintReads()).toBe(0)
+    expect(footprintReads()).toBe(1)
     expect(store.getSettings().agentHookAdmission).toBeUndefined()
   }
 )
@@ -720,6 +720,8 @@ it.skipIf(process.platform === 'win32')(
   'keeps login-only homes private when a hook is found there',
   async () => {
     const dir = makeTempDir('orca-birth-existing-')
+    vi.stubEnv('HOME', dir)
+    vi.stubEnv('XDG_CONFIG_HOME', dir)
     const shell = join(dir, 'shell')
     mkdirSync(join(dir, 'hooks'))
     writeFileSync(join(dir, 'hooks', 'orca-status.json'), '{}')
@@ -733,5 +735,29 @@ it.skipIf(process.platform === 'win32')(
     await startAgentHookBirthProof(store, { rootTrace: 'absent' })
     expect(store.getSettings().agentHookAdmission).toBeUndefined()
     expect([process.env.GROK_HOME, process.env.KIRO_HOME]).toEqual([undefined, undefined])
+  }
+)
+
+it.each(['terminal', 'chat'] as const)(
+  'honors %s submitted three seconds into an eight-second check',
+  async (agentDefaultSurface) => {
+    const store = createAsyncTestStore(makeTempDir('orca-birth-slow-'))
+    const footprint = Promise.withResolvers<LocalAgentHookFootprint>()
+    vi.useFakeTimers()
+    const proof = startAgentHookBirthProof(store, {
+      rootTrace: 'absent',
+      readFootprint: () => footprint.promise
+    })
+    await vi.advanceTimersByTimeAsync(3000)
+    store.updateSettings({ agentDefaultSurface })
+    store.updateOnboarding({ closedAt: 1 })
+    expect(advanceAgentHookAdmission(store)).toBeNull()
+    await vi.advanceTimersByTimeAsync(5000)
+    footprint.resolve('absent')
+    await proof
+    expect(readAgentHookAdmissionPhase(store.getSettings())).toBe(
+      agentDefaultSurface === 'chat' ? 'settled' : 'awaiting_launch'
+    )
+    expect(store.getSettings().agentStatusHooksEnabled).toBe(agentDefaultSurface === 'terminal')
   }
 )

@@ -139,59 +139,67 @@ export function parseLoginShellAgentHomeProbeResult(result: {
   return normalized ? { status: 'set', value: normalized } : { status: 'unknown' }
 }
 
-async function probeLoginShellAgentHomeForBirthProof(
-  envName: AgentHomeEnvName,
-  options: { signal?: AbortSignal; timeoutMs?: number }
-): Promise<LoginShellAgentHomeProbe> {
-  const { signal, timeoutMs = AGENT_HOME_PROBE_TIMEOUT_MS } = options
+export async function adoptLoginShellAgentHomesForBirthProof(
+  env: NodeJS.ProcessEnv,
+  {
+    signal,
+    timeoutMs = AGENT_HOME_PROBE_TIMEOUT_MS
+  }: { signal?: AbortSignal; timeoutMs?: number } = {}
+): Promise<boolean> {
+  const names = (['GROK_HOME', 'KIRO_HOME'] as const).filter((name) => !env[name])
+  if (process.platform === 'win32' || !names.length) {
+    return true
+  }
   if (signal?.aborted || timeoutMs <= 0) {
-    return { status: 'unknown' }
+    return false
   }
   try {
     const shell = resolveLoginShell()
     const shellName = basename(shell)
     const mode = shellName === 'sh' || shellName === 'dash' ? '-c' : '-lc'
-    // Print a completion marker after printenv so failed shell startup is never misread as unset.
-    const command =
-      shellName === 'fish'
-        ? `printenv ${envName}; set -l _orca_s $status; printf '${AGENT_HOME_PROBE_DONE_MARKER}'; exit $_orca_s`
-        : `_orca_s=0; printenv ${envName} || _orca_s=$?; printf '${AGENT_HOME_PROBE_DONE_MARKER}'; exit $_orca_s`
+    // NUL cannot occur in an environment value. Keep each printenv exit status with its record.
+    const command = names
+      .map((name) => {
+        const read =
+          shellName === 'fish'
+            ? `printenv ${name}; set -l _orca_s $status`
+            : `_orca_s=0; printenv ${name} || _orca_s=$?`
+        return `${read}; printf '${AGENT_HOME_PROBE_DONE_MARKER}\\000%s\\000' "$_orca_s"`
+      })
+      .join('; ')
     const result = await runProcess({
       program: shell,
       args: [mode, command],
       timeoutMs,
-      maxOutputBytes: AGENT_HOME_MAX_LENGTH * 2,
+      maxOutputBytes: AGENT_HOME_MAX_LENGTH * 4,
       killOnOutputLimit: true,
       ...(signal ? { signal } : {})
     })
-    return signal?.aborted ? { status: 'unknown' } : parseLoginShellAgentHomeProbeResult(result)
-  } catch {
-    return { status: 'unknown' }
-  }
-}
-
-export async function adoptLoginShellAgentHomesForBirthProof(
-  env: NodeJS.ProcessEnv = process.env,
-  options: { signal?: AbortSignal; timeoutMs?: number } = {}
-): Promise<boolean> {
-  if (process.platform === 'win32') {
-    return true
-  }
-  const { signal } = options
-  const results = await Promise.all(
-    (['GROK_HOME', 'KIRO_HOME'] as const)
-      .filter((name) => !env[name])
-      .map(async (name) => {
-        const probe = await probeLoginShellAgentHomeForBirthProof(name, options)
-        if (signal?.aborted) {
-          return false
-        }
-        if (probe.status === 'set' && !env[name]) {
-          env[name] = probe.value
-          return true
-        }
-        return probe.status === 'unset' || Boolean(env[name])
+    const fields = result.stdout.split('\0')
+    if (
+      signal?.aborted ||
+      result.code !== 0 ||
+      fields.length !== names.length * 2 + 1 ||
+      fields.at(-1) !== ''
+    ) {
+      return false
+    }
+    return names.every((name, index) => {
+      const status = fields[index * 2 + 1]
+      if (status !== '0' && status !== '1') {
+        return false
+      }
+      const probe = parseLoginShellAgentHomeProbeResult({
+        ...result,
+        stdout: fields[index * 2],
+        code: Number(status)
       })
-  )
-  return !signal?.aborted && results.every(Boolean)
+      if (probe.status === 'set') {
+        env[name] = probe.value
+      }
+      return probe.status !== 'unknown'
+    })
+  } catch {
+    return false
+  }
 }

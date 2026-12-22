@@ -13,7 +13,7 @@ import type {
 } from './local-agent-hook-footprint'
 import { orcaRootTraceAtEntry, type OrcaRootTrace } from './orca-root-trace'
 
-const FOOTPRINT_WAIT_MS = 2_000
+const FOOTPRINT_WAIT_MS = 10_000
 
 let pendingProof: Promise<void> | null = null
 
@@ -95,6 +95,7 @@ async function commitAdmission(
 ): Promise<void> {
   const patch = { ...waiting }
   const barrier = pendingProof
+  let admitted = false
   let decided = false
   try {
     await store.updateSettingsAndFlush(patch, {
@@ -116,12 +117,13 @@ async function commitAdmission(
             ? { version: 3, phase: 'awaiting_launch' }
             : { version: 3, phase: 'settled', autoOff: true }
         }
-        return !!birthEnv || decided
+        admitted = !!birthEnv || decided
+        return admitted
       },
       // Listeners must see the committed decision without the tentative-write hold.
       onCommitted: () => {
         for (const name of ['GROK_HOME', 'KIRO_HOME'] as const) {
-          if (birthEnv?.[name] && !process.env[name]) {
+          if (admitted && birthEnv?.[name] && !process.env[name]) {
             process.env[name] = birthEnv[name]
           }
         }
@@ -188,28 +190,6 @@ function withinWait(
   })
 }
 
-async function readFootprintAfterLoginShellHomes(
-  deadline: number,
-  signal: AbortSignal,
-  adoptHomes: ((options: BirthProofAdoptOptions) => Promise<boolean>) | undefined,
-  readFootprint: (options: LocalAgentHookFootprintOptions) => Promise<LocalAgentHookFootprint>
-): Promise<LocalAgentHookFootprint> {
-  if (adoptHomes) {
-    const adopted = await adoptHomes({
-      signal,
-      timeoutMs: Math.max(0, deadline - performance.now())
-    })
-    if (!adopted || signal.aborted) {
-      return 'unknown'
-    }
-  }
-  const remainingMs = deadline - performance.now()
-  if (remainingMs <= 0 || signal.aborted) {
-    return 'unknown'
-  }
-  return readFootprint({ timeoutMs: remainingMs })
-}
-
 export function startAgentHookBirthProof(
   store: BirthProofStore,
   options: BirthProofOptions = {}
@@ -227,28 +207,38 @@ export function startAgentHookBirthProof(
   }
   const env = { ...process.env }
   const waitMs = options.waitMs ?? FOOTPRINT_WAIT_MS
-  const adoptHomes =
-    options.adoptLoginShellHomes ??
-    (options.readFootprint
-      ? undefined
-      : async (adoptOptions: BirthProofAdoptOptions) =>
-          (await import('./agent-home-login-shell')).adoptLoginShellAgentHomesForBirthProof(
-            env,
-            adoptOptions
-          ))
   const readFootprint =
     options.readFootprint ??
-    (async (footprintOptions: LocalAgentHookFootprintOptions) =>
-      (await import('./local-agent-hook-footprint')).readLocalAgentHookFootprint({
-        ...footprintOptions,
-        env
-      }))
+    (async (input: LocalAgentHookFootprintOptions) =>
+      (await import('./local-agent-hook-footprint')).readLocalAgentHookFootprint(input))
   return trackAgentHookBirthProof(
-    withinWait(
-      (signal, deadline) =>
-        readFootprintAfterLoginShellHomes(deadline, signal, adoptHomes, readFootprint),
-      waitMs
-    ).then(async (footprint) => {
+    withinWait(async (signal, deadline) => {
+      const adoptHomes =
+        options.adoptLoginShellHomes ??
+        (options.readFootprint
+          ? undefined
+          : (await import('./agent-home-login-shell')).adoptLoginShellAgentHomesForBirthProof.bind(
+              null,
+              env
+            ))
+      const initial = { ...env }
+      const timeoutMs = deadline - performance.now()
+      const [adopted, footprint] = await Promise.all([
+        adoptHomes?.({ signal, timeoutMs }) ?? true,
+        readFootprint({ env: initial, timeoutMs })
+      ])
+      if (!adopted || signal.aborted) {
+        return 'unknown'
+      }
+      // Defaults were checked in parallel. Only login-only overrides can add paths.
+      if (
+        footprint === 'absent' &&
+        (initial.GROK_HOME !== env.GROK_HOME || initial.KIRO_HOME !== env.KIRO_HOME)
+      ) {
+        return readFootprint({ env, timeoutMs: deadline - performance.now() })
+      }
+      return footprint
+    }, waitMs).then(async (footprint) => {
       console.log(`[agent-hooks] new-profile check: existing hooks ${footprint}`)
       if (footprint === 'absent' && !isHookStartupQuitting(store)) {
         await commitAdmission(store, env)
