@@ -492,25 +492,20 @@ it('starts catalog and filesystem watcher cleanups together in registerBackendIp
       )
     ).toBe('watching')
 
-    let catalogStarted = false
-    let fsStarted = false
+    const catalogStarted = Promise.withResolvers<void>()
+    const fsStarted = Promise.withResolvers<void>()
     catalogWatch!.unsubscribe.mockImplementationOnce(() => {
-      catalogStarted = true
+      catalogStarted.resolve()
       return catalogGate.promise
     })
     disposeWatcherProcessAndWaitMock.mockImplementationOnce(() => {
-      fsStarted = true
+      fsStarted.resolve()
       return fsGate.promise
     })
 
     stopping = lifetime.stop()
-    await vi.waitFor(
-      () => {
-        expect(catalogStarted).toBe(true)
-        expect(fsStarted).toBe(true)
-      },
-      { timeout: 500 }
-    )
+    // Neither gate is open yet, so cleanups that run one after the other never get here.
+    await Promise.all([catalogStarted.promise, fsStarted.promise])
   } finally {
     catalogGate.resolve()
     fsGate.resolve()
