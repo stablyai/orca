@@ -172,6 +172,47 @@ describe('post-reply idle-stop dedupe for open chat workers', () => {
     expect(stopEscalations()).toEqual([])
   })
 
+  it('reports an idle finish after coordinator mail redirected to the Run the worker coordinates, not helper mail', () => {
+    const reporter = createReporter()
+    sendCoordinatorMail('first')
+    completeTurn(reporter, 'turn-first')
+    expect(stopEscalations()).toEqual(['Worker stopped without reporting'])
+
+    const coordinatedRun = otherRun({ session: WORKER_SESSION })
+    const redirected = db.insertMessage({
+      from: COORDINATOR_ADDRESS,
+      to: `run:${coordinatedRun}`,
+      subject: 'redirected follow-up',
+      body: 'Check after the worker created its own Run',
+      type: 'status',
+      runId
+    })
+    db.markAsRead([redirected.id], { kind: 'session', sessionId: WORKER_SESSION })
+    completeTurn(reporter, 'turn-redirected')
+    expect(stopEscalations()).toEqual([
+      'Worker stopped without reporting',
+      'Worker stopped without reporting'
+    ])
+
+    const helper = db.createDispatchContext({
+      taskId: db.createTask({ spec: 'helper work', runId: coordinatedRun }).id,
+      assigneeHandle: 'term_helper',
+      creator: { kind: 'session', orcaSessionId: WORKER_SESSION },
+      maxDepth: Number.MAX_SAFE_INTEGER
+    })
+    const helperReport = db.insertMessage({
+      from: `dispatch:${helper.id}`,
+      to: `run:${coordinatedRun}`,
+      subject: 'helper status',
+      body: 'Still working',
+      type: 'status',
+      runId: coordinatedRun
+    })
+    db.markAsRead([helperReport.id], { kind: 'session', sessionId: WORKER_SESSION })
+    completeTurn(reporter, 'turn-helper-mail')
+    expect(stopEscalations()).toHaveLength(2)
+  })
+
   it('still escalates when an open chat worker consumes coordinator mail and finishes without sending an outbound reply', () => {
     const reporter = createReporter()
     sendCoordinatorMail('silent turn')
