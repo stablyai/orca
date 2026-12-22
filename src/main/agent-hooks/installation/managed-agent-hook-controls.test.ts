@@ -323,25 +323,6 @@ describe('managed hook selection', () => {
   }
 
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-    'accepts a script restored by an overlapping Codex repair',
-    async () => {
-      mkdirSync(join(testHome, '.codex'))
-      createFakeBin(join(testHome, 'bin'), 'codex')
-      await startAccount(null, () => ({}))
-      const dir = join(testHome, '.orca', 'agent-hooks')
-      const script = join(dir, managedScriptFileName('codex'))
-      const expected = readFileSync(script, 'utf8')
-      writeFileSync(script, 'stale')
-      chmodSync(dir, 0o555)
-      const first = codexHookService.reconcileHooks()
-      chmodSync(dir, 0o755)
-      const results = await Promise.all([first, codexHookService.reconcileHooks()])
-      expect(readFileSync(script, 'utf8')).toBe(expected)
-      expect(results.map((result) => result.state)).toEqual(['installed', 'installed'])
-    }
-  )
-
-  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     'reports unreadable real hooks when removing from an empty selected account',
     async () => {
       const { runtimeHomePath, systemHooks } = codexHomes()
