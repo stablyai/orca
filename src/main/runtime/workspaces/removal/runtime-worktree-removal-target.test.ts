@@ -279,7 +279,7 @@ it('keeps unsaved work when a paired removal reaches a different runtime', async
       result: { removed: true }
     })
   } finally {
-    closeWorktreeRemovalRecords()
+    await closeWorktreeRemovalRecords()
     await removeTree(scratch)
   }
 })

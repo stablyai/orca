@@ -9,6 +9,21 @@ import {
   RuntimeEnvironmentStoreError
 } from './runtime-environment-store-records'
 
+export function assertExpectedPairingRevision(
+  environment: KnownRuntimeEnvironment,
+  expectedPairingRevision?: number
+): void {
+  if (
+    expectedPairingRevision !== undefined &&
+    (environment.pairingRevision ?? environment.createdAt) !== expectedPairingRevision
+  ) {
+    throw new RuntimeEnvironmentStoreError(
+      'invalid_argument',
+      'Environment pairing changed before the update could be saved.'
+    )
+  }
+}
+
 /** Refuses replacing or removing a pairing that SSH access or a managed deployment depends on. */
 export function assertNoIndependentSshAccess(environment: KnownRuntimeEnvironment): void {
   // #49180: a WSL host isn't an SSH deployment, so the SSH stop/forget advice would mislead.

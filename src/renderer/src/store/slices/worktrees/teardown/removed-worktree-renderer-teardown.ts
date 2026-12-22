@@ -4,7 +4,10 @@ import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-sli
 import type { WorktreeCatalogVersion } from '../../../../../../shared/worktree/catalog/catalog-version'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import { appliedWorktreeCatalogVersionPatch } from '../listing/worktree-catalog-version-state'
-import { cleanupEphemeralVmRuntimesForDeleted } from '@/runtime/ephemeral-vm/ephemeral-vm-runtime-cleanup'
+import {
+  cleanupEphemeralVmRuntimesForDeleted,
+  type PairedWorkspaceVmCleanup
+} from '@/runtime/ephemeral-vm/ephemeral-vm-runtime-cleanup'
 import { forgetAgentStartupDeliveriesForTabs } from '@/lib/agent-session/launch/startup/agent-startup-delivery-guards'
 import { forgetForegroundTerminalTabs } from '@/components/terminal-pane/parking/retention/foreground-terminal-tabs'
 import { forgetNativeChatCliForkOriginsForWorktree } from '@/lib/agent-session/resume/cli-fork/native-chat-cli-fork-origins'
@@ -29,6 +32,7 @@ export async function tearDownRemovedWorktreeRendererState(args: {
   hostId: ExecutionHostId | undefined
   requiredExecutionHostId: ExecutionHostId | null
   beforeRemoval: WorktreeStateBeforeRemoval
+  paired?: PairedWorkspaceVmCleanup
   /** The catalog the host's removal produced, when the host stamps it. */
   catalogVersion?: WorktreeCatalogVersion
   confirmedDiscards?: ConfirmedUnsavedDiscards
@@ -73,6 +77,7 @@ export async function tearDownRemovedWorktreeRendererState(args: {
   const runtimeCleanup = await cleanupEphemeralVmRuntimesForDeleted(
     requiredExecutionHostId
       ? {
+          paired: args.paired,
           hostScopedWorkspaces: [
             { workspaceId: worktreeId, executionHostId: requiredExecutionHostId }
           ]

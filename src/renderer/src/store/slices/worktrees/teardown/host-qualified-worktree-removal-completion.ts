@@ -1,4 +1,11 @@
-/** Post-dispatch steps of a confirmed-host removal; loads with the deferred removal body, not at boot. */
+import {
+  getRuntimeEnvironmentRegistration,
+  getRuntimeEnvironmentRevision,
+  resolveContinuedRuntimeEnvironmentRevision
+} from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { captureRuntimeTargetPairing } from '@/runtime/rpc/environment-revisions/runtime-target-pairing'
+import { runtimeEnvironmentCapabilityProof } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import { WORKTREE_REMOVE_HOST_QUALIFIED_RUNTIME_CAPABILITY } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
 import type { WorktreeSlice } from '../worktree-slice-contract'
@@ -9,13 +16,16 @@ import type { WorktreeOperationRoute } from '@/lib/workspace/ownership/worktree-
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import { appliedWorktreeCatalogVersionPatch } from '../listing/worktree-catalog-version-state'
 import { translate } from '@/i18n/i18n'
-import { cleanupEphemeralVmRuntimesForDeleted } from '@/runtime/ephemeral-vm/ephemeral-vm-runtime-cleanup'
+import {
+  captureWorkspaceVmOwners,
+  cleanupEphemeralVmRuntimesForDeleted,
+  type PairedWorkspaceVmCleanup
+} from '@/runtime/ephemeral-vm/ephemeral-vm-runtime-cleanup'
 import { purgeOrphanedRuntimeSshProjects } from './orphaned-runtime-ssh-project-purge'
 import { completePreservedBranchCleanup } from './complete-preserved-branch-cleanup'
 import { preservedBranchCleanupKey } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
 import { preservedBranchRuntimeTargetByCleanupKey } from './preserved-branch-cleanup-target'
 import { worktreeHostMatchOptions, worktreeMatchesHost } from '../listing/worktree-host-ownership'
-import { dropConfirmedHostRow } from './host-qualified-worktree-row-removal'
 
 type PreservedBranchWorktree = Pick<Worktree, 'displayName' | 'isMainWorktree'> | undefined
 type RemoveWorktreeSliceResult = Awaited<ReturnType<WorktreeSlice['removeWorktree']>>
@@ -27,6 +37,47 @@ export function remoteHostCollisionError(): Error {
       'Error: this workspace exists on multiple hosts at the same path'
     )
   )
+}
+
+export async function capturePairedRemoval(
+  target: Extract<RuntimeClientTarget, { kind: 'environment' }>,
+  hostId: ExecutionHostId | null,
+  worktreeId: string
+) {
+  const id = target.environmentId
+  const registration = getRuntimeEnvironmentRegistration(id)
+  const proof = await runtimeEnvironmentCapabilityProof(
+    id,
+    WORKTREE_REMOVE_HOST_QUALIFIED_RUNTIME_CAPABILITY,
+    undefined,
+    { wake: true }
+  )
+  const { pairingRevision } = proof
+  if (
+    !hostId ||
+    !proof.supported ||
+    pairingRevision === undefined ||
+    typeof proof.runtimeId !== 'string' ||
+    !proof.runtimeId.trim()
+  ) {
+    throw remoteHostCollisionError()
+  }
+  const revision = () =>
+    resolveContinuedRuntimeEnvironmentRevision(id, pairingRevision) ?? pairingRevision
+  const samePairing = () =>
+    getRuntimeEnvironmentRevision(id) === revision() &&
+    (revision() !== pairingRevision || getRuntimeEnvironmentRegistration(id) === registration)
+  const owners = await captureWorkspaceVmOwners(worktreeId)
+  return {
+    proof,
+    samePairing,
+    vmCleanup: {
+      owners,
+      workspaceId: worktreeId,
+      pairingRevision: () => (samePairing() ? revision() : null)
+    },
+    branchTarget: (): RuntimeClientTarget => captureRuntimeTargetPairing(target, revision()).target
+  }
 }
 
 /** The row on the confirmed host only — a same-id row elsewhere must not stand in for it. */
@@ -61,7 +112,8 @@ export async function completeSameIdHostScopedRemoval(args: {
   target: RuntimeClientTarget
   worktreeBeforeRemoval: PreservedBranchWorktree
   suppressPreservedBranchToast: boolean
-  rowAlreadyDropped?: boolean
+  paired?: PairedWorkspaceVmCleanup
+  samePairing: () => boolean
 }): Promise<Awaited<RemoveWorktreeSliceResult>> {
   const {
     set,
@@ -76,7 +128,7 @@ export async function completeSameIdHostScopedRemoval(args: {
   } = args
   // Why first: a listing scanned before this removal must not restore the dropped host row.
   const catalogVersion = removalResult?.catalogVersion
-  if (catalogVersion) {
+  if (catalogVersion && args.samePairing()) {
     set((s) =>
       appliedWorktreeCatalogVersionPatch(
         s,
@@ -87,13 +139,15 @@ export async function completeSameIdHostScopedRemoval(args: {
     )
   }
   const runtimeCleanup = await cleanupEphemeralVmRuntimesForDeleted({
+    paired: args.paired,
     hostScopedWorkspaces: [{ workspaceId: worktreeId, executionHostId: requiredExecutionHostId }]
   })
   await purgeOrphanedRuntimeSshProjects(get, runtimeCleanup.destroyedSshTargetIds)
-  if (!args.rowAlreadyDropped) {
-    dropConfirmedHostRow(set, worktreeId, requiredExecutionHostId)
-  }
-  const preservedBranch = removalResult?.preservedBranch
+  // No force-delete action can safely target a different pairing.
+  const preservedBranch =
+    args.samePairing() || !removalResult?.preservedBranch
+      ? removalResult?.preservedBranch
+      : { ...removalResult.preservedBranch, head: undefined }
   if (!preservedBranch) {
     return { ok: true as const }
   }
@@ -107,15 +161,17 @@ export async function completeSameIdHostScopedRemoval(args: {
     hostId: requiredExecutionHostId,
     ...runtimeEnvironment
   }
-  preservedBranchRuntimeTargetByCleanupKey.set(preservedBranchCleanupKey(cleanup), {
-    cleanup,
-    target
-  })
+  if (preservedBranch.head) {
+    preservedBranchRuntimeTargetByCleanupKey.set(preservedBranchCleanupKey(cleanup), {
+      cleanup,
+      target
+    })
+  }
   const branchCleanupOptions = { hostId: requiredExecutionHostId, ...runtimeEnvironment }
   const autoDeletedBranch = await completePreservedBranchCleanup({
     get,
     worktreeId,
-    removalResult,
+    removalResult: { ...removalResult, preservedBranch },
     worktreeBeforeRemoval,
     branchCleanupOptions,
     suppressToast: suppressPreservedBranchToast
