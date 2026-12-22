@@ -42,14 +42,11 @@ export class ModelManager extends SpeechModelDownloadTransport {
     super(openRequest)
     const requestedModelsDir =
       customModelsDir || join(getAppEnvironment().getPath('userData'), 'speech-models')
-    const prepared = this.prepareModelsDir(requestedModelsDir)
-    this.modelsDir = prepared.modelsDir
-    this.migrationSourceDir = prepared.migrationSourceDir
+    const { modelsDir, migrationSourceDir } = this.prepareModelsDir(requestedModelsDir)
+    this.modelsDir = modelsDir
+    this.migrationSourceDir = migrationSourceDir
     // Gate reads on asynchronous migration so large copies do not block the UI.
-    this.migrationReady = migrateSpeechModelCacheIfNeeded(
-      prepared.migrationSourceDir,
-      prepared.modelsDir
-    )
+    this.migrationReady = migrateSpeechModelCacheIfNeeded(migrationSourceDir, modelsDir)
   }
 
   setProgressCallback(cb: ProgressCallback): () => void {
@@ -138,8 +135,12 @@ export class ModelManager extends SpeechModelDownloadTransport {
     return modelDir
   }
 
+  isDeletingModel(modelId: string): boolean {
+    return this.deletions.has(modelId)
+  }
+
   async downloadModel(modelId: string): Promise<void> {
-    if (this.deletions.has(modelId)) {
+    if (this.isDeletingModel(modelId)) {
       throw new Error(`Model deletion in progress: ${modelId}`)
     }
     if (this.activeDownloads.has(modelId)) {
