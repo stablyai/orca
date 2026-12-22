@@ -134,8 +134,9 @@ export function submitPointerThroughChannel(
     if (outcome === 'submitted') {
       try {
         args.getDb()?.settleMailboxPointerEnter(ids, target, [MAILBOX_POINTER_ENTER_ATTEMPTED], {
-          kind: 'terminal',
-          handle: args.terminalHandle
+          taker: { kind: 'terminal', handle: args.terminalHandle },
+          // Settled only for a submitted pointer, so the take is in the terminal's own turn.
+          inTurn: true
         })
       } catch {
         // Held like a failed release: the watermark clears only once the mail is marked delivered.
