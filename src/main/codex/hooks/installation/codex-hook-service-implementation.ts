@@ -226,7 +226,10 @@ export class CodexHookService {
     }
     const result = await reconcileCodexHooks({ convertOlderForms: true })
     await cleanupLegacyManagedHookRepresentations()
-    return result?.state === 'error' ? result : this.getStatus()
+    const status = this.getStatus()
+    return result?.state === 'error'
+      ? { ...result, managedHooksPresent: status.managedHooksPresent }
+      : status
   }
 
   // Managed accounts pass their own CODEX_HOME; plain terminal launches skip waiting for Codex's answer.

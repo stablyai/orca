@@ -5,6 +5,7 @@ import {
   emitBrowserExtensionEvent,
   getBrowserExtensionProfileIdForSession
 } from '../api-runtime/browser-extension-api-host'
+import { syncBrowserExtensionActiveTabs } from '../api-runtime/browser-extension-contexts'
 import { forgetBrowserExtensionActionTab } from '../actions/browser-extension-action-registry'
 import { forgetSidePanelTabOptions } from '../side-panel/browser-extension-side-panel-options'
 import {
@@ -189,6 +190,7 @@ export function observeBrowserExtensionTabLifecycle(contents: Electron.WebConten
     if (browserPageId) {
       noteBrowserPageGuestGone(browserPageId)
     }
+    syncBrowserExtensionActiveTabs(sess)
     // Why: only announced tabs; action popups and other extension windows are not tabs.
     const announced = announcedTabWindowIds.get(tabId)
     announcedTabWindowIds.delete(tabId)
