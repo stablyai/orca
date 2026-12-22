@@ -14,7 +14,8 @@ import {
   type MobileNativeChatImageSource
 } from '../../visual/mobile-native-chat-image-preview'
 import { mobileNativeChatImageLabel } from './mobile-native-chat-image-label'
-import { stylesSheet, TEXT_SIZE } from '../messages/mobile-native-chat-message-styles'
+import { stylesSheet } from '../messages/mobile-native-chat-message-styles'
+import { chatReadingSize } from '../../../../theme/chat-reading-size'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { pressedStyle, typography } from '../../../../theme/mobile-theme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
@@ -158,7 +159,9 @@ function ImageAttachmentContent({
         accessibilityLabel={`${label}. ${loading}`}
         accessibilityLiveRegion="polite"
       >
-        <Text style={[styles.imageRef, { fontSize: TEXT_SIZE * fontScale }]}>{placeholder}</Text>
+        <Text style={[styles.imageRef, { fontSize: chatReadingSize().body * fontScale }]}>
+          {placeholder}
+        </Text>
         <Text style={[styles.imageRetry, { fontSize: typography.metaSize * fontScale }]}>
           {loading}
         </Text>
@@ -173,7 +176,10 @@ function ImageAttachmentContent({
         : null
     if (!retry) {
       return (
-        <Text ref={thumb} style={[styles.imageRef, { fontSize: TEXT_SIZE * fontScale }]}>
+        <Text
+          ref={thumb}
+          style={[styles.imageRef, { fontSize: chatReadingSize().body * fontScale }]}
+        >
           {placeholder}
         </Text>
       )
@@ -191,7 +197,9 @@ function ImageAttachmentContent({
         accessibilityLabel={`${label}. ${unavailable}`}
         accessibilityHint={t('chat.nativeChatProse.retryImageHint', 'Tries to load it again')}
       >
-        <Text style={[styles.imageRef, { fontSize: TEXT_SIZE * fontScale }]}>{placeholder}</Text>
+        <Text style={[styles.imageRef, { fontSize: chatReadingSize().body * fontScale }]}>
+          {placeholder}
+        </Text>
         <Text style={[styles.imageRetry, { fontSize: typography.metaSize * fontScale }]}>
           {t('chat.nativeChatProse.imageRetry', "Couldn't load image · Tap to retry")}
         </Text>

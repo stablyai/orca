@@ -13,6 +13,7 @@ import type { MarkdownStyles, MarkdownTone } from '../mobile-markdown-styles'
 import { MarkdownText } from '../mobile-markdown-text'
 import { inlineLabel } from './mobile-markdown-plain-text'
 import { MobileMarkdownMath } from '../math/MobileMarkdownMath'
+import { LINK_UNDERLINE } from '../mobile-markdown-link-underline'
 
 export type MarkdownInlineContext = {
   // File targets call this when viewer exists; omit to keep paths plain.
@@ -66,6 +67,7 @@ function fileLinkStyle(ctx: MarkdownInlineContext, outer: SpanStyle): SpanStyle 
     size,
     ctx.tone.inlineCode,
     ctx.styles.link,
+    LINK_UNDERLINE,
     ctx.tone.link,
     ctx.styles.inlineCodeLink
   ]
@@ -113,7 +115,9 @@ function renderLink(
   return (
     <MarkdownText
       key={key}
-      style={path ? fileLinkStyle(ctx, outer) : [outer, ctx.styles.link, ctx.tone.link]}
+      style={
+        path ? fileLinkStyle(ctx, outer) : [outer, ctx.styles.link, LINK_UNDERLINE, ctx.tone.link]
+      }
       onPress={() => openMarkdownHref(url, ctx)}
     >
       {label}
