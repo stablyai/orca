@@ -16,6 +16,11 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { isBotGroupThreadId, type BotGroup } from '../../../../../shared/bots/bot-group'
 
+/** A chat tab whose label arrives blank before its first message still names itself. */
+export function chatTabLabel(label: string, t: Translate = translate): string {
+  return label.trim() ? label : t('components.tab.bar.chatTab.newChat', 'New Chat')
+}
+
 export function tabItemLabel(
   item: TabBarItem,
   generatedTitlesEnabled: boolean,
@@ -35,7 +40,7 @@ export function tabItemLabel(
     return getBrowserTabLabel(item.data, t)
   }
   if (item.type === 'agent-session') {
-    return savedName ?? item.data.label
+    return savedName ?? chatTabLabel(item.data.label, t)
   }
   if (item.type === 'room') {
     return (

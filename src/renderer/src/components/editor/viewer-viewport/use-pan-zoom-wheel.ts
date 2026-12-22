@@ -16,6 +16,7 @@ export type PanZoomCursor = 'zoom-in' | 'zoom-out' | 'grab' | 'grabbing'
 
 export type PanZoomViewport = {
   canvas: HTMLDivElement | null
+  viewport: PanZoomSize | null
   setCanvas: (canvas: HTMLDivElement | null) => void
   canvasHandlers: Pick<
     React.HTMLAttributes<HTMLDivElement>,
