@@ -170,7 +170,10 @@ export class PluginWorkerController {
     if (generation !== this.reconcileGeneration) {
       return
     }
-    await Promise.all(restarts.map((plugin) => this.ensure(plugin).catch(() => undefined)))
+    // Not awaited: a disable or revocation queued behind this must not wait for a slow start.
+    for (const plugin of restarts) {
+      void this.ensure(plugin).catch(() => undefined)
+    }
   }
 
   async deactivate(pluginKey: string): Promise<void> {

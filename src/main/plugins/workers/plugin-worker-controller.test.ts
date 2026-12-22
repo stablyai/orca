@@ -60,11 +60,19 @@ function worker(busy = false): FakeWorker {
 }
 
 /** Starts the first worker as revision 1; one slot, so a replacement cannot wait for the old one's. */
-async function running(...handles: FakeWorker[]): Promise<PluginWorkerController> {
+async function running(...handles: (FakeWorker | 'hangs')[]): Promise<PluginWorkerController> {
   const workers = new PluginWorkerController({
     entryPath: '',
     maxActive: 1,
-    workerFactory: async () => handles.shift() ?? worker(),
+    workerFactory: async ({ signal }) => {
+      const next = handles.shift() ?? worker()
+      if (next !== 'hangs') {
+        return next
+      }
+      return new Promise((_resolve, reject) =>
+        signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
+      )
+    },
     contentVerifier: new PluginContentVerifier(),
     capabilities: () => [],
     isCurrentApproved: () => true,
@@ -126,6 +134,14 @@ describe('PluginWorkerController.reconcile', () => {
     expect(old.disposed).toBe(true)
   })
 
+  it('does not wait for a slow replacement, so a revocation still stops the old worker', async () => {
+    const old = worker(true)
+    const workers = await running(old, 'hangs')
+    await update(workers)
+    await workers.reconcile(new Map())
+    expect(old.disposed).toBe(true)
+  })
+
   it.each([
     ['its approval is gone', (workers: PluginWorkerController) => workers.reconcile(new Map())],
     ['it is removed', (workers: PluginWorkerController) => workers.deactivate('samples.demo')],
@@ -133,7 +149,9 @@ describe('PluginWorkerController.reconcile', () => {
   ])('stops the old and the new worker at once when %s', async (_case, stop) => {
     const [old, fresh] = [worker(true), worker(true)]
     const workers = await running(old, fresh)
-    await update(workers)
+    const next = plugin('2')
+    await update(workers, next)
+    await workers.ensure(next)
     await stop(workers)
     expect([old.disposed, fresh.disposed]).toEqual([true, true])
   })
