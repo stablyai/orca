@@ -114,6 +114,7 @@ export function SourceControlUncommittedSections(props: {
             <SectionHeader
               label={t(sectionLabel.key, sectionLabel.fallback)}
               count={items.length}
+              totalCount={props.normalizedFilter ? actionItems.length : undefined}
               // The Conflicts section's own count already says it; repeating it reads as a duplicate.
               conflictCount={
                 id === 'conflicts'

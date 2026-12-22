@@ -17503,7 +17503,20 @@
             "operationRunUnknown": "Can't tell which run is paused, so Abort is off here. Refresh Source Control, or abort it in a terminal.",
             "generateCommitFailed": "Failed to generate commit message",
             "loadCommitsFailed": "Failed to load commits",
-            "pullAutostashConflict": "Pulled. Your uncommitted changes didn't reapply cleanly; they're saved in the stash."
+            "pullAutostashConflict": "Pulled. Your uncommitted changes didn't reapply cleanly; they're saved in the stash.",
+            "filterAndExcludeSummary": "Filter: {{value0}} · Hide: {{value1}}",
+            "excludeSummary": "Hide: {{value0}}",
+            "excludePlaceholder": "Hide files (**/generated/**, **test.go)…",
+            "pauseExclude": "Temporarily show hidden files",
+            "resumeExclude": "Re-apply hide rules",
+            "clearExclude": "Clear hide rules",
+            "excludePaused": "Hide rules paused",
+            "filterStatusHidden": "{{visible}}/{{total}} · {{hidden}} hidden",
+            "filterStatusShowingAll": "{{visible}}/{{total}} shown",
+            "editFileFilter": "Edit file filter rules",
+            "showHiddenShort": "Show hidden",
+            "reapplyHideShort": "Hide",
+            "clearFilterShort": "Clear"
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "Could not start the selected agent.",
@@ -18136,7 +18149,12 @@
                   "978eba351e": "Search text is too large",
                   "0bce43409f": "Use a shorter file filter.",
                   "1b6caf533d": "No matching files",
-                  "00c07771b7": "No changed files match \"{{value0}}\""
+                  "00c07771b7": "No changed files match \"{{value0}}\"",
+                  "allFilesHidden": "All files hidden",
+                  "hiddenByExcludeRules_one": "1 changed file matches your hide rules.",
+                  "hiddenByExcludeRules_other": "All {{count}} changed files match your hide rules.",
+                  "clearFilter": "Clear filter",
+                  "showHiddenFiles": "Show hidden files"
                 }
               },
               "diff": {
@@ -27772,7 +27790,8 @@
       "missingMember": "{{name}} is unavailable",
       "loadingOverview": "Checking repositories…",
       "selectRepo": "Select repository",
-      "repoNotLoaded": "This repository’s checkout isn’t loaded in Orca yet."
+      "repoNotLoaded": "This repository’s checkout isn’t loaded in Orca yet.",
+      "allHidden": "All {{count}} changes hidden by exclude rules"
     },
     "projectSecrets": {
       "checkFailedTitle": "Could not check required secrets on this host",

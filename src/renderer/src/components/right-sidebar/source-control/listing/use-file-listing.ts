@@ -9,6 +9,7 @@ import type { SourceControlPanelViewState } from '../panel/use-panel-view-state'
 import { useSourceControlGitHistory } from '../sync/use-git-history'
 import type { SourceControlStatusRefresh } from '../sync/use-status-refresh'
 import { useSourceControlFileProjection } from './use-file-projection'
+import type { SourceControlFileFilterInput } from './file-filter'
 import { useSourceControlRowOpening } from './use-row-opening'
 import type { SourceControlWorktreeContext } from './use-worktree-context'
 import {
@@ -37,7 +38,7 @@ export function useSourceControlFileListing({
   commitScopeFiles,
   compareBaseRef,
   entries,
-  filterQuery,
+  fileFilter,
   headOid,
   isBranchVisible,
   isFolder,
@@ -65,7 +66,7 @@ export function useSourceControlFileListing({
   commitScopeFiles: SourceControlCommitScopeFiles | null
   compareBaseRef: string | null
   entries: SourceControlWorktreeContext['entries']
-  filterQuery: string
+  fileFilter: SourceControlFileFilterInput
   headOid: string | null | undefined
   isBranchVisible: boolean
   isFolder: boolean
@@ -88,21 +89,10 @@ export function useSourceControlFileListing({
       activeRepoTarget,
       entries
     })
-  const {
-    grouped,
-    fileFilterState,
-    normalizedFilter,
-    isGitHistoryVisible,
-    displaySections,
-    unfilteredDisplaySectionsById,
-    filteredBranchEntries,
-    visibleTreeRowsBySection,
-    visibleListRowsBySection,
-    visibleBranchTreeRows,
-    visibleSelectionEntries
-  } = useSourceControlFileProjection({
+  const projection = useSourceControlFileProjection({
     entries,
     branchEntries,
+    isBranchReady: branchSummary?.status === 'ready',
     changeScopeKind: changeScope.kind,
     commitScopeEntries:
       changeScope.kind === 'commit' &&
@@ -110,7 +100,7 @@ export function useSourceControlFileListing({
       commitScopeFiles.commitId === changeScope.commit.id
         ? commitScopeFiles.entries
         : null,
-    filterQuery,
+    fileFilter,
     sourceControlGroupOrder,
     activeWorktreeId,
     worktreePath,
@@ -121,6 +111,13 @@ export function useSourceControlFileListing({
     sourceControlViewMode,
     collapsedSections
   })
+  const {
+    grouped,
+    isGitHistoryVisible,
+    filteredBranchEntries,
+    visibleBranchTreeRows,
+    visibleSelectionEntries
+  } = projection
   const { gitHistoryContextKey, gitHistoryState, refreshGitHistory, refreshGitHistoryRef } =
     useSourceControlGitHistory({
       activeRepoTarget,
@@ -257,18 +254,15 @@ export function useSourceControlFileListing({
   )
 
   return {
+    ...projection,
     activeOpenRowKeys,
     bulkStagePaths,
     bulkUnstagePaths,
     clearSelection,
-    displaySections,
     expandedSubmoduleKeys,
-    fileFilterState,
-    filteredBranchEntries,
     flatEntriesByKey,
     gitHistoryContextKey,
     gitHistoryState,
-    grouped,
     handleBulkStage,
     handleBulkUnstage,
     handleContextMenu,
@@ -280,8 +274,6 @@ export function useSourceControlFileListing({
     handleStageWorktreeChanges,
     handleUnstagePaths,
     isExecutingBulk,
-    isGitHistoryVisible,
-    normalizedFilter,
     openCommittedDiff,
     pushRecovery,
     refreshGitHistory,
@@ -292,13 +284,8 @@ export function useSourceControlFileListing({
     setIsExecutingBulk,
     submoduleStatusByKey,
     toggleSubmodule,
-    unfilteredDisplaySectionsById,
     unresolvedConflictReviewEntries,
-    unresolvedConflicts,
-    visibleBranchTreeRows,
-    visibleListRowsBySection,
-    visibleSelectionEntries,
-    visibleTreeRowsBySection
+    unresolvedConflicts
   }
 }
 

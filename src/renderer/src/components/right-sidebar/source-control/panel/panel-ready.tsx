@@ -27,6 +27,7 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
     branchSummary,
     bulkStagePaths,
     bulkUnstagePaths,
+    clearFilterExcludePattern,
     clearSelection,
     compareBaseRef,
     deleteDiffComment,
@@ -34,6 +35,8 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
     diffCommentsCopied,
     diffCommentsExpanded,
     diffCommentsForActive,
+    filterExcludeEnabled,
+    filterExcludePattern,
     filterExpanded,
     filterQuery,
     gitIdentityDisplay,
@@ -49,12 +52,14 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
     isExecutingBulk,
     openHostedReviewInChecks,
     isGitHistoryVisible,
+    normalizedFilter,
     refreshBranchCompare,
     resolveSplitTargetGroupId,
     selectedKeys,
     setBaseRefDialogOpen,
     setDiffCommentsExpanded,
     setFileListScrollElement,
+    setFilterExcludePattern,
     setFilterExpanded,
     setFilterQuery,
     setPendingDiffCommentsClear,
@@ -62,6 +67,7 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
     settings,
     sourceControlViewMode,
     suppressedGitHubPRState,
+    toggleFilterExcludeEnabled,
     visibleCreatePrHeaderAction
   } = model
   // One probe per panel: the header Graph button and the scope menu's Graph item share it.
@@ -99,7 +105,12 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
     filterQuery,
     filterExpanded,
     onFilterQueryChange: setFilterQuery,
-    onFilterExpandedChange: setFilterExpanded
+    onFilterExpandedChange: setFilterExpanded,
+    excludePattern: filterExcludePattern,
+    excludeEnabled: filterExcludeEnabled,
+    onExcludePatternChange: setFilterExcludePattern,
+    onToggleExcludeEnabled: toggleFilterExcludeEnabled,
+    onClearExcludePattern: clearFilterExcludePattern
   }
 
   // Sits under the commit composer, so it renders inside the scrolling content.
@@ -193,7 +204,7 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
             // direct children: the virtualized lists re-measure their offset from scroller children.
             'relative flex flex-1 flex-col overflow-auto scrollbar-sleek pt-1 [&>[data-file-list-header]~*_*]:scroll-mt-[38px]',
             // Scroll anchoring would re-anchor to a vanished result row and move the stuck filter input.
-            !embedded && (filterExpanded || filterQuery.trim()) && '[overflow-anchor:none]'
+            !embedded && (filterExpanded || Boolean(normalizedFilter)) && '[overflow-anchor:none]'
           )}
         >
           <ProjectSecretsMissingBanner

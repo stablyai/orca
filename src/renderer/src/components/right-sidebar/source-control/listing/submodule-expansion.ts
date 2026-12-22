@@ -6,6 +6,7 @@ import {
   flattenSourceControlTree,
   type SourceControlTreeNode
 } from '../../../../../../shared/source-control/listing/source-control-tree'
+import { matchesSourceControlFileFilter, type SourceControlFileFilterState } from './file-filter'
 
 export type SubmoduleSectionTreeNode = SourceControlTreeNode<
   GitStatusEntry,
@@ -138,7 +139,8 @@ export function injectExpandedSubmoduleEntries(
   expandedSubmoduleKeys: ReadonlySet<string>,
   submoduleStatusByKey: Readonly<Record<string, SubmoduleStatusState>>,
   loadingMessage: string,
-  emptyMessage: string
+  emptyMessage: string,
+  fileFilter?: SourceControlFileFilterState
 ): RenderableSubmoduleListItem[] {
   const result: RenderableSubmoduleListItem[] = []
   for (const entry of entries) {
@@ -186,9 +188,13 @@ export function injectExpandedSubmoduleEntries(
       continue
     }
     for (const innerEntry of state.entries) {
+      const childEntry = buildSubmoduleChildEntry(submodulePath, innerEntry, entry.area)
+      if (fileFilter?.isActive && !matchesSourceControlFileFilter(childEntry.path, fileFilter)) {
+        continue
+      }
       result.push({
         type: 'entry',
-        entry: buildSubmoduleChildEntry(submodulePath, innerEntry, entry.area)
+        entry: childEntry
       })
     }
     if (state.didHitLimit) {
@@ -211,7 +217,8 @@ export function injectExpandedSubmoduleRows(
   submoduleStatusByKey: Readonly<Record<string, SubmoduleStatusState>>,
   loadingMessage: string,
   emptyMessage: string,
-  collapsedDirectoryKeys: ReadonlySet<string>
+  collapsedDirectoryKeys: ReadonlySet<string>,
+  fileFilter?: SourceControlFileFilterState
 ): RenderableSourceControlNode[] {
   const result: RenderableSourceControlNode[] = []
   for (const node of nodes) {
@@ -258,7 +265,15 @@ export function injectExpandedSubmoduleRows(
       })
       continue
     }
-    const childTree = getCachedSubmoduleChildNodes(node, state.entries)
+    const filteredInnerEntries = fileFilter?.isActive
+      ? state.entries.filter((innerEntry) =>
+          matchesSourceControlFileFilter(`${submodulePath}/${innerEntry.path}`, fileFilter)
+        )
+      : state.entries
+    const childTree =
+      filteredInnerEntries === state.entries
+        ? getCachedSubmoduleChildNodes(node, state.entries)
+        : buildSubmoduleChildNodes(node, filteredInnerEntries)
     for (const row of flattenSourceControlTree(childTree, collapsedDirectoryKeys)) {
       result.push(row)
     }

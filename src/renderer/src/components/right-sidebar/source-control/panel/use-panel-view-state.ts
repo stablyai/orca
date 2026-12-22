@@ -16,6 +16,7 @@ import {
   type SourceControlChangeScope,
   type SourceControlCommitScopeFiles
 } from './change-scope'
+import { usePersistedSourceControlFileFilter } from './source-control-file-filter-persistence'
 
 function createDefaultCollapsedSections(): Set<string> {
   return new Set()
@@ -67,6 +68,14 @@ export function useSourceControlPanelViewState({
   const [collapsedTreeDirs, setCollapsedTreeDirs] = useState<Set<string>>(new Set())
   const [baseRefDialogOpen, setBaseRefDialogOpen] = useState(false)
   const [filterQuery, setFilterQuery] = useState('')
+  const {
+    excludePattern: filterExcludePattern,
+    excludeEnabled: filterExcludeEnabled,
+    setExcludePattern: setFilterExcludePattern,
+    setExcludeEnabled: setFilterExcludeEnabled,
+    toggleExcludeEnabled: toggleFilterExcludeEnabled,
+    clearExcludePattern: clearFilterExcludePattern
+  } = usePersistedSourceControlFileFilter()
   const [changeScope, setChangeScopeState] = useState<SourceControlChangeScope>(() =>
     readRememberedChangeScope(activeWorktreeId, owner)
   )
@@ -144,10 +153,13 @@ export function useSourceControlPanelViewState({
     baseRefDialogOpen,
     changeScope,
     changeScopeMenuOpen,
+    clearFilterExcludePattern,
     collapsedSections,
     commitScopeFiles,
     collapsedTreeDirs,
     fileListScrollElement,
+    filterExcludeEnabled,
+    filterExcludePattern,
     filterExpanded,
     filterQuery,
     handleToggleSourceControlViewMode,
@@ -157,11 +169,14 @@ export function useSourceControlPanelViewState({
     setChangeScopeMenuOpen,
     setCommitScopeFiles,
     setFileListScrollElement,
+    setFilterExcludeEnabled,
+    setFilterExcludePattern,
     setFilterExpanded,
     setFilterQuery,
     sourceControlGroupOrder,
     sourceControlRef,
     sourceControlViewMode,
+    toggleFilterExcludeEnabled,
     toggleSection,
     toggleTreeDir
   }

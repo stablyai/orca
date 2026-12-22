@@ -43,6 +43,7 @@ export function branchSectionCountTitle(
 /** A committed-files section: Committed on Branch, or the files of a picked commit. */
 export function SourceControlBranchSection({
   label,
+  totalCount,
   countTitle,
   sectionKey,
   onViewAll,
@@ -66,6 +67,7 @@ export function SourceControlBranchSection({
   children
 }: {
   label: string
+  totalCount?: number
   countTitle?: string
   /** Collapse-state key; the commit view keeps its own so it never inherits Committed on Branch's. */
   sectionKey: 'branch' | 'commit'
@@ -99,6 +101,7 @@ export function SourceControlBranchSection({
       <SectionHeader
         label={label}
         count={fileCount}
+        totalCount={totalCount}
         countTitle={countTitle}
         buttonRef={headerButtonRef}
         isCollapsed={collapsed}

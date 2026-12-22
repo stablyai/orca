@@ -1,6 +1,7 @@
 import React, { useRef } from 'react'
 import { ChevronDown, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/class-names'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
@@ -96,13 +97,15 @@ export function SourceControlChangeScopeBar({
     commitScopeFiles,
     compareBaseRef,
     entries,
+    fileFilterState,
     gitHistoryContextKey,
     gitHistoryState,
     refreshGitHistory,
     resolveSplitTargetGroupId,
     setBaseRefDialogOpen,
     setChangeScope,
-    setChangeScopeMenuOpen
+    setChangeScopeMenuOpen,
+    visibleScopedFileCount
   } = model
 
   const branchReady = branchSummary?.status === 'ready'
@@ -148,10 +151,23 @@ export function SourceControlChangeScopeBar({
   const commitMeta =
     changeScope.kind === 'commit' ? commitMetaLine(changeScope.commit, intlLocale) : null
   const countTitle = scoped ? scopeCountTitle(t, scoped.files, scoped.lines, intlLocale) : null
+  const isFilteredCount =
+    Boolean(fileFilterState?.isActive) &&
+    scoped !== null &&
+    visibleScopedFileCount !== undefined &&
+    visibleScopedFileCount !== scoped.files
+  const displayedCount = scoped
+    ? isFilteredCount
+      ? `${visibleScopedFileCount.toLocaleString(intlLocale)}/${scoped.files.toLocaleString(intlLocale)}`
+      : scoped.files.toLocaleString(intlLocale)
+    : null
   return (
     <DropdownMenu open={changeScopeMenuOpen} onOpenChange={setChangeScopeMenuOpen}>
       <div
-        className="@container/change-scope flex h-[34px] shrink-0 items-center px-3"
+        className={cn(
+          '@container/change-scope flex shrink-0 items-center px-3',
+          filter?.filterExpanded ? 'py-1.5' : 'h-[34px]'
+        )}
         data-testid="source-control-change-scope"
       >
         {filter?.filterExpanded ? (
@@ -205,14 +221,14 @@ export function SourceControlChangeScopeBar({
                 </Tooltip>
               </span>
             ) : null}
-            {scoped && countTitle ? (
+            {scoped && countTitle && displayedCount ? (
               <>
                 <span
                   aria-hidden="true"
                   className="ml-0.5 shrink-0 text-2xs tabular-nums text-muted-foreground"
                   data-testid="source-control-change-scope-count"
                 >
-                  {scoped.files.toLocaleString(intlLocale)}
+                  {displayedCount}
                 </span>
                 <span className="sr-only">{countTitle}</span>
               </>

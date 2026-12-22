@@ -35,6 +35,8 @@ export function useSourceControlPanelFoundation() {
     commitErrorDraft,
     conflictOperation,
     entries,
+    filterExcludeEnabled,
+    filterExcludePattern,
     filterQuery,
     gitStatusLoaded,
     isBranchVisible,
@@ -67,7 +69,11 @@ export function useSourceControlPanelFoundation() {
     commitScopeFiles,
     compareBaseRef: reviewContext.compareBaseRef,
     entries,
-    filterQuery,
+    fileFilter: {
+      query: filterQuery,
+      excludePattern: filterExcludePattern,
+      excludeEnabled: filterExcludeEnabled
+    },
     headOid: gitStatusLoaded ? (activeGitStatusHead ?? null) : undefined,
     isBranchVisible,
     isFolder,
