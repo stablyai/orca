@@ -263,3 +263,43 @@ export const telegramTurnAwayNotice = (
   text,
   unsent
 })
+
+export const telegramGroupBinding = (
+  telegramBotId: string,
+  botId: string,
+  msg: TelegramMessage,
+  topicId: number | undefined,
+  bound: { conversationId: string; rootMessageId?: number } | null,
+  now: number
+) => {
+  const itemIds = (msg.album ?? [msg]).map((m) => m.message_id)
+  const rootMessageId = bound?.rootMessageId ?? msg.message_id
+  const target: TelegramConversationTarget =
+    topicId !== undefined
+      ? { telegramBotId, chatId: msg.chat.id, kind: 'topic', threadId: topicId }
+      : { telegramBotId, chatId: msg.chat.id, kind: 'chain', rootMessageId }
+  const externalId = telegramConversationExternalId(target)
+  const { id: chatId } = msg.chat
+  return {
+    target,
+    externalId,
+    itemIds,
+    place: {
+      kind: 'group' as const,
+      chatId: String(chatId),
+      threadId: bound?.conversationId,
+      externalId
+    },
+    thread: {
+      conversationId: externalId,
+      botId,
+      chatId,
+      kind: target.kind,
+      threadId: target.threadId,
+      rootMessageId: target.rootMessageId,
+      messageIds: [...new Set([rootMessageId, ...itemIds])],
+      lastHandledMessageId: msg.message_id,
+      updatedAt: now
+    }
+  }
+}
