@@ -17,13 +17,20 @@ import type {
   AcpSessionStartOptions
 } from '../../acp/protocol/acp-session-setup'
 import type { PromptRequest } from '../../acp/generated/acp-protocol.generated'
-import { readOpenCodePromptFailure } from '../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
+import {
+  readOpenCodeChildFactsFromWorker,
+  readOpenCodePromptFailure
+} from '../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import type { OpenCodePromptFailure } from '../../foreign-sqlite-readers/opencode-prompt-failure-result'
 import {
   resolveProviderChildEnv,
   type ProviderProcessLaunch
 } from '../../provider-process/provider-process-launch'
 import { resolveOpenCodeDatabasePath } from '../accounts/opencode-data-directory'
+import {
+  OPENCODE_CHILD_FACTS_METHOD,
+  openCodeChildToDescribe
+} from '../../acp/acp-dialects/opencode-child-sessions'
 
 const ACCESS_REFUSALS = new Set(['FreeTierError', 'RegionError'])
 
@@ -65,9 +72,10 @@ export function createOpenCodeAcpConnection(
   launch: ProviderProcessLaunch,
   options: AcpAgentConnectionOptions = {},
   spawnImpl: ProviderProcessSpawner = spawnProcess,
-  readFailure: typeof readOpenCodePromptFailure = readOpenCodePromptFailure
+  readFailure: typeof readOpenCodePromptFailure = readOpenCodePromptFailure,
+  readChildFacts: typeof readOpenCodeChildFactsFromWorker = readOpenCodeChildFactsFromWorker
 ): AcpAgentConnection {
-  return new OpenCodeAcpConnection(launch, options, spawnImpl, readFailure)
+  return new OpenCodeAcpConnection(launch, options, spawnImpl, readFailure, readChildFacts)
 }
 
 class OpenCodeAcpConnection extends AcpAgentConnection {
@@ -75,12 +83,15 @@ class OpenCodeAcpConnection extends AcpAgentConnection {
   private providerSessionId: string | undefined
   private lastRecoveredInput: string | undefined
   private prompting = false
+  private readonly childrenToDescribe = new Set<string>()
+  private describingChildren = false
 
   constructor(
     launch: ProviderProcessLaunch,
     options: AcpAgentConnectionOptions,
     spawnImpl: ProviderProcessSpawner,
-    private readonly readFailure: typeof readOpenCodePromptFailure
+    private readonly readFailure: typeof readOpenCodePromptFailure,
+    private readonly readChildFacts: typeof readOpenCodeChildFactsFromWorker
   ) {
     const env = resolveProviderChildEnv(launch, process.env)
     const home = (process.platform === 'win32' ? env.USERPROFILE : env.HOME) || homedir()
@@ -88,6 +99,51 @@ class OpenCodeAcpConnection extends AcpAgentConnection {
     const dbPath = selected === null ? null : resolve(launch.cwd ?? process.cwd(), selected)
     super(launch, options, spawnImpl)
     this.dbPath = dbPath
+  }
+
+  protected override handleNotification(method: string, params: unknown): void {
+    super.handleNotification(method, params)
+    // The base constructor can bind this before the fields below exist; only a child frame reaches them.
+    const childSessionId = openCodeChildToDescribe(method, params)
+    if (childSessionId === undefined) {
+      return
+    }
+    this.childrenToDescribe.add(childSessionId)
+    if (!this.describingChildren) {
+      void this.describeChildren()
+    }
+  }
+
+  /** One read at a time: children that move on during it share the next. */
+  private async describeChildren(): Promise<void> {
+    this.describingChildren = true
+    try {
+      while (this.childrenToDescribe.size > 0) {
+        const sessionIds = [...this.childrenToDescribe]
+        this.childrenToDescribe.clear()
+        const rootSessionId = this.providerSessionId
+        if (!this.dbPath || !rootSessionId || this.closed) {
+          return
+        }
+        try {
+          const found = await this.readChildFacts({ dbPath: this.dbPath, sessionIds })
+          if (this.closed) {
+            return
+          }
+          for (const { sessionId, ...facts } of found) {
+            super.handleNotification(OPENCODE_CHILD_FACTS_METHOD, {
+              rootSessionId,
+              childSessionId: sessionId,
+              ...facts
+            })
+          }
+        } catch {
+          // Native history is best effort; the row keeps what OpenCode reported.
+        }
+      }
+    } finally {
+      this.describingChildren = false
+    }
   }
 
   override async start(
