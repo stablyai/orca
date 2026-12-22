@@ -43,7 +43,7 @@ export function AgentCardLastMessages({
             {sender}
             {mail && mail.count > 1 ? ` +${mail.count - 1}` : ''}
           </span>{' '}
-          {clamp && mail?.subject ? mail.subject : card.lastUserMessage}
+          {clamp && mail ? mail.subject : card.lastUserMessage}
         </div>
       ) : null}
       {card.lastAgentMessage ? (

@@ -33,7 +33,11 @@ export function structuredPromptPreview(
     return { latestPrompt }
   }
   const range = message.content?.subject
-  const text = blocks.length === 1 && blocks[0]?.type === 'text' ? blocks[0].text : ''
+  const text =
+    blocks[0]?.type === 'text' &&
+    blocks.every((block, index) => index === 0 || block.type === 'image-ref')
+      ? blocks[0].text
+      : ''
   const subject =
     range &&
     Number.isSafeInteger(range[0]) &&
