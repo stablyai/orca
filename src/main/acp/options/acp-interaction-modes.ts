@@ -1,6 +1,8 @@
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
-import type { AcpDialect } from '../acp-dialects/acp-dialect'
-import type { AgentSessionInteractionModeChoice } from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
+import type {
+  AgentSessionInteractionMode,
+  AgentSessionInteractionModeChoice
+} from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import {
   AGENT_SESSION_INTERACTION_MODE_MAX_LENGTH,
   isAgentSessionInteractionMode
@@ -8,10 +10,16 @@ import {
 import { acpSelectChoices } from './acp-select-choices'
 
 type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
-type ModeDialect = Pick<AcpDialect, 'interactionModes' | 'listsAgentModes'>
+/** How a dialect maps and offers its agent's modes. */
+export type AcpModeDialect = {
+  /** This agent's mode values, mapped to Orca's Build/Plan interaction mode. */
+  interactionModes?: Readonly<Record<AgentSessionInteractionMode, string>>
+  /** Offer every mode this agent's mode select lists, beside Build and Plan, by its own id. */
+  listsAgentModes?: true
+}
 
 /** Orca's value for one of the agent's modes: Build and Plan by name, any other by its own id. */
-function orcaInteractionMode(dialect: ModeDialect, native: string): string | null {
+function orcaInteractionMode(dialect: AcpModeDialect, native: string): string | null {
   const modes = dialect.interactionModes
   if (native === modes?.default) {
     return 'default'
@@ -31,7 +39,7 @@ function orcaInteractionMode(dialect: ModeDialect, native: string): string | nul
 
 /** The agent's own mode value for an Orca interaction mode, when its mode select offers it. */
 export function acpInteractionModeValue(
-  dialect: ModeDialect,
+  dialect: AcpModeDialect,
   modeOption: SelectOption | null,
   value: string
 ): string | null {
@@ -49,7 +57,7 @@ export function acpInteractionModeValue(
 /** Every mode the agent's mode select lists, with the one it runs; null unless the dialect offers
  *  them and at least one is usable. */
 export function acpInteractionModes(
-  dialect: ModeDialect,
+  dialect: AcpModeDialect,
   modeOption: SelectOption | null
 ): { choices: AgentSessionInteractionModeChoice[]; current: string | undefined } | null {
   if (!dialect.interactionModes || !dialect.listsAgentModes || !modeOption) {

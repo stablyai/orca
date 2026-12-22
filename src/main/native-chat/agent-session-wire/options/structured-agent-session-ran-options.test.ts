@@ -1,5 +1,8 @@
 import { expect, it } from 'vitest'
+import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { structuredAgentSessionOptionStamp } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-option-state'
+import { renamedStructuredStatusSummary } from '../observations/structured-agent-session-status-summary'
 import {
   noteStructuredAgentSessionRuntimeOptions,
   structuredAgentSessionRuntimeInteractionMode
@@ -28,4 +31,33 @@ it('forgets the reported mode once the agent no longer lists the one it runs', (
   noteStructuredAgentSessionRuntimeOptions(child, { confirmed: [], interactionMode: 'goal' })
   noteStructuredAgentSessionRuntimeOptions(child, { confirmed: [] })
   expect(structuredAgentSessionRuntimeInteractionMode(child)).toBeUndefined()
+})
+
+it('moves the option stamp when another client saves one of the agent modes', () => {
+  const recordWith = (interactionMode: string) =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fold reads only the record's options
+    ({ options: { interactionMode } }) as unknown as AgentSessionConversationView
+  const saved = (previous: AgentSessionStatusSummary, mode: string) =>
+    renamedStructuredStatusSummary(previous, { getConversation: () => recordWith(mode) }, 's')
+  const before: AgentSessionStatusSummary = {
+    sessionId: 's',
+    workspaceId: 'w',
+    agent: 'opencode',
+    status: 'idle',
+    latestPrompt: '',
+    updatedAt: 1
+  }
+
+  const goal = saved(before, 'goal')!
+  const review = saved(goal, 'review')!
+  const plan = saved(review, 'plan')!
+
+  expect([goal, review, plan].map((summary) => summary.agentInteractionMode)).toEqual([
+    'goal',
+    'review',
+    undefined
+  ])
+  expect(plan.interactionMode).toBe('plan')
+  expect(new Set([goal, review, plan].map(structuredAgentSessionOptionStamp)).size).toBe(3)
+  expect(saved(plan, 'plan')).toBeNull()
 })

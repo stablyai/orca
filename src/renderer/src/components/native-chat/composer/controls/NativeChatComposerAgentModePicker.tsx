@@ -64,7 +64,8 @@ export function NativeChatComposerAgentModePicker({
   onSelected?: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const focusReturn = useNativeChatPickerFocusReturn(control?.focusComposer)
+  const { triggerRef, notePick, onInteractOutside, onCloseAutoFocus } =
+    useNativeChatPickerFocusReturn(control?.focusComposer)
   if (!control) {
     return null
   }
@@ -79,7 +80,7 @@ export function NativeChatComposerAgentModePicker({
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild disabled={control.disabled}>
             <Button
-              ref={focusReturn.triggerRef}
+              ref={triggerRef}
               type="button"
               variant="ghost"
               size="xs"
@@ -103,8 +104,8 @@ export function NativeChatComposerAgentModePicker({
         side="top"
         collisionPadding={8}
         className="w-64 max-w-(--radix-dropdown-menu-content-available-width)"
-        onInteractOutside={focusReturn.onInteractOutside}
-        onCloseAutoFocus={focusReturn.onCloseAutoFocus}
+        onInteractOutside={onInteractOutside}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         <DropdownMenuRadioGroup aria-label={title} value={control.current}>
           {control.choices.map((choice) => (
@@ -113,7 +114,7 @@ export function NativeChatComposerAgentModePicker({
               value={choice.value}
               disabled={control.disabled}
               onSelect={() => {
-                focusReturn.notePick()
+                notePick()
                 control.select(choice.value)
                 onSelected?.()
               }}

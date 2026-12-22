@@ -87,6 +87,7 @@ export function structuredAgentSessionOptionStamp(
         | 'fastMode'
         | 'serviceTier'
         | 'interactionMode'
+        | 'agentInteractionMode'
         | 'reportedInteractionMode'
       >
     | undefined
@@ -100,6 +101,7 @@ export function structuredAgentSessionOptionStamp(
     summary?.fastMode,
     summary?.serviceTier,
     summary?.interactionMode,
+    summary?.agentInteractionMode,
     summary?.reportedInteractionMode
   ]
     .map((value) => value ?? '')
