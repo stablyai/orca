@@ -176,6 +176,12 @@ export function useTaskFolderStatus(
     const bridge = environment === null ? window.api?.worktrees : undefined
     const stopHead = bridge?.onHeadIdentitiesChanged?.(repoChange)
     const stopMetadata = bridge?.onGitStatusMetadataChanged?.(repoChange)
+    const onVisibilityChange = (): void => {
+      if (isWindowVisible() && !aggregateHost) {
+        void read('event')
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
     window.addEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, fileChange)
     window.addEventListener(ORCA_EDITOR_FILE_SAVED_EVENT, save)
     window.addEventListener(ORCA_TERMINAL_COMMAND_FINISHED_EVENT, command)
@@ -187,6 +193,7 @@ export function useTaskFolderStatus(
       clearTimeout(timer)
       stopHead?.()
       stopMetadata?.()
+      document.removeEventListener('visibilitychange', onVisibilityChange)
       window.removeEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, fileChange)
       window.removeEventListener(ORCA_EDITOR_FILE_SAVED_EVENT, save)
       window.removeEventListener(ORCA_TERMINAL_COMMAND_FINISHED_EVENT, command)
