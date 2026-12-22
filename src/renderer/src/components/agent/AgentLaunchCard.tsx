@@ -162,14 +162,9 @@ export function AgentLaunchCard({
       data-agent-launch-card=""
       className="flex w-full shrink-0 flex-col"
       onKeyDownCapture={(event) => {
-        const pickerTakesModEnter =
-          sendShortcut === 'enter' &&
-          event.target instanceof Element &&
-          event.target.closest('[aria-expanded="true"]') !== null
         if (
           event.target instanceof Node &&
           event.currentTarget.contains(event.target) &&
-          !pickerTakesModEnter &&
           composer.current?.isComposing?.() !== true &&
           matchesNativeChatAlternateShortcut(event, sendShortcut, isMac)
         ) {

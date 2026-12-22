@@ -1,4 +1,4 @@
-import { useMemo, type Ref } from 'react'
+import { useCallback, useMemo, type Ref } from 'react'
 import { useAppStore } from '@/store'
 import { formatNativeChatFileReference } from '../../../../shared/native-chat/input/composer/agent-image-paste'
 import { useTranslate } from '@/i18n/use-translate'
@@ -63,6 +63,20 @@ export function AgentLaunchPromptComposer({
     runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
   )
   const { composerError, reportComposerError } = useNativeChatComposerError(NO_COMMAND_CAUSES)
+  const resolveLaunchSurface = useCallback(
+    (
+      request?: Pick<NativeChatComposerSendIntent, 'alternate' | 'launchSurface'>
+    ): AgentPickerSurface | null | undefined => {
+      if (request?.launchSurface) {
+        return request.launchSurface
+      }
+      if (!request?.alternate) {
+        return undefined
+      }
+      return entry.surfaces.find((next) => next !== entry.defaultSurface) ?? null
+    },
+    [entry.defaultSurface, entry.surfaces]
+  )
   const transport = useMemo(
     (): NativeChatStructuredComposerTransport => ({
       capturePresentation: () => () => true,
@@ -70,6 +84,10 @@ export function AgentLaunchPromptComposer({
       // Commands go to the agent in its first prompt, as typed.
       dispatchCommand: async () => ({ handled: false, accepted: false, error: null }),
       send: (text, _attachments, request) => {
+        const surface = resolveLaunchSurface(request)
+        if (surface === null) {
+          return false
+        }
         // Launches carry text only; name the exact selected files instead of losing skill identity.
         const skills = request?.skills ?? []
         const prompt = skills.length
@@ -77,7 +95,7 @@ export function AgentLaunchPromptComposer({
               .map(({ name, path }) => `${name}: ${formatNativeChatFileReference(path)}`)
               .join('\n')}`
           : text
-        const result = onLaunch(prompt, request?.launchSurface)
+        const result = onLaunch(prompt, surface)
         return result instanceof Promise ? result : result !== false
       },
       optionsSurface: NO_OPTIONS_SURFACE,
@@ -96,6 +114,7 @@ export function AgentLaunchPromptComposer({
       entry.defaultSurface,
       onLaunch,
       reportComposerError,
+      resolveLaunchSurface,
       runtimeEnvironmentId,
       scopeKey,
       worktreeId
@@ -109,8 +128,12 @@ export function AgentLaunchPromptComposer({
   const launchPrompt = useMemo(
     () => ({
       onEmptySubmit: (intent?: NativeChatComposerSendIntent) => {
+        const surface = resolveLaunchSurface(intent)
+        if (surface === null) {
+          return
+        }
         const submitted = readNativeChatComposerDraft(scopeKey)
-        if (onLaunch('', intent?.launchSurface) !== false) {
+        if (onLaunch('', surface) !== false) {
           clearNativeChatComposerDraftIfUnchanged(scopeKey, submitted)
         }
       },
@@ -126,7 +149,7 @@ export function AgentLaunchPromptComposer({
             { agent: entry.label }
           )
     }),
-    [entry.agent, entry.label, onLaunch, scopeKey, t]
+    [entry.agent, entry.label, onLaunch, resolveLaunchSurface, scopeKey, t]
   )
   return (
     <NativeChatComposer
