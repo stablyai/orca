@@ -26,9 +26,8 @@ export function gitStyleIgnorePattern(node: IgnorePatternNode): string | null {
     .replace(/\/+$/, '')
     // Why: `src/[id]` would otherwise be a character class.
     .replace(/[*?[]/g, '\\$&')
-  // Why: without a slash before the end, `dist/` also matches every nested `dist`; the `/` also keeps a leading `#`/`!` literal.
-  const anchored = relativePath.includes('/') ? relativePath : `/${relativePath}`
-  return node.isDirectory ? `${anchored}/` : anchored
+  // Why: without a leading `/`, `dist/` also matches every nested `dist`, and `#a/b` or `!a/b` reads as a comment or negation.
+  return node.isDirectory ? `/${relativePath}/` : `/${relativePath}`
 }
 
 export const IGNORE_FILE_ENTRIES: readonly IgnoreFileEntry[] = [
@@ -36,6 +35,11 @@ export const IGNORE_FILE_ENTRIES: readonly IgnoreFileEntry[] = [
   { fileName: '.dockerignore', pattern: gitStyleIgnorePattern },
   { fileName: '.prettierignore', pattern: gitStyleIgnorePattern }
 ]
+
+/** `dist`, `dist/`, `/dist` and `/dist/` all ignore the root `dist` folder, so they share one key. */
+function ruleKey(line: string): string {
+  return line.replace(/^\//, '').replace(/\/$/, '')
+}
 
 /** Appends the patterns not yet listed, each on its own line; `added` is empty when every one was already there. */
 export function appendIgnorePatterns(
@@ -47,20 +51,14 @@ export function appendIgnorePatterns(
   for (const line of content.split(/\r?\n/).map((rawLine) => rawLine.trimEnd())) {
     // A later `!pattern` re-includes the path, so the earlier rule no longer counts as listed.
     if (line.startsWith('!')) {
-      lines.delete(line.slice(1))
+      lines.delete(ruleKey(line.slice(1)))
     } else {
-      lines.add(line)
+      lines.add(ruleKey(line))
     }
   }
   const added: string[] = []
   for (const pattern of patterns) {
-    // `dist`, `dist/`, `/dist` and `/dist/` all already ignore the root `dist` folder.
-    const unanchored = pattern.replace(/^\//, '')
-    const forms = [unanchored, `/${unanchored}`]
-    const covering = pattern.endsWith('/')
-      ? forms.flatMap((form) => [form, form.slice(0, -1)])
-      : forms
-    if (covering.some((line) => lines.has(line)) || added.includes(pattern)) {
+    if (lines.has(ruleKey(pattern)) || added.includes(pattern)) {
       continue
     }
     added.push(pattern)

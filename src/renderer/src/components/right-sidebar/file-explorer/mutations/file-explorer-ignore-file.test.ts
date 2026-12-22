@@ -9,10 +9,10 @@ import {
 describe('ignore file patterns', () => {
   it('builds root-relative patterns with a trailing slash for folders', () => {
     expect(gitStyleIgnorePattern({ relativePath: 'src\\generated', isDirectory: true })).toBe(
-      'src/generated/'
+      '/src/generated/'
     )
     expect(gitStyleIgnorePattern({ relativePath: 'src/app.log', isDirectory: false })).toBe(
-      'src/app.log'
+      '/src/app.log'
     )
   })
 
@@ -28,13 +28,16 @@ describe('ignore file patterns', () => {
 
   it('escapes glob characters and keeps a leading comment or negation marker literal', () => {
     expect(gitStyleIgnorePattern({ relativePath: 'app/[id]', isDirectory: true })).toBe(
-      'app/\\[id]/'
+      '/app/\\[id]/'
     )
     expect(gitStyleIgnorePattern({ relativePath: 'what?*.txt', isDirectory: false })).toBe(
       '/what\\?\\*.txt'
     )
     expect(gitStyleIgnorePattern({ relativePath: '#notes', isDirectory: false })).toBe('/#notes')
     expect(gitStyleIgnorePattern({ relativePath: '!keep', isDirectory: true })).toBe('/!keep/')
+    expect(gitStyleIgnorePattern({ relativePath: '#notes/a.txt', isDirectory: false })).toBe(
+      '/#notes/a.txt'
+    )
   })
 
   it('appends only the missing patterns after a newline and reports already-listed ones', () => {
@@ -55,6 +58,7 @@ describe('ignore file patterns', () => {
     }
     expect(appendIgnorePatterns('/src/gen/\n', ['src/gen/']).added).toEqual([])
     expect(appendIgnorePatterns('/dist/\n', ['/dist.log']).added).toEqual(['/dist.log'])
+    expect(appendIgnorePatterns('/dist/\n!dist/\n', ['/dist/']).added).toEqual(['/dist/'])
   })
 
   it('does not treat a pattern with leading spaces or a later negation as listed', () => {

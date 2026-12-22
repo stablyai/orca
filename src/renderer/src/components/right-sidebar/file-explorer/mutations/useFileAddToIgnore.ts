@@ -4,6 +4,7 @@ import { joinPath } from '@/lib/path'
 import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
 import { translate } from '@/i18n/i18n'
+import { runtimePathExists } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
 import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import { writeRuntimeFile } from '@/runtime/files/mutations/runtime-file-mutation-client'
@@ -88,9 +89,12 @@ export function useFileAddToIgnore({
           let failed = false
           for (const [root, patterns] of groups) {
             const ignoreFilePath = joinPath(root, entry.fileName)
-            const listed = (await readRuntimeDirectory(context, root)).find(
-              (dirEntry) => dirEntry.name === entry.fileName
-            )
+            const exists = await runtimePathExists(context, ignoreFilePath)
+            const entries = exists ? await readRuntimeDirectory(context, root) : []
+            // Why: a case-insensitive disk resolves `.gitignore` to an existing `.GITIGNORE`.
+            const listed =
+              entries.find((dirEntry) => dirEntry.name === entry.fileName) ??
+              entries.find((dirEntry) => dirEntry.name.toLowerCase() === entry.fileName)
             // Why: writing through a link would change whatever file it points to.
             if (listed?.isSymlink) {
               toast.error(
@@ -103,7 +107,6 @@ export function useFileAddToIgnore({
               failed = true
               continue
             }
-            const exists = listed !== undefined
             const current = exists
               ? (
                   await readRuntimeFileContent({
