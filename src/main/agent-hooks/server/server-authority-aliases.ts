@@ -55,10 +55,13 @@ export abstract class AgentHookServerAuthorityAliases extends AgentHookServerAut
     }
   }
 
-  protected getPhysicalPaneKeyForAuthority(paneKey: string, ptyId?: string): string {
+  protected getPhysicalPaneKeyForAuthority(paneKey: string, ptyId?: string, to?: string): string {
     const ownerPaneKey = this.resolvePaneKeyAlias(paneKey)
     let fallbackPaneKey = paneKey
     for (const [physicalPaneKey, entry] of this.legacyPaneKeyAliases) {
+      if (ptyId && entry.ptyId === ptyId && entry.stablePaneKey === to) {
+        return physicalPaneKey
+      }
       if (
         entry.stablePaneKey === ownerPaneKey &&
         (!ptyId || !entry.ptyId || entry.ptyId === ptyId)
@@ -164,31 +167,36 @@ export abstract class AgentHookServerAuthorityAliases extends AgentHookServerAut
       return
     }
     const previousOwnerPaneKey = this.resolvePaneKeyAlias(fromPaneKey)
-    const physicalPaneKey = this.getPhysicalPaneKeyForAuthority(fromPaneKey, ptyId)
+    const rows = this.state.lastStatusByPaneKey
+    const previousStatus = rows.get(previousOwnerPaneKey) as
+      | EnrichedAgentHookEventPayload
+      | undefined
+    // Main and the window both announce moves. The intermediate tab no longer owns a row or alias.
+    if (!previousStatus && rows.has(toPaneKey)) {
+      return
+    }
     const requestedPtyId = ptyId?.trim()
-    // Main and renderer both announce moves; repeats must not clear the owner's polls.
+    const physicalPaneKey = this.getPhysicalPaneKeyForAuthority(
+      fromPaneKey,
+      requestedPtyId,
+      previousStatus ? undefined : toPaneKey
+    )
+    const existing = this.legacyPaneKeyAliases.get(physicalPaneKey)
     if (
-      previousOwnerPaneKey === toPaneKey &&
-      (!requestedPtyId || this.legacyPaneKeyAliases.get(physicalPaneKey)?.ptyId === requestedPtyId)
+      (previousOwnerPaneKey === toPaneKey && !requestedPtyId) ||
+      (requestedPtyId && existing?.ptyId === requestedPtyId && existing.stablePaneKey === toPaneKey)
     ) {
       return
     }
     for (const key of [fromPaneKey, previousOwnerPaneKey, physicalPaneKey, toPaneKey]) {
       this.takeRetiredPaneRestartId(key)
     }
-    const existing = this.legacyPaneKeyAliases.get(physicalPaneKey)
-    const normalizedPtyId = ptyId?.trim() || existing?.ptyId || null
-    const previousStatus = this.state.lastStatusByPaneKey.get(previousOwnerPaneKey) as
-      | EnrichedAgentHookEventPayload
-      | undefined
-    const hadStatus = previousStatus !== undefined
+    const normalizedPtyId = requestedPtyId || existing?.ptyId || null
+    const owner = parsePaneKey(toPaneKey)
     movePaneCacheState(this.state, previousOwnerPaneKey, toPaneKey)
     moveAgentToolCallInputs(previousOwnerPaneKey, toPaneKey)
-    const movedStatus = this.state.lastStatusByPaneKey.get(toPaneKey) as
-      | EnrichedAgentHookEventPayload
-      | undefined
+    const movedStatus = rows.get(toPaneKey) as EnrichedAgentHookEventPayload | undefined
     if (movedStatus) {
-      const owner = parsePaneKey(toPaneKey)
       admitLegacyAgentStatus(
         this.state,
         'main-pane-alias-transfer',
@@ -204,9 +212,7 @@ export abstract class AgentHookServerAuthorityAliases extends AgentHookServerAut
         AGENT_STATUS_2A_CURRENT_PRODUCER_MODE
       )
     }
-    const transferredStatus = this.state.lastStatusByPaneKey.get(toPaneKey) as
-      | EnrichedAgentHookEventPayload
-      | undefined
+    const transferredStatus = rows.get(toPaneKey) as EnrichedAgentHookEventPayload | undefined
     const hydratedLaunchTokenHash = this.hydratedLaunchTokenHashByPaneKey.get(previousOwnerPaneKey)
     if (hydratedLaunchTokenHash) {
       this.hydratedLaunchTokenHashByPaneKey.delete(previousOwnerPaneKey)
@@ -214,7 +220,6 @@ export abstract class AgentHookServerAuthorityAliases extends AgentHookServerAut
     }
     const persistedAuthority = this.persistedAuthorityCommitmentsByPaneKey.get(previousOwnerPaneKey)
     if (persistedAuthority) {
-      const owner = parsePaneKey(toPaneKey)
       this.persistedAuthorityCommitmentsByPaneKey.delete(previousOwnerPaneKey)
       this.persistedAuthorityCommitmentsByPaneKey.set(
         toPaneKey,
@@ -255,7 +260,6 @@ export abstract class AgentHookServerAuthorityAliases extends AgentHookServerAut
     }
     const authorityObservation = this.currentAuthorityObservations.get(previousOwnerPaneKey)
     if (authorityObservation) {
-      const owner = parsePaneKey(toPaneKey)
       this.currentAuthorityObservations.delete(previousOwnerPaneKey)
       this.currentAuthorityObservations.set(
         toPaneKey,
@@ -302,7 +306,7 @@ export abstract class AgentHookServerAuthorityAliases extends AgentHookServerAut
       transferredStatus,
       options?.emitStatusRowMutation !== false
     )
-    if (hadStatus || persistedAuthority) {
+    if (previousStatus || persistedAuthority) {
       this.scheduleStatusPersist()
       this.notifyStatusChangeListeners()
     }

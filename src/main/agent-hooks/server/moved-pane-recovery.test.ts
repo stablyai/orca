@@ -200,8 +200,22 @@ async function startCodex(transcript?: string) {
   expect(server.getStatusSnapshotForPane(PANE)[0]?.state).toBe('working')
 }
 
-for (const phase of ['idle', 'reading']) {
-  it(`delivers a transcript-only limit once after moving while the poll is ${phase}`, async () => {
+function drag(from: string, to: string) {
+  // Main commits the move, then the window announces the same addresses.
+  server.transferPaneAuthority(from, to, 'pty-1', Date.now(), { authorityVerified: true })
+  server.transferPaneAuthority(from, to, 'pty-1')
+}
+
+const lastTab = `last-tab:${LEAF_1}`
+it.each([
+  ['two drags', lastTab, 'idle'],
+  ['two drags', lastTab, 'reading'],
+  ['away and back', PANE, 'reading'],
+  ['exported key first', lastTab, 'idle'],
+  ['empty source', PANE, 'idle']
+])(
+  'delivers one transcript-only limit after %s to %s while %s',
+  async (route, destination, phase) => {
     const path = join(root, 'rollout.jsonl')
     writeFileSync(path, '')
     await startCodex(path)
@@ -219,9 +233,17 @@ for (const phase of ['idle', 'reading']) {
     appendFileSync(path, `${JSON.stringify({ type: 'event_msg', payload })}\n`)
     // Synchronous clock advances start the real file read without letting it resolve.
     vi.advanceTimersByTime(phase === 'reading' ? 1000 : 750)
-    server.transferPaneAuthority(PANE, moved, 'pty-1')
-    const destination = `last-tab:${LEAF_1}`
-    server.transferPaneAuthority(moved, destination, 'pty-1')
+    if (route === 'empty source') {
+      server.transferPaneAuthority(moved, PANE)
+    } else {
+      drag(PANE, moved)
+      if (route === 'exported key first') {
+        server.transferPaneAuthority(PANE, destination, 'pty-1', Date.now(), {
+          authorityVerified: true
+        })
+      }
+      drag(moved, destination)
+    }
     if (phase === 'idle') {
       vi.advanceTimersByTime(250)
     }
@@ -230,11 +252,14 @@ for (const phase of ['idle', 'reading']) {
     expect(server.getStatusSnapshotForPane(destination)[0]?.mainAgent?.failure?.error).toBe(
       'usage_limit_exceeded'
     )
-    expect(server.getStatusSnapshotForPane(PANE)).toEqual([])
+    expect(server.resolvePaneAuthorityOwner(moved)).toBe(moved)
+    if (destination !== PANE) {
+      expect(server.getStatusSnapshotForPane(PANE)).toEqual([])
+    }
     expect(server.getStatusSnapshotForPane(moved)).toEqual([])
     expect(server['transcriptPollScheduler'].peek(destination)).toBeUndefined()
-  })
-}
+  }
+)
 
 it('does not create a poll when a working pane without a rollout moves and returns', async () => {
   await startCodex()
@@ -243,4 +268,11 @@ it('does not create a poll when a working pane without a rollout moves and retur
   server.returnPaneAuthority(PANE, 'pty-1')
   expect(server['transcriptPollScheduler'].peek(PANE)).toBeUndefined()
   expect(server.getStatusSnapshotForPane(PANE)[0]?.state).toBe('working')
+})
+
+it('ignores duplicate moves before the terminal posts its first hook', () => {
+  drag(PANE, moved)
+  drag(moved, lastTab)
+  expect(server.resolvePaneAuthorityOwner(PANE)).toBe(lastTab)
+  expect(server.resolvePaneAuthorityOwner(moved)).toBe(moved)
 })
