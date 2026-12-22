@@ -83,11 +83,9 @@ function DetectedAgentHookRows({
 }): React.JSX.Element | null {
   // These hooks belong to this computer, even while the current project runs in WSL.
   const detectedIds = useAppStoreEntry('localDetectedAgentIdsByContext', NATIVE_INVENTORY) ?? null
-  useEffect(() => {
-    if (detectedIds === null) {
-      void appStoreActions.ensureAllDetectedAgents(undefined, true)
-    }
-  }, [detectedIds])
+  const missing = detectedIds === null
+  // Also runs on open: a known list is reused, and one whose detection failed is tried again.
+  useEffect(() => void appStoreActions.ensureAllDetectedAgents(undefined, true), [missing])
   return detectedIds ? <AgentHookRows settings={settings} detectedIds={detectedIds} /> : null
 }
 
