@@ -9,9 +9,11 @@ export function stepRecordId(
   ticketId: Id,
   claimNumber: number,
   index: number,
-  kind: 'comment' | 'spend' | `question ${number | 'closed'}`
+  kind: 'comment' | 'spend' | `question ${number | 'closed'}`,
+  round = 1
 ): string {
-  const key = JSON.stringify([ticketId, claimNumber, index, kind])
+  const again = round > 1 ? [round] : []
+  const key = JSON.stringify([ticketId, claimNumber, index, kind, ...again])
   const hex = createHash('sha256').update(key).digest('hex')
   // UUIDv8: the version and variant digits are fixed, the rest is the hash.
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`
@@ -21,7 +23,8 @@ export async function recordCost(
   context: EngineContext,
   run: ClaimedRun,
   index: number,
-  { cost, usage }: RunOutcome
+  { cost, usage }: RunOutcome,
+  round?: number
 ): Promise<void> {
   // Outlasts a lost claim: the money is already spent.
   const online = throughOutage(run.pollMs, run.isStopping)
@@ -30,7 +33,7 @@ export async function recordCost(
     ticketId: run.ticket.id,
     machineId: run.claim.machineId,
     amount: cost,
-    uid: stepRecordId(run.ticket.id, claimNumber, index, 'spend'),
+    uid: stepRecordId(run.ticket.id, claimNumber, index, 'spend', round),
     ...(usage ? { usage: { ...usage, claimNumber, step: run.steps[index].name } } : {})
   }
   const sent = keepUnsent(context, { kind: 'spend', actor: run.actor, spend })

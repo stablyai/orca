@@ -21,6 +21,7 @@ import { requirePrompt } from './require-prompt'
 import { orcaRunnerOptions } from './runner-options'
 import { createSessionRecords, type SessionRecord } from './session-records'
 import { agentRows, inspect, probeTerminal, readTail } from './session-inspection'
+import { sessionId, sessionRun } from './session-id'
 import { agentOf, stateOf, ticketBranch, ticketSlug, toSession } from './session-view'
 import { crashedRun, interruptedRun, waitingRun } from './agent-question'
 import { usageLimitOutcome } from './usage-limit-message'
@@ -95,12 +96,12 @@ export function createOrcaRunnerWith(
   }
 
   async function launch(request: RunRequest): Promise<SessionRecord> {
-    const { ticket, project, step, claimNumber } = request
+    const { ticket, project } = request
     const { cli, options } = setup()
     const base = {
-      id: `orca-${ticket.id}-${claimNumber}-${step.name}`,
+      id: sessionId('orca', request),
       ticketId: ticket.id,
-      run: { claimNumber, step: step.name }
+      run: sessionRun(request)
     }
     const location = project.repo ?? project.folder
     if (!location) {
@@ -189,6 +190,7 @@ export function createOrcaRunnerWith(
       branch: record.branch,
       options: setup().options,
       ticket: request.ticket,
+      step: request.step,
       summary,
       cost: 0
     })
@@ -254,8 +256,7 @@ export function createOrcaRunnerWith(
     },
 
     async adopt(request) {
-      const { ticket, claimNumber, step } = request
-      const record = await setup().records.read(`orca-${ticket.id}-${claimNumber}-${step.name}`)
+      const record = await setup().records.read(sessionId('orca', request))
       if (!record || record.cleaned) {
         return null
       }

@@ -9,6 +9,8 @@ import { postNotes } from './unsent'
 type Wait = {
   run: ClaimedRun
   index: number
+  /** Missing where the workflow keeps no position. */
+  round?: number
   session: RunSession
   held: <T>(write: () => Promise<T>) => Promise<T | false>
   claimLost: () => boolean
@@ -17,14 +19,14 @@ type Wait = {
 /** Puts the question on the ticket; the run keeps its claim. Safe to repeat after a restart. */
 async function ask(
   context: EngineContext,
-  { run, index, session, held, claimLost }: Wait,
+  { run, index, round, session, held, claimLost }: Wait,
   outcome: Exclude<RunOutcome, { kind: 'done' }>,
   since: number
 ): Promise<void> {
   const { actor, ticket, claim } = run
   const { reason, comment } = stopReport(outcome, await outputOf(context.runner, session))
   // Its own id: the step's comment is still to come, and a second question is a new one.
-  const id = stepRecordId(ticket.id, claim.claimNumber, index, `question ${since}`)
+  const id = stepRecordId(ticket.id, claim.claimNumber, index, `question ${since}`, round)
   await postNotes(context, actor, ticket.id, { id, body: comment }, held, claimLost)
   await held(() =>
     setTicketStatusWhileClaimed(
@@ -93,7 +95,7 @@ async function awaitAnswer(
   /** Absent when an earlier engine already put the question on the ticket. */
   outcome?: RunOutcome
 ): Promise<'working' | 'over' | 'left'> {
-  const { run, index, session, held, claimLost } = wait
+  const { run, index, round, session, held, claimLost } = wait
   const { actor, ticket, claim } = run
   run.setWaitingOn('answer')
   try {
@@ -107,10 +109,10 @@ async function awaitAnswer(
     // Settled before the claim goes, so the next run may close this agent and start its own.
     const unanswered = await context.runner.endWait?.(session)
     if (unanswered) {
-      await recordCost(context, run, index, unanswered)
+      await recordCost(context, run, index, unanswered, round)
     }
     if (end === 'gone') {
-      const id = stepRecordId(ticket.id, claim.claimNumber, index, 'question closed')
+      const id = stepRecordId(ticket.id, claim.claimNumber, index, 'question closed', round)
       const body =
         'The agent closed before it got an answer. Reopen the ticket to start a new agent.'
       await postNotes(context, actor, ticket.id, { id, body }, held, claimLost)

@@ -16,6 +16,7 @@ import { writeDefinitions } from '../orca/definition-files'
 import { deliverRun, unconfirmedRun } from '../orca/deliver-branch'
 import { workspaceOf } from '../orca/session-inspection'
 import { createSessionRecords, type SessionRecord } from '../orca/session-records'
+import { sessionId, sessionRun } from '../orca/session-id'
 import { ticketBranch, ticketSlug, toSession } from '../orca/session-view'
 import { preparedPrompt } from '../orca/workspace-dependencies'
 import { answerOf } from './agent-answer'
@@ -26,9 +27,6 @@ import { herdrRunnerOptions } from './runner-options'
 import { isInside, ticketWorktree } from './worktree'
 
 const TAIL_LINES = 200
-
-const sessionId = ({ ticket, claimNumber, step }: RunRequest) =>
-  `herdr-${ticket.id}-${claimNumber}-${step.name}`
 
 // Herdr names are short and restricted, and this one has to survive an engine restart.
 const agentName = (id: string) =>
@@ -147,7 +145,7 @@ export function createHerdrRunnerWith(
     const prompt = await preparedPrompt(exec, request, { path })
     await writeDefinitions(path, await context.definitions.enabled())
 
-    const id = sessionId(request)
+    const id = sessionId('herdr', request)
     const name = agentName(id)
     const made = await cli.createWorkspace(path, `quibo-${ticketSlug(ticket)}`)
     const paneId = made.root_pane.pane_id
@@ -162,7 +160,7 @@ export function createHerdrRunnerWith(
     return {
       id,
       ticketId: ticket.id,
-      run: { claimNumber: request.claimNumber, step: request.step.name },
+      run: sessionRun(request),
       kind: project.repo ? 'repo' : 'folder',
       workspacePath: path,
       worktreeId: made.workspace.workspace_id,
@@ -187,6 +185,7 @@ export function createHerdrRunnerWith(
       branch: record.branch,
       options: setup().options,
       ticket: request.ticket,
+      step: request.step,
       summary,
       cost: 0
     })
@@ -249,7 +248,7 @@ export function createHerdrRunnerWith(
     },
 
     async adopt(request) {
-      const record = await setup().records.read(sessionId(request))
+      const record = await setup().records.read(sessionId('herdr', request))
       if (!record || record.cleaned) {
         return null
       }

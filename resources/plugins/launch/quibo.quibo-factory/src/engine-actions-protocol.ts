@@ -29,7 +29,14 @@ declare module 'orca' {
       result: EngineActionResult
     }
     'engine-approve': {
-      params: { ticketId: string; organisation: string; approvalId: string; approved: boolean }
+      params: {
+        ticketId: string
+        organisation: string
+        approvalId: string
+        approved: boolean
+        /** Only with a rejection. */
+        note?: string
+      }
       result: EngineActionResult
     }
     'engine-resolve-conflict': {

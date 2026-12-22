@@ -3,9 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { githubSlug } from '../../reconciler/github'
-import type { RunOutcome } from '../../contracts'
+import type { RunOutcome, WorkflowStep } from '../../contracts'
 import type { Exec } from './orca-cli'
-import { pushBranch } from './git-workspace'
+import { headCommit, pushBranch } from './git-workspace'
 
 /** package.json scripts that regenerate checked-in bundles; each runs only where it is defined. */
 export const DEFAULT_GENERATE_SCRIPTS = ['generate:quibo-factory-core']
@@ -200,11 +200,14 @@ export async function deliverRun(
     branch: string
     options: { remote: string; baseBranch?: string; generateScripts: string[] }
     ticket: { number: number; title: string }
+    step: Pick<WorkflowStep, 'verdict'>
     summary: string
     cost: number
   }
 ): Promise<RunOutcome> {
   const { options, summary, cost } = input
+  // Before the base is merged in: the report is about what the agent had in front of it.
+  const tested = input.step.verdict ? { commit: await headCommit(exec, input.workspacePath) } : {}
   const delivery = await deliverBranch(exec, {
     workspacePath: input.workspacePath,
     remote: options.remote,
@@ -215,7 +218,7 @@ export async function deliverRun(
     summary
   })
   if (delivery.pushError === null) {
-    return { kind: 'done', cost, summary: summaryWithDelivery(summary, delivery) }
+    return { kind: 'done', cost, summary: summaryWithDelivery(summary, delivery), ...tested }
   }
   return {
     kind: 'blocked',

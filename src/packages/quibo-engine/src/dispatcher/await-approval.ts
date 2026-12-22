@@ -14,37 +14,47 @@ export async function awaitApproval(
   resuming: boolean,
   claimLost: () => boolean,
   online: Outage,
-  held: <T>(write: () => Promise<T>) => Promise<T | false>
-): Promise<'approved' | 'rejected' | 'abandoned'> {
+  held: <T>(write: () => Promise<T>) => Promise<T | false>,
+  /** Null where the workflow keeps no position. */
+  round: number | null
+): Promise<Approval | 'abandoned'> {
   const { actor, ticket, claim } = run
   const approver = step.kind === 'person' ? 'owner' : null
   const list = () => online(() => context.approvals.list(actor, ticket.id))
+  const sameClaim = (approval: Approval) => resuming || approval.claimNumber === claim.claimNumber
+  /** Asked before the ticket last went back or was reopened, it does not count. */
+  const thisRound = (approval: Approval) =>
+    approval.round === round ||
+    // Asked by an engine from before rounds.
+    (approval.round === null && round === 1 && sameClaim(approval))
   const latest = async () =>
     (await list())
-      .filter((approval) => approval.step === step.name)
+      .filter((approval) => approval.step === step.name && (round === null || thisRound(approval)))
       .sort((a, b) => Date.parse(b.requestedAt) - Date.parse(a.requestedAt))[0]
   const ask = () =>
     online(() =>
-      approver
-        ? context.approvals.request(actor, ticket.id, step.name, approver)
+      approver || round !== null
+        ? context.approvals.request(actor, ticket.id, step.name, approver, round ?? undefined)
         : context.approvals.request(actor, ticket.id, step.name)
     )
   const again = async (waited: Approval): Promise<Approval> => {
-    if (!approver) {
+    if (round === null) {
       return (await latest()) ?? waited
     }
     // Sync can replace our request with one a member may decide, which never passes this step.
     const same = (await list()).find(({ id }) => id === waited.id)
-    return same?.approver === approver ? same : ask()
+    const counts = same && (!approver || same.approver === approver) && same.round === round
+    return counts ? same : ask()
   }
 
   // An approval from an earlier run never covers this one.
-  let approval = resuming || approver ? await latest() : undefined
-  if (approver && approval) {
-    const ours = resuming || approval.claimNumber === claim.claimNumber
-    approval = ours && approval.approver === approver ? approval : undefined
+  let approval = resuming || round !== null ? await latest() : undefined
+  if (approver && approval?.approver !== approver) {
+    approval = undefined
   }
-  approval ??= await ask()
+  if (!approval || (approval.decision === 'pending' && approval.round !== round)) {
+    approval = await ask()
+  }
   run.setWaitingOn('approval')
   // Once this wait has shown on the ticket, finding it open means a person reopened it.
   let asked = resuming
@@ -77,7 +87,7 @@ export async function awaitApproval(
       await sleep(run.pollMs)
       approval = await again(approval)
     }
-    return approval.decision
+    return approval
   } finally {
     run.setWaitingOn(null)
   }

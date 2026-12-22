@@ -74,7 +74,7 @@ The same from `implementation` onwards, with no spec. The worker must also add a
 - **No PR** (the deliverable is a document or an answer): `review` is skipped, `merge` becomes the owner's approval of the deliverable, and `deploy` is skipped.
 - **Product questions** may go to a product colleague, who is never a gate.
 
-The LH hard barriers (merge, deploy, production writes, money or access answers, secrets, skipping git hooks) go into every LH role's instructions. **Instructions do not enforce anything:** an agent with the owner's GitHub login could still merge. Step 2 needs branch protection or a login that cannot merge.
+The LH hard barriers (merge, deploy, production writes, money or access answers, secrets, skipping git hooks) go into every LH role's instructions. The product repositories already require a code-owner approval, which agents cannot give, so the owner decided on 22 Dec that no separate GitHub login and no extra merge guard are needed.
 
 ## Differences from the LH file
 
@@ -109,7 +109,6 @@ Personal workflows and tickets already in progress must behave as before in each
 ## Before step 2
 
 1. The owner's OK.
-2. A way to stop agents from merging, as described under Gates.
-3. The LH engine backed up and updated, then the definitions applied, with `run-agents` still off.
-4. One invented canary ticket, limited so that the engine cannot pick up any other. The current factory must not pick up the canary.
-5. A decision on `lessons.md`.
+2. The LH engine backed up and updated, then the definitions applied, with `run-agents` still off.
+3. One invented canary ticket, limited so that the engine cannot pick up any other. The current factory must not pick up the canary.
+4. A decision on `lessons.md`.

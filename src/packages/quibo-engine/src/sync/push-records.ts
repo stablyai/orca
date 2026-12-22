@@ -1,5 +1,6 @@
 import type { Id, Queryable } from '../contracts'
 import type { SyncConflict } from './push'
+import { ticketPosition } from './push-position'
 
 type Row = Record<string, unknown>
 export type RecordTable =
@@ -13,6 +14,7 @@ export type RecordTable =
   | 'doctor_settings'
   | 'ticket_facts'
   | 'ticket_evaluations'
+  | 'ticket_positions'
 
 const idOf = (value: unknown): Id | null => (typeof value === 'string' ? value : null)
 
@@ -71,8 +73,9 @@ async function approval(tx: Queryable, before: Row | null, after: Row): Promise<
   if (!before) {
     // Always asked as pending; a second pending request for the same step is dropped.
     await tx.query(
-      `INSERT INTO approvals (id, ticket_id, step, requested_at, approver, claim_number)
-       SELECT id, ticket_id, step, requested_at, approver, claim_number FROM ${record('approvals')}
+      `INSERT INTO approvals (id, ticket_id, step, requested_at, approver, claim_number, round)
+       SELECT id, ticket_id, step, requested_at, approver, claim_number, round
+       FROM ${record('approvals')}
        ON CONFLICT DO NOTHING`,
       [JSON.stringify(after)]
     )
@@ -80,7 +83,8 @@ async function approval(tx: Queryable, before: Row | null, after: Row): Promise<
     // A later run took the request over; its rule only ever gets stricter.
     await tx.query(
       `UPDATE approvals t SET approver = coalesce(t.approver, x.approver),
-         claim_number = greatest(t.claim_number, x.claim_number)
+         claim_number = greatest(t.claim_number, x.claim_number),
+         round = greatest(t.round, x.round)
        FROM ${record('approvals')} x WHERE t.id = x.id AND t.decision = 'pending'`,
       [JSON.stringify(after)]
     )
@@ -88,11 +92,11 @@ async function approval(tx: Queryable, before: Row | null, after: Row): Promise<
   if (after.decision === 'pending') {
     return []
   }
-  const columns = ['decision', 'decided_by', 'decided_at', 'decided_by_kind']
+  const columns = ['decision', 'decided_by', 'decided_at', 'decided_by_kind', 'note']
   const pending = { ...after, decision: 'pending' }
-  if (
-    await change(tx, 'approvals', { match: ['id'], guard: ['decision'], columns }, pending, after)
-  ) {
+  // Asked again since, so this answers an earlier round.
+  const guard = ['decision', 'round']
+  if (await change(tx, 'approvals', { match: ['id'], guard, columns }, pending, after)) {
     return []
   }
   const current = await held(tx, 'approvals', ['id'], ['decision'], after)
@@ -278,6 +282,9 @@ async function send(
       return []
     case 'ticket_facts':
       await ticketFacts(tx, after)
+      return []
+    case 'ticket_positions':
+      await ticketPosition(tx, after)
       return []
   }
 }

@@ -17,7 +17,7 @@ export type SessionRecord = {
   /** The agent's own session, kept because its host forgets it once the agent exits. */
   agentSession?: AgentSession
   /** The run this session belongs to; missing on records from older engines. */
-  run?: { claimNumber: number; step: string }
+  run?: { claimNumber: number; step: string; round?: number }
   /** Epoch ms, taken before the agent was launched. */
   startedAt?: number
   /** The permission prompt the agent is waiting on, and when (epoch ms) it was first seen. */

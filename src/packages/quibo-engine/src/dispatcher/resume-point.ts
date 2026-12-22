@@ -11,6 +11,16 @@ import type {
   WorkflowStep
 } from '../contracts'
 import type { ClaimedRun } from './claimed-run'
+import {
+  firstMove,
+  keepsPosition,
+  personResumes,
+  placeOf,
+  readPosition,
+  resumeMove,
+  type Move,
+  type Position
+} from './position'
 
 export const SINGLE_STEP: WorkflowStep[] = [{ name: 'run', needsApproval: false }]
 
@@ -112,6 +122,52 @@ export async function resumePoint(
     .map((step) => step.needsApproval && names.has(step.name))
     .lastIndexOf(true)
   return { startAt: Math.max(index, 0), adopted: null, resuming: true }
+}
+
+export type PositionedPoint = ResumePoint & {
+  /** Null in workflows without step kinds, which keep none. */
+  position: Position | null
+  /** Written before anything runs. */
+  move: Move | null
+}
+
+/** Goes by the stored position; a ticket that has none yet starts where it always would have. */
+export async function positionedPoint(
+  context: EngineContext,
+  run: ClaimedRun,
+  requestFor: (ticket: Ticket, step: WorkflowStep, round?: number) => RunRequest
+): Promise<PositionedPoint | null> {
+  const { actor, ticket, steps } = run
+  const position = keepsPosition(steps) ? await readPosition(context.db, ticket.id) : null
+  if (!position) {
+    const point = await resumePoint(context, run, requestFor)
+    if (!point || point.lostGate || !keepsPosition(steps)) {
+      return point && { ...point, position: null, move: null }
+    }
+    const resumes = personResumes(await context.tickets.history(actor, ticket.id))
+    const move = firstMove(ticket, steps, point.startAt, resumes.length)
+    return { ...point, position: move.position, move }
+  }
+  const here = { adopted: null, resuming: false, position }
+  if (run.readopt) {
+    const index = position.step === null ? -1 : placeOf(position, steps)
+    if (index === -1) {
+      return null
+    }
+    const request = requestFor(ticket, steps[index], position.round)
+    const adopted = (await context.runner.adopt?.(request)) ?? null
+    // Its agent asked something and is gone: that is for the ticket's owner, as before.
+    return adopted || ticket.status === 'running'
+      ? { ...here, startAt: index, adopted, move: null }
+      : null
+  }
+  const resumes = personResumes(await context.tickets.history(actor, ticket.id))
+  const resumed = resumeMove(position, ticket, steps, resumes)
+  if ('lostGate' in resumed) {
+    return { ...here, startAt: 0, lostGate: resumed.lostGate, move: null }
+  }
+  const { index, move } = resumed
+  return { ...here, startAt: index, position: move?.position ?? position, move }
 }
 
 async function personResumePoint(

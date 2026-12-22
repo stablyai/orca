@@ -330,7 +330,9 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('dispatcher', () => {
         requestedAt: NOW.toISOString(),
         decidedBy: null,
         approver: null,
-        claimNumber: null
+        claimNumber: null,
+        note: null,
+        round: null
       })
     }
     const ticket = await createTicket(status === 'needs-approval' ? 'gated' : undefined)

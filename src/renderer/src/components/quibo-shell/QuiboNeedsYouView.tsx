@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { CheckCircle2, RefreshCw } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { formatComputerName } from './QuiboTopBar'
+import { QuiboRejectNote } from './QuiboRejectNote'
 import { QuiboSourceActionButton } from './QuiboSourceActionButton'
 import type { QuiboSourcedApproval, QuiboSourcedTicket, QuiboWorkItems } from './quibo-work-items'
 import type { QuiboOrgSnapshot, QuiboOrgSummary } from '../../../../shared/quibo/control-room-types'
@@ -14,7 +15,11 @@ type QuiboNeedsYouViewProps = {
   showComputer: boolean
   busyActionId: string | null
   actionNotice: string | null
-  onDecide: (approval: QuiboSourcedApproval, decision: 'approved' | 'rejected') => void
+  onDecide: (
+    approval: QuiboSourcedApproval,
+    decision: 'approved' | 'rejected',
+    note?: string
+  ) => void
   onLaunchTicket: (ticket: QuiboSourcedTicket) => void
   onRefresh: () => void
 }
@@ -32,6 +37,7 @@ export function QuiboNeedsYouView({
 }: QuiboNeedsYouViewProps): React.JSX.Element {
   const t = useTranslate()
   const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [rejectingId, setRejectingId] = useState<string | null>(null)
   const { approvals, gateTickets } = workItems
 
   return (
@@ -132,7 +138,8 @@ export function QuiboNeedsYouView({
                         <QuiboSourceActionButton
                           source={item.source}
                           disabled={busyActionId === item.key}
-                          onClick={() => onDecide(item, 'rejected')}
+                          aria-expanded={rejectingId === item.key}
+                          onClick={() => setRejectingId(rejectingId === item.key ? null : item.key)}
                           className="rounded-md border border-[#2f2f36] bg-[#1c1c20] px-2.5 py-1.5 text-[12px] font-medium text-[#a1a1aa] hover:text-[#ececef] disabled:opacity-50"
                         >
                           {t('quibo.shell.needsYou.reject', 'Reject')}
@@ -151,6 +158,13 @@ export function QuiboNeedsYouView({
                     ) : null}
                   </div>
                 </div>
+                {item.canDecide && rejectingId === item.key ? (
+                  <QuiboRejectNote
+                    disabled={busyActionId === item.key}
+                    onReject={(note) => onDecide(item, 'rejected', note)}
+                    onCancel={() => setRejectingId(null)}
+                  />
+                ) : null}
                 {isExpanded && item.ticket?.body ? (
                   <pre className="max-h-60 overflow-y-auto scrollbar-sleek rounded-md border border-[#1c1c20] bg-[#101012] p-3 font-mono text-[11.5px] whitespace-pre-wrap text-[#a1a1aa]">
                     {item.ticket.body}

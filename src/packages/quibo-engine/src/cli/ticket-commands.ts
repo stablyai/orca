@@ -150,7 +150,7 @@ export const ticketCommands: Command[] = [
   },
   {
     usage: 'approve <ticket>',
-    options: { reject: { type: 'boolean' } },
+    options: { reject: { type: 'boolean' }, note: { type: 'string' } },
     async run([ref], flags) {
       const engine = connectFromEnvironment()
       if ((await engine.actor()).kind !== 'person') {
@@ -166,7 +166,7 @@ export const ticketCommands: Command[] = [
         throw new EngineError('not-found', `#${ticket.number} has nothing to approve`)
       }
       const decision = flags.reject ? 'rejected' : 'approved'
-      await engine.call('approvals', 'decide', pending.id, decision)
+      await engine.call('approvals', 'decide', pending.id, decision, text(flags, 'note'))
       print(`#${ticket.number}`, pending.step, decision)
     }
   },

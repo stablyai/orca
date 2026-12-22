@@ -58,6 +58,12 @@ export async function pushBranch(
   return printed.filter((text) => text.trim()).join('\n') || `git push failed (exit ${push.code})`
 }
 
+export async function headCommit(exec: Exec, workspacePath: string): Promise<string | null> {
+  const { code, stdout } = await exec('git', ['rev-parse', '--verify', 'HEAD'], workspacePath)
+  const commit = stdout.trim()
+  return code === 0 && /^[0-9a-f]{40,64}$/.test(commit) ? commit : null
+}
+
 /** A push can fail after the remote took it, or when the agent had already pushed. */
 async function remoteHasHead(
   exec: Exec,

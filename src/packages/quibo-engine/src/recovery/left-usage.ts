@@ -20,16 +20,18 @@ export async function recordLeftUsage(
       if (!usage) {
         continue
       }
-      const { claimNumber, step } = usage
-      // Asked by name too: an edited workflow may have moved the step since it was recorded.
-      const known = await context.db.query(
-        `SELECT 1 FROM session_usage WHERE ticket_id = $1 AND claim_number = $2 AND step = $3`,
-        [ticket.id, claimNumber, step]
-      )
+      const { claimNumber, step, round = 1 } = usage
       const steps = ticket.workflowName
         ? (await context.workflows.get(actor, ticket.workflowName)).steps
         : SINGLE_STEP
       const index = steps.findIndex(({ name }) => name === step)
+      const uids = steps.map((_, at) => stepRecordId(ticket.id, claimNumber, at, 'spend', round))
+      // Asked by name too: an edited workflow may have moved the step since it was recorded.
+      const known = await context.db.query(
+        `SELECT 1 FROM session_usage WHERE ticket_id = $1 AND claim_number = $2 AND step = $3
+           AND ($4 = 1 OR session_uid = ANY($5))`,
+        [ticket.id, claimNumber, step, round, uids]
+      )
       if (known.length > 0 || index === -1) {
         continue
       }
@@ -37,7 +39,7 @@ export async function recordLeftUsage(
         ticketId: ticket.id,
         machineId,
         amount: knownCost(usage.models),
-        uid: stepRecordId(ticket.id, claimNumber, index, 'spend'),
+        uid: uids[index],
         usage
       })
     }

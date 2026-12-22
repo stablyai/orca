@@ -38,7 +38,7 @@ export type SessionUsage = {
 }
 
 /** The run a session belongs to. */
-export type RunUsage = SessionUsage & { claimNumber: number; step: string }
+export type RunUsage = SessionUsage & { claimNumber: number; step: string; round?: number }
 
 export type UsageGrouping = 'ticket' | 'model' | 'agent' | 'week'
 

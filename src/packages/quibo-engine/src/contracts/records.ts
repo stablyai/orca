@@ -127,6 +127,10 @@ export type WorkflowStep = {
   role?: string
   /** The role pack's prompt, copied here so any machine can run the step. */
   instructions?: string
+  /** The earlier step to go back to when this one is rejected or reports FAIL. */
+  returnsTo?: string
+  /** The agent has to end with one PASS or FAIL line. */
+  verdict?: true
 }
 
 export type Workflow = {

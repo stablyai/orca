@@ -9,7 +9,8 @@ import {
   type RunnerRule,
   type StepKind,
   type Workflow,
-  type WorkflowService
+  type WorkflowService,
+  type WorkflowStep
 } from '../contracts'
 import { decideEligibility, DEFAULT_RULE, type RunnerCandidate } from './rules'
 
@@ -28,7 +29,9 @@ const stepSchema = z
     needsApproval: z.boolean(),
     kind: z.enum(STEP_KINDS).optional(),
     role: nameSchema.optional(),
-    instructions: z.string().optional()
+    instructions: z.string().optional(),
+    returnsTo: nameSchema.optional(),
+    verdict: z.literal(true).optional()
   })
   .refine((step) => step.kind !== 'person' || !step.role || step.role === 'owner', {
     message: 'A person step is decided by the owner'
@@ -42,11 +45,47 @@ export const sharedPersonStep = (steps: { name: string; kind?: StepKind }[]): st
       step.kind === 'person' && steps.some((other) => other !== step && other.name === step.name)
   )?.name
 
+/** What is wrong with the steps' `returnsTo` and `verdict`, or undefined. */
+export function returnProblem(
+  steps: Pick<WorkflowStep, 'name' | 'kind' | 'returnsTo' | 'verdict'>[]
+): string | undefined {
+  for (const [index, { name, kind, returnsTo, verdict }] of steps.entries()) {
+    if (verdict && kind !== 'agent') {
+      return `Step ${name}: only a step with kind agent can give a verdict`
+    }
+    if (!returnsTo) {
+      continue
+    }
+    if (kind !== 'person' && !verdict) {
+      return `Step ${name}: only a person step or one with a verdict can return`
+    }
+    const named = steps.flatMap((step, at) => (step.name === returnsTo ? [at] : []))
+    if (named.length !== 1) {
+      return `Step ${name} returns to ${returnsTo}, which ${named.length ? 'is the name of several steps' : 'is not a step'}`
+    }
+    if (named[0] >= index) {
+      return `Step ${name} returns to ${returnsTo}, which is not an earlier step`
+    }
+    if (steps[named[0]].kind === 'person') {
+      return `Step ${name} returns to ${returnsTo}, which is a person step`
+    }
+  }
+  return undefined
+}
+
 const workflowSchema = z.object({
   name: nameSchema,
-  steps: z.array(stepSchema).refine((steps) => !sharedPersonStep(steps), {
-    message: 'A person step needs a name no other step has'
-  }),
+  steps: z
+    .array(stepSchema)
+    .refine((steps) => !sharedPersonStep(steps), {
+      message: 'A person step needs a name no other step has'
+    })
+    .superRefine((steps, issues) => {
+      const message = returnProblem(steps)
+      if (message) {
+        issues.addIssue({ code: 'custom', message })
+      }
+    }),
   runner: runnerRuleSchema,
   requiredSecrets: z.array(nameSchema).transform((names) => [...new Set(names)]),
   disabled: z.boolean().optional()

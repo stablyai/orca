@@ -127,7 +127,7 @@ export function QuiboShellContent({
       showComputer={Boolean(state.activeComputer.isAllMachines) && state.fleet.length > 1}
       busyActionId={state.busyActionId}
       actionNotice={state.actionNotice}
-      onDecide={(item, decision) => void state.decideApproval(item, decision)}
+      onDecide={(item, decision, note) => void state.decideApproval(item, decision, note)}
       onLaunchTicket={(ticket) => void state.launchTicket(ticket)}
       onRefresh={() => void state.refreshAll()}
     />

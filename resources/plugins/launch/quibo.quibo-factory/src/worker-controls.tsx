@@ -1,4 +1,4 @@
-import { atom, Button, Card, plugin, read, RelativeTime, Row, set, Stack, Text } from 'orca'
+import { atom, Button, Card, plugin, read, RelativeTime, Row, set, Stack, Text, Textarea } from 'orca'
 import type { EngineActionResult, EngineActions } from './engine-actions-protocol'
 import type { ActionRequest, AuditEntry, Worker } from './workers-protocol'
 
@@ -100,6 +100,8 @@ const TICKET_POLL_MS = 2000
 
 const engineActions = atom<EngineActions | null>(null)
 const ticketActing = atom<string | null>(null)
+/** The approval being rejected and the note typed so far. */
+const rejecting = atom<{ approvalId: string; note: string } | null>(null)
 const ticketError = atom<{ ticketId: string; text: string } | null>(null)
 
 export async function loadTicketActions(ticketIds: string[]): Promise<void> {
@@ -173,10 +175,17 @@ function approve(
   ticketId: string,
   organisation: string,
   approvalId: string,
-  approved: boolean
+  approved: boolean,
+  note = ''
 ): Promise<void> {
   return ticketAction(ticketId, () =>
-    plugin.request('engine-approve', { ticketId, organisation, approvalId, approved })
+    plugin.request('engine-approve', {
+      ticketId,
+      organisation,
+      approvalId,
+      approved,
+      ...(note ? { note } : {})
+    })
   )
 }
 
@@ -227,8 +236,14 @@ export function TicketActions({
   }
   const { approvalId } = actions
   const target = { ticketId, organisation: state.organisation }
-  const decide = (approved: boolean) =>
-    approvalId && void approve(ticketId, state.organisation, approvalId, approved)
+  const open = read(rejecting)
+  const rejection = open && open.approvalId === approvalId ? open : null
+  const decide = (approved: boolean, note?: string) => {
+    if (approvalId) {
+      set(rejecting, null)
+      void approve(ticketId, state.organisation, approvalId, approved, note)
+    }
+  }
   const resolve = (status: 'done' | 'open') =>
     void ticketAction(ticketId, () =>
       plugin.request('engine-resolve-conflict', { ...target, status })
@@ -259,8 +274,12 @@ export function TicketActions({
             {approveLabel}
           </Button>
         ) : null}
-        {approvalId ? (
-          <Button tone="danger" disabled={disabled} onPress={() => decide(false)}>
+        {approvalId && !rejection ? (
+          <Button
+            tone="danger"
+            disabled={disabled}
+            onPress={() => set(rejecting, { approvalId, note: '' })}
+          >
             Reject
           </Button>
         ) : null}
@@ -276,6 +295,26 @@ export function TicketActions({
           >{`Allow ${machine.name} once`}</Button>
         ))}
       </Row>
+      {rejection ? (
+        <Stack gap="xs">
+          <Textarea
+            label="What has to change? (optional)"
+            value={rejection.note}
+            disabled={disabled}
+            onChange={(note) => set(rejecting, { ...rejection, note })}
+          />
+          <Row gap="xs">
+            <Button
+              tone="danger"
+              disabled={disabled}
+              onPress={() => decide(false, rejection.note.trim())}
+            >
+              Reject step
+            </Button>
+            <Button onPress={() => set(rejecting, null)}>Cancel</Button>
+          </Row>
+        </Stack>
+      ) : null}
       {actions.approvalBlocked ? (
         <Text size="sm" tone="warning">
           Approve or reject this from another computer that has Run agents off. This app signs in as

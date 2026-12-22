@@ -102,7 +102,9 @@ export function registerEngineActions(orca, engine) {
     act(input, (client) =>
       client.approvals.decide(
         String(input.approvalId),
-        input.approved === true ? 'approved' : 'rejected'
+        input.approved === true ? 'approved' : 'rejected',
+        // An older engine takes no note at all.
+        ...(input.approved !== true && input.note ? [String(input.note)] : [])
       )
     )
   )

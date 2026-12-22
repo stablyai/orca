@@ -27163,17 +27163,48 @@ var stepSchema = external_exports.strictObject({
   needsApproval: external_exports.boolean(),
   kind: external_exports.enum(STEP_KINDS).optional(),
   role: nameSchema2.optional(),
-  instructions: external_exports.string().optional()
+  instructions: external_exports.string().optional(),
+  returnsTo: nameSchema2.optional(),
+  verdict: external_exports.literal(true).optional()
 }).refine((step) => step.kind !== "person" || !step.role || step.role === "owner", {
   message: "A person step is decided by the owner"
 }).transform((step) => step.kind === "person" ? { ...step, needsApproval: true } : step);
 var sharedPersonStep = (steps) => steps.find(
   (step) => step.kind === "person" && steps.some((other) => other !== step && other.name === step.name)
 )?.name;
+function returnProblem(steps) {
+  for (const [index, { name, kind, returnsTo, verdict }] of steps.entries()) {
+    if (verdict && kind !== "agent") {
+      return `Step ${name}: only a step with kind agent can give a verdict`;
+    }
+    if (!returnsTo) {
+      continue;
+    }
+    if (kind !== "person" && !verdict) {
+      return `Step ${name}: only a person step or one with a verdict can return`;
+    }
+    const named = steps.flatMap((step, at) => step.name === returnsTo ? [at] : []);
+    if (named.length !== 1) {
+      return `Step ${name} returns to ${returnsTo}, which ${named.length ? "is the name of several steps" : "is not a step"}`;
+    }
+    if (named[0] >= index) {
+      return `Step ${name} returns to ${returnsTo}, which is not an earlier step`;
+    }
+    if (steps[named[0]].kind === "person") {
+      return `Step ${name} returns to ${returnsTo}, which is a person step`;
+    }
+  }
+  return void 0;
+}
 var workflowSchema = external_exports.object({
   name: nameSchema2,
   steps: external_exports.array(stepSchema).refine((steps) => !sharedPersonStep(steps), {
     message: "A person step needs a name no other step has"
+  }).superRefine((steps, issues) => {
+    const message = returnProblem(steps);
+    if (message) {
+      issues.addIssue({ code: "custom", message });
+    }
   }),
   runner: runnerRuleSchema,
   requiredSecrets: external_exports.array(nameSchema2).transform((names) => [...new Set(names)]),
@@ -27186,7 +27217,11 @@ var stepSchema2 = external_exports.strictObject({
   kind: external_exports.enum(STEP_KINDS).optional(),
   /** Required, except on a person step: only the owner decides those. */
   role: nameSchema.optional(),
-  gate: external_exports.boolean().default(false)
+  gate: external_exports.boolean().default(false),
+  /** The earlier step to go back to when this one is rejected or reports FAIL. */
+  returnsTo: nameSchema.optional(),
+  /** The agent has to end with a PASS or FAIL line. */
+  verdict: external_exports.literal(true).optional()
 }).superRefine((step, issues) => {
   const { kind, role } = step;
   if (kind === "person" ? role && role !== "owner" : !role) {
@@ -27198,6 +27233,11 @@ var workflowSchema2 = external_exports.strictObject({
   name: nameSchema,
   steps: external_exports.array(stepSchema2).min(1).refine((steps) => !sharedPersonStep(steps.map(({ id, kind }) => ({ name: id, kind }))), {
     message: "A person step needs an id no other step has"
+  }).superRefine((steps, issues) => {
+    const message = returnProblem(steps.map(({ id, ...step }) => ({ name: id, ...step })));
+    if (message) {
+      issues.addIssue({ code: "custom", message });
+    }
   }),
   /** The role that triages this workflow's failed runs; false turns triage off. */
   triage: external_exports.union([nameSchema, external_exports.literal(false)]).optional()
@@ -27257,9 +27297,12 @@ function mergeWorkflow(base, over) {
       throw new EngineError("invalid", `Workflow ${base.name} cannot drop the ${gate.id} gate`);
     }
   }
-  for (const [index, person] of base.steps.entries()) {
-    if (person.kind === "person") {
+  for (const [index, step] of base.steps.entries()) {
+    if (step.kind === "person") {
       requirePersonStep(base, over, index);
+    }
+    if (step.returnsTo || step.verdict) {
+      requireReturn(base, over, index);
     }
   }
   return over;
@@ -27286,6 +27329,37 @@ function requirePersonStep(base, over, index) {
   const late = agents(over.steps.slice(at + 1)).find((step) => before.includes(step));
   if (late) {
     refuse(`move the person step ${id} ahead of ${late}`);
+  }
+}
+function requireReturn(base, over, index) {
+  const { id, returnsTo, verdict } = base.steps[index];
+  const refuse = (problem) => {
+    throw new EngineError("invalid", `Workflow ${base.name} cannot ${problem}`);
+  };
+  const step = over.steps.find((other) => other.id === id);
+  if (!step) {
+    return refuse(`drop the step ${id}`);
+  }
+  if (verdict && !step.verdict) {
+    refuse(`drop the verdict of ${id}`);
+  }
+  if (!returnsTo) {
+    return;
+  }
+  if (step.returnsTo !== returnsTo) {
+    refuse(`drop or change the return from ${id} to ${returnsTo}`);
+  }
+  for (const end of [id, returnsTo]) {
+    const sides = ({ steps }) => {
+      const at = steps.findIndex((other) => other.id === end);
+      return [steps.slice(0, at), steps.slice(at + 1)].map((side) => side.map((other) => other.id));
+    };
+    const [before, after] = sides(base);
+    const [nowBefore, nowAfter] = sides(over);
+    const moved = nowBefore.find((other) => after.includes(other)) ?? nowAfter.find((other) => before.includes(other));
+    if (moved) {
+      refuse(`move ${end} past ${moved}`);
+    }
   }
 }
 function mergeRolePack(base, over) {

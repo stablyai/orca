@@ -7,6 +7,10 @@ export type RunRequest = {
   project: Project
   step: WorkflowStep
   claimNumber: number
+  /** Above 1 when the step runs again; each round gets a session of its own. */
+  round?: number
+  /** Written by the engine, for the end of the prompt. */
+  sections?: string[]
   /** Whose own tokens override the org's for this run; null when no member owns the host. */
   memberId?: Id | null
   /** Must be true before any push. */
@@ -36,9 +40,10 @@ export type SessionInspection = {
 /**
  * `message` is the last thing the agent said, when the runner knows it. `cost` is in USD and holds
  * only what is known; `usage` says what is not, and is missing from runners that do not report it.
+ * `commit` is what git had checked out when the agent ended; only for steps with a verdict.
  */
 export type RunOutcome = (
-  | { kind: 'done'; cost: number; summary: string }
+  | { kind: 'done'; cost: number; summary: string; commit?: string | null }
   /** `question` is what the agent asks its owner; without one, `reason` says what blocked it. */
   | {
       kind: 'blocked'

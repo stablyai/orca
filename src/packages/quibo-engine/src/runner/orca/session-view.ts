@@ -64,12 +64,10 @@ const SHELL_RULE =
   'Use plain POSIX shell syntax in commands. Create and edit files with your file tools, not with ' +
   'heredocs or shell redirection.'
 
-export function promptFor({ ticket, project, step }: RunRequest): string {
+export function promptFor({ ticket, project, step, sections = [] }: RunRequest): string {
   const commit = project.repo ? '\n\nCommit your work on the current branch. Do not push.' : ''
   const role = step.role ? `Role: ${step.role}\n\n` : ''
   const instructions = step.instructions ? `${step.instructions.trim()}\n\nTicket:\n\n` : ''
-  return `Step: ${step.name}\n\n${role}${instructions}${ticket.title}\n\n${ticket.body}${commit}\n\n${SHELL_RULE}`.replaceAll(
-    '\0',
-    ''
-  )
+  const text = `Step: ${step.name}\n\n${role}${instructions}${ticket.title}\n\n${ticket.body}${commit}\n\n${SHELL_RULE}`
+  return [text, ...sections].join('\n\n').replaceAll('\0', '')
 }

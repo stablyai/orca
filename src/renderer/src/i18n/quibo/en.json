@@ -4493,7 +4493,10 @@
         "hideSpec": "Hide spec",
         "viewSpec": "View spec",
         "launching": "Launching…",
-        "resume": "Resume"
+        "resume": "Resume",
+        "rejectNote": "What has to change? (optional)",
+        "cancelReject": "Cancel",
+        "confirmReject": "Reject step"
       },
       "orca": {
         "label": "Orca bots and automations for {{org}}",

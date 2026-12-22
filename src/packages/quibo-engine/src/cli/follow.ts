@@ -17,7 +17,8 @@ const STOPS: Partial<Record<TicketStatus, string>> = {
 const OWNER_HINT = 'Only the owner can answer, with: approve <ticket>'
 
 export function describeEvent(event: TicketEvent): string {
-  return `${event.createdAt}  ${event.author.kind}  ${event.type}  ${JSON.stringify(event.data)}`
+  const said = typeof event.data.text === 'string' ? event.data.text : JSON.stringify(event.data)
+  return `${event.createdAt}  ${event.author.kind}  ${event.type}  ${said}`
 }
 
 /** Prints what happens to a ticket until it settles. Exit code 0 only for done. */

@@ -135,21 +135,25 @@ Each role gets: prompt, skills, knowledge, model, tools, environment. The org pr
 name: feature
 steps:
   - { id: spec, kind: agent, role: specer }
-  - { id: approve-spec, kind: person }
+  - { id: approve-spec, kind: person, returnsTo: spec }
   - { id: implementation, kind: agent, role: worker }
+  - { id: verification, kind: agent, role: tester, verdict: true, returnsTo: implementation }
   - { id: merge, kind: person }
 ```
 
-| `kind`   | What the engine does                                                                                   |
-| -------- | ------------------------------------------------------------------------------------------------------ |
-| `agent`  | Starts an agent with the prompt of the step's `role`                                                   |
-| `person` | Waits for the owner and never starts an agent. Approved: the next step, or done. Rejected: needs-owner |
-| (none)   | An agent step. With `gate: true`, any member approves first and then the agent starts                  |
+| `kind`   | What the engine does                                                                                                     |
+| -------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `agent`  | Starts an agent with the prompt of the step's `role`                                                                     |
+| `person` | Waits for the owner and never starts an agent. Approved: the next step, or done. Rejected: `returnsTo`, else needs-owner |
+| (none)   | An agent step. With `gate: true`, any member approves first and then the agent starts                                    |
 
 - Any other kind is rejected when the config loads. So is an agent step whose `role` has no file in `roles/`.
 - Only the owner role can approve or reject a `person` step. The rule is stored with the request, so editing the workflow later does not change who may answer. If the edit removes the step or makes it an agent step, a restarted ticket goes to needs-owner instead of passing it.
-- A restart while a ticket waits at a `person` step resumes there. Reopening the ticket starts a new run, which asks again.
-- A later layer may add steps. It may not drop a `person` step, make it an agent step, or move an agent step from one side of it to the other.
+- In a workflow with at least one `kind`, the engine stores which step each ticket is at. A restarted or reopened ticket continues there. Reopening it asks again for the approval it waits for.
+- `returnsTo` names an earlier agent step. A rejected `person` step goes back there with the owner's note (`quibo-engine approve 1 --reject --note "Use the other colour"`). Every step after it runs again and every `person` step is asked again.
+- `verdict: true` makes an agent end with one PASS or FAIL line. PASS goes on. FAIL goes to `returnsTo` with the report, or to needs-owner without one. No readable line, or more than one, is needs-owner.
+- After 3 returns the next one is needs-owner instead. The owner reopening the ticket continues at that step and starts the count again.
+- A later layer may add steps. It may not drop a `person` step, make it an agent step, or move an agent step from one side of it to the other. It may not drop or change a `returnsTo` or `verdict`, or move either end of a return past another step.
 
 ## Router
 

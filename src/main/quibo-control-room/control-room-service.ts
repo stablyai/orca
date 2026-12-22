@@ -239,7 +239,8 @@ export async function decideQuiboApproval(
     await engineRpc(org.engineUrl, token, 'approvals.decide', z.unknown(), [
       args.approvalId,
       args.decision,
-      args.note ?? ''
+      // An older engine takes no note at all.
+      ...(args.note ? [args.note] : [])
     ])
     return { ok: true }
   } catch (error) {

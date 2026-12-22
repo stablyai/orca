@@ -50,7 +50,14 @@ export async function discard(tx: Queryable, rows: Added[]): Promise<void> {
       continue
     }
     // Later changes may hang rows off a ticket central never had.
-    for (const child of ['messages', 'events', 'approvals', 'machine_allowances', 'ticket_facts']) {
+    for (const child of [
+      'messages',
+      'events',
+      'approvals',
+      'machine_allowances',
+      'ticket_facts',
+      'ticket_positions'
+    ]) {
       await tx.query(`DELETE FROM ${child} WHERE ticket_id = $1`, [row.id])
     }
     await tx.query(

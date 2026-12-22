@@ -12,6 +12,7 @@ import {
 import { writeOwnerOnlyFile } from '../service/env-file'
 import { flagDroppedResult } from '../sync/dropped-result'
 import { stripControls } from '../tickets/access'
+import { moveSchema } from './position'
 import { setTicketStatusWhileClaimed } from './ticket-status'
 
 const entrySchema = z.discriminatedUnion('kind', [
@@ -34,6 +35,7 @@ const entrySchema = z.discriminatedUnion('kind', [
     status: z
       .object({ status: z.enum(['done', 'needs-owner', 'waiting']), reason: z.string() })
       .optional(),
+    move: moveSchema.optional(),
     comment: z.object({ id: z.string(), body: z.string() }).optional(),
     keepClaim: z.boolean()
   })
@@ -109,7 +111,9 @@ async function send(context: EngineContext, entry: Entry, sent: () => void): Pro
     sent()
     return
   }
-  const { actor, claim, status, comment } = entry
+  const { actor, claim, comment, move } = entry
+  // Without an agent or a claim left, only an open ticket goes on to the step it moved to.
+  const status = entry.status ?? (move && { status: 'open' as const, reason: '' })
   let lost = false
   await context.claims.renew(actor, claim).catch((error: unknown) => {
     const code = error instanceof EngineError ? error.code : undefined
@@ -134,7 +138,15 @@ async function send(context: EngineContext, entry: Entry, sent: () => void): Pro
   }
   if (
     status &&
-    !(await setTicketStatusWhileClaimed(context, actor, claim, status.status, status.reason))
+    !(await setTicketStatusWhileClaimed(
+      context,
+      actor,
+      claim,
+      status.status,
+      status.reason,
+      undefined,
+      move
+    ))
   ) {
     await flagDroppedResult(context, actor, claim, status.status)
   }

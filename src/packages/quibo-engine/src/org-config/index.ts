@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { EngineError, STEP_KINDS } from '../contracts'
 import { nameSchema } from '../definitions'
 import type { WorkflowRegistry } from '../router'
-import { sharedPersonStep } from '../workflows'
+import { returnProblem, sharedPersonStep } from '../workflows'
 
 const stepSchema = z
   .strictObject({
@@ -13,7 +13,11 @@ const stepSchema = z
     kind: z.enum(STEP_KINDS).optional(),
     /** Required, except on a person step: only the owner decides those. */
     role: nameSchema.optional(),
-    gate: z.boolean().default(false)
+    gate: z.boolean().default(false),
+    /** The earlier step to go back to when this one is rejected or reports FAIL. */
+    returnsTo: nameSchema.optional(),
+    /** The agent has to end with a PASS or FAIL line. */
+    verdict: z.literal(true).optional()
   })
   .superRefine((step, issues) => {
     const { kind, role } = step
@@ -29,6 +33,12 @@ export const workflowSchema = z.strictObject({
     .min(1)
     .refine((steps) => !sharedPersonStep(steps.map(({ id, kind }) => ({ name: id, kind }))), {
       message: 'A person step needs an id no other step has'
+    })
+    .superRefine((steps, issues) => {
+      const message = returnProblem(steps.map(({ id, ...step }) => ({ name: id, ...step })))
+      if (message) {
+        issues.addIssue({ code: 'custom', message })
+      }
     }),
   /** The role that triages this workflow's failed runs; false turns triage off. */
   triage: z.union([nameSchema, z.literal(false)]).optional()
@@ -102,9 +112,12 @@ function mergeWorkflow(base: WorkflowDefinition, over: WorkflowDefinition): Work
       throw new EngineError('invalid', `Workflow ${base.name} cannot drop the ${gate.id} gate`)
     }
   }
-  for (const [index, person] of base.steps.entries()) {
-    if (person.kind === 'person') {
+  for (const [index, step] of base.steps.entries()) {
+    if (step.kind === 'person') {
       requirePersonStep(base, over, index)
+    }
+    if (step.returnsTo || step.verdict) {
+      requireReturn(base, over, index)
     }
   }
   return over
@@ -138,6 +151,41 @@ function requirePersonStep(
   const late = agents(over.steps.slice(at + 1)).find((step) => before.includes(step))
   if (late) {
     refuse(`move the person step ${id} ahead of ${late}`)
+  }
+}
+
+/** The step keeps its verdict and its way back, and both ends keep their place. */
+function requireReturn(base: WorkflowDefinition, over: WorkflowDefinition, index: number): void {
+  const { id, returnsTo, verdict } = base.steps[index]
+  const refuse = (problem: string): never => {
+    throw new EngineError('invalid', `Workflow ${base.name} cannot ${problem}`)
+  }
+  const step = over.steps.find((other) => other.id === id)
+  if (!step) {
+    return refuse(`drop the step ${id}`)
+  }
+  if (verdict && !step.verdict) {
+    refuse(`drop the verdict of ${id}`)
+  }
+  if (!returnsTo) {
+    return
+  }
+  if (step.returnsTo !== returnsTo) {
+    refuse(`drop or change the return from ${id} to ${returnsTo}`)
+  }
+  for (const end of [id, returnsTo]) {
+    const sides = ({ steps }: WorkflowDefinition) => {
+      const at = steps.findIndex((other) => other.id === end)
+      return [steps.slice(0, at), steps.slice(at + 1)].map((side) => side.map((other) => other.id))
+    }
+    const [before, after] = sides(base)
+    const [nowBefore, nowAfter] = sides(over)
+    const moved =
+      nowBefore.find((other) => after.includes(other)) ??
+      nowAfter.find((other) => before.includes(other))
+    if (moved) {
+      refuse(`move ${end} past ${moved}`)
+    }
   }
 }
 

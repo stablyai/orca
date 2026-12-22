@@ -27,7 +27,8 @@ export function useQuiboShellActions(refreshItem: (item: QuiboActedItem) => Prom
   const decideApproval = useCallback(
     async (
       { id: approvalId, ticketId, key, source }: QuiboSourcedApproval,
-      decision: 'approved' | 'rejected'
+      decision: 'approved' | 'rejected',
+      note?: string
     ): Promise<QuiboActionResult> => {
       if (!source) {
         return {
@@ -43,7 +44,8 @@ export function useQuiboShellActions(refreshItem: (item: QuiboActedItem) => Prom
         const result = await decideQuiboApprovalRpc(source.target, {
           orgName: source.orgName,
           approvalId,
-          decision
+          decision,
+          ...(note ? { note } : {})
         })
         if (result.ok) {
           setActionNotice(
