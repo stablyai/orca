@@ -141,13 +141,17 @@ export async function prepareDaemonReplacement(
     options.releaseAdoptionClient()
     return reprobeOwner()
   }
-  const canRecoverDead = (owners: readonly (incarnation.DaemonPidOwner | null | undefined)[]) =>
+  const canRecoverDead = (
+    owners: readonly (incarnation.DaemonPidOwner | null | undefined)[],
+    checkPidPath?: string
+  ) =>
     preflightGuard.canRecoverProvenDeadObserved(
       mayReplace(),
       options.attributedReason,
       incumbent,
       owners,
-      socketPath
+      socketPath,
+      checkPidPath
     )
   const observed = adoptionIdentity ?? pidRecord
   if (observed && (!incumbent || !incarnation.sameEndpointIdentity(incumbent, observed))) {
@@ -264,18 +268,16 @@ export async function prepareDaemonReplacement(
   if (liveSessionCount === 0) {
     return retireIdle('failed_health_check')
   }
+  const observedOwners = [adoptionIdentity, ...observedProbeOwners]
+  const hasObserved = observedOwners.some(Boolean)
+  const waitOnlyObserved = options.attributedReason === null && hasObserved
   if (
     health === 'pty-spawn-unhealthy' ||
-    ((adoptionIdentity || observedProbeOwners.length > 0) &&
-      !(await canRecoverDead([adoptionIdentity, ...observedProbeOwners])))
+    (hasObserved && !(await canRecoverDead(observedOwners, pidPath)))
   ) {
     return reprobeOwner()
   }
-  for (const owner of [adoptionIdentity, ...observedProbeOwners]) {
-    if (owner) {
-      options.onIncumbentReplaced?.(owner, { unprovenLiveOwner: true })
-    }
-  }
+  preflightGuard.markObservedOwnersUnproven(observedOwners, options.onIncumbentReplaced)
   options.releaseAdoptionClient()
   options.signal?.throwIfAborted()
   return await staleReplacement.recoverUnresponsivePreflightIncumbent({
@@ -293,7 +295,7 @@ export async function prepareDaemonReplacement(
     killStale: (expectedOwner, maySignal, onOwnerConfirmedAbsent) =>
       killStaleDaemon(runtimeDir, socketPath, tokenPath, undefined, {
         isCanceled: isAborted,
-        maySignal,
+        maySignal: waitOnlyObserved ? () => false : maySignal,
         expectedOwner,
         requiredLaunchNonce: preflightGuard.resolvePreflightRequiredNonce(
           options.restartOwner,

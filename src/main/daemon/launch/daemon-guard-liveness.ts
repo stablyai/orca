@@ -94,7 +94,7 @@ export async function waitForDrainingOwnerExit(params: {
     return liveness
   }
   const deadline = Date.now() + waitMs
-  while (liveness === 'live' && Date.now() < deadline && !isCanceled?.()) {
+  while (Date.now() < deadline && !isCanceled?.()) {
     if (!endpointProbe.endpointIsProvenDead(await probeEndpoint(socketPath))) {
       break
     }
@@ -102,9 +102,13 @@ export async function waitForDrainingOwnerExit(params: {
     if (isCanceled?.()) {
       break
     }
-    liveness = await inspectGuardOwnerLiveness(owner, socketPath, tokenPath)
+    const next = await inspectGuardOwnerLiveness(owner, socketPath, tokenPath)
+    if (next === 'exited') {
+      return 'exited'
+    }
+    // Preserve confirmed liveness across inconclusive ('unverifiable') polls until positive exit.
   }
-  return liveness
+  return 'live'
 }
 
 /** Only ESRCH proves exit; EPERM (Windows ERROR_ACCESS_DENIED included) or any other error leaves it unconfirmed. */

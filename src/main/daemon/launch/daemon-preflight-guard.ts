@@ -1,5 +1,6 @@
 import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
 import {
+  readDaemonPidRecordAsync,
   sameEndpointIdentity,
   type DaemonPidOwner
 } from '../endpoint/identity/daemon-endpoint-incarnation'
@@ -179,16 +180,31 @@ export async function canRecoverProvenDeadObserved(
   attributedReason: unknown,
   incumbent: DaemonPidOwner | null,
   owners: readonly (DaemonPidOwner | null | undefined)[],
-  socketPath: string
+  socketPath: string,
+  pidPath?: string
 ): Promise<boolean> {
   if (!mayReplace) {
     return false
   }
-  const eligible = attributedReason !== null || allObservedMatchIncumbent(incumbent, owners)
+  const eligible =
+    attributedReason !== null ||
+    (allObservedMatchIncumbent(incumbent, owners) &&
+      (!pidPath || (await readDaemonPidRecordAsync(pidPath)) === null))
   return (
     eligible &&
     endpointProbe.endpointIsProvenDead(await endpointProbe.probeSocketConnect(socketPath))
   )
+}
+
+export function markObservedOwnersUnproven(
+  owners: readonly (DaemonPidOwner | null | undefined)[],
+  onIncumbentReplaced?: OnIncumbentReplacedCallback
+): void {
+  for (const owner of owners) {
+    if (owner) {
+      onIncumbentReplaced?.(owner, { unprovenLiveOwner: true })
+    }
+  }
 }
 
 export function allObservedMatchIncumbent(
