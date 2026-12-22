@@ -17,7 +17,8 @@ import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../../s
 import { stripNativeChatAttachmentTokens } from '../../../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
 import { MobileNativeChatMarkdownRowKeyContext } from '../viewport/mobile-native-chat-disclosure-store'
 import { ImageAttachment } from './MobileNativeChatImageAttachment'
-import { scaledType, stylesSheet, TEXT_SIZE } from '../messages/mobile-native-chat-message-styles'
+import { scaledType, stylesSheet } from '../messages/mobile-native-chat-message-styles'
+import { chatReadingSize } from '../../../../theme/chat-reading-size'
 import type { MobileNativeChatVisualRender } from '../../visual/mobile-native-chat-visual-context'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { nativeChatHostStatusCopy } from '../notices/native-chat-notice-copy'
@@ -109,7 +110,7 @@ export function Prose({
           selectable={INLINE_TEXT_SELECTION}
           style={[
             styles.hostNotice,
-            scaledType(TEXT_SIZE, fontScale),
+            scaledType(chatReadingSize().body, fontScale),
             block.tone === 'warning' && { color: colors.statusAmber }
           ]}
         >

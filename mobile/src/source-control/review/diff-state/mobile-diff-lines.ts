@@ -89,9 +89,11 @@ function splitContentLines(content: string): string[] {
     return []
   }
   // NUL ends a last line that lacks a newline so it never matches one that has it; text diffs hold no NUL.
-  const lines = `${content}\0`.split(/\r?\n/)
+  const lines = content.includes('\r\n') ? content.split(/\r?\n/) : content.split('\n')
   if (content.endsWith('\n')) {
     lines.pop()
+  } else {
+    lines[lines.length - 1] += '\0'
   }
   return lines
 }

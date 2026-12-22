@@ -61,7 +61,9 @@ export function createGitRemoteSync(
         })
         if (upstreamStatus.ahead > 0) {
           inPushStage = true
-          await pushRuntimeGit(context, { pushTarget })
+          await (options?.reviewedPush
+            ? options.reviewedPush()
+            : pushRuntimeGit(context, { pushTarget }))
         }
       } catch (error) {
         toast.error(
