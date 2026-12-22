@@ -1,5 +1,5 @@
-import { readdir, stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { readdir, readFile, stat } from 'node:fs/promises'
+import { isAbsolute, join } from 'node:path'
 import type { AgentHookWriteTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { resolveTuiAgentLaunchEnv } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
@@ -9,6 +9,7 @@ import {
   resolvePiAgentEnvDir
 } from '../../ipc/pty/host-env/pi-agent'
 import { openCodeHookService, openCode2HookService } from '../../opencode/status-hooks/hook-service'
+import { OPENCODE_OVERLAY_MANIFEST_FILE } from '../../opencode/status-hooks/opencode-overlay-manifest'
 import { inspectSourceDirectory } from '../../opencode/status-hooks/overlay-source-ownership'
 import {
   getDefaultPiAgentDir,
@@ -69,12 +70,25 @@ export async function installPluginAgents(
       continue
     }
     const service = services[agent]
-    const overlays = await copies(agent)
+    for (const directory of await copies(agent)) {
+      try {
+        const manifest = await readFile(join(directory, OPENCODE_OVERLAY_MANIFEST_FILE), 'utf8')
+        const source: unknown = JSON.parse(manifest)?.sourceConfigDir
+        // Installing in an offline copy would make its saved preferences eligible for cleanup.
+        if (
+          typeof source === 'string' &&
+          isAbsolute(source) &&
+          (await stat(source)).isDirectory() &&
+          allowed?.(agent) !== false
+        ) {
+          service.installIntoSourceOverlay(directory, source, service)
+        }
+      } catch {
+        continue
+      }
+    }
     if (allowed?.(agent) === false) {
       continue
-    }
-    for (const directory of overlays) {
-      service.installInExistingOverlay(directory)
     }
     const home = shell.XDG_CONFIG_HOME?.at(-1) ?? env.XDG_CONFIG_HOME ?? XDG_CONFIG_HOME
     try {

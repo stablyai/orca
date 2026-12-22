@@ -448,6 +448,10 @@ describe('local plugin selection', () => {
     const one = shell(waitingSettings()),
       two = shell(waitingSettings(), 'opencode2')
     mkdirSync(piDir)
+    const saved = writeFixture(
+      join(assertInsideRoot(two.ORCA_OPENCODE_CONFIG_DIR), 'cli.json'),
+      '{"theme":"light"}'
+    )
     const mine = writeFixture(join(piDir, 'extensions', 'orca-agent-status.ts'), 'mine')
     await installManagedAgentHooks(settings, { agents: [], pluginAgents })
     const first = plugin(one.ORCA_OPENCODE_CONFIG_DIR)
@@ -468,22 +472,27 @@ describe('local plugin selection', () => {
     await applyAgentStatusHooksEnabled(false, { ...settings, agentStatusHooksEnabled: false })
     expect(files.map(existsSync)).toEqual([false, false, false, false])
     expect(readFileSync(mine, 'utf8')).toBe('mine')
+    expect(readFileSync(saved, 'utf8')).toBe('{"theme":"light"}')
   })
 
-  it('collects an old plugin-free copy only after the source and live terminals are gone', async () => {
-    const dir = assertInsideRoot(shell(waitingSettings()).ORCA_OPENCODE_CONFIG_DIR)
+  it('preserves saved preferences in a plugin-free copy when the source is offline', async () => {
+    const dir = assertInsideRoot(shell(waitingSettings(), 'opencode2').ORCA_OPENCODE_CONFIG_DIR)
+    const preferences = writeFixture(join(dir, 'cli.json'), '{"theme":"dark"}')
     renameSync(join(root, 'custom'), join(root, 'gone'))
-    const sweep = (ids: string[]) =>
-      sweepOrphanedOpenCodeDirs({
-        overlayRoot: dirname(dir),
-        pluginFileName: 'orca-opencode-status.js',
-        referencedConfigDirs: new Set(),
-        readLivePtyIds: async () => ids,
-        now: Date.UTC(2100, 0, 1)
-      })
-    expect((await sweep(['live'])).removed).toBe(0)
-    expect((await sweep([])).removed).toBe(1)
-    expect(existsSync(dir)).toBe(false)
+    await installManagedAgentHooks(
+      { ...selected('opencode2'), agentCmdOverrides: waitingSettings().agentCmdOverrides },
+      { agents: [], pluginAgents: ['opencode2'] }
+    )
+    expect(existsSync(plugin(dir, 'opencode2'))).toBe(false)
+    const result = await sweepOrphanedOpenCodeDirs({
+      overlayRoot: dirname(dir),
+      pluginFileName: 'orca-opencode2-status.js',
+      referencedConfigDirs: new Set(),
+      readLivePtyIds: async () => [],
+      now: Date.UTC(2100, 0, 1)
+    })
+    expect(result.removed).toBe(0)
+    expect(readFileSync(preferences, 'utf8')).toBe('{"theme":"dark"}')
   })
 
   it('keeps legacy and explicit-off terminal environments free of deferred paths', () => {

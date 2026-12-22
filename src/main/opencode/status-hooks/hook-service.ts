@@ -102,19 +102,14 @@ export class OpenCodeHookService {
     if (directory !== owner.getSourceOverlayDir(sourceConfigDir)) {
       return 'unmatched'
     }
-    return this.installInExistingOverlay(directory, owner)
-  }
-
-  installInExistingOverlay(directory: string, owner?: OpenCodeHookService): 'installed' | 'failed' {
     try {
-      const root = (owner ?? this).getOverlayRoot()
-      for (const path of [root, directory, join(directory, 'plugins')]) {
+      for (const path of [owner.getOverlayRoot(), directory, join(directory, 'plugins')]) {
         if (!isSafeDescendCandidate(lstatSync(path))) {
           return 'failed'
         }
       }
       this.writePluginIntoOverlay(directory)
-      owner?.configDirGc.reference(directory)
+      owner.configDirGc.reference(directory)
       return 'installed'
     } catch {
       return 'failed'
