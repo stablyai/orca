@@ -204,18 +204,17 @@
 2 src/main/claude/transcripts/claude-rewind-transcript.ts
 1 src/main/claude/transcripts/claude-transcript-catch-up.ts
 1 src/main/claude/transcripts/claude-transcript-recovery.ts
-14 src/main/cli/appimage/appimage-copy-pre-extraction.ts # one-shot AppImage pre-extraction opens O_NOFOLLOW descriptor before extracting (#17321)
+10 src/main/cli/appimage/appimage-copy-pre-extraction.ts # one-shot AppImage pre-extraction opens O_NOFOLLOW descriptor before extracting (#17321)
 4 src/main/cli/appimage/appimage-extract-runner.ts # one-shot AppImage extraction runner split out of appimage-extracted-root.ts (whose row shrank by 14, #17321)
-15 src/main/cli/appimage/appimage-extracted-root.ts
-5 src/main/cli/appimage/appimage-extraction-pruning.ts
-1 src/main/cli/appimage/appimage-generation-residency.ts
+12 src/main/cli/appimage/appimage-extracted-root.ts
+1 src/main/cli/appimage/appimage-extraction-pruning.ts
 1 src/main/cli/appimage/appimage-generation-stable-launcher.ts
 4 src/main/cli/appimage/appimage-serve-preparation.ts # one-shot AppImage serve preparation opens O_NOFOLLOW descriptor before extracting (#17321)
 22 src/main/cli/appimage/appimage-stable-launcher.ts
-6 src/main/cli/cli-installer.ts
+5 src/main/cli/cli-installer.ts
 1 src/main/cli/installation/cli-command-installation.ts
 4 src/main/cli/installation/cli-install-location.ts
-5 src/main/cli/launchers/linux-bare-orca-dispatcher.ts
+4 src/main/cli/launchers/linux-bare-orca-dispatcher.ts
 14 src/main/cli/launchers/linux-terminal-orca-cli-shim.ts
 1 src/main/cli/launchers/orca-cli-child-path.ts
 1 src/main/cli/launchers/this-app-orca-cli-launcher.ts # resolves this app's CLI launcher once per data folder per run (the Linux packaged shim check), for the MCP agent-file and terminal entries
@@ -360,8 +359,8 @@
 6 src/main/daemon/admission/host-terminal-ledger.ts
 1 src/main/daemon/admission/host-terminal-policy.ts
 1 src/main/daemon/admission/legacy-restore-records.ts
-13 src/main/daemon/daemon-entry.ts
-9 src/main/daemon/daemon-relay-entry.ts # standalone relay daemon entry one-shot startup calls
+12 src/main/daemon/daemon-entry.ts
+8 src/main/daemon/daemon-relay-entry.ts # standalone relay daemon entry one-shot startup calls
 7 src/main/daemon/endpoint/identity/daemon-pid-identity.ts
 1 src/main/daemon/endpoint/identity/daemon-process-inspection.ts
 4 src/main/daemon/endpoint/identity/daemon-process-start-time.ts
@@ -515,7 +514,7 @@
 2 src/main/host/deferred-secret-protection-report.ts
 1 src/main/host/electron-speech-services.ts
 1 src/main/host/secret-protection-report.ts
-11 src/main/index.ts # one-shot Linux AppImage exit hook registered before preflight can exit (moved from crashpad-capture.ts, net -1 across startup/crashpad; #18200)
+10 src/main/index.ts # one-shot Linux AppImage exit hook registered before preflight can exit (moved from crashpad-capture.ts, net -1 across startup/crashpad; #18200)
 2 src/main/ipc/accounts/codex-accounts.ts
 1 src/main/ipc/accounts/codex-config-sync.ts
 1 src/main/ipc/accounts/grok-accounts.ts
@@ -1017,7 +1016,6 @@
 4 src/main/rate-limits/providers/zcode/zcode-usage-credentials.ts
 2 src/main/rate-limits/providers/zcode/zcode-usage-fetcher.ts
 1 src/main/rate-limits/service/service-full-cycle-application.ts
-1 src/main/rate-limits/service/service-full-cycle-preparation.ts
 1 src/main/rate-limits/service/service-state.ts
 1 src/main/remote-policies/release-asset-policy-live-update.ts
 4 src/main/ripgrep/bundled-ripgrep-path.ts
@@ -1045,7 +1043,7 @@
 1 src/main/runtime/files/staged-file-saves.ts
 16 src/main/runtime/host-instance-identity.ts
 1 src/main/runtime/hosts/platform-probe/host-descriptor.ts
-3 src/main/runtime/hosts/runtime-status.ts
+2 src/main/runtime/hosts/runtime-status.ts
 1 src/main/runtime/integrations/git/runtime-git-command-target.ts
 3 src/main/runtime/integrations/git/runtime-git-generation-commands.ts
 1 src/main/runtime/integrations/linear/runtime-linear-connection-commands.ts

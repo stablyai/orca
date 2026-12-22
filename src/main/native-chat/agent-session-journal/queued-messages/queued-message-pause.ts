@@ -1,5 +1,3 @@
-import { createHash } from 'node:crypto'
-import type { JournalQueueReadCard } from '../journal-domain-queue-reads'
 import { orchestrationMailNotice } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import type * as journalTypes from '../../../../shared/agent-session/journal/agent-session-journal-types'
 // Derive pauses from journal state: failed turns, personal Stop, clear and reopen.
@@ -25,25 +23,9 @@ export type DerivedQueuePause = {
   mailRuns?: true
   /** The failed turn itself stopped at a usage limit. */
   usageLimit?: true
-}
-
-/** Edit lease renewals leave the ordered rows and pause marks untouched. */
-export function queueBatchRevision(
-  epoch: string,
-  rows: readonly JournalQueueReadCard[],
-  pauses: readonly DerivedQueuePause[]
-): string {
-  const members = rows
-    .filter((row) => row.state === 'waiting' || row.state === 'returned')
-    .map(({ messageId, position, rowRevision, holdReason }) => [
-      messageId,
-      position,
-      rowRevision,
-      holdReason
-    ])
-  return createHash('sha256')
-    .update(JSON.stringify([epoch, members, pauses]))
-    .digest('hex')
+  /** In a group nobody resumes a bot: everything waits only while Orca is about to carry a cut
+   *  answer on, new posts included, and goes on past any other pause. */
+  room?: 'waits' | 'goes-on'
 }
 
 type QueueCard = {
@@ -108,6 +90,11 @@ export type QueuePauseFacts = {
   /** Whether the failed turn's usage limit holds other agents' mail for automatic continue: a request
    *  turn's own limit, or a command turn that hit a usage limit only while the chat's cut stands. */
   limitAwaitsContinue?: boolean
+  /** Orca will still continue at a known time, or its continue is on its way; one that could not
+   *  start ends this. Read only for a group's seat. */
+  limitCarriesOn?: boolean
+  /** The chat is a bot's seat in a group. */
+  roomSeat?: boolean
   reopenFloor: JournalReopenFloor | null
 }
 export type QueuePauseContext = QueuePauseFacts & {
@@ -135,6 +122,7 @@ export function createQueuePauseContext(
       reason: 'failed',
       since: { epoch, sequence: failed },
       ...(input.limitAwaitsContinue === false ? { mailRuns: true as const } : {}),
+      ...roomPause(input, !!input.limitAwaitsContinue && !!input.limitCarriesOn && !stop),
       ...(input.failedAtUsageLimit ? { usageLimit: true as const } : {})
     })
   }
@@ -143,14 +131,29 @@ export function createQueuePauseContext(
     pauses.push({ reason: 'cleared', since: { epoch, sequence: cleared.sequence } })
   }
   const sequence = journalQueueReopenBoundary(epoch, marks, input.reopenFloor)
+  // What a close holds without the restart, after which Orca may yet carry an answer on.
+  const unrestarted = { ...marks, restartReleasedSequence: Infinity }
+  const closed = journalQueueReopenBoundary(epoch, unrestarted, input.reopenFloor)
   if (sequence > 0) {
     pauses.push({
       reason: 'restarted',
       since: { epoch, sequence },
-      ...(sequence === input.mailHeldSequence ? { mailRuns: true as const } : {})
+      ...(sequence === input.mailHeldSequence ? { mailRuns: true as const } : {}),
+      ...roomPause(input, sequence > closed)
     })
   }
   return { ...input, pauses, clearMembers }
+}
+
+const roomPause = (input: QueuePauseFacts, waits: boolean): Pick<DerivedQueuePause, 'room'> =>
+  input.roomSeat ? { room: waits ? 'waits' : 'goes-on' } : {}
+
+/** A group's new post joins the end of what already waits for Orca to carry an answer on. */
+export function roomPostWaits(context: QueuePauseContext): boolean {
+  const post = { state: 'waiting', holdReason: null, queuedAt: null }
+  return context.pauses.some(
+    (pause) => pause.room === 'waits' && contextPauseHolds(context, pause, post)
+  )
 }
 
 function contextPauseHolds(
@@ -219,6 +222,9 @@ function queuedBefore(pause: DerivedQueuePause, card: QueueCard): boolean {
   const lifts = pause.reason === 'restarted' || pause.reason === 'failed'
   if (lifts && card.unattended && card.body?.command) {
     return false
+  }
+  if (pause.room && !orchestrationMailNotice(card.body?.from)) {
+    return pause.room === 'waits'
   }
   if (pause.messageIds) {
     let members = pauseMembership.get(pause)
