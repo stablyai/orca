@@ -5,6 +5,7 @@
 // Older rewind replaces unknown turn/tool/resolution states with placeholders and blocks with raw-JSON text, retaining unknown bodies.
 // History pages lack row v: extensions must also remain safe for older clients.
 
+import { ApprovalAutoReviewSchema } from '../requests/prompts/approval-auto-review'
 import * as compactionSchemas from '../conversation-context/agent-session-compaction'
 import { BOT_JOURNAL_ITEM_BODIES } from './agent-session-journal-bot-item-schemas'
 import { BoundedPayload, ProviderFrame } from './agent-session-journal-bounded-payload-schema'
@@ -207,6 +208,7 @@ const KnownItemBody = lazyZodSchema(() => {
       toolName: z.string().optional(),
       description: z.string().optional(),
       decisionReason: z.string().optional(),
+      automaticReview: ApprovalAutoReviewSchema.optional(),
       blockedPath: z.string().optional(),
       matchedAskRule: ApprovalMatchedAskRule.optional(),
       subject: AgentJournalApprovalSubjectSchema.optional(),
