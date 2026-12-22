@@ -23,17 +23,11 @@ import { isWslHostOrcadProcessAsync } from '../../wsl/filesystem/wsl-guest-windo
 import { hermesLaunchNeedsPlugin } from '../../hermes/hermes-arguments-profile'
 import {
   applyAgentStatusHooksEnabled,
-  getManagedAgentHookStatuses,
   installManagedAgentHooks,
   removeManagedAgentHooks
 } from './managed-agent-hook-controls'
 import { isHookStartupQuitting } from './agent-hook-birth-proof'
 import { recordManagedHookInstallFailure } from './install-telemetry'
-import {
-  isCodexLaunchHomeAbsent,
-  readAgentHookFailures,
-  recordAgentHookOutcomes
-} from './agent-hook-outcomes'
 
 export type AgentHookEditResult = Promise<AgentHookInstallStatus[]>
 type RowCommand = {
@@ -45,14 +39,12 @@ type HookChange = {
   patch: Partial<GlobalSettings>
   targets: AgentHookWriteTarget[]
   remove?: boolean
-  checkLeftover?: AgentHookWriteTarget
 }
 
 export function agentHookTransition(
   before: GlobalSettings,
   edit: Partial<GlobalSettings>,
-  row?: RowCommand,
-  failed: ReadonlySet<string> = new Set()
+  row?: RowCommand
 ): HookChange {
   const admission = readAgentHookAdmission(before)
   const unchanged = { patch: {}, targets: [] }
@@ -73,7 +65,6 @@ export function agentHookTransition(
     !row &&
     (admission.phase === 'waiting' ||
       (!enabled && !(agentHookAdmission?.version === 3 && agentHookAdmission.autoOff === true)) ||
-      (enabled && !admission.selectedHookIds && !failed.size) ||
       !('nativeChatProviders' in edit || 'agentDefaultSurface' in edit))
   ) {
     return unchanged
@@ -89,7 +80,6 @@ export function agentHookTransition(
     ? [row.agent]
     : AGENT_HOOK_WRITE_TARGETS.filter(
         (agent) =>
-          (!enabled || !selected.includes(agent) || failed.has(agent)) &&
           REGISTERED_STRUCTURED_AGENTS.includes(agent) &&
           nativeChatPreferenceFor(before, agent) &&
           !nativeChatPreferenceFor(after, agent)
@@ -98,23 +88,14 @@ export function agentHookTransition(
   if (!targets.length) {
     return unchanged
   }
-  // The implicit all-agent selection already covers every target, so only failed installs retry.
-  if (!row && enabled && !admission.selectedHookIds) {
-    return { patch: {}, targets }
+  if (remove && !selected.includes(row.agent)) {
+    // Hooks can outlive the saved choice, so off always removes them.
+    const patch = enabled || selected.length ? {} : agentHookMasterPatch(admission, false)
+    return { patch, targets, remove }
   }
-  if (row && selected.includes(row.agent) === row.enabled) {
-    if (row.enabled) {
-      return { patch: {}, targets }
-    }
-    return {
-      patch:
-        enabled || selected.length || failed.has(row.agent)
-          ? {}
-          : agentHookMasterPatch(admission, false),
-      targets,
-      remove: true,
-      checkLeftover: row.agent
-    }
+  // Already selected: nothing to save, but the install still repairs hooks missing on disk.
+  if (!remove && (row || enabled) && targets.every((agent) => selected.includes(agent))) {
+    return { patch: {}, targets }
   }
   const selectedHookIds = remove
     ? selected.filter((agent) => agent !== row.agent)
@@ -146,12 +127,11 @@ export function prepareAgentHookEdit(
   let change: HookChange = { patch: {}, targets: [] }
   function deriveUpdates(current: GlobalSettings) {
     before = current
-    const failed = new Set(readAgentHookFailures(current).map(({ status }) => status.agent))
     // Try again reads the choice as it lands, so it never reverses a row switched meanwhile.
     change =
       row?.retry && isAgentStatusHooksEnabledForAgent(current, row.agent) !== row.enabled
         ? { patch: {}, targets: [] }
-        : agentHookTransition(current, edit, row, failed)
+        : agentHookTransition(current, edit, row)
     return change.patch
   }
   async function dispatch(
@@ -160,17 +140,6 @@ export function prepareAgentHookEdit(
     source: 'runtime' | 'desktop'
   ) {
     const agents = change.targets.filter(isAgentHookTarget)
-    if (change.checkLeftover) {
-      // A newer turn-on can commit while we check for hooks left behind after a restart.
-      const [status] = await getManagedAgentHookStatuses([change.checkLeftover])
-      if (!status || isAgentStatusHooksEnabledForAgent(store.getSettings(), change.checkLeftover)) {
-        return []
-      }
-      // Even with a read error, the remover can clean up known entries.
-      if (!status.managedHooksPresent && !isCodexLaunchHomeAbsent(status)) {
-        return status.componentError ? [] : [status]
-      }
-    }
     if (change.remove) {
       return agents.length
         ? removeManagedAgentHooks({
@@ -207,21 +176,10 @@ export function prepareAgentHookEdit(
     finish(result: GlobalSettings, source: 'runtime' | 'desktop' = 'desktop') {
       const previous = before ?? result
       // Queue in commit order, before Agent View or any other side effect can yield.
-      const removing = change.remove === true || result.agentStatusHooksEnabled === false
-      const hookResult = dispatch(previous, result, source).then(
-        (statuses) => {
-          recordAgentHookOutcomes(
-            statuses,
-            removing ? 'remove' : explicitEnable ? 'enable' : 'automatic',
-            change.checkLeftover
-          )
-          return statuses
-        },
-        (error: unknown) => {
-          console.warn('[settings] failed to reconcile managed agent hooks:', error)
-          return []
-        }
-      )
+      const hookResult = dispatch(previous, result, source).catch((error: unknown) => {
+        console.warn('[settings] failed to reconcile managed agent hooks:', error)
+        return []
+      })
       return { before: previous, result, hookResult }
     }
   }

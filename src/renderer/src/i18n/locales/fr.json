@@ -36715,14 +36715,5 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "La distribution WSL « {{distro}} » n’est pas en cours d’exécution.",
     "startAndRetry": "Démarrer et réessayer"
-  },
-  "agentHooks": {
-    "installFailedTitle": "Impossible d’installer les hooks CLI pour {{agent}}",
-    "removeFailedTitle": "Impossible de supprimer les hooks CLI pour {{agent}}",
-    "syntaxErrorLine": "Son fichier de paramètres contient une erreur de syntaxe.",
-    "syntaxErrorShort": "Erreur de syntaxe",
-    "fixThenRetry": "Corrigez le fichier, puis réessayez.",
-    "tryAgain": "Réessayer",
-    "copyPath": "Copier le chemin"
   }
 }

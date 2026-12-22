@@ -36054,14 +36054,5 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL 发行版“{{distro}}”未运行。",
     "startAndRetry": "启动并重试"
-  },
-  "agentHooks": {
-    "installFailedTitle": "无法为 {{agent}} 安装 CLI 钩子",
-    "removeFailedTitle": "无法移除 {{agent}} 的 CLI 钩子",
-    "syntaxErrorLine": "其设置文件有语法错误。",
-    "syntaxErrorShort": "语法错误",
-    "fixThenRetry": "请修复该文件，然后重试。",
-    "tryAgain": "重试",
-    "copyPath": "复制路径"
   }
 }

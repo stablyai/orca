@@ -36715,14 +36715,5 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "La distribución de WSL '{{distro}}' no se está ejecutando.",
     "startAndRetry": "Iniciar y reintentar"
-  },
-  "agentHooks": {
-    "installFailedTitle": "No se pudieron instalar los hooks de CLI para {{agent}}",
-    "removeFailedTitle": "No se pudieron quitar los hooks de CLI para {{agent}}",
-    "syntaxErrorLine": "Su archivo de configuración tiene un error de sintaxis.",
-    "syntaxErrorShort": "Error de sintaxis",
-    "fixThenRetry": "Corrige el archivo y vuelve a intentarlo.",
-    "tryAgain": "Reintentar",
-    "copyPath": "Copiar ruta"
   }
 }

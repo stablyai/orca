@@ -37376,14 +37376,5 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "Дистрибутив WSL «{{distro}}» не запущен.",
     "startAndRetry": "Запустить и повторить"
-  },
-  "agentHooks": {
-    "installFailedTitle": "Не удалось установить CLI-хуки для {{agent}}",
-    "removeFailedTitle": "Не удалось удалить CLI-хуки для {{agent}}",
-    "syntaxErrorLine": "В файле настроек есть синтаксическая ошибка.",
-    "syntaxErrorShort": "Синтаксическая ошибка",
-    "fixThenRetry": "Исправьте файл и попробуйте снова.",
-    "tryAgain": "Повторить",
-    "copyPath": "Копировать путь"
   }
 }

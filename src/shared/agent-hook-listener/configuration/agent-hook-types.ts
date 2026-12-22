@@ -54,7 +54,6 @@ export type AgentHookInstallStatus = {
   detail: string | null
   skipReason?: AgentHookInstallSkipReason
   failureKind?: AgentHookInstallFailureKind
-  componentError?: boolean
 }
 
 export function getAgentHookConfigPaths(

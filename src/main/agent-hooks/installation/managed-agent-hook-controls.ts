@@ -29,6 +29,7 @@ import {
 import {
   clearManagedAgentHookOutcomes,
   errorStatus,
+  managedAgentHookEvents,
   skippedStatus,
   recordManagedAgentHookOutcomes
 } from './managed-agent-hook-status-report'
@@ -88,10 +89,9 @@ export function serializeManagedAgentHookWork<T>(
     return run()
   }
   const result = managedWork.then(run)
-  managedWork = result.then(
-    () => undefined,
-    () => undefined
-  )
+  const settled = () => undefined
+  managedWork = result.then(settled, settled)
+  void managedWork.then(() => managedAgentHookEvents.emit('changed'))
   return result
 }
 

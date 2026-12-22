@@ -36100,14 +36100,5 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL distro '{{distro}}' is not running.",
     "startAndRetry": "Start and retry"
-  },
-  "agentHooks": {
-    "installFailedTitle": "Couldn’t install CLI hooks for {{agent}}",
-    "removeFailedTitle": "Couldn’t remove CLI hooks for {{agent}}",
-    "syntaxErrorLine": "Its settings file has a syntax error.",
-    "syntaxErrorShort": "Syntax error",
-    "fixThenRetry": "Fix the file, then try again.",
-    "tryAgain": "Try again",
-    "copyPath": "Copy path"
   }
 }

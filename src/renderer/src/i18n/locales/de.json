@@ -36051,14 +36051,5 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL-Distribution '{{distro}}' läuft nicht.",
     "startAndRetry": "Starten und erneut versuchen"
-  },
-  "agentHooks": {
-    "installFailedTitle": "CLI-Hooks für {{agent}} konnten nicht installiert werden",
-    "removeFailedTitle": "CLI-Hooks für {{agent}} konnten nicht entfernt werden",
-    "syntaxErrorLine": "Die Einstellungsdatei enthält einen Syntaxfehler.",
-    "syntaxErrorShort": "Syntaxfehler",
-    "fixThenRetry": "Korrigiere die Datei und versuche es erneut.",
-    "tryAgain": "Erneut versuchen",
-    "copyPath": "Pfad kopieren"
   }
 }

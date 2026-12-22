@@ -36040,14 +36040,5 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL ディストリビューション '{{distro}}' は実行されていません。",
     "startAndRetry": "起動して再試行"
-  },
-  "agentHooks": {
-    "installFailedTitle": "{{agent}} の CLI フックをインストールできませんでした",
-    "removeFailedTitle": "{{agent}} の CLI フックを削除できませんでした",
-    "syntaxErrorLine": "設定ファイルに構文エラーがあります。",
-    "syntaxErrorShort": "構文エラー",
-    "fixThenRetry": "ファイルを修正してから、もう一度お試しください。",
-    "tryAgain": "再試行",
-    "copyPath": "パスをコピー"
   }
 }
