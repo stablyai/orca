@@ -67,7 +67,10 @@ export class PluginWorkerController {
     return this.activationErrors.get(pluginKey) ?? null
   }
 
-  async ensure(plugin: ValidDiscoveredPlugin): Promise<PluginWorkerHandle> {
+  async ensure(
+    plugin: ValidDiscoveredPlugin,
+    onActivating?: () => void
+  ): Promise<PluginWorkerHandle> {
     if (!plugin.manifest.main) {
       throw new Error(`plugin ${plugin.pluginKey} has no worker entry`)
     }
@@ -85,7 +88,7 @@ export class PluginWorkerController {
       this.assertCurrentApproved(spec)
       // Why per spawn and uncached: an integrity check (not a sandbox) that bytes didn't change
       // between a crash and its restart; an already running worker is reused without hashing.
-      const handle = await this.manager.ensureActive(spec, {
+      const activation = this.manager.ensureActive(spec, {
         assertApproved: () => {
           if (!(this.options.isApprovalKept ?? this.options.isCurrentApproved)(spec)) {
             throw new Error(`plugin ${spec.pluginKey} changed or is no longer approved`)
@@ -99,6 +102,8 @@ export class PluginWorkerController {
             devFolder: plugin.isDev
           })
       })
+      onActivating?.()
+      const handle = await activation
       if (!this.options.isCurrentApproved(spec)) {
         await this.manager.stopCurrent(plugin.pluginKey)
         throw new Error(`plugin ${plugin.pluginKey} changed or was disabled during activation`)
@@ -170,10 +175,18 @@ export class PluginWorkerController {
     if (generation !== this.reconcileGeneration) {
       return
     }
-    // Not awaited: a disable or revocation queued behind this must not wait for a slow start.
-    for (const plugin of restarts) {
-      void this.ensure(plugin).catch(() => undefined)
-    }
+    await Promise.all(restarts.map((plugin) => this.beginRestart(plugin)))
+  }
+
+  /** Resolves once a later stop or update can cancel the start, not once the worker is ready: a
+   *  disable or revocation queued behind a refresh must not wait for a slow one. */
+  private beginRestart(plugin: ValidDiscoveredPlugin): Promise<void> {
+    return new Promise((resolve) => {
+      this.ensure(plugin, resolve).then(
+        () => resolve(),
+        () => resolve()
+      )
+    })
   }
 
   async deactivate(pluginKey: string): Promise<void> {

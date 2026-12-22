@@ -142,6 +142,23 @@ describe('PluginWorkerController.reconcile', () => {
     expect(old.disposed).toBe(true)
   })
 
+  it('keeps the drain when the next update lands while the replacement is starting', async () => {
+    const old = worker(true)
+    const workers = await running(old)
+    await update(workers)
+    await update(workers, plugin('3'))
+    await vi.waitFor(() => expect(workers.runningHandle('samples.demo')).not.toBeNull())
+    expect(old.disposed).toBe(false)
+  })
+
+  it('returns once the replacement can be cancelled', async () => {
+    const workers = await running(worker(true), 'hangs')
+    await update(workers)
+    expect(workers.state('samples.demo').state).toBe('running')
+    await workers.deactivate('samples.demo')
+    expect(workers.state('samples.demo').state).toBe('inactive')
+  })
+
   it.each([
     ['its approval is gone', (workers: PluginWorkerController) => workers.reconcile(new Map())],
     ['it is removed', (workers: PluginWorkerController) => workers.deactivate('samples.demo')],
