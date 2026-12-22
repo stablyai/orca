@@ -278,10 +278,7 @@ export function useGlobalKeybindings(args: {
         e.stopImmediatePropagation()
       }
       if (e.repeat) {
-        if (e.code === consumedKeyCode) {
-          consume()
-        }
-        return
+        return e.code === consumedKeyCode ? consume() : undefined
       }
       consumedKeyCode = e.code === consumedKeyCode ? null : consumedKeyCode
       if (detected || e.doubleTapModifier) {
@@ -314,7 +311,10 @@ export function useGlobalKeybindings(args: {
     }
 
     // Blur must disarm an unfinished gesture.
-    const onBlur = (): void => doubleTapReader.reset()
+    const onBlur = (): void => {
+      doubleTapReader.reset()
+      consumedKeyCode = null
+    }
 
     if (routeSecondaryWindowShortcut) {
       addAppKeyListener('keydown', onSecondaryWindowKeyDown, { first: true })
