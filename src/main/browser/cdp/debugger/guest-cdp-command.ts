@@ -50,7 +50,6 @@ export function bumpGuestDeviceMetricsEpoch(guest: WebContents): number {
   return next
 }
 
-// A streamed webview restores its latest preset when the last sized viewer leaves.
 export function viewerOwnsViewport(guest: WebContents): boolean {
   const owner = guestOwner(guest)
   return (
