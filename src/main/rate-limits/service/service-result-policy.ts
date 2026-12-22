@@ -2,6 +2,7 @@ import type {
   RateLimitWindow,
   ProviderRateLimits
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { hasUsageData } from '../../../shared/agent-usage/display/usage-provider-windows'
 import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
 import {
@@ -31,17 +32,6 @@ import {
   type ActiveRateLimitProvider,
   type InternalRateLimitState
 } from './service-types'
-
-export function hasUsageWindows(limits: ProviderRateLimits): boolean {
-  return Boolean(
-    limits.session ||
-    limits.weekly ||
-    limits.fableWeekly ||
-    limits.monthly ||
-    (limits.buckets && limits.buckets.length > 0) ||
-    limits.prepaidBalance
-  )
-}
 
 // Another runtime's or login's last reading must not stand in for this one's failure.
 export function hasKnownProvenanceChange(
@@ -240,7 +230,7 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
     }
 
     const current = withoutResetWindows(previous, now)
-    if (!hasUsageWindows(current)) {
+    if (!hasUsageData(current)) {
       return fresh
     }
 
@@ -254,6 +244,7 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
         ...fresh.usageMetadata,
         // Error kind and attempt belong to this failure, not an older snapshot.
         failureKind: fresh.usageMetadata?.failureKind,
+        refreshNeedsGhSetup: fresh.usageMetadata?.refreshNeedsGhSetup,
         attemptedAccount: fresh.usageMetadata?.attemptedAccount,
         authFailureAccount: fresh.usageMetadata?.authFailureAccount,
         lastSuccessfulSource:

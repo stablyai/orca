@@ -24,6 +24,8 @@ export type ConnectorCloudOptions = {
   replyJournal?: () => ConnectorReplyJournal | null
   /** A Slack reply or turn-end settled (accepted after journal.sent, or dropped). */
   onRepliesSettled?: (externalId?: string) => void
+  /** The cloud asked this host to re-send open Slack item-ask cards. */
+  onRefillItemAsks?: () => void
   /** The sign-in's own way to the share list and the invite wake; without it shares are read as a
    *  connector. */
   signIn?: InviteWakeSignIn

@@ -32,6 +32,7 @@ import { readPluginCurrentPointer } from '../installation/plugin-current-pointer
 import { readPluginLockfile } from '../installation/plugin-install-lockfile-store'
 import { hashPluginTree } from '../artifacts/plugin-content-hash'
 import { hashDeclarativePluginContent } from '../artifacts/plugin-declarative-content-integrity'
+import { recordPluginDevManifest } from '../development/plugin-dev-nested-worktrees'
 import { pluginDevChangeCount } from '../development/plugin-dev-revision'
 import {
   getRequiredTeamPlugins,
@@ -130,6 +131,7 @@ async function readManifestDir(
   )
   const pluginKey = qualifiedPluginKey(manifest)
   logPluginManifestWarnings(rootDir, pluginKey, parsed.warnings ?? [])
+  const manifestPaths = isDev ? recordPluginDevManifest(rootDir, manifest) : undefined
   if (!satisfiesOrcaEngineRange(hostVersion, manifest.engines.orca)) {
     return {
       pluginKey,
@@ -167,7 +169,7 @@ async function readManifestDir(
   }
   let devRevision: string | null = null
   if (isDev && manifest.main) {
-    const treeHash = await hashPluginTree(rootDir, { devFolder: true })
+    const treeHash = await hashPluginTree(rootDir, { devFolder: true, manifestPaths })
     // Why not an error: an oversized tree still runs; only edit-triggered restarts are lost.
     devRevision = treeHash.ok ? treeHash.hash : null
   }

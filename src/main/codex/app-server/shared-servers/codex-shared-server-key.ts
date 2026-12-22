@@ -12,6 +12,7 @@ import {
 } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { compareAppVersions } from '../../../../shared/app-lifecycle/identity/app-version'
 import { parseCodexCliVersion } from '../../../../shared/agent-launch/startup/codex-cli-installation'
+import type { CodexSharedServerPool } from './codex-shared-server-pool'
 import type { CodexLaunchAccountBinding } from '../codex-app-server-connection-types'
 import type { CodexAppServerLaunch } from '../codex-app-server-connection'
 import { parseTomlKeyPath } from '../../configuration/toml/config-toml-key-path'
@@ -52,6 +53,73 @@ export type CodexSharedServerSpec = {
   /** This chat's own identity values, set on each of its threads' commands instead. */
   chatEnv: Readonly<Record<string, string>>
   launchAccount?: CodexLaunchAccountBinding
+}
+
+// The pool has already reserved leases when the first chat reaches the spawn gate.
+// A refusal there means no process existed, so joined chats can retry without an exit event.
+class SharedSpawnRefused extends Error {
+  constructor(
+    readonly owner: () => Promise<void>,
+    cause: unknown
+  ) {
+    super('The chat starting this shared server withdrew before spawn', { cause })
+  }
+}
+
+function sharedSpawnCheck(check: () => Promise<void>) {
+  return async () => {
+    try {
+      await check()
+    } catch (error) {
+      throw new SharedSpawnRefused(check, error)
+    }
+  }
+}
+
+export async function openSharedCodexChat(
+  pool: Pick<CodexSharedServerPool, 'open'>,
+  launch: CodexAppServerLaunch,
+  handlers: Parameters<CodexSharedServerPool['open']>[1],
+  options: CodexSharedServerOpenOptions
+) {
+  const check = launch.beforeSpawn
+  const chatHandlers: typeof handlers = {
+    ...handlers,
+    onClose: (error) => {
+      if (!(error instanceof SharedSpawnRefused)) {
+        handlers.onClose?.(error)
+      }
+    },
+    onExit: (error, exit) => {
+      if (!(error instanceof SharedSpawnRefused)) {
+        handlers.onExit?.(error, exit)
+      }
+    }
+  }
+  if (check) {
+    chatHandlers.onSpawned = async (pid) => {
+      await check()
+      await handlers.onSpawned?.(pid)
+    }
+  }
+  for (;;) {
+    try {
+      return await pool.open(launch, chatHandlers, options)
+    } catch (error) {
+      if (!(error instanceof SharedSpawnRefused)) {
+        throw error
+      }
+      if (error.owner === check) {
+        throw error.cause
+      }
+      if (check) {
+        await check()
+      }
+      if (options.start?.current() === false) {
+        throw new Error('Codex launch superseded')
+      }
+    }
+  }
 }
 
 /** Drain generation: the version this launch's `codex --version` reported, plus the mtimes of the
@@ -125,7 +193,14 @@ export async function codexSharedServerSpec(
     codexVersion: version,
     // Otherwise the stock CLI runs the same from any folder, and a worktree cwd would pin that
     // folder (Windows can't delete it) for every chat on the server.
-    launch: { command: launch.command, args, cwd, env, envToDelete },
+    launch: {
+      command: launch.command,
+      args,
+      cwd,
+      env,
+      envToDelete,
+      ...(launch.beforeSpawn ? { beforeSpawn: sharedSpawnCheck(launch.beforeSpawn) } : {})
+    },
     chatEnv,
     ...(launchAccount ? { launchAccount } : {})
   }

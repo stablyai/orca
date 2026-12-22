@@ -24,6 +24,9 @@ import process from 'node:process'
 import { DatabaseSync } from 'node:sqlite'
 import { gzipSync } from 'node:zlib'
 import { verifyNativeBinaryFormat } from '../native-build/native-binary-format.mjs'
+import { resolveBundledBunAotCliVersion } from '../../bundled-bun-aot-runtime.cjs'
+import { smokeUsageBackend } from './usage-backend-smoke.mjs'
+import { createScannerSmokeFixture } from './scanner-smoke-fixture.mjs'
 import { mergePortableAotOrderFiles, supportsBunAotOrder } from './bun-aot-order-file.mjs'
 
 const ROOT = join(import.meta.dirname, '../../..')
@@ -85,7 +88,8 @@ const bundledWorkerEntries = [
   join(ROOT, 'src/main/claude/transcripts/claude-conversation-fork-worker-entry.ts')
 ]
 
-const { version: cliVersion } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
+const { version: rootPackageVersion } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
+const cliVersion = resolveBundledBunAotCliVersion(rootPackageVersion)
 
 const buildHashPath = join(outDir, '.build-hash')
 const sha256Path = `${runtimeBinPath}.sha256`
@@ -202,7 +206,9 @@ try {
   const fullSha256 = createHash('sha256').update(binaryBytes).digest('hex')
   const buildHash = fullSha256.slice(0, 16)
   const rawMb = (statSync(buildBinPath).size / (1024 * 1024)).toFixed(1)
-  const gzipMb = (gzipSync(binaryBytes, { level: 6 }).length / (1024 * 1024)).toFixed(1)
+  const gzipInfo = isReleaseAsset
+    ? ''
+    : `, gzip=${(gzipSync(binaryBytes, { level: 6 }).length / (1024 * 1024)).toFixed(1)}MB`
 
   if (shouldSmoke || recordOrder) {
     const isolatedCwd = mkdtempSync(join(tmpdir(), 'orca-desktop-bun-aot-smoke-'))
@@ -258,89 +264,13 @@ try {
         { ORCA_DAEMON_ENTRY_LOAD_CHECK: '1', ...orderEnv('relay') }
       )
       const backendStart = performance.now()
-      const backendUserData = join(isolatedCwd, 'backend-user-data')
-      mkdirSync(backendUserData, { recursive: true })
-      await new Promise((resolveBackend, rejectBackend) => {
-        const child = spawn(buildBinPath, ['--orca-internal-child', 'backend-entry'], {
-          cwd: isolatedCwd,
-          stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-          env: { ...process.env, ...orderEnv('backend') }
-        })
-        let stderr = ''
-        let settled = false
-        const settle = (signal, error) => {
-          if (settled) {
-            return
-          }
-          settled = true
-          clearTimeout(timer)
-          void waitForChildExit(child, signal).then(() => {
-            if (error) {
-              rejectBackend(error)
-            } else {
-              resolveBackend()
-            }
-          })
-        }
-        const timer = setTimeout(() => {
-          settle('SIGKILL', new Error(`backend-entry IPC smoke timed out. stderr=${stderr}`))
-        }, probeTimeoutMs)
-        child.once('error', (error) => {
-          settle('SIGKILL', new Error(`backend-entry spawn error: ${error.message}`))
-        })
-        child.stderr.on('data', (chunk) => {
-          stderr += chunk.toString('utf8')
-        })
-        child.on('message', (raw) => {
-          if (settled || !raw || typeof raw !== 'object') {
-            return
-          }
-          // Answer minimal usage control RPCs so usage-role bootstrap completes cleanly.
-          if (raw.__orcaBackendIpc === 'port-msg' && raw.data?.type === 'request') {
-            const req = raw.data
-            const result =
-              req.method === 'usage.catalog'
-                ? { repos: [], worktrees: [] }
-                : req.method === 'usage.telemetry.enabled'
-                  ? false
-                  : []
-            child.send({
-              __orcaBackendIpc: 'port-msg',
-              portId: raw.portId,
-              data: { type: 'response', id: req.id, result }
-            })
-            return
-          }
-          if (raw.__orcaBackendIpc === 'child' && raw.data?.type === 'ready') {
-            settle('SIGTERM')
-          } else if (raw.__orcaBackendIpc === 'child' && raw.data?.type === 'failed') {
-            settle('SIGKILL', new Error(`backend-entry reported failed startup. stderr=${stderr}`))
-          }
-        })
-        child.once('exit', (code) => {
-          settle(
-            'SIGKILL',
-            new Error(`backend-entry exited early (code=${code}). stderr=${stderr}`)
-          )
-        })
-        child.send({
-          __orcaBackendIpc: 'parent',
-          portIds: [1],
-          data: {
-            type: 'bootstrap',
-            config: {
-              protocol: 1,
-              requiredCapabilities: ['usage'],
-              services: ['usage'],
-              build: cliVersion,
-              paths: {
-                userData: backendUserData
-              },
-              appPath: isolatedCwd,
-              isPackaged: false
-            }
-          }
-        })
+      await smokeUsageBackend({
+        buildBinPath,
+        isolatedCwd,
+        cliVersion,
+        orderEnv: orderEnv('backend'),
+        probeTimeoutMs,
+        waitForChildExit
       })
       const backendMs = (performance.now() - backendStart).toFixed(1)
       const utilityStart = performance.now()
@@ -456,11 +386,7 @@ try {
       })
       const utilityMs = (performance.now() - utilityStart).toFixed(1)
       const scannerStart = performance.now()
-      const isolatedRoots = {
-        claudeDirs: [join(isolatedCwd, 'empty-claude')],
-        codexDirs: [join(isolatedCwd, 'empty-codex')],
-        wslHomeDirs: []
-      }
+      const fixture = await createScannerSmokeFixture(isolatedCwd, recordOrder)
       await new Promise((resolveScanner, rejectScanner) => {
         const child = spawn(
           buildBinPath,
@@ -468,20 +394,12 @@ try {
           {
             cwd: isolatedCwd,
             stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-            env: {
-              ...process.env,
-              HOME: isolatedCwd,
-              USERPROFILE: isolatedCwd,
-              XDG_DATA_HOME: join(isolatedCwd, 'xdg-data'),
-              XDG_CONFIG_HOME: join(isolatedCwd, 'xdg-config'),
-              APPDATA: join(isolatedCwd, 'appdata'),
-              LOCALAPPDATA: join(isolatedCwd, 'localappdata'),
-              ...orderEnv('scanner')
-            }
+            env: { ...fixture.env, ...orderEnv('scanner') }
           }
         )
         let stderr = ''
         let settled = false
+        let querySent = false
         const settle = (signal, error) => {
           if (settled) {
             return
@@ -515,25 +433,34 @@ try {
           if (settled || !raw || typeof raw !== 'object') {
             return
           }
+          const searchReady = recordOrder
+            ? raw.type === 'searchState' && raw.idle
+            : raw.type === 'ready'
           if (raw.type === 'sessionSearchRoots' && typeof raw.id === 'number') {
-            child.send({ type: 'sessionSearchRoots', id: raw.id, roots: isolatedRoots })
-          } else if (raw.type === 'ready') {
+            child.send({ type: 'sessionSearchRoots', id: raw.id, roots: fixture.roots })
+          } else if (searchReady && !querySent) {
+            if (!fixture.isComplete(raw.status)) {
+              settle('SIGKILL', new Error('Incomplete scanner profile import'))
+              return
+            }
+            querySent = true
             child.send({
               type: 'request',
               id: 1,
               operation: 'searchSessions',
-              request: { query: 'smoke-test-probe', limit: 5 }
+              request: { query: fixture.query, limit: 5 }
             })
           } else if (raw.type === 'result' && raw.id === 1) {
             if (
               raw.operation !== 'searchSessions' ||
               raw.value?.kind !== 'results' ||
-              !Array.isArray(raw.value.hits)
+              !Array.isArray(raw.value.hits) ||
+              (recordOrder && raw.value.hits.length === 0)
             ) {
               settle(
                 'SIGKILL',
                 new Error(
-                  `session-scanner-service-entry searchSessions returned non-results payload: ${JSON.stringify(raw)} stderr=${stderr}`
+                  `session-scanner-service-entry searchSessions returned unexpected results: ${JSON.stringify(raw)} stderr=${stderr}`
                 )
               )
               return
@@ -566,14 +493,14 @@ try {
           sessionParseCache: null,
           sessionSearch: {
             databasePath: join(isolatedCwd, 'search.db'),
-            settings: { enabled: true, historyDays: 30 },
-            roots: isolatedRoots
+            settings: fixture.settings,
+            roots: fixture.roots
           }
         })
       })
       const scannerMs = (performance.now() - scannerStart).toFixed(1)
       console.log(
-        `[build-desktop-bun-aot] Smoke PASSED: cli=${directVer.ms}ms, internal-cli=${cliVer.ms}ms, daemon-load=${daemonCheck.ms}ms, relay-load=${relayCheck.ms}ms, backend-usage-ready=${backendMs}ms, utility-worker-load=${utilityMs}ms, scanner-search=${scannerMs}ms`
+        `[build-desktop-bun-aot] Smoke PASSED: cli=${directVer.ms}ms, internal-cli=${cliVer.ms}ms, daemon-load=${daemonCheck.ms}ms, relay-load=${relayCheck.ms}ms, backend-usage-scan=${backendMs}ms, utility-worker-load=${utilityMs}ms, scanner-search=${scannerMs}ms`
       )
       if (orderOutDir) {
         const orderInputs = ['daemon', 'scanner', 'backend', 'utility', 'relay', 'cli'].map(
@@ -606,7 +533,7 @@ try {
       writeFileSync(sha256Path, `${fullSha256}  ${binaryFileName}\n`)
     }
     console.log(
-      `[build-desktop-bun-aot] Built ${runtimeBinPath} in ${(compileMs / 1000).toFixed(1)}s (raw=${rawMb}MB, gzip=${gzipMb}MB, trim=${disableTrim ? 'off' : 'on'}, aotOrder=${useAotOrder ? 'on' : 'off'}, buildHash=${buildHash})`
+      `[build-desktop-bun-aot] Built ${runtimeBinPath} in ${(compileMs / 1000).toFixed(1)}s (raw=${rawMb}MB${gzipInfo}, trim=${disableTrim ? 'off' : 'on'}, aotOrder=${useAotOrder ? 'on' : 'off'}, buildHash=${buildHash})`
     )
   }
 } finally {

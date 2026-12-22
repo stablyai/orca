@@ -26,6 +26,7 @@ import {
   shouldRouteSubscriptionBySupport,
   subscribeSupportRoutedRuntimeEnvironment
 } from './runtime-environment-support-routing'
+import { pairedDesktopInstanceId } from '../connections/paired-desktop-instance-id'
 import { prepareSharedHostOutboundParams } from '../shared-host-folder-scope'
 
 const DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS = 15_000
@@ -183,10 +184,17 @@ export async function subscribeRuntimeEnvironment(
           background: preparation?.background === true
         })
       }
+      const transportParams =
+        (method === 'terminal.multiplex' || method === 'terminal.subscribe') &&
+        rawParams !== null &&
+        typeof rawParams === 'object' &&
+        !Array.isArray(rawParams)
+          ? { ...rawParams, clientInstanceId: await pairedDesktopInstanceId(userDataPath) }
+          : rawParams
       return await subscribeRemoteRuntimeTransport(
         pairedConnection,
         method,
-        rawParams,
+        transportParams,
         effectiveTimeoutMs,
         callbacksWithMarkUsed,
         {
