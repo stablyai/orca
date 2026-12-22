@@ -58,7 +58,9 @@ export function useBotSidebarSearch({
   listRef,
   savedEntries,
   onOpenBot,
-  enabled = true
+  enabled = true,
+  foldGroupKey = BOTS_GROUP_KEY,
+  requireBots = true
 }: {
   listRef: React.RefObject<HTMLDivElement | null>
   savedEntries: readonly (
@@ -67,6 +69,8 @@ export function useBotSidebarSearch({
   )[]
   onOpenBot: () => void
   enabled?: boolean
+  foldGroupKey?: string
+  requireBots?: boolean
 }): BotSidebarSearchState {
   const [open, setOpen] = useState(false)
   const [hasQuery, setHasQuery] = useState(false)
@@ -75,7 +79,7 @@ export function useBotSidebarSearch({
   const generation = useRef(0)
   const [focusRequest, setFocusRequest] = useState<RowFocusRequest | null>(null)
   const savedCollapsed = useAppStoreKey('collapsedGroups', (collapsedGroups) =>
-    collapsedGroups.has(BOTS_GROUP_KEY)
+    collapsedGroups.has(foldGroupKey)
   )
 
   const invalidate = useCallback((): number => {
@@ -107,7 +111,10 @@ export function useBotSidebarSearch({
   }, [open, focusRequest, endSession])
 
   const hasEntries = savedEntries.length > 0
-  const hasBots = useMemo(() => savedEntries.some((entry) => entry.kind === 'bot'), [savedEntries])
+  const hasBots = useMemo(
+    () => !requireBots || savedEntries.some((entry) => entry.kind === 'bot'),
+    [requireBots, savedEntries]
+  )
   const [hadEntries, setHadEntries] = useState(hasEntries)
   const [hadBots, setHadBots] = useState(hasBots)
   if (hadEntries !== hasEntries || hadBots !== hasBots) {
@@ -141,8 +148,8 @@ export function useBotSidebarSearch({
       const moveFocus = focusIsNowhere() || !!regionRef.current?.contains(focused)
       flushSync(() => {
         const { collapsedGroups, toggleCollapsedGroup } = useAppStore.getState()
-        if (collapsedGroups.has(BOTS_GROUP_KEY)) {
-          toggleCollapsedGroup(BOTS_GROUP_KEY)
+        if (collapsedGroups.has(foldGroupKey)) {
+          toggleCollapsedGroup(foldGroupKey)
         }
         setOpen(false)
         if (moveFocus) {
@@ -159,6 +166,7 @@ export function useBotSidebarSearch({
                 (focusIsNowhere() || document.activeElement === focused),
               focusName: true,
               defer: false,
+              foldGroupKey,
               getList: () => listRef.current
             })
           }
@@ -166,7 +174,7 @@ export function useBotSidebarSearch({
         }
       })
     },
-    [listRef]
+    [foldGroupKey, listRef]
   )
 
   const select = useCallback(
@@ -242,6 +250,9 @@ export function useBotSidebarSearch({
 
   // Forget what removed bots last saw, so the auto-unfold memory doesn't grow.
   useEffect(() => {
+    if (!requireBots) {
+      return
+    }
     const liveKeys = new Set(savedEntries.map((entry) => entry.id))
     pruneBotSidebarChildren(liveKeys)
     pruneBotSidebarPaging(liveKeys)
@@ -253,7 +264,7 @@ export function useBotSidebarSearch({
         )
       )
     )
-  }, [savedEntries])
+  }, [requireBots, savedEntries])
 
   return {
     focusRequest,

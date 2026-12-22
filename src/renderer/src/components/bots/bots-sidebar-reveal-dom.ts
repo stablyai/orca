@@ -3,6 +3,7 @@ import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-o
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   BOTS_GROUP_KEY,
+  BOT_GROUPS_GROUP_KEY,
   getLineageGroupKey,
   getWorktreeLineageGroupKey
 } from '../../../../shared/sidebar-list/sections/group-keys'
@@ -14,11 +15,59 @@ export type BotsRevealEntry = {
   home: { id: string; executionHostId?: ExecutionHostId | null }
 }
 
+export type BotsRevealKind = 'all' | 'bot' | 'group'
+
+export function matchesBotsRevealKind(
+  revealKind: BotsRevealKind,
+  target: Pick<SidebarBotsRevealTarget, 'isGroup'>
+): boolean {
+  if (revealKind === 'group') {
+    return Boolean(target.isGroup)
+  }
+  return revealKind === 'bot' ? !target.isGroup : true
+}
+
+export function unfoldRevealGroups(
+  collapsedGroups: ReadonlySet<string>,
+  toggleCollapsedGroup: (key: string) => void,
+  keys: Iterable<string>
+): void {
+  for (const key of keys) {
+    if (collapsedGroups.has(key)) {
+      toggleCollapsedGroup(key)
+    }
+  }
+}
+
+export function observeBotsRevealContainer(
+  container: HTMLElement,
+  onMutate: () => void
+): () => void {
+  let frame: number | null = null
+  const observer = new MutationObserver(() => {
+    if (frame !== null) {
+      return
+    }
+    frame = window.requestAnimationFrame(() => {
+      frame = null
+      onMutate()
+    })
+  })
+  observer.observe(container, { childList: true, subtree: true })
+  return () => {
+    observer.disconnect()
+    if (frame !== null) {
+      window.cancelAnimationFrame(frame)
+    }
+  }
+}
+
 /** Scope a reveal target to what this window draws: a popped-out bot is a marker row with no fold. */
 export function planBotsRevealTarget(
   target: SidebarBotsRevealTarget,
   entries: readonly BotsRevealEntry[],
-  preserveFolds?: ReadonlySet<string>
+  preserveFolds?: ReadonlySet<string>,
+  foldGroupKey = target.isGroup ? BOT_GROUPS_GROUP_KEY : BOTS_GROUP_KEY
 ): {
   target: SidebarBotsRevealTarget
   wanted: 1 | 2 | 3
@@ -38,7 +87,7 @@ export function planBotsRevealTarget(
   const rowOnly = !homeOwned || (homeGroup && preserveFolds?.has(homeGroup))
   const scoped = rowOnly ? { ...target, chatId: undefined, worker: undefined } : target
   const wanted = wantedDepth(scoped)
-  const toUnfold = new Set<string>([BOTS_GROUP_KEY])
+  const toUnfold = new Set<string>([foldGroupKey])
   if (wanted > 1 && homeGroup) {
     toUnfold.add(homeGroup)
     if (wanted === 3) {

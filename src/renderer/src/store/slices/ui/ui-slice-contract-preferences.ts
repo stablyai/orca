@@ -149,11 +149,17 @@ export type UISlicePreferences = {
   setWorkspaceBoardColumnWidth: (width: number) => void
   /** Dragged cap on the sidebar Bots section; null keeps the default 40% cap. */
   sidebarBotsHeight: number | null
+  sidebarBotGroupsHeight: number | null
   sidebarThreadsHeight: number | null
-  /** One write for both: each write echoes every saved height back, so two would undo each other. */
-  setSidebarSectionHeights: (heights: { bots?: number | null; threads?: number | null }) => void
+  /** One write for all: each write echoes every saved height back, so two would undo each other. */
+  setSidebarSectionHeights: (heights: {
+    bots?: number | null
+    botGroups?: number | null
+    threads?: number | null
+  }) => void
   sidebarProjectsFirst: boolean
   sidebarThreadsPosition: number
+  sidebarSectionOrder: SidebarSection[] | undefined
   swapSidebarSections: (a: SidebarSection, b: SidebarSection) => void
   syncTaskStatusFromWorkspaceBoard: boolean
   setSyncTaskStatusFromWorkspaceBoard: (enabled: boolean) => void

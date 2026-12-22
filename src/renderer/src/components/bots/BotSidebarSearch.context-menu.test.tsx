@@ -14,6 +14,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import { SidebarBotGroupsSection } from './SidebarBotGroupsSection'
 import { SidebarBotsSection } from './SidebarBotsSection'
 
 vi.mock('./team-share/BotTeamShareDialogHost', () => ({
@@ -308,12 +309,21 @@ describe('Bots sidebar search mode right-click context menu', () => {
     )
   })
 
-  it('opens the group context menu on right-click for group rows in search results', async () => {
+  it('opens the group context menu on right-click for group rows in Bot Groups search results', async () => {
     await setupSidebar(
       [botOf('alpha', 'Alpha'), botOf('beta', 'Beta', 1)],
       [groupOf('vp-council', 'VP Council', ['alpha', 'beta'])]
     )
-    renderAndSearch('vp')
+    render(
+      <ConfirmationDialogContext.Provider value={confirmSpy}>
+        <TooltipProvider>
+          <SidebarBotGroupsSection onOpenBot={() => {}} />
+        </TooltipProvider>
+      </ConfirmationDialogContext.Provider>
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Search bot groups' }))
+    const input = screen.getByRole('searchbox', { name: 'Search bot groups' })
+    fireEvent.change(input, { target: { value: 'vp' } })
     const groupRow = searchRow('local/vp-council')
     expect(groupRow).not.toBeNull()
 
@@ -332,7 +342,7 @@ describe('Bots sidebar search mode right-click context menu', () => {
 
     fireEvent.contextMenu(groupRow)
     fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }))
-    expect(screen.queryByRole('searchbox', { name: 'Search bots' })).toBeNull()
+    expect(screen.queryByRole('searchbox', { name: 'Search bot groups' })).toBeNull()
     expect(await screen.findByRole('textbox', { name: 'Rename workspace' })).toBeTruthy()
   })
 })

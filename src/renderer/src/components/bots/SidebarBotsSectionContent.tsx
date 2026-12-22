@@ -57,6 +57,7 @@ const BotEntry = lazyWithPreload(
 )
 
 const cycleOriginFields = ['activeView', 'activeWorkspaceKey', 'activeWorktreeId'] as const
+const EMPTY_GROUPS: readonly BotGroup[] = []
 
 /** Lists bots from this computer and paired servers in the sidebar. */
 export function SidebarBotsSectionContent({
@@ -84,8 +85,12 @@ export function SidebarBotsSectionContent({
     tabScoped && activeWorkspaceId ? physicalWorkspaceOf(activeWorkspaceId) : activeWorkspaceId
   const { windowClaims, allBots, bots, groups, primaryBotId, primaryHostId, offlineStripDown } =
     useBotWindowScopedLists(windowScoped, scopedClaims)
-  const folderWorkspaces = useBotHomeWorkspaces(bots, groups)
-  const activeGroupId = activeRoomId ? findBotGroupRoom(groups, activeRoomId)?.group.id : null
+  // Main sidebar separates Bot Groups into their own top-level section; popped-out windows keep scoped claims.
+  const sectionGroups = windowScoped || tabScoped ? groups : EMPTY_GROUPS
+  const folderWorkspaces = useBotHomeWorkspaces(bots, sectionGroups)
+  const activeGroupId = activeRoomId
+    ? findBotGroupRoom(sectionGroups, activeRoomId)?.group.id
+    : null
   const deleteGroup = useBotGroupDelete()
   const [creation, setCreation] = useState<'new' | 'import' | null>(null)
   const [newMenuOpen, setNewMenuOpen] = useState(false)
@@ -94,8 +99,7 @@ export function SidebarBotsSectionContent({
     setCreation('new')
   }
   const [editingGroup, setEditingGroup] = useState<BotGroup | 'new' | null>(null)
-  // Bots and groups share one list and one order; the folded header shows bots only.
-  const savedEntries = useHostKeyedBotSidebarEntries(bots, groups, folderWorkspaces)
+  const savedEntries = useHostKeyedBotSidebarEntries(bots, sectionGroups, folderWorkspaces)
   const unresolvedClaims = windowScoped
     ? collectUnresolvedBotWindowClaims(windowClaims, bots, savedEntries)
     : []
@@ -176,7 +180,8 @@ export function SidebarBotsSectionContent({
     foldersEnabled,
     endForReveal,
     focusRequest?.entryId,
-    cancelRename
+    cancelRename,
+    { foldGroupKey: group.BOTS_GROUP_KEY, revealKind: windowScoped || tabScoped ? 'all' : 'bot' }
   )
   const toggleBots = (): void => {
     if (!collapsed) {
@@ -235,10 +240,10 @@ export function SidebarBotsSectionContent({
             showSearch={showSearch}
             newMenuOpen={newMenuOpen}
             onNewMenuOpenChange={setNewMenuOpen}
-            canCreateGroup={bots.length >= 2}
+            canCreateGroup={windowScoped ? bots.length >= 2 : undefined}
             onNewBot={openNewBot}
+            onNewGroup={windowScoped ? () => setEditingGroup('new') : undefined}
             onImport={() => setCreation('import')}
-            onNewGroup={() => setEditingGroup('new')}
           />
         ) : null}
         {!collapsed && offlineStripDown ? <BotWindowOfflineStrip down={offlineStripDown} /> : null}

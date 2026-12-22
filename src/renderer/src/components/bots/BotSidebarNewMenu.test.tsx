@@ -1,45 +1,55 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { BotSidebarNewMenu } from './BotSidebarNewMenu'
 
 afterEach(cleanup)
 
-function renderMenu(canCreateGroup: boolean, hideNewGroupWhenUnavailable = false): void {
+function renderMenu(options?: {
+  withFolders?: boolean
+  onNewGroup?: () => void
+  canCreateGroup?: boolean
+}): void {
+  const { withFolders = true, onNewGroup, canCreateGroup } = options ?? {}
   render(
     <TooltipProvider>
       <BotSidebarNewMenu
         open
         onOpenChange={vi.fn()}
         canCreateGroup={canCreateGroup}
-        hideNewGroupWhenUnavailable={hideNewGroupWhenUnavailable}
         onNewBot={vi.fn()}
         onImport={vi.fn()}
-        onNewGroup={vi.fn()}
-        onNewFolder={vi.fn()}
+        onNewGroup={onNewGroup}
+        onNewFolder={withFolders ? vi.fn() : undefined}
       />
     </TooltipProvider>
   )
 }
 
-it('keeps one disabled group row under two bots, its reason in the name instead of an inline hint', () => {
-  renderMenu(false)
-  const row = screen.getByRole('menuitem', {
-    name: 'New group chat. A group needs at least two bots.'
-  })
-  expect(row.getAttribute('aria-disabled')).toBe('true')
-  expect(screen.queryByText('A group needs at least two bots.')).toBeNull()
-  expect(screen.queryByText(/Create at least two bots/)).toBeNull()
+it('lists bot creation actions without a group chat entry in the main sidebar', () => {
+  renderMenu({ withFolders: true })
+  expect(screen.getByRole('menuitem', { name: 'New bot' })).toBeTruthy()
+  expect(screen.getByRole('menuitem', { name: 'New folder' })).toBeTruthy()
+  expect(screen.queryByRole('menuitem', { name: /New group/ })).toBeNull()
 })
 
-it('offers an enabled group row once two bots exist', () => {
-  renderMenu(true)
-  const row = screen.getByRole('menuitem', { name: 'New group chat' })
-  expect(row.getAttribute('aria-disabled')).toBeNull()
+it('omits New folder when folders are disabled', () => {
+  renderMenu({ withFolders: false })
+  expect(screen.getByRole('menuitem', { name: 'New bot' })).toBeTruthy()
+  expect(screen.queryByRole('menuitem', { name: 'New folder' })).toBeNull()
 })
 
-it('still hides the group row in a popped-out bot window under two bots', () => {
-  renderMenu(false, true)
-  expect(screen.queryByRole('menuitem', { name: /New group chat/ })).toBeNull()
+it('renders New group when onNewGroup is provided for popped-out bot windows', () => {
+  const onNewGroup = vi.fn()
+  renderMenu({ withFolders: false, onNewGroup, canCreateGroup: false })
+  const disabledItem = screen.getByRole('menuitem', { name: /New group/ })
+  expect(disabledItem.getAttribute('aria-disabled')).toBe('true')
+  cleanup()
+
+  renderMenu({ withFolders: false, onNewGroup, canCreateGroup: true })
+  const enabledItem = screen.getByRole('menuitem', { name: 'New group' })
+  expect(enabledItem.getAttribute('aria-disabled')).not.toBe('true')
+  fireEvent.click(enabledItem)
+  expect(onNewGroup).toHaveBeenCalledTimes(1)
 })

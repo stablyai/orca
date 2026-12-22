@@ -27038,6 +27038,9 @@
     },
     "threadsSplit": {
       "resize": "调整对话区域的高度"
+    },
+    "botGroupsSplit": {
+      "resize": "调整 Bot 群组和项目区域的大小"
     }
   },
   "editor": {
@@ -33776,7 +33779,6 @@
       "expand": "展开 Bots",
       "collapse": "折叠 Bots",
       "summary": "{{action}}，{{total}} 个 bot，{{attention}} 个需要你，{{unread}} 个未读，{{working}} 个工作中",
-      "new": "新建 bot 或群组",
       "expandAll": "展开所有 bots",
       "collapseAll": "折叠所有 bots",
       "emptyCardDetail": "分配任务或安排定时工作。",
@@ -34980,19 +34982,26 @@
       "items_one": "{{count}} 项",
       "size_other": "{{count}} 个机器人",
       "options": "{{name}} 的选项",
-      "newChat": "新建群聊",
-      "createMenu": "新建 bot、群聊或文件夹",
       "saveFailed": "无法在此设备上保存 bot 文件夹。",
       "incomplete": "无法加载部分待决定的事项。",
       "openFailed": "无法打开此待决定事项。",
       "last": "此文件夹中的最后一个待决定事项",
       "unavailable": "暂无待决定的事项。",
       "activity": "查看活动",
-      "loadFailed": "无法加载待决定的事项。"
+      "loadFailed": "无法加载待决定的事项。",
+      "createBotMenu": "新建 bot 或文件夹"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "仅限此聊天",
       "defaultStays": "{{name}} 的默认智能体仍为 {{agent}}。如需更改，请在主聊天中切换。"
+    },
+    "groupsSection": {
+      "expand": "展开 Bot 群组",
+      "collapse": "折叠 Bot 群组",
+      "search": "搜索 Bot 群组",
+      "title": "Bot 群组",
+      "summary": "{{action}}，{{total}} 个群组，{{unread}} 个未读",
+      "empty": "暂无 Bot 群组"
     }
   },
   "speechModelUpdate": {

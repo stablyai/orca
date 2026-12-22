@@ -152,9 +152,10 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     nativeChatBackgroundCompaction?: boolean
     /** Claude chats this host starts get Claude's Artifact tool, which adds context to every request. Absent means off. */
     nativeChatClaudeArtifactTool?: boolean
-    /** Main sidebar only. Projects and Bots default on, Threads defaults off. */
+    /** Main sidebar only. Projects, Bots and Bot Groups default on, Threads defaults off. */
     showProjectsSection?: boolean
     showBotsSection?: boolean
+    showBotGroupsSection?: boolean
     showThreadsSection?: boolean
     /** New profiles wait for the first upgrade before showing the sidebar shortcut. */
     sidebarSectionsIntro?: SidebarSectionsIntro

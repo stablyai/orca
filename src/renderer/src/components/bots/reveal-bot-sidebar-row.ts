@@ -1,7 +1,11 @@
 import { unfoldBotFolder } from './bot-folder-storage'
 import { useAppStore } from '@/store'
-import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import {
+  BOTS_GROUP_KEY,
+  BOT_GROUPS_GROUP_KEY
+} from '../../../../shared/sidebar-list/sections/group-keys'
+import {
+  selectBotGroupsListed,
   selectBotsListed,
   sidebarSectionVisibility
 } from '@/components/sidebar/sidebar-section-visibility'
@@ -10,6 +14,7 @@ import { botSidebarHostShown } from '../../../../shared/bots/bot-sidebar-host-fi
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import {
   canHidePoppedOut,
+  isBotWindow,
   isSecondaryAppWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
@@ -57,7 +62,8 @@ export function revealBotSidebarRow({
   isCurrent,
   focusName,
   defer = true,
-  getList = () => document.querySelector<HTMLElement>('[data-bot-sidebar-list]')
+  foldGroupKey = BOTS_GROUP_KEY,
+  getList
 }: {
   /** `botSidebarEntryKey`: the row's `data-bot-sidebar-entry`, host-qualified. */
   sidebarKey: string
@@ -65,9 +71,18 @@ export function revealBotSidebarRow({
   focusName: boolean
   /** Sidebar search has already committed its list with flushSync. */
   defer?: boolean
+  foldGroupKey?: string
   /** The scrolling list; read at the frame, after the unfold has mounted it. */
   getList?: () => HTMLElement | null
 }): () => void {
+  const resolveList =
+    getList ??
+    (() =>
+      document.querySelector<HTMLElement>(
+        foldGroupKey === BOT_GROUPS_GROUP_KEY
+          ? '[data-bot-groups-sidebar-list]'
+          : '[data-bot-sidebar-list]:not([data-bot-groups-sidebar-list])'
+      ))
   let frame: number | null = null
   let cancelled = false
   const cancel = (): void => {
@@ -81,11 +96,12 @@ export function revealBotSidebarRow({
     return cancel
   }
   const unfolding =
-    !getList()?.hasAttribute('data-bot-window-chat-list') &&
+    foldGroupKey === BOTS_GROUP_KEY &&
+    !resolveList()?.hasAttribute('data-bot-window-chat-list') &&
     unfoldBotFolder(sidebarKey, () => !cancelled && isCurrent())
   const store = useAppStore.getState()
-  if (botsFolded(store)) {
-    store.toggleCollapsedGroup(BOTS_GROUP_KEY)
+  if (sectionFolded(store, foldGroupKey)) {
+    store.toggleCollapsedGroup(foldGroupKey)
   }
   let retries = defer ? 1 : 0
   let sought = false
@@ -95,9 +111,9 @@ export function revealBotSidebarRow({
     if (cancelled || !isCurrent()) {
       return
     }
-    const found = findListedRow(sidebarKey, getList)
+    const found = findListedRow(sidebarKey, resolveList)
     if (!found) {
-      const list = getList()
+      const list = resolveList()
       if (!sought && list && botSidebarVirtualScrollers.get(list)?.(sidebarKey)) {
         sought = true
         seekDeadline = performance.now() + READY_DEADLINE_MS
@@ -123,32 +139,65 @@ export function revealBotSidebarRow({
   return cancel
 }
 
-function botsFolded(state: ReturnType<typeof useAppStore.getState>): boolean {
-  if (!state.collapsedGroups.has(BOTS_GROUP_KEY)) {
+function sectionFolded(
+  state: ReturnType<typeof useAppStore.getState>,
+  foldGroupKey: string
+): boolean {
+  if (!state.collapsedGroups.has(foldGroupKey)) {
     return false
   }
-  const { projects, threads } = sidebarSectionVisibility(state.settings, selectBotsListed(state))
-  return isSecondaryAppWindow() || projects || threads
+  const { projects, bots, botGroups, threads } = sidebarSectionVisibility(
+    state.settings,
+    selectBotsListed(state) || selectBotGroupsListed(state)
+  )
+  const otherSection =
+    foldGroupKey === BOT_GROUPS_GROUP_KEY
+      ? projects || bots || threads
+      : projects || botGroups || threads
+  return isSecondaryAppWindow() || otherSection
 }
 
-// The sidebar's bot search hides the list while it shows results; a reveal then has nothing to show.
-let sidebarSearchHasQuery = false
+export type BotSidebarSearchSection = 'bots' | 'bot-groups'
 
-export function setBotSidebarSearchHasQuery(hasQuery: boolean): void {
-  sidebarSearchHasQuery = hasQuery
+// Each bot sidebar section's search hides only its own list while showing results.
+const sidebarSearchHasQuery: Record<BotSidebarSearchSection, boolean> = {
+  bots: false,
+  'bot-groups': false
+}
+
+export function setBotSidebarSearchHasQuery(
+  hasQuery: boolean,
+  section: BotSidebarSearchSection = 'bots'
+): void {
+  sidebarSearchHasQuery[section] = hasQuery
+}
+
+function entryRevealTarget(kind: RevealableEntry['kind']): {
+  foldGroupKey: string
+  section: BotSidebarSearchSection
+  useBotGroupsSection: boolean
+} {
+  const useBotGroupsSection = kind === 'group' && !isBotWindow()
+  return {
+    foldGroupKey: useBotGroupsSection ? BOT_GROUPS_GROUP_KEY : BOTS_GROUP_KEY,
+    section: useBotGroupsSection ? 'bot-groups' : 'bots',
+    useBotGroupsSection
+  }
 }
 
 /**
- * Whether Cmd+K may reveal this entry: the sidebar shows an unfolded Bots section, the entry is listed under
- * the current view options, and the sidebar's own search isn't showing results. When false, nothing changes.
+ * Whether Cmd+K may reveal this entry: the sidebar shows its unfolded section, the entry is listed under
+ * the current view options, and that section's own search isn't showing results. When false, nothing changes.
  */
 export function canRevealBotSidebarEntry(entry: RevealableEntry): boolean {
   const state = useAppStore.getState()
+  const { foldGroupKey, section, useBotGroupsSection } = entryRevealTarget(entry.kind)
+  const sectionListed = useBotGroupsSection ? selectBotGroupsListed(state) : selectBotsListed(state)
   return (
     state.sidebarOpen &&
-    !botsFolded(state) &&
+    !sectionFolded(state, foldGroupKey) &&
     (state.sidebarBody ?? 'workspaces') !== 'agents' &&
-    selectBotsListed(state) &&
+    sectionListed &&
     !(entry.kind === 'bot' && entry.paused && state.botSidebarView.hidePausedBots) &&
     !(
       entry.kind === 'bot' &&
@@ -162,7 +211,7 @@ export function canRevealBotSidebarEntry(entry: RevealableEntry): boolean {
       getWorkspaceMarkerWindowKey(entry.homeWorkspaceKey, entry.hostId) !== null
     ) &&
     botSidebarHostShown(entry.hostId, state.botsVisibleHostIds, isSharedBotHost) &&
-    !sidebarSearchHasQuery
+    !sidebarSearchHasQuery[section]
   )
 }
 
@@ -225,8 +274,10 @@ export function revealBotSidebarRowAfterOpen({
       requestAnimationFrame(wait)
       return
     }
+    const entry = readEntry()
     revealBotSidebarRow({
       sidebarKey,
+      foldGroupKey: entry ? entryRevealTarget(entry.kind).foldGroupKey : BOTS_GROUP_KEY,
       // Checked right before the unfold and in each deferred frame: nothing changes once any fails.
       isCurrent: () => live() && destinationTabHasFocus(destinationTabId) && eligible(),
       focusName: false

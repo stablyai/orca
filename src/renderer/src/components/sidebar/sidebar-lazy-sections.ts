@@ -6,6 +6,12 @@ export const MainSidebarBotsSection = lazyWithPreload(() =>
   }))
 )
 
+export const MainSidebarBotGroupsSection = lazyWithPreload(() =>
+  import('@/components/bots/SidebarBotGroupsSection').then((module) => ({
+    default: module.SidebarBotGroupsSection
+  }))
+)
+
 export const SidebarBotsSection = lazyWithPreload(() =>
   import('@/components/bots/SidebarBotsSection').then((module) => ({
     default: module.SidebarBotsSection
