@@ -29,7 +29,14 @@ export async function removeWorktreeTrashPath(
   if (!isWorktreeTrashPath(trashPath)) {
     throw new Error(`Refusing to delete non-trash worktree path: ${trashPath}`)
   }
-  await removeHostTree(trashPath, { signal, identifyBlockingProcesses: true })
+  try {
+    await removeHostTree(trashPath, { signal, identifyBlockingProcesses: true })
+  } catch (error) {
+    if (error instanceof Error && !signal?.aborted) {
+      error.message = `Orca moved this checkout aside and may already have deleted some files. ${error.message}`
+    }
+    throw error
+  }
 }
 
 export function createWorktreeTrashSiblingPath(worktreePath: string): string {
