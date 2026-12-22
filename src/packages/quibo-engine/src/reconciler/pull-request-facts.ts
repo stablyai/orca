@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { PullRequestLookup, TicketFacts } from '../contracts'
 import type { Exec } from '../runner/orca/orca-cli'
+import { readPreview } from './pull-request-preview'
 
 const checkSchema = z.union([
   z.object({
@@ -218,6 +219,11 @@ export function createPullRequestFactsReader(
                   ? 'draft'
                   : 'open',
           ...latestCi(view.statusCheckRollup ?? []),
+          // A preview is often taken down once the pull request closes.
+          previewUrl:
+            view.state === 'OPEN'
+              ? await readPreview(gh, slug, number).catch((): undefined => undefined)
+              : null,
           ciFirstPassed: first,
           reviewRounds: new Set(reviewed.map((review) => review.commit?.oid || review.id)).size,
           mergedAt: view.mergedAt || null

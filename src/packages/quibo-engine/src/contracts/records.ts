@@ -55,6 +55,8 @@ export type TicketFacts = {
   prState: 'open' | 'draft' | 'merged' | 'closed' | null
   ciState: 'passing' | 'failing' | 'pending' | null
   ciUrl: string | null
+  /** Where the last commit of the open pull request is deployed. */
+  previewUrl: string | null
   /** Whether the first CI run that finished on the pull request passed. */
   ciFirstPassed: boolean | null
   /** Versions of the pull request that someone other than its author reviewed. */

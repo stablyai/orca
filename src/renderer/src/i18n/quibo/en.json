@@ -4622,6 +4622,8 @@
         "notKnown": "Not known",
         "cancelled": "Cancelled",
         "openCard": "Card",
+        "openSpec": "Spec",
+        "openPreview": "Preview",
         "openTerminal": "Terminal",
         "openCloudSession": "Cloud session",
         "filterAll": "All",

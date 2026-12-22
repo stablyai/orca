@@ -79,8 +79,22 @@ One screen for the selected organisation and computer. **Pipeline** lists each t
 CI, review and merged state. **Local** or **Cloud** shows where its agent runs; no badge means the agent
 is not known. PR and CI come from the open workspace, else from the engine, else from a recorded cloud
 session (PR only). Review needs an open workspace. A dash means there is no data; an engine from before
-these facts shows more of them. The row links to what is known: source card,
-branch, PR, CI run, and the terminal or cloud session.
+these facts shows more of them.
+
+The row links to what is known, and shows nothing for the rest. Only `https` links open, in your browser:
+
+| Link                      | Comes from                                                                                                                                                                         |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Card                      | The issue linked to the open workspace, else the link given when the ticket was created, else a line of its text such as `Card: <link>`, `Source: <link>` or `Notion page: <link>` |
+| Spec                      | A line of the ticket's text such as `Spec: <link or file>` or `Design: <link or file>`, or a link called Spec. Several different ones show nothing                                 |
+| Branch                    | The open workspace, the cloud session or the engine. It links while the PR is open                                                                                                 |
+| PR, CI run                | The open workspace, else the engine, else the cloud session (PR only)                                                                                                              |
+| Preview                   | The engine: where GitHub says the last commit of the open PR is deployed                                                                                                           |
+| Terminal or Cloud session | The open workspace, and the recorded cloud session                                                                                                                                 |
+
+A spec file such as `docs/specs/cart.md` opens on GitHub, on the PR's branch while it is open and on the
+default branch after. It needs a known repository, from the PR or cloud session. The file is not checked
+to exist.
 
 Click a ticket's title to open it. **Changes** shows what its branch or PR does, in three diagrams:
 

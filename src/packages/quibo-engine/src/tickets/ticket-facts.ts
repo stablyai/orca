@@ -8,6 +8,7 @@ export const FACT_COLUMNS: readonly (readonly [keyof TicketFacts, string])[] = [
   ['prState', 'pr_state'],
   ['ciState', 'ci_state'],
   ['ciUrl', 'ci_url'],
+  ['previewUrl', 'preview_url'],
   ['ciFirstPassed', 'ci_first_passed'],
   ['reviewRounds', 'review_rounds'],
   ['mergedAt', 'merged_at'],
@@ -50,6 +51,7 @@ export const NO_FACTS: TicketFacts = {
   prState: null,
   ciState: null,
   ciUrl: null,
+  previewUrl: null,
   ciFirstPassed: null,
   reviewRounds: null,
   mergedAt: null,
@@ -58,10 +60,17 @@ export const NO_FACTS: TicketFacts = {
 }
 
 /** Shown as a link, so only a plain https address without sign-in details is kept. */
-export function requireSourceUrl(value: string): string {
+export function plainHttpsUrl(value: unknown): string | null {
   const url = typeof value === 'string' && URL.canParse(value) ? new URL(value) : null
-  if (url?.protocol !== 'https:' || url.username || url.password || url.href.length > 2000) {
+  return url?.protocol === 'https:' && !url.username && !url.password && url.href.length <= 2000
+    ? url.href
+    : null
+}
+
+export function requireSourceUrl(value: string): string {
+  const url = plainHttpsUrl(value)
+  if (!url) {
     throw new EngineError('invalid', 'sourceUrl must be a plain https link')
   }
-  return url.href
+  return url
 }

@@ -346,6 +346,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('reconciler', () => {
     let online = true
     let runs = [run(1, 'failure')]
     let reverts: unknown[] = []
+    let deployments: unknown[] = []
     let calls: string[] = []
     const lookup = createGhPullRequestLookup(async (program, args) => {
       const reply = (value: unknown) => ({ code: online ? 0 : 1, stdout: JSON.stringify(value) })
@@ -353,6 +354,11 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('reconciler', () => {
         return { code: 0, stdout: 'git@github.com:acme/widgets.git\n' }
       }
       calls.push(args[1])
+      if (args[1] === 'graphql') {
+        const commit = { deployments: { nodes: deployments } }
+        const pullRequest = { commits: { nodes: [{ commit }] } }
+        return reply(deployments.length > 0 ? { data: { repository: { pullRequest } } } : {})
+      }
       if (args[0] === 'api') {
         return reply({ total_count: runs.length, workflow_runs: runs })
       }
@@ -380,6 +386,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('reconciler', () => {
       prState: null,
       ciState: null,
       ciUrl: null,
+      previewUrl: null,
       ciFirstPassed: null,
       reviewRounds: null,
       mergedAt: null,
@@ -418,8 +425,24 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('reconciler', () => {
     view.reviews.push(review('r1', 'critic', 'c1'), review('r2', 'critic', 'c1'))
     view.reviews.push(review('r3', 'critic', 'c2'))
     view.statusCheckRollup.push(check(2, 'SUCCESS'))
+    const deployment = (environment: string, state: string, environmentUrl: string) => ({
+      environment,
+      latestStatus: { state, environmentUrl }
+    })
+    deployments = [
+      deployment('Preview', 'SUCCESS', 'https://old.example.com/'),
+      deployment('Preview', 'SUCCESS', 'https://pr-7.example.com/'),
+      deployment('Preview', 'SUCCESS', 'javascript:alert(1)'),
+      deployment('Preview', 'FAILURE', 'https://failed.example.com/'),
+      deployment('Production', 'SUCCESS', 'https://example.com/')
+    ]
     const passed = { ...failed, ciState: 'passing', ciUrl: `${runUrl}/2`, reviewRounds: 2 }
-    expect(await factsAfter(15)).toEqual({ ...passed, checkedAt: '2026-01-01T00:46:00.000Z' })
+    const previewed = { ...passed, previewUrl: 'https://pr-7.example.com/' }
+    expect(await factsAfter(15)).toEqual({ ...previewed, checkedAt: '2026-01-01T00:46:00.000Z' })
+    // GitHub answered, but not about deployments.
+    deployments = []
+    expect(await factsAfter(1)).toEqual({ ...previewed, checkedAt: '2026-01-01T00:46:00.000Z' })
+    expect(await factsAfter(4)).toEqual({ ...previewed, checkedAt: '2026-01-01T00:51:00.000Z' })
 
     view.state = 'MERGED'
     view.mergedAt = '2026-01-01T00:50:00Z'
@@ -427,7 +450,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('reconciler', () => {
       ...passed,
       prState: 'merged',
       mergedAt: '2026-01-01T00:50:00.000Z',
-      checkedAt: '2026-01-01T00:51:00.000Z'
+      checkedAt: '2026-01-01T00:56:00.000Z'
     }
     expect(await factsAfter(5)).toEqual(merged)
     expect(await statusOf(ticket)).toBe('done')

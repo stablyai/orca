@@ -33,7 +33,13 @@ export type PullRequest = {
   supersededBy?: number | null
 }
 
-export type PullRequestFacts = Omit<TicketFacts, 'sourceUrl' | 'revertedBy' | 'checkedAt'>
+export type PullRequestFacts = Omit<
+  TicketFacts,
+  'sourceUrl' | 'previewUrl' | 'revertedBy' | 'checkedAt'
+> & {
+  /** Left out when GitHub did not say, so the last answer stays. */
+  previewUrl?: string | null
+}
 
 export type ChangedFile = {
   path: string

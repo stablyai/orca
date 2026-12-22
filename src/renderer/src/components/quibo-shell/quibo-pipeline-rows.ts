@@ -14,6 +14,7 @@ import {
   type PipelinePullRequestFacts
 } from './quibo-pipeline-plugin'
 import { sessionTicketSlug } from './quibo-session-ticket'
+import { ticketSourceUrl, ticketSpec, type QuiboTicketTarget } from './quibo-ticket-links'
 import type { QuiboMachineOverview } from './quibo-shell-types'
 import type { QuiboCloudSessionsByComputer } from './use-quibo-cloud-sessions'
 import type { QuiboSourcedTicket } from './quibo-work-items'
@@ -39,6 +40,8 @@ export type QuiboPipelineRow = PipelineEntry & {
   branch: string | null
   branchUrl: string | null
   sourceUrl: string | null
+  specUrl: string | null
+  previewUrl: string | null
   workspaceId: string | null
   cloudSession: QuiboCloudSession | null
 }
@@ -144,6 +147,22 @@ function cloudFacts(session: QuiboCloudSession): PipelinePullRequestFacts | null
       }
 }
 
+const encodedPath = (path: string): string => path.split('/').map(encodeURIComponent).join('/')
+
+/** A file is on the branch while that lives, and on the default branch (HEAD) after. */
+function specLink(
+  spec: QuiboTicketTarget | null,
+  repoUrl: string | null,
+  branch: string | null
+): string | null {
+  if (!spec || 'url' in spec) {
+    return spec && checkedHttpsUrl(spec.url)
+  }
+  return repoUrl
+    ? checkedHttpsUrl(`${repoUrl}/blob/${encodedPath(branch ?? 'HEAD')}/${encodedPath(spec.file)}`)
+    : null
+}
+
 export type QuiboPipelineSources = {
   tickets: readonly QuiboSourcedTicket[]
   /** The snapshot that listed the ticket, which also holds its claim. */
@@ -216,12 +235,20 @@ function buildRow(
     branch,
     branchUrl:
       branch && repoUrl && branchLives
-        ? checkedHttpsUrl(`${repoUrl}/tree/${branch.split('/').map(encodeURIComponent).join('/')}`)
+        ? checkedHttpsUrl(`${repoUrl}/tree/${encodedPath(branch)}`)
         : null,
     sourceUrl:
-      workspace?.linkedWorkItem?.type === 'issue'
+      (workspace?.linkedWorkItem?.type === 'issue'
         ? checkedHttpsUrl(workspace.linkedWorkItem.url)
-        : checkedHttpsUrl(facts?.sourceUrl),
+        : null) ??
+      checkedHttpsUrl(facts?.sourceUrl) ??
+      ticketSourceUrl(ticket.body),
+    specUrl: specLink(ticketSpec(ticket.body), repoUrl, branchLives ? branch : null),
+    // The engine's preview is of its own pull request, which the workspace's may have replaced.
+    previewUrl:
+      branchLives && (!review || review.number === facts?.prNumber)
+        ? checkedHttpsUrl(facts?.previewUrl)
+        : null,
     workspaceId: workspace?.id ?? null,
     cloudSession
   }

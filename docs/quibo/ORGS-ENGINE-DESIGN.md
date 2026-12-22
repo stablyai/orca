@@ -137,7 +137,7 @@ erDiagram
 | Budget             | scope, tiers, spent                                                                                              |
 | Spend              | ticket, machine, amount, time                                                                                    |
 | Session usage      | ticket, claim, step, machine, runner, agent session, model, tokens, cost in USD, times                           |
-| Ticket facts       | ticket, source link, branch, pull request, CI result, review rounds, merged at, reverted by                      |
+| Ticket facts       | ticket, source link, branch, pull request, CI result, preview, review rounds, merged at, reverted by             |
 | Ticket evaluations | ticket, machine, pull request, merge commit, model, cost in USD, verdict per requirement, summary, partial, time |
 | Goal (phase 6)     | metric, target, budget, deadline                                                                                 |
 

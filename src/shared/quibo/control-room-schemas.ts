@@ -29,6 +29,8 @@ export const QuiboTicketFactsSchema = lazyZodSchema(() =>
     prState: known(z.enum(['open', 'draft', 'merged', 'closed'])),
     ciState: known(z.enum(['passing', 'failing', 'pending'])),
     ciUrl: known(z.string()),
+    // Older engines do not send it.
+    previewUrl: known(z.string()),
     ciFirstPassed: known(z.boolean()),
     reviewRounds: known(z.number().int().nonnegative()),
     mergedAt: known(z.string()),

@@ -101,6 +101,7 @@ function outcome({ number, closedAt, facts = {}, hours = 5, ...seed }: Seed): Qu
       prState: 'merged',
       ciState: 'passing',
       ciUrl: null,
+      previewUrl: null,
       ciFirstPassed: true,
       reviewRounds: 1,
       mergedAt: closedAt,

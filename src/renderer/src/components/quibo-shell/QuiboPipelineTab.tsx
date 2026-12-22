@@ -149,7 +149,7 @@ function PipelineTable({
   const head = 'px-3 py-2 text-left font-medium'
   return (
     <div className="shrink-0 overflow-x-auto rounded-md border border-border bg-card scrollbar-sleek">
-      <table className="w-full min-w-[880px] table-fixed text-xs">
+      <table className="w-full min-w-[920px] table-fixed text-xs">
         <thead>
           <tr className="border-b border-border text-2xs text-muted-foreground">
             <th className={head}>{t('quibo.shell.factory.columnTicket', 'Ticket')}</th>
@@ -163,7 +163,7 @@ function PipelineTable({
             <th className={`w-[88px] ${head}`}>
               {t('quibo.shell.factory.columnMerged', 'Merged')}
             </th>
-            <th className="w-[136px]">
+            <th className="w-[180px]">
               <span className="sr-only">{t('quibo.shell.factory.columnLinks', 'Links')}</span>
             </th>
           </tr>

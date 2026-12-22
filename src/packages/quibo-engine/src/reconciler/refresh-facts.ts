@@ -132,7 +132,8 @@ export function createFactsRefresh(
     }
     const mergedAt = facts.mergedAt && new Date(facts.mergedAt).toISOString()
     const revertedBy = same ? before.revertedBy : null
-    await save(ticket, { ...facts, mergedAt, sourceUrl, revertedBy, checkedAt })
+    const { previewUrl = same ? before.previewUrl : null } = facts
+    await save(ticket, { ...facts, previewUrl, mergedAt, sourceUrl, revertedBy, checkedAt })
     return true
   }
 
