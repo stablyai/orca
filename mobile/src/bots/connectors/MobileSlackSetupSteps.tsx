@@ -146,11 +146,11 @@ export function SlackOrcaStep(props: {
       <SettingsSection
         first
         footer={
-          step.already && step.teamName
+          step.already
             ? t(
                 'bots.slack.orca.already',
                 '{{workspace}} already has Orca in Slack. Press Allow there to add {{name}}.',
-                { workspace: step.teamName, name }
+                { workspace: step.teamName ?? step.teamId, name }
               )
             : t(
                 'bots.slack.orca.waitingDetail',
@@ -171,7 +171,7 @@ export function SlackOrcaStep(props: {
           onPress={props.onContinue}
         />
       </SettingsSection>
-      {step.already ? null : (
+      {step.already && step.teamName ? null : (
         <SlackConnectOnly botName={name} disabled={disabled} onPress={props.onOnly} />
       )}
     </>

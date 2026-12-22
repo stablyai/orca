@@ -6,6 +6,7 @@ import {
   settleSlackSetup,
   slackOrcaShown,
   slackOrcaStart,
+  slackOrcaWorkspace,
   slackSetupTeamIds,
   type SlackAddingStep,
   type SlackOrcaStep
@@ -188,7 +189,7 @@ export function usePhoneSlackSetup(props: {
       )
       return
     }
-    const goOn = (teamId: string | undefined): boolean => {
+    const goOn = (teamId: string): boolean => {
       const orca = slackOrcaStart(view.slack, teamId)
       if (orca?.kind === 'adding') {
         void setUp(orca.teamId, { unasked: true })
@@ -197,22 +198,25 @@ export function usePhoneSlackSetup(props: {
       }
       return orca !== null
     }
-    if (goOn(props.teamId)) {
+    if (props.teamId && goOn(props.teamId)) {
       return
     }
     const state = slackTeamState(view.slack, props.teamId)
+    // Opened without a workspace, a setup left waiting in one is a choice, so another can start.
+    const choose = props.teamId === undefined && slackOrcaWorkspace(view.slack) !== null
     const chooseWorkspace = () => {
       const known = slackSetupTeamIds(view.slack, props.teamId ? [props.teamId] : props.knownTeams)
       // More than one workspace on this host: the owner picks, never the latest by default.
-      if (known.length > 1) {
+      if (choose || known.length > 1) {
         return show({ kind: 'pick', teamIds: known })
       }
-      if (known[0] && goOn(known[0])) {
-        return
+      if (!known[0]) {
+        return show({ kind: 'token', reconnect: false, error: null })
       }
-      return known[0]
-        ? show({ kind: 'prepare', teamId: known[0], update: false })
-        : show({ kind: 'token', reconnect: false, error: null })
+      return goOn(known[0]) || show({ kind: 'prepare', teamId: known[0], update: false })
+    }
+    if (choose) {
+      return chooseWorkspace()
     }
     switch (state.state) {
       case 'installed':
