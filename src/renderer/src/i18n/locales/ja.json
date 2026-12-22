@@ -23739,9 +23739,9 @@
         "staysDefault": "{{email}} が引き続き既定です"
       },
       "prBotPost": {
-        "comment": "{{author}} が {{pr}} にコメントしました",
-        "inlineComment": "{{author}} が {{pr}} にインラインコメントを投稿しました",
-        "review": "{{author}} が {{pr}} をレビューしました"
+        "comment": "コメント：{{author}}（{{pr}}）",
+        "inlineComment": "インラインコメント：{{author}}（{{pr}}）",
+        "review": "レビュー：{{author}}（{{pr}}）"
       },
       "workerDock": {
         "commandOutputPending": "まだ出力はありません。",

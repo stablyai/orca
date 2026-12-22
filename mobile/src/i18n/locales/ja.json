@@ -635,9 +635,9 @@
       "explanation": "続行すると、Agent はまず最後の手順が完了したかどうかを確認します。"
     },
     "prBotPost": {
-      "comment": "{{author}} が {{pr}} にコメントしました",
-      "inlineComment": "{{author}} が {{pr}} にインラインコメントを投稿しました",
-      "review": "{{author}} が {{pr}} をレビューしました"
+      "comment": "コメント：{{author}}（{{pr}}）",
+      "inlineComment": "インラインコメント：{{author}}（{{pr}}）",
+      "review": "レビュー：{{author}}（{{pr}}）"
     },
     "restartNote": {
       "continued": "再起動後、Orca は Agent に続行を依頼しました。",
