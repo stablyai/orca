@@ -80,7 +80,7 @@ export function startPRWatchRuntime(
     }
     const [{ PRWatchService: PRWatchServiceCtor }, { prWatchStorage }] = await Promise.all([
       import('../../../github/pr-watch/pr-watch-service'),
-      import('../../../github/pr-watch/pr-watch-storage')
+      import('../../../github/pr-watch/pr-watch-storage-client')
     ])
     if (startedIn !== generation) {
       return
