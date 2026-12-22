@@ -36153,10 +36153,10 @@
       "keep": "Mantener",
       "keepFailed": "No se pudo guardar la Barra de apps. Vuelve a intentarlo.",
       "keptTitle": "La Barra de apps y el Centro de actividad están activados",
-      "keptDescription": "Puedes cambiarlos o desactivarlos cuando quieras en Ajustes › Experimental.",
+      "keptDescription": "Puedes cambiarlos o desactivarlos cuando quieras en Ajustes.",
       "openSettings": "Abrir ajustes",
       "declinedTitle": "La Barra de apps seguirá desactivada",
-      "declinedDescription": "Puedes activar la Barra de apps cuando quieras en Ajustes › Experimental."
+      "declinedDescription": "Puedes activar la Barra de apps cuando quieras en Ajustes › Apariencia."
     }
   },
   "chats": {
