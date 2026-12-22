@@ -236,7 +236,8 @@ export function useMobileSourceControlRunners(params: Params) {
     setLocalBranches(null)
     setShowBranchPicker(true)
     if (client) {
-      void sendGitRequest<RuntimeGitLocalBranches>('git.localBranches')
+      // Opening the picker is a user act (E9).
+      void sendGitRequest<RuntimeGitLocalBranches>('git.localBranches', { wakeWslDistro: true })
         .then((result) => {
           if (mountedRef.current) {
             setLocalBranches(result)

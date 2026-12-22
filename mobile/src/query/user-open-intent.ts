@@ -39,3 +39,13 @@ export function useUserOpenRead(key: string, enabled: boolean): void {
   }, [key, enabled])
   useEffect(() => () => void pending.delete(key), [key])
 }
+
+/**
+ * For a screen's own effect read: true for the first read after a noted open of `key`, or the first
+ * after each Retry or Refresh (`nonce` > 0). A reconnect re-reading the same nonce stays passive.
+ */
+export function takeReadWake(lastNonce: { current: number }, key: string, nonce: number): boolean {
+  const retried = nonce > 0 && nonce !== lastNonce.current
+  lastNonce.current = nonce
+  return takeUserOpen(key) || retried
+}

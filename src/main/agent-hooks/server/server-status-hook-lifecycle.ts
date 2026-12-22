@@ -168,8 +168,14 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     return committed
   }
 
-  setStatusHooksEnabled(enabled: boolean): void {
+  setStatusHooksEnabled(enabled: boolean, allowLocalHook?: typeof this.allowLocalHook): void {
+    const filterChanged = this.allowLocalHook !== allowLocalHook
+    this.allowLocalHook = allowLocalHook
     if (enabled === this.statusHooksEnabled) {
+      if (enabled && this.server && filterChanged) {
+        this.activateClaudeHelperObservations()
+        this.startOpenCodeBinderLoop()
+      }
       return
     }
     this.claudeContinuations.requests.clear()

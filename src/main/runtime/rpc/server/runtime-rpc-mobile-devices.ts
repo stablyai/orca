@@ -9,6 +9,7 @@ import {
   type DeviceOrcaAccount,
   type PairedDeviceTypist
 } from './pairing/device-entry'
+import { AccountPhoneSessions } from './pairing/account-phone-sessions'
 import type { PairedDevicesChange } from './pairing/device-registry-store'
 import type { DeviceSelfRpcContext } from '../core'
 import { pairedDeviceTypistOf } from './pairing/paired-device-typist'
@@ -33,6 +34,11 @@ import { forgetPairedDeviceBrowserTabs } from '../../browser/client-pages/client
 export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
   private onPushUnregisterQueued?: () => void
   private relayPhonesChangeQueued = false
+  protected readonly accountPhones = new AccountPhoneSessions({
+    phoneOf: (deviceId) => this.deviceRegistry?.getDevice(deviceId)?.accountPhone,
+    closeSockets: (ended) => this.mobileSocketWiring?.closeSockets(ended),
+    access: () => this.runtime.phoneAccess
+  })
 
   protected listPairingDevices(): PairingListDevicesResult {
     const devices = this.readPairingDevices()

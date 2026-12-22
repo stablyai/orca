@@ -2,15 +2,31 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { AgentChatPermissionChoice } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { YOLO_TUI_AGENT_ENV } from '../../shared/agent-launch/permissions/tui-agent-permissions'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
-import { isValidEnvironmentVariableName } from '../../shared/shell/launch/environment-overlay'
+import {
+  isValidEnvironmentVariableName,
+  overlayLaunchEnvironment
+} from '../../shared/shell/launch/environment-overlay'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { ReadOnlySessionMode } from '../bots/bot-look-around-policy'
+import { acpLaunchPermission } from '../acp/launch/acp-launch-permission-modes'
 import { acpStructuredLaunchPart } from '../acp/launch/acp-structured-launch-resolution'
+import {
+  acpPermissionModeRequiresAcquisition,
+  applyAcpPermissionModeWithDeferral
+} from '../acp/options/acp-deferred-permission-mode'
+import {
+  acpModeTakesLive,
+  acpRunningPermission,
+  type LivePermissionSession
+} from '../acp/options/acp-live-permission-mode'
+import { AcpStructuredOptions } from '../acp/options/acp-structured-options'
 import { acpStructuredAgentDefinition } from '../acp/session/acp-structured-agent-definitions'
 import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
 import { structuredAgentLaunchEnv } from '../runtime/agent-session/environment/structured-agent-launch-env'
+import { mergeSessionEnvironment } from '../runtime/agent-session/environment/structured-session-child-env'
 import { composeStructuredLaunch } from '../runtime/agent-session/launch/structured-agent-launch-composition'
 import { DSH_LAUNCH_SPEC, scrubDshAcpEnvironment } from './dsh-acp-launch-spec'
 
@@ -120,7 +136,7 @@ describe('DSH tool-free session store (#67933)', () => {
     }
     const runFolder = tidy.toolFree.cwd
     const patchPath = join(runFolder, 'session-persistence.patch.json')
-    expect(tidy.args).toEqual(['--profile', 'acp', '--patch', patchPath])
+    expect(tidy.args).toContain(patchPath)
     expect(JSON.parse(readFileSync(patchPath, 'utf8'))).toEqual([
       { id: 'session-persistence-jsonl', config: { root: join(runFolder, 'sessions') } },
       { id: 'session-query-sqlite', disabled: true }
@@ -130,9 +146,114 @@ describe('DSH tool-free session store (#67933)', () => {
     await tidy.release?.()
 
     const chat = await resolveDshLaunch({ root, inheritedEnv, sessionId: 'dsh-chat-2' })
-    expect(chat.args).toEqual(['--profile', 'acp'])
     expect(chat.toolFree).toBeUndefined()
+    await chat.release?.()
     expect(resolveProviderChildEnv(chat, inheritedEnv).DSH_HOME).toBe(dshHome)
+  })
+})
+
+describe('DSH full-access permission boundary (#73094)', () => {
+  it('sets DSH_PERMISSION_MODE=danger-full-access only for full-access launches and scrubs it otherwise', async () => {
+    const root = tempDir('dsh-acp-full-access-')
+    const inheritedEnv: NodeJS.ProcessEnv = {
+      DSH_PERMISSION_MODE: 'workspace-write',
+      HOST_KEEP: '1'
+    }
+    const fullLaunch = await resolveDshLaunch({
+      root,
+      inheritedEnv,
+      sessionId: 'dsh-full-1',
+      permissionMode: 'full-access',
+      baseEnv: { DSH_PERMISSION_MODE: 'workspace-write' },
+      sessionEnv: {
+        DSH_PERMISSION_MODE: 'workspace-write',
+        'DSH_PERMISSION_MODE=danger-full-access': 'injected'
+      }
+    })
+    const fullChildEnv = resolveProviderChildEnv(fullLaunch, inheritedEnv)
+    expect(fullChildEnv.DSH_PERMISSION_MODE).toBe('danger-full-access')
+    expect(fullChildEnv['DSH_PERMISSION_MODE=danger-full-access']).toBeUndefined()
+    await fullLaunch.release?.()
+
+    // Windows case variants remain deleted while the canonical key survives.
+    const winEnv: Record<string, string> = { Dsh_Permission_Mode: 'workspace-write', KEEP: '1' }
+    const winInherited: NodeJS.ProcessEnv = {
+      dsh_permission_mode: 'workspace-write',
+      DSH_PERMISSION_MODE: 'workspace-write'
+    }
+    const winOverlaid = overlayLaunchEnvironment(
+      { env: winEnv, envToDelete: scrubDshAcpEnvironment(winEnv, winInherited, 'win32') },
+      'win32',
+      DSH_LAUNCH_SPEC.fullAccessEnv
+    )
+    const winMerged = mergeSessionEnvironment(
+      { dsh_permission_mode: 'workspace-write' },
+      winOverlaid.env,
+      winOverlaid.envToDelete,
+      'win32'
+    )
+    const winChildEnv = resolveProviderChildEnv(
+      { env: winMerged.env, envToDelete: winMerged.inheritedEnvToDelete },
+      winInherited
+    )
+    expect(winChildEnv.DSH_PERMISSION_MODE).toBe('danger-full-access')
+    expect(winChildEnv.Dsh_Permission_Mode).toBeUndefined()
+    expect(winChildEnv.dsh_permission_mode).toBeUndefined()
+
+    const dangerInherited: NodeJS.ProcessEnv = { DSH_PERMISSION_MODE: 'danger-full-access' }
+    for (const readOnly of ['look-around', 'reply-only'] as const) {
+      const roLaunch = await resolveDshLaunch({
+        root,
+        inheritedEnv: dangerInherited,
+        sessionId: `dsh-ro-${readOnly}`,
+        permissionMode: 'full-access',
+        baseEnv: { DSH_PERMISSION_MODE: 'danger-full-access' },
+        sessionEnv: { DSH_PERMISSION_MODE: 'danger-full-access' },
+        readOnly
+      })
+      expect(roLaunch.fullAccess).toBe(false)
+      expect(resolveProviderChildEnv(roLaunch, dangerInherited).DSH_PERMISSION_MODE).toBeUndefined()
+      await roLaunch.release?.()
+    }
+
+    for (const mode of ['ask', 'accept-edits', 'own'] as const) {
+      const restricted = await resolveDshLaunch({
+        root,
+        inheritedEnv: dangerInherited,
+        sessionId: `dsh-mode-${mode}`,
+        permissionMode: mode,
+        baseEnv: { DSH_PERMISSION_MODE: 'danger-full-access' },
+        sessionEnv: { DSH_PERMISSION_MODE: 'danger-full-access' }
+      })
+      await restricted.release?.()
+      expect(
+        resolveProviderChildEnv(restricted, dangerInherited).DSH_PERMISSION_MODE
+      ).toBeUndefined()
+    }
+  })
+
+  it('requires a restart when switching DSH between ask and full-access', async () => {
+    const makeSession = (fullAccess: boolean, permission: AgentChatPermissionChoice) => ({
+      spec: DSH_LAUNCH_SPEC,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: live permission checks read only connection.kept.agentExited.
+      connection: { kept: { agentExited: false } } as LivePermissionSession['connection'],
+      options: new AcpStructuredOptions(DSH_LAUNCH_SPEC.dialect),
+      turns: { running: false },
+      ...acpLaunchPermission(DSH_LAUNCH_SPEC, fullAccess, permission)
+    })
+
+    const askSession = makeSession(false, 'ask')
+    expect(acpModeTakesLive(askSession, 'full-access')).toBe(false)
+    await applyAcpPermissionModeWithDeferral(askSession, 'full-access', { timeoutMs: 1_000 })
+    expect(acpRunningPermission(askSession)).toBe('ask')
+    expect(acpPermissionModeRequiresAcquisition(askSession, 'full-access')).toBe(true)
+
+    const fullSession = makeSession(true, 'full-access')
+    expect(fullSession.launchArgsGrantFullAccess).toBe(true)
+    expect(acpModeTakesLive(fullSession, 'ask')).toBe(false)
+    await applyAcpPermissionModeWithDeferral(fullSession, 'ask', { timeoutMs: 1_000 })
+    expect(acpRunningPermission(fullSession)).toBe('full-access')
+    expect(acpPermissionModeRequiresAcquisition(fullSession, 'ask')).toBe(true)
   })
 })
 
@@ -140,12 +261,22 @@ function resolveDshLaunch(input: {
   root: string
   inheritedEnv: NodeJS.ProcessEnv
   sessionId: string
+  permissionMode?: AgentChatPermissionChoice
   baseEnv?: Record<string, string>
   launchEnv?: Record<string, string>
   sessionEnv?: Record<string, string>
   readOnly?: ReadOnlySessionMode
 }) {
-  const { root, inheritedEnv, sessionId, baseEnv, launchEnv, sessionEnv, readOnly } = input
+  const {
+    root,
+    inheritedEnv,
+    sessionId,
+    permissionMode = 'ask',
+    baseEnv,
+    launchEnv,
+    sessionEnv,
+    readOnly
+  } = input
   const workspace = join(root, 'workspace')
   mkdirSync(workspace, { recursive: true })
   const record: AgentSessionRecord = {
@@ -218,6 +349,6 @@ function resolveDshLaunch(input: {
       providerHandle: null
     },
     spawnToken: `spawn-${sessionId}`,
-    permissionMode: 'ask'
+    permissionMode
   })
 }

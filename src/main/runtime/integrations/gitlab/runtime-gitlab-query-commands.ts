@@ -39,23 +39,39 @@ export type RuntimeGitLabQueryCommandsDeps = {
 export class RuntimeGitLabQueryCommands {
   constructor(private readonly deps: RuntimeGitLabQueryCommandsDeps) {}
 
+  // Web and phones reload lists on their own; glab in WSL would boot it, so only an explicit wake may (E9).
+  private readListUnlessWslStopped<T>(
+    repo: Repo,
+    wakeWslDistro: boolean,
+    read: (localGitOptions: { wslDistro?: string }) => Promise<T>
+  ): Promise<T> {
+    const localGitOptions = this.deps.getLocalGitArgs(repo)[0] ?? {}
+    return guardWslUncPathAccess(repo.path, () => read(localGitOptions), {
+      wake: wakeWslDistro,
+      wslDistro: localGitOptions.wslDistro
+    })
+  }
+
   async listGitLabRepoWorkItems(
     repoSelector: string,
     state?: MRListState,
     page?: number,
     perPage?: number,
-    query?: string
+    query?: string,
+    wakeWslDistro = false
   ): Promise<Awaited<ReturnType<typeof listWorkItems>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    return listWorkItems(
-      repo.path,
-      state ?? 'opened',
-      page ?? 1,
-      perPage ?? 20,
-      repo.issueSourcePreference,
-      query,
-      getRepoRoutingConnectionId(repo),
-      ...this.deps.getLocalGitArgs(repo)
+    return this.readListUnlessWslStopped(repo, wakeWslDistro, (localGitOptions) =>
+      listWorkItems(
+        repo.path,
+        state ?? 'opened',
+        page ?? 1,
+        perPage ?? 20,
+        repo.issueSourcePreference,
+        query,
+        getRepoRoutingConnectionId(repo),
+        localGitOptions
+      )
     )
   }
 
@@ -65,19 +81,22 @@ export class RuntimeGitLabQueryCommands {
     page?: number,
     perPage?: number,
     query?: string,
-    involvement?: GitLabMRInvolvement
+    involvement?: GitLabMRInvolvement,
+    wakeWslDistro = false
   ): Promise<Awaited<ReturnType<typeof listMergeRequests>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    return listMergeRequests(
-      repo.path,
-      normalizeGitLabMRListState(state),
-      normalizeGitLabPositiveInteger(page, 1, 10_000),
-      normalizeGitLabPositiveInteger(perPage, 20, 100),
-      repo.issueSourcePreference,
-      query,
-      getRepoRoutingConnectionId(repo),
-      this.deps.getLocalGitArgs(repo)[0] ?? {},
-      { involvement }
+    return this.readListUnlessWslStopped(repo, wakeWslDistro, (localGitOptions) =>
+      listMergeRequests(
+        repo.path,
+        normalizeGitLabMRListState(state),
+        normalizeGitLabPositiveInteger(page, 1, 10_000),
+        normalizeGitLabPositiveInteger(perPage, 20, 100),
+        repo.issueSourcePreference,
+        query,
+        getRepoRoutingConnectionId(repo),
+        localGitOptions,
+        { involvement }
+      )
     )
   }
 
@@ -87,7 +106,8 @@ export class RuntimeGitLabQueryCommands {
     assignee?: string,
     limit?: number,
     page?: number,
-    query?: string
+    query?: string,
+    wakeWslDistro = false
   ): Promise<{
     items: GitLabWorkItem[]
     totalPages: number
@@ -100,16 +120,18 @@ export class RuntimeGitLabQueryCommands {
     }
     const normalized = normalizeGitLabIssueListArgs({ state, assignee, limit, page, query })
     // Keep page after localGitOptions; spreading optional args before it shifts positions (#13538).
-    const result = await listIssues(
-      repo.path,
-      normalized.limit,
-      repo.issueSourcePreference,
-      normalized.state,
-      normalized.assignee,
-      getRepoRoutingConnectionId(repo),
-      this.deps.getLocalGitArgs(repo)[0] ?? {},
-      normalized.page,
-      normalized.query
+    const result = await this.readListUnlessWslStopped(repo, wakeWslDistro, (localGitOptions) =>
+      listIssues(
+        repo.path,
+        normalized.limit,
+        repo.issueSourcePreference,
+        normalized.state,
+        normalized.assignee,
+        getRepoRoutingConnectionId(repo),
+        localGitOptions,
+        normalized.page,
+        normalized.query
+      )
     )
     // Match TaskPage's desktop preload contract on web runtime.
     const items: GitLabWorkItem[] = result.items.map((issue) => ({
@@ -131,12 +153,17 @@ export class RuntimeGitLabQueryCommands {
     }
   }
 
-  async listGitLabRepoTodos(repoSelector: string): Promise<Awaited<ReturnType<typeof listTodos>>> {
+  async listGitLabRepoTodos(
+    repoSelector: string,
+    wakeWslDistro = false
+  ): Promise<Awaited<ReturnType<typeof listTodos>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    return listTodos(
+    const localGitArgs = this.deps.getLocalGitArgs(repo)
+    // Phones and web reload todos on their own; glab in WSL would boot it, so only an explicit wake may (E9).
+    return guardWslUncPathAccess(
       repo.path,
-      getRepoRoutingConnectionId(repo),
-      ...this.deps.getLocalGitArgs(repo)
+      () => listTodos(repo.path, getRepoRoutingConnectionId(repo), ...localGitArgs),
+      { wake: wakeWslDistro, wslDistro: localGitArgs[0]?.wslDistro }
     )
   }
 
@@ -152,26 +179,32 @@ export class RuntimeGitLabQueryCommands {
   }
 
   async listGitLabRepoLabels(
-    repoSelector: string
+    repoSelector: string,
+    wakeWslDistro = false
   ): Promise<Awaited<ReturnType<typeof listLabels>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    return listLabels(
-      repo.path,
-      repo.issueSourcePreference,
-      getRepoRoutingConnectionId(repo),
-      ...this.deps.getLocalGitArgs(repo)
+    return this.readListUnlessWslStopped(repo, wakeWslDistro, (localGitOptions) =>
+      listLabels(
+        repo.path,
+        repo.issueSourcePreference,
+        getRepoRoutingConnectionId(repo),
+        localGitOptions
+      )
     )
   }
 
   async listGitLabRepoAssignableUsers(
-    repoSelector: string
+    repoSelector: string,
+    wakeWslDistro = false
   ): Promise<Awaited<ReturnType<typeof listAssignableUsers>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    return listAssignableUsers(
-      repo.path,
-      repo.issueSourcePreference,
-      getRepoRoutingConnectionId(repo),
-      ...this.deps.getLocalGitArgs(repo)
+    return this.readListUnlessWslStopped(repo, wakeWslDistro, (localGitOptions) =>
+      listAssignableUsers(
+        repo.path,
+        repo.issueSourcePreference,
+        getRepoRoutingConnectionId(repo),
+        localGitOptions
+      )
     )
   }
 

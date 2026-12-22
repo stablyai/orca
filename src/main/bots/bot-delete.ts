@@ -39,7 +39,7 @@ export async function deleteStoredBot(
   deps: BotControllerDependencies,
   params: BotDeleteParams,
   includePending: boolean,
-  forgetAvatarUpload: (botId: string) => void,
+  forgetCached: (botId: string) => void,
   unfinished = false
 ): Promise<{ deleted: boolean }> {
   const { botId, deleteFolder } = params
@@ -63,7 +63,7 @@ export async function deleteStoredBot(
     }
     store.removeBot(bot)
   })
-  forgetAvatarUpload(bot.id)
+  forgetCached(bot.id)
   await persistBotStore(store)
   notifyLocalBotOwnershipGone(bot.folderWorkspaceId)
   await deps.forgetBot?.(bot.id)
@@ -93,12 +93,12 @@ export class BotDeletionsInFlight {
   }
 }
 
-/** What a delete needs from its controller: its queue, the deletes in flight and the avatar gate. */
+/** What a delete needs from its controller: its queue, the deletes in flight and its per-bot caches. */
 export type BotDeleteContext = {
   deps: BotControllerDependencies
   deleting: BotDeletionsInFlight
   serialize: <T>(work: () => Promise<T>, suppressBotId?: string) => Promise<T>
-  forgetAvatarUpload: (botId: string) => void
+  forgetCached: (botId: string) => void
 }
 
 /** Checks in the queue, then runs the caller's cleanup outside it, so other bots' writes and
@@ -109,9 +109,9 @@ export async function deleteBot(
   includePending: boolean,
   beforeDelete?: BotBeforeDelete
 ): Promise<{ deleted: boolean }> {
-  const { deps, deleting, serialize, forgetAvatarUpload } = context
+  const { deps, deleting, serialize, forgetCached } = context
   const remove = () =>
-    serialize(() => deleteStoredBot(deps, params, includePending, forgetAvatarUpload), params.botId)
+    serialize(() => deleteStoredBot(deps, params, includePending, forgetCached), params.botId)
   if (!beforeDelete) {
     return remove()
   }
@@ -130,13 +130,10 @@ export async function deleteBot(
 
 /** Removes a bot whose making failed, home folder and all, even if it was protected meanwhile. */
 export function discardUnfinishedBot(
-  { deps, serialize, forgetAvatarUpload }: BotDeleteContext,
+  { deps, serialize, forgetCached }: BotDeleteContext,
   botId: string,
   includePending: boolean
 ): Promise<{ deleted: boolean }> {
   const params = { botId, deleteFolder: true }
-  return serialize(
-    () => deleteStoredBot(deps, params, includePending, forgetAvatarUpload, true),
-    botId
-  )
+  return serialize(() => deleteStoredBot(deps, params, includePending, forgetCached, true), botId)
 }
