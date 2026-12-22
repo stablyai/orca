@@ -115,8 +115,10 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
       (key) => !isEquivalentPaneKey(key, paneKey)
     )
   let busy = !isAgentPaneIdlePhase(mover.phaseOf(paneKey))
-  runtime.getExistingOrchestrationDb()
-  const dispatch = mover.paneRestartDispatchId?.(paneKey)
+  let dispatch = mover.paneRestartDispatchId?.(paneKey)
+  if (dispatch === undefined && runtime.getExistingOrchestrationDb()) {
+    dispatch = mover.paneRestartDispatchId?.(paneKey)
+  }
   const worker = mover.capturePaneRestartWorker?.(candidate)
   if (!worker?.eligible() || (dispatch !== undefined && dispatch !== worker.dispatchId)) {
     return refuse('worker_unavailable')

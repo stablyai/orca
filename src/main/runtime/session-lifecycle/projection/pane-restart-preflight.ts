@@ -105,7 +105,7 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
         indexedPaneBinding(ref, this.getWorkspaceSessionForWorktree(worktreeId), this.store) !==
           pty.ptyId
         ? 'saved_layout_differs'
-        : this.agentPaneRestartsByPaneKey.has(`${worktreeId}\0${tabId}\0${leafId}`)
+        : this.agentPaneRestartsByPaneKey.has(paneStartKey(ref))
           ? 'restart_in_progress'
           : this.agentSessionResumeClaims.isHeld(resumed)
             ? 'resume_in_progress'

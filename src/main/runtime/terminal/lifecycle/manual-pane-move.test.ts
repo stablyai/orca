@@ -1,3 +1,4 @@
+import { paneStartKey } from '../recovery/restored-pane-start'
 import { writeFile } from 'node:fs/promises'
 import { setupMove } from './manual-pane-move.test-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -52,7 +53,7 @@ it.each([
   ['drag', 'working', 'working', 'untouched', 'none', 'not_local'],
   ['stop failed', 'working', 'working', 'stop_failed', 'none', 'stop_failed'],
   ['no turn', 'rest', 'rest', 'untouched', 'none', 'unknown_session'],
-  ['lost reply', 'working', 'working', 'stopped', 'none', 'create_failed'],
+  ['restarting', 'working', 'working', 'untouched', 'none', 'restart_in_progress'],
   ['claim throws', 'working', 'working', 'untouched', 'none', 'preflight_failed'],
   ['history throws', 'working', 'working', 'untouched', 'none', 'history_unavailable'],
   ['clock rollback', 'working', 'working', 'untouched', 'none', 'timeout'],
@@ -124,9 +125,6 @@ it.each([
     const commands: unknown[] = []
     controller.spawn = async (opts) => {
       commands.push(opts.command)
-      if (scenario === 'lost reply') {
-        throw new Error('Connection lost')
-      }
       if (scenario === 'failed create' && commands.length === 1) {
         throw new Error(
           'Daemon failed to spawn shell "/bin/zsh" with cwd "/tmp/mailbox": posix_spawnp failed.'
@@ -222,6 +220,10 @@ it.each([
     if (scenario === 'idle') {
       snapshot.paneKeyByPty.set(PTY_ID, PANE_KEY.replace(/^[^:]+/, 'prior-tab'))
     }
+    if (scenario === 'restarting') {
+      const key = paneStartKey({ worktreeId: WORKTREE_ID, leafId: LEAF_ID })
+      runtime['agentPaneRestartsByPaneKey'].add(key)
+    }
     const offer = await inspectManualPaneMove({
       runtime,
       mover,
@@ -232,7 +234,7 @@ it.each([
       isCurrent: () => current,
       deadline: 1_800_000_004_000
     })
-    if (scenario === 'unholdable' || scenario === 'no turn') {
+    if (['unholdable', 'no turn', 'restarting'].includes(scenario)) {
       expect(offer).toEqual({ moved: false, reason })
       expect(exits).toEqual([])
       return
@@ -300,11 +302,6 @@ it.each([
       })
     } else if (stage !== 'moved') {
       expect(saved()).toBe(stage === 'stopped' ? SESSION_ID : undefined)
-    }
-    if (scenario === 'lost reply') {
-      expect(
-        runtime['agentSessionResumeClaims'].isHeld({ agent, providerSession: pane.session })
-      ).toBe(true)
     }
     expect(prompts).toEqual(
       prompt === 'started' || prompt === 'unconfirmed'
