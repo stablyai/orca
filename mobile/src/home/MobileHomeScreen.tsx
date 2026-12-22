@@ -43,6 +43,7 @@ import { HomeNewBotSheet } from './bots/HomeNewBotSheet'
 import { homeNewBotComputers, type HomeBotRow } from './bots/home-bot-rows'
 import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import { useOpenBotHome } from '../bots/use-open-bot-home'
+import { useStillShown } from './use-still-shown'
 import { MobileHomeFab } from './tabs/MobileHomeFab'
 import { MobileHomeFeedTab } from './tabs/MobileHomeFeedTab'
 import { MobileHomeNavigation } from './tabs/MobileHomeNavigation'
@@ -77,6 +78,7 @@ export function MobileHomeScreen() {
   const [automationsHostId, setAutomationsHostId] = useState<string | null>(null)
   const [newBotOpen, setNewBotOpen] = useState(false)
   const openBotHome = useOpenBotHome({ standalone: true })
+  const stillShown = useStillShown()
   const [tabBarHeight, setTabBarHeight] = useState(0)
   const [agentsBarHeight, setAgentsBarHeight] = useState(0)
   const [botsBarHeight, setBotsBarHeight] = useState(0)
@@ -199,9 +201,9 @@ export function MobileHomeScreen() {
               })
             )
           : row.kind === 'bot'
-            ? openBotHome(row, row.bot, paneKey ? { paneKey } : undefined)
+            ? openBotHome(row, row.bot, { ...(paneKey ? { paneKey } : {}), current: stillShown() })
             : router.push(botGroupRouteHref(row.pairedHostId, row.group.id, row.executionHost)),
-    [openBotHome, router, t]
+    [openBotHome, router, stillShown, t]
   )
   // + shows only when a connected computer takes a new bot; the tab's lines say why not.
   const canCreateBot = useMemo(

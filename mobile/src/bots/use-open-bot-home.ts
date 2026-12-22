@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react'
+import { useCallback } from 'react'
 import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -47,6 +47,9 @@ type OpenBotHomeOptions = {
   hostBots?: readonly HostBot[]
 }
 
+// The host can answer late; a newer open from any screen (Home's row, a Feed ask) drops the one still waiting.
+let openSeq = 0
+
 /** Opens a bot's Home on its paired computer's screen, on its Home Chat whatever tab was last
  *  shown; the host starts that chat first, which never fails the open. `paneKey` opens an existing
  *  pane in that Home directly (such as a previewed side chat or thread) without ensuring Home Chat.
@@ -60,8 +63,6 @@ export function useOpenBotHome({ standalone = false } = {}): (
 ) => void {
   const openMobileSession = useOpenMobileSession()
   const clients = useRpcClientContext()
-  // The host can answer late; a newer open from this screen drops the one still waiting.
-  const openSeq = useRef(0)
   return useCallback(
     (place: BotHomePlace, bot: HostBot, options: OpenBotHomeOptions = {}) => {
       const {
@@ -73,8 +74,8 @@ export function useOpenBotHome({ standalone = false } = {}): (
         itemOnly,
         hostBots = []
       } = options
-      const seq = ++openSeq.current
-      const current = () => openSeq.current === seq && options.current?.() !== false
+      const seq = ++openSeq
+      const current = () => openSeq === seq && options.current?.() !== false
       const openHome = (targetPaneKey?: string | null, itemUid?: string, home: HostBot = bot) =>
         openMobileSession({
           hostId: place.pairedHostId,
@@ -136,7 +137,13 @@ export function useOpenBotHome({ standalone = false } = {}): (
         )
         return
       }
-      void ensureBotHomeChat(scoped, bot.id).then(({ sessionId }) => {
+      // Settings end at once on a dropped connection, as the computer screen's "…" does, rather
+      // than opening whenever it comes back.
+      void ensureBotHomeChat(
+        scoped,
+        bot.id,
+        settings ? { failWhenDisconnected: true } : undefined
+      ).then(({ sessionId }) => {
         if (current()) {
           const chatPane = sessionId ? chatPaneKey(sessionId) : null
           openHome(settings ? botSettingsPaneKey(chatPane) : chatPane)
