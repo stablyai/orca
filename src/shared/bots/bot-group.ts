@@ -169,15 +169,17 @@ export function botGroupCompletedReply(
 }
 
 /** What a member has not seen: posts and replies since it was last asked (all, if new), newest kept
- *  under the cap. Local replies are keyed by operation; remote answers ride on their post. */
+ *  under the cap. Local replies are keyed by operation; remote answers ride on their post. A command's
+ *  turn read none of the room, so it counts for nothing here. */
 export function botGroupContext(
-  messages: readonly BotGroupMessage[],
+  posts: readonly BotGroupMessage[],
   completed: ReadonlyMap<string, string>,
   member: Pick<BotGroupMember, 'botId' | 'sessionId'> | { remoteKey: string },
   neverReached?: ReadonlySet<string>
 ): string {
   const local = 'sessionId' in member ? member : null
   const remoteKey = 'remoteKey' in member ? member.remoteKey : null
+  const messages = posts.filter((message) => !message.command)
   const seen = messages.findLastIndex((message) =>
     local
       ? message.turns.some(
@@ -218,12 +220,25 @@ export const BOT_GROUP_CONTEXT_MAX = 24_000
 /** Room history lines serialized under the context budget: the oldest go first, never the last
  *  `kept` (lines a turn must see, such as the reply that handed it the turn). */
 export function fitBotGroupContext(lines: readonly unknown[], kept = 0): string {
+  // Try the whole history and one trim before encoding individual lines.
   let start = 0
-  while (
-    start < lines.length - kept &&
-    JSON.stringify(lines.slice(start)).length > BOT_GROUP_CONTEXT_MAX
-  ) {
-    start += 1
+  while (start < 2) {
+    const context = JSON.stringify(lines.slice(start))
+    if (context.length <= BOT_GROUP_CONTEXT_MAX || start >= lines.length - kept) {
+      return context
+    }
+    start++
   }
-  return JSON.stringify(lines.slice(start))
+  const tail: string[] = []
+  // Count the opening bracket, then each line and its comma or closing bracket.
+  let length = 1
+  for (let index = lines.length - 1; index >= start; index--) {
+    const encoded = JSON.stringify(lines[index]) ?? 'null'
+    length += encoded.length + 1
+    if (length > BOT_GROUP_CONTEXT_MAX && index < lines.length - kept) {
+      break
+    }
+    tail.push(encoded)
+  }
+  return `[${tail.toReversed().join(',')}]`
 }

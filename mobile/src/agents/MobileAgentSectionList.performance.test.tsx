@@ -120,6 +120,10 @@ vi.mock('../components/list/SwipeRowActions', () => ({
   SwipeRowActions: (props: { children: (guard: (fn: () => void) => () => void) => ReactNode }) =>
     props.children((fn) => fn)
 }))
+vi.mock('../components/motion/css-transition', () => ({
+  MotionView: 'View',
+  cssTransition: () => ({})
+}))
 vi.mock('../components/icons/MobileAgentIcon', () => ({ MobileAgentIcon: () => null }))
 vi.mock('../bots/MobileBotAvatar', () => ({ MobileBotAvatar: () => null }))
 vi.mock('./presentation/AgentSpinner', () => ({ AgentSpinner: () => null }))
@@ -158,6 +162,7 @@ function homeData(now: number): MobileHomeData {
     worktreeInfo: agentList.worktreeInfo,
     unreachableHosts: new Set<string>(),
     hostCatalogLoaded: true,
+    allClients: [],
     agentList,
     refreshAgents: () => Promise.resolve()
   } as unknown as MobileHomeData

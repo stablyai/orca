@@ -118,28 +118,19 @@ export function resolveClaudeReplayTurn(
   }
 
   if (isUserReplay) {
-    // Older CLIs may mint replay UUIDs; join by content only with one match and no candidates across the timeout boundary.
-    const replayContentKey = claudeDispatchContentKey(envelope.content)
-    const hasContentMatchableRetired = session.retiredDispatchWaiters.some(
-      (candidate) => candidate.replayContentKey !== ''
-    )
-    if (!session.replayContentFallbackBlocked && !hasContentMatchableRetired) {
-      const compatible = session.dispatchWaiters.filter(
-        (candidate) => candidate.replayContentKey === replayContentKey
-      )
-      if (compatible.length === 1) {
-        const [candidate] = compatible
-        return settleLiveDispatch(session, candidate!, uuid, true, onSettledLate)
+    // Older CLIs may mint replay UUIDs; join by content only when exactly one send, live or retired, has it.
+    if (!session.replayContentFallbackBlocked) {
+      const replayContentKey = claudeDispatchContentKey(envelope.content)
+      const sentSameContent = (candidate: ClaudeDispatchWaiter) =>
+        candidate.replayContentKey === replayContentKey
+      const live = session.dispatchWaiters.filter(sentSameContent)
+      const late = session.retiredDispatchWaiters.filter(sentSameContent)
+      if (live.length === 1 && late.length === 0) {
+        return settleLiveDispatch(session, live[0]!, uuid, true, onSettledLate)
       }
-    } else if (!session.replayContentFallbackBlocked && session.dispatchWaiters.length === 0) {
-      const lateCompatible = session.retiredDispatchWaiters.filter(
-        (candidate) => candidate.replayContentKey === replayContentKey
-      )
-      if (lateCompatible.length === 1) {
-        const [candidate] = lateCompatible
-        forgetRetiredWaiter(session, candidate!)
-        recoverLateIdentity(session, candidate!, uuid, true, onSettledLate)
-        return null
+      if (session.dispatchWaiters.length === 0 && late.length === 1) {
+        forgetRetiredWaiter(session, late[0]!)
+        recoverLateIdentity(session, late[0]!, uuid, true, onSettledLate)
       }
     }
     return null
@@ -215,6 +206,10 @@ function settleWaiter(
   if (index !== -1) {
     session.dispatchWaiters.splice(index, 1)
   }
+  session.latestReadDispatchSequence = Math.max(
+    session.latestReadDispatchSequence,
+    waiter.dispatchSequence
+  )
   waiter.settledUuid = uuid
   waiter.resolve(uuid)
   // Admission already returned; this replay settles delivery.

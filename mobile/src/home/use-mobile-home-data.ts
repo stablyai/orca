@@ -38,6 +38,8 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { homeStatsQuery } from '../stats/home-stats-summary-read'
 import { totalHomeStats, type HomeStatsRow } from '../stats/home-stats-total'
 import { useHomeBots } from './bots/use-home-bots'
+import { botAskCount, feedAskRows } from './feed-ask-rows'
+import { useFeedAsks } from './use-feed-asks'
 import { clearFeedPreviewLayout, recordFeedPreviewLayout } from './feed-preview-layout'
 import { projectHomeHostConnections } from './home-host-connection-projection'
 import { useCalmHomeHostStates } from './use-calm-home-host-states'
@@ -279,6 +281,17 @@ export function useMobileHomeData() {
     subscribed: homeFocused
   })
 
+  const needsYou = useFeedAsks({
+    agents: agentsNeedingYou,
+    bots: bots.rows,
+    clients: allClients,
+    active: homeFocused,
+    now
+  })
+  const botAsks = useMemo(
+    () => botAskCount(feedAskRows(needsYou.asks, bots.rows)),
+    [needsYou.asks, bots.rows]
+  )
   const activityNeedsYou =
     agentsNeedingYou.length + useActivityBotCount(bots.rows, allClients, homeFocused, now)
 
@@ -286,6 +299,9 @@ export function useMobileHomeData() {
     ...connections,
     hostStates,
     activityNeedsYou,
+    needsYou,
+    /** The Bots tab's badge: the asks its Needs you lists. */
+    botAsks,
     accountsByHost,
     applyAgentActivity: agentActivity.apply,
     activeAgents,

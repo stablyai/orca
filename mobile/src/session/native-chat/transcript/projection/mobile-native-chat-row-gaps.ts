@@ -3,7 +3,10 @@
 import * as Chat from '../../../../../../src/shared/native-chat/native-chat-types'
 import { splitNativeChatBlocks } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-fold'
 import { nativeChatAskRunBlocks } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-row'
-import { deriveNativeChatRowContent } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
+import {
+  deriveNativeChatRowContent,
+  isBlankTextBlock
+} from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
 import { withoutSubagentGroupTwins } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import { withoutBackgroundTaskRows } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-background-task-row'
 import { nativeChatWorkRunEntries } from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-work-run'
@@ -29,6 +32,8 @@ export const MOBILE_NATIVE_CHAT_GAP = {
   /** Two runs of the agent's words read as paragraphs. */
   paragraph: spacing.md,
   afterYou: spacing.lg,
+  /** Around a card or a divider. */
+  card: spacing.lg,
   newTurn: spacing.xxl
 } as const
 
@@ -85,8 +90,8 @@ export function mobileNativeChatRowParts(
     : withoutSubagentGroupTwins(
         backgroundTasks.length > 0 ? withoutBackgroundTaskRows(prose) : prose
       )
-  // A row whose only words were a task's plain-text twin leads with nothing.
-  if (drawnProse.length === 0) {
+  // A row whose only words were blank or a task's plain-text twin leads with nothing.
+  if (drawnProse.every(isBlankTextBlock)) {
     return { lead: null, lines }
   }
   // A subagent's row draws as a one-line row, in a reply or a roster notice alike.
