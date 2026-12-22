@@ -300,7 +300,10 @@
     },
     "waitingForHost": "Waiting for host…",
     "connectingToHost": "Connecting to host…",
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "listSeparator": ", ",
+    "listAnd": "{{head}} and {{last}}",
+    "listOr": "{{head}} or {{last}}"
   },
   "host": {
     "edit": {
@@ -3852,7 +3855,8 @@
     },
     "nativeChatView": {
       "loading": "Loading conversation…",
-      "linkedMessageMissing": "Couldn’t find that message."
+      "linkedMessageMissing": "Couldn’t find that message.",
+      "sendInRoom": "Send messages in the group chat."
     },
     "contentState": {
       "connectingTo": "Connecting to {{host}}…",
@@ -4058,7 +4062,8 @@
       "removeImage": "Remove image",
       "uploadingFile": "Uploading {{name}}",
       "removeFile": "Remove {{name}}",
-      "uploadingImage": "Uploading image"
+      "uploadingImage": "Uploading image",
+      "imageNumber": "Image #{{number}}"
     },
     "useImageUpload": {
       "imageCountLimit": "Up to {{max}} images per message. Remove other images or split the screenshot.",
@@ -4144,7 +4149,9 @@
       "waitingFor": "Sends when {{host}} is back",
       "waiting": "Sends when the desktop is back",
       "behind": "Waiting — a message ahead needs attention",
-      "closed": "Not sent before Orca closed"
+      "closed": "Not sent before Orca closed",
+      "member": "Send this message in the group chat.",
+      "unsent": "Unsent"
     },
     "sessionOptionPickers": {
       "workingAnnouncement": "Agent is working. Model settings unlock when this turn finishes.",
@@ -6365,6 +6372,7 @@
       "creating": "Creating...",
       "runSetupAndCreate": "Run setup and create",
       "skipSetupAndCreate": "Create without setup",
+      "loadApprovalsFailed": "Could not load current orca.yaml approvals.",
       "trustFailed": "Failed to trust setup script."
     },
     "sparsePresetDraft": {
@@ -9944,7 +9952,7 @@
       "offlineSeenJustNow": "Offline · seen just now",
       "seenAgo": "Seen {{ago}} ago",
       "seenJustNow": "Seen just now",
-      "clear": "Clear",
+      "clearAll": "Clear all",
       "idle": "Idle",
       "results": "Results",
       "needYouCount_one": "{{count}} needs you",
@@ -10324,7 +10332,14 @@
     "filteredTitle": "No workspaces match these filters",
     "clearFilters": "Clear filters",
     "emptyBody": "Create a workspace and it shows up here.",
-    "search": "Search workspaces"
+    "search": "Search workspaces",
+    "simple": {
+      "children_one": "{{count}} child workspace",
+      "children_other": "{{count}} child workspaces",
+      "more": "{{count}} more",
+      "pullRequest": "Pull request {{state}}",
+      "showFewer": "Show fewer"
+    }
   },
   "crashReport": {
     "sent": "Crash report sent.",

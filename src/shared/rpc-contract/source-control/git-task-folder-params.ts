@@ -2,6 +2,13 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { WorktreeSelector } from './git-core-params'
 
+export const GitTaskFolderStatus = lazyZodSchema(() =>
+  WorktreeSelector.extend({
+    /** The user's Refresh, which may start stopped member distros; older hosts drop it. */
+    wakeWslDistro: z.boolean().optional()
+  })
+)
+
 // Member paths are only matched against the host's own Task Folder metadata, never run as given.
 export const GitTaskFolderMember = lazyZodSchema(() =>
   WorktreeSelector.extend({
