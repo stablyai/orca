@@ -17,7 +17,12 @@ import { registerSettingsGetSyncHandler } from '../ipc/settings/settings-get-syn
 import { scheduleWindowsToastActivatorRegistration } from '../ipc/notifications/windows-toast-activator-registration'
 import { setDesktopSettingsSnapshotHandler } from '../ipc/runtime-client/backend-desktop-host-actions'
 import { createBackendShutdownCheckpointService } from '../ipc/runtime-client/backend-shutdown-checkpoint'
+import { installBackendWindowGraphLifecycle } from '../ipc/runtime-client/backend-window-graph-lifecycle'
 import { installBackendWorktreeVisibility } from '../ipc/runtime-client/backend-worktree-visibility'
+import {
+  installBackendNativeSettingsEffects,
+  registerBackendUiChromeBridge
+} from '../ipc/runtime-client/backend-ui-chrome-bridge'
 import { createBackendCoreIpcForwarder } from '../ipc/runtime-client/backend-core-ipc-forwarding'
 import { registerBackendRepoPickers } from '../ipc/repos/repo-folder-picker-handlers'
 import { createBackendRuntimeForwarder } from '../ipc/runtime-client/backend-runtime-forwarding'
@@ -36,6 +41,7 @@ import { registerSystemResumeBroadcast } from '../power/system-resume-broadcast'
 import * as activation from '../window/activation/foreground-activation-policy'
 import { mainWindow } from '../window/app-window-registry'
 import { logStartupMilestone } from './diagnostics/startup-diagnostics'
+import { registerBackendNativeIpc } from './backend-native-ipc'
 import {
   clearDesktopCoreOwnerPendingBootOnCleanQuit,
   disableDesktopCoreOwnerAfterBackendUnavailable,
@@ -174,7 +180,14 @@ export async function initializeBackendOwnedMainProcessReady(
   handleRuntimeControl = forwarder.handleRuntimeControl
   forwarder.register()
   coreIpcForwarder.register()
+  const disposeUiChromeBridge = registerBackendUiChromeBridge({ coreIpcForwarder, nativeSettings })
+  const disposeNativeSettingsEffects = installBackendNativeSettingsEffects(nativeSettings)
   registerBackendRepoPickers(mainWindow, coreIpcForwarder)
+  const disposeBackendNativeIpc = registerBackendNativeIpc({
+    nativeSettings,
+    canonicalUserDataPath,
+    onQuit: () => app.quit()
+  })
   registerLazyWorkspaceSpaceWindowHandlers(nativeSettings, () =>
     state.core.keybindings?.getOverrides()
   )
@@ -195,8 +208,10 @@ export async function initializeBackendOwnedMainProcessReady(
     }
   }
   const visibility = installBackendWorktreeVisibility(backend)
+  const windowGraphLifecycle = installBackendWindowGraphLifecycle(backend)
   const publishConnection = (connected: boolean, incarnation?: string | null) => {
     visibility.connectionChanged(connected, forwarder.onCatalogConnectionChanged(connected))
+    windowGraphLifecycle.connectionChanged(connected)
     windowHostBridge.onBackendConnectionChanged(connected, incarnation)
   }
   const initialConnection = backend.getConnectionState()
@@ -231,10 +246,14 @@ export async function initializeBackendOwnedMainProcessReady(
     })
     ipcMain.removeHandler('app:restart')
     setDesktopSettingsSnapshotHandler(null)
+    disposeUiChromeBridge()
+    disposeNativeSettingsEffects()
+    disposeBackendNativeIpc()
     disposeSettingsGetSync()
     disposeShutdownCheckpoint()
     jiraImages.clear()
     unsubscribeBackendState()
+    windowGraphLifecycle.dispose()
     visibility.dispose()
     windowHostBridge.dispose()
     app.off('browser-window-focus', onAiVaultWindowFocus)

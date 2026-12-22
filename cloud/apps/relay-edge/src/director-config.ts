@@ -10,13 +10,34 @@
 //                                  DIRECTOR_HOSTNAME keep answering.
 //   DIRECTOR_EDGE_URL              the edge's public origin handed to hosts and phones
 //   DIRECTOR_FRONT_DOOR_URL        optional: the front door origin for the countries below
-//   DIRECTOR_FRONT_DOOR_COUNTRIES  optional, comma-separated ISO codes (default 'CN')
+//   DIRECTOR_FRONT_DOOR_COUNTRIES  optional, comma-separated ISO codes (default 'CN'; empty: no
+//                                  country is mapped, only DIRECTOR_FRONT_DOOR_HOSTS)
 //   DIRECTOR_FRONT_DOOR_AUTH       optional, 'on' or 'off' (default): with 'on', an assign answered
 //                                  with the front door carries authOrigin = the front door, for an
 //                                  ask carrying front-door-auth-v1 (as the legacy director's
 //                                  director/edge.json frontDoorAuth). Set it only where the front
 //                                  door also serves the token endpoints. Any other value is
 //                                  reported and treated as 'off'; the endpoints stay on.
+//   DIRECTOR_FRONT_DOOR_HOSTS      optional (a Worker secret: host ids are never committed): host ids
+//                                  (comma, semicolon or whitespace separated, or a JSON array of
+//                                  strings; each 16 of [A-Za-z0-9_-], at most 300: the 5 KB secret
+//                                  size bounds it) answered the front door whatever their country, as the
+//                                  legacy director's director/edge.json frontDoor.hosts: an
+//                                  operator's rescue for a host whose network blocks the edge but
+//                                  reaches the front door. Listed by id is not listed by country:
+//                                  its object is not forced into apac (directorLocationHint). Only
+//                                  with DIRECTOR_FRONT_DOOR_URL. A bad entry is reported and left
+//                                  out (the rest stay listed: a wrongly listed host still reaches
+//                                  the edge through the front door, a dropped one may not); over
+//                                  300, the first 300 are kept. Never turns the endpoints off, and
+//                                  the ids are never logged or put in a metric.
+//   DIRECTOR_ALTERNATES            optional, 'off' (default), 'listed' or 'country': which hosts get
+//                                  AssignmentResponse.alternateCellUrls, for an ask carrying
+//                                  origin-alternates-v1 (as the legacy director's edge.json
+//                                  alternates): 'listed', a host DIRECTOR_FRONT_DOOR_HOSTS lists;
+//                                  'country', any host the front door maps (by id or by country)
+//                                  and any host answered with the front door. Any other value is
+//                                  reported and treated as 'off'.
 //   DIRECTOR_TAKE_BACK             optional, '1' only once the legacy director places no host: a
 //                                  host whose row still names another cell is then taken back
 //                                  (director-assign.ts), and the legacy director's assign, export
@@ -36,7 +57,22 @@ export type DirectorConfig = {
   frontDoorUrl: string | null
   frontDoorCountries: readonly string[]
   frontDoorAuth: boolean
+  // Host ids answered the front door whatever their country (empty without a front door).
+  frontDoorHosts: ReadonlySet<string>
+  alternates: DirectorAlternates
   takeBack: boolean
+}
+
+export type DirectorAlternates = 'off' | 'listed' | 'country'
+const ALTERNATES: readonly string[] = ['off', 'listed', 'country'] satisfies DirectorAlternates[]
+// As the legacy director's frontDoor.hosts schema.
+const FRONT_DOOR_HOST_ID = /^[A-Za-z0-9_-]{16}$/
+// The platform caps a secret's value at 5 KB: about 300 ids comma separated (17 bytes each), about
+// 270 as a JSON array (19 each). The cap is that bound, made explicit (the legacy flag allows 1000).
+export const FRONT_DOOR_HOSTS_MAX = 300
+
+function isAlternates(value: string): value is DirectorAlternates {
+  return ALTERNATES.includes(value)
 }
 
 // What the client dialled: a trusted ingress hop's origin, else the Worker's own URL.
@@ -50,6 +86,8 @@ const configs = new WeakMap<object, DirectorConfig | null>()
 // Mirrors relay-contract RELAY_HOST_CAPABILITIES_HEADER / RELAY_HOST_CAPABILITY_FRONT_DOOR_AUTH.
 export const HOST_CAPABILITIES_HEADER = 'x-orca-host-capabilities'
 const FRONT_DOOR_AUTH_CAPABILITY = 'front-door-auth-v1'
+// Mirrors relay-contract RELAY_HOST_CAPABILITY_ORIGIN_ALTERNATES.
+const ORIGIN_ALTERNATES_CAPABILITY = 'origin-alternates-v1'
 
 // As the legacy director's parseRelayHostCapabilities: trimmed tokens of 1..64 chars, the first 16.
 export function parseHostCapabilities(header: string | null): ReadonlySet<string> {
@@ -62,15 +100,50 @@ function canonicalHttpsOrigin(value: string | undefined): string | null {
   return url.protocol === 'https:' && url.origin === value ? value : null
 }
 
-export function parseDirectorConfig(env: Pick<Env, 'DIRECTOR_HOSTNAME' | 'DIRECTOR_HOSTNAME_ALIASES' | 'DIRECTOR_EDGE_URL' | 'DIRECTOR_FRONT_DOOR_URL' | 'DIRECTOR_FRONT_DOOR_COUNTRIES' | 'DIRECTOR_FRONT_DOOR_AUTH' | 'DIRECTOR_TAKE_BACK'>): { config: DirectorConfig | null; problems: string[] } {
+const DIRECTOR_VARS = [
+  'DIRECTOR_HOSTNAME',
+  'DIRECTOR_HOSTNAME_ALIASES',
+  'DIRECTOR_EDGE_URL',
+  'DIRECTOR_FRONT_DOOR_URL',
+  'DIRECTOR_FRONT_DOOR_COUNTRIES',
+  'DIRECTOR_FRONT_DOOR_AUTH',
+  'DIRECTOR_FRONT_DOOR_HOSTS',
+  'DIRECTOR_ALTERNATES',
+  'DIRECTOR_TAKE_BACK'
+] as const satisfies readonly (keyof Env)[]
+type DirectorVar = (typeof DIRECTOR_VARS)[number]
+
+// Bindings are typed as strings but are whatever was deployed (a JSON var is an object or array).
+// A non-string one is reported and treated as unset, so parsing never throws: directorConfig runs
+// on every request, and a throw would fail the whole Worker.
+function textVars(env: Partial<Record<DirectorVar, unknown>>): { vars: Partial<Record<DirectorVar, string>>; notText: string[] } {
+  const vars: Partial<Record<DirectorVar, string>> = {}
+  const notText: string[] = []
+  for (const key of DIRECTOR_VARS) {
+    const value = env[key]
+    if (typeof value === 'string') { vars[key] = value } else if (value !== undefined && value !== null) { notText.push(`${key.toLowerCase()}_not_text`) }
+  }
+  return { vars, notText }
+}
+
+// DIRECTOR_FRONT_DOOR_HOSTS entries: ids never contain these, so commas, semicolons, whitespace,
+// quotes and brackets all separate. A JSON array of strings (["id1","id2"]) and a value pasted
+// with its surrounding quotes therefore read as the plain list.
+const FRONT_DOOR_HOSTS_SEPARATORS = /[\s,;"'\[\]]+/
+
+export function parseDirectorConfig(input: Partial<Record<DirectorVar, unknown>>): { config: DirectorConfig | null; problems: string[] } {
+  const { vars: env, notText } = textVars(input)
   const hostname = env.DIRECTOR_HOSTNAME?.trim().toLowerCase() ?? ''
-  if (!hostname) { return { config: null, problems: [] } }
+  if (!hostname) { return { config: null, problems: notText } }
   const edgeUrl = canonicalHttpsOrigin(env.DIRECTOR_EDGE_URL?.trim())
   const frontDoorRaw = env.DIRECTOR_FRONT_DOOR_URL?.trim()
   const frontDoorUrl = frontDoorRaw ? canonicalHttpsOrigin(frontDoorRaw) : null
   const countries = (env.DIRECTOR_FRONT_DOOR_COUNTRIES ?? 'CN').split(',').map((c) => c.trim().toUpperCase()).filter(Boolean)
   const frontDoorAuthRaw = env.DIRECTOR_FRONT_DOOR_AUTH?.trim() ?? ''
   const takeBackRaw = env.DIRECTOR_TAKE_BACK?.trim() ?? ''
+  const alternatesRaw = env.DIRECTOR_ALTERNATES?.trim() ?? ''
+  const hostsRaw = (env.DIRECTOR_FRONT_DOOR_HOSTS ?? '').split(FRONT_DOOR_HOSTS_SEPARATORS).filter(Boolean)
+  const hostsValid = [...new Set(hostsRaw.filter((id) => FRONT_DOOR_HOST_ID.test(id)))]
   const problems = [
     HOSTNAME.test(hostname) ? '' : 'hostname_invalid',
     edgeUrl ? '' : 'edge_url_invalid',
@@ -91,12 +164,19 @@ export function parseDirectorConfig(env: Pick<Env, 'DIRECTOR_HOSTNAME' | 'DIRECT
   const aliases = [...new Set(aliasesRaw.filter((alias) => aliasOk(alias) && alias !== hostname))]
   const soft = [
     ['', 'off', 'on'].includes(frontDoorAuthRaw) ? '' : 'front_door_auth_invalid',
-    aliasesRaw.every(aliasOk) ? '' : 'hostname_aliases_invalid'
+    aliasesRaw.every(aliasOk) ? '' : 'hostname_aliases_invalid',
+    // A bad host id is only left out; the ids are never logged (the value is a secret).
+    hostsRaw.every((id) => FRONT_DOOR_HOST_ID.test(id)) ? '' : 'front_door_hosts_invalid',
+    hostsValid.length > FRONT_DOOR_HOSTS_MAX ? 'front_door_hosts_too_many' : '',
+    hostsRaw.length > 0 && !frontDoorUrl ? 'front_door_hosts_without_front_door' : '',
+    alternatesRaw === '' || isAlternates(alternatesRaw) ? '' : 'alternates_invalid'
   ].filter(Boolean)
-  if (problems.length > 0 || !edgeUrl) { return { config: null, problems: [...problems, ...soft] } }
+  const frontDoorHosts: ReadonlySet<string> = new Set(frontDoorUrl ? hostsValid.slice(0, FRONT_DOOR_HOSTS_MAX) : [])
+  const alternates: DirectorAlternates = isAlternates(alternatesRaw) ? alternatesRaw : 'off'
+  if (problems.length > 0 || !edgeUrl) { return { config: null, problems: [...notText, ...problems, ...soft] } }
   return {
-    config: { hostname, aliases, edgeUrl, frontDoorUrl, frontDoorCountries: countries, frontDoorAuth: frontDoorAuthRaw === 'on', takeBack: takeBackRaw === '1' },
-    problems: soft
+    config: { hostname, aliases, edgeUrl, frontDoorUrl, frontDoorCountries: countries, frontDoorAuth: frontDoorAuthRaw === 'on', frontDoorHosts, alternates, takeBack: takeBackRaw === '1' },
+    problems: [...notText, ...soft]
   }
 }
 
@@ -114,12 +194,25 @@ export function directorConfig(env: Env): DirectorConfig | null {
   return config
 }
 
-// Country routing (§3): the front door for its countries, else the edge. The country is the
-// trusted ingress hop's client country, else the platform's (request.cf) for a direct request.
-export function directorCellUrl(config: DirectorConfig, country: string | undefined): string {
-  if (config.frontDoorUrl && country && config.frontDoorCountries.includes(country.toUpperCase())) { return config.frontDoorUrl }
-  return config.edgeUrl
+// Front door routing (§3): the front door for a host DIRECTOR_FRONT_DOOR_HOSTS lists, or for an ask
+// from one of its countries; undefined for the edge. `byCountry`: the ask's country matched (not
+// only the id), as the legacy director's edgeFrontDoorFor. The country is the trusted ingress hop's
+// client country, else the platform's (request.cf) for a direct request.
+export function directorFrontDoorFor(config: DirectorConfig, relayHostId: string, country: string | undefined): { url: string; byCountry: boolean } | undefined {
+  if (!config.frontDoorUrl) { return undefined }
+  const byCountry = country !== undefined && config.frontDoorCountries.includes(country.toUpperCase())
+  return byCountry || config.frontDoorHosts.has(relayHostId) ? { url: config.frontDoorUrl, byCountry } : undefined
 }
+
+export function directorCellUrl(config: DirectorConfig, relayHostId: string, country: string | undefined): string {
+  return directorFrontDoorFor(config, relayHostId, country)?.url ?? config.edgeUrl
+}
+
+// Resolve and the invite move answer the URL this endpoint last handed the host. For a row a
+// legacy push left (no URL recorded) they answer the edge URL, listed or not: what the push placed.
+// A phone moves only to a strictly newer epoch, so a same-epoch answer naming another URL is one
+// it cannot take; only an assign changes the host's URL (directorFrontDoorFor), and the URL it
+// records is what these answer from then on.
 
 // AssignmentResponse.authOrigin, as the legacy director's edgeAuthOrigin (cloud/apps/relay/src/
 // edge-relay-route.ts): only for an ask carrying front-door-auth-v1, only with
@@ -128,6 +221,22 @@ export function directorCellUrl(config: DirectorConfig, country: string | undefi
 export function directorAuthOrigin(config: DirectorConfig, capabilities: ReadonlySet<string>, cellUrl: string): string | undefined {
   if (!config.frontDoorAuth || !capabilities.has(FRONT_DOOR_AUTH_CAPABILITY)) { return undefined }
   return config.frontDoorUrl !== null && cellUrl === config.frontDoorUrl ? cellUrl : undefined
+}
+
+// AssignmentResponse.alternateCellUrls, as the legacy director's edgeAlternateCellUrls
+// (cloud/apps/relay/src/edge-relay-route.ts): the other origin reaching the same object, so a
+// desktop can fail over without a director ask. Answered with the front door: the edge's own URL;
+// answered with the edge: the front door this ask maps to, if any. Only for an ask carrying
+// origin-alternates-v1, only with a front door, and per DIRECTOR_ALTERNATES ('listed': only a host
+// DIRECTOR_FRONT_DOOR_HOSTS lists). Anyone else gets no key (shipped desktops parse it strictly).
+// Derived on every ask: no epoch or row write.
+export function directorAlternateCellUrls(config: DirectorConfig, capabilities: ReadonlySet<string>, relayHostId: string, country: string | undefined, cellUrl: string): string[] | undefined {
+  if (config.alternates === 'off' || config.frontDoorUrl === null || !capabilities.has(ORIGIN_ALTERNATES_CAPABILITY)) { return undefined }
+  if (config.alternates === 'listed' && !config.frontDoorHosts.has(relayHostId)) { return undefined }
+  const alternate = cellUrl === config.frontDoorUrl
+    ? config.edgeUrl
+    : cellUrl === config.edgeUrl ? directorFrontDoorFor(config, relayHostId, country)?.url : undefined
+  return alternate === undefined || alternate === cellUrl ? undefined : [alternate]
 }
 
 // GET /v1/regions: a static catalog for the director host dialled (DIRECTOR_HOSTNAME or an alias).
@@ -146,10 +255,12 @@ export function directorRegionCatalog(hostname: string): { v: 1; regions: { regi
 // object is first created (objects never move).
 export const REGION_LOCATION_HINT = { 'us-central1': 'enam', 'asia-east2': 'apac' } as const satisfies Record<RelayRegion, DurableObjectLocationHint>
 
-// The object's location hint for an assign answered with `cellUrl`. A host handed the front door
-// reaches the edge through its load balancer in asia-east2, so its object belongs in apac whatever
-// the desktop measured: its probes dial Cloudflare directly, not through the front door.
-export function directorLocationHint(config: DirectorConfig, cellUrl: string, preferredRegion: RelayRegion | undefined): DurableObjectLocationHint | undefined {
-  if (config.frontDoorUrl !== null && cellUrl === config.frontDoorUrl) { return REGION_LOCATION_HINT['asia-east2'] }
+// The object's location hint for an assign routed by `frontDoor` (directorFrontDoorFor). A host
+// handed the front door by its country reaches the edge through its load balancer in asia-east2, so
+// its object belongs in apac whatever the desktop measured: its probes dial Cloudflare directly,
+// not through the front door. A host listed only by id keeps its measured region, as the legacy
+// director places it (placeApac = viaFrontDoor && byCountry): it can be anywhere.
+export function directorLocationHint(frontDoor: { byCountry: boolean } | undefined, preferredRegion: RelayRegion | undefined): DurableObjectLocationHint | undefined {
+  if (frontDoor?.byCountry === true) { return REGION_LOCATION_HINT['asia-east2'] }
   return preferredRegion ? REGION_LOCATION_HINT[preferredRegion] : undefined
 }
