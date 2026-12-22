@@ -1,7 +1,10 @@
 import { setImmediate } from 'node:timers/promises'
 import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { BrowserError } from '../../browser-error'
-import { parseBatchStepTokens } from '../observation/agent-browser-passthrough-frame-scope'
+import {
+  BATCH_OPTIONS,
+  parseBatchStepTokens
+} from '../observation/agent-browser-passthrough-frame-scope'
 
 export type AgentBrowserOfflineState = boolean | 'unknown'
 
@@ -18,6 +21,44 @@ export function agentBrowserOfflineCommand(
   return ['set', 'offline', String(state ?? (offline ? 'off' : 'on'))]
 }
 
+function isOfflineWrite(tokens: readonly unknown[]): boolean {
+  return tokens[0] === 'set' && tokens[1] === 'offline'
+}
+
+function lostReply(message: unknown): boolean {
+  return (
+    typeof message === 'string' &&
+    (message.startsWith('Browser command timed out') ||
+      message.startsWith('CDP command timed out:') ||
+      message.includes('the command reached the daemon but no response came back'))
+  )
+}
+
+async function containsOfflineWrite(
+  args: readonly string[],
+  indexes?: ReadonlySet<number>
+): Promise<boolean> {
+  if (args[0] !== 'batch') {
+    return isOfflineWrite(args)
+  }
+  // With --omit-command the helper identifies a step by index, excluding batch flags.
+  let step = 0
+  for (let i = 1; i < args.length; i++) {
+    if (i % 1024 === 0) {
+      await setImmediate()
+    }
+    const command = args[i] ?? ''
+    if (BATCH_OPTIONS.has(command)) {
+      continue
+    }
+    if ((!indexes || indexes.has(step)) && isOfflineWrite(parseBatchStepTokens(command))) {
+      return true
+    }
+    step++
+  }
+  return false
+}
+
 // A timed-out batch can leave an applied write without an acknowledgement.
 export async function timedOutOfflineWrite(
   args: readonly string[],
@@ -25,50 +66,53 @@ export async function timedOutOfflineWrite(
 ): Promise<boolean> {
   if (
     !(error instanceof BrowserError) ||
-    (error.code !== 'browser_timeout' && error.message !== 'Browser command timed out')
+    (error.code !== 'browser_timeout' && !lostReply(error.message))
   ) {
     return false
   }
-  const isWrite = (tokens: readonly string[]) => tokens[0] === 'set' && tokens[1] === 'offline'
-  if (args[0] !== 'batch') {
-    return isWrite(args)
-  }
-  for (let i = 1; i < args.length; i++) {
-    if (i % 1024 === 0) {
-      await setImmediate()
-    }
-    if (isWrite(parseBatchStepTokens(args[i] ?? ''))) {
-      return true
-    }
-  }
-  return false
+  return containsOfflineWrite(args)
 }
 
 // Read the helper's acknowledgement. navigator.onLine also reflects host connectivity.
 export async function agentBrowserOfflineChange(
   args: readonly string[],
   result: unknown
-): Promise<boolean | undefined> {
+): Promise<AgentBrowserOfflineState | undefined> {
   if (args[0] === 'set' && args[1] === 'offline') {
     return isRecord(result) && typeof result.offline === 'boolean' ? result.offline : undefined
   }
   if (args[0] !== 'batch' || !Array.isArray(result)) {
     return undefined
   }
-  // Raw exec batches can mix writes with failed steps and omit the command text.
+  // Only lost replies after the last acknowledged write can make its result uncertain.
+  let acknowledged: boolean | undefined
+  let uncertain: Set<number> | undefined
   for (let i = result.length - 1; i >= 0; i--) {
     if ((result.length - i) % 1024 === 0) {
       await setImmediate()
     }
     const step: unknown = result[i]
+    if (!isRecord(step)) {
+      continue
+    }
     if (
-      isRecord(step) &&
       step.success === true &&
       isRecord(step.result) &&
       typeof step.result.offline === 'boolean'
     ) {
-      return step.result.offline
+      acknowledged = step.result.offline
+      break
+    }
+    if (step.code === 'outcome_unknown' || lostReply(step.error)) {
+      if (Array.isArray(step.command)) {
+        if (isOfflineWrite(step.command)) {
+          return 'unknown'
+        }
+      } else {
+        uncertain ??= new Set()
+        uncertain.add(typeof step.index === 'number' ? step.index : i)
+      }
     }
   }
-  return undefined
+  return uncertain && (await containsOfflineWrite(args, uncertain)) ? 'unknown' : acknowledged
 }

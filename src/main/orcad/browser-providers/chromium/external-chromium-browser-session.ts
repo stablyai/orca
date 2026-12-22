@@ -23,7 +23,10 @@ import type { ExternalChromiumCommandBudgetOptions } from './external-chromium-c
 import { resolveExternalChromiumProfilePath } from './external-chromium-profile-path'
 import { externalChromiumAgentBrowserEnvironment } from './external-chromium-agent-browser-environment'
 
-type RunOptions = ExternalChromiumCommandBudgetOptions & { cliArgv?: boolean }
+type RunOptions = ExternalChromiumCommandBudgetOptions & {
+  cliArgv?: boolean
+  onDispatch?: () => void
+}
 
 const MAX_OUTPUT_BYTES = 50 * 1024 * 1024
 const CLOSE_TIMEOUT_MS = 5_000
@@ -268,7 +271,7 @@ export class ExternalChromiumBrowserSession {
   private async execute<T>(
     command: readonly string[],
     input: string | undefined,
-    { timeoutMs = COMMAND_TIMEOUT_MS, signal, cliArgv }: RunOptions,
+    { timeoutMs = COMMAND_TIMEOUT_MS, signal, cliArgv, onDispatch }: RunOptions,
     read: (reply: unknown) => T
   ): Promise<{ envelope: T; stderr: string }> {
     signal?.throwIfAborted()
@@ -290,6 +293,7 @@ export class ExternalChromiumBrowserSession {
       configPath,
       browserArgs: this.launch.browserArgs
     })
+    onDispatch?.()
     const result = await runProcess({
       program: this.agentBrowserPath,
       args,

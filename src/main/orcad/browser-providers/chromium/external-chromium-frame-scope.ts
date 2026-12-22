@@ -94,8 +94,16 @@ export async function runExternalChromiumCommandTrackingFrame(
   recordOfflineChange: (offline: AgentBrowserOfflineState) => void
 ): Promise<unknown> {
   const isExec = method === 'browserExec'
+  // The URL guard can time out before dispatch, and snapshot masking can time out after the reply.
+  let awaitingReply = false
   try {
-    const result = await session.run(command, { cliArgv: isExec })
+    const result = await session.run(command, {
+      cliArgv: isExec,
+      onDispatch: () => {
+        awaitingReply = true
+      }
+    })
+    awaitingReply = false
     // A snapshot masking probe can launch a new helper and reset emulation.
     const offline = await agentBrowserOfflineChange(command, result)
     if (offline !== undefined) {
@@ -108,7 +116,7 @@ export async function runExternalChromiumCommandTrackingFrame(
     }
     return result
   } catch (error) {
-    if (await timedOutOfflineWrite(command, error)) {
+    if (awaitingReply && (await timedOutOfflineWrite(command, error))) {
       recordOfflineChange('unknown')
     }
     if (isExec) {

@@ -78,7 +78,8 @@ export class ExternalChromiumTabRegistry {
     if (toggled && offline === false && this.offlineMode(page) !== true) {
       throw new BrowserError('browser_error', 'The browser restarted. Retry on the current page.')
     }
-    this.offlinePages.set(page, { targetId: this.offlinePages.get(page)?.targetId, value: offline })
+    // A write can land on a replacement target. Bind it to the target on the next tab read.
+    this.offlinePages.set(page, { value: offline })
     // agent-browser applies the last explicit setting to newly created tabs too.
     this.newTabOffline = offline
   }
