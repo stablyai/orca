@@ -57,7 +57,9 @@ const storedWorktreeRowSchema = z.looseObject({
   hasAttachedPty: z.boolean(),
   unread: z.boolean(),
   isPinned: z.boolean(),
-  linkedPR: z.looseObject({ number: z.number(), state: z.string() }).nullable()
+  linkedPR: z.looseObject({ number: z.number(), state: z.string() }).nullable(),
+  // A saved chat target can outlive its tab. Discard any cache that already contains one.
+  emptyChats: z.never().optional()
 })
 const storedWorktreeRow = z.custom<Worktree>(
   (row) => storedWorktreeRowSchema.safeParse(row).success
@@ -77,6 +79,7 @@ function withoutAgentState(row: Worktree): Worktree {
     sidebarStatus: _sidebarStatus,
     hasHostSidebarActivity: _hasHostSidebarActivity,
     agents: _agents,
+    emptyChats: _emptyChats,
     // Terminal output: never stored, and nothing on the page draws it.
     preview: _preview,
     lastOutputAt: _lastOutputAt,
