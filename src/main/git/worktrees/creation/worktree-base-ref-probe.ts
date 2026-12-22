@@ -178,13 +178,18 @@ export async function resolveEffectiveWorktreeBase(
   return { effectiveBase, effectiveBaseOid }
 }
 
-/** Peel raw full commit OIDs with ^{commit} so an OID-named tag cannot hijack `branch`/`checkout`. */
+/** Whether `git worktree add` could mistake an unresolved start point for a remote's branch. */
+export function mayNameRemoteBranch(startPoint: string): boolean {
+  return !startPoint.startsWith('-') && isSafeGitRefName(`refs/heads/${startPoint}`)
+}
+
+/** Peel with ^{commit} so an OID-named tag or a remote's branch cannot hijack `worktree add`. */
 export function formatWorktreeStartPoint(effectiveBase: string, effectiveBaseOid?: string): string {
   if (effectiveBaseOid) {
     return `${effectiveBaseOid}^{commit}`
   }
   const trimmed = effectiveBase.trim()
-  return isFullGitObjectId(trimmed) ? `${trimmed}^{commit}` : effectiveBase
+  return mayNameRemoteBranch(trimmed) ? `${trimmed}^{commit}` : effectiveBase
 }
 
 export async function hasWorktreeBaseCommitRef(
