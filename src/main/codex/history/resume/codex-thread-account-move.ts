@@ -9,15 +9,15 @@ import { listCodexSessionRolloutFilesIncrementally } from '../rollouts/codex-ses
 import { parseCodexRolloutThreadId } from '../rollouts/codex-rollout-thread-id'
 import { prepareCodexAccountRestartResume } from './codex-legacy-session-resume'
 import {
-  preferPlainRolloutTwin,
   rolloutTwinPath,
   COMPRESSED_ROLLOUT_SUFFIX
 } from '../rollouts/codex-rollout-compressed-twin'
-import { removeStagedCopy } from '../rollouts/codex-rollout-staged-copy'
 import {
-  stageCodexRolloutExtension,
-  publishCodexRolloutExtensions,
-  type StagedExtension
+  currentRollout,
+  IncompleteHistoryError,
+  findCodexRolloutExtension,
+  writeCodexRolloutExtensions,
+  type RolloutExtension
 } from './codex-rollout-extension'
 
 type CodexThreadAccountMoveArgs = {
@@ -41,9 +41,6 @@ async function threadRollouts(
     { batchSize: 256, yieldMs: 0, includeSymlinks: target },
     (_path, error) => {
       if (!isDefinitiveAbsence(error)) {
-        if (!target) {
-          throw error
-        }
         scanError ??= error
       }
     }
@@ -82,43 +79,38 @@ async function extendExistingRollouts(
   mode: 'move' | 'return',
   assertCurrent: () => void
 ): Promise<void> {
-  const staged: StagedExtension[] = []
+  const extensions: RolloutExtension[] = []
   let conflict: { error: unknown } | undefined
-  try {
-    for (const [segment, target] of targets) {
-      assertCurrent()
-      try {
-        const source = sources.get(segment)
-        if (!source || !target) {
-          throw new Error('Missing or ambiguous history')
-        }
-        const current = await preferPlainRolloutTwin(source)
-        const item = await stageCodexRolloutExtension(current, target, mode, assertCurrent)
-        if (item) {
-          staged.push(item)
-        }
-      } catch (error) {
-        assertCurrent()
-        if (mode === 'return') {
-          // Keep earlier extensions, but never displace an independent branch with later segments.
-          conflict = { error }
-          break
-        }
-        warnKept(error)
+  for (const [segment, target] of targets) {
+    assertCurrent()
+    try {
+      const source = sources.get(segment)
+      if (!source || !target) {
+        throw new Error('Missing or ambiguous history')
       }
-    }
-    await publishCodexRolloutExtensions(staged, home, id, assertCurrent, (error) => {
+      const current = await currentRollout(source, assertCurrent)
+      const item = await findCodexRolloutExtension(current, target, mode, assertCurrent)
+      if (item) {
+        extensions.push(item)
+      }
+    } catch (error) {
       assertCurrent()
       if (mode === 'return') {
-        throw error
+        // Keep earlier extensions, but never displace an independent branch with later segments.
+        conflict = { error }
+        break
       }
       warnKept(error)
-    })
-    if (conflict) {
-      throw conflict.error
     }
-  } finally {
-    await Promise.allSettled(staged.map(({ temp }) => removeStagedCopy(temp)))
+  }
+  await writeCodexRolloutExtensions(extensions, home, id, assertCurrent, (error) => {
+    if (mode === 'return' || error instanceof IncompleteHistoryError) {
+      throw error
+    }
+    warnKept(error)
+  })
+  if (conflict) {
+    throw conflict.error
   }
 }
 
@@ -139,7 +131,14 @@ export async function moveCodexThreadIntoAccountHome(
     }
     const { files: targets, scanError } = await threadRollouts(toHome, id, assertCurrent, true)
     assertCurrent()
-    const { files: sources } = await threadRollouts(fromHome, id, assertCurrent, false)
+    const sourceScan = await threadRollouts(fromHome, id, assertCurrent, false)
+    if (sourceScan.scanError) {
+      if (targets.size) {
+        return warnKept(sourceScan.scanError)
+      }
+      throw sourceScan.scanError
+    }
+    const sources = sourceScan.files
     // An incomplete scan cannot rule out another copy of this segment.
     if (!scanError && mode !== 'fill') {
       await extendExistingRollouts(sources, targets, toHome, id, mode ?? 'move', assertCurrent)
@@ -149,10 +148,14 @@ export async function moveCodexThreadIntoAccountHome(
       if (targets.has(segment)) {
         continue
       }
-      const source = await findCodexStoreRollout(join(fromHome, 'sessions'), segment, {
-        assertCurrent,
-        strictErrors: true
-      })
+      const known = sources.get(segment)
+      const source =
+        known && !known.endsWith(COMPRESSED_ROLLOUT_SUFFIX)
+          ? await currentRollout(known, assertCurrent)
+          : await findCodexStoreRollout(join(fromHome, 'sessions'), segment, {
+              assertCurrent,
+              strictErrors: true
+            })
       assertCurrent()
       const found = source ?? (await resolveSessionFilePath('codex', segment, { assertCurrent }))
       if (!found) {
@@ -176,7 +179,7 @@ export async function moveCodexThreadIntoAccountHome(
     if (args.current?.() === false) {
       return
     }
-    if (mode !== 'return') {
+    if (mode !== 'return' || error instanceof IncompleteHistoryError) {
       throw error
     }
     warnKept(error)

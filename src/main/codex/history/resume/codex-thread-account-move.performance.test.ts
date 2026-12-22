@@ -110,10 +110,10 @@ it('stops after one read at 100 and 1,000 sessions', async () => {
       },
       {
         n: 100,
-        // Eight directories, two twin stats, two snapshots, open and handle stat.
+        // Eight directories, one twin stat, two snapshots, open and handle stat.
         // Bun also routes each promises.opendir through fs.opendir.
         ceiling: {
-          fs: process.versions.bun ? 22 : 14,
+          fs: process.versions.bun ? 21 : 13,
           rpc: 0,
           sql: 0
         },
@@ -153,7 +153,7 @@ vi.mock('@orca/process-host', async (importOriginal) => {
 
 async function segments(size: number) {
   helpers.length = 0
-  const { threadId, fromHome, toHome, target } = await seed(1)
+  const { threadId, fromHome, toHome, target, proto } = await seed(1)
   const files = Array.from({ length: size }, (_, i) =>
     i === 0
       ? target
@@ -163,11 +163,11 @@ async function segments(size: number) {
     await fs.writeFile(path, 'one\n')
     await fs.writeFile(path.replace(toHome, fromHome), 'one\ntwo\n')
   }
-  return { files, args: { threadId, fromHome, toHome } }
+  return { files, proto, args: { threadId, fromHome, toHome } }
 }
 
 it.each([1, 100, 1000])(
-  'holds once for %i grown segments and never for equal copies',
+  'holds once for %i grown segments and never for equal or missing copies',
   async (size) => {
     const { files, args } = await segments(size)
     for (const mode of ['move', 'return'] as const) {
@@ -183,24 +183,42 @@ it.each([1, 100, 1000])(
       helpers.length = 0
       await moveCodexThreadIntoAccountHome({ ...args, mode })
       expect(helpers).toHaveLength(0)
+      for (const path of files) {
+        await fs.unlink(path)
+      }
+      const opened = vi.spyOn(fs, 'opendir')
+      const listed = vi.spyOn(fs, 'readdir')
+      await moveCodexThreadIntoAccountHome({ ...args, mode })
+      expect.soft(opened.mock.calls.length + listed.mock.calls.length).toBe(8)
+      opened.mockRestore()
+      listed.mockRestore()
+      expect(helpers).toHaveLength(0)
+      for (const path of files) {
+        expect(await fs.readFile(path, 'utf8')).toBe('one\ntwo\n')
+        await fs.unlink(path)
+      }
     }
   },
   30000
 )
 
 it.each(['cancel', 'kill'])(
-  'cleans staged files after %s between publications and completes on retry',
+  'stops after %s between appends and completes on retry',
   async (action) => {
-    const { files, args } = await segments(3)
+    const { files, args, proto } = await segments(3)
     let current = true
-    const rename = fs.rename
-    vi.spyOn(fs, 'rename').mockImplementationOnce(async (from, to) => {
-      await rename(from, to)
+    const write = proto.write
+    vi.spyOn(proto, 'write').mockImplementationOnce(async function (
+      this: unknown,
+      ...args: unknown[]
+    ) {
+      const result = await write.apply(this, args)
       if (action === 'cancel') {
         current = false
       } else {
         helpers[0].kill()
       }
+      return result
     })
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     await moveCodexThreadIntoAccountHome({ ...args, current: () => current })
@@ -210,5 +228,25 @@ it.each(['cancel', 'kill'])(
     expect((await read()).sort()).toEqual(['one\n', 'one\n', 'one\ntwo\n'])
     await moveCodexThreadIntoAccountHome(args)
     expect(await read()).toEqual(Array(3).fill('one\ntwo\n'))
+  }
+)
+
+it.each(['move', 'return'] as const)(
+  'refuses a partial append on %s and completes on retry',
+  async (mode) => {
+    const { files, args, proto } = await segments(1)
+    const text = `one\n${'two\n'.repeat(262144)}`
+    const source = files[0].replace(args.toHome, args.fromHome)
+    await fs.writeFile(source, `${text}three\n`)
+    const write = proto.write
+    const spy = vi
+      .spyOn(proto, 'write')
+      .mockImplementationOnce(write)
+      .mockRejectedValueOnce(new Error('disk full'))
+    await expect(moveCodexThreadIntoAccountHome({ ...args, mode })).rejects.toThrow()
+    spy.mockRestore()
+    expect(await fs.readFile(files[0], 'utf8')).toBe(text)
+    await moveCodexThreadIntoAccountHome({ ...args, mode })
+    expect(await fs.readFile(files[0], 'utf8')).toBe(`${text}three\n`)
   }
 )

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import type * as Os from 'node:os'
 import { dirname, join } from 'node:path'
@@ -226,7 +226,8 @@ describe('codexStructuredLaunchPart host-list name reservation', () => {
     expect(openedLegacy.ephemeral).toBeUndefined()
   })
 
-  it.each(['return', 'third', 'missing', 'refill', 'unproved'])(
+  const canDeny = process.platform !== 'win32' && process.getuid?.() !== 0
+  it.each(['return', 'third', 'missing', 'refill', 'unproved', ...(canDeny ? ['unreadable'] : [])])(
     'resumes a moved chat with separate history (%s)',
     async (mode) => {
       const root = mkdtempSync(join(tmpdir(), 'codex-account-return-'))
@@ -315,6 +316,19 @@ describe('codexStructuredLaunchPart host-list name reservation', () => {
         mkdirSync(join(homeA, 'thread-writer-locks'))
         await run(homeB, homeA)
         expect(readFileSync(at(homeA), 'utf8')).toBe('one\ntwo\nthree\n')
+        return
+      }
+      if (mode === 'unreadable') {
+        const day = join(homeB, 'sessions', '2026', '10', '30')
+        mkdirSync(day, { mode: 0 })
+        try {
+          await expect(run(homeB, homeC)).rejects.toThrow()
+          write(homeC, 'one\n')
+          await run(homeB, homeC)
+          expect(readFileSync(at(homeC), 'utf8')).toBe('one\n')
+        } finally {
+          chmodSync(day, 0o700)
+        }
         return
       }
       if (mode === 'third') {

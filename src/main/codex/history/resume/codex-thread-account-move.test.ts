@@ -17,7 +17,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { zstdCompressSync, zstdDecompressSync } from 'node:zlib'
+import { zstdCompressSync } from 'node:zlib'
 import { WRITER_LOCKS } from '../shared-store/codex-thread-writer-locks'
 import { moveCodexThreadIntoAccountHome } from './codex-thread-account-move'
 
@@ -130,7 +130,7 @@ describe('moving a Codex thread into another account home', () => {
     await expect(readFile(at(to))).rejects.toThrow('ENOENT')
   })
 
-  it('replaces an older plain target with a newer plain extension, keeps a newer target, and preserves hard links', async () => {
+  it('extends an older plain target with a newer plain extension, keeps a newer target, and preserves hard links', async () => {
     await rollout(to, 'turn-1\n', plain, 1_000)
     await rollout(from, 'turn-1\nturn-2\n', plain, 2_000)
     await move()
@@ -156,16 +156,16 @@ describe('moving a Codex thread into another account home', () => {
     expect(await readFile(at(to, plain), 'utf8')).toBe('turn-1\nturn-2\n')
   })
 
-  it.each(['one\nother\n', 'one\ntw'])(
-    'keeps independent or incomplete turns %j and resumes',
-    async (target) => {
-      await rollout(to, target, plain)
-      await rollout(from, 'one\ntwo\n', plain)
-      await move()
-      expect(await readFile(at(to, plain), 'utf8')).toBe(target)
-      expect(await readFile(at(from, plain), 'utf8')).toBe('one\ntwo\n')
-    }
-  )
+  it.each([
+    ['one\nother\n', 'one\nother\n'],
+    ['one\ntw', 'one\ntwo\n']
+  ])('only completes a byte prefix (%j)', async (target, expected) => {
+    await rollout(to, target, plain)
+    await rollout(from, 'one\ntwo\n', plain)
+    await move()
+    expect(await readFile(at(to, plain), 'utf8')).toBe(expected)
+    expect(await readFile(at(from, plain), 'utf8')).toBe('one\ntwo\n')
+  })
 
   it('keeps the file while coordination is busy or unavailable, then retries safely', async () => {
     await rollout(to, 'one\n', plain)
@@ -202,8 +202,13 @@ describe('moving a Codex thread into another account home', () => {
     expect(actual.equals(expected)).toBe(true)
     await rollout(to, encode(target, 'one\n'), target, 5000)
     await move()
-    const result = await readFile(at(to, target))
-    expect((target === plain ? result : zstdDecompressSync(result)).toString()).toBe('one\ntwo\n')
+    if (target === compressed) {
+      const kept = await readFile(at(to))
+      const original = encode(target, 'one\n')
+      expect(kept.length).toBe(original.length)
+      expect(kept.equals(original)).toBe(true)
+    }
+    expect(await readFile(at(to, plain), 'utf8')).toBe('one\ntwo\n')
   })
 
   it.skipIf(process.platform === 'win32')(

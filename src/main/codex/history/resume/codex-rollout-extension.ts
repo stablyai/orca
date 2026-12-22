@@ -1,18 +1,18 @@
 import { randomUUID } from 'node:crypto'
-import { createWriteStream, type BigIntStats } from 'node:fs'
-import { lstat, open, rename } from 'node:fs/promises'
+import { constants, createWriteStream, type BigIntStats } from 'node:fs'
+import { lstat, open } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { createZstdCompress } from 'node:zlib'
 import {
   isZstdTranscriptPath,
   zstdTranscriptStream
 } from '../../../native-chat/transcript-streaming/transcript-zstd-decompression'
-import { sameFile, lstatIfPresent } from '../bridges/codex-legacy-session-copy-name-ops'
+import { sameFile } from '../bridges/codex-legacy-session-copy-name-ops'
 import { rolloutTwinPath } from '../rollouts/codex-rollout-compressed-twin'
 import { linkCodexRolloutUnlessHeld } from '../rollouts/codex-rollout-deletion-guard'
-import { removeStagedCopy, stageRolloutCopy } from '../rollouts/codex-rollout-staged-copy'
+import { linkStagedRollout } from '../rollouts/codex-rollout-copy'
+import { removeStagedCopy } from '../rollouts/codex-rollout-staged-copy'
 import { startCodexThreadLockProbe, WRITER_LOCKS } from '../shared-store/codex-thread-writer-locks'
 
 type Snapshot = { path: string; stats: BigIntStats }
@@ -30,22 +30,22 @@ function unchanged(a: BigIntStats, b: BigIntStats): boolean {
   return sameFile(a, b) && a.size === b.size && a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs
 }
 
-async function* bytes({ path, stats }: Snapshot, check: Check): AsyncGenerator<Buffer> {
+async function* bytes({ path, stats }: Snapshot, check: Check, offset = 0): AsyncGenerator<Buffer> {
   const file = await open(path, 'r')
   try {
     if (!unchanged(stats, await file.stat({ bigint: true }))) {
       throw new Error('History changed before comparison')
     }
-    let remaining = Number(stats.size)
-    while (remaining > 0) {
+    const size = Number(stats.size)
+    while (offset < size) {
       check()
-      const buffer = Buffer.allocUnsafe(Math.min(1024 * 1024, remaining))
-      const { bytesRead } = await file.read(buffer)
+      const buffer = Buffer.allocUnsafe(Math.min(1024 * 1024, size - offset))
+      const { bytesRead } = await file.read(buffer, 0, buffer.length, offset)
       check()
       if (!bytesRead) {
         throw new Error('History truncated during comparison')
       }
-      remaining -= bytesRead
+      offset += bytesRead
       yield buffer.subarray(0, bytesRead)
     }
   } finally {
@@ -72,10 +72,8 @@ async function compareRollouts(
 ): Promise<'equal' | 'extend' | 'keep'> {
   const incoming = decoded(source, check)
   let rest: Buffer = Buffer.alloc(0)
-  let last: number | undefined
   try {
     for await (const chunk of decoded(target, check)) {
-      last = chunk.at(-1)
       let offset = 0
       while (offset < chunk.length) {
         if (!rest.length) {
@@ -94,9 +92,6 @@ async function compareRollouts(
       }
     }
     let end = rest.at(-1)
-    if (last !== 10) {
-      return end === undefined && (await incoming.next()).done ? 'equal' : 'keep'
-    }
     // Finish decoding before publishing, including the final frame and line.
     for await (const chunk of incoming) {
       end = chunk.at(-1)
@@ -107,14 +102,32 @@ async function compareRollouts(
   }
 }
 
-export type StagedExtension = { source: Snapshot; target: Snapshot; temp: string }
+export class IncompleteHistoryError extends Error {}
 
-export async function stageCodexRolloutExtension(
+export async function currentRollout(path: string, check: Check): Promise<string> {
+  if (isZstdTranscriptPath(path)) {
+    return path
+  }
+  try {
+    const compressed = await snapshot(rolloutTwinPath(path))
+    if ((await compareRollouts(compressed, await snapshot(path), check)) === 'extend') {
+      return compressed.path
+    }
+  } catch {
+    // A missing or unreadable archive must not hide the plain file Codex opens.
+    check()
+  }
+  return path
+}
+
+export type RolloutExtension = { source: Snapshot; target: Snapshot }
+
+export async function findCodexRolloutExtension(
   sourcePath: string,
   targetPath: string,
   mode: 'move' | 'return',
   check: Check
-): Promise<StagedExtension | null> {
+): Promise<RolloutExtension | null> {
   const [source, target] = await Promise.all([snapshot(sourcePath), snapshot(targetPath)])
   check()
   if (sameFile(source.stats, target.stats)) {
@@ -136,46 +149,96 @@ export async function stageCodexRolloutExtension(
   if (comparison === 'keep') {
     throw new Error('No complete history extension')
   }
-  const temp = join(dirname(target.path), `.orca-replace-${randomUUID()}.tmp`)
-  check()
-  try {
-    if (isZstdTranscriptPath(source.path) === isZstdTranscriptPath(target.path)) {
-      await stageRolloutCopy(source.stats, source.path, temp)
-    } else {
-      const output = createWriteStream(temp, { flags: 'wx', mode: 0o600 })
-      const data = decoded(source, check)
-      await (isZstdTranscriptPath(target.path)
-        ? pipeline(data, createZstdCompress(), output)
-        : pipeline(data, output))
+  return { source, target }
+}
+
+// Keep incomplete lines across reads so a concurrent append can land between blocks.
+async function* missingLines(
+  { source, target }: RolloutExtension,
+  check: Check
+): AsyncGenerator<Buffer> {
+  const offset = Number(target.stats.size)
+  const compressed = isZstdTranscriptPath(source.path)
+  const chunks = compressed ? decoded(source, check) : bytes(source, check, offset)
+  let skip = compressed ? offset : 0
+  let pending: Buffer[] = []
+  for await (const chunk of chunks) {
+    if (skip >= chunk.length) {
+      skip -= chunk.length
+      continue
     }
-    return { source, target, temp }
+    const data = chunk.subarray(skip)
+    skip = 0
+    const end = data.lastIndexOf(10) + 1
+    if (end) {
+      const lines = data.subarray(0, end)
+      yield pending.length ? Buffer.concat([...pending, lines]) : lines
+      pending = []
+    }
+    if (end < data.length) {
+      pending.push(data.subarray(end))
+    }
+  }
+  if (pending.length || skip) {
+    throw new Error('Incomplete history extension')
+  }
+}
+
+async function appendHistory(item: RolloutExtension, check: Check): Promise<void> {
+  let started = false
+  try {
+    const handle = await open(item.target.path, constants.O_WRONLY | constants.O_APPEND)
+    try {
+      if (!unchanged(item.target.stats, await handle.stat({ bigint: true }))) {
+        throw new Error('History changed during transfer')
+      }
+      for await (const lines of missingLines(item, check)) {
+        check()
+        started = true
+        const { bytesWritten } = await handle.write(lines)
+        if (bytesWritten !== lines.length) {
+          throw new Error('Short history write')
+        }
+      }
+    } finally {
+      await handle.close()
+    }
   } catch (error) {
-    await removeStagedCopy(temp)
+    if (started) {
+      throw new IncompleteHistoryError('History append interrupted', { cause: error })
+    }
     throw error
   }
 }
 
-async function publish({ source, target, temp }: StagedExtension, check: Check): Promise<void> {
-  const [a, b, twin] = await Promise.all([
-    snapshot(source.path),
-    snapshot(target.path),
-    isZstdTranscriptPath(target.path) ? lstatIfPresent(rolloutTwinPath(target.path)) : undefined
-  ])
-  if (twin || !unchanged(source.stats, a.stats) || !unchanged(target.stats, b.stats)) {
-    throw new Error('History changed during transfer')
+async function addPlainHistory({ source, target }: RolloutExtension, check: Check): Promise<void> {
+  const temp = join(dirname(target.path), `.orca-backfill-${randomUUID()}.tmp`)
+  try {
+    await pipeline(decoded(source, check), createWriteStream(temp, { flags: 'wx', mode: 0o600 }))
+    if (!unchanged(target.stats, (await snapshot(target.path)).stats)) {
+      throw new Error('History changed during transfer')
+    }
+    check()
+    const result = await linkStagedRollout(temp, rolloutTwinPath(target.path), () => {
+      check()
+      return true
+    })
+    if (result !== 'copied') {
+      throw new Error('History changed during transfer')
+    }
+  } finally {
+    await removeStagedCopy(temp)
   }
-  check()
-  await rename(temp, target.path)
 }
 
-export async function publishCodexRolloutExtensions(
-  staged: StagedExtension[],
+export async function writeCodexRolloutExtensions(
+  extensions: RolloutExtension[],
   home: string,
   threadId: string,
   assertCurrent: Check,
   onFailure: (error: unknown) => void
 ): Promise<void> {
-  if (!staged.length) {
+  if (!extensions.length) {
     return
   }
   assertCurrent()
@@ -198,11 +261,13 @@ export async function publishCodexRolloutExtensions(
     }
   }
   try {
-    for (const item of staged) {
+    for (const item of extensions) {
       try {
         check()
         const result = await linkCodexRolloutUnlessHeld(item.source.path, () =>
-          publish(item, check)
+          isZstdTranscriptPath(item.target.path)
+            ? addPlainHistory(item, check)
+            : appendHistory(item, check)
         )
         if (result === 'held') {
           throw new Error('History cleanup in progress')
