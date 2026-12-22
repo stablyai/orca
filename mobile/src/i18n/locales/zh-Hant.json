@@ -2320,7 +2320,7 @@
         "permissionAuto": "替我核准",
         "permissionFullAccess": "完整存取權",
         "permissionAskDescription": "在設定未允許的編輯和命令前詢問",
-        "permissionAskSharedDescription": "在執行尚未獲準的編輯或命令前詢問",
+        "permissionAskSharedDescription": "在執行尚未獲准的編輯或命令前詢問",
         "permissionAcceptEditsAntigravityDescription": "允許編輯檔案；其餘操作會先詢問",
         "permissionAcceptEditsDescription": "核准檔案編輯和檔案命令；其餘操作會詢問",
         "permissionAutoDescription": "代你審查核准要求",
@@ -4662,7 +4662,7 @@
       "noEnabledAgents": "沒有已啟用的代理程式",
       "otherServerAgents": "其他伺服器上的代理程式",
       "pairServerHint": "請直接與該伺服器配對",
-      "presetsUnavailable": "代理程式預設無法使用"
+      "presetsUnavailable": "代理程式預設集無法使用"
     },
     "usePrAiTriage": {
       "launchFailed": "啟動代理程式失敗"
@@ -6383,7 +6383,7 @@
       "editPreset": "編輯 {{name}}",
       "fullCheckout": "完整檢出",
       "fullCheckoutSubtitle": "使用整個存放庫",
-      "newPreset": "新預設",
+      "newPreset": "新預設集",
       "noBranches": "沒有符合的分支。",
       "searchBranches": "搜尋分支",
       "sparseCheckoutTitle": "稀疏檢出"
@@ -6403,9 +6403,9 @@
       "directoriesLabel": "目錄",
       "directories_one": "{{count}} 個目錄",
       "directories_other": "{{count}} 個目錄",
-      "editSparsePreset": "編輯稀疏預設",
+      "editSparsePreset": "編輯稀疏預設集",
       "nameLabel": "名稱",
-      "newSparsePreset": "新增稀疏預設",
+      "newSparsePreset": "新增稀疏預設集",
       "runSetupAndCreate": "執行設定並建立",
       "setupSubtitle": "建立此工作區前，請先選擇是否為 {{name}} 執行設定。",
       "setupTitle": "要執行設定指令碼嗎？",
@@ -6480,8 +6480,8 @@
       "updateStatusFailed": "更新狀態失敗"
     },
     "workspaceCreationErrors": {
-      "loadSparsePresetsFailed": "載入稀疏預設失敗。",
-      "saveSparsePresetFailed": "儲存稀疏預設失敗。",
+      "loadSparsePresetsFailed": "載入稀疏預設集失敗。",
+      "saveSparsePresetFailed": "儲存稀疏預設集失敗。",
       "searchBranchesFailed": "搜尋分支失敗。"
     },
     "hostedReview": {
@@ -10391,8 +10391,8 @@
     "emptyTitle": "尚無工作階段",
     "pairComputer": "配對電腦後即可在此查看其工作階段。",
     "loading": "正在載入工作階段…",
-    "noComputerBody": "電腦連線後,工作階段會顯示在這裡。",
-    "emptyBody": "啟動代理程式後,其工作階段會顯示在這裡。",
+    "noComputerBody": "電腦連線後，工作階段會顯示在這裡。",
+    "emptyBody": "啟動代理程式後，其工作階段會顯示在這裡。",
     "segments": {
       "workspaces": "工作區"
     }
@@ -10403,7 +10403,7 @@
     "emptyTitle": "沒有工作區",
     "pairComputer": "配對電腦後即可在此查看其工作區。",
     "loading": "正在載入工作區…",
-    "noComputerBody": "電腦連線後,工作區會顯示在這裡。",
+    "noComputerBody": "電腦連線後，工作區會顯示在這裡。",
     "filteredTitle": "沒有符合這些篩選條件的工作區",
     "clearFilters": "清除篩選",
     "emptyBody": "建立工作區後會顯示在這裡。",
