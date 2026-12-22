@@ -33,6 +33,7 @@ import type { ConnectorEvent } from '../../shared/connectors/connector-cloud-con
 
 const FOLDER_ID = 'restart-order-folder-1'
 const WORKSPACE_ID = folderWorkspaceKey(FOLDER_ID)
+const RECENT_LINK_AT = 4_102_444_800_000
 
 const askBody = (callId: string, title: string, options: string[]) => ({
   kind: 'message' as const,
@@ -82,7 +83,7 @@ describe('ConnectorPollClient real restart start order for async questions', () 
       sessionId,
       agent: 'codex',
       place: 'Demo',
-      createdAt: Date.now(),
+      createdAt: RECENT_LINK_AT,
       bot: { kind: 'bot', botId: 'bot-restart-1' }
     })
 
