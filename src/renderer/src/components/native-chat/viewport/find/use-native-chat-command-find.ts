@@ -1,7 +1,11 @@
-import { nativeChatFindHits, useNativeChatFindQuery } from './native-chat-find-query'
+import {
+  nativeChatFindExcerpt,
+  nativeChatFindHits,
+  useNativeChatFindQuery
+} from './native-chat-find-query'
 
 /** What a command's row shows uncut because Find's text is in it: the row's own words, else the
- *  command they stand for; null when the row stays as it is. */
+ *  part of the command around the match; null when the row stays as it is. */
 export function useNativeChatCommandFind(
   words: string | null,
   command: string | null
@@ -10,5 +14,7 @@ export function useNativeChatCommandFind(
   if (query === '' || command === null) {
     return null
   }
-  return [words, command].find((text) => text !== null && nativeChatFindHits(text, query)) ?? null
+  return words !== null && nativeChatFindHits(words, query)
+    ? words
+    : nativeChatFindExcerpt(command, query)
 }
