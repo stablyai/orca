@@ -167,7 +167,8 @@ describe('window-drop-highlight', () => {
       core: {
         // Fresh object each call mirrors in-process WindowOwnershipState.claimsSnapshot().
         currentClaimsSnapshot: () => ({ ...snapshot }),
-        isWindowClosing: (key) => closing.has(key)
+        isWindowClosing: (key) => closing.has(key),
+        isTransferring: () => false
       }
     })
     const allTargets = [main, ws, bot, proj, tab]
@@ -278,7 +279,11 @@ describe('window-drop-highlight', () => {
       }
     }
     const coordinator = createWindowDropHighlightCoordinator({
-      core: { currentClaimsSnapshot: () => snapshot, isWindowClosing: () => false }
+      core: {
+        currentClaimsSnapshot: () => snapshot,
+        isWindowClosing: () => false,
+        isTransferring: () => false
+      }
     })
 
     try {
@@ -332,7 +337,8 @@ describe('window-drop-highlight', () => {
           ],
           ownerByWorkspace: {}
         }),
-        isWindowClosing: () => false
+        isWindowClosing: () => false,
+        isTransferring: () => false
       }
     })
     const label = { kind: 'name', name: 'Release Notes' } as const
@@ -359,7 +365,8 @@ describe('window-drop-highlight', () => {
     const coordinator = createWindowDropHighlightCoordinator({
       core: {
         currentClaimsSnapshot: () => ({ claims, ownerByWorkspace: {} }),
-        isWindowClosing: () => false
+        isWindowClosing: () => false,
+        isTransferring: () => false
       },
       floatingRow: {
         isShownFor: () => shown,
@@ -397,6 +404,7 @@ describe('window-drop-highlight', () => {
     const tabs = at('win-tabs', 'tab', 2)
     const other = at('win-other', 'workspace', 3)
     const closing = new Set<string>()
+    const moving = new Set<string>()
     const coordinator = createWindowDropHighlightCoordinator({
       core: {
         currentClaimsSnapshot: () => ({
@@ -410,7 +418,8 @@ describe('window-drop-highlight', () => {
             [workspaceIdentityOf(HOST, WS_B.workspaceKey)]: 'win-other'
           }
         }),
-        isWindowClosing: (key) => closing.has(key)
+        isWindowClosing: (key) => closing.has(key),
+        isTransferring: (ws) => moving.has(ws)
       }
     })
     const label = { kind: 'name', name: 'Terminal 1' } as const
@@ -432,6 +441,12 @@ describe('window-drop-highlight', () => {
     expect(over(own, 3, true)).toEqual([null, null, null, null])
     expect(over(own, 0, true)).toEqual([null, null, null, null])
     expect(over(tabs, 3, false)).toEqual([null, null, null, 'refused'])
+    // Main refuses a second move of a workspace while one runs, wherever the tab is let go.
+    moving.add(workspaceIdentityOf(HOST, WS_A.workspaceKey))
+    expect(over(own, 2, true)).toEqual([null, null, 'refused', null])
+    expect(over(own, 3, true)).toEqual([null, null, null, 'refused'])
+    expect(tabs.payloads.at(-2)).toEqual({ state: 'refused' })
+    moving.clear()
     closing.add('win-own')
     expect(over(tabs, 1, true)).toEqual([null, 'refused', null, null])
     expect([own, tabs, other, main].map(({ labels }) => labels)).toEqual([[label], [label], [], []])
@@ -464,7 +479,11 @@ describe('window-drop-highlight', () => {
       }
     }
     const coordinator = createWindowDropHighlightCoordinator({
-      core: { currentClaimsSnapshot: () => snapshot, isWindowClosing: () => false }
+      core: {
+        currentClaimsSnapshot: () => snapshot,
+        isWindowClosing: () => false,
+        isTransferring: () => false
+      }
     })
 
     try {
@@ -515,6 +534,48 @@ describe('window-drop-highlight', () => {
     }
   })
 
+  it('names a tab to no window that stopped taking it while the floating copy was shown', () => {
+    const main = addWindow({
+      windowKey: MAIN_WINDOW_KEY,
+      kind: 'main',
+      bounds: { x: 0, y: 0, width: 800, height: 600 }
+    })
+    const tabs = addWindow({
+      windowKey: 'win-tabs',
+      kind: 'tab',
+      bounds: { x: 800, y: 0, width: 800, height: 600 }
+    })
+    let owner = MAIN_WINDOW_KEY
+    let shown = true
+    let onShownChanged = (): void => {}
+    const coordinator = createWindowDropHighlightCoordinator({
+      core: {
+        currentClaimsSnapshot: () => ({
+          claims: [{ windowKey: 'win-tabs', claims: [{ ...WS_A, kind: 'group', groupId: 'g1' }] }],
+          ownerByWorkspace: { [workspaceIdentityOf(HOST, WS_A.workspaceKey)]: owner }
+        }),
+        isWindowClosing: () => false,
+        isTransferring: () => false
+      },
+      floatingRow: {
+        isShownFor: () => shown,
+        setRefused: () => {},
+        onShownChanged: (listener) => {
+          onShownChanged = listener
+          return () => {}
+        }
+      }
+    })
+    const items = { hostId: HOST, workspaceKey: WS_A.workspaceKey, canMoveToNewWindow: true }
+    const label = { kind: 'name', name: 'Terminal 1' } as const
+    coordinator.update(tabs.entry, { x: 100, y: 200, items, label })
+    owner = 'win-elsewhere'
+    shown = false
+    onShownChanged()
+    expect(main.payloads).toEqual([{ state: 'allowed', rowShown: true }, null])
+    coordinator.dispose()
+  })
+
   it('leaves only the outline to the target while the dragged row is visible', () => {
     const main = addWindow({
       windowKey: MAIN_WINDOW_KEY,
@@ -535,7 +596,8 @@ describe('window-drop-highlight', () => {
           claims: [{ windowKey: 'win-ws', claims: [WS_B] }],
           ownerByWorkspace: { [workspaceIdentityOf(HOST, WS_B.workspaceKey)]: 'win-ws' }
         }),
-        isWindowClosing: () => false
+        isWindowClosing: () => false,
+        isTransferring: () => false
       },
       floatingRow: {
         isShownFor: () => shown,

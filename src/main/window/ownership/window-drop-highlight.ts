@@ -1,5 +1,9 @@
 import { ipcMain, type IpcMainEvent } from 'electron'
-import type { WindowOwnershipSnapshot } from '../../../shared/window-ownership/window-claims'
+import {
+  workspaceIdentityOf,
+  type WindowOwnershipSnapshot,
+  type WorkspaceIdentity
+} from '../../../shared/window-ownership/window-claims'
 import { shareIdOfSharedHostId } from '../../../shared/workspace/identity/shared-folder-workspace-id'
 import { planTabDrop } from '../../../shared/window-ownership/tab-window-destinations'
 import { planWindowMoveAction } from '../../../shared/window-ownership/window-move-planner'
@@ -27,10 +31,12 @@ import { resolveWindowDropTarget } from './window-drop-target'
 type HighlightCore = {
   currentClaimsSnapshot(): WindowOwnershipSnapshot
   isWindowClosing(windowKey: string): boolean
+  isTransferring(ws: WorkspaceIdentity): boolean
 }
 
 type ActiveHighlight = {
   readonly sourceWebContentsId: number
+  readonly sourceWindowKey: string
   readonly targetWindowKey: string
   readonly state: WindowDropHighlight['state']
   readonly label?: WindowDropLabel
@@ -51,8 +57,12 @@ function evaluateTargetHighlight(args: {
   readonly items: readonly WindowDropHighlightItem[] | WindowDropTab
   readonly snapshot: WindowOwnershipSnapshot
   readonly isWindowLive: (windowKey: string) => boolean
+  readonly isTransferring: HighlightCore['isTransferring']
 }): WindowDropHighlight['state'] | null {
   if ('workspaceKey' in args.items) {
+    if (args.isTransferring(workspaceIdentityOf(args.items.hostId, args.items.workspaceKey))) {
+      return 'refused'
+    }
     const plan = planTabDrop(args.snapshot, args.items, args.sourceWindowKey, args.targetWindowKey)
     if (plan === 'new-window') {
       return null
@@ -103,6 +113,20 @@ export function createWindowDropHighlightCoordinator(deps: {
     const entry = appWindowByKey(windowKey)
     return entry !== null && !isAppWindowRendererCrashed(entry) && !core.isWindowClosing(windowKey)
   }
+
+  const evaluate = (
+    sourceWindowKey: string,
+    targetWindowKey: string,
+    items: DragSession['items']
+  ): WindowDropHighlight['state'] | null =>
+    evaluateTargetHighlight({
+      sourceWindowKey,
+      targetWindowKey,
+      items,
+      snapshot: core.currentClaimsSnapshot(),
+      isWindowLive,
+      isTransferring: core.isTransferring
+    })
 
   const sendState = (windowKey: string, highlight: WindowDropHighlight | null): void => {
     const entry = appWindowByKey(windowKey)
@@ -180,8 +204,18 @@ export function createWindowDropHighlightCoordinator(deps: {
   })
 
   const unsubscribeRow = floatingRow?.onShownChanged(() => {
-    if (active) {
+    if (!active) {
+      return
+    }
+    // The target may have stopped taking the item since the last move, and may now be sent its name.
+    const items =
+      session?.sourceWebContentsId === active.sourceWebContentsId ? session.items : undefined
+    const state = items && evaluate(active.sourceWindowKey, active.targetWindowKey, items)
+    if (state) {
+      active = { ...active, state }
       showActive(active)
+    } else {
+      clearActive(true)
     }
   })
 
@@ -210,19 +244,12 @@ export function createWindowDropHighlightCoordinator(deps: {
         clearActive(true)
         return
       }
-      const snapshot = core.currentClaimsSnapshot()
-      const state = evaluateTargetHighlight({
-        sourceWindowKey: source.windowKey,
-        targetWindowKey: target,
-        items,
-        snapshot,
-        isWindowLive
-      })
+      const state = evaluate(source.windowKey, target, items)
       if (!state) {
         clearActive(true)
         return
       }
-      const nameWithheld = holdsSharedBot(target, snapshot)
+      const nameWithheld = holdsSharedBot(target, core.currentClaimsSnapshot())
       if (
         active?.sourceWebContentsId === source.webContentsId &&
         active.targetWindowKey === target &&
@@ -244,6 +271,7 @@ export function createWindowDropHighlightCoordinator(deps: {
       }
       active = {
         sourceWebContentsId: source.webContentsId,
+        sourceWindowKey: source.windowKey,
         targetWindowKey: target,
         state,
         label: session?.label,

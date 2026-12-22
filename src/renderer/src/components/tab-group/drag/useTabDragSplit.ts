@@ -89,7 +89,8 @@ export function useTabDragSplit({
     [worktreeId]
   )
   const clearDragStateRef = useRef<() => void>(() => {})
-  const { setTabPreviewNode, followTab, dropTab, endTabFollow } = useTabWindowDrag()
+  const { setTabPreviewNode, isTabOutsideRef, followTab, dropTab, endTabFollow } =
+    useTabWindowDrag()
   const tabInsertion = useHoveredTabInsertion(isTabDragData, getDragPointer)
   const {
     acquireWebviewDragPassthrough,
@@ -123,6 +124,7 @@ export function useTabDragSplit({
     worktreeId,
     preDragActivationSnapshotRef,
     dragGeometryRef,
+    isTabOutsideRef,
     tabInsertion
   })
 

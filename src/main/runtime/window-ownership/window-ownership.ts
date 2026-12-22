@@ -61,6 +61,7 @@ import {
 } from './window-ownership-reopen'
 import { runBeginRestore } from './window-ownership-restore'
 import { WindowOwnershipState } from './window-ownership-state'
+import { WorkspaceTransferLocks } from './workspace-transfer-locks'
 import type { RuntimeRehydrationBarrier } from './runtime-rehydration-barrier'
 import { executeWindowClaim } from './window-ownership-transfer'
 import { executeWindowClaimBatch } from './window-ownership-transfer-batch'
@@ -83,7 +84,9 @@ export class WindowOwnershipService {
   private readonly quiesceTimeoutMs: number
   private readonly initialRowsWaitTimeoutMs: number
   private readonly onQuitAborted?: () => void
-  private readonly state = new WindowOwnershipState()
+  private readonly state = new WindowOwnershipState(
+    new WorkspaceTransferLocks((locked) => this.ports.windows.sendTransfersChanged?.(locked))
+  )
   private readonly reconciler: WindowMembershipReconciler
   /** Tab windows: pop-out, moves between a workspace's windows, Move back, S6/S7 routing (stage 2). */
   readonly groups: WindowGroupOwnership

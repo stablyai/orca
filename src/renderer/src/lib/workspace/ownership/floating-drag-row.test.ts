@@ -5,6 +5,15 @@ import type {
   FloatingRowMessage
 } from '../../../../../shared/window-ownership/floating-drag-row-contract'
 import { isLeavingList, openFloatingDragRow, type FloatingDragRow } from './floating-drag-row'
+import { dropOutsideWindow } from './window-drop'
+
+const at = (x: number) => ({
+  pointerType: 'mouse',
+  clientX: x,
+  clientY: 300,
+  screenX: x,
+  screenY: 300
+})
 
 /** Stands in for main: it shows on the first place, answers once, and hides when told. */
 function startDrag(options: { answerLate?: boolean } = {}) {
@@ -73,13 +82,6 @@ function startDrag(options: { answerLate?: boolean } = {}) {
     height: 40,
     scale: 1.015
   }
-  const at = (x: number) => ({
-    pointerType: 'mouse',
-    clientX: x,
-    clientY: 300,
-    screenX: x,
-    screenY: 300
-  })
   const row: FloatingDragRow = openFloatingDragRow(at(100), lifted, api)
   return {
     main,
@@ -181,23 +183,32 @@ describe('floating drag row', () => {
     await drag.painted()
     drag.frame()
     const settled = Promise.withResolvers<void>()
-    drag.row.close({ sent: new Promise(() => {}), settled: settled.promise })
+    drag.row.close({ releasedAt: at(60), sent: new Promise(() => {}), settled: settled.promise })
     await Promise.resolve()
     expect(drag.main.visible).toBe(true)
     settled.resolve()
     await vi.waitFor(() => expect(drag.main.visible).toBe(false))
   })
 
-  it('is placed where it was let go even when it paints only after that', async () => {
-    const drag = startDrag()
-    drag.move(60)
-    drag.row.close({ sent: new Promise(() => {}), settled: new Promise(() => {}) })
-    expect(drag.main.sent).toEqual([])
-    await drag.painted()
-    expect(drag.main.sent).toMatchObject([
-      { type: 'place', pointer: { x: 60, y: 300 }, released: true }
-    ])
-  })
+  it.each(['before', 'after'])(
+    'waits where it was let go, far from the last move, when it paints %s that',
+    async (painted) => {
+      vi.stubGlobal('api', { ownership: { dropTarget: () => new Promise(() => {}) } })
+      const drag = startDrag()
+      drag.move(1100)
+      if (painted === 'before') {
+        await drag.painted()
+      }
+      const drop = dropOutsideWindow(new PointerEvent('pointerup', at(1240)), () => undefined)
+      drag.row.close(drop || undefined)
+      await drag.painted()
+      expect(drag.main.sent.at(-1)).toMatchObject({
+        type: 'place',
+        pointer: { x: 1240, y: 300 },
+        released: true
+      })
+    }
+  )
 
   it('drops a refusal once the move is sent, and not before', async () => {
     const drag = startDrag()
@@ -205,7 +216,7 @@ describe('floating drag row', () => {
     await drag.painted()
     drag.tell({ type: 'refused', drag: drag.drag(), refused: true })
     const sent = Promise.withResolvers<void>()
-    drag.row.close({ sent: sent.promise, settled: new Promise(() => {}) })
+    drag.row.close({ releasedAt: at(60), sent: sent.promise, settled: new Promise(() => {}) })
     drag.tell({ type: 'refused', drag: drag.drag(), refused: false })
     expect(drag.copyShown()).toBe(false)
     sent.resolve()

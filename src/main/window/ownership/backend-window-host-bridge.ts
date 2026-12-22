@@ -11,6 +11,7 @@ import {
   type HeldPtyInputSegment,
   type OtherWindowTabOverview
 } from '../../../shared/window-ownership/window-ownership-contracts'
+import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
 import { EMPTY_WINDOW_OWNERSHIP_LOOKUP } from '../../../shared/window-ownership/window-ownership-lookup'
 import {
   createWindowOwnershipSnapshotReader,
@@ -65,6 +66,7 @@ export function createBackendWindowHostBridge(
 ): BackendWindowHostBridge {
   const reader = createWindowOwnershipSnapshotReader()
   const closing = new Set<string>()
+  let transferring: ReadonlySet<WorkspaceIdentity> = new Set()
   let quitFrozen = false
   let disposed = false
   setWindowOwnershipReader(reader)
@@ -105,6 +107,7 @@ export function createBackendWindowHostBridge(
     ownerOfTab: (ws, tabId) => reader.groups.ownerOfTab(ws, tabId),
     hasNonMainOwners: () => reader.hasNonMainOwners(),
     isWindowClosing: (k) => closing.has(k),
+    isTransferring: (ws) => transferring.has(ws),
     currentClaimsSnapshot: () => reader.claimsSnapshot(),
     claimsSnapshot: async () => {
       const raw = await invoke({ call: 'snapshot' }).catch(() => null)
@@ -214,6 +217,8 @@ export function createBackendWindowHostBridge(
     } else if (a.type === 'changed') {
       reader.update(a.snapshot)
       w.broadcastChanged(a.snapshot)
+    } else if (a.type === 'transfers') {
+      transferring = new Set(a.workspaces)
     } else if (a.type === 'titles') {
       menuSource.applyTitles(a.titles, a.needsYou)
     } else if (a.type === 'payload') {
@@ -276,8 +281,13 @@ export function createBackendWindowHostBridge(
     handleAction,
     restoreStartupWindows: (primaryWindow, windowListReady) =>
       restoreController.restoreStartupWindows(primaryWindow, windowListReady),
-    onBackendConnectionChanged: (connected, incarnation) =>
-      restoreController.onBackendConnectionChanged(connected, incarnation),
+    onBackendConnectionChanged: (connected, incarnation) => {
+      if (!connected) {
+        // A backend that stopped mid-move never says that it ended.
+        transferring = new Set()
+      }
+      restoreController.onBackendConnectionChanged(connected, incarnation)
+    },
     dispose(): void {
       if (!disposed) {
         disposed = true

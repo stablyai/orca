@@ -7,13 +7,8 @@ import {
   type SidebarDragPreview
 } from '@/components/sidebar/worktree-list/drag/worktree-sidebar-pointer-drag-dom'
 import { floatingDragRowFrameName } from '../../../../../shared/window-ownership/floating-drag-row-contract'
-import type { WindowDrop } from './window-drop-answer'
+import type { DropPointerEvent, WindowDrop } from './window-drop-answer'
 import type { WindowOwnershipApi } from '../../../../../preload/api/window-ui/ownership-api'
-
-type RowPointerEvent = Pick<
-  PointerEvent,
-  'pointerType' | 'clientX' | 'clientY' | 'screenX' | 'screenY'
->
 
 type RowCopy = {
   readonly element: HTMLElement
@@ -161,7 +156,7 @@ function fillRowCopy(copyWindow: Window, lifted: SidebarDragPreview): RowCopy {
 }
 
 /** Uses only what the drag already measured: this runs on every move of an ordinary reorder. */
-export function isLeavingList(event: RowPointerEvent, lifted: SidebarDragPreview): boolean {
+export function isLeavingList(event: DropPointerEvent, lifted: SidebarDragPreview): boolean {
   const { clientX: x, clientY: y } = event
   const { listRect } = lifted
   const left = listRect?.left ?? lifted.left - LIST_INSET_PX
@@ -178,7 +173,7 @@ export function isLeavingList(event: RowPointerEvent, lifted: SidebarDragPreview
 }
 
 export type FloatingDragRow = {
-  move: (event: RowPointerEvent) => void
+  move: (event: DropPointerEvent) => void
   nestingChanged: () => void
   /** With a drop, the row waits where it was let go until that is answered. */
   close: (drop?: WindowDrop) => void
@@ -199,7 +194,7 @@ let lastDrag = 0
 
 /** Carries the dragged row past this window's edge, for the rest of one drag. */
 export function openFloatingDragRow(
-  first: RowPointerEvent,
+  first: DropPointerEvent,
   lifted: SidebarDragPreview,
   api: NonNullable<WindowOwnershipApi['floatingRow']>
 ): FloatingDragRow {
@@ -346,6 +341,7 @@ export function openFloatingDragRow(
     close: (drop) => {
       if (drop) {
         released = true
+        event = drop.releasedAt
         follow()
         // Main clears a refusal on every release, so only a move that goes ahead may show the row.
         void drop.sent.then(() => copy?.setRefused(false))

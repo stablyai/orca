@@ -37,7 +37,14 @@ export function untilOwnedElsewhere(
   })
 }
 
+export type DropPointerEvent = Pick<
+  PointerEvent,
+  'pointerType' | 'clientX' | 'clientY' | 'screenX' | 'screenY'
+>
+
 export type WindowDrop = {
+  /** Can be far from the last move. */
+  readonly releasedAt: DropPointerEvent
   /** Resolves once the move is on its way to main; never does when there is none to make. */
   readonly sent: Promise<void>
   /** Never rejects: main has moved the items, or they stay, or no answer came in time. */
@@ -46,6 +53,7 @@ export type WindowDrop = {
 
 /** Runs a drop under one deadline; `run` must not reject. */
 export function startWindowDrop(
+  releasedAt: DropPointerEvent,
   run: (deadline: AbortSignal, onSent: () => void) => Promise<void>
 ): WindowDrop {
   const expiry = new AbortController()
@@ -59,5 +67,5 @@ export function startWindowDrop(
     window.clearTimeout(limit)
     settled.resolve()
   })
-  return { sent: sent.promise, settled: settled.promise }
+  return { releasedAt, sent: sent.promise, settled: settled.promise }
 }

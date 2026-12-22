@@ -61,7 +61,6 @@ export class WindowOwnershipState {
   readonly tabByPty = new Map<string, string>()
   /** Where each bound PTY's holder was last put, so a group commit moves only the ones that change. */
   readonly holderByPty = new Map<string, string>()
-  private readonly transferLocks = new WorkspaceTransferLocks()
   readonly closingWindows = new Set<string>()
   readonly restoredRecordsByKey = new Map<string, RestoredWindowClaimRecord>()
   readonly runtimeRehydration = new RuntimeRehydrationBarrier()
@@ -76,6 +75,8 @@ export class WindowOwnershipState {
   private hadClaims = false
   private onHasClaimsChanged: ((hasClaims: boolean) => void) | null = null
   private readonly stateChangeListeners = new Set<() => void>()
+
+  constructor(private readonly transferLocks = new WorkspaceTransferLocks()) {}
 
   onStateChanged(listener: () => void): () => void {
     this.stateChangeListeners.add(listener)

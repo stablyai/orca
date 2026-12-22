@@ -155,6 +155,7 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
     notifyReleaseAborted: (windowKey, transferId) =>
       send({ type: 'releaseAborted', windowKey, transferId }),
     broadcastChanged: (snapshot) => send({ type: 'changed', snapshot }),
+    sendTransfersChanged: (workspaces) => send({ type: 'transfers', workspaces }),
     sendMoved: (windowKey, notice) => send({ type: 'moved', windowKey, notice }),
     sendMoveFailed: (windowKey, notice) => send({ type: 'moveFailed', windowKey, notice }),
     onBotMovesCommitted: (moves) => moves.length > 0 && send({ type: 'botMoves', moves })

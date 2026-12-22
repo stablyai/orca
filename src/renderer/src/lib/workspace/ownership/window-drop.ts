@@ -12,7 +12,12 @@ import {
 } from '../../../../../shared/window-ownership/window-ownership-contracts'
 import type { SidebarDragPreview } from '@/components/sidebar/worktree-list/drag/worktree-sidebar-pointer-drag-dom'
 import { isLeavingList, openFloatingDragRow, type FloatingDragRow } from './floating-drag-row'
-import { startWindowDrop, untilOwnedElsewhere, type WindowDrop } from './window-drop-answer'
+import {
+  startWindowDrop,
+  untilOwnedElsewhere,
+  type DropPointerEvent,
+  type WindowDrop
+} from './window-drop-answer'
 import {
   claimWindowItems,
   currentWindowKey,
@@ -63,11 +68,6 @@ export function isOutsideDropWindow(clientX: number, clientY: number): boolean {
   )
 }
 
-type HighlightPointerEvent = Pick<
-  PointerEvent,
-  'pointerType' | 'clientX' | 'clientY' | 'screenX' | 'screenY'
->
-
 export type WindowDropHighlightSource = {
   readonly deps: readonly unknown[]
   readonly build: () => Pick<WindowDropHighlightRequest, 'items' | 'label'> | null
@@ -100,9 +100,10 @@ export function windowDropLabel(
 }
 
 export type WindowDropHighlightTracker = {
+  /** Without a source the pointer is inside: only a floating row already open still follows it. */
   update: (
-    event: HighlightPointerEvent,
-    source: WindowDropHighlightSource,
+    event: DropPointerEvent,
+    source: WindowDropHighlightSource | null,
     lifted?: SidebarDragPreview
   ) => void
   /** The page moved its row for nesting without the pointer moving. */
@@ -180,14 +181,14 @@ export function createWindowDropHighlightTracker(): WindowDropHighlightTracker {
       } else if (rowApi && lifted && isLeavingList(event, lifted)) {
         floatingRow = openFloatingDragRow(event, lifted, rowApi)
       }
-      const decision = classifyWindowDropRelease({
-        clientX: event.clientX,
-        clientY: event.clientY,
-        viewportWidth: window.innerWidth,
-        viewportHeight: window.innerHeight
-      })
       if (
-        decision === 'local' ||
+        !source ||
+        classifyWindowDropRelease({
+          clientX: event.clientX,
+          clientY: event.clientY,
+          viewportWidth: window.innerWidth,
+          viewportHeight: window.innerHeight
+        }) === 'local' ||
         !Number.isFinite(event.screenX) ||
         !Number.isFinite(event.screenY)
       ) {
@@ -304,7 +305,7 @@ export function dropOutsideWindow(
   const failed = (): void => {
     toast.error(translate('tabWindow.failed', 'Could not move to that window.'))
   }
-  return startWindowDrop(async (deadline, onSent) => {
+  return startWindowDrop(event, async (deadline, onSent) => {
     try {
       const target = placed ? await resolve(point.x, point.y) : currentWindowKey()
       // Inside the edge margin, only transfer if the release landed on another Orca window.

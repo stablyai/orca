@@ -1,9 +1,6 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useRef, type RefObject } from 'react'
 import type { SidebarDragPreview } from '@/components/sidebar/worktree-list/drag/worktree-sidebar-pointer-drag-dom'
-import {
-  isOutsideDropWindow,
-  useWindowDropHighlightTracker
-} from '@/lib/workspace/ownership/window-drop'
+import { useWindowDropHighlightTracker } from '@/lib/workspace/ownership/window-drop'
 import type { PointerCoordinates } from './tab-drag-pointer-constraints'
 import { isTabDragData } from './tab-drag-data'
 import { dropTabOutsideWindow, tabDropHighlightSource } from './tab-window-drop'
@@ -24,6 +21,8 @@ function liftTab(
 /** Follows a dragged tab out of the window: its floating copy, and the outline on the window under it. */
 export function useTabWindowDrag(): {
   setTabPreviewNode: (node: HTMLDivElement | null) => void
+  /** A release now would move the tab to another window. */
+  isTabOutsideRef: RefObject<boolean>
   followTab: (event: PointerEvent, data: unknown, start: PointerCoordinates) => void
   /** True when the release was outside; the floating copy then waits there until the move is answered. */
   dropTab: (event: PointerEvent, data: unknown) => boolean
@@ -32,26 +31,52 @@ export function useTabWindowDrag(): {
   const tracker = useWindowDropHighlightTracker()
   const previewRef = useRef<HTMLDivElement | null>(null)
   const liftedRef = useRef<SidebarDragPreview | undefined>(undefined)
+  // Read once a drag: a resize cancels it. Null where there are no other windows to drop on.
+  const viewportRef = useRef<{ width: number; height: number } | null | undefined>(undefined)
+  const isTabOutsideRef = useRef(false)
+  const hasLeftRef = useRef(false)
   const setTabPreviewNode = useCallback((node: HTMLDivElement | null): void => {
     previewRef.current = node
   }, [])
   const endTabFollow = useCallback((): void => {
     liftedRef.current = undefined
+    viewportRef.current = undefined
+    isTabOutsideRef.current = false
+    hasLeftRef.current = false
     tracker.clear()
   }, [tracker])
   const followTab = useCallback(
     (event: PointerEvent, data: unknown, start: PointerCoordinates): void => {
+      if (viewportRef.current === undefined) {
+        viewportRef.current = window.api?.ownership?.dropTarget
+          ? { width: window.innerWidth, height: window.innerHeight }
+          : null
+      }
+      const viewport = viewportRef.current
+      const { clientX: x, clientY: y } = event
+      const outside =
+        viewport !== null &&
+        event.pointerType !== 'touch' &&
+        !(x >= 0 && y >= 0 && x < viewport.width && y < viewport.height)
+      isTabOutsideRef.current = outside
+      // A tab that never left reorders and splits as always, at no extra cost.
+      if (!outside && !hasLeftRef.current) {
+        return
+      }
+      hasLeftRef.current = true
       if (!isTabDragData(data)) {
         // The tab was closed while it was dragged.
         endTabFollow()
         return
       }
+      if (!outside) {
+        tracker.update(event, null)
+        return
+      }
       if (!liftedRef.current) {
         liftedRef.current = liftTab(previewRef.current, start)
       }
-      // Inside the window a tab reorders and splits as always; its copy is made only once it leaves.
-      const outside = isOutsideDropWindow(event.clientX, event.clientY)
-      tracker.update(event, tabDropHighlightSource(data), outside ? liftedRef.current : undefined)
+      tracker.update(event, tabDropHighlightSource(data), liftedRef.current)
     },
     [endTabFollow, tracker]
   )
@@ -65,5 +90,5 @@ export function useTabWindowDrag(): {
     },
     [tracker]
   )
-  return { setTabPreviewNode, followTab, dropTab, endTabFollow }
+  return { setTabPreviewNode, isTabOutsideRef, followTab, dropTab, endTabFollow }
 }

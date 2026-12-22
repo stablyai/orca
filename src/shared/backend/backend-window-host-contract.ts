@@ -173,6 +173,10 @@ export const BackendWindowHostActionSchema = lazyZodSchema(() =>
     z.object({ type: z.literal('moveFailed'), windowKey: s(), notice: cz(isFail) }),
     z.object({ type: z.literal('changed'), snapshot: cz(snap) }),
     z.object({
+      type: z.literal('transfers'),
+      workspaces: z.array(z.custom<WorkspaceIdentity>(str)).readonly()
+    }),
+    z.object({
       type: z.literal('titles'),
       titles: z.record(z.string(), z.string()),
       needsYou: z.array(z.object({ key: s(), ws: z.custom<WorkspaceIdentity>(str) }))

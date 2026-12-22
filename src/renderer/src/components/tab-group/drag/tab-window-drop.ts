@@ -1,4 +1,4 @@
-import { buildTabWindowMenuModel } from '@/components/tab-bar/pane-actions/tab-window-menu-model'
+import { findMovableTabOrGroup } from '@/components/tab-bar/pane-actions/tab-window-menu-model'
 import { moveTabToNewWindow, moveTabsToWindow } from '@/lib/workspace/ownership/tab-window-moves'
 import {
   dropOutsideWindow,
@@ -22,13 +22,8 @@ function describeDraggedTab(data: TabDragItemData): WindowDropTab | null {
   if (!tabs?.some((tab) => tab.id === tabId)) {
     return null
   }
-  const model = buildTabWindowMenuModel(getWindowOwnershipSnapshot(), {
-    scope: 'tab',
-    worktreeId,
-    groupId,
-    tabId
-  })
-  return model && { ...model.workspace, canMoveToNewWindow: model.canMoveToNewWindow }
+  const movable = findMovableTabOrGroup({ scope: 'tab', worktreeId, groupId, tabId })
+  return movable && { ...movable.workspace, canMoveToNewWindow: movable.canMoveToNewWindow }
 }
 
 /** Main draws the outline from this with the same plan the drop uses. */
