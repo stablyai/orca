@@ -2,7 +2,7 @@
 # Update the engine's launchd service: build, back up, migrate, restart, check. --dry-run only reports.
 set -euo pipefail
 
-usage="Usage: scripts/quibo-engine-update.sh [--checkout <folder>] [--dry-run | --force | --rollback <backup folder>]"
+usage="Usage: scripts/quibo-engine-update.sh [--checkout <folder>] [--branch <name>] [--dry-run | --force | --rollback <backup folder>]"
 label="${QUIBO_ENGINE_LABEL:-com.quibo.engine}"
 env_file="${QUIBO_ENGINE_ENV_FILE:-$HOME/Library/Application Support/Quibo Engine/engine.env}"
 plist="$HOME/Library/LaunchAgents/$label.plist"
@@ -13,6 +13,7 @@ engine=src/packages/quibo-engine
 host=src/packages/process-host
 timeout="${QUIBO_ENGINE_UPDATE_TIMEOUT:-120}"
 script="${BASH_SOURCE[0]:-}"
+branch=main
 dry_run=0
 blocked=0
 backup=""
@@ -44,7 +45,7 @@ print_rollback() {
     return 0
   fi
   echo "To go back to the previous engine:"
-  printf '  bash %q --checkout %q --rollback %q\n' "$backup/quibo-engine-update.sh" "$PWD" "$backup"
+  printf '  bash %q --checkout %q --branch %q --rollback %q\n' "$backup/quibo-engine-update.sh" "$PWD" "$branch" "$backup"
   if [[ -s "$backup/migrated" ]]; then
     echo "  This also restores the database backup; anything the engine saved since is only kept in a new dump."
   fi
@@ -369,13 +370,13 @@ update() {
   if ((dry_run)); then
     fetch_aside || die "cannot read origin/main."
     target="$(git -C "$work/repo" rev-parse refs/heads/target)"
-    git -C "$work/repo" merge-base --is-ancestor "$current" "$target" || refuse "main has commits that are not on origin."
+    git -C "$work/repo" merge-base --is-ancestor "$current" "$target" || refuse "$branch has commits that are not on origin/main."
     report "$current" "$target" "$work/repo"
     check_migrations "$target" "$work/repo"
   else
     git fetch origin main || die "git fetch failed."
     target="$(git rev-parse origin/main)"
-    git merge-base --is-ancestor "$current" "$target" || die "main has commits that are not on origin."
+    git merge-base --is-ancestor "$current" "$target" || die "$branch has commits that are not on origin/main."
     report "$current" "$target" .
     check_migrations "$target" .
   fi
@@ -470,9 +471,13 @@ main() {
     case "$1" in
       --force) force=1 ;;
       --dry-run) dry_run=1 ;;
-      --checkout | --rollback)
+      --checkout | --branch | --rollback)
         if [[ -z "${2:-}" ]]; then echo "$usage" >&2; return 2; fi
-        if [[ "$1" == --checkout ]]; then checkout="$2"; else rollback="$2"; fi
+        case "$1" in
+          --checkout) checkout="$2" ;;
+          --branch) branch="$2" ;;
+          --rollback) rollback="$2" ;;
+        esac
         shift
         ;;
       -h | --help) echo "$usage"; return 0 ;;
@@ -500,7 +505,7 @@ main() {
   grep -qF ">$PWD/$engine/dist/service/main.js<" "$plist" ||
     die "the service does not run from this checkout ($PWD). Use --checkout."
   [[ -f "$engine/dist/service/env-file.js" ]] || die "the engine is not built in this checkout."
-  [[ "$(git branch --show-current)" == main ]] || refuse "check out main first."
+  [[ "$(git branch --show-current)" == "$branch" ]] || refuse "the checkout is not on branch $branch. Check it out, or name the service's branch with --branch."
   [[ -z "$(git status --porcelain)" ]] || refuse "the checkout has local changes."
 
   trap cleanup EXIT

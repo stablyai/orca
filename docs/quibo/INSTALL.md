@@ -264,6 +264,15 @@ From the `quibo` folder (the one the service runs from), with a clean `main`:
 scripts/quibo-engine-update.sh
 ```
 
+If that folder is on another branch, because `main` is checked out in another worktree, name the branch:
+
+```sh
+scripts/quibo-engine-update.sh --branch orcad-run
+```
+
+The target is still `origin/main`, and the branch is fast-forwarded to it, so it must have no commits of
+its own. The printed rollback command names the same branch.
+
 Add `--dry-run` first to see what would change. What it does, and how to go back, is in
 [Update the service](ENGINE-SETUP.md#update-the-service).
 
