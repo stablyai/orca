@@ -140,3 +140,46 @@ export const QuiboActionResultSchema = lazyZodSchema(() =>
     error: z.string().optional()
   })
 )
+
+const QuiboUsageGroupsSchema = lazyZodSchema(() =>
+  z.array(
+    z.object({
+      /** Ticket id, model, agent, or the week's Monday in UTC (YYYY-MM-DD). Null for an unknown model. */
+      key: z.string().nullable(),
+      sessions: z.number(),
+      /** Sessions the numbers below leave out, in whole or in part. */
+      unknownSessions: z.number(),
+      /** Null, never 0, when no session in the group has a known value. */
+      tokens: z
+        .object({
+          input: z.number(),
+          output: z.number(),
+          cacheRead: z.number(),
+          cacheWrite: z.number()
+        })
+        .nullable(),
+      cost: z.number().nullable()
+    })
+  )
+)
+
+/** One grouping as the engine returns it. */
+export const QuiboEngineUsageSchema = lazyZodSchema(() =>
+  z.object({ currency: z.literal('USD'), totals: QuiboUsageGroupsSchema })
+)
+
+export const QuiboUsageReportSchema = lazyZodSchema(() =>
+  z.discriminatedUnion('status', [
+    z.object({
+      status: z.literal('ready'),
+      currency: z.literal('USD'),
+      ticket: QuiboUsageGroupsSchema,
+      agent: QuiboUsageGroupsSchema,
+      model: QuiboUsageGroupsSchema,
+      week: QuiboUsageGroupsSchema
+    }),
+    /** The engine or the computer does not have this call yet. */
+    z.object({ status: z.literal('needs-update'), part: z.enum(['engine', 'computer']) }),
+    z.object({ status: z.literal('unavailable'), error: z.string() })
+  ])
+)

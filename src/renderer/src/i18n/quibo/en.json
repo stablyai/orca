@@ -4644,7 +4644,8 @@
         "noMatches": "No tickets match these filters",
         "clearFilters": "Clear filters",
         "empty": "No tickets in {{organisation}}",
-        "emptyHint": "Tickets appear here once this organisation’s engine has them."
+        "emptyHint": "Tickets appear here once this organisation’s engine has them.",
+        "tabCosts": "Costs"
       },
       "connectOrganisation": {
         "title": "Connect an organisation",
@@ -4662,6 +4663,44 @@
         "computerDescription": "Pair a computer that already runs Quibo and use its organisations. You need its access link.",
         "computerAction": "Connect computer",
         "remoteHint": "To add an organisation to {{computer}}, open Quibo on that computer."
+      },
+      "costs": {
+        "thisWeek": "This week",
+        "fourWeeks": "Last 4 weeks",
+        "allTime": "All",
+        "quotaAccount": "Claude account in use on {{computer}}",
+        "columnCost": "Cost (USD)",
+        "columnSessions": "Sessions",
+        "input": "Input tokens",
+        "output": "Output tokens",
+        "cacheRead": "Cache read",
+        "cacheWrite": "Cache write",
+        "unknownSessions_one": "{{count}} of {{total}} sessions has unknown usage or price. The numbers leave out what is not known, so the real totals may be higher.",
+        "unknownSessions_other": "{{count}} of {{total}} sessions have unknown usage or price. The numbers leave out what is not known, so the real totals may be higher.",
+        "offlineHint": "Its costs are not shown.",
+        "loading": "Loading costs…",
+        "engineNeedsUpdate": "The engine needs a newer version",
+        "engineNeedsUpdateHint": "The {{organisation}} engine used by {{computer}} cannot report costs yet. Update it to see them.",
+        "computerNeedsUpdate": "{{computer}} needs a newer version",
+        "computerNeedsUpdateHint": "Quibo on that computer cannot report costs yet. Update it to see them.",
+        "unavailable": "Could not read costs from {{computer}}",
+        "unavailableHint": "Press Refresh to try again.",
+        "empty": "No agent sessions recorded yet",
+        "emptyPeriod": "No agent sessions recorded in this period",
+        "emptyHint": "The engine records a session’s tokens and cost when its run ends.",
+        "modelHint": "A session that used several models is counted under each of them.",
+        "period": "Period",
+        "breakdown": "Group by",
+        "priceNote": "US dollars at API list prices, not what a subscription charges. Weeks start on Monday, UTC.",
+        "quota": "Claude limits",
+        "perComputer": "Each computer is shown on its own. Computers that share a database list the same sessions, so do not add them up.",
+        "atLeast": "At least {{cost}}",
+        "byTicket": "Ticket",
+        "byAgent": "Agent",
+        "byModel": "Model",
+        "byWeek": "Week",
+        "unknownModel": "Unknown model",
+        "columnUnknown": "Unknown"
       }
     }
   }

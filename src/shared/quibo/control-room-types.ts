@@ -9,7 +9,8 @@ import type {
   QuiboOrgSnapshotSchema,
   QuiboOrgSummarySchema,
   QuiboProjectSummarySchema,
-  QuiboTopProcessSchema
+  QuiboTopProcessSchema,
+  QuiboUsageReportSchema
 } from './control-room-schemas'
 
 export type QuiboOrgSummary = z.infer<typeof QuiboOrgSummarySchema>
@@ -22,3 +23,7 @@ export type QuiboOrgSnapshot = z.infer<typeof QuiboOrgSnapshotSchema>
 export type QuiboTopProcess = z.infer<typeof QuiboTopProcessSchema>
 export type QuiboMachineHealth = z.infer<typeof QuiboMachineHealthSchema>
 export type QuiboActionResult = z.infer<typeof QuiboActionResultSchema>
+export type QuiboUsageReport = z.infer<typeof QuiboUsageReportSchema>
+export type QuiboUsageReady = Extract<QuiboUsageReport, { status: 'ready' }>
+export type QuiboUsageGrouping = 'ticket' | 'agent' | 'model' | 'week'
+export type QuiboUsageGroup = QuiboUsageReady[QuiboUsageGrouping][number]

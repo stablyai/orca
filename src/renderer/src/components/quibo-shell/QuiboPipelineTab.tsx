@@ -103,7 +103,13 @@ function usePipelineRows({
   return { computers, rows, unknown }
 }
 
-function OfflineNotice({ entry }: { entry: QuiboPipelineComputer }): React.JSX.Element {
+export function QuiboFactoryOfflineNotice({
+  entry,
+  hint
+}: {
+  entry: QuiboPipelineComputer
+  hint: string
+}): React.JSX.Element {
   const t = useTranslate()
   const computer = formatComputerName(entry.name)
   return (
@@ -118,7 +124,7 @@ function OfflineNotice({ entry }: { entry: QuiboPipelineComputer }): React.JSX.E
       </div>
       <div className="mt-0.5 text-muted-foreground">
         {entry.error ? `${entry.error} ` : null}
-        {t('quibo.shell.factory.engineOfflineHint', 'Its tickets are not shown.')}
+        {hint}
       </div>
     </div>
   )
@@ -175,10 +181,11 @@ export function QuiboPipelineTab({
   onOpenUrl,
   onOpenWorkspace,
   onOpenCloudSession,
+  initialSearch = '',
   ...data
-}: QuiboPipelineTabProps): React.JSX.Element {
+}: QuiboPipelineTabProps & { initialSearch?: string }): React.JSX.Element {
   const t = useTranslate()
-  const [filter, setFilter] = useState(NO_PIPELINE_FILTER)
+  const [filter, setFilter] = useState({ ...NO_PIPELINE_FILTER, search: initialSearch })
   const [limit, setLimit] = useState(PAGE_SIZE)
   const { computers, rows, unknown } = usePipelineRows(data)
   const shown = filterPipeline(rows, filter)
@@ -241,7 +248,11 @@ export function QuiboPipelineTab({
       </div>
 
       {offline.map((entry) => (
-        <OfflineNotice key={entry.computer.id} entry={entry} />
+        <QuiboFactoryOfflineNotice
+          key={entry.computer.id}
+          entry={entry}
+          hint={t('quibo.shell.factory.engineOfflineHint', 'Its tickets are not shown.')}
+        />
       ))}
       {unknown > 0 ? (
         <p className="text-xs text-muted-foreground">

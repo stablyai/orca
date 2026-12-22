@@ -81,6 +81,14 @@ is not known. PR, CI and review appear for tickets with an open workspace, and t
 with a recorded cloud session. A dash means there is no data. The row links to what is known: source card,
 branch, PR, CI run, and the terminal or cloud session.
 
+**Costs** shows the tokens and cost of agent sessions, for this week, the last 4 weeks or all time, by
+ticket, agent, model or week. Click a ticket to find it in **Pipeline**.
+
+- Costs are US dollars at API list prices, not what a subscription charges.
+- **Unknown** counts sessions whose usage or price is missing. The numbers leave that part out.
+- **Needs a newer version** means the engine, or Quibo on that computer, cannot report costs yet.
+- Claude limits show the account in use on each computer, when Quibo knows them.
+
 ### Automations
 
 Jobs that run on a schedule. Press **New Automation** or start from a template. **Runs** shows past runs.
@@ -108,7 +116,8 @@ tickets and approvals, and shows one health card per computer. Click a card titl
 
 Home, **Needs you**, its badges, **Factory** and the Fleet Tree combine computers. An item that two computers get
 from the same engine is listed and counted once. Approve and Resume act on the computer the item came
-from. **Tasks** uses a single computer: the first remote one, or this one if there is none.
+from. **Costs** shows each computer on its own, because computers that share a database list the same
+sessions. **Tasks** uses a single computer: the first remote one, or this one if there is none.
 
 ## Status bar and health
 

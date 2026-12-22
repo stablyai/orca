@@ -23,7 +23,7 @@ import { readOrgWorkerCap, totalWorkerCap } from './worker-cap'
 const NEEDS_HUMAN_STATUSES = new Set(['needs-approval', 'needs-owner'])
 const DONE_STATUSES = new Set(['done', 'cancelled'])
 
-function friendlyEngineError(error: unknown): string {
+export function friendlyEngineError(error: unknown): string {
   if (error instanceof EngineClientError) {
     return error.message
   }
@@ -89,7 +89,7 @@ export async function listQuiboOrgs(userDataPath?: string): Promise<QuiboOrgSumm
   return Promise.all(orgs.map((org) => probeOrgSummary(org)))
 }
 
-async function resolveOrg(
+export async function resolveOrg(
   orgName: string,
   userDataPath?: string
 ): Promise<ConfiguredQuiboOrg | null> {

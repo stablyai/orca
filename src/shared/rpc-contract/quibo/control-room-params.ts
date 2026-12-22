@@ -23,6 +23,15 @@ export const QuiboLaunchTicketParams = lazyZodSchema(() =>
   })
 )
 
+export const QuiboGetUsageParams = lazyZodSchema(() =>
+  z.object({
+    orgName: z.string().min(1),
+    /** Compared with when a session ended; everything when omitted. */
+    from: z.iso.datetime().optional()
+  })
+)
+
 export type QuiboGetOrgSnapshotArgs = z.infer<typeof QuiboGetOrgSnapshotParams>
 export type QuiboDecideApprovalArgs = z.infer<typeof QuiboDecideApprovalParams>
 export type QuiboLaunchTicketArgs = z.infer<typeof QuiboLaunchTicketParams>
+export type QuiboGetUsageArgs = z.infer<typeof QuiboGetUsageParams>

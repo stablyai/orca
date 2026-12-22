@@ -448,6 +448,10 @@
         "count_one": "{{count}} computer",
         "count_other": "{{count}} computers"
       },
+      "costs": {
+        "unknownSessions_one": "{{count}} of {{total}} sessions has unknown usage or price. The numbers leave out what is not known, so the real totals may be higher.",
+        "unknownSessions_other": "{{count}} of {{total}} sessions have unknown usage or price. The numbers leave out what is not known, so the real totals may be higher."
+      },
       "factory": {
         "unknownStatus_one": "{{count}} ticket has a status this version does not know, so it is not shown.",
         "unknownStatus_other": "{{count}} tickets have a status this version does not know, so they are not shown."
