@@ -1,3 +1,4 @@
+import { parsePullRequestBotPost } from '../../../../../../shared/native-chat/transcript/notices/native-chat-pull-request-bot-post'
 import { useContext } from 'react'
 import { hostCopyStatusRowText } from '@/lib/host-copy/host-copy-text'
 import { NativeChatGoalCheckNotice } from './NativeChatGoalCheckNotice'
@@ -132,13 +133,10 @@ export function NativeChatNoticeRow({
     )
   }
   if (block.presentation === PULL_REQUEST_BOT_POST_PRESENTATION) {
-    return (
-      <NativeChatPullRequestBotPostLine
-        text={block.text}
-        messageId={messageId}
-        timestamp={timestamp}
-      />
-    )
+    const post = parsePullRequestBotPost(block.text, messageId)
+    if (post) {
+      return <NativeChatPullRequestBotPostLine post={post} timestamp={timestamp} />
+    }
   }
   const look = nativeChatNoticeLook(block, messageId)
   if (look.kind === 'forked-from') {

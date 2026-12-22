@@ -2,6 +2,14 @@ import { parseAgentJournalItemKey } from '../../../agent-session/journal/agent-s
 
 type BotPostKind = 'comment' | 'review' | 'inline comment'
 
+export type PullRequestBotPost = { kind: BotPostKind; author: string; pr: string; href: string }
+
+const POST_FRAGMENT: Record<BotPostKind, RegExp> = {
+  comment: /^#issuecomment-\d+$/u,
+  review: /^#pullrequestreview-\d+$/u,
+  'inline comment': /^#discussion_r\d+$/u
+}
+
 const BOT_POST_ID = /^pr-review:([^/]+)\/([^/]+)\/([^/#]+)#(\d+):.+$/u
 const BOT_POST_TEXT =
   /^New (comment|review|inline comment) by ([\w[\]-]+) on ([\w.-]+#\d+)\.\n(https:\/\/[^\s]+)$/u
@@ -9,7 +17,7 @@ const BOT_POST_TEXT =
 export function parsePullRequestBotPost(
   text: string,
   itemId: string | undefined
-): { kind: BotPostKind; author: string; pr: string; href: string } | null {
+): PullRequestBotPost | null {
   const identity = itemId ? parseAgentJournalItemKey(itemId) : null
   const key = identity?.provider === 'orca' ? BOT_POST_ID.exec(identity.clientMessageId) : null
   const match = BOT_POST_TEXT.exec(text)
@@ -33,6 +41,7 @@ export function parsePullRequestBotPost(
       !url.password &&
       url.host.toLowerCase() === host &&
       url.pathname.toLowerCase() === `/${owner}/${repo}/pull/${number}` &&
+      POST_FRAGMENT[kind].test(url.hash) &&
       pr.toLowerCase() === `${repo}#${number}`
       ? { kind, author, pr, href }
       : null

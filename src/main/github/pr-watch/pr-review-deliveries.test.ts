@@ -7,12 +7,35 @@ import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent
 import { parsePullRequestBotPost } from '../../../shared/native-chat/transcript/notices/native-chat-pull-request-bot-post'
 import { runJournalTransaction } from '../../native-chat/agent-session-journal/database/journal-database'
 import SyncDatabase from '../../sqlite/sync-database'
-import { observePRReviewPosts, readPRReviewObservations } from './pr-review-observations'
+import { readPRReviewObservations } from './pr-review-observations'
 import { applyPRWatchStorage, readPRWatchStorage } from './pr-watch-storage'
 import { ensurePRWatchTables, insertPRChatAction } from './pr-watch-tables'
+import { recordPRChatAction } from './pr-head-evaluation'
+import { PRWatchService } from './pr-watch-service'
+import type {
+  PRWatchEffect,
+  PRWatchEffectValues,
+  PRWatchRead,
+  PRWatchReadValues,
+  PRWatchStorage
+} from './pr-watch-storage'
+import * as refresh from '../pull-requests/refresh/pr-refresh-coordinator'
+import { PRRefreshQueue } from '../pull-requests/refresh/pr-refresh-queue'
+import {
+  prWatchQueueKey,
+  schedulePRWatchEntry
+} from '../pull-requests/refresh/pr-refresh-watch-jobs'
+import type { PRRefreshOutcome } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 
 vi.mock('../../git/command-runner/hosted-cli/gh-exec-file', () => ({
   ghExecFileAsync: vi.fn()
+}))
+
+vi.mock('../pull-requests/refresh/pr-refresh-coordinator', () => ({
+  addPRRefreshOutcomeObserver: vi.fn(),
+  setPRWatchJobHooks: vi.fn(),
+  schedulePRWatchRead: vi.fn(),
+  cancelPRWatchRead: vi.fn()
 }))
 
 const postedAt = '2026-01-02T00:00:00Z'
@@ -172,60 +195,139 @@ it('keeps one outbox entry per owning chat after editing a post and reopening th
   }
 })
 
-it('only opens a bot notice URL for the PR identified by the saved journal item', () => {
+it.each([
+  { kind: 'comment', fragment: 'issuecomment-123' },
+  { kind: 'review', fragment: 'pullrequestreview-123' },
+  { kind: 'inline comment', fragment: 'discussion_r123' }
+])('links a $kind only to the identified PR and post type', ({ kind, fragment }) => {
   const itemId = agentJournalItemKey({
     provider: 'orca',
     clientMessageId: 'pr-review:github.com/example/orca#12:comment-id'
   })
-  const text =
-    'New comment by review-bot[bot] on orca#12.\nhttps://github.com/example/orca/pull/12#issuecomment-123'
+  const href = `https://github.com/example/orca/pull/12#${fragment}`
+  const text = `New ${kind} by review-bot[bot] on orca#12.\n${href}`
   expect(parsePullRequestBotPost(text, itemId)).toEqual({
-    kind: 'comment',
+    kind,
     author: 'review-bot[bot]',
     pr: 'orca#12',
-    href: 'https://github.com/example/orca/pull/12#issuecomment-123'
+    href
   })
   expect(parsePullRequestBotPost(text.replace('github.com/', 'example.com/'), itemId)).toBeNull()
   expect(parsePullRequestBotPost(text.replace('/pull/12', '/pull/13'), itemId)).toBeNull()
+  expect(parsePullRequestBotPost(text.replace(fragment, 'conversation'), itemId)).toBeNull()
+  expect(parsePullRequestBotPost(text.replace(`#${fragment}`, ''), itemId)).toBeNull()
 })
 
-it('distinguishes a failed final scan from a successful empty scan', async () => {
-  const response = JSON.stringify({
-    data: {
-      repository: {
-        pullRequest: { comments: page([]), reviews: page([]), reviewThreads: page([]) }
-      }
-    }
-  })
+it('requeues a settled watch after a failed scan and ends it after a successful empty scan', async () => {
   vi.mocked(ghExecFileAsync)
     .mockRejectedValueOnce(new Error('GitHub read timed out'))
-    .mockResolvedValueOnce({ stdout: response, stderr: '' })
-  const watch = {
-    candidate: {
-      cacheKey: 'pr-watch::checkout::12',
-      repoId: 'example',
-      repoKind: 'git' as const,
-      repoPath: process.cwd(),
-      branch: 'test',
-      linkedPRNumber: 12,
-      connectionId: null
+    .mockResolvedValueOnce({
+      stdout: JSON.stringify({
+        data: {
+          repository: {
+            pullRequest: { comments: page([]), reviews: page([]), reviewThreads: page([]) }
+          }
+        }
+      }),
+      stderr: ''
+    })
+  const queue = new PRRefreshQueue(() => {})
+  vi.mocked(refresh.schedulePRWatchRead).mockImplementation((job, candidate, dueAt) => {
+    schedulePRWatchEntry(queue, job, candidate, dueAt, false)
+  })
+  vi.mocked(refresh.cancelPRWatchRead).mockImplementation((job) =>
+    queue.delete(prWatchQueueKey(job))
+  )
+  let observe: Parameters<typeof refresh.addPRRefreshOutcomeObserver>[0] | undefined
+  vi.mocked(refresh.addPRRefreshOutcomeObserver).mockImplementation((callback) => {
+    observe = callback
+    return () => {
+      observe = undefined
+    }
+  })
+  const db = new SyncDatabase(':memory:')
+  const database: PRWatchStorage = {
+    readOnly: false,
+    isClosed: false,
+    async read<O extends PRWatchRead>(operation: O): Promise<PRWatchReadValues[O['kind']]> {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: use the worker's dispatcher for this exact operation.
+      return readPRWatchStorage(db, operation) as PRWatchReadValues[O['kind']]
+    },
+    async write<O extends PRWatchEffect>(operation: O): Promise<PRWatchEffectValues[O['kind']]> {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: use the worker's dispatcher for this exact operation.
+      return runJournalTransaction(db, () =>
+        applyPRWatchStorage(db, operation)
+      ) as PRWatchEffectValues[O['kind']]
     }
   }
-  const unexpectedDatabaseCall = async () => {
-    throw new Error('This scan should not modify the outbox')
-  }
-  const deps = {
-    database: {
-      readOnly: false,
-      isClosed: false,
-      read: unexpectedDatabaseCall,
-      write: unexpectedDatabaseCall
-    },
-    logger: { warn: () => {} }
-  }
+  let now = postTime
+  const service = new PRWatchService({
+    database,
+    chatWorkspace: async () => ({
+      repoId: 'orca',
+      repoKind: 'git',
+      repoPath: process.cwd(),
+      checkoutPath: process.cwd(),
+      branch: 'work',
+      connectionId: null
+    }),
+    chatExists: () => true,
+    openJournal: () => null,
+    chatFence: () => null,
+    logger: { warn: () => {} },
+    now: () => now
+  })
+  const headSha = 'a'.repeat(40)
   const prKey = 'github.example.test/example/orca#12'
-  expect(await observePRReviewPosts(prKey, watch, true, postTime, deps, () => true)).toBeNull()
-  expect(
-    await observePRReviewPosts(prKey, watch, true, postTime + 120_000, deps, () => true)
-  ).toEqual([])
+  const queueKey = prWatchQueueKey({ prKey })
+  const outcome: PRRefreshOutcome = {
+    kind: 'found',
+    fetchedAt: postTime,
+    pr: {
+      number: 12,
+      title: 'Review watch',
+      state: 'merged',
+      url: 'https://github.example.test/example/orca/pull/12',
+      updatedAt: postedAt,
+      mergeable: 'MERGEABLE',
+      checksStatus: 'success',
+      checksFinal: true,
+      headSha,
+      prRepo: { host: 'github.example.test', owner: 'example', repo: 'orca' }
+    }
+  }
+  try {
+    ensurePRWatchTables(db)
+    runJournalTransaction(db, () =>
+      recordPRChatAction(db, {
+        chatId: 'owner-chat',
+        anchor: { itemId: 'push', revision: 1 },
+        forgeHost: 'github.example.test',
+        owner: 'example',
+        repo: 'orca',
+        number: 12,
+        kind: 'pushed',
+        headSha,
+        observedAt: now
+      })
+    )
+    await service.start()
+    const initial = queue.get(queueKey)
+    if (!initial || !observe) {
+      throw new Error('Expected a watch for the saved owning chat')
+    }
+    queue.delete(queueKey)
+    observe(initial.candidate, outcome, [])
+    await vi.waitFor(() => expect(queue.get(queueKey)?.dueAt).toBe(postTime + 120_000))
+    expect(readPRWatchStorage(db, { kind: 'heads', prKey })).toHaveLength(1)
+
+    now += 120_000
+    queue.delete(queueKey)
+    observe(initial.candidate, { ...outcome, fetchedAt: now }, [])
+    await vi.waitFor(() => expect(readPRWatchStorage(db, { kind: 'heads', prKey })).toEqual([]))
+    expect(queue.get(queueKey)).toBeUndefined()
+  } finally {
+    service.stop()
+    db.close()
+  }
 })

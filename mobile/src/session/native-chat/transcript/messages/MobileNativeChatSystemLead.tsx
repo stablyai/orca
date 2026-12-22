@@ -1,3 +1,4 @@
+import { parsePullRequestBotPost } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-pull-request-bot-post'
 import * as Chat from '../../../../../../src/shared/native-chat/native-chat-types'
 import { CODEX_BROWSER_COMPLETION_PRESENTATION } from '../../../../../../src/shared/agent-session/journal/codex-browser-completion'
 import {
@@ -39,15 +40,17 @@ export function MobileNativeChatSystemLead({
     )
   }
   if (first?.type === 'text' && first.presentation === PULL_REQUEST_BOT_POST_PRESENTATION) {
-    return (
-      <MobileNativeChatPullRequestBotPostLine
-        text={first.text}
-        messageId={message.id}
-        timestamp={message.timestamp}
-        fontScale={fontScale}
-        onLongPress={onLongPress}
-      />
-    )
+    const post = parsePullRequestBotPost(first.text, message.id)
+    if (post) {
+      return (
+        <MobileNativeChatPullRequestBotPostLine
+          post={post}
+          timestamp={message.timestamp}
+          fontScale={fontScale}
+          onLongPress={onLongPress}
+        />
+      )
+    }
   }
   if (first?.type === 'text' && first.presentation === CODEX_BROWSER_COMPLETION_PRESENTATION) {
     return (
