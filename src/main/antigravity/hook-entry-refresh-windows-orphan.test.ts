@@ -71,14 +71,34 @@ const expectedCommand = (event: AntigravityEvent): string => {
   return `C:\\Windows\\System32\\cmd.exe /d /v:off /c if exist ${script} (call ${script} 2^>nul ^|^| exit /b 0)${fallback}`
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null
+
+const getBundle = (raw: string): Record<string, unknown> => {
+  const parsed: unknown = JSON.parse(raw)
+  if (!isRecord(parsed) || !isRecord(parsed['orca-status'])) {
+    throw new Error('Expected orca-status bundle object')
+  }
+  return parsed['orca-status']
+}
+
 const listEventCommands = (bundle: Record<string, unknown>, event: AntigravityEvent): string[] => {
-  const definitions = (bundle[event.eventName] ?? []) as {
-    command?: string
-    hooks?: { command: string }[]
-  }[]
-  return event.schema === 'tool'
-    ? definitions.flatMap((def) => (def.hooks ?? []).map((hook) => hook.command))
-    : definitions.map((def) => def.command ?? '')
+  const definitions = bundle[event.eventName]
+  if (!Array.isArray(definitions)) {
+    return []
+  }
+  if (event.schema === 'tool') {
+    return definitions.flatMap((def) =>
+      isRecord(def) && Array.isArray(def.hooks)
+        ? def.hooks.map((hook) =>
+            isRecord(hook) && typeof hook.command === 'string' ? hook.command : ''
+          )
+        : []
+    )
+  }
+  return definitions.map((def) =>
+    isRecord(def) && typeof def.command === 'string' ? def.command : ''
+  )
 }
 
 function seed(raw: string): void {
@@ -153,10 +173,7 @@ describe('Antigravity Windows startup refresh and upgrade', () => {
       await service.refreshManagedScripts()
       expect(existsSync(join(home.dir, '.orca', 'agent-hooks'))).toBe(false)
       const hooksAfterRefresh = readFileSync(configPath(), 'utf8')
-      const refreshedBundle = JSON.parse(hooksAfterRefresh)['orca-status'] as Record<
-        string,
-        unknown
-      >
+      const refreshedBundle = getBundle(hooksAfterRefresh)
       const expectedByEvent = Object.fromEntries(
         ANTIGRAVITY_EVENTS.map((ev) => [ev.eventName, expectedCommand(ev)])
       )
@@ -189,9 +206,7 @@ describe('Antigravity Windows startup refresh and upgrade', () => {
 
       // Install deduplicates mixed duplicates to one owned command per event (counting commands, not definitions).
       expect((await service.install()).state).toBe('installed')
-      const installedBundle = JSON.parse(readFileSync(configPath(), 'utf8'))[
-        'orca-status'
-      ] as Record<string, unknown>
+      const installedBundle = getBundle(readFileSync(configPath(), 'utf8'))
       for (const ev of ANTIGRAVITY_EVENTS) {
         const commands = listEventCommands(installedBundle, ev)
         const owned = commands.filter((c) => c !== userEditedPreTool && c !== 'echo user-stop')

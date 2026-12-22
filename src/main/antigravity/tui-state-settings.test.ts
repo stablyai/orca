@@ -9,9 +9,9 @@ import type * as Os from 'node:os'
 import type * as ScriptPath from '../agent-hooks/installation/scripts/managed-hook-script-path'
 import type * as ScriptRefresh from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 
-const testPaths = vi.hoisted(() => ({
-  dir: null as string | null,
-  winCmdScriptPath: null as string | null
+const testPaths = vi.hoisted((): { dir: string | null; winCmdScriptPath: string | null } => ({
+  dir: null,
+  winCmdScriptPath: null
 }))
 
 vi.mock('node:os', async (original) => {
@@ -163,7 +163,7 @@ it.skipIf(process.platform === 'win32')(
   }
 )
 
-it('replaces a v1.4.319 quoted Windows title and statusLine once on normal install, and a second install writes nothing', async () => {
+it('replaces a v1.4.319 quoted Windows title and statusLine once on normal install, and a second install skips rewriting settings.json', async () => {
   const prevPlatform = process.platform
   const prevRoot = process.env.SystemRoot
   Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
