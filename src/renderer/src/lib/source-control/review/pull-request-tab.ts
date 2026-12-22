@@ -163,7 +163,9 @@ export function usePinnedChecksPanelHostTarget(
     [...OWNER_FIELDS, ...ACTIVE_OWNER_FIELDS, 'openFiles'],
     (state) => {
       const file = state.openFiles.find((entry) => entry.id === pullRequestTabId(host.worktreeId))
-      const executionHostId = file?.operationProvenance?.generation.route.executionHostId
+      const executionHostId =
+        file?.operationProvenance?.generation.route.executionHostId ??
+        file?.sourceControlOwnerHostId
       const scope = selectPullRequestTabScope(state, host.worktreeId, executionHostId ?? undefined)
       return scope && (!file || !sourceControlTabRouteConflicts(file, scope))
         ? scope.worktree
@@ -261,6 +263,7 @@ export function openPullRequestTab(
       relativePath: label,
       worktreeId,
       runtimeEnvironmentId: scope.route.runtimeEnvironmentId,
+      sourceControlOwnerHostId: scope.route.executionHostId ?? undefined,
       language: 'plaintext',
       operationProvenance: {
         generation: captureWorktreeOperationGenerationSnapshot(scope.route),

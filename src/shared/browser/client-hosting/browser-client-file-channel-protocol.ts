@@ -115,6 +115,7 @@ export type BrowserClientFileChannelBeginParams = z.infer<
 
 export const BrowserClientFileChannelAbortParams = lazyZodSchema(() =>
   FileChannelPageAuthority.extend({
-    transferId: Identity
+    transferId: Identity,
+    cancelHandoff: z.literal(true).optional()
   })
 )

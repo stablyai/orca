@@ -264,7 +264,8 @@ export class BrowserClientDownloadRelay {
     await this.options.transport
       .request(BROWSER_CLIENT_FILE_CHANNEL_ABORT_METHOD, {
         ...fileChannelAuthority(page),
-        transferId: transfer.transferId
+        transferId: transfer.transferId,
+        cancelHandoff: true
       })
       .catch(() => undefined)
   }

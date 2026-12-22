@@ -18,6 +18,22 @@ export type ClientDownloadSink = {
   abort(): Promise<void>
 }
 
+export type Pending = {
+  key: string
+  start: ClientDownloadStart
+  claim: ClientDownloadClaim
+  chunks: Buffer[]
+  sink: ClientDownloadSink | null
+  received: number
+  tooLarge: boolean
+  canceled: boolean
+  confirmationPending?: boolean
+  retired: boolean
+  handedOver: boolean
+  operations: Promise<void>
+  onSettled: () => void
+}
+
 type ClientDownloadClaimBase = {
   maxBytes: number
   /** Shown on the desktop as where the download went. */

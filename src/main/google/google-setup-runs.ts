@@ -72,7 +72,8 @@ export class GoogleSetupRuns {
   private readonly file = new GoogleSetupRunFile(
     () => this.path(),
     () => readFileSync(this.path(), 'utf-8'),
-    (run) => this.listeners.forEach((listener) => listener(run))
+    (run) => this.listeners.forEach((listener) => listener(run)),
+    () => this.now()
   )
   private readonly listeners = new Set<(run: GoogleSetupRun) => void>()
   private readonly forgetListeners = new Set<(botId: string) => void>()
@@ -80,11 +81,14 @@ export class GoogleSetupRuns {
   constructor(
     private readonly path: () => string = () =>
       join(dirname(getDataFile()), 'orca-google-setup-runs.json'),
-    private readonly now: () => number = Date.now
+    private readonly now: () => number = () => Date.now()
   ) {}
 
+  readonly isLoaded = this.file.isLoaded.bind(this.file)
   readonly load = this.file.load.bind(this.file)
+  readonly tryLoad = this.file.tryLoad.bind(this.file)
   readonly list = this.file.list.bind(this.file)
+  readonly listActive = this.file.listActive.bind(this.file)
   readonly requireSaved = this.file.requireSaved.bind(this.file)
   readonly trackDelivery = this.file.trackDelivery.bind(this.file)
   readonly settled = this.file.settled.bind(this.file)
@@ -144,15 +148,15 @@ export class GoogleSetupRuns {
     }
   }
 
-  /** Called after every change, with the run as saved. */
-  onChange(listener: (run: GoogleSetupRun) => void, replay?: 'on-recovery'): () => void {
+  /** Called after every change, with the run as saved. When `replay` is `'on-load'`, also
+   *  replays saved runs once the store loads (including after a transient read failure). */
+  onChange(listener: (run: GoogleSetupRun) => void, replay?: 'on-load'): () => void {
     this.listeners.add(listener)
-    if (replay && this.file.retryListeners) {
-      this.file.retryListeners.add(listener)
-      void this.load().catch(() => undefined)
+    if (replay && !this.file.isLoaded()) {
+      this.file.initialListeners.add(listener)
     }
     return () => {
-      this.file.retryListeners?.delete(listener)
+      this.file.initialListeners.delete(listener)
       this.listeners.delete(listener)
     }
   }

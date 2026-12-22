@@ -5,28 +5,13 @@
 import {
   type ClientDownloadStart,
   type ClientDownloadClaimant,
-  type ClientDownloadSink,
+  type Pending,
   type ClientDownloadClaim,
   type ClaimOutcome,
   type WriteResult,
   deliverClientDownload,
   confirmBufferedDownload
 } from './client-download-handoff'
-
-type Pending = {
-  key: string
-  start: ClientDownloadStart
-  claim: ClientDownloadClaim
-  chunks: Buffer[]
-  sink: ClientDownloadSink | null
-  received: number
-  tooLarge: boolean
-  canceled: boolean
-  retired: boolean
-  handedOver: boolean
-  operations: Promise<void>
-  onSettled: () => void
-}
 
 // A desktop that begins and then vanishes must not hold memory forever.
 const MAX_PENDING = 16
@@ -216,12 +201,14 @@ async function finish(
     pending.delete(entry.key)
     confirming.set(entry.key, entry)
     entry.handedOver = true
-    return confirmBufferedDownload(
+    const result = await confirmBufferedDownload(
       claim,
       download,
       () => !entry.canceled && isCurrent?.() !== false,
       () => retireEntry(entry)
     )
+    entry.confirmationPending = result.confirmationPending
+    return result
   }
   const taken = handOver(entry, download)
   if (entry.claim.confirmsTake) {
@@ -314,12 +301,16 @@ async function writeEntryChunk(
 export function abortClaimedClientDownload(
   browserPageId: string,
   transferId: string,
-  reason = 'the download was canceled.'
+  reason = 'the download was canceled.',
+  cancelHandoff = true
 ): boolean {
   const key = keyOf(browserPageId, transferId)
   const handoff = confirming.get(key)
   if (handoff) {
-    handoff.canceled = true
+    // Older desktops automatically abort a final acknowledgement with no destination.
+    if (cancelHandoff || !handoff.confirmationPending) {
+      handoff.canceled = true
+    }
     return true
   }
   const entry = pending.get(key)

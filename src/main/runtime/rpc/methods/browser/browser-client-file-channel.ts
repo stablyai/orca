@@ -193,7 +193,14 @@ export const BROWSER_CLIENT_FILE_CHANNEL_METHODS = [
     params: BrowserClientFileChannelAbortParams,
     handler: async (params, context) => {
       requireFileChannelPage(params, context)
-      if (abortClaimedClientDownload(params.browserPageId, params.transferId)) {
+      if (
+        abortClaimedClientDownload(
+          params.browserPageId,
+          params.transferId,
+          undefined,
+          params.cancelHandoff === true
+        )
+      ) {
         return { released: true }
       }
       const released = await getBrowserClientDownloadTransferStore(context.runtime).abort({
