@@ -14,7 +14,7 @@ import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import { requireStructuredHost } from './bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import type { BotActingTurn } from './bot-request-asker'
-import { mailRoot, mailTurnRan, ownRequestMail, peerAskTurn, rootOf } from './bot-group-mail-root'
+import { mailRoot, mailTurnRan, ownRequestMail, rootOf } from './bot-group-mail-root'
 
 export { recordGroupWorker } from './bot-group-worker-binding'
 export { wokenTurnOperation } from './bot-group-turn-operation'
@@ -177,12 +177,11 @@ export function reserveGroupMailTurn(
   const ownRequest = ownRequestMail(first, member)
   const fromItems = ownRequest === 'items'
   const asker = first.sourceSessionId === member.sessionId
-  // Mail settling what the member's turn started: a worker's report, or a paired computer's answer.
-  const mailFollowUp =
-    fromItems ||
-    (asker &&
-      first.targetSessionId === member.sessionId &&
-      mails.every((mail) => mail.type === 'worker_done' || peerAskTurn(groups, mail) !== null))
+  // Mail about the member's own work (its workers, items or a paired computer's answer), whatever its
+  // type: the finished reply posts where it ends, not under a request that newer posts may follow.
+  const mailFollowUp = roots.every(
+    (root) => root.sourceSessionId === member.sessionId && root.targetSessionId === member.sessionId
+  )
   const replay = groups.store.operationMessage(input.operationId)
   if (replay?.turns.some((turn) => turn.operationId === input.operationId)) {
     if (mailFollowUp && !replay.mailFollowUp) {

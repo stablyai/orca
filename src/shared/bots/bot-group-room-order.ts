@@ -61,11 +61,17 @@ export function botGroupRoomTimeline(
   const detached = new Set(placed.map(({ turn }) => turn.operationId))
   const handoffTo = (message: BotGroupMessage) =>
     message.id.startsWith('handoff:') ? message.id.slice(8, message.id.lastIndexOf(':')) : ''
-  const handoffs = groupedBy(
-    ordered.filter((message) => detached.has(handoffTo(message))),
-    handoffTo
-  )
-  const visible = ordered.filter((message) => !handoffs.has(handoffTo(message)))
+  // A hand-off follows the posted reply its chain started from, however many members it passed.
+  const chainReply = new Map([...detached].map((operationId) => [operationId, operationId]))
+  for (const message of messages) {
+    const reply = chainReply.get(handoffTo(message))
+    if (reply) {
+      message.turns.forEach(({ operationId }) => chainReply.set(operationId, reply))
+    }
+  }
+  const replyBefore = (message: BotGroupMessage) => chainReply.get(handoffTo(message))
+  const handoffs = groupedBy(ordered, replyBefore)
+  const visible = handoffs.get(undefined) ?? []
   const positions = new Map(visible.map(({ sequence }, index) => [sequence, index]))
   let position = 0
   for (const { sequence } of messages) {

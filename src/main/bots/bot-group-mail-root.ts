@@ -135,7 +135,7 @@ export function mailRoot(
 
 /** The room turn whose sent mail this mail answers: its reply, or the unpair notice on its
  *  thread. Such mail follows the turn that asked. */
-export function peerAskTurn(
+function peerAskTurn(
   groups: BotGroupRuntime,
   mail: Pick<MessageRow, 'thread_id' | 'reply_to'>
 ): string | null {
