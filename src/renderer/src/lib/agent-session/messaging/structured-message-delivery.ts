@@ -241,27 +241,44 @@ export function resolveStructuredMessageDelivery(
         return { kind: 'not-ready' }
       }
       if (!sameRuntimeTarget(current.runtime, targetRuntime)) {
-        return canReenter
-          ? resolveStructuredMessageDelivery(
-              worktreeId,
-              sessionId,
-              current.tab,
-              current.runtime,
-              false
-            )
-          : {
-              kind: 'resolved',
-              delivery:
-                cachedHostQueuesMessages(current.runtime) === true ? 'queue-if-active' : undefined,
-              runtime: current.runtime
-            }
+        if (canReenter) {
+          return resolveStructuredMessageDelivery(
+            worktreeId,
+            sessionId,
+            current.tab,
+            current.runtime,
+            false
+          )
+        }
+        const stillQueues = wantsStructuredMessageQueue(
+          worktreeId,
+          sessionId,
+          current.tab,
+          current.runtime,
+          queueFollowUps
+        )
+        return {
+          kind: 'resolved',
+          delivery:
+            stillQueues && cachedHostQueuesMessages(current.runtime) === true
+              ? 'queue-if-active'
+              : undefined,
+          runtime: current.runtime
+        }
       }
       if (probe.kind === 'unreachable') {
         return { kind: 'not-writable' }
       }
+      const stillQueues = wantsStructuredMessageQueue(
+        worktreeId,
+        sessionId,
+        current.tab,
+        current.runtime,
+        queueFollowUps
+      )
       return {
         kind: 'resolved',
-        delivery: probe.supported ? 'queue-if-active' : undefined,
+        delivery: stillQueues && probe.supported ? 'queue-if-active' : undefined,
         runtime: current.runtime
       }
     })
