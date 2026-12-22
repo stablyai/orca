@@ -4,6 +4,7 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip'
+import { useCurrentUsage } from '../status-bar/usage/useCurrentUsage'
 import { StatCard } from './StatCard'
 import { formatUpdatedAt } from './usage-formatters'
 import { formatRateLimitUserFacingError } from '../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
@@ -13,6 +14,7 @@ export function GrokUsagePane(): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const grok = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.grok)
+  const weekly = useCurrentUsage(grok)?.weekly
   const grokAuthConfigured = useAppStoreKey(
     'rateLimits',
     (rateLimits) => rateLimits.grokAuthConfigured
@@ -72,9 +74,7 @@ export function GrokUsagePane(): React.JSX.Element {
   }
 
   const weeklyPercent =
-    grok?.weekly && typeof grok.weekly.usedPercent === 'number'
-      ? Math.round(grok.weekly.usedPercent)
-      : null
+    weekly && typeof weekly.usedPercent === 'number' ? Math.round(weekly.usedPercent) : null
   const isFetching = isRefreshing || grok?.status === 'fetching'
 
   return (
@@ -127,7 +127,7 @@ export function GrokUsagePane(): React.JSX.Element {
         />
         <StatCard
           label={t('auto.components.stats.GrokUsagePane.f6b7c8d9e0', 'Billing period reset')}
-          value={grok?.weekly?.resetDescription ?? '—'}
+          value={weekly?.resetDescription ?? '—'}
           icon={<CalendarClock className="size-4" />}
         />
       </div>

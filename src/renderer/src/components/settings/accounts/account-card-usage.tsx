@@ -3,7 +3,6 @@ import { RefreshCw } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import {
   getProviderDisplayName,
@@ -37,8 +36,8 @@ import { formatUsagePercentageLabel } from '../../status-bar/usage/usage-percent
 import { getUsageRosterRowState } from '../../status-bar/usage/usage-roster-row-state'
 import { ProviderPanel } from '../../status-bar/usage/provider-usage-panel'
 import { UsageUnitLabel } from '../../status-bar/usage/usage-unit-label'
-import { validResetAt } from '../../status-bar/usage/usage-reset-caption'
 import { formatBlockedUsageReason } from '../../status-bar/usage/usage-blocked-reason'
+import { useCurrentUsage } from '../../status-bar/usage/useCurrentUsage'
 import { useResetCountdownClock } from '../../status-bar/usage/useResetCountdownClock'
 import { AccountRowActionButton } from './provider-account-list'
 
@@ -139,7 +138,7 @@ export function AccountUsageDetails({
 }
 
 export function AccountUsageSummary({
-  limits,
+  limits: observed,
   refreshing = false
 }: {
   limits: ProviderRateLimits | null
@@ -147,7 +146,12 @@ export function AccountUsageSummary({
 }): React.JSX.Element {
   const t = useTranslate()
   const display = useUsageDisplay()
-  const headline = limits && getUsageHeadlineSection(limits, t)
+  const current = useCurrentUsage(observed)
+  const currentHeadline = current && getUsageHeadlineSection(current, t)
+  // Once no limit is left, the reading's own rows stay up as Stale.
+  const allReset = current !== observed && !currentHeadline
+  const limits = allReset ? observed : current
+  const headline = allReset ? observed && getUsageHeadlineSection(observed, t) : currentHeadline
   if (!headline || !limits || !Number.isFinite(headline.window.usedPercent)) {
     if (limits && usedSections(limits, t).length > 0) {
       return <AccountUsageNotChecked provider={limits.provider} />
@@ -187,8 +191,9 @@ export function AccountUsageSummary({
             key={section.window.windowMinutes}
             limits={limits}
             section={section}
+            stale={allReset || limits.status === 'error'}
             display={display}
-            blocker={blocked.get(section.window)}
+            blocker={allReset ? undefined : blocked.get(section.window)}
           />
         ) : (
           <span
@@ -237,26 +242,21 @@ function accountUsageWindows(
 function AccountLimit({
   limits,
   section,
+  stale: readingStale,
   display,
   blocker
 }: {
   limits: ProviderRateLimits
   section: UsageSection
+  stale: boolean
   display: ReturnType<typeof useUsageDisplay>
   blocker: UsageSection['window'] | undefined
 }) {
   const t = useTranslate()
   const now = useResetCountdownClock([blocker?.resetsAt], blocker !== undefined)
   const blockedReason = formatBlockedUsageReason(limits, blocker, now, t)
-  const { usedPercent, resetsAt } = section.window
-  const reset = validResetAt(resetsAt)
-  const elapsed = useNowSnapshot(
-    1_000,
-    (now) => reset !== null && reset <= now,
-    reset !== null && usedPercent > 0
-  )
-  const stale =
-    limits.status === 'error' || !Number.isFinite(usedPercent) || (elapsed && usedPercent > 0)
+  const { usedPercent } = section.window
+  const stale = readingStale || !Number.isFinite(usedPercent)
   const tone = getUsageHealthTone(usedPercent)
   const period =
     section.window === limits.weekly

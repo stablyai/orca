@@ -15,12 +15,14 @@ import type {
   RateLimitState
 } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { COPILOT_AIC_BUCKET_NAME } from '../../../../../../shared/agent-usage/rate-limits/copilot-usage-buckets'
+import { hasUsageData } from '../../../../../../shared/agent-usage/display/usage-provider-windows'
 import { clampUsedPercent } from '../../../../../../shared/agent-usage/display/usage-percentage-display'
 import { formatRateLimitUserFacingError } from '../../../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { AccountProvider } from '../account-provider'
+import { useCurrentUsage } from '../../../status-bar/usage/useCurrentUsage'
 import { CopilotCachedUsageNote } from './CopilotCachedUsageNote'
 import {
   REMOTE_CLI_PROVIDER_META,
@@ -93,6 +95,7 @@ export function RemoteCliUsageAccountsSection({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const current = useCurrentUsage(usage)
   const [refreshing, setRefreshing] = useState(false)
   const mountedRef = useRef(true)
   const envRef = useRef(environmentId)
@@ -123,10 +126,10 @@ export function RemoteCliUsageAccountsSection({
   const meta = REMOTE_CLI_PROVIDER_META[provider]
   const keywords = remoteCliSearchKeywords(provider)
   const header = remoteCliHeaderCopy(provider, hostLabel, t)
-  const grokWindow = provider === 'grok' ? (usage?.weekly ?? usage?.monthly ?? null) : null
-  const cursorPools = provider === 'cursor' ? (usage?.buckets ?? []) : []
-  const cursorMonthly = provider === 'cursor' ? (usage?.monthly ?? null) : null
-  const copilotBuckets = provider === 'copilot' ? (usage?.buckets ?? []) : []
+  const grokWindow = provider === 'grok' ? (current?.weekly ?? current?.monthly ?? null) : null
+  const cursorPools = provider === 'cursor' ? (current?.buckets ?? []) : []
+  const cursorMonthly = provider === 'cursor' ? (current?.monthly ?? null) : null
+  const copilotBuckets = provider === 'copilot' ? (current?.buckets ?? []) : []
   const copilotAic =
     copilotBuckets.find((bucket) => bucket.name === COPILOT_AIC_BUCKET_NAME) ?? null
   const copilotSecondary = copilotBuckets.filter(
@@ -137,14 +140,16 @@ export function RemoteCliUsageAccountsSection({
     cursorPools.length > 0 ||
     cursorMonthly !== null ||
     copilotBuckets.length > 0
+  // A reading proves the sign-in even after its limits reset.
+  const hasBeenRead = hasReadings || (usage !== null && hasUsageData(usage))
   const signedIn =
     authConfigured ||
-    hasReadings ||
+    hasBeenRead ||
     usage?.status === 'ok' ||
     usage?.usageMetadata?.unsupportedUsage === true
   const awaitingReading =
     (!loaded && !usage) ||
-    (!hasReadings && (usage?.status === 'idle' || usage?.status === 'fetching'))
+    (!hasBeenRead && (usage?.status === 'idle' || usage?.status === 'fetching'))
   // A reasonless unavailable snapshot with updatedAt 0 means polling is disabled on the remote host.
   const disabledOnHost =
     usage !== null &&
@@ -193,7 +198,7 @@ export function RemoteCliUsageAccountsSection({
         <ShieldCheck
           className={cn(
             'mt-0.5 size-4 shrink-0',
-            signedIn && hasReadings ? 'text-foreground' : 'text-muted-foreground'
+            signedIn && hasBeenRead ? 'text-foreground' : 'text-muted-foreground'
           )}
         />
         <div className="min-w-0 flex-1 space-y-1">
@@ -250,12 +255,12 @@ export function RemoteCliUsageAccountsSection({
       {provider === 'grok' && grokWindow ? (
         <SearchableSetting
           title={
-            usage?.weekly
+            current?.weekly
               ? t('auto.components.settings.GrokAccountsSection.a8f3e2c1b4', 'Weekly credits')
               : t('auto.components.settings.GrokAccountsSection.e6dadc1e2b', 'Monthly usage')
           }
           description={
-            usage?.weekly
+            current?.weekly
               ? t(
                   'auto.components.settings.GrokAccountsSection.b7e2d9f0a3',
                   'Same weekly credit % as the grok /usage screen in the terminal.'

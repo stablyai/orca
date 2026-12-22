@@ -306,22 +306,28 @@ describe('selectHomeUsageSections', () => {
 
     const cards = selectHomeUsageSections(snap)[0]?.cards ?? []
     expect(
-      resolveUsageWindowRows(cards[0]?.limits ?? null, identityTranslate).map((r) => ({
-        label: r.label,
-        usedPercent: r.window?.usedPercent,
-        wide: r.wide
-      }))
+      resolveUsageWindowRows(cards[0]?.limits ?? null, 1_799_000_000_000, identityTranslate).map(
+        (r) => ({
+          label: r.label,
+          usedPercent: r.window?.usedPercent,
+          wide: r.wide
+        })
+      )
     ).toEqual([{ label: '30d', usedPercent: 52, wide: false }])
 
     expect(
-      resolveUsageWindowRows(cards[1]?.limits ?? null, identityTranslate).map((r) => r.label)
+      resolveUsageWindowRows(cards[1]?.limits ?? null, 1_799_000_000_000, identityTranslate).map(
+        (r) => r.label
+      )
     ).toEqual(['5h', '7d', 'MCP'])
 
     expect(
-      resolveUsageWindowRows(cards[2]?.limits ?? null, identityTranslate).map((r) => ({
-        label: r.label,
-        wide: r.wide
-      }))
+      resolveUsageWindowRows(cards[2]?.limits ?? null, 1_799_000_000_000, identityTranslate).map(
+        (r) => ({
+          label: r.label,
+          wide: r.wide
+        })
+      )
     ).toEqual([{ label: 'Claude/GPT · 5h', wide: true }])
   })
 

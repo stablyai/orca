@@ -3,6 +3,8 @@ import { AppState, type AppStateStatus } from 'react-native'
 import { currentAppStateStatus } from '../platform/app-state-status'
 import { useRouteShown } from '../navigation/route-shown'
 
+const MAX_TIMEOUT_MS = 2_147_483_647
+
 const appStateListeners = new Set<() => void>()
 // Read on first subscribe, so importing this module never touches AppState.
 let currentAppState: AppStateStatus | null = null
@@ -37,7 +39,12 @@ export function useAppActive(): boolean {
 }
 
 // A list-level caller's single tick drives every visible relative-time label.
-export function useNow(intervalMs = 30_000, enabled = true): number {
+// `wakeAt` adds one extra tick as the soonest of those times passes.
+export function useNow(
+  intervalMs = 30_000,
+  enabled = true,
+  wakeAt: readonly (number | null | undefined)[] = []
+): number {
   const appActive = useAppActive()
   // A screen covered by another stops its clock and catches up when it shows again.
   const shown = useRouteShown()
@@ -57,6 +64,18 @@ export function useNow(intervalMs = 30_000, enabled = true): number {
     const id = setInterval(() => setNow(Date.now()), intervalMs)
     return () => clearInterval(id)
   }, [intervalMs, running])
+
+  const nextWake = wakeAt.reduce<number>(
+    (soonest, at) => (at != null && at > now && at < soonest ? at : soonest),
+    Infinity
+  )
+  useEffect(() => {
+    if (!running || nextWake === Infinity) {
+      return
+    }
+    const id = setTimeout(() => setNow(Date.now()), Math.min(nextWake - Date.now(), MAX_TIMEOUT_MS))
+    return () => clearTimeout(id)
+  }, [nextWake, now, running])
 
   return now
 }

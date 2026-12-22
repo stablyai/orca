@@ -1,6 +1,7 @@
 // Keep shapes aligned with shared types/rate-limit-types without pulling Electron-coupled desktop graph into mobile.
 import { formatResetCountdown } from '../../../../src/shared/agent-usage/rate-limits/rate-limit-reset-format'
 import { hasUsageData } from '../../../../src/shared/agent-usage/display/usage-provider-windows'
+import { usageResetTimes } from '../../../../src/shared/agent-usage/rate-limits/without-reset-windows'
 import { hostSystemDefaultUsageId } from '../../../../src/shared/agent-accounts/host-system-default-usage'
 import {
   getObservedAccountUsage,
@@ -195,6 +196,26 @@ export function getOtherUsageProviders(snapshot: AccountsSnapshot): ProviderRate
     }
   }
   return providers
+}
+
+/** Every usage reset in the snapshot, so a list's clock can wake as each one passes. */
+export function getUsageResetTimes(
+  snapshot: AccountsSnapshot | null
+): (number | null | undefined)[] {
+  if (!snapshot) {
+    return []
+  }
+  const { rateLimits } = snapshot
+  return [
+    rateLimits.claude,
+    rateLimits.codex,
+    ...getOtherUsageProviders(snapshot),
+    ...[
+      ...rateLimits.inactiveClaudeAccounts,
+      ...rateLimits.inactiveCodexAccounts,
+      ...(rateLimits.antigravityAccounts ?? [])
+    ].map((account) => account.rateLimits)
+  ].flatMap((limits) => (limits ? usageResetTimes(limits) : []))
 }
 
 // Show provider with managed accounts or active system-default quota; management is not required for usage UI.

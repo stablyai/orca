@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  usageSummaryWithoutResetWindows,
+  withoutResetWindows
+} from '../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { DEFAULT_STATUS_BAR_ITEMS } from '../../../shared/status-bar/status-bar-defaults'
 import type { StatusBarItem } from '../../../shared/ui-chrome/ui-chrome-types'
 import { resolveProviderUsagePolicy } from '../../providers/accounts/provider-usage-policy'
@@ -398,6 +402,58 @@ it('triggers Antigravity on its own lane when re-enabled or joined by a paired v
     } finally {
       releaseFifthViewer()
     }
+  } finally {
+    service.stop()
+  }
+})
+
+it('keeps the Claude/GPT pool secondary when a read fails after every Gemini window reset', async () => {
+  const service = new RateLimitService()
+  const reset = start + 60_000
+  const bucket = (id: string, group: string, usedPercent: number, resetsAt: number) => ({
+    id,
+    group,
+    name: id,
+    usedPercent,
+    windowMinutes: 300,
+    resetsAt,
+    resetDescription: null
+  })
+  const gemini = bucket('gemini-5h', 'Gemini Models', 100, reset)
+  const other = bucket('3p-5h', 'Claude and GPT models', 20, reset + 120_000)
+  const failed: ProviderRateLimits = {
+    provider: 'antigravity',
+    session: null,
+    weekly: null,
+    updatedAt: 0,
+    error: 'timed out',
+    status: 'error'
+  }
+
+  try {
+    vi.mocked(fetchAntigravityRateLimits)
+      .mockResolvedValueOnce({
+        ...failed,
+        session: gemini,
+        buckets: [gemini, other],
+        updatedAt: start,
+        error: null,
+        status: 'ok'
+      })
+      .mockResolvedValue(failed)
+    await service.refreshAntigravity()
+
+    // The second failure reads back what the first one kept.
+    for (const now of [reset, reset + 30_000]) {
+      vi.setSystemTime(now)
+      const { antigravity } = await service.refreshAntigravity()
+      expect(antigravity).toMatchObject({ status: 'error', error: 'timed out', session: null })
+      expect(withoutResetWindows(antigravity!, now).buckets).toEqual([other])
+      expect(usageSummaryWithoutResetWindows(antigravity!, now).buckets).toEqual([])
+    }
+
+    vi.setSystemTime(reset + 120_000)
+    expect((await service.refreshAntigravity()).antigravity?.buckets).toBeUndefined()
   } finally {
     service.stop()
   }

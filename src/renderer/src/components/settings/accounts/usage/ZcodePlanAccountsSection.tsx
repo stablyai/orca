@@ -32,6 +32,7 @@ import {
 import type { UsageHostSettingsModel } from './use-usage-host-settings'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 import { AccountProvider } from '../account-provider'
+import { useCurrentUsage } from '../../../status-bar/usage/useCurrentUsage'
 import { appStoreActions } from '@/store/actions'
 
 function siteLabel(site: ZcodePlanSite, t: Translate): string {
@@ -101,7 +102,9 @@ export function ZcodePlanAccountsSection({
   }
 
   const usage = zcodeUsage ?? null
-  const usageWindows = collectZcodeUsageWindows(usage)
+  const usageWindows = collectZcodeUsageWindows(useCurrentUsage(usage))
+  // The plan stays listed after every limit it was read with resets.
+  const showsPlan = Boolean(usage?.planType) && collectZcodeUsageWindows(usage).length > 0
   const staleUsageError = usage?.status === 'error' ? (usage.error ?? null) : null
 
   return (
@@ -381,7 +384,7 @@ export function ZcodePlanAccountsSection({
 
       {!webClient && hostLabel === null ? <ZcodeCliSetupSection /> : null}
 
-      {usageWindows.length > 0 ? (
+      {usageWindows.length > 0 || showsPlan ? (
         <SearchableSetting
           title={t('auto.components.settings.ZcodePlanAccountsSection.usageTitle', 'Plan usage')}
           description={t(

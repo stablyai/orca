@@ -11,6 +11,7 @@ import {
   isGroupedUsagePool,
   type PoolGroupLabelIndex
 } from '../../../../src/shared/agent-usage/display/grouped-usage-pool'
+import { withoutResetWindows } from '../../../../src/shared/agent-usage/rate-limits/without-reset-windows'
 import type { ProviderRateLimits, RateLimitWindow } from '../accounts-snapshot'
 import type { Translate } from '../../i18n/mobile-i18n'
 
@@ -73,12 +74,14 @@ function getWindowLabel(
   )
 }
 
-/** Resolve the ordered usage bars desktop shows for a provider, shared by Accounts and Home Usage. */
+/** The usage bars desktop shows for a provider at `now`, in order, shared by Accounts and Home Usage. */
 export function resolveUsageWindowRows(
-  limits: ProviderRateLimits | null,
+  observed: ProviderRateLimits | null,
+  now: number,
   t: Translate,
   options: { showEmptyWindows?: boolean } = {}
 ): UsageWindowRow[] {
+  const limits = observed && withoutResetWindows(observed, now)
   const showEmptyWindows = options.showEmptyWindows === true && (!limits || !hasUsageData(limits))
   const poolLabels = createPoolGroupLabelIndex(limits?.buckets ?? [])
   const sections = (limits ? getUsageWindowSections(limits) : EMPTY_SECTIONS).filter(

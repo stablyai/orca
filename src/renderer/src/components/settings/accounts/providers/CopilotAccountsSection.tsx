@@ -17,6 +17,7 @@ import {
 import { clampUsedPercent } from '../../../../../../shared/agent-usage/display/usage-percentage-display'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { AccountProvider } from '../account-provider'
+import { useCurrentUsage } from '../../../status-bar/usage/useCurrentUsage'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 import { appStoreActions } from '@/store/actions'
 import { CopilotCachedUsageNote } from './CopilotCachedUsageNote'
@@ -77,6 +78,7 @@ export function CopilotAccountsSection(): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const refreshCopilotRateLimits = appStoreActions.refreshCopilotRateLimits
   const copilotUsage = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.copilot)
+  const currentUsage = useCurrentUsage(copilotUsage)
   const [status, setStatus] = useState<CopilotAccountStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -124,7 +126,7 @@ export function CopilotAccountsSection(): React.JSX.Element {
   }
 
   const signedIn = status?.signedIn === true
-  const buckets = copilotUsage?.buckets ?? []
+  const buckets = currentUsage?.buckets ?? []
   const aicBucket = buckets.find((bucket) => bucket.name === COPILOT_AIC_BUCKET_NAME) ?? null
   const secondaryBuckets = buckets.filter((bucket) => bucket.name !== COPILOT_AIC_BUCKET_NAME)
   const planType = status?.planType ?? copilotUsage?.planType ?? null
@@ -181,7 +183,7 @@ export function CopilotAccountsSection(): React.JSX.Element {
         <ShieldCheck
           className={cn(
             'mt-0.5 size-4 shrink-0',
-            signedIn && buckets.length > 0 ? 'text-foreground' : 'text-muted-foreground'
+            signedIn && copilotUsage?.buckets?.length ? 'text-foreground' : 'text-muted-foreground'
           )}
         />
         <div className="min-w-0 grow basis-44 space-y-1">

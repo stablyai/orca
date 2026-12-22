@@ -12,6 +12,7 @@ import type { CursorAccountStatus } from '../../../../../../shared/agent-usage/r
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { AccountProvider } from '../account-provider'
+import { useCurrentUsage } from '../../../status-bar/usage/useCurrentUsage'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 import { appStoreActions } from '@/store/actions'
 
@@ -47,6 +48,7 @@ export function CursorAccountsSection(): React.JSX.Element {
   const t = useTranslate()
   const refreshCursorRateLimits = appStoreActions.refreshCursorRateLimits
   const cursorUsage = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.cursor)
+  const currentUsage = useCurrentUsage(cursorUsage)
   const [status, setStatus] = useState<CursorAccountStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -98,8 +100,8 @@ export function CursorAccountsSection(): React.JSX.Element {
   const signedIn = status?.signedIn === true
   const tokenFresh = status?.tokenFresh === true
   const sourceLabel = credentialSourceLabel(status?.credentialSource ?? null, t)
-  const pools = cursorUsage?.buckets ?? []
-  const monthly = cursorUsage?.monthly ?? null
+  const pools = currentUsage?.buckets ?? []
+  const monthly = currentUsage?.monthly ?? null
   // Explain unknown/failed usage rather than hiding the signed-in account or implying healthy allowance.
   const unavailableReason =
     signedIn && pools.length === 0 && !monthly

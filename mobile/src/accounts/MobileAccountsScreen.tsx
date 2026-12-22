@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useMemo, useState, useCallback } from 'react'
 import { View, ScrollView, ActivityIndicator } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useFocusEffect, useLocalSearchParams } from 'expo-router'
@@ -25,6 +25,7 @@ import {
   getActiveProviderRateLimits,
   getInactiveProviderUsage,
   getSystemDefaultProviderUsage,
+  getUsageResetTimes,
   hasActiveProviderUsage
 } from './usage/usage-selectors'
 import { getProviderDisplayName } from '../../../src/shared/agent-usage/display/usage-provider-windows'
@@ -144,7 +145,8 @@ export function MobileAccountsScreen() {
     }, [])
   )
   // Why: snapshot pushes only arrive when the desktop's rate-limit poll completes.
-  const now = useNow(60_000, clockEnabled)
+  const resetTimes = useMemo(() => getUsageResetTimes(snapshot), [snapshot])
+  const now = useNow(60_000, clockEnabled, resetTimes)
 
   useEffect(() => {
     if (!hostId) {

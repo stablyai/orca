@@ -23,7 +23,7 @@ export function ProviderUsageWindows({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const rows = resolveUsageWindowRows(limits, t, { showEmptyWindows })
+  const rows = resolveUsageWindowRows(limits, now, t, { showEmptyWindows })
   if (rows.length === 0 && limits?.prepaidBalance) {
     return <ProviderBalanceRows balance={limits.prepaidBalance} />
   }

@@ -1,6 +1,7 @@
 import { getProviderDisplayName } from '../../../../../src/shared/agent-usage/display/usage-provider-windows'
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, Text, View } from 'react-native'
+import { usageResetTimes } from '../../../../../src/shared/agent-usage/rate-limits/without-reset-windows'
 import type { AgentSessionAccountUsage } from '../../../../../src/shared/agent-session/lifecycle/accounts/agent-session-account-usage'
 import { agentSessionUsageAccountLabel } from '../../../../../src/shared/agent-session/lifecycle/accounts/agent-session-usage-account-label'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
@@ -73,8 +74,12 @@ function AccountUsageBody({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const now = useNow()
   const [result, setResult] = useState<AgentSessionAccountUsage | null>(null)
+  const now = useNow(
+    30_000,
+    true,
+    result?.status === 'ok' ? usageResetTimes(result.rateLimits) : undefined
+  )
   const [reads, setReads] = useState(0)
   useEffect(() => {
     let current = true

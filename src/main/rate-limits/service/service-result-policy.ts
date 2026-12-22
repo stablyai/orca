@@ -1,5 +1,8 @@
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { withoutResetWindows } from '../../../shared/agent-usage/rate-limits/without-reset-windows'
+import {
+  usageSummaryWithoutResetWindows,
+  withoutResetWindows
+} from '../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
 import {
@@ -228,9 +231,14 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
       return fresh
     }
 
+    // Keep reset Gemini pools listed, or readers would take the Claude/GPT pool for the primary one.
+    const lostPrimaryPool =
+      usageSummaryWithoutResetWindows(previous, now).buckets?.length !== current.buckets?.length
+
     // Preserve recent display through transient errors until stale expiry, avoiding empty-bar flashes.
     return {
       ...current,
+      ...(lostPrimaryPool ? { buckets: previous.buckets } : {}),
       error: fresh.error,
       status: 'error',
       usageMetadata: {
