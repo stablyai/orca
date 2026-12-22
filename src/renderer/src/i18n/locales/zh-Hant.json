@@ -15104,7 +15104,7 @@
         },
         "BrowserLinkPlacementSetting": {
           "title": "連結開啟方式",
-          "description": "「分割」會在目前窗格旁開啟。「分頁」會在該窗格內開啟。",
+          "descriptionV2": "「分割」會在你點按的窗格旁開啟連結或檔案。「分頁」會在該窗格內以分頁開啟。",
           "split": "分割",
           "tab": "分頁"
         },

@@ -14850,7 +14850,7 @@
         },
         "BrowserLinkPlacementSetting": {
           "title": "Ouvrir les liens en",
-          "description": "Scindé ouvre à côté du volet courant. Onglet ouvre à l’intérieur.",
+          "descriptionV2": "Scindé ouvre les liens et fichiers à côté du volet cliqué. Onglet les ouvre dans un onglet de ce volet.",
           "split": "Scindé",
           "tab": "Onglet"
         },

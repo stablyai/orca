@@ -13989,7 +13989,7 @@
         },
         "BrowserLinkPlacementSetting": {
           "title": "链接打开方式",
-          "description": "“拆分”在当前窗格旁打开，“标签页”在当前窗格内打开。",
+          "descriptionV2": "“拆分”在你点击的窗格旁打开链接或文件，“标签页”在该窗格内以标签页打开。",
           "split": "拆分",
           "tab": "标签页"
         },

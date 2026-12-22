@@ -15062,7 +15062,7 @@
         },
         "BrowserLinkPlacementSetting": {
           "title": "Links öffnen als",
-          "description": "„Geteilt“ öffnet neben dem aktuellen Bereich. „Tab“ öffnet darin.",
+          "descriptionV2": "„Geteilt“ öffnet Links und Dateien neben dem angeklickten Bereich. „Tab“ öffnet sie als Tab in diesem Bereich.",
           "split": "Geteilt",
           "tab": "Tab"
         },

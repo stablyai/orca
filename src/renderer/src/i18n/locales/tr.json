@@ -15068,7 +15068,7 @@
         },
         "BrowserLinkPlacementSetting": {
           "title": "Bağlantıları şöyle aç",
-          "description": "Bölünmüş, geçerli bölmenin yanında açar. Sekme, bölmenin içinde açar.",
+          "descriptionV2": "Bölünmüş, bağlantıları ve dosyaları tıkladığınız bölmenin yanında açar. Sekme, onları o bölmede sekme olarak açar.",
           "split": "Bölünmüş",
           "tab": "Sekme"
         },

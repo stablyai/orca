@@ -11875,7 +11875,7 @@
         },
         "BrowserLinkPlacementSetting": {
           "title": "Abrir links como",
-          "description": "Dividir abre ao lado do painel atual. Aba abre dentro dele.",
+          "descriptionV2": "Dividir abre links e arquivos ao lado do painel clicado. Aba os abre como aba nesse painel.",
           "split": "Dividir",
           "tab": "Aba"
         },

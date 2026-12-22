@@ -15129,7 +15129,7 @@
         },
         "BrowserLinkPlacementSetting": {
           "title": "Open links as",
-          "description": "Split opens beside the current pane. Tab opens inside it.",
+          "descriptionV2": "Split opens a link or file beside the pane you clicked. Tab opens it as a tab in that pane.",
           "split": "Split",
           "tab": "Tab"
         },

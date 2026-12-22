@@ -14216,7 +14216,7 @@
         },
         "BrowserLinkPlacementSetting": {
           "title": "Abrir enlaces como",
-          "description": "Dividir abre junto al panel actual. Pestaña abre dentro de él.",
+          "descriptionV2": "Dividir abre enlaces y archivos junto al panel en el que hiciste clic. Pestaña los abre como pestaña en ese panel.",
           "split": "Dividir",
           "tab": "Pestaña"
         },
