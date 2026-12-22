@@ -222,7 +222,8 @@ async function removeTargetWithCleanup(
       throw error
     }
     // A target error cannot undo saved project deletions. The window must still retire their tabs.
-    return { failedIds: projects.remaining(), removeError: errorMessage(error) }
+    const removeError = [errorMessage(error), cleanupError].filter(Boolean).join('\n')
+    return { failedIds: projects.remaining(), removeError }
   }
 }
 

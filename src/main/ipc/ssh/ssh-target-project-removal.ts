@@ -42,34 +42,34 @@ export function prepareSshProjectRemoval(
     if (projects.some((repo) => !confirmed.has(repo.id))) {
       return
     }
-    const children = Map.groupBy(worktreeIds, getRepoIdFromWorktreeId)
     const directory = store.getProfileStorageDirectory()
     let failure: string | undefined
     const batch = { batchId: randomUUID() }
     beginWorkspaceCleanupRemovalSnapshotPruneBatch(directory, batch)
     try {
       for (const repo of projects) {
-        const ids = new Set(children.get(repo.id))
-        for (const id of Object.keys(store.getAllWorktreeMetaForHost(hostId, repo.id))) {
-          ids.add(id)
+        const current = store.getRepoForHost(repo.id, hostId)
+        if (!current || current.addedAt !== repo.addedAt || current.path !== repo.path) {
+          continue
         }
         // Cleanup can fail after the row was removed. The catalog decides what needs a retry.
         await runtime.removeProject(repo).catch((error) => {
           console.warn('[ssh] Could not finish project removal', error)
         })
-        for (const id of ids) {
-          await yieldToHost()
-          if (store.getRepoForHost(repo.id, hostId)) {
-            break
-          }
-          try {
-            await runtime.removeWorktreeMetadataAndHistory(store, id, hostId, {
-              snapshotPruneBatchId: batch.batchId
-            })
-          } catch (error) {
-            // Once the root is gone, a retry cannot discover its remaining children.
-            failure ??= errorMessage(error)
-          }
+      }
+      // Another window may already have removed a confirmed root. Retire only listed children.
+      for (const id of new Set(worktreeIds)) {
+        const repoId = getRepoIdFromWorktreeId(id)
+        await yieldToHost()
+        if (!confirmed.has(repoId) || store.getRepoForHost(repoId, hostId)) {
+          continue
+        }
+        try {
+          await runtime.removeWorktreeMetadataAndHistory(store, id, hostId, {
+            snapshotPruneBatchId: batch.batchId
+          })
+        } catch (error) {
+          failure ??= errorMessage(error)
         }
       }
       return failure

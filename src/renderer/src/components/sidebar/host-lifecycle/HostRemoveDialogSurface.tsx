@@ -188,7 +188,8 @@ function HostRemoveDialogBody({
                   'auto.components.sidebar.HostRemoveDialog.workspacesFailed',
                   'Could not remove {{count}} of this host’s workspaces. The host was kept so you can retry.',
                   { count: result.failedIds.length }
-                )
+                ),
+                { description: result.cleanupError }
               )
               return
             }
