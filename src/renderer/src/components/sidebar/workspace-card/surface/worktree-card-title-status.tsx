@@ -303,10 +303,14 @@ export function WorktreeCardTitleStatusProvider({
   const lineageStatus = lineageLaneStatus(collapsedLineage)
   let childWorking = false
   let childMonitoring = false
+  let childAttention: TitleStatus['ownAttention'] = null
   for (const childStatus of collapsedChildStatuses.values()) {
-    if (childStatus === 'working') {
+    if (childStatus === 'permission') {
+      childAttention = 'needs'
+    } else if (childStatus === 'failed') {
+      childAttention ??= 'failed'
+    } else if (childStatus === 'working') {
       childWorking = true
-      break
     }
     if (childStatus === 'monitoring') {
       childMonitoring = true
@@ -337,7 +341,7 @@ export function WorktreeCardTitleStatusProvider({
       ? 'needs'
       : ownWorktreeStatus === 'failed' && !signals.allSignals.some((s) => s.kind === 'failed')
         ? 'failed'
-        : null
+        : childAttention
   const value = useMemo<TitleStatus>(
     () => ({
       v2,

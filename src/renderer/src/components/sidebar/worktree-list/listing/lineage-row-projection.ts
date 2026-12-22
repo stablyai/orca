@@ -53,8 +53,6 @@ const NEW_STYLE_GUIDE_OFFSET = 8
 const LEGACY_GUIDE_OFFSET = LINEAGE_CHILDREN_INLINE_OFFSET - LEGACY_STATUS_LANE_CENTER
 // Why: ends the elbow on the child card's left border (ml-1 margin + 1px border).
 const BRANCH_END_INSET = WORKTREE_CARD_SURFACE_LEFT_INSET
-// Why: a compact line has no branch icon, so its tick runs to its own status glyph; CSS trims it by the glyph's ink.
-const COMPACT_TICK_END = BRANCH_END_INSET + FLUSH_CARD_MIN_CONTENT_INSET + LEGACY_STATUS_LANE_CENTER
 
 export type LineageRowProjection = ReturnType<typeof buildLineageRowProjection>
 
@@ -63,7 +61,7 @@ export function buildLineageRowProjection(
   groupBy: WorktreeGroupBy,
   newCardStyle: boolean,
   statusLane = newCardStyle,
-  // Compact lines (as under a bot) stack flush in normal flow, with no gaps between rows.
+  // Compact lines (as under a bot) stack in normal flow, spaced by their own list.
   // `v2`: Minimal (v2) cards, which have no leading status lane and wider inner padding.
   { compactLine = false, v2 = false }: { compactLine?: boolean; v2?: boolean } = {}
 ) {
@@ -113,7 +111,7 @@ export function buildLineageRowProjection(
         right = ancestor.right
         // Why: v1 already carries pb-1.5 + border below its toggle; v2 starts the tree line below the card.
         const firstChildGap = !newCardStyle ? 6 : v2 ? 4 : 0
-        before = compactLine ? 0 : parent === index - 1 ? firstChildGap : 4
+        before = parent === index - 1 ? firstChildGap : 4
       } else if (row.type === 'folder-workspace') {
         const geometry = getFolderWorkspaceRowGeometry({
           experimentalNewWorktreeCardStyle: newCardStyle,
@@ -178,7 +176,7 @@ export function buildLineageRowProjection(
       if (parent !== null) {
         branch = {
           x: guideX(index),
-          to: frame.left + (compactLine ? COMPACT_TICK_END : BRANCH_END_INSET),
+          to: frame.left + BRANCH_END_INSET,
           last: frame.end === frames[parent].end
         }
         // Why: this runs for every row before virtualization, so extend the parent's shared rail list
