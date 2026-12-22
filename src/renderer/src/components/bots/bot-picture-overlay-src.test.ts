@@ -25,14 +25,14 @@ describe('bot picture source keying', () => {
     // Switched to another bot while its read is pending: the tile picture for that
     // source shows, never the previous bot fresh read.
     expect(
-      botPictureOverlaySrc({ key: graceV1, fresh: staleAda, shownSrc: 'GRACE_TILE', failed: null })
+      botPictureOverlaySrc({ key: graceV1, fresh: staleAda, shownSrc: 'GRACE_TILE', failed: [] })
     ).toBe('GRACE_TILE')
     expect(
-      botPictureOverlaySrc({ key: graceV1, fresh: staleAda, shownSrc: null, failed: null })
+      botPictureOverlaySrc({ key: graceV1, fresh: staleAda, shownSrc: null, failed: [] })
     ).toBeNull()
     // Same bot, newer upload version while its read is pending.
     expect(
-      botPictureOverlaySrc({ key: adaV2, fresh: staleAda, shownSrc: null, failed: null })
+      botPictureOverlaySrc({ key: adaV2, fresh: staleAda, shownSrc: null, failed: [] })
     ).toBeNull()
   })
 
@@ -45,7 +45,7 @@ describe('bot picture source keying', () => {
         key: adaV2,
         fresh: { key: adaV2, src: null },
         shownSrc: 'TILE_PICTURE',
-        failed: null
+        failed: []
       })
     ).toBe('TILE_PICTURE')
     expect(
@@ -53,7 +53,7 @@ describe('bot picture source keying', () => {
         key: adaV2,
         fresh: { key: adaV2, src: null },
         shownSrc: null,
-        failed: null
+        failed: []
       })
     ).toBeNull()
   })
@@ -66,7 +66,7 @@ describe('bot picture source keying', () => {
         key: adaV1,
         fresh: { key: adaV1, src: 'FRESH_PICTURE' },
         shownSrc: 'TILE_PICTURE',
-        failed: { key: adaV1, src: 'FRESH_PICTURE' }
+        failed: [{ key: adaV1, src: 'FRESH_PICTURE' }]
       })
     ).toBe('TILE_PICTURE')
     // The tile picture itself failed: nothing is left to show, and it is not retried.
@@ -75,7 +75,7 @@ describe('bot picture source keying', () => {
         key: adaV1,
         fresh: { key: adaV1, src: null },
         shownSrc: 'TILE_PICTURE',
-        failed: { key: adaV1, src: 'TILE_PICTURE' }
+        failed: [{ key: adaV1, src: 'TILE_PICTURE' }]
       })
     ).toBeNull()
     expect(
@@ -83,9 +83,35 @@ describe('bot picture source keying', () => {
         key: adaV1,
         fresh: null,
         shownSrc: 'TILE_PICTURE',
-        failed: { key: adaV1, src: 'TILE_PICTURE' }
+        failed: [{ key: adaV1, src: 'TILE_PICTURE' }]
       })
     ).toBeNull()
+  })
+
+  it('when both the fresh picture and the tile picture failed, nothing is left to show', () => {
+    const adaV1 = botPictureSourceKey('local', 'ada', 'v1')
+    const adaV2 = botPictureSourceKey('local', 'ada', 'v2')
+    const bothFailed = [
+      { key: adaV1, src: 'FRESH_PICTURE' },
+      { key: adaV1, src: 'TILE_PICTURE' }
+    ]
+    expect(
+      botPictureOverlaySrc({
+        key: adaV1,
+        fresh: { key: adaV1, src: 'FRESH_PICTURE' },
+        shownSrc: 'TILE_PICTURE',
+        failed: bothFailed
+      })
+    ).toBeNull()
+    // A new picture (a new version) is not blocked by the previous one's failures.
+    expect(
+      botPictureOverlaySrc({
+        key: adaV2,
+        fresh: { key: adaV2, src: 'NEW_PICTURE' },
+        shownSrc: 'NEW_TILE',
+        failed: bothFailed
+      })
+    ).toBe('NEW_PICTURE')
   })
 
   it('this source settled fresh read wins, and its pending tile picture shows meanwhile', () => {
@@ -95,11 +121,11 @@ describe('bot picture source keying', () => {
         key: adaV1,
         fresh: { key: adaV1, src: 'FRESH_PICTURE' },
         shownSrc: 'TILE_PICTURE',
-        failed: null
+        failed: []
       })
     ).toBe('FRESH_PICTURE')
     expect(
-      botPictureOverlaySrc({ key: adaV1, fresh: null, shownSrc: 'TILE_PICTURE', failed: null })
+      botPictureOverlaySrc({ key: adaV1, fresh: null, shownSrc: 'TILE_PICTURE', failed: [] })
     ).toBe('TILE_PICTURE')
   })
 })

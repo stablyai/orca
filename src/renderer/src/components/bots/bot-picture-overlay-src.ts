@@ -5,7 +5,9 @@
  *  picture or its read failed. */
 export type BotPictureFreshRead = { readonly key: string; readonly src: string | null }
 
-/** A picture source that failed to load, and the source it belongs to. */
+/** A picture source that failed to load, and the source it belongs to. Every failure for the
+ *  current source is kept: remembering only the last one would alternate between the fresh
+ *  picture and the tile picture when both fail. */
 export type BotPictureFailedRead = { readonly key: string; readonly src: string }
 
 /** The identity a fresh read belongs to: the bot on its host, and the upload version it names the
@@ -21,11 +23,12 @@ export function botPictureOverlaySrc(input: {
   key: string
   fresh: BotPictureFreshRead | null
   shownSrc: string | null
-  failed: BotPictureFailedRead | null
+  failed: readonly BotPictureFailedRead[]
 }): string | null {
   const settled = input.fresh?.key === input.key ? input.fresh : null
-  const failedSrc = input.failed?.key === input.key ? input.failed.src : null
-  const shownSrc = input.shownSrc && input.shownSrc !== failedSrc ? input.shownSrc : null
-  const freshSrc = settled?.src && settled.src !== failedSrc ? settled.src : null
+  const isFailed = (src: string) =>
+    input.failed.some((failure) => failure.key === input.key && failure.src === src)
+  const shownSrc = input.shownSrc && !isFailed(input.shownSrc) ? input.shownSrc : null
+  const freshSrc = settled?.src && !isFailed(settled.src) ? settled.src : null
   return freshSrc ?? shownSrc
 }

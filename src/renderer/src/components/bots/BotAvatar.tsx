@@ -216,10 +216,10 @@ function BotPictureOverlay({
   // once (the selector ignores it) and reads the new source fresh.
   const key = botPictureSourceKey(hostId, id, version)
   const [fresh, setFresh] = useState<BotPictureFreshRead | null>(null)
-  const [failed, setFailed] = useState<BotPictureFailedRead | null>(null)
+  const [failed, setFailed] = useState<readonly BotPictureFailedRead[]>([])
   useEffect(() => {
     setFresh(null)
-    setFailed(null)
+    setFailed([])
     if (!version) {
       return
     }
@@ -234,6 +234,16 @@ function BotPictureOverlay({
     }
   }, [hostId, id, version, key])
   const showSrc = botPictureOverlaySrc({ key, fresh, shownSrc, failed })
+  const rememberFailed = (src: string | null) => {
+    if (!src) {
+      return
+    }
+    setFailed((prev) =>
+      prev.some((failure) => failure.key === key && failure.src === src)
+        ? prev
+        : [...prev, { key, src }]
+    )
+  }
   const settled = fresh?.key === key ? fresh : null
   const preservedTile = Boolean(settled && showSrc && showSrc !== settled.src)
   if (showSrc && !preservedTile) {
@@ -243,7 +253,7 @@ function BotPictureOverlay({
           src={showSrc}
           alt={bot.name}
           draggable={false}
-          onError={() => setFailed({ key, src: showSrc })}
+          onError={() => rememberFailed(showSrc)}
           className="max-h-[65vh] w-auto max-w-full object-contain"
         />
       </div>
@@ -256,7 +266,7 @@ function BotPictureOverlay({
           src={showSrc}
           alt={bot.name}
           draggable={false}
-          onError={() => setFailed({ key, src: showSrc })}
+          onError={() => rememberFailed(showSrc)}
           className="size-40 rounded-xl object-cover"
         />
         <p className="text-sm text-muted-foreground">
