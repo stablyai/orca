@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { mobileNativeChatArrivesAfterTurn } from './mobile-native-chat-bot-turn-edges'
 import {
   mobileNativeChatOutlivesTurn,
   mobileNativeChatRunsInBackground,
@@ -282,9 +283,11 @@ export function useMobileNativeChatTranscriptRows({
           liveReasoning: message.id === liveReasoningId
         }
       },
-      // Only your message opens a turn with a break: a worker's report that wakes the agent is a step
-      // in the work, spaced like the rows around it.
-      (index) => turnKeys[index] === rows[index]!.id && rows[index]!.from === undefined
+      // Your message opens a turn with a break: a worker's report that wakes the agent is a step in the
+      // work, spaced like the rows around it. So does an update that came after a finished turn.
+      (index) =>
+        (turnKeys[index] === rows[index]!.id && rows[index]!.from === undefined) ||
+        mobileNativeChatArrivesAfterTurn(rows, turnKeys, index)
     )
   }, [
     fold,
