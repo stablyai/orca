@@ -128,12 +128,6 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     ) {
       archiveHookSkipped = { reason: 'checkout-missing' }
     } else {
-      await assertArchiveHookWorktreeUnlocked(
-        repo.path,
-        canonicalPath,
-        localOptions,
-        args.prelistedWorktrees
-      )
       assertRuntimeWorktreeRemovalInstanceUnchanged(args.store, args.target)
       await args.target.checkoutGuard?.verify()
       const result = await runHook(
@@ -149,6 +143,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
           verifyCheckout: async () => {
             assertRuntimeWorktreeRemovalInstanceUnchanged(args.store, args.target)
             await args.target.checkoutGuard?.verify()
+            await assertArchiveHookWorktreeUnlocked(repo.path, canonicalPath, localOptions)
           }
         }
       )
@@ -181,7 +176,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     hasLocalOptions: args.hasLocalOptions,
     checkoutGuard: args.target.checkoutGuard,
     linkedPaths,
-    archiveHookRan: archiveHookRan || Boolean(archiveHookOverride),
+    canSkipLocked: !archiveHookRan && !archiveHookOverride,
     prelistedWorktrees: canReusePrelisted ? args.prelistedWorktrees : undefined
   })
   assertRuntimeWorktreeRemovalInstanceUnchanged(args.store, args.target)

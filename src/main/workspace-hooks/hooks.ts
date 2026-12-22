@@ -199,6 +199,7 @@ export async function runHook(
       }
     }
 
+    await options.verifyCheckout?.()
     return runWslProcess({
       distro: wslInfo.distro ?? undefined,
       loginPath: 'preferred',
@@ -226,17 +227,20 @@ export async function runHook(
     }
   }
   const hideOutput = Object.keys(projectEnv).length > 0
-  if (hideOutput) {
-    await options.verifyCheckout?.()
-  }
   const shellHookEnv: NodeJS.ProcessEnv = { ...process.env, ...projectEnv, ...options.extraEnv }
   applyHostHookOrcaCliEnv(shellHookEnv)
   Object.assign(shellHookEnv, getSetupEnvVars(repo, cwd, options.identity))
   dropIncoherentCondaActivationEnv(shellHookEnv)
 
   return Promise.all([getHookShell(), resolveHookCommand(script)]).then(
-    ([shell, hookCommand]) =>
-      new Promise<HookProcessOutcome>((resolve) => {
+    async ([shell, hookCommand]) => {
+      try {
+        await options.verifyCheckout?.()
+      } catch (error) {
+        await hookCommand.cleanup?.()
+        throw error
+      }
+      return new Promise<HookProcessOutcome>((resolve) => {
         // Settle at the deadline even if the hook traps SIGTERM or keeps running (#19334).
         let settled = false
         let deadline: NodeJS.Timeout | undefined
@@ -326,7 +330,8 @@ export async function runHook(
             }, SIGTERM_GRACE_MS).unref?.()
           }, timeoutMs)
         }
-      }),
+      })
+    },
     // Writing the runner failed; runHook still reports a failed hook rather than rejecting.
     (error: unknown) => hookSpawnFailure(error, { hookName, cwd })
   )

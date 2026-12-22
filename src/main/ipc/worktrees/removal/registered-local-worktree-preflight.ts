@@ -38,11 +38,9 @@ import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
 export async function assertArchiveHookWorktreeUnlocked(
   repoPath: string,
   path: string,
-  options: LocalProjectWorktreeGitOptions,
-  prelistedWorktrees: readonly GitWorktreeInfo[] | undefined
+  options: LocalProjectWorktreeGitOptions
 ): Promise<void> {
-  // Queue waits invalidate the removal's own strict listing.
-  const rows = prelistedWorktrees ?? (await listWorktreesStrict(repoPath, options))
+  const rows = await listWorktreesStrict(repoPath, options)
   const current = getRegisteredDeletableWorktree(repoPath, path, rows, CLIENT_REMOVAL_HOME)
   if (current.locked) {
     throw new PreflightWorktreeLockError(
@@ -60,7 +58,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   hasLocalOptions: boolean
   checkoutGuard?: Pick<AcceptedCheckoutGuard, 'gitdir'>
   linkedPaths: readonly string[]
-  archiveHookRan?: boolean
+  canSkipLocked?: boolean
   beforeUnlockCheck?: (refreshed: GitWorktreeInfo) => void
   /**
    * Rows just listed by this removal when zero async I/O, Git mutations, or queue waits occurred
@@ -108,7 +106,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   } catch (error) {
     // A hook may already have changed the checkout. Only a pre-hook refusal is a clean skip.
     const message = formatWorktreeRemovalError(error, canonicalWorktreePath, force)
-    throw args.archiveHookRan ? new Error(message) : new PreflightWorktreeLockError(message)
+    throw args.canSkipLocked ? new PreflightWorktreeLockError(message) : new Error(message)
   }
   const guard = await captureAcceptedCheckoutGuard(
     canonicalWorktreePath,
