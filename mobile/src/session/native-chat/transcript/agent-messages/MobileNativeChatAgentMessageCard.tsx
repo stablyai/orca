@@ -1,5 +1,4 @@
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
-import { dispatchOpener } from './mobile-agent-dispatch-opener'
 import { mobileNativeChatWithoutLeadingName } from '../tool-results/mobile-native-chat-step-words'
 import { Fragment, memo, useContext, useMemo } from 'react'
 import { Pressable, Text, View } from 'react-native'
@@ -146,11 +145,6 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
   const openChat = useContext(MobileAgentMessageOpenContext)
   const opensSender =
     !isItemMail && openChat !== undefined && shown.some((each) => agentMessageSenderCanOpen(each))
-  // A Started row's sender can be addressed as dispatch:<id>, which the address check refuses; open it by that id.
-  const dispatchOpen =
-    !isItemMail && !opensSender && !several && sender && dispatchId
-      ? dispatchOpener(openChat, dispatchId, senderName)
-      : null
   // Not taken by the agent yet: dimmed, with no time, until its delivered row replaces it in place.
   const waiting = message.queued === true
   const badge = useMobileAgentMessageBadge(
@@ -164,7 +158,6 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
     canCopy ||
     several ||
     opensSender ||
-    dispatchOpen !== null ||
     merged.length > 0 ||
     message.blocks.some((block) => block.type === 'image-ref')
   const spokenHead = isItemMail
@@ -273,12 +266,7 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
                           : t('chat.agentMessage.openChat', 'Open chat'),
                         open: () => openChat(from, sender)
                       }
-                    : dispatchOpen
-                      ? {
-                          label: t('chat.agentMessage.openWorker', 'Open worker'),
-                          open: dispatchOpen
-                        }
-                      : null
+                    : null
                 }
                 close={close}
                 fontScale={fontScale}

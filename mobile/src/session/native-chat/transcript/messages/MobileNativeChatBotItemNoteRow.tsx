@@ -23,7 +23,6 @@ import { botItemStatusName } from '../../../../../../src/shared/bots/bot-item-st
 import { BotChatOpenContext, BotItemOpenContext } from '../../../../bots/bot-item-open'
 import { MobileBotItemCommentImages } from '../../../../bots/items/MobileBotItemCommentAttachments'
 import { MobileBotItemStatusIcon } from '../../../../bots/items/MobileBotItemStatusIcon'
-import { MobileNativeChatBotItemNoteLeadWords } from './MobileNativeChatBotItemNoteLeadWords'
 import { MobileNativeChatBotItemAskPreview } from './MobileNativeChatBotItemAskPreview'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -144,15 +143,12 @@ function Lead({
   const styles = useThemedStyles(stylesThemedSheet)
   const { chat } = line
   const before = chat ? chat.after : line.lead
+  const words = [before, line.link?.name, line.link?.after].filter(Boolean).join(' ')
   return (
     <>
       {chat && line.lead ? <Text style={[styles.text, type]}>{line.lead}</Text> : null}
       {chat ? <ChatChip chat={chat} fontScale={fontScale} /> : null}
-      <MobileNativeChatBotItemNoteLeadWords
-        before={before}
-        link={line.link}
-        style={[styles.text, type]}
-      />
+      {words ? <Text style={[styles.text, type]}>{words}</Text> : null}
     </>
   )
 }

@@ -1,5 +1,4 @@
 import { useContext, useState } from 'react'
-import { dispatchOpener } from '../../transcript/agent-messages/mobile-agent-dispatch-opener'
 import { Text, View } from 'react-native'
 import { Timer } from 'lucide-react-native'
 import { approvalRecordTool } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-tool'
@@ -165,6 +164,21 @@ export function workerOpener(
   return dispatchOpener(openSender, entry.approval.worker.dispatchId, entry.worker.label)
 }
 
+/** Opens a worker by its Dispatch, as the desktop's Open worker finds it on its host. */
+export function dispatchOpener(
+  openSender: React.ContextType<typeof MobileAgentMessageOpenContext>,
+  dispatchId: string,
+  name: string
+): (() => void) | null {
+  const worker = {
+    party: { address: `dispatch:${dispatchId}`, terminalHandle: null, orcaSessionId: null },
+    name
+  }
+  return openSender
+    ? () => openSender({ kind: 'agent', senders: [worker], orchestration: null }, worker)
+    : null
+}
+
 /** Claude's own deadline, ticking each second here alone; gone once it passes. */
 function WorkerApprovalCountdown({ expiresAt }: { expiresAt: string }) {
   const colors = useMobileColors()
@@ -195,5 +209,3 @@ const stylesSheet = themedStyleSheet((colors) => ({
     fontVariant: ['tabular-nums']
   }
 }))
-
-export { dispatchOpener }
