@@ -104,7 +104,7 @@ export function getFishShellReadyInitCommand(
   const startupCommandBlock = supportsStartupCommand
     ? `  if test -r "\$${POSIX_SHELL_STARTUP_COMMAND_FILE_ENV}"
     set -l __orca_command (string collect < "\$${POSIX_SHELL_STARTUP_COMMAND_FILE_ENV}")
-    command rm -- "\$${POSIX_SHELL_STARTUP_COMMAND_FILE_ENV}" 2>/dev/null; or return
+    command rm -- "\$${POSIX_SHELL_STARTUP_COMMAND_FILE_ENV}" 2>/dev/null; or /bin/rm -- "\$${POSIX_SHELL_STARTUP_COMMAND_FILE_ENV}" 2>/dev/null; or return
     set -e ${POSIX_SHELL_STARTUP_COMMAND_FILE_ENV}
     # fish 3 cannot add to its history: it searches instead, and without \`builtin\` it would open a pager.
     builtin history append -- "$__orca_command" >/dev/null 2>&1

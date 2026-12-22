@@ -2,7 +2,7 @@
  * (1024 bytes on macOS), and raw newlines submit early in bash 3.2. Self-delete scripts before starting the agent. */
 import { randomBytes } from 'node:crypto'
 import { rmSync, writeFileSync } from 'node:fs'
-import { readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { readdir, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -120,10 +120,10 @@ export async function writeStartupCommandForShell(
   }
 }
 
-/** Take back a command its shell has not run. False when the shell already took the file. */
+/** Take back a command its shell has not run; false when the shell took it. `unlink`, as `rm` can succeed for both. */
 export async function reclaimStartupCommand(path: string): Promise<boolean> {
   try {
-    await rm(path)
+    await unlink(path)
     await rm(longCommandPath(path), { force: true })
     return true
   } catch {
