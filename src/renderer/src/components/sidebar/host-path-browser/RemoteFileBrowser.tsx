@@ -136,6 +136,23 @@ export function RemoteFileBrowser({
             if (gen !== genRef.current) {
               return
             }
+            // The suggested create parent may not exist on a fresh host; fall back to the home
+            // listing once so the picker still opens instead of dead-ending on the missing folder.
+            if (dirPath === initialPath && initialPath !== '~') {
+              try {
+                const home = await fetchListing('~')
+                if (gen !== genRef.current) {
+                  return
+                }
+                homePathRef.current = home.resolvedPath
+                setResolvedPath(home.resolvedPath)
+                setEntries(home.entries)
+                setPathFlavor(home.pathFlavor)
+                return
+              } catch {
+                // '~' is broken too; surface the original error below.
+              }
+            }
             setError(readIpcErrorDetail(err) ?? String(err))
             setEntries([])
           }
@@ -147,7 +164,7 @@ export function RemoteFileBrowser({
         }
       )
     },
-    [fetchListing, homePathRef]
+    [fetchListing, homePathRef, initialPath]
   )
 
   // Invalidate preview generations on navigation so stale reads cannot overwrite committed state.
