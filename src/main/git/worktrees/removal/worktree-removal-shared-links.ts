@@ -19,12 +19,14 @@ export async function getBlockingUntrackedStatusEntries(
         .replace(/\\/g, '/')
     )
     .filter((entry) => entry && !entry.split('/').includes('..'))
-  const junctions = new Set<string>()
+  // Detach ignored Windows junctions too, before recursive cleanup can reach them.
+  const windows = process.platform === 'win32' && !execution.wslDistro
+  const junctions = new Set(windows && observedUntrackedLinks ? ignored : [])
   const blocking: string[] = []
   forEachPorcelainV1Record(status, (entry, originalPath) => {
     const link = entry.startsWith('?? ') && findContainingLink(entry.slice(3), ignored)
     if (link) {
-      if (observedUntrackedLinks && entry.slice(3) !== link) {
+      if (observedUntrackedLinks && (windows || entry.slice(3) !== link)) {
         junctions.add(link)
       } else {
         observedUntrackedLinks?.add(link)
@@ -40,11 +42,16 @@ export async function getBlockingUntrackedStatusEntries(
       [...junctions],
       execution.cwd,
       execution,
-      'git'
+      windows ? (path) => `:(literal,icase)${path}` : 'git'
     )) {
       const { stdout } = await gitExecFileAsync(args, execution)
-      if (stdout) {
-        return [stdout.split('\0', 1)[0]]
+      for (const tracked of stdout.split('\0')) {
+        if (!tracked) {
+          continue
+        }
+        if (!junctions.delete(tracked)) {
+          return [tracked]
+        }
       }
     }
     for (const link of junctions) {

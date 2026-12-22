@@ -13,7 +13,8 @@ const SHARED_DIRECTORY_STAT_CONCURRENCY = 8
 type SharedDirectoryRead = {
   directories: Promise<readonly string[]>
   expiresAt: number
-  settled?: readonly string[]
+  settled?: readonly string[] | null
+  replacement?: Promise<readonly string[]>
 }
 const configuredByRepoPath = new Map<string, SharedDirectoryRead>()
 
@@ -32,11 +33,13 @@ function configuredSharedDirectories(
   const entry: SharedDirectoryRead = {
     expiresAt: now + CONFIGURED_SHARED_DIRECTORIES_CACHE_TTL_MS,
     directories: loadHooksAsync(repoPath).then((hooks) => {
-      if (hooks) {
-        entry.settled = hooks.worktree?.sharedDirectories ?? []
-      }
-      return entry.settled ?? []
+      entry.settled = hooks ? (hooks.worktree?.sharedDirectories ?? []) : null
+      return entry.replacement ?? entry.settled ?? []
     })
+  }
+  if (cached && cached.expiresAt > now && cached.settled === undefined) {
+    // An overlapping status must show the exclusions used by Stage All.
+    cached.replacement = entry.directories
   }
   configuredByRepoPath.set(repoPath, entry)
   if (configuredByRepoPath.size > MAX_CONFIGURED_SHARED_DIRECTORIES_CACHE_ENTRIES) {
@@ -57,7 +60,10 @@ export async function getWorktreeSharedLinkPathsAsync(
   if (purpose === 'removal') {
     // An edit can revoke an exclusion, but must not make a link that status showed disposable.
     const cached = configuredByRepoPath.get(repo.path)
-    const active = cached?.settled && cached.expiresAt > Date.now() ? new Set(cached.settled) : null
+    const active =
+      cached?.settled !== undefined && cached.expiresAt > Date.now()
+        ? new Set(cached.settled ?? [])
+        : null
     const current = (await loadHooksAsync(repo.path))?.worktree?.sharedDirectories ?? []
     configured = active ? current.filter((path) => active.has(path)) : current
   } else {
@@ -72,7 +78,11 @@ export async function resolveWorktreeSharedDirectories(
   options: GitRuntimeOptions = {}
 ): Promise<string[]> {
   try {
-    const configured = (await loadHooksAsync(repoPath))?.worktree?.sharedDirectories ?? []
+    const hooks = await loadHooksAsync(repoPath)
+    if (!hooks) {
+      return []
+    }
+    const configured = hooks.worktree?.sharedDirectories ?? []
     // Creation can also see removals from a previously cached list.
     configuredByRepoPath.delete(repoPath)
     if (configured.length === 0) {
