@@ -1,18 +1,23 @@
 import { lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as appEnv from '../../shared/app-lifecycle/app-environment'
+import * as agyGate from '../../shared/shell/launch/agents/agy-shell-function'
 import { initOrcaProfilePaths } from '../orca-profiles/profile-storage-paths'
 import * as slotLookup from './antigravity-session-slot-lookup'
 import * as store from './antigravity-session-store'
 import { ANTIGRAVITY_TRANSCRIPT_IMPORT as imp } from './antigravity-transcript-import'
 
 const dirs: string[] = []
-afterEach(() => Promise.all(dirs.splice(0).map((d) => rm(d, { recursive: true, force: true }))))
+afterEach(() => {
+  vi.restoreAllMocks()
+  return Promise.all(dirs.splice(0).map((d) => rm(d, { recursive: true, force: true })))
+})
 
 describe('cleared isolated-slot Antigravity resume & import', () => {
   it('imports, cross-slot migrates, terminal-prepares, and enforces ownership without touching siblings', async () => {
+    vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(false)
     const root = await realpath(await mkdtemp(join(tmpdir(), 'orca-agy-cleared-')))
     dirs.push(root)
     const [dataDir, userHome] = [join(root, 'data'), join(root, 'home')]

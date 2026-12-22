@@ -13,6 +13,7 @@ import { dirname, join, sep } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { setAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import * as agyGate from '../../../../shared/shell/launch/agents/agy-shell-function'
 
 const { homedirMock } = vi.hoisted(() => ({ homedirMock: vi.fn<() => string>() }))
 
@@ -93,6 +94,7 @@ setAppEnvironment({
   getAppMetrics: () => []
 })
 beforeEach(() => {
+  vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(false)
   home = mkdtempSync(join(tmpdir(), 'orca-blank-hook-installers-'))
   homedirMock.mockReturnValue(home)
   vi.stubEnv('XDG_CONFIG_HOME', join(home, '.config'))
@@ -101,6 +103,7 @@ beforeEach(() => {
   vi.stubEnv('FACTORY_HOME_OVERRIDE', '')
 })
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.unstubAllEnvs()
   rmSync(home, { recursive: true, force: true })
 })

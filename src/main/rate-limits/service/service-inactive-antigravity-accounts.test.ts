@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as agyGate from '../../../shared/shell/launch/agents/agy-shell-function'
 import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget
@@ -155,7 +156,10 @@ const dummyRunner = {
   }))
 }
 
+let gateSpy: { mockRestore(): void } | undefined
+
 beforeEach(() => {
+  gateSpy = vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(false)
   vi.useFakeTimers()
   vi.setSystemTime(START)
   vi.mocked(fetchAntigravityRateLimits).mockReset()
@@ -166,6 +170,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  gateSpy?.mockRestore()
   vi.useRealTimers()
 })
 

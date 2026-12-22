@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as agyGate from '../../shared/shell/launch/agents/agy-shell-function'
 import * as nativeFileCredentials from './native-file-credentials'
 import * as nativeLinuxCredentials from './native-linux-credentials'
 import { createAntigravityHostCredentialBackend } from './native-credential-backend'
@@ -422,6 +423,7 @@ it.skipIf(process.platform === 'win32')(
 it.skipIf(process.platform === 'win32')(
   'recovers pre-commit .held/.tmp crash stages on keyringBypassed Linux reads',
   async () => {
+    vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(false)
     vi.stubEnv('AGY_CLI_FORCE_FILE_TOKEN_STORAGE', '1')
     const root = path.join(home, '.gemini', 'antigravity-cli')
     const stageDir = path.join(root, '.orca-credential-switch')

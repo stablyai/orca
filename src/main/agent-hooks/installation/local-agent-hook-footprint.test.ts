@@ -14,6 +14,7 @@ import type * as NodeOs from 'node:os'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as agyGate from '../../../shared/shell/launch/agents/agy-shell-function'
 import { AGENT_HOOK_TARGETS } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 
@@ -233,7 +234,10 @@ async function expectIsolatedPresent(
   ).toBe('present')
 }
 
+let gateSpy: { mockRestore(): void } | undefined
+
 afterEach(() => {
+  gateSpy?.mockRestore()
   resetState()
   vi.useRealTimers()
   vi.unstubAllEnvs()
@@ -266,6 +270,7 @@ describe('readLocalAgentHookFootprint', () => {
   })
 
   it('detects every file created or changed by each registry and plugin installer on its own', async () => {
+    gateSpy = vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(false)
     const registryMap = new Map<string, (typeof MANAGED_AGENT_HOOK_INSTALLERS)[number][1]>(
       MANAGED_AGENT_HOOK_INSTALLERS
     )

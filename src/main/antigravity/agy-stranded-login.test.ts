@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
+import * as agyGate from '../../shared/shell/launch/agents/agy-shell-function'
 import { nativeChatScratchFolderName } from '../native-chat/conversation-files/native-chat-scratch-folder'
 import { agyCredentialPresence } from './agy-credential-presence'
 import { copyAgyLoginIntoAppDataDir } from './agy-login-copy'
@@ -73,6 +74,7 @@ async function agyStrandsLoginIn(chat: string): Promise<void> {
 
 describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slot', () => {
   beforeEach(async () => {
+    vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(false)
     home = await mkdtemp(join(tmpdir(), 'agy-stranded-login-'))
     slots = join(home, 'agy-sessions')
     await mkdir(join(home, '.gemini', 'antigravity-cli'), { recursive: true })

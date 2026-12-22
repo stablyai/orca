@@ -18,6 +18,7 @@ import type * as NodeFsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as agyGate from '../../shared/shell/launch/agents/agy-shell-function'
 import { agyCredentialPresence } from './agy-credential-presence'
 import { agyDiscoveryHomeArgs } from './agy-discovery-home'
 import { copyAgyLoginIntoOrcaHome } from './agy-login-copy'
@@ -83,7 +84,10 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 
 const dirs: string[] = []
 
+let gateSpy: { mockRestore(): void } | undefined
+
 beforeEach(() => {
+  gateSpy = vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(false)
   race.onBeforeRename = null
   race.onAfterRename = null
   race.onHeldRename = null
@@ -91,6 +95,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  gateSpy?.mockRestore()
   vi.useRealTimers()
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })

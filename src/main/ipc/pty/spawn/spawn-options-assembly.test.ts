@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import * as agyProfileLaunch from '../../../antigravity/profiles/agy-profile-launch'
 import * as gitBash from '../../../pty/shell-startup/git-bash'
 import * as hostReadableTranscriptPath from '../../../native-chat/transcript-discovery/host-readable-transcript-path'
 import * as wslDistroGate from '../../../wsl/discovery/wsl-background-distro-gate'
@@ -40,6 +41,9 @@ function stubPlatform(platform: NodeJS.Platform): void {
 }
 
 beforeEach(() => {
+  // Avoid reading host profile storage while tests stub process.getuid() or process.platform.
+  vi.spyOn(agyProfileLaunch, 'selectedAgyAccountId').mockResolvedValue(null)
+  vi.spyOn(agyProfileLaunch, 'selectedAgyProfile').mockResolvedValue(null)
   // A root CI container may export these; the gate must be tested apart from the runner's env.
   vi.stubEnv('IS_SANDBOX', '')
   vi.stubEnv('CLAUDE_CODE_BUBBLEWRAP', '')

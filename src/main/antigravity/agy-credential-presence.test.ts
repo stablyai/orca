@@ -12,6 +12,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as agyGate from '../../shared/shell/launch/agents/agy-shell-function'
 import { agyCredentialPresence } from './agy-credential-presence'
 import {
   antigravityCanonicalAppDataDir,
@@ -49,6 +50,7 @@ describe('antigravity keyring fallback window', () => {
   it.skipIf(process.platform === 'win32')(
     'keeps a chat timeout across restarts only while its file login can cover a locked keyring',
     async () => {
+      using _gate = vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(false)
       using _clock = vi.spyOn(Date, 'now').mockReturnValue(NOW)
       using _platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
       const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-keyring-')
