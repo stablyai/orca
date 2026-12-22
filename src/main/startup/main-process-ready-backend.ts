@@ -164,17 +164,18 @@ export async function initializeBackendOwnedMainProcessReady(
     getMainWindow: () => mainWindow() ?? undefined,
     trackSender: (sender) => forwarder.trackSender(sender)
   })
+  const backendCheckpoints = createBackendShutdownCheckpointService(backend)
   const windowHostBridge = createBackendWindowHostBridge({
     backend,
     nativeSettings,
     isQuitting: () => state.isQuitting,
     onQuitAborted: abortMainProcessQuit,
-    getKeybindings: () => state.core.keybindings?.getOverrides()
+    getKeybindings: () => state.core.keybindings?.getOverrides(),
+    onWindowUnregistered: (windowKey) => backendCheckpoints.onWindowClosed(windowKey)
   })
   const windowListReady = appWindowList.initialize(profile.profileDirectory)
   setDesktopSettingsSnapshotHandler((next) => nativeSettings.applySettings(next))
   const disposeSettingsGetSync = registerSettingsGetSyncHandler(() => nativeSettings.getSettings())
-  const backendCheckpoints = createBackendShutdownCheckpointService(backend)
   const disposeShutdownCheckpoint = registerRendererShutdownCheckpointHandler(backendCheckpoints)
   state.awaitPendingBackendShutdownCheckpoint = () => backendCheckpoints.awaitPending()
   handleRuntimeControl = forwarder.handleRuntimeControl

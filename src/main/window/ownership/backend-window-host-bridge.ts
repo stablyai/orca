@@ -41,6 +41,7 @@ import { setBackendWindowOwnershipQuitHandler } from './window-ownership-quit'
 
 export type BackendWindowHostBridgeDeps = Omit<DesktopWindowHostDeps, 'core'> & {
   readonly backend: BackendRuntimeControlClient
+  readonly onWindowUnregistered?: (windowKey: string) => void
 }
 export type BackendWindowHostBridge = {
   readonly host: DesktopWindowHost
@@ -137,7 +138,9 @@ export function createBackendWindowHostBridge(
         closing.delete(windowKey)
       }
     },
-    handleWindowUnregistered: () => {},
+    handleWindowUnregistered: (windowKey) => {
+      deps.onWindowUnregistered?.(windowKey)
+    },
     handleWindowRendererGone: (windowKey, expectedRendererId) => {
       if (!disposed) {
         void invoke({

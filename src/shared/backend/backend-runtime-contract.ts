@@ -92,8 +92,6 @@ export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
 
 export type BackendCoreIpcInvokeChannel = (typeof BACKEND_CORE_IPC_INVOKE_CHANNELS)[number]
 
-export { BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL }
-
 /** Control-peer invoke channels accepted by the backend core IPC host (includes main-only channels). */
 export const BACKEND_CONTROL_IPC_INVOKE_CHANNELS = [
   ...BACKEND_CORE_IPC_INVOKE_CHANNELS,

@@ -15,12 +15,14 @@ import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
 export type BackendShutdownCheckpointClient = RendererShutdownCheckpointService & {
   awaitPending(): Promise<ShutdownCheckpointResult>
+  onWindowClosed(windowKey: string): void
+  trackedWindowCount(): number
 }
 
 type WindowCheckpointEntry = {
-  durable: Promise<ShutdownCheckpointResult>
   settled: boolean
   ok: boolean
+  closed: boolean
 }
 
 function isShutdownCheckpointResult(value: unknown): value is ShutdownCheckpointResult {
@@ -34,7 +36,9 @@ export function createBackendShutdownCheckpointService(
   backend: BackendRuntimeControlClient,
   deadlineMs = SHUTDOWN_CHECKPOINT_FLUSH_DEADLINE_MS
 ): BackendShutdownCheckpointClient {
+  const inFlight = new Set<Promise<ShutdownCheckpointResult>>()
   const latestByWindow = new Map<string, WindowCheckpointEntry>()
+  let closedWindowFailed = false
   return {
     stage(
       capture: RendererShutdownCapture,
@@ -66,35 +70,59 @@ export function createBackendShutdownCheckpointService(
         )
         .catch((): ShutdownCheckpointResult => ({ ok: false }))
       const entry: WindowCheckpointEntry = {
-        durable: Promise.resolve({ ok: false }),
         settled: false,
-        ok: false
+        ok: false,
+        closed: false
       }
+      latestByWindow.set(windowKey, entry)
       const durable = Promise.race([rpc, timeout])
         .then((result): ShutdownCheckpointResult => {
           entry.settled = true
           entry.ok = result.ok
-          if (result.ok && latestByWindow.get(windowKey) === entry) {
-            latestByWindow.delete(windowKey)
+          if (latestByWindow.get(windowKey) === entry) {
+            if (result.ok) {
+              latestByWindow.delete(windowKey)
+            } else if (entry.closed) {
+              closedWindowFailed = true
+              latestByWindow.delete(windowKey)
+            }
           }
           return result
         })
         .finally(() => {
+          inFlight.delete(durable)
           if (timer) {
             clearTimeout(timer)
           }
         })
-      entry.durable = durable
-      latestByWindow.set(windowKey, entry)
+      inFlight.add(durable)
       return { staged: { ok: true }, durable }
     },
-    async awaitPending(): Promise<ShutdownCheckpointResult> {
-      for (;;) {
-        const pending = [...latestByWindow.values()].filter((entry) => !entry.settled)
-        if (pending.length === 0) {
-          break
+    onWindowClosed(windowKey: string): void {
+      if (windowKey === MAIN_WINDOW_KEY) {
+        return
+      }
+      const entry = latestByWindow.get(windowKey)
+      if (!entry) {
+        return
+      }
+      entry.closed = true
+      if (entry.settled) {
+        if (!entry.ok) {
+          closedWindowFailed = true
         }
-        await Promise.allSettled(pending.map((entry) => entry.durable))
+        latestByWindow.delete(windowKey)
+      }
+    },
+    trackedWindowCount(): number {
+      return latestByWindow.size
+    },
+    async awaitPending(): Promise<ShutdownCheckpointResult> {
+      while (inFlight.size > 0) {
+        await Promise.allSettled(inFlight)
+      }
+      if (closedWindowFailed) {
+        return { ok: false }
       }
       for (const entry of latestByWindow.values()) {
         if (!entry.ok) {
@@ -106,7 +134,7 @@ export function createBackendShutdownCheckpointService(
   }
 }
 
-/** Drains backend shutdown checkpoints at quit and logs failures or timeouts before stopping backend. */
+/** Drains backend shutdown checkpoints at quit and logs unconfirmed saves before stopping backend. */
 export async function drainBackendShutdownCheckpoint(
   awaitPending: (() => Promise<ShutdownCheckpointResult>) | null,
   deadlineMs: number
@@ -117,15 +145,18 @@ export async function drainBackendShutdownCheckpoint(
   const result = await settleWithinMs(awaitPending(), deadlineMs)
   if (result.outcome === 'timed-out') {
     console.error(
-      '[quit] Timed out waiting for backend shutdown checkpoint before stopping backend'
+      '[quit] Timed out waiting for backend shutdown checkpoint; save was not confirmed before the backend stopped'
     )
     return
   }
   if (result.outcome === 'failed') {
-    console.error('[quit] Failed waiting for backend shutdown checkpoint:', result.error)
+    console.error(
+      '[quit] Backend shutdown checkpoint wait failed; save was not confirmed before the backend stopped:',
+      result.error
+    )
     return
   }
   if (!result.value.ok) {
-    console.error('[quit] Backend shutdown checkpoint failed to persist renderer state')
+    console.error('[quit] Backend shutdown checkpoint was not confirmed before the backend stopped')
   }
 }

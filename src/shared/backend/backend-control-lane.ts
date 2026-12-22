@@ -19,16 +19,10 @@ export const BACKEND_RUNTIME_CONTROL_INVOKE_CHANNELS = [
   BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL
 ] as const
 
-export type BackendRuntimeControlInvokeChannel =
-  (typeof BACKEND_RUNTIME_CONTROL_INVOKE_CHANNELS)[number]
-
 export const BACKEND_RUNTIME_CONTROL_NOTIFY_CHANNELS = [
   'window:visibility',
   ...BACKEND_WINDOW_GRAPH_IPC_NOTIFY_CHANNELS
 ] as const
-
-export type BackendRuntimeControlNotifyChannel =
-  (typeof BACKEND_RUNTIME_CONTROL_NOTIFY_CHANNELS)[number]
 
 const CONTROL_INVOKE_CHANNELS = new Set<string>(BACKEND_RUNTIME_CONTROL_INVOKE_CHANNELS)
 const CONTROL_NOTIFY_CHANNELS = new Set<string>(BACKEND_RUNTIME_CONTROL_NOTIFY_CHANNELS)
@@ -77,13 +71,7 @@ export function backendIpcInvokeParamsSchema<const T extends readonly [string, .
 export const BackendRuntimeControlInvokeParamsSchema = backendIpcInvokeParamsSchema(
   BACKEND_RUNTIME_CONTROL_INVOKE_CHANNELS
 )
-export type BackendRuntimeControlInvokeParams = z.infer<
-  typeof BackendRuntimeControlInvokeParamsSchema
->
 
 export const BackendRuntimeControlNotifyParamsSchema = backendIpcNotifyParamsSchema(
   BACKEND_RUNTIME_CONTROL_NOTIFY_CHANNELS
 )
-export type BackendRuntimeControlNotifyParams = z.infer<
-  typeof BackendRuntimeControlNotifyParamsSchema
->
