@@ -160,6 +160,10 @@ it.each([
   [
     '429: AccountQuotaExceeded; reset at 2026-12-22T02:00:00Z; retry in 56.5s',
     QUOTA_NOW.getTime() + 56_500
+  ],
+  [
+    '429: AccountQuotaExceeded; reset at 2026-12-22T02:00:00Z; retry at 2026-12-22T05:52:39Z',
+    Date.parse('2026-12-22T05:52:39.000Z')
   ]
 ])('parses Pi quota wordings and absolute or relative reset times: %s', (error, resetsAt) => {
   vi.useFakeTimers()

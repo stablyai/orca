@@ -12,7 +12,7 @@ const STATUSLESS_USAGE_LIMIT = /^You have hit your ChatGPT usage limit\b/i
 const QUOTA_SIGNAL =
   /\b(?:usage[ _-]limit(?:[ _-](?:reached|exceeded)| has been (?:reached|exceeded))|(?:reached|exceeded|hit) (?:your |the )?(?:current |daily |weekly |monthly |hourly |session |\d+[- ]?(?:hour|day|week|month) )?(?:quota|usage limit)|quota(?:[ _-](?:exceeded|reached|exhausted)| has been (?:exceeded|reached|exhausted))|usage quota)\b/i
 const RESET_AT =
-  /\b(?:resets?|retry|try again)[ \t]+(?:at|after)[ \t]+(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(?:[ \t]*(Z|([+-])(\d{2}):?(\d{2}))|[ \t]+(UTC|GMT))(?![A-Za-z0-9:+-])/i
+  /\b(?:resets?|retry|try again)[ \t]+(?:at|after)[ \t]+(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(?:[ \t]*(Z|([+-])(\d{2}):?(\d{2}))|[ \t]+(UTC|GMT))(?![A-Za-z0-9:+-])/gi
 
 function fractionalMilliseconds(fraction: string | undefined): number {
   if (fraction === undefined) {
@@ -23,11 +23,7 @@ function fractionalMilliseconds(fraction: string | undefined): number {
   return /[1-9]/.test(fraction.slice(3)) ? wholeMs + 1 : wholeMs
 }
 
-function absoluteResetAtFromText(error: string, now: number): number | undefined {
-  const match = RESET_AT.exec(error)
-  if (!match) {
-    return undefined
-  }
+function absoluteResetAtFromMatch(match: RegExpExecArray, now: number): number | undefined {
   const [
     ,
     yearText,
@@ -73,6 +69,16 @@ function absoluteResetAtFromText(error: string, now: number): number | undefined
   const subMinuteMs = secondText === undefined ? 60_000 : fractionalMilliseconds(fractionText)
   const resetsAt = wall + subMinuteMs - offsetMs
   return resetsAt > now ? usageLimitResetsAt(resetsAt, now) : undefined
+}
+
+function absoluteResetAtFromText(error: string, now: number): number | undefined {
+  for (const match of error.matchAll(RESET_AT)) {
+    const resetsAt = absoluteResetAtFromMatch(match, now)
+    if (resetsAt !== undefined) {
+      return resetsAt
+    }
+  }
+  return undefined
 }
 
 function resetAtFromText(error: string, now: number): number | undefined {
