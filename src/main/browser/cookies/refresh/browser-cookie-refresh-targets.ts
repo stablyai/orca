@@ -1,3 +1,4 @@
+import type { AgentCookieApprovalResult } from '../agent-approval/browser-cookie-agent-approval'
 import { whenBrowserRoutePartitionsReady } from '../../routing/partitions/browser-route-partition-retirement-gate'
 import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import type {
@@ -6,8 +7,19 @@ import type {
 } from '../../../../shared/browser/cookies/browser-cookie-refresh'
 import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
-import { readCookieImportRecord } from './browser-cookie-import-record'
-import type { CookieImportRecord } from './cookie-import-record-model'
+import {
+  readCookieImportRecord,
+  readCookieImportPartitionGeneration
+} from './browser-cookie-import-record'
+import type { CookieImportRecord, CookieImportSourceRecord } from './cookie-import-record-model'
+
+type CheckCookieRefresh = (
+  partition: string,
+  source: CookieImportSourceRecord,
+  sites: string[]
+) =>
+  | Promise<AgentCookieApprovalResult>
+  | ((profileName: string) => Promise<AgentCookieApprovalResult>)
 
 type JarLookup = { partition: string | null } | { notHosted: true }
 
@@ -78,20 +90,37 @@ export async function browserCookieRefreshSource(
 export async function refreshBrowserCookies(
   target: BrowserCookieRefreshTarget,
   includeChanged: boolean,
-  isRegisteredSshTarget: (targetId: string) => Promise<boolean>
+  isRegisteredSshTarget: (targetId: string) => Promise<boolean>,
+  check?: CheckCookieRefresh
 ): Promise<BrowserCookieImportResult | null> {
+  if (check && (target.environmentId || target.sshTargetId)) {
+    return browserCookieImportFailure('notAuthorized')
+  }
   const jar = await refreshJar(target)
   if ('notHosted' in jar) {
     return target.browserPageId ? browserCookieImportFailure('connectionEnded') : null
   }
+  const generation =
+    check && jar.partition ? readCookieImportPartitionGeneration(jar.partition) : undefined
   const record = jar.partition ? await readCookieImportRecord(jar.partition) : null
   if (!jar.partition || !record || !refreshSource(record)) {
     return browserCookieImportFailure('noRefreshSource')
   }
+  const sites = check ? Object.keys(record.sites) : undefined
+  const approval = sites && (await check?.(jar.partition, record.source, sites))
+  if (approval && typeof approval !== 'function' && !approval.approved) {
+    return { ok: false, reasonCode: 'notAuthorized', reason: approval.reason }
+  }
   const request = {
     browserFamily: record.source.browserFamily,
     browserProfile: record.source.profileDirectory,
-    cookieImportOptions: { refresh: { includeChanged } }
+    cookieImportOptions: {
+      refresh: {
+        includeChanged,
+        approval:
+          sites && generation !== undefined ? { sites: new Set(sites), generation } : undefined
+      }
+    }
   }
   if (target.environmentId) {
     const { importCookiesIntoClientRoutePartition } =
@@ -119,6 +148,18 @@ export async function refreshBrowserCookies(
   const source = await browserCookieImportSource(request)
   if ('reason' in source) {
     return source
+  }
+  if (
+    generation !== undefined &&
+    generation !== readCookieImportPartitionGeneration(jar.partition)
+  ) {
+    return browserCookieImportFailure('noRefreshSource')
+  }
+  if (typeof approval === 'function') {
+    const decision = await approval(source.badge.profileName ?? record.source.profileDirectory)
+    if (!decision.approved) {
+      return { ok: false, reasonCode: 'notAuthorized', reason: decision.reason }
+    }
   }
   const result = await source.importInto(jar.partition)
   if (result.ok && (result.summary.refresh?.refreshedSites.length ?? 1) > 0) {

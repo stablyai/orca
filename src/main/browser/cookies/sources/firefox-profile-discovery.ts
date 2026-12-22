@@ -161,7 +161,7 @@ export async function discoverFirefoxProfilesWithFs(
     }
   }
 
-  // Pass 2: collect all profiles.ini entries across locations and deduplicate lexical hits before any FS probes.
+  // Pass 2: collect registered profiles. A case-only match on Windows needs a file identity check.
   const pending = new Map<string, FirefoxIniProfile>()
   for (const iniDir of iniDirsToRead) {
     const registered = await readProfilesIniFromDir(iniDir, fsApi)
@@ -172,13 +172,15 @@ export async function discoverFirefoxProfilesWithFs(
     for (const profile of registered) {
       const lexicalKey = firefoxProfileFolderKey(profile.folder)
       const scanned = byPath.get(lexicalKey)
-      if (scanned) {
+      if (scanned && (!isWin32 || scanned.folder === profile.folder)) {
         applyName(scanned, profile.name)
         continue
       }
       const prior = pending.get(lexicalKey)
       if (prior) {
-        prior.name ??= profile.name
+        if (prior.folder === profile.folder) {
+          prior.name ??= profile.name
+        }
       } else {
         pending.set(lexicalKey, profile)
       }
@@ -198,7 +200,7 @@ export async function discoverFirefoxProfilesWithFs(
     for (const dir of batch.dirs) {
       const folder = join(batch.profilesRoot, dir)
       const scanned = byPath.get(isWin32 ? folder.toLowerCase() : folder)
-      if (!scanned) {
+      if (scanned?.folder !== folder) {
         continue
       }
       if (rootForChildren) {
@@ -235,15 +237,28 @@ export async function discoverFirefoxProfilesWithFs(
     }
     const realKey = firefoxProfileFolderKey(entry.realFolder)
     const entryInode = inodeKey(entry.stat)
-    const existing = byPath.get(realKey) ?? (entryInode && byInode.get(entryInode))
+    const existing =
+      byPath.get(realKey) ??
+      byPath.get(firefoxProfileFolderKey(entry.profile.folder)) ??
+      (entryInode && byInode.get(entryInode))
     if (existing) {
-      applyName(existing, entry.profile.name)
+      // Windows can enable case-sensitive directories. A folded spelling alone cannot prove identity.
+      if (
+        !isWin32 ||
+        existing.folder === entry.realFolder ||
+        (entryInode && byInode.get(entryInode) === existing) ||
+        (entryInode && entryInode === inodeKey(await fsApi.statPath(existing.folder)))
+      ) {
+        applyName(existing, entry.profile.name)
+      }
       continue
     }
 
     const direct = pending.get(realKey)
     if (direct && direct !== entry.profile) {
-      direct.name ??= entry.profile.name
+      if (direct.folder === entry.realFolder) {
+        direct.name ??= entry.profile.name
+      }
       continue
     }
 

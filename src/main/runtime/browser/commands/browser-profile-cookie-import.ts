@@ -9,7 +9,10 @@ import {
 } from '../../../../shared/browser/cookies/cookie-import-sites'
 import type { BrowserProfileImportFromBrowserResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import { BrowserError } from '../../../browser/browser-error'
-import { requestAgentCookieApproval } from '../../../browser/cookies/agent-approval/browser-cookie-agent-approval'
+import {
+  needsAgentCookiePromptLabel,
+  requestAgentCookieApproval
+} from '../../../browser/cookies/agent-approval/browser-cookie-agent-approval'
 import { browserSessionRegistry } from '../../../browser/sessions/profiles/browser-session-registry'
 
 export type RuntimeProfileCookieImportParams = {
@@ -124,39 +127,36 @@ export async function refreshCookiesInRuntimeProfile(
   },
   runtimeId: string
 ): Promise<BrowserProfileImportFromBrowserResult> {
-  if (params.agentApproval) {
-    const profile = browserSessionRegistry.getProfile(params.profileId)
-    if (!profile) {
-      return browserCookieImportFailure('profileNotFound')
-    }
-    const { readCookieImportRecord } =
-      await import('../../../browser/cookies/refresh/browser-cookie-import-record')
-    const record = await readCookieImportRecord(profile.partition)
-    if (!record) {
-      return browserCookieImportFailure('noRefreshSource')
-    }
-    const sites = Object.keys(record.sites)
-    if (sites.length > 0) {
-      const approval = await requestAgentCookieApproval({
-        action: 'refresh',
-        partition: profile.partition,
-        profileId: profile.id,
-        browserPageId: params.browserPageId,
-        sites,
-        sourceKey: `${record.source.browserFamily}\0${record.source.profileDirectory}`,
-        sourceLabel: formatSourceLabel(record.source.browserFamily, record.source.profileName)
-      })
-      if (!approval.approved) {
-        return { ok: false, reasonCode: 'notAuthorized', reason: approval.reason }
-      }
-    }
+  if (params.agentApproval && !browserSessionRegistry.getProfile(params.profileId)) {
+    return browserCookieImportFailure('profileNotFound')
   }
   const { refreshBrowserCookies } =
     await import('../../../browser/cookies/refresh/browser-cookie-refresh-targets')
   const result = await refreshBrowserCookies(
     { profileId: params.profileId },
     params.includeChanged === true,
-    async () => false
+    async () => false,
+    params.agentApproval
+      ? (partition, source, sites) => {
+          const scope = {
+            partition,
+            profileId: params.profileId,
+            browserPageId: params.browserPageId,
+            sites,
+            sourceKey: `${source.browserFamily}\0${source.profileDirectory}`
+          }
+          const ask = (name: string) =>
+            requestAgentCookieApproval({
+              ...scope,
+              action: 'refresh',
+              sourceLabel: formatSourceLabel(source.browserFamily, name)
+            })
+          // Only a new Firefox prompt needs the current registered name.
+          return source.browserFamily === 'firefox' && needsAgentCookiePromptLabel(scope)
+            ? ask
+            : ask(source.profileName)
+        }
+      : undefined
   )
   return result?.ok
     ? { ...result, executorRuntimeId: runtimeId }

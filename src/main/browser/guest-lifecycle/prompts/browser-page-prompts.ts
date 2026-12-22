@@ -167,6 +167,23 @@ function showPrompt(
   }
 }
 
+function pendingPromptFor(requesterId: number, target: BrowserPagePromptTarget) {
+  const tab = typeof target === 'object' && !target.standaloneWindow ? target.browserPageId : null
+  for (const pending of pendingPrompts.values()) {
+    if (
+      pending.requester.id === requesterId ||
+      (tab !== null && !pending.standaloneWindow && pending.browserPageId === tab)
+    ) {
+      return pending
+    }
+  }
+  return undefined
+}
+
+export function hasBrowserPagePrompt(requesterId: number, target: BrowserPagePromptTarget) {
+  return !!pendingPromptFor(requesterId, target)
+}
+
 // Requests share a prompt only when requester, kind and an explicit coalescing key match.
 export function openBrowserPagePrompt<K extends BrowserPagePromptKind>(args: {
   kind: K
@@ -189,20 +206,12 @@ export function openBrowserPagePrompt<K extends BrowserPagePromptKind>(args: {
   if (context?.renderer.isDestroyed()) {
     return 'no-window'
   }
-  if (!args.waitsForAnswer && isBrowserPagePromptQuiet(requester)) {
-    return 'refused'
-  }
   if (!args.waitsForAnswer) {
-    for (const pending of pendingPrompts.values()) {
-      const samePage =
-        pending.requester.id === requester.id ||
-        (!pending.standaloneWindow &&
-          context !== null &&
-          !context.standaloneWindow &&
-          pending.browserPageId === context.browserPageId)
-      if (!samePage) {
-        continue
-      }
+    if (isBrowserPagePromptQuiet(requester)) {
+      return 'refused'
+    }
+    const pending = pendingPromptFor(requester.id, target)
+    if (pending) {
       if (
         args.coalesceKey !== undefined &&
         pending.requester.id === requester.id &&

@@ -134,7 +134,7 @@ export async function recordBrowserCookieImport(
 export async function prepareCookieRefresh(
   browser: DetectedBrowser,
   partition: string,
-  includeChanged: boolean
+  { includeChanged, approval }: NonNullable<CookieImportOptions['refresh']>
 ): Promise<CookieRefreshPlan | { result: BrowserCookieImportResult }> {
   const generation = readCookieImportPartitionGeneration(partition)
   const record = await readCookieImportRecord(partition)
@@ -142,7 +142,10 @@ export async function prepareCookieRefresh(
   if (
     !record ||
     record.source.browserFamily !== source.browserFamily ||
-    record.source.profileDirectory !== source.profileDirectory
+    record.source.profileDirectory !== source.profileDirectory ||
+    (approval &&
+      (approval.generation !== generation ||
+        Object.keys(record.sites).some((site) => !approval.sites.has(site))))
   ) {
     return { result: browserCookieImportFailure('noRefreshSource') }
   }
