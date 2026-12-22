@@ -244,7 +244,7 @@ export class PRWatchService {
     }
     await this.sweepGoneChats(false)
     return this.updateWatches(async () => {
-      if (this.stopped || this.chatWatches.get(prKey) !== active) {
+      if (!pr.headSha || this.stopped || this.chatWatches.get(prKey) !== active) {
         return
       }
       const rollup = observedPRCheckRollup(outcome)
