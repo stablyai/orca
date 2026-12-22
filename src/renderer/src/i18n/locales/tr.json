@@ -25175,7 +25175,9 @@
         "allMixedRegion": "Çalışanlar, alt ajanlar ve arka plan komutları",
         "unknownAgent": "Ajan",
         "workflowCount_one": "{{count}} iş akışı",
-        "workflowCount_other": "{{count}} iş akışı"
+        "workflowCount_other": "{{count}} iş akışı",
+        "workflowsRegion": "İş akışları",
+        "tasksRegion": "Arka plan görevleri"
       },
       "webhookSetup": {
         "heading": "Webhook kur",
@@ -25528,9 +25530,12 @@
         "done": "Tamamlandı",
         "failedCount": "{{count}} başarısız",
         "runFailed": "Çalıştırma başarısız oldu",
-        "progress": "Başlatılan {{total}} aracıdan {{done}} tanesi tamamlandı",
-        "unphased": "Aracılar",
-        "more": "+{{count}} tane daha"
+        "progress": "Başlatılan {{total}} ajandan {{done}} tanesi tamamlandı",
+        "unphased": "Ajanlar",
+        "more": "+{{count}} tane daha",
+        "phaseTitle": "Aşama {{index}}",
+        "phasePosition": "Aşama {{position}}/{{phases}}",
+        "notListed": "{{count}} tanesi daha listelenmiyor"
       }
     },
     "tab": {

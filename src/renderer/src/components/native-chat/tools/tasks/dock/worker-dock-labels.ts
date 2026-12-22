@@ -143,11 +143,27 @@ export function workerDockAgentGroupLabel(
   return t('components.native-chat.workerDock.workersRegion', 'Workers')
 }
 
+/** The background group's name: commands, only workflows, or both kinds together. */
+export function workerDockBackgroundGroupLabel(
+  t: Translate,
+  commands: number,
+  workflows: number
+): string {
+  if (!workflows) {
+    return t('components.native-chat.workerDock.commandsRegion', 'Background commands')
+  }
+  return workflows === commands
+    ? t('components.native-chat.workerDock.workflowsRegion', 'Workflows')
+    : t('components.native-chat.workerDock.tasksRegion', 'Background tasks')
+}
+
 export function workerDockRegionLabel(
   t: Translate,
   workers: number,
   subagents: number,
-  commands: number
+  commands: number,
+  /** Among `commands`. */
+  workflows = 0
 ): string {
   if (commands) {
     if (workers && subagents) {
@@ -165,7 +181,7 @@ export function workerDockRegionLabel(
         'Subagents and background commands'
       )
     }
-    return t('components.native-chat.workerDock.commandsRegion', 'Background commands')
+    return workerDockBackgroundGroupLabel(t, commands, workflows)
   }
   return workerDockAgentGroupLabel(t, workers, subagents)
 }

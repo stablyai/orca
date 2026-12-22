@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { WorkerDockRowView } from './WorkerDockRow'
 import { workerDockClearable } from '../../../../../../../shared/orchestration/dock/worker-dock'
 import { workerDockIsAgentKind, workerDockIsSubagentKind } from './worker-dock-labels'
+import { workerDockOpenIdentities } from './worker-dock-summary'
 import { compareWorkerDockCardRows } from './worker-dock-card-order'
 import type { WorkerDockStopAllScope } from './WorkerDockHeadActions'
 
@@ -13,6 +14,8 @@ export type WorkerDockIdentity = {
   changedAt?: number | null
   ownerActionsAvailable?: boolean
   settlement?: string | null
+  /** An ended workflow run. */
+  ended?: boolean
 }
 
 type Rows = ReadonlyMap<string, WorkerDockRowView>
@@ -133,7 +136,10 @@ export function useWorkerDockTop(
   rows: Rows,
   loadWindow: (anchor: string) => void
 ): { top: WorkerDockIdentity | undefined; topRow: WorkerDockRowView | undefined } {
-  const top = useMemo(() => workerDockTopRow(identities, rows), [identities, rows])
+  const top = useMemo(
+    () => workerDockTopRow(workerDockOpenIdentities(identities), rows),
+    [identities, rows]
+  )
   const topRow = top ? rows.get(top.id) : undefined
   const missingTop = top && !topRow ? top.id : null
   useEffect(() => {

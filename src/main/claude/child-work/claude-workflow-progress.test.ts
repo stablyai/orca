@@ -68,8 +68,8 @@ it('carries a workflow run’s newest snapshot through the store and the wire', 
   const first = send('task_progress', snapshot(agent(1, 'a1', 'start', 1), agent(2, 'a2', 'start')))
   expect(first.views[0].workflow).toEqual({
     phases: [
-      { index: 1, title: 'Alpha', total: 2, done: 0, failed: 0 },
-      { index: 2, title: 'Beta', total: 0, done: 0, failed: 0 }
+      { index: 1, title: 'Alpha', total: 2, done: 0, failed: 0, queued: 1 },
+      { index: 2, title: 'Beta', total: 0, done: 0, failed: 0, queued: 0 }
     ],
     agents: [
       { index: 1, label: 'a1', phaseIndex: 1, state: 'running' },
@@ -139,4 +139,22 @@ it('carries a workflow run’s newest snapshot through the store and the wire', 
     [1, 2, 4],
     [0, 0, 0]
   ])
+})
+
+it('counts agents outside every phase, and lets a later title name a phase', () => {
+  const send = run()
+  send('task_started', { task_type: 'local_workflow' })
+  const loose = { type: 'workflow_agent', index: 3, label: 'loose', state: 'start' }
+  const { views } = send('task_progress', {
+    workflow_progress: [
+      agent(1, 'a1', 'start', 1),
+      { type: 'workflow_phase', index: 1, title: 'Alpha' },
+      agent(2, 'b1', 'start', 1, 2),
+      loose
+    ]
+  })
+
+  expect(views[0].workflow?.phases.map((phase) => phase.title)).toEqual(['Alpha', ''])
+  expect(views[0].workflow?.unphased).toEqual({ total: 1, done: 0, failed: 0, queued: 1 })
+  expect(decodeAgentChildWorkViews(JSON.parse(JSON.stringify(views)))).toEqual(views)
 })

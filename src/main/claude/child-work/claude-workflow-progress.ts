@@ -7,6 +7,7 @@ import {
   type AgentChildWorkWorkflow,
   type AgentChildWorkWorkflowAgent,
   type AgentChildWorkWorkflowAgentState,
+  type AgentChildWorkWorkflowCounts,
   type AgentChildWorkWorkflowPhase
 } from '../../../shared/agent-status/child-work/agent-status-child-work-workflow'
 import { normalizeChildWorkText } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
@@ -41,6 +42,10 @@ const KEEP_ORDER: readonly AgentChildWorkWorkflowAgentState[] = [
   'done'
 ]
 
+function emptyCounts(): AgentChildWorkWorkflowCounts {
+  return { total: 0, done: 0, failed: 0, queued: 0 }
+}
+
 /** Each snapshot is complete. Undefined means this frame carried none, so the last one stands. */
 export function claudeWorkflowProgress(value: unknown): AgentChildWorkWorkflow | undefined {
   if (!Array.isArray(value)) {
@@ -51,9 +56,11 @@ export function claudeWorkflowProgress(value: unknown): AgentChildWorkWorkflow |
   const phaseAt = (index: number, title: unknown): AgentChildWorkWorkflowPhase => {
     const known = phases.get(index)
     if (known) {
+      // A title can arrive after the agents that first named the phase.
+      known.title ||= label(title) ?? ''
       return known
     }
-    const phase = { index, title: label(title) ?? `Phase ${index}`, total: 0, done: 0, failed: 0 }
+    const phase = { index, title: label(title) ?? '', ...emptyCounts() }
     phases.set(index, phase)
     return phase
   }
@@ -92,13 +99,13 @@ export function claudeWorkflowProgress(value: unknown): AgentChildWorkWorkflow |
     return undefined
   }
   // Count before truncating, so a capped agent list never understates a phase.
+  const unphased = emptyCounts()
   for (const agent of agents.values()) {
-    const phase = agent.phaseIndex === undefined ? undefined : phases.get(agent.phaseIndex)
-    if (phase) {
-      phase.total += 1
-      phase.done += agent.state === 'done' ? 1 : 0
-      phase.failed += agent.state === 'failed' ? 1 : 0
-    }
+    const counts = (agent.phaseIndex !== undefined && phases.get(agent.phaseIndex)) || unphased
+    counts.total += 1
+    counts.done += agent.state === 'done' ? 1 : 0
+    counts.failed += agent.state === 'failed' ? 1 : 0
+    counts.queued += agent.state === 'queued' ? 1 : 0
   }
   return {
     phases: [...phases.values()]
@@ -107,6 +114,7 @@ export function claudeWorkflowProgress(value: unknown): AgentChildWorkWorkflow |
     agents: [...agents.values()]
       .sort((a, b) => KEEP_ORDER.indexOf(a.state) - KEEP_ORDER.indexOf(b.state))
       .slice(0, AGENT_CHILD_WORK_WORKFLOW_ENTRY_MAX)
-      .sort((a, b) => a.index - b.index)
+      .sort((a, b) => a.index - b.index),
+    ...(unphased.total > 0 ? { unphased } : {})
   }
 }

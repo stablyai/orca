@@ -25148,7 +25148,9 @@
         "allMixedRegion": "Worker, Unteragenten und Hintergrundbefehle",
         "unknownAgent": "Agent",
         "workflowCount_one": "{{count}} Workflow",
-        "workflowCount_other": "{{count}} Workflows"
+        "workflowCount_other": "{{count}} Workflows",
+        "workflowsRegion": "Workflows",
+        "tasksRegion": "Hintergrundaufgaben"
       },
       "webhookSetup": {
         "heading": "Webhook einrichten",
@@ -25527,7 +25529,10 @@
         "runFailed": "Lauf fehlgeschlagen",
         "progress": "{{done}} von {{total}} gestarteten Agenten fertig",
         "unphased": "Agenten",
-        "more": "+{{count}} weitere"
+        "more": "+{{count}} weitere",
+        "phaseTitle": "Phase {{index}}",
+        "phasePosition": "Phase {{position}}/{{phases}}",
+        "notListed": "{{count}} weitere nicht aufgeführt"
       }
     },
     "tab": {

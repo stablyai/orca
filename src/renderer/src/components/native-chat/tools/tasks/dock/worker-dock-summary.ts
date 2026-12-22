@@ -53,8 +53,24 @@ export function workerDockCountText(
   }
 }
 
+export type SummaryIdentity = {
+  id: string
+  state: WorkerDockRowView['state']
+  kind?: string
+  ended?: boolean
+}
+
+/** What the chip's counts and marks stand for: the work still open, or the ended runs when only
+ *  those are left. */
+export function workerDockOpenIdentities<T extends { ended?: boolean }>(
+  identities: readonly T[]
+): readonly T[] {
+  const open = identities.filter((row) => !row.ended)
+  return open.length > 0 && open.length < identities.length ? open : identities
+}
+
 export function workerDockSummary(
-  identities: readonly { id: string; state: WorkerDockRowView['state']; kind?: string }[],
+  identities: readonly SummaryIdentity[],
   rows: ReadonlyMap<string, WorkerDockRowView>,
   t: Translate
 ) {
@@ -65,9 +81,18 @@ export function workerDockSummary(
   let subagents = 0
   let workflows = 0
   const kinds = new Set<string>()
+  const counted = workerDockOpenIdentities(identities)
+  // Ended runs beside open work only add their failures.
+  const endedFailed =
+    counted === identities
+      ? 0
+      : identities.filter((row) => row.ended && row.state === 'failed').length
+  const endedOnly = identities.length > 0 && identities.every((row) => row.ended)
   for (const row of identities) {
+    kinds.add(row.kind ?? rows.get(row.id)?.kind ?? 'worker')
+  }
+  for (const row of counted) {
     const kind = row.kind ?? rows.get(row.id)?.kind ?? 'worker'
-    kinds.add(kind)
     if (kind === 'workflow') {
       workflows++
     }
@@ -86,7 +111,7 @@ export function workerDockSummary(
     }
   }
   // Every listed row, for the all-failed check and whether anything is shown at all.
-  const total = identities.length
+  const total = counted.length
   const commands = total - workers - subagents
   const { chip, spoken } = workerDockCountText(t, workers, subagents, commands, workflows)
   const status = failures
@@ -100,10 +125,15 @@ export function workerDockSummary(
             count: running
           })
         : ''
+  const endedStatus = endedFailed
+    ? t('components.native-chat.workerDock.failedCount', '{{count}} failed', { count: endedFailed })
+    : ''
   return {
     failures,
     needsYou,
     running,
+    endedFailed,
+    endedOnly,
     mixed: kinds.size > 1,
     total,
     workers,
@@ -112,7 +142,7 @@ export function workerDockSummary(
     workflows,
     label: chip,
     spoken,
-    count: [spoken, status].filter(Boolean).join(' · ')
+    count: [spoken, status, endedStatus].filter(Boolean).join(' · ')
   }
 }
 
@@ -123,11 +153,7 @@ export function workerDockSummary(
  *  gesture, so it then counts its own rows. */
 export function workerDockChipLabel(
   t: Translate,
-  {
-    summary,
-    rows,
-    empty
-  }: {
+  input: {
     summary: {
       total: number
       failures: number
@@ -138,10 +164,32 @@ export function workerDockChipLabel(
       commands: number
       workflows: number
       label: string
+      endedFailed: number
+      endedOnly: boolean
     }
     rows: { workers: number; subagents: number; commands: number; workflows: number }
     empty: string | null
   }
+): string {
+  const label = openWorkChipLabel(t, input)
+  const { endedFailed } = input.summary
+  return input.empty === null && endedFailed
+    ? workerDockJoinCounts(
+        t,
+        [
+          label,
+          t('components.native-chat.workerDock.failedCount', '{{count}} failed', {
+            count: endedFailed
+          })
+        ],
+        false
+      )
+    : label
+}
+
+function openWorkChipLabel(
+  t: Translate,
+  { summary, rows, empty }: Parameters<typeof workerDockChipLabel>[1]
 ): string {
   if (empty !== null) {
     return empty
@@ -149,7 +197,8 @@ export function workerDockChipLabel(
   if (!summary.total) {
     return workerDockCountText(t, rows.workers, rows.subagents, rows.commands, rows.workflows).chip
   }
-  if (summary.failures === summary.total) {
+  // Ended runs ask nothing of the user, so alone they never read "needs you".
+  if (summary.failures === summary.total || (summary.endedOnly && summary.failures)) {
     return t('components.native-chat.workerDock.failedCount', '{{count}} failed', {
       count: summary.failures
     })
@@ -204,9 +253,11 @@ export function workerDockChip(
 ): { label: string; spoken: string; named: ReturnType<typeof workerDockSummary> } {
   const label = workerDockChipLabel(t, input)
   const named = workerDockNamedCounts(t, input.summary, input.rows)
+  // The counts sit at the end of the open work's label, before any ended runs' failures.
+  const open = openWorkChipLabel(t, input)
   const spoken =
-    named.spoken && label.endsWith(named.label)
-      ? label.slice(0, label.length - named.label.length) + named.spoken
+    named.spoken && open.endsWith(named.label)
+      ? open.slice(0, open.length - named.label.length) + named.spoken + label.slice(open.length)
       : label
   return { label, spoken, named }
 }

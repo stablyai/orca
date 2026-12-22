@@ -26072,7 +26072,9 @@
         "workflowCount_one": "{{count}} рабочий процесс",
         "workflowCount_other": "{{count}} рабочих процессов",
         "workflowCount_few": "{{count}} рабочих процесса",
-        "workflowCount_many": "{{count}} рабочих процессов"
+        "workflowCount_many": "{{count}} рабочих процессов",
+        "workflowsRegion": "Рабочие процессы",
+        "tasksRegion": "Фоновые задачи"
       },
       "webhookSetup": {
         "heading": "Настройка вебхука",
@@ -26480,7 +26482,10 @@
         "runFailed": "Запуск завершился ошибкой",
         "progress": "Завершено агентов: {{done}} из {{total}} запущенных",
         "unphased": "Агенты",
-        "more": "Ещё {{count}}"
+        "more": "Ещё {{count}}",
+        "phaseTitle": "Этап {{index}}",
+        "phasePosition": "Этап {{position}}/{{phases}}",
+        "notListed": "Ещё не показано: {{count}}"
       }
     },
     "tab": {

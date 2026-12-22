@@ -40,6 +40,8 @@ export type WorkerDockRowView = WorkerDockEntry & {
   question?: string
   /** A workflow run with a progress snapshot: its row opens the tree in place. */
   workflow?: WorkflowRunView
+  /** A run that is over: it never counts beside work still listed as open. */
+  ended?: boolean
 }
 
 /** What the user opened in workflow trees, held by the list so windowing never forgets it. */
@@ -122,7 +124,6 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   const rowId = row?.id ?? id ?? ''
   const workflow = row?.workflow
   const treeOpen = Boolean(workflow) && opened?.get(rowId) === true
-  const workflowSummary = workflow ? workerDockWorkflowSummary(t, workflow) : null
   const loading = t('components.native-chat.workerDock.loadingWorker', 'Loading worker…')
   const title = row ? workerDockRowTitle(row) : loading
   const activity = row ? workerDockActivityBadge(row) : null
@@ -131,6 +132,13 @@ export const WorkerDockRow = memo(function WorkerDockRow({
     : row
       ? workerDockStateLabel(t, row.state)
       : ''
+  const workflowSummary = workflow
+    ? workerDockWorkflowSummary(
+        t,
+        workflow,
+        row?.state === 'unavailable' || row?.state === 'coordinator' ? state : ''
+      )
+    : null
   // A remote chat's worker is shown, not driven, here: its label says where to act instead.
   const remote =
     row?.kind === 'worker' && row.ownerActionsAvailable === false
@@ -283,6 +291,8 @@ export const WorkerDockRow = memo(function WorkerDockRow({
           error={row?.reason ?? null}
           openPhases={(index) => opened?.get(`${rowId}\0${index}`)}
           onTogglePhase={(index, open) => opened?.set(`${rowId}\0${index}`, open)}
+          showsAll={(index) => opened?.get(`${rowId}\0${index}\0all`) === true}
+          onToggleAll={(index, all) => opened?.set(`${rowId}\0${index}\0all`, all)}
         />
       ) : null}
       {expandedDetail && row ? (

@@ -24123,7 +24123,9 @@
         "elsewhereSpoken_one": "다른 채팅에서 워커 {{count}}개 실행 중",
         "unknownAgent": "에이전트",
         "workflowCount_one": "워크플로 {{count}}개",
-        "workflowCount_other": "워크플로 {{count}}개"
+        "workflowCount_other": "워크플로 {{count}}개",
+        "workflowsRegion": "워크플로",
+        "tasksRegion": "백그라운드 작업"
       },
       "webhookSetup": {
         "heading": "웹훅 설정",
@@ -24437,7 +24439,10 @@
         "runFailed": "실행 실패",
         "progress": "시작된 에이전트 {{total}}개 중 {{done}}개 완료",
         "unphased": "에이전트",
-        "more": "+{{count}}개 더"
+        "more": "+{{count}}개 더",
+        "phaseTitle": "단계 {{index}}",
+        "phasePosition": "단계 {{position}}/{{phases}}",
+        "notListed": "목록에 없는 항목 {{count}}개"
       }
     },
     "tab": {
