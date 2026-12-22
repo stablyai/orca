@@ -11,6 +11,13 @@ export type BotHostSignInView =
   | { phase: 'waiting'; prompt: OrcaAccountApprovalPrompt }
   | { phase: 'failed'; error: string }
 
+export type BotHostAccountReadOptions = {
+  fresh?: boolean
+  signal?: AbortSignal
+  /** Nobody asked for this read, so it must not wake an idle WSL host. */
+  background?: boolean
+}
+
 export type BotHostAccountEntry = {
   status: OrcaAccountServerStatus | null
   // A read has finished, so a null status means unknown rather than not read yet.
