@@ -789,9 +789,6 @@
       "title": "聊天选项",
       "appliesAfterTurn": "本轮结束后生效",
       "heldPickFailed": "本轮中选择的设置未能应用。",
-      "settingsLocked": "本轮结束后将解锁模型设置",
-      "workingAnnouncement": "智能体正在工作。本轮结束后将解锁模型设置",
-      "title": "聊天选项",
       "agent": "代理",
       "agentLabel": "代理，{{value}}"
     },

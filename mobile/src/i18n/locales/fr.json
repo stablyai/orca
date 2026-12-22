@@ -799,9 +799,6 @@
       "title": "Options du chat",
       "appliesAfterTurn": "S'applique à la fin de ce tour",
       "heldPickFailed": "Un réglage choisi pendant le tour n'a pas été appliqué.",
-      "settingsLocked": "Les paramètres du modèle seront déverrouillés à la fin de ce tour.",
-      "workingAnnouncement": "L'agent travaille. Les paramètres du modèle seront déverrouillés à la fin de ce tour.",
-      "title": "Options du chat",
       "agent": "Agent",
       "agentLabel": "Agent, {{value}}"
     },

@@ -789,9 +789,6 @@
       "title": "聊天選項",
       "appliesAfterTurn": "本回合結束後生效",
       "heldPickFailed": "本回合中選擇的設定未能套用。",
-      "settingsLocked": "本回合結束後即可變更模型設定。",
-      "workingAnnouncement": "代理程式正在執行。本回合結束後即可變更模型設定。",
-      "title": "聊天選項",
       "agent": "代理",
       "agentLabel": "代理，{{value}}"
     },

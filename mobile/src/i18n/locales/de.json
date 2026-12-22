@@ -789,9 +789,6 @@
       "title": "Chat-Optionen",
       "appliesAfterTurn": "Wird nach diesem Durchgang angewendet",
       "heldPickFailed": "Eine während des Durchgangs gewählte Einstellung wurde nicht angewendet.",
-      "settingsLocked": "Die Modelleinstellungen werden nach diesem Durchgang freigegeben.",
-      "workingAnnouncement": "Der Agent arbeitet. Die Modelleinstellungen werden nach diesem Durchgang freigegeben.",
-      "title": "Chat-Optionen",
       "agent": "Agent",
       "agentLabel": "Agent, {{value}}"
     },
