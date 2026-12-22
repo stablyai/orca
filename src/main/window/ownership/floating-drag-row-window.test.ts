@@ -10,6 +10,7 @@ import {
   resetAppWindowRegistryForTests,
   type AppWindowKind
 } from '../app-window-registry'
+import { throwLikeDestroyed } from './destroyed-window.test-fixture'
 import { installPrivilegedWindowNavigationPolicy } from '../security/privileged-window-navigation'
 import {
   adoptFloatingDragRow,
@@ -38,9 +39,11 @@ let nextId = 1
 
 function appWindow(kind: AppWindowKind) {
   const sent: { type: string }[] = []
+  const id = nextId++
+  let destroyed = false
   const contents = Object.assign(new EventEmitter(), {
-    id: nextId++,
-    isDestroyed: () => false,
+    id,
+    isDestroyed: () => destroyed,
     isCrashed: () => false,
     getZoomFactor: () => 1,
     setWindowOpenHandler: () => {},
@@ -56,10 +59,16 @@ function appWindow(kind: AppWindowKind) {
   registerAppWindow(window as unknown as BrowserWindow, {
     kind,
     restore: 'none',
-    windowKey: `${kind}-${contents.id}`
+    windowKey: `${kind}-${id}`
   })
+  const close = (): void => {
+    destroyed = true
+    throwLikeDestroyed(contents)
+    throwLikeDestroyed(window)
+    contents.emit('destroyed')
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the stubbed members are used.
-  return { contents: contents as unknown as WebContents, emitter: contents, sent }
+  return { id, contents: contents as unknown as WebContents, emitter: contents, sent, close }
 }
 
 /** Has no setVisibleOnAllWorkspaces on purpose: calling it hides Orca's Dock icon, so it must throw here. */
@@ -69,20 +78,17 @@ function rowWindow() {
     visible: false,
     bounds: null
   }
+  const webContents = Object.assign(new EventEmitter(), {
+    setWindowOpenHandler: () => {},
+    setZoomFactor: () => {}
+  })
   const window = Object.assign(new EventEmitter(), {
-    webContents: Object.assign(new EventEmitter(), {
-      setWindowOpenHandler: () => {},
-      setZoomFactor: () => {}
-    }),
+    webContents,
     isDestroyed: () => state.destroyed,
     destroy: () => {
       state.destroyed = true
-      // As in Electron: a closed window can't be asked for its page.
-      Object.defineProperty(window, 'webContents', {
-        get: () => {
-          throw new TypeError('Object has been destroyed')
-        }
-      })
+      throwLikeDestroyed(webContents)
+      throwLikeDestroyed(window)
     },
     setIgnoreMouseEvents: () => {},
     setAlwaysOnTop: () => {},
@@ -159,17 +165,17 @@ describe('floating drag row window', () => {
     expect(state.visible).toBe(true)
     expect(state.bounds).toEqual({ x: 1400, y: -760, width: 336, height: 166 })
     expect(source.sent).toEqual([{ type: 'shown' }])
-    expect(floatingDragRowView.isShownFor(source.contents.id)).toBe(true)
+    expect(floatingDragRowView.isShownFor(source.id)).toBe(true)
 
     say(source.contents, { type: 'hide' })
     expect(state.visible).toBe(false)
-    expect(floatingDragRowView.isShownFor(source.contents.id)).toBe(false)
+    expect(floatingDragRowView.isShownFor(source.id)).toBe(false)
   })
 
   it('never outlives its page: crash, close, reload, a newer row, or silence', () => {
     const endings: ((source: ReturnType<typeof appWindow>) => void)[] = [
       (source) => source.emitter.emit('render-process-gone'),
-      (source) => source.emitter.emit('destroyed'),
+      (source) => source.close(),
       (source) =>
         source.emitter.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false }),
       (source) => adoptFloatingDragRow(source.contents, rowWindow().window),
@@ -182,7 +188,7 @@ describe('floating drag row window', () => {
       say(source.contents, PLACE)
       end(source)
       expect(state.destroyed).toBe(true)
-      expect(floatingDragRowView.isShownFor(source.contents.id)).toBe(false)
+      expect(floatingDragRowView.isShownFor(source.id)).toBe(false)
     }
   })
 
@@ -212,7 +218,7 @@ describe('floating drag row window', () => {
       say(source.contents, PLACE)
       expect(logged, method).toHaveBeenCalledOnce()
       expect(state.destroyed, method).toBe(true)
-      expect(floatingDragRowView.isShownFor(source.contents.id)).toBe(false)
+      expect(floatingDragRowView.isShownFor(source.id)).toBe(false)
     }
 
     for (const bad of [
@@ -235,7 +241,7 @@ describe('floating drag row window', () => {
     say(source.contents, PLACE)
     Object.assign(source.emitter, { send: fail })
     vi.advanceTimersByTime(1000)
-    expect(floatingDragRowView.isShownFor(source.contents.id)).toBe(false)
+    expect(floatingDragRowView.isShownFor(source.id)).toBe(false)
 
     const gone = rowWindow()
     gone.window.destroy()
