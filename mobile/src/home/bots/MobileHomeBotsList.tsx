@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from 'react'
 import { Presence } from '../../components/motion/AutoHeight'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
-import { placeHomeBotRows, type HomeBotFolder } from './home-bot-folders'
+import { newestHomeBotRowFirst, placeHomeBotRows, type HomeBotFolder } from './home-bot-folders'
 import type { HomeBotRow } from './home-bot-rows'
 import { botFaceState } from './MobileHomeBotFace'
 import { MobileHomeBotFolderRow } from './MobileHomeBotFolderRow'
@@ -16,8 +16,6 @@ type Entry =
       at: number
       folder: HomeBotFolder & { rows: HomeBotRow[]; title: string }
     }
-
-const newestFirst = (a: HomeBotRow, b: HomeBotRow) => b.activityAt - a.activityAt
 
 /**
  * The Bots tab's list, laid out as Sessions: "Needs you" first, one line per asking bot saying what it
@@ -44,8 +42,7 @@ export function MobileHomeBotsList(props: {
   const { rows, listedRows, folders, asks, narrowed } = props
   const arranged = useMemo(() => {
     const asking = [...asks.keys()].flatMap((key) => listedRows.filter((row) => row.key === key))
-    const rest = listedRows.filter((row) => !asks.has(row.key))
-    const { pinned, loose, folders: filed } = placeHomeBotRows(rest, folders)
+    const { pinned, loose, folders: filed } = placeHomeBotRows(listedRows, folders, asks)
     const hostLabels = new Map(folders.map((folder) => [folder.id, folder.hostLabel]))
     const names = new Map<string, number>()
     for (const { name } of filed) {
@@ -54,7 +51,7 @@ export function MobileHomeBotsList(props: {
     const entries: Entry[] = [
       ...loose.map((row): Entry => ({ kind: 'bot', at: row.activityAt, row })),
       ...filed.map((folder): Entry => {
-        const members = [...folder.rows].sort(newestFirst)
+        const members = [...folder.rows].sort(newestHomeBotRowFirst)
         const source = folders.find((each) => each.id === folder.id)
         return {
           kind: 'folder',

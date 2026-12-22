@@ -82,13 +82,23 @@ export function isPinnedHomeBotRow(row: HomeBotRow): boolean {
   return row.kind !== 'shared' && isPinnedBotSidebarEntry(row)
 }
 
+export const newestHomeBotRowFirst = (a: HomeBotRow, b: HomeBotRow) => b.activityAt - a.activityAt
+
 /** Home's rows by place: the pinned above every folder, as on the desktop, then each folder's, then
- *  the rest. A pinned row keeps its folder, and is back in it once unpinned. */
-export function placeHomeBotRows(rows: readonly HomeBotRow[], folders: readonly HomeBotFolder[]) {
+ *  the rest. A pinned row keeps its folder, and is back in it once unpinned. A row in `asking` is
+ *  listed under Needs you, so it has no place here. */
+export function placeHomeBotRows(
+  rows: readonly HomeBotRow[],
+  folders: readonly HomeBotFolder[],
+  asking?: Pick<ReadonlySet<string>, 'has'>
+) {
+  const rest = rows.filter((row) => !asking?.has(row.key))
   const { loose, folders: filed } = arrangeByFolders(
-    rows.filter((row) => !isPinnedHomeBotRow(row)),
+    rest.filter((row) => !isPinnedHomeBotRow(row)),
     { folders: [...folders] },
     (row) => row.key
   )
-  return { pinned: rows.filter(isPinnedHomeBotRow), loose, folders: filed }
+  // Newest first as the list under them, not Home's needs-you order: these rows show no count.
+  const pinned = rest.filter(isPinnedHomeBotRow).sort(newestHomeBotRowFirst)
+  return { pinned, loose, folders: filed }
 }

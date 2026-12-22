@@ -12,7 +12,7 @@ import { hostBotsKey } from '../../bots/host-bots-read'
 import { phoneBotSchema } from '../../bots/host-bots-operations'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { homeBotFolders, placeHomeBotRows } from './home-bot-folders'
-import { homeBotRows } from './home-bot-rows'
+import { compareHomeBotRows, homeBotRows } from './home-bot-rows'
 import type { HomeComputerBots } from './home-bots-query'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests only invoke t(key, fallback).
@@ -199,4 +199,53 @@ it('lists a pinned bot once, above the folders, and back in its folder when unpi
     loose: ['deploy'],
     filed: [2]
   })
+})
+
+/** The studio's `chief` (pinned, filed), `deploy` (pinned) and `notes`, in Home's own order. */
+function pinnedHome(state: Record<string, { activityAt: number; needsYou: number }>) {
+  const bots = home(
+    ['studio'],
+    [
+      computer(
+        'studio',
+        LOCAL_EXECUTION_HOST_ID,
+        'install-studio',
+        ['chief', 'deploy', 'notes'],
+        { Work: ['local/chief'] },
+        ['chief', 'deploy']
+      )
+    ]
+  )
+  return {
+    rows: bots.rows.map((row) => ({ ...row, ...state[row.title] })).sort(compareHomeBotRows),
+    folders: homeBotFolders(bots.folderSource)
+  }
+}
+
+it('lists the pinned newest first, whatever count Home sorts them by', () => {
+  const { rows, folders } = pinnedHome({
+    chief: { activityAt: 10, needsYou: 2 },
+    deploy: { activityAt: 20, needsYou: 0 }
+  })
+  expect(rows[0]?.title).toBe('chief')
+  expect(placeHomeBotRows(rows, folders).pinned.map((row) => row.title)).toEqual([
+    'deploy',
+    'chief'
+  ])
+})
+
+it('gives a pinned bot that asks no place here, and its place back once answered', () => {
+  const { rows, folders } = pinnedHome({
+    chief: { activityAt: 20, needsYou: 1 },
+    deploy: { activityAt: 10, needsYou: 0 }
+  })
+  const listed = (asking: ReadonlySet<string>) => {
+    const place = placeHomeBotRows(rows, folders, asking)
+    return [...place.pinned, ...place.folders.flatMap((folder) => folder.rows), ...place.loose].map(
+      (row) => row.title
+    )
+  }
+  const chief = rows.filter((row) => row.title === 'chief').map((row) => row.key)
+  expect(listed(new Set(chief))).toEqual(['deploy', 'notes'])
+  expect(listed(new Set())).toEqual(['chief', 'deploy', 'notes'])
 })
