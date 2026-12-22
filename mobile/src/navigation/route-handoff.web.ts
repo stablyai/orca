@@ -182,7 +182,11 @@ export function useRouteHandoff(): RouteHandoff {
     return {
       ...router,
       push: (href, options) => {
-        if (handOff(href) === 'local') {
+        const outcome = handOff(href)
+        if (outcome === 'refused') {
+          return outcome
+        }
+        if (outcome === 'local') {
           router.push(workspacePeerHref(href, peer), options)
         }
       },

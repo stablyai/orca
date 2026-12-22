@@ -160,7 +160,7 @@ const ITEM_ONLY_COVER_MS = 8000
 
 /** An item from another chat can arrive late. Keep that chat covered, with a way back. */
 export function useCoverUntilBotItemsPage(pageKey: string, requested: boolean, fromChat = false) {
-  const [coverBot, setCoverBot] = useState<boolean | 'slow'>(requested)
+  const [coverBot, setCoverBot] = useState<boolean | 'slow' | 'failed'>(requested)
   const itemInFront = useBotItemsPageInFront(coverBot ? pageKey : null)
   if (coverBot && (itemInFront || !requested)) {
     setCoverBot(false)
@@ -172,7 +172,7 @@ export function useCoverUntilBotItemsPage(pageKey: string, requested: boolean, f
     const timer = setTimeout(() => setCoverBot(fromChat ? 'slow' : false), ITEM_ONLY_COVER_MS)
     return () => clearTimeout(timer)
   }, [coverBot, fromChat])
-  return coverBot
+  return [coverBot, setCoverBot] as const
 }
 
 /** A pushed page's side: its Back, while it is mounted. */

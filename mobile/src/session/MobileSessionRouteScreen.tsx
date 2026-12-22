@@ -30,12 +30,17 @@ function MobileSessionRouteContent() {
     controller.accessoryPreferencesReady &&
     controller.nativeChatController.sessionViewReady
   const slow = controller.coverBot === 'slow'
-  const waiting = slow ? t('common.waitingForHost', 'Waiting for host…') : null
+  const message =
+    controller.coverBot === 'failed'
+      ? t('bots.items.open.failed', 'Couldn’t open this item.')
+      : slow
+        ? t('common.waitingForHost', 'Waiting for host…')
+        : null
   useEffect(() => {
-    if (waiting && announceBotWait) {
-      void announce(waiting)
+    if (message && announceBotWait) {
+      void announce(message)
     }
-  }, [announce, waiting, announceBotWait])
+  }, [announce, message, announceBotWait])
   return (
     <>
       {ready ? <MobileSessionSurface controller={controller} /> : null}
@@ -46,15 +51,15 @@ function MobileSessionRouteContent() {
           aria-busy={controller.coverBot === true || (slow && !announceBotWait)}
         >
           <MobileStateView
-            loading={!slow}
+            loading={!message}
             title={
-              waiting ??
+              message ??
               (controller.itemOnly
                 ? t('session.routeScreen.openingItem', 'Opening item')
                 : t('session.routeScreen.openingWorkspace', 'Opening workspace'))
             }
             action={
-              slow
+              message
                 ? { label: t('common.back', 'Back'), onPress: controller.requestLeaveSession }
                 : null
             }
