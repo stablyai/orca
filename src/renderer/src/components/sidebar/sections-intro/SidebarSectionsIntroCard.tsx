@@ -162,7 +162,7 @@ export function SidebarSectionsIntroCard({
                 <label
                   key={row.id}
                   htmlFor={`${HEADING_ID}-${row.id}`}
-                  className="flex h-9 items-center gap-2.5 text-[13px]"
+                  className="flex min-h-9 items-center gap-2.5 text-[13px]"
                 >
                   <row.icon className="size-4 shrink-0 text-muted-foreground" />
                   <span className="min-w-0 leading-tight">{row.label}</span>
