@@ -23,6 +23,7 @@ export function MobileAgentSimpleRowContent(props: {
   onToggleWorkers: () => void
   /** The row's computer when the list names computers; a bot with no request shows it. */
   computer: string | null
+  feedLine?: FeedLine
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -43,7 +44,7 @@ export function MobileAgentSimpleRowContent(props: {
   const { agent } = row.entry
   const age = useAgentAge(row.timeAt)
   // The age sits under the mark, so the right edge scans for recency.
-  const lines = simpleSessionLines(row, props.footer, props.computer)
+  const lines = simpleSessionLines(row, props.footer, props.computer, props.feedLine)
   const where = lines.detail || lines.place
   const mark = row.entry.bot ? (
     <MobileBotAvatar
@@ -185,6 +186,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   needYou: { color: colors.agentQuestionText }
 }))
 
+/** Feed's grey line: what a waiting row asks, in Feed's own words, or `place`: its project. */
+export type FeedLine = { ask: string } | 'place'
+
 export type SimpleSessionLines = {
   title: string
   /** The title is the chat's own (a bot's, a worker's, or a row grouped under its workspace). */
@@ -202,16 +206,20 @@ export type SimpleSessionLines = {
 export function simpleSessionLines(
   row: AgentListRow,
   footer: AgentListSection['footer'],
-  computer: string | null
+  computer: string | null,
+  feedLine?: FeedLine
 ): SimpleSessionLines {
   const place = [row.entry.executionHost?.label, computer].filter(Boolean).join(' · ') || null
+  // On Feed a waiting row's grey line is what it asks; a working row's names its project only.
+  const ask = typeof feedLine === 'object' ? feedLine.ask : ''
   if (row.entry.bot) {
-    const detail = botLatestRequestLine(row.entry.agent) || null
+    const detail = ask || botLatestRequestLine(row.entry.agent) || null
     return { title: row.title, chatTitle: true, detail, place }
   }
   const workspace = row.entry.workspaceName.trim()
   if (footer === 'workspace' && row.depth === 0 && workspace) {
-    const detail = row.title === workspace ? null : row.title
+    const chat = row.title === workspace ? null : row.title
+    const detail = ask || (feedLine === 'place' ? row.entry.repo : chat) || null
     return { title: workspace, chatTitle: false, detail, place }
   }
   return { title: row.title, chatTitle: true, detail: null, place }

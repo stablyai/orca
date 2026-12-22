@@ -3102,14 +3102,8 @@
       "addAccountsOnComputer": "Konten auf dem Desktop unter Einstellungen → Konten hinzufügen.",
       "openComputerAccountsHint": "Öffnet die Konten dieses Desktops"
     },
-    "activeAgents": {
-      "heading": "Aktiv",
-      "nothingRunning": "Nichts läuft",
-      "seeAll": "Alle Agenten anzeigen"
-    },
     "bots": {
       "noBotsTitle": "Noch keine Bots",
-      "seeAll": "Alle Bots anzeigen",
       "offOneBody": "Zum Aktivieren Orca auf {{host}} öffnen und zu „Einstellungen › Bots › Bots aktivieren“ gehen.",
       "offServerBody": "Zum Aktivieren Orca auf {{desktop}} öffnen und zu „Einstellungen › Bots › Bots auf {{host}} aktivieren“ gehen.",
       "offManyTitle": "Bots sind auf deinen Computern ausgeschaltet",
@@ -3180,6 +3174,25 @@
       "reorderExplainer": "Zum Neuordnen ziehen. Die ersten 3 erscheinen in deiner Tab-Leiste.",
       "saveFailed": "Die Tab-Reihenfolge konnte nicht gespeichert werden. Die vorherige Reihenfolge wurde wiederhergestellt.",
       "resetOrder": "Zurücksetzen"
+    },
+    "feed": {
+      "nothingNeedsYou": "Nichts benötigt dich",
+      "moreInSessions": "{{count}} weitere unter Sitzungen",
+      "ask": {
+        "question": "Hat eine Frage an dich",
+        "plan": "Plan wartet auf deine Prüfung",
+        "runProgram": "Möchte {{program}} ausführen",
+        "runCommand": "Möchte einen Befehl ausführen",
+        "browser": "Möchte den Browser verwenden",
+        "editFile": "Möchte {{file}} bearbeiten",
+        "editFiles": "Möchte Dateien bearbeiten",
+        "readFile": "Möchte {{file}} lesen",
+        "lookThrough": "Möchte Dateien durchsuchen",
+        "webSearch": "Möchte im Web suchen",
+        "openSite": "Möchte {{site}} öffnen",
+        "useTool": "Möchte {{tool}} verwenden"
+      },
+      "moreWaiting": "{{count}} weitere warten"
     }
   },
   "hooks": {

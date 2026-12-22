@@ -5,7 +5,7 @@ import {
   agentRowSwipeActions,
   clearSwipeAction,
   type AgentListRowHandlers
-} from '../agents/MobileAgentListRows'
+} from '../agents/agent-row-swipe-actions'
 import { agentStatusGroup } from '../agents/agent-list-rows'
 import { agentListPreview } from '../agents/agent-list-row-text'
 import { AgentAgedPressable, AgentRelativeTime } from '../agents/presentation/AgentRelativeTime'

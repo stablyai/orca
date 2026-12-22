@@ -3027,7 +3027,6 @@
   "home": {
     "bots": {
       "noBotsTitle": "아직 봇이 없습니다",
-      "seeAll": "모든 봇 보기",
       "offOneBody": "봇을 켜려면 {{host}}에서 Orca를 열고 설정 › Bots › 봇 활성화로 이동하세요.",
       "offServerBody": "봇을 켜려면 {{desktop}}에서 Orca를 열고 설정 › Bots › {{host}}에서 봇 활성화로 이동하세요.",
       "offManyTitle": "컴퓨터에서 봇이 꺼져 있습니다",
@@ -3136,11 +3135,6 @@
       "addAccountsOnComputer": "컴퓨터의 Orca에서 설정 → 계정으로 이동해 계정을 추가하세요.",
       "openComputerAccountsHint": "이 컴퓨터의 계정을 엽니다"
     },
-    "activeAgents": {
-      "heading": "활성",
-      "nothingRunning": "실행 중인 항목 없음",
-      "seeAll": "모든 에이전트 보기"
-    },
     "hostCard": {
       "activeCount": "{{count}}개 활성",
       "workspaceCount_one": "워크스페이스 {{count}}개",
@@ -3176,6 +3170,25 @@
       "reorderExplainer": "드래그하여 순서를 변경하세요. 상위 3개가 탭 바에 표시됩니다.",
       "saveFailed": "탭 순서를 저장하지 못했습니다. 이전 순서로 되돌렸습니다.",
       "resetOrder": "초기화"
+    },
+    "feed": {
+      "nothingNeedsYou": "확인이 필요한 항목이 없습니다",
+      "moreInSessions": "세션에 {{count}}개 더",
+      "ask": {
+        "question": "질문이 있습니다",
+        "plan": "계획 검토 대기 중",
+        "runProgram": "{{program}} 실행 요청",
+        "runCommand": "명령 실행 요청",
+        "browser": "브라우저 사용 요청",
+        "editFile": "{{file}} 편집 요청",
+        "editFiles": "파일 편집 요청",
+        "readFile": "{{file}} 읽기 요청",
+        "lookThrough": "파일 살펴보기 요청",
+        "webSearch": "웹 검색 요청",
+        "openSite": "{{site}} 열기 요청",
+        "useTool": "{{tool}} 사용 요청"
+      },
+      "moreWaiting": "{{count}}개 더 대기 중"
     }
   },
   "hooks": {

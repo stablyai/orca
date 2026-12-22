@@ -1,9 +1,11 @@
 import { Plus } from 'lucide-react-native'
-import { Fragment, memo, useCallback, type ReactNode } from 'react'
-import { View } from 'react-native'
-import { ListRow } from '../components/list/ListGroup'
-import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { memo, useCallback, type ReactNode } from 'react'
+import { Pressable, Text, View } from 'react-native'
+import { type } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { homeListStylesSheet } from './home-list-styles'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { HostCatalogEntry } from '../host-catalog/host-profile'
 import type { HostWorktreeInfo } from '../worktree/catalog/home-worktree-info'
@@ -11,10 +13,8 @@ import {
   classifyHomeHostConnection,
   type HomeHostConnections
 } from './home-host-connection-projection'
-import { homeListStylesSheet } from './home-list-styles'
 import { MobileHomeDesktopRow } from './MobileHomeDesktopRow'
 import { MobileHomeSectionHeading } from './MobileHomeSectionHeading'
-import { useThemedStyles } from '../theme/themed-styles'
 
 type MobileHomeHostListProps = {
   autoConnectHostIds: string[]
@@ -36,45 +36,46 @@ type MobileHomeHostListProps = {
   placeholderHidden?: boolean
 }
 
-/** Home's Computers section: one row per paired computer, then "Pair a computer". */
+/** Home's Computers section: one line per paired computer, then "Pair a computer". */
 export function MobileHomeHostList(props: MobileHomeHostListProps) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const homeListStyles = useThemedStyles(homeListStylesSheet)
+  const styles = useThemedStyles(stylesSheet)
   return (
     <>
       <MobileHomeSectionHeading
-        flush
+        prominent
         title={t('home.listHeader.computersHeading', 'Computers')}
         first={props.first}
       />
       {props.placeholderHidden ? props.placeholder : null}
-      <View style={homeListStyles.group}>
-        {props.hosts.map((host) => (
-          <Fragment key={host.id}>
-            <MobileHomeHostRow
-              item={host}
-              autoConnectHostIds={props.autoConnectHostIds}
-              hostAttempts={props.hostAttempts}
-              hostLastConnected={props.hostLastConnected}
-              hostConnections={props.hostConnections}
-              hostStates={props.hostStates}
-              needsYou={props.needsYouByHost[host.id] ?? 0}
-              worktreeInfo={props.worktreeInfo}
-              onOpen={props.onOpen}
-              onOpenActions={props.onOpenActions}
-            />
-            <View style={homeListStyles.separator} />
-          </Fragment>
-        ))}
-        {props.placeholderHidden ? null : props.placeholder}
-        <ListRow
-          title={t('home.computers.pairComputer', 'Pair a computer')}
-          accent
-          leading={<Plus size={18} color={colors.accentBlue} />}
-          onPress={props.onPairDesktop}
+      {props.hosts.map((host) => (
+        <MobileHomeHostRow
+          key={host.id}
+          item={host}
+          autoConnectHostIds={props.autoConnectHostIds}
+          hostAttempts={props.hostAttempts}
+          hostLastConnected={props.hostLastConnected}
+          hostConnections={props.hostConnections}
+          hostStates={props.hostStates}
+          needsYou={props.needsYouByHost[host.id] ?? 0}
+          worktreeInfo={props.worktreeInfo}
+          onOpen={props.onOpen}
+          onOpenActions={props.onOpenActions}
         />
-      </View>
+      ))}
+      {props.placeholderHidden ? null : props.placeholder}
+      <Pressable
+        accessibilityRole="button"
+        onPress={props.onPairDesktop}
+        style={({ pressed }) => [homeListStyles.row, styles.pair, pressed && styles.pressed]}
+      >
+        <View style={[homeListStyles.status, styles.pairLane]}>
+          <Plus size={16} color={colors.accentBlue} strokeWidth={2.4} />
+        </View>
+        <Text style={styles.pairText}>{t('home.computers.pairComputer', 'Pair a computer')}</Text>
+      </Pressable>
     </>
   )
 }
@@ -113,3 +114,11 @@ const MobileHomeHostRow = memo(function MobileHomeHostRow(props: MobileHomeHostR
     />
   )
 })
+
+const stylesSheet = themedStyleSheet((colors) => ({
+  pair: { alignItems: 'center', minHeight: 46 },
+  // The row centres its one line, so the lane drops the title offset two-line rows need.
+  pairLane: { marginTop: 0 },
+  pressed: { backgroundColor: colors.translucentFill },
+  pairText: { ...type.rowTitle, color: colors.accentBlue }
+}))
