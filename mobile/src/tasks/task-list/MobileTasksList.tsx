@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { ActivityIndicator, FlatList, Text, View } from 'react-native'
 import { MobileStateButton } from '../../components/feedback/MobileStateView'
 import { openExternalLink } from '../../platform/external-links/external-link'
@@ -8,6 +8,10 @@ import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import { renderMobileTasksListState } from './mobile-tasks-list-state'
 import { TaskListRow } from './TaskListRow'
+import { useSteadyEntries } from './use-steady-entries'
+
+// Within a row's height of the top, new rows above are in sight.
+const AT_TOP = 40
 
 function listHeading(model: ConnectionPresentationModel): string {
   const { t, taskState, tasksView } = model
@@ -50,7 +54,6 @@ export function MobileTasksList({
   const {
     colorScheme,
     colors,
-    displayedEntries,
     githubCanLoadUncountedNextPage,
     githubCanRetryPage,
     githubCanShowPagination,
@@ -67,6 +70,20 @@ export function MobileTasksList({
     taskUiReady,
     workspaceFor
   } = model
+  const { tasksView } = model
+  const [scrolledView, setScrolledView] = useState<string | null>(null)
+  const displayedEntries = useSteadyEntries(model.displayedEntries, {
+    // A new filter is a new list, wherever it was scrolled to.
+    id: [
+      tasksView,
+      model.taskState,
+      model.taskSort,
+      model.searchText,
+      model.shownSources.join(),
+      [...model.effectiveRepoIds].join()
+    ].join('\n'),
+    scrolled: scrolledView === tasksView
+  })
   const openItem = useCallback(
     (item: TaskItem) => {
       if (item.provider === 'gitlabTodo') {
@@ -88,7 +105,11 @@ export function MobileTasksList({
     (githubPages.length < githubTotalPages || githubCanLoadUncountedNextPage)
   return (
     <FlatList
-      key={model.tasksView}
+      key={tasksView}
+      onScroll={({ nativeEvent }) =>
+        setScrolledView(nativeEvent.contentOffset.y > AT_TOP ? tasksView : null)
+      }
+      scrollEventThrottle={100}
       data={displayedEntries}
       extraData={[colorScheme, workspaceFor]}
       keyExtractor={(entry) => entry.key}

@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import { createGitLabTodoTask, createLinearTask } from '../item-detail/mobile-tasks-item-mapping'
-import { forYouSections, mergeWithGitHub } from './task-entries'
+import { forYouSections, itemEntries, mergeWithGitHub } from './task-entries'
+import { steadyEntries } from './use-steady-entries'
 
 const day = (n: number) => new Date(Date.UTC(2026, 0, n)).toISOString()
 
@@ -74,12 +75,25 @@ it('puts a merge request with several to-dos where it asks most of you', () => {
     todo(1, 'mentioned', 7, 9),
     todo(2, 'review_requested', 7, 3),
     todo(3, 'ok_to_merge', 8, 8),
-    todo(4, 'build_failed', 9, 2),
-    todo(5, 'ok_to_merge', 9, 7)
+    todo(5, 'ok_to_merge', 9, 7),
+    todo(4, 'build_failed', 9, 2)
   ]
   const rows = forYouSections([{ provider: 'gitlab', query: '', params: {}, items }], '')
 
   expect(rows.review.map(({ title }) => title)).toEqual(['!7'])
   expect(rows.mine.map(({ title }) => title)).toEqual(['!9', '!8'])
   expect(rows.assigned).toEqual([])
+})
+
+it('keeps late rows out from above what is being read, and still loads below', () => {
+  const shown = itemEntries([20, 18, 16].map(github))
+  // A slow source's rows, a closed task, and the next page, all at once.
+  const next = itemEntries([linear(19), github(20), linear(17), github(16), github(14), linear(13)])
+  const steady = steadyEntries(shown, next)
+  expect(steady.map(({ key }) => key)).toEqual([
+    'github-20',
+    'github-16',
+    'github-14',
+    'linear:workspace:linear-13'
+  ])
 })

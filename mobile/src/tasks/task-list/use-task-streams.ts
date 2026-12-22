@@ -224,7 +224,9 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
           // A read that a newer one replaced has nothing to say.
           if (reads.get(key) === read) {
             reads.delete(key)
-            noteFailure(key, failure)
+            if (clientRef.current === client) {
+              noteFailure(key, failure)
+            }
           }
         })
       )
