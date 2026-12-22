@@ -45,6 +45,19 @@ export function useSourceControlCommitFlows(foundation: SourceControlPanelFounda
   } = foundation
 
   const review = useTaskFolderMemberReview()
+  const notify = review?.memberRootPath === worktreePath ? review.onStatusChange : undefined
+  useEffect(() => {
+    notify?.()
+  }, [
+    notify,
+    foundation.entries,
+    foundation.activeGitStatusHead,
+    branchName,
+    remoteStatus?.hasUpstream,
+    remoteStatus?.upstreamName,
+    remoteStatus?.ahead,
+    remoteStatus?.behind
+  ])
   const { activeGitStatusHead: head, gitStatusLoaded } = foundation
   const { staged } = grouped
   const previous = useRef<{

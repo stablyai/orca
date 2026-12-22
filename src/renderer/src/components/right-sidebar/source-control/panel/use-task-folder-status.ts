@@ -1,7 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import type { MultiRepoWorkspaceStatusSnapshot } from '../../../../../../shared/project/source-control/multi-repo-source-control-types'
 import type { TaskFolderMemberCheckout } from '../../../../../../shared/project/task-folder/task-folder-types'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import {
+  normalizeRuntimePathForLocalPlatform,
+  isWindowsAbsolutePathLike,
+  foldDarwinPrivateTmp
+} from '../../../../../../shared/file-access/cross-platform-path'
 import {
   getTaskFolderStatus,
   isUnknownTaskFolderMethodError,
@@ -22,10 +26,23 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export type TaskFolderStatusFailure = { kind: 'outdated-host' } | { kind: 'failed'; reason: string }
 
+export function taskPathKey(path: string, platform: NodeJS.Platform | undefined): string {
+  const host = platform ?? (isWindowsAbsolutePathLike(path) ? 'win32' : 'linux')
+  return foldDarwinPrivateTmp(normalizeRuntimePathForLocalPlatform(path, host), host)
+}
+
+function containsPath(root: string, path: string): boolean {
+  return (
+    path === root || (path.startsWith(root) && (root.endsWith('/') || path[root.length] === '/'))
+  )
+}
+
 export function useTaskFolderStatus(
   route: TaskFolderSourceControlRoute,
   taskFolderRoot: string,
   member: TaskFolderMemberCheckout,
+  isAnchor: boolean,
+  platform: NodeJS.Platform | undefined,
   enabled = true
 ) {
   const [snapshot, setSnapshot] = useState<MultiRepoWorkspaceStatusSnapshot | null>(null)
@@ -43,11 +60,25 @@ export function useTaskFolderStatus(
   const invalidateStatus = useCallback(() => {
     generation.current++
   }, [])
+  const notify = useRef<(() => void) | null>(null)
+  const onStatusChange = useCallback(() => notify.current?.(), [])
   const refresh = useRef<((reason: 'event' | 'load' | 'wake') => void) | null>(null)
   const loadStatus = useCallback(() => refresh.current?.('load'), [])
   const scheduleStatus = useCallback(() => refresh.current?.('event'), [])
   // The user's Refresh or Retry: it may start members' stopped WSL distros (E9).
   const refreshStatus = useCallback(() => refresh.current?.('wake'), [])
+
+  // Paired host facts can arrive mid-read. Only event matching depends on them.
+  const scope = useMemo(() => {
+    const checkout = taskPathKey(member.checkoutPath, platform)
+    const taskRoot = taskPathKey(taskFolderRoot, platform)
+    const intersectsCheckout = (path: string): boolean => {
+      const key = taskPathKey(path, platform)
+      return containsPath(checkout, key) || containsPath(key, checkout)
+    }
+    return { checkout, taskRoot, intersectsCheckout, platform, isAnchor }
+  }, [member.checkoutPath, taskFolderRoot, platform, isAnchor])
+  const eventScope = useEffectEvent(() => scope)
 
   useEffect(() => {
     if (!enabled) {
@@ -60,9 +91,7 @@ export function useTaskFolderStatus(
     let aggregateHost = false
     let burstDeadline = 0
     let timer: ReturnType<typeof setTimeout> | undefined
-    const roots = new Set(
-      [taskFolderRoot, member.checkoutPath].map(normalizeRuntimePathForComparison)
-    )
+    let pending: 'command' | 'status' | undefined
     const environment = route.target.kind === 'environment' ? route.target.environmentId : null
     // One in-flight scan plus one trailing read even during sustained agent writes.
     async function read(reason: 'event' | 'load' | 'wake'): Promise<void> {
@@ -74,6 +103,7 @@ export function useTaskFolderStatus(
       }
       clearTimeout(timer)
       timer = undefined
+      pending = undefined
       reading = true
       const readGeneration = generation.current
       setRefreshing(true)
@@ -140,9 +170,24 @@ export function useTaskFolderStatus(
     }
     const fileChange = (event: WindowEventMap['orca:worktree-file-change']): void => {
       const { payload, runtimeEnvironmentId } = event.detail
+      if (environment !== runtimeEnvironmentId || aggregateHost || !isWindowVisible()) {
+        return
+      }
+      const { checkout, taskRoot, platform, intersectsCheckout } = eventScope()
+      const root = taskPathKey(payload.worktreePath, platform)
+      if (root !== checkout && root !== taskRoot) {
+        return
+      }
       if (
-        environment === runtimeEnvironmentId &&
-        roots.has(normalizeRuntimePathForComparison(payload.worktreePath))
+        timer !== undefined ||
+        root === checkout ||
+        payload.resync ||
+        payload.events.some(
+          (event) =>
+            event.kind === 'overflow' ||
+            intersectsCheckout(event.absolutePath) ||
+            (event.oldAbsolutePath && intersectsCheckout(event.oldAbsolutePath))
+        )
       ) {
         schedule()
       }
@@ -153,9 +198,11 @@ export function useTaskFolderStatus(
       }
       const { fileId }: EditorFileSavedDetail = event.detail
       const file = useAppStore.getState().openFiles.find((entry) => entry.id === fileId)
+      const { checkout, platform } = eventScope()
       if (
         file?.worktreeId === route.worktreeId &&
-        (file.runtimeEnvironmentId ?? null) === environment
+        (file.runtimeEnvironmentId ?? null) === environment &&
+        (timer !== undefined || containsPath(checkout, taskPathKey(file.filePath, platform)))
       ) {
         schedule()
       }
@@ -165,8 +212,23 @@ export function useTaskFolderStatus(
         return
       }
       const detail: TerminalCommandFinishedEventDetail | undefined = event.detail
-      if (detail?.worktreeId === route.worktreeId) {
+      if (detail?.worktreeId !== route.worktreeId || aggregateHost || !isWindowVisible()) {
+        return
+      }
+      // Only the anchor's ordinary observer receives the task shell signal.
+      const { isAnchor } = eventScope()
+      if (!isAnchor || timer !== undefined || pending === 'status') {
         schedule()
+      } else {
+        pending = 'command'
+      }
+    }
+    notify.current = () => {
+      // A long command can publish its Git changes before it exits.
+      if (pending === 'command') {
+        schedule()
+      } else {
+        pending = 'status'
       }
     }
     const onVisibilityChange = (): void => {
@@ -182,6 +244,7 @@ export function useTaskFolderStatus(
     loadStatus()
     return () => {
       disposed = true
+      notify.current = null
       refresh.current = null
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', onVisibilityChange)
@@ -192,6 +255,7 @@ export function useTaskFolderStatus(
   }, [enabled, route, taskFolderRoot, member, loadStatus])
 
   return {
+    onStatusChange,
     snapshot,
     stale,
     failure,

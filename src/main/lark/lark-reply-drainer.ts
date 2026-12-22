@@ -11,7 +11,7 @@ import { dropStaleBindingReplies } from '../local-connectors/disconnect-replies'
 import { resolveLarkDeliveryTarget, type ActiveLarkTurnUi } from './lark-bridge-delivery'
 import { isLarkQuotaExceededError } from './lark-http-transport'
 import { larkReplyAccount } from './lark-message-text'
-import { larkRequests } from './lark-own-answers'
+import { larkRequests, notePagedAnswers } from './lark-own-answers'
 import { runLarkOutboxSend, type LarkSendOutcome } from './lark-send-permission'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
@@ -129,6 +129,7 @@ export class LarkReplyDrainer {
       try {
         page = await journal.readOwed(account, after, OUTBOX_PAGE_SIZE)
         pageLength = page.length
+        notePagedAnswers(page, after === null && pageLength < OUTBOX_PAGE_SIZE)
         after = page.at(-1)?.deliveryId ?? after
         const filtered = await dropStaleBindingReplies(
           journal,
@@ -220,7 +221,6 @@ export class LarkReplyDrainer {
     row: FilledRow,
     deliveryIds: readonly string[]
   ): Promise<boolean> {
-    const { answerDeliveryId } = row.fill
     const { externalId } = row.conversation
     const { stateStore, getBotNameForApp } = this.deps
     const markdown = localReplyText(row.fill, getBotNameForApp(appId))
@@ -233,7 +233,7 @@ export class LarkReplyDrainer {
       return false
     }
     const claimed = this.deps.claimStatusCard
-      ? await this.deps.claimStatusCard(client, externalId, deliveryIds, answerDeliveryId)
+      ? await this.deps.claimStatusCard(client, externalId, deliveryIds, row.fill.answerDeliveryId)
       : (await this.deps.recallStatusCard(client, externalId, deliveryIds), undefined)
     try {
       await deliverLarkTurnReply({
@@ -245,7 +245,7 @@ export class LarkReplyDrainer {
         markdown,
         replyInThreadDisabled: this.deps.replyInThreadDisabled,
         claimed,
-        requests: larkRequests(externalId, deliveryIds, row.fill.turnStartedAt)
+        requests: larkRequests(row, deliveryIds)
       })
       return true
     } finally {

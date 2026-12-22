@@ -68,6 +68,8 @@ export const ComputerRegisterSchema = lazyZodSchema(() =>
         asks.flatMap((ask) => PendingComputerOpenSchema.safeParse(ask).data ?? [])
       ),
     removedSessionIds: z.array(SessionId).max(MAX_REMOVED_SESSIONS),
+    // Teammates' phones, let into a shared agent; an older cloud leaves it out, which is not empty.
+    removedShareSessionIds: z.array(SessionId).max(MAX_REMOVED_SESSIONS).optional(),
     wake: z
       .object({
         wakeUrl: WakeUrl,
