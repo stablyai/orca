@@ -57,10 +57,17 @@ const signingKey = (kid: string) => ({
 })
 const firstKey = signingKey('key-1')
 const secondKey = signingKey('key-2')
-let auth: { online: boolean; published: (typeof firstKey)[]; ahead: number; fetches: string[] }
+let auth: {
+  online: boolean
+  published: (typeof firstKey)[]
+  ahead: number
+  fetches: string[]
+  beforeAnswer?: () => void
+}
 
 const authFetch: typeof globalThis.fetch = async (input) => {
   auth.fetches.push(String(input))
+  auth.beforeAnswer?.()
   if (!auth.online) {
     throw new TypeError('fetch failed')
   }
@@ -803,10 +810,12 @@ describe('a phone that asks to open this computer', () => {
   it('waits while the keys can’t be fetched, and is let in on keys held through an outage', async () => {
     auth.online = false
     await start()
-    cloud.asks = [ask()]
+    cloud.asks = [ask(), ask({ requestId: 'also-waiting' })]
     await wakeUp()
     expect(cloud.answers).toEqual([])
     expect(rows()).toEqual([])
+    expect(auth.fetches).toHaveLength(1)
+    cloud.asks = [ask()]
     auth.online = true
     await settle(11_000)
     expect(opened()).not.toBeNull()
@@ -816,6 +825,19 @@ describe('a phone that asks to open this computer', () => {
     cloud.asks = [ask({ requestId: 'open-2' })]
     await wakeUp()
     expect(opened(1, phone.secretKey, 'open-2')).not.toBeNull()
+  })
+
+  it('is refused when its pass runs out while the keys are being fetched again', async () => {
+    await start()
+    const short = pass({ exp: Math.floor(Date.now() / 1000) + 3700 })
+    cloud.asks = [ask({ phonePass: short })]
+    await wakeUp()
+    await settle(HOUR_MS + 6 * MINUTE_MS)
+    auth.online = false
+    auth.beforeAnswer = () => vi.setSystemTime(Date.now() + 2 * MINUTE_MS)
+    cloud.asks = [ask({ requestId: 'open-2', phonePass: short })]
+    await wakeUp()
+    expect(cloud.answers).toHaveLength(1)
   })
 
   it('asks the sign-in service at most once a minute, however many bad passes arrive', async () => {

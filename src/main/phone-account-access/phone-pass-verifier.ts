@@ -33,6 +33,7 @@ function json(part: string): unknown {
 export class PhonePassVerifier {
   private keys: ReadonlyMap<string, KeyObject> = new Map()
   private fetchedAt = -Infinity
+  private failedAt = -Infinity
   // The service's clock minus this computer's.
   private ahead = 0
 
@@ -49,10 +50,9 @@ export class PhonePassVerifier {
     if (age <= (typeof held === 'string' ? RECHECK_MS : REFRESH_MS)) {
       return held
     }
-    if (await this.fetchKeys()) {
-      return this.check(token)
-    }
-    return typeof held === 'string' || age > KEEP_MS ? 'try_again' : held
+    const fetched = await this.fetchKeys()
+    const found = this.check(token)
+    return fetched || (typeof found !== 'string' && age <= KEEP_MS) ? found : 'try_again'
   }
 
   private check(token: string): PhonePass | 'bad_pass' | 'pass_expired' {
@@ -87,6 +87,10 @@ export class PhonePassVerifier {
 
   /** Replaces the keys held, so one the service withdrew stops counting. */
   private async fetchKeys(): Promise<boolean> {
+    // Several phones waiting on one failed fetch don't each wait out another.
+    if (Math.abs(Date.now() - this.failedAt) < FETCH_TIMEOUT_MS) {
+      return false
+    }
     try {
       const response = await this.deps.fetchImpl(`${this.deps.origin}/.well-known/jwks.json`, {
         redirect: 'error',
@@ -95,13 +99,14 @@ export class PhonePassVerifier {
       const { keys } = Keys.parse(await response.json())
       const serverNow = Date.parse(response.headers.get('date') ?? '')
       if (!response.ok || !Number.isFinite(serverNow)) {
-        return false
+        throw new Error('unreadable keys')
       }
       this.keys = new Map(keys.map((key) => [key.kid, createPublicKey({ key, format: 'jwk' })]))
       this.fetchedAt = Date.now()
       this.ahead = serverNow - this.fetchedAt
       return true
     } catch {
+      this.failedAt = Date.now()
       return false
     }
   }
