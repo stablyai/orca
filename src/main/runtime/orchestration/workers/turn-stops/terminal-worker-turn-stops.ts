@@ -12,15 +12,8 @@ import {
 } from '../../../push/notifications/terminal-agent-turn-news'
 import { readCoordinatorMailSnapshot } from '../../db/messages/dispatch-read-mail'
 import { redactWorkerTerminalView } from '../../terminal-authority/views/worker-terminal-redaction'
-import {
-  failedLeadTurnFence,
-  stopReportId,
-  workerTurnStopDispatchId,
-  type WorkerTurnStopDispatch,
-  type WorkerTurnStopReportDeps
-} from './worker-turn-stop-report'
+import { workerTurnStopDispatchId, type WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import type { DispatchContextRow } from '../../db/orchestration-records'
-import type { OrchestrationDb } from '../../db/orchestration-db'
 import { observeWorker, type WorkerRest } from './worker-presence-report'
 import { firstWithin } from '../approvals/first-within'
 import { showsAntigravityPermissionPrompt } from '../../../terminal/wait/antigravity-permission-prompt'
@@ -31,10 +24,8 @@ import {
   agentLeadTurnFailedUnderChildWork
 } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'
 import { WorkerBackgroundWaits } from './worker-background-waits'
-import {
-  hasRelayedWorkerReport,
-  readWorkingTurnAfterSequence
-} from '../../db/worker-presence/worker-presence-store'
+import { readWorkingTurnAfterSequence } from '../../db/worker-presence/worker-presence-store'
+import { reportedFailedLeadFence } from './reported-failed-lead-fence'
 import { resolveTerminalWorkerDispatch } from './terminal-worker-dispatch'
 import { terminalRequestError, type TerminalAdapterLimitMatch } from './terminal-request-error'
 import type { TerminalLimitSwitchOutcome } from '../../../terminal/recovery/terminal-usage-limit'
@@ -213,6 +204,14 @@ export class TerminalWorkerTurnStops {
             reasonText: switchOutcome?.outcome === 'unmoved' ? switchOutcome.reasonText : undefined
           })
         : null
+    if (
+      requestError &&
+      stopped.target.kind === 'local' &&
+      switchOutcome?.outcome === 'unmoved' &&
+      switchOutcome.mayContinue
+    ) {
+      requestError.usageLimit = { ...requestError.usageLimit, mayContinue: true }
+    }
     // A clean finish has the agent's own last words; an error or prompt is on the screen.
     const lastOutput = requestError
       ? undefined
@@ -311,24 +310,4 @@ export class TerminalWorkerTurnStops {
   private resolve(paneKey: string) {
     return resolveTerminalWorkerDispatch(this.deps, paneKey)
   }
-}
-
-/** The fence of this errored turn's failed-lead report, when one already reached the coordinator. */
-function reportedFailedLeadFence(
-  db: OrchestrationDb,
-  target: WorkerTurnStopDispatch,
-  row: AgentStatusIpcPayload,
-  reason: WorkerRest['reason']
-): string | null {
-  if (reason !== 'errored' || !row.mainAgent) {
-    return null
-  }
-  const fence = failedLeadTurnFence(row.mainAgent.stateStartedAt)
-  const dispatchId = workerTurnStopDispatchId(target)
-  const id = stopReportId(dispatchId, fence)
-  const reported =
-    target.kind === 'local'
-      ? db.getMessageById(id) !== undefined
-      : hasRelayedWorkerReport(db, dispatchId, id)
-  return reported ? fence : null
 }
