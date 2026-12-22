@@ -488,3 +488,14 @@ it.skipIf(process.platform === 'win32')(
     expect((await run('id:A'))?.env.GEMINI_HOME).toBe(a)
   }
 )
+
+it('leaves native Windows shell launches on the system installation', async () => {
+  vi.stubGlobal('navigator', { userAgent: 'Windows NT 10.0' })
+  try {
+    const env: NodeJS.ProcessEnv = {}
+    await installAgyLauncher(env, data, null)
+    expect(env).toEqual({})
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
