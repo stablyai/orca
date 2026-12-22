@@ -1,5 +1,9 @@
 import { registerAcpRelayAgent } from '../../../acp/process/acp-relay-work-markers'
-import { createCodexAdapter } from './structured-agent-codex-adapter'
+import {
+  createCodexAdapter,
+  optionalBackgroundCompaction,
+  savedProviderTurns
+} from './structured-agent-codex-adapter'
 import { createZcodeAdapter } from '../../../zcode/structured/session-lifecycle/zcode-runtime-registration'
 import { freshCatalogListsModel } from '../model-catalog/fresh-model-listing'
 import { claudeStructuredLaunchPart } from '../../../claude/structured/launch/claude-structured-launch-resolution'
