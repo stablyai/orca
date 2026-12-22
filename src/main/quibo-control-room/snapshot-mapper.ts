@@ -89,7 +89,8 @@ export function mapOnlineSnapshot(input: {
         kind: a.kind ?? 'approval',
         summary:
           a.approver === 'owner'
-            ? `Waiting for the owner to approve ${a.step ?? 'this step'}`
+            ? (ticket?.status === 'needs-approval' && ticket.reason) ||
+              `Waiting for the owner to approve ${a.step ?? 'this step'}`
             : a.summary || ticket?.reason || 'Waiting for your review',
         createdAt: a.createdAt ?? input.syncedAt,
         status: a.decision ?? 'pending',

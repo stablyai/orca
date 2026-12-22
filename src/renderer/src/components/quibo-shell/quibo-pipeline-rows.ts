@@ -5,7 +5,7 @@ import type {
   QuiboOrgSnapshot,
   QuiboTicketFacts
 } from '../../../../shared/quibo/control-room-types'
-import { waitsForPerson } from '../../../../shared/quibo/waiting-agents'
+import { claimWaits } from '../../../../shared/quibo/waiting-agents'
 import type { HostedReviewInfo } from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { checkedHttpsUrl } from './quibo-https-url'
@@ -236,7 +236,7 @@ function buildRow(
     key: ticket.key,
     computerName: ticket.source?.computerName ?? null,
     cancelled: ticket.status === 'cancelled',
-    waiting: claim !== undefined && waitsForPerson(ticket.status),
+    waiting: claim !== undefined && claimWaits(ticket.status),
     places,
     prState,
     prUrl,

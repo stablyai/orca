@@ -8,8 +8,12 @@ import type {
   SessionState,
   Ticket,
   TicketEvent,
-  TicketStatus
+  TicketStatus,
+  WorkflowStep
 } from '../contracts'
+import { keepsPosition, readPosition, type Position } from '../dispatcher/position'
+import { mergeCounts, mergeStepAt, placeOf } from '../dispatcher/position-moves'
+import { readGithubState } from '../tickets/ticket-facts'
 import {
   TRACKED,
   currentPullRequest,
@@ -25,6 +29,8 @@ export type ObservedSession = {
 }
 
 export const SETTLED: ReadonlySet<TicketStatus> = new Set(['done', 'cancelled', 'stopping'])
+
+type Place = { position: Position; steps: WorkflowStep[]; index: number }
 
 type PullRequestCheckDeps = {
   context: EngineContext
@@ -72,6 +78,42 @@ export function createPullRequestCheck({
     )
   }
 
+  /** Null where the ticket's workflow keeps no position. */
+  async function placeIn(ticket: Ticket): Promise<Place | null> {
+    const position = ticket.workflowName && (await readPosition(context.db, ticket.id))
+    if (!position || !ticket.workflowName) {
+      return null
+    }
+    const { steps } = await context.workflows.get(engineActor(), ticket.workflowName)
+    return keepsPosition(steps) ? { position, steps, index: placeOf(position, steps) } : null
+  }
+
+  /** Only a run moves a ticket to another step, so this at most lets one start. */
+  async function letRunGoOn(
+    history: TicketEvent[],
+    ticket: Ticket,
+    merged: PullRequest,
+    { position, steps, index }: Place
+  ): Promise<Finding | null> {
+    if (ticket.status !== 'needs-owner' || index === -1 || index > mergeStepAt(steps)) {
+      return null
+    }
+    const state = await readGithubState(context.db, ticket.id)
+    const isStored = state?.prState === 'merged' && state.prNumber === merged.number
+    if (!isStored || !state.mergedAt || !mergeCounts(position, state.mergedAt)) {
+      return null
+    }
+    const finding = {
+      ticketId: ticket.id,
+      kind: 'pr-merged' as const,
+      action: 'fixed' as const,
+      key: `pr-merged:${merged.number}`,
+      detail: `pull request #${merged.number} was merged`,
+      sessionId: null
+    }
+    return report(history, finding, { ticket, status: 'open' })
+  }
+
   return async function checkPullRequest(
     listed: Ticket,
     found: PullRequest[],
@@ -115,10 +157,16 @@ export function createPullRequestCheck({
       })
     }
     const merged = current
+    const place = await placeIn(ticket)
+    if (place && merged.closedAt && !mergeCounts(place.position, merged.closedAt)) {
+      return null
+    }
+    const claimed = (await context.claims.get(engineActor(), ticket.id)) !== null
+    const { kind } = place?.steps[place.index] ?? {}
+    // No agent works at these steps; the run that waits there sees the merge itself.
+    const waits = kind === 'person' || kind === 'check'
     const busy =
-      !sessions ||
-      sessions.some((entry) => entry.state !== 'dead') ||
-      (await context.claims.get(engineActor(), ticket.id)) !== null
+      !waits && (!sessions || sessions.some((entry) => entry.state !== 'dead') || claimed)
     if (busy) {
       if (relaunchedSince(merged, history)) {
         return null
@@ -129,6 +177,9 @@ export function createPullRequestCheck({
         detail: `pull request #${merged.number} is merged but an agent may still be on the ticket`,
         sessionId: null
       })
+    }
+    if (place) {
+      return claimed ? null : letRunGoOn(history, ticket, merged, place)
     }
     return report(
       history,

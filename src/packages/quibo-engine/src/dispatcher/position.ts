@@ -1,19 +1,23 @@
 import { z } from 'zod'
-import type {
-  Actor,
-  ClaimRef,
-  EngineContext,
-  Id,
-  Queryable,
-  Ticket,
-  TicketEvent,
-  WorkflowStep
-} from '../contracts'
-
-export const MAX_RETURNS = 3
+import type { Actor, ClaimRef, EngineContext, Id, Queryable, WorkflowStep } from '../contracts'
 
 /** Why the next agent runs again. A null text means only that the step was rejected. */
-export type StepNote = { from: 'person' | 'report'; step: string; text: string | null }
+export type StepNote = {
+  from: 'person' | 'report' | 'github' | 'commits'
+  step: string
+  text: string | null
+}
+
+/** The PASS that later commits are compared with. */
+export type Tested = {
+  step: string
+  commit: string | null
+  /** What the engine last pushed: it merges the base branch in after a test. */
+  delivered: string | null
+  at: string
+}
+
+export type Merged = { number: number; at: string }
 
 export type Position = {
   workflow: string
@@ -26,6 +30,11 @@ export type Position = {
   note: StepNote | null
   reopens: number
   revision: number
+  tested: Tested | null
+  /** The merge that took the ticket past its merge step in this round. */
+  merged: Merged | null
+  /** Only a merge after this counts; null counts any. */
+  mergesFrom: string | null
 }
 
 /** A position to store and what the ticket's timeline says about it, written together. */
@@ -49,6 +58,9 @@ type PositionRow = {
   note: StepNote | null
   reopens: number
   revision: number
+  tested: Tested | null
+  merged: Merged | null
+  merges_from: Date | null
 }
 
 /** Only workflows with step kinds keep a position; every other ticket runs as it always has. */
@@ -68,7 +80,10 @@ export async function readPosition(db: Queryable, ticketId: Id): Promise<Positio
         returns: row.returns,
         note: row.note,
         reopens: row.reopens,
-        revision: row.revision
+        revision: row.revision,
+        tested: row.tested,
+        merged: row.merged,
+        mergesFrom: row.merges_from?.toISOString() ?? null
       }
     : null
 }
@@ -83,13 +98,14 @@ export async function writeMove(
 ): Promise<void> {
   const written = await tx.query(
     `INSERT INTO ticket_positions AS p (ticket_id, workflow, step, step_index, person_step, round,
-       returns, note, reopens, claim_number, revision, machine_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+       returns, note, reopens, claim_number, revision, machine_id, tested, merged, merges_from)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
      ON CONFLICT (ticket_id) DO UPDATE SET workflow = EXCLUDED.workflow, step = EXCLUDED.step,
        step_index = EXCLUDED.step_index, person_step = EXCLUDED.person_step,
        round = EXCLUDED.round, returns = EXCLUDED.returns, note = EXCLUDED.note,
        reopens = EXCLUDED.reopens, claim_number = EXCLUDED.claim_number,
-       revision = EXCLUDED.revision, machine_id = EXCLUDED.machine_id
+       revision = EXCLUDED.revision, machine_id = EXCLUDED.machine_id,
+       tested = EXCLUDED.tested, merged = EXCLUDED.merged, merges_from = EXCLUDED.merges_from
      WHERE (EXCLUDED.claim_number, EXCLUDED.revision) > (p.claim_number, p.revision)
      RETURNING 1 AS ok`,
     [
@@ -104,7 +120,10 @@ export async function writeMove(
       position.reopens,
       claimNumber,
       position.revision,
-      machineId
+      machineId,
+      position.tested && JSON.stringify(position.tested),
+      position.merged && JSON.stringify(position.merged),
+      position.mergesFrom
     ]
   )
   if (written.length === 0) {
@@ -112,145 +131,5 @@ export async function writeMove(
   }
   for (const event of events) {
     await context.events.append(tx, { ticketId, author: actor, ...event })
-  }
-}
-
-/** The steps' own place when they are unchanged, else the only step with that name; -1 if gone. */
-export function placeOf({ step, stepIndex }: Position, steps: WorkflowStep[]): number {
-  if (steps[stepIndex]?.name === step) {
-    return stepIndex
-  }
-  const named = steps.flatMap(({ name }, index) => (name === step ? [index] : []))
-  return named.length === 1 ? named[0] : -1
-}
-
-const at = (steps: WorkflowStep[], index: number) => ({
-  step: steps[index]?.name ?? null,
-  stepIndex: index,
-  personStep: steps[index]?.kind === 'person'
-})
-
-const reached = (steps: WorkflowStep[], index: number, verb = 'Reached') => ({
-  type: 'step.reached',
-  data: {
-    text: steps[index]
-      ? `${verb} step ${steps[index].name} (${index + 1} of ${steps.length})`
-      : 'Every step is finished',
-    step: steps[index]?.name ?? null
-  }
-})
-
-/** The first position of a ticket that has none. */
-export const firstMove = (
-  { workflowName }: Ticket,
-  steps: WorkflowStep[],
-  index: number,
-  reopens: number
-): Move => ({
-  position: {
-    workflow: workflowName ?? '',
-    ...at(steps, index),
-    round: 1,
-    returns: 0,
-    note: null,
-    reopens,
-    revision: 1
-  },
-  events: [reached(steps, index)]
-})
-
-/** On to the step at `index`, or to the end. The note was for the step that is now finished. */
-export const moveOn = (position: Position, steps: WorkflowStep[], index: number): Move => ({
-  position: { ...position, ...at(steps, index), note: null, revision: position.revision + 1 },
-  events: [reached(steps, index)]
-})
-
-/** Null when the ticket has used up its returns, or the step has none. */
-export function moveBack(
-  position: Position,
-  steps: WorkflowStep[],
-  index: number,
-  note: StepNote
-): Move | null {
-  const { name, returnsTo } = steps[index]
-  const target = steps.findIndex((step) => step.name === returnsTo)
-  if (!returnsTo || target === -1 || target >= index || position.returns >= MAX_RETURNS) {
-    return null
-  }
-  const returns = position.returns + 1
-  const why = note.from === 'person' ? 'was rejected' : 'reported FAIL'
-  return {
-    position: {
-      ...position,
-      ...at(steps, target),
-      round: position.round + 1,
-      returns,
-      note,
-      revision: position.revision + 1
-    },
-    events: [
-      {
-        type: 'step.returned',
-        data: {
-          text: `Went back from ${name} to ${returnsTo}, because ${name} ${why} (return ${returns} of ${MAX_RETURNS})`,
-          step: name,
-          returnsTo,
-          returns
-        }
-      }
-    ]
-  }
-}
-
-/** Times a person put the ticket back to work; only the owner's give it new returns. */
-export const personResumes = (history: TicketEvent[]): TicketEvent[] =>
-  history.filter(({ type, author, data: { changes } }) => {
-    const status =
-      typeof changes === 'object' && changes !== null && 'status' in changes && changes.status
-    return (
-      type === 'ticket.updated' &&
-      author.kind === 'person' &&
-      (status === 'open' || status === 'needs-approval')
-    )
-  })
-
-/** Where a new run of the ticket picks up, or why it cannot. A null move means nothing changed. */
-export function resumeMove(
-  position: Position,
-  { workflowName }: Ticket,
-  steps: WorkflowStep[],
-  resumes: TicketEvent[]
-): { index: number; move: Move | null } | { lostGate: string } {
-  const since = resumes.slice(position.reopens)
-  const reopened = since.length > 0
-  const byOwner = since.some(({ author }) => author.role === 'owner')
-  const sameFlow = position.workflow === (workflowName ?? '')
-  const found = position.step !== null && sameFlow ? placeOf(position, steps) : -1
-  const lostGate = position.personStep && steps[found]?.kind !== 'person'
-  if (lostGate && !reopened) {
-    return {
-      lostGate: `The ticket waits for the owner at ${position.step}, but its workflow no longer has that step`
-    }
-  }
-  const startOver = found === -1 || lostGate
-  if (!reopened && !startOver) {
-    return { index: found, move: null }
-  }
-  const index = startOver ? 0 : found
-  return {
-    index,
-    move: {
-      position: {
-        ...position,
-        workflow: workflowName ?? '',
-        ...at(steps, index),
-        round: position.round + 1,
-        returns: byOwner || position.step === null ? 0 : position.returns,
-        note: startOver ? null : position.note,
-        reopens: resumes.length,
-        revision: position.revision + 1
-      },
-      events: [reached(steps, index, startOver ? 'Started again at' : 'Continued at')]
-    }
   }
 }

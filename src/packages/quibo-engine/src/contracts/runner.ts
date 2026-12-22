@@ -41,9 +41,16 @@ export type SessionInspection = {
  * `message` is the last thing the agent said, when the runner knows it. `cost` is in USD and holds
  * only what is known; `usage` says what is not, and is missing from runners that do not report it.
  * `commit` is what git had checked out when the agent ended; only for steps with a verdict.
+ * `delivered` is the ticket branch's head once the engine had merged its base in and pushed it.
  */
 export type RunOutcome = (
-  | { kind: 'done'; cost: number; summary: string; commit?: string | null }
+  | {
+      kind: 'done'
+      cost: number
+      summary: string
+      commit?: string | null
+      delivered?: string | null
+    }
   /** `question` is what the agent asks its owner; without one, `reason` says what blocked it. */
   | {
       kind: 'blocked'

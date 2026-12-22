@@ -138,14 +138,17 @@ steps:
   - { id: approve-spec, kind: person, returnsTo: spec }
   - { id: implementation, kind: agent, role: worker }
   - { id: verification, kind: agent, role: tester, verdict: true, returnsTo: implementation }
-  - { id: merge, kind: person }
+  - { id: review, kind: check, returnsTo: implementation }
+  - { id: merge, kind: person, passesOn: merge }
+  - { id: deploy, kind: person, requires: merge }
 ```
 
-| `kind`   | What the engine does                                                                                                     |
-| -------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `agent`  | Starts an agent with the prompt of the step's `role`                                                                     |
-| `person` | Waits for the owner and never starts an agent. Approved: the next step, or done. Rejected: `returnsTo`, else needs-owner |
-| (none)   | An agent step. With `gate: true`, any member approves first and then the agent starts                                    |
+| `kind`   | What the engine does                                                                                                                                                                  |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agent`  | Starts an agent with the prompt of the step's `role`                                                                                                                                  |
+| `person` | Waits for the owner and never starts an agent. Approved: the next step, or done. Rejected: `returnsTo`, else needs-owner                                                              |
+| `check`  | Waits for GitHub and never starts an agent. Passes when CI is green on the last commit, no review thread is open and nobody requests changes. Otherwise `returnsTo`, else needs-owner |
+| (none)   | An agent step. With `gate: true`, any member approves first and then the agent starts                                                                                                 |
 
 - Any other kind is rejected when the config loads. So is an agent step whose `role` has no file in `roles/`.
 - Only the owner role can approve or reject a `person` step. The rule is stored with the request, so editing the workflow later does not change who may answer. If the edit removes the step or makes it an agent step, a restarted ticket goes to needs-owner instead of passing it.
@@ -153,7 +156,11 @@ steps:
 - `returnsTo` names an earlier agent step. A rejected `person` step goes back there with the owner's note (`quibo-engine approve 1 --reject --note "Use the other colour"`). Every step after it runs again and every `person` step is asked again.
 - `verdict: true` makes an agent end with one PASS or FAIL line. PASS goes on. FAIL goes to `returnsTo` with the report, or to needs-owner without one. No readable line, or more than one, is needs-owner.
 - After 3 returns the next one is needs-owner instead. The owner reopening the ticket continues at that step and starts the count again.
-- A later layer may add steps. It may not drop a `person` step, make it an agent step, or move an agent step from one side of it to the other. It may not drop or change a `returnsTo` or `verdict`, or move either end of a return past another step.
+- `passesOn: merge` on a `person` step: only a merge on GitHub passes it, and Quibo neither merges nor offers an approval. A merge at an earlier step also takes the ticket past it. Without a pull request the owner approves the result there instead. At most one step has it, after every `check`.
+- `requires: merge` skips a step when the ticket had no merge.
+- A commit pushed after a PASS sends the ticket from a `check` or the merge step back to the step that gave the PASS, once CI has finished. It is not counted as a return.
+- A run that waits for GitHub keeps its ticket but no place for an agent. It reads the [stored facts](ENGINE-SETUP.md#pull-request-facts-per-ticket), so waiting asks GitHub nothing extra. While GitHub does not answer, the ticket waits and says so after 3 hours.
+- A later layer may add steps. It may not drop a `person` or `check` step, change its kind, or move an agent step from one side of it to the other. It may not change `passesOn` or `requires`, or add a merge step behind an approval, because an early merge would skip that approval. It may not drop or change a `returnsTo` or `verdict`, or move either end of a return past another step.
 
 ## Router
 

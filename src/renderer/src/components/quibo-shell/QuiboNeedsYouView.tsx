@@ -1,10 +1,12 @@
 import type React from 'react'
 import { useState } from 'react'
 import { CheckCircle2, RefreshCw } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { formatComputerName } from './QuiboTopBar'
 import { QuiboRejectNote } from './QuiboRejectNote'
 import { QuiboSourceActionButton } from './QuiboSourceActionButton'
+import { checkedHttpsUrl, openCheckedUrl } from './quibo-https-url'
 import type { QuiboSourcedApproval, QuiboSourcedTicket, QuiboWorkItems } from './quibo-work-items'
 import type { QuiboOrgSnapshot, QuiboOrgSummary } from '../../../../shared/quibo/control-room-types'
 
@@ -176,6 +178,7 @@ export function QuiboNeedsYouView({
 
           {gateTickets.map((ticket) => {
             const isExpanded = expandedId === ticket.key
+            const prUrl = checkedHttpsUrl(ticket.facts?.prUrl)
             return (
               <div
                 key={ticket.key}
@@ -212,6 +215,11 @@ export function QuiboNeedsYouView({
                         ? t('quibo.shell.needsYou.hideSpec', 'Hide spec')
                         : t('quibo.shell.needsYou.viewSpec', 'View spec')}
                     </button>
+                    {prUrl ? (
+                      <Button variant="outline" size="xs" onClick={() => openCheckedUrl(prUrl)}>
+                        {t('quibo.shell.needsYou.openPullRequest', 'Open pull request')}
+                      </Button>
+                    ) : null}
                     {ticket.status === 'needs-owner' ? (
                       <QuiboSourceActionButton
                         source={ticket.source}

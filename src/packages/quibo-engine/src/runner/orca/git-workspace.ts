@@ -1,4 +1,4 @@
-import { EngineError } from '../../contracts'
+import { EngineError, type RunRequest } from '../../contracts'
 import type { Exec } from './orca-cli'
 
 /** Why removing this checkout could lose work; null only when git shows that it cannot. */
@@ -78,6 +78,29 @@ async function remoteHasHead(
   }
   // ls-remote matches the end of a ref, so other refs can be listed too.
   return listed.stdout.split(/\r?\n/).includes(`${head.stdout.trim()}\t${ref}`)
+}
+
+/** Brings in commits that others pushed to the ticket branch, or the agent works on an old copy. */
+export async function catchUpWithRemote(
+  exec: Exec,
+  workspacePath: string,
+  remote: string,
+  branch: string,
+  { round }: Pick<RunRequest, 'round'>
+): Promise<void> {
+  // Only workflows with step kinds count rounds; the others work as they always have.
+  if (!round) {
+    return
+  }
+  const git = (...args: string[]) => exec('git', args, workspacePath)
+  const tracking = `refs/remotes/${remote}/${branch}`
+  const fetched = await git('fetch', remote, `+refs/heads/${branch}:${tracking}`)
+  // Not pushed yet, or offline: then the push after the run says so.
+  if (fetched.code !== 0 || (await git('merge', '--no-edit', tracking)).code === 0) {
+    return
+  }
+  await git('merge', '--abort')
+  throw new EngineError('invalid', `the commits pushed to ${branch} could not be merged in`)
 }
 
 /** The ref a ticket's earlier work lives on, local first, so a relaunch can continue it. */

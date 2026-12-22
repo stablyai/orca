@@ -14,6 +14,7 @@ import { keepResult } from '../session-usage'
 import { askOwner, endWaits, recordCalls } from '../waiting-agent'
 import { writeDefinitions } from '../orca/definition-files'
 import { deliverRun, unconfirmedRun } from '../orca/deliver-branch'
+import { catchUpWithRemote } from '../orca/git-workspace'
 import { workspaceOf } from '../orca/session-inspection'
 import { createSessionRecords, type SessionRecord } from '../orca/session-records'
 import { sessionId, sessionRun } from '../orca/session-id'
@@ -141,6 +142,7 @@ export function createHerdrRunnerWith(
           }
         }
       }
+      await catchUpWithRemote(exec, path, options.remote, branch, request)
     }
     const prompt = await preparedPrompt(exec, request, { path })
     await writeDefinitions(path, await context.definitions.enabled())

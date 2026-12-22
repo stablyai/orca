@@ -4494,6 +4494,7 @@
         "viewSpec": "View spec",
         "launching": "Launching…",
         "resume": "Resume",
+        "openPullRequest": "Open pull request",
         "rejectNote": "What has to change? (optional)",
         "cancelReject": "Cancel",
         "confirmReject": "Reject step"

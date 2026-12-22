@@ -64,6 +64,10 @@ export function createLaunch(deps: LaunchDeps): Dispatcher['launch'] {
       const advice = 'is waiting for approval. Approve it, or cancel the ticket.'
       return { claim, holder, advice }
     }
+    if (run?.waitingOn === 'github') {
+      const advice = `is at a step that waits for GitHub (${ticket.reason ?? ticket.status}). It goes on by itself.`
+      return { claim, holder, advice }
+    }
     const advice = run
       ? `is still in flight (ticket ${ticket.status}). Follow it, or cancel it before launching again.`
       : `still holds the ticket (ticket ${ticket.status}, claim expires ${claim.expiresAt} unless renewed). Wait for it, or cancel the ticket.`
@@ -117,7 +121,8 @@ export function createLaunch(deps: LaunchDeps): Dispatcher['launch'] {
       if (asks && mayReopenUnder(actor, obstacle.claim)) {
         ticket = await reopen()
       }
-      if (!busy && ticket.status !== 'needs-approval') {
+      const parked = run?.waitingOn === 'github' && ticket.status === 'waiting'
+      if (!busy && !parked && ticket.status !== 'needs-approval') {
         if (!lastTry) {
           return { kind: 'held' }
         }

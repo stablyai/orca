@@ -9,7 +9,7 @@ const POLL_MS = 500
 const STOPS: Partial<Record<TicketStatus, string>> = {
   done: '',
   cancelled: '',
-  waiting: 'It stays queued until the engine can run it.',
+  waiting: 'It goes on by itself once that changes.',
   'needs-approval': 'Answer with: approve <ticket>',
   'needs-owner': 'It needs its owner before it can run again.'
 }

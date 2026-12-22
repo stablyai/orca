@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { QuiboCloudSession } from '../../../../shared/quibo/cloud-session'
-import { waitsForPerson } from '../../../../shared/quibo/waiting-agents'
+import { claimWaits, waitsForPerson } from '../../../../shared/quibo/waiting-agents'
 import { QuiboAgentPlaceBadge } from './QuiboAgentPlaceBadge'
 import { QuiboAgentWaitingBadge } from './QuiboAgentWaitingBadge'
 import { QuiboCloudSessionList } from './QuiboCloudSessionList'
@@ -234,9 +234,7 @@ export function QuiboFleetTree({
                               >
                                 <span
                                   className={
-                                    waitsForPerson(claim.status)
-                                      ? 'text-[#fbbf24]'
-                                      : 'text-[#34d399]'
+                                    claimWaits(claim.status) ? 'text-[#fbbf24]' : 'text-[#34d399]'
                                   }
                                 >
                                   ○
@@ -245,7 +243,7 @@ export function QuiboFleetTree({
                                 <span className="min-w-0 flex-1 truncate">
                                   {claim.cardId} · {claim.role ?? claim.machineName}
                                 </span>
-                                {waitsForPerson(claim.status) ? <QuiboAgentWaitingBadge /> : null}
+                                {claimWaits(claim.status) ? <QuiboAgentWaitingBadge /> : null}
                                 <QuiboAgentPlaceBadge place="local" />
                               </div>
                             ))}

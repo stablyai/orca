@@ -75,12 +75,22 @@ export function ticketRoute(ticket: Pick<Ticket, 'title' | 'body'>): RouteInput 
 export type Routed = { kind: 'routed'; ticket: Ticket } | { kind: 'held'; reason: string }
 
 function storedStep(
-  { id, kind, role, gate, returnsTo, verdict }: WorkflowDefinition['steps'][number],
+  {
+    id,
+    kind,
+    role,
+    gate,
+    returnsTo,
+    verdict,
+    passesOn,
+    requires
+  }: WorkflowDefinition['steps'][number],
   rolePacks: ConfigLayer['rolePacks']
 ): WorkflowStep {
-  const back = returnsTo ? { returnsTo } : {}
+  const back = { ...(returnsTo ? { returnsTo } : {}), ...(requires ? { requires } : {}) }
   if (kind === 'person') {
-    return { name: id, needsApproval: true, kind, role: 'owner', ...back }
+    const passes = passesOn ? { passesOn } : {}
+    return { name: id, needsApproval: true, kind, role: 'owner', ...passes, ...back }
   }
   const instructions = rolePacks.find((pack) => pack.role === role)?.prompt
   return {

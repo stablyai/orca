@@ -1,5 +1,6 @@
 import type { Claim, RunOutcome, WorkflowStep } from '../contracts'
-import { MAX_RETURNS, moveBack, moveOn, type Move, type Position } from './position'
+import type { Move, Position } from './position'
+import { MAX_RETURNS, moveBack, moveOn } from './position-moves'
 import { reasonLine } from './stop-report'
 import { readVerdict, verdictCode } from './verdict'
 
@@ -16,12 +17,16 @@ export function endOfStep(
   steps: WorkflowStep[],
   index: number,
   claim: Claim,
-  { summary, commit = null }: Extract<RunOutcome, { kind: 'done' }>
+  { summary, commit = null, delivered = null }: Extract<RunOutcome, { kind: 'done' }>,
+  now: Date
 ): StepEnd {
   const step = steps[index]
-  const on = moveOn(position, steps, index + 1)
+  const at = now.toISOString()
+  const { tested } = position
   if (!step.verdict) {
-    return { move: on, problem: null }
+    // A step the workflow itself has after its test: testing its commits again would never end.
+    const pushed = tested && delivered ? { ...tested, delivered, at } : tested
+    return { move: moveOn({ ...position, tested: pushed }, steps, index + 1), problem: null }
   }
   const verdict = readVerdict(summary, verdictCode(claim, position.round, index))
   if (verdict.kind === 'unreadable') {
@@ -44,9 +49,11 @@ export function endOfStep(
   }
   const after = (move: Move): Move => ({ ...move, events: [event, ...move.events] })
   if (kind === 'PASS') {
-    return { move: after(on), problem: null }
+    const passed = { ...position, tested: { step: step.name, commit, delivered, at } }
+    return { move: after(moveOn(passed, steps, index + 1)), problem: null }
   }
-  const back = moveBack(position, steps, index, { from: 'report', step: step.name, text: reason })
+  const note = { from: 'report' as const, step: step.name, text: reason }
+  const back = moveBack(position, steps, index, note, now)
   if (back) {
     return { move: after(back), problem: null }
   }

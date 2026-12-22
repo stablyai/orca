@@ -16,8 +16,11 @@ export async function awaitApproval(
   online: Outage,
   held: <T>(write: () => Promise<T>) => Promise<T | false>,
   /** Null where the workflow keeps no position. */
-  round: number | null
-): Promise<Approval | 'abandoned'> {
+  round: number | null,
+  /** Whether something else decides about the step by now, whatever the approval says. */
+  isSuperseded: () => Promise<boolean> = async () => false,
+  waiting = waitingReason(step.name, step.kind === 'person' ? 'owner' : null)
+): Promise<Approval | 'abandoned' | 'superseded'> {
   const { actor, ticket, claim } = run
   const approver = step.kind === 'person' ? 'owner' : null
   const list = () => online(() => context.approvals.list(actor, ticket.id))
@@ -66,7 +69,7 @@ export async function awaitApproval(
           actor,
           claim,
           'needs-approval',
-          approver ? waitingReason(step.name, approver) : '',
+          approver ? waiting : '',
           (status) =>
             // A rejection already moved it, and must stand even if this engine stops now.
             !((asked && status === 'open') || (approver && status === 'needs-owner'))
@@ -84,10 +87,13 @@ export async function awaitApproval(
       ) {
         return 'abandoned'
       }
+      if (await online(isSuperseded)) {
+        return 'superseded'
+      }
       await sleep(run.pollMs)
       approval = await again(approval)
     }
-    return approval
+    return (await online(isSuperseded)) ? 'superseded' : approval
   } finally {
     run.setWaitingOn(null)
   }

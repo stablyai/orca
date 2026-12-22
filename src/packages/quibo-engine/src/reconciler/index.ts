@@ -5,7 +5,6 @@ import {
   type EngineContext,
   type Finding,
   type Id,
-  type PullRequest,
   type PullRequestLookup,
   type Reconciler,
   type SessionInspection,
@@ -18,7 +17,7 @@ import {
 import { SETTLED, createPullRequestCheck, type ObservedSession } from './check-pull-request'
 import { freeWorktrees } from './free-worktrees'
 import { configuredPullRequests } from './github'
-import { createFactsRefresh } from './refresh-facts'
+import { createFactsRefresh, type Seen } from './refresh-facts'
 import { ticketBranch } from '../runner/orca/session-view'
 
 const reconcilerSchema = z.strictObject({
@@ -223,7 +222,7 @@ export function createReconciler(
     const tickets = all.filter((ticket) => !SETTLED.has(ticket.status))
     const projects = await context.members.projects(engineActor())
     const sessions = await observeSessions()
-    const seen = new Map<Id, PullRequest[] | null>()
+    const seen = new Map<Id, Seen>()
     for (const listed of tickets) {
       try {
         // Re-read: an earlier ticket's lookup may have taken a while.
@@ -236,9 +235,10 @@ export function createReconciler(
         const repo = projects.find((project) => project.id === ticket.projectId)?.repo
         // A ticket that never ran has no branch of its own to ask GitHub about.
         const ran = history.some((event) => event.type === 'claim.claimed')
+        const askedAt = context.clock.now()
         const found = repo && ran ? await pullRequests.find(repo, ticketBranch(ticket)) : null
         if (repo && ran) {
-          seen.set(ticket.id, found)
+          seen.set(ticket.id, { found, askedAt })
         }
         const finding =
           (found ? await checkPullRequest(ticket, found, own) : null) ??

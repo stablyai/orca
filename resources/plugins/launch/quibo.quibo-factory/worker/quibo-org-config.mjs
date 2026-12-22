@@ -27108,7 +27108,7 @@ var EngineError = class extends Error {
 };
 
 // src/packages/quibo-engine/src/contracts/records.ts
-var STEP_KINDS = ["agent", "person"];
+var STEP_KINDS = ["agent", "person", "check"];
 
 // src/packages/quibo-engine/src/contracts/workflows.ts
 var PINNED_OFFLINE_ESCALATION_MS = 30 * 6e4;
@@ -27165,14 +27165,42 @@ var stepSchema = external_exports.strictObject({
   role: nameSchema2.optional(),
   instructions: external_exports.string().optional(),
   returnsTo: nameSchema2.optional(),
-  verdict: external_exports.literal(true).optional()
+  verdict: external_exports.literal(true).optional(),
+  passesOn: external_exports.literal("merge").optional(),
+  requires: external_exports.literal("merge").optional()
 }).refine((step) => step.kind !== "person" || !step.role || step.role === "owner", {
   message: "A person step is decided by the owner"
 }).transform((step) => step.kind === "person" ? { ...step, needsApproval: true } : step);
 var sharedPersonStep = (steps) => steps.find(
   (step) => step.kind === "person" && steps.some((other) => other !== step && other.name === step.name)
 )?.name;
-function returnProblem(steps) {
+function githubProblem(steps) {
+  const merge2 = steps.findIndex(({ passesOn }) => passesOn);
+  for (const [index, step] of steps.entries()) {
+    const { name, kind, passesOn, requires } = step;
+    if (kind === "check" && (step.role || step.needsApproval)) {
+      return `Step ${name}: a check step has no role and no gate`;
+    }
+    if (kind === "check" && merge2 !== -1 && index > merge2) {
+      return `Step ${name}: a check step comes before the step that passes on the merge`;
+    }
+    if (passesOn && kind !== "person") {
+      return `Step ${name}: only a person step can pass on the merge`;
+    }
+    if (passesOn && index !== merge2) {
+      return `Step ${name}: only one step can pass on the merge`;
+    }
+    if (requires && (merge2 === -1 || index <= merge2)) {
+      return `Step ${name} requires a merge, but no earlier step passes on one`;
+    }
+  }
+  return void 0;
+}
+function stepProblem(steps) {
+  const problem = githubProblem(steps);
+  if (problem) {
+    return problem;
+  }
   for (const [index, { name, kind, returnsTo, verdict }] of steps.entries()) {
     if (verdict && kind !== "agent") {
       return `Step ${name}: only a step with kind agent can give a verdict`;
@@ -27180,8 +27208,8 @@ function returnProblem(steps) {
     if (!returnsTo) {
       continue;
     }
-    if (kind !== "person" && !verdict) {
-      return `Step ${name}: only a person step or one with a verdict can return`;
+    if (kind !== "person" && kind !== "check" && !verdict) {
+      return `Step ${name}: only a person step, a check or one with a verdict can return`;
     }
     const named = steps.flatMap((step, at) => step.name === returnsTo ? [at] : []);
     if (named.length !== 1) {
@@ -27190,8 +27218,9 @@ function returnProblem(steps) {
     if (named[0] >= index) {
       return `Step ${name} returns to ${returnsTo}, which is not an earlier step`;
     }
-    if (steps[named[0]].kind === "person") {
-      return `Step ${name} returns to ${returnsTo}, which is a person step`;
+    const { kind: target } = steps[named[0]];
+    if (target === "person" || target === "check") {
+      return `Step ${name} returns to ${returnsTo}, which is a ${target} step`;
     }
   }
   return void 0;
@@ -27201,7 +27230,7 @@ var workflowSchema = external_exports.object({
   steps: external_exports.array(stepSchema).refine((steps) => !sharedPersonStep(steps), {
     message: "A person step needs a name no other step has"
   }).superRefine((steps, issues) => {
-    const message = returnProblem(steps);
+    const message = stepProblem(steps);
     if (message) {
       issues.addIssue({ code: "custom", message });
     }
@@ -27215,16 +27244,20 @@ var workflowSchema = external_exports.object({
 var stepSchema2 = external_exports.strictObject({
   id: nameSchema,
   kind: external_exports.enum(STEP_KINDS).optional(),
-  /** Required, except on a person step: only the owner decides those. */
+  /** Required, except on a person step, which only the owner decides, and on a check. */
   role: nameSchema.optional(),
   gate: external_exports.boolean().default(false),
-  /** The earlier step to go back to when this one is rejected or reports FAIL. */
+  /** The earlier step to go back to when this one is rejected, reports FAIL or fails its check. */
   returnsTo: nameSchema.optional(),
   /** The agent has to end with a PASS or FAIL line. */
-  verdict: external_exports.literal(true).optional()
+  verdict: external_exports.literal(true).optional(),
+  /** On a person step: only a merge on GitHub passes it, or the owner when there is nothing to merge. */
+  passesOn: external_exports.literal("merge").optional(),
+  /** Skipped when the ticket had nothing to merge. */
+  requires: external_exports.literal("merge").optional()
 }).superRefine((step, issues) => {
   const { kind, role } = step;
-  if (kind === "person" ? role && role !== "owner" : !role) {
+  if (kind === "person" ? role && role !== "owner" : kind !== "check" && !role) {
     const message = kind === "person" ? "A person step can only be for the owner" : "Required";
     issues.addIssue({ code: "custom", path: ["role"], message });
   }
@@ -27234,7 +27267,9 @@ var workflowSchema2 = external_exports.strictObject({
   steps: external_exports.array(stepSchema2).min(1).refine((steps) => !sharedPersonStep(steps.map(({ id, kind }) => ({ name: id, kind }))), {
     message: "A person step needs an id no other step has"
   }).superRefine((steps, issues) => {
-    const message = returnProblem(steps.map(({ id, ...step }) => ({ name: id, ...step })));
+    const message = stepProblem(
+      steps.map(({ id, gate, ...step }) => ({ name: id, needsApproval: gate, ...step }))
+    );
     if (message) {
       issues.addIssue({ code: "custom", message });
     }
@@ -27297,9 +27332,10 @@ function mergeWorkflow(base, over) {
       throw new EngineError("invalid", `Workflow ${base.name} cannot drop the ${gate.id} gate`);
     }
   }
+  requireSameMerge(base, over);
   for (const [index, step] of base.steps.entries()) {
-    if (step.kind === "person") {
-      requirePersonStep(base, over, index);
+    if (step.kind === "person" || step.kind === "check") {
+      requireWaitingStep(base, over, index, step.kind);
     }
     if (step.returnsTo || step.verdict) {
       requireReturn(base, over, index);
@@ -27307,28 +27343,49 @@ function mergeWorkflow(base, over) {
   }
   return over;
 }
-function requirePersonStep(base, over, index) {
+function requireSameMerge(base, over) {
+  const refuse = (problem) => {
+    throw new EngineError("invalid", `Workflow ${base.name} cannot ${problem}`);
+  };
+  for (const { id, passesOn, requires } of base.steps) {
+    const step = over.steps.find((other) => other.id === id);
+    if (step && (step.passesOn !== passesOn || step.requires !== requires)) {
+      refuse(`change whether ${id} passes on or requires the merge`);
+    }
+  }
+  const merge2 = over.steps.findIndex((step) => step.passesOn);
+  const added = over.steps[merge2];
+  if (added && !base.steps.some(({ id }) => id === added.id)) {
+    const gates = base.steps.filter((step) => step.kind === "person" || step.gate);
+    const passed = over.steps.slice(0, merge2).find(({ id }) => gates.some((gate) => gate.id === id));
+    if (passed) {
+      refuse(`add ${added.id}, which passes on the merge, after the approval ${passed.id}`);
+    }
+  }
+}
+function requireWaitingStep(base, over, index, kind) {
   const { id } = base.steps[index];
   const refuse = (problem) => {
     throw new EngineError("invalid", `Workflow ${base.name} cannot ${problem}`);
   };
   const at = over.steps.findIndex((step) => step.id === id);
   if (at === -1) {
-    refuse(`drop the person step ${id}`);
+    refuse(`drop the ${kind} step ${id}`);
   }
-  if (over.steps[at].kind !== "person") {
-    refuse(`turn the person step ${id} into an agent step`);
+  if (over.steps[at].kind !== kind) {
+    const other = over.steps[at].kind ?? "agent";
+    refuse(`turn the ${kind} step ${id} into ${other === "agent" ? "an" : "a"} ${other} step`);
   }
   const agents = (steps) => steps.filter((step) => step.kind !== "person").map((step) => step.id);
   const after = agents(base.steps.slice(index + 1));
   const early = agents(over.steps.slice(0, at)).find((step) => after.includes(step));
   if (early) {
-    refuse(`move ${early} ahead of the person step ${id}`);
+    refuse(`move ${early} ahead of the ${kind} step ${id}`);
   }
   const before = agents(base.steps.slice(0, index));
   const late = agents(over.steps.slice(at + 1)).find((step) => before.includes(step));
   if (late) {
-    refuse(`move the person step ${id} ahead of ${late}`);
+    refuse(`move the ${kind} step ${id} ahead of ${late}`);
   }
 }
 function requireReturn(base, over, index) {

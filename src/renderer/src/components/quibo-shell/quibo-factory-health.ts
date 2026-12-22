@@ -7,7 +7,7 @@ import type {
   QuiboOrgSummary,
   QuiboRepeatedFailure
 } from '../../../../shared/quibo/control-room-types'
-import { waitsForPerson } from '../../../../shared/quibo/waiting-agents'
+import { claimWaits } from '../../../../shared/quibo/waiting-agents'
 import { pipelineComputers, type QuiboPipelineComputer } from './quibo-pipeline-computers'
 import type { QuiboComputerOption, QuiboMachineOverview } from './quibo-shell-types'
 
@@ -90,7 +90,7 @@ function readMachines(readings: readonly HealthReading[]): HealthMachine[] {
     }
     for (const machine of snapshot.machines) {
       const held = snapshot.claims.filter(({ machineId }) => machineId === machine.id)
-      const waiting = held.filter(({ status }) => waitsForPerson(status)).length
+      const waiting = held.filter(({ status }) => claimWaits(status)).length
       const claimsKnown = snapshot.unread && !snapshot.unread.includes('claims')
       const candidate = {
         ...machine,

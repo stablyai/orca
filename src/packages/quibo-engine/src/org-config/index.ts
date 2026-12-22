@@ -5,23 +5,27 @@ import { z } from 'zod'
 import { EngineError, STEP_KINDS } from '../contracts'
 import { nameSchema } from '../definitions'
 import type { WorkflowRegistry } from '../router'
-import { returnProblem, sharedPersonStep } from '../workflows'
+import { sharedPersonStep, stepProblem } from '../workflows'
 
 const stepSchema = z
   .strictObject({
     id: nameSchema,
     kind: z.enum(STEP_KINDS).optional(),
-    /** Required, except on a person step: only the owner decides those. */
+    /** Required, except on a person step, which only the owner decides, and on a check. */
     role: nameSchema.optional(),
     gate: z.boolean().default(false),
-    /** The earlier step to go back to when this one is rejected or reports FAIL. */
+    /** The earlier step to go back to when this one is rejected, reports FAIL or fails its check. */
     returnsTo: nameSchema.optional(),
     /** The agent has to end with a PASS or FAIL line. */
-    verdict: z.literal(true).optional()
+    verdict: z.literal(true).optional(),
+    /** On a person step: only a merge on GitHub passes it, or the owner when there is nothing to merge. */
+    passesOn: z.literal('merge').optional(),
+    /** Skipped when the ticket had nothing to merge. */
+    requires: z.literal('merge').optional()
   })
   .superRefine((step, issues) => {
     const { kind, role } = step
-    if (kind === 'person' ? role && role !== 'owner' : !role) {
+    if (kind === 'person' ? role && role !== 'owner' : kind !== 'check' && !role) {
       const message = kind === 'person' ? 'A person step can only be for the owner' : 'Required'
       issues.addIssue({ code: 'custom', path: ['role'], message })
     }
@@ -35,7 +39,9 @@ export const workflowSchema = z.strictObject({
       message: 'A person step needs an id no other step has'
     })
     .superRefine((steps, issues) => {
-      const message = returnProblem(steps.map(({ id, ...step }) => ({ name: id, ...step })))
+      const message = stepProblem(
+        steps.map(({ id, gate, ...step }) => ({ name: id, needsApproval: gate, ...step }))
+      )
       if (message) {
         issues.addIssue({ code: 'custom', message })
       }
@@ -112,9 +118,10 @@ function mergeWorkflow(base: WorkflowDefinition, over: WorkflowDefinition): Work
       throw new EngineError('invalid', `Workflow ${base.name} cannot drop the ${gate.id} gate`)
     }
   }
+  requireSameMerge(base, over)
   for (const [index, step] of base.steps.entries()) {
-    if (step.kind === 'person') {
-      requirePersonStep(base, over, index)
+    if (step.kind === 'person' || step.kind === 'check') {
+      requireWaitingStep(base, over, index, step.kind)
     }
     if (step.returnsTo || step.verdict) {
       requireReturn(base, over, index)
@@ -123,11 +130,35 @@ function mergeWorkflow(base: WorkflowDefinition, over: WorkflowDefinition): Work
   return over
 }
 
-/** The step stays the owner's, with the same agent steps before and after it. */
-function requirePersonStep(
+/** No step starts to pass on, or to depend on, the merge, or stops doing so. */
+function requireSameMerge(base: WorkflowDefinition, over: WorkflowDefinition): void {
+  const refuse = (problem: string): never => {
+    throw new EngineError('invalid', `Workflow ${base.name} cannot ${problem}`)
+  }
+  for (const { id, passesOn, requires } of base.steps) {
+    const step = over.steps.find((other) => other.id === id)
+    if (step && (step.passesOn !== passesOn || step.requires !== requires)) {
+      refuse(`change whether ${id} passes on or requires the merge`)
+    }
+  }
+  // A merge takes a ticket past every step before the merge step, so past their approvals too.
+  const merge = over.steps.findIndex((step) => step.passesOn)
+  const added = over.steps[merge]
+  if (added && !base.steps.some(({ id }) => id === added.id)) {
+    const gates = base.steps.filter((step) => step.kind === 'person' || step.gate)
+    const passed = over.steps.slice(0, merge).find(({ id }) => gates.some((gate) => gate.id === id))
+    if (passed) {
+      refuse(`add ${added.id}, which passes on the merge, after the approval ${passed.id}`)
+    }
+  }
+}
+
+/** The step stays the owner's or GitHub's, with the same other steps before and after it. */
+function requireWaitingStep(
   base: WorkflowDefinition,
   over: WorkflowDefinition,
-  index: number
+  index: number,
+  kind: 'person' | 'check'
 ): void {
   const { id } = base.steps[index]
   const refuse = (problem: string): never => {
@@ -135,22 +166,23 @@ function requirePersonStep(
   }
   const at = over.steps.findIndex((step) => step.id === id)
   if (at === -1) {
-    refuse(`drop the person step ${id}`)
+    refuse(`drop the ${kind} step ${id}`)
   }
-  if (over.steps[at].kind !== 'person') {
-    refuse(`turn the person step ${id} into an agent step`)
+  if (over.steps[at].kind !== kind) {
+    const other = over.steps[at].kind ?? 'agent'
+    refuse(`turn the ${kind} step ${id} into ${other === 'agent' ? 'an' : 'a'} ${other} step`)
   }
   const agents = (steps: WorkflowDefinition['steps']) =>
     steps.filter((step) => step.kind !== 'person').map((step) => step.id)
   const after = agents(base.steps.slice(index + 1))
   const early = agents(over.steps.slice(0, at)).find((step) => after.includes(step))
   if (early) {
-    refuse(`move ${early} ahead of the person step ${id}`)
+    refuse(`move ${early} ahead of the ${kind} step ${id}`)
   }
   const before = agents(base.steps.slice(0, index))
   const late = agents(over.steps.slice(at + 1)).find((step) => before.includes(step))
   if (late) {
-    refuse(`move the person step ${id} ahead of ${late}`)
+    refuse(`move the ${kind} step ${id} ahead of ${late}`)
   }
 }
 

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import type {
   Actor,
@@ -14,11 +15,17 @@ import {
   FACT_COLUMNS,
   FACTS_COLUMN,
   FACTS_JOIN,
+  HEAD_COLUMN,
   NO_FACTS,
-  saveFacts
+  NO_HEAD,
+  saveFacts,
+  type PullRequestHead
 } from '../tickets/ticket-facts'
 import { SETTLED } from './check-pull-request'
 import { currentPullRequest, replacementOf } from './current-pull-request'
+
+/** What a lookup found, and when GitHub was asked: what happened since is not in it. */
+export type Seen = { found: PullRequest[] | null; askedAt: Date }
 
 const HOUR_MS = 3_600_000
 const WEEK_MS = 7 * 24 * HOUR_MS
@@ -37,7 +44,20 @@ type Candidate = {
   updated_at: Date
   repo: string
   facts: TicketFacts | null
+  pull: PullRequestHead
 }
+
+/** What the ticket's history says about a new commit or review, without what reviewers wrote. */
+const headline = ({ head, review }: PullRequestHead) => ({
+  head,
+  ...(review
+    ? {
+        failedChecks: review.failed.length,
+        changesRequested: review.changes.length,
+        openThreads: review.threads?.open ?? null
+      }
+    : {})
+})
 
 /** Keeps what GitHub says about each ticket's pull request, at the rate ENGINE-SETUP.md states. */
 export function createFactsRefresh(
@@ -74,21 +94,24 @@ export function createFactsRefresh(
     return incomplete && recent && age >= HOUR_MS
   }
 
-  /** Central refuses what some roles record about a ticket they do not hold. */
-  async function mayRecord(): Promise<boolean> {
-    const { data } = z
-      .object({ machineId: z.string() })
-      .safeParse(context.config.options.dispatcher)
-    return mayRecordForTickets(context.db, data?.machineId ?? null)
-  }
+  const machineId = () =>
+    z.object({ machineId: z.string() }).safeParse(context.config.options.dispatcher).data
+      ?.machineId ?? null
 
-  async function save(ticket: Candidate, next: TicketFacts): Promise<void> {
+  async function save(
+    ticket: Candidate,
+    next: TicketFacts,
+    pull: PullRequestHead = ticket.pull
+  ): Promise<void> {
     const before = ticket.facts ?? NO_FACTS
-    const changed = FACT_COLUMNS.filter(
+    const changed: [string, unknown][] = FACT_COLUMNS.filter(
       ([field]) => field !== 'checkedAt' && next[field] !== before[field]
     ).map(([field]) => [field, next[field]])
+    if (!isDeepStrictEqual(pull, ticket.pull)) {
+      changed.push(...Object.entries(headline(pull)))
+    }
     await context.db.transaction(async (tx) => {
-      await saveFacts(tx, ticket.id, next)
+      await saveFacts(tx, ticket.id, next, pull)
       // The event is what makes other computers fetch the row.
       if (changed.length > 0) {
         await context.events.append(tx, {
@@ -100,16 +123,18 @@ export function createFactsRefresh(
       }
     })
     ticket.facts = next
+    ticket.pull = pull
   }
 
   /** False when GitHub did not answer; what is stored then stays. */
-  async function read(ticket: Candidate, seen: PullRequest[] | null | undefined): Promise<boolean> {
+  async function read(ticket: Candidate, seen: Seen | undefined): Promise<boolean> {
+    const checkedAt = (seen?.askedAt ?? context.clock.now()).toISOString()
     const before = ticket.facts ?? NO_FACTS
     const branch = ticketBranch(ticket)
     let number = before.prNumber
     // A finished ticket gets no other pull request, so the known one is read directly.
     if (!SETTLED.has(ticket.status) || number === null) {
-      const found = seen === undefined ? await lookup.find(ticket.repo, branch) : seen
+      const found = seen ? seen.found : await lookup.find(ticket.repo, branch)
       if (!found) {
         return false
       }
@@ -120,20 +145,25 @@ export function createFactsRefresh(
           : (current?.number ?? number)
     }
     const { sourceUrl } = before
-    const checkedAt = new Date(now()).toISOString()
     if (number === null) {
-      await save(ticket, { ...NO_FACTS, sourceUrl, branch, checkedAt })
+      await save(ticket, { ...NO_FACTS, sourceUrl, branch, checkedAt }, NO_HEAD)
       return true
     }
     const same = number === before.prNumber
-    const facts = await lookup.facts?.(ticket.repo, number, same ? before.ciFirstPassed : null)
-    if (!facts) {
+    const answer = await lookup.facts?.(ticket.repo, number, same ? before.ciFirstPassed : null)
+    if (!answer) {
       return false
     }
+    const { head = null, review = null, ...facts } = answer
+    const headSeenAt = same && head === ticket.pull.head ? ticket.pull.headSeenAt : checkedAt
     const mergedAt = facts.mergedAt && new Date(facts.mergedAt).toISOString()
     const revertedBy = same ? before.revertedBy : null
     const { previewUrl = same ? before.previewUrl : null } = facts
-    await save(ticket, { ...facts, previewUrl, mergedAt, sourceUrl, revertedBy, checkedAt })
+    await save(
+      ticket,
+      { ...facts, previewUrl, mergedAt, sourceUrl, revertedBy, checkedAt },
+      { head, headSeenAt: head && headSeenAt, review }
+    )
     return true
   }
 
@@ -155,17 +185,22 @@ export function createFactsRefresh(
   }
 
   /** `seen` holds what this pass already asked GitHub, by ticket. */
-  return async function refresh(seen: Map<Id, PullRequest[] | null>): Promise<void> {
-    if (!lookup.facts || !(await mayRecord())) {
+  return async function refresh(seen: Map<Id, Seen>): Promise<void> {
+    if (!lookup.facts) {
       return
     }
+    // Central takes what a cloud runner records only about the tickets it holds.
+    const forAll = await mayRecordForTickets(context.db, machineId())
     // A ticket that never ran has no branch of its own.
     const tickets = await context.db.query<Candidate>(
       `SELECT tickets.id, tickets.number, tickets.status, tickets.updated_at, p.repo,
-         ${FACTS_COLUMN}
+         ${FACTS_COLUMN}, ${HEAD_COLUMN}
        FROM tickets JOIN projects p ON p.id = tickets.project_id ${FACTS_JOIN}
        WHERE p.repo IS NOT NULL AND tickets.claim_number > 0
-       ORDER BY f.checked_at NULLS FIRST, tickets.number DESC`
+         AND ($1 OR EXISTS (SELECT 1 FROM claims c WHERE c.ticket_id = tickets.id
+           AND c.machine_id = $2 AND c.expires_at > $3))
+       ORDER BY f.checked_at NULLS FIRST, tickets.number DESC`,
+      [forAll, machineId(), context.clock.now()]
     )
     const due = tickets.filter(isDue)
     const live = due.filter(isLive).slice(0, MAX_LIVE_PER_PASS)
@@ -187,6 +222,8 @@ export function createFactsRefresh(
         console.error(`Reconciler could not record the facts of ticket ${ticket.id}`, error)
       }
     }
-    await recordReverts(tickets, failures)
+    if (forAll) {
+      await recordReverts(tickets, failures)
+    }
   }
 }

@@ -218,7 +218,14 @@ export async function deliverRun(
     summary
   })
   if (delivery.pushError === null) {
-    return { kind: 'done', cost, summary: summaryWithDelivery(summary, delivery), ...tested }
+    const delivered = await headCommit(exec, input.workspacePath)
+    return {
+      kind: 'done',
+      cost,
+      summary: summaryWithDelivery(summary, delivery),
+      ...tested,
+      delivered
+    }
   }
   return {
     kind: 'blocked',

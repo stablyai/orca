@@ -11,16 +11,8 @@ import type {
   WorkflowStep
 } from '../contracts'
 import type { ClaimedRun } from './claimed-run'
-import {
-  firstMove,
-  keepsPosition,
-  personResumes,
-  placeOf,
-  readPosition,
-  resumeMove,
-  type Move,
-  type Position
-} from './position'
+import { keepsPosition, readPosition, type Move, type Position } from './position'
+import { firstMove, personResumes, placeOf, resumeMove } from './position-moves'
 
 export const SINGLE_STEP: WorkflowStep[] = [{ name: 'run', needsApproval: false }]
 
@@ -145,7 +137,7 @@ export async function positionedPoint(
       return point && { ...point, position: null, move: null }
     }
     const resumes = personResumes(await context.tickets.history(actor, ticket.id))
-    const move = firstMove(ticket, steps, point.startAt, resumes.length)
+    const move = firstMove(ticket, steps, point.startAt, resumes.length, context.clock.now())
     return { ...point, position: move.position, move }
   }
   const here = { adopted: null, resuming: false, position }
@@ -162,7 +154,7 @@ export async function positionedPoint(
       : null
   }
   const resumes = personResumes(await context.tickets.history(actor, ticket.id))
-  const resumed = resumeMove(position, ticket, steps, resumes)
+  const resumed = resumeMove(position, ticket, steps, resumes, context.clock.now())
   if ('lostGate' in resumed) {
     return { ...here, startAt: 0, lostGate: resumed.lostGate, move: null }
   }

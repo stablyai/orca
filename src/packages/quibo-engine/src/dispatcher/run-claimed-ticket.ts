@@ -14,12 +14,13 @@ import { throughOutage } from './through-outage'
 import { flagDroppedResult } from '../sync/dropped-result'
 import { keepUnsent, postNotes } from './unsent'
 import { positionedPoint } from './resume-point'
-import { moveOn, type Move, type Position } from './position'
+import type { Move, Position } from './position'
+import { moveOn } from './position-moves'
 import { endOfStep, type StepEnd } from './finished-step'
 import { promptSections } from './verdict'
 import { recordCost, stepRecordId } from './step-records'
 import { explainError, reasonLine, unexplained } from './stop-report'
-import { passApproval } from './pass-approval'
+import { passGates } from './pass-gates'
 import { holdClaim } from './hold-claim'
 import { cleanUp, releaseClaim } from './clean-up'
 import { followAgent } from './await-answer'
@@ -158,33 +159,26 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
       const step = run.steps[index]
       const atStart = first
       first = false
-      const isPersonStep = step.kind === 'person'
-      if ((step.needsApproval || isPersonStep) && !adopted) {
-        const passed = await passApproval(context, run, {
-          index,
-          resuming: atStart && point.resuming,
-          position,
-          reopensAtStart,
-          claimLost: () => claimLost,
-          online,
-          held,
-          finish
-        })
-        if (passed === 'stopped') {
-          return
-        }
-        if (passed !== 'passed') {
-          next = passed.position.stepIndex
-          continue
-        }
-        // An approval decided after the lease ran out also leaves the ticket open.
-        shown = isPersonStep && !(atStart && ticket.status === 'open')
+      const gate = adopted
+        ? 'work'
+        : await passGates(context, run, {
+            index,
+            resuming: atStart && point.resuming,
+            // An approval decided after the lease ran out also leaves the ticket open.
+            startedOpen: atStart && ticket.status === 'open',
+            position,
+            reopensAtStart,
+            claimLost: () => claimLost,
+            online,
+            held,
+            finish,
+            setShown: (value) => (shown = value)
+          })
+      if (gate === 'stopped') {
+        return
       }
-      if (isPersonStep) {
-        const on = position && next < run.steps.length && moveOn(position, run.steps, next)
-        if (on && !(await finish(null, '', on))) {
-          return
-        }
+      if (gate !== 'work') {
+        ;({ next, finished } = gate)
         continue
       }
       const usedUp = adopted ? null : await online(budgetRefusal)
@@ -235,7 +229,7 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
       let { failed } = result
       const end: StepEnd | null =
         position && outcome.kind === 'done'
-          ? endOfStep(position, run.steps, index, claim, outcome)
+          ? endOfStep(position, run.steps, index, claim, outcome, context.clock.now())
           : null
       if (end?.problem) {
         failed = { status: 'needs-owner', reason: end.problem }

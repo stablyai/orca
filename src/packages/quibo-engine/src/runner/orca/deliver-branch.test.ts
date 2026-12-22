@@ -212,4 +212,22 @@ describe('delivering a finished ticket branch', () => {
     expect(ghCalls.map((args) => args[1])).toEqual(['list'])
     expect(git(repo, 'ls-remote', 'origin', `refs/heads/${BRANCH}-2`)).toBe('')
   })
+
+  it('works on commits others pushed to the branch when a step runs again', async () => {
+    const host = runner()
+    const first = await host.start({ ...request(1), round: 1 })
+    git(first.workspacePath!, 'commit', '--allow-empty', '-m', 'first round')
+    const outcome = await host.outcome(first)
+    const pushed = git(repo, 'ls-remote', 'origin', `refs/heads/${BRANCH}`).split('\t')[0]
+    expect(outcome).toMatchObject({ kind: 'done', delivered: pushed })
+
+    git(repo, 'fetch', 'origin')
+    git(repo, 'checkout', '--detach', `origin/${BRANCH}`)
+    git(repo, 'commit', '--allow-empty', '-m', 'by a person')
+    git(repo, 'push', 'origin', `HEAD:${BRANCH}`)
+    const theirs = git(repo, 'rev-parse', 'HEAD')
+
+    const second = await host.start({ ...request(1), round: 2 })
+    expect(git(second.workspacePath!, 'rev-parse', 'HEAD')).toBe(theirs)
+  })
 })

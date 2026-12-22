@@ -346,8 +346,10 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('person steps', () => {
     says.test = [(request) => line(request, 'FAIL'), (request) => line(request, 'PASS')]
     let release = () => {}
     const hangs = new Promise<void>((resolve) => (release = resolve))
+    const tried: string[] = []
     context.runner.outcome = async () => {
-      if (started.length === 3) {
+      // Only the crashed engine hangs, so it cannot finish the ticket next to the second one.
+      if (started.length === 3 && tried.length === 0) {
         await hangs
       }
       return outcome
@@ -355,7 +357,6 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('person steps', () => {
     const id = await createTicket()
     await dispatcher.start()
     await expect.poll(() => started.length, { timeout: 5_000 }).toBe(3)
-    const tried: string[] = []
     context.runner.adopt = async ({ step, round }) => {
       tried.push(`${step.name} ${round}`)
       return { id: step.name, ticketId: id, workspacePath: null }
@@ -368,9 +369,10 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('person steps', () => {
     const after = createDispatcher(context)
     await after.adopt(await context.tickets.get(engine, id))
     await expect.poll(() => tried, { timeout: 5_000 }).toEqual(['build 2'])
-    release()
     await reaches(id, 'done')
     await after.stop()
+    expect(started).toEqual(['build', 'test', 'build', 'test'])
+    release()
   })
 
   it('starts no agent on a step that was the owner’s when the ticket stopped there', async () => {

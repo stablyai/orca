@@ -116,21 +116,28 @@ export type RunnerRule =
   | { kind: 'any' }
   | { kind: 'machine'; machineId: Id }
 
-export const STEP_KINDS = ['agent', 'person'] as const
+export const STEP_KINDS = ['agent', 'person', 'check'] as const
 export type StepKind = (typeof STEP_KINDS)[number]
 
 export type WorkflowStep = {
   name: string
   needsApproval: boolean
-  /** 'person' waits for the owner and never starts an agent. Without a kind it is an agent's. */
+  /**
+   * 'person' waits for the owner and 'check' for GitHub's CI and reviews; neither ever starts an
+   * agent. Without a kind it is an agent's.
+   */
   kind?: StepKind
   role?: string
   /** The role pack's prompt, copied here so any machine can run the step. */
   instructions?: string
-  /** The earlier step to go back to when this one is rejected or reports FAIL. */
+  /** The earlier step to go back to when this one is rejected, reports FAIL or fails its check. */
   returnsTo?: string
   /** The agent has to end with one PASS or FAIL line. */
   verdict?: true
+  /** On a person step: only GitHub saying the pull request is merged passes it, no approval. */
+  passesOn?: 'merge'
+  /** The step is skipped when the ticket got past its merge step without a merge. */
+  requires?: 'merge'
 }
 
 export type Workflow = {

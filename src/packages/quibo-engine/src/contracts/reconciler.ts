@@ -33,12 +33,30 @@ export type PullRequest = {
   supersededBy?: number | null
 }
 
+/** The state of a pull request's last commit. Everything written by others in it is untrusted. */
+export type PullRequestReview = {
+  /** How many checks it has, skipped ones included. */
+  checks: number
+  /** Whether one of them has not finished. */
+  running: boolean
+  failed: string[]
+  /** GitHub starts no checks on a pull request that conflicts with its base. */
+  conflicting: boolean
+  /** Reviewers whose latest approval or refusal asks for changes. */
+  changes: { id: string; author: string; body: string }[]
+  /** Unresolved ones; null when GitHub did not say. */
+  threads: { open: number; first: { author: string; path: string; body: string }[] } | null
+}
+
 export type PullRequestFacts = Omit<
   TicketFacts,
   'sourceUrl' | 'previewUrl' | 'revertedBy' | 'checkedAt'
 > & {
   /** Left out when GitHub did not say, so the last answer stays. */
   previewUrl?: string | null
+  /** The last commit. */
+  head?: string | null
+  review?: PullRequestReview | null
 }
 
 export type ChangedFile = {

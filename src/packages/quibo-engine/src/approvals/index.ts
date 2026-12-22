@@ -9,6 +9,7 @@ import {
   type Queryable
 } from '../contracts'
 import { forbid, requireMultiLine, requireRead, requireText, requireWrite } from '../tickets/access'
+import { goesBack, isPersonStep, refuseToMerge, TO_MERGE } from './step-rules'
 
 const FINISHED = ['stopping', 'done', 'cancelled']
 
@@ -96,26 +97,6 @@ async function liveClaim(tx: Queryable, ticketId: Id, now: Date) {
   return claim
 }
 
-async function isPersonStep(tx: Queryable, ticketId: Id, step: string): Promise<boolean> {
-  const found = await tx.query(
-    `SELECT 1 FROM tickets t JOIN workflows w ON w.name = t.workflow_name
-     WHERE t.id = $1 AND w.steps @> $2::jsonb`,
-    [ticketId, JSON.stringify([{ name: step, kind: 'person' }])]
-  )
-  return found.length > 0
-}
-
-/** The dispatcher sends the ticket back itself, under its claim. */
-async function goesBack(tx: Queryable, ticketId: Id, step: string): Promise<boolean> {
-  const found = await tx.query(
-    `SELECT 1 FROM tickets t JOIN workflows w ON w.name = t.workflow_name,
-       jsonb_array_elements(w.steps) s
-     WHERE t.id = $1 AND s->>'name' = $2 AND s->>'kind' = 'person' AND s ? 'returnsTo'`,
-    [ticketId, step]
-  )
-  return found.length > 0
-}
-
 async function setStatus(
   tx: Queryable,
   ticketId: Id,
@@ -172,6 +153,8 @@ export function createApprovalService(context: EngineContext): ApprovalService {
       const rows = await context.db.query<ApprovalRow>(
         `SELECT * FROM approvals a
          WHERE ($1::text IS NULL OR a.ticket_id = $1)
+           -- Asked before there was a pull request; nobody can answer it any more.
+           AND NOT (a.decision = 'pending' AND EXISTS (${TO_MERGE}))
            AND ($2::text IS NULL OR EXISTS (SELECT 1 FROM claims c
              WHERE c.ticket_id = a.ticket_id AND c.machine_id = $2 AND c.expires_at > $3))
          ORDER BY a.requested_at, a.id`,
@@ -258,6 +241,7 @@ export function createApprovalService(context: EngineContext): ApprovalService {
         if (rule.approver === 'owner' && actor.role !== 'owner') {
           forbid(`Only the owner can approve or reject ${rule.step}`)
         }
+        await refuseToMerge(tx, approvalId, rule.step)
         const [row] = await tx.query<ApprovalRow>(
           `UPDATE approvals
            SET decision = $2, decided_by = $3, decided_at = $4, decided_by_kind = $5, note = $6

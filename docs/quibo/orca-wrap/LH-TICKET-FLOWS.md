@@ -38,17 +38,17 @@ Every workflow step gets a `kind`. Existing workflows have none and keep working
 
 ### Feature
 
-| LH step         | Quibo step       | Kind   | Role   | Passes when                                                        | Back to                       |
-| --------------- | ---------------- | ------ | ------ | ------------------------------------------------------------------ | ----------------------------- |
-| `ticket`        | (ticket created) |        |        |                                                                    |                               |
-| `spec`          | `spec`           | agent  | specer | The spec is committed and summarised on the ticket                 |                               |
-| `approve_spec`  | `approve-spec`   | person | owner  | The owner approves                                                 | `spec`, with the owner's note |
-| `worker`        | `implementation` | agent  | worker | The PR is ready for review                                         |                               |
-| `tester`        | `verification`   | agent  | tester | The report says PASS for the PR's current commit                   | `implementation`              |
-| `review`        | `review`         | check  |        | CI is green, review comments are answered, nobody requests changes | `implementation`              |
-| `merge`         | `merge`          | person | owner  | GitHub says the PR is merged                                       |                               |
-| `deploy`        | `deploy`         | person | owner  | The owner confirms the deploy                                      |                               |
-| `close`, `done` | (ticket done)    |        |        |                                                                    |                               |
+| LH step         | Quibo step       | Kind   | Role   | Passes when                                                    | Back to                       |
+| --------------- | ---------------- | ------ | ------ | -------------------------------------------------------------- | ----------------------------- |
+| `ticket`        | (ticket created) |        |        |                                                                |                               |
+| `spec`          | `spec`           | agent  | specer | The spec is committed and summarised on the ticket             |                               |
+| `approve_spec`  | `approve-spec`   | person | owner  | The owner approves                                             | `spec`, with the owner's note |
+| `worker`        | `implementation` | agent  | worker | The PR is ready for review                                     |                               |
+| `tester`        | `verification`   | agent  | tester | The report says PASS for the PR's current commit               | `implementation`              |
+| `review`        | `review`         | check  |        | CI is green, no review thread is open, nobody requests changes | `implementation`              |
+| `merge`         | `merge`          | person | owner  | GitHub says the PR is merged                                   |                               |
+| `deploy`        | `deploy`         | person | owner  | The owner confirms the deploy                                  |                               |
+| `close`, `done` | (ticket done)    |        |        |                                                                |                               |
 
 ### Bugfix
 
@@ -70,9 +70,20 @@ The same from `implementation` onwards, with no spec. The worker must also add a
 - **Only the owner role passes a `person` step**, in the app, the CLI or Slack. The engine refuses everyone else, including agents and machines.
 - **Merge:** the owner merges on GitHub and the engine notices. Quibo has no merge action here. The step first shows whether CI is green and which commit was tested.
 - **Deploy:** the owner deploys as today, then confirms it. A merged PR no longer closes a ticket whose workflow still has a `deploy` step.
-- **New commits after a PASS** make that PASS out of date, so the ticket goes back to `verification`.
-- **No PR** (the deliverable is a document or an answer): `review` is skipped, `merge` becomes the owner's approval of the deliverable, and `deploy` is skipped.
+- **New commits after a PASS** make that PASS out of date, so the ticket goes back to `verification` once CI has finished on them. This is not one of the 3 returns. The commit compared is the one the engine pushed after the test, because the engine itself merges the base branch in then.
+- **No PR** (the deliverable is a document or an answer): `review` is skipped, `merge` becomes the owner's approval of the deliverable, and `deploy` is skipped. This needs an answer from GitHub that there is none; a project without a repository has none.
 - **Product questions** may go to a product colleague, who is never a gate.
+
+How a definition says it: `review` is `kind: check`, `merge` has `passesOn: merge`, and `deploy` has `requires: merge`. The names of the steps mean nothing to the engine.
+
+What Q-471 had to settle, because "follows GitHub" left it open:
+
+- **A request for changes returns the ticket once.** The worker cannot take the request back, so after the fix `review` waits for that reviewer to review again. Returning each time would use up all 3 returns on one review. A reviewer's later comment does not clear the request; an approval or a dismissal does.
+- **An open review thread returns the ticket every time**, so someone has to resolve it: the worker when it is answered, or the reviewer.
+- **No checks at all:** after 30 minutes on the same commit the repository counts as having none, and `review` can pass. Before that it waits.
+- **A pull request that conflicts with its base** gets no checks from GitHub, so with none it goes back like a failed CI.
+- **A project whose remote is not on GitHub** gets no answer, so its ticket waits and says so.
+- **A merge while the ticket is at any step up to `merge`** takes it to the step after `merge`, also past approvals in between: the owner decided on GitHub.
 
 The LH hard barriers (merge, deploy, production writes, money or access answers, secrets, skipping git hooks) go into every LH role's instructions. The product repositories already require a code-owner approval, which agents cannot give, so the owner decided on 22 Dec that no separate GitHub login and no extra merge guard are needed.
 

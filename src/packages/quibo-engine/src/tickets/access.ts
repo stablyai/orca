@@ -82,7 +82,7 @@ export function requireManager(actor: Actor): void {
   }
 }
 
-/** Whether central accepts what an engine on this machine records about any ticket. */
+/** Whether central accepts what an engine on this machine records about any ticket, held or not. */
 export async function mayRecordForTickets(db: Queryable, machineId: Id | null): Promise<boolean> {
   const rows = await db.query(
     `SELECT 1 FROM machines JOIN members ON members.id = machines.owner_id

@@ -233,9 +233,11 @@ Only tickets that ran in a project with a GitHub repository are read, during the
 - An open ticket or pull request: once per pass while it changed in the last 7 days, then once an hour.
 - A finished ticket with no pull request, or with checks still running: once an hour for 7 days. After that, and once a pull request is merged or closed with its checks done, never again.
 - Reverts: one search per repository an hour.
-- At most 20 tickets per pass, and a repository is left alone for the rest of the pass after 3 failures. A ticket takes one `gh` call when its pull request is known and up to three otherwise, plus one for the preview while it is open, plus one to three (and one per re-run) until its first CI result is known.
+- At most 20 tickets per pass, and a repository is left alone for the rest of the pass after 3 failures. A ticket takes one `gh` call when its pull request is known and up to three otherwise, plus one for the preview and the review threads while it is open (one more per 100 threads), plus one to three (and one per re-run) until its first CI result is known.
 
-When GitHub cannot be reached, the last known facts stay. Engines owned by a viewer or a cloud runner do not record facts.
+The last commit, its failed checks, the reviews that request changes and the open threads are stored next to these facts for the [workflow steps](ARCHITECTURE-ORG-LAYERS.md#workflow-steps) that wait for GitHub. `tickets.list` does not return them.
+
+When GitHub cannot be reached, the last known facts stay. A cloud runner records facts only for the tickets it holds, and no reverts. An engine owned by a viewer records none; it cannot hold a ticket either.
 
 `tickets.outcomes` on the engine API returns one row per done ticket, optionally only those done since `from`: these facts, when a machine first claimed it, when it was last set to done, and the agents, models and cost of its sessions. It only reads the database. A cloud runner cannot call it.
 

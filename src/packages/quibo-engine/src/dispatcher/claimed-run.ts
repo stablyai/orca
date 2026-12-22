@@ -1,7 +1,7 @@
 import type { Actor, Claim, Project, Ticket, WorkflowStep } from '../contracts'
 
-/** What a run waits for from a person, if anything. */
-export type WaitingOn = 'approval' | 'answer' | null
+/** What a run waits for without an agent at work, if anything. */
+export type WaitingOn = 'approval' | 'answer' | 'github' | null
 
 export type ClaimedRun = {
   actor: Actor
@@ -15,6 +15,6 @@ export type ClaimedRun = {
   isStopping: () => boolean
   /** Called once the ticket's status shows what this run is doing. */
   reportStarted: () => void
-  /** A run waiting on a person does not take up a place in the queue. */
+  /** A run that waits does not take up a place in the queue. */
   setWaitingOn: (waitingOn: WaitingOn) => void
 }

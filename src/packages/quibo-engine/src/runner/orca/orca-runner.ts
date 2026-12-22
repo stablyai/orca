@@ -14,7 +14,7 @@ import { answerOf } from './agent-answer'
 import { cleanupSession } from './cleanup-session'
 import { writeDefinitions } from './definition-files'
 import { deliverRun, unconfirmedRun } from './deliver-branch'
-import { existingTicketBranch, onTicketBranch } from './git-workspace'
+import { catchUpWithRemote, existingTicketBranch, onTicketBranch } from './git-workspace'
 import { createOrcaCli, defaultOrcaCli, defaultQuiboUserDataPath, type Exec } from './orca-cli'
 import { rememberPaneSession, type FindPaneSession } from './pane-session'
 import { requirePrompt } from './require-prompt'
@@ -145,6 +145,7 @@ export function createOrcaRunnerWith(
       if (!earlier && (truncated || occupied)) {
         throw new EngineError('invalid', 'the ticket worktree may still have a running agent')
       }
+      await catchUpWithRemote(exec, existing.path, options.remote, branch, request)
       return launchIn({ selector: `id:${existing.id}`, path: existing.path, branch })
     }
     if (listed.truncated) {

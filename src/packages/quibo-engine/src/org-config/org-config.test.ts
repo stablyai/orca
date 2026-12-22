@@ -90,4 +90,44 @@ steps:
       'merge'
     ])
   })
+
+  const check = '  - { id: ci, kind: check, returnsTo: spec }\n'
+  const merged = '  - { id: merge, kind: person, passesOn: merge }\n'
+  const deploy = '  - { id: deploy, kind: person, requires: merge }\n'
+
+  it.each([
+    ['drops a check', [spec, build, merged, deploy], /cannot drop the check step ci/],
+    ['moves work behind a check', [spec, check, build, merged, deploy], /ci ahead of build/],
+    [
+      'lets the owner pass the merge step',
+      [spec, build, check, merge],
+      /drop|change whether merge/
+    ],
+    [
+      'no longer waits for the merge before the deploy',
+      [spec, build, check, merged, '  - { id: deploy, kind: person }\n'],
+      /change whether deploy/
+    ]
+  ])('rejects a layer that %s', async (_label, steps, message) => {
+    const org = await layer(flow(spec, build, check, merged, deploy))
+    const personal = await layer(flow(...steps))
+    await expect(loadMergedConfig({ org, personal })).rejects.toThrow(message)
+  })
+
+  it('rejects a merge step that would let a merge skip an approval', async () => {
+    const org = await layer(flow(spec, ok, build))
+    const personal = await layer(flow(spec, ok, build, merged))
+    await expect(loadMergedConfig({ org, personal })).rejects.toThrow(/after the approval ok/)
+  })
+
+  it.each([
+    ['a deploy with no merge before it', [deploy, spec]],
+    ['a check with a role', [spec, '  - { id: ci, kind: check, role: worker }\n']],
+    [
+      'an agent that passes on the merge',
+      ['  - { id: a, kind: agent, role: worker, passesOn: merge }\n']
+    ]
+  ])('refuses %s', async (_label, steps) => {
+    await expect(loadMergedConfig({ org: await layer(flow(...steps)) })).rejects.toThrow()
+  })
 })

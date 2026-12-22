@@ -5,7 +5,7 @@ import { toggleWorktreePaletteFromShortcut } from '@/hooks/app-commands/settings
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { QuiboCloudSession } from '../../../../shared/quibo/cloud-session'
-import { waitsForPerson } from '../../../../shared/quibo/waiting-agents'
+import { claimWaits } from '../../../../shared/quibo/waiting-agents'
 import { QuiboAgentsView, type QuiboSessionTab } from './QuiboAgentsView'
 import { QuiboFactoryView } from './QuiboFactoryView'
 import { QuiboAddOrganisationDialogs } from './QuiboAddOrganisationDialogs'
@@ -176,7 +176,7 @@ export function QuiboShell({
   // Why: keep the full list for the active count; the home card only previews the first few.
   const runningSessionsForHome = useMemo(() => {
     const claimItems = (state.snapshot?.claims ?? []).map((claim) => {
-      const waiting = waitsForPerson(claim.status)
+      const waiting = claimWaits(claim.status)
       return {
         id: `claim:${claim.ticketId}`,
         title: `${claim.cardId} · ${claim.ticketTitle}`,

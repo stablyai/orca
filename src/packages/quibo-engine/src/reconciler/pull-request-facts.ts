@@ -1,7 +1,8 @@
 import { z } from 'zod'
-import type { PullRequestLookup, TicketFacts } from '../contracts'
+import type { PullRequestLookup, PullRequestReview, TicketFacts } from '../contracts'
+import { cleanReport } from '../dispatcher/stop-report'
 import type { Exec } from '../runner/orca/orca-cli'
-import { readPreview } from './pull-request-preview'
+import { MAX_QUOTED, QUOTED_CHARS, readPullRequestDetails } from './pull-request-preview'
 
 const checkSchema = z.union([
   z.object({
@@ -29,6 +30,8 @@ const viewed = z.object({
   state: z.enum(['OPEN', 'MERGED', 'CLOSED']),
   isDraft: z.boolean(),
   headRefName: z.string(),
+  headRefOid: z.string().nullish(),
+  mergeable: z.string().nullish(),
   createdAt: z.string(),
   mergedAt: z.string().nullish(),
   author: z.object({ login: z.string() }).nullish(),
@@ -37,7 +40,9 @@ const viewed = z.object({
       id: z.string(),
       state: z.string(),
       author: z.object({ login: z.string() }).nullish(),
-      commit: z.object({ oid: z.string() }).nullish()
+      commit: z.object({ oid: z.string() }).nullish(),
+      body: z.string().nullish(),
+      submittedAt: z.string().nullish()
     })
   ),
   statusCheckRollup: z.array(checkSchema).nullish()
@@ -80,9 +85,8 @@ function checkState(check: Check): TicketFacts['ciState'] {
   return PASSED.has(conclusion) ? 'passing' : NEUTRAL.has(conclusion) ? null : 'failing'
 }
 
-/** The last commit's checks as one result, and the run that decided it. */
-function latestCi(checks: Check[]): Pick<TicketFacts, 'ciState' | 'ciUrl'> {
-  // A check started again on the same commit is listed next to its earlier result.
+/** A check started again on the same commit is listed next to its earlier result. */
+function latestOfEach(checks: Check[]): Check[] {
   const latest = new Map<string, Check>()
   for (const check of checks) {
     const key =
@@ -94,7 +98,11 @@ function latestCi(checks: Check[]): Pick<TicketFacts, 'ciState' | 'ciUrl'> {
       latest.set(key, check)
     }
   }
-  const all = [...latest.values()]
+  return [...latest.values()]
+}
+
+/** The last commit's checks as one result, and the run that decided it. */
+function latestCi(all: Check[]): Pick<TicketFacts, 'ciState' | 'ciUrl'> {
   const ciState =
     (['failing', 'pending', 'passing'] as const).find((state) =>
       all.some((check) => checkState(check) === state)
@@ -104,6 +112,32 @@ function latestCi(checks: Check[]): Pick<TicketFacts, 'ciState' | 'ciUrl'> {
     .map((check) => (check.__typename === 'CheckRun' ? check.detailsUrl : check.targetUrl))
   const ciUrl = urls.map((url) => RUN_URL.exec(url ?? '')?.[0]).find(Boolean) ?? null
   return { ciState, ciUrl }
+}
+
+const nameOf = (check: Check): string =>
+  check.__typename === 'CheckRun' ? check.name : check.context
+
+type Viewed = z.infer<typeof viewed>
+
+/** A later comment does not take a request for changes back; only an approval or a dismissal does. */
+function requestedChanges({ reviews, author }: Viewed): PullRequestReview['changes'] {
+  const latest = new Map<string, Viewed['reviews'][number]>()
+  for (const review of [...reviews].sort((a, b) =>
+    (a.submittedAt ?? '').localeCompare(b.submittedAt ?? '')
+  )) {
+    const reviewer = review.author?.login
+    const decides = review.state !== 'PENDING' && review.state !== 'COMMENTED'
+    if (decides && (!reviewer || reviewer !== author?.login)) {
+      latest.set(reviewer || review.id, review)
+    }
+  }
+  return [...latest.values()]
+    .filter(({ state }) => state === 'CHANGES_REQUESTED')
+    .map((review) => ({
+      id: review.id,
+      author: review.author?.login ?? '',
+      body: cleanReport(review.body ?? '', QUOTED_CHARS)
+    }))
 }
 
 /**
@@ -203,6 +237,13 @@ export function createPullRequestFactsReader(
         const reviewed = view.reviews.filter(
           (review) => review.state !== 'PENDING' && review.author?.login !== view.author?.login
         )
+        const checks = latestOfEach(view.statusCheckRollup ?? [])
+        const states = checks.map(checkState)
+        // A preview is often taken down once the pull request closes.
+        const { previewUrl, threads } =
+          view.state === 'OPEN'
+            ? await readPullRequestDetails(gh, slug, number)
+            : { previewUrl: null, threads: null }
         const first =
           known ??
           (await readFirstRun(slug, view.headRefName, view.createdAt).catch((): null => null))
@@ -218,12 +259,20 @@ export function createPullRequestFactsReader(
                 : view.isDraft
                   ? 'draft'
                   : 'open',
-          ...latestCi(view.statusCheckRollup ?? []),
-          // A preview is often taken down once the pull request closes.
-          previewUrl:
-            view.state === 'OPEN'
-              ? await readPreview(gh, slug, number).catch((): undefined => undefined)
-              : null,
+          ...latestCi(checks),
+          previewUrl,
+          head: view.headRefOid ?? null,
+          review: {
+            checks: checks.length,
+            running: states.includes('pending'),
+            failed: checks
+              .filter((_, index) => states[index] === 'failing')
+              .slice(0, MAX_QUOTED)
+              .map((check) => cleanReport(nameOf(check), 200)),
+            conflicting: view.mergeable === 'CONFLICTING',
+            changes: requestedChanges(view),
+            threads
+          },
           ciFirstPassed: first,
           reviewRounds: new Set(reviewed.map((review) => review.commit?.oid || review.id)).size,
           mergedAt: view.mergedAt || null

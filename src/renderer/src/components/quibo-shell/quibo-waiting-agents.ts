@@ -4,13 +4,13 @@ import type {
   QuiboOrgSnapshot,
   QuiboOrgSummary
 } from '../../../../shared/quibo/control-room-types'
-import { countEngineAgents, waitsForPerson } from '../../../../shared/quibo/waiting-agents'
+import { claimWaits, countEngineAgents } from '../../../../shared/quibo/waiting-agents'
 import type { QuiboMachineOverview } from './quibo-shell-types'
 
 export function waitingTicketIds(snapshot: QuiboOrgSnapshot | null): Set<string> {
   return new Set(
     (snapshot?.claims ?? [])
-      .filter(({ status }) => waitsForPerson(status))
+      .filter(({ status }) => claimWaits(status))
       .map(({ ticketId }) => ticketId)
   )
 }
