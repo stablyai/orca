@@ -114,7 +114,7 @@ export function createTerminalPaneManagerOptions(
       context.syncCanExpandState()
       context.syncPaneCount()
       context.syncPaneLayoutRevision()
-      context.queueResizeAll(false)
+      context.queueResizeAll()
       if (context.shouldPersistLayout()) {
         context.deps.persistLayoutSnapshot()
       }
