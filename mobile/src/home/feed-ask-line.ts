@@ -16,14 +16,20 @@ const oneLine = (text: string | null | undefined) => text?.replace(/\s+/g, ' ').
 
 // Shell builtins that set the stage for the command that matters ("cd app && pnpm test").
 const SETUP_WORDS: ReadonlySet<string> = new Set(['cd', 'export', 'set', 'source', '.', 'unset'])
-// Stop before splitting a for((...)) header at its semicolons, or a compact if(true) at "then".
+// A compact condition can include separators before its body, as in if(true && test -f file).
 const SHELL_CONTROL_WORD =
-  /^(?:for|while|until|select|do|done|if|then|elif|else|fi|case|esac|function)$/
+  /^(?:for|while|until|select|do|done|if|then|elif|else|fi|case|esac|function)(?:\(|$)/
 const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
 
 /** The program a command runs ("pnpm" for `cd app && FOO=1 pnpm test`), or null when none stands out. */
 export function commandProgram(command: string): string | null {
-  for (const part of command.split(/&&|\|\||;|\|/)) {
+  // A quoted filter can contain a pipe or an if expression of its own.
+  const unquoted = command.replace(/'[^']*(?:'|$)|"(?:\\[\s\S]|[^"\\])*(?:"|$)|\\[\s\S]/g, '""')
+  // A heredoc's body is data, even after a setup line that doesn't name a program.
+  const heredoc = unquoted.indexOf('<<')
+  const body = heredoc === -1 ? -1 : unquoted.indexOf('\n', heredoc)
+  const header = body === -1 ? unquoted : unquoted.slice(0, body)
+  for (const part of header.split(/&&|[;|\n]/)) {
     const words = part
       .trim()
       .split(/\s+/)
@@ -37,7 +43,7 @@ export function commandProgram(command: string): string | null {
     if (!head || SETUP_WORDS.has(head)) {
       continue
     }
-    if (!wrapped && (head.startsWith('for((') || SHELL_CONTROL_WORD.test(head))) {
+    if (!wrapped && SHELL_CONTROL_WORD.test(head)) {
       return null
     }
     const program = head.split('/').pop() ?? ''
@@ -49,7 +55,7 @@ export function commandProgram(command: string): string | null {
 }
 
 const fileName = (path: string) =>
-  path
+  oneLine(path)
     .replace(/[\\/]+$/, '')
     .split(/[\\/]/)
     .pop() ?? ''
@@ -88,7 +94,7 @@ export function feedAskLine(agent: AskSource, t: Translate): string {
   if (toolName === 'ExitPlanMode') {
     return t('home.feed.ask.plan', 'Plan ready for your review')
   }
-  const target = oneLine(agentToolPreviewInput(agent, false))
+  const target = agentToolPreviewInput(agent, false)
   switch (nativeChatToolCategory(toolName, undefined, agent.toolInput)) {
     case 'unknown': {
       const program = commandProgram(target)
