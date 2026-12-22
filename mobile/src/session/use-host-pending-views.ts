@@ -3,6 +3,9 @@ import type { MobileSessionView } from '../storage/session-view-preferences'
 
 type AcceptedPick = { view: MobileSessionView; hostViews: ReadonlyMap<string, MobileSessionView> }
 
+/** How long a pick the host took may stand in for its answer when no new tab rows come. */
+const ACCEPTED_PICK_HOLD_MS = 5_000
+
 /** Picks this device sent to the host, shown until the host's snapshot answers for them. */
 export function useHostPendingViews(
   hostId: string,
@@ -73,13 +76,21 @@ export function useHostPendingViews(
     [release]
   )
 
-  /** Settles the tab's latest pick: a refused one stops overriding the host, an accepted one waits for its next snapshot. */
+  /** Settles the tab's latest pick: a refused one stops overriding the host, an accepted one waits for its next
+   *  snapshot, or a few seconds at most. */
   const settle = useCallback(
     (tabId: string, view: MobileSessionView, stored: boolean) => {
       if (!stored) {
         release(tabId)
       } else if (pendingViewsRef.current.get(tabId) === view) {
-        acceptedRef.current.set(tabId, { view, hostViews: hostViewsRef.current })
+        const accepted = { view, hostViews: hostViewsRef.current }
+        acceptedRef.current.set(tabId, accepted)
+        // A host whose rows don't change (another client's later switch won) still gets the last word.
+        setTimeout(() => {
+          if (acceptedRef.current.get(tabId) === accepted) {
+            release(tabId)
+          }
+        }, ACCEPTED_PICK_HOLD_MS)
       }
     },
     [release]
