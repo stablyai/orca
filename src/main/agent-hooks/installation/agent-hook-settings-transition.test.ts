@@ -291,6 +291,16 @@ function installedKimiStore() {
   return store
 }
 
+it('turns on a listed agent whose command is not on PATH, without widening automatic installs', async () => {
+  vi.stubEnv('PATH', '')
+  const store = chatStore()
+  const automatic = await saveAgentHookEdit(store, { nativeChatProviders: { kimi: false } })
+  expect(await automatic.hookResult).toMatchObject([{ skipReason: 'cli_not_found' }])
+  expect(await setAgentHookRow(store, { agent: 'kimi', enabled: true })).toMatchObject([
+    { agent: 'kimi', state: 'installed' }
+  ])
+})
+
 it('removes hooks on a row off even when the saved choice is already off', async () => {
   const store = installedKimiStore()
   store.updateSettings({

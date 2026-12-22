@@ -4,8 +4,10 @@ import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { Switch } from '@/components/ui/switch'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
+import { localAgentInventoryContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
-import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { cn } from '@/lib/class-names'
 import {
   normalizeAgentHookWriteTarget,
@@ -71,13 +73,21 @@ export function AgentStatusHooksSetting({
   )
 }
 
+const NATIVE_INVENTORY = localAgentInventoryContextKey(undefined, true)
+
 // Reads the inventory only while open; rows mount once it is known so they never shift.
 function DetectedAgentHookRows({
   settings
 }: {
   settings: GlobalSettings
 }): React.JSX.Element | null {
-  const { detectedIds } = useDetectedAgents({ kind: 'local' }, 'all')
+  // These hooks belong to this computer, even while the current project runs in WSL.
+  const detectedIds = useAppStoreEntry('localDetectedAgentIdsByContext', NATIVE_INVENTORY) ?? null
+  useEffect(() => {
+    if (detectedIds === null) {
+      void appStoreActions.ensureAllDetectedAgents(undefined, true)
+    }
+  }, [detectedIds])
   return detectedIds ? <AgentHookRows settings={settings} detectedIds={detectedIds} /> : null
 }
 
@@ -89,34 +99,52 @@ type HooksOnDisk = {
 /** Reads every row's hooks on disk while the list is open, and again whenever they may have changed. */
 function useHooksOnDisk(ids: string): HooksOnDisk {
   const [present, setPresent] = useState<HooksOnDisk['present']>(null)
-  const latestRead = useRef<HooksOnDisk['reread']>(async () => {})
+  const latestReread = useRef<HooksOnDisk['reread']>(async () => {})
   useEffect(() => {
     let live = true
     let started = 0
     let shown = 0
-    const read = async (): Promise<void> => {
-      const ticket = ++started
+    let reading: Promise<void> | null = null
+    const load = async (): Promise<void> => {
+      started += 1
+      const ticket = started
       const rows = await window.api.settings.getAgentHookRows?.(ids.split(' ')).catch(() => null)
+      if (!live) {
+        // The agent list changed meanwhile, so wait for the read that covers it.
+        return latestReread.current === reread ? undefined : latestReread.current()
+      }
       // An older read never replaces a newer one.
-      if (live && ticket > shown) {
+      if (ticket > shown) {
         shown = ticket
         setPresent((current) =>
           rows ? new Map(rows.map((row) => [row.agent, row.present])) : (current ?? new Map())
         )
       }
     }
-    latestRead.current = read
-    const refresh = (): void => void read()
+    const refresh = (): void => {
+      const read = load().finally(() => {
+        reading = reading === read ? null : reading
+      })
+      reading = read
+    }
+    // A settled click joins the read its own hook change already started.
+    const reread = async (): Promise<void> => {
+      if (live && !reading) {
+        refresh()
+      }
+      await reading
+    }
+    latestReread.current = reread
     window.addEventListener('focus', refresh)
     const unsubscribe = window.api.settings.onAgentHooksChanged?.(refresh)
-    void read()
+    refresh()
     return () => {
       live = false
       window.removeEventListener('focus', refresh)
       unsubscribe?.()
     }
   }, [ids])
-  return { present, reread: () => latestRead.current() }
+  return { present, reread: () => latestReread.current() }
 }
 
 function AgentHookRows({
