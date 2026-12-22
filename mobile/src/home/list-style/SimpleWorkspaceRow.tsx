@@ -74,17 +74,13 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   const name = item.displayName || item.repo
   const prState = item.linkedPR?.state ?? ''
   // Newest first: the right side shows each kind of agent once, the second line names the latest chat.
-  const agents = [...(item.agents ?? [])].sort((a, b) => b.updatedAt - a.updatedAt)
+  const agents = [...(item.agents ?? []), ...(item.emptyChats ?? [])].sort(
+    (a, b) => b.updatedAt - a.updatedAt
+  )
   const agentKinds = [
-    ...new Map(
-      agents.flatMap((agent) =>
-        agent.agentType
-          ? [[agent.agentType, { paneKey: agent.paneKey, agentType: agent.agentType }]]
-          : []
-      )
-    ).values()
+    ...new Set(agents.flatMap((agent) => (agent.agentType ? [agent.agentType] : [])))
   ]
-  const latest = agents[0]
+  const latest = agents.find((agent) => 'paneKey' in agent)
   const latestTitle = latest ? agentListTitle(latest) : null
   const session =
     props.showChat &&
@@ -229,9 +225,9 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                   <FailedLabel />
                 ) : agentKinds.length > 0 ? (
                   <View style={styles.faces}>
-                    {agentKinds.slice(0, MAX_FACES).map((agent, index) => (
+                    {agentKinds.slice(0, MAX_FACES).map((agentType, index) => (
                       <View
-                        key={agent.paneKey}
+                        key={agentType}
                         style={[
                           styles.face,
                           props.onBase && styles.cellOnBase,
@@ -240,7 +236,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                         ]}
                       >
                         <View style={styles.toned}>
-                          <MobileAgentIcon agentId={agent.agentType} size={14} />
+                          <MobileAgentIcon agentId={agentType} size={14} />
                         </View>
                       </View>
                     ))}

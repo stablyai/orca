@@ -81,8 +81,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
     })
     const ptysById = this.ptysVisibleTo(viewer)
     const getSummary = worktreePsView(viewer, summaries, platformByRepoId)
-    const session = this.store?.getWorkspaceSession?.()
-    const readStructuredSummary = getStructuredAgentSessionHost()?.readStatusSummary
+    const chatHost = getStructuredAgentSessionHost()
     const countedPtyIds = new Set<string>()
     const terminalTitleEvidenceByRow = ps.applyRuntimeWorktreePsTerminalActivity({
       freshPtyLiveness,
@@ -90,7 +89,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       leaves: this.leaves.values(),
       ptysById,
       tabs: this.tabs,
-      session,
+      session: this.store?.getWorkspaceSession?.(),
       getPaneKey: (leaf) => this.makeRuntimePaneKey(leaf),
       paneOf: (pty) => this.paneOfPty(pty),
       getTitleDisplayClear: (ptyId) => this.getPtyTitleDisplayClear(ptyId),
@@ -112,7 +111,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
         tabs: this.tabs,
         paneOf: (pty) => this.paneOfPty(pty),
         getTerminalHandlesForPty: (ptyId) => this.getExistingTerminalHandlesForPtyId(ptyId),
-        readChatStatus: readStructuredSummary,
+        readChatStatus: chatHost?.readStatusSummary,
         getSummary
       })
     for (const active of this.getSecondaryWindowActiveWorkspaces()) {
@@ -125,13 +124,14 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       mirroredWorktreeIdByTabId,
       connectedPtyEvidence,
       hookSnapshots: this.paneAgentStatuses(undefined, savedAgentRecords),
-      readStructuredSummary,
+      readStructuredSummary: chatHost?.readStatusSummary,
       screenMayHoldDialog: (ptyId) => this.screenMayHoldAgentDialog(ptyId)
     })
     ps.attachRuntimeWorktreeAgentRows({
       summaries,
       terminalTitleEvidenceByRow,
       rowSources,
+      chatTabs: { host: chatHost, mirroredWorktreeIdByTabId },
       orchestrationByPaneKey: this.agentOrchestrationByPaneKey(),
       getSummary,
       conversationName: this.orchestrationSenderNames.agentRowNamer(),

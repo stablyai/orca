@@ -148,6 +148,13 @@ export type RuntimeWorktreePsSummary = {
   /** The desktop sidebar dot, including failed/interrupted/unconfirmed; older hosts omit it. */
   sidebarStatus?: WorktreeStatus
   agents: RuntimeWorktreeAgentRow[]
+  /** Visible native chat tabs without a turn, separate from agent activity and old clients. */
+  emptyChats?: {
+    sessionId: string
+    agentType: AgentType
+    updatedAt: number
+    conversationName?: string
+  }[]
   /** See `Worktree.removing`; sent only to clients that advertise background removal. */
   removing?: true
   /** The owning host committed removal intent before publishing this row. */

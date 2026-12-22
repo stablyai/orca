@@ -1,3 +1,5 @@
+import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
+import type { Worktree } from '../workspace-list/workspace-list-types'
 import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import { isAgentStatusFresh } from '../../../../src/shared/agent-status/contracts/agent-status-freshness'
 import { agentVerdictDisplayMark } from '../../../../src/shared/agent-status/lifecycle/agent-main-agent-verdict'
@@ -14,12 +16,47 @@ type AgentRowVerdictSource = Pick<RuntimeWorktreeAgentRow, 'state' | 'mainAgent'
   interrupted?: boolean
 }
 
+type WorkspaceAgentRow = RuntimeWorktreeAgentRow & { emptyChat?: true }
+
+export function workspaceAgentRows({
+  agents,
+  emptyChats
+}: Worktree): WorkspaceAgentRow[] | undefined {
+  if (!emptyChats?.length) {
+    return agents
+  }
+  const rows: WorkspaceAgentRow[] = [...(agents ?? [])]
+  for (const chat of emptyChats) {
+    rows.push({
+      paneKey: chatPaneKey(chat.sessionId),
+      agentType: chat.agentType,
+      conversationName: chat.conversationName,
+      emptyChat: true,
+      state: 'done',
+      stateStartedAt: chat.updatedAt,
+      updatedAt: chat.updatedAt,
+      parentPaneKey: null,
+      prompt: '',
+      taskTitle: null,
+      displayName: null,
+      lastAssistantMessage: null,
+      toolName: null,
+      toolInput: null,
+      interrupted: false
+    })
+  }
+  return rows
+}
+
 export function agentDotState(
   row: AgentRowVerdictSource &
-    Pick<RuntimeWorktreeAgentRow, 'workingMode' | 'hasLivePty'> &
+    Pick<WorkspaceAgentRow, 'workingMode' | 'hasLivePty' | 'emptyChat'> &
     Parameters<typeof isAgentStatusFresh>[0],
   now: number
 ): AgentDotState {
+  if (row.emptyChat) {
+    return 'idle'
+  }
   const mark = agentVerdictDisplayMark(row)
   if (mark) {
     return mark

@@ -34,7 +34,7 @@ import { MobileBotWorkerLine } from '../../bots/MobileBotChatRows'
 import { botWorkspaceLineAgent } from '../../../../src/shared/bots/bot-sidebar-workspaces'
 import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
 import { BotLineAgentLogos } from './BotLineAgentLogos'
-import { agentDotState } from '../agent-lineage/agent-row-display'
+import { agentDotState, workspaceAgentRows } from '../agent-lineage/agent-row-display'
 import { useNow } from '../../hooks/use-now'
 import { BotLineAgentMore } from './BotLineAgentMore'
 import { AgentSpinner } from '../../agents/presentation/AgentSpinner'
@@ -106,6 +106,8 @@ function WorktreeListRowComponent({
   const now = useNow(30_000, Boolean(view.botWorkspace))
   // A bot worker line shows its own agents' state.
   const status = view.botFacts?.status ?? rowStatus
+  const agents =
+    !view.botWorkspace && cardDetails.inlineAgents ? workspaceAgentRows(item) : undefined
   const isSleeping = status !== null && !isWorktreeActive(item)
   const isFolderWorkspace = item.workspaceKind === 'folder-workspace'
   const folderMeta =
@@ -362,12 +364,9 @@ function WorktreeListRowComponent({
             )}
             {unsavedName ? <WorktreeUnsavedName name={unsavedName} /> : null}
             {/* Match desktop agent activity only; plain terminal shell-output tails stay hidden. */}
-            {!view.botWorkspace &&
-            cardDetails.inlineAgents &&
-            item.agents &&
-            item.agents.length > 0 ? (
+            {agents && agents.length > 0 ? (
               <WorktreeAgentList
-                agents={item.agents}
+                agents={agents}
                 unvisited={item.unread}
                 statusLive={statusLive}
                 isReadOnly={isReadOnly}
