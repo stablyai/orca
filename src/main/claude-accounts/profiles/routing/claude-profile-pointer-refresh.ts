@@ -153,7 +153,7 @@ export async function refreshPinnedClaudePointers(
   return complete
 }
 
-// Bumped when a failed removal could not restore its pointer, so the next publication reconciles again.
+// Bumped when a removal fails, so the next publication reconciles a pointer it left retired.
 let reconcileGeneration = 0
 const reconciledRouters = new WeakMap<ClaudeProjectPinRouter, number>()
 
