@@ -65,7 +65,7 @@ describe('handleStructuredAgentSessionCreateSupport', () => {
       { resumesConversation: true }
     )
     expect(assertWriters).toHaveBeenCalledWith('copilot', 'session-1', undefined)
-    expect(assertFolder).toHaveBeenCalledWith('id:wt-1', 'copilot', 'session-1', false)
+    expect(assertFolder).toHaveBeenCalledWith('id:wt-1', 'copilot', 'session-1')
   })
 
   it('falls back to repo-scoped createSupport when a path: selector is ambiguous without resumeFrom', async () => {

@@ -3,10 +3,7 @@ import { structuredLaunchSeedOptions } from '../../../../shared/native-chat/inpu
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { structuredAgentRuntimeMetadata } from '../../agent-session/installation/structured-agent-runtime-metadata'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../../agent-session/launch/structured-agent-launch-support'
-import {
-  assertAdoptionInLaunchAccount,
-  findStructuredAgentSessionAdoptionTranscript
-} from '../../agent-session/ownership/structured-agent-session-adoption-transcript'
+import { findStructuredAgentSessionAdoptionTranscript } from '../../agent-session/ownership/structured-agent-session-adoption-transcript'
 import {
   resolveAdoptedTranscriptFolder,
   adoptionChecksFolder
@@ -53,13 +50,12 @@ export abstract class OrcaRuntimeWithStructuredResumeFolderCheck extends Structu
       })
     }
   }
-  /** Create's other-account and other-folder refusals for a resume, asked before a client closes the
-   *  terminal running it. Finds the transcript as create does; anything else is left to create. */
+  /** Create's other-folder refusal for a resume, asked before a client closes the terminal running
+   *  the conversation. Finds the transcript as create does; anything else is left to create. */
   async assertStructuredAdoptionFolder(
     worktreeSelector: string,
     agent: StructuredAgentId,
-    providerSessionId: string,
-    closesTerminal: boolean
+    providerSessionId: string
   ): Promise<void> {
     if (!adoptionChecksFolder(agent)) {
       return
@@ -70,11 +66,6 @@ export abstract class OrcaRuntimeWithStructuredResumeFolderCheck extends Structu
       providerSessionId
     ).catch(() => null)
     if (found) {
-      assertAdoptionInLaunchAccount(found.launchAccount)
-      // No verdict, not a refusal: the client keeps the terminal and asks the user to try again.
-      if (closesTerminal && found.launchAccount === 'unprepared') {
-        throw new Error('The selected Claude account is still being set up.')
-      }
       await resolveAdoptedTranscriptFolder({
         agent,
         filePath: found.transcriptPath,
@@ -87,7 +78,7 @@ export abstract class OrcaRuntimeWithStructuredResumeFolderCheck extends Structu
     worktreeSelector: string,
     agent: StructuredAgentId,
     providerSessionId: string
-  ) {
+  ): Promise<{ transcriptPath: string; workspaceCwd: string } | null> {
     const transcriptImport = structuredAgentRuntimeMetadata(agent)?.transcriptImport
     const resolveAccountHome = this.structuredAgentAccountHomeResolver(
       agent,
@@ -106,7 +97,7 @@ export abstract class OrcaRuntimeWithStructuredResumeFolderCheck extends Structu
       { ...settings, agentLaunchChoices: undefined },
       agent
     )?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID]
-    const { adoption, launchAccount } = await findStructuredAgentSessionAdoptionTranscript({
+    const { adoption } = await findStructuredAgentSessionAdoptionTranscript({
       settings,
       agent,
       transcriptImport,
@@ -115,6 +106,6 @@ export abstract class OrcaRuntimeWithStructuredResumeFolderCheck extends Structu
       launchEnv: await resolveHostStructuredAgentLaunchEnvironment(agent, settings),
       workspaceCwd
     })
-    return { transcriptPath: adoption.transcriptPath, workspaceCwd, launchAccount }
+    return { transcriptPath: adoption.transcriptPath, workspaceCwd }
   }
 }

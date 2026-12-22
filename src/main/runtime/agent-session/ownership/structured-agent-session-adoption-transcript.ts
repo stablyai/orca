@@ -1,13 +1,7 @@
 import { stat } from 'node:fs/promises'
 import type { NativeCodexResumePreparation } from '../../../codex/history/resume/codex-ai-vault-session-resume'
 import type { StructuredAgentCliSourceLocator } from '../../../native-chat/conversation-adoption/structured-agent-cli-source'
-import {
-  agentSessionAccountHomesEqual,
-  type AgentSessionAccountHome
-} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { resolveStructuredAgentSessionAdoption } from '../../../native-chat/conversation-adoption/structured-agent-session-history-adoption'
 import type {
@@ -30,7 +24,10 @@ export type StructuredAgentSessionAdoptionInput = {
   prepareCodexResume?: NativeCodexResumePreparation
 }
 
-async function findAdoptionTranscript(input: StructuredAgentSessionAdoptionInput) {
+/** The transcript and account home a resume adopts, found the way create finds them. */
+export async function findStructuredAgentSessionAdoptionTranscript(
+  input: StructuredAgentSessionAdoptionInput
+) {
   const source = input.resolveTranscriptSource?.()
   const transcriptPath = source?.kind === 'matched' ? source.transcriptPath : undefined
   const candidates = await input.transcriptImport.accountHomeCandidates({
@@ -124,43 +121,4 @@ async function findAdoptionTranscript(input: StructuredAgentSessionAdoptionInput
     workspaceCwd: input.workspaceCwd
   })
   return { adoption, candidates }
-}
-
-/** Below prepareLaunch's own refresh limit, so an answer in time means the setup finished. */
-const LAUNCH_ACCOUNT_PREPARE_WAIT_MS = 4_000
-
-/** The transcript and account home a resume adopts, found the way create finds them, and whether
- *  the selected account, which a Claude chat launches under, can read it. */
-export async function findStructuredAgentSessionAdoptionTranscript(
-  input: StructuredAgentSessionAdoptionInput
-) {
-  const found = await findAdoptionTranscript(input)
-  const router = input.agent === 'claude' ? getClaudeProfileRouter() : undefined
-  const inSelectedAccount = ({ adoption }: typeof found): boolean =>
-    agentSessionAccountHomesEqual(adoption.accountHome, input.selectedAccountHome)
-  if (!router || inSelectedAccount(found)) {
-    return { ...found, launchAccount: 'reads' as const }
-  }
-  // The launch prepares the account first, which can link the history holding the transcript.
-  const prepared = await withTimeout(
-    router.prepareLaunch().then(() => true),
-    LAUNCH_ACCOUNT_PREPARE_WAIT_MS,
-    false
-  )
-  const again = await findAdoptionTranscript(input)
-  if (inSelectedAccount(again)) {
-    return { ...again, launchAccount: 'reads' as const }
-  }
-  return { ...again, launchAccount: prepared ? ('cannotRead' as const) : ('unprepared' as const) }
-}
-
-/** An unprepared account passes: its launch prepares it again and refuses what it cannot read. */
-export function assertAdoptionInLaunchAccount(
-  launchAccount: 'reads' | 'cannotRead' | 'unprepared'
-): void {
-  if (launchAccount === 'cannotRead') {
-    throw agentSessionRefusalError('agent_session_operation_invalid', {
-      reason: 'historyInOtherAccount'
-    })
-  }
 }

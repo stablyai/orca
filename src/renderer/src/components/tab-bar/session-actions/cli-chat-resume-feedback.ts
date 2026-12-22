@@ -144,10 +144,7 @@ export async function reportCliChatResumeFailure(
     toast.error(workerTaskOpenToastMessage())
     return
   }
-  if (
-    refusal?.code === 'agent_session_identity_required' ||
-    refusal?.details?.reason === 'historyInOtherAccount'
-  ) {
+  if (refusal?.code === 'agent_session_identity_required') {
     if (refusal.details?.reason === 'transcriptNotFound') {
       toast.error(
         translate(

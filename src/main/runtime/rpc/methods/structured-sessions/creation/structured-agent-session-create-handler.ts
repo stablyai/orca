@@ -249,8 +249,7 @@ export async function handleStructuredAgentSessionCreateSupport(
       ctx.runtime.assertStructuredAdoptionFolder(
         params.worktree,
         params.agent,
-        params.resumeFrom.providerSessionId,
-        Boolean(params.resumeFrom.closingPaneKeys?.length)
+        params.resumeFrom.providerSessionId
       ),
       params.agent === 'antigravity' && params.resumeFrom.closingPaneKeys?.length
         ? ctx.runtime.assertAntigravityAdoptionTranscript(
