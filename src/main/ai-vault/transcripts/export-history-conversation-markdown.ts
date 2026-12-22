@@ -1,6 +1,9 @@
 import type { AiVaultConversationMarkdownArgs } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { splitOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
-import { findLocalHistorySession } from '../listing/cached-session-list'
+import {
+  aiVaultSessionListCacheGeneration,
+  findLocalHistorySession
+} from '../listing/cached-session-list'
 import { isConfirmedWslHistoryRow } from '../listing/ai-vault-wsl-session-carryover'
 import { AI_VAULT_AGENT_SOURCES } from '../discovery/session-scanner-agent-sources'
 import { localAiVaultScanRoots } from '../discovery/ai-vault-scan-roots'
@@ -11,7 +14,7 @@ import { readCodexGoneRunRolloutFromWorker } from '../../foreign-sqlite-readers/
 import { join, posix } from 'node:path'
 import { wslUncPathToLinux } from '../../../shared/file-access/wsl-paths'
 import { readCodexConversationMarkdown } from './codex-conversation-markdown'
-import { prepareOpenCodeWslReaders } from '../scanners/opencode/reader-transport/opencode-wsl-runtime-preparation'
+import { waitForOpenCodeWslReader } from '../scanners/opencode/reader-transport/opencode-wsl-runtime-preparation'
 import {
   mergeOpenCodeWslReaders,
   openCodeWslClient
@@ -19,14 +22,21 @@ import {
 import { incompleteConversation } from './conversation-markdown-sink'
 
 export async function exportHistoryConversationMarkdown(
-  source: Omit<AiVaultConversationMarkdownArgs, 'executionHostId'>
+  source: Omit<AiVaultConversationMarkdownArgs, 'executionHostId'>,
+  signal?: AbortSignal
 ): Promise<string> {
+  signal?.throwIfAborted()
+  const generation = aiVaultSessionListCacheGeneration()
   const distro = wslDistroForPath(source.filePath)
   const wakeBeforeScan = distro && isConfirmedWslHistoryRow(source)
   if (wakeBeforeScan) {
     await wakeNativeChatTranscriptDistro(distro)
   }
   const row = await findLocalHistorySession(source, Boolean(wakeBeforeScan))
+  signal?.throwIfAborted()
+  if (generation !== aiVaultSessionListCacheGeneration()) {
+    return incompleteConversation()
+  }
   if (!row || splitOrcaJournalSessionPath(row.filePath)) {
     throw new Error('The provider transcript is unavailable.')
   }
@@ -60,16 +70,17 @@ export async function exportHistoryConversationMarkdown(
         return incompleteConversation()
       }
       // The guest reader uses Linux account containment and the guest's own thread index.
-      mergeOpenCodeWslReaders(
-        await prepareOpenCodeWslReaders([...options.wslHomeDirs, row.filePath], [row.filePath])
+      mergeOpenCodeWslReaders([await waitForOpenCodeWslReader(owner, filePath, signal)])
+      const client = await openCodeWslClient(owner, row.filePath, signal)
+      return client.conversationMarkdown(
+        {
+          kind: 'codex-conversation-markdown',
+          sessionsRoot,
+          filePath,
+          sessionId: row.sessionId
+        },
+        signal
       )
-      const client = await openCodeWslClient(owner, row.filePath)
-      return client.conversationMarkdown({
-        kind: 'codex-conversation-markdown',
-        sessionsRoot,
-        filePath,
-        sessionId: row.sessionId
-      })
     }
     if (home) {
       return readCodexConversationMarkdown(row.filePath, roots, {

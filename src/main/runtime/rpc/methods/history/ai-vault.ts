@@ -56,10 +56,10 @@ export const AI_VAULT_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AiVaultConversationMarkdownParams,
-    handler: async (params) => {
+    handler: async (params, { signal }) => {
       const { exportHistoryConversationMarkdown } =
         await import('../../../../ai-vault/transcripts/export-history-conversation-markdown')
-      return exportHistoryConversationMarkdown(params)
+      return exportHistoryConversationMarkdown(params, signal)
     }
   }),
   defineMethod({

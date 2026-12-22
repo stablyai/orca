@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { posix, win32 } from 'node:path'
 import { formatConversationMarkdown } from '../../../shared/native-chat/transcript/conversation-markdown'
 import { physicalLocalCodexGoneRunPath } from '../../codex/structured/threads/codex-gone-run-rollout'
 import type { CodexGoneRunRolloutRead } from '../../foreign-sqlite-readers/foreign-sqlite-reader-protocol'
@@ -8,6 +8,22 @@ import {
 } from '../../native-chat/transcript-history/codex/codex-rollout-history-source'
 import { readCodexMarkdownTurns } from './codex-markdown-turns'
 import { incompleteConversation } from './conversation-markdown-sink'
+
+export function matchesIndexedCodexRollout(
+  root: string,
+  suffix: string,
+  path: string,
+  platform = process.platform
+) {
+  const paths = platform === 'win32' ? win32 : posix
+  const actual = paths.relative(root, path).split(paths.sep).join('/')
+  if (paths.isAbsolute(actual) || actual === '..' || actual.startsWith('../')) {
+    return false
+  }
+  const admitted = platform === 'win32' ? actual.toLowerCase() : actual
+  const indexed = platform === 'win32' ? suffix.toLowerCase() : suffix
+  return admitted === indexed || admitted === `${indexed}.zst`
+}
 
 export async function readCodexConversationMarkdown(
   filePath: string,
@@ -41,8 +57,7 @@ export async function readCodexConversationMarkdown(
     path = await sources.resolve(id)
     // Resolve only the account root. The index suffix is a name to compare, never a path to probe.
     const root = await physicalLocalCodexGoneRunPath(index.sessionsRoot)
-    const expected = join(root, before.suffix) + (path.endsWith('.zst') ? '.zst' : '')
-    if (expected !== path) {
+    if (!matchesIndexedCodexRollout(root, before.suffix, path)) {
       return incompleteConversation()
     }
   }

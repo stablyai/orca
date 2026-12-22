@@ -28,7 +28,7 @@ type WslPreparationEntry = {
   value: OpenCodeWslRuntime
   expires: number
   extraPaths: Set<string>
-  inFlight: boolean
+  inFlight: Promise<void> | null
   pendingExtraPaths: Set<string> | null
 }
 
@@ -37,48 +37,26 @@ const downloads = new Map<ServerTarget, Promise<string>>()
 const PREPARATION_TIMEOUT_MS = 180_000
 const SQLITE_PROBE = `const sqlite=require('node:sqlite');if(!(${NODE_SQLITE_READER_API_SOURCE})(sqlite))throw Error('SQLite reader API missing');const db=new sqlite.DatabaseSync(':memory:');db.prepare('SELECT 1').get();db.close();process.stdout.write(process.execPath)`
 
-function startPreparation(key: string, distro: string, entry: WslPreparationEntry): void {
-  entry.inFlight = true
-  void prepare(distro, [...entry.extraPaths]).then(
-    (runtime) => {
-      if (preparation.get(key) !== entry) {
-        return
-      }
-      entry.inFlight = false
-      if (runtime.executable) {
-        entry.pendingExtraPaths = null
-        entry.expires = Date.now() + 10 * 60_000
-        entry.value = runtime
-        return
-      }
-      if (entry.pendingExtraPaths && entry.pendingExtraPaths.size > 0) {
-        for (const path of entry.pendingExtraPaths) {
-          entry.extraPaths.add(path)
-        }
-        entry.pendingExtraPaths = null
-        startPreparation(key, distro, entry)
-        return
-      }
-      entry.expires = Date.now() + 30_000
+async function finishPreparation(distro: string, entry: WslPreparationEntry): Promise<void> {
+  for (;;) {
+    const runtime: OpenCodeWslRuntime = await prepare(distro, [...entry.extraPaths]).catch(
+      (error: unknown) => ({
+        distro,
+        error: error instanceof Error ? error.message : String(error)
+      })
+    )
+    if (runtime.executable || !entry.pendingExtraPaths?.size) {
       entry.value = runtime
-    },
-    (error: unknown) => {
-      if (preparation.get(key) !== entry) {
-        return
-      }
-      entry.inFlight = false
-      if (entry.pendingExtraPaths && entry.pendingExtraPaths.size > 0) {
-        for (const path of entry.pendingExtraPaths) {
-          entry.extraPaths.add(path)
-        }
-        entry.pendingExtraPaths = null
-        startPreparation(key, distro, entry)
-        return
-      }
-      entry.expires = Date.now() + 30_000
-      entry.value = { distro, error: error instanceof Error ? error.message : String(error) }
+      entry.pendingExtraPaths = null
+      entry.expires = Date.now() + (runtime.executable ? 10 * 60_000 : 30_000)
+      entry.inFlight = null
+      return
     }
-  )
+    for (const path of entry.pendingExtraPaths) {
+      entry.extraPaths.add(path)
+    }
+    entry.pendingExtraPaths = null
+  }
 }
 
 /** Prepare running distros without letting a slow first install block local history. */
@@ -101,7 +79,6 @@ export async function prepareOpenCodeWslReaders(
       preparation.delete(key)
     }
   }
-  const now = Date.now()
   let extraPathsByDistro: Map<string, string[]> | null = null
   const extraPathsForDistro = (key: string): string[] => {
     if (!extraPathsByDistro) {
@@ -120,46 +97,69 @@ export async function prepareOpenCodeWslReaders(
     return extraPathsByDistro.get(key) ?? []
   }
 
-  return [...distros].map(([key, distro]) => {
-    const previous = preparation.get(key)
-    const previousActive = previous !== undefined && previous.expires > now
-    // Fast path: a valid ready executable needs no extra path parsing.
-    if (previousActive && previous.value.executable) {
-      return previous.value
-    }
-    const extraGuestPaths = extraPathsForDistro(key)
-    if (previousActive && previous.inFlight) {
-      for (const path of extraGuestPaths) {
-        if (!previous.extraPaths.has(path)) {
-          previous.pendingExtraPaths ??= new Set()
-          previous.pendingExtraPaths.add(path)
-        }
+  return [...distros].map(
+    ([key, distro]) => readerPreparation(distro, () => extraPathsForDistro(key)).value
+  )
+}
+
+/** A user-initiated read can wait for its distro while listing continues with the placeholder. */
+export async function waitForOpenCodeWslReader(
+  distro: string,
+  guestPath: string,
+  signal?: AbortSignal
+): Promise<OpenCodeWslRuntime> {
+  signal?.throwIfAborted()
+  const entry = readerPreparation(distro, () => [guestPath])
+  if (entry.inFlight) {
+    const deadline = AbortSignal.timeout(PREPARATION_TIMEOUT_MS)
+    await waitForPromiseWithSignal(
+      entry.inFlight,
+      signal ? AbortSignal.any([deadline, signal]) : deadline
+    )
+  }
+  return entry.value
+}
+
+function readerPreparation(distro: string, extraPaths: () => string[]): WslPreparationEntry {
+  const key = distro.toLowerCase()
+  const previous = preparation.get(key)
+  const previousActive = previous !== undefined && previous.expires > Date.now()
+  // Fast path: a valid ready executable needs no extra path parsing.
+  if (previousActive && previous.value.executable) {
+    return previous
+  }
+  const extraGuestPaths = extraPaths()
+  if (previousActive && previous.inFlight) {
+    for (const path of extraGuestPaths) {
+      if (!previous.extraPaths.has(path)) {
+        previous.pendingExtraPaths ??= new Set()
+        previous.pendingExtraPaths.add(path)
       }
-      return previous.value
     }
-    if (previousActive && extraGuestPaths.every((path) => previous.extraPaths.has(path))) {
-      return previous.value
-    }
-    const mergedExtraPaths = new Set([
-      ...(previousActive ? previous.extraPaths : []),
-      ...extraGuestPaths
-    ])
-    const entry: WslPreparationEntry = {
-      expires: Number.POSITIVE_INFINITY,
-      extraPaths: mergedExtraPaths,
-      inFlight: false,
-      pendingExtraPaths: null,
-      value: previous?.value.executable
-        ? previous.value
-        : {
-            distro,
-            error: AI_VAULT_SCAN_ISSUE_COPY.openCodeWslReaderPreparing
-          }
-    }
-    preparation.set(key, entry)
-    startPreparation(key, distro, entry)
-    return entry.value
-  })
+    return previous
+  }
+  if (previousActive && extraGuestPaths.every((path) => previous.extraPaths.has(path))) {
+    return previous
+  }
+  const mergedExtraPaths = new Set([
+    ...(previousActive ? previous.extraPaths : []),
+    ...extraGuestPaths
+  ])
+  const entry: WslPreparationEntry = {
+    expires: Number.POSITIVE_INFINITY,
+    extraPaths: mergedExtraPaths,
+    inFlight: null,
+    pendingExtraPaths: null,
+    value: previous?.value.executable
+      ? previous.value
+      : {
+          distro,
+          error: AI_VAULT_SCAN_ISSUE_COPY.openCodeWslReaderPreparing
+        }
+  }
+  preparation.set(key, entry)
+  entry.inFlight = finishPreparation(distro, entry)
+  return entry
 }
 
 async function prepare(

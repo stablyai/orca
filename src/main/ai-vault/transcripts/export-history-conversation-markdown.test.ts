@@ -14,6 +14,7 @@ import {
   resetAiVaultSessionListCacheForTests
 } from '../listing/cached-session-list'
 import { exportHistoryConversationMarkdown } from './export-history-conversation-markdown'
+import { matchesIndexedCodexRollout } from './codex-conversation-markdown'
 import { readCodexGoneRunRolloutFromWorker } from '../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 
 vi.mock('../../foreign-sqlite-readers/foreign-sqlite-reader-spawn', () => ({
@@ -76,7 +77,11 @@ vi.mock(
   })
 )
 vi.mock('../scanners/opencode/reader-transport/opencode-wsl-runtime-preparation', () => ({
-  prepareOpenCodeWslReaders: async () => []
+  waitForOpenCodeWslReader: async (distro: string) => ({
+    distro,
+    executable: '/bin/node',
+    readerPath: '/reader'
+  })
 }))
 
 afterEach(async () => {
@@ -89,6 +94,25 @@ afterEach(async () => {
     await rm(account, { recursive: true, force: true })
   }
   account = undefined
+})
+
+it('matches the admitted indexed rollout with the owning filesystem case rules', () => {
+  const root = String.raw`C:\me\sessions`
+  const suffix = '2026/12/01/rollout-A.jsonl'
+  const admitted = String.raw`C:\me\sessions\2026\12\01\rollout-a.jsonl`
+  expect(matchesIndexedCodexRollout(root, suffix, admitted, 'win32')).toBe(true)
+  expect(matchesIndexedCodexRollout(root, suffix, `${admitted}.zst`, 'win32')).toBe(true)
+  expect(
+    matchesIndexedCodexRollout(
+      root,
+      suffix,
+      admitted.replace('sessions', 'archived_sessions'),
+      'win32'
+    )
+  ).toBe(false)
+  expect(
+    matchesIndexedCodexRollout('/sessions', suffix, `/sessions/${suffix.toLowerCase()}`, 'linux')
+  ).toBe(false)
 })
 
 it('refuses an indexed Codex export when the native thread moves during the read', async () => {
@@ -111,6 +135,25 @@ it('refuses an indexed Codex export when the native thread moves during the read
   await expect(exportHistoryConversationMarkdown(row)).rejects.toThrow(
     'The full conversation is unavailable.'
   )
+})
+
+it('keeps WSL stopped when deletion invalidates a scan an export is waiting on', async () => {
+  const row = { ...aiVaultSessionAt('/repo'), filePath: `${home}\\deleted.jsonl` }
+  pages = [row]
+  const captured = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  finishScan = () => {
+    captured.resolve()
+    return release.promise
+  }
+  const copy = exportHistoryConversationMarkdown(row)
+  await captured.promise
+  invalidateAiVaultSessionListCache()
+  pages = []
+  running = false
+  release.resolve()
+  await expect(copy).rejects.toThrow('The full conversation is unavailable.')
+  expect(running).toBe(false)
 })
 
 it('does not restore WSL wake permission when a scan finishes after deletion', async () => {
