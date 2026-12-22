@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { GitHubPRRefreshCandidate } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
+import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import { noteRepositoryRateLimitSpend } from '../api/rate-limit'
 import { finishSource } from '../client/fetch/pr-conversation-pagination'
 import { assertRateLimitBudget } from '../client/lookup/pr-lookup-rate-limit'
@@ -61,19 +62,20 @@ const threadSchema = lazyZodSchema(() =>
 )
 const sourcesSchema = lazyZodSchema(() =>
   z.object({
+    errors: z.array(z.unknown()).optional(),
     data: z.object({
       repository: z.object({
         pullRequest: z.object({
-          comments: postsSchema.nullish(),
-          reviews: postsSchema.nullish(),
-          reviewThreads: connectionSchema(threadSchema).nullish()
+          comments: postsSchema.nullish().catch(undefined),
+          reviews: postsSchema.nullish().catch(undefined),
+          reviewThreads: connectionSchema(threadSchema).nullish().catch(undefined)
         })
       })
     })
   })
 )
 const threadResponseSchema = lazyZodSchema(() =>
-  z.object({ data: z.object({ node: threadSchema }) })
+  z.object({ errors: z.array(z.unknown()).optional(), data: z.object({ node: threadSchema }) })
 )
 
 type Post = z.infer<typeof postSchema>
@@ -105,12 +107,36 @@ export async function readPRReviewObservations(
   read: (query: string, variables?: Record<string, string>) => Promise<string>,
   save: SavePosts
 ): Promise<void> {
-  const readSources = async (source?: Source, cursor?: string) =>
-    sourcesSchema.parse(
-      JSON.parse(await read(reviewQuery(source), cursor ? { cursor } : undefined))
-    ).data.repository.pullRequest
-  const { comments, reviews, reviewThreads } = await readSources()
   const errors: unknown[] = []
+  const readPage = async <T>(
+    schema: z.ZodType<{ errors?: unknown[]; data: T }>,
+    query: string,
+    variables?: Record<string, string>
+  ): Promise<T> => {
+    const page = await read(query, variables).then(
+      (stdout) => schema.parse(JSON.parse(stdout)),
+      (error: unknown) => {
+        // gh exits nonzero even when GraphQL returned usable data alongside errors.
+        try {
+          const partial = schema.parse(JSON.parse(extractExecError(error).stdout))
+          if (partial.errors?.length) {
+            return partial
+          }
+        } catch {
+          throw error
+        }
+        throw error
+      }
+    )
+    if (page.errors?.length) {
+      errors.push(new Error('GitHub returned partial PR review data'))
+    }
+    return page.data
+  }
+  const readSources = async (source?: Source, cursor?: string) =>
+    (await readPage(sourcesSchema, reviewQuery(source), cursor ? { cursor } : undefined)).repository
+      .pullRequest
+  const { comments, reviews, reviewThreads } = await readSources()
   if (!comments || !reviews || !reviewThreads) {
     errors.push(new Error('Incomplete GitHub PR review observation'))
   }
@@ -153,14 +179,15 @@ export async function readPRReviewObservations(
       let resolved = false
       await attempt(() =>
         finishSource(thread.comments, async (cursor) => {
-          const { data } = threadResponseSchema.parse(
-            JSON.parse(await read(THREAD_REPLIES_QUERY, { threadId: thread.id, cursor }))
-          )
-          if (data.node.id !== thread.id) {
+          const { node } = await readPage(threadResponseSchema, THREAD_REPLIES_QUERY, {
+            threadId: thread.id,
+            cursor
+          })
+          if (node.id !== thread.id) {
             throw new Error('Unexpected GitHub review thread')
           }
-          resolved ||= data.node.isResolved
-          return data.node.comments
+          resolved ||= node.isResolved
+          return node.comments
         })
       )
       if (!resolved) {

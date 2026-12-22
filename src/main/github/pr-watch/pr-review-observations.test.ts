@@ -69,7 +69,7 @@ it('observes published bot posts including paginated replies in unresolved threa
   ])
 })
 
-it('preserves an eligible post when a later conversation page fails', async () => {
+it('preserves eligible posts when GitHub returns partial GraphQL data on a failed page', async () => {
   const pageOne = JSON.stringify({
     data: {
       repository: {
@@ -85,7 +85,15 @@ it('preserves an eligible post when a later conversation page fails', async () =
   })
   const accepted: string[] = []
   const read = async (_query: string, variables?: Record<string, string>) => {
-    if (variables?.cursor) {
+    if (variables?.cursor === 'older') {
+      throw Object.assign(new Error('gh exited with GraphQL errors'), {
+        stdout: JSON.stringify({
+          data: { repository: { pullRequest: { comments: page([post('partial-page')]) } } },
+          errors: [{ message: 'A requested field could not be resolved' }]
+        })
+      })
+    }
+    if (variables?.cursor === 'replies') {
       throw new Error('page unavailable')
     }
     return pageOne
@@ -95,5 +103,5 @@ it('preserves an eligible post when a later conversation page fails', async () =
       accepted.push(...posts.map(({ id }) => id))
     })
   ).rejects.toBeInstanceOf(Error)
-  expect(accepted).toEqual(['first-page', 'inline'])
+  expect(accepted).toEqual(['first-page', 'partial-page', 'inline'])
 })
