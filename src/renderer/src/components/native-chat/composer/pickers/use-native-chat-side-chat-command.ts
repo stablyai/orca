@@ -1,5 +1,8 @@
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import { useNativeChatViewGuard } from '../../pane/ownership/native-chat-view-memory'
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import { nativeChatModelPillLabel } from '../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
+import { sayNativeChatSessionOptionTranslated } from '../../session/options/controls/native-chat-session-option-labels-text'
 import { translate } from '@/i18n/i18n'
 import { mayHoldAgentReferences } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
@@ -54,10 +57,11 @@ export type NativeChatSideChatCommand = {
  *  reaches the agent. The draft stays until the question went out. */
 export function useNativeChatSideChatCommand(args: {
   structuredTransport:
-    | Pick<
+    | (Pick<
         NativeChatStructuredComposerTransport,
         'sessionId' | 'onError' | 'capturePresentation' | 'sideChat' | 'harnessSwitch'
-      >
+      > &
+        Partial<Pick<NativeChatStructuredComposerTransport, 'optionSnapshot'>>)
     | undefined
   picker: Pick<NativeChatPickerState, 'isPickedSkill' | 'completeItem'> & {
     autocomplete: { mode: string; dispatchable?: boolean }
@@ -97,10 +101,18 @@ export function useNativeChatSideChatCommand(args: {
       }
       const { onError, sessionId, harnessSwitch } = structuredTransport
       if (harnessSwitch?.pickedTargetSelection) {
+        const agent = structuredAgentLabel(harnessSwitch.activeAgent)
+        const model = structuredTransport.optionSnapshot?.find((row) => row.id === 'model')
+        const target =
+          model?.kind.type === 'select' &&
+          (model.fallbackModel || (model.valueSource !== 'unknown' && model.kind.currentValue))
+            ? `${agent} (${nativeChatModelPillLabel(model, sayNativeChatSessionOptionTranslated)})`
+            : agent
         onError(
           translate(
             'components.native-chat.sideChat.pendingSwitch',
-            'Side chats use the original agent. Switch back to it or send a regular message to change agents first.'
+            'Side chats use {{target}}. Switch back or send a regular message to change agents first.',
+            { target }
           )
         )
         return true

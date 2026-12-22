@@ -24754,7 +24754,7 @@
         "questionNotSentDetail": "Your question is still in this chat. Send /btw again to retry.",
         "questionUnconfirmed": "{{agent}} couldn't confirm the side chat got your question",
         "questionUnconfirmedDetail": "Check the side chat before asking again. Your question is still in this chat.",
-        "pendingSwitch": "Side chats use the original agent. Switch back to it or send a regular message to change agents first."
+        "pendingSwitch": "Side chats use {{target}}. Switch back or send a regular message to change agents first."
       },
       "urlRequest": {
         "title": "Sign-in requested",
