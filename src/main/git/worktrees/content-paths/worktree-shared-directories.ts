@@ -10,10 +10,12 @@ const CONFIGURED_SHARED_DIRECTORIES_CACHE_TTL_MS = 30_000
 const MAX_CONFIGURED_SHARED_DIRECTORIES_CACHE_ENTRIES = 512
 // Bound filesystem fan-out while overlapping independent probes.
 const SHARED_DIRECTORY_STAT_CONCURRENCY = 8
-const configuredByRepoPath = new Map<
-  string,
-  { directories: Promise<readonly string[]>; expiresAt: number }
->()
+type SharedDirectoryRead = {
+  directories: Promise<readonly string[]>
+  expiresAt: number
+  settled?: { names: readonly string[]; expiresAt: number }
+}
+const configuredByRepoPath = new Map<string, SharedDirectoryRead>()
 
 function configuredSharedDirectories(
   repoPath: string,
@@ -29,40 +31,41 @@ function configuredSharedDirectories(
     return warm.directories
   }
   // Share the pending read as well as the parsed names. A late read cannot replace a newer entry.
-  const directories = readHooksFileAsync(repoPath).then(({ exists, hooks }) => {
-    // An unreadable file shouldn't discard live exclusions or extend their lifetime.
-    if (warm && exists && !hooks) {
-      if (configuredByRepoPath.get(repoPath)?.directories === directories) {
-        configuredByRepoPath.set(repoPath, warm)
+  const entry: SharedDirectoryRead = {
+    expiresAt: now + CONFIGURED_SHARED_DIRECTORIES_CACHE_TTL_MS,
+    settled: warm?.settled,
+    directories: readHooksFileAsync(repoPath).then(({ exists, hooks }) => {
+      // A failed fresh read may use only names already known when it started.
+      if (exists && !hooks && entry.settled && entry.settled.expiresAt > Date.now()) {
+        entry.expiresAt = entry.settled.expiresAt
+        return entry.settled.names
       }
-      return warm.directories
-    }
-    return hooks?.worktree?.sharedDirectories ?? []
-  })
-  configuredByRepoPath.set(repoPath, {
-    directories,
-    expiresAt: now + CONFIGURED_SHARED_DIRECTORIES_CACHE_TTL_MS
-  })
+      const names = hooks?.worktree?.sharedDirectories ?? []
+      entry.settled = hooks ? { names, expiresAt: entry.expiresAt } : undefined
+      return names
+    })
+  }
+  configuredByRepoPath.set(repoPath, entry)
   if (configuredByRepoPath.size > MAX_CONFIGURED_SHARED_DIRECTORIES_CACHE_ENTRIES) {
     const oldest = configuredByRepoPath.keys().next()
     if (!oldest.done) {
       configuredByRepoPath.delete(oldest.value)
     }
   }
-  return directories
+  return entry.directories
 }
 
 /** Removal needs the configured names even when their targets have already gone away. */
 export async function getWorktreeSharedLinkPathsAsync(
   repo: Pick<Repo, 'path' | 'symlinkPaths'>,
-  freshness: 'cached' | 'fresh' = 'cached'
+  freshness: 'cached' | 'fresh' | 'removal' = 'cached'
 ): Promise<string[]> {
-  return Array.from(
-    new Set([
-      ...(repo.symlinkPaths ?? []),
-      ...(await configuredSharedDirectories(repo.path, freshness))
-    ])
-  )
+  // Stale exclusions must never authorize unlinking a user-owned symlink.
+  const configured =
+    freshness === 'removal'
+      ? ((await loadHooksAsync(repo.path))?.worktree?.sharedDirectories ?? [])
+      : await configuredSharedDirectories(repo.path, freshness)
+  return Array.from(new Set([...(repo.symlinkPaths ?? []), ...configured]))
 }
 
 /** Share only existing gitignored directories; failures return [] so sharing cannot block creation. */

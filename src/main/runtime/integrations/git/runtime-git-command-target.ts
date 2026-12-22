@@ -94,13 +94,17 @@ export function requireRuntimeGitProvider(
   options?: Pick<LocalGitProviderOptions, 'diffContent'>
 ): LocalGitProvider {
   const { repo } = target
+  // Relative link settings travel with the project. Never read a foreign host's path locally.
+  const localRepo =
+    repo && getRepoExecutionHostId(repo) !== target.executionHostId
+      ? { path: target.worktree.path, symlinkPaths: repo.symlinkPaths }
+      : repo
   return requireLocalRuntimeGitRoute(target).createProvider({
     ...localGitOptionsForTarget(target),
     ...options,
-    getSharedLinkPaths:
-      repo && getRepoExecutionHostId(repo) === target.executionHostId
-        ? (freshness) => getWorktreeSharedLinkPathsAsync(repo, freshness)
-        : undefined
+    getSharedLinkPaths: localRepo
+      ? (freshness) => getWorktreeSharedLinkPathsAsync(localRepo, freshness)
+      : undefined
   })
 }
 

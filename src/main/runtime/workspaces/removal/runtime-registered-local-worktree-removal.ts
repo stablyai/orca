@@ -161,7 +161,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     args.force,
     getRepoExecutionHostId(repo)
   )
-  const linkedPaths = await getWorktreeSharedLinkPathsAsync(repo)
+  const linkedPaths = await getWorktreeSharedLinkPathsAsync(repo, 'removal')
   // Always refresh the graph for archives or whenever an archive check/hook ran.
   const canReusePrelisted = !willCheckOrRunArchiveHook && !args.isArchive
   const prepared = await prepareRegisteredLocalWorktreeRemoval({

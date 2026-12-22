@@ -79,7 +79,7 @@ export async function executeWorktreeRemoval(
   // Resolve hooks and shared link paths before listing worktrees so no async I/O runs between listing and preflight.
   const [hooks, preloadedLinkedPaths] = await Promise.all([
     getEffectiveHooksAsync(repo),
-    getWorktreeSharedLinkPathsAsync(repo)
+    getWorktreeSharedLinkPathsAsync(repo, 'removal')
   ])
   const registeredWorktrees = await listGitWorktreesStrict(
     repo.path,
