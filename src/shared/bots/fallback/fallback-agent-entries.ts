@@ -120,12 +120,22 @@ export function fallbackEffortChoices(
 const isKnownAgent = (agent: string): boolean =>
   FALLBACK_AGENT_CHOICES.some((known) => known === agent)
 
+/** Bots and chats take known agents; a worker list (`null`) any agent id, checked where it is set. */
+type AllowedAgents<A extends string> = readonly A[] | null
+
 function readEntry<A extends string>(
   raw: unknown,
-  allowed: readonly A[]
+  allowed: AllowedAgents<A>
 ): FallbackAgentEntry<A> | null {
   const fields = typeof raw === 'string' ? { agent: raw } : isRecord(raw) ? raw : null
-  const agent = allowed.find((entry) => entry === fields?.agent)
+  const named = fields?.agent
+  const agent =
+    allowed === null
+      ? typeof named === 'string' && named
+        ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: with no allowed list A is string.
+          (named as A)
+        : undefined
+      : allowed.find((entry) => entry === named)
   if (!fields || agent === undefined) {
     return null
   }
@@ -139,7 +149,8 @@ function readEntry<A extends string>(
   const effort = typeof fields.effort === 'string' && fields.effort ? fields.effort : undefined
   // An effort the model does not offer is cleared, as a bot's launch clears it; a newer host's
   // agent this build has no catalog for keeps the effort it was written with.
-  return effort && (!isKnownAgent(agent) || fallbackEffortOffered(agent, model, effort))
+  return effort &&
+    ((allowed !== null && !isKnownAgent(agent)) || fallbackEffortOffered(agent, model, effort))
     ? { agent, model, effort }
     : { agent, model }
 }
@@ -161,16 +172,18 @@ function unknownFallbackAgents(list: unknown): string[] {
 export function normalizeFallbackEntryList(list: unknown): FallbackAgentEntry[]
 export function normalizeFallbackEntryList<A extends string>(
   list: unknown,
-  allowed: readonly A[]
+  allowed: AllowedAgents<A>,
+  max?: number
 ): FallbackAgentEntry<A>[]
 export function normalizeFallbackEntryList(
   list: unknown,
-  allowed: readonly string[] = FALLBACK_AGENT_CHOICES
+  allowed: AllowedAgents<string> = FALLBACK_AGENT_CHOICES,
+  max = FALLBACK_AGENTS_MAX
 ): FallbackAgentEntry<string>[] {
   const kept: FallbackAgentEntry<string>[] = []
   const keys = new Set<string>()
   for (const raw of Array.isArray(list) ? list : []) {
-    const entry = kept.length < FALLBACK_AGENTS_MAX ? readEntry(raw, allowed) : null
+    const entry = kept.length < max ? readEntry(raw, allowed) : null
     if (entry && !keys.has(fallbackEntryKey(entry))) {
       keys.add(fallbackEntryKey(entry))
       kept.push(entry)
@@ -187,11 +200,16 @@ export function fallbackAgentsOfEntries<A extends string>(
 }
 
 /** The agents a saved list names, each once in first order, whatever models it lists. */
-function savedFallbackAgents(list: unknown, allowed: readonly string[]): string[] {
+function savedFallbackAgents(list: unknown, allowed: AllowedAgents<string>): string[] {
   const named = (Array.isArray(list) ? list : []).map((raw) => (isRecord(raw) ? raw.agent : raw))
-  return [...new Set(allowed.filter((agent) => named.includes(agent)))].sort(
-    (a, b) => named.indexOf(a) - named.indexOf(b)
-  )
+  return [
+    ...new Set(
+      named.filter(
+        (agent): agent is string =>
+          typeof agent === 'string' && (allowed === null || allowed.includes(agent))
+      )
+    )
+  ]
 }
 
 /** The entries a saved pair stands for. Entries count only while their agents still match the
@@ -200,12 +218,13 @@ function savedFallbackAgents(list: unknown, allowed: readonly string[]): string[
 export function readFallbackEntries<A extends string>(
   agents: unknown,
   entries: unknown,
-  allowed: readonly A[]
+  allowed: AllowedAgents<A>,
+  max?: number
 ): FallbackAgentEntry<A>[] {
   const saved = savedFallbackAgents(entries, allowed)
   return saved.length > 0 && saved.join(',') === savedFallbackAgents(agents, allowed).join(',')
-    ? normalizeFallbackEntryList(entries, allowed)
-    : normalizeFallbackEntryList(agents, allowed)
+    ? normalizeFallbackEntryList(entries, allowed, max)
+    : normalizeFallbackEntryList(agents, allowed, max)
 }
 
 type SharedFallbackEntriesSettings = SharedFallbackAgentsSettings

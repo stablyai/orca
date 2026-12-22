@@ -23,8 +23,9 @@ export function parseFallbackEntrySpec<A extends string>(
   allowed: readonly A[]
 ): FallbackAgentEntry<A> | { error: string; unknownAgent?: string } {
   const colon = word.indexOf(':')
-  const name = (colon === -1 ? word : word.slice(0, colon)).trim().toLowerCase()
-  const agent = allowed.find((entry) => entry === name)
+  const raw = (colon === -1 ? word : word.slice(0, colon)).trim()
+  const name = raw.toLowerCase()
+  const agent = allowed.find((entry) => entry === raw) ?? allowed.find((entry) => entry === name)
   if (agent === undefined) {
     return { error: `Unknown agent "${name}".`, unknownAgent: name }
   }
