@@ -66,7 +66,7 @@ export class ClaudeModPaneSurface {
   private attached = false
   /** Ends the turn as a chat without panes would: a pane's ask for the keyboard taken while the
    *  attach is unanswered, called when that attach fails. */
-  private unansweredFocus: (() => void) | null = null
+  private unansweredFocus: { paneId: string | null; endTurn: () => void } | null = null
   private readonly ending = new AbortController()
   private current: AgentSessionModPaneRoster = EMPTY_AGENT_SESSION_MOD_PANE_ROSTER
   private rosterPushes = 0
@@ -124,7 +124,7 @@ export class ClaudeModPaneSurface {
     if (!attached) {
       const unanswered = this.unansweredFocus
       this.end()
-      unanswered?.()
+      unanswered?.endTurn()
       return
     }
     this.attached = true
@@ -196,8 +196,10 @@ export class ClaudeModPaneSurface {
     }
     if (isClaudeModPaneRosterFrame(message)) {
       // Until the attach answers, the pane asking may yet have no panel to open in.
-      this.unansweredFocus = this.attached ? null : (unhandledFocus ?? null)
       const roster = readClaudeModPaneRoster(message)
+      if (!this.attached) {
+        this.keepFocusAsk(roster, unhandledFocus)
+      }
       if (roster) {
         this.rosterPushes += 1
         this.publish(roster)
@@ -219,6 +221,18 @@ export class ClaudeModPaneSurface {
       return true
     }
     return false
+  }
+
+  /** A later push need not repeat the ask: it stands until its pane closes. */
+  private keepFocusAsk(roster: AgentSessionModPaneRoster | null, endTurn?: () => void): void {
+    if (endTurn) {
+      this.unansweredFocus = { paneId: roster?.focusRequestedId ?? null, endTurn }
+      return
+    }
+    const paneId = this.unansweredFocus?.paneId
+    if (roster && !roster.panes.some((pane) => pane.id === paneId)) {
+      this.unansweredFocus = null
+    }
   }
 
   async act(operation: AgentSessionModPaneOperation): Promise<AgentSessionModPaneResult> {

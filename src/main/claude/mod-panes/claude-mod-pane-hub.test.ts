@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { AgentSessionModPaneEvent } from '../../../shared/agent-session/mod-panes/agent-session-mod-panes'
 import { CLAUDE_UI_SURFACE_CAPABILITY } from './claude-mod-pane-frames'
 import { ClaudeModPaneHub } from './claude-mod-pane-hub'
@@ -44,4 +44,33 @@ it('tells what a press asks for to the window that pressed, and to no other read
   stop()
   expect(await take()).toEqual({ copied: false })
   expect(JSON.stringify([heard.other, heard.unnamed])).not.toContain('secret')
+})
+
+it('ends the turn of a pane left waiting by a failed attach, unless that pane closed first', async () => {
+  vi.useFakeTimers()
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const pane = { id: 'ask', title: 'Ask', plugin: 'mod' }
+  const push = (panes: object[], focus?: string): Record<string, unknown> => ({
+    type: 'system',
+    subtype: 'ui_panes',
+    panes,
+    focus_requested_id: focus
+  })
+  for (const [later, ended] of [
+    [push([pane]), 1],
+    [push([]), 0]
+  ] as const) {
+    const hub = new ClaudeModPaneHub()
+    const endTurn = vi.fn()
+    const connection: ClaudeModPaneConnection = {
+      closed: false,
+      uiRequest: () => Promise.reject(new Error('no answer'))
+    }
+    hub.attach('chat', connection, [CLAUDE_UI_SURFACE_CAPABILITY])
+    expect(hub.observe('chat', connection, push([pane], 'ask'), endTurn)).toBe(true)
+    hub.observe('chat', connection, later)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(endTurn).toHaveBeenCalledTimes(ended)
+  }
+  vi.useRealTimers()
 })
