@@ -169,7 +169,7 @@ it('shows the Chat to CLI notice only when every targeted agent installed', asyn
   const store = profile(cli)
   server = new FixtureServer()
   const sent: AgentHookNotice[] = []
-  const send = (notice: AgentHookNotice) => sent.push(notice)
+  const send = (notice: AgentHookNotice) => notice.kind === 'on' && sent.push(notice)
   const finish = noteAgentHookSettingsEdit(store, chat, cli)
   const missing = skippedStatus('codex', 'cli_not_found', 'CLI not found')
   const partial: AgentHookInstallStatus = { ...installed, agent: 'codex', state: 'partial' }
@@ -188,41 +188,51 @@ it('shows the Chat to CLI notice only when every targeted agent installed', asyn
   expect(readAgentHookAdmission(store.settings)?.phase).toBe('settled')
 })
 
-it('reports failed installs only for a switch to CLI or hooks turned on', async () => {
-  const cli: Settings = { ...awaiting(), agentDefaultSurface: 'terminal' }
+it('reports failed installs only for agents switched to CLI or hooks turned on', async () => {
+  const cli: Settings = {
+    ...awaiting(),
+    agentHookAdmission: { version: 3, phase: 'awaiting_launch' },
+    agentDefaultSurface: 'terminal'
+  }
   const store = profile(cli)
   const installed: AgentHookInstallStatus = {
-    agent: 'claude',
+    agent: 'kimi',
     state: 'installed',
-    configPath: '/qa/.claude/settings.json',
+    configPath: '/qa/.kimi-code/config.toml',
     managedHooksPresent: true,
     detail: null
   }
   const broken: AgentHookInstallStatus = {
-    ...installed,
+    agent: 'claude',
     state: 'error',
-    configPath: '/qa/.claude/broken.json',
+    configPath: '/qa/.claude/settings.json',
     managedHooksPresent: false,
-    failureKind: 'parse'
+    failureKind: 'parse',
+    detail: 'Could not parse'
   }
-  const sent: AgentHookNotice[] = []
-  const send = (notice: AgentHookNotice) => sent.push(notice) > 0
-  const failed: AgentHookNotice = { kind: 'failed', statuses: [broken] }
+  const optOut: AgentHookInstallStatus = {
+    ...broken,
+    agent: 'grok',
+    state: 'not_installed',
+    failureKind: undefined
+  }
   const chat: Settings = { ...cli, agentDefaultSurface: 'chat' }
-  const off = { ...chat, agentStatusHooksEnabled: false }
-  store.settings = { ...chat, nativeChatProviders: { claude: false } }
-  await noteAgentHookSettingsEdit(store, off, store.settings, false)([broken], send)
-  expect(sent).toEqual([])
+  const claudeCli: Settings = { ...chat, nativeChatProviders: { claude: false } }
+  const off: Settings = { ...chat, agentStatusHooksEnabled: false }
+  const report = async (before: Settings, after: Settings, explicit = false, now = after) => {
+    const sent: AgentHookNotice[] = []
+    const finish = noteAgentHookSettingsEdit(store, before, after, explicit)
+    store.settings = now
+    await finish([installed, broken, optOut], (notice) => sent.push(notice))
+    return sent.flatMap((notice) => (notice.kind === 'settled' ? [notice.failed] : []))
+  }
 
-  store.settings = chat
-  await noteAgentHookSettingsEdit(store, off, chat, true)([installed, broken], send)
-  expect(sent).toEqual([failed])
-
-  store.settings = cli
-  await noteAgentHookSettingsEdit(store, chat, cli)([installed, broken], send)
-  await noteAgentHookSettingsEdit(store, cli, cli)([broken], send)
-  expect(sent).toEqual([failed, failed])
-  expect(readAgentHookAdmission(store.settings)?.phase).toBe('awaiting_launch')
+  expect(await report(off, chat, true)).toEqual([[broken, optOut]])
+  expect(await report(chat, cli)).toEqual([[broken]])
+  expect(await report(chat, claudeCli)).toEqual([[broken]])
+  expect(await report(cli, cli)).toEqual([])
+  expect(await report(chat, claudeCli, false, chat)).toEqual([])
+  expect(await report(off, chat, true, off)).toEqual([[]])
 })
 
 it('shows no Chat to CLI notice and stays armed when its settle write fails', async () => {
@@ -241,7 +251,8 @@ it('shows no Chat to CLI notice and stays armed when its settle write fails', as
     detail: null
   }
   const sent: AgentHookNotice[] = []
-  expect(await finish([installed], (notice) => sent.push(notice))).toBe(false)
+  const send = (notice: AgentHookNotice) => notice.kind === 'on' && sent.push(notice)
+  expect(await finish([installed], send)).toBe(false)
   expect(sent).toEqual([])
   expect(readAgentHookAdmission(store.settings)?.phase).toBe('awaiting_launch')
   vi.restoreAllMocks()

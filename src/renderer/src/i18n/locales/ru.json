@@ -37376,5 +37376,15 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "Дистрибутив WSL «{{distro}}» не запущен.",
     "startAndRetry": "Запустить и повторить"
+  },
+  "agentHooks": {
+    "removeFailedTitle": "Не удалось удалить CLI-хуки для {{agent}}",
+    "tryAgain": "Повторить",
+    "copyPath": "Копировать путь",
+    "copyPaths": "Копировать пути",
+    "liveStatusFailedTitle": "Не удалось включить живой статус для {{agent}}",
+    "liveStatusFailedTitleCount": "Не удалось включить живой статус для агентов: {{n}}",
+    "liveStatusFailedBody": "Исправьте синтаксическую ошибку в <file>файле настроек {{agent}}</file> и повторите попытку.",
+    "liveStatusFailedBodyMany": "Исправьте синтаксические ошибки в их <file>файлах настроек</file> и повторите попытку."
   }
 }

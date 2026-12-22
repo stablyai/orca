@@ -36715,5 +36715,15 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "La distribución de WSL '{{distro}}' no se está ejecutando.",
     "startAndRetry": "Iniciar y reintentar"
+  },
+  "agentHooks": {
+    "removeFailedTitle": "No se pudieron quitar los hooks de CLI para {{agent}}",
+    "tryAgain": "Reintentar",
+    "copyPath": "Copiar ruta",
+    "copyPaths": "Copiar rutas",
+    "liveStatusFailedTitle": "No se pudo activar el estado en vivo para {{agent}}",
+    "liveStatusFailedTitleCount": "No se pudo activar el estado en vivo para {{n}} agentes",
+    "liveStatusFailedBody": "Corrige el error de sintaxis en el <file>archivo de configuración de {{agent}}</file> y vuelve a intentarlo.",
+    "liveStatusFailedBodyMany": "Corrige los errores de sintaxis en sus <file>archivos de configuración</file> y vuelve a intentarlo."
   }
 }

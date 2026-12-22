@@ -36040,5 +36040,15 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL 發行版「{{distro}}」未在執行。",
     "startAndRetry": "啟動並重試"
+  },
+  "agentHooks": {
+    "removeFailedTitle": "無法移除 {{agent}} 的 CLI 掛鉤",
+    "tryAgain": "重試",
+    "copyPath": "複製路徑",
+    "copyPaths": "複製路徑",
+    "liveStatusFailedTitle": "無法為 {{agent}} 開啟即時狀態",
+    "liveStatusFailedTitleCount": "無法為 {{n}} 個代理程式開啟即時狀態",
+    "liveStatusFailedBody": "請修正 <file>{{agent}} 設定檔</file>中的語法錯誤，然後再試一次。",
+    "liveStatusFailedBodyMany": "請修正其<file>設定檔</file>中的語法錯誤，然後再試一次。"
   }
 }

@@ -1,9 +1,4 @@
-import {
-  AGENT_HOOK_TARGETS,
-  isAgentHookTarget,
-  type AgentHookInstallStatus,
-  type AgentHookTarget
-} from './agent-hook-types'
+import { AGENT_HOOK_TARGETS, isAgentHookTarget, type AgentHookTarget } from './agent-hook-types'
 
 export const PLUGIN_AGENT_HOOK_TARGETS = [
   'opencode',
@@ -230,14 +225,6 @@ export function parseAgentHookConsent(value: unknown): AgentHookConsent {
     }
   }
   return consent
-}
-
-export function isAgentHookInstallFailure(status: AgentHookInstallStatus): boolean {
-  return (
-    Boolean(status.failureKind) ||
-    status.state === 'error' ||
-    (status.state === 'partial' && !status.managedHooksPresent)
-  )
 }
 
 /** The route fields as read from disk or the wire: only a well-formed birth record and answer survive. */

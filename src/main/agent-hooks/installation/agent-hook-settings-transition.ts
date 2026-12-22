@@ -34,6 +34,8 @@ type RowCommand = {
   agent: AgentHookWriteTarget
   enabled: boolean
   retry?: boolean
+  /** False when Try again repeats a switch to CLI. */
+  explicit?: boolean
 }
 type HookChange = {
   patch: Partial<GlobalSettings>
@@ -122,7 +124,9 @@ export function prepareAgentHookEdit(
   edit: Partial<GlobalSettings>,
   row?: RowCommand
 ) {
-  const explicitEnable = row?.enabled === true || edit.agentStatusHooksEnabled === true
+  const explicitEnable = row
+    ? row.enabled && row.explicit !== false
+    : edit.agentStatusHooksEnabled === true
   let before: GlobalSettings | undefined
   let change: HookChange = { patch: {}, targets: [] }
   function deriveUpdates(current: GlobalSettings) {

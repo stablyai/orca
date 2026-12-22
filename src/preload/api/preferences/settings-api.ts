@@ -26,6 +26,7 @@ export type SettingsApi = {
     agent: string
     enabled: boolean
     retry?: boolean
+    explicit?: boolean
   }) => Promise<AgentHookInstallStatus[]>
   getAgentHookRows?: (agents: string[]) => Promise<AgentHookRowState[]>
   onAgentHookNotice?: (callback: (notice: AgentHookNotice) => void) => () => void

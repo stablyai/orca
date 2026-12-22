@@ -36054,5 +36054,15 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL dağıtımı '{{distro}}' çalışmıyor.",
     "startAndRetry": "Başlat ve yeniden dene"
+  },
+  "agentHooks": {
+    "removeFailedTitle": "{{agent}} için CLI kancaları kaldırılamadı",
+    "tryAgain": "Yeniden dene",
+    "copyPath": "Yolu kopyala",
+    "copyPaths": "Yolları kopyala",
+    "liveStatusFailedTitle": "{{agent}} için canlı durum açılamadı",
+    "liveStatusFailedTitleCount": "{{n}} ajan için canlı durum açılamadı",
+    "liveStatusFailedBody": "<file>{{agent}} ayar dosyasındaki</file> söz dizimi hatasını düzeltip tekrar deneyin.",
+    "liveStatusFailedBodyMany": "<file>Ayar dosyalarındaki</file> söz dizimi hatalarını düzeltip tekrar deneyin."
   }
 }

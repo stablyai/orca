@@ -3,6 +3,10 @@ import {
   readAgentHookAdmission
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import {
+  failedAgentHooks,
+  hasAgentHooksOnDisk
+} from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { saveAgentHookEdit } from './agent-hook-settings-transition'
 import { getManagedAgentHookStatuses } from './managed-agent-hook-controls'
 
@@ -20,15 +24,11 @@ export async function readAgentHookRows(store: HookStore, args: unknown) {
   const live = agents.length ? await getManagedAgentHookStatuses(agents) : []
   return agents.map((agent) => {
     const status = live.find((entry) => entry.agent === agent)
-    return { agent, present: status ? hasHooksOnDisk(status) : null }
+    return { agent, present: status ? hasAgentHooksOnDisk(status) : null }
   })
 }
 
-function hasHooksOnDisk(status: AgentHookInstallStatus): boolean {
-  return status.state === 'installed' || (status.hasManagedEntries ?? status.managedHooksPresent)
-}
-
-/** A Settings list row: turns one agent's CLI hooks on or off, merged with the saved selection. */
+/** Turns one agent's CLI hooks on or off, merged with the saved selection; returns what failed. */
 export async function setAgentHookRow(
   store: HookStore,
   args: unknown
@@ -39,6 +39,7 @@ export async function setAgentHookRow(
     throw new Error('Invalid agent hook row')
   }
   const retry = field(args, 'retry') === true
-  const edit = await saveAgentHookEdit(store, {}, { agent, enabled, retry })
-  return edit.hookResult
+  const explicit = field(args, 'explicit') !== false
+  const edit = await saveAgentHookEdit(store, {}, { agent, enabled, retry, explicit })
+  return failedAgentHooks(store.getSettings(), await edit.hookResult, { enabled, explicit })
 }

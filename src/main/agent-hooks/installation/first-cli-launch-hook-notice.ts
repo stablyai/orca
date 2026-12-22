@@ -1,14 +1,15 @@
 import {
-  isAgentHookInstallFailure,
   readAgentHookAdmission,
   type AgentHookAdmission
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { AgentHookNotice } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import {
+  failedAgentHooks,
   isAgentStatusHooksEnabledForAgent,
   type AgentStatusHooksSettings
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { nativeChatPreferenceFor } from '../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { getPtyIdForPaneKey } from '../../ipc/pty/pane/key-state'
 import { windowHearsPty } from '../../runtime/client/events/window-relay-guard'
@@ -16,7 +17,9 @@ import { wslLocalPtyPresence } from '../wsl-relay/wsl-local-pty-presence'
 import { isHookStartupQuitting } from './agent-hook-birth-proof'
 
 type NoticeSettings = NonNullable<AgentStatusHooksSettings> &
-  Partial<Pick<GlobalSettings, 'agentHookAdmission' | 'agentDefaultSurface'>>
+  Partial<
+    Pick<GlobalSettings, 'agentHookAdmission' | 'agentDefaultSurface' | 'nativeChatProviders'>
+  >
 
 export type FirstCliLaunchStore = {
   getSettings: () => NoticeSettings
@@ -119,8 +122,8 @@ export function firstLocalCliHookListener(
 
 /**
  * A desktop Settings edit that installed hooks. Call when it commits; the returned step takes its result.
- * A global switch from Chat to CLI that installed every targeted agent shows the notice; that switch or
- * turning hooks on reports the agents whose install failed.
+ * A global switch from Chat to CLI that installed every targeted agent shows the notice; any switch to CLI
+ * and turning hooks on report which agents failed.
  */
 export function noteAgentHookSettingsEdit(
   store: FirstCliLaunchStore,
@@ -145,16 +148,20 @@ export function noteAgentHookSettingsEdit(
       edit === globalEdits &&
       settings.agentStatusHooksEnabled !== false &&
       agents.every((status) => isAgentStatusHooksEnabledForAgent(settings, status.agent))
-    // An enable that leaves nothing installed failed.
-    const failed = statuses.filter(
-      (status) => isAgentHookInstallFailure(status) || status.state === 'not_installed'
+    const current = store.getSettings()
+    const edited = statuses.filter(
+      ({ agent, state }) =>
+        state !== 'skipped' &&
+        (hooksOn ||
+          (nativeChatPreferenceFor(before, agent) && !nativeChatPreferenceFor(current, agent)))
     )
-    if (failed.length) {
-      if (!(toCli || hooksOn) || !stillOn(store.getSettings(), failed)) {
-        return false
-      }
-      send({ kind: 'failed', statuses: failed })
-      return true
+    if (edited.length) {
+      send({
+        kind: 'settled',
+        agents: edited.map(({ agent }) => agent),
+        failed: failedAgentHooks(current, edited, { enabled: true, explicit: hooksOn }),
+        explicit: hooksOn
+      })
     }
     const targeted = statuses.filter(
       (status) =>

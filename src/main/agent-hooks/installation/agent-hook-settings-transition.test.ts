@@ -7,7 +7,12 @@ import { AGENT_HOOK_WRITE_TARGETS } from '../../../shared/agent-hook-listener/co
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
 import { cursorHookService } from '../../cursor/hook-service'
 import { geminiHookService } from '../../gemini/hook-service'
-import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import {
+  failedAgentHooks,
+  isAgentStatusHooksEnabledForAgent,
+  type AgentStatusHooksSettings
+} from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { grokHookService } from '../../grok/hook-service'
 import { hermesHookService } from '../../hermes/hook-service'
 import { advanceAgentHookAdmission, startAgentHookBirthProof } from './agent-hook-birth-proof'
@@ -296,9 +301,7 @@ it('removes hooks on a row off even when the saved choice is already off', async
   store.updateSettings({
     agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds: ['pi'] }
   })
-  expect(await setAgentHookRow(store, { agent: 'kimi', enabled: false })).toMatchObject([
-    { agent: 'kimi', state: 'not_installed' }
-  ])
+  expect(await setAgentHookRow(store, { agent: 'kimi', enabled: false })).toEqual([])
   expect(kimiHookService.getStatus().state).toBe('not_installed')
 })
 
@@ -313,6 +316,33 @@ it('leaves the last of quick row clicks on disk in either direction', async () =
   await Promise.all([click(true), click(false)])
   expect(kimiHookService.getStatus().state).toBe('not_installed')
   expect(isAgentStatusHooksEnabledForAgent(store.getSettings(), 'kimi')).toBe(false)
+})
+
+it('counts an edit as failed on an error or when the disk does not match a choice still saved', () => {
+  const status = (state: AgentHookInstallStatus['state'], managedHooksPresent = false) =>
+    ({ agent: 'kimi', state, configPath: '', managedHooksPresent, detail: null }) as const
+  const saved = (enabled: boolean): AgentStatusHooksSettings => ({
+    agentStatusHooksEnabled: true,
+    agentHookAdmission: {
+      version: 3,
+      phase: 'settled',
+      selectedHookIds: enabled ? ['kimi'] : []
+    }
+  })
+  const failed = (enabled: boolean, result: AgentHookInstallStatus, stillSaved = true) =>
+    failedAgentHooks(saved(stillSaved ? enabled : !enabled), [result], { enabled, explicit: true })
+      .length === 1
+
+  expect(failed(true, status('error', true))).toBe(true)
+  expect(failed(true, status('not_installed'))).toBe(true)
+  expect(failed(true, status('skipped'))).toBe(true)
+  expect(failed(true, status('installed', true))).toBe(false)
+  expect(failed(true, status('partial', true))).toBe(false)
+  expect(failed(true, status('error'), false)).toBe(false)
+  expect(failed(false, status('error'))).toBe(true)
+  expect(failed(false, status('partial', true))).toBe(true)
+  expect(failed(false, status('not_installed'))).toBe(false)
+  expect(failed(false, status('error', true), false)).toBe(false)
 })
 
 it('never lets a stale row retry reverse a newer choice', async () => {
@@ -348,10 +378,12 @@ it('keeps a Grok opt-out file through a switch to CLI until Grok is turned on', 
   const commands = store.getSettings().agentCmdOverrides
   store.updateSettings({ agentCmdOverrides: { ...commands, grok: commands.kimi } })
   const file = join(home.path, '.grok', 'hooks', 'orca-status.json')
+  const retry = { agent: 'grok', enabled: true, retry: true, explicit: false }
   mkdirSync(join(home.path, '.grok', 'hooks'), { recursive: true })
   writeFileSync(file, '{}')
   const saved = await saveAgentHookEdit(store, { nativeChatProviders: { grok: false } })
   expect(await saved.hookResult).toMatchObject([{ agent: 'grok', state: 'not_installed' }])
+  expect(await setAgentHookRow(store, retry)).toEqual([])
   expect(readFileSync(file, 'utf8')).toBe('{}')
   await setAgentHookRow(store, { agent: 'grok', enabled: true })
   expect(grokHookService.getStatus().state).toBe('installed')

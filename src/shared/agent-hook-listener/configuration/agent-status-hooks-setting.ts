@@ -3,6 +3,7 @@ import {
   readAgentHookAdmission,
   parseAgentHookAdmission
 } from './agent-hook-consent'
+import type { AgentHookInstallStatus } from './agent-hook-types'
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import {
@@ -47,6 +48,25 @@ export function isAgentStatusHooksEnabledForAgent(
       target === agent ||
       isTuiAgentEnabled(target, settings?.disabledTuiAgents)) &&
     (!admission.selectedHookIds || (target !== null && admission.selectedHookIds.includes(target)))
+  )
+}
+
+export function hasAgentHooksOnDisk(status: AgentHookInstallStatus): boolean {
+  return status.state === 'installed' || (status.hasManagedEntries ?? status.managedHooksPresent)
+}
+
+/** What a user's edit failed to do; a choice saved since then supersedes its result. */
+export function failedAgentHooks(
+  settings: AgentStatusHooksSettings,
+  statuses: readonly AgentHookInstallStatus[],
+  { enabled, explicit }: { enabled: boolean; explicit: boolean }
+): AgentHookInstallStatus[] {
+  return statuses.filter(
+    (status) =>
+      isAgentStatusHooksEnabledForAgent(settings, status.agent) === enabled &&
+      (status.state === 'error' || hasAgentHooksOnDisk(status) !== enabled) &&
+      // An emptied Grok file is an opt-out that only an explicit enable overrides.
+      (explicit || status.agent !== 'grok' || status.state !== 'not_installed')
   )
 }
 

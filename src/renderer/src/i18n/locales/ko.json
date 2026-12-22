@@ -36035,5 +36035,15 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL 배포판 '{{distro}}'이(가) 실행 중이 아닙니다.",
     "startAndRetry": "시작 후 다시 시도"
+  },
+  "agentHooks": {
+    "removeFailedTitle": "{{agent}}의 CLI 훅을 제거하지 못했습니다",
+    "tryAgain": "다시 시도",
+    "copyPath": "경로 복사",
+    "copyPaths": "경로 복사",
+    "liveStatusFailedTitle": "{{agent}}의 실시간 상태를 켜지 못했습니다",
+    "liveStatusFailedTitleCount": "에이전트 {{n}}개의 실시간 상태를 켜지 못했습니다",
+    "liveStatusFailedBody": "<file>{{agent}} 설정 파일</file>의 구문 오류를 수정한 다음 다시 시도하세요.",
+    "liveStatusFailedBodyMany": "<file>설정 파일</file>의 구문 오류를 수정한 다음 다시 시도하세요."
   }
 }

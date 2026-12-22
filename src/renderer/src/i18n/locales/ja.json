@@ -36040,5 +36040,15 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL ディストリビューション '{{distro}}' は実行されていません。",
     "startAndRetry": "起動して再試行"
+  },
+  "agentHooks": {
+    "removeFailedTitle": "{{agent}} の CLI フックを削除できませんでした",
+    "tryAgain": "再試行",
+    "copyPath": "パスをコピー",
+    "copyPaths": "パスをコピー",
+    "liveStatusFailedTitle": "{{agent}} のライブステータスをオンにできませんでした",
+    "liveStatusFailedTitleCount": "{{n}} 件のAgentのライブステータスをオンにできませんでした",
+    "liveStatusFailedBody": "<file>{{agent}} の設定ファイル</file>の構文エラーを修正してから、もう一度お試しください。",
+    "liveStatusFailedBodyMany": "<file>設定ファイル</file>の構文エラーを修正してから、もう一度お試しください。"
   }
 }

@@ -1,8 +1,13 @@
-import type { AgentHookInstallStatus } from './agent-hook-types'
+import type { AgentHookInstallStatus, AgentHookTarget } from './agent-hook-types'
 
 export const AGENT_HOOK_NOTICE_CHANNEL = 'agentHooks:notice'
 
-/** `on`: CLI hooks are live, at the first CLI hook or a global switch to CLI; `failed`: that switch or turning hooks on failed for these agents. */
+/** `on`: CLI hooks are live, at the first CLI hook or a global switch to CLI; `settled`: a switch to CLI or turning hooks on finished for these agents. */
 export type AgentHookNotice =
   | { kind: 'on' }
-  | { kind: 'failed'; statuses: AgentHookInstallStatus[] }
+  | {
+      kind: 'settled'
+      agents: AgentHookTarget[]
+      failed: AgentHookInstallStatus[]
+      explicit: boolean
+    }
