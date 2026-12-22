@@ -7,7 +7,7 @@ import {
 } from './file-explorer-ignore-file'
 
 describe('ignore file patterns', () => {
-  it('builds worktree-relative patterns with a trailing slash for folders', () => {
+  it('builds root-relative patterns with a trailing slash for folders', () => {
     expect(gitStyleIgnorePattern({ relativePath: 'src\\generated', isDirectory: true })).toBe(
       'src/generated/'
     )
@@ -16,15 +16,25 @@ describe('ignore file patterns', () => {
     )
   })
 
-  it('escapes glob characters and a leading comment or negation marker', () => {
+  it('anchors root-level entries so nested names with the same name stay tracked', () => {
+    expect(gitStyleIgnorePattern({ relativePath: 'dist', isDirectory: true })).toBe('/dist/')
+    expect(gitStyleIgnorePattern({ relativePath: '.env', isDirectory: false })).toBe('/.env')
+  })
+
+  it('refuses names that would split into several ignore lines', () => {
+    expect(gitStyleIgnorePattern({ relativePath: 'a\nb', isDirectory: false })).toBeNull()
+    expect(gitStyleIgnorePattern({ relativePath: 'src/a\r', isDirectory: true })).toBeNull()
+  })
+
+  it('escapes glob characters and keeps a leading comment or negation marker literal', () => {
     expect(gitStyleIgnorePattern({ relativePath: 'app/[id]', isDirectory: true })).toBe(
       'app/\\[id]/'
     )
     expect(gitStyleIgnorePattern({ relativePath: 'what?*.txt', isDirectory: false })).toBe(
-      'what\\?\\*.txt'
+      '/what\\?\\*.txt'
     )
-    expect(gitStyleIgnorePattern({ relativePath: '#notes', isDirectory: false })).toBe('\\#notes')
-    expect(gitStyleIgnorePattern({ relativePath: '!keep', isDirectory: true })).toBe('\\!keep/')
+    expect(gitStyleIgnorePattern({ relativePath: '#notes', isDirectory: false })).toBe('/#notes')
+    expect(gitStyleIgnorePattern({ relativePath: '!keep', isDirectory: true })).toBe('/!keep/')
   })
 
   it('appends only the missing patterns after a newline and reports already-listed ones', () => {
@@ -37,6 +47,14 @@ describe('ignore file patterns', () => {
       content: 'out/  \r\n',
       added: []
     })
+  })
+
+  it('treats anchored and unanchored forms of the same root entry as listed', () => {
+    for (const listed of ['dist', 'dist/', '/dist', '/dist/']) {
+      expect(appendIgnorePatterns(`${listed}\n`, ['/dist/']).added).toEqual([])
+    }
+    expect(appendIgnorePatterns('/src/gen/\n', ['src/gen/']).added).toEqual([])
+    expect(appendIgnorePatterns('/dist/\n', ['/dist.log']).added).toEqual(['/dist.log'])
   })
 
   it('does not treat a pattern with leading spaces or a later negation as listed', () => {

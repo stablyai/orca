@@ -1,3 +1,4 @@
+import { getRelativePathInsideRoot } from '@/lib/path'
 import type { TreeNode } from '../tree/file-explorer-types'
 import type { TaskFolderMemberCheckout } from '../../../../../../shared/project/task-folder/task-folder-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
@@ -8,20 +9,26 @@ type IgnorePatternNode = Pick<TreeNode, 'relativePath' | 'isDirectory'>
 export type IgnoreFileEntry = {
   /** Lives at the workspace root; also the menu label. */
   fileName: string
-  pattern: (node: IgnorePatternNode) => string
+  /** Null when the name cannot be written as one ignore line. */
+  pattern: (node: IgnorePatternNode) => string | null
   /** Lives at the root of the Git checkout holding the path instead, and changes its status. */
   gitCheckout?: true
 }
 
-/** Worktree-relative, forward slashes, folders end with `/`; glob characters match literally. */
-export function gitStyleIgnorePattern(node: IgnorePatternNode): string {
+/** Root-relative and anchored, forward slashes, folders end with `/`; glob characters match literally. */
+export function gitStyleIgnorePattern(node: IgnorePatternNode): string | null {
+  // Why: a line break would split the name into extra rules.
+  if (/[\r\n]/.test(node.relativePath)) {
+    return null
+  }
   const relativePath = node.relativePath
     .replace(/\\/g, '/')
     .replace(/\/+$/, '')
-    // Why: `src/[id]` would otherwise be a character class, and a leading `#`/`!` a comment or negation.
+    // Why: `src/[id]` would otherwise be a character class.
     .replace(/[*?[]/g, '\\$&')
-    .replace(/^[#!]/, '\\$&')
-  return node.isDirectory ? `${relativePath}/` : relativePath
+  // Why: without a slash before the end, `dist/` also matches every nested `dist`; the `/` also keeps a leading `#`/`!` literal.
+  const anchored = relativePath.includes('/') ? relativePath : `/${relativePath}`
+  return node.isDirectory ? `${anchored}/` : anchored
 }
 
 export const IGNORE_FILE_ENTRIES: readonly IgnoreFileEntry[] = [
@@ -47,13 +54,13 @@ export function appendIgnorePatterns(
   }
   const added: string[] = []
   for (const pattern of patterns) {
-    // A bare folder name already ignores the folder, so `dist` covers `dist/`.
-    const folderWithoutSlash = pattern.endsWith('/') ? pattern.slice(0, -1) : null
-    if (
-      lines.has(pattern) ||
-      (folderWithoutSlash !== null && lines.has(folderWithoutSlash)) ||
-      added.includes(pattern)
-    ) {
+    // `dist`, `dist/`, `/dist` and `/dist/` all already ignore the root `dist` folder.
+    const unanchored = pattern.replace(/^\//, '')
+    const forms = [unanchored, `/${unanchored}`]
+    const covering = pattern.endsWith('/')
+      ? forms.flatMap((form) => [form, form.slice(0, -1)])
+      : forms
+    if (covering.some((line) => lines.has(line)) || added.includes(pattern)) {
       continue
     }
     added.push(pattern)
@@ -85,19 +92,16 @@ export function ignoreFileGitRoots(
   return isFolderRepo(repo) ? members : [worktree.path, ...members]
 }
 
-const slashPath = (path: string): string => path.replace(/\\/g, '/').replace(/\/+$/, '')
-
 /** The innermost Git checkout strictly containing `path`, with the path relative to it; null outside every checkout. */
 export function findIgnoreGitRoot(
   path: string,
   gitRoots: readonly string[]
 ): { root: string; relativePath: string } | null {
-  const target = slashPath(path)
   let found: { root: string; relativePath: string } | null = null
   for (const root of gitRoots) {
-    const prefix = `${slashPath(root)}/`
-    if (target.startsWith(prefix) && (!found || prefix.length > slashPath(found.root).length + 1)) {
-      found = { root, relativePath: target.slice(prefix.length) }
+    const relativePath = getRelativePathInsideRoot(path, root)
+    if (relativePath && (!found || relativePath.length < found.relativePath.length)) {
+      found = { root, relativePath }
     }
   }
   return found

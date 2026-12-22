@@ -4,7 +4,7 @@ import { joinPath } from '@/lib/path'
 import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
 import { translate } from '@/i18n/i18n'
-import { runtimePathExists } from '@/runtime/files/metadata/runtime-file-metadata-client'
+import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
 import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import { writeRuntimeFile } from '@/runtime/files/mutations/runtime-file-mutation-client'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
@@ -51,11 +51,10 @@ function groupPatterns(
     const target = entry.gitCheckout
       ? findIgnoreGitRoot(node.path, gitRoots)
       : { root: worktreePath, relativePath: node.relativePath }
-    if (target) {
-      const pattern = entry.pattern({
-        relativePath: target.relativePath,
-        isDirectory: node.isDirectory
-      })
+    const pattern = target
+      ? entry.pattern({ relativePath: target.relativePath, isDirectory: node.isDirectory })
+      : null
+    if (target && pattern) {
       groups.set(target.root, [...(groups.get(target.root) ?? []), pattern])
     }
   }
@@ -86,10 +85,25 @@ export function useFileAddToIgnore({
           )
           const context = { ...route, worktreeId: activeWorktreeId, worktreePath }
           let addedAny = false
-          let conflicted = false
+          let failed = false
           for (const [root, patterns] of groups) {
             const ignoreFilePath = joinPath(root, entry.fileName)
-            const exists = await runtimePathExists(context, ignoreFilePath)
+            const listed = (await readRuntimeDirectory(context, root)).find(
+              (dirEntry) => dirEntry.name === entry.fileName
+            )
+            // Why: writing through a link would change whatever file it points to.
+            if (listed?.isSymlink) {
+              toast.error(
+                translate(
+                  'fileExplorer.addToIgnore.isSymlink',
+                  '{{file}} is a symbolic link. Edit the file it points to instead.',
+                  { file: entry.fileName }
+                )
+              )
+              failed = true
+              continue
+            }
+            const exists = listed !== undefined
             const current = exists
               ? (
                   await readRuntimeFileContent({
@@ -118,7 +132,7 @@ export function useFileAddToIgnore({
                   { file: entry.fileName }
                 )
               )
-              conflicted = true
+              failed = true
               continue
             }
             addedAny = true
@@ -129,7 +143,7 @@ export function useFileAddToIgnore({
               refreshWorktreeCopyStatus(activeWorktreeId, LOCAL_EXECUTION_HOST_ID, root)
             }
           }
-          if (!addedAny && !conflicted) {
+          if (!addedAny && !failed) {
             toast.info(
               translate('fileExplorer.addToIgnore.alreadyPresent', 'Already in {{file}}', {
                 file: entry.fileName
