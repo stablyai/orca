@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../../../shared/terminal/pty/pty-cell-size'
 import type { PaneResumeHint } from '../../../../../shared/agent-session/lifecycle/resume/pane-resume-hint'
 import type { TerminalColorState } from '../../../../../shared/terminal/protocol/queries/terminal-view-attributes'
 import type { TerminalColdRestore } from '../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
@@ -41,6 +42,7 @@ import type {
   PtyPreconnectInputEntry
 } from './input/pty-preconnect-input-buffer'
 import type { AgentPaneLaunchRequest } from '../../../../../shared/agent-launch/contracts/agent-pane-launch-request'
+import type { SessionOptionValue } from '../../../../../shared/native-chat/input/native-chat-session-options'
 
 export type PtyBufferSnapshot = {
   data: string
@@ -234,7 +236,7 @@ export type PtyTransport = {
   disconnect: () => void
   sendInput: (data: string, inputKind: TerminalInputKind) => boolean
   // Send query replies immediately, after flushing earlier input in order; debounce can miss raw-mode reads and leak replies at shell prompts (#7329).
-  sendInputImmediate: (data: string) => boolean
+  sendInputImmediate: (data: string, options?: { suppressWhenHostOwnsQueries?: boolean }) => boolean
   sendInputAccepted?: (
     data: string,
     inputKind: TerminalInputKind,
@@ -318,6 +320,7 @@ export type PtyTransport = {
 }
 
 export type IpcPtyTransportOptions = {
+  getCellSize?: (mode?: 'peek') => PtyCellSize | undefined
   /** Renderer-local observation before admission; never controls dispatch. */
   onDrivingInputAttempt?: (ptyId: string | null) => void
   cwd?: string
@@ -355,6 +358,8 @@ export type IpcPtyTransportOptions = {
   launchToken?: string
   launchAgent?: TuiAgent
   agentLaunch?: AgentPaneLaunchRequest
+  /** Options `command` applies, shown on paired phones until the agent is typed into. */
+  launchSessionOptions?: Record<string, SessionOptionValue>
   trustWorktreeId?: string
   startupCommandDelivery?: StartupCommandDelivery
   connectionId?: string | null

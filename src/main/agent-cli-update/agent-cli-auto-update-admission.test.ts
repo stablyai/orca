@@ -99,6 +99,16 @@ describe.skipIf(process.platform === 'win32')('native CLI admission', () => {
     vi.stubEnv('ORCA_DESKTOP_CORE_OWNER', 'backend')
     expect(await isAgentCliAutoUpdateEligible(input)).toBe(false)
   })
+  it('rejects an install in a directory the account cannot write', async () => {
+    const input = candidate()
+    expect(await isAgentCliAutoUpdateEligible(input)).toBe(true)
+    expect(
+      await isAgentCliAutoUpdateEligible({
+        ...input,
+        cli: { ...input.cli, unwritableDirectory: dirname(input.cli.realPath) }
+      })
+    ).toBe(false)
+  })
   it('requires a native file under the versioned target of the standard launcher', async () => {
     const input = candidate()
     for (const realPath of [

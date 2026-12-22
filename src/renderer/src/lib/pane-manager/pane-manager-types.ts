@@ -73,6 +73,8 @@ export type PaneManagerOptions = {
   ) => void
   withHoverFocus?: (focus: () => void) => void
   onLayoutChanged?: () => void
+  /** Refresh overlays after a host reorder without persisting the layout back to the host. */
+  onHostPaneReorder?: () => void
   /** Wraps a pane's removal from the split tree, before the remaining panes are fitted. */
   restructureWhileUnzoomed?: (restructure: () => void) => void
   // Temporarily bypass Electron webview pointers during pane drags or webviews steal the stream.
@@ -129,6 +131,7 @@ export type ManagedPane = {
   linkTooltip: HTMLElement
   fitAddon: FitAddon
   searchAddon: SearchAddon
+  getLoadedSearchAddon?: () => SearchAddon | null
   serializeAddon: SerializeAddon
 }
 

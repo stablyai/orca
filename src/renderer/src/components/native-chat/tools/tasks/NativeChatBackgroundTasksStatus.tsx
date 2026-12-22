@@ -164,7 +164,7 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
             title:
               view?.description ??
               agentChildRowName(row) ??
-              agentChildRowDetailText(row, Date.now()),
+              agentChildRowDetailText(row, Date.now(), t),
             model: row.model ?? null,
             state,
             changedAt: view?.settledAt ?? row.firstObservedAt ?? null,
