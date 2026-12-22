@@ -1,7 +1,8 @@
 import { afterEach, expect, it } from 'vitest'
 import {
   agentSessionFailureFact,
-  type AgentSessionFailureFact
+  type AgentSessionFailureFact,
+  type SubmissionRejectionFact
 } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { agentJournalItemKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -28,7 +29,8 @@ afterEach(async () => rig?.dispose())
 
 type Turn = {
   name: string
-  outcome?: 'failure' | 'cancellation' | 'success'
+  /** `interrupted` is a turn that ended with no verdict, the way a crash leaves one. */
+  outcome?: 'failure' | 'cancellation' | 'success' | 'interrupted'
   failure?: AgentSessionFailureFact
   orcaStop?: true
   userItemId?: string
@@ -43,8 +45,9 @@ async function appendTurn(journal: AgentSessionJournal, fence: number, turn: Tur
       kind: 'turn',
       turnId: turn.name,
       providerTurnId: turn.name,
-      state: 'completed',
-      outcome: turn.outcome ?? 'failure',
+      ...(turn.outcome === 'interrupted'
+        ? { state: 'interrupted' as const }
+        : { state: 'completed' as const, outcome: turn.outcome ?? 'failure' }),
       startedAt: NOW,
       completedAt: NOW,
       ...(turn.userItemId ? { userItemId: turn.userItemId } : {})
@@ -104,6 +107,11 @@ it.each([
   ['could not start', 'failure', agentSessionFailureFact('providerStartFailed')],
   ['is not installed', 'failure', agentSessionFailureFact('cliMissing')],
   ['ended mid-turn', 'failure', agentSessionFailureFact('providerExited')],
+  [
+    'crashed, leaving the turn interrupted',
+    'interrupted',
+    agentSessionFailureFact('providerExited')
+  ],
   ['found its provider busy', 'failure', agentSessionFailureFact('providerUnavailable')]
 ] as const)(
   'moves a bot chat whose agent %s to its next fallback agent, once',
@@ -184,4 +192,100 @@ it('never moves a crashed turn whose message a person sent to a picked agent', a
   expect(await moveUnresponsive()).toBe('none')
   expect(events).toEqual([])
   expect(store.getRecord(SESSION)?.provider).toBe('claude')
+})
+
+it('never moves a crashed turn from before a person switched the chat’s agent', async () => {
+  const { host, store, journal, events, fence, moveUnresponsive } = await botChat()
+  await appendTurn(journal, fence(), {
+    name: 'cut',
+    outcome: 'failure',
+    failure: agentSessionFailureFact('providerExited')
+  })
+  await host.close(SESSION, 'evict')
+  await store.updateRecord(SESSION, {
+    kind: 'commit-provider-switch',
+    commit: { provider: 'claude', accountHome: CLAUDE_HOME, now: NOW + 1 }
+  })
+  await host.conversation(SESSION)
+
+  expect(await moveUnresponsive()).toBe('none')
+  expect(events).toEqual([])
+  expect(store.getRecord(SESSION)?.provider).toBe('claude')
+})
+
+/** A send the chat's agent never took, refused for `failure` before any turn ran. */
+async function refusedSend(
+  failure: SubmissionRejectionFact,
+  targetSelection?: Parameters<QueuedMessageTestRig['workingSend']>[0]
+): Promise<string> {
+  const id = await rig!.workingSend(targetSelection)
+  await rig!.host.settleLateDispatch({
+    sessionId: SESSION,
+    clientMessageId: id,
+    state: 'rejected',
+    ...agentSessionFailureWords(failure, { surface: 'rejection' })
+  })
+  return id
+}
+
+it.each([
+  ['could not start', agentSessionFailureFact('providerStartFailed', { neverReachedAgent: true })],
+  ['is not installed', agentSessionFailureFact('cliMissing', { neverReachedAgent: true })],
+  [
+    'cannot run its command',
+    agentSessionFailureFact('agentCommandNotRunnable', { neverReachedAgent: true })
+  ]
+] as const)(
+  'moves a bot chat whose send was refused because its agent %s',
+  async (_name, failure) => {
+    const { store, journal, events, host } = await botChat()
+    const id = await refusedSend(failure)
+
+    expect(
+      await host.usageLimitContinue.fallback.moveUnresponsive(SESSION, { refusedSend: id })
+    ).toBe('sent')
+    expect(events).toEqual([`begin ${SESSION} codex`])
+    await eventually(() => expect(store.getRecord(SESSION)?.provider).toBe('codex'))
+    expect((await journal.reads.pendingSubmissions()).map(({ origin }) => origin)).toEqual(['host'])
+  }
+)
+
+it.each([
+  [
+    'a sign-in failure',
+    agentSessionFailureFact('notSignedIn', { neverReachedAgent: true }),
+    undefined
+  ],
+  ['an ordinary provider refusal', agentSessionFailureFact('providerRejected', {}), undefined],
+  [
+    'a send a person aimed at a picked agent',
+    agentSessionFailureFact('providerStartFailed', { neverReachedAgent: true }),
+    { targetSelection: { agent: 'claude' as const, options: { model: 'claude-opus-4-1' } } }
+  ]
+] as const)('never moves a bot chat whose send was refused on %s', async (_name, failure, pick) => {
+  const { store, events, host } = await botChat()
+  const id = await refusedSend(failure, pick)
+
+  expect(
+    await host.usageLimitContinue.fallback.moveUnresponsive(SESSION, { refusedSend: id })
+  ).toBe('none')
+  expect(events).toEqual([])
+  expect(store.getRecord(SESSION)?.provider).toBe('claude')
+})
+
+it('moves a bot chat whose turn Orca stopped as hung, and only that turn', async () => {
+  const { store, journal, events, fence, host } = await botChat()
+  await appendTurn(journal, fence(), {
+    name: 'hang',
+    outcome: 'cancellation',
+    failure: agentSessionFailureFact('cancelled')
+  })
+  const move = (hungTurn: string) =>
+    host.usageLimitContinue.fallback.moveUnresponsive(SESSION, { hungTurn })
+
+  expect(await move('orca:an-earlier-turn')).toBe('none')
+  expect(events).toEqual([])
+  expect(await move('orca:hang')).toBe('sent')
+  expect(events).toEqual([`begin ${SESSION} codex`])
+  await eventually(() => expect(store.getRecord(SESSION)?.provider).toBe('codex'))
 })

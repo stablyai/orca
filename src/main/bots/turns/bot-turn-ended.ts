@@ -28,6 +28,7 @@ import { settleRefusedGroupSwitch } from '../groups/bot-group-stopped-turn'
 import { noteBotGroupMemberReply } from '../groups/bot-group-latest'
 import { markGroupUnread } from '../groups/bot-group-unread'
 import { moveBotChatOffUnresponsiveAgent } from '../bot-agent-fallback'
+import { createBotHungTurns } from '../bot-hung-turns'
 
 /** A bot session's turn ended, its work too: settle the request it answered. */
 export function botTurnEnded(
@@ -119,6 +120,8 @@ function botTurnReplied(
 /** Bot session work the runtime base needs but only the whole runtime can do. */
 export type BotSessionHooks = {
   turnEnded: (sessionId: string, turnId: string, ended?: TurnEndedVerdict) => void
+  /** A chat's status edge: a bot chat's turn silent past the limit is stopped and moved on. */
+  statusChanged: (sessionId: string, status: 'working' | 'attention' | 'idle' | null) => void
   turnReplied: (sessionId: string, turnId: string, placed?: Promise<void>) => void
   /** A chat's request failed; only a bot's tells its senders why. */
   requestFailed: (failure: StructuredAgentSessionRequestFailure) => void
@@ -183,8 +186,17 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
     isLookOpening: (botId, sessionId, clientMessageId) =>
       isRegisteredLookOpening(runtime, botId, sessionId, clientMessageId)
   })
+  const hung = createBotHungTurns({
+    host: getStructuredAgentSessionHost,
+    isBotChat: (sessionId) =>
+      botOfSession(runtime.bots, sessionId, getStructuredAgentSessionHost()) !== null
+  })
   return {
-    turnEnded: (sessionId, turnId, ended) => botTurnEnded(runtime, sessionId, turnId, ended),
+    turnEnded: (sessionId, turnId, ended) => {
+      hung.turnEnded(sessionId, turnId)
+      botTurnEnded(runtime, sessionId, turnId, ended)
+    },
+    statusChanged: hung.statusChanged,
     turnReplied: (sessionId, turnId, placed) => botTurnReplied(runtime, sessionId, turnId, placed),
     requestFailed: (failure) => {
       const groups =

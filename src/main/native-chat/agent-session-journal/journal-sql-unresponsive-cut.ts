@@ -7,6 +7,7 @@ import {
 import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
 import { orcaStopCauseOfRow } from '../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
 import type { HostUsageLimitCut } from '../agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import { readJournalSqlRefusedSendCut } from './journal-sql-refused-send-cut'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import { latestRequestBoundary } from './journal-sql-status-cuts'
 import { turnPickedByPerson } from './journal-sql-turn-pick'
@@ -16,24 +17,39 @@ export type UnresponsiveAgentTrigger = Exclude<
   'usage-limit' | 'sign-in'
 >
 
-/** A cut a fallback move answers like a usage-limit cut; it has no reset and starts no chain. */
-export type HostUnresponsiveCut = HostUsageLimitCut & { unresponsive: UnresponsiveAgentTrigger }
+/** A cut a fallback move answers like a usage-limit cut; it has no reset and starts no chain.
+ *  `refusedSend`: the send its agent never took, which ran no turn. */
+export type HostUnresponsiveCut = HostUsageLimitCut & {
+  unresponsive: UnresponsiveAgentTrigger | 'hung'
+  refusedSend?: string
+}
+
+/** A refused send by its client message id, or a turn Orca stopped because it hung. */
+export type UnresponsiveCutTarget = { refusedSend: string } | { hungTurn: string }
 
 /** The latest root turn, when one of its own status rows says its agent could not start, ended mid-turn
- *  or found its provider unavailable, and nothing was sent since. Usage limits and sign-in failures keep
+ *  or found its provider unavailable, or it is the `hungTurn` Orca stopped, and nothing was sent since. Usage limits and sign-in failures keep
  *  their own paths; an Orca stop, a person's cancel or any other failure is not one of these. */
 export function readJournalSqlUnresponsiveCut(
   state: JournalSqlStatusContext,
-  floor = 0
+  floor = 0,
+  target?: UnresponsiveCutTarget
 ): HostUnresponsiveCut | null {
+  if (target && 'refusedSend' in target) {
+    return readJournalSqlRefusedSendCut(state, target.refusedSend)
+  }
+  const hung = target?.hungTurn
   const latest = latestRequestBoundary(state, floor)
   if (
     latest.kind !== 'turn' ||
-    (latest.verdict !== 'failure' && latest.verdict !== 'interruption')
+    (hung !== undefined && latest.item.itemId !== hung) ||
+    (latest.verdict !== 'failure' &&
+      latest.verdict !== 'interruption' &&
+      (hung === undefined || latest.verdict !== 'cancellation'))
   ) {
     return null
   }
-  let unresponsive: UnresponsiveAgentTrigger | null = null
+  let unresponsive: HostUnresponsiveCut['unresponsive'] | null = hung === undefined ? null : 'hung'
   for (const { item } of state.select({
     kind: 'scoped-statuses',
     turnItemId: latest.item.itemId,

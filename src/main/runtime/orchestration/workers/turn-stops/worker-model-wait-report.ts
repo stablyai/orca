@@ -153,14 +153,18 @@ export function reportWorkerModelWait(
       return sent !== null || db.getMessageById(id) !== undefined
     }
     // Silence with no tool running is a hang: the worker moves to its next fallback agent, if it has
-    // one. A quiet tool, a retry or the 2-hour reminder never moves it.
+    // one. A quiet tool, a provider retry in this turn or the 2-hour reminder never moves it.
     const hung = {
       from: notice.from,
       reason: 'errored' as const,
       lastOutput: undefined,
       hung: true as const
     }
-    if (notice.kind === 'waiting' && deps.agentFallback?.(db, dispatch, hung, write)) {
+    if (
+      notice.kind === 'waiting' &&
+      !notice.lastSeen &&
+      deps.agentFallback?.(db, dispatch, hung, write)
+    ) {
       return true
     }
     return write()

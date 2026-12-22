@@ -232,7 +232,10 @@ function read(
     case 'unresponsive-cut': {
       const state = new JournalSqlStatusContext(scope)
       if (operation.kind === 'unresponsive-cut') {
-        return { kind: 'unresponsive-cut', cut: readJournalSqlUnresponsiveCut(state) }
+        return {
+          kind: 'unresponsive-cut',
+          cut: readJournalSqlUnresponsiveCut(state, 0, operation.target)
+        }
       }
       if (operation.kind === 'usage-limit-cut-bounded') {
         return {
