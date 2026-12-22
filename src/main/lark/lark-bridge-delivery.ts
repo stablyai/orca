@@ -13,6 +13,7 @@ import {
 } from './lark-cards'
 import type { LarkTurnActivityState } from './lark-turn-progress'
 import { isLarkTransientError, LarkApiError } from './lark-http-transport'
+import { larkMentionNote } from './lark-mentions'
 import {
   larkConversationExternalId,
   parseLarkConversationExternalId,
@@ -72,6 +73,8 @@ export function buildConnectorAsker(
   options?: { context?: ConnectorContextItem[]; senderName?: string; note?: string }
 ): ConnectorAsker {
   const name = options?.senderName ?? routed.senderName
+  const tagged = larkMentionNote(routed.event, routed.app.botOpenId)
+  const note = [tagged, options?.note].filter(Boolean).join('\n')
   return {
     userId: routed.event.senderOpenId,
     ...(name ? { name } : {}),
@@ -81,7 +84,7 @@ export function buildConnectorAsker(
     context:
       options?.context ??
       routed.teammateContext.map((line) => localConnectorContextItem(line, null)),
-    ...(options?.note ? { note: options.note } : {})
+    ...(note ? { note } : {})
   }
 }
 
@@ -219,8 +222,7 @@ export async function deliverLarkCard(
 export async function deliverLarkAnswer(
   client: LarkRestClient,
   target: LarkDeliveryTarget,
-  markdown: string,
-  footerText: string,
+  answer: Parameters<typeof prepareAnswerDelivery>[0],
   options: {
     replyInThreadDisabled: Set<string>
     uuid?: string
@@ -228,7 +230,7 @@ export async function deliverLarkAnswer(
     statusCardMessageId?: string
   }
 ): Promise<string | undefined> {
-  const delivery = prepareAnswerDelivery({ markdown, footerText })
+  const delivery = prepareAnswerDelivery(answer)
   if (delivery.mode === 'card') {
     return deliverLarkCard(client, target, delivery.card, options)
   }
