@@ -3387,10 +3387,10 @@
     "ko": "이 호스트의 기존 Git 저장소 또는 폴더"
   },
   "auto.components.sidebar.delete.worktree.toast.locked": {
-    "ko": "이 워크스페이스는 Git에 의해 잠겨 있습니다. 저장소에서 git worktree unlock <worktree-path>을 실행한 후 삭제를 다시 시도하세요."
+    "ko": "이 워크스페이스은 Git에 의해 잠겨 있습니다. 잠긴 이유를 확인하세요. 삭제를 다시 시도하기 전에 잠근 사람에게 해제를 요청하거나 잠금을 설정한 도구에서 해제하세요."
   },
   "auto.components.sidebar.delete.worktree.toast.lockedReason": {
-    "ko": "이 워크스페이스는 Git에 의해 잠겨 있습니다. Git 보고: {{value0}}. 저장소에서 git worktree unlock <worktree-path>을 실행한 후 삭제를 다시 시도하세요."
+    "ko": "이 워크스페이스은 Git에 의해 잠겨 있습니다. Git이 보고한 이유: {{value0}}. 잠긴 이유를 확인하세요. 삭제를 다시 시도하기 전에 잠근 사람에게 해제를 요청하거나 잠금을 설정한 도구에서 해제하세요."
   },
   "auto.components.sidebar.sidebar.project.drop.740e8d0d46": {
     "ko": "서버 경로는 프로젝트 추가를 사용하세요"

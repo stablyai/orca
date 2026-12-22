@@ -495,10 +495,10 @@ const JA_AUDIT_OVERRIDES = {
   'Medium section heading.': '中サイズのセクション見出し。',
   'macOS Option key': 'macOS の Option キー',
   'Failed to add folder on this host': 'このホスト上でのフォルダーの追加に失敗しました',
-  'This workspace is locked by Git. Run git worktree unlock <worktree-path> from its repository, then retry deletion.':
-    'このワークスペースは Git によってロックされています。リポジトリで git worktree unlock <worktree-path> を実行してから、削除を再試行してください。',
-  'This workspace is locked by Git. Git reported: {{value0}}. Run git worktree unlock <worktree-path> from its repository, then retry deletion.':
-    'このワークスペースは Git によってロックされています。Git の報告: {{value0}}。リポジトリで git worktree unlock <worktree-path> を実行してから、削除を再試行してください。',
+  'This workspace is locked by Git. Check why it was locked. Ask the person who locked it, or use the tool that locked it, to release the lock before retrying deletion.':
+    'このワークスペースは Git によってロックされています。ロックの理由を確認してください。削除を再試行する前に、ロックした人に解除を依頼するか、ロックしたツールで解除してください。',
+  'This workspace is locked by Git. Git reported: {{value0}}. Check why it was locked. Ask the person who locked it, or use the tool that locked it, to release the lock before retrying deletion.':
+    'このワークスペースは Git によってロックされています。Git の報告: {{value0}}。ロックの理由を確認してください。削除を再試行する前に、ロックした人に解除を依頼するか、ロックしたツールで解除してください。',
   'Permanently deletes the remote Git worktrees and their branches. Cannot be undone.':
     'リモートの Git ワークツリーとそのブランチを完全に削除します。この操作は取り消せません。',
   'Click a card to copy a prompt. Use these in a Linear-linked worktree after the skill is installed.':
