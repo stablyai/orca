@@ -13,14 +13,11 @@ import {
 import {
   ENGINE_UNWATCHABLE_REASON,
   isOnClientStep,
-  pickEngineKeyTarget
+  keyFileIdentity,
+  pickEngineKeyTarget,
+  sameEngineKeyTarget
 } from './google-setup-engine-key-target'
 import type { GoogleSetupKeyDownloadDeps } from './google-setup-key-download'
-
-const fileIdentity = async (filePath: string): Promise<string | null> => {
-  const info = await stat(filePath).catch(() => null)
-  return info?.isFile() ? googleKeyFileStamp(info) : null
-}
 
 export function watchGoogleSetupEngineDownloads(
   deps: Omit<GoogleSetupKeyDownloadDeps, 'saved'>,
@@ -68,9 +65,8 @@ export function watchGoogleSetupEngineDownloads(
   const isTargetLive = (t: GoogleSetupRun): boolean => {
     const live = currentLiveRuns()
     return (
-      live.some(
-        (r) => r.id === t.id && r.browserPageId === t.browserPageId && r.projectId === t.projectId
-      ) && live.filter((r) => r.projectId === t.projectId).length === 1
+      live.some((r) => sameEngineKeyTarget(r, t)) &&
+      live.filter((r) => r.projectId === t.projectId).length === 1
     )
   }
   const reportRefusal = (run: GoogleSetupRun, reason: string): Promise<void> =>
@@ -133,7 +129,7 @@ export function watchGoogleSetupEngineDownloads(
       await reportSoleClient(liveRuns, result.message)
       return false
     }
-    const beforeId = await fileIdentity(result.filePath)
+    const beforeId = await keyFileIdentity(result.filePath)
     // Reject stale deliveries if the path changed after readFile; re-read fresh runs after await.
     if (!beforeId || beforeId !== result.fileStamp) {
       return false
@@ -164,21 +160,20 @@ export function watchGoogleSetupEngineDownloads(
     try {
       if (await deps.importKey(result.text, live, target)) {
         rememberHandled(beforeId)
-        if ((await fileIdentity(result.filePath)) === beforeId) {
+        if ((await keyFileIdentity(result.filePath)) === beforeId) {
           await rm(result.filePath, { force: true }).catch((e: unknown) =>
             console.error('[google-setup] could not delete the imported key download', e)
           )
         }
-        if (live()) {
+        if (!disposed && isTargetLive(target)) {
           await deps
             .keyArrived(target)
             .catch((e: unknown) =>
               console.warn('[google-setup] could not report the key download', e)
             )
-        }
-        const cur = armed.get(target.botId)
-        if (cur?.id === target.id && cur.projectId === target.projectId) {
-          armed.delete(target.botId)
+          if (sameEngineKeyTarget(armed.get(target.botId), target)) {
+            dropBot(target.botId)
+          }
         }
       }
     } catch (error) {

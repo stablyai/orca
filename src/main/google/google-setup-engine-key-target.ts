@@ -1,10 +1,20 @@
+import { stat } from 'node:fs/promises'
 import type { GoogleSetupRun } from '../../shared/google/google-setup-run'
+import { googleKeyFileStamp } from './google-key-download-watch'
 
 export const ENGINE_UNWATCHABLE_REASON =
   "Orca can't watch this server's Downloads folder for the downloaded key. Use Import a key file instead."
 
 export const isOnClientStep = (run: GoogleSetupRun): boolean =>
   run.steps.client?.status === 'active' || run.steps.client?.status === 'needs-user'
+
+export const sameEngineKeyTarget = (a: GoogleSetupRun | undefined, b: GoogleSetupRun): boolean =>
+  Boolean(a && a.id === b.id && a.browserPageId === b.browserPageId && a.projectId === b.projectId)
+
+export const keyFileIdentity = async (filePath: string): Promise<string | null> => {
+  const info = await stat(filePath).catch(() => null)
+  return info?.isFile() ? googleKeyFileStamp(info) : null
+}
 
 export async function pickEngineKeyTarget(
   liveRuns: readonly GoogleSetupRun[],

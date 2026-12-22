@@ -281,6 +281,9 @@ describe('watchGoogleSetupEngineDownloads', () => {
       browserPageId: 'page-b'
     })
     const imported: string[] = []
+    const arrived: string[] = []
+    let releaseImport: (() => void) | null = null
+    let holdNextImport = false
 
     cleanups.push(
       watchGoogleSetupEngineDownloads(
@@ -290,8 +293,19 @@ describe('watchGoogleSetupEngineDownloads', () => {
             return [runA, runB]
           },
           botWorkspace: (id) => (id === BOT_A.id ? FOLDER_A : id === BOT_B.id ? FOLDER_B : null),
-          importKey: async (text) => (imported.push(text), true),
-          keyArrived: async () => {},
+          importKey: async (text) => {
+            if (holdNextImport) {
+              holdNextImport = false
+              await new Promise<void>((resolve) => {
+                releaseImport = resolve
+              })
+            }
+            imported.push(text)
+            return true
+          },
+          keyArrived: async (done) => {
+            arrived.push(done.id)
+          },
           keyRefused: async () => {}
         },
         {
@@ -331,10 +345,19 @@ describe('watchGoogleSetupEngineDownloads', () => {
     emitTabsChanged()
 
     // Re-opening page-a with the same page id re-arms the watch without any run onChange event.
+    // Closing and reopening page-a while importKey commits still completes keyArrived for run-a.
+    holdNextImport = true
     openPages.set('page-a', FOLDER_A)
     emitTabsChanged()
     const keyA = makeKeyJson('proj-a', 'sec-a')
     writeFileSync(join(downloadsDir, 'client_secret_a.json'), keyA)
-    await expect.poll(() => imported).toEqual([keyB, keyA])
+    await expect.poll(() => releaseImport !== null).toBe(true)
+    openPages.delete('page-a')
+    emitTabsChanged()
+    openPages.set('page-a', FOLDER_A)
+    emitTabsChanged()
+    releaseImport!()
+    await expect.poll(() => arrived).toEqual(['run-b', 'run-a'])
+    expect(imported).toEqual([keyB, keyA])
   })
 })

@@ -26,37 +26,29 @@ it('reports the worktree orcad tracks for sidecar tabs, popups and profile resul
   ).toEqual({ browserPageId: 'public-page', worktreeId: 'workspace-a', profileId: 'default' })
 })
 
-it('notifies onTabsChanged once per inventory mutation across register, delete, replacement, and clear', () => {
-  let changes = 0
+it('notifies onTabsChanged with post-mutation state across register, replacement, delete, and clear', () => {
+  const snapshots: (string | undefined)[][] = []
   const tabs = new ElectronSidecarTabRegistry(() => {
-    changes += 1
+    snapshots.push([...tabs.allPages()].map((p) => `${p.publicPageId}:${p.worktreeId ?? ''}`))
   })
 
   tabs.clear()
-  expect(changes).toBe(0)
-
   const page = tabs.register('sidecar-1', 'public-1', 'workspace-a')
-  expect(changes).toBe(1)
-
   // Replacing an existing public id with a new sidecar page emits once after maps are updated.
   const replaced = tabs.register('sidecar-2', 'public-1', 'workspace-b')
-  expect(changes).toBe(2)
-  expect(tabs.find('public-1')?.worktreeId).toBe('workspace-b')
-
-  // Deleting an already-evicted entry is a no-op; deleting the live entry emits once.
+  // Deleting an already-evicted entry or deleting twice is a no-op.
   tabs.delete(page)
-  expect(changes).toBe(2)
   tabs.delete(replaced)
-  expect(changes).toBe(3)
   tabs.delete(replaced)
-  expect(changes).toBe(3)
-
   tabs.register('sidecar-3', 'public-3', 'workspace-a')
-  tabs.register('sidecar-4', 'public-4', 'workspace-a')
-  expect(changes).toBe(5)
+  tabs.clear()
+  tabs.clear()
 
-  tabs.clear()
-  expect(changes).toBe(6)
-  tabs.clear()
-  expect(changes).toBe(6)
+  expect(snapshots).toEqual([
+    ['public-1:workspace-a'],
+    ['public-1:workspace-b'],
+    [],
+    ['public-3:workspace-a'],
+    []
+  ])
 })
