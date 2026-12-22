@@ -180,7 +180,7 @@ function postCards(
   const deliver = async (): Promise<void> => {
     try {
       // Replay can only reuse the journal identity after the reservation is durable.
-      await runs.requireSaved()
+      await runs.requireSaved(run.botId)
       const results = await writeReservedSetupCards(
         host,
         runs.get(run.botId),
