@@ -52,7 +52,7 @@ export function runtimeBotItems(runtime: {
       ? createCanonicalOrcaSessionResolver(records)(sessionId)
       : sessionId
   }
-  const retireAnswered = (changedUids?: ReadonlySet<string>): void => {
+  const retireAnswered = (changedUids?: readonly string[]): void => {
     const store = host.openedStore()
     if (store) {
       void retireAnsweredBotItemQuestions(runtime.announcedQuestions, store, changedUids).catch(
@@ -89,7 +89,7 @@ export function runtimeBotItems(runtime: {
     notify: (scope) => {
       runtime.notify(scope)
       if (scope.itemUids) {
-        retireAnswered(new Set(Object.values(scope.itemUids).flat()))
+        retireAnswered(Object.values(scope.itemUids).flat())
       }
     },
     sendMail: runtime.sendMail

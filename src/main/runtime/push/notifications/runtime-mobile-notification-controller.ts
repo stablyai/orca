@@ -242,7 +242,7 @@ export class RuntimeMobileNotificationController {
     this.dispatch({ type: 'dismiss', notificationId })
   }
 
-  private retireDelivery(delivery: DeliveredNotificationIdentity): void {
+  retireDelivery(delivery: DeliveredNotificationIdentity): void {
     this.dispatch({
       type: 'dismiss',
       notificationId: delivery.notificationId,

@@ -47,7 +47,7 @@ export function notifyBotItemQuestion(
 
 export type AnnouncedBotItemQuestions = Pick<
   RuntimeMobileNotificationController,
-  'liveDeliveries' | 'dismiss'
+  'liveDeliveries' | 'retireDelivery'
 >
 
 /** Takes the banner and phone push of each item that no longer waits on its owner off, wherever it was
@@ -55,19 +55,23 @@ export type AnnouncedBotItemQuestions = Pick<
 export async function retireAnsweredBotItemQuestions(
   announced: AnnouncedBotItemQuestions,
   store: Pick<BotItemsRemote, 'getStatus'>,
-  /** Only these items; every announced one without it. */
-  changedUids?: ReadonlySet<string>
+  /** Every item with a live phone delivery without it. A banner can outlive that delivery. */
+  changedUids?: readonly string[]
 ): Promise<void> {
-  for (const { notificationId, paneKey, executionHost } of announced.liveDeliveries()) {
-    const uid = botItemUidOfPaneKey(paneKey)
-    if (!paneKey || !uid || executionHost || (changedUids && !changedUids.has(uid))) {
+  const local = () => announced.liveDeliveries().filter((delivery) => !delivery.executionHost)
+  const uids = new Set(changedUids ?? local().map(({ paneKey }) => botItemUidOfPaneKey(paneKey)))
+  for (const uid of uids) {
+    const status = uid && (await store.getStatus(uid))
+    // Null: another profile's item, which may still wait there.
+    if (!uid || !status || status === 'needs_you') {
       continue
     }
-    const status = await store.getStatus(uid)
-    // Null: another profile's item, which may still wait there.
-    if (status && status !== 'needs_you') {
-      getRuntimeDesktopSurface().removeNotifications?.(paneKey)
-      announced.dismiss(notificationId)
+    const paneKey = botItemPaneKey(uid)
+    getRuntimeDesktopSurface().removeNotifications?.(paneKey)
+    for (const delivery of local()) {
+      if (delivery.paneKey === paneKey) {
+        announced.retireDelivery(delivery)
+      }
     }
   }
 }
