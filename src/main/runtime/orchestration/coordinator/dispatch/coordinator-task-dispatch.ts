@@ -73,6 +73,8 @@ export async function dispatchTaskToWorker(params: {
   nestedWorkerMaxDepth: number
   /** Whose the coordinator Run is, as stamped when it started; its Dispatches carry it. */
   starter: string | null
+  /** Persistant Work owner, when this coordinator was started from a Work. */
+  workId?: string
 }): Promise<TaskDispatchResult> {
   const { db, runtime, task, targetHandle, baseDrift, onLog } = params
   // Refuse stale bases before creating dispatch context so recoverable drift cannot consume circuit-breaker budget.
@@ -100,6 +102,9 @@ export async function dispatchTaskToWorker(params: {
     creator: { kind: 'system', ...(params.starter ? { starter: params.starter } : {}) },
     maxDepth: params.nestedWorkerMaxDepth
   })
+  if (params.workId) {
+    db.linkPersistantWorkDispatch(params.workId, dispatch.id)
+  }
 
   // Dev workers need orca-dev to reach the dev socket.
   const devMode = process.env.ORCA_USER_DATA_PATH?.includes('orca-dev')

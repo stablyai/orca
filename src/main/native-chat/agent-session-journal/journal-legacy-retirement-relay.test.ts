@@ -51,7 +51,18 @@ vi.mock('posthog-node', () => ({
 }))
 
 function initTestTelemetry(optedIn: boolean) {
-  for (const variable of ['CI', 'GITHUB_ACTIONS', 'ORCA_TELEMETRY_DISABLED', 'DO_NOT_TRACK']) {
+  for (const variable of [
+    'CI',
+    'GITHUB_ACTIONS',
+    'GITLAB_CI',
+    'CIRCLECI',
+    'TRAVIS',
+    'BUILDKITE',
+    'JENKINS_URL',
+    'TEAMCITY_VERSION',
+    'ORCA_TELEMETRY_DISABLED',
+    'DO_NOT_TRACK'
+  ]) {
     vi.stubEnv(variable, '')
   }
   setAppEnvironment({

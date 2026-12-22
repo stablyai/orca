@@ -23,6 +23,26 @@ describe('coordinator scheduler recovery lease', () => {
     db.close()
   })
 
+  it('persists the owning Work so a restart can restore coordinator context', () => {
+    const db = new OrchestrationDb(':memory:')
+    const work = db.createPersistantWork({
+      project: 'Atlas',
+      title: 'Recoverable run',
+      objective: 'Keep the coordinator attached',
+      acceptance: '',
+      authority: '',
+      state: 'active',
+      ownerDispatchId: null
+    })
+    const run = db.createCoordinatorRun({
+      spec: 'resume safely',
+      coordinatorHandle: 'coord',
+      workId: work.id
+    })
+    expect(db.getCoordinatorRun(run.id)?.work_id).toBe(work.id)
+    db.close()
+  })
+
   it('keeps a dispatched task from being dispatched again after takeover', () => {
     const db = new OrchestrationDb(':memory:')
     const run = db.createCoordinatorRun({ spec: 'resume task graph', coordinatorHandle: 'coord' })

@@ -1,5 +1,14 @@
 {
   "scoped": [
+    "orchestration.persistant.knowledgeArchive",
+    "orchestration.persistant.knowledgeCreate",
+    "orchestration.persistant.knowledgeList",
+    "orchestration.persistant.workBindSession",
+    "orchestration.persistant.workBoard",
+    "orchestration.persistant.workCreate",
+    "orchestration.persistant.workGet",
+    "orchestration.persistant.workList",
+    "orchestration.persistant.workUpdate",
     "agent.launch",
     "agent.launchReplay",
     "agentSession.accountUsage",
@@ -1474,6 +1483,15 @@
       ]
     },
     "none": [
+      "orchestration.persistant.knowledgeArchive",
+      "orchestration.persistant.knowledgeCreate",
+      "orchestration.persistant.knowledgeList",
+      "orchestration.persistant.workBindSession",
+      "orchestration.persistant.workBoard",
+      "orchestration.persistant.workCreate",
+      "orchestration.persistant.workGet",
+      "orchestration.persistant.workList",
+      "orchestration.persistant.workUpdate",
       "agentActivity.clear",
       "agentActivity.mark",
       "agentActivity.marks",

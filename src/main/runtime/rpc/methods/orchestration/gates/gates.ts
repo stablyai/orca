@@ -38,6 +38,7 @@ export const ORCHESTRATION_GATE_METHODS = [
       const coordinatorHandle = params.from ?? 'coordinator'
       const coordinator = new Coordinator(db, runtime, {
         spec: params.spec,
+        workId: params.workId,
         coordinatorHandle,
         pollIntervalMs: params.pollIntervalMs,
         maxConcurrent: params.maxConcurrent,
@@ -49,6 +50,7 @@ export const ORCHESTRATION_GATE_METHODS = [
 
       const run = db.createCoordinatorRun({
         spec: params.spec,
+        workId: params.workId,
         coordinatorHandle,
         pollIntervalMs: params.pollIntervalMs,
         starter: startingDispatchCreator(runtime, params.from, orchestrationCaller, callerScope)

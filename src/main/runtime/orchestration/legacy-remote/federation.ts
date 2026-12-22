@@ -257,6 +257,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
               // Enforce the execution host's nesting cap using its own setting.
               canDispatchSubWorkers: (params.depth ?? 1) < runtime.getNestedWorkerMaxDepth(),
               subWorkersInOwnRun: true,
+              contextNotes: params.contextNotes,
               ...(await resolveDeliveryDispatchCliTarget(runtime, terminalHandle, {
                 recheckLiveForeground: Boolean(params.terminal),
                 fallbackAgent: params.terminal ? null : agent

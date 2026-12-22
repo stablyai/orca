@@ -34,6 +34,7 @@ export function startRestoredCoordinatorLazy(
     .then(({ Coordinator }) =>
       new Coordinator(db, runtime, {
         spec: run.spec,
+        workId: run.work_id ?? undefined,
         coordinatorHandle: run.coordinator_handle,
         pollIntervalMs: run.poll_interval_ms,
         schedulerOwner: owner

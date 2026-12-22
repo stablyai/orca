@@ -39,7 +39,8 @@ import { prepareWorkerQuestionLink } from './start/worker-question-link'
 import {
   assertPersistantWorkExists,
   assertPersistantWorkAuthority,
-  bindPersistantWorkDispatch
+  bindPersistantWorkDispatch,
+  resolvePersistantWorkId
 } from './start/persistant-work-binding'
 
 type WorkerStartContext = Pick<RpcContext, 'runtime' | 'orchestrationMutation' | 'callerScope'> &
@@ -76,16 +77,26 @@ export async function startWorker(
   startFollowUp?: WorkerFollowUp
 ): Promise<unknown> {
   const { runtime, orchestrationMutation, orchestrationCaller } = ctx
-  const implicitWorkId =
-    !startParams.workId && orchestrationCaller && 'sessionId' in orchestrationCaller
-      ? runtime.getOrchestrationDb().getPersistantWorkForSession(orchestrationCaller.sessionId)?.id
+  const db = runtime.getOrchestrationDb()
+  const workId = resolvePersistantWorkId(
+    db,
+    startParams.workId,
+    startParams.retryOf,
+    orchestrationCaller && 'sessionId' in orchestrationCaller
+      ? orchestrationCaller.sessionId
       : undefined
-  const workId = startParams.workId ?? implicitWorkId
-  assertPersistantWorkExists(runtime.getOrchestrationDb(), workId)
+  )
+  assertPersistantWorkExists(db, workId)
+  // Resolve an existing task before authority admission. The task spec is the
+  // authoritative request text when --task is used, so publication rules cannot
+  // be bypassed by omitting --spec on the command line.
+  const existingTaskForAuthority = startParams.task ? db.getTask(startParams.task) : undefined
   assertPersistantWorkAuthority(
-    runtime.getOrchestrationDb(),
+    db,
     workId,
-    [startParams.task, startParams.spec, startParams.taskTitle].filter(Boolean).join('\n'),
+    [startParams.spec, startParams.taskTitle, existingTaskForAuthority?.spec]
+      .filter(Boolean)
+      .join('\n'),
     orchestrationCaller && 'sessionId' in orchestrationCaller ? orchestrationCaller.sessionId : null
   )
   if (startParams.origin !== undefined && startParams.on) {
@@ -111,7 +122,6 @@ export async function startWorker(
   )
   const { params, followUp, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =
     prepared
-  const db = runtime.getOrchestrationDb()
   const { linkedParams, withLink } = prepareWorkerQuestionLink(
     db,
     params,

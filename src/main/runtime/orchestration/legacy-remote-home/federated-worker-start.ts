@@ -41,6 +41,7 @@ import {
   recordWorkerLaunchObservation,
   workerLaunchAgent
 } from '../workers/launch/worker-launch-observation'
+import { persistantWorkContextNotes } from '../workers/launch/persistant-work-context'
 
 export async function startFederatedWorker(args: FederatedWorkerStartRequest): Promise<unknown> {
   const { params, runtime, db, task, orchestrationMutation } = args
@@ -146,6 +147,9 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
       protocolVersion: federationProtocolVersion
     }
   })
+  if (params.workId) {
+    db.linkPersistantWorkDispatch(params.workId, started.dispatch.id)
+  }
   // A remote retry can replace a failed local attempt whose terminal is still live here.
   releaseRetriedWorkerTerminal(runtime, db, { retryOf: params.retryOf })
   const createdTask = started.task
@@ -200,6 +204,9 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
             agent: params.agent,
             model,
             effort,
+            ...(params.workId
+              ? { contextNotes: persistantWorkContextNotes(db, started.dispatch.id) }
+              : {}),
             timeoutMs: budgets.readinessTimeoutMs,
             devMode: params.devMode
           },

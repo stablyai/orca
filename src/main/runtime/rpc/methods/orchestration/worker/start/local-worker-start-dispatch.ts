@@ -162,5 +162,10 @@ export function createLocalWorkerStartDispatch(
     ...(params.forQuestion ? { forMessageId: params.forQuestion } : {}),
     ...(chatLineage ? { chatLineage } : {})
   })
+  // Link before placement and readiness delivery so the first preamble can
+  // resolve Work objective, authority, and knowledge immediately.
+  if (params.workId) {
+    db.linkPersistantWorkDispatch(params.workId, started.dispatch.id)
+  }
   return { run, started, retained, effects }
 }

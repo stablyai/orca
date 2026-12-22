@@ -280,10 +280,9 @@ export async function setOptIn(via: OptInVia, optedIn: boolean): Promise<void> {
   }
   // Start before consent changes: opt-out must flush held events and enqueue its own event first.
   await startPostHogClient()
-  const settings = storeRef.getSettings()
   // Deep-merge opt-in without clobbering installation identity or cohort.
   storeRef.updateSettings(
-    { telemetry: telemetryWithOptIn(settings, optedIn) },
+    { telemetry: telemetryWithOptIn(storeRef.getSettings(), optedIn) },
     { notifyListeners: true }
   )
 
@@ -322,8 +321,9 @@ export async function persistBannerAcknowledgeWithoutEmitting(): Promise<void> {
     { telemetry: telemetryWithOptIn(settings, true) },
     { notifyListeners: true }
   )
-  if (posthog && !isConsentEnvOverridden()) {
-    await posthog.optIn()
+  const client = posthog ?? (await startPostHogClient())
+  if (client && !isConsentEnvOverridden()) {
+    await client.optIn()
   }
   // Banner resolution is first app_opened eligibility; re-enable SDK before capture.
   trackAppOpenedOnce()
@@ -344,7 +344,6 @@ export function trackAppOpenedOnce(): void {
 }
 
 export async function shutdownTelemetry(): Promise<void> {
-  // Fence before flushing so late IPC cannot enqueue.
   shuttingDown = true
   stopObservingTeamCapabilities?.()
   stopObservingTeamCapabilities = null
@@ -354,14 +353,12 @@ export async function shutdownTelemetry(): Promise<void> {
     return
   }
   try {
-    // Bound quit delay to two seconds.
     await instance.shutdown(2_000)
   } catch (err) {
     // Telemetry failure must never prevent quit.
     console.warn('[telemetry] shutdown error (ignored):', err)
   }
 }
-
 export function _setStoreForTests(store: Store | null): void {
   storeRef = store
 }

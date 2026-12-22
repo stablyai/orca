@@ -261,6 +261,7 @@ CREATE INDEX IF NOT EXISTS idx_runs_coordinator_pane_leaf
 CREATE TABLE IF NOT EXISTS coordinator_runs (
   id                  TEXT PRIMARY KEY,
   spec                TEXT NOT NULL,
+  work_id             TEXT,
   status              TEXT NOT NULL DEFAULT 'idle'
     CHECK(status IN ('idle', 'running', 'completed', 'failed')),
   coordinator_handle  TEXT NOT NULL,

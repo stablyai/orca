@@ -14,6 +14,25 @@ export function assertPersistantWorkExists(db: OrchestrationDb, workId: string |
   }
 }
 
+/** Resolve Work ownership for a start, including retries issued without a chat session. */
+export function resolvePersistantWorkId(
+  db: OrchestrationDb,
+  explicitWorkId: string | undefined,
+  retryOf: string | undefined,
+  sessionId: string | undefined
+): string | undefined {
+  if (explicitWorkId) {
+    return explicitWorkId
+  }
+  if (retryOf) {
+    const retryWork = db.getPersistantWorkForDispatch(retryOf)
+    if (retryWork) {
+      return retryWork.id
+    }
+  }
+  return sessionId ? db.getPersistantWorkForSession(sessionId)?.id : undefined
+}
+
 const NO_PUBLICATION =
   /(?:\b(?:do not|don't|without|no)\s+(?:publish|release|deploy|push)\b|\u4e0d(?:\u8981|\u5f97|\u53ef).{0,8}(?:\u53d1\u5e03|\u4e0a\u7ebf|\u63a8\u9001)|\u7981\u6b62.{0,8}(?:\u53d1\u5e03|\u4e0a\u7ebf|\u63a8\u9001|push))/i
 const PUBLICATION_ACTION =

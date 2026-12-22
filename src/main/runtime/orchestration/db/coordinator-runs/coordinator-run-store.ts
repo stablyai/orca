@@ -6,6 +6,7 @@ import { everyColumnOf } from '../row-column-lists'
 export type CoordinatorRun = {
   id: string
   spec: string
+  work_id: string | null
   status: CoordinatorStatus
   coordinator_handle: string
   poll_interval_ms: number
@@ -22,6 +23,7 @@ export type CoordinatorRun = {
 const COORDINATOR_RUN_COLUMN_LIST = everyColumnOf<CoordinatorRun>()([
   'id',
   'spec',
+  'work_id',
   'status',
   'coordinator_handle',
   'poll_interval_ms',
@@ -40,6 +42,7 @@ export function createCoordinatorRun(
     spec: string
     coordinatorHandle: string
     pollIntervalMs?: number
+    workId?: string
     /** Whose Run it is (`startingDispatchCreator`), stamped once; its Dispatches carry it. */
     starter?: string
   }
@@ -47,9 +50,16 @@ export function createCoordinatorRun(
   const id = generateId('run')
   this.db
     .prepare(
-      "INSERT INTO coordinator_runs (id, spec, status, coordinator_handle, poll_interval_ms, starter_person) VALUES (?, ?, 'running', ?, ?, ?)"
+      "INSERT INTO coordinator_runs (id, spec, work_id, status, coordinator_handle, poll_interval_ms, starter_person) VALUES (?, ?, ?, 'running', ?, ?, ?)"
     )
-    .run(id, run.spec, run.coordinatorHandle, run.pollIntervalMs ?? 2000, run.starter ?? null)
+    .run(
+      id,
+      run.spec,
+      run.workId ?? null,
+      run.coordinatorHandle,
+      run.pollIntervalMs ?? 2000,
+      run.starter ?? null
+    )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: COORDINATOR_RUN_COLUMN_LIST names every CoordinatorRun column.
   return this.db
     .prepare(`SELECT ${COORDINATOR_RUN_COLUMN_LIST} FROM coordinator_runs WHERE id = ?`)

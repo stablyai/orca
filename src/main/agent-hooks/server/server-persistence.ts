@@ -8,7 +8,7 @@ import {
 } from './server-constants'
 import { AgentHookServerStatusFile } from './server-status-file'
 import { LastStatusStore } from './last-status-store'
-import { rowsOf } from './last-status-saved-rows'
+import { parseRowKey, rowKey, rowsOf } from './last-status-saved-rows'
 import { nextRetryDelayMs } from '../../sqlite/row-cache/row-cache-failure'
 
 export abstract class AgentHookServerPersistence extends AgentHookServerStatusFile {
@@ -125,12 +125,12 @@ export abstract class AgentHookServerPersistence extends AgentHookServerStatusFi
       ])
       let exitsDirty = this.persistedExitRevision !== this.agentExitedAtByPaneKey.revision
       for (const expired of this.statusCacheExpiry.takeDue(Date.now())) {
-        const separator = expired.indexOf('\0')
-        if (expired.startsWith('exit\0')) {
+        const parsed = parseRowKey(expired)
+        if (parsed?.kind === 'exits') {
           exitsDirty = true
           this.persistedExitRevision = -1
-        } else {
-          keys.add(expired.slice(separator + 1))
+        } else if (parsed) {
+          keys.add(parsed.key)
         }
       }
       for (const key of keys) {
@@ -139,16 +139,18 @@ export abstract class AgentHookServerPersistence extends AgentHookServerStatusFi
       const file = this.buildStatusFile([...keys], exitsDirty)
       const changes = new Map<string, string | null>()
       for (const key of keys) {
-        changes.set(`entry\0${key}`, null)
-        changes.set(`commitment\0${key}`, null)
+        changes.set(rowKey('entry', key), null)
+        changes.set(rowKey('commitment', key), null)
       }
       if (exitsDirty) {
-        changes.set('exits\0', null)
+        changes.set(rowKey('exits', ''), null)
       }
       for (const row of rowsOf(file)) {
         changes.set(row.key, row.json)
       }
-      const reinsertKeys = new Set([...this.statusPersistRemovedKeys].map((key) => `entry\0${key}`))
+      const reinsertKeys = new Set(
+        [...this.statusPersistRemovedKeys].map((key) => rowKey('entry', key))
+      )
       store.patch(changes, () => this.buildStatusFile(), busyTimeoutMs, reinsertKeys)
       this.statusPersistDirtyKeys.clear()
       this.statusPersistRemovedKeys.clear()
@@ -173,14 +175,16 @@ export abstract class AgentHookServerPersistence extends AgentHookServerStatusFi
     try {
       const changes = new Map<string, string | null>()
       for (const key of keys) {
-        changes.set(`entry\0${key}`, null)
-        changes.set(`commitment\0${key}`, null)
+        changes.set(rowKey('entry', key), null)
+        changes.set(rowKey('commitment', key), null)
       }
       for (const row of rowsOf(this.buildStatusFile(keys, false))) {
         changes.set(row.key, row.json)
       }
       const reinsertKeys = new Set(
-        keys.filter((key) => this.statusPersistRemovedKeys.has(key)).map((key) => `entry\0${key}`)
+        keys
+          .filter((key) => this.statusPersistRemovedKeys.has(key))
+          .map((key) => rowKey('entry', key))
       )
       store.patch(changes, () => this.buildStatusFile(), busyTimeoutMs, reinsertKeys)
       for (const key of keys) {

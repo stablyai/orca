@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Coordinator lifecycle and recovery stay together to preserve scheduler invariants. */
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { totalTaskCount } from '../db/tasks/task-status-queries'
 import type { MessageRow, CoordinatorStatus } from '../db/orchestration-records'
@@ -19,6 +20,8 @@ import { holdSchedulerLease, SchedulerLeaseLost } from './coordinator-scheduler-
 
 export type CoordinatorOptions = {
   spec: string
+  /** Persistant Work that owns this coordinator and every dispatch it creates. */
+  workId?: string
   coordinatorHandle: string
   pollIntervalMs?: number
   maxConcurrent?: number
@@ -54,6 +57,7 @@ export class Coordinator {
     this.runtime = runtime
     this.opts = {
       spec: options.spec,
+      workId: options.workId ?? '',
       coordinatorHandle: options.coordinatorHandle,
       pollIntervalMs: options.pollIntervalMs ?? DEFAULT_POLL_MS,
       maxConcurrent: options.maxConcurrent ?? MAX_CONCURRENT_DEFAULT,
@@ -79,6 +83,7 @@ export class Coordinator {
   }> {
     const run = this.db.createCoordinatorRun({
       spec: this.opts.spec,
+      workId: this.opts.workId || undefined,
       coordinatorHandle: this.opts.coordinatorHandle,
       pollIntervalMs: this.opts.pollIntervalMs
     })
@@ -306,7 +311,8 @@ export class Coordinator {
             this.runtime.getNestedWorkerMaxDepth?.() ?? NESTED_WORKER_MAX_DEPTH_DEFAULT,
           onLog: this.opts.onLog,
           onCircuitBroken: (taskId) => this.state.failedTasks.push(taskId),
-          starter: this.db.getCoordinatorRun(this.state.runId)?.starter_person ?? null
+          starter: this.db.getCoordinatorRun(this.state.runId)?.starter_person ?? null,
+          workId: this.opts.workId
         })
         if (result === 'stale-base-refused') {
           terminals.unshift(targetHandle)
