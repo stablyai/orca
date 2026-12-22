@@ -5,6 +5,7 @@ import type {
 import { hasAllowedOrgMembership } from '../../../shared/orca-profiles/orca-managed-auth-gate'
 import { hostCopyEnglish, type HostCopyCode } from '../../../shared/host-copy/host-copy'
 import { getManagedPolicyState } from '../managed-policy/managed-policy-state'
+import { unlistComputer } from '../../phone-account-access/unlist-computer'
 import type { OrcaCloudAuthConfig } from '../cloud-auth/profile-cloud-auth-config'
 import { revokeOrcaCloudSession } from '../cloud-auth/profile-cloud-client'
 import {
@@ -146,7 +147,9 @@ function installExchangedSession(args: CommitArgs): CloudSessionCommitOutcome {
   }
   markCloudConnectAttemptLinked(attempt)
   if (replaced.status === 'found' && replaced.session.refreshToken !== exchange.refreshToken) {
-    revokeInBackground(config, replaced.session)
+    // The same account keeps this computer on its phones' list.
+    const switched = previousCloud?.userId !== exchange.cloud.userId
+    revokeInBackground(config, replaced.session, switched ? userDataPath : null)
   }
   return { status: 'committed', list }
 }
@@ -197,8 +200,12 @@ function readPublishedList(
 }
 
 // Best effort: a session nobody keeps should not stay live in the cloud's machine list.
-function revokeInBackground(config: OrcaCloudAuthConfig, session: OrcaCloudSession): void {
-  void Promise.resolve()
+function revokeInBackground(
+  config: OrcaCloudAuthConfig,
+  session: OrcaCloudSession,
+  unlistFrom: string | null = null
+): void {
+  void Promise.resolve(unlistFrom === null ? undefined : unlistComputer(unlistFrom, session))
     .then(() => revokeOrcaCloudSession(config, session))
     .catch(() => console.warn('[orca-account] Could not revoke an unused sign-in'))
 }

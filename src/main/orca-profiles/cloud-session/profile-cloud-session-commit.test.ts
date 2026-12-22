@@ -20,6 +20,10 @@ const { client, cleanup } = vi.hoisted(() => ({
   cleanup: { failBeforeIndex: false, failAfterIndex: false }
 }))
 
+const unlisted = vi.hoisted(() =>
+  vi.fn(async (_path: string, _session: { refreshToken: string }) => {})
+)
+vi.mock('../../phone-account-access/unlist-computer', () => ({ unlistComputer: unlisted }))
 vi.mock('../cloud-auth/profile-cloud-client', async (importOriginal) => ({
   ...(await importOriginal<typeof ProfileCloudClient>()),
   revokeOrcaCloudSession: client.revokeOrcaCloudSession
@@ -138,6 +142,7 @@ describe('commitExchangedCloudSession', () => {
     userDataPath = mkdtempSync(join(tmpdir(), 'orca-session-commit-'))
     installSealing({ kind: 'os-keychain' })
     client.revokeOrcaCloudSession.mockReset()
+    unlisted.mockReset()
     client.revokeOrcaCloudSession.mockResolvedValue(undefined)
     cleanup.failBeforeIndex = false
     cleanup.failAfterIndex = false
@@ -263,6 +268,28 @@ describe('commitExchangedCloudSession', () => {
         cloud: ensureActiveOrcaProfile(userDataPath).profile.cloud
       })
     ).toBe('pending')
+  })
+
+  it('takes this computer off the phones’ list before a sign-in ends, and only when its account goes', async () => {
+    signInAs(exchangeFor('ada', 'first'))
+    await commit(exchangeFor('ada', 'again'))
+    expect(await revokedTokens()).toEqual(['first'])
+    expect(unlisted).not.toHaveBeenCalled()
+
+    const order: string[] = []
+    unlisted.mockImplementation(async (_path, { refreshToken }) => {
+      await new Promise((resolve) => setImmediate(resolve))
+      order.push(`unlist ${refreshToken}`)
+    })
+    client.revokeOrcaCloudSession.mockImplementation(async (_config, { refreshToken }) => {
+      order.push(`end ${refreshToken}`)
+    })
+    await commit(exchangeFor('bob', 'other'))
+    await vi.waitFor(() => expect(order).toEqual(['unlist again', 'end again']))
+    vi.stubEnv('ORCA_CLOUD_API_URL', 'https://auth.example.test')
+    vi.stubEnv('ORCA_CLOUD_CLIENT_ID', 'client-sample')
+    await signOutCurrentOrcaProfile(userDataPath)
+    expect(order.slice(2)).toEqual(['unlist other', 'end other'])
   })
 
   it('keeps newer policy and spent-token replacements when older replies finish last', () => {

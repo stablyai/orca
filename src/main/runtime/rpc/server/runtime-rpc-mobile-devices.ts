@@ -37,7 +37,9 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
   protected readonly accountPhones = new AccountPhoneSessions({
     phoneOf: (deviceId) => this.deviceRegistry?.getDevice(deviceId)?.accountPhone,
     closeSockets: (ended) => this.mobileSocketWiring?.closeSockets(ended),
-    access: () => this.runtime.phoneAccess
+    access: () => this.runtime.phoneAccess,
+    devices: () => this.deviceRegistry?.listDevices() ?? [],
+    revoke: (device) => this.revokeDevicesNow([device])
   })
 
   protected listPairingDevices(): PairingListDevicesResult {
@@ -66,7 +68,7 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     if (!device) {
       return { status: 'not_found' }
     }
-    return { status: this.revokeDevicesNow([device]) ? 'revoked' : 'cleanup_failed' }
+    return { status: this.accountPhones.remove(device).revoked ? 'revoked' : 'cleanup_failed' }
   }
 
   protected readPairingDevices(): readonly DeviceEntry[] {
@@ -81,9 +83,14 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     return this.revokeDevicesNow([device])
   }
 
-  async revokeMobileDevice(deviceId: string): Promise<boolean> {
+  /** `stillSignedIn`: gone from this computer, but Orca has yet to sign the phone out. */
+  async revokeMobileDevice(deviceId: string): Promise<{ revoked: boolean; stillSignedIn?: true }> {
     const device = this.deviceRegistry?.getDevice(deviceId)
-    return device?.scope === 'mobile' && this.revokeDevicesNow([device])
+    if (device?.scope !== 'mobile') {
+      return { revoked: false }
+    }
+    const { revoked, signedOut } = this.accountPhones.remove(device)
+    return { revoked, ...((await signedOut) === false ? { stillSignedIn: true } : {}) }
   }
 
   /** Every removal counts, a cascade or a disk edit too, so relayed servers drop that phone. */

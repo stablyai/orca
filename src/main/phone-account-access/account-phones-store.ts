@@ -1,0 +1,113 @@
+// What this computer keeps, across restarts, of phones opened by sign-in: the ones removed here, until
+// Orca Cloud lists them as ended, and the ones already told of, in a notice and by email.
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import * as z from 'zod'
+import { writeSecureFileAsync } from '../../shared/secure-storage/secure-file-async-write'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+
+const FILENAME = 'orca-account-phones.json'
+const MAX_TOLD = 500
+
+const Saved = lazyZodSchema(() =>
+  z.object({
+    removed: z.array(
+      z.object({ accountId: z.string(), sessionId: z.string(), signedOut: z.boolean() })
+    ),
+    announced: z.array(z.string()),
+    emailed: z.array(z.string())
+  })
+)
+
+export class AccountPhonesStore {
+  private readonly path: string
+  private removed: z.infer<typeof Saved>['removed'] = []
+  private readonly told: Record<'announced' | 'emailed', string[]> = { announced: [], emailed: [] }
+  private loaded: Promise<void> | null = null
+  private writes: Promise<void> = Promise.resolve()
+
+  constructor(userDataPath: string) {
+    this.path = join(userDataPath, FILENAME)
+  }
+
+  load(): Promise<void> {
+    this.loaded ??= readFile(this.path, 'utf8')
+      .then((text) => Saved.parse(JSON.parse(text)))
+      .then(
+        ({ removed, announced, emailed }) => {
+          this.removed.unshift(...removed)
+          this.told.announced.unshift(...announced)
+          this.told.emailed.unshift(...emailed)
+        },
+        (error: NodeJS.ErrnoException) => {
+          if (error.code !== 'ENOENT') {
+            console.warn('[phone-access] could not read the removed phones', error)
+          }
+        }
+      )
+    return this.loaded
+  }
+
+  removedSessionIds(): string[] {
+    return this.removed.map(({ sessionId }) => sessionId)
+  }
+
+  /** Removed at once in memory; resolves once it is saved. */
+  remove({ accountId, sessionId }: { accountId: string; sessionId: string }): Promise<void> {
+    if (!this.removedSessionIds().includes(sessionId)) {
+      this.removed.push({ accountId, sessionId, signedOut: false })
+    }
+    return this.save()
+  }
+
+  /** This account's removed phones that the sign-in service has not signed out yet. */
+  toSignOut(accountId: string): string[] {
+    return this.removed.flatMap((phone) =>
+      phone.accountId === accountId && !phone.signedOut ? [phone.sessionId] : []
+    )
+  }
+
+  signedOut(sessionId: string): Promise<void> {
+    const phone = this.removed.find((each) => each.sessionId === sessionId)
+    if (!phone || phone.signedOut) {
+      return Promise.resolve()
+    }
+    phone.signedOut = true
+    return this.save()
+  }
+
+  /** Orca Cloud lists these as ended from now on, so this file need not. */
+  listedAsEnded(sessionIds: readonly string[]): void {
+    const kept = this.removed.filter(
+      (phone) => !phone.signedOut || !sessionIds.includes(phone.sessionId)
+    )
+    if (kept.length < this.removed.length) {
+      this.removed = kept
+      void this.save()
+    }
+  }
+
+  wasTold(how: 'announced' | 'emailed', sessionId: string): boolean {
+    return this.told[how].includes(sessionId)
+  }
+
+  noteTold(how: 'announced' | 'emailed', sessionId: string): void {
+    this.told[how] = [...this.told[how], sessionId].slice(-MAX_TOLD)
+    void this.save()
+  }
+
+  private save(): Promise<void> {
+    this.writes = this.writes
+      .then(() => this.load())
+      .then(() =>
+        writeSecureFileAsync(this.path, JSON.stringify({ removed: this.removed, ...this.told }), {
+          durable: true
+        })
+      )
+      .then(() => {})
+      .catch((error: unknown) =>
+        console.warn('[phone-access] could not save the removed phones', error)
+      )
+    return this.writes
+  }
+}

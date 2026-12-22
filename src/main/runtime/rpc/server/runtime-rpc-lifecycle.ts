@@ -257,7 +257,11 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
         if (socket.transport.transport === 'direct') {
           this.authenticatedSourceRecorder.note(socket.transport.sourceClass)
         }
-        if (firstPairedDevice) {
+        const { accountPhone } = firstPairedDevice ?? {}
+        if (
+          firstPairedDevice &&
+          (!accountPhone || this.runtime.phoneAccess?.phones.announceOnce(accountPhone) !== false)
+        ) {
           this.emitDesktopPairingNotification({
             kind: 'device-paired',
             deviceId: firstPairedDevice.deviceId,
@@ -267,7 +271,8 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
               socket.transport.transport === 'relay'
                 ? 'relay'
                 : (socket.transport.sourceClass ?? 'private'),
-            pairedAt: Date.now()
+            pairedAt: Date.now(),
+            ...(accountPhone ? { viaAccount: true } : {})
           })
         }
         this.mobileRelayPairingProvider?.onDemandStateChanged?.()
