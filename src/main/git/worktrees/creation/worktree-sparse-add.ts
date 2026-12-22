@@ -41,12 +41,28 @@ export async function addSparseWorktree(
       // Why: init is a multi-step config migration that skips itself once begun, so it is never retried.
       gitExecFileAsync(['sparse-checkout', 'init', '--cone'], gitExecOptions(worktreePath, options))
     ])
-    await retryOnGitLockContention(() =>
-      gitExecFileAsync(['sparse-checkout', 'set', '--', ...directories], {
-        ...gitExecOptions(worktreePath, options),
-        admissionClass: 'checkout'
-      })
-    )
+    const setSparseDirectories = (skipChecks: boolean) =>
+      gitExecFileAsync(
+        ['sparse-checkout', 'set', ...(skipChecks ? ['--skip-checks'] : []), '--', ...directories],
+        { ...gitExecOptions(worktreePath, options), admissionClass: 'checkout' }
+      )
+    await retryOnGitLockContention(async () => {
+      try {
+        return await setSparseDirectories(false)
+      } catch (error) {
+        // Why: Git refuses directories like app/[locale] as patterns unless told to skip that check;
+        // the plain attempt comes first because Git before 2.35 has no --skip-checks.
+        if (!directories.some((directory) => /[*?[\]\\]/.test(directory))) {
+          throw error
+        }
+        try {
+          return await setSparseDirectories(true)
+        } catch {
+          // A Git too old for --skip-checks keeps its original, clearer error.
+          throw error
+        }
+      }
+    })
     invalidateSparseCheckoutState(repoPath, worktreePath)
     await gitExecFileAsync([...checkoutWorkersArgs, 'checkout', branch], {
       ...gitExecOptions(worktreePath, options),
