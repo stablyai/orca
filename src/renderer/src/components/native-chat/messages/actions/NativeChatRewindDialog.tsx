@@ -12,12 +12,12 @@ import {
 import { DialogCancel } from '@/components/ui/dialog-parts'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AgentSessionRewindCheckpointAvailability } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindConfirmAnswer } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 import { useNativeChatSlackMirrorContext } from '../../slack-mirror/native-chat-slack-mirror'
 import { sayNativeChatRewindCheckpointUnavailable } from './native-chat-rewind-copy'
+import { rememberNativeChatRewindRestoresFiles } from './native-chat-rewind-files-choice'
 
 type PendingRewindPrompt = {
   id: number
@@ -215,10 +215,8 @@ function NativeChatRewindDialog({
             disabled={isChecking}
             onClick={() => {
               // Remember only a choice the user could make; a disabled checkbox says nothing.
-              if (canRestoreFiles && restoreFiles !== rememberedRestoreFiles) {
-                void useAppStore
-                  .getState()
-                  .updateSettings({ nativeChatRewindRestoresFiles: restoreFiles })
+              if (canRestoreFiles) {
+                rememberNativeChatRewindRestoresFiles(restoreFiles)
               }
               controller.settle(prompt.id, { confirmed: true, restoreFiles: willRestoreFiles })
             }}

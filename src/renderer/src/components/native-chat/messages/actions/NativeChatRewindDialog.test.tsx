@@ -9,7 +9,10 @@ import {
   NativeChatRewindDialogHost
 } from './NativeChatRewindDialog'
 
-const updateSettings = vi.fn(async (updates: Partial<GlobalSettings>) => {
+const toastError = vi.hoisted(() => vi.fn())
+vi.mock('sonner', () => ({ toast: { error: toastError, dismiss: vi.fn() } }))
+
+const updateSettingsOrThrow = vi.fn(async (updates: Partial<GlobalSettings>) => {
   const settings = useAppStore.getState().settings
   useAppStore.setState({ settings: settings && { ...settings, ...updates } })
 })
@@ -17,7 +20,7 @@ const updateSettings = vi.fn(async (updates: Partial<GlobalSettings>) => {
 function setRemembered(value: boolean | undefined): void {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the dialog reads only this setting.
   const settings = { nativeChatRewindRestoresFiles: value } as GlobalSettings
-  useAppStore.setState({ settings, updateSettings })
+  useAppStore.setState({ settings, updateSettingsOrThrow })
 }
 
 async function openDialog(canRestoreFiles = true): Promise<{
@@ -46,7 +49,10 @@ function filesChecked(): boolean {
   return screen.getByRole('checkbox').getAttribute('aria-checked') === 'true'
 }
 
-beforeEach(() => updateSettings.mockClear())
+beforeEach(() => {
+  updateSettingsOrThrow.mockClear()
+  toastError.mockClear()
+})
 afterEach(cleanup)
 
 describe('rewind dialog file choice', () => {
@@ -70,7 +76,7 @@ describe('rewind dialog file choice', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Rewind' }))
 
     await expect(answer).resolves.toEqual({ confirmed: true, restoreFiles: false })
-    expect(updateSettings).toHaveBeenCalledWith({ nativeChatRewindRestoresFiles: false })
+    expect(updateSettingsOrThrow).toHaveBeenCalledWith({ nativeChatRewindRestoresFiles: false })
   })
 
   it('does not remember a choice from a canceled dialog', async () => {
@@ -80,7 +86,7 @@ describe('rewind dialog file choice', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
 
     await expect(answer).resolves.toEqual({ confirmed: false })
-    expect(updateSettings).not.toHaveBeenCalled()
+    expect(updateSettingsOrThrow).not.toHaveBeenCalled()
   })
 
   it('keeps the remembered choice when no file snapshot is available', async () => {
@@ -92,6 +98,33 @@ describe('rewind dialog file choice', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Rewind' }))
 
     await expect(answer).resolves.toEqual({ confirmed: true, restoreFiles: false })
-    expect(updateSettings).not.toHaveBeenCalled()
+    expect(updateSettingsOrThrow).not.toHaveBeenCalled()
+  })
+
+  it('saves a confirmed choice that matches the remembered one', async () => {
+    // Another chat may have saved a different choice after this dialog opened.
+    setRemembered(true)
+    const { answer } = await openDialog()
+    fireEvent.click(screen.getByRole('button', { name: 'Rewind chat & files' }))
+
+    await expect(answer).resolves.toEqual({ confirmed: true, restoreFiles: true })
+    expect(updateSettingsOrThrow).toHaveBeenCalledWith({ nativeChatRewindRestoresFiles: true })
+  })
+
+  it('reports a failed save and retries it from the toast', async () => {
+    setRemembered(true)
+    updateSettingsOrThrow.mockRejectedValueOnce(new Error('settings IPC failed'))
+    const { answer } = await openDialog()
+    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button', { name: 'Rewind' }))
+
+    await expect(answer).resolves.toEqual({ confirmed: true, restoreFiles: false })
+    await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1))
+    toastError.mock.calls[0][1].action.onClick()
+
+    expect(updateSettingsOrThrow).toHaveBeenCalledTimes(2)
+    await waitFor(() =>
+      expect(useAppStore.getState().settings?.nativeChatRewindRestoresFiles).toBe(false)
+    )
   })
 })
