@@ -76,11 +76,13 @@ async function isDesktopBridgeTabInWorkspace(
   }
   let result: unknown
   try {
+    const { attachmentId } = bridge.selectAttachment({ page })
     result = await bridge.forward(
       {
         method: 'browser.tabList',
         params: { worktree: `id:${expectedWorkspace}` },
-        workspaceId: expectedWorkspace
+        workspaceId: expectedWorkspace,
+        attachmentId
       },
       { timeoutMs: DESKTOP_BRIDGE_PAGE_CHECK_TIMEOUT_MS, signal }
     )

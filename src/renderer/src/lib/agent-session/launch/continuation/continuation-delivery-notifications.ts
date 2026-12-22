@@ -35,10 +35,7 @@ export function notifyStartUnconfirmed(
       }
     },
     action: {
-      label: translate(
-        'components.agentSessionContinuation.findTerminal',
-        'Find after reconnecting'
-      ),
+      label: translate('components.agentSessionContinuation.findTerminal', 'Find terminal'),
       onClick: async (event) => {
         event.preventDefault()
         if (pending || !receipt.findAfterReconnect) {

@@ -75,22 +75,31 @@ export function guardAgentCreate(
     }
     return call({ ...original, params: { ...original.params, clientOperationReplayOnly: true } })
   }
-  const replay = async (disconnected = false) => {
+  const replay = async (failureCode?: string) => {
     const original = dispatched
     dispatched = undefined
     if (!original) {
       return null
     }
     const paired = () => matchesWebSessionIntentOwner(owner)
-    const result = await lookup(original, paired).catch(() => null)
+    const result = await lookup(original, paired).catch(() => undefined)
     if (result?.ok) {
       return result
     }
+    // A connection loss can interrupt the capability probe or the lookup itself.
+    const code = result?.error.code ?? failureCode
+    const canRetryLookup =
+      result === undefined ||
+      code === 'runtime_manually_disconnected' ||
+      code === 'remote_runtime_unavailable' ||
+      code === 'runtime_timeout' ||
+      (result && isUnconfirmedAgentCreateFailure(result.error))
     if (
       handoffReceipt &&
       runtimeId &&
       owner.pairingRevision !== undefined &&
-      (disconnected || result?.error.code === 'runtime_manually_disconnected')
+      paired() &&
+      canRetryLookup
     ) {
       // Reconnection alone must never re-send a prompt or select a terminal.
       handoffReceipt.findAfterReconnect = async (eligible) => {
@@ -178,7 +187,7 @@ export function guardAgentCreate(
       throw error
     }
     // Never let a failed lookup authorize a legacy create or erase the original uncertainty.
-    const recovered = await replay(error.code === 'runtime_manually_disconnected')
+    const recovered = await replay(error.code)
     if (!recovered?.ok) {
       throw error
     }

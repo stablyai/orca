@@ -70,6 +70,7 @@ import {
   WorkerApprovalsUnsubscribeParams
 } from '../orchestration/orchestration-crew'
 import { PeerRunCancelParams } from '../orchestration/remote-owned-wire'
+import { RenewPhonePassParamsSchema } from '../phone-pass-contract'
 import {
   OrcadDeclareClientParamsSchema,
   OrcadPeerDesktopsParamsSchema
@@ -1015,6 +1016,7 @@ import {
   GitTaskFolderCommitMember,
   GitTaskFolderMember,
   GitTaskFolderMemberDiff,
+  GitTaskFolderPushMember,
   GitTaskFolderStatus
 } from './source-control/git-task-folder-params'
 import {
@@ -1981,6 +1983,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.taskFolderCommitMember': GitTaskFolderCommitMember,
   'git.taskFolderMemberDiff': GitTaskFolderMemberDiff,
   'git.taskFolderPushMember': GitTaskFolderMember,
+  'git.taskFolderPushReviewedMember': GitTaskFolderPushMember,
   'git.taskFolderStatus': GitTaskFolderStatus,
   'git.undoLocalBaseBranchSync': GitLocalBaseBranchSyncOperation,
   'git.unstage': GitFilePath,
@@ -2353,6 +2356,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'pairing.pairedDesktop.revokeMobile': PairedDesktopRevokeMobileParamsSchema,
   'pairing.provisionRelay': PairingProvisionRelayParamsSchema,
   'pairing.registerDeviceKey': RegisterDeviceKeyParamsSchema,
+  'pairing.renewPhonePass': RenewPhonePassParamsSchema,
   'pairing.revokeDevice': PairingRevokeDeviceParamsSchema,
   'plugins.catalogAdd': PluginCatalogAddParams,
   'plugins.catalogList': null,

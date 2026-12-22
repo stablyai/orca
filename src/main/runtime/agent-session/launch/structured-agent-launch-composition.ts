@@ -1,5 +1,7 @@
 // Compose shared admission, cwd, environment, visuals and child sealing; agent parts add only agent-specific inputs and never set cwd/sealed env.
 
+import type { StructuredLaunchRequest } from './structured-agent-account-route'
+import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { toolFreeSession, type ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import {
@@ -77,11 +79,12 @@ export type StructuredAgentLaunchSources = {
 }
 
 /** Resolve each input lazily once in agent-defined order; refusals before directory reads leave floating records unpinned. */
-export type StructuredAgentLaunchBasis = {
+export type StructuredAgentLaunchBasis = Pick<
+  StructuredLaunchRequest,
+  'start' | 'accountFence' | 'targetAccount'
+> & {
   /** Exists, belongs to this agent, runs on this host, and pins what this agent drives. */
   record: AgentSessionRecord
-  start?: StructuredLaunchRequest['start']
-  accountFence?: AgentSessionRecord['accountHome']
   launchDirectory(): Promise<string>
   baseEnvironment(): Promise<Record<string, string>>
   /** The user's overlay for this agent; empty when none. */
@@ -113,14 +116,7 @@ export type StructuredAgentLaunchBasis = {
   toolFree: boolean
 }
 
-export type StructuredLaunchRequest = {
-  identity: AgentSessionJournalIdentity
-  /** The reservation's token, which the seal hands the child. */
-  spawnToken: string
-  accountFence?: AgentSessionRecord['accountHome']
-  start?: { startedFor: string | undefined; passive: boolean; current: () => boolean }
-  permissionMode?: AgentChatPermissionChoice
-}
+export type { StructuredLaunchRequest } from './structured-agent-account-route'
 
 /** What the composition sets on a launch; an agent's part never does. */
 type ComposedLaunchFields = 'cwd' | 'env' | 'envToDelete' | 'commandEnv'
@@ -171,9 +167,7 @@ async function composedPart<L>(
   definition: StructuredAgentDefinition,
   sources: StructuredAgentLaunchSources,
   part: StructuredAgentLaunchPartResolver<L>,
-  input: Pick<StructuredLaunchRequest, 'identity' | 'permissionMode' | 'start' | 'accountFence'> & {
-    spawnToken?: string
-  }
+  input: Omit<StructuredLaunchRequest, 'spawnToken'> & { spawnToken?: string }
 ): Promise<
   StructuredAgentLaunchPart<L> & { cwd: string; explicitLaunchEnv: Record<string, string> }
 > {
@@ -198,6 +192,7 @@ async function composedPart<L>(
     record,
     start,
     accountFence,
+    ...(input.targetAccount ? { targetAccount: input.targetAccount } : {}),
     launchDirectory,
     baseEnvironment: () => environments.base(),
     launchEnv,
@@ -275,6 +270,9 @@ export function composeStructuredLaunch<L>(
 ): StructuredAgentLaunchResolver<L> {
   return async (input) => {
     const { identity, spawnToken } = input
+    if (input.targetAccount && (definition.agent !== 'claude' || !input.targetAccount.current())) {
+      throw launchAccountFencedError()
+    }
     const resolved = await composedPart(definition, sources, part, input)
     try {
       const record = admittedRecord(definition, sources.store, identity.sessionId)

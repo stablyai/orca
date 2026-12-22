@@ -9,6 +9,7 @@ import {
   type DeviceOrcaAccount,
   type PairedDeviceTypist
 } from './pairing/device-entry'
+import { AccountPhoneSessions } from './pairing/account-phone-sessions'
 import type { PairedDevicesChange } from './pairing/device-registry-store'
 import type { DeviceSelfRpcContext } from '../core'
 import { pairedDeviceTypistOf } from './pairing/paired-device-typist'
@@ -28,11 +29,17 @@ import { hostsRuntimeChildren } from './pairing/wsl-orcad-runtime-children'
 import { settleRemovedPairedClient } from '../../orchestration/federation/client-asks/client-ask-queue'
 import { sharedHostPhoneGrants } from '../../../ipc/runtime-environments/requests/runtime-environment-shared-hosts'
 import { forgetPairedDeviceBrowserTabs } from '../../browser/client-pages/client-hosted-browser-tab-records'
+import { forgetDesktopBrowserBridgeDevice } from '../../desktop-browser-bridge/desktop-browser-bridge-routing-state'
 
 // Why: below dispatch so a caller-bound RPC context can revoke and mint mobile devices.
 export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
   private onPushUnregisterQueued?: () => void
   private relayPhonesChangeQueued = false
+  protected readonly accountPhones = new AccountPhoneSessions({
+    phoneOf: (deviceId) => this.deviceRegistry?.getDevice(deviceId)?.accountPhone,
+    closeSockets: (ended) => this.mobileSocketWiring?.closeSockets(ended),
+    access: () => this.runtime.phoneAccess
+  })
 
   protected listPairingDevices(): PairingListDevicesResult {
     const devices = this.readPairingDevices()
@@ -185,6 +192,7 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
         // Asks this Orca's agents sent that computer under this pairing will not be answered.
         settleRemovedPairedClient(this.runtime, device)
         forgetPairedDeviceBrowserTabs(this.runtime, deviceId)
+        forgetDesktopBrowserBridgeDevice(this.runtime, deviceId)
       }
     }
     return true

@@ -25788,7 +25788,7 @@
       }
     },
     "agentSessionContinuation": {
-      "findTerminal": "Find after reconnecting",
+      "findTerminal": "Find terminal",
       "notLocated": "Could not locate the terminal. Check the original connection and workspace.",
       "located": "Check the recovered terminal. Paste the context only if it is missing.",
       "draftPending": "Orca pasted the context into the {{agent}} terminal in {{workspace}} but could not confirm submission. Check the draft and press Enter only if it is still waiting.",
@@ -36076,7 +36076,9 @@
     "expand": "Expand threads",
     "collapse": "Collapse threads",
     "reopen": "Reopen thread",
-    "markDone": "Mark as done",
+    "moveToDone": "Move to Done",
+    "finished": "Agent finished",
+    "finishedUnread": "Agent finished · Unread",
     "delete": "Delete thread",
     "deleteTitle": "Delete thread “{{title}}”?",
     "deleteClosed": "This removes the thread from the sidebar. Saved sessions and workspace files are kept.",
