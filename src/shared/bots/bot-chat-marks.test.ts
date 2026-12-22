@@ -7,6 +7,7 @@ import {
   withBotChatMark,
   type BotChatTreeChat
 } from './bot-chat-tree'
+import { botChatListView } from './bot-chat-tree-view'
 
 function chat(chatId: string, overrides: Partial<BotChatTreeChat> = {}): BotChatTreeChat {
   return {
@@ -86,5 +87,24 @@ describe('ordering marked chats', () => {
       'marked',
       'closed'
     ])
+  })
+})
+
+describe('the Chats tab page', () => {
+  it('keeps every marked chat shown, past the page size', () => {
+    const marked = Array.from({ length: 10 }, (_, index) => chat(`marked-${index}`))
+    const rest = Array.from({ length: 12 }, (_, index) => chat(`rest-${index}`))
+    const isMarked = (chatId: string): boolean => chatId.startsWith('marked-')
+    const view = botChatListView([...marked, ...rest], {
+      steps: 0,
+      query: '',
+      search: null,
+      isMarked
+    })
+    expect(ids(view.found.map((hit) => hit.chat))).toEqual([
+      ...ids(marked),
+      ...ids(rest.slice(0, 8))
+    ])
+    expect(view.older).toBe(4)
   })
 })

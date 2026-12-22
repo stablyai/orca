@@ -180,7 +180,7 @@ export function BotChatsTab({
   const held = ({ chatId }: { chatId: string }): boolean =>
     heldSends.some((send) => send.sessionId === chatId && send.state !== 'delivered')
   const { found, older, lastStep, onlyHome, noMatch, searchFailed, moreMatches, noneFromPick } =
-    botChatListView(chats, { steps, query, search, pick, held })
+    botChatListView(chats, { steps, query, search, pick, held, isMarked })
   const searchLabel = own
     ? t('bots.chats.searchOwn', 'Search your chats')
     : pickName
