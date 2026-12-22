@@ -89,11 +89,14 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
           ask={feedAskText(line.ask, t)}
           more={0}
           age={age}
+          agent={agent}
+          handlers={props.handlers}
           onPress={() => openAsk(line.ask)}
         />
       )
     }
     const { bot } = line
+    const botChat = line.more === 0 && line.first.kind === 'agent' ? line.first.row : undefined
     return (
       <MobileHomeFeedAskRow
         key={line.key}
@@ -108,6 +111,8 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
         ask={feedAskText(line.first, t)}
         more={line.more}
         age={age}
+        agent={botChat}
+        handlers={props.handlers}
         // Several asks: the bot's Items list, where all of them are; one: straight to it.
         onPress={() => openBotLine(line)}
       />
