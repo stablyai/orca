@@ -12,19 +12,17 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import type { QuiboOrgSummary } from '../../../../shared/quibo/control-room-types'
-import type { QuiboOpenSettings } from './use-quibo-settings-navigation'
+import type { QuiboOpenSettings, QuiboOrgPageId } from './use-quibo-settings-window'
 
 export type QuiboOrgHeaderProps = {
   orgs: readonly QuiboOrgSummary[]
   activeOrg: QuiboOrgSummary | null
   notionConnected: boolean
   appCount: number
-  /** Organisations are saved on this computer only, so a remote one has no page for them. */
-  orgSettingsAvailable: boolean
   onSelectOrg: (name: string) => void
   onOpenSettings: QuiboOpenSettings
+  onOpenOrgPage: (page: QuiboOrgPageId) => void
   onOpenApps: () => void
-  onOpenBudgets: () => void
 }
 
 const CHIP = 'rounded-full border px-1.5 py-px text-[11px] leading-4 whitespace-nowrap'
@@ -36,14 +34,16 @@ export function QuiboOrgHeader({
   activeOrg,
   notionConnected,
   appCount,
-  orgSettingsAvailable,
   onSelectOrg,
   onOpenSettings,
-  onOpenApps,
-  onOpenBudgets
+  onOpenOrgPage,
+  onOpenApps
 }: QuiboOrgHeaderProps): React.JSX.Element {
   const t = useTranslate()
   const name = activeOrg?.name ?? t('quibo.shell.sidebar.noOrganisation', 'No organisation')
+  // Without an organisation there is only the app's own page.
+  const openIntegrations = (): void =>
+    activeOrg ? onOpenOrgPage('integrations') : onOpenSettings('integrations')
   return (
     <div className="flex flex-col gap-1 border-b border-border p-2">
       <DropdownMenu modal={false}>
@@ -59,22 +59,24 @@ export function QuiboOrgHeader({
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-60">
-          {orgSettingsAvailable ? (
-            <DropdownMenuItem onSelect={() => onOpenSettings('plugins')}>
+          {activeOrg ? (
+            <DropdownMenuItem onSelect={() => onOpenOrgPage('overview')}>
               <Settings />
               {t('quibo.shell.orgMenu.settings', 'Org settings')}
             </DropdownMenuItem>
           ) : null}
-          <DropdownMenuItem onSelect={() => onOpenSettings('integrations')}>
+          <DropdownMenuItem onSelect={openIntegrations}>
             <Plug />
             {t('quibo.shell.orgMenu.integrations', 'Integrations')}
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => onOpenSettings('servers')}>
+          <DropdownMenuItem
+            onSelect={() => (activeOrg ? onOpenOrgPage('remote-hosts') : onOpenSettings('servers'))}
+          >
             <Server />
             {t('quibo.shell.orgMenu.remoteHosts', 'Remote hosts')}
           </DropdownMenuItem>
           {activeOrg ? (
-            <DropdownMenuItem onSelect={onOpenBudgets}>
+            <DropdownMenuItem onSelect={() => onOpenOrgPage('budgets')}>
               <Wallet />
               {t('quibo.shell.orgMenu.budgets', 'Budgets')}
             </DropdownMenuItem>
@@ -105,11 +107,7 @@ export function QuiboOrgHeader({
           </span>
         ) : null}
         {notionConnected ? (
-          <button
-            type="button"
-            onClick={() => onOpenSettings('integrations')}
-            className={CHIP_BUTTON}
-          >
+          <button type="button" onClick={openIntegrations} className={CHIP_BUTTON}>
             {t('quibo.shell.sidebar.notion', 'Notion')}
           </button>
         ) : null}

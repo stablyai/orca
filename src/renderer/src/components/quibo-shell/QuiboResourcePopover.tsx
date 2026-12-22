@@ -25,7 +25,11 @@ const BAR_BUTTON =
   'inline-flex min-w-0 items-center gap-1.5 rounded px-1.5 py-0.5 outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-accent'
 const PLAIN_TEXT = 'hover:text-foreground data-[state=open]:text-foreground'
 
-function Readings({ health }: { health: QuiboMachineHealth }): React.JSX.Element {
+export function QuiboComputerReadings({
+  health
+}: {
+  health: QuiboMachineHealth
+}): React.JSX.Element {
   const t = useTranslate()
   const unavailable = t('quibo.shell.health.unavailable', 'Unavailable')
   const low = hasRamPressure(health)
@@ -126,7 +130,7 @@ function ComputerRow({
         {selected ? <Check className="size-3.5 shrink-0" /> : null}
       </span>
       {entry === null ? null : entry.health ? (
-        <Readings health={entry.health} />
+        <QuiboComputerReadings health={entry.health} />
       ) : (
         <span className="text-2xs text-muted-foreground">
           {entry.healthChecking

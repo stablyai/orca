@@ -27,10 +27,9 @@ type QuiboShellContentProps = {
   factorySlot: React.JSX.Element
   appsSlot: React.JSX.Element
   automationsSlot: React.ReactNode
-  settingsSlot: React.ReactNode
 }
 
-// Agents, Apps, Automations and Settings work without an organisation, so they stay reachable.
+// Agents, Apps and Automations work without an organisation, so they stay reachable.
 const ORGANISATION_SECTIONS: ReadonlySet<QuiboSectionId> = new Set([
   'home',
   'needs-you',
@@ -55,8 +54,7 @@ export function QuiboShellContent({
   waitingAgentCount,
   factorySlot,
   appsSlot,
-  automationsSlot,
-  settingsSlot
+  automationsSlot
 }: QuiboShellContentProps): React.JSX.Element | null {
   const t = useTranslate()
   const showsWelcome = state.noOrganisation && ORGANISATION_SECTIONS.has(state.section)
@@ -155,9 +153,7 @@ export function QuiboShellContent({
     factorySlot
   ) : state.section === 'apps' ? (
     appsSlot
-  ) : state.section === 'automations' ? (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{automationsSlot}</div>
   ) : (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{settingsSlot}</div>
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{automationsSlot}</div>
   )
 }

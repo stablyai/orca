@@ -8,7 +8,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import type { QuiboOpenSettings } from './use-quibo-settings-navigation'
+import type { QuiboOpenSettings } from './use-quibo-settings-window'
 
 type QuiboPersonalMenuProps = {
   /** The selected computer answers. */

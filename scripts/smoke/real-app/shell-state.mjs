@@ -15,7 +15,7 @@ function readShellState() {
     org: current('quibo-org-tile-', 'true'),
     // Null while the sidebar is collapsed.
     nav: current('quibo-nav-', 'page'),
-    settings: Boolean(document.querySelector('[data-testid^="settings-page-"]'))
+    settings: Boolean(document.querySelector('[data-testid="quibo-settings-window"]'))
   }
 }
 
@@ -28,9 +28,17 @@ const PERSONAL_MENU = '[data-testid="quibo-personal-menu"]'
 /** Makes the sidebar usable. Resolves to a function that restores section, organisation and sidebar. */
 export async function openSidebar(page, timeoutMs) {
   const before = await page.evaluate(readShellState)
-  if (before.settings && before.org) {
-    // Selecting an organisation is what leaves Settings.
-    await click(page, `[data-testid="${before.org}"]`)
+  if (before.settings) {
+    await click(page, '[data-testid="quibo-settings-close"]')
+    // Settings with unsaved changes asks its user first, and the smoke must not answer for them.
+    const open = await waitUntilReady(
+      async () =>
+        (await page.evaluate(readShellState)).settings ? 'Settings did not close' : null,
+      timeoutMs
+    )
+    if (open) {
+      throw new Error(open)
+    }
   }
   const hasSidebar = () => page.evaluate((nav) => Boolean(document.querySelector(nav)), HOME_NAV)
   const collapsed = Boolean(

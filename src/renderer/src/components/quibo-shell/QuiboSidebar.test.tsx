@@ -40,11 +40,10 @@ describe('QuiboSidebar live agent counts', () => {
           orgs: [activeOrg],
           notionConnected: false,
           appCount: 0,
-          orgSettingsAvailable: true,
           onSelectOrg: vi.fn(),
           onOpenSettings: vi.fn(),
           onOpenApps: vi.fn(),
-          onOpenBudgets: vi.fn()
+          onOpenOrgPage: vi.fn()
         }}
         section="home"
         onSelectSection={vi.fn()}

@@ -954,6 +954,7 @@ import {
 } from './projects/repo-params'
 import {
   QuiboDecideApprovalParams,
+  QuiboGetOrgDirectoryParams,
   QuiboGetOrgSnapshotParams,
   QuiboGetRepeatedFailuresParams,
   QuiboGetTicketChangesParams,
@@ -2458,6 +2459,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'quibo.decideApproval': QuiboDecideApprovalParams,
   'quibo.getEvals': QuiboGetUsageParams,
   'quibo.getMachineHealth': null,
+  'quibo.getOrgDirectory': QuiboGetOrgDirectoryParams,
   'quibo.getOrgSnapshot': QuiboGetOrgSnapshotParams,
   'quibo.getRepeatedFailures': QuiboGetRepeatedFailuresParams,
   'quibo.getTicketChanges': QuiboGetTicketChangesParams,

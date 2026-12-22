@@ -1264,6 +1264,7 @@
     "quibo.decideApproval",
     "quibo.getEvals",
     "quibo.getMachineHealth",
+    "quibo.getOrgDirectory",
     "quibo.getOrgSnapshot",
     "quibo.getRepeatedFailures",
     "quibo.getTicketChanges",

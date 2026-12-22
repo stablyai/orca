@@ -40,6 +40,7 @@ import {
   NOTION_STEPS
 } from './quibo-cdp-smoke-notion.mjs'
 import { POLL_MS, sleep, waitUntilReady } from './quibo-cdp-smoke-ready.mjs'
+import { SETTINGS_STEPS, settingsStepExpressions } from './quibo-cdp-smoke-settings-steps.mjs'
 import { waitForPageTarget } from './quibo-cdp-smoke-targets.mjs'
 import { SWAP_STEP } from './quibo-cdp-smoke-swap-step.mjs'
 
@@ -70,17 +71,6 @@ export const LAYOUT_B_SECTIONS = [
   { id: 'automations', name: 'Automations', view: '[data-rail-page]', more: true }
 ]
 
-export const SETTINGS_STEPS = [
-  { name: 'Settings General', kind: 'settings', id: 'general', text: 'Workspace folder' },
-  { name: 'Settings Accounts', kind: 'settings', id: 'accounts', text: 'AI Accounts' },
-  {
-    name: 'Settings Remote servers',
-    kind: 'settings',
-    id: 'remote-hosts',
-    text: 'Remote Quibo servers'
-  }
-]
-
 export const LAYOUT_B_STEPS = [
   { name: 'Org rail', kind: 'org' },
   ...LAYOUT_B_SECTIONS.map((section) => ({ ...section, kind: 'nav' })),
@@ -92,7 +82,7 @@ export function layoutBSteps(machines, notion = false) {
     return LAYOUT_B_STEPS
   }
   return [
-    ...LAYOUT_B_STEPS.filter((step) => step.kind !== 'settings'),
+    ...LAYOUT_B_STEPS.filter((step) => !SETTINGS_STEPS.includes(step)),
     // Back to this computer before Settings and the next theme pass, or both would use the second.
     ...(notion
       ? NOTION_STEPS
@@ -228,16 +218,12 @@ const PENDING_TARGET = {
 }
 
 const MORE_TOGGLE = '[data-testid="quibo-nav-more"]'
-const PERSONAL_MENU = '[data-testid="quibo-personal-menu"]'
-
-const settingsRow = (step) => `document.querySelector('[data-testid="settings-page-${step.id}"]')`
 
 // Evaluates to null once the step can be clicked, otherwise to what it is still waiting for.
 export function buildTargetPendingExpression(step) {
-  if (step.kind === 'settings') {
-    return `${settingsRow(step)} || document.querySelector('${PERSONAL_MENU}')
-      ? null
-      : 'personal menu not found'`
+  const settings = settingsStepExpressions(step)
+  if (settings) {
+    return settings.targetPending
   }
   return `(() => {
     const failed = document.querySelector('[data-quibo-orgs-error]')
@@ -251,11 +237,9 @@ export function buildTargetPendingExpression(step) {
 
 // Evaluates to null once the step is selected with its data loaded, otherwise to what is pending.
 export function buildScreenPendingExpression(step) {
-  if (step.kind === 'settings') {
-    return `(() => {
-      if (!(${buildSelectedExpression(step)})) return 'did not become selected'
-      return document.body.innerText.includes(${JSON.stringify(step.text)}) ? null : 'page not rendered'
-    })()`
+  const settings = settingsStepExpressions(step)
+  if (settings) {
+    return settings.screenPending
   }
   return `(() => {
     if (!(${buildSelectedExpression(step)})) return 'did not become selected'
@@ -282,21 +266,9 @@ export function buildScreenPendingExpression(step) {
 }
 
 export function buildClickExpression(step) {
-  if (step.kind === 'settings') {
-    return `(async () => {
-      // Radix menus open on pointerdown, not on click.
-      if (!${settingsRow(step)}) document.querySelector('${PERSONAL_MENU}')?.dispatchEvent(
-        new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 })
-      )
-      const until = Date.now() + 10_000
-      while (!${settingsRow(step)}) {
-        if (Date.now() > until) return false
-        document.querySelector('[data-testid="quibo-personal-appearance"]')?.click()
-        await new Promise((resolve) => setTimeout(resolve, ${POLL_MS}))
-      }
-      ${settingsRow(step)}.click()
-      return true
-    })()`
+  const settings = settingsStepExpressions(step)
+  if (settings) {
+    return settings.click
   }
   if (step.kind === 'machine') {
     return buildSelectComputerExpression(step)
@@ -344,9 +316,6 @@ export function buildClickExpression(step) {
 }
 
 export function buildSelectedExpression(step) {
-  if (step.kind === 'settings') {
-    return `${settingsRow(step)}?.getAttribute('aria-current') === 'page'`
-  }
   if (step.kind === 'machine') {
     return `document.querySelector(${JSON.stringify(COMPUTER_SWITCHER)})?.textContent.endsWith(${JSON.stringify(`· ${step.subtitle}`)})`
   }

@@ -106,7 +106,7 @@ function ClaudeQuota({
   )
 }
 
-function Totals({ report }: { report: QuiboUsageReady }): React.JSX.Element {
+export function QuiboUsageTotals({ report }: { report: QuiboUsageReady }): React.JSX.Element {
   const t = useTranslate()
   const total = totalUsage(report)
   const figures: [string, React.ReactNode][] = [
@@ -182,12 +182,13 @@ type ComputerCostsProps = {
   entry: QuiboPipelineComputer
   orgName: string
   period: QuiboUsagePeriod
-  grouping: QuiboUsageGrouping
+  /** Absent shows the totals only. */
+  grouping?: QuiboUsageGrouping
   refreshCount: number
-  onFindInPipeline: (search: string) => void
+  onFindInPipeline?: (search: string) => void
 }
 
-function ComputerCosts({
+export function QuiboComputerCosts({
   entry,
   orgName,
   period,
@@ -267,14 +268,16 @@ function ComputerCosts({
   }
   return (
     <>
-      <Totals report={report} />
-      <QuiboUsageTable
-        key={`${period} ${grouping}`}
-        groups={sortUsage(report, grouping)}
-        grouping={grouping}
-        tickets={entry.snapshot?.tickets ?? []}
-        onFindInPipeline={onFindInPipeline}
-      />
+      <QuiboUsageTotals report={report} />
+      {grouping && onFindInPipeline ? (
+        <QuiboUsageTable
+          key={`${period} ${grouping}`}
+          groups={sortUsage(report, grouping)}
+          grouping={grouping}
+          tickets={entry.snapshot?.tickets ?? []}
+          onFindInPipeline={onFindInPipeline}
+        />
+      ) : null}
       {grouping === 'model' ? (
         <p className="text-xs text-muted-foreground">
           {t(
@@ -377,7 +380,7 @@ export function QuiboCostsTab({
           {several ? (
             <h2 className="mt-2 text-sm font-semibold">{formatComputerName(entry.name)}</h2>
           ) : null}
-          <ComputerCosts
+          <QuiboComputerCosts
             entry={entry}
             orgName={activeOrg.name}
             period={period}

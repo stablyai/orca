@@ -301,3 +301,45 @@ export const QuiboFailureReportSchema = lazyZodSchema(() =>
     z.object({ status: z.literal('unavailable'), error: z.string() })
   ])
 )
+
+export const QuiboOrgMembersSchema = lazyZodSchema(() =>
+  z.array(z.object({ id: z.string(), name: z.string(), role: z.string() }))
+)
+
+export const QuiboOrgWorkflowsSchema = lazyZodSchema(() =>
+  z.array(
+    z.object({
+      name: z.string(),
+      disabled: z.boolean().optional(),
+      steps: z.array(
+        z.object({
+          name: z.string(),
+          // A step without a kind is an agent's.
+          kind: z.string().optional(),
+          needsApproval: z.boolean().optional()
+        })
+      )
+    })
+  )
+)
+
+/** Who and what an engine knows, read-only. A null part could not be read or may not be seen. */
+export const QuiboOrgDirectorySchema = lazyZodSchema(() =>
+  z.discriminatedUnion('status', [
+    z.object({
+      status: z.literal('ready'),
+      identity: z
+        .object({
+          name: z.string().nullable(),
+          kind: z.string().nullable(),
+          role: z.string().nullable()
+        })
+        .nullable(),
+      members: QuiboOrgMembersSchema.nullable(),
+      workflows: QuiboOrgWorkflowsSchema.nullable()
+    }),
+    /** The computer does not have this call yet. */
+    z.object({ status: z.literal('needs-update') }),
+    z.object({ status: z.literal('unavailable'), error: z.string() })
+  ])
+)

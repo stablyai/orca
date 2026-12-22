@@ -1,0 +1,193 @@
+import { defineFixture, type ComponentFixture } from '../../component-fixtures/component-fixture'
+import type {
+  QuiboOrgDirectory,
+  QuiboOrgSnapshot,
+  QuiboOrgSummary,
+  QuiboUsageReport
+} from '../../../../shared/quibo/control-room-types'
+import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import { appStoreActions } from '@/store/actions'
+import { QuiboShell } from './QuiboShell'
+import {
+  AT,
+  FACTORY_SETTINGS,
+  HEALTH,
+  ORG,
+  SNAPSHOT,
+  settled,
+  stubShell,
+  waitFor
+} from './quibo-shell.test-fixture'
+import type { QuiboOrgPageId } from './use-quibo-settings-window'
+
+const ACME: QuiboOrgSummary = { ...ORG, stableId: 'org-a1' }
+
+const ACME_SNAPSHOT: QuiboOrgSnapshot = {
+  ...SNAPSHOT,
+  org: ACME,
+  unread: [],
+  machines: [
+    {
+      id: 'studio',
+      name: 'studio',
+      online: true,
+      runAgents: true,
+      maxConcurrent: 2,
+      lastSeenAt: AT
+    },
+    {
+      id: 'attic',
+      name: 'attic',
+      online: false,
+      runAgents: false,
+      maxConcurrent: 1,
+      lastSeenAt: AT
+    }
+  ]
+}
+
+const DIRECTORY: QuiboOrgDirectory = {
+  status: 'ready',
+  identity: { name: 'Ada Sample', kind: 'person', role: 'owner' },
+  members: [
+    { id: 'm-1', name: 'Ada Sample', role: 'owner' },
+    { id: 'm-2', name: 'Build runner', role: 'cloud-runner' }
+  ],
+  workflows: [
+    {
+      name: 'feature',
+      steps: [
+        { name: 'plan', needsApproval: true },
+        { name: 'implement' },
+        { name: 'test', kind: 'check' },
+        { name: 'review' }
+      ]
+    },
+    { name: 'release', disabled: true, steps: [{ name: 'ship', kind: 'person' }] }
+  ]
+}
+
+const WEEK = {
+  key: '2025-12-29',
+  sessions: 14,
+  unknownSessions: 1,
+  cost: 23.4,
+  tokens: { input: 420_000, output: 96_000, cacheRead: 5_100_000, cacheWrite: 640_000 }
+}
+const USAGE: QuiboUsageReport = {
+  status: 'ready',
+  currency: 'USD',
+  ticket: [],
+  agent: [],
+  model: [],
+  week: [WEEK]
+}
+
+const ACCOUNTS = {
+  claude: {
+    accounts: [{ id: 'c1', email: 'ada@acme.example' }],
+    activeAccountId: 'c1'
+  },
+  codex: { accounts: [], activeAccountId: null }
+}
+
+const SAVED = [
+  { name: ACME.name, engineUrl: ACME.engineUrl, engineTokenFile: '/home/fixture/acme.token' }
+]
+
+type Options = {
+  orgs?: QuiboOrgSummary[]
+  directory?: QuiboOrgDirectory
+  saved?: boolean
+  width?: number
+}
+
+function settingsWindow(
+  interact: ComponentFixture['interact'],
+  { orgs = [ACME], directory = DIRECTORY, saved = true, width = 1280 }: Options = {}
+): ComponentFixture {
+  return defineFixture({
+    width,
+    store: { settings: getDefaultSettings('/home/fixture') },
+    setup: stubShell(
+      async () => orgs,
+      { ...ACME_SNAPSHOT, org: orgs[0] },
+      HEALTH,
+      {
+        'quibo.getOrgDirectory': directory,
+        'quibo.getUsage': USAGE,
+        'accounts.list': ACCOUNTS,
+        'notion.status': { connected: false, workspace: null, scope: 'own' }
+      },
+      {
+        ...FACTORY_SETTINGS,
+        values: { ...FACTORY_SETTINGS.values, organisations: saved ? JSON.stringify(SAVED) : '' }
+      }
+    ),
+    interact,
+    render: () => (
+      <div className="flex h-[800px]">
+        <QuiboShell
+          renderTerminalSlot={() => null}
+          automationsSlot={null}
+          settingsSlot={
+            <div className="p-6 text-sm text-muted-foreground">Orca&apos;s Settings</div>
+          }
+        />
+      </div>
+    )
+  })
+}
+
+async function openMenuItem(label: string): Promise<void> {
+  await settled()
+  const trigger = await waitFor('[data-testid="quibo-org-menu"]')
+  trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+  await waitFor('[role="menu"]')
+  const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+    (entry) => entry.innerText.trim() === label
+  )
+  if (!item) {
+    throw new Error(`No menu item ${label}`)
+  }
+  item.click()
+  await waitFor('[data-testid="quibo-settings-window"]')
+}
+
+const openPage =
+  (page: QuiboOrgPageId, ready = '[data-testid="quibo-org-page"] [data-settings-row]') =>
+  async (): Promise<void> => {
+    await openMenuItem('Org settings')
+    ;(await waitFor(`[data-testid="quibo-org-page-${page}"]`)).click()
+    await waitFor(`[data-testid="quibo-org-page-${page}"][aria-current="page"]`)
+    await waitFor(ready)
+  }
+
+export const overHome = settingsWindow(async () => {
+  await openMenuItem('Org settings')
+  await waitFor('[data-testid="quibo-org-page-members"]')
+})
+export const integrations = settingsWindow(
+  openPage('integrations', '[data-testid="quibo-org-page"] input')
+)
+export const remoteHosts = settingsWindow(
+  openPage('remote-hosts', '[data-testid="quibo-org-host"] .grid')
+)
+export const budgets = settingsWindow(openPage('budgets', '[data-testid="quibo-costs-totals"]'))
+export const workflows = settingsWindow(openPage('workflows'))
+export const members = settingsWindow(openPage('members'))
+
+/** An older Quibo on the computer, an engine that is away and nothing saved here. */
+export const olderComputer = settingsWindow(openPage('overview'), {
+  directory: { status: 'needs-update' },
+  saved: false
+})
+export const engineOffline = settingsWindow(openPage('budgets', '[role="status"]'), {
+  orgs: [{ ...ACME, online: false, error: 'The engine did not answer.' }]
+})
+
+export const appSettings = settingsWindow(async () => {
+  await settled()
+  appStoreActions.openSettingsPage()
+  await waitFor('[data-testid="quibo-settings-window"]')
+})

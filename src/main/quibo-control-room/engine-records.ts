@@ -9,7 +9,8 @@ export const EngineConnectInfoSchema = lazyZodSchema(() =>
       .object({
         kind: z.string().nullish(),
         role: z.string().nullish(),
-        machineId: z.string().nullish()
+        machineId: z.string().nullish(),
+        memberId: z.string().nullish()
       })
       .nullish()
   })

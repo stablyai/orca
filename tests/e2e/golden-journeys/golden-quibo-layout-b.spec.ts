@@ -77,6 +77,24 @@ test('Layout B: control room, launch from Tasks, resume and approve in Needs you
       await expect(needsYou.getByText('Merge PR #42 into main')).toBeHidden()
       await expect(needsYou.getByText('Nothing needs you right now')).toBeVisible()
     })
+
+    await test.step('Settings opens over the screen and closes back to it', async () => {
+      const settings = page.getByTestId('quibo-settings-window')
+      const orgMenu = page.getByTestId('quibo-org-menu')
+      await orgMenu.click()
+      await page.getByRole('menuitem', { name: 'Org settings' }).click()
+      await expect(settings.getByTestId('quibo-org-page')).toContainText('Engine online')
+      await settings.getByRole('radio', { name: 'App settings' }).click()
+      await expect(settings.getByTestId('settings-page-general')).toHaveAttribute(
+        'aria-current',
+        'page'
+      )
+      await expect(needsYou).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(settings).toBeHidden()
+      await expect(needsYou.getByText('Nothing needs you right now')).toBeVisible()
+      await expect(orgMenu).toBeFocused()
+    })
   } finally {
     await session.dispose(app)
     engine.closeAllConnections()

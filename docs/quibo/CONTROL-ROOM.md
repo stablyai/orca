@@ -9,12 +9,12 @@ The screenshots use invented data.
 
 ## The window
 
-| Area                | What it does                                                                                                                    |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Top bar             | Search with **Jump to…** or `Cmd+K` (`Ctrl+K` on Windows and Linux), and the [bell](#bell).                                     |
-| Org rail (far left) | One tile per organisation. An amber number means that many items need you. **+** adds an organisation; the gear opens Settings. |
-| Sidebar             | The screens of the organisation. Hide or show it with `Cmd+B` (`Ctrl+B`).                                                       |
-| Status bar (bottom) | Short live facts, and the [computer list](#switch-computer). Click one to open its screen.                                      |
+| Area                | What it does                                                                                                                                  |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Top bar             | Search with **Jump to…** or `Cmd+K` (`Ctrl+K` on Windows and Linux), and the [bell](#bell).                                                   |
+| Org rail (far left) | One tile per organisation. An amber number means that many items need you. **+** adds an organisation; the menu at the bottom opens Settings. |
+| Sidebar             | The screens of the organisation. Hide or show it with `Cmd+B` (`Ctrl+B`).                                                                     |
+| Status bar (bottom) | Short live facts, and the [computer list](#switch-computer). Click one to open its screen.                                                    |
 
 Data refreshes about every 10 seconds, and more slowly when the window is not in focus. **Refresh**
 updates it now.
@@ -184,7 +184,17 @@ Jobs that run on a schedule. Press **New Automation** or start from a template. 
 
 ### Settings
 
-Open it with the gear at the bottom of the org rail. **Back to app** returns you.
+Open it from the menu at the bottom of the org rail, from the organisation menu, or with `Cmd+,`
+(`Ctrl+,`). It opens as a window over the current screen. Close it with **X**, `Esc` or a click
+outside. If you have unsaved changes, it asks first.
+
+The switch at the top has two sides. The first has the name of the organisation:
+
+- **Overview**: its engine and who you are signed in as.
+- **Integrations**, **Remote hosts** and **Budgets**: what this organisation uses now.
+- **Workflows** and **Members & roles**: read-only. You see them only if the engine sends them.
+
+**App settings** has the settings of the app on this computer:
 
 - **Plugins > Quibo Factory**: the organisations and their engines.
 - **AI Provider Accounts**: agent accounts and usage limits.

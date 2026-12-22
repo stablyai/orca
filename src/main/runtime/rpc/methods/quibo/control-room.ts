@@ -1,5 +1,6 @@
 import {
   QuiboDecideApprovalParams,
+  QuiboGetOrgDirectoryParams,
   QuiboGetOrgSnapshotParams,
   QuiboGetRepeatedFailuresParams,
   QuiboGetTicketChangesParams,
@@ -18,6 +19,7 @@ import {
   launchQuiboTicket
 } from '../../../../quibo-control-room/control-room-service'
 import { listQuiboCloudSessions } from '../../../../quibo-control-room/cloud-sessions/cloud-session-service'
+import { getQuiboOrgDirectory } from '../../../../quibo-control-room/org-directory'
 import { startQuiboEvaluation } from '../../../../quibo-control-room/org-evaluation'
 import { getQuiboRepeatedFailures } from '../../../../quibo-control-room/org-failures'
 import { getQuiboEvals, getQuiboUsage } from '../../../../quibo-control-room/org-usage'
@@ -43,6 +45,13 @@ export const QUIBO_CONTROL_ROOM_METHODS = [
     share: 'not-shared',
     params: QuiboGetOrgSnapshotParams,
     handler: async (params, { runtime }) => getQuiboOrgSnapshot(params.orgName, runtime)
+  }),
+  defineMethod({
+    name: 'quibo.getOrgDirectory',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: QuiboGetOrgDirectoryParams,
+    handler: async ({ orgName }) => getQuiboOrgDirectory(orgName)
   }),
   defineMethod({
     name: 'quibo.getUsage',

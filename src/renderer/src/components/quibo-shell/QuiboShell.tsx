@@ -17,6 +17,7 @@ import { openCheckedUrl } from './quibo-https-url'
 import { resolveLiveAgentCount } from './quibo-live-agent-count'
 import { sectionToTopLevelView } from './quibo-section-view'
 import { sessionTicketSlug } from './quibo-session-ticket'
+import { QuiboSettingsWindow } from './QuiboSettingsWindow'
 import { QuiboShellContent } from './QuiboShellContent'
 import { QuiboSidebar } from './QuiboSidebar'
 import { QuiboStatusBar } from './QuiboStatusBar'
@@ -28,8 +29,7 @@ import { useQuiboAddOrganisation } from './use-quibo-add-organisation'
 import { useQuiboAttention } from './use-quibo-attention'
 import { useQuiboCloudSessions } from './use-quibo-cloud-sessions'
 import { useQuiboOrgNotion } from './use-quibo-org-notion'
-import { useQuiboSettingsNavigation } from './use-quibo-settings-navigation'
-import { useQuiboSettingsReturn } from './use-quibo-settings-return'
+import { useQuiboSettingsWindow } from './use-quibo-settings-window'
 import { useQuiboShellState } from './use-quibo-shell-state'
 import { useQuiboSidebarCollapsed } from './use-quibo-sidebar-collapsed'
 
@@ -60,16 +60,9 @@ export function QuiboShell({
   const repos = useAppStoreKey('repos')
   const worktreesByRepo = useAppStoreKey('worktreesByRepo')
   const activeWorktreeId = useAppStoreKey('activeWorktreeId')
-  const activeView = useAppStoreKey('activeView')
   const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useQuiboSidebarCollapsed()
-  useQuiboSettingsReturn(state.section, activeView, setSection)
-  const openSettings = useQuiboSettingsNavigation(state.section, state.target, setSection)
-  const selectOrg = (name: string): void => {
-    state.selectOrg(name)
-    if (state.section === 'settings') {
-      setSection('home')
-    }
-  }
+  const settingsWindow = useQuiboSettingsWindow(state.target, state.activeOrg !== null)
+  const { open: settingsOpen, openSettings, openOrgPage } = settingsWindow
 
   // Build projects & session tabs from the selected computer's repos/worktrees + engine snapshot.
   const hostRepos = useMemo(() => {
@@ -222,6 +215,10 @@ export function QuiboShell({
 
   // Keep the underlying workspace view in sync so Terminal sees clean hidden -> visible transitions.
   useEffect(() => {
+    // Orca's view stays on Settings while its window is open; closing runs this again.
+    if (settingsOpen) {
+      return
+    }
     appStoreActions.setActiveView(agentsVisible ? 'terminal' : sectionToTopLevelView(state.section))
     if (!agentsVisible) {
       return
@@ -230,7 +227,7 @@ export function QuiboShell({
     if (first && !sessionTabs.some((t) => t.id === activeWorktreeId)) {
       appStoreActions.setActiveWorktree(first.id)
     }
-  }, [agentsVisible, state.section, sessionTabs, activeWorktreeId])
+  }, [agentsVisible, settingsOpen, state.section, sessionTabs, activeWorktreeId])
 
   // Trigger a fit/paint pass after Agents becomes visible so xterm paints immediately on first open.
   useEffect(() => {
@@ -302,26 +299,25 @@ export function QuiboShell({
           orgs={state.orgs}
           loading={state.orgsLoading && !state.orgsError}
           activeOrgName={state.activeOrg?.name ?? null}
-          onSelectOrg={selectOrg}
+          onSelectOrg={state.selectOrg}
           addActions={addOrganisation.actions}
           addButtonRef={addOrganisation.addButtonRef}
           online={state.activeComputer.online}
           onOpenSettings={openSettings}
-          settingsActive={state.section === 'settings'}
+          settingsActive={settingsOpen}
         />
 
-        {!sidebarCollapsed && state.section !== 'settings' ? (
+        {!sidebarCollapsed ? (
           <QuiboSidebar
             activeOrg={state.activeOrg}
             header={{
               orgs: state.orgs,
               notionConnected,
               appCount: projects.length,
-              orgSettingsAvailable: Boolean(addOrganisation.actions.connectOrganisation),
-              onSelectOrg: selectOrg,
+              onSelectOrg: state.selectOrg,
               onOpenSettings: openSettings,
-              onOpenApps: () => setSection('apps'),
-              onOpenBudgets: () => openFactory('costs')
+              onOpenOrgPage: openOrgPage,
+              onOpenApps: () => setSection('apps')
             }}
             section={state.section}
             onSelectSection={state.setSection}
@@ -374,7 +370,6 @@ export function QuiboShell({
               />
             }
             automationsSlot={automationsSlot}
-            settingsSlot={settingsSlot}
           />
           <div
             className={agentsVisible ? 'flex min-h-0 flex-1 overflow-hidden' : 'hidden'}
@@ -419,6 +414,13 @@ export function QuiboShell({
         onRefresh={() => void state.refreshAll()}
       />
       <QuiboAddOrganisationDialogs add={addOrganisation} />
+      <QuiboSettingsWindow
+        window={settingsWindow}
+        state={state}
+        notion={orgNotion}
+        settingsSlot={settingsSlot}
+        onOpenCosts={() => openFactory('costs')}
+      />
     </div>
   )
 }

@@ -99,7 +99,10 @@ export type OrgsAnswer = () => Promise<QuiboOrgSummary[]>
 export function stubShell(
   listOrgs: OrgsAnswer,
   snapshot = SNAPSHOT,
-  health?: QuiboMachineHealth
+  health?: QuiboMachineHealth,
+  /** More answers by method. */
+  extra: Readonly<Record<string, unknown>> = {},
+  factorySettings = FACTORY_SETTINGS
 ): () => void {
   return () => {
     const { runtime, runtimeEnvironments, plugins } = window.api
@@ -111,7 +114,7 @@ export function stubShell(
             ? snapshot
             : method === 'quibo.getMachineHealth'
               ? health
-              : undefined
+              : extra[method]
       return result === undefined
         ? {
             id: 'fixture',
@@ -130,7 +133,7 @@ export function stubShell(
       plugins: {
         ...plugins,
         getSettings: async ({ pluginKey }: { pluginKey: string }) =>
-          pluginKey === QUIBO_FACTORY_PLUGIN_KEY ? FACTORY_SETTINGS : null
+          pluginKey === QUIBO_FACTORY_PLUGIN_KEY ? factorySettings : null
       }
     })
   }

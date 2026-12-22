@@ -4,6 +4,7 @@ import {
   QuiboEvalsReportSchema,
   QuiboFailureReportSchema,
   QuiboMachineHealthSchema,
+  QuiboOrgDirectorySchema,
   QuiboOrgSnapshotSchema,
   QuiboOrgSummarySchema,
   QuiboUsageReportSchema
@@ -18,6 +19,7 @@ import type {
   QuiboEvalsReport,
   QuiboFailureReport,
   QuiboMachineHealth,
+  QuiboOrgDirectory,
   QuiboOrgSnapshot,
   QuiboOrgSummary,
   QuiboUsageReport
@@ -51,6 +53,21 @@ const ClaudeLimitsReplySchema = lazyZodSchema(() =>
       })
       .nullish()
   })
+)
+
+const ManagedAccountsSchema = lazyZodSchema(() =>
+  z
+    .object({
+      accounts: z.array(z.object({ id: z.string(), email: z.string() })),
+      activeAccountId: z.string().nullable(),
+      systemDefaultEmail: z.string().optional(),
+      systemDefault: z.object({ email: z.string().nullable() }).optional().catch(undefined)
+    })
+    .nullish()
+    .catch(null)
+)
+const ActiveAccountsReplySchema = lazyZodSchema(() =>
+  z.object({ claude: ManagedAccountsSchema, codex: ManagedAccountsSchema })
 )
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -124,6 +141,22 @@ export async function getQuiboRepeatedFailuresRpc(
   } catch (error) {
     if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
       return { status: 'needs-update', part: 'computer' }
+    }
+    throw error
+  }
+}
+
+export async function getQuiboOrgDirectoryRpc(
+  target: RuntimeClientTarget,
+  orgName: string
+): Promise<QuiboOrgDirectory> {
+  try {
+    return QuiboOrgDirectorySchema.parse(
+      await callRuntimeRpc<unknown>(target, 'quibo.getOrgDirectory', { orgName }, READ_TIMEOUT)
+    )
+  } catch (error) {
+    if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+      return { status: 'needs-update' }
     }
     throw error
   }
@@ -245,4 +278,20 @@ export async function getQuiboClaudeLimitsRpc(
       weeklyReset: null
     }
   }
+}
+
+export type QuiboActiveAccounts = { claude: string | null; codex: string | null }
+
+/** The accounts new agents on a computer start with. Null is unknown. */
+export async function getQuiboActiveAccountsRpc(
+  target: RuntimeClientTarget
+): Promise<QuiboActiveAccounts> {
+  const reply = ActiveAccountsReplySchema.parse(
+    await callRuntimeRpc<unknown>(target, 'accounts.list', { refreshUsage: false }, READ_TIMEOUT)
+  )
+  const activeEmail = (state: (typeof reply)['claude']): string | null =>
+    (state?.activeAccountId
+      ? state.accounts.find(({ id }) => id === state.activeAccountId)?.email
+      : (state?.systemDefaultEmail ?? state?.systemDefault?.email)) ?? null
+  return { claude: activeEmail(reply.claude), codex: activeEmail(reply.codex) }
 }

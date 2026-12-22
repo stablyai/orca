@@ -318,11 +318,10 @@ function Sample({
           orgs: [activeOrg],
           notionConnected: false,
           appCount: 0,
-          orgSettingsAvailable: false,
           onSelectOrg: () => {},
           onOpenSettings: () => {},
           onOpenApps: () => {},
-          onOpenBudgets: () => {}
+          onOpenOrgPage: () => {}
         }}
         section="factory"
         onSelectSection={() => {}}

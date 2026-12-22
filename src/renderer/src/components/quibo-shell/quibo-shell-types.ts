@@ -15,7 +15,6 @@ export type QuiboSectionId =
   | 'factory'
   | 'apps'
   | 'automations'
-  | 'settings'
 
 export type QuiboComputerConnection = 'connected' | 'connecting' | 'reconnecting' | 'offline'
 export type QuiboComputerTransport =

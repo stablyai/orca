@@ -5,7 +5,7 @@ import type { QuiboOrgSummary } from '../../../../shared/quibo/control-room-type
 import { QuiboAddOrganisationMenu } from './QuiboAddOrganisationMenu'
 import { QuiboPersonalMenu } from './QuiboPersonalMenu'
 import type { QuiboAddActions } from './use-quibo-add-organisation'
-import type { QuiboOpenSettings } from './use-quibo-settings-navigation'
+import type { QuiboOpenSettings } from './use-quibo-settings-window'
 
 type QuiboOrgRailProps = {
   orgs: readonly QuiboOrgSummary[]
