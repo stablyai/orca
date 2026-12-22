@@ -66,7 +66,7 @@ export function usageGroupingLabel(grouping: QuiboUsageGrouping, t: Translate): 
   }
 }
 
-function GroupName({
+export function UsageGroupName({
   groupKey,
   grouping,
   ticket,
@@ -74,8 +74,8 @@ function GroupName({
 }: {
   groupKey: string | null
   grouping: QuiboUsageGrouping
-  ticket: QuiboEngineTicket | undefined
-  onFindInPipeline: (search: string) => void
+  ticket?: QuiboEngineTicket
+  onFindInPipeline?: (search: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -104,7 +104,7 @@ function GroupName({
       variant="link"
       size="inlineText"
       className="max-w-full min-w-0"
-      onClick={() => onFindInPipeline(ticket.title)}
+      onClick={() => onFindInPipeline?.(ticket.title)}
     >
       <span className="flex min-w-0 items-center gap-2 font-normal">
         <span className="shrink-0 font-mono text-muted-foreground">{ticket.cardId}</span>
@@ -172,7 +172,7 @@ export function QuiboUsageTable({
               >
                 <td className="max-w-0 px-3 py-2">
                   <div className="flex min-w-0">
-                    <GroupName
+                    <UsageGroupName
                       groupKey={group.key}
                       grouping={grouping}
                       ticket={group.key === null ? undefined : ticketById.get(group.key)}

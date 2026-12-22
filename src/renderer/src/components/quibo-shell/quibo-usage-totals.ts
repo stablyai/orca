@@ -4,7 +4,7 @@ import type {
   QuiboUsageReady
 } from '../../../../shared/quibo/control-room-types'
 
-export type QuiboUsagePeriod = 'this-week' | 'four-weeks' | 'all'
+export type QuiboUsagePeriod = 'this-week' | 'four-weeks' | 'twelve-weeks' | 'all'
 
 const DAY_MS = 86_400_000
 
@@ -15,7 +15,7 @@ export function usagePeriodStart(period: QuiboUsagePeriod, now: Date): string | 
   }
   const daysSinceMonday = (now.getUTCDay() + 6) % 7
   const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
-  const earlierWeeks = period === 'four-weeks' ? 3 : 0
+  const earlierWeeks = { 'this-week': 0, 'four-weeks': 3, 'twelve-weeks': 11 }[period]
   return new Date(today - (daysSinceMonday + earlierWeeks * 7) * DAY_MS).toISOString()
 }
 

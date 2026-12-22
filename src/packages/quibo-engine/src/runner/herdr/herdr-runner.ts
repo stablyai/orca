@@ -10,6 +10,7 @@ import {
   type SessionState
 } from '../../contracts'
 import { stopSessionLeftovers } from '../leftover-processes'
+import { endPermissionWait, mayStillClear } from '../permission-grace'
 import { keepResult, runUsageOf } from '../session-usage'
 import { waitingRun } from '../orca/agent-question'
 import { writeDefinitions } from '../orca/definition-files'
@@ -203,7 +204,11 @@ export function createHerdrRunnerWith(
     }
     if (agent?.agent_status === 'blocked') {
       const { summary, pending } = await reportOf(record)
-      return waitingRun({ lastAssistantMessage: summary, ...pending })
+      const waiting = { lastAssistantMessage: summary, ...pending }
+      return (await mayStillClear(setup(), record, waiting)) ? null : waitingRun(waiting)
+    }
+    if (agent) {
+      await endPermissionWait(setup(), record)
     }
     if (state !== 'dead') {
       return null

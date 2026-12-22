@@ -2,8 +2,8 @@ import { execFileSync } from 'node:child_process'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { RunRequest } from '../../contracts'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { RunnerHost, RunOutcome, RunRequest, RunSession } from '../../contracts'
 import { execProcess, type Exec } from './orca-cli'
 import { createOrcaRunnerWith } from './orca-runner'
 
@@ -51,10 +51,10 @@ const exec: Exec = async (program, args, cwd) => {
   return { code: 0, stdout: JSON.stringify({ ok: true, result: results[command] }) }
 }
 
-const runner = () => {
+const runner = (run: Exec = exec) => {
   const options = { orcaRunner: { stateDir: join(root, 'state'), pollMs: 5 } }
   const config = { dsn: '', host: '127.0.0.1', port: 0, runner: 'orca' as const, options }
-  return createOrcaRunnerWith({ config, definitions: { enabled: async () => [] } }, exec)
+  return createOrcaRunnerWith({ config, definitions: { enabled: async () => [] } }, run)
 }
 
 function request(overrides: Partial<RunRequest> = {}): RunRequest {
@@ -101,12 +101,86 @@ beforeEach(async () => {
   orcaCalls = []
 })
 
-afterEach(() => rm(root, { recursive: true, force: true }))
+afterEach(() => {
+  vi.restoreAllMocks()
+  return rm(root, { recursive: true, force: true })
+})
+
+describe('a permission prompt', () => {
+  const blocked = (toolInput: string) => {
+    agentState = 'blocked'
+    agentFields = { toolName: 'Bash', toolInput }
+  }
+  let now: number
+  const at = (time: string) => (now = Date.parse(`2026-01-01T${time}Z`))
+
+  /** Follows a run; each call gives how it ended, or null if a poll of the current state went by. */
+  const follow = (host: RunnerHost, session: RunSession) => {
+    let ended: RunOutcome | null = null
+    void host.outcome(session).then((outcome) => (ended = outcome))
+    return async () => {
+      const polls = () => orcaCalls.filter((args) => args[1] === 'ps').length
+      const before = polls()
+      await vi.waitFor(() => expect(ended !== null || polls() >= before + 2).toBe(true), 10_000)
+      return ended
+    }
+  }
+
+  beforeEach(() => {
+    at('00:00:00')
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+  })
+
+  it('ends the run only after three minutes on the same prompt', async () => {
+    const host = runner()
+    const poll = follow(host, await host.start(request()))
+    blocked('cat <<EOF')
+    expect(await poll()).toBeNull()
+    at('00:02:59')
+    expect(await poll()).toBeNull()
+    blocked('git push')
+    expect(await poll()).toBeNull()
+    at('00:05:58')
+    expect(await poll()).toBeNull()
+    at('00:05:59')
+    expect(await poll()).toMatchObject({ kind: 'blocked', question: 'Allow Bash: git push?' })
+  })
+
+  it('lets the run go on and deliver when the prompt clears by itself', async () => {
+    const host = runner()
+    const poll = follow(host, await host.start(request()))
+    blocked('cat <<EOF')
+    expect(await poll()).toBeNull()
+    at('00:02:00')
+    agentState = 'working'
+    expect(await poll()).toBeNull()
+    at('00:04:00')
+    blocked('cat <<EOF')
+    expect(await poll()).toBeNull()
+    agentState = 'done'
+    expect(await poll()).toMatchObject({ kind: 'done' })
+    expect(remoteHasBranch()).toBe(true)
+  })
+
+  it('keeps its period across an engine restart', async () => {
+    let killed = false
+    const before = runner((...call) => (killed ? new Promise(() => {}) : exec(...call)))
+    const session = await before.start(request())
+    blocked('cat <<EOF')
+    expect(await follow(before, session)()).toBeNull()
+    killed = true
+    at('00:02:00')
+    const after = runner()
+    const restarted = follow(after, (await after.adopt!(request()))!)
+    expect(await restarted()).toBeNull()
+    at('00:03:00')
+    expect(await restarted()).toMatchObject({ kind: 'blocked' })
+  })
+})
 
 describe('orca runner', () => {
   it.each([
     [{ toolName: 'AskUserQuestion', toolInput: 'Which region?' }, 'Which region?'],
-    [{ toolName: 'Bash', toolInput: 'git push' }, 'Allow Bash: git push?'],
     [{}, undefined]
   ])('never takes failed command output for the question (%o)', async (pending, question) => {
     const session = await runner().start(request())
@@ -225,7 +299,9 @@ describe('orca runner', () => {
       request({ project: { id: 'p2', name: 'f', repo: null, folder: root } })
     )
     const launch = orcaCalls.find((args) => args[1] === 'launch')
-    expect(launch).toContain('--prompt=Step: build\n\n--force "$(boom)"\n\na; rm -rf /')
+    expect(launch).toContainEqual(
+      expect.stringMatching(/^--prompt=Step: build\n\n--force "\$\(boom\)"\n\na; rm -rf \/\n/)
+    )
     await runner().stop(session)
     await runner().cleanup(session)
     expect(ran('worktree rm')).toBe(false)

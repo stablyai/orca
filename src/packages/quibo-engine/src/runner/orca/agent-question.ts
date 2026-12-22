@@ -1,7 +1,7 @@
 import type { RunOutcome } from '../../contracts'
 import type { AgentRow } from './orca-cli'
 
-type Said = Pick<AgentRow, 'lastAssistantMessage' | 'toolName' | 'toolInput'>
+export type Said = Pick<AgentRow, 'lastAssistantMessage' | 'toolName' | 'toolInput'>
 
 const ASKS = /^(mcp__.*__)?(ask_?user(_?question)?|ask_?question|request_?user_?input)$/i
 // Orca keeps a failed command's output in the same field as what the agent said.
@@ -13,16 +13,20 @@ function agentSaid(agent: Said | undefined): string | undefined {
   return said && !FAILED_COMMAND.test(said) ? said : undefined
 }
 
+/** Set only for a tool permission prompt, which can clear without a person; a question cannot. */
+export function permissionPrompt({ toolName, toolInput }: Said): string | undefined {
+  return toolName && !ASKS.test(toolName)
+    ? `Allow ${toolName}${toolInput ? `: ${toolInput}` : ''}?`
+    : undefined
+}
+
 /** What a waiting agent wants: the pending tool call says it, the last message often does not. */
 function agentQuestion(agent: Said): string | undefined {
   const { toolName, toolInput } = agent
   if (toolName && ASKS.test(toolName)) {
     return toolInput || agentSaid(agent)
   }
-  if (toolName) {
-    return `Allow ${toolName}${toolInput ? `: ${toolInput}` : ''}?`
-  }
-  return agentSaid(agent)
+  return permissionPrompt(agent) ?? agentSaid(agent)
 }
 
 export const waitingRun = (agent: Said): RunOutcome => ({

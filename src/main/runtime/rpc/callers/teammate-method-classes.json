@@ -1261,6 +1261,7 @@
     "projectHostSetup.setupExistingFolder",
     "projectHostSetup.update",
     "quibo.decideApproval",
+    "quibo.getEvals",
     "quibo.getMachineHealth",
     "quibo.getOrgSnapshot",
     "quibo.getRepeatedFailures",

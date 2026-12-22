@@ -3996,6 +3996,7 @@ var METHODS = {
     comment: true,
     comments: true,
     history: true,
+    outcomes: true,
     repeatedFailures: true
   },
   members: {

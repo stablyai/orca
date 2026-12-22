@@ -20,6 +20,8 @@ export type SessionRecord = {
   run?: { claimNumber: number; step: string }
   /** Epoch ms, taken before the agent was launched. */
   startedAt?: number
+  /** The permission prompt the agent is waiting on, and when (epoch ms) it was first seen. */
+  permissionWait?: { prompt: string; since: number }
   result?: RunOutcome
   /** Set only after Orca confirmed the terminal closed. */
   closed?: boolean

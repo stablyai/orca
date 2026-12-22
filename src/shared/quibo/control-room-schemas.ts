@@ -213,6 +213,33 @@ export const QuiboUsageReportSchema = lazyZodSchema(() =>
   ])
 )
 
+/** What the engine recorded about each done ticket, newest first. Null is unknown. */
+export const QuiboTicketOutcomesSchema = lazyZodSchema(() =>
+  z.array(
+    z.object({
+      ticketId: z.string(),
+      closedAt: z.string(),
+      startedAt: known(z.string()),
+      facts: QuiboTicketFactsSchema.nullable(),
+      /** Empty when no session was recorded. */
+      agents: z.array(z.string()),
+      models: z.array(z.string().nullable()),
+      sessions: z.number(),
+      /** Sessions the cost leaves out, in whole or in part. */
+      unknownSessions: z.number(),
+      costUsd: z.number().nullable()
+    })
+  )
+)
+
+export const QuiboEvalsReportSchema = lazyZodSchema(() =>
+  z.discriminatedUnion('status', [
+    z.object({ status: z.literal('ready'), tickets: QuiboTicketOutcomesSchema }),
+    z.object({ status: z.literal('needs-update'), part: z.enum(['engine', 'computer']) }),
+    z.object({ status: z.literal('unavailable'), error: z.string() })
+  ])
+)
+
 export const QuiboRepeatedFailuresSchema = lazyZodSchema(() =>
   z.array(
     z.object({

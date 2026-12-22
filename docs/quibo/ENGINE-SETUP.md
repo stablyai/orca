@@ -236,6 +236,8 @@ Only tickets that ran in a project with a GitHub repository are read, during the
 
 When GitHub cannot be reached, the last known facts stay. Engines owned by a viewer or a cloud runner do not record facts.
 
+`tickets.outcomes` on the engine API returns one row per done ticket, optionally only those done since `from`: these facts, when a machine first claimed it, when it was last set to done, and the agents, models and cost of its sessions. It only reads the database. A cloud runner cannot call it.
+
 ## Back up and restore
 
 See [ENGINE-BACKUP-RESTORE.md](./ENGINE-BACKUP-RESTORE.md).

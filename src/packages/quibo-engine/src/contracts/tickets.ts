@@ -8,6 +8,7 @@ import type {
   Role,
   Ticket,
   TicketEvent,
+  TicketFacts,
   Timestamp
 } from './records'
 
@@ -31,6 +32,25 @@ export type TicketChanges = Partial<
 >
 
 export type TicketFilter = { projectId?: Id; status?: Ticket['status'] }
+
+/** Compared with when the ticket was last set to done. */
+export type OutcomeQuery = { from?: Timestamp }
+
+/** A finished ticket's facts and sessions. Null is unknown, never "no" or 0. */
+export type TicketOutcome = {
+  ticketId: Id
+  closedAt: Timestamp
+  /** When a machine first claimed it. */
+  startedAt: Timestamp | null
+  facts: TicketFacts | null
+  /** Empty when no session was recorded. A null model is one nobody could read. */
+  agents: string[]
+  models: (string | null)[]
+  sessions: number
+  /** Sessions `costUsd` leaves out, in whole or in part. */
+  unknownSessions: number
+  costUsd: number | null
+}
 
 /** A ticket whose runs failed more than once. */
 export type RepeatedFailure = {
@@ -57,6 +77,8 @@ export type TicketService = {
   comment: (actor: Actor, ticketId: Id, body: string, id?: Id) => Promise<Message>
   comments: (actor: Actor, ticketId: Id) => Promise<Message[]>
   history: (actor: Actor, ticketId: Id) => Promise<TicketEvent[]>
+  /** Done tickets only: a cancelled one has no result to score. */
+  outcomes: (actor: Actor, query?: OutcomeQuery) => Promise<TicketOutcome[]>
   repeatedFailures: (actor: Actor, query: { from: Timestamp }) => Promise<RepeatedFailure[]>
 }
 
