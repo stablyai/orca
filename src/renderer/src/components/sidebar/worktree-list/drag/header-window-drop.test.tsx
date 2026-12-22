@@ -39,6 +39,21 @@ const folder = { id: 'notes', name: 'notes', projectGroupId: 'outer' } as Folder
 const browserTab = { id: 'page' } as AppState['browserTabsByWorktree'][string][number]
 const crewHome = { id: 'crew-home', name: 'crew', projectGroupId: 'outer' } as FolderWorkspace
 const crew = { id: 'crew', hostId: 'local', folderWorkspaceId: 'crew-home' } as Bot
+const nested = [
+  worktree('api', 'main', { instanceId: 'parent' }),
+  worktree('api', 'child', {
+    instanceId: 'child',
+    lineage: {
+      worktreeId: 'api::/child',
+      worktreeInstanceId: 'child',
+      parentWorktreeId: 'api::/main',
+      parentWorktreeInstanceId: 'parent',
+      origin: 'manual',
+      capture: { source: 'manual-action', confidence: 'explicit' },
+      createdAt: 1
+    }
+  } as Partial<Worktree>)
+]
 // oxlint-enable typescript/consistent-type-assertions
 
 /** Another window owns these; the ones it claims itself are what a move back to main can release. */
@@ -226,22 +241,6 @@ it.each(['groups', 'hosts'] as const)(
     expect(await dragFirstHeader(of, -300)).toBe(0)
   }
 )
-
-const nested = [
-  worktree('api', 'main', { instanceId: 'parent' }),
-  worktree('api', 'child', {
-    instanceId: 'child',
-    lineage: {
-      worktreeId: 'api::/child',
-      worktreeInstanceId: 'child',
-      parentWorktreeId: 'api::/main',
-      parentWorktreeInstanceId: 'parent',
-      origin: 'manual',
-      capture: { source: 'manual-action', confidence: 'explicit' },
-      createdAt: 1
-    }
-  } as Partial<Worktree>)
-]
 
 it.each([
   { name: 'a child that follows its parent', claims: ['api::/main'] },
