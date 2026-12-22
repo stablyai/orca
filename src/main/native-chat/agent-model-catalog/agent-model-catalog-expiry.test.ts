@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { EXPIRING_AGENT_MODEL_LISTING_TTL_MS } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { harness, listing } from './agent-model-catalog-account-list-test-support'
+import { expireAgentModelCatalogFailuresForSettings } from './agent-model-catalog-account-expiry'
 import { AgentModelCatalogListingDeferredError } from './agent-model-catalog-failures'
 import {
   AGENT_MODEL_CATALOG_FAILURE_TTL_MS,
@@ -15,8 +16,9 @@ async function expiredClaudeCatalog() {
     inputStamp: 'unchanged',
     run
   }))
+  const store = new AgentModelCatalogStore({ now: () => clock.now })
   const { service } = harness('claude', {
-    store: new AgentModelCatalogStore({ now: () => clock.now }),
+    store,
     probes: { claude: Object.assign(run, { resolve }) }
   })
   await service.read({ agent: 'claude', waitForListing: true })
@@ -28,7 +30,7 @@ async function expiredClaudeCatalog() {
       ? []
       : result.models.map((model) => `${model.id}${model.isDefault ? '*' : ''}`)
   }
-  return { clock, run, read }
+  return { clock, run, read, store }
 }
 
 it('keeps an expired listing and its default while one shared re-list runs', async () => {
@@ -43,6 +45,18 @@ it('keeps an expired listing and its default while one shared re-list runs', asy
     expect(answer).toEqual(['model-a', 'model-b', 'model-c*'])
   }
   expect(run).toHaveBeenCalledTimes(1)
+})
+
+// Phones show a list still being replaced only when it marks a default.
+it('marks no default on the previous login list while the new one runs', async () => {
+  const { run, read, store } = await expiredClaudeCatalog()
+  const relist = Promise.withResolvers<ReturnType<typeof listing>>()
+  run.mockImplementation(() => relist.promise)
+  expireAgentModelCatalogFailuresForSettings(store, { activeClaudeManagedAccountId: 'other' })
+
+  expect(await read(false)).toEqual(['model-a', 'model-b'])
+  relist.resolve(listing(['model-c'], 'model-c'))
+  expect(await read(true)).toEqual(['model-c*'])
 })
 
 it.each([

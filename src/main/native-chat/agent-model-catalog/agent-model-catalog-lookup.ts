@@ -47,13 +47,14 @@ export function createAgentModelCatalogLookup(
     /** Starts or joins the refresh this read needs, while the read itself is still current. */
     request(
       params: AgentModelCatalogReadParams,
-      operation: AgentModelCatalogReadOperation
+      operation: AgentModelCatalogReadOperation,
+      after?: AgentModelCatalogRefresh
     ): AgentModelCatalogRefresh | undefined {
       const found = operation.current() ? launchFor(params) : undefined
       if (!found) {
         return undefined
       }
-      const refresh = refreshes.join(found.key, found.launch)
+      const refresh = refreshes.join(found.key, found.launch, after)
       if (params.relist && !params.savedOnly) {
         refresh.relist()
       }

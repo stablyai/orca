@@ -2,9 +2,15 @@ import { onAgentsRefreshedOnHost } from '../../preflight/agents-refreshed-on-hos
 import { onManagedRuntimeReleasesChanged } from '../../node-runtime/managed-runtime-installation'
 import { onLiveAccount } from './agent-model-catalog-running-account'
 import { agentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { finishedListingIds } from '../../../shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
+import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import type { AgentSessionModelCatalogResult } from '../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { readAccountList } from './agent-model-catalog-account-list'
-import { captureAgentModelCatalogRead } from './agent-model-catalog-operation'
+import {
+  captureAgentModelCatalogRead,
+  type AgentModelCatalogReadOperation
+} from './agent-model-catalog-operation'
 import { createAgentModelCatalogLookup } from './agent-model-catalog-lookup'
 import { createAgentModelCatalogRefreshes } from './agent-model-catalog-refresh'
 import { createAgentModelCatalogLiveListings } from './agent-model-catalog-live-listings'
@@ -24,6 +30,7 @@ import {
   agentModelCatalogScopeIdentity,
   retireAgentModelCatalogBindings,
   agentModelCatalogMemoryBinding,
+  projectAgentModelCatalogSnapshot,
   type AgentModelCatalogBinding
 } from './agent-model-catalog-snapshot'
 import { AgentModelCatalogAdmission } from './agent-model-catalog-admission'
@@ -91,6 +98,29 @@ export function createAgentModelCatalogService(
     const operation = params.operation ?? captureRead(params)
     await waitWithinAgentModelCatalogRead(operation, lookup.request(params, operation)?.done)
   }
+  const savedPick = async (
+    params: AgentModelCatalogReadParams,
+    operation: AgentModelCatalogReadOperation
+  ): Promise<AgentSessionModelCatalogResult | undefined> => {
+    const { selectedModel } = params
+    if (!params.acceptSavedPick || !selectedModel || !independentAgentModelCatalog(params.agent)) {
+      return undefined
+    }
+    // A refresh already running checked its inputs before this read; let it bind, then check again.
+    const earlier = lookup.pending(params) ? lookup.request(params, operation) : undefined
+    await waitWithinAgentModelCatalogRead(operation, earlier?.listing)
+    const checked: { scope?: AgentModelCatalogBinding } = {}
+    const own = lookup.request(params, operation, earlier)?.listing.then((scope) => {
+      checked.scope = scope
+    })
+    await waitWithinAgentModelCatalogRead(operation, own)
+    if (!operation.current() || !checked.scope?.current()) {
+      return undefined
+    }
+    const proof = { ...params, savedOnly: true, verifiedOnly: true }
+    const saved = projectAgentModelCatalogSnapshot(deps, proof, checked.scope, false)
+    return finishedListingIds(saved)?.includes(selectedModel) ? saved : undefined
+  }
   const flush = (params: AgentModelCatalogReadParams) => {
     const bound = memoryBinding(params)
     if (!params.savedOnly && bound?.current()) {
@@ -126,6 +156,10 @@ export function createAgentModelCatalogService(
       const deadline = params.deadline ?? Date.now() + AGENT_MODEL_CATALOG_PICKER_WAIT_MS
       if (waits) {
         const operation = params.operation ?? captureRead({ ...params, deadline })
+        const saved = await savedPick(params, operation)
+        if (saved) {
+          return saved
+        }
         await waitForAgentModelCatalogRead({
           params,
           reader: { deadline, signal: operation.signal },
@@ -155,17 +189,6 @@ export function createAgentModelCatalogService(
       }
       // Expiring a reader cannot settle the listing, including for clients predating waitExpired.
       return { ...answer, waitExpired: true }
-    },
-    async readVerified(params) {
-      const operation = params.operation ?? captureRead(params)
-      let checked = false
-      const inputs = lookup.request(params, operation)?.listing.then(() => {
-        checked = true
-      })
-      await waitWithinAgentModelCatalogRead(operation, inputs)
-      return checked && operation.current() && memoryBinding(params)?.exact
-        ? snapshot({ ...params, savedOnly: true, verifiedOnly: true })
-        : { origin: 'unknown' }
     },
     async demandAndRead(params) {
       const operation = params.operation ?? captureRead(params)

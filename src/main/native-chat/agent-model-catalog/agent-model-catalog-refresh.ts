@@ -37,8 +37,9 @@ export type AgentModelCatalogLaunch = {
 
 export type AgentModelCatalogRefresh = {
   current: () => boolean
-  /** Its scope is bound and the listing it found started (or none was due), or it ended. */
-  listing: Promise<void>
+  /** Its scope is bound and the listing it found started (or none was due), or it ended. Resolves
+   *  to that scope only when this refresh checked its account, CLI and inputs. */
+  listing: Promise<AgentModelCatalogBinding | undefined>
   /** Its inputs are checked (a due listing reruns the lookup next, or it is bound), or it ended. */
   inputsChecked: Promise<void>
   /** The folder's default settings reached its binding, or it ended. */
@@ -87,7 +88,7 @@ export function createAgentModelCatalogRefreshes(context: {
         ),
         gone
       ])
-    const listing = Promise.withResolvers<void>()
+    const listing = Promise.withResolvers<AgentModelCatalogBinding | undefined>()
     const defaults = Promise.withResolvers<void>()
     const inputsChecked = Promise.withResolvers<void>()
     void Promise.all([listing.promise, defaults.promise]).then(() => inputsChecked.resolve())
@@ -233,7 +234,7 @@ export function createAgentModelCatalogRefreshes(context: {
         }
         register()
       }
-      listing.resolve()
+      listing.resolve(exact ? bound : undefined)
       if (launch.passive) {
         await bound.projecting
       } else {
@@ -290,7 +291,7 @@ export function createAgentModelCatalogRefreshes(context: {
     refreshes.set(key, held)
     held.done = run()
       .catch(() => {})
-      .finally(() => listing.resolve())
+      .finally(() => listing.resolve(undefined))
     // The folder's settings may still arrive after the listing ends.
     const settled = held.done
       .then(() => projecting)
@@ -306,10 +307,11 @@ export function createAgentModelCatalogRefreshes(context: {
     return held
   }
   return {
-    /** Joins the running refresh for this request, or starts one; joining changes nothing. */
-    join(key: string, launch: AgentModelCatalogLaunch): AgentModelCatalogRefresh {
+    /** Joins the running refresh for this request, or starts one; joining changes nothing. One
+     *  started `after` a refresh replaces it here, and that one still finishes for its readers. */
+    join(key: string, launch: AgentModelCatalogLaunch, after?: AgentModelCatalogRefresh) {
       const running = refreshes.get(key)
-      return running?.current() ? running : start(key, launch)
+      return running?.current() && running !== after ? running : start(key, launch)
     },
     pending: (key: string): boolean => refreshes.get(key)?.current() === true,
     /** A workspace's folder or command context changed: its refreshes (all, without one) end. */

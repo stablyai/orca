@@ -1,6 +1,6 @@
 // The bot's model and effort choices: its computer's model lists for its agent in its folder, the read the
 // desktop's Agent and model page makes, through the same shared picker rules.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AgentSessionModelCatalogResult } from '../../../src/shared/agent-session/agent-session-wire'
 import type { CatalogOption } from '../../../src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import type { AgentPickerModel } from '../../../src/shared/agent-launch/picker/agent-launch-picker'
@@ -15,7 +15,11 @@ import { folderWorkspaceKey } from '../../../src/shared/workspace/identity/works
 import { listedModelDescribing } from '../../../src/shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
 import { parseStructuredLaunchSeedOptions } from '../../../src/shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY } from '../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
-import { usesModelSpecificAcpEfforts } from '../../../src/shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import {
+  independentAgentModelCatalog,
+  usesModelSpecificAcpEfforts
+} from '../../../src/shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { optionCatalogAgent } from '../../../src/shared/agent-session/options/option-catalog-agent'
 import { callAgentSession } from '../session/native-chat/agent-session/mobile-structured-agent-session-rpc'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { useOptionalRouteCapability } from '../worktree/execution-hosts/use-route-capability'
@@ -62,7 +66,13 @@ async function readHostCatalog(
     )
   // A listing still running answers when it lands, as the desktop's picker waits for it.
   let catalog = await read(false)
-  if (catalog.listingInProgress && catalog.origin !== 'unknown' && catalog.models.length > 0) {
+  // For Claude and Codex the computer marks a default only on a list that is the current account's.
+  if (
+    catalog.listingInProgress &&
+    catalog.origin !== 'unknown' &&
+    independentAgentModelCatalog(optionCatalogAgent(agent)) &&
+    catalog.models.some((model) => model.isDefault)
+  ) {
     onUsable?.(catalog)
   }
   for (let wait = 0; catalog.listingInProgress && wait < CATALOG_WAITS; wait += 1) {
@@ -114,8 +124,10 @@ export function useHostTargetModelChoices(
   const { agent, worktree, scopeKey: key, pickedModel } = target
   const supportsEffortDiscovery =
     target.supportsEffortDiscovery === true && agent !== null && usesModelSpecificAcpEfforts(agent)
-  const [answer, setAnswer] = useState<{ key: string; host: HostModelChoices | null } | null>(null)
-  const host = agent && answer?.key === key ? answer.host : null
+  const [answer, setAnswer] = useState<{ from: object; host: HostModelChoices | null } | null>(null)
+  // Another connection's rows never stand in for this one's.
+  const from = useMemo(() => ({ client, key }), [client, key])
+  const host = agent && answer?.from === from ? answer.host : null
   const activeModel =
     pickedModel ??
     host?.seed?.model ??
@@ -141,7 +153,7 @@ export function useHostTargetModelChoices(
     const initialModel = selectedModelRef.current
     const showUsable = (usable: HostModelChoices): void => {
       if (live) {
-        setAnswer({ key, host: usable })
+        setAnswer({ from, host: usable })
       }
     }
     void readHostChoices(client, agent, worktree, initialModel, showUsable).then(
@@ -153,20 +165,20 @@ export function useHostTargetModelChoices(
         if (initialModel) {
           baseState.attempted.add(initialModel)
         }
-        setAnswer({ key, host: nextHost })
+        setAnswer({ from, host: nextHost })
       },
       () => {
         if (!live) {
           return
         }
         baseState.loading = false
-        setAnswer((held) => (held?.key === key && held.host ? held : { key, host: null }))
+        setAnswer((held) => (held?.from === from && held.host ? held : { from, host: null }))
       }
     )
     return () => {
       live = false
     }
-  }, [client, online, agent, worktree, key])
+  }, [client, online, agent, worktree, from])
   const demandedModel =
     supportsEffortDiscovery &&
     activeModel &&
@@ -194,7 +206,7 @@ export function useHostTargetModelChoices(
           return
         }
         setAnswer((held) =>
-          held?.key === key && held.host ? { key, host: { ...held.host, catalog } } : held
+          held?.from === from && held.host ? { from, host: { ...held.host, catalog } } : held
         )
       },
       () => {
@@ -206,7 +218,7 @@ export function useHostTargetModelChoices(
     return () => {
       live = false
     }
-  }, [client, online, agent, worktree, key, demandedModel, host])
+  }, [client, online, agent, worktree, from, demandedModel, host])
   return host
 }
 

@@ -80,10 +80,7 @@ function makeHarness(args: {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow runtime subset exercised by prepareBotAgentSetupUpdate.
   const runtime = {
     bots: { list: () => [args.bot] },
-    structuredAgentModelCatalog: async () => ({
-      read: readCatalog,
-      readVerified: async () => ({ origin: 'unknown' })
-    }),
+    structuredAgentModelCatalog: async () => ({ read: readCatalog }),
     requireStore: () => ({ getSettings: () => args.settings ?? {} })
   } as unknown as OrcaRuntimeService
   const prepare = (
