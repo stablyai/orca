@@ -35,6 +35,7 @@ import { useMobileHomeData } from './use-mobile-home-data'
 import { useHomeSparePage } from './use-home-spare-page'
 import { HOME_TABS, type HomeTabId } from './tabs/home-tabs'
 import { MobileHomeActivityTab } from './tabs/MobileHomeActivityTab'
+import { useHomeActivityHost } from './tabs/use-home-activity-host'
 import { MobileHomeAgentsTab } from './tabs/MobileHomeAgentsTab'
 import { useHomeSessionsSegment } from './tabs/use-home-sessions-segment'
 import { MobileHomeAutomationsTab } from './tabs/MobileHomeAutomationsTab'
@@ -42,8 +43,7 @@ import { MobileHomeBotsTab } from './tabs/MobileHomeBotsTab'
 import { HomeNewBotSheet } from './bots/HomeNewBotSheet'
 import { homeNewBotComputers, type HomeBotRow } from './bots/home-bot-rows'
 import { botGroupRouteHref } from '../bots/bot-group-room-host'
-import { useOpenBotHome } from '../bots/use-open-bot-home'
-import { useStillShown } from './use-still-shown'
+import { useOpenBotHomeWhileShown } from './use-still-shown'
 import { MobileHomeFab } from './tabs/MobileHomeFab'
 import { MobileHomeFeedTab } from './tabs/MobileHomeFeedTab'
 import { MobileHomeNavigation } from './tabs/MobileHomeNavigation'
@@ -56,7 +56,8 @@ const FAB_CLEARANCE = 56 + spacing.lg + 6 + spacing.md
 export function MobileHomeScreen() {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const data = useMobileHomeData()
+  const [tab, setTab] = useState<HomeTabId>('feed')
+  const data = useMobileHomeData({ readAllBotAsks: tab === 'bots' })
   const signInFirst = startsWithSignIn(usePhoneAccountState())
   // A list that could not be read is empty too, but not proof that nothing is paired.
   const atStart = signInFirst && data.hostCatalogAuthoritative && data.hostCatalog.length === 0
@@ -72,13 +73,11 @@ export function MobileHomeScreen() {
   const forceReconnectHost = useForceReconnect()
   const [actionTarget, setActionTarget] = useState<HostProfile | null>(null)
   const [confirmRemove, setConfirmRemove] = useState<{ id: string; name: string } | null>(null)
-  const [tab, setTab] = useState<HomeTabId>('feed')
   // A tab mounts on first visit and then stays mounted, keeping its scroll and data.
   const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<HomeTabId>>(() => new Set(['feed']))
   const [automationsHostId, setAutomationsHostId] = useState<string | null>(null)
   const [newBotOpen, setNewBotOpen] = useState(false)
-  const openBotHome = useOpenBotHome({ standalone: true })
-  const stillShown = useStillShown()
+  const openBotHome = useOpenBotHomeWhileShown()
   const [tabBarHeight, setTabBarHeight] = useState(0)
   const [agentsBarHeight, setAgentsBarHeight] = useState(0)
   const [botsBarHeight, setBotsBarHeight] = useState(0)
@@ -124,7 +123,7 @@ export function MobileHomeScreen() {
   const { router, setHostCatalog, bots, allClients } = data
   const sessionsTab = useHomeSessionsSegment(useCallback(() => selectTab('agents'), [selectTab]))
   const seeAllBots = useCallback(() => selectTab('bots'), [selectTab])
-  const seeAllAsks = useCallback(() => selectTab('activity'), [selectTab])
+  const activityTab = useHomeActivityHost(useCallback(() => selectTab('activity'), [selectTab]))
   const openHost = useCallback(
     (host: HostCatalogEntry) => {
       if (host.credentialStatus === 'missing') {
@@ -201,9 +200,9 @@ export function MobileHomeScreen() {
               })
             )
           : row.kind === 'bot'
-            ? openBotHome(row, row.bot, { ...(paneKey ? { paneKey } : {}), current: stillShown() })
+            ? openBotHome(row, row.bot, paneKey ? { paneKey } : undefined)
             : router.push(botGroupRouteHref(row.pairedHostId, row.group.id, row.executionHost)),
-    [openBotHome, router, stillShown, t]
+    [openBotHome, router, t]
   )
   // + shows only when a connected computer takes a new bot; the tab's lines say why not.
   const canCreateBot = useMemo(
@@ -246,7 +245,7 @@ export function MobileHomeScreen() {
                     onSeeAllAgents={sessionsTab.seeAllAgents}
                     onOpenBot={openBot}
                     onSeeAllBots={seeAllBots}
-                    onSeeAllAsks={seeAllAsks}
+                    onSeeAllAsks={activityTab.seeAllAsks}
                     onOpenHost={openHost}
                     onOpenHostActions={openHostActions}
                     onRemoveHost={setConfirmRemove}
@@ -300,6 +299,8 @@ export function MobileHomeScreen() {
                     data={data}
                     agentHandlers={agentActions.handlers}
                     active={focused && id === tab}
+                    pickedHost={activityTab.hostId}
+                    onPickHost={activityTab.setHostId}
                   />
                 ) : (
                   <MobileHomeAutomationsTab

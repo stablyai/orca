@@ -2,6 +2,11 @@ import { BOT_SETTINGS_OPEN_PANE_KEY } from '../../bots/bot-items-page-host'
 import type { BotSettingsMenuTarget } from '../../bots/use-bot-settings-menu'
 import type { HomeBotRow } from './home-bot-rows'
 
+/** Whether a row is a reachable bot whose computer opens its settings for phones. */
+export function homeBotTakesSettings(row: HomeBotRow): boolean {
+  return row.kind === 'bot' && row.offline !== true && row.takesSettings === true
+}
+
 /** A reachable bot row's settings, where its computer opens them for phones, unless its list opens
  *  rows for something else: its long press menu's and its screen reader action's. */
 export function homeBotRowSettings(
@@ -9,7 +14,7 @@ export function homeBotRowSettings(
   settings: boolean,
   onOpen: (row: HomeBotRow, paneKey?: string) => void
 ): (() => void) | undefined {
-  return settings && row.kind === 'bot' && row.offline !== true && row.takesSettings === true
+  return settings && homeBotTakesSettings(row)
     ? () => onOpen(row, BOT_SETTINGS_OPEN_PANE_KEY)
     : undefined
 }

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, mkdtemp, readdir, readFile, rm, rmdir } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rmdir } from 'node:fs/promises'
 import { join, sep } from 'node:path'
 import { z } from 'zod'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
@@ -11,6 +11,7 @@ import {
   syncDirectory,
   writeFileDurable
 } from '../../filesystem/durable-file-write'
+import { removeTreeWithReadOnlyFolders } from '../../filesystem/read-only-tree-removal'
 import { launchPreparationFailure } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { resolveSharedServerTempRoot } from '../shared-server/acp-shared-server-process'
@@ -95,7 +96,7 @@ export async function removeKeptAcpFolder(
   logger?: StructuredAgentSessionLogger
 ): Promise<boolean> {
   try {
-    await rm(path, { recursive: true, force: true })
+    await removeTreeWithReadOnlyFolders(path)
     return true
   } catch (error) {
     logger?.warn('ACP kept temp folder not removed', { scope: 'acp-kept-temp', path, error })

@@ -22,7 +22,7 @@ vi.mock('./host-bots-operations', () => ({
     interpret: () => ({ accepted: true, value: { bots: [], hideBotCreated: false } })
   }
 }))
-vi.mock('./host-bot-store', () => ({ publishHostBots: vi.fn() }))
+vi.mock('./host-bot-store', () => ({ pendingHostBotReads: new Map(), publishHostBots: vi.fn() }))
 vi.mock('./bot-avatar-uploads', () => ({ noteListedBots: vi.fn() }))
 
 const { hostBotsKey, readHostBots } = await import('./host-bots-read')
