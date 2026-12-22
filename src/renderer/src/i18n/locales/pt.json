@@ -36736,7 +36736,19 @@
     "hideBelow": "Ocultar conversas delegadas de {{title}}",
     "attentionBelow": "{{n}} precisam de atenção",
     "failedBelow": "{{n}} com falha",
-    "runningBelow": "{{n}} em execução"
+    "runningBelow": "{{n}} em execução",
+    "searchThreads": "Buscar threads",
+    "searching": "Buscando…",
+    "searchUnreadable_one": "Não foi possível ler o conteúdo de {{count}} conversa.",
+    "searchUnreadable_other": "Não foi possível ler o conteúdo de {{count}} conversas.",
+    "searchUnreadable_many": "Não foi possível ler o conteúdo de {{count}} conversas.",
+    "filter": "Filtrar threads",
+    "filterAll": "Todas",
+    "filterUnread": "Não lidas",
+    "filterRunning": "Em execução",
+    "filterAttention": "Atenção",
+    "filterFailed": "Falhas",
+    "noMatches": "Nenhuma thread aberta corresponde."
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "A distribuição WSL '{{distro}}' não está em execução.",

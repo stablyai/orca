@@ -1322,6 +1322,7 @@
     "terminalDaemon.setLimit",
     "terminalDaemon.severedStatus",
     "threads.delegations",
+    "threads.search",
     "ui.get",
     "ui.getJiraQuickFilters",
     "ui.getJiraSavedFilters",

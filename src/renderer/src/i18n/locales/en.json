@@ -36179,7 +36179,18 @@
     "hideBelow": "Hide delegated chats of {{title}}",
     "attentionBelow": "{{n}} need attention",
     "failedBelow": "{{n}} failed",
-    "runningBelow": "{{n}} running"
+    "runningBelow": "{{n}} running",
+    "searchThreads": "Search threads",
+    "searching": "Searching…",
+    "searchUnreadable_one": "The content of {{count}} conversation could not be read.",
+    "searchUnreadable_other": "The content of {{count}} conversations could not be read.",
+    "filter": "Filter threads",
+    "filterAll": "All",
+    "filterUnread": "Unread",
+    "filterRunning": "Running",
+    "filterAttention": "Attention",
+    "filterFailed": "Failures",
+    "noMatches": "No open threads match."
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL distro '{{distro}}' is not running.",

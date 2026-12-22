@@ -36062,7 +36062,18 @@
     "hideBelow": "Delegierte Chats von {{title}} ausblenden",
     "attentionBelow": "{{n}} brauchen Aufmerksamkeit",
     "failedBelow": "{{n}} fehlgeschlagen",
-    "runningBelow": "{{n}} laufen"
+    "runningBelow": "{{n}} laufen",
+    "searchThreads": "Threads suchen",
+    "searching": "Suche läuft…",
+    "searchUnreadable_one": "Der Inhalt von {{count}} Unterhaltung konnte nicht gelesen werden.",
+    "searchUnreadable_other": "Der Inhalt von {{count}} Unterhaltungen konnte nicht gelesen werden.",
+    "filter": "Threads filtern",
+    "filterAll": "Alle",
+    "filterUnread": "Ungelesen",
+    "filterRunning": "Laufend",
+    "filterAttention": "Achtung",
+    "filterFailed": "Fehler",
+    "noMatches": "Keine offenen Threads gefunden."
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL-Distribution '{{distro}}' läuft nicht.",

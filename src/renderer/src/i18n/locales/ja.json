@@ -36051,7 +36051,18 @@
     "hideBelow": "{{title}}から委任されたチャットを非表示",
     "attentionBelow": "要対応{{n}}件",
     "failedBelow": "失敗{{n}}件",
-    "runningBelow": "実行中{{n}}件"
+    "runningBelow": "実行中{{n}}件",
+    "searchThreads": "スレッドを検索",
+    "searching": "検索中…",
+    "searchUnreadable_one": "{{count}} 件の会話の内容を読み取れませんでした。",
+    "searchUnreadable_other": "{{count}} 件の会話の内容を読み取れませんでした。",
+    "filter": "スレッドを絞り込む",
+    "filterAll": "すべて",
+    "filterUnread": "未読",
+    "filterRunning": "実行中",
+    "filterAttention": "要対応",
+    "filterFailed": "失敗",
+    "noMatches": "一致する未完了のスレッドはありません。"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL ディストリビューション '{{distro}}' は実行されていません。",

@@ -37387,7 +37387,20 @@
     "hideBelow": "Скрыть делегированные чаты: {{title}}",
     "attentionBelow": "требуют внимания: {{n}}",
     "failedBelow": "с ошибкой: {{n}}",
-    "runningBelow": "выполняются: {{n}}"
+    "runningBelow": "выполняются: {{n}}",
+    "searchThreads": "Поиск обсуждений",
+    "searching": "Поиск…",
+    "searchUnreadable_one": "Не удалось прочитать содержание {{count}} беседы.",
+    "searchUnreadable_other": "Не удалось прочитать содержание {{count}} бесед.",
+    "searchUnreadable_few": "Не удалось прочитать содержание {{count}} бесед.",
+    "searchUnreadable_many": "Не удалось прочитать содержание {{count}} бесед.",
+    "filter": "Фильтр обсуждений",
+    "filterAll": "Все",
+    "filterUnread": "Новые",
+    "filterRunning": "Выполняются",
+    "filterAttention": "Внимание",
+    "filterFailed": "Ошибки",
+    "noMatches": "Нет подходящих открытых обсуждений."
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "Дистрибутив WSL «{{distro}}» не запущен.",

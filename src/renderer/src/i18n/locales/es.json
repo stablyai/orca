@@ -36726,7 +36726,19 @@
     "hideBelow": "Ocultar los chats delegados de {{title}}",
     "attentionBelow": "{{n}} requieren atención",
     "failedBelow": "{{n}} con error",
-    "runningBelow": "{{n}} en ejecución"
+    "runningBelow": "{{n}} en ejecución",
+    "searchThreads": "Buscar hilos",
+    "searching": "Buscando…",
+    "searchUnreadable_one": "No se pudo leer el contenido de {{count}} conversación.",
+    "searchUnreadable_other": "No se pudo leer el contenido de {{count}} conversaciones.",
+    "searchUnreadable_many": "No se pudo leer el contenido de {{count}} conversaciones.",
+    "filter": "Filtrar hilos",
+    "filterAll": "Todos",
+    "filterUnread": "Sin leer",
+    "filterRunning": "En ejecución",
+    "filterAttention": "Atención",
+    "filterFailed": "Errores",
+    "noMatches": "No hay hilos abiertos que coincidan."
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "La distribución de WSL '{{distro}}' no se está ejecutando.",

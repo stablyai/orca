@@ -36065,7 +36065,18 @@
     "hideBelow": "{{title}} için devredilen sohbetleri gizle",
     "attentionBelow": "{{n}} ilgi bekliyor",
     "failedBelow": "{{n}} başarısız",
-    "runningBelow": "{{n}} çalışıyor"
+    "runningBelow": "{{n}} çalışıyor",
+    "searchThreads": "İleti dizilerinde ara",
+    "searching": "Aranıyor…",
+    "searchUnreadable_one": "{{count}} konuşmanın içeriği okunamadı.",
+    "searchUnreadable_other": "{{count}} konuşmanın içeriği okunamadı.",
+    "filter": "İleti dizilerini filtrele",
+    "filterAll": "Tümü",
+    "filterUnread": "Okunmamış",
+    "filterRunning": "Çalışan",
+    "filterAttention": "Dikkat",
+    "filterFailed": "Hatalar",
+    "noMatches": "Eşleşen açık ileti dizisi yok."
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL dağıtımı '{{distro}}' çalışmıyor.",

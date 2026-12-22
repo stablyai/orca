@@ -20,6 +20,7 @@ import { appStoreActions } from '@/store/actions'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useDeleteThread } from './use-delete-thread'
 import { ThreadMenu } from './ThreadMenu'
+import { ThreadFilterBar, useThreadFilter } from './ThreadFilterBar'
 import { ThreadList } from './ThreadList'
 import { useThreadBots } from './use-thread-bots'
 import { toggleBranch, useThreadBranches } from './use-thread-branches'
@@ -104,6 +105,10 @@ export default function SidebarThreads({
   )
   const history = useThreadHistory(live, storeData)
   const { threads, doneThreads, parents, isCollapsed } = useThreadBranches(history, visible)
+  const { matches, keepOpened, ...filterBar } = useThreadFilter(
+    useMemo(() => [...threads, ...doneThreads], [threads, doneThreads]),
+    history.records
+  )
   const reopen = useRef<AbortController | null>(null)
   const confirm = useConfirmationDialog()
   const { deleting, deleteThread } = useDeleteThread(history, reopen)
@@ -198,6 +203,7 @@ export default function SidebarThreads({
     () => (thread: AgentPaneThread) => {
       cancelLaunch()
       onOpen()
+      keepOpened(thread.paneKey)
       reopen.current?.abort()
       const saved = thread.saved
       if (saved?.pendingClose) {
@@ -243,7 +249,7 @@ export default function SidebarThreads({
         markThreadRead(thread)
       }
     },
-    [onOpen, selectThread, markThreadRead, t, cancelLaunch, confirm]
+    [onOpen, keepOpened, selectThread, markThreadRead, t, cancelLaunch, confirm]
   )
   if (!visible) {
     return null
@@ -281,11 +287,13 @@ export default function SidebarThreads({
           </>
         }
       />
+      {!folded && threads.length + doneThreads.length > 0 && <ThreadFilterBar {...filterBar} />}
       {!folded && history.ready && (
         <ThreadList
           listRef={listRef}
           parents={parents}
           isCollapsed={isCollapsed}
+          matches={matches}
           threads={threads}
           doneThreads={doneThreads}
           selectedKey={selectedKey}

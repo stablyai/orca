@@ -36061,7 +36061,18 @@
     "hideBelow": "隱藏「{{title}}」委派的聊天",
     "attentionBelow": "{{n}} 個需要處理",
     "failedBelow": "{{n}} 個失敗",
-    "runningBelow": "{{n}} 個執行中"
+    "runningBelow": "{{n}} 個執行中",
+    "searchThreads": "搜尋討論串",
+    "searching": "搜尋中…",
+    "searchUnreadable_one": "無法讀取 {{count}} 個對話的內容。",
+    "searchUnreadable_other": "無法讀取 {{count}} 個對話的內容。",
+    "filter": "篩選討論串",
+    "filterAll": "全部",
+    "filterUnread": "未讀",
+    "filterRunning": "執行中",
+    "filterAttention": "需注意",
+    "filterFailed": "失敗",
+    "noMatches": "沒有相符的未完成討論串。"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL 發行版「{{distro}}」未在執行。",

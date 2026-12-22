@@ -1194,6 +1194,7 @@ import {
   TerminalUpdateViewport
 } from './terminal/terminal-viewport-schemas-params'
 import { ThreadDelegationsRead } from './threads/thread-delegations-params'
+import { ThreadSearch } from './threads/thread-search-params'
 import { UpdaterCheckParams, UpdaterInstallParams } from './updater/updater-params'
 import {
   WebhookCallShow,
@@ -2586,6 +2587,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminalDaemon.setLimit': TerminalLimitUpdateParams,
   'terminalDaemon.severedStatus': null,
   'threads.delegations': ThreadDelegationsRead,
+  'threads.search': ThreadSearch,
   'ui.get': null,
   'ui.getJiraQuickFilters': null,
   'ui.getJiraSavedFilters': null,

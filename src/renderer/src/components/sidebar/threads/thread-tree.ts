@@ -111,7 +111,7 @@ function countBelow(node: Node, counts: ThreadCounts = {}): ThreadCounts {
 export function listThreadRows(
   roots: readonly Node[],
   order: readonly string[],
-  isCollapsed: (thread: SidebarThread) => boolean
+  isCollapsed: (thread: SidebarThread) => boolean | null
 ): ThreadRow[] {
   const rank = new Map(order.map((key, index) => [key, index]))
   const rankOf = (node: Node) => rank.get(node.thread.paneKey) ?? 0
@@ -128,10 +128,24 @@ export function listThreadRows(
   return list(roots, 0)
 }
 
+/** The threads that match, with every one above them. */
+export function matchingThreads(
+  nodes: readonly Node[],
+  matches: (thread: SidebarThread) => boolean
+): Node[] {
+  return nodes.flatMap((node) => {
+    const children = matchingThreads(node.children, matches)
+    return children.length > 0 || matches(node.thread) ? [{ ...node, children }] : []
+  })
+}
+
+const never = () => null
+
 export function useThreadRows(
   threads: readonly SidebarThread[],
   parents: ThreadParents,
-  isCollapsed: (thread: SidebarThread) => boolean
+  isCollapsed: (thread: SidebarThread) => boolean,
+  matches: ((thread: SidebarThread) => boolean) | null
 ): ThreadRow[] {
   const roots = useMemo(() => linkThreads(threads, parents), [threads, parents])
   const order = useOrderHeldWhileEngaged(
@@ -139,5 +153,11 @@ export function useThreadRows(
     'recent',
     'threads'
   )
-  return useMemo(() => listThreadRows(roots, order, isCollapsed), [roots, order, isCollapsed])
+  return useMemo(
+    () =>
+      matches
+        ? listThreadRows(matchingThreads(roots, matches), order, never)
+        : listThreadRows(roots, order, isCollapsed),
+    [roots, order, isCollapsed, matches]
+  )
 }

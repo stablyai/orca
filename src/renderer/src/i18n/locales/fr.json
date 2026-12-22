@@ -36726,7 +36726,19 @@
     "hideBelow": "Masquer les discussions déléguées de {{title}}",
     "attentionBelow": "{{n}} à traiter",
     "failedBelow": "{{n}} en échec",
-    "runningBelow": "{{n}} en cours"
+    "runningBelow": "{{n}} en cours",
+    "searchThreads": "Rechercher des fils",
+    "searching": "Recherche…",
+    "searchUnreadable_one": "Impossible de lire le contenu de {{count}} conversation.",
+    "searchUnreadable_other": "Impossible de lire le contenu de {{count}} conversations.",
+    "searchUnreadable_many": "Impossible de lire le contenu de {{count}} conversations.",
+    "filter": "Filtrer les fils",
+    "filterAll": "Tous",
+    "filterUnread": "Non lus",
+    "filterRunning": "En cours",
+    "filterAttention": "Attention",
+    "filterFailed": "Échecs",
+    "noMatches": "Aucun fil ouvert ne correspond."
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "La distribution WSL « {{distro}} » n’est pas en cours d’exécution.",
