@@ -127,6 +127,7 @@ export class CodexAccountRegistration {
       account.id
     )
     await this.loginThroughStagingHome(managedHomePath, account.id, login)
+    this.dependencies.rateLimits.evictInactiveCodexCache(accountId)
     const identity = await this.dependencies.readIdentityFromHome(managedHomePath, account.id)
     if (!identity.email) {
       throw new Error('Codex login completed, but Orca could not resolve the account email.')

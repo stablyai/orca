@@ -1,3 +1,4 @@
+import { usageSignedOutAt } from '../agent-usage/rate-limits/usage-sign-out'
 import type { ProviderRateLimits } from '../agent-usage/rate-limits/rate-limit-types'
 import * as rlW from '../agent-usage/rate-limits/rate-limit-spent-windows'
 import type { AutomaticAccountSwitchProvider as P } from '../settings/host-owned-settings'
@@ -100,14 +101,14 @@ export const payerCooldownUntil = (p: P, ps: Payers, d: Demand, cd: CD, now: num
 export const isHostAccountCoolingDown = (p: P, id: Id, cd: CM, now: number, m?: string) =>
   payerCooldownUntil(p, [cc.hostCooldownPayer(p, id)], dOf({ provider: p, model: m }), cd, now) !==
   undefined
-const agyHit = ({ id, group: g }: { id?: string; group?: string }, s: Scope) =>
-  s === 'all' ||
-  s === 'unknown' ||
-  (id ? id.startsWith(`${s}-`) : Boolean(g) && /^gemini\b/i.test(g!) === (s === 'gemini'))
+export const antigravityBucketGroup = ({ id, group }: { id?: string; group?: string }) =>
+  id ? id.split('-')[0] : group ? (/^gemini\b/i.test(group) ? 'gemini' : '3p') : undefined
 const demandWins = (r: ProviderRateLimits, d?: Demand) => {
   const fw = d?.provider === 'claude' && d.scope !== 'ordinary' ? r.fableWeekly : null
   return d?.provider === 'antigravity'
-    ? (r.buckets ?? []).filter((b) => agyHit(b, d.scope))
+    ? (r.buckets ?? []).filter(
+        (b) => d.scope === 'all' || d.scope === 'unknown' || antigravityBucketGroup(b) === d.scope
+      )
     : [r.session, r.weekly, r.monthly, fw]
 }
 const hasRoom = (r: ProviderRateLimits, d?: Demand) =>
@@ -127,9 +128,15 @@ export function evaluatePayerDemand(d: Demand, r: Reading, now: number, o: Opts)
   const p = d.provider
   const cdU = o.payers ? payerCooldownUntil(p, o.payers, d, o.cd, now) : undefined
   const ok = r?.status === 'ok' && (p !== 'antigravity' || r.error === null) ? r : null
+  // A failed attempt may carry stamped windows, but cannot establish room or renew freshness.
+  const carried =
+    r?.status === 'error' && r.usageMetadata?.readingAccount && usageSignedOutAt(r) === undefined
+      ? r
+      : null
+  const evidence = ok ?? carried
+  const sameGen = !o.auth || !evidence || evidence.updatedAt >= o.auth.lastAuthenticatedAt
   const fresh = ok && now - ok.updatedAt <= o.staleMs ? ok : null
-  const sameGen = !o.auth || !ok || ok.updatedAt >= o.auth.lastAuthenticatedAt
-  const act = fresh ?? (o.retainStale !== false && ok && sameGen ? ok : null)
+  const act = fresh ?? (o.retainStale !== false && sameGen ? evidence : null)
   const ov = o.allowOverage && act && rlW.overageCarriesTurns(act.extraUsage)
   const over = Boolean(ov || (p === 'antigravity' && act?.extraUsage?.enabled))
   let [unk, rK] = [false, 0]

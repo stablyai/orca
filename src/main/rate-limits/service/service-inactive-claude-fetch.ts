@@ -63,7 +63,11 @@ export type InactiveClaudeFetchHost = {
   isStopped: () => boolean
   getLastFetchAt: () => number
   setLastFetchAt: (at: number) => void
-  resolveAccounts: () => InactiveClaudeAccount[]
+  resolveAccounts: () => {
+    accounts: InactiveClaudeAccount[]
+    currentIds: Set<string>
+    pruned: boolean
+  }
   isRetryAfterActive: (limits: Limits | null) => boolean
   getGeneration: () => number
   beginCycle: () => { controller: AbortController; signal: AbortSignal }
@@ -95,13 +99,6 @@ const mkPass = (h: InactiveClaudeFetchHost, d: Def, p: boolean, r: CycleRef): Ac
   isAborted: () => r.signal?.aborted === true,
   abort: () => r.controller?.abort()
 })
-
-function pruneInactiveMaps(host: InactiveClaudeFetchHost, ids: ReadonlySet<string>): boolean {
-  let pruned = false
-  host.cache.forEach((_, id) => void (!ids.has(id) && (host.cache.delete(id), (pruned = true))))
-  host.fetching.forEach((id) => void (!ids.has(id) && (host.fetching.delete(id), (pruned = true))))
-  return pruned
-}
 
 export async function runInactiveClaudeAccountsCoordinator(
   host: InactiveClaudeFetchHost,
@@ -189,9 +186,7 @@ export async function runInactiveClaudeAccountsPass(
   if (host.coord.sweepRetryAtMs > now || (force && hasActiveDenial(host.coord, now))) {
     return { stoppedByDenial: true }
   }
-  const allAccounts = host.resolveAccounts()
-  const currentIds = new Set(allAccounts.map((a) => a.id))
-  const pruned = pruneInactiveMaps(host, currentIds)
+  const { accounts: allAccounts, currentIds, pruned } = host.resolveAccounts()
   const accounts = allAccounts.filter((a) => !host.isRetryAfterActive(host.cache.get(a.id) ?? null))
   if (accounts.length === 0) {
     return (void (pruned && host.pushToRenderer()), { stoppedByDenial: false })

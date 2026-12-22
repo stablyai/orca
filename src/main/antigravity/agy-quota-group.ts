@@ -76,35 +76,8 @@ export function agyGroupSpentUntil(
   now: number,
   staleMs: number
 ): number | null | undefined {
-  if (
-    !reading ||
-    reading.status !== 'ok' ||
-    reading.error !== null ||
-    reading.extraUsage?.enabled ||
-    now - reading.updatedAt > staleMs ||
-    !reading.buckets?.length
-  ) {
-    return undefined
-  }
-  let until: number | undefined
-  for (const bucket of reading.buckets) {
-    const matches =
-      group === 'all' ||
-      (bucket.id
-        ? bucket.id.startsWith(`${group}-`)
-        : group === 'gemini'
-          ? /^gemini\b/i.test(bucket.group ?? '')
-          : Boolean(bucket.group && !/^gemini\b/i.test(bucket.group)))
-    if (matches && bucket.usedPercent >= 100) {
-      if (bucket.resetsAt === null) {
-        return null
-      }
-      if (bucket.resetsAt > now) {
-        until = Math.max(until ?? 0, bucket.resetsAt)
-      }
-    }
-  }
-  return until
+  const demand = order.deriveAccountQuotaDemand({ provider: 'antigravity', group })
+  return order.evaluatePayerDemand(demand, reading, now, { staleMs }).freesAt
 }
 
 export function agyCooldownUntil(

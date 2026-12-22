@@ -18,6 +18,39 @@ import {
 
 export { MIN_REFETCH_MS, type FullFetchOptions }
 
+export type SelectedUsageSlots = Map<string, UsageReadingAccount[]>
+export type PreviewResolver<T> = (selected?: SelectedUsageSlots) => T[]
+
+export function selectedUsageIds(
+  selection: { host: string | null; wsl: Record<string, string | null> },
+  roster: readonly { id: string }[],
+  system: string,
+  selected?: SelectedUsageSlots
+) {
+  const ids = new Set([selection.host, ...Object.values(selection.wsl)].filter(Boolean))
+  if (selected) {
+    const saved = new Set(roster.map((a) => a.id))
+    if (selection.host === null || saved.has(selection.host)) {
+      selected.set(selection.host ?? system, [
+        {
+          accountId: selection.host,
+          runtime: 'host',
+          wslDistro: null
+        }
+      ])
+    }
+    for (const [wslDistro, accountId] of Object.entries(selection.wsl)) {
+      if (accountId && saved.has(accountId) && wslDistro !== '__default__') {
+        selected.set(accountId, [
+          ...(selected.get(accountId) ?? []),
+          { accountId, runtime: 'wsl', wslDistro }
+        ])
+      }
+    }
+  }
+  return ids
+}
+
 export type InactiveCodexHome =
   | { kind: 'ready'; managedHomePath: string; backendUsageOnly?: boolean }
   | { kind: 'skip' }

@@ -69,3 +69,35 @@ it('rejects a recorded sign-out through its timestamp', () => {
   expect(usageRejectsLogin(reading, { lastAuthenticatedAt: now })).toBe(true)
   expect(usageRejectsLogin(reading, { lastAuthenticatedAt: now + 1 })).toBe(false)
 })
+
+it('keeps a known Fable limit through a failed attempt until reset', () => {
+  const spent = {
+    ...hostReading,
+    fableWeekly: {
+      usedPercent: 100,
+      resetsAt: now + 60000,
+      windowMinutes: 300,
+      resetDescription: null
+    }
+  }
+  const failed = {
+    ...hostReading,
+    status: 'error',
+    updatedAt: now,
+    error: 'offline',
+    usageMetadata: { attemptedAccount: hostReading.usageMetadata.readingAccount }
+  } satisfies ProviderRateLimits
+  const obs = indexAccountUsageObservations<ProviderRateLimits>(failed, [
+    { accountId: 'backup', rateLimits: spent }
+  ])
+  const latest = latestAccountReading(obs, 'backup')
+  const auth = { lastAuthenticatedAt: spent.updatedAt }
+  expect(classifyAccountUsage(latest, auth, 'fableWeekly', now)).toBe('spent')
+  expect(classifyAccountUsage(latest, auth, undefined, now)).toBe('unknown')
+  expect(classifyAccountUsage(latest, auth, 'fableWeekly', now + 60000)).toBe('unknown')
+  const signedOut = { ...failed, usageMetadata: { ...failed.usageMetadata, signedOutAt: now } }
+  const after = indexAccountUsageObservations<ProviderRateLimits>(signedOut, [
+    { accountId: 'backup', rateLimits: spent }
+  ])
+  expect(usageRejectsLogin(latestAccountReading(after, 'backup'), auth)).toBe(true)
+})

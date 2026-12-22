@@ -1,4 +1,5 @@
 // Keep Electron imports out: both desktop and orcad bundle these account services.
+import { selectedUsageIds } from '../../rate-limits/service/service-types'
 import { setAntigravityAccountSwitchingEnabled } from '../../antigravity/native-account-host'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
 import {
@@ -291,24 +292,21 @@ export function createProviderAccountServices(
   rateLimits.setClaudeOAuthUsageEnabledResolver(() => store.getSettings().claudeOAuthUsageEnabled)
   installStatusBarUsagePolicySync(store, rateLimits, options.statusBarVisibility)
   rateLimits.setNetworkProxySettingsResolver(() => store.getSettings())
-  rateLimits.setInactiveClaudeAccountsResolver(() => {
+  rateLimits.setInactiveClaudeAccountsResolver((selected) => {
     const settings = store.getSettings()
     const selection = normalizeClaudeRuntimeSelection(settings)
-    const activeIds = new Set([selection.host, ...Object.values(selection.wsl)].filter(Boolean))
-    const inactive = settings.claudeManagedAccounts
-      .filter((account) => !activeIds.has(account.id))
-      .map((account) => ({
-        id: account.id,
-        managedAuthRuntime: account.managedAuthRuntime,
-        wslDistro: account.wslDistro,
-        wslLinuxAuthPath: account.wslLinuxAuthPath
-      }))
+    const system = HOST_SYSTEM_DEFAULT_USAGE_IDS.claude
+    const roster = settings.claudeManagedAccounts
+    const activeIds = selectedUsageIds(selection, roster, system, selected)
+    const inactive = roster.filter((account) => !activeIds.has(account.id))
     // System default has no saved id, so it is read under its own key while a saved host account is selected.
-    return selection.host ? [...inactive, { id: HOST_SYSTEM_DEFAULT_USAGE_IDS.claude }] : inactive
+    return selection.host ? [...inactive, { id: system }] : inactive
   })
-  rateLimits.setInactiveCodexAccountsResolver(() =>
-    resolveInactiveCodexAccounts(store.getSettings(), (account) =>
-      codexRuntimeHome.resolveCodexManagedAccountHomeForInactiveFetch(account)
+  rateLimits.setInactiveCodexAccountsResolver((selected) =>
+    resolveInactiveCodexAccounts(
+      store.getSettings(),
+      (account) => codexRuntimeHome.resolveCodexManagedAccountHomeForInactiveFetch(account),
+      selected
     )
   )
   // Every host runs the poll timer; ticks fetch only while a window or remote reader watches.

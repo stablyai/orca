@@ -1,3 +1,4 @@
+import { antigravityBucketGroup } from '../../shared/agent-accounts/next-account-in-order'
 import { createHash } from 'node:crypto'
 import type {
   AntigravityAccountUsage,
@@ -218,6 +219,22 @@ export function withStoredAntigravityReading(
   rateLimits: ProviderRateLimits,
   source: StoredAntigravityUsageSource
 ): StoredAntigravityUsage[] {
+  const previous = storedAntigravityReading(account, target)
+  if (previous && previous.updatedAt > rateLimits.updatedAt) {
+    return account.usage ?? []
+  }
+  // A partial response can omit an entire model group.
+  const reported = new Set(rateLimits.buckets?.map(antigravityBucketGroup))
+  const retained = previous?.buckets?.filter(
+    (b) =>
+      b.usedPercent >= 100 &&
+      b.resetsAt !== null &&
+      b.resetsAt > rateLimits.updatedAt &&
+      !reported.has(antigravityBucketGroup(b))
+  )
+  if (retained?.length) {
+    rateLimits = { ...rateLimits, buckets: [...(rateLimits.buckets ?? []), ...retained] }
+  }
   const normalizedTarget: RateLimitRuntimeTarget =
     target.runtime === 'wsl'
       ? { runtime: 'wsl', wslDistro: target.wslDistro ?? null }

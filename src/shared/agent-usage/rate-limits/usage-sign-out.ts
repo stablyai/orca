@@ -1,9 +1,15 @@
 import { isCodexUsageSignInRequired } from '../../agent-accounts/codex/codex-auth-errors'
-import type { ProviderRateLimits } from './rate-limit-types'
+type SignInReading = {
+  provider: string
+  status: string
+  updatedAt: number
+  error: string | null
+  usageMetadata?: { failureKind?: string; signedOutAt?: number; unverifiableOwner?: boolean }
+}
 
 /** A confirmed sign-out. A Codex `stale-token` 401 may be a lapsed access token Codex renews on
  *  its next run, so it is not one. */
-export function readingNeedsSignIn(reading: ProviderRateLimits): boolean {
+export function readingNeedsSignIn(reading: SignInReading): boolean {
   const failure = reading.usageMetadata?.failureKind
   return reading.provider === 'codex'
     ? reading.status === 'error' && failure !== 'stale-token' && isCodexUsageSignInRequired(reading)
@@ -11,7 +17,7 @@ export function readingNeedsSignIn(reading: ProviderRateLimits): boolean {
 }
 
 /** When this login was last seen signed out; a later failure that isn't about sign-in keeps it. */
-export function usageSignedOutAt(reading: ProviderRateLimits): number | undefined {
+export function usageSignedOutAt(reading: SignInReading): number | undefined {
   if (reading.status === 'ok') {
     return undefined
   }

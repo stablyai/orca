@@ -7,7 +7,11 @@ import {
   inactiveCodexHomeUnlessStopped,
   type ResolvedCodexManagedHome
 } from './inactive-codex-home'
-import type { InactiveCodexAccountInfo } from './service/service-types'
+import {
+  selectedUsageIds,
+  type SelectedUsageSlots,
+  type InactiveCodexAccountInfo
+} from './service/service-types'
 
 const codexHostSystemDefaultUsage: InactiveCodexAccountInfo = {
   id: HOST_SYSTEM_DEFAULT_USAGE_IDS.codex,
@@ -27,10 +31,16 @@ export function resolveInactiveCodexAccounts(
   >,
   resolveManagedHome: (
     account: CodexManagedAccount
-  ) => ResolvedCodexManagedHome | Promise<ResolvedCodexManagedHome>
+  ) => ResolvedCodexManagedHome | Promise<ResolvedCodexManagedHome>,
+  selected?: SelectedUsageSlots
 ): InactiveCodexAccountInfo[] {
   const selection = normalizeCodexRuntimeSelection(settings)
-  const activeIds = new Set([selection.host, ...Object.values(selection.wsl)].filter(Boolean))
+  const activeIds = selectedUsageIds(
+    selection,
+    settings.codexManagedAccounts,
+    HOST_SYSTEM_DEFAULT_USAGE_IDS.codex,
+    selected
+  )
   const inactive = settings.codexManagedAccounts
     .filter((account) => !activeIds.has(account.id))
     .map((account) => ({

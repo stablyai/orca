@@ -70,7 +70,7 @@ export function switchTargetHold(
         cd,
         staleMs: STALE_THRESHOLD_MS,
         allowOverage: true,
-        retainStale: !!auth,
+        retainStale: provider === 'antigravity' || !!auth,
         auth
       }
       const v = dE.evaluatePayerDemand(demand, reading, now, o)

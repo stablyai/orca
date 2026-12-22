@@ -2,6 +2,8 @@ import type {
   RateLimitWindow,
   ProviderRateLimits
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
+import { retainSpentWindows } from './retained-usage-windows'
 import { hasUsageData } from '../../../shared/agent-usage/display/usage-provider-windows'
 import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
@@ -97,6 +99,20 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
     fresh: ProviderRateLimits,
     previous: ProviderRateLimits | null
   ): ProviderRateLimits {
+    const p = fresh.provider
+    const slot = fresh.usageMetadata?.readingAccount ?? fresh.usageMetadata?.attemptedAccount
+    if (slot && (p === 'claude' || p === 'codex') && !previous?.usageMetadata?.readingAccount) {
+      const id = slot.accountId ?? hostSystemDefaultUsageId(p, slot)
+      const cached =
+        id && (p === 'claude' ? this.inactiveClaudeCache : this.inactiveCodexCache).get(id)
+      if (
+        cached &&
+        isSameUsageSlot(cached.usageMetadata?.readingAccount, slot) &&
+        usageSignedOutAt(previous ?? fresh) === undefined
+      ) {
+        previous = cached
+      }
+    }
     return withSignOutVerdict(this.mergeWithPrevious(fresh, previous), fresh, previous)
   }
 
@@ -190,6 +206,9 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
     previous: ProviderRateLimits | null
   ): ProviderRateLimits {
     if (fresh.status === 'ok') {
+      if (previous && !hasKnownProvenanceChange(previous, fresh)) {
+        fresh = retainSpentWindows(fresh, previous, Date.now())
+      }
       return {
         ...fresh,
         usageMetadata: {
@@ -204,7 +223,7 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
     if (
       fresh.status === 'unavailable' ||
       (fresh.provider === 'claude' && fresh.usageMetadata?.failureKind === 'missing-credentials') ||
-      isCodexUsageSignInRequired(fresh) ||
+      (isCodexUsageSignInRequired(fresh) && fresh.usageMetadata?.failureKind !== 'stale-token') ||
       isCodexUsageUnavailable(fresh) ||
       isClaudeNonSubscriptionUsage(fresh)
     ) {
@@ -226,7 +245,7 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
         : STALE_THRESHOLD_MS
     const now = Date.now()
     if (now - previous.updatedAt > staleThresholdMs) {
-      return fresh
+      return retainSpentWindows(fresh, previous, now)
     }
 
     const current = withoutResetWindows(previous, now)

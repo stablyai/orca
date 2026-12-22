@@ -21,6 +21,7 @@ import {
   type ZcodePlanRateLimitConfig,
   type DeepSeekRateLimitConfig,
   type GeminiCliOAuthEnabledResolver,
+  type PreviewResolver,
   type InactiveCodexAccountInfo
 } from './service-types'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
@@ -178,12 +179,12 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.networkProxySettingsResolver = resolver
   }
 
-  setInactiveClaudeAccountsResolver(resolver: () => InactiveClaudeAccount[]): void {
+  setInactiveClaudeAccountsResolver(resolver: PreviewResolver<InactiveClaudeAccount>): void {
     this.inactiveClaudeAccountsResolver = resolver
     this.inactiveClaudeAccountsGeneration += 1
   }
 
-  setInactiveCodexAccountsResolver(resolver: () => InactiveCodexAccountInfo[]): void {
+  setInactiveCodexAccountsResolver(resolver: PreviewResolver<InactiveCodexAccountInfo>): void {
     this.inactiveCodexAccountsResolver = resolver
     this.inactiveCodexAccountsGeneration += 1
     this.pruneInactiveCodexState()
@@ -292,8 +293,8 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
 
   async getStateForAccountStream(): Promise<AccountStreamUsage> {
     const persisted = await readPersistedCredentialFlags()
-    this.pruneInactiveClaudeState()
-    this.pruneInactiveCodexState()
+    const { currentIds: claudePreview } = this.pruneInactiveClaudeState()
+    const { currentIds: codexPreview } = this.pruneInactiveCodexState()
     return {
       usageRevision: this.usagePublication.revision,
       rateLimits: {
@@ -309,11 +310,13 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
         antigravityTarget: this.antigravityFetchTarget,
         inactiveClaudeAccounts: this.buildInactiveArray(
           this.inactiveClaudeCache,
-          this.inactiveClaudeFetching
+          this.inactiveClaudeFetching,
+          claudePreview
         ),
         inactiveCodexAccounts: this.buildInactiveArray(
           this.inactiveCodexCache,
-          this.inactiveCodexFetching
+          this.inactiveCodexFetching,
+          codexPreview
         ),
         antigravityAccounts: this.antigravityAccounts,
         inactiveAntigravityReads: this.publishedInactiveAntigravityReads()

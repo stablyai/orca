@@ -267,6 +267,7 @@ export async function recordAntigravityUsageReading(
             : afterLogin.kind === 'keychain' && afterLogin.fingerprint === before.fingerprint
         if (sameCredential && !(saved.updatedAt <= (saved.signedOutAt ?? -1))) {
           saved.signedOutAt = limits.updatedAt
+          delete saved.usage
           await deps.store.write(latest)
         }
       } else if (saved) {

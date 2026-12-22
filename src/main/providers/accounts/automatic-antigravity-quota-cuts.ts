@@ -207,13 +207,9 @@ export function resolveAgySwitchCandidate(
       continue
     }
     const stored = storedAntigravityReading(account, target)
-    const freshReading =
-      stored?.status === 'ok' && stored.error === null && now - stored.updatedAt <= staleMs
-        ? stored
-        : null
     if (
       isAgyAccountCoolingDown(cooldowns, account.id, group, now) ||
-      agyReadingVetoesGroup(freshReading, group, now, staleMs)
+      agyReadingVetoesGroup(stored, group, now, staleMs)
     ) {
       flags.coolingDown = true
       continue
