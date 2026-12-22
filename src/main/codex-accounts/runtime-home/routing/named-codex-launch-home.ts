@@ -12,6 +12,7 @@ import { lstat, stat } from 'node:fs/promises'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import {
   codexHomeOverrideOffMain,
+  guardCodexHomeWrites,
   mirrorCodexResourcesOffMain
 } from '../../../codex/trust/project-trust/codex-project-trust-worker-client'
 import type { NamedCodexHomeGuard } from '../../../codex/trust/project-trust/codex-project-trust-worker-protocol'
@@ -118,7 +119,10 @@ export async function prepareNamedCodexLaunchHome(
     )
   }
   const guard = account
-    ? { account, systemHome: system, managedAccountsRoot: deps.managedAccountsRoot }
+    ? guardCodexHomeWrites(
+        { account, systemHome: system, managedAccountsRoot: deps.managedAccountsRoot },
+        check
+      )
     : undefined
   const verifyOwnership = async () => {
     check()
