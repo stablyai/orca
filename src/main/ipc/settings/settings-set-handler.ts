@@ -1,3 +1,8 @@
+import type { AgentHookEditResult } from '../../agent-hooks/installation/agent-hook-settings-transition'
+import {
+  loadAgentHookEdit,
+  pendingAgentHookBirthProof
+} from '../../agent-hooks/installation/agent-hook-birth-proof'
 import { prepareAgentCliConsent } from '../../agent-cli-update/agent-cli-consent'
 import type { IpcMainInvokeEvent } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
@@ -33,6 +38,8 @@ export type SettingsSetHostEffects = {
   onThemeChanged?: (theme: GlobalSettings['theme']) => void
   applySideEffects?: (args: {
     store: Store
+    managedHooksDispatched?: boolean
+    heldProof?: Promise<void> | null
     sanitizedArgs: Partial<GlobalSettings>
     before: GlobalSettings
     result: GlobalSettings
@@ -50,6 +57,7 @@ export async function handleSettingsSet(
   sanitizedArgs: Partial<GlobalSettings>
   before: GlobalSettings
   result: GlobalSettings
+  hookResult?: AgentHookEditResult
 }> {
   const sanitizedArgs = sanitizeRendererSettingsUpdate(args)
   // Generic settings writers cannot change the server preference owned by Advanced controls.
@@ -151,16 +159,21 @@ export async function handleSettingsSet(
     }
   }
   // No-op UI saves must not inflate settings_changed adoption telemetry.
-  const before = store.getSettings()
+  const proof =
+    typeof sanitizedArgs.agentStatusHooksEnabled === 'boolean' ? pendingAgentHookBirthProof() : null
+  const pending = loadAgentHookEdit(store, sanitizedArgs, proof)
+  const hooks = pending ? (await pending)?.prepareAgentHookEdit(store, sanitizedArgs) : undefined
+  const initial = store.getSettings()
   // Refuse here, before any durable mutation: a refusal thrown inside the mutation
   // callback is treated as fatal and freezes later profile persistence.
   guardRequireOsBackedCookieSave(
-    before,
+    initial,
     sanitizedArgs,
     { ...sanitizedArgs },
     store.getRetainedOpencodeSessionCookiePlaintext()
   )
   const updateOptions = {
+    deriveUpdates: hooks?.deriveUpdates,
     notifyListeners: true,
     originWebContentsId: event.sender.id
   }
@@ -168,7 +181,7 @@ export async function handleSettingsSet(
     sanitizedArgs.experimentalAppRail === true && sanitizedArgs.experimentalActivityCenter === true
   let result: GlobalSettings
   if (saveConsent) {
-    result = await saveConsent(event.sender.id)
+    result = await saveConsent(event.sender.id, hooks?.deriveUpdates)
   } else if (enablingRailAndInbox) {
     // A native menu edit can land while this write waits for an earlier profile save.
     const edited = new Set<string>()
@@ -186,7 +199,7 @@ export async function handleSettingsSet(
             const value = Reflect.get(current, key)
             return (
               !Object.is(value, requested) &&
-              (edited.has(key) || !Object.is(value, Reflect.get(before, key)))
+              (edited.has(key) || !Object.is(value, Reflect.get(initial, key)))
             )
           })
           return !superseded
@@ -205,6 +218,7 @@ export async function handleSettingsSet(
       throw new Error('App rail preferences changed while saving')
     }
   } else if (
+    hooks ||
     'alwaysForceDeleteWorktrees' in sanitizedArgs ||
     'alwaysForceDeletePreservedBranches' in sanitizedArgs ||
     // A cookie save must report whether its exact value became durable — including a
@@ -215,6 +229,8 @@ export async function handleSettingsSet(
   } else {
     result = store.updateSettings(sanitizedArgs, updateOptions)
   }
+  const saved = hooks?.finish(result)
+  const before = saved?.before ?? initial
   if (args.theme) {
     hostEffects?.onThemeChanged?.(store.getSettings().theme)
   }
@@ -222,8 +238,10 @@ export async function handleSettingsSet(
   await hostEffects?.applySideEffects?.({
     store,
     sanitizedArgs,
+    managedHooksDispatched: !!saved,
+    heldProof: proof,
     before,
     result
   })
-  return { sanitizedArgs, before, result }
+  return { sanitizedArgs, before, result, ...(saved && { hookResult: saved.hookResult }) }
 }

@@ -1,9 +1,9 @@
+import { flushProfileSettings, type SettingsFlushOptions } from './settings-flush'
 import type { OnboardingProgress } from '../../../../shared/orca-profiles/persisted-ui-state-types'
 import { normalizeFeatureTipIds } from '../../../../shared/feature-education/feature-tips'
 import { DEFAULT_STATUS_BAR_ITEMS } from '../../../../shared/status-bar/status-bar-defaults'
 import type { StatusBarItem } from '../../../../shared/ui-chrome/ui-chrome-types'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { CredentialProtectionRefusedError } from '../../../../shared/secure-storage/credential-protection-requirement'
 import type { OnboardingChecklistState } from '../../../../shared/onboarding/onboarding-state-types'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import { getDefaultOnboardingState } from '../../../../shared/onboarding/onboarding-defaults'
@@ -27,10 +27,6 @@ import type { WriteSchedulingOperations } from '../profile-writing/write-schedul
 import { scheduleSave } from '../profile-writing/write-scheduling'
 import {
   recordSwitchWrites,
-  assertCookieReplacementDurable,
-  applyUpdateCapturingRefusal,
-  changedSettingsEntries,
-  createSettingsFlushMutation,
   retainedOpencodeCookiePlaintext,
   type SwitchWrites
 } from './settings-flush-rollback'
@@ -58,10 +54,14 @@ type ProfilePreferencesRuntime = Pick<
 >
 
 const profilePreferencesContext = Symbol('ProfilePreferences')
-type ProfilePreferencesContext = {
+export type ProfilePreferencesContext = {
   runtime: ProfilePreferencesRuntime
   scheduling: WriteSchedulingOperations
   switchWrites: SwitchWrites
+  committedHooks?: Pick<
+    GlobalSettings,
+    'agentHookAdmission' | 'agentStatusHooksEnabled' | 'disabledTuiAgents'
+  >
 }
 
 export class ProfilePreferences {
@@ -76,7 +76,10 @@ export class ProfilePreferences {
   }
 
   getSettings(): GlobalSettings {
-    return this[profilePreferencesContext].runtime.state.settings
+    const { runtime, committedHooks } = this[profilePreferencesContext]
+    return committedHooks
+      ? { ...runtime.state.settings, ...committedHooks }
+      : runtime.state.settings
   }
 
   getRetainedOpencodeSessionCookiePlaintext(): string | undefined {
@@ -124,53 +127,17 @@ export class ProfilePreferences {
     )
   }
 
-  async updateSettingsAndFlush(
+  updateSettingsAndFlush(
     updates: Partial<GlobalSettings>,
-    options: {
-      notifyListeners?: boolean
-      originWebContentsId?: number
-      shouldUpdate?: (current: GlobalSettings) => boolean
-    } = {}
+    options: SettingsFlushOptions = {}
   ): Promise<GlobalSettings> {
-    const { runtime } = this[profilePreferencesContext]
-    let changed: [string, unknown][] = []
-    const refusalBox: { refusal?: CredentialProtectionRefusedError } = {}
-    const enablingRail =
-      updates.experimentalAppRail === true && updates.experimentalActivityCenter === true
-    const publishLiveChanges = (originWebContentsId?: number): void => {
-      if (options.notifyListeners && changed.length) {
-        const live = new Map(Object.entries(runtime.state.settings))
-        const matches = changed.filter(([key, value]) => Object.is(live.get(key), value))
-        if (matches.length) {
-          notifySettingsChanged(this, Object.fromEntries(matches), originWebContentsId)
-        }
-      }
-    }
-    await runtime.runDurableMutation(() => {
-      const previous = runtime.state.settings
-      if (options.shouldUpdate && !options.shouldUpdate(previous)) {
-        return { value: undefined, persist: false }
-      }
-      const next = applyUpdateCapturingRefusal(() => this.updateSettings(updates), refusalBox)
-      if (!next) {
-        return { value: undefined, persist: false }
-      }
-      changed = changedSettingsEntries(previous, next, updates)
-      return createSettingsFlushMutation(
-        this[profilePreferencesContext],
-        previous,
-        next,
-        updates,
-        enablingRail,
-        publishLiveChanges
-      )
-    })
-    if (refusalBox.refusal) {
-      throw refusalBox.refusal
-    }
-    publishLiveChanges(options.originWebContentsId)
-    assertCookieReplacementDurable(runtime.protectedSecrets, updates.opencodeSessionCookie)
-    return this.getSettings()
+    return flushProfileSettings(
+      this[profilePreferencesContext],
+      this,
+      updates,
+      options,
+      (changed, origin) => notifySettingsChanged(this, changed, origin)
+    )
   }
 
   getFeatureTipsSeenIds(): string[] {
@@ -290,7 +257,7 @@ export function notifySettingsChanged(
   originWebContentsId?: number
 ): void {
   for (const listener of owner[profilePreferencesContext].runtime.settingsChangeListeners) {
-    listener(updates, owner[profilePreferencesContext].runtime.state.settings, originWebContentsId)
+    listener(updates, owner.getSettings(), originWebContentsId)
   }
 }
 
