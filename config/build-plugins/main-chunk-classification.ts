@@ -114,7 +114,10 @@ export function classifyMainBuildModule(
   if (sets.sessionScannerIds.has(id) && sets.daemonIds.has(id)) {
     return `${UNPACKED_CHUNK_PREFIX}daemon-scanner-shared`
   }
-  if (sets.sessionScannerIds.has(id) && sets.zodFreeWorkerIds.has(id)) {
+  if (
+    sets.sessionScannerIds.has(id) &&
+    (sets.zodFreeWorkerIds.has(id) || sets.zodLightWorkerIds.has(id))
+  ) {
     return `${UNPACKED_CHUNK_PREFIX}scanner-zodfree-shared`
   }
   if (sets.sessionScannerIds.has(id)) {
