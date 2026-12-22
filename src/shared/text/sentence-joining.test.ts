@@ -18,6 +18,10 @@ describe('joining catalog sentences', () => {
     )
   })
 
+  it('keeps a space after an English sentence that names CJK text', () => {
+    expect(joinSentences(['Open 项目 folder', 'Then save.'])).toBe('Open 项目 folder Then save.')
+  })
+
   it('skips empty sentences', () => {
     expect(joinSentences(['', '第一句', '', 'Second.'])).toBe('第一句。Second.')
   })

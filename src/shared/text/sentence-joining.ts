@@ -21,9 +21,8 @@ export function sentenceSeparatorAfter(previous: string): string {
   if (RUNS_ON_AFTER.test(text)) {
     return ''
   }
-  // Why: a closer hides the stop only when CJK text ends inside it, so "…（/Users/张三/repo）" keeps its space.
-  const ending = text === previous ? previous : text.slice(-1)
-  return CJK_TEXT.test(ending) && !ENDS_IN_PUNCTUATION.test(text) ? '。' : ' '
+  // Why: a closer hides the stop only when CJK text ends inside it, and only the ending names the sentence's language.
+  return CJK_TEXT.test(text.slice(-1)) && !ENDS_IN_PUNCTUATION.test(text) ? '。' : ' '
 }
 
 /** Stop a caller appends to a sentence it styles apart from the next one: 。 after CJK text, "." otherwise. */
