@@ -2968,6 +2968,7 @@
   },
   "files": {
     "fileExplorerPanel": {
+      "incompleteSearch": "Поиск по содержимому не завершён",
       "backToSession": "Вернуться к сессии",
       "closeFiles": "Закрыть файлы",
       "emptyState": "Файлы не найдены",

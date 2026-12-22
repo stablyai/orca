@@ -2826,6 +2826,7 @@
   },
   "files": {
     "fileExplorerPanel": {
+      "incompleteSearch": "İçerik araması tamamlanmadı",
       "backToSession": "Oturuma dön",
       "closeFiles": "Dosyaları kapat",
       "emptyState": "Dosya bulunamadı",

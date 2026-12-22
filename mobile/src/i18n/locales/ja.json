@@ -2822,6 +2822,7 @@
   },
   "files": {
     "fileExplorerPanel": {
+      "incompleteSearch": "ファイル内の検索が完了しませんでした",
       "backToSession": "セッションに戻る",
       "closeFiles": "ファイル一覧を閉じる",
       "emptyState": "ファイルが見つかりません。",

@@ -2897,6 +2897,7 @@
   },
   "files": {
     "fileExplorerPanel": {
+      "incompleteSearch": "Busca no conteúdo incompleta",
       "backToSession": "Voltar à sessão",
       "closeFiles": "Fechar arquivos",
       "emptyState": "Nenhum arquivo encontrado",
