@@ -8,7 +8,9 @@ import {
   fallbackEffortOffered,
   fallbackEntryKey,
   fallbackModelChoices,
+  fallbackModelRefusalReason,
   normalizeFallbackEntryList,
+  type FallbackModelRefusalReason,
   type FallbackAgentEntry
 } from '../../../../../shared/settings/fallback-agent-entries'
 
@@ -126,10 +128,49 @@ export function addableFallbackAgents(
     : choices.filter((agent) => newEntryFor(list, agent) !== null)
 }
 
-/** A row's model menu: the agent's listed models, plus a saved one the catalog does not list. */
-export function fallbackRowModelChoices(entry: Entry): { id: string; label: string }[] {
-  const listed = fallbackModelChoices(entry.agent)
-  return entry.model && !listed.some((model) => model.id === entry.model)
-    ? [...listed, { id: entry.model, label: entry.model }]
-    : listed
+export type FallbackModelChoice = { id: string; label: string }
+
+/** A row's model menu after Default: the catalog's models, then the models the agent's host lists
+ *  that the catalog lacks, then a saved model neither lists. The catalog's label wins, and a listed
+ *  model the host would refuse is left out. */
+export function fallbackRowModelChoices(
+  entry: Entry,
+  discovered: readonly FallbackModelChoice[] = []
+): FallbackModelChoice[] {
+  const choices = fallbackModelChoices(entry.agent)
+  const add = (choice: FallbackModelChoice): void => {
+    if (!choices.some((known) => known.id === choice.id)) {
+      choices.push(choice)
+    }
+  }
+  for (const model of discovered) {
+    if (model.id && !fallbackModelRefusalReason(entry.agent, model.id)) {
+      add({ id: model.id, label: model.label || model.id })
+    }
+  }
+  if (entry.model) {
+    add({ id: entry.model, label: entry.model })
+  }
+  return choices
+}
+
+export type FallbackCustomModelRefusal = FallbackModelRefusalReason | 'empty' | 'repeat'
+
+/** Why the row at `index` cannot take the typed model `raw`, by the rules the host saves with;
+ *  null when it can. */
+export function fallbackCustomModelRefusal(
+  list: readonly Entry[],
+  index: number,
+  raw: string
+): FallbackCustomModelRefusal | null {
+  const entry = list[index]
+  const model = raw.trim()
+  if (!entry || !model) {
+    return 'empty'
+  }
+  const reason = fallbackModelRefusalReason(entry.agent, model)
+  if (reason) {
+    return reason
+  }
+  return fallbackChoiceRepeats(list, index, { model }) ? 'repeat' : null
 }

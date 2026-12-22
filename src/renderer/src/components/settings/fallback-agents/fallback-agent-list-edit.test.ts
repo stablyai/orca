@@ -3,15 +3,18 @@ import {
   addFallbackEntry,
   addableFallbackAgents,
   fallbackChoiceRepeats,
+  fallbackCustomModelRefusal,
   fallbackRowModelChoices,
   moveFallbackEntry,
   removeFallbackEntry,
   setFallbackEntryEffort,
   setFallbackEntryModel
 } from './fallback-agent-list-edit'
+import { fallbackModelChoices } from '../../../../../shared/settings/fallback-agent-entries'
 import { botFallbackModeUpdate, botOwnFallbackUpdate } from '../bots/bot-fallback-mode-edit'
 
 const codex = { agent: 'codex' } as const
+const tooLong = 'm'.repeat(513)
 const gemini = { agent: 'gemini' } as const
 const grok = { agent: 'grok' } as const
 
@@ -67,6 +70,45 @@ it('picks a row model, keeps an effort it offers, clears one it does not, refuse
   expect(fallbackRowModelChoices({ agent: 'opencode', model: 'a/b' })).toEqual([
     { id: 'a/b', label: 'a/b' }
   ])
+})
+
+it('adds host-listed models after the catalog, catalog labels winning, refused ones left out', () => {
+  const catalog = fallbackModelChoices('claude')
+  const listed = [
+    { id: 'opus', label: 'Opus (host)' },
+    { id: 'claude-next', label: 'Claude Next' },
+    { id: 'claude-next', label: 'Again' },
+    { id: tooLong, label: 'Bad' }
+  ]
+  expect(fallbackRowModelChoices({ agent: 'claude', model: 'saved-one' }, listed)).toEqual([
+    ...catalog,
+    { id: 'claude-next', label: 'Claude Next' },
+    { id: 'saved-one', label: 'saved-one' }
+  ])
+  expect(catalog.find((model) => model.id === 'opus')?.label).not.toBe('Opus (host)')
+  // Gemini's catalog lists every model it runs, so a host-listed extra would be refused.
+  expect(
+    fallbackRowModelChoices({ agent: 'gemini' }, [{ id: 'gemini-next', label: 'Next' }])
+  ).toEqual(fallbackModelChoices('gemini'))
+  expect(fallbackRowModelChoices({ agent: 'opencode' }, [{ id: 'a/b', label: 'A B' }])).toEqual([
+    { id: 'a/b', label: 'A B' }
+  ])
+})
+
+it('takes a typed model only where the host would save it', () => {
+  const list = [{ agent: 'gemini' as const }, { agent: 'claude' as const, model: 'claude-next' }]
+  const geminiModel = fallbackModelChoices('gemini')[0]!.id
+  expect(fallbackCustomModelRefusal(list, 0, 'gemini-next')).toBe('unlisted')
+  expect(fallbackCustomModelRefusal(list, 0, ` ${geminiModel} `)).toBeNull()
+  expect(fallbackCustomModelRefusal(list, 0, '  ')).toBe('empty')
+  expect(fallbackCustomModelRefusal(list, 0, tooLong)).toBe('invalid')
+  expect(fallbackCustomModelRefusal([{ agent: 'claude' }], 0, 'claude-next')).toBeNull()
+  expect(fallbackCustomModelRefusal([{ agent: 'claude' }, ...list], 0, 'claude-next')).toBe(
+    'repeat'
+  )
+  expect(fallbackCustomModelRefusal([{ agent: 'antigravity' }], 0, 'gemini-9-pro-high')).toBeNull()
+  expect(fallbackCustomModelRefusal([{ agent: 'pi' }], 0, 'no-provider')).toBe('provider-id')
+  expect(fallbackCustomModelRefusal([{ agent: 'pi' }], 0, 'anthropic/claude-next')).toBeNull()
 })
 
 it('offers an effort or model that would repeat another row as refused', () => {
