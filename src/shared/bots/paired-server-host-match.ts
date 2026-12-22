@@ -44,3 +44,17 @@ export function hostWithInstallation<HostKey extends string = ExecutionHostId>(
   }
   return null
 }
+
+/** Resolves hosts paired to a server via the local host's environment pairing or a direct server key. */
+export function resolvePairedServerClients<HostKey extends string = ExecutionHostId>(p: {
+  reads: ReadonlyMap<HostKey, PairedServerHostRead>
+  serverHostId: HostKey
+  localHostId: HostKey
+  environmentId: string | null
+  directServerKey?: string | null
+}): ReadonlyMap<HostKey, string> {
+  const serverKey = p.environmentId
+    ? pairedServerKeyOf(p.reads.get(p.localHostId), p.environmentId)
+    : (p.directServerKey ?? null)
+  return serverKey ? hostsPairedToServer(p.reads, serverKey, p.serverHostId) : new Map()
+}
