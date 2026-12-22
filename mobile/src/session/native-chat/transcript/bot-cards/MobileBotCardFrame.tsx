@@ -3,8 +3,7 @@
 // anything else behind a ⋯. A finished or dismissed card leaves a capsule instead.
 import { Children, Fragment, isValidElement, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import type { LucideIcon } from 'lucide-react-native'
-import { radii, spacing, type } from '../../../../theme/mobile-theme'
+import { radii, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { chatMetaType, chatRowType } from '../messages/mobile-native-chat-message-styles'
 import {
@@ -14,11 +13,6 @@ import {
   chatCardEdge
 } from '../kit/mobile-native-chat-card-layout'
 import { MobileNativeChatCapsule, MobileNativeChatCapsules } from '../kit/MobileNativeChatCapsule'
-import {
-  MobileNativeChatDetailsSheet,
-  useMobileNativeChatDetailsSheet
-} from '../kit/MobileNativeChatDetailsSheet'
-import { MobileNativeChatStatusCard } from '../kit/MobileNativeChatStatusCard'
 
 /** A logo or a bot's face inside the tile. */
 export const BOT_CARD_AVATAR_SIZE = 22
@@ -176,44 +170,6 @@ export function MobileBotCardCapsule({
   )
 }
 
-/** A card this phone can't draw: what it is, and where to finish it. The host's own line, which has
- *  the details, opens on tap. */
-export function MobileBotCardFallback({
-  icon,
-  title,
-  meta,
-  fallback,
-  fontScale
-}: {
-  icon: LucideIcon
-  title: string
-  meta: string
-  fallback?: string
-  fontScale: number
-}): React.JSX.Element {
-  const styles = useThemedStyles(stylesThemedSheet)
-  const sheet = useMobileNativeChatDetailsSheet()
-  return (
-    <>
-      <MobileNativeChatStatusCard
-        icon={icon}
-        tone="neutral"
-        title={title}
-        meta={meta}
-        onPress={fallback ? sheet.show : undefined}
-        fontScale={fontScale}
-      />
-      {fallback ? (
-        <MobileNativeChatDetailsSheet sheet={sheet} title={title}>
-          <Text selectable style={styles.fallback}>
-            {fallback}
-          </Text>
-        </MobileNativeChatDetailsSheet>
-      ) : null}
-    </>
-  )
-}
-
 const stylesThemedSheet = themedStyleSheet((colors) => ({
   card: { padding: CHAT_CARD_INSET, ...chatCardEdge(colors) },
   // The slot sits by a title and one line of why; more lines grow down, not around it.
@@ -231,7 +187,6 @@ const stylesThemedSheet = themedStyleSheet((colors) => ({
   words: { flex: 1, minWidth: 0 },
   title: { color: colors.textPrimary, fontWeight: '500' },
   why: { color: colors.textSecondary },
-  fallback: { ...type.body, color: colors.chatForegroundStrong },
   meta: { color: colors.textMuted },
   step: {
     paddingHorizontal: spacing.sm,

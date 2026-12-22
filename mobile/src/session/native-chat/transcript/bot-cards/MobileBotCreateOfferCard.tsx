@@ -37,10 +37,10 @@ import { mobileNativeChatSessionOptionSay } from '../../input/session-options/na
 import { mobileBotCreateOfferSay } from './mobile-bot-card-copy'
 import { useMobileBotCardHost } from './mobile-bot-card-host'
 import { useMobileBotOfferAnswer } from './use-mobile-bot-offer-answer'
+import { MobileBotCardFallback } from './MobileBotCardFallback'
 import {
   BOT_CARD_AVATAR_SIZE,
   MobileBotCardCapsule,
-  MobileBotCardFallback,
   MobileBotCardFrame,
   MobileBotCardMeta,
   MobileBotCardWhy
