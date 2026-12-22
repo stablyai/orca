@@ -2,8 +2,8 @@ import { useLayoutEffect } from 'react'
 import { toast } from 'sonner'
 import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
 import {
-  consumeBotLinkPromptAsync,
-  selectBotLinkPrompt
+  selectBotLinkPrompt,
+  useBotLinkItemTarget
 } from '@/lib/agent-session/open/bot-link-item-target'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { approvalDetailChip } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-detail-chip'
@@ -49,23 +49,35 @@ export function SessionNeedRow({
   const action = {
     label: t('bots.needs.open', 'Open'),
     onOpen: () => {
-      const link = selectBotLinkPrompt(sessionId, prompt?.itemId, asyncItemId)
-      const opened = onOpen()
+      const link = selectBotLinkPrompt(sessionId, prompt?.itemId)
       if (asyncItemId === undefined) {
+        onOpen()
         return
       }
-      if (opened === false) {
-        consumeBotLinkPromptAsync(link)
+      const publish = (): void => {
+        if (useBotLinkItemTarget.getState().prompt !== link) {
+          return
+        }
+        selectBotLinkPrompt(sessionId, prompt?.itemId, asyncItemId)
+      }
+      let opened: void | boolean | Promise<boolean>
+      try {
+        opened = onOpen()
+      } catch {
+        return
+      }
+      if (opened === true) {
+        publish()
         return
       }
       if (opened && typeof opened === 'object') {
         void opened.then(
           (didOpen) => {
-            if (!didOpen) {
-              consumeBotLinkPromptAsync(link)
+            if (didOpen === true) {
+              publish()
             }
           },
-          () => consumeBotLinkPromptAsync(link)
+          () => {}
         )
       }
     }

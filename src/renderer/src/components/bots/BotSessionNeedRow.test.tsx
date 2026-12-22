@@ -4,7 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
 import type { StructuredPromptItem } from '../../../../shared/agent-session/view/structured-agent-session-message-projection'
-import { useBotLinkItemTarget } from '@/lib/agent-session/open/bot-link-item-target'
+import {
+  selectBotLinkPrompt,
+  useBotLinkItemTarget
+} from '@/lib/agent-session/open/bot-link-item-target'
 
 const mocks = vi.hoisted(() => ({
   prompt: null as StructuredPromptItem | null,
@@ -22,6 +25,20 @@ vi.mock('../native-chat/prompts/use-structured-agent-session-async-question-skip
 }))
 
 import { SessionNeedRow } from './BotSessionNeedRow'
+
+function deferred<T>(): {
+  promise: Promise<T>
+  resolve: (value: T) => void
+  reject: (reason?: unknown) => void
+} {
+  let resolve!: (value: T) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
 
 function renderRow(sessionId: string, onOpen: () => void | boolean | Promise<boolean>): void {
   render(
@@ -53,29 +70,101 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('SessionNeedRow async question link', () => {
-  it('clears the async jump when a group member open fails', async () => {
-    renderRow('bot-group-member-b', () => Promise.resolve(false))
+  it('selects the member immediately and publishes asyncItemId only after open succeeds', async () => {
+    const gate = deferred<boolean>()
+    renderRow('bot-group-member-b', () => gate.promise)
+    openRow()
+    expect(useBotLinkItemTarget.getState().prompt).toEqual({
+      sessionId: 'bot-group-member-b',
+      itemId: undefined
+    })
+    await act(async () => {
+      gate.resolve(true)
+    })
+    expect(useBotLinkItemTarget.getState().prompt).toEqual({
+      sessionId: 'bot-group-member-b',
+      itemId: undefined,
+      asyncItemId: 'row-b'
+    })
+  })
+
+  it('publishes asyncItemId for a synchronous open success', () => {
+    renderRow('bot-group-member-b', () => true)
     openRow()
     expect(useBotLinkItemTarget.getState().prompt).toEqual({
       sessionId: 'bot-group-member-b',
       itemId: undefined,
       asyncItemId: 'row-b'
     })
+  })
+
+  it('never publishes asyncItemId when open fails, rejects, or throws', async () => {
+    renderRow('bot-group-member-b', () => Promise.resolve(false))
+    openRow()
     await act(async () => {})
+    expect(useBotLinkItemTarget.getState().prompt).toEqual({
+      sessionId: 'bot-group-member-b',
+      itemId: undefined
+    })
+    cleanup()
+
+    renderRow('bot-group-member-b', () => Promise.reject(new Error('open failed')))
+    openRow()
+    await act(async () => {})
+    expect(useBotLinkItemTarget.getState().prompt).toEqual({
+      sessionId: 'bot-group-member-b',
+      itemId: undefined
+    })
+    cleanup()
+
+    renderRow('bot-group-member-b', () => {
+      throw new Error('open failed')
+    })
+    openRow()
     expect(useBotLinkItemTarget.getState().prompt).toEqual({
       sessionId: 'bot-group-member-b',
       itemId: undefined
     })
   })
 
-  it('keeps the async jump for a group member when open succeeds', async () => {
-    renderRow('bot-group-member-b', () => Promise.resolve(true))
+  it('ignores an older open success after a newer click or external link update', async () => {
+    const gates = [deferred<boolean>(), deferred<boolean>()]
+    let call = 0
+    renderRow('bot-group-member-b', () => gates[call++]!.promise)
     openRow()
-    await act(async () => {})
+    const first = useBotLinkItemTarget.getState().prompt
+    openRow()
+    const second = useBotLinkItemTarget.getState().prompt
+    expect(second).not.toBe(first)
+    await act(async () => {
+      gates[0]!.resolve(true)
+    })
+    expect(useBotLinkItemTarget.getState().prompt).toEqual({
+      sessionId: 'bot-group-member-b',
+      itemId: undefined
+    })
+    await act(async () => {
+      gates[1]!.resolve(true)
+    })
     expect(useBotLinkItemTarget.getState().prompt).toEqual({
       sessionId: 'bot-group-member-b',
       itemId: undefined,
       asyncItemId: 'row-b'
+    })
+    cleanup()
+
+    const externalGate = deferred<boolean>()
+    renderRow('bot-group-member-b', () => externalGate.promise)
+    openRow()
+    act(() => {
+      selectBotLinkPrompt('other-session', 'item-x')
+    })
+    await act(async () => {
+      externalGate.resolve(true)
+    })
+    expect(useBotLinkItemTarget.getState().prompt).toEqual({
+      sessionId: 'other-session',
+      itemId: 'item-x'
     })
   })
 

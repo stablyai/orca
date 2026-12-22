@@ -1,5 +1,5 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { NativeChatApprovalCard } from '../native-chat/prompts/NativeChatApprovalCard'
 import { NativeChatQuestionCard } from '../native-chat/prompts/NativeChatQuestionCard'
 import { NativeChatStructuredQuestionCard } from '../native-chat/prompts/NativeChatStructuredQuestionCard'
@@ -93,13 +93,27 @@ export function BotGroupApprovalDock({
           ? { link: linked, rowId: linked.asyncItemId }
           : null
       )
-    } else if (!linked) {
+    } else {
       setPendingJump(null)
     }
-  }
-  if (pendingJump && (!isVisible || !isFocusedGroup)) {
+  } else if (pendingJump && pendingJump.link !== linked) {
     setPendingJump(null)
   }
+  useLayoutEffect(() => {
+    if (isVisible && isFocusedGroup) {
+      return
+    }
+    if (pendingJump) {
+      setPendingJump(null)
+    }
+    if (!linked?.asyncItemId) {
+      return
+    }
+    const cleared = consumeBotLinkPromptAsync(linked)
+    if (cleared) {
+      setSeenLink(cleared)
+    }
+  }, [isVisible, isFocusedGroup, linked, pendingJump])
   const chooseMember = (botId: string): void => {
     setSelected(botId)
     setPendingJump(null)

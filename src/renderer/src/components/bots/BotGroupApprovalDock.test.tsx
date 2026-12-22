@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
@@ -23,7 +23,22 @@ import {
   releaseNativeChatViewTabs
 } from '../native-chat/pane/ownership/native-chat-view-memory'
 import { BotGroupApprovalDock } from './BotGroupApprovalDock'
+import { SessionNeedRow } from './BotSessionNeedRow'
 import type { BotGroupSession } from './BotGroupSessionReader'
+
+const needRowMocks = vi.hoisted(() => ({
+  awaiting: { itemId: 'row-b', text: 'Ship it?' } as { itemId: string; text: string } | undefined
+}))
+
+vi.mock('./use-bot-session-prompt', () => ({
+  useBotSessionPrompt: () => ({ prompt: null, respond: vi.fn(), holds: () => false })
+}))
+vi.mock('../native-chat/prompts/use-structured-agent-session-async-question-skip', () => ({
+  useStructuredAgentSessionAsyncQuestionSkip: () => ({
+    awaiting: needRowMocks.awaiting,
+    save: vi.fn()
+  })
+}))
 
 vi.mock('@/components/ui/select', () => ({
   Select: ({
@@ -52,8 +67,8 @@ const NO_MESSAGES: readonly BotGroupMessage[] = []
 const BOTS = [makeTestBot({ id: 'bot-b', name: 'B' }), makeTestBot({ id: 'bot-a', name: 'A' })]
 const GROUP = {
   members: [
-    { botId: 'bot-b', sessionId: 'session-b' },
-    { botId: 'bot-a', sessionId: 'session-a' }
+    { botId: 'bot-b', sessionId: 'bot-group-member-b' },
+    { botId: 'bot-a', sessionId: 'bot-group-member-a' }
   ],
   replyMode: { kind: 'mentions' },
   remoteMembers: []
@@ -122,11 +137,24 @@ const PARTIAL_B_MESSAGES = [asyncAsk('row-a', ['Ship it?', 'Which build?'])]
 function dock(
   sessions: ReadonlyMap<string, BotGroupSession>,
   isVisible = true,
-  isFocusedGroup = true
+  isFocusedGroup = true,
+  needOpen?: () => void | boolean | Promise<boolean>
 ): React.JSX.Element {
   return (
     <NativeChatViewTabContext value={TAB}>
       <TooltipProvider>
+        {needOpen ? (
+          <div data-testid="need-row">
+            <SessionNeedRow
+              bot={BOTS[0]!}
+              needKey="need"
+              title="Member B"
+              sessionId="bot-group-member-b"
+              onOpen={needOpen}
+              onApproval={() => {}}
+            />
+          </div>
+        ) : null}
         <BotGroupApprovalDock
           group={GROUP}
           messages={NO_MESSAGES}
@@ -141,6 +169,26 @@ function dock(
       </TooltipProvider>
     </NativeChatViewTabContext>
   )
+}
+
+function deferred<T>(): {
+  promise: Promise<T>
+  resolve: (value: T) => void
+  reject: (reason?: unknown) => void
+} {
+  let resolve!: (value: T) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+function clickNeedRow(): void {
+  act(() => {
+    within(screen.getByTestId('need-row')).getAllByRole('button')[0]!.click()
+  })
 }
 
 const stepText = (): string =>
@@ -166,8 +214,8 @@ describe('BotGroupApprovalDock async question jump', () => {
   it('jumps to the clicked row step, keeps earlier picks, and jumps again on repeat clicks', () => {
     vi.useFakeTimers()
     const sessions = new Map([
-      ['session-b', sessionFor('session-b', FULL_B_MESSAGES)],
-      ['session-a', sessionFor('session-a', SIMPLE_A_MESSAGES)]
+      ['bot-group-member-b', sessionFor('bot-group-member-b', FULL_B_MESSAGES)],
+      ['bot-group-member-a', sessionFor('bot-group-member-a', SIMPLE_A_MESSAGES)]
     ])
     render(dock(sessions))
     expect(stepText()).toContain('1 of 4')
@@ -175,11 +223,11 @@ describe('BotGroupApprovalDock async question jump', () => {
     // Pick an option on step 1: its 200ms auto-advance must not skip the jump target.
     act(() => optionRows()[0]!.click())
     act(() => {
-      selectBotLinkPrompt('session-b', undefined, 'row-b')
+      selectBotLinkPrompt('bot-group-member-b', undefined, 'row-b')
     })
     expect(stepText()).toContain('3 of 4')
     expect(useBotLinkItemTarget.getState().prompt).toEqual({
-      sessionId: 'session-b',
+      sessionId: 'bot-group-member-b',
       itemId: undefined
     })
     act(() => vi.advanceTimersByTime(300))
@@ -193,25 +241,25 @@ describe('BotGroupApprovalDock async question jump', () => {
 
     // A hidden row's link does not jump.
     act(() => {
-      selectBotLinkPrompt('session-b', undefined, 'row-x')
+      selectBotLinkPrompt('bot-group-member-b', undefined, 'row-x')
     })
     expect(stepText()).toContain('1 of 4')
 
     // Clicking B again is a new object even with the same fields, so it jumps again.
     act(() => {
-      selectBotLinkPrompt('session-b', undefined, 'row-b')
+      selectBotLinkPrompt('bot-group-member-b', undefined, 'row-b')
     })
     expect(stepText()).toContain('3 of 4')
   })
 
   it('drops an unconsumed jump when the member is switched by hand and does not replay it', () => {
     const partial = new Map([
-      ['session-b', sessionFor('session-b', PARTIAL_B_MESSAGES)],
-      ['session-a', sessionFor('session-a', SIMPLE_A_MESSAGES)]
+      ['bot-group-member-b', sessionFor('bot-group-member-b', PARTIAL_B_MESSAGES)],
+      ['bot-group-member-a', sessionFor('bot-group-member-a', SIMPLE_A_MESSAGES)]
     ])
     const view = render(dock(partial))
     act(() => {
-      selectBotLinkPrompt('session-b', undefined, 'row-b')
+      selectBotLinkPrompt('bot-group-member-b', undefined, 'row-b')
     })
     expect(stepText()).toContain('1 of 2')
 
@@ -219,14 +267,14 @@ describe('BotGroupApprovalDock async question jump', () => {
       fireEvent.change(screen.getByRole('combobox'), { target: { value: 'bot-a' } })
     })
     expect(useBotLinkItemTarget.getState().prompt).toEqual({
-      sessionId: 'session-b',
+      sessionId: 'bot-group-member-b',
       itemId: undefined
     })
     expect(screen.getByRole('combobox')).toHaveProperty('value', 'bot-a')
 
     const full = new Map([
-      ['session-b', sessionFor('session-b', FULL_B_MESSAGES)],
-      ['session-a', sessionFor('session-a', SIMPLE_A_MESSAGES)]
+      ['bot-group-member-b', sessionFor('bot-group-member-b', FULL_B_MESSAGES)],
+      ['bot-group-member-a', sessionFor('bot-group-member-a', SIMPLE_A_MESSAGES)]
     ])
     view.rerender(dock(full))
     act(() => {
@@ -237,21 +285,124 @@ describe('BotGroupApprovalDock async question jump', () => {
 
   it('does not jump later when the link arrived while the room was not visible and focused', () => {
     const sessions = new Map([
-      ['session-b', sessionFor('session-b', FULL_B_MESSAGES)],
-      ['session-a', sessionFor('session-a', SIMPLE_A_MESSAGES)]
+      ['bot-group-member-b', sessionFor('bot-group-member-b', FULL_B_MESSAGES)],
+      ['bot-group-member-a', sessionFor('bot-group-member-a', SIMPLE_A_MESSAGES)]
     ])
     act(() => {
-      selectBotLinkPrompt('session-b', undefined, 'row-b')
+      selectBotLinkPrompt('bot-group-member-b', undefined, 'row-b')
     })
     const view = render(dock(sessions, false, false))
     expect(stepText()).toContain('1 of 4')
+    expect(useBotLinkItemTarget.getState().prompt).toEqual({
+      sessionId: 'bot-group-member-b',
+      itemId: undefined
+    })
     view.rerender(dock(sessions, true, true))
     expect(stepText()).toContain('1 of 4')
 
     // A fresh click once visible and focused still jumps.
     act(() => {
-      selectBotLinkPrompt('session-b', undefined, 'row-b')
+      selectBotLinkPrompt('bot-group-member-b', undefined, 'row-b')
     })
     expect(stepText()).toContain('3 of 4')
+  })
+  it('does not jump while open is pending, then jumps after an unfocused split pane focuses and opens', async () => {
+    const sessions = new Map([
+      ['bot-group-member-b', sessionFor('bot-group-member-b', FULL_B_MESSAGES)],
+      ['bot-group-member-a', sessionFor('bot-group-member-a', SIMPLE_A_MESSAGES)]
+    ])
+    const gate = deferred<boolean>()
+    const view = render(dock(sessions, true, false, () => gate.promise))
+    expect(stepText()).toContain('1 of 4')
+    clickNeedRow()
+    expect(stepText()).toContain('1 of 4')
+    expect(useBotLinkItemTarget.getState().prompt).toEqual({
+      sessionId: 'bot-group-member-b',
+      itemId: undefined
+    })
+    view.rerender(dock(sessions, true, true, () => gate.promise))
+    expect(stepText()).toContain('1 of 4')
+    await act(async () => {
+      gate.resolve(true)
+    })
+    expect(stepText()).toContain('3 of 4')
+    expect(useBotLinkItemTarget.getState().prompt).toEqual({
+      sessionId: 'bot-group-member-b',
+      itemId: undefined
+    })
+  })
+
+  it('does not jump or keep a pending jump when open fails', async () => {
+    const sessions = new Map([
+      ['bot-group-member-b', sessionFor('bot-group-member-b', FULL_B_MESSAGES)],
+      ['bot-group-member-a', sessionFor('bot-group-member-a', SIMPLE_A_MESSAGES)]
+    ])
+    render(dock(sessions, true, true, () => Promise.resolve(false)))
+    clickNeedRow()
+    await act(async () => {})
+    expect(stepText()).toContain('1 of 4')
+    expect(useBotLinkItemTarget.getState().prompt).toEqual({
+      sessionId: 'bot-group-member-b',
+      itemId: undefined
+    })
+  })
+
+  it('clears pendingJump when asyncItemId is cleared and keeps the selected member', () => {
+    const partial = new Map([
+      ['bot-group-member-b', sessionFor('bot-group-member-b', PARTIAL_B_MESSAGES)],
+      ['bot-group-member-a', sessionFor('bot-group-member-a', SIMPLE_A_MESSAGES)]
+    ])
+    const view = render(dock(partial))
+    act(() => {
+      selectBotLinkPrompt('bot-group-member-b', undefined, 'row-b')
+    })
+    expect(stepText()).toContain('1 of 2')
+    expect(screen.getByRole('combobox')).toHaveProperty('value', 'bot-b')
+    act(() => {
+      selectBotLinkPrompt('bot-group-member-b', undefined)
+    })
+    expect(useBotLinkItemTarget.getState().prompt).toEqual({
+      sessionId: 'bot-group-member-b',
+      itemId: undefined
+    })
+    expect(screen.getByRole('combobox')).toHaveProperty('value', 'bot-b')
+
+    const full = new Map([
+      ['bot-group-member-b', sessionFor('bot-group-member-b', FULL_B_MESSAGES)],
+      ['bot-group-member-a', sessionFor('bot-group-member-a', SIMPLE_A_MESSAGES)]
+    ])
+    view.rerender(dock(full))
+    expect(stepText()).toContain('1 of 4')
+    expect(screen.getByRole('combobox')).toHaveProperty('value', 'bot-b')
+  })
+
+  it('clears a dropped shared asyncItemId so remounting does not revive the old jump', () => {
+    const partial = new Map([
+      ['bot-group-member-b', sessionFor('bot-group-member-b', PARTIAL_B_MESSAGES)],
+      ['bot-group-member-a', sessionFor('bot-group-member-a', SIMPLE_A_MESSAGES)]
+    ])
+    const view = render(dock(partial))
+    act(() => {
+      selectBotLinkPrompt('bot-group-member-b', undefined, 'row-b')
+    })
+    expect(stepText()).toContain('1 of 2')
+    expect(useBotLinkItemTarget.getState().prompt).toEqual({
+      sessionId: 'bot-group-member-b',
+      itemId: undefined,
+      asyncItemId: 'row-b'
+    })
+    view.rerender(dock(partial, false, false))
+    expect(useBotLinkItemTarget.getState().prompt).toEqual({
+      sessionId: 'bot-group-member-b',
+      itemId: undefined
+    })
+    view.unmount()
+
+    const full = new Map([
+      ['bot-group-member-b', sessionFor('bot-group-member-b', FULL_B_MESSAGES)],
+      ['bot-group-member-a', sessionFor('bot-group-member-a', SIMPLE_A_MESSAGES)]
+    ])
+    render(dock(full, true, true))
+    expect(stepText()).toContain('1 of 4')
   })
 })
