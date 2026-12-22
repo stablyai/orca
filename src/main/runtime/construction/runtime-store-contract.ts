@@ -146,7 +146,7 @@ export type RuntimeStore = {
   removeSparsePreset?: Store['removeSparsePreset']
   getMobileClientTabSelections?: Store['getMobileClientTabSelections']
   setMobileClientTabSelections?: Store['setMobileClientTabSelections']
-  getSettings(): {
+  getSettings(): Pick<GlobalSettings, 'shellCommandWrapper'> & {
     agentCliUpdateMode?: GlobalSettings['agentCliUpdateMode']
     checkAgentCliUpdates?: boolean
     agentCliAutoUpdateDefault?: GlobalSettings['agentCliAutoUpdateDefault']
@@ -268,7 +268,6 @@ export type RuntimeStore = {
     terminalMainSideEffectAuthority?: GlobalSettings['terminalMainSideEffectAuthority']
     terminalHiddenDeliveryGate?: GlobalSettings['terminalHiddenDeliveryGate']
     terminalModelQueryAuthority?: GlobalSettings['terminalModelQueryAuthority']
-    shellCommandWrapper?: GlobalSettings['shellCommandWrapper']
     worktreeVisibilityDefaults?: GlobalSettings['worktreeVisibilityDefaults']
     allowedUncHosts?: GlobalSettings['allowedUncHosts']
     workspaceCleanupPolicy?: GlobalSettings['workspaceCleanupPolicy']

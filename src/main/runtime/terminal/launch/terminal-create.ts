@@ -1,5 +1,4 @@
 import { tabListOfPty } from '../../session-tabs/person/person-workspace-target'
-import { heldTerminalCreate } from '../../session-tabs/person/teammate-workspace-surfaces'
 import type { TerminalWorkspaceCreationEvidence } from './terminal-workspace-scope'
 import {
   recordTerminalLaunchMetadata,
@@ -7,7 +6,6 @@ import {
   terminalLaunchPublicFacts
 } from './terminal-launch-result'
 import { revealCreatedTerminal } from './terminal-create-reveal'
-import { inCallerTabGroup } from './caller-pane-placement'
 import type { PaneSpawnOperation } from '../../../ipc/pty/pane/pane-spawn-operation'
 import { OrcaRuntimeWithTerminalCreateDeduplication } from './terminal-create-deduplication'
 import { type PaneStartArgsOf, spawnInAdmittedPane } from './runtime-pane-admission'
@@ -34,7 +32,7 @@ import { agentLaunchTokenFor, withAgentLaunchToken } from '../../../agent-launch
 import { seedPtyLaunchTitle } from './pty-launch-title'
 import { migratedPaneRestoreHint } from '../recovery/migrated-pane-restore-cwd'
 import * as dependenciesOwner1 from '../../../../shared/workspace-layout/stable-pane-id'
-import { applyShellCommandWrapper } from '../../../../shared/shell-command-wrapper'
+import * as terminalCreateCommands from './terminal-create-shell-command'
 
 export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTerminalCreateDeduplication {
   protected abstract paneStartStatusArgs: PaneStartArgsOf
@@ -65,18 +63,7 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
       // The workspace it is filed under: a teammate's own for theirs, else the one it runs in.
       const list = tabListOfPty({ worktreeId: workspace.id, holder: agentOpts.holder })
       const saved = this.getWorkspaceSessionForWorktree(list)
-      const resolvedLaunchOpts = heldTerminalCreate({ id: list }, agentOpts)
-      const shellCommandWrapper = this.store?.getSettings?.().shellCommandWrapper
-      const bareLaunchOpts = {
-        ...resolvedLaunchOpts,
-        ...(resolvedLaunchOpts.command
-          ? {
-              claudeAgentTeamsSourceCommand:
-                resolvedLaunchOpts.claudeAgentTeamsSourceCommand ?? resolvedLaunchOpts.command
-            }
-          : {})
-      }
-      const launchOpts = inCallerTabGroup(saved, list, bareLaunchOpts)
+      const launchOpts = terminalCreateCommands.prepareLaunchOptions(saved, list, agentOpts)
       const launchTitleAt = { sequence: this.nextTitleObservationSequence(), epochMs: Date.now() }
       let cwd = this.resolveWorkspaceTerminalStartupCwd(workspace, launchOpts.cwd) ?? workspace.path
       // The window's latest published active group is where its reveal places the tab.
@@ -149,12 +136,7 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
             cwd,
             // Why: wrap after teams/sequencing so setup-vs-agent distinction stays real and
             // teammate-enhanced commands still go through the opt-in shell template.
-            command: applyShellCommandWrapper(
-              shellCommandWrapper,
-              sequencedStartupCommand
-                ? launchOpts.command
-                : (agentTeamsPlan?.command ?? launchOpts.command)
-            ),
+            command: terminalCreateCommands.spawnCommand(this.store, launchOpts, agentTeams),
             launchAgent: launchOpts.launchAgent,
             ...(launchOpts.trustWorktreeId ? { trustWorktreeId: launchOpts.trustWorktreeId } : {}),
             launchConfig: effectiveLaunchConfig,
