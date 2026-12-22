@@ -25,7 +25,7 @@ type Attempt = {
   // submitted: still on the same document, and only the form going away counts as success (an
   // in-page route change alone doesn't, as in Chromium); navigating: a cross-document load
   // started; loaded: the next document is ready and we wait to see if the form comes back.
-  stage: 'submitted' | 'navigating' | 'loaded'
+  stage: 'submitted' | 'awaitingAction' | 'navigating' | 'loaded'
   cancelTimer: (() => void) | null
 }
 
@@ -65,6 +65,12 @@ export class BrowserPasswordLoginTracker {
   constructor(private readonly options: BrowserPasswordLoginTrackerOptions) {}
 
   typed(origin: string, capture: BrowserPasswordGuestCapture): void {
+    if (
+      this.attempt?.stage === 'awaitingAction' &&
+      (hasSecret(capture) || this.attempt.capture.formSignature === capture.formSignature)
+    ) {
+      this.dropAttempt()
+    }
     if (hasSecret(capture)) {
       this.pendingCapture = { origin, capture }
     } else if (
@@ -84,14 +90,43 @@ export class BrowserPasswordLoginTracker {
     }
     this.startAttempt(origin, capture, 'submitted')
     this.schedule(BROWSER_PASSWORD_SAME_DOCUMENT_FAILURE_MS, () => {
-      if (this.attempt?.stage === 'submitted') {
+      if (this.attempt?.stage === 'submitted' || this.attempt?.stage === 'awaitingAction') {
         this.dropAttempt()
       }
     })
   }
 
-  navigationStarted(rendererInitiated: boolean): void {
+  navigationStarted(rendererInitiated: boolean, url?: string, documentUrl?: string): void {
     this.lastSameDocSuccess = null
+    const attempt = this.attempt
+    const newer = this.pendingCapture
+    if (
+      attempt?.stage === 'awaitingAction' &&
+      (!rendererInitiated || attempt.capture.action !== url)
+    ) {
+      return this.dropAttempt()
+    }
+    if (
+      newer &&
+      attempt?.stage === 'submitted' &&
+      (newer.capture.formSignature !== attempt.capture.formSignature ||
+        newer.capture.username !== attempt.capture.username)
+    ) {
+      // A missing form action can POST to the current document.
+      const earlierMatch = attempt.capture.action === url
+      const newerMatch = newer.capture.action === url
+      const implicit = url === documentUrl && (!attempt.capture.action || !newer.capture.action)
+      if (!rendererInitiated || !url || implicit || earlierMatch === newerMatch) {
+        return this.dropAttempt()
+      }
+      if (newerMatch) {
+        // A password-only follow-up can be a PIN for the earlier account.
+        if (!newer.capture.username) {
+          return this.dropAttempt()
+        }
+        return this.startAttempt(newer.origin, newer.capture, 'navigating')
+      }
+    }
     if (this.attempt && (this.attempt.stage === 'submitted' || rendererInitiated)) {
       this.attempt.stage = 'navigating'
       this.cancelTimer()
@@ -142,13 +177,14 @@ export class BrowserPasswordLoginTracker {
     if (
       attempt &&
       attempt.stage !== 'navigating' &&
+      attempt.stage !== 'awaitingAction' &&
       attempt.capture.formSignature === formSignature
     ) {
       this.succeed()
     }
   }
 
-  formReturned(formSignature: string): void {
+  formReturned(formSignature: string, documentUrl?: string): void {
     if (
       this.attempt?.stage === 'submitted' &&
       this.attempt.capture.formSignature === formSignature
@@ -156,7 +192,25 @@ export class BrowserPasswordLoginTracker {
       if (this.attempt.capture.username && !this.peekUsername(this.attempt.origin)) {
         this.rememberUsername(this.attempt.origin, this.attempt.capture.username)
       }
-      this.dropAttempt()
+      const newer = this.pendingCapture
+      if (
+        newer?.capture.username &&
+        newer.capture.action &&
+        (this.attempt.capture.action ?? documentUrl) !== newer.capture.action &&
+        !isSameBrowserPasswordForm(newer.capture, this.attempt.capture)
+      ) {
+        // Retain only the distinct form's candidate until the original timer expires.
+        this.attempt = {
+          ...this.attempt,
+          ...newer,
+          fallbackUsername: null,
+          startedAt: this.options.now(),
+          stage: 'awaitingAction'
+        }
+        this.pendingCapture = null
+      } else {
+        this.dropAttempt()
+      }
       return
     }
     if (this.lastSameDocSuccess?.formSignature === formSignature) {
