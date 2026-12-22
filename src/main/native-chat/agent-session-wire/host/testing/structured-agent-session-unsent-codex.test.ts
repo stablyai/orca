@@ -93,6 +93,9 @@ it.each(modes.split(' '))('replays only a proven unsent start: %s', async (mode)
     onEvent: () => () => {},
     onDisconnected: () => () => {},
     request: async (type: string, payload: { spec: ProviderRelaySpawnSpec; chatKey: string }) => {
+      if (type === 'probeProviderCwd') {
+        return { outcome: 'ok' }
+      }
       if (type === 'relayList') {
         return { relays: [], daemonInstance: 'same-start' }
       }
