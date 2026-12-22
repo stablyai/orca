@@ -27446,6 +27446,12 @@
       "memberInputAria": "Base branch for {{name}}",
       "choose": "Repos",
       "include": "Include {{name}}",
+      "searchPlaceholder": "Search repos",
+      "clearSearch": "Clear search",
+      "selectAll": "Select all",
+      "clearAll": "Clear all",
+      "noneSelectedTitle": "No repos selected",
+      "noneSelected": "Select at least one repo to create a workspace.",
       "selected_other": "{{count}} of {{total}}",
       "selected_one": "{{count}} of {{total}}",
       "selected": "{{count}} of {{total}}"

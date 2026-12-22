@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { ChevronDown, ChevronRight, GitBranch } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { ChevronDown, ChevronRight, GitBranch, X } from 'lucide-react'
 import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
 import type { ProjectMember } from '../../../../../shared/project/project-types'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -94,6 +94,8 @@ export function ComposerMemberBaseBranchesSection({
 
   const activeProjectId = resolvedProject?.id ?? null
   const [expanded, setExpanded] = useState(false)
+  const [filter, setFilter] = useState('')
+  const filterRef = useRef<HTMLInputElement>(null)
   const drafts = useSyncExternalStore(
     subscribeComposerMemberBaseBranches,
     () => getComposerMemberDraft(activeProjectId),
@@ -116,6 +118,11 @@ export function ComposerMemberBaseBranchesSection({
   const included = gitMembers.filter((member) => selected.has(member.id))
   const overrideCount = included.filter((member) => drafts.memberBaseBranches?.[member.id]).length
   const count = included.length
+  const needle = filter.trim().toLowerCase()
+  const visibleMembers = needle
+    ? gitMembers.filter((member) => member.displayName.toLowerCase().includes(needle))
+    : gitMembers
+  const requiredIds = new Set(anchor ? [anchor.id] : [])
   return (
     <div className="rounded-lg border border-border bg-muted/20">
       <Button
@@ -161,9 +168,73 @@ export function ComposerMemberBaseBranchesSection({
       </Button>
       {expanded && (
         <div className="max-h-56 space-y-1.5 overflow-y-auto border-t px-2.5 py-2 scrollbar-sleek">
-          {gitMembers.map((member) => {
+          {selectable && (
+            <div className="flex items-center gap-1.5">
+              <div className="relative min-w-0 flex-1">
+                <Input
+                  ref={filterRef}
+                  type="text"
+                  density="compact"
+                  adornment="clearButton"
+                  spellCheck={false}
+                  value={filter}
+                  onChange={(event) => setFilter(event.target.value)}
+                  placeholder={t(
+                    'newWorkspace.memberBaseBranches.searchPlaceholder',
+                    'Search repos'
+                  )}
+                  aria-label={t(
+                    'newWorkspace.memberBaseBranches.searchPlaceholder',
+                    'Search repos'
+                  )}
+                />
+                {filter && (
+                  <button
+                    type="button"
+                    aria-label={t('newWorkspace.memberBaseBranches.clearSearch', 'Clear search')}
+                    onClick={() => {
+                      setFilter('')
+                      filterRef.current?.focus()
+                    }}
+                    className="absolute top-1/2 right-1.5 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                )}
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="toolbar"
+                onClick={() =>
+                  setComposerGitMembers(
+                    activeProjectId,
+                    gitMembers.map((member) => member.id)
+                  )
+                }
+              >
+                {t('newWorkspace.memberBaseBranches.selectAll', 'Select all')}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="toolbar"
+                onClick={() =>
+                  setComposerGitMembers(
+                    activeProjectId,
+                    gitMembers
+                      .filter((member) => requiredIds.has(member.id))
+                      .map((member) => member.id)
+                  )
+                }
+              >
+                {t('newWorkspace.memberBaseBranches.clearAll', 'Clear all')}
+              </Button>
+            </div>
+          )}
+          {visibleMembers.map((member) => {
             const checked = selected.has(member.id)
-            const required = member === anchor || (checked && count === 1)
+            const required = requiredIds.has(member.id)
             return (
               <div key={member.id} className="flex items-center justify-between gap-2">
                 <label className="flex min-w-0 flex-1 items-center gap-2 text-xs font-medium">
