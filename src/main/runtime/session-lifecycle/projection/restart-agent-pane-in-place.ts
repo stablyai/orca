@@ -1,26 +1,25 @@
 import type { PaneRestartWorker } from '../../terminal/lifecycle/pane-restart-worker'
 import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
-import { OrcaRuntimeWithResumeAgentSessionInWorkspace } from './resume-agent-session-in-workspace'
+import { OrcaRuntimeWithPaneRestartPreflight } from './pane-restart-preflight'
 import { retireReplacedPaneBinding } from '../../../ipc/pty/pane/pane-owner-replacement'
 import { stopAgentPaneWithOptionalCodexAccountPrep } from '../../../ipc/pty/host-env/codex-restart-runtime'
 import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorktreeSleepResumeRecorder } from '../../terminal/stop/worktree-sleep-resume-records'
-import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentSessionResumeClaim } from './agent-session-resume-claims'
-import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { personWorkspacePartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
 import type { PtyHistorySeed } from '../../../providers/pty/provider-contract'
-import type { AgentPaneRestartRefusal, AgentPaneRestartResult } from './restart-agent-pane-types'
+import type {
+  PaneRestartSession,
+  AgentPaneRestartRefusal,
+  AgentPaneRestartResult
+} from './restart-agent-pane-types'
 
 export type { AgentPaneRestartRefusal, AgentPaneRestartResult }
 
-export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntimeWithResumeAgentSessionInWorkspace {
+export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntimeWithPaneRestartPreflight {
   abstract capturePaneRestartWorker(pane: AutomaticSwitchTerminalPane): PaneRestartWorker
-  private readonly agentPaneRestartsByPaneKey = new Set<string>()
   protected abstract readonly sleepResumeRecords: WorktreeSleepResumeRecorder
   protected abstract captureAgentRestartHistorySeed(
     ptyId: string
@@ -33,18 +32,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
    *  move. A null `providerSession` starts the agent afresh. */
   async restartAgentPaneInPlace(
     ptyId: string,
-    session: {
-      agent: TuiAgent
-      providerSession: AgentProviderSessionMetadata | null
-      followupPrompt?: string
-      followupBeforePaste?: (ptyId: string) => Promise<string | undefined>
-      sameAccount?: () => boolean
-      assertBeforeFollowup?: () => void
-      worker?: PaneRestartWorker
-      alreadyAtRest?: boolean
-      useSelectedAccount?: true
-      claudeResumeFolder?: ClaudeResumeFolder
-    },
+    session: PaneRestartSession,
     stillCurrent: () => boolean | Promise<boolean> = () => true,
     beforeStop: (current: RuntimePtyWorktreeRecord) => boolean = () => true
   ): Promise<AgentPaneRestartResult> {
@@ -84,19 +72,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
             session: providerSession
           }))
         : undefined
-      const resume = await this.resolveTerminalWorkspaceLaunchScope(
-        `id:${physicalWorkspaceOf(pty.worktreeId)}`
-      )
-        .then((workspace) =>
-          providerSession
-            ? this.resolveMobileSessionResumeCommand(workspace, {
-                ...session,
-                providerSession,
-                launchConfig: pty.launchConfig ?? undefined
-              })
-            : this.resolveMobileSessionTerminalCommand(workspace, { agent: session.agent })
-        )
-        .catch(() => null)
+      const resume = await this.resolvePaneRestart(pty, session)
       if (!resume) {
         return { ok: false, reason: 'no_resume_command' }
       }

@@ -307,7 +307,7 @@ export function useConfirmBotAccess(): (
       const hasMixed = count > 1 && grant.people.some((p) => p.group || p.role)
       return confirm({
         surface: 'security',
-        // The first name, so a long name can't wrap the title; the full one is in the line under it.
+        // A person's first name; the full one is in the line under it.
         title: firstName
           ? translate('bots.access.titleOne', BOT_ACCESS_COPY.titleOne, {
               person: firstName,
