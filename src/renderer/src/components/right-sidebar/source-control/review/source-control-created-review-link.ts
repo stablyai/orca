@@ -1,4 +1,4 @@
-import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
+import type { GitPushTarget, WorkspaceAttachment } from '../../../../../../shared/worktree/types'
 import type { HostedReviewCreationEligibility } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { CreatedHostedReview } from './hosted-review-creation-state'
 
@@ -10,6 +10,7 @@ type WorktreeReviewLink = Partial<{
   linkedGiteaPR: number
   linkedItems: WorkspaceAttachment[]
   linkedItemsBase: WorkspaceAttachment[]
+  pushTarget: GitPushTarget
 }>
 
 type HostedReviewLookupLink = Partial<{
@@ -27,7 +28,8 @@ export type CreatedHostedReviewLink = {
 
 export function resolveCreatedHostedReviewLink(
   { provider, number, url }: CreatedHostedReview,
-  fork: HostedReviewCreationEligibility['fork']
+  fork: HostedReviewCreationEligibility['fork'],
+  branch: string
 ): CreatedHostedReviewLink {
   switch (provider) {
     case 'github':
@@ -38,7 +40,9 @@ export function resolveCreatedHostedReviewLink(
           // The empty base adds this link and keeps the workspace's other links.
           ...(fork && {
             linkedItems: [{ provider: 'github', type: 'pr', number, url }],
-            linkedItemsBase: []
+            linkedItemsBase: [],
+            // Without it, a lookup by number could push to the branch of another review in the fork.
+            pushTarget: { remoteName: fork.remote, branchName: branch }
           })
         },
         lookup: { linkedGitHubPR: number }

@@ -20,6 +20,7 @@ import { localizedHostedReviewCopy } from '@/i18n/hosted-review-localized-copy'
 import { isGitHubPRSuppressed } from '../../../../../../shared/worktree/hosted-review/github-pr-suppression'
 import type { ChecksPanelEmptyContentModel } from './empty-content-props'
 import { useNow } from '@/lib/window-activity/use-now'
+import { opensInForkParent } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 
 export function ChecksPanelEmptyContent({
   model
@@ -296,6 +297,7 @@ export function ChecksPanelEmptyContent({
                 model.onPrImageUploadPending
               )}
               provider={hostedReviewCreateProvider}
+              toForkParent={model.repo ? opensInForkParent(model.confirmedFork, model.repo) : false}
               branch={branch}
               base={prBase}
               repoDefaultBase={prRepoDefaultBaseRef}
@@ -389,9 +391,7 @@ export function ChecksPanelEmptyContent({
                     return
                   }
                   setEmptyRefreshing(true)
-                  void handleRefresh().finally(() => {
-                    setEmptyRefreshing(false)
-                  })
+                  void handleRefresh().finally(() => setEmptyRefreshing(false))
                 }}
               >
                 {emptyRefreshing

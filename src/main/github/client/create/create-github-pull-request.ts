@@ -74,7 +74,8 @@ export async function createGitHubPullRequest(
           reason: 'base_and_title_required'
         }
       }
-      if (head && head === base) {
+      const ownRepo = `${ownerRepo.owner}/${ownerRepo.repo}`
+      if (head && head === base && (input.targetRepo || ownRepo) === ownRepo) {
         return {
           ok: false,
           code: 'validation',

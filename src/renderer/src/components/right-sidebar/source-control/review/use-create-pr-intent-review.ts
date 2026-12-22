@@ -83,7 +83,8 @@ export function useSourceControlCreatePrIntentReview({
         composerBaseRef: prBase
       }).trim()
       const baseBranch = stripBaseRef(base)
-      if (!baseBranch || hostedReviewBaseMatchesHead(base, token.branch)) {
+      const toParent = Boolean(token.targetRepo && token.targetRepo === eligibility.fork?.parent)
+      if (!baseBranch || (hostedReviewBaseMatchesHead(base, token.branch) && !toParent)) {
         setCreatePrIntentNotice(operationStore, {
           tone: 'destructive',
           message: translate(

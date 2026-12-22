@@ -43,6 +43,7 @@ type HostedReviewCreationEligibilityInput = Omit<
   executionHostId: ExecutionHostId
   // Create enforces submitted base; renderer preview may correct a local-only parent.
   enforceBaseOnRemote?: boolean
+  targetRepo?: string
 } & HostedReviewExecutionOptions
 
 async function prepareHostedReviewBase(
@@ -87,6 +88,7 @@ async function prepareHostedReviewBase(
         executionHostId,
         // Providers use submitted base verbatim; recheck remote resolvability at creation.
         enforceBaseOnRemote: true,
+        targetRepo: input.targetRepo,
         ...options
       },
       baseProbe
@@ -219,7 +221,9 @@ export async function getHostedReviewCreationEligibility(
       nextAction: null
     }
   }
-  if (baseBranch && branch === baseBranch) {
+  // A caller that does not send the parent creates in origin, where equal names are one branch.
+  const toParent = fork?.parent && (!args.enforceBaseOnRemote || args.targetRepo === fork.parent)
+  if (baseBranch && branch === baseBranch && !toParent) {
     return { ...baseResult, canCreate: false, blockedReason: 'default_branch', nextAction: null }
   }
   if (args.hasUncommittedChanges) {

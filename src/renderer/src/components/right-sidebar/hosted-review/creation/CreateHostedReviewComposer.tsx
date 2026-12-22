@@ -57,6 +57,7 @@ export type CreateHostedReviewComposerProps = {
   imageUploadPending?: boolean
   className?: string
   provider: HostedReviewProvider
+  toForkParent?: boolean
   branch: string
   base: string
   setBase: (value: string) => void
@@ -96,6 +97,7 @@ export function CreateHostedReviewComposer({
   imageUploadPending,
   className,
   provider,
+  toForkParent = false,
   branch,
   base,
   setBase,
@@ -150,7 +152,7 @@ export function CreateHostedReviewComposer({
     setStackSelection({ key: stackSelectionKey ?? '', enabled })
   }
   const strippedBranch = normalizeHostedReviewHeadRef(branch)
-  const baseSameAsBranch = hostedReviewBaseMatchesHead(base, branch)
+  const baseSameAsBranch = !toForkParent && hostedReviewBaseMatchesHead(base, branch)
   const createDisabled =
     imageUploadPending ||
     primaryAction.disabled ||

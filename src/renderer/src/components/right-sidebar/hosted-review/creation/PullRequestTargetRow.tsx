@@ -26,20 +26,27 @@ export function PullRequestTargetRow({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const target = repo && pullRequestTargetRepo(fork, repo)
-  if (!repo || !fork || !target) {
+  if (!repo || !fork?.origin) {
     return null
   }
   return (
     <div
       className={cn('flex min-w-0 items-center gap-2 text-2xs text-muted-foreground', className)}
     >
-      <span className="min-w-0 flex-1 break-words" title={target}>
-        {t('sourceControl.pullRequestTarget', 'Opens in {{target}}', { target })}
+      <span className="min-w-0 flex-1 break-words" title={target || undefined}>
+        {target
+          ? t('sourceControl.pullRequestTarget', 'Opens in {{target}}', { target })
+          : t(
+              'sourceControl.pullRequestTargetUnknown',
+              'Fork check failed. Choose Origin to open in {{origin}}.',
+              { origin: fork.origin }
+            )}
       </span>
       <IssueSourceSelector
         preference={repo.issueSourcePreference}
         origin={identity(fork.origin)}
-        upstream={fork.parent ? identity(fork.parent) : null}
+        // An empty name keeps Origin selectable while GitHub has not confirmed the parent.
+        upstream={identity(fork.parent ?? '')}
         suppressTooltip
         onChange={(next) =>
           // An explicit upstream without that remote makes Tasks report a fallback.

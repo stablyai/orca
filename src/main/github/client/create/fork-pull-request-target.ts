@@ -5,6 +5,8 @@ import {
   resolveGitHubRepoExecution,
   type GitHubRepoExecOptions
 } from '../../repositories/github-api-repository'
+import { getGitHubApiRepositoryForRemote } from '../../repositories/github-api-repository-remote-probe'
+import { resolveOriginWithStandIn } from '../../../git/remotes/origin-stand-in-remote'
 import { queryGitHubForkParent } from '../fetch/repo-slug-upstream'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { hostedReviewSshConnectionId } from '../../../source-control/hosted-review-execution-host'
@@ -32,25 +34,31 @@ export async function getPullRequestFork(
   origin: GitHubRepositoryIdentity | null,
   options: HostedReviewExecutionOptions & { executionHostId: ExecutionHostId }
 ): Promise<HostedReviewCreationEligibility['fork']> {
-  if (!origin) {
-    return { origin: '', parent: null }
+  const connectionId = hostedReviewSshConnectionId(options.executionHostId)
+  const gitOptions = getHostedReviewLocalGitOptions(options)
+  // Pushes need the remote's name: the fork can be another remote when `origin` is a local path.
+  const remote = await resolveOriginWithStandIn(repoPath, connectionId, gitOptions, async (name) =>
+    (await getGitHubApiRepositoryForRemote(repoPath, name, connectionId, gitOptions)) ? name : null
+  ).catch(() => null)
+  if (!origin || !remote) {
+    return { origin: '', remote: '', parent: null }
   }
   let parent = knownParents.get(githubRepoIdentityKey(origin))
   if (parent === undefined) {
     const { ghOptions } = await resolveGitHubRepoExecution(
       repoPath,
       origin,
-      hostedReviewSshConnectionId(options.executionHostId),
-      getHostedReviewLocalGitOptions(options)
+      connectionId,
+      gitOptions
     )
     parent = await queryParent(origin, ghOptions)
   }
   return parent === null
     ? undefined
-    : { origin: slug(origin), parent: parent ? slug(parent) : null }
+    : { origin: slug(origin), remote, parent: parent ? slug(parent) : null }
 }
 
-/** Where to create: `shown` must match what GitHub says now, else null and nothing is created. */
+/** Where to create, or null for nothing: an empty or outdated `shown` never authorizes a target. */
 export async function resolvePullRequestTarget(
   origin: GitHubRepositoryIdentity,
   shown: string | undefined,
@@ -60,9 +68,5 @@ export async function resolvePullRequestTarget(
     return origin
   }
   const parent = await queryParent(origin, ghOptions)
-  // An empty target was shown as unconfirmed; only a confirmed non-fork makes origin the sole choice.
-  if (!shown) {
-    return parent === null ? origin : null
-  }
   return parent && slug(parent) === shown ? parent : null
 }

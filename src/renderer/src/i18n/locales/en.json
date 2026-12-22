@@ -27421,6 +27421,7 @@
       "status": "PR #{{number}} unlinked"
     },
     "pullRequestTarget": "Opens in {{target}}",
+    "pullRequestTargetUnknown": "Fork check failed. Choose Origin to open in {{origin}}.",
     "createReviewFailure": {
       "authRequiredCommand": "{{providerName}} is not authenticated. Next step: run {{command}} in this environment.",
       "authRequiredVariable": "{{providerName}} is not authenticated. Next step: set {{variable}} in this environment.",

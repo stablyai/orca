@@ -250,16 +250,20 @@ export type HostedReviewCreationEligibility = {
   /** Present only when the executing host supports GitHub stack creation. */
   stackedCreationSupported?: boolean
   /** Present unless GitHub confirmed origin is no fork; a null parent means it gave no clear answer. */
-  fork?: { origin: string; parent: string | null }
+  fork?: { origin: string; remote: string; parent: string | null }
 }
 
+type Fork = HostedReviewCreationEligibility['fork']
+type SourceChoice = Pick<Repo, 'issueSourcePreference'>
+
 /** The `targetRepo` to show and send. */
-export function pullRequestTargetRepo(
-  fork: HostedReviewCreationEligibility['fork'],
-  repo: Pick<Repo, 'issueSourcePreference'>
-): string | undefined {
+export function pullRequestTargetRepo(fork: Fork, repo: SourceChoice): string | undefined {
   return fork && (repo.issueSourcePreference === 'origin' ? fork.origin : (fork.parent ?? ''))
 }
+
+/** Then equal head and base names are two branches: the fork's `main` can go to the parent's. */
+export const opensInForkParent = (fork: Fork, repo: SourceChoice): boolean =>
+  Boolean(fork?.parent && repo.issueSourcePreference !== 'origin')
 
 export type HostedReviewCreationEligibilityArgs = {
   repoPath: string

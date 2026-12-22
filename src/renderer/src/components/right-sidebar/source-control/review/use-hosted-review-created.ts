@@ -96,7 +96,11 @@ export function useSourceControlHostedReviewCreated({
         openReview(worktreeId, result.url)
       }
       try {
-        const createdLink = resolveCreatedHostedReviewLink(result, hostedReviewCreation?.fork)
+        const createdLink = resolveCreatedHostedReviewLink(
+          result,
+          hostedReviewCreation?.fork,
+          branch
+        )
         if (worktreeId && result.provider !== 'unsupported') {
           await updateWorktreeMeta(worktreeId, createdLink.worktree)
         }

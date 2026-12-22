@@ -73,7 +73,7 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
         setRightSidebarTab('checks')
       }
       try {
-        const createdLink = resolveCreatedHostedReviewLink(result, confirmedFork)
+        const createdLink = resolveCreatedHostedReviewLink(result, confirmedFork, branch)
         if (activeWorktreeId && result.provider !== 'unsupported') {
           await updateWorktreeMeta(activeWorktreeId, createdLink.worktree)
         }
