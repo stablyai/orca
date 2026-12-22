@@ -3,6 +3,8 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { BrowserViewportOverride } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { BrowserError } from '../../browser-error'
+import { assertRemoteCliBrowserAccess } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
+import { readSettingsEpoch, type ViewportAttempt } from '../../cdp/debugger/guest-cdp-metrics'
 import { runDebuggerCommandWithTimeout } from '../../cdp/screencast/browser-screencast-debugger-command'
 import {
   sendGuestCdpCommand,
@@ -42,8 +44,12 @@ export async function applyAgentViewport(
   const registered =
     browserManager.getGuestWebContentsId(target.browserPageId) === target.webContentsId
   if (!registered || !options.hold) {
-    const apply = async (onMetricsApplied?: (epoch: number) => void): Promise<void> => {
-      await sendGuestViewportOverride(guest, override, onMetricsApplied)
+    const apply = async (attempt?: ViewportAttempt): Promise<void> => {
+      await sendGuestViewportOverride(guest, override, attempt?.onMetricsApplied)
+      if (attempt) {
+        assertRemoteCliBrowserAccess(guest.id)
+        attempt.touch = readSettingsEpoch()
+      }
       const touch = 'Emulation.setTouchEmulationEnabled'
       await runDebuggerCommandWithTimeout(touch, () =>
         sendGuestCdpCommand(guest, touch, touchEmulationParams(override?.mobile === true))

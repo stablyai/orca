@@ -16,7 +16,11 @@ import {
   sendGuestViewportOverride,
   viewerOwnsViewport
 } from '../../../cdp/debugger/guest-cdp-command'
-import { canRestoreGuestMetrics } from '../../../cdp/debugger/guest-cdp-metrics'
+import { assertRemoteCliBrowserAccess } from '../../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
+import {
+  canRestoreGuestMetrics,
+  prepareViewportSetting
+} from '../../../cdp/debugger/guest-cdp-metrics'
 import { sendDebuggerCommand } from '../../../cdp/screencast/browser-screencast-debugger-command'
 import { touchEmulationParams } from '../../../cdp/input/guest-touch-emulation'
 import { BrowserManagerAgentViewport } from './browser-manager-agent-viewport'
@@ -50,18 +54,19 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
       }
       if (options?.restorePreset && guest) {
         const epoch = readGuestDeviceMetricsEpoch(guest)
+        let currentEpoch = epoch
+        const onMetricsApplied = (value: number): void => {
+          currentEpoch = value
+        }
         const current = (): boolean =>
           this.screencastHostViewportGen.get(guest) === restoreGen &&
-          canRestoreGuestMetrics(guest, epoch, enqueue)
+          canRestoreGuestMetrics(guest, currentEpoch, enqueue)
         const enqueue = (): Promise<boolean> =>
           this.enqueueViewportOp(browserPageId, async () => {
             // A replacement stream or later CDP write supersedes the queued restore.
-            if (!current()) {
-              return false
-            }
-            const preset = this.viewportPresetByTabId.get(browserPageId)
+            const preset = current() ? this.viewportPresetByTabId.get(browserPageId) : undefined
             if (preset?.guestWebContentsId !== guestWebContentsId || preset.requested === null) {
-              return false
+              return true
             }
             this.viewportScrollStateByTabId.delete(browserPageId)
             // A transient size has no load-time reapply to restore touch after a debugger detach.
@@ -72,11 +77,12 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
                 keepUserAgent:
                   transient || this.agentViewportByTabId.get(browserPageId)?.keepUserAgent,
                 metrics: transient ? undefined : 'only',
+                attempt: { onMetricsApplied },
                 restoreEpoch: epoch
               })
-            return (await restore()) || (current() && restore())
+            return (await restore()) || !current() || restore()
           }).catch(() => false)
-        await enqueue()
+        return (await enqueue()) && delivered
       }
       return delivered
     }
@@ -209,7 +215,7 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
     expectedWebContentsId: number | undefined,
     options: ApplyViewportOptions = {}
   ): Promise<boolean> {
-    const { errors, keepUserAgent, metrics, identityPreset = override, onMetricsApplied } = options
+    const { errors, keepUserAgent, metrics, identityPreset = override, attempt } = options
     const webContentsId = this.webContentsIdByTabId.get(browserTabId)
     if (!webContentsId || webContentsId !== expectedWebContentsId) {
       errors?.push('The page was replaced or closed')
@@ -244,14 +250,14 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
       return false
     }
 
-    const dbg = guest.debugger
+    const touch = touchEmulationParams(override?.mobile === true)
     const step = (name: string, send: () => Promise<unknown>): Promise<boolean> =>
       this.runViewportEmulationStep(browserTabId, name, send, errors)
     const metricsApplied =
       metrics === 'preserve' ||
       viewerOwnsViewport(guest) ||
       (await step('device metrics', () =>
-        sendGuestViewportOverride(guest, override, onMetricsApplied, options.restoreEpoch)
+        sendGuestViewportOverride(guest, override, attempt?.onMetricsApplied, options.restoreEpoch)
       ))
     // Record before awaiting again so a later detach cannot be overwritten by stale applied metrics.
     // A kept device user agent stays the page's identity, so Orca's mobile one must not follow.
@@ -266,21 +272,21 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
     if (metrics === 'only') {
       return metricsApplied
     }
+    assertRemoteCliBrowserAccess(webContentsId)
     const touchApplied =
       metricsApplied &&
-      (await step('touch emulation', () =>
-        sendDebuggerCommand(
-          dbg,
-          'Emulation.setTouchEmulationEnabled',
-          touchEmulationParams(override?.mobile === true)
-        )
-      ))
+      (!prepareViewportSetting(guest, 'touch', options) ||
+        (await step('touch emulation', () =>
+          sendDebuggerCommand(guest.debugger, 'Emulation.setTouchEmulationEnabled', touch)
+        )))
     if (this.webContentsIdByTabId.get(browserTabId) !== webContentsId) {
       return false
     }
     // Match identity to accepted device metrics even when the requested preset fails.
+    assertRemoteCliBrowserAccess(webContentsId)
     const identityApplied =
       keepUserAgent ||
+      !prepareViewportSetting(guest, 'identity', options) ||
       (await step('identity', () =>
         this.retargetTabIdentity(guest, this.resolveTabNavigationUrl(guest))
       ))

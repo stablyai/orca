@@ -1,4 +1,5 @@
 import { webContents } from 'electron'
+import type { ViewportAttempt } from '../../../cdp/debugger/guest-cdp-metrics'
 import { BROWSER_AGENT_VIEWPORT_CHANNEL } from '../../../../../shared/browser/automation/browser-agent-activity-contract'
 import type {
   BrowserViewportOverride,
@@ -20,7 +21,8 @@ export type ApplyViewportOptions = {
   keepUserAgent?: boolean
   metrics?: 'only' | 'preserve'
   restoreEpoch?: number
-  onMetricsApplied?: (epoch: number) => void
+  attempt?: ViewportAttempt
+  rollback?: ViewportAttempt
   /** Transient sizes leave the held preset's mobile identity unchanged. */
   identityPreset?: BrowserViewportOverride | null
 }

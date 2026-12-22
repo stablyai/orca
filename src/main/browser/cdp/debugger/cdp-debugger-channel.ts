@@ -1,3 +1,4 @@
+import { trackDebuggerSetting } from './guest-cdp-metrics'
 import { WebSocket } from 'ws'
 import type { WebContents } from 'electron'
 import { acquireElectronDebugger, type ElectronDebuggerLease } from './electron-debugger-lease'
@@ -150,7 +151,11 @@ export class CdpDebuggerChannel {
     }
     return sessionId
       ? sendGuestCdpCommand(this.webContents, method, params, sessionId)
-      : sendGuestCdpCommand(this.webContents, method, params)
+      : trackDebuggerSetting(
+          this.webContents,
+          method,
+          sendGuestCdpCommand(this.webContents, method, params)
+        )
   }
 
   forwardCommand(

@@ -7,7 +7,11 @@ import {
   assertRemoteCliBrowserAccess
 } from '../../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { sendGuestCdpCommand } from '../../../cdp/debugger/guest-cdp-command'
-import { canRestoreGuestMetrics } from '../../../cdp/debugger/guest-cdp-metrics'
+import {
+  canRestoreGuestMetrics,
+  readSettingsEpoch,
+  type ViewportAttempt
+} from '../../../cdp/debugger/guest-cdp-metrics'
 import { BrowserManagerDevTools } from '../devtools/browser-manager-devtools'
 import type {
   HeldAgentViewport,
@@ -39,7 +43,7 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
     if (!remote) {
       this.recordViewportRequest(browserTabId, guestId, override, remote)
     }
-    return this.enqueueAgentViewport(browserTabId, guestId, (onMetricsApplied) => {
+    return this.enqueueAgentViewport(browserTabId, guestId, (attempt) => {
       if (remote) {
         if (this.webContentsIdByTabId.get(browserTabId) !== guestId) {
           options?.errors?.push('The page was replaced or closed')
@@ -47,14 +51,14 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
         }
         this.recordViewportRequest(browserTabId, guestId, override, remote)
       }
-      return this.runViewportRequest(browserTabId, requested, guestId, options, onMetricsApplied)
+      return this.runViewportRequest(browserTabId, requested, guestId, options, attempt)
     })
   }
 
   private enqueueAgentViewport(
     browserTabId: string,
     guestId: number | undefined,
-    apply: (onMetricsApplied?: (epoch: number) => void) => Promise<boolean>,
+    apply: (attempt: ViewportAttempt) => Promise<boolean>,
     kind: 'held' | 'transient' = 'held'
   ): Promise<boolean> {
     return this.enqueueViewportOp(browserTabId, async () => {
@@ -62,18 +66,18 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
       let committed = false
       let appliedEpoch: number | undefined
       let late: (() => void) | undefined
-      try {
-        committed = await apply((epoch) => {
+      const attempt: ViewportAttempt = {
+        onMetricsApplied(epoch) {
           appliedEpoch = epoch
           late?.()
-        })
+        }
+      }
+      try {
+        committed = await apply(attempt)
         return committed
       } finally {
-        if (
-          !committed &&
-          guestId !== undefined &&
-          this.webContentsIdByTabId.get(browserTabId) === guestId
-        ) {
+        const currentGuest = this.webContentsIdByTabId.get(browserTabId)
+        if (!committed && guestId !== undefined && currentGuest === guestId) {
           const guest = webContents.fromId(guestId)
           if (guest) {
             let revoked = false
@@ -88,31 +92,30 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
               const prior = current?.guestWebContentsId === guestId ? current : null
               const held = this.agentViewportByTabId.get(browserTabId)
               const transient = this.transientAgentViewportTabIds.has(browserTabId)
+              const requested = prior?.requested ?? null
               const identityPreset = transient
                 ? (held?.override ?? this.paneViewportByTabId.get(browserTabId) ?? null)
-                : (prior?.requested ?? null)
-              const mobileChanged =
+                : requested
+              const finishPreset =
+                metrics === 'only' &&
                 Boolean(identityPreset?.mobile) !== Boolean(prior?.applied?.mobile)
-              return this.doSetViewportOverrideImpl(
-                browserTabId,
-                prior?.requested ?? null,
-                guestId,
-                {
-                  metrics: metrics === 'only' && mobileChanged ? undefined : metrics,
-                  keepUserAgent: held?.keepUserAgent,
-                  restoreEpoch: appliedEpoch,
-                  identityPreset
-                }
-              )
+              return this.doSetViewportOverrideImpl(browserTabId, requested, guestId, {
+                metrics: finishPreset ? undefined : metrics,
+                keepUserAgent: held?.keepUserAgent,
+                restoreEpoch: appliedEpoch,
+                // A late retry can finish a newer desktop preset whose metrics timed out.
+                rollback: finishPreset ? { touch: 0, identity: 0, ...attempt } : attempt,
+                identityPreset
+              })
             }
             const ownsMetrics = (): boolean =>
               appliedEpoch !== undefined &&
               canRestoreGuestMetrics(guest, appliedEpoch, retry, 'command')
             const retry = (): void => {
-              void this.enqueueViewportOp(
-                browserTabId,
-                async () => ownsMetrics() && restore('only')
-              ).catch(() => {})
+              const reapply = async (): Promise<boolean> =>
+                ownsMetrics() &&
+                restore(kind === 'transient' && attempt.touch !== undefined ? undefined : 'only')
+              void this.enqueueViewportOp(browserTabId, reapply).catch(() => {})
             }
             late = () => runOutsideRemoteCliBrowserScope(retry)
             if (revoked && (kind !== 'transient' || appliedEpoch !== undefined)) {
@@ -155,7 +158,7 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
     requested: BrowserViewportOverride | null,
     expectedWebContentsId: number | undefined,
     options: BrowserViewportOverrideOptions = {},
-    onMetricsApplied?: (epoch: number) => void
+    attempt: ViewportAttempt
   ): Promise<boolean> {
     const source = options.source ?? 'user'
     const guest =
@@ -169,6 +172,7 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
       if (previousHeld?.keepUserAgent && !keepUserAgent && source !== 'load') {
         // agent-browser's device user agent outlives the metrics; Orca's own identity takes over again.
         // A destroyed guest or detached debugger already dropped it.
+        attempt.identity = readSettingsEpoch()
         userAgentCleared =
           (await this.writeCdpUserAgentOverride(guest, { userAgent: '' })) ||
           !this.canOverrideUserAgentOverCdp(guest)
@@ -186,7 +190,7 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
       browserTabId,
       effective,
       expectedWebContentsId,
-      { errors: options.errors, keepUserAgent, onMetricsApplied }
+      { errors: options.errors, keepUserAgent, attempt }
     )
     assertRemoteCliBrowserAccess(expectedWebContentsId)
     const currentGuest = this.webContentsIdByTabId.get(browserTabId) === expectedWebContentsId
@@ -233,18 +237,18 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
     browserTabId: string,
     guestWebContentsId: number,
     override: BrowserViewportOverride,
-    apply: (onMetricsApplied?: (epoch: number) => void) => Promise<void>
+    apply: (attempt: ViewportAttempt) => Promise<void>
   ): Promise<boolean> {
     return this.enqueueAgentViewport(
       browserTabId,
       guestWebContentsId,
-      async (onMetricsApplied) => {
+      async (attempt) => {
         const current = (): boolean =>
           this.webContentsIdByTabId.get(browserTabId) === guestWebContentsId
         if (!current()) {
           return false
         }
-        await apply(onMetricsApplied)
+        await apply(attempt)
         assertRemoteCliBrowserAccess(guestWebContentsId)
         if (!current()) {
           return false

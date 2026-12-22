@@ -86,3 +86,57 @@ export function beginGuestMetricsWrite(
     }
   }
 }
+
+type Setting = 'touch' | 'identity'
+const debuggerSettings = new WeakMap<WebContents, Partial<Record<Setting, number>>>()
+let settingSequence = 0
+
+export function readSettingsEpoch(): number {
+  return settingSequence
+}
+
+// External debugger settings remain independent of the manager's own preset writes.
+export function trackDebuggerSetting(
+  guest: WebContents,
+  method: string,
+  sent: Promise<unknown>
+): Promise<unknown> {
+  let setting: Setting
+  if (method === 'Emulation.setTouchEmulationEnabled') {
+    setting = 'touch'
+  } else if (
+    method === 'Emulation.setUserAgentOverride' ||
+    method === 'Network.setUserAgentOverride'
+  ) {
+    setting = 'identity'
+  } else {
+    return sent
+  }
+  const sequence = ++settingSequence
+  return sent.then((result) => {
+    const settings = debuggerSettings.get(guest) ?? {}
+    settings[setting] = Math.max(sequence, settings[setting] ?? 0)
+    debuggerSettings.set(guest, settings)
+    return result
+  })
+}
+
+export type ViewportAttempt = Partial<Record<Setting, number>> & {
+  onMetricsApplied: (epoch: number) => void
+}
+
+// Recovery can undo only steps this attempt reached and a debugger has not since replaced.
+export function prepareViewportSetting(
+  guest: WebContents,
+  setting: Setting,
+  { attempt, rollback }: { attempt?: ViewportAttempt; rollback?: ViewportAttempt }
+): boolean {
+  if (rollback) {
+    const since = rollback[setting]
+    return since !== undefined && (debuggerSettings.get(guest)?.[setting] ?? 0) <= since
+  }
+  if (attempt) {
+    attempt[setting] = settingSequence
+  }
+  return true
+}
