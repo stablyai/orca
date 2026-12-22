@@ -1,11 +1,6 @@
 import { MobileNativeChatGoalCheckNotice } from './MobileNativeChatGoalCheckNotice'
-import { ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED } from '../../../../../../src/shared/agent-accounts/antigravity/antigravity-launch-messages'
 import * as Fallback from '../../../../../../src/shared/native-chat/transcript/notices/claude-model-fallback'
 import * as CodexReroute from '../../../../../../src/shared/native-chat/transcript/notices/codex-model-reroute'
-import {
-  AGENT_ACCOUNT_NOT_MOVED_COPY,
-  AGENT_ACCOUNT_SWITCH_COPY
-} from '../../../../../../src/shared/native-chat/transcript/notices/agent-account-switch-notice'
 import { MobileNativeChatPermissionNextMessageRow } from './MobileNativeChatPermissionNextMessageRow'
 import { useContext, useId, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
@@ -16,10 +11,7 @@ import {
   nativeChatNoticeLook,
   type NativeChatNoticeTone
 } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
-import {
-  isTextBlock,
-  type NativeChatBlock
-} from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
 import { isAgentSessionSetupFailureKind } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
 import { agentSessionFailureDetailText } from '../../../../../../src/shared/agent-session/failures/agent-session-failure-quoted-detail'
@@ -28,11 +20,17 @@ import {
   MobileNativeChatNoticeContext
 } from './mobile-native-chat-notice-context'
 import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
+import { MobileNativeChatChecklist } from '../../input/tasks/MobileNativeChatTaskList'
+import {
+  planDocumentChecklist,
+  planStepLabelMarkdown
+} from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-plan-checklist'
 import { MobileNativeChatAutomationResultRow } from '../MobileNativeChatAutomationResultRow'
 import {
   MobileNativeChatAutomaticSwitchDivider,
   MobileNativeChatCompactionDivider,
   MobileNativeChatDivider,
+  MobileNativeChatHarnessSwitchedDivider,
   mobileNativeChatDividerStylesSheet
 } from '../MobileNativeChatDivider'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
@@ -41,19 +39,21 @@ import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { mobileNativeChatNoticeStylesSheet } from './mobile-native-chat-notice-styles'
 import { MobileNativeChatToneIcon } from './MobileNativeChatToneIcon'
+import { nativeChatAccountSwitchNoticeText } from './native-chat-account-switch-notice-text'
 import { nativeChatNoticeCopy } from './native-chat-notice-copy'
 import { MobileNativeChatHostStatusRow } from './MobileNativeChatHostStatusRow'
-import { noticeLineText } from './native-chat-notice-line-text'
+import { noticeLineText, quietNoticeText } from './native-chat-notice-line-text'
 import { nativeChatHostDetailText } from './native-chat-host-detail-text'
 import { nativeChatNoticeSignIn } from './native-chat-notice-sign-in'
 import { nativeChatReviewNoticeSummary } from './native-chat-review-notice-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { mobileNativeChatBotCard } from '../bot-cards/mobile-native-chat-bot-cards'
 import { NATIVE_CHAT_STOPPED_BEFORE_START_PRESENTATION } from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-stopped-before-start'
-import { MONO_SIZE, TEXT_SIZE, scaledType } from '../messages/mobile-native-chat-message-styles'
+import { MONO_SIZE, scaledType } from '../messages/mobile-native-chat-message-styles'
+import { chatReadingSize } from '../../../../theme/chat-reading-size'
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
-import { MobileNativeChatUsageLimitRow } from './MobileNativeChatUsageLimitStatus'
+import { MobileNativeChatUsageLimitCard } from './MobileNativeChatUsageLimitStatus'
 import { MobileAntigravityVerificationAction } from './MobileAntigravityVerificationAction'
 import { MobileNativeChatQuietNotice } from './MobileNativeChatQuietNotice'
 import { MobileNativeChatNoticeDisclosure } from './MobileNativeChatNoticeDisclosure'
@@ -103,10 +103,7 @@ export function MobileNativeChatNoticeRow({
   }
 
   if (!notice) {
-    const text = blocks
-      .filter(isTextBlock)
-      .map((block) => block.text)
-      .join('\n')
+    const text = quietNoticeText(blocks, t)
     return text ? (
       <MobileNativeChatQuietNotice {...quiet}>{text}</MobileNativeChatQuietNotice>
     ) : null
@@ -198,13 +195,13 @@ export function MobileNativeChatNoticeRow({
       )
     }
     case 'divider':
-      return <MobileNativeChatDivider label={copy[look.label]} />
+      return <MobileNativeChatDivider label={copy[look.label]} fontScale={fontScale} />
     case 'compaction':
-      return <MobileNativeChatCompactionDivider look={look} failureText={lineText} />
+      return <MobileNativeChatCompactionDivider {...{ look, fontScale }} failureText={lineText} />
     case 'harness-switched':
-      return <MobileNativeChatDivider label={notice.text} />
+      return <MobileNativeChatHarnessSwitchedDivider look={look} fontScale={fontScale} />
     case 'automatic-switch':
-      return <MobileNativeChatAutomaticSwitchDivider look={look} />
+      return <MobileNativeChatAutomaticSwitchDivider look={look} fontScale={fontScale} />
     case 'forked-from': {
       const { sourceName, sourceSessionId } = look
       return (
@@ -252,21 +249,7 @@ export function MobileNativeChatNoticeRow({
     case 'account-switch':
       return (
         <MobileNativeChatQuietNotice {...quiet}>
-          {'reason' in look
-            ? t('chat.notice.accountNotMoved', AGENT_ACCOUNT_NOT_MOVED_COPY, {
-                to: look.to,
-                reason:
-                  look.reason === ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED
-                    ? t(
-                        'chat.notice.antigravityNativeAccountChanged',
-                        ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED
-                      )
-                    : look.reason
-              })
-            : t('chat.notice.accountSwitch', AGENT_ACCOUNT_SWITCH_COPY, {
-                from: look.from,
-                to: look.to
-              })}
+          {nativeChatAccountSwitchNoticeText(look, t)}
         </MobileNativeChatQuietNotice>
       )
     case 'permission-next-message':
@@ -287,18 +270,31 @@ export function MobileNativeChatNoticeRow({
               )}
         </MobileNativeChatQuietNotice>
       )
-    case 'plan':
+    case 'plan': {
+      const checklist = planDocumentChecklist(notice.text)
+      const planMarkdown = (content: string) => (
+        <MobileNativeChatMarkdown
+          content={content}
+          rangeSelectable
+          textScale={fontScale}
+          onLongPress={onLongPress}
+        />
+      )
       return (
         <View style={styles.card}>
           <Text style={styles.planTitle}>{copy.plan}</Text>
-          <MobileNativeChatMarkdown
-            content={notice.text}
-            rangeSelectable
-            textScale={fontScale}
-            onLongPress={onLongPress}
-          />
+          {checklist ? (
+            <MobileNativeChatChecklist
+              list={checklist}
+              renderLabel={(text) => planMarkdown(planStepLabelMarkdown(text))}
+              fontScale={fontScale}
+            />
+          ) : (
+            planMarkdown(notice.text)
+          )}
         </View>
       )
+    }
     case 'aside':
       return (
         <MobileNativeChatQuietNotice {...quiet}>
@@ -310,9 +306,8 @@ export function MobileNativeChatNoticeRow({
     case 'line': {
       if (failure?.kind === 'usageLimitReached') {
         return (
-          <MobileNativeChatUsageLimitRow
+          <MobileNativeChatUsageLimitCard
             notice={notice}
-            text={lineText}
             fontScale={fontScale}
             onLongPress={onLongPress}
             details={detail || payload ? diagnosticBody : null}
@@ -321,7 +316,7 @@ export function MobileNativeChatNoticeRow({
       }
       const textStyle = [
         styles.line,
-        scaledType(TEXT_SIZE, fontScale),
+        scaledType(chatReadingSize().body, fontScale),
         look.tone && { color: toneColor(colors, muted ? 'notice' : look.tone) }
       ]
       const continuation = names.continuation

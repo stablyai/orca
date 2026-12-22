@@ -1,3 +1,5 @@
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import { isSettingsNavigationTarget } from '../../../components/settings/navigation/settings-navigation-types'
 import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/floating-workspace-cohort'
@@ -5,6 +7,18 @@ import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/fl
 export function createUiSettingsActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
   return {
     openSettingsPage: () => {
+      if (!isMainWindow()) {
+        // Settings opens in the main window for all secondary windows (plan §1.3), re-creating main if closed.
+        const target = get().settingsNavigationTarget
+        if (target) {
+          set({ settingsNavigationTarget: null })
+        }
+        routeAppViewToMainWindow({
+          view: 'settings',
+          ...(target ? { settingsTarget: target } : {})
+        })
+        return
+      }
       // Why: settings search is a transient filter; opening Settings shouldn't inherit hidden sections from last visit.
       get().setSettingsSearchQuery('')
       set((state) => ({

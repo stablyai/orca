@@ -186,7 +186,7 @@ export const getVoicePaneSearchEntries = createLocalizedCatalog(() => [
     title: translate('components.settings.voice.cleanup.label', 'AI cleanup'),
     description: translate(
       'auto.components.settings.voice.pane.search.cleanupDescription',
-      'Fix punctuation, numbers and spoken corrections with your agent before text lands.'
+      'Let your agent fix punctuation, numbers and spoken corrections before insertion.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.voice.pane.search.7640ed9848', 'voice'),

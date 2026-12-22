@@ -60,7 +60,7 @@ describe('CommentsList edit', () => {
       />
     )
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
-    const textarea = screen.getByRole<HTMLTextAreaElement>('textbox')
+    const textarea = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Edit comment' })
     fireEvent.change(textarea, { target: { value: 'edited text' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
@@ -145,7 +145,7 @@ describe('CommentsList overlapping changes', () => {
     render(<CommentsHarness initial={[commentWith(1), commentWith(2)]} />)
 
     clickDelete(0)
-    fireEvent.change(screen.getByPlaceholderText('Write a comment…'), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Write a comment…' }), {
       target: { value: 'comment 4' }
     })
     fireEvent.click(screen.getByRole('button', { name: 'Comment' }))

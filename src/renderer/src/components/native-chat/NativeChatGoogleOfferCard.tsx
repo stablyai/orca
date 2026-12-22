@@ -196,7 +196,12 @@ export function NativeChatGoogleOfferCard({
           <GoogleSignInWaiting state={signIn.state} onCancel={signIn.cancel} onNewApp={newApp} />
         </div>
       ) : signIn.state.kind === 'failed' ? (
-        <GoogleSignInFailed className="mt-0.5" error={signIn.state.error} onNewApp={newApp} />
+        <GoogleSignInFailed
+          className="mt-0.5"
+          error={signIn.state.error}
+          errorCode={signIn.state.errorCode}
+          onNewApp={newApp}
+        />
       ) : null}
       {updateNotice ? <div className="mt-1">{updateNotice}</div> : null}
       {setup.dialogs}

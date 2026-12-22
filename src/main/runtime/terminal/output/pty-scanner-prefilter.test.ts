@@ -1,20 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../orca-runtime'
+import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
+import { registerBoundPty } from '../layout/bind-first-pane.test-fixture'
 import { CODEX_CAPACITY_MESSAGE } from '../../../../shared/agent-status/output/codex-native-notice'
 import {
   createWaitBlockedCheckState,
   matchWaitBlockedKeyword
 } from '../wait/wait-blocked-check-state'
 
-// Its fixture registers terminals before any layout binds them, which only the window-owned path allows.
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: false
-}))
-
 const grid = { cols: 80, rows: 24 }
 
 function createRuntime(deps?: ConstructorParameters<typeof OrcaRuntimeService>[2]) {
-  const runtime = new OrcaRuntimeService(null, undefined, deps)
+  const runtime = new OrcaRuntimeService(partialRuntimeStore({}), undefined, deps)
   runtime.setPtyController({
     write: () => true,
     kill: () => true,
@@ -103,7 +100,7 @@ describe('wait-blocked keyword scan and coalesced frame splitting', () => {
       }
     })
     try {
-      runtime.registerPty(ptyId, 'repo::/wt', null, {
+      registerBoundPty(runtime, ptyId, 'repo::/wt', null, {
         tabId: 'tab_codex',
         leafId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
         incarnationId: 'inc-codex',
@@ -134,7 +131,7 @@ describe('wait-blocked keyword scan and coalesced frame splitting', () => {
     const ptyId = 'pty-wait-seam'
     const handle = 'term_wait_seam'
     try {
-      runtime.registerPty(ptyId, 'repo::/wt', null, {
+      registerBoundPty(runtime, ptyId, 'repo::/wt', null, {
         tabId: 'tab_wait_seam',
         leafId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
         terminalHandle: handle

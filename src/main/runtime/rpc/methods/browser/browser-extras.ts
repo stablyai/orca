@@ -1,4 +1,5 @@
 import { defineMethod } from '../../core'
+import { resolveViewerClipboardCapture } from '../../../../browser/guest-lifecycle/input/browser-streamed-clipboard-rpc'
 import { assertRpcClipboardTextWriteWithinLimit } from '../../clipboard/rpc-clipboard-text-validation'
 import {
   BrowserTarget,
@@ -104,14 +105,22 @@ export const BROWSER_EXTRA_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: MouseButton,
-    handler: async (params, { runtime }) => runtime.browserMouseDown(params)
+    handler: async (p, { runtime, caller }) =>
+      runtime.browserMouseDown({
+        ...p,
+        captureClipboard: resolveViewerClipboardCapture(p, caller)
+      })
   }),
   defineMethod({
     name: 'browser.mouseClick',
     permission: 'workspace',
     share: 'not-shared',
     params: MouseClick,
-    handler: async (params, { runtime }) => runtime.browserMouseClick(params)
+    handler: async (p, { runtime, caller }) =>
+      runtime.browserMouseClick({
+        ...p,
+        captureClipboard: resolveViewerClipboardCapture(p, caller)
+      })
   }),
   defineMethod({
     name: 'browser.dropFiles',
@@ -125,7 +134,11 @@ export const BROWSER_EXTRA_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: MouseButton,
-    handler: async (params, { runtime }) => runtime.browserMouseUp(params)
+    handler: async (p, { runtime, caller }) =>
+      runtime.browserMouseUp({
+        ...p,
+        captureClipboard: resolveViewerClipboardCapture(p, caller)
+      })
   }),
   defineMethod({
     name: 'browser.zoom',

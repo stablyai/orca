@@ -153,10 +153,12 @@ export function EditorDiffFileSurface({
       key={`${viewStateScopeId}:${diffReloadNonce}`}
       modelKey={diffViewStateKey}
       modelOwnerKey={activeFile.id}
+      viewStateId={viewStateScopeId}
       originalModelKey={originalModelKey}
       modifiedModelKey={modifiedModelKey}
       originalContent={diffContent.originalContent}
       modifiedContent={modifiedDiffContent}
+      savedContent={diffContent.modifiedContent}
       largeDiffRenderLimit={diffContent.largeDiffRenderLimit}
       largeDiffSaveContentAvailable={largeDiffSaveContentAvailable}
       language={resolvedLanguage}

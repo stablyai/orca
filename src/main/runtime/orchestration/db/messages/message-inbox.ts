@@ -240,7 +240,7 @@ function markRead(db: OrchestrationDb, ids: string[], taker: MailTaker, delivere
            pointer_process_incarnation = NULL
        WHERE id IN (${placeholders})`,
     [],
-    (batch) => stampQuestionTakes(db, batch, taker),
+    (batch) => stampQuestionTakes(db, batch, taker, { inTurn: true }),
     true
   )
   schedulePruneReadMessagesFromAudienceCache(db, ids)
@@ -248,12 +248,16 @@ function markRead(db: OrchestrationDb, ids: string[], taker: MailTaker, delivere
 
 export function getInbox(this: OrchestrationDb, limit = 20, runId?: string): MessageRow[] {
   return exposeMessageListTimestamps(
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over messages returns the row shape its schema and MessageRow define, like every row cast in db/.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: MESSAGE_COLUMN_LIST names every column of MessageRow, enabling SyncDatabase statement caching.
     (runId === undefined
-      ? this.db.prepare('SELECT * FROM messages ORDER BY sequence DESC LIMIT ?').all(limit)
+      ? this.db
+          .prepare(`SELECT ${MESSAGE_COLUMN_LIST} FROM messages ORDER BY sequence DESC LIMIT ?`)
+          .all(limit)
       : // Why: an `(? IS NULL OR run_id = ?)` predicate hides idx_messages_run_sequence and scans the table.
         this.db
-          .prepare('SELECT * FROM messages WHERE run_id = ? ORDER BY sequence DESC LIMIT ?')
+          .prepare(
+            `SELECT ${MESSAGE_COLUMN_LIST} FROM messages WHERE run_id = ? ORDER BY sequence DESC LIMIT ?`
+          )
           .all(runId, limit)) as MessageRow[]
   )
 }
@@ -272,10 +276,10 @@ export function getAllMessagesForHandle(
   // Why: splitting runId lets SQLite walk idx_messages_(run_)to_handle_sequence in order without a temp B-tree sort.
   const hasRunId = runId != null
   const sql = hasRunId
-    ? `SELECT * FROM messages WHERE run_id = ? AND to_handle = ? ${typeFilter} ORDER BY sequence DESC LIMIT ?`
-    : `SELECT * FROM messages WHERE to_handle = ? ${typeFilter} ORDER BY sequence DESC LIMIT ?`
+    ? `SELECT ${MESSAGE_COLUMN_LIST} FROM messages WHERE run_id = ? AND to_handle = ? ${typeFilter} ORDER BY sequence DESC LIMIT ?`
+    : `SELECT ${MESSAGE_COLUMN_LIST} FROM messages WHERE to_handle = ? ${typeFilter} ORDER BY sequence DESC LIMIT ?`
   const args = hasRunId ? [runId, toHandle, ...typeArgs, limit] : [toHandle, ...typeArgs, limit]
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over messages returns the row shape its schema and MessageRow define, like every row cast in db/.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: MESSAGE_COLUMN_LIST names every column of MessageRow, enabling SyncDatabase statement caching.
   return exposeMessageListTimestamps(this.db.prepare(sql).all(...args) as MessageRow[])
 }
 

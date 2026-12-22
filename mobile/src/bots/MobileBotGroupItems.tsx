@@ -7,8 +7,8 @@ import { BOT_ITEM_GROUP_IDS, type BotItemGroupId } from '../../../src/shared/bot
 import type { BotItem } from '../../../src/shared/bots/bot-items'
 import { botItemWalkOf } from '../../../src/shared/bots/bot-item-walk'
 import { BottomDrawer, OptionPager, useOptionPager } from '../components/bottom-drawer/BottomDrawer'
-import { BottomDrawerModalHost } from '../components/bottom-drawer/bottom-drawer-modal-host'
 import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
+import { GroupItemsDictationHost, type GroupItemsDictation } from './bot-group-items-dictation-host'
 import {
   MobileLoadErrorState,
   MobileNoMatchState,
@@ -19,16 +19,14 @@ import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { useRouteHandoff } from '../navigation/route-handoff'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { botHomeWorktreeId, hostBotsKey } from './host-bots-read'
+import { hostBotsKey } from './host-bots-read'
 import type { PhoneBot } from './host-bots-operations'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
 import { MobileBotFaceStack } from './MobileBotFaceStack'
-import { openBotItemFile } from './items/bot-item-file-open'
 import { MobileBotItemPage } from './items/MobileBotItemPage'
 import { MobileBotGroupItemsAllClear } from './items/MobileBotItemsAllClear'
 import { MobileBotItemRow } from './items/MobileBotItemRow'
@@ -60,7 +58,8 @@ export function MobileBotGroupItems({
   memberIds,
   online,
   hostName,
-  onOpenRoom
+  onOpenRoom,
+  dictation
 }: {
   visible: boolean
   onClose: () => void
@@ -76,19 +75,15 @@ export function MobileBotGroupItems({
   hostName: string
   /** Opens one of the group's rooms: the original's (undefined) or a thread's. */
   onOpenRoom: (threadId: string | undefined) => void
+  dictation?: GroupItemsDictation
 }) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const router = useRouteHandoff()
   const pager = useOptionPager<Page>()
   // Each open lands on the list, as the bot panel's does.
   const { forget } = pager
-  useEffect(() => {
-    if (visible) {
-      forget()
-    }
-  }, [visible, forget])
+  useEffect(() => void (visible && forget()), [visible, forget])
   // A worker lookup that answers after the drawer closed, or its item was left, opens nothing.
   const showing = useRef<{ visible: boolean; item: string | null }>({ visible, item: null })
   const { message, action, showToast } = useTransientToast()
@@ -348,6 +343,7 @@ export function MobileBotGroupItems({
         client={client}
         hostKey={hostBotsKey(hostId, executionHost)}
         hostId={hostId}
+        executionHost={executionHost}
         bot={itemBot}
         showToast={showToast}
         reads={memberItemReads(read.reads, itemBot.id)}
@@ -356,21 +352,16 @@ export function MobileBotGroupItems({
         onBack={pager.close}
         setSheet={setSheet}
         onOpenChat={openChat}
-        onOpenWorker={(worker) => {
-          const from = itemUid
-          open.worker(worker, () => showing.current.visible && showing.current.item === from)
-        }}
-        onOpenFile={(path) =>
-          openBotItemFile({
+        onOpenWorker={(worker) =>
+          open.worker(worker, () => showing.current.visible && showing.current.item === itemUid)
+        }
+        onOpenFile={(path, options) =>
+          open.file(
+            itemBot,
             path,
-            router,
-            hostId,
-            executionHost,
-            worktreeId: botHomeWorktreeId(itemBot),
-            t,
-            toast: showToast,
-            onRequestClose: onClose
-          })
+            () => showing.current.visible && showing.current.item === itemUid,
+            options
+          )
         }
         onCommentBoxHeight={setBoxHeight}
       />
@@ -381,7 +372,7 @@ export function MobileBotGroupItems({
       {/* Outside the drawer and its modal host, which remount their children: the last reads stay. */}
       {read.readers}
       {visible ? <HeldWorkerApprovalStreams client={client} disabled={!online || failed} /> : null}
-      <BottomDrawerModalHost>
+      <GroupItemsDictationHost dictation={dictation}>
         <BottomDrawer
           visible={visible}
           onClose={onClose}
@@ -392,8 +383,8 @@ export function MobileBotGroupItems({
           <View style={styles.root}>
             <OptionPager pager={pager} main={main} page={pageNode} fill />
             <TransientToast
-              message={message}
-              action={action}
+              message={message ?? dictation?.toast ?? null}
+              action={message ? action : (dictation?.toastAction ?? null)}
               bottomInset={itemUid ? boxHeight : -spacing.lg}
             />
           </View>
@@ -408,7 +399,7 @@ export function MobileBotGroupItems({
           move={(moved, to, reason) => moves.move(moved, to, reason)}
           snooze={(snoozed, until) => moves.snooze(snoozed, until)}
         />
-      </BottomDrawerModalHost>
+      </GroupItemsDictationHost>
     </>
   )
 }

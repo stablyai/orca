@@ -1,3 +1,4 @@
+import { isEquivalentPaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type {
   AutomaticSwitchProvider,
   AutomaticSwitchTerminalAdapter,
@@ -89,7 +90,7 @@ export function classifySnapshotShared(
   const keys = snapshot.holderPaneKeys.get(sessionId)
   if (keys && keys.size > 1 && terminal.paneForKey) {
     for (const key of keys) {
-      if (key === pane.paneKey) {
+      if (isEquivalentPaneKey(key, pane.paneKey)) {
         continue
       }
       if (terminal.paneForKey(key)?.session?.id === sessionId) {
@@ -112,7 +113,7 @@ export function classifySnapshotShared(
     }
   }
   for (const key of terminal.sessionRowPaneKeys(sessionId)) {
-    if (key !== pane.paneKey) {
+    if (!isEquivalentPaneKey(key, pane.paneKey)) {
       return 'rescan'
     }
   }
@@ -130,14 +131,21 @@ export function noteHolderSnapshotRestarted(
     return
   }
   const hadPrevious = snapshot.sessionByPty.has(previousPtyId)
+  const previousPaneKey = snapshot.paneKeyByPty.get(previousPtyId)
   snapshot.ptyIds.delete(previousPtyId)
   snapshot.ptyIds.add(nextPtyId)
   snapshot.sessionByPty.delete(previousPtyId)
   snapshot.paneKeyByPty.delete(previousPtyId)
   snapshot.sessionByPty.set(nextPtyId, sessionId)
   snapshot.paneKeyByPty.set(nextPtyId, paneKey)
-  if (!hadPrevious && sessionId !== null) {
-    addSessionHolder(snapshot, sessionId, paneKey)
+  if (sessionId !== null) {
+    if (!hadPrevious) {
+      addSessionHolder(snapshot, sessionId, paneKey)
+    } else if (previousPaneKey && previousPaneKey !== paneKey) {
+      const keys = snapshot.holderPaneKeys.get(sessionId)
+      keys?.delete(previousPaneKey)
+      keys?.add(paneKey)
+    }
   }
 }
 
@@ -159,18 +167,20 @@ export function noteHolderSnapshotPtyExited(
 
 export class AutomaticPaneHolderStore {
   private readonly byProvider = new Map<AutomaticSwitchProvider, AutomaticPaneHolderSnapshot>()
-  private readonly generationByProvider = new Map<AutomaticSwitchProvider, number>()
-  private clearGeneration = 0
+  private readonly inFlightScanByProvider = new Map<
+    AutomaticSwitchProvider,
+    { target: string | null; promise: ReturnType<typeof scanAutomaticPaneHolders> }
+  >()
   private activeScans = 0
   private readonly exitedDuringScan = new Set<string>()
 
   clear(provider?: AutomaticSwitchProvider): void {
     if (provider !== undefined) {
-      this.generationByProvider.set(provider, (this.generationByProvider.get(provider) ?? 0) + 1)
       this.byProvider.delete(provider)
+      this.inFlightScanByProvider.delete(provider)
     } else {
-      this.clearGeneration += 1
       this.byProvider.clear()
+      this.inFlightScanByProvider.clear()
     }
   }
 
@@ -206,31 +216,36 @@ export class AutomaticPaneHolderStore {
     terminal: AutomaticSwitchTerminalAdapter,
     target: string | null
   ) {
-    const clearGen = this.clearGeneration
-    const providerGen = this.generationByProvider.get(provider) ?? 0
-    this.activeScans += 1
-    try {
-      const result = await scanAutomaticPaneHolders(terminal, target)
-      if (
-        this.clearGeneration === clearGen &&
-        (this.generationByProvider.get(provider) ?? 0) === providerGen
-      ) {
-        for (const ptyId of this.exitedDuringScan) {
-          noteHolderSnapshotPtyExited(result.snapshot, ptyId)
-        }
-        if (result.snapshot.ptyIds.size > 0) {
-          this.byProvider.set(provider, result.snapshot)
-        } else {
-          this.byProvider.delete(provider)
-        }
-      }
-      return result
-    } finally {
-      this.activeScans -= 1
-      if (this.activeScans === 0) {
-        this.exitedDuringScan.clear()
-      }
+    const existing = this.inFlightScanByProvider.get(provider)
+    if (existing?.target === target) {
+      return existing.promise
     }
+    this.activeScans += 1
+    const promise = scanAutomaticPaneHolders(terminal, target)
+      .then((result) => {
+        if (this.inFlightScanByProvider.get(provider)?.promise === promise) {
+          for (const ptyId of this.exitedDuringScan) {
+            noteHolderSnapshotPtyExited(result.snapshot, ptyId)
+          }
+          if (result.snapshot.ptyIds.size > 0) {
+            this.byProvider.set(provider, result.snapshot)
+          } else {
+            this.byProvider.delete(provider)
+          }
+        }
+        return result
+      })
+      .finally(() => {
+        if (this.inFlightScanByProvider.get(provider)?.promise === promise) {
+          this.inFlightScanByProvider.delete(provider)
+        }
+        this.activeScans -= 1
+        if (this.activeScans === 0) {
+          this.exitedDuringScan.clear()
+        }
+      })
+    this.inFlightScanByProvider.set(provider, { target, promise })
+    return promise
   }
 
   async isShared(

@@ -22,7 +22,10 @@ import {
   resetNativeChatReplyTargetsForTests,
   setNativeChatReplyTarget
 } from '../reply/native-chat-reply-target'
-import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import {
+  readNativeChatComposerDraft,
+  updateNativeChatComposerDraft
+} from '../../drafts/native-chat-composer-draft-store'
 import { withNativeChatReplyContext } from '../reply/native-chat-reply-quote'
 import {
   dropStructuredAgentSessionSends,
@@ -149,7 +152,13 @@ function fixture() {
   })
   /** Sends `text` from the message box; by default with a Reply just picked on ORIGINAL, or with
    *  `{ pick: false }` with whatever reply the box already holds. */
-  return async (text = words, { pick = true }: { pick?: boolean } = {}): Promise<void> => {
+  return async (
+    text = words,
+    {
+      pick = true,
+      attachments = []
+    }: { pick?: boolean; attachments?: { id: string; path: string; previewUrl?: string }[] } = {}
+  ): Promise<void> => {
     if (pick) {
       setNativeChatReplyTarget(scope, {
         id: 'reply-live',
@@ -159,7 +168,7 @@ function fixture() {
       })
     }
     await act(async () => {
-      expect(await hook.result.current(text)).toBe(true)
+      expect(await hook.result.current(text, attachments)).toBe(true)
     })
   }
 }
@@ -383,4 +392,65 @@ describe('a staged reply while its upload is pending', () => {
     expect(readNativeChatReplyTarget(scope)).toMatchObject({ messageId: '', excerpt })
     expect(storedIdentity()).toEqual([])
   })
+
+  it.each(['uploading', 'failed'] as const)(
+    'hands an unissued %s upload back on pagehide so a fresh reload recovers the draft without sending',
+    async (uploadState) => {
+      const send = fixture()
+      const photo = '/local/photo.png'
+      // Type before sending so the draft persistence pagehide listener installs first, matching real use.
+      updateNativeChatComposerDraft(
+        scope,
+        { text: words, images: [{ id: 'img-1', path: photo }] },
+        'immediate'
+      )
+      await send(words, { pick: false, attachments: [{ id: 'img-1', path: photo }] })
+      if (uploadState === 'failed') {
+        mocks.uploads[0]!.fail()
+        await flush()
+      }
+      expect(getStructuredAgentSessionPendingSends(SESSION)).toMatchObject([
+        { uploadState, issued: false }
+      ])
+      expect(readNativeChatComposerDraft(scope).text).toBe('')
+
+      // Simulate renderer teardown where async IndexedDB cannot commit before the window exits.
+      const uncommittable = createMemoryNativeChatComposerDraftStorage()
+      uncommittable.write = () => new Promise(() => {})
+      setNativeChatComposerDraftStorageForTests(uncommittable)
+
+      window.dispatchEvent(new Event('pagehide'))
+      window.dispatchEvent(new Event('pagehide'))
+      mocks.uploads[0]!.finish()
+      await flush()
+      expect(dispatchedBodies()).toEqual([])
+      expect(getStructuredAgentSessionPendingSends(SESSION)).toEqual([])
+
+      // Fresh renderer reload: new module instances get a new run id and hydrate from empty IDB + localStorage journal.
+      cleanup()
+      resetStructuredAgentSessionSendsForTests()
+      clearNativeChatComposerDraftsForTests()
+      vi.resetModules()
+      const [draftLoad, draftReset, draftStorage, draftStore, staging] = await Promise.all([
+        import('../../drafts/native-chat-composer-draft-load'),
+        import('../../drafts/native-chat-draft-reset'),
+        import('../../drafts/native-chat-composer-draft-storage'),
+        import('../../drafts/native-chat-composer-draft-store'),
+        import('../../drafts/native-chat-draft-attachment-staging')
+      ])
+      try {
+        draftStorage.setNativeChatComposerDraftStorageForTests(
+          draftStorage.createMemoryNativeChatComposerDraftStorage()
+        )
+        await draftLoad.hydrateNativeChatComposerDrafts()
+
+        const restored = draftStore.readNativeChatComposerDraft(scope)
+        expect(restored.text).toBe(words)
+        expect(restored.images).toMatchObject([{ path: photo }])
+        expect(staging.hasRestoredNativeChatDraftPaths(scope)).toBe(true)
+      } finally {
+        draftReset.clearNativeChatComposerDraftsForTests()
+      }
+    }
+  )
 })

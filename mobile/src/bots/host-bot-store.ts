@@ -1,4 +1,10 @@
+import type { QueryClient } from '@tanstack/react-query'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import { useSyncExternalStore } from 'react'
+import {
+  createSameHostBotIndexCache,
+  type SameHostBotIndex
+} from '../../../src/shared/agent-session/view/messages/agent-message-sender-bot'
 import type { BotRowStatus } from '../../../src/shared/bots/bot-row-status'
 import type { ConnectorCloudStatus } from '../../../src/shared/bots/connector-cloud-status'
 import type { PhoneBot } from './host-bots-operations'
@@ -6,6 +12,10 @@ import type { BotOthersWork } from '../../../src/shared/bots/bot-others-work'
 
 // Every screen reads a host's bots from here, so the list, a link and a bot's sheet show one answer.
 type HostBotsEntry = {
+  listedUpdatedAt: number
+  source?: number
+  installationId?: string | null
+  epoch?: string
   bots: readonly PhoneBot[]
   hideBotCreated: boolean
   /** The status the host list rolled up for each bot, which its header shows too. */
@@ -20,11 +30,25 @@ type HostBotsEntry = {
   othersWork?: Readonly<Record<string, BotOthersWork>>
 }
 
+type HostBotIndex = SameHostBotIndex<PhoneBot>
+
 const entries = new Map<string, HostBotsEntry>()
+// The listing key each published bot object came from, so its upload reads only from that host.
+const botHostKeys = new WeakMap<object, string>()
+const indexForBots = createSameHostBotIndexCache<PhoneBot>()
 const listeners = new Set<() => void>()
+const botsListeners = new Set<(changedKey?: string) => void>()
 
 function notify(): void {
   listeners.forEach((listener) => listener())
+}
+
+let botsVersion = 0
+
+function notifyBots(changedKey?: string): void {
+  botsVersion += 1
+  notify()
+  botsListeners.forEach((listener) => listener(changedKey))
 }
 
 function subscribe(listener: () => void): () => void {
@@ -32,13 +56,90 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
+/** Subscribes only to bot catalog edits, skipping status and othersWork ticks. */
+export function subscribeHostBots(listener: (changedKey?: string) => void): () => void {
+  botsListeners.add(listener)
+  return () => botsListeners.delete(listener)
+}
+
+export const getHostBotsVersion = (): number => botsVersion
+
+const subscribeToNothing = () => () => {}
+const emptyCatalog: ReadonlyMap<string, readonly PhoneBot[]> = new Map()
+let snapshotVersion = 0
+let snapshot = emptyCatalog
+
+function allListedHostBots(): ReadonlyMap<string, readonly PhoneBot[]> {
+  if (snapshotVersion !== botsVersion) {
+    const next = new Map<string, readonly PhoneBot[]>()
+    for (const [key, entry] of entries) {
+      next.set(key, entry.bots)
+    }
+    snapshot = next
+    snapshotVersion = botsVersion
+  }
+  return snapshot
+}
+
+export function readListedHostBotsForSource(
+  key: string,
+  source?: number,
+  installationId?: string | null
+): readonly PhoneBot[] | undefined {
+  const entry = entries.get(key)
+  if (!entry || (source !== undefined && entry.source !== undefined && source !== entry.source)) {
+    return undefined
+  }
+  const peerMismatch =
+    installationId !== undefined &&
+    (entry.source === undefined ||
+      (source !== undefined && entry.source !== source) ||
+      (installationId !== null && entry.installationId !== installationId))
+  return peerMismatch ? undefined : entry.bots
+}
+
+export function useListedHostBots(
+  key: string | null,
+  source?: number
+): readonly PhoneBot[] | undefined {
+  return useSyncExternalStore(
+    key === null ? subscribeToNothing : subscribeHostBots,
+    () => (key === null ? undefined : readListedHostBotsForSource(key, source)),
+    () => undefined
+  )
+}
+
+export function useAllListedHostBots(enabled: boolean): ReadonlyMap<string, readonly PhoneBot[]> {
+  return useSyncExternalStore(
+    enabled ? subscribeHostBots : subscribeToNothing,
+    enabled ? allListedHostBots : () => emptyCatalog,
+    () => emptyCatalog
+  )
+}
+
+export function listedHostBotsUpdatedAt(key: string): number | null {
+  return entries.get(key)?.listedUpdatedAt ?? null
+}
+
+export const listedHostBotsEpoch = (key: string): string | undefined => entries.get(key)?.epoch
+
 export function publishHostBots(
   key: string,
   read: Pick<HostBotsEntry, 'bots' | 'hideBotCreated'> &
-    Partial<Pick<HostBotsEntry, 'needsYou' | 'connectorStatus' | 'threadReplies'>>
+    Partial<Pick<HostBotsEntry, 'needsYou' | 'connectorStatus' | 'threadReplies'>>,
+  source?: number,
+  installationId?: string | null,
+  epoch?: string
 ): void {
   const { bots, hideBotCreated, needsYou = {}, connectorStatus, threadReplies = false } = read
+  for (const bot of bots) {
+    botHostKeys.set(bot, key)
+  }
   entries.set(key, {
+    listedUpdatedAt: Date.now(),
+    source,
+    installationId,
+    epoch,
     bots,
     hideBotCreated,
     needsYou,
@@ -47,20 +148,29 @@ export function publishHostBots(
     statusByBotId: entries.get(key)?.statusByBotId ?? new Map(),
     ...(entries.get(key)?.othersWork ? { othersWork: entries.get(key)?.othersWork } : {})
   })
-  notify()
+  notifyBots(key)
 }
 
+export const BOT_PURPOSES_FAMILY = 'bots.purposes'
+
 /** Takes a host's reply to an edit, so every screen shows it before the next read. */
-export function publishHostBot(key: string, bot: PhoneBot): void {
+export function publishHostBot(key: string, bot: PhoneBot, queryClient: QueryClient): void {
+  const [hostId, exec = LOCAL_EXECUTION_HOST_ID] = key.split('\n')
+  const filter = { queryKey: ['orca', hostId, BOT_PURPOSES_FAMILY, { exec }] }
+  // A first read in flight would otherwise absorb the invalidation and publish pre-edit purposes.
+  void queryClient.cancelQueries(filter)
+  void queryClient.invalidateQueries(filter)
+
   const entry = entries.get(key)
   if (!entry) {
     return
   }
+  botHostKeys.set(bot, key)
   entries.set(key, {
     ...entry,
     bots: entry.bots.map((current) => (current.id === bot.id ? bot : current))
   })
-  notify()
+  notifyBots(key)
 }
 
 export function publishHostBotStatuses(
@@ -96,6 +206,17 @@ export function publishHostBotOthersWork(
 /** A host's bots as last read, for a handler that needs them once rather than on each change. */
 export function readListedHostBots(key: string): readonly PhoneBot[] {
   return entries.get(key)?.bots ?? []
+}
+
+/** The listing key this exact bot object was published under; copies have none. */
+export function hostKeyOfBot(bot: object): string | undefined {
+  return botHostKeys.get(bot)
+}
+
+/** Cached O(1) bot lookup maps for one host's current bot array. */
+export function readHostBotIndex(key: string): HostBotIndex | null {
+  const bots = entries.get(key)?.bots
+  return bots ? indexForBots(bots) : null
 }
 
 export function useHostBotsEntry(key: string | null): HostBotsEntry | null {

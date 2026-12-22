@@ -68,7 +68,8 @@ export async function uploadFileWithWindow(
     })
     // Late OPEN replies can throw from ssh2's parser; keep an error listener beyond settlement (#15479).
     writeStreamErrors = latchLateSftpStreamErrors(writeStream, remotePath)
-    readStream = handle.createReadStream({ autoClose: false })
+    // Match ssh2's 32 KiB _maxWriteLen so _writev sends chunks in one pass instead of splitting each 64 KiB read across two RTTs.
+    readStream = handle.createReadStream({ autoClose: false, highWaterMark: 32 * 1024 })
     // finished removes read listeners; retain an error sink for abort-after-EOF while finished owns transfer outcome.
     readStream.on('error', () => {})
     const abortTransfer = (): void => {

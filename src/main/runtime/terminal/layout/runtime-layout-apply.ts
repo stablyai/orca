@@ -1,3 +1,4 @@
+import type { RuntimeReplacedPaneStop } from '../lifecycle/replaced-pane-stop'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type {
@@ -8,6 +9,7 @@ import type {
   UntitledTab
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { TerminalLeafMoveRequest } from '../../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
+import type { LayoutEffects } from '../../../../shared/workspace-layout/commands/workspace-layout-pane-outcomes'
 import { renameTabCommandsOf } from '../../../../shared/workspace-layout/workspace-layout-commands'
 import { markAgentLaunchesClosedByUser } from '../../../agent-launch/agent-launch-pane-attachment'
 import { isWslMoveWorkspaceSessionFrozen } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
@@ -25,6 +27,7 @@ export type WindowLayoutCommand =
         | { type: 'replaceTabContent' }
         | { type: 'moveTabToWorkspace' }
         | { type: 'renameEditorFiles' }
+        | { type: 'clearEditorFileUntitled' }
         | { type: 'createEmptyGroup' | 'closeEmptyGroup' }
         | { type: 'moveTabs' }
         | { type: 'setDefaultTabsApplied' | 'applyDefaultTabs' }
@@ -34,14 +37,28 @@ export type LayoutCommandRunOptions = NonNullable<
   Parameters<NonNullable<RuntimeStore['applyLayoutCommand']>>[2]
 >
 
+export type RuntimeLayoutApplyRun = Pick<
+  LayoutCommandRunOptions,
+  'admit' | 'visibility' | 'onApplied' | 'onEffects' | 'durable'
+>
+
+/** Main's records that follow a committed command. */
+export type WindowLayoutCommandFollowUps = {
+  isPaneReplacing?: RuntimeReplacedPaneStop['isPaneReplacing']
+  pendingPaneMove?: RuntimeReplacedPaneStop['pendingPaneMove']
+  /** Agent status and orchestration records follow a pane moved into a new tab. */
+  onPaneMoved?: (move: TerminalLeafMoveRequest) => void
+  /** Every pane close main applies is the user's; effects name the terminal it ended. */
+  onUserPaneClose?: (close: CommandOf<'closePane'>, effects: LayoutEffects) => void
+}
+
 /** Apply to tab holders, routed partition first; workspace commands use its partition. Only main records user closes.
  * Preserve desktop pane-move rules and refuse WSL-move-paused workspaces whose writes would be dropped. */
 export async function applyWindowLayoutCommand(
   store: RuntimeStore,
   hostIdsFor: (worktreeId: string, tabId: string | null) => WorkspaceSessionPartitionId[],
   command: WindowLayoutCommand,
-  /** Agent status and orchestration records follow a pane moved into a new tab. */
-  onPaneMoved: (move: TerminalLeafMoveRequest) => void = () => {},
+  followUps: WindowLayoutCommandFollowUps = {},
   /** Layout-owner build: main's live facts in, the command's effects out (never in the reply). */
   run?: LayoutCommandRunOptions
 ): Promise<LayoutApplyReply> {
@@ -80,11 +97,17 @@ export async function applyWindowLayoutCommand(
   // Legacy relay reattach can leave one tab in two partitions; update every holder.
   const holders = hostIds.filter((hostId) => parseExecutionHostId(hostId)?.kind !== 'runtime')
   if (command.type === 'closeTabs') {
-    // Window closes already confirmed/stopped terminals: force removal without killing shared PTYs. Honor pinned-tab refusals from CLI/new phones.
+    // Window closes already confirmed/stopped terminals: force removal without killing shared PTYs. Honor pinned-tab and unsaved-draft refusals.
     // Read intent before close removes the record.
     const terminalTabId = terminalIdOf(store, hostIds[0], command.workspace, command.tabIds[0])
     const reply = await store.applyLayoutCommand(
-      { ...command, force: command.refusePinned ? command.force === true : true },
+      {
+        ...command,
+        force:
+          command.refusePinned || Boolean(command.dirtyTabIds?.length)
+            ? command.force === true
+            : true
+      },
       holders,
       run
     )
@@ -103,19 +126,31 @@ export async function applyWindowLayoutCommand(
   }
   if (command.type === 'movePaneToNewTab') {
     const sourceTabId = terminalIdOf(store, hostIds[0], command.workspace, command.tabId)
+    const { workspace, leafId, windowDetach } = command
+    const startupCwd = windowDetach?.startupCwd
+    let ptyId = windowDetach?.ptyId ?? null
+    const pending = followUps.pendingPaneMove?.(workspace, sourceTabId, leafId, ptyId)
+    if (pending) {
+      ptyId = await pending
+      if (!ptyId) {
+        return { ok: false, code: 'pty_mismatch' }
+      }
+    }
+    let replacing = false
     const reply = await store.applyLayoutCommand(
       {
         ...command,
         // Main mints destination tab ids; discard the window's proposed id.
-        windowDetach: {
-          ptyId: command.windowDetach?.ptyId ?? null,
-          ...(command.windowDetach?.startupCwd
-            ? { startupCwd: command.windowDetach.startupCwd }
-            : {})
-        }
+        windowDetach: { ptyId, ...(startupCwd ? { startupCwd } : {}) }
       },
       holders,
-      run
+      {
+        ...run,
+        admit: (partitions) => {
+          replacing = !!followUps.isPaneReplacing?.(workspace, sourceTabId, leafId)
+          return !replacing && (run?.admit?.(partitions) ?? true)
+        }
+      }
     )
     if (reply.ok && reply.result.tabId) {
       const move = {
@@ -127,12 +162,12 @@ export async function applyWindowLayoutCommand(
       }
       // Move already committed; throwing would make the window repeat it through the legacy path.
       try {
-        onPaneMoved(move)
+        followUps.onPaneMoved?.(move)
       } catch (error) {
         console.warn('[layout] moved pane kept some of its old keys:', error)
       }
     }
-    return reply
+    return replacing ? { ok: false, code: 'pty_mismatch' } : reply
   }
   if (command.type !== 'closePane') {
     // Move sleeping records with panes in every holding partition.
@@ -144,10 +179,27 @@ export async function applyWindowLayoutCommand(
   const { workspace, tabId, leafId } = command
   // Cancel pending launches in user-closed panes, as legacy close did.
   markAgentLaunchesClosedByUser(workspace, { kind: 'pane', tabId, leafId })
-  return store.applyLayoutCommand(
-    { type: 'closePane', workspace, tabId, leafId, userPaneClose: true },
-    holders
-  )
+  const closeCommand = {
+    type: 'closePane' as const,
+    workspace,
+    tabId,
+    leafId,
+    userPaneClose: true as const
+  }
+  const { onUserPaneClose } = followUps
+  const closeRun = onUserPaneClose
+    ? {
+        ...run,
+        // Retire before the run's own effects start stopping the closed terminal.
+        onEffects: (effects: LayoutEffects) => {
+          onUserPaneClose(closeCommand, effects)
+          run?.onEffects?.(effects)
+        }
+      }
+    : run
+  return closeRun
+    ? store.applyLayoutCommand(closeCommand, holders, closeRun)
+    : store.applyLayoutCommand(closeCommand, holders)
 }
 
 /** Rename in each tab's routed partition in one durable write; untitled reports the same refusal codes as renameTab. */

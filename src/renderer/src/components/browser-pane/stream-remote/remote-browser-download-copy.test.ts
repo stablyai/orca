@@ -11,7 +11,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock('sonner', () => ({ toast: mocks.toast }))
 vi.mock('@/i18n/i18n', () => ({ translate: (_key: string, fallback: string) => fallback }))
 vi.mock('@/runtime/rpc/environment-revisions/runtime-environment-revision', () => ({
-  captureRuntimeEnvironmentRequestRevision: () => undefined
+  // Only the paired machine has a pairing revision; a relayed WSL host id names no pairing.
+  captureRuntimeEnvironmentRequestRevision: (environmentId: string) =>
+    environmentId === 'windows' ? 7 : undefined
 }))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: vi.fn(async () => {}) }))
 vi.mock('@/lib/files/os-open/local-file-manager-label', () => ({
@@ -19,6 +21,8 @@ vi.mock('@/lib/files/os-open/local-file-manager-label', () => ({
 }))
 
 import { offerRemoteBrowserDownloadCopy } from './remote-browser-download-copy'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { toRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 
 type Clickable = { action: { onClick: (event: { preventDefault: () => void }) => void } }
 // The toast options the code passed (a mock's recorded argument).
@@ -104,4 +108,45 @@ describe('Cancel on a download being saved to this computer', () => {
       )
     }
   )
+})
+
+// A relayed WSL host's page is rendered by its paired machine, whose process holds the copy offer.
+describe('the copy offer for a page of a relayed WSL host', () => {
+  const relayedId = toRelayedWslHostEnvironmentId({
+    pairedEnvironmentId: 'windows',
+    hostEnvironmentId: 'wsl:Ubuntu'
+  })
+  const offer = (): void =>
+    offerRemoteBrowserDownloadCopy({
+      toastId: 'toast',
+      target: { kind: 'environment', environmentId: relayedId },
+      copyId: 'copy',
+      savedOnServer: 'Saved on server',
+      filename: 'report.pdf'
+    })
+
+  it('releases a dismissed offer on the paired machine, pinned to its pairing', () => {
+    offer()
+    mocks.toast.success.mock.calls[0][1].onDismiss()
+    expect(callRuntimeRpc).toHaveBeenCalledWith(
+      { kind: 'environment', environmentId: 'windows' },
+      'browser.releaseDownloadCopy',
+      { copyId: 'copy' },
+      expect.objectContaining({ background: true, expectedEnvironmentPairingRevision: 7 })
+    )
+  })
+
+  it('pins Save to this computer to the paired machine’s pairing', async () => {
+    mocks.copyServerDownload.mockResolvedValue({ canceled: true })
+    offer()
+    click(mocks.toast.success.mock.calls[0][1])
+    await vi.waitFor(() =>
+      expect(mocks.copyServerDownload).toHaveBeenCalledWith({
+        environmentId: relayedId,
+        copyId: 'copy',
+        filename: 'report.pdf',
+        expectedEnvironmentPairingRevision: 7
+      })
+    )
+  })
 })

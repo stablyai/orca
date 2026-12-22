@@ -8,6 +8,7 @@ import type {
 import {
   loadableRelayedWslHostIds,
   relayedWslContactEpoch,
+  forgetRelayedWslMachineContact,
   relayedWslHostOf,
   setRelayedWslHosts
 } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
@@ -30,6 +31,8 @@ export class RelayedWslHostCatalog {
   private sequence = 0
   private lastFull = 0
   private lastPartial = new Map<string, number>()
+  // Per removed machine, the last read sent before its removal: none of those may bring it back.
+  private forgottenAt = new Map<string, number>()
 
   constructor(
     private readonly list: (machineId?: string) => Promise<RelayedWslHostMachine[] | undefined>,
@@ -37,17 +40,21 @@ export class RelayedWslHostCatalog {
       views: readonly RelayedWslHostView[],
       answeredMachineIds: readonly string[],
       listed?: RelayedWslMachinesListed,
-      machineId?: string
+      machineId?: string,
+      fresh?: boolean
     ) => void
   ) {}
 
-  refresh(machineId?: string): HostRead {
+  refresh(machineId?: string, fresh = false): HostRead {
     const current = this.inflight.get(machineId)
     if (current) {
       return current
     }
-    const read = this.load(machineId).finally(() => {
-      this.inflight.delete(machineId)
+    const read: HostRead = this.load(machineId, fresh).finally(() => {
+      // A machine's removal may have dropped this read already, and a newer one taken its place.
+      if (this.inflight.get(machineId) === read) {
+        this.inflight.delete(machineId)
+      }
     })
     this.inflight.set(machineId, read)
     return read
@@ -57,7 +64,7 @@ export class RelayedWslHostCatalog {
   refreshFresh(machineId?: string): HostRead {
     const current = this.inflight.get(machineId)
     if (!current) {
-      return this.refresh(machineId)
+      return this.refresh(machineId, true)
     }
     const queued = this.trailing.get(machineId)
     if (queued) {
@@ -67,13 +74,33 @@ export class RelayedWslHostCatalog {
       .catch(() => undefined)
       .then(() => {
         this.trailing.delete(machineId)
-        return this.refresh(machineId)
+        return this.refresh(machineId, true)
       })
     this.trailing.set(machineId, read)
     return read
   }
 
-  private async load(machineId?: string): HostRead {
+  /** A paired machine was removed: its hosts go now, so no section or status of theirs outlives it,
+   *  and a list read already out (sent while it was paired) can't bring them back. */
+  forget(machineId: string): void {
+    this.forgottenAt.set(machineId, this.sequence)
+    this.lastPartial.delete(machineId)
+    // A full read already out would show nothing of it once paired again: a refresh after this
+    // sends a new one instead of joining it. Its own read stays shared: a fresh relist queues
+    // behind it, and an answer from it is ignored (see load).
+    this.inflight.delete(undefined)
+    if (this.byMachine.delete(machineId)) {
+      // Its machine's id, so publishing reads no other machine's host statuses.
+      this.publish(
+        [...this.byMachine.values()].flat(),
+        [...this.byMachine.keys()],
+        undefined,
+        machineId
+      )
+    }
+  }
+
+  private async load(machineId: string | undefined, fresh: boolean): HostRead {
     const sequence = ++this.sequence
     let machines: RelayedWslHostMachine[] | undefined
     const readStartedAt = relayedWslContactEpoch()
@@ -84,7 +111,14 @@ export class RelayedWslHostCatalog {
     }
     // A full read and a notice can finish in either order. Keep the newer answer for each machine.
     if (machines) {
+      machines = machines.filter(
+        (row) => sequence > (this.forgottenAt.get(row.pairedEnvironmentId) ?? 0)
+      )
       if (machineId === undefined) {
+        // Full reads overlap only when a removal dropped the older one: the newer answer stands.
+        if (sequence < this.lastFull) {
+          return [...this.byMachine.values()].flat()
+        }
         this.lastFull = sequence
         for (const [id, read] of this.lastPartial) {
           if (read < sequence) {
@@ -99,7 +133,8 @@ export class RelayedWslHostCatalog {
           }
         }
       } else {
-        if (sequence < this.lastFull) {
+        // A read sent before its machine's removal says nothing of it once paired again.
+        if (sequence < this.lastFull || sequence <= (this.forgottenAt.get(machineId) ?? 0)) {
           return [...this.byMachine.values()].flat()
         }
         if (machines.length === 0) {
@@ -124,7 +159,7 @@ export class RelayedWslHostCatalog {
       ),
       readStartedAt
     }
-    this.publish(views, [...this.byMachine.keys()], listed, machineId)
+    this.publish(views, [...this.byMachine.keys()], listed, machineId, fresh)
     return views
   }
 }
@@ -150,17 +185,25 @@ export function setRelayedWslHostStatusStore(store: RelayedWslHostStatusStore | 
 
 const catalog = new RelayedWslHostCatalog(
   async (machineId) => await window.api.runtimeEnvironments.listRelayedWslHosts?.(machineId),
-  (views, answeredMachineIds, listed, machineId) => {
+  (views, answeredMachineIds, listed, machineId, fresh) => {
     setRelayedWslHosts(views, answeredMachineIds, listed)
     forgetChangedListings(views)
     if (statusStore) {
-      void syncRelayedWslHostStatuses(views, statusStore, undefined, machineId)
+      void syncRelayedWslHostStatuses(views, statusStore, undefined, { machineId, fresh })
     }
   }
 )
 
 export function refreshRelayedWslHosts(): Promise<readonly RelayedWslHostView[]> {
   return catalog.refresh()
+}
+
+/** Paired machines just removed from this window's list: their WSL hosts go with them. */
+export function forgetRelayedWslMachines(machineIds: readonly string[]): void {
+  for (const machineId of machineIds) {
+    catalog.forget(machineId)
+  }
+  forgetRelayedWslMachineContact(machineIds)
 }
 
 /** A list read started after this call, never one already out (e.g. sent while a machine was away). */

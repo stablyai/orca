@@ -73,6 +73,8 @@ export type PaneManagerOptions = {
   ) => void
   withHoverFocus?: (focus: () => void) => void
   onLayoutChanged?: () => void
+  /** Refresh overlays after a host reorder without persisting the layout back to the host. */
+  onHostPaneReorder?: () => void
   /** Wraps a pane's removal from the split tree, before the remaining panes are fitted. */
   restructureWhileUnzoomed?: (restructure: () => void) => void
   // Temporarily bypass Electron webview pointers during pane drags or webviews steal the stream.
@@ -129,6 +131,7 @@ export type ManagedPane = {
   linkTooltip: HTMLElement
   fitAddon: FitAddon
   searchAddon: SearchAddon
+  getLoadedSearchAddon?: () => SearchAddon | null
   serializeAddon: SerializeAddon
 }
 
@@ -159,6 +162,10 @@ export type ManagedPaneInternal = {
   webglRebuildDeferred?: boolean
   // Latch attach failure per pane so one failure cannot strand all panes on DOM; absent means never failed.
   webglAttachFailedSinceRecovery?: boolean
+  // Suppress eager fit-driven WebGL reattach while a reparent frame owns the single reattach.
+  webglReparentReattachPending?: boolean
+  // Reparent frame owns scroll restore for this fit; avoid reading reparent-reset scrollTop=0 as user pin.
+  pendingReparentScrollRestore?: boolean
   // Complex-output diagnostics must not select renderers; automatic fallback is for platform/WebGL failures.
   hasComplexScriptOutput: boolean
   webglAddon: WebglAddon | null

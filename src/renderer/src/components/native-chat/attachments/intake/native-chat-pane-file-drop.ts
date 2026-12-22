@@ -1,3 +1,4 @@
+import type { AttachmentInsertion } from '../../composer/editor/native-chat-composer-input'
 import { hasWorkspaceFileDragType } from '@/lib/files/drop/workspace-file-drag'
 import { hasNativeFileDragTypes } from '../../../../../../shared/file-import/native-file-drop'
 import {
@@ -17,6 +18,7 @@ export type NativeChatPaneDragEvent = {
 }
 
 export type CapturedNativeChatDrop = ((paths: string[]) => Promise<void>) & {
+  insertion?: AttachmentInsertion
   preparationConsumer?: DroppedPathConsumer
 }
 
