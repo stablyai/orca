@@ -26,9 +26,11 @@ export function NewWorktreeQuickPick(props: {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [query, setQuery] = useState('')
-  const [hostId, setHostId] = useState<string | null>(null)
+  const [pickedHostId, setHostId] = useState<string | null>(null)
   const { repos, hostLabelFor, projects } = props
   const hosts = useMemo(() => listNewWorkspaceHosts(repos, hostLabelFor), [repos, hostLabelFor])
+  // A filter for a host that disconnected would hide every result behind chips no longer shown.
+  const hostId = hosts.some((host) => host.id === pickedHostId) ? pickedHostId : null
   const active = query.trim() !== '' || hostId !== null
   const picks = useMemo(
     () =>

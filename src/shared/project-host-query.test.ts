@@ -23,6 +23,9 @@ describe('matchProjectHostQuery', () => {
     const buildOrca = { ...orca, detail: 'build/orca' }
     expect(matchProjectHostQuery('build orca', buildOrca)).toEqual({ hostIndexes: [1] })
     expect(matchProjectHostQuery('build', buildOrca)).toEqual({ hostIndexes: null })
+    const named = { ...orca, name: 'build orca' }
+    expect(matchProjectHostQuery('build orca', named)).toEqual({ hostIndexes: [1] })
+    expect(matchProjectHostQuery('orca build', named)).toEqual({ hostIndexes: [1] })
   })
 
   it('lists the project on a host when only the host is typed', () => {

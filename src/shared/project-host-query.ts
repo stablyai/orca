@@ -67,10 +67,14 @@ export function matchProjectHostQuery(
   target: ProjectHostQueryTarget
 ): ProjectHostQueryMatch | null {
   const query = rawQuery.trim().toLowerCase()
-  if (query === '' || includes(target.name, query) || includes(target.detail, query)) {
+  if (query === '') {
     return { hostIndexes: null }
   }
   const words = query.split(/\s+/)
+  // "build orca" for name "build orca" narrows like "orca build" does.
+  if (includes(target.name, query) || includes(target.detail, query)) {
+    return { hostIndexes: words.length > 1 ? projectWordsNamingHosts(words, target) : null }
+  }
   const hostWords = words.filter(
     (word) => !includes(target.name, word) && !includes(target.detail, word)
   )
