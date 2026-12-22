@@ -280,12 +280,14 @@ function HostRemoveDialogBody({
               advancedOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
             )}
             aria-hidden={!advancedOpen}
+            inert={!advancedOpen}
           >
             <div className="min-h-0">
               <div className="flex items-start gap-3 px-1 pt-1">
                 <button
                   type="button"
                   role="switch"
+                  aria-label={deleteOptionLabel}
                   aria-checked={deleteWorkspaces}
                   onClick={() => setDeleteWorkspaces((v) => !v)}
                   className="group mt-0.5 flex shrink-0 cursor-pointer items-center rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"

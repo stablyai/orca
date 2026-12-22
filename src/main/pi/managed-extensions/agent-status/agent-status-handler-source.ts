@@ -8,50 +8,54 @@ import { getOmpPlanReviewHandlerSourceLines } from './omp-plan-review-source'
 import { getPiAgentStatusUiPromptHandlerSourceLines } from './agent-status-ui-prompt-source'
 import { getPiAgentStatusCompactionHandlerSourceLines } from './agent-status-compaction-source'
 import {
+  drainExitedSubagentsLine,
   getPiSubagentRosterEventSourceLines,
   getPiSubagentRosterSetupSourceLines
 } from './agent-status-subagent-roster-source'
 import {
+  getPiChatRosterHandlerSourceLines,
   getAgentStatusRunCloseOutSourceLines,
   getAgentStatusSessionBoundaryHandlerSourceLines
 } from './agent-status-session-boundary-source'
 
-export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] {
+export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind, managed = true): string[] {
+  const statusOnly = (...lines: string[]): string[] => (managed ? lines : [])
+  const piOnly = (...lines: string[]): string[] => (kind === 'pi' ? lines : [])
   // OMP's session_start has no reason and replays to late-loaded extensions, so only a pane with no run yet is at rest.
   const ompRunStarted = 'lifecycleState.runGeneration > 0 || lifecycleState.waiting'
-  const sessionStartHandler =
+  const sessionStartHandlerPrefix =
     kind !== 'omp'
       ? [
           "  onStatus('session_start', (event, ctx) => {",
           '    updateSessionMetadata(ctx)',
-          '    updateRuntimeOmpSessionMetadata(ctx)',
-          ...(kind === 'pi' ? ['    piUiPromptDepth = 0', '    captureNativeChatUi(ctx)'] : []),
-          '    syncHeldTurnRepostCheck()',
+          ...statusOnly('    updateRuntimeOmpSessionMetadata(ctx)'),
+          ...piOnly(...statusOnly('    piUiPromptDepth = 0'), '    captureNativeChatUi(ctx)'),
+          ...statusOnly('    syncHeldTurnRepostCheck()'),
           '    // Reload replaces registration without ending the turn; preserve status and unread state.',
           "    if (event.reason === 'reload') return",
-          `    if (isOmpRuntime() && (${ompRunStarted})) return`,
-          '    clearToolCallInputState()',
-          "    post('session_start', isOmpRuntime() ? ompUnwrittenSessionFields(lifecycleState) : {})",
-          ...(kind === 'pi'
-            ? [
-                '    replyFinishedAt = undefined',
-                '    restoreParkedSubagents()',
-                // session_start reports idle; restore busy status while children still own the run.
-                "    if (lifecycleState.waiting) post('agent_start')"
-              ]
-            : []),
-          '  })',
-          ''
+          ...statusOnly(
+            `    if (isOmpRuntime() && (${ompRunStarted})) return`,
+            '    clearToolCallInputState()',
+            "    post('session_start', isOmpRuntime() ? ompUnwrittenSessionFields(lifecycleState) : {})"
+          ),
+          ...piOnly(
+            ...statusOnly('    replyFinishedAt = undefined'),
+            '    restoreParkedSubagents()',
+            // session_start reports idle; restore busy status while children still own the run.
+            ...statusOnly("    if (lifecycleState.waiting) post('agent_start')")
+          )
         ]
       : [
           // Publish identity and the model switch command before the first prompt (#26191).
           "  onStatus('session_start', (_event, ctx) => {",
           '    updateRuntimeOmpSessionMetadata(ctx)',
           `    if (${ompRunStarted}) return`,
-          "    post('session_start', ompUnwrittenSessionFields(lifecycleState))",
-          '  })',
-          ''
+          "    post('session_start', ompUnwrittenSessionFields(lifecycleState))"
         ]
+  const sessionStartHandler = [...sessionStartHandlerPrefix, '  })', '']
+  if (!managed) {
+    return getPiChatRosterHandlerSourceLines(sessionStartHandler)
+  }
 
   // OMP writes its session file with the first reply; before a run starts, the path cannot be resumed.
   const ompUnwrittenSessionFieldsSourceLines = [
@@ -228,17 +232,12 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
     '    pendingAgentEndContext = null',
     '  }',
     ...getPiSubagentRosterEventSourceLines(kind),
-    // Exited child runners retain ownership through their grace period.
-    '  function isHeldByChildren(): boolean {',
-    '    return lifecycleState.active.size > 0',
-    '  }',
-    '',
     '  function isTurnInFlight(): boolean {',
     '    return lifecycleState.runGeneration !== lifecycleState.endedRunGeneration',
     '  }',
     '',
     '  function postAgentEndOnce(final = false): boolean {',
-    '    for (const id of lifecycleState.exited ?? []) forgetSubagent(id)',
+    drainExitedSubagentsLine,
     '    if (isHeldByChildren()) {',
     '      lifecycleState.waiting = true',
     '      return false',
@@ -259,7 +258,7 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
     '    return true',
     '  }',
     '',
-    ...getAgentStatusRunCloseOutSourceLines(),
+    ...getAgentStatusRunCloseOutSourceLines(kind),
     '  function checkPendingAgentEnd(): void {',
     '    pendingAgentEndCheck = null',
     '    const ctx = pendingAgentEndContext',
