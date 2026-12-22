@@ -317,8 +317,8 @@ export function createConnectorHostState<View>({
     awaitChange,
     /** The last state read, without asking the cloud again (a card on the same page asks). */
     useRead: (hostId: ExecutionHostId): View => useSyncExternalStore(subscribe, () => read(hostId)),
-    /** The host's state, asked for when shown unless kept, and on returns to Orca while a
-     *  setup is unfinished; `shown` false only subscribes. */
+    /** The host's state, asked for when shown and on returns to Orca unless kept; `shown` false only
+     *  subscribes. */
     useView: (hostId: ExecutionHostId, shown = true): View => {
       const current = useSyncExternalStore(subscribe, () => read(hostId))
       useEffect(() => {

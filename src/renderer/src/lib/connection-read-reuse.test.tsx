@@ -118,18 +118,18 @@ afterEach(() => {
 })
 
 describe.each(Object.entries(READS))('a healthy %s answer', (_name, { method, useRead }) => {
-  it('is kept for five minutes, and a return to the window never asks', async () => {
+  it('is kept for five minutes, on a new look and on a return to the window', async () => {
     await visit(useRead)
     await pass(4 * MINUTE)
     const again = await visit(useRead)
     expect(again.first).toMatchObject({ status: 'ready' })
     const view = renderHook(() => useRead())
-    await pass(MINUTE)
     await focusWindow()
     expect(asked(method)).toBe(1)
-    view.unmount()
-    await visit(useRead)
+    await pass(MINUTE)
+    await focusWindow()
     expect(asked(method)).toBe(2)
+    view.unmount()
     // A clock set back does not stretch it.
     vi.setSystemTime(Date.now() - 60 * MINUTE)
     await visit(useRead)
@@ -357,19 +357,19 @@ it('returns ask about one of several failed answers a minute, each in turn', asy
 })
 
 // Requests of a page showing every connector: 12 looks 20 seconds apart, then 20 returns to it 3
-// minutes apart. Before answers were kept: 48 and 20.
+// minutes apart. Before answers were kept: 48 and 20, the returns all for Slack.
 it.each([
-  ['one connector', ['Slack'], 4, 0],
-  ['two connectors', ['Slack', 'GitHub'], 4, 0],
-  ['four connectors', ['Slack', 'GitHub', 'Linear', 'Discord'], 4, 0]
-])('%s: looks and returns ask no more than they have to', async (_name, has, looks, returns) => {
+  ['one connector', ['Slack']],
+  ['two connectors', ['Slack', 'GitHub']],
+  ['four connectors', ['Slack', 'GitHub', 'Linear', 'Discord']]
+])('%s: looks and returns ask no more than they have to', async (_name, has) => {
   const set = has.map((name) => READS[name]!.method)
   host.answer = ({ method }) => (set.includes(method) ? healthy : none)[method]
   for (let look = 0; look < 12; look++) {
     await visit(usePage)
     await pass(20_000)
   }
-  expect(host.calls).toHaveLength(looks)
+  expect(host.calls).toHaveLength(4)
   const view = renderHook(() => usePage())
   await flush()
   host.calls.length = 0
@@ -377,6 +377,10 @@ it.each([
     await pass(3 * MINUTE)
     await focusWindow()
   }
-  expect(host.calls).toHaveLength(returns)
+  expect(host.calls.length).toBeLessThanOrEqual(20)
+  // Each in turn, so none stays old on a page left open.
+  for (const { method } of Object.values(READS)) {
+    expect(asked(method)).toBeGreaterThanOrEqual(4)
+  }
   view.unmount()
 })

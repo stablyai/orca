@@ -92,7 +92,7 @@ const onScreen = new Set<() => OnScreen | null>()
 let lastReturnAsk = -Infinity
 
 // However many connectors are on screen, returns ask once a minute in all: first the one set up
-// lately, then the unfinished one asked longest ago. The first return after a setup asks at once.
+// lately, then the one asked longest ago of those no longer kept. The first return after a setup asks at once.
 function askOnReturn(): void {
   const now = Date.now()
   const shown = Array.from(onScreen).flatMap((read) => read() ?? [])
@@ -102,7 +102,7 @@ function askOnReturn(): void {
     (entry) => isRecent(entry) && entry.answer.at < lastConnectorSetup(entry.connector)
   )
   const [next] = shown
-    .filter((entry) => isRecent(entry) || entry.answer.setup === 'unfinished')
+    .filter(({ answer, connector }) => !isConnectionAnswerKept(answer, connector))
     .sort((a, b) => Number(isRecent(b)) - Number(isRecent(a)) || a.answer.at - b.answer.at)
   const due = next && now - Math.max(lastReturnAsk, next.answer.at) >= RETURN_MS ? [next] : []
   const asks = sinceSetup.length > 0 ? sinceSetup : due

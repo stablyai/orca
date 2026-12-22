@@ -64,8 +64,8 @@ const setupOf = (view: BotSlackView, bot: BotRef): ConnectionSetup => {
 
 const LOADING: BotSlackView = { status: 'loading' }
 // How often a shown bot whose app waits for its install asks whether Slack finished it, and for how
-// long; after that, and for every other shown bot, a return to Orca's window reads again while a
-// setup is unfinished or was started lately (`followWindowReturns`).
+// long; after that, and for every other shown bot, a return to Orca's window reads again once its
+// answer is no longer kept (`followWindowReturns`).
 const INSTALL_POLL_MS = 3_000
 const INSTALL_POLL_FOR_MS = 10 * 60_000
 
@@ -233,7 +233,7 @@ export function slackReturnUrl(authorizeUrl: string): string | null {
   }
 }
 
-/** The bot's Slack state, asked for when shown and on returns to Orca while unfinished, and never
+/** The bot's Slack state, asked for when shown and on returns to Orca unless kept, and never
  *  followed: for names. */
 export function useBotSlackSnapshot(bot: BotRef | null): BotSlackView {
   return useShownBotSlack(useStableBotRefOrNull(bot))
@@ -266,7 +266,7 @@ function useStableBotRefOrNull(bot: BotRef | null): BotRef | null {
 }
 
 /**
- * The bot's Slack state, asked for when shown and on returns to Orca while unfinished, and followed for
+ * The bot's Slack state, asked for when shown and on returns to Orca unless kept, and followed for
  * a while when its app waits for an install, or while the caller waits on one it started (a first
  * install or an update's reinstall), through failed reads too.
  */
