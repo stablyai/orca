@@ -121,12 +121,23 @@ async function recoverTurn(
       }
     }
   })
-  if (turn !== 'working' || !created || !started || created.ptyId !== started.id) {
+  if (
+    turn !== 'working' ||
+    !created ||
+    !started ||
+    created.ptyId !== started.id ||
+    created.agentResumeUnavailable ||
+    !agentProviderSessionsEqual(agent, created.resumeProviderSession, providerSession)
+  ) {
     return
   }
   const { handle } = created
-  const processIncarnation = runtime.getTerminalProcessIncarnation(handle)
-  if (!processIncarnation || runtime.getTerminalPtyIdForHandle(handle) !== started.id) {
+  // The prompt writer fences on the raw PTY incarnation. Orchestration prefixes it with the PTY id.
+  const expectedBinding = runtime.getTerminalPromptRequestBinding(handle)
+  if (
+    expectedBinding.ptyId !== started.id ||
+    (created.incarnationId && created.incarnationId !== expectedBinding.processIncarnation)
+  ) {
     return
   }
   const ready = await waitForWorkerAgentReady(runtime, handle, {
@@ -159,6 +170,6 @@ async function recoverTurn(
     handle,
     AGENT_SESSION_RESTART_CONTINUATION_MESSAGE,
     `reboot:${paneKey}:${row.receivedAt}`,
-    { ptyId: started.id, processIncarnation }
+    expectedBinding
   )
 }
