@@ -1,24 +1,39 @@
-import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
+  PULL_REQUEST_CLOSED_PRESENTATION,
   PULL_REQUEST_EVENT_PRESENTATION,
   pullRequestEventClientMessageId,
   pullRequestEventText
 } from '../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
-import type { PRWatchStorage } from './pr-watch-storage'
+import type { PRWatchEffect, PRWatchReadValues, PRWatchStorage } from './pr-watch-storage'
 import type { AgentSessionJournal } from '../../native-chat/agent-session-journal/journal-store'
-import type { PRPendingDelivery } from './pr-check-event-tables'
+import type { PRWatchServiceDeps } from './pr-watch-types'
 import type { JournalWriterCommit } from '../../native-chat/agent-session-journal/journal-writer-changes'
 
 const PR_KEY = /^([^/]+)\/([^/]+)\/([^/#]+)#(\d+)$/u
 
-function eventItem(delivery: PRPendingDelivery) {
+function eventItem(delivery: NonNullable<PRWatchReadValues['oldest-delivery']>) {
   const match = PR_KEY.exec(delivery.prKey)
   if (!match) {
     return null
   }
   const [, forgeHost, owner, repo, number] = match
   const pr = { forgeHost: forgeHost!, owner: owner!, repo: repo!, number: Number(number) }
+  if (delivery.verdict === 'closed-unmerged') {
+    const identity = {
+      provider: 'orca' as const,
+      clientMessageId: `pr-closed:${delivery.prKey}:${delivery.completedAt}`
+    }
+    return {
+      identity,
+      itemId: agentJournalItemKey(identity),
+      body: {
+        kind: 'status' as const,
+        presentation: PULL_REQUEST_CLOSED_PRESENTATION,
+        text: `${pr.repo}#${pr.number} was closed without merging.`
+      }
+    }
+  }
   const identity = {
     provider: 'orca' as const,
     clientMessageId: pullRequestEventClientMessageId({
@@ -61,7 +76,7 @@ type DeliveryInput = {
 const draining = new Map<string, { again: boolean; done: Promise<void> }>()
 
 /**
- * Appends a chat's pending CI lines oldest first, each in the transaction that marks it delivered.
+ * Appends a chat's pending PR lines between turns, each in the transaction that marks it delivered.
  * One drain per chat at a time; a trigger while one runs makes it look again when it ends.
  */
 export function deliverPendingPullRequestEvents(input: DeliveryInput): Promise<void> {
@@ -106,7 +121,8 @@ async function drain(input: DeliveryInput): Promise<void> {
       kind: 'delivered' as const,
       chatId: sessionId,
       eventId: delivery.eventId,
-      itemId: item?.itemId ?? ''
+      itemId: item?.itemId ?? '',
+      ...(delivery.verdict === 'closed-unmerged' ? { closed: true as const } : {})
     }
     if (!item || (await journal.reads.hasRecordedItem(item.itemId))) {
       await database.write(operation)
@@ -134,11 +150,10 @@ export class PREventDeliveryTrigger {
   private readonly owed = new Map<string, object>()
 
   constructor(
-    private readonly deps: {
-      database: PRWatchStorage
-      chatFence: (chatId: string) => number | null
-      logger: Pick<StructuredAgentSessionLogger, 'warn'>
-    }
+    private readonly deps: Pick<
+      PRWatchServiceDeps,
+      'database' | 'chatFence' | 'logger' | 'openJournal'
+    >
   ) {}
 
   async load(): Promise<void> {
@@ -151,11 +166,46 @@ export class PREventDeliveryTrigger {
     this.owed.delete(chatId)
   }
 
+  async recordHead(
+    read: Extract<PRWatchEffect, { kind: 'head' }>['read'],
+    stopped: () => boolean
+  ): Promise<boolean> {
+    if (stopped()) {
+      return false
+    }
+    const { final, chatIds } = await this.deps.database.write({ kind: 'head', read })
+    if (!stopped()) {
+      this.owe(chatIds)
+    }
+    return final
+  }
+
+  async recordClose(prKey: string, timestamp: string, stopped: () => boolean): Promise<boolean> {
+    const closedAt = Date.parse(timestamp)
+    if (!Number.isFinite(closedAt)) {
+      return true
+    }
+    let chatIds: string[]
+    try {
+      chatIds = await this.deps.database.write({ kind: 'closed-unmerged', prKey, closedAt })
+    } catch (error) {
+      this.deps.logger.warn('saving a PR close notice failed', { scope: 'pr-watch', prKey, error })
+      return false
+    }
+    if (!stopped()) {
+      this.owe(chatIds)
+    }
+    return true
+  }
+
   /** A new line is owed; an open chat may take it now. */
-  owe(chatId: string, journal: AgentSessionJournal | null): void {
-    this.owed.set(chatId, {})
-    if (journal) {
-      this.deliver(chatId, journal)
+  private owe(chatIds: readonly string[]): void {
+    for (const chatId of chatIds) {
+      this.owed.set(chatId, {})
+      const journal = this.deps.openJournal(chatId)
+      if (journal) {
+        this.deliver(chatId, journal)
+      }
     }
   }
 
@@ -196,7 +246,7 @@ export class PREventDeliveryTrigger {
         }
       })
       .catch((error: unknown) =>
-        this.deps.logger.warn('appending a CI line failed', { scope: 'pr-watch', chatId, error })
+        this.deps.logger.warn('appending a PR line failed', { scope: 'pr-watch', chatId, error })
       )
   }
 }

@@ -57,6 +57,7 @@ export type PRInfo = {
   checksStatus: CheckStatus
   checksSummary?: ProviderCheckSummary
   updatedAt: string
+  closedAt?: string
   mergeable: PRMergeableState
   reviewDecision?: PRReviewDecision | null
   autoMergeEnabled?: boolean

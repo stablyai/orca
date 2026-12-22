@@ -1,4 +1,4 @@
-import { orderPRWatchOutcome } from './pr-watch-outcome-order'
+import { orderPRWatchOutcome, PRWatchSettlements } from './pr-watch-outcome-order'
 import { PRChatSweepCadence, sweepGonePRChats } from './pr-watch-chat-retirement'
 // The host's CI-line service: chats' verified PR actions start watches the pr-refresh queue reads;
 // each new final result on a head becomes one line in every chat that owned the PR when it landed.
@@ -28,6 +28,7 @@ import { prKeyOf, prWatchCandidate, type PRWatchServiceDeps } from './pr-watch-t
 
 const ACTION_WINDOW_MS = 14 * 24 * 60 * 60_000
 const STARTUP_SPACING_MS = 10_000
+const CLOSE_RETRY_MS = 60_000
 
 type ChatWatch = { candidate: reads.GitHubPRRefreshCandidate; lastActionAt: number }
 
@@ -38,6 +39,7 @@ export class PRWatchService {
   private readonly deliveries: PREventDeliveryTrigger
   private stopObserving: (() => void) | null = null
   private readonly outcomes = new Map<string, Promise<unknown>>()
+  private readonly settlements = new PRWatchSettlements()
   private readonly sweeps = new PRChatSweepCadence(() => this.now())
   private readonly now: () => number
 
@@ -158,13 +160,12 @@ export class PRWatchService {
     if (this.stopped) {
       return
     }
-    await this.deps.database.write({ kind: 'settle', row, indices, verified })
-    if (this.stopped) {
-      return
-    }
-    for (const { action, candidate } of verified) {
-      await this.watchChatPR(pullRequestKey(action), action, this.now(), candidate)
-    }
+    await this.settlements.settle(
+      verified,
+      () => this.deps.database.write({ kind: 'settle', row, indices, verified }),
+      ({ action, candidate }) =>
+        this.watchChatPR(pullRequestKey(action), action, this.now(), candidate)
+    )
   }
 
   private async watchChatPR(
@@ -213,9 +214,9 @@ export class PRWatchService {
     }
   }
 
-  private activeCandidate(prKey: string): reads.GitHubPRRefreshCandidate | null {
+  private activeWatch(prKey: string): ChatWatch | null {
     const watch = this.chatWatches.get(prKey)
-    return watch && watch.lastActionAt + ACTION_WINDOW_MS > this.now() ? watch.candidate : null
+    return watch && watch.lastActionAt + ACTION_WINDOW_MS > this.now() ? watch : null
   }
 
   private async observe(
@@ -225,37 +226,51 @@ export class PRWatchService {
     if (this.stopped) {
       return
     }
-    if (outcome.kind === 'no-pr') {
-      await this.resume.noteNoPR(candidate, outcome.fetchedAt)
-    }
-    const pr = outcome.kind === 'found' ? outcome.pr : null
-    const prKey = pr ? prKeyOf(pr) : null
-    if (!pr?.headSha || !prKey || outcome.kind !== 'found') {
-      return
-    }
-    await this.resume.verifyRead(candidate, pr, outcome.fetchedAt)
-    if (this.stopped) {
-      return
-    }
-    const active = this.activeCandidate(prKey)
-    if (!active) {
-      return
-    }
-    await this.sweepGoneChats(false)
-    if (this.stopped) {
-      return
-    }
-    const rollup = observedPRCheckRollup(outcome)
-    if (rollup) {
-      await this.applyHeadRead(prKey, pr.headSha, rollup, true, outcome.fetchedAt)
-      if (this.stopped) {
-        return
+    if (outcome.kind !== 'found') {
+      if (outcome.kind === 'no-pr') {
+        await this.resume.noteNoPR(candidate, outcome.fetchedAt)
       }
+      return
+    }
+    const { pr } = outcome
+    const prKey = prKeyOf(pr)
+    if (!prKey) {
+      return
+    }
+    if (pr.headSha) {
+      await this.resume.verifyRead(candidate, pr, outcome.fetchedAt)
+    }
+    const active = this.activeWatch(prKey)
+    if (this.stopped || !active) {
+      return
+    }
+    const closedAt = pr.state === 'closed' ? pr.closedAt : undefined
+    let retryClose = Boolean(closedAt && Number.isFinite(Date.parse(closedAt)))
+    const rollup = observedPRCheckRollup(outcome)
+    try {
+      await this.sweepGoneChats(false)
+      if (!this.stopped && pr.headSha && rollup) {
+        await this.applyHeadRead(prKey, pr.headSha, rollup, true, outcome.fetchedAt)
+      }
+      if (!this.stopped && closedAt && retryClose) {
+        retryClose = !(await this.deliveries.recordClose(prKey, closedAt, () => this.stopped))
+      }
+    } finally {
+      const retry = retryClose && !this.stopped && this.activeWatch(prKey)
+      if (retry) {
+        refresh.schedulePRWatchRead({ prKey }, retry.candidate, this.now() + CLOSE_RETRY_MS)
+      }
+    }
+    const obsolete = () =>
+      this.stopped ||
+      (closedAt && (this.chatWatches.get(prKey) !== active || this.settlements.has(prKey)))
+    if (obsolete() || !pr.headSha) {
+      return
     }
     await (pr.state === 'merged' || pr.state === 'closed'
       ? this.deps.database.write({ kind: 'delete-moved', prKey })
-      : this.earlierHeads.scheduleMoved(prKey, active))
-    if (this.stopped) {
+      : this.earlierHeads.scheduleMoved(prKey, active.candidate))
+    if (obsolete() || retryClose) {
       return
     }
     if (prWatchSettled(pr)) {
@@ -265,7 +280,7 @@ export class PRWatchService {
     const plan = prWatchReadPlan(outcome)
     const nextDueAt = plan && prWatchPlanDueAt(plan)
     if (plan && nextDueAt !== null) {
-      refresh.schedulePRWatchRead({ prKey }, active, nextDueAt, { defer: true, plan })
+      refresh.schedulePRWatchRead({ prKey }, active.candidate, nextDueAt, { defer: true, plan })
     }
   }
 
@@ -276,26 +291,10 @@ export class PRWatchService {
     isCurrentHead: boolean,
     observedAt = this.now()
   ): Promise<boolean> {
-    if (this.stopped) {
-      return false
-    }
-    const written = await this.deps.database.write({
-      kind: 'head',
-      read: {
-        prKey,
-        headSha,
-        rollup,
-        isCurrentHead,
-        observedAt
-      }
-    })
-    if (this.stopped) {
-      return written.final
-    }
-    for (const chatId of written.chatIds) {
-      this.deliveries.owe(chatId, this.deps.openJournal(chatId))
-    }
-    return written.final
+    return this.deliveries.recordHead(
+      { prKey, headSha, rollup, isCurrentHead, observedAt },
+      () => this.stopped
+    )
   }
 
   private async sweepGoneChats(force: boolean): Promise<void> {
@@ -313,7 +312,7 @@ export class PRWatchService {
     )
   }
   private readonly failed = (error: unknown): void =>
-    this.deps.logger.warn('updating CI-line watches failed', { scope: 'pr-watch', error })
+    this.deps.logger.warn('updating PR watches failed', { scope: 'pr-watch', error })
 
   private inOrder<T>(prKey: string, run: () => Promise<T>): Promise<T> {
     return orderPRWatchOutcome(this.outcomes, prKey, run)

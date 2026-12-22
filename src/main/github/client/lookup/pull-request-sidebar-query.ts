@@ -16,7 +16,7 @@ import {
 } from '../check/pr-check-graphql-read'
 
 const sidebarFields = (withWorkflowRun: boolean): string => `{
-      number title state url updatedAt isDraft mergeable reviewDecision mergeStateStatus
+      number title state url updatedAt closedAt isDraft mergeable reviewDecision mergeStateStatus
       autoMergeRequest { enabledAt }
       baseRefName headRefName baseRefOid headRefOid isCrossRepository
       headRepositoryOwner { login }
@@ -52,6 +52,7 @@ const pullRequestSchema = lazyZodSchema(() =>
     state: z.enum(['OPEN', 'CLOSED', 'MERGED']),
     url: z.string(),
     updatedAt: z.string(),
+    closedAt: z.string().nullable().optional(),
     isDraft: z.boolean(),
     mergeable: z.enum(['UNKNOWN', 'MERGEABLE', 'CONFLICTING']),
     reviewDecision: z.enum(['APPROVED', 'CHANGES_REQUESTED', 'REVIEW_REQUIRED']).nullable(),
