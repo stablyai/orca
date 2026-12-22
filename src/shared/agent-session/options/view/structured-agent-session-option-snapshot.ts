@@ -1,3 +1,4 @@
+import { nativeChatOptionsWithoutModel } from '../../../native-chat/input/session-options/native-chat-session-option-values-without-model'
 import type {
   AgentSessionOptionCatalog,
   CatalogModel,
@@ -215,22 +216,19 @@ function modelOptionSnapshot(state: StructuredAgentSessionOptionState): SessionO
     return [modelPlaceholder(state)]
   }
   const { catalog, models, shown, controlsModelId, isCliDefault, controls, values } = drawn
-  const snapshot =
-    models.length === 0
-      ? []
-      : nativeChatSessionOptionDescriptors({
-          agent: state.record.agent,
-          catalog,
-          models,
-          legacyInventory: catalog.models,
-          mode: 'live',
-          modelLabel: 'Model',
-          liveTransport: 'agent-session',
-          model: shown,
-          controls,
-          values,
-          modelIsCliDefault: isCliDefault
-        })
+  const snapshot = nativeChatSessionOptionDescriptors({
+    agent: state.record.agent,
+    catalog,
+    models,
+    legacyInventory: catalog.models,
+    mode: 'live',
+    modelLabel: 'Model',
+    liveTransport: 'agent-session',
+    model: shown,
+    controls: models.length === 0 ? nativeChatOptionsWithoutModel(catalog) : controls,
+    values,
+    modelIsCliDefault: isCliDefault
+  })
   if (snapshot.length === 0 && state.catalogSource !== 'live') {
     return [modelPlaceholder(state)]
   }

@@ -198,6 +198,10 @@ function transcriptUnreachableReason(
   if ((isWslSession && !session.wslDistro) || (session.connectionId && !isWslSession)) {
     return 'remote_capability_unavailable'
   }
+  // Muse has no WSL ID lookup, and attested WSL sessions never fall back to host roots.
+  if (isWslSession && session.agent === 'muse' && !session.providerSession.transcriptPath) {
+    return 'remote_capability_unavailable'
+  }
   // The released read uses the same reader, so record only what it can open.
   return canReadWorkerTranscript(session.agent) ? null : 'provider_unsupported'
 }

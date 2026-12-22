@@ -16,7 +16,18 @@ export function decodeMuseTranscriptLine(
   line: string,
   fallbackId: string
 ): NativeChatMessage | null {
-  const record = parseJsonObject(line)
+  const outer = parseJsonObject(line)
+  if (outer && outer.retained_frame !== undefined && !asRecord(outer.payload)) {
+    for (const child of arrayValue(outer.children)) {
+      const raw = asRecord(child)?.record_json
+      const decoded = typeof raw === 'string' ? decodeMuseTranscriptLine(raw, fallbackId) : null
+      if (decoded) {
+        return decoded
+      }
+    }
+    return null
+  }
+  const record = outer
   const payload = asRecord(record?.payload)
   if (!record || !payload) {
     return null
@@ -33,7 +44,7 @@ export function decodeMuseTranscriptLine(
   const event = payload.kind === 'run' ? asRecord(payload.event) : null
   switch (event?.kind) {
     case 'assistant_message_committed': {
-      const text = extractString(event.text)
+      const text = typeof event.text === 'string' && event.text.trim() ? event.text : null
       return message('assistant', text ? [{ type: 'text', text }] : [])
     }
     case 'assistant_tool_calls_committed':
@@ -51,8 +62,8 @@ export function decodeMuseTranscriptLine(
 
 function textBlocks(value: unknown): NativeChatBlock[] {
   return arrayValue(value).flatMap((block): NativeChatBlock[] => {
-    const text = extractString(asRecord(block)?.text)
-    return text ? [{ type: 'text', text }] : []
+    const text = asRecord(block)?.text
+    return typeof text === 'string' && text.trim() ? [{ type: 'text', text }] : []
   })
 }
 

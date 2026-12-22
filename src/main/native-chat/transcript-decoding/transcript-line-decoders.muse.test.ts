@@ -100,4 +100,18 @@ describe('decodeMuseTranscriptLine', () => {
   it('stamps rows with recorded_at converted from microseconds', () => {
     expect(messages[0]?.timestamp).toBe(1793949171954)
   })
+
+  it('unwraps children of retained frames and keeps text untrimmed', () => {
+    const child = JSON.stringify({
+      id: 'child-1',
+      recorded_at: 1793949171954000,
+      payload_type: 'runtime.user_intent.accepted',
+      payload: { refill_blocks: [{ text: '  hi\n' }, { text: '   ' }] }
+    })
+    const frame = JSON.stringify({ retained_frame: 'x', children: [{ record_json: child }] })
+    const decoded = decodeMuseTranscriptLine(frame, 'fallback')
+    expect(decoded?.id).toBe('child-1')
+    expect(decoded?.role).toBe('user')
+    expect(decoded?.blocks).toEqual([{ type: 'text', text: '  hi\n' }])
+  })
 })
