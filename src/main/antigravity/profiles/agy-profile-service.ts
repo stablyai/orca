@@ -12,6 +12,7 @@ import * as quota from '../agy-quota-group'
 import * as selection from '../native-account-selection-commit'
 import { agySignsInWithPersonalGoogle } from '../antigravity-host-acp'
 import { profileReading } from '../../rate-limits/providers/antigravity/antigravity-profile-recorder'
+import { discard, pendingLogins } from './antigravity-profile-upgrade'
 import { scrub, retries } from './agy-profile-retirement'
 import { withProfileLock } from './antigravity-profile-lock'
 import { privateEntry } from '../antigravity-private-file'
@@ -100,15 +101,26 @@ async function rejected(ledger?: string) {
 const personal = (row: Row) =>
   !row.needsReauth && ['consumer', 'oauth-personal', ''].includes(row.authMethod)
 export async function profileBackups(paused: ReadonlySet<string>, now: number, ok = () => true) {
-  const state = await readState()
+  const state = await store().load()
+  if (!state) {
+    return
+  }
   const [source, unavailable] = [profiles.selectedRow(state), await rejected()]
   const accounts: Parameters<typeof quota.readAgySwitchBackups>[0]['accounts'] = []
-  const read = (id: string) => profiles.readManagedLogin(state, id).catch(() => null)
-  const verified = source && personal(source) && ok() && (await read(source.id))
+  const pending = pendingLogins(getProfileUserDataPath(), state)
+  const read = async (row: Row) =>
+    row.pending
+      ? pending(row.id)
+      : (
+          await profiles
+            .readManagedLogin(state, row.id, homedir(), getProfileUserDataPath(), false)
+            .catch(() => null)
+        )?.login
+  const verified = source && personal(source) && ok() && (await read(source))
   if (!source || !verified) {
     return
   }
-  const logins = new Map([[source.id, verified.login]])
+  const logins = new Map([[source.id, verified]])
   const [target, sourceType] = [{ runtime: 'host', wslDistro: null }, 'verified-profile'] as const
   for (const row of state.accounts) {
     if (!ok()) {
@@ -120,8 +132,8 @@ export async function profileBackups(paused: ReadonlySet<string>, now: number, o
     const skip = row === source || !personal(row) || paused.has(row.id)
     const sameUser = source.subject && source.subject === row.subject
     const sameGrant = source.grant && source.grant === row.grant
-    const cred = !(skip || sameUser || sameGrant || unavailable(row)) && (await read(row.id))
-    void (cred && logins.set(row.id, cred.login))
+    const cred = !(skip || sameUser || sameGrant || unavailable(row)) && (await read(row))
+    void (cred && logins.set(row.id, cred))
   }
   const parse = (id: string) => logins.get(id) ?? assert.fail()
   const vault = { accounts, selectedAccountId: source.id }
@@ -196,7 +208,8 @@ async function retire(state: profiles.ProfileAccounts, rows: Row[], explicit = f
     const clean = async () => {
       idle(id)
       currentRevision(await readState())
-      if (needsReauth && !(await privateEntry(dir))) {
+      if ((needsReauth || state.byId.get(id)?.pending) && !(await privateEntry(dir))) {
+        await discard(dir)
         return
       }
       await (retiring ? undefined : paths.requireAntigravityProfile(data, id, homedir()))
@@ -229,13 +242,22 @@ async function retire(state: profiles.ProfileAccounts, rows: Row[], explicit = f
   }
   const finish = (current: profiles.ProfileAccounts) => {
     currentRevision(current)
-    done.forEach(idle)
+    for (const id of done) {
+      idle(id)
+      assert.equal(current.byId.get(id)?.pending, state.byId.get(id)?.pending)
+    }
     const accounts = current.accounts.filter((a) => !done.has(a.id))
-    return { accounts, selectedAccountId: selected && done.has(selected) ? null : selected }
+    const removedIds = [...new Set([...(current.removedIds ?? []), ...done])]
+    return {
+      accounts,
+      removedIds,
+      vaultVersion: undefined,
+      selectedAccountId: selected && done.has(selected) ? null : selected
+    }
   }
   const result = done.size ? await store().edit(finish) : state
   done.forEach((id) => fenced.delete(id))
-  return result
+  return done.size ? store().read(true) : result
 }
 const run = (state: profiles.ProfileAccounts, rows: Row[], manual = false) => {
   const work = () => retire(state, rows, manual)
@@ -252,6 +274,13 @@ const pending = new WeakMap<profiles.ProfileAccounts, Row[]>()
 export async function recoverRetirements() {
   const { root, rebuildPointer } = store()
   const state = await rebuildPointer()
+  const active = profiles.selectedRow(state)
+  void (
+    active?.pending &&
+    store()
+      .fill(active.id)
+      .catch(() => {})
+  )
   const rows = pending.get(state) ?? state.accounts.filter((a) => a.retiring)
   pending.set(state, rows)
   if (scanned !== root) {

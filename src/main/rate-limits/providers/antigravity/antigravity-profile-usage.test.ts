@@ -81,7 +81,7 @@ it('requires silent usage and keeps refreshed credentials in the private profile
   expect((await recorder.readSnapshot(host)).accounts[0]?.rateLimits?.status).toBe('ok')
 })
 
-it('rejects an old active CLI and a mismatched grant even with the expected subject', async () => {
+it('rejects an old active CLI and a login for another account', async () => {
   const { runner, token } = await profiles()
   const run = vi.spyOn(runner, 'run')
   vi.mocked(isolation.probeAgyIsolationCapability).mockResolvedValueOnce({
@@ -99,7 +99,7 @@ it('rejects an old active CLI and a mismatched grant even with the expected subj
     runCommand: async () => output()
   })
   expect(limits.status).toBe('ok')
-  await writeFile(token('a0'), credential('a0', 2))
+  await writeFile(token('a0'), credential('a1', 2))
   await expect(profileUsage(runner)).rejects.toThrow('login changed')
   expect(run).not.toHaveBeenCalled()
   expect(await recorder.finish(host, login!, limits)).toMatchObject({

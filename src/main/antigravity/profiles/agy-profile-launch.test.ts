@@ -405,7 +405,7 @@ it('checks the executable and login slot of a bound structured launch', async ()
       { variable: 'GEMINI_HOME', path },
       {
         dataDirectory: data,
-        resolveEnvironment: async () => ({ PATH: data, ORCA_AGY_LAUNCHER: process.execPath }),
+        resolveEnvironment: async () => ({ PATH: data }),
         inheritedEnv: {},
         resolveCommandSettings: () => ({ agentCmdOverrides: { antigravity: command } })
       }
@@ -421,7 +421,18 @@ it('checks the executable and login slot of a bound structured launch', async ()
     return
   }
   const worker = await launch()
-  expect(worker.env.ORCA_AGY_LAUNCHER).toBe(process.execPath)
+  const cli = join(data, 'orca')
+  await writeFile(cli, '#!/bin/sh\nprintf "%s " "$@" "$ORCA_AGY_PIN"\n', { mode: 0o700 })
+  const nested = (command: string) =>
+    runProcess({
+      program: join(worker.env.PATH.split(':')[0]!, 'agy'),
+      args: ['-p', 'hello'],
+      cwd: data,
+      env: { ...worker.env, ORCA_CLI_COMMAND: command },
+      timeoutMs: 10000
+    })
+  expect((await nested('')).code).not.toBe(0)
+  expect((await nested(cli)).stdout.trim()).toBe('__agy-profile current -p hello id:A')
   expect(worker.command).toBe('/bin/agy')
   expect(worker.env).toMatchObject({
     ORCA_AGY_PIN: 'id:A',

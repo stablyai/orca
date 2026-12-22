@@ -1,3 +1,5 @@
+import { createOrcadSecretStore } from '../../orcad/credentials/orcad-secret-store'
+import { removeProfile } from './agy-profile-service'
 import { randomUUID } from 'node:crypto'
 import * as fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -110,17 +112,24 @@ beforeEach(async () => {
 })
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   secrets._resetSecretStoreForTests()
   return fs.rm(data, { recursive: true, force: true })
 })
 unix('upgrades ordered metadata without substituting System Default', async () => {
-  secrets.setSecretStore({
-    isEncryptionAvailable: () => true,
-    describeProtectionGap: () => null,
-    describeSealing: () => ({ kind: 'os-keychain' }),
-    encryptString: (v) => Buffer.from(v, 'utf8'),
-    decryptString: (b) => b.toString()
+  vi.spyOn(gate, 'agyProfileRoutingEnabled').mockReturnValue(true)
+  const home = join(data, 'home')
+  vi.stubEnv('HOME', home)
+  const storeKey = createOrcadSecretStore()
+  await storeKey.prepare({
+    keyDir: data,
+    platform: 'linux',
+    env: {},
+    legacyKeyring: null,
+    machineIdentity: () => '0123456789abcdef0123456789abcdef',
+    isTemporaryKeyDir: () => false
   })
+  secrets.setSecretStore(storeKey)
   const [dir, file] = [legacyDir(), join(legacyDir(), 'vault')]
   const mk = (id: string) => ({
     id,
@@ -132,28 +141,55 @@ unix('upgrades ordered metadata without substituting System Default', async () =
     updatedAt: 2,
     credentials: credential(id)
   })
-  const vault = { selectedAccountId: 'a', accountOrder: ['b', 'a'], accounts: ['a', 'b'].map(mk) }
+  const unified = {
+    ...mk('b'),
+    credentials: JSON.stringify({ ...JSON.parse(credential('b')), unified: true })
+  }
+  const duplicate = { ...mk('a'), id: 'c', displayName: 'Work' }
+  const vault = {
+    selectedAccountId: 'a',
+    accountOrder: ['b', 'c', 'a'],
+    accounts: [mk('a'), unified, duplicate]
+  }
   await createEncryptedAntigravityAccountStore(file).write(vault)
   const [bytes, store] = [await readFile(file), profileAccounts()]
   await fs.chmod(dir, 0)
   try {
-    await msgErr(store.read(), 'recovery')
+    await msgErr(store.read(), 'could not be read')
     await Promise.all([metadata(), pointer()].map((p) => codeErr(lstat(p), 'ENOENT')))
   } finally {
     await fs.chmod(dir, 0o700)
   }
+  let attempts = 0
+  secrets.setSecretStore({ ...storeKey, isEncryptionAvailable: () => (++attempts, false) })
+  await msgErr(store.read(), 'Unlock')
+  await msgErr(store.read(), 'Unlock')
+  expect(attempts).toBe(1)
+  secrets.setSecretStore(storeKey)
+  await writeFile(pointer(), 'sign-in-required', { mode: 0o600 })
+  const interrupted = failDurable((_, p) => p === metadata())
+  await msgErr(store.read(true), 'disk full')
+  interrupted.mockRestore()
+  await codeErr(lstat(join(root(), 'a')), 'ENOENT')
   const state = profileAccountState(await store.read())
+  await codeErr(lstat(join(root(), 'a')), 'ENOENT')
+  await store.fill('a')
+  await codeErr(lstat(join(root(), 'b')), 'ENOENT')
+  await store.fill('b')
+  expect(await text(token(join(root(), 'a')))).toBe(credential('a'))
+  expect(await text(`${token(join(root(), 'b'))}-unified`)).toBe(unified.credentials)
   const rows = state.accounts.map((a) => [a.id, a.displayName, a.needsReauth])
   expect(rows).toEqual([
-    ['b', 'B', true],
-    ['a', 'A', true]
+    ['b', 'B', false],
+    ['c', 'Work', false],
+    ['a', 'A', false]
   ])
   expect([state.selectedAccountId, state.activeAccountId, state.profileAccounts]).toEqual([
     'a',
-    null,
+    'a',
     true
   ])
-  expect(await paths.readAntigravityHostPointer(data)).toMatchObject({ kind: 'invalid' })
+  expect(await paths.readAntigravityHostPointer(data)).toMatchObject({ kind: 'managed' })
   expect(await text(metadata())).not.toMatch(/token|synthetic|credentials|refresh-1/)
   expect(rpcParams.AntigravityChatSignInStartParams.parse({ accountId: 'b' }).accountId).toBe('b')
   await signIn('b', true)
@@ -164,30 +200,54 @@ unix('upgrades ordered metadata without substituting System Default', async () =
   await store.select(selArg.accountId)
   expect(await paths.readAntigravityHostPointer(data)).toEqual({ kind: 'system-default' })
   await store.select('a')
+  const snapshot = await text(metadata())
   const managed = await text(pointer())
   await fs.unlink(metadata())
   await msgErr(store.read(), 'recovery')
   await codeErr(lstat(metadata()), 'ENOENT')
   expect(await text(pointer())).toBe(managed)
   expect((await readFile(file)).equals(bytes)).toBe(true)
+  await writeFile(metadata(), snapshot, { mode: 0o600 })
+  secrets.setSecretStore({ ...storeKey, isEncryptionAvailable: () => false })
+  await removeProfile('c')
+  secrets.setSecretStore(storeKey)
+  const legacy = createEncryptedAntigravityAccountStore(file)
+  await legacy.write({ ...vault, accounts: [...vault.accounts, mk('d')] })
+  expect((await store.read()).accounts.map((a) => a.id)).toEqual(['b', 'a', 'd'])
+  await removeProfile('d')
+  expect((await legacy.read()).accounts.map((a) => a.id)).toEqual(['a', 'b'])
 })
 it('preserves unreadable legacy data and rejects dangling vault links', async () => {
+  secrets.setSecretStore({
+    isEncryptionAvailable: () => true,
+    describeSealing: () => ({ kind: 'os-keychain' }),
+    describeProtectionGap: () => null,
+    encryptString: () => Buffer.alloc(0),
+    decryptString: () => {
+      throw new Error('invalid ciphertext')
+    }
+  })
   const [dir, file] = [legacyDir(), join(legacyDir(), 'vault')]
   await mkdir(dir).then(() => writeFile(file, 'unreadable', { mode: 0o600 }))
-  await msgErr(profileAccounts().read(), 'recovery')
+  await msgErr(profileAccounts().read(), 'could not be read')
   expect(await text(file)).toBe('unreadable')
   if (process.platform !== 'win32') {
     await fs.rm(dir, { recursive: true }).then(() => fs.symlink(join(data, 'missing'), dir))
-    await msgErr(profileAccounts().read(), 'recovery')
+    await msgErr(profileAccounts().read(), 'could not be read')
     await fs.rm(dir).then(() => mkdir(dir))
     await fs.symlink(join(data, 'missing'), file)
-    await msgErr(profileAccounts().read(), 'recovery')
+    await msgErr(profileAccounts().read(), 'could not be read')
     await codeErr(lstat(metadata()), 'ENOENT')
   }
 })
-unix('requires saved grant with matching identity and repairs missing login', async () => {
+unix('accepts renewal for the same identity and repairs missing login', async () => {
   const [dir, store] = [await signIn('a'), profileAccounts()]
   await store.select(null).then(() => writeFile(token(dir), credential('a', 2)))
+  const grant = (await store.read()).byId.get('a')?.grant
+  await store.select('a')
+  expect((await store.read()).byId.get('a')?.grant).not.toEqual(grant)
+  await store.select(null)
+  await writeFile(token(dir), credential('b', 3))
   await msgErr(store.select('a'), 'login changed')
   await fs.rm(token(dir)).then(() => msgErr(store.select('a'), 'private login'))
   expect(await paths.readAntigravityHostPointer(data)).toEqual({ kind: 'system-default' })
