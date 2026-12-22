@@ -68,6 +68,15 @@ export function useTaskPageJiraListState(model: TaskPageLinearViewStateModel) {
     setJiraSortedQuery(null)
     setRawAppliedJiraSearch(query)
   }, [])
+  const applyTypedJiraSearch = useCallback(
+    (query: string) => {
+      if (query.trim() !== appliedJiraSearch.trim()) {
+        setAppliedJiraSearch(query)
+      }
+    },
+    [appliedJiraSearch, setAppliedJiraSearch]
+  )
+  const [jiraResultQuery, setJiraResultQuery] = useState('')
   const [jiraHasWorkspace, setJiraLinkedView] = useState(loadJiraLinkedView)
   const setJiraHasWorkspace = useCallback((enabled: boolean) => {
     setJiraLinkedView(enabled)
@@ -126,14 +135,10 @@ export function useTaskPageJiraListState(model: TaskPageLinearViewStateModel) {
   const [jiraOrderDirection, setJiraOrderDirection] = useState<JiraIssueSortDirection>(() =>
     jiraOrderBy === 'updated' ? 'desc' : 'asc'
   )
-  const jiraRemoteQuery = jiraHasWorkspace
-    ? ''
-    : (favourites.jiraFavouriteFilter?.jql ?? appliedJiraSearch).trim()
   const keepsJiraOrder =
-    !jiraJqlRejection &&
-    jiraSortedQuery !== jiraRemoteQuery &&
-    mayBeJql(jiraRemoteQuery) &&
-    hasJiraJqlOrderBy(jiraRemoteQuery)
+    jiraSortedQuery !== jiraResultQuery &&
+    mayBeJql(jiraResultQuery) &&
+    hasJiraJqlOrderBy(jiraResultQuery)
   const effectiveJiraOrderBy = keepsJiraOrder ? null : jiraOrderBy
   const [prioritySnapshot, setPrioritySnapshot] = useState<{
     scopeKey: string
@@ -210,7 +215,7 @@ export function useTaskPageJiraListState(model: TaskPageLinearViewStateModel) {
   }, [prioritiesEnabled, jiraPrioritySiteIdsKey, priorityScopeKey, owner])
   const handleJiraSort = useCallback(
     (column: JiraIssueSortColumn) => {
-      setJiraSortedQuery(jiraRemoteQuery)
+      setJiraSortedQuery(jiraResultQuery)
       if (effectiveJiraOrderBy === column) {
         setJiraOrderDirection((prevDir) => (prevDir === 'asc' ? 'desc' : 'asc'))
       } else {
@@ -218,7 +223,7 @@ export function useTaskPageJiraListState(model: TaskPageLinearViewStateModel) {
         setJiraOrderDirection(column === 'updated' || column === 'status' ? 'desc' : 'asc')
       }
     },
-    [effectiveJiraOrderBy, jiraRemoteQuery]
+    [effectiveJiraOrderBy, jiraResultQuery]
   )
   return Object.assign(model, {
     jiraHasWorkspace,
@@ -244,6 +249,8 @@ export function useTaskPageJiraListState(model: TaskPageLinearViewStateModel) {
     setJiraSearchInput,
     appliedJiraSearch,
     setAppliedJiraSearch,
+    applyTypedJiraSearch,
+    setJiraResultQuery,
     activeJiraPreset,
     setActiveJiraPreset,
     jiraViewMode,
