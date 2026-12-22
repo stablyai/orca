@@ -1,7 +1,7 @@
 // One row of an item's Activity, for every kind (comments, answers, status moves, worker reports): a card
 // whose header is a 20 px avatar, the author's name (or an event's sentence, which starts with it) and
 // the time, and whose body starts flush at the card's padding, in the avatar's column.
-import { createContext, forwardRef, useContext, useMemo } from 'react'
+import { createContext, forwardRef, useContext, useMemo, useState } from 'react'
 import { UserRound } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -96,13 +96,15 @@ export const BotItemActivityCard = forwardRef<HTMLDivElement, CardProps>(
       at,
       tag,
       quiet = false,
-      grows = false,
+      grows: opensGrowing = false,
       children,
       className,
       ...surface
     },
     ref
   ) {
+    // Kept: dropping the wrapper later would rebuild the answer and close what was opened in it.
+    const [grows] = useState(opensGrowing)
     const hasHeader = Boolean(avatar || name || heading || tag)
     return (
       // Opaque under the surface's tint so the Activity rail never shows through.
