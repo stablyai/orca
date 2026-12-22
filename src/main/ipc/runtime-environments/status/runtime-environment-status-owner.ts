@@ -203,6 +203,7 @@ export function createRuntimeEnvironmentStatusOwner(
         clearedInstallationOnRefusal = false
         recordRuntimeEnvironmentUsage(userDataPath, environment.id, {
           runtimeId: response._meta.runtimeId,
+          hostPlatform: response.result.hostPlatform,
           pairedDeviceId: response.result.pairedDeviceId,
           installationId: response.result.hostDescriptor?.installationId ?? null,
           pairingDeviceToken: pairedRuntimeConnectionToken(connection)

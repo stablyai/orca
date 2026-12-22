@@ -36,6 +36,7 @@ struct RootView: View {
         NavigationStack { UpdatesView(model: model) }.tag(WatchTab.updates)
         NavigationStack { UsageView(model: model) }.id(linkVersion).tag(WatchTab.usage)
       }
+      .tabViewStyle(.page)
     }
   }
 

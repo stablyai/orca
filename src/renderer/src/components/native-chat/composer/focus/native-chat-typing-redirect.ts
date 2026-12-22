@@ -1,5 +1,22 @@
 import { keyTokenFromInput } from '../../../../../../shared/keybindings/input-key-identities'
 
+const previews = new Map<string, symbol>()
+
+/** Body focus during a tab preview does not mean the user wants to edit its draft. */
+export function pauseNativeChatRedirect(tabId: string): () => void {
+  const token = Symbol()
+  previews.set(tabId, token)
+  return () => {
+    if (previews.get(tabId) === token) {
+      previews.delete(tabId)
+    }
+  }
+}
+
+export function isNativeChatRedirectPaused(tabId: string): boolean {
+  return previews.has(tabId)
+}
+
 export type KeyboardRedirectEvent = {
   key: string
   code?: string

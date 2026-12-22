@@ -171,7 +171,10 @@ export const BROWSER_ADVANCED_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarg
     path: ['set', 'offline'],
     summary: 'Toggle offline mode',
     usage: 'orca set offline [--state <on|off>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'state', 'worktree']
+    allowedFlags: [...GLOBAL_FLAGS, 'state', 'worktree'],
+    notes: [
+      'If Chromium stays open after an orcad crash, run orca set offline --state off to reconnect or use --state on to keep it offline.'
+    ]
   },
   {
     path: ['set', 'headers'],
