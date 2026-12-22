@@ -12,8 +12,14 @@ import {
   syncSystemCodexResourcesIntoManagedHome
 } from './codex-home-paths'
 
-vi.mock('node:fs', { spy: true })
-vi.mock('node:fs/promises', { spy: true })
+vi.mock('node:fs', async (importOriginal) => {
+  const original = await importOriginal<typeof fs>()
+  return { ...original, realpath: vi.fn(original.realpath) }
+})
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const original = await importOriginal<typeof fsPromises>()
+  return { ...original, realpath: vi.fn(original.realpath) }
+})
 
 function clearRealpathCounts(): void {
   vi.mocked(fsPromises.realpath).mockClear()

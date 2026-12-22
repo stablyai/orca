@@ -184,3 +184,32 @@ it('tracks drifting old-account processes, prunes after observation, and ignores
   cold.track('a')
   expect(d(cold, 'a', 'b')).toEqual([false, false])
 })
+
+it('unblocks stuck state and notifies listeners on first vault read after a pre-read unknown launch', () => {
+  const selection = new AgyAccountSelection()
+  const heard = vi.fn()
+  selection.onChanged(heard)
+  const proc = agyProcess()
+  selection.started(proc)
+  const failed = { key: '?', target: '', failure: 'decryption failed' }
+  selection.prepared(failed)
+  selection.spawned(proc, { sessionId: 'chat', key: '?', prepared: failed })
+  expect(selection.target()).toBeNull()
+
+  // Vault becomes readable with B already selected: notify so idle '?' chats retire.
+  selection.note(vault('b'))
+  expect(selection.target()).toBe('b')
+  expect(heard).toHaveBeenCalledTimes(1)
+
+  // Same recovery when the readable vault has no saved selection: stale pre-read stuck clears.
+  const direct = new AgyAccountSelection()
+  const directHeard = vi.fn()
+  direct.onChanged(directHeard)
+  const directProc = agyProcess()
+  direct.started(directProc)
+  direct.prepared(failed)
+  direct.spawned(directProc, { sessionId: 'chat', key: '?', prepared: failed })
+  direct.note(vault(null))
+  expect(direct.target()).toBe('')
+  expect(directHeard).toHaveBeenCalledTimes(1)
+})

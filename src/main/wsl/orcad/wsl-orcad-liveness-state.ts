@@ -11,8 +11,8 @@ import { WslOrcadReconnectBackoff } from './wsl-orcad-reconnect-backoff'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import type { WslOrcadWatch } from './wsl-orcad-watch'
 import {
-  OrcadLaunchBlockedError,
-  orcadLaunchBlockClearsItself
+  orcadLaunchBlockClearsItself,
+  orcadLaunchBlockedCause
 } from '../../managed-server/activation/orcad-launch-blocked'
 
 /** A ready connection with a held watch re-reads only the running list this often. */
@@ -82,7 +82,7 @@ export type Supervised = {
   /** Withdraws the stop's wait for a running distro, so a stopped or removed host stops asking. */
   cancelDeferral: (() => void) | null
   /** A launch check that can never clear by itself: no background launch until the user or a state change. */
-  launchRefusal: OrcadLaunchBlockedError | null
+  launchRefusal: Error | null
 }
 
 /** The distro's supervised entry, created on first use. */
@@ -137,22 +137,28 @@ export function admitSupervisedConnect(entry: Supervised, background: boolean): 
 }
 
 /**
- * Holds a refusal whose check can never clear by itself (S2, P2…); the next allowed relaunch starts a
- * fresh ladder. A self-clearing check past its retry cap ends only its own ladder, as before.
+ * Holds a refusal whose check can never clear by itself (S2, P2…), as the error the connect met (an
+ * update's deferral keeps its Update/Force hints); the next allowed relaunch starts a fresh ladder.
+ * A self-clearing check past its retry cap ends only its own ladder, as before.
  */
 export function noteSupervisedLaunchRefusal(
   entry: Supervised,
   error: unknown,
   generation: number
 ): void {
+  const blocked = orcadLaunchBlockedCause(error)
   if (
     entry.generation === generation &&
-    error instanceof OrcadLaunchBlockedError &&
-    !error.retry &&
-    !orcadLaunchBlockClearsItself(error.reason)
+    error instanceof Error &&
+    blocked &&
+    !blocked.retry &&
+    !orcadLaunchBlockClearsItself(blocked.reason)
   ) {
+    // Only when the hold starts: a ladder still running must keep counting toward its give-up.
+    if (!entry.launchRefusal) {
+      entry.backoff.reset()
+    }
     entry.launchRefusal = error
-    entry.backoff.reset()
   }
 }
 

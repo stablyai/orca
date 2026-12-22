@@ -10,12 +10,13 @@ import { ConnectorAckReactions } from '../external-conversations/connector-ack-r
 import { rewatchLocal } from '../external-conversations/external-conversation-watch-audiences'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { clearTrailingPatchTimer, dispatchLarkActivityPatch } from './lark-activity-patch'
-import { hasLarkMessageAttachments, prepareLarkInboundMessage } from './lark-attachments'
 import { notifyLarkDispatchFailed } from './lark-bridge-delivery'
 import { isLarkQuotaExceededError } from './lark-http-transport'
 import { isLarkSendPermissionError, type LarkSendOutcome } from './lark-send-permission'
+import { prepareLarkDispatchInput } from './lark-quoted-message'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import { sendLarkFiles } from './lark-outbound-files'
+import { asLarkAsker, noteLarkTurn } from './lark-own-answers'
 import { answerLarkPrompt, handleLarkPromptSeamEvent } from './lark-prompt-delivery'
 import { LarkReplyDrainer } from './lark-reply-drainer'
 import type { LarkRestClient } from './lark-rest-client'
@@ -23,6 +24,7 @@ import type { LarkPendingPrompt, LarkRoutedMessage, LarkRouter } from './lark-ro
 import type { LarkStateStore } from './lark-state-store'
 import { patchLiveStatusCard } from './lark-status-card-patch'
 import { cancelLarkConversation, settleLarkTurnEnd } from './lark-status-card-updater'
+import type { LarkInboundMessageEvent } from './lark-ws-events'
 import {
   bindStatusCardDrainerCallbacks,
   createLarkTurnUi,
@@ -49,6 +51,7 @@ export type LarkBridgeDeps = {
   resolveLocalBotName?: (appId: string) => string | undefined
   resolveActorName?: (appId: string, openId: string) => string
   getRouter: () => LarkRouter
+  getInstallationId?: (appId: string) => string | undefined
   replyJournal?: () => ConnectorReplyJournal | null
   onSendOutcome?: (appId: string, outcome: LarkSendOutcome) => void
   now?: () => number
@@ -62,7 +65,7 @@ export class LarkBridge {
   private readonly now: () => number
   private readonly patchThrottleMs: number
   private readonly turnUi: LarkTurnUi
-  private readonly replyInThreadDisabled = new Set<string>()
+  readonly replyInThreadDisabled = new Set<string>()
   private readonly ackReactions: ConnectorAckReactions<string>
   private readonly drainer: LarkReplyDrainer
   private unwatch: (() => void) | null = null
@@ -142,6 +145,9 @@ export class LarkBridge {
       files
     })
 
+  asAsker = (event: LarkInboundMessageEvent): Promise<LarkInboundMessageEvent> =>
+    asLarkAsker(event, this.deps.getClient(event.appId))
+
   /** The message is already marked seen, so a redelivery is ignored: a failure is said, not silent. */
   dispatchInbound(routed: LarkRoutedMessage): Promise<void> {
     return this.dispatch(routed).catch(async (error: unknown) => {
@@ -162,20 +168,14 @@ export class LarkBridge {
     if (!seam || !client) {
       return
     }
-    let text = routed.text
-    let images: string[] = []
-    if (hasLarkMessageAttachments(routed.event.msgType, routed.event.content)) {
-      const prepared = await prepareLarkInboundMessage({
-        client,
-        event: routed.event,
-        text,
-        agent: routed.bot.agent,
-        ensureChat: () => this.deps.host().chat?.ensure()
-      })
-      if (!prepared.text) {
-        return
-      }
-      ;({ text, images } = prepared)
+    const prepared = await prepareLarkDispatchInput({
+      ...this.deps,
+      client,
+      routed,
+      ensureChat: () => this.deps.host().chat?.ensure()
+    })
+    if (!prepared) {
+      return
     }
     const { appId } = routed.app
     const { messageId } = routed.event
@@ -213,8 +213,7 @@ export class LarkBridge {
       containerId,
       externalId,
       routed,
-      text,
-      images,
+      ...prepared,
       existingThread,
       timeoutMs: this.deps.topicHistoryTimeoutMs,
       now: this.now
@@ -269,6 +268,7 @@ export class LarkBridge {
     }
     if (event.kind === 'turn-started') {
       this.turnUi.bindTurnId(externalId, event.at, event.deliveryId)
+      noteLarkTurn(externalId, event, this.turnUi.turns.get(externalId))
     }
     const client = this.deps.getClient(parsed.appId)
     if (

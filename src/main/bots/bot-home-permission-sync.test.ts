@@ -418,4 +418,104 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
       setStructuredAgentSessionHost(null)
     }
   })
+
+  it("moves a Default bot's recorded group seats with the default and the owner's pick, never widening an unrecorded one", async () => {
+    const follow = 'bot-group-member-follow'
+    const unseenTight = 'bot-group-member-unseen-tight'
+    const unseenDefault = 'bot-group-member-unseen-default'
+    const seat = (permissionMode: string) => ({
+      provider: 'claude',
+      permissionMode,
+      lease: { runtimeFence: null }
+    })
+    const records = new Map([
+      [follow, seat('ask')],
+      [unseenTight, seat('ask')],
+      [unseenDefault, seat('auto')]
+    ])
+    const host = {
+      deps: {
+        store: {
+          readOnly: false,
+          deletedChats: { hasSession: () => false },
+          isSessionUnreadable: () => false,
+          getRecord: (id: string) => records.get(id)
+        }
+      },
+      mutations: {
+        setOption: async (
+          _caller: unknown,
+          params: { envelope: { sessionId: string }; value: string }
+        ) => {
+          records.get(params.envelope.sessionId)!.permissionMode = params.value
+          return { ok: true }
+        }
+      }
+    }
+    const { permissionMode: _pinned, ...baseBot } = makeTestBot({
+      id: 'bot-g',
+      agent: 'claude',
+      chatSessionId: null
+    })
+    let saved: Bot = { ...baseBot, homePermissionFollowed: { [follow]: 'ask' } }
+    const member = (sessionId: string) => ({ botId: saved.id, sessionId })
+    const group = {
+      members: [member(follow), member(unseenTight)],
+      threads: [{ members: [member(unseenDefault)] }]
+    }
+    const runtime = {
+      bots: {
+        list: () => [saved],
+        update: async (_id: string, edit: BotHostUpdates | ((c: Bot) => BotHostUpdates | null)) => {
+          const u = typeof edit === 'function' ? edit(saved) : edit
+          saved = u ? { ...applyBotUpdates(saved, u), updatedAt: saved.updatedAt + 1 } : saved
+          return saved
+        },
+        setHomePermissionFollowed: async (byBot: ReadonlyMap<string, BotHomeFollowChanges>) => {
+          const changes = byBot.get(saved.id)
+          saved = changes
+            ? { ...saved, homePermissionFollowed: homesFollowed(saved, changes) }
+            : saved
+        }
+      },
+      ensureStructuredAgentSessionHost: async () => undefined,
+      requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'auto' }) }),
+      getExistingOrchestrationDbForReceipts: () => ({
+        botGroupStorageState: () => 'populated',
+        listBotGroups: () => [group],
+        listLegacyBotGroups: () => []
+      })
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host subset the sync reads.
+    setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
+    const sync = () =>
+      syncDefaultBotHomePermissions(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime subset the sync reads.
+        runtime as unknown as Parameters<typeof syncDefaultBotHomePermissions>[0]
+      )
+    try {
+      await sync()
+      expect(records.get(follow)?.permissionMode).toBe('auto')
+      // A seat from before seats were followed may hold an unrecorded pick: it is kept, never widened.
+      expect(records.get(unseenTight)?.permissionMode).toBe('ask')
+      expect(saved.homePermissionFollowed).toEqual({
+        [follow]: 'auto',
+        [unseenTight]: 'picked',
+        [unseenDefault]: 'auto'
+      })
+      await sync()
+      expect(records.get(unseenTight)?.permissionMode).toBe('ask')
+
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RpcContext subset exercised by updateBot.
+      const owner = { runtime } as unknown as RpcContext
+      await updateBot({ botId: saved.id, updates: { permissionMode: 'full-access' } }, owner)
+      expect([...records.values()].map((record) => record.permissionMode)).toEqual([
+        'full-access',
+        'full-access',
+        'full-access'
+      ])
+    } finally {
+      setStructuredAgentSessionHost(null)
+    }
+  })
 })

@@ -9,7 +9,7 @@ import type { RelayHello } from '../../../packages/relay-contract/src/credential
 import { RELAY_CLOSE_CODE } from '../../../packages/relay-contract/src/close-codes'
 import { RELAY_PROTOCOL_LIMITS } from '../../../packages/relay-contract/src/protocol-limits'
 import { SPLICE_SLOTS, makeConnId, parseConnId } from './splice-slot'
-import type { CredentialReservation } from './edge-backend'
+import { INVITE_BUSY, type CredentialReservation } from './edge-backend'
 import { b64url } from './bytes'
 import { metric } from './metrics'
 import { HostRelayControl } from './host-relay-control'
@@ -56,12 +56,13 @@ export abstract class HostRelayPhones extends HostRelayControl {
 
   // Phone presented relay-auth to its splice object. Same order and answers as a cell
   // (host-session-registry acceptClient): one device read for a resume token, else the invite/
-  // reservation path; a refused token is 4401; a missing seat is 4409 when the assignment names
-  // another cell, else 4404; a full host is 4429. Database failures answer 4503, never 4401.
+  // reservation path; a refused token is 4401; a valid invite between tries is 4429; a missing seat is
+  // 4409 when the assignment names another cell, else 4404; a full host is 4429. Database failures
+  // answer 4503, never 4401.
   async authorizePhone(connId: string, credentialToken: string, e2eeHello?: string): Promise<AuthorizeResult> {
     const hostId = parseConnId(connId)?.relayHostId
     if (!hostId) { return { ok: false, code: RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL } }
-    let reservation: CredentialReservation | null
+    let reservation: CredentialReservation | typeof INVITE_BUSY | null
     try {
       const found = await this.backend.lookupResume(hostId, credentialToken)
       if (found.outcome === 'refused') { return { ok: false, code: RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL } }
@@ -71,6 +72,7 @@ export abstract class HostRelayPhones extends HostRelayControl {
       return { ok: false, code: RELAY_CLOSE_CODE.DRAINING }
     }
     if (!reservation) { return { ok: false, code: RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL } }
+    if (reservation === INVITE_BUSY) { return { ok: false, code: RELAY_CLOSE_CODE.LIMIT_EXCEEDED } }
     // A keepalive host may have died unnoticed (no alarm watches an idle one): probe it first.
     await this.probeSilentControls()
     const control = this.activeControl()

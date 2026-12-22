@@ -5,7 +5,7 @@ import type {
 } from '../agent-session/journal/agent-session-journal-types'
 import type { BotGroupMessage } from './bot-group-schema'
 
-type GroupJournal = {
+export type GroupJournal = {
   items: readonly AgentJournalRenderItem[]
   submissions: readonly AgentJournalSubmission[]
 }
@@ -46,6 +46,8 @@ export type BotGroupTurnStretch = {
   continuedBy?: string
   /** Steered into a turn its opener keeps: only that turn's row, for whether it still works. */
   openerKeepsTurn?: true
+  /** Orca is carrying on an answer that had ended, so its saved end no longer holds. */
+  carryingOn?: true
 }
 
 type TurnTakeover = { operationId: string; at: number }
@@ -108,6 +110,23 @@ export function takeoverStretch(
     items: rows.filter((row, at) => row.itemId === turnItemId || (at >= from && at < to)),
     ...(next ? { continuedBy: next.operationId } : {})
   }
+}
+
+/** A cut answer carried on in Orca's own later turn: that turn's end, without the failure it got past. */
+export function carriedOnStretch(
+  cut: BotGroupTurnStretch,
+  rows: readonly AgentJournalRenderItem[]
+): BotGroupTurnStretch {
+  const turn = rows.find((item) => item.body.kind === 'turn')
+  const before = cut.items.filter(
+    ({ body }) => body.kind !== 'turn' && !(body.kind === 'status' && body.failure)
+  )
+  return turn?.body.kind === 'turn'
+    ? {
+        items: [...before, ...rows],
+        ...(turn.body.state === 'running' ? { carryingOn: true as const } : {})
+      }
+    : cut
 }
 
 export function rowsOfTurn(snapshot: GroupJournal, turnItemId: string): AgentJournalRenderItem[] {

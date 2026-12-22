@@ -1,3 +1,4 @@
+import { pluginCatalogGitCopy } from '../presentation/plugin-catalog-git-copy'
 import { memo } from 'react'
 import { pluginBlockCopy } from '../presentation/plugin-block-copy'
 import { AlertTriangle, CircleAlert } from 'lucide-react'
@@ -232,6 +233,7 @@ export function PluginCatalogSourceNotices({
   const t = useTranslate()
   const listedSources = new Set(catalog.listings.map((listing) => listing.marketplaceSourceId))
   const notices = catalog.sources.flatMap((source) => {
+    const gitHelp = pluginCatalogGitCopy(source.error, t)
     const name = source.marketplace?.name ?? source.source.url
     if (source.error && !listedSources.has(source.id)) {
       return [
@@ -243,10 +245,13 @@ export function PluginCatalogSourceNotices({
             'Couldn’t load {{value0}}.',
             { value0: name }
           )}
-          body={t(
-            'auto.components.settings.PluginManager.sourceFailedBody',
-            'Your installed plugins keep working.'
-          )}
+          body={
+            gitHelp ??
+            t(
+              'auto.components.settings.PluginManager.sourceFailedBody',
+              'Your installed plugins keep working.'
+            )
+          }
           actions={
             <>
               <Button variant="ghost" size="xs" onClick={() => void catalog.refresh()}>
@@ -271,13 +276,14 @@ export function PluginCatalogSourceNotices({
             { value0: name }
           )}
           body={
-            source.marketplace
+            gitHelp ??
+            (source.marketplace
               ? t(
                   'auto.components.settings.PluginManager.sourceStaleBody',
                   'Showing the copy from {{value0}}.',
                   { value0: formatUiShortTimeAgo(source.marketplace.fetchedAt, intlLocale) }
                 )
-              : ''
+              : '')
           }
           actions={
             <Button variant="ghost" size="xs" onClick={() => void catalog.refresh()}>

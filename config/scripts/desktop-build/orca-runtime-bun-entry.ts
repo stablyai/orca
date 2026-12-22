@@ -3,6 +3,9 @@ import {
   isOrcaInternalChildName,
   ORCA_INTERNAL_CHILD_FLAG
 } from '../../../src/shared/runtime/orcad-internal-child'
+import { enableZodJitlessForBunAot } from '../../../src/shared/schema/lazy-zod-schema'
+
+enableZodJitlessForBunAot()
 
 async function runCli(args: readonly string[]): Promise<void> {
   process.argv = [process.argv[0] ?? process.execPath, process.execPath, ...args]
@@ -31,6 +34,10 @@ async function bootDesktopBunAotRuntime(): Promise<void> {
     if (childName === 'cli') {
       await runCli(remainingArgs)
       return
+    }
+    // Bun reads BUN_OPTIONS before JS starts; clear our internal --smol marker on non-CLI internal children only.
+    if (process.env.BUN_OPTIONS === '--smol') {
+      delete process.env.BUN_OPTIONS
     }
     const { dispatchOrcadInternalMainChild } =
       await import('../orcad-distribution/server-bundle/orcad-internal-child-dispatch')

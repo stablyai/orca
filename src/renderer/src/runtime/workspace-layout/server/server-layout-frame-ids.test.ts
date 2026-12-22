@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createServerLayoutFrameTranslator } from './server-layout-frame-ids'
 import { provideServerLayoutApplyRoutes } from './server-layout-apply-routes'
 import { serverLayoutApplyFor } from './server-layout-apply'
+import { createServerLayoutApplyRoute } from './server-layout-stream-policy'
 import { ownedEditorFileId } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
 import { applyLayoutCommand } from '../../../../../shared/workspace-layout/workspace-layout-commands'
 import type { WorkspaceLayoutModel } from '../../../../../shared/workspace-layout/workspace-layout-model'
@@ -104,11 +105,55 @@ describe('server layout frames: a bound server pane whose handle has not arrived
   })
 })
 
-describe('server layout apply routing: clearEditorFileUntitled', () => {
+describe('server layout apply routing', () => {
   let stopRoute: (() => void) | null = null
   afterEach(() => {
     stopRoute?.()
     stopRoute = null
+  })
+
+  it('cannot move a replacement terminal when a pane rebinds during the drag', () => {
+    const translator = createServerLayoutFrameTranslator(ENV)
+    const anchor = '22222222-2222-4222-8222-222222222222'
+    const publish = (pty: string, handle: string) =>
+      translator.translate({
+        type: 'workspace',
+        key: WT,
+        layout: serverLayout([
+          serverTerminalTab('source', LEAF_ID, pty, 1, handle),
+          serverTerminalTab('target', anchor, 'shell', 2, 'term_2')
+        ])
+      })
+    publish('running', 'term_1')
+    const capabilities: string[] = []
+    stopRoute = provideServerLayoutApplyRoutes(ENV, (worktreeId) =>
+      createServerLayoutApplyRoute({
+        environmentId: ENV,
+        worktreeId,
+        translator,
+        capabilities,
+        redraw: () => {}
+      })
+    )
+    const drop = () =>
+      serverLayoutApplyFor(ENV, WT, {
+        type: 'movePaneToTab',
+        tabId: toWebTerminalSurfaceTabId('source'),
+        targetTabId: toWebTerminalSurfaceTabId('target'),
+        leafId: LEAF_ID,
+        targetLeafId: anchor,
+        expectedPtyId: toRemoteRuntimePtyId('term_1', ENV),
+        side: 'right'
+      })
+    expect(drop()).toBeNull()
+    capabilities.push('layout.movePaneToTab.v1')
+    expect(drop()?.command).toMatchObject({
+      tabId: 'source',
+      targetTabId: 'target',
+      expectedPtyId: 'running'
+    })
+    publish('replacement', 'term_3')
+    expect(drop()).toBeNull()
   })
 
   it('routes Keep name to the paired server under the server’s unowned file id and clears server flags', () => {
@@ -418,5 +463,35 @@ describe('server layout apply routing: clearEditorFileUntitled', () => {
     const ws = delta.type === 'records' ? delta.workspaces[0] : undefined
     expect(ws?.change === 'records' && ws.workspace?.browserPagesByWorkspace).toBeUndefined()
     expect(translator.serverLayout(WT)?.browserPagesByWorkspace).toBeUndefined()
+  })
+})
+
+describe('server layout apply routing: a preview open names draft-holding previews', () => {
+  let stopRoute: (() => void) | null = null
+  afterEach(() => {
+    stopRoute?.()
+    stopRoute = null
+  })
+
+  it('sends them under the server tab ids, dropping tabs the server never held', () => {
+    stopRoute = provideServerLayoutApplyRoutes(ENV, (worktreeId) =>
+      worktreeId === WT
+        ? {
+            environmentId: ENV,
+            serverTabId: (id) => (id === 'desktop-tab-a' ? 'server-tab-a' : null),
+            desktopTabId: (id) => id,
+            redraw: () => {}
+          }
+        : null
+    )
+    const routed = serverLayoutApplyFor(ENV, WT, {
+      type: 'openEditorTab',
+      tabId: 'tab-b',
+      fileId: ownedEditorFileId('/work/b.ts', WT, ENV),
+      contentType: 'editor',
+      preview: true,
+      dirtyTabIds: ['desktop-tab-a', 'unknown']
+    })
+    expect(routed?.command).toMatchObject({ dirtyTabIds: ['server-tab-a'] })
   })
 })

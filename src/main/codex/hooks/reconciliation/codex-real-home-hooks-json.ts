@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { rethrowFileWriteError } from '../../../filesystem/file-write-error'
 import { mkdirSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
 import {
@@ -49,15 +50,18 @@ export class HooksJsonChangedError extends Error {
   }
 }
 
-export function readRealHomeHooksFileProblem(): string | null {
+export function readRealHomeHooksFileProblem(): { detail: string; unparsable: boolean } | null {
   const hooksJsonPath = getRealHomeHooksJsonPath()
-  const { raw, config } = readHooksJsonWithRaw(hooksJsonPath)
+  const { raw, config, unparsable } = readHooksJsonWithRaw(hooksJsonPath)
   if (raw === null) {
     return null
   }
   return isAddableHooksFile(config)
     ? null
-    : `Orca cannot add its hook to ${hooksJsonPath}, so Orca shows no status for ~/.codex`
+    : {
+        detail: `Orca cannot add its hook to ${hooksJsonPath}, so Orca shows no status for ~/.codex`,
+        unparsable: unparsable === true
+      }
 }
 
 // Reject shapes Codex skips so adding Orca hooks cannot clobber unsupported user data.
@@ -112,5 +116,9 @@ export function backupRealHomeHooksJsonOnce(backupPath: string, previousRaw: str
   }
   // Backup failure must prevent real-home mutation and retain the managed lane.
   mkdirSync(dirname(backupPath), { recursive: true })
-  writeFileAtomically(backupPath, previousRaw, { mode: 0o600 })
+  try {
+    writeFileAtomically(backupPath, previousRaw, { mode: 0o600 })
+  } catch (error) {
+    rethrowFileWriteError(error, backupPath)
+  }
 }
