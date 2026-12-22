@@ -1,4 +1,7 @@
 import type { AgentSessionOptionChoice } from '../../agent-session-wire'
+import type { ModelChoiceGroup } from './model-choice-group'
+
+export type { ModelChoiceGroup }
 
 export type AgentSessionModelOption = {
   resolvedModel?: string | null
@@ -6,6 +9,8 @@ export type AgentSessionModelOption = {
   id: string
   label: string
   description?: string
+  /** Provider/select group the agent placed this model under; absent for a flat list. */
+  group?: ModelChoiceGroup
   isDefault: boolean
   /** A running model its listing lacks; never folded, nor counted when folding listed rows. */
   runningOnly?: true

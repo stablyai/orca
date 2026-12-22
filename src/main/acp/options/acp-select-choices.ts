@@ -7,10 +7,11 @@ import {
 } from '../generated/acp-protocol.generated'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import { isAgentSessionInteractionMode } from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
+import type { ModelChoiceGroup } from '../../../shared/agent-session/options/model-catalog/model-choice-group'
 
 type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
 
-type GroupedSelectChoice = SessionConfigSelectOption & { groupName?: string }
+type GroupedSelectChoice = SessionConfigSelectOption & { groupId?: string; groupName?: string }
 
 function acpGroupedSelectChoices(option: SelectOption): GroupedSelectChoice[] {
   const choices: GroupedSelectChoice[] = []
@@ -18,7 +19,11 @@ function acpGroupedSelectChoices(option: SelectOption): GroupedSelectChoice[] {
     const group = SessionConfigSelectGroupSchema.safeParse(entry)
     if (group.success) {
       choices.push(
-        ...group.data.options.map((choice) => ({ ...choice, groupName: group.data.name }))
+        ...group.data.options.map((choice) => ({
+          ...choice,
+          groupId: group.data.group,
+          groupName: group.data.name
+        }))
       )
       continue
     }
@@ -31,10 +36,17 @@ function acpGroupedSelectChoices(option: SelectOption): GroupedSelectChoice[] {
 }
 
 export function acpSelectChoices(option: SelectOption): SessionConfigSelectOption[] {
-  return acpGroupedSelectChoices(option).map(({ groupName: _groupName, ...choice }) => choice)
+  return acpGroupedSelectChoices(option).map(
+    ({ groupId: _groupId, groupName: _groupName, ...choice }) => choice
+  )
 }
 
-type ListedModelChoice = { id: string; label: string; description?: string }
+type ListedModelChoice = {
+  id: string
+  label: string
+  description?: string
+  group?: ModelChoiceGroup
+}
 
 function uniqueListedModels(rows: readonly ListedModelChoice[]): ListedModelChoice[] {
   const byId = new Map<string, ListedModelChoice>()
@@ -60,7 +72,10 @@ function disambiguateGroupedModelLabels(
       choice.groupName && (nameCounts.get(choice.name) ?? 0) > 1
         ? `${choice.name} (${choice.groupName})`
         : choice.name,
-    ...(choice.description ? { description: choice.description } : {})
+    ...(choice.description ? { description: choice.description } : {}),
+    ...(choice.groupId
+      ? { group: { id: choice.groupId, label: choice.groupName ?? choice.groupId } }
+      : {})
   }))
 }
 

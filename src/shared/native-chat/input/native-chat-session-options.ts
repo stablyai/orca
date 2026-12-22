@@ -1,4 +1,5 @@
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
+import type { ModelChoiceGroup } from '../../agent-session/options/model-catalog/model-choice-group'
 import type {
   AgentCliChannelLag,
   AgentCliManualUpdate,
@@ -11,6 +12,8 @@ export type SessionOptionValue = string | boolean
 export type SessionOptionSelectChoice = {
   value: string
   label: string
+  /** Provider/select group heading this choice belongs to; absent for a flat list. */
+  group?: ModelChoiceGroup
   /** Text for a compact segment; `label` stays its accessible name. */
   shortLabel?: string
   description?: string

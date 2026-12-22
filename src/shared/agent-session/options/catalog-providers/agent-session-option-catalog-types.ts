@@ -1,5 +1,6 @@
 import type { AgentChoiceCliForm } from '../../../agent-launch/choices/agent-launch-choices'
 import type { AgentType } from '../../../agent-status/contracts/agent-status-types'
+import type { ModelChoiceGroup } from '../model-catalog/model-choice-group'
 import type {
   SessionOptionDescriptor,
   SessionOptionSelectChoice,
@@ -52,6 +53,8 @@ export type CatalogModel = {
   id: string
   label: string
   description?: string
+  /** Provider/select group heading this model belongs to. */
+  group?: ModelChoiceGroup
   isDefault?: boolean
   /** The model this listed row runs (Claude's alias `opus` → `claude-opus-5-5`), where the host's listing states it. */
   resolvedModel?: string
