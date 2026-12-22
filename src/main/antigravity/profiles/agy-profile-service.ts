@@ -89,7 +89,7 @@ export function profileService(backend: (home: string) => host.AntigravityCreden
 }
 export const profileIds = async () => (await readState()).byId
 type Row = profiles.ProfileAccounts['accounts'][number]
-import { rejectedProfiles as rejected, forgetChallenge } from './agy-launch-selection'
+import { rejectedProfiles as rejected } from './agy-launch-selection'
 const personal = (row: Row) =>
   !row.needsReauth && ['consumer', 'oauth-personal', ''].includes(row.authMethod)
 export async function profileBackups(paused: ReadonlySet<string>, now: number, ok = () => true) {
@@ -180,13 +180,12 @@ export function selectAfterLimit(group: Group, now: () => number, revision?: str
   }
 }
 export async function profileSignedOut(id: string, at: number) {
-  const { locked, load, ledgerAt } = store()
+  const { locked, load, update } = store()
   return locked(async (file) => {
     const state = await load()
     const row = state && profiles.selectedRow(state)
     const valid = row?.id === id && !row.needsReauth && row.updatedAt <= at && Number.isFinite(at)
-    if (valid) {
-      await ledgerAt(file, state!, { id, at })
+    if (valid && (await update(file, state!, { id, at, accepted: false }))) {
       usage.profileAuthChanged(id)
     }
     return valid
@@ -230,7 +229,7 @@ async function retire(state: profiles.ProfileAccounts, rows: Row[], explicit = f
       idle(id)
       void (retiring && fenced.set(id, retiring))
       await paths.withAntigravityProfileLock(dir, () => withProfileLock(dirname(dir), dir, clean))
-      forgetChallenge(dir)
+      usage.forgetChallenge(dir)
       done.add(id)
     } catch (error) {
       assert(!explicit, error instanceof Error ? error : String(error))

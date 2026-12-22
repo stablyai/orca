@@ -688,21 +688,18 @@ it('drops a computer login answer when a saved account is picked during detectio
   expect(detected.agySignedOut).toBe(false)
 })
 
-it('keeps a rejection until a later reply or a fresh login on the same account', async () => {
+it('keeps a rejection until a fresh login on the same account', async () => {
   const { profileSignedOut } = await import('./agy-profile-service')
-  const { profileAccepted } =
-    await import('../../rate-limits/providers/antigravity/antigravity-profile-usage')
   const { selectedAgySignIn } = await import('./agy-launch-selection')
   const { home, add } = await terminalFixture()
   const dir = await add('a', 1)
   const read = () => selectedAgySignIn(home)
   await profileSignedOut('a', 3)
   expect(await read()).toBe('signedOut')
-  await profileAccepted('a', 1, 2)
-  expect(await read()).toBe('signedOut')
-  await profileAccepted('a', 1, 4)
-  expect(await read()).toBe('signedIn')
+  const { antigravityChatSignIn } = await import('../antigravity-chat-account')
+  const before = antigravityChatSignIn.get().revision
   await profileSignedOut('a', 5)
+  expect(antigravityChatSignIn.get().revision).toBe(before)
   const login = await profileAccounts().login('a')
   const file = join(dir, 'antigravity-cli', token)
   await fs.writeFile(file, credential('a', 2))
