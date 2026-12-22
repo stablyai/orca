@@ -159,3 +159,28 @@ it('grades a named session by the name that matched, not only by its index title
     await index.close()
   }
 })
+
+it('quotes the message itself when only a piece of one of its words matches', async () => {
+  const index = await openSessionSearchHarness('ss-prose-snippet')
+  try {
+    addSyntheticSession(index.db, {
+      id: 1,
+      text: 'Moved useSessionStore into src/auth/session-store.ts to fix the login.'
+    })
+    const snippet = (query: string): string | undefined =>
+      index.engine.search({ query }).hits[0]?.evidence?.snippet
+
+    expect(snippet('login')).toBe(
+      'Moved useSessionStore into src/auth/session-store.ts to fix the [[login.]]'
+    )
+    expect(snippet('session')).toBe(
+      'Moved [[useSessionStore]] into [[src/auth/session-store.ts]] to fix the login.'
+    )
+    // The path holds the whole file name, so the hook that shares two pieces stays unmarked.
+    expect(snippet('session-store.ts')).toBe(
+      'Moved useSessionStore into [[src/auth/session-store.ts]] to fix the login.'
+    )
+  } finally {
+    await index.close()
+  }
+})
