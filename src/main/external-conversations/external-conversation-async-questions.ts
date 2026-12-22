@@ -19,7 +19,35 @@ import { connectorWireId } from './external-conversation-wire-id'
 const claimedAsync = new WeakMap<ConversationChat, Map<string, string>>()
 const restoredAsync = new WeakMap<ConversationChat, Map<string, AgentSessionAwaitedQuestion>>()
 const warmedChats = new WeakSet<ConversationChat>()
+const WARM_TIMEOUT_MS = 2_000
 const optionWireId = (index: number): string => String(index + 1)
+
+function raceAbort<T>(
+  promise: Promise<T>,
+  signal: AbortSignal,
+  onError?: () => void
+): Promise<T | null> {
+  if (signal.aborted) {
+    return Promise.resolve(null)
+  }
+  return new Promise((resolve) => {
+    const onAbort = () => resolve(null)
+    signal.addEventListener('abort', onAbort, { once: true })
+    void promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      () => {
+        signal.removeEventListener('abort', onAbort)
+        if (!signal.aborted) {
+          onError?.()
+        }
+        resolve(null)
+      }
+    )
+  })
+}
 
 export function isAsyncQuestionPrompt(
   prompt: Pick<PendingPrompt, 'kind'> & { outlivesTurn?: true }
@@ -116,13 +144,6 @@ export async function warmCloudAsyncQuestions(
   store: ExternalConversationLinkStore,
   signal: AbortSignal
 ): Promise<void> {
-  const chat = signal.aborted
-    ? null
-    : (currentChat(host.chat) ?? (await host.chat?.ensure().catch(() => null)))
-  if (!chat || warmedChats.has(chat) || signal.aborted) {
-    return
-  }
-  warmedChats.add(chat)
   const ids = [
     ...new Set(
       [...allLinks(store)].flatMap(({ link: l }) =>
@@ -130,40 +151,55 @@ export async function warmCloudAsyncQuestions(
       )
     )
   ]
-  if (ids.length === 0) {
+  if (ids.length === 0 || signal.aborted) {
     return
   }
-  const deadline = AbortSignal.any([signal, AbortSignal.timeout(2_000)])
-  const found = new Map<string, AgentSessionAwaitedQuestion>()
-  let next = 0
+  const timeout = new AbortController()
+  const timer = setTimeout(() => timeout.abort(), WARM_TIMEOUT_MS)
+  const deadline = AbortSignal.any([signal, timeout.signal])
   let done = 0
   let failed = 0
-  await Promise.all(
-    Array.from({ length: Math.min(4, ids.length) }, async () => {
-      while (!deadline.aborted && next < ids.length) {
-        const sid = ids[next++]!
-        const q = await readOpenAsyncQuestion(
-          chat,
-          sid,
-          deadline,
-          () => void (!deadline.aborted && failed++)
-        )
-        if (q && !chat.publishedWork?.(sid)) {
-          found.set(sid, q)
-        }
-        if (!deadline.aborted) {
-          done++
-        }
+  try {
+    const chat =
+      currentChat(host.chat) ??
+      (host.chat ? await raceAbort(host.chat.ensure(), deadline, () => void failed++) : null)
+    if (chat && warmedChats.has(chat)) {
+      return
+    }
+    if (chat && !deadline.aborted) {
+      warmedChats.add(chat)
+      const found = new Map<string, AgentSessionAwaitedQuestion>()
+      let next = 0
+      await Promise.all(
+        Array.from({ length: Math.min(4, ids.length) }, async () => {
+          while (!deadline.aborted && next < ids.length) {
+            const sid = ids[next++]!
+            const q = await readOpenAsyncQuestion(
+              chat,
+              sid,
+              deadline,
+              () => void (!deadline.aborted && failed++)
+            )
+            if (q && !chat.publishedWork?.(sid)) {
+              found.set(sid, q)
+            }
+            if (!deadline.aborted) {
+              done++
+            }
+          }
+        })
+      )
+      if (found.size > 0) {
+        restoredAsync.set(chat, found)
       }
-    })
-  )
-  if (found.size > 0) {
-    restoredAsync.set(chat, found)
-  }
-  if (!signal.aborted && (done < ids.length || failed > 0)) {
-    console.warn(
-      `[connectors] startup async question warm incomplete (${done}/${ids.length}, errors=${failed})`
-    )
+    }
+    if (!signal.aborted && (done < ids.length || failed > 0)) {
+      console.warn(
+        `[connectors] startup async question warm incomplete (${done}/${ids.length}, errors=${failed})`
+      )
+    }
+  } finally {
+    clearTimeout(timer)
   }
 }
 

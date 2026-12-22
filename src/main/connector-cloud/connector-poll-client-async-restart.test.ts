@@ -336,8 +336,9 @@ describe('ConnectorPollClient real restart start order for async questions', () 
     }
   })
 
-  it('skips the journal query completely when there are no Slack or Discord links', async () => {
+  it('does not start the chat host or query SQLite on startup when there are no Slack or Discord links', async () => {
     const root = mkdtempSync(join(tmpdir(), 'orca-no-cloud-links-'))
+    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-no-cloud-outbox-'))
     const journalDb = await openTestAgentSessionDatabase(root)
     const db = new OrchestrationDb(':memory:')
     const tgLink: ExternalConversationLink = {
@@ -347,7 +348,7 @@ describe('ConnectorPollClient real restart start order for async questions', () 
       sessionId: 'sess-only-tg',
       agent: 'codex',
       place: 'DM',
-      createdAt: 1_000,
+      createdAt: RECENT_LINK_AT,
       bot: { kind: 'bot', botId: 'bot-1' }
     }
     const folder = { id: FOLDER_ID, externalConversations: [tgLink] }
@@ -367,8 +368,9 @@ describe('ConnectorPollClient real restart start order for async questions', () 
       readStatusSummary: () => undefined,
       publishedWork: () => undefined
     } as unknown as ConversationChat
+    const ensureSpy = vi.fn(async () => chat)
     const host: ExternalConversationHost = {
-      chat: { current: () => chat, ensure: async () => chat, onChanged: () => () => {} },
+      chat: { current: () => null, ensure: ensureSpy, onChanged: () => () => {} },
       bots: {
         refusal: () => null,
         open: async () => ({ worktreeId: WORKSPACE_ID, sessionId: 'sess-only-tg', agent: 'codex' }),
@@ -383,13 +385,110 @@ describe('ConnectorPollClient real restart start order for async questions', () 
       onAgentPaneChange: () => () => {},
       promptsAudience: () => true
     })
+    const fake = new FakeConnectorCloud()
+    fake.features = ['prompts.audience']
+    const wake = new FakeWakeSockets()
+    const client = new ConnectorPollClient({
+      transport: new ConnectorAccountTransport(fake.origin, fake.mintFor('ada'), fake.fetch),
+      events: new ConnectorTurnEvents(userDataPath, 'ada'),
+      seam,
+      machine: { ...fakeMachine(() => fakeSeam()), conversationHost: () => host },
+      random: () => 0.5,
+      wakeSocketFactory: wake.factory
+    })
     try {
-      await seam.warmCloudPrompts(host)
+      client.start()
+      await vi.waitFor(() => {
+        expect(sentEvents(fake).some((e) => e.kind === 'snapshot')).toBe(true)
+      })
+      expect(ensureSpy).not.toHaveBeenCalled()
       expect(pointSpy).not.toHaveBeenCalled()
     } finally {
+      client.stop()
       seam.dispose('connectors_disabled')
+      await ConnectorTurnEvents.settled()
       await closeTestAgentSessionDatabase(root)
       rmSync(root, { recursive: true, force: true })
+      rmSync(userDataPath, { recursive: true, force: true })
+      db.close()
+    }
+  })
+
+  it('bounds a hanging chat host ensure() to at most 2 seconds before connecting', async () => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance'],
+      now: 1_800_000_000_000
+    })
+    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-hanging-ensure-outbox-'))
+    const db = new OrchestrationDb(':memory:')
+    const slackLink: ExternalConversationLink = {
+      source: 'slack',
+      externalId: 'T1:C1:1700.9:U1',
+      paneKey: chatPaneKey('sess-hang'),
+      sessionId: 'sess-hang',
+      agent: 'codex',
+      place: 'Demo',
+      createdAt: RECENT_LINK_AT,
+      bot: { kind: 'bot', botId: 'bot-hang-1' }
+    }
+    const folder = { id: FOLDER_ID, externalConversations: [slackLink] }
+    const store: ExternalConversationLinkStore = {
+      getWorktreeMeta: () => undefined,
+      setWorktreeMeta: () => {},
+      getRepos: () => [],
+      getAllWorktreeMeta: () => ({}),
+      getFolderWorkspaces: () => [folder],
+      getFolderWorkspace: (id) => (id === FOLDER_ID ? folder : undefined),
+      updateFolderWorkspace: () => {}
+    }
+    const ensureSpy = vi.fn(() => new Promise<ConversationChat>(() => {}))
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const host: ExternalConversationHost = {
+      chat: { current: () => null, ensure: ensureSpy, onChanged: () => () => {} },
+      bots: {
+        refusal: () => null,
+        open: async () => ({ worktreeId: WORKSPACE_ID, sessionId: 'sess-hang', agent: 'codex' }),
+        workLinks: async () => []
+      }
+    }
+    const seam = new ExternalConversationSeam({
+      store,
+      receipts: new DeliveryReceipts(() => db),
+      onWorkspaceRemoved: () => () => {},
+      readHookRow: () => null,
+      onAgentPaneChange: () => () => {},
+      promptsAudience: () => true
+    })
+    const fake = new FakeConnectorCloud()
+    fake.features = ['prompts.audience']
+    const wake = new FakeWakeSockets()
+    const client = new ConnectorPollClient({
+      transport: new ConnectorAccountTransport(fake.origin, fake.mintFor('ada'), fake.fetch),
+      events: new ConnectorTurnEvents(userDataPath, 'ada'),
+      seam,
+      machine: { ...fakeMachine(() => fakeSeam()), conversationHost: () => host },
+      random: () => 0.5,
+      wakeSocketFactory: wake.factory
+    })
+    try {
+      client.start()
+      await vi.advanceTimersByTimeAsync(1_900)
+      expect(ensureSpy).toHaveBeenCalledTimes(1)
+      expect(sentEvents(fake).some((e) => e.kind === 'snapshot')).toBe(false)
+
+      await vi.advanceTimersByTimeAsync(200)
+      expect(sentEvents(fake).some((e) => e.kind === 'snapshot')).toBe(true)
+      expect(client.hasActiveHello()).toBe(true)
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[connectors] startup async question warm incomplete (0/1, errors=0)'
+      )
+    } finally {
+      warnSpy.mockRestore()
+      client.stop()
+      seam.dispose('connectors_disabled')
+      vi.useRealTimers()
+      await ConnectorTurnEvents.settled()
+      rmSync(userDataPath, { recursive: true, force: true })
       db.close()
     }
   })
