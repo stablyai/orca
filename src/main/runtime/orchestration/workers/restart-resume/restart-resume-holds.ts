@@ -224,7 +224,9 @@ export abstract class RestartResumeHolds {
       return
     }
     worker.awaitingHome = true
-    const answer = await (this.deps.homeAnswer?.(dispatchId) ?? null)
+    // Without a home to ask, bind in this turn as callers that check the pane right after expect.
+    const gate = this.deps.homeAnswer?.(dispatchId) ?? null
+    const answer = gate ? await gate : null
     if (answer && (answer.verdict === 'superseded' || this.held.get(dispatchId) !== worker)) {
       await this.deps.stopAgent?.(handle).catch(() => false)
       this.giveUp(dispatchId)
