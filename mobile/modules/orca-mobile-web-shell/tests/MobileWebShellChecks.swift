@@ -235,9 +235,12 @@ import Foundation
       precondition(policy.target(URL(string: invalid)!) == nil)
     }
     precondition(policy.target(URL(string: "\(origin)/main.html")!, method: "POST") == nil)
-    precondition(policy.navigationAllowed(targetGrant: grant, sourceGrant: nil, sourceIsShell: true, targetsSubframe: true))
-    precondition(!policy.navigationAllowed(targetGrant: grant, sourceGrant: grant, sourceIsShell: false, targetsSubframe: false))
-    precondition(!policy.navigationAllowed(targetGrant: grant, sourceGrant: String(repeating: "f", count: 32), sourceIsShell: false, targetsSubframe: true))
+    precondition(policy.navigationAllowed(targetGrant: grant, targetPath: "main.html", entryPath: "main.html", sourceGrant: nil, sourceIsShell: true, targetsSubframe: true))
+    precondition(policy.navigationAllowed(targetGrant: grant, targetPath: "main.html", entryPath: "main.html", sourceGrant: grant, sourceIsShell: false, targetsSubframe: true))
+    precondition(!policy.navigationAllowed(targetGrant: grant, targetPath: "other.html", entryPath: "main.html", sourceGrant: grant, sourceIsShell: false, targetsSubframe: true))
+    precondition(!policy.navigationAllowed(targetGrant: grant, targetPath: "other.html", entryPath: "main.html", sourceGrant: nil, sourceIsShell: true, targetsSubframe: true))
+    precondition(!policy.navigationAllowed(targetGrant: grant, targetPath: "main.html", entryPath: "main.html", sourceGrant: grant, sourceIsShell: false, targetsSubframe: false))
+    precondition(!policy.navigationAllowed(targetGrant: grant, targetPath: "main.html", entryPath: "main.html", sourceGrant: String(repeating: "f", count: 32), sourceIsShell: false, targetsSubframe: true))
     let shellOrigin = "orca-mobile-web://\(grant)"
     let headers = policy.headers(shellOrigin: shellOrigin, grantId: grant)
     let csp = headers["Content-Security-Policy"] ?? ""
@@ -245,6 +248,7 @@ import Foundation
     precondition(csp.contains("default-src 'none'"))
     precondition(csp.contains("script-src \(origin) 'unsafe-inline'"))
     precondition(csp.contains("frame-src 'none'"))
+    precondition(csp.contains("child-src 'none'"))
     precondition(csp.contains("base-uri \(origin)"))
     precondition(csp.contains("frame-ancestors \(shellOrigin)"))
     precondition(headers["Referrer-Policy"] == "no-referrer")

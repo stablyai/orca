@@ -10,6 +10,7 @@ final class MobileWebShellDocPreview: NSObject, WKURLSchemeHandler {
   weak var sink: MobileWebShellDocumentSink?
   private var shellOrigin: String?
   private var activeGrant: String?
+  private var activeEntryPath: String?
   private var pending: [String: Pending] = [:]
 
   func reset(shellOrigin: String? = nil) {
@@ -19,6 +20,7 @@ final class MobileWebShellDocPreview: NSObject, WKURLSchemeHandler {
 
   func revokeAll() {
     activeGrant = nil
+    activeEntryPath = nil
     for id in Array(pending.keys) {
       cancel(id, notifyTask: true)
     }
@@ -28,9 +30,10 @@ final class MobileWebShellDocPreview: NSObject, WKURLSchemeHandler {
     guard shellOrigin != nil, activeGrant == nil, MobileWebShellDocPreviewPolicy.isGrantId(grantId),
       let url = URL(string: "\(MobileWebShellDocPreviewPolicy.scheme)://\(grantId)/\(entry)"),
       let parts = MobileWebShellRequestParts(url: url), parts.query == nil, parts.fragment == nil,
-      MobileWebShellDocPreviewPolicy.target(url) != nil
+      let target = MobileWebShellDocPreviewPolicy.target(url), target.grantId == grantId
     else { return nil }
     activeGrant = grantId
+    activeEntryPath = target.path
     return url.absoluteString
   }
 
@@ -38,10 +41,21 @@ final class MobileWebShellDocPreview: NSObject, WKURLSchemeHandler {
     if activeGrant == grantId { revokeAll() }
   }
 
-  func grant(for url: URL?) -> String? {
+  var entryPath: String? { activeEntryPath }
+
+  func target(for url: URL?) -> (grantId: String, path: String)? {
     guard let url, let target = MobileWebShellDocPreviewPolicy.target(url), activeGrant == target.grantId
     else { return nil }
-    return target.grantId
+    return target
+  }
+
+  func grant(for url: URL?) -> String? {
+    target(for: url)?.grantId
+  }
+
+  func isActiveEntry(_ url: URL?) -> Bool {
+    guard let target = target(for: url), let activeEntryPath else { return false }
+    return target.path == activeEntryPath
   }
 
   func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {

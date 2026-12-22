@@ -33,6 +33,19 @@ internal fun docPreviewTarget(url: String, method: String): DocPreviewTarget? {
   return DocPreviewTarget(grantId, segments.joinToString("/"))
 }
 
+/** Browsers send Sec-Fetch-Metadata on secure preview navigations; fall back to Accept when older engines omit it. */
+internal fun docPreviewIsDocumentRequest(headers: Map<String, String>): Boolean {
+  fun header(name: String): String? =
+    headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
+  val destination = header("sec-fetch-dest")?.substringBefore(',')?.trim()?.lowercase()
+  if (destination != null) {
+    return destination == "document" || destination == "iframe" || destination == "frame"
+  }
+  val mode = header("sec-fetch-mode")?.substringBefore(',')?.trim()?.lowercase()
+  if (mode != null) return mode == "navigate"
+  return header("accept")?.contains("text/html", ignoreCase = true) == true
+}
+
 internal fun docPreviewHeaders(shellOrigin: String, grantId: String): Map<String, String> {
   val origin = "https://$grantId$DOC_PREVIEW_HOST_SUFFIX"
   return mapOf(
@@ -47,6 +60,7 @@ internal fun docPreviewHeaders(shellOrigin: String, grantId: String): Map<String
       "media-src $origin",
       "object-src 'none'",
       "frame-src 'none'",
+      "child-src 'none'",
       "worker-src 'none'",
       "webrtc 'block'",
       "form-action 'none'",

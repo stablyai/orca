@@ -1,3 +1,4 @@
+import { Buffer } from 'buffer'
 import { randomUUID } from 'expo-crypto'
 import type { OrcaMobileWebShellViewHandle } from '../../../modules/orca-mobile-web-shell/src/index'
 import {
@@ -12,6 +13,7 @@ import {
 } from '../bridge/native-capabilities/bridge-doc-preview-verb'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
+import { docPreviewSha256Hex } from './doc-preview-digest'
 import { createMobileDocPreviewGrants, encodeMobileDocPreviewEntry } from './doc-preview-grants'
 import { readMobileDocPreviewResource } from './doc-preview-resource-read'
 
@@ -147,6 +149,15 @@ export function createShellDocPreview(
           client
         )
         if (response?.status === 200 && isCurrentGrant(grantId, client)) {
+          const approvedDigest = request.approvedEntrySha256
+          const entryDigest = docPreviewSha256Hex(Buffer.from(response.contentBase64, 'base64'))
+          if (
+            (request.allowWorkspaceResources && approvedDigest === undefined) ||
+            (approvedDigest !== undefined && approvedDigest !== entryDigest)
+          ) {
+            await close(grantId)
+            return { preview: null }
+          }
           entry = { grantId, path, response }
           const url = await view.openDocPreview(grantId, encodedEntry)
           if (url && isCurrentGrant(grantId, client)) {

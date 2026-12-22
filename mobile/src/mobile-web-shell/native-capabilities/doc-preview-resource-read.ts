@@ -99,7 +99,13 @@ export async function readMobileDocPreviewResource(
     runRpcOperation(
       client,
       chunkRead,
-      { ...params, offset, length, ...(media ? { media } : {}) },
+      {
+        ...params,
+        offset,
+        length,
+        ...(media ? { media } : {}),
+        ...(request.relativePath === params.entryRelativePath ? { streamHtml: true } : {})
+      },
       options()
     )
   const first = await read(0, 1)

@@ -19,16 +19,34 @@ export function isMobileHtmlPath(path: string): boolean {
   return isMobileDocPreviewPath(path) && /\.html?$/i.test(path)
 }
 
-export const docPreviewParamsSchema = z.discriminatedUnion('action', [
-  z.strictObject({
-    action: z.literal('open'),
-    worktreeId: z.string().min(1).max(1024),
-    entryRelativePath: z.string().max(4096),
-    executionHost: z.templateLiteral(['runtime:', z.string().min(1)]).optional(),
-    allowWorkspaceResources: z.literal(true).optional()
-  }),
-  z.strictObject({ action: z.literal('close'), grantId: z.string().refine(isDocPreviewGrantId) })
-])
+export const docPreviewParamsSchema = z
+  .discriminatedUnion('action', [
+    z.strictObject({
+      action: z.literal('open'),
+      worktreeId: z.string().min(1).max(1024),
+      entryRelativePath: z.string().max(4096),
+      executionHost: z.templateLiteral(['runtime:', z.string().min(1)]).optional(),
+      allowWorkspaceResources: z.literal(true).optional(),
+      approvedEntrySha256: z
+        .string()
+        .regex(/^[0-9a-f]{64}$/)
+        .optional()
+    }),
+    z.strictObject({ action: z.literal('close'), grantId: z.string().refine(isDocPreviewGrantId) })
+  ])
+  .superRefine((value, context) => {
+    if (
+      value.action === 'open' &&
+      value.allowWorkspaceResources &&
+      value.approvedEntrySha256 === undefined
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['approvedEntrySha256'],
+        message: 'Workspace resources require the approved entry digest'
+      })
+    }
+  })
 
 export const docPreviewResultSchema = z.strictObject({
   preview: z
@@ -70,4 +88,5 @@ export type MobileDocPreviewBridge = {
   connected: boolean
   open: (source: MobileDocPreviewSource) => Promise<MobileDocPreview | null>
   close: (grantId: string) => Promise<void>
+  openExternalLink: (url: string) => boolean
 }

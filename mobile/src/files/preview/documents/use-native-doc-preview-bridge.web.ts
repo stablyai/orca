@@ -14,16 +14,22 @@ export function useNativeDocPreviewBridge(): MobileDocPreviewBridge | null {
     (listener: () => void) => {
       const stopState = client?.onStateChange(listener)
       const stopPath = client?.onConnectionPathChange(listener)
+      const stopReady = client?.onReady(listener)
       return () => {
         stopState?.()
         stopPath?.()
+        stopReady?.()
       }
     },
     [client]
   )
   const epoch = useSyncExternalStore(subscribe, () => client?.getConnectedEpoch() ?? null)
+  const sessionId = useSyncExternalStore(
+    subscribe,
+    () => client?.getShellSession()?.sessionId ?? null
+  )
   return useMemo(() => {
-    if (!client || !granted) {
+    if (!client || !granted || sessionId === null) {
       return null
     }
     return {
@@ -37,7 +43,8 @@ export function useNativeDocPreviewBridge(): MobileDocPreviewBridge | null {
       },
       close: async (grantId) => {
         await client.callNativeVerb(BRIDGE_DOC_PREVIEW_VERB, { action: 'close', grantId })
-      }
+      },
+      openExternalLink: (url) => client.notifyExternalLink(url)
     }
-  }, [client, epoch, granted])
+  }, [client, epoch, granted, sessionId])
 }
