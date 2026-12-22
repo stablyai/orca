@@ -3,8 +3,8 @@ import type { ConnectorAckReactions } from '../external-conversations/connector-
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import { deliverLarkAnswer } from './lark-answer-delivery'
 import {
-  deliverLarkAnswer,
   deliverLarkCard,
   resolveLarkDeliveryTarget,
   type ActiveLarkTurnUi,

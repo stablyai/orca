@@ -3,11 +3,88 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { getDefaultUIState } from '../../../../shared/orca-profiles/constants'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { PartitionHeldLayout } from '../../loading-store/workspace-sessions/held-layouts'
-import { fleet, key, leaf } from '../pane-admission/pane-admission-slice.test-fixture'
+import { addTerminal, fleet, key, leaf } from '../pane-admission/pane-admission-slice.test-fixture'
 import type { TerminalTopologyCommitContext } from '../terminal-topology-commit'
 import { commitLayoutCommand } from './layout-command-commit'
 
 describe('commitLayoutCommand', () => {
+  it('moves the last live chat pane and its records together or rolls everything back', () => {
+    const before = fleet()
+    const workspace = key(3)
+    const moved = leaf(3)
+    const anchor = leaf(300)
+    addTerminal(before, workspace, 'destination', [anchor], { groupId: 'group-t3' })
+    before.tabGroups![workspace]![0]!.tabOrder.unshift('t3')
+    const sourceKey = `t3:${moved}`
+    const targetKey = `destination:${moved}`
+    Object.assign(before.terminalLayoutsByTabId.t3!, {
+      chatLeafId: moved,
+      ptyIdsByLeafId: { [moved]: 'agent' },
+      titlesByLeafId: { [moved]: 'Review' },
+      buffersByLeafId: { [moved]: 'history' }
+    })
+    before.terminalLayoutsByTabId.destination!.ptyIdsByLeafId = { [anchor]: 'shell' }
+    before.remoteSessionIdsByTabId = { t3: 'agent', destination: 'shell' }
+    before.terminalPtyIncarnationsByPaneKey = { [sourceKey]: 'incarnation' }
+    const state: TerminalTopologyCommitContext['state'] = {
+      workspaceSession: deepFreeze(before),
+      workspaceSessionsByHostId: {},
+      ui: { ...getDefaultUIState(), activityClearedAtByPaneKey: { [sourceKey]: 10 } },
+      sshRemotePtyLeases: []
+    }
+    const context: TerminalTopologyCommitContext = {
+      state,
+      hostIds: () => [LOCAL_EXECUTION_HOST_ID],
+      getSession: () => state.workspaceSession,
+      markDirty: () => {}
+    }
+    const command: LayoutCommand = {
+      type: 'movePaneToTab',
+      workspace,
+      tabId: 't3',
+      leafId: moved,
+      expectedPtyId: 'agent',
+      targetTabId: 'destination',
+      targetLeafId: anchor,
+      side: 'bottom'
+    }
+    const hosts = [LOCAL_EXECUTION_HOST_ID] as const
+    const stale = commitLayoutCommand(hosts, { ...command, expectedPtyId: 'old' }, context)
+    expect(stale.value).toEqual({ ok: false, code: 'pty_mismatch' })
+    const conflict = structuredClone(before)
+    conflict.terminalLayoutsByTabId.destination!.chatLeafId = anchor
+    const refused = commitLayoutCommand([...hosts, 'ssh:relay'], command, {
+      ...context,
+      getSession: (id) => (id === 'ssh:relay' ? conflict : before)
+    })
+    expect(refused.value).toEqual({ ok: false, code: 'pane_structure_changed' })
+    expect(state.workspaceSession).toBe(before)
+    expect(state.ui.activityClearedAtByPaneKey).toEqual({ [sourceKey]: 10 })
+    const move = commitLayoutCommand(hosts, command, context)
+    expect(move.value.ok).toBe(true)
+    const after = state.workspaceSession
+    expect(after.terminalLayoutsByTabId.t3).toBeUndefined()
+    expect(after.tabGroups?.[workspace]?.[0]?.tabOrder).toEqual(['destination'])
+    expect(after.terminalLayoutsByTabId.destination).toMatchObject({
+      root: {
+        type: 'split',
+        direction: 'horizontal',
+        first: { type: 'leaf', leafId: anchor },
+        second: { type: 'leaf', leafId: moved }
+      },
+      chatLeafId: moved,
+      ptyIdsByLeafId: { [anchor]: 'shell', [moved]: 'agent' },
+      titlesByLeafId: { [moved]: 'Review' },
+      buffersByLeafId: { [moved]: 'history' }
+    })
+    expect(after.terminalPtyIncarnationsByPaneKey).toEqual({ [targetKey]: 'incarnation' })
+    expect(after.remoteSessionIdsByTabId).toEqual({ destination: 'shell' })
+    expect(state.ui.activityClearedAtByPaneKey).toEqual({ [targetKey]: 10 })
+    move.rollback?.()
+    expect(state.workspaceSession).toBe(before)
+    expect(state.ui.activityClearedAtByPaneKey).toEqual({ [sourceKey]: 10 })
+  })
+
   it('a command that leaves the model unchanged writes, publishes and reloads nothing', () => {
     const state: TerminalTopologyCommitContext['state'] = {
       workspaceSession: fleet(),

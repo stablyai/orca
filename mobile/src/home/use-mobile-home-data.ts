@@ -38,6 +38,8 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { homeStatsQuery } from '../stats/home-stats-summary-read'
 import { totalHomeStats, type HomeStatsRow } from '../stats/home-stats-total'
 import { useHomeBots } from './bots/use-home-bots'
+import { botAskCount, feedAskRows } from './feed-ask-rows'
+import { useFeedAsks } from './use-feed-asks'
 import { clearFeedPreviewLayout, recordFeedPreviewLayout } from './feed-preview-layout'
 import { projectHomeHostConnections } from './home-host-connection-projection'
 import { useCalmHomeHostStates } from './use-calm-home-host-states'
@@ -64,7 +66,7 @@ const homeQueryOptions = <TData>(
 
 const EMPTY_HOST_CATALOG: HostCatalogEntry[] = []
 
-export function useMobileHomeData() {
+export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
   const router = useRouter()
   const queryClient = useQueryClient()
   // Null until a catalog read succeeds so callers can tell an unauthoritative empty list from zero paired desktops.
@@ -279,6 +281,18 @@ export function useMobileHomeData() {
     subscribed: homeFocused
   })
 
+  const needsYou = useFeedAsks({
+    agents: agentsNeedingYou,
+    bots: bots.rows,
+    clients: allClients,
+    active: homeFocused,
+    now,
+    ...(options?.readAllBotAsks ? { maxItemBots: null } : {})
+  })
+  const botAsks = useMemo(
+    () => botAskCount(feedAskRows(needsYou.asks, bots.rows)) + needsYou.unfetchedAsks,
+    [needsYou.asks, needsYou.unfetchedAsks, bots.rows]
+  )
   const activityNeedsYou =
     agentsNeedingYou.length + useActivityBotCount(bots.rows, allClients, homeFocused, now)
 
@@ -286,6 +300,9 @@ export function useMobileHomeData() {
     ...connections,
     hostStates,
     activityNeedsYou,
+    needsYou,
+    /** The Bots tab's badge: the asks its Needs you lists. */
+    botAsks,
     accountsByHost,
     applyAgentActivity: agentActivity.apply,
     activeAgents,

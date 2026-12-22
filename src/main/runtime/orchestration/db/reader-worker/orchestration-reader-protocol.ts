@@ -19,9 +19,21 @@ import type {
   PrintedRows
 } from '../../../../bots/bot-items-linked-worker-print-reads'
 import type { LinkedWorkerState } from '../../../../bots/bot-items-linked-worker-states'
+import type {
+  readPeerWorkerReportPage,
+  readConsumedWorkerReports
+} from '../peer-runs/peer-worker-report-queries'
 
 /** Each read the thread runs, by name, with its arguments and answer. */
 export type OrchestrationReads = {
+  peerWorkerReportPage: {
+    args: Parameters<typeof readPeerWorkerReportPage>[1]
+    value: ReturnType<typeof readPeerWorkerReportPage>
+  }
+  consumedWorkerReports: {
+    args: Parameters<typeof readConsumedWorkerReports>[1]
+    value: ReturnType<typeof readConsumedWorkerReports>
+  }
   connectorWorkerCandidates: {
     args: { sessionIds: readonly string[]; now: number }
     value: ConnectorWorkerCandidates
