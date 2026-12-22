@@ -4,6 +4,7 @@ import {
   type SecretStore
 } from '../../../shared/secure-storage/secret-store'
 import { stageCredentialFile } from '../credential-file-io'
+import { decryptOrOpenLegacy } from '../legacy-orca-safe-storage'
 
 /** Returns the host SecretStore only when real OS-keychain or host-key encryption is active (rejects Linux basic_text). */
 export function requireEncryptedSecretStore(): SecretStore {
@@ -29,9 +30,11 @@ export async function sealProjectSecretString(plainText: string): Promise<string
   return cipher.toString('base64')
 }
 
-export function unsealProjectSecretString(cipherB64: string): string {
+export async function unsealProjectSecretString(cipherB64: string): Promise<string> {
   const store = requireEncryptedSecretStore()
-  return store.decryptString(Buffer.from(cipherB64, 'base64'))
+  const cipher = Buffer.from(cipherB64, 'base64')
+  // A secret sealed before the Quibo rename opens with the old key until it is saved again.
+  return (await decryptOrOpenLegacy(cipher, () => store.decryptString(cipher))).plaintext
 }
 
 /** Atomically writes a secret-bindings file with owner-only POSIX modes / Windows DACLs and fsync without sync fs. */

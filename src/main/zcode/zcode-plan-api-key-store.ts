@@ -5,6 +5,7 @@ import {
   writeCredentialEnvelope as writeSecureFile
 } from '../credentials/credential-file-io'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
+import { decryptOrOpenLegacy } from '../credentials/legacy-orca-safe-storage'
 import { readFile, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -184,7 +185,17 @@ export async function readZcodePlanApiKey(): Promise<string | null> {
     try {
       const raw = await readFile(keyPath)
       const envelope = decodeApiKeyEnvelope(raw)
-      cachedZcodePlanApiKey = readEnvelope(envelope)
+      const { plaintext, legacy } = await decryptOrOpenLegacy(envelope.payload, () =>
+        readEnvelope(envelope)
+      )
+      if (legacy) {
+        // Sealed before the Quibo rename; re-seal under the current key.
+        await writeSecureFile(
+          keyPath,
+          encodeApiKeyEnvelope('encrypted', getSecretStore().encryptString(plaintext))
+        ).catch(() => console.warn('[zcode] could not re-seal a key saved before the rename'))
+      }
+      cachedZcodePlanApiKey = plaintext
       return cachedZcodePlanApiKey
     } catch (error) {
       console.error('[zcode] failed to decode/decrypt GLM Coding Plan API key', error)

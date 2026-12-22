@@ -189,7 +189,7 @@ export class TelegramCredentialStore {
       return {}
     }
     const raw = await readFile(this.filePath)
-    const token = await readStoredCredentialToken('Telegram', raw)
+    const token = await readStoredCredentialToken('Telegram', raw, this.filePath)
     if (!token) {
       return {}
     }

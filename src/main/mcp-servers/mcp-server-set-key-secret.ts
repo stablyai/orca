@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { link, readFile, rm, writeFile } from 'node:fs/promises'
+import { link, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import {
@@ -8,6 +8,7 @@ import {
   type SecretStore
 } from '../../shared/secure-storage/secret-store'
 import { providerRelayRoute } from '../provider-relay/provider-relay-route'
+import { decryptOrOpenLegacy } from '../credentials/legacy-orca-safe-storage'
 
 const SECRET_FILE = 'mcp-server-set-key.sealed'
 const SECRET_HEX = /^[0-9a-f]{64}$/
@@ -114,11 +115,27 @@ async function readSealed(store: SecretStore, path: string): Promise<Buffer | nu
     }
     throw error
   }
-  const kept = store.decryptString(sealed).trim()
+  const opened = await decryptOrOpenLegacy(sealed, () => store.decryptString(sealed))
+  const kept = opened.plaintext.trim()
   if (!SECRET_HEX.test(kept)) {
     throw new Error('MCP server set key secret is malformed')
   }
+  if (opened.legacy) {
+    await resealLegacySecret(store, path, kept)
+  }
   return Buffer.from(kept, 'hex')
+}
+
+// Sealed before the Quibo rename: replace it whole under the current key, keeping the same secret.
+async function resealLegacySecret(store: SecretStore, path: string, hex: string): Promise<void> {
+  const staging = `${path}.${process.pid}.${randomBytes(4).toString('hex')}.staging`
+  try {
+    await writeFile(staging, await (store.encryptStringAsync?.(hex) ?? store.encryptString(hex)))
+    await rename(staging, path)
+  } catch {
+    console.warn('[mcp-server-set-key] could not re-seal a secret saved before the rename')
+    await rm(staging, { force: true }).catch(() => undefined)
+  }
 }
 
 /** The keychain-sealed key, or null where nothing can seal it. */

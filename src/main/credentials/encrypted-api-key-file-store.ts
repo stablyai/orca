@@ -13,6 +13,8 @@ import { isUnreadableError } from '../../shared/secure-storage/secure-file'
 import type { SecretAtRestProtection } from '../../shared/secure-storage/secret-at-rest-protection'
 import { fileStatSignature } from '../filesystem/file-stat-signature'
 import { ApiKeyFileUnreadableError } from './api-key-file-unreadable-error'
+import { openLegacyOrcaSecret } from './legacy-orca-safe-storage'
+import { isSecretUnavailableError } from './protected-secret-async-cache'
 
 type EncryptedApiKeyFileStore = {
   /** Envelope location and prefix used by orcad's plaintext migration. */
@@ -119,6 +121,42 @@ export function createEncryptedApiKeyFileStore({
     return getSecretStore().decryptString(envelope.payload)
   }
 
+  async function readEnvelopeOrLegacy(envelope: ApiKeyEnvelope, raw: Buffer): Promise<string> {
+    try {
+      return readEnvelope(envelope)
+    } catch (error) {
+      // A key saved before #340 is sealed under the old app name's keychain key; re-seal it once.
+      const legacy =
+        envelope.kind === 'encrypted' && !isSecretUnavailableError(error)
+          ? await openLegacyOrcaSecret(envelope.payload)
+          : null
+      if (legacy === null) {
+        throw error
+      }
+      await resealLegacyApiKey(legacy, raw)
+      return legacy
+    }
+  }
+
+  async function resealLegacyApiKey(value: string, raw: Buffer): Promise<void> {
+    const keyPath = getApiKeyPath()
+    try {
+      await stageCredentialFile(
+        keyPath,
+        encodeApiKeyEnvelope('encrypted', getSecretStore().encryptString(value)),
+        {
+          durable: true,
+          shouldPublish: async () =>
+            (await readFile(keyPath).catch(() => null))?.equals(raw) ?? false
+        }
+      )
+    } catch {
+      console.warn(
+        `[${logScope}] could not re-seal a ${providerLabel} API key saved before the rename`
+      )
+    }
+  }
+
   async function has(): Promise<boolean> {
     const keyPath = getApiKeyPath()
     if (!(await credentialFileExists(keyPath))) {
@@ -215,7 +253,7 @@ export function createEncryptedApiKeyFileStore({
       try {
         raw = await readFile(keyPath)
         const envelope = decodeApiKeyEnvelope(raw)
-        value = readEnvelope(envelope)
+        value = await readEnvelopeOrLegacy(envelope, raw)
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code
         if (raw === null && (code === 'ENOENT' || code === 'ENOTDIR')) {

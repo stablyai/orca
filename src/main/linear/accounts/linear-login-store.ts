@@ -26,8 +26,8 @@ export type LinearLogin = ConnectLogin
 
 async function refreshTokenOnDisk(workspaceId: string): Promise<string | undefined> {
   try {
-    const raw = await readFile(getWorkspaceLoginPath(workspaceId))
-    const token = await readStoredCredentialToken('Linear', raw)
+    const path = getWorkspaceLoginPath(workspaceId)
+    const token = await readStoredCredentialToken('Linear', await readFile(path), path)
     return token ? ConnectLoginSchema.parse(JSON.parse(token)).refreshToken : undefined
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {

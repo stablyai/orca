@@ -1,4 +1,5 @@
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
+import { openLegacyOrcaSecret } from './legacy-orca-safe-storage'
 
 /** One protected value the next save will write. */
 export type ProtectedSecretPlaintext = { slot: string; plaintext: string }
@@ -193,9 +194,18 @@ async function sealString(plaintext: string): Promise<string> {
 async function unsealString(ciphertext: string): Promise<string> {
   const store = getSecretStore()
   const cipher = Buffer.from(ciphertext, 'base64')
-  return store.decryptStringAsync
-    ? await store.decryptStringAsync(cipher)
-    : store.decryptString(cipher)
+  try {
+    return store.decryptStringAsync
+      ? await store.decryptStringAsync(cipher)
+      : store.decryptString(cipher)
+  } catch (error) {
+    // Sealed before #340 under the old app name's keychain key; the next save re-seals it.
+    const legacy = isSecretUnavailableError(error) ? null : await openLegacyOrcaSecret(cipher)
+    if (legacy === null) {
+      throw error
+    }
+    return legacy
+  }
 }
 
 export function isSecretUnavailableError(error: unknown): boolean {

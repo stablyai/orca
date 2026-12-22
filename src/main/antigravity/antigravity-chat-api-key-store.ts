@@ -3,6 +3,7 @@
 import { mkdir, readFile, rm, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
+import { decryptOrOpenLegacy } from '../credentials/legacy-orca-safe-storage'
 import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { ANTIGRAVITY_CHAT_HOME_FOLDER } from './antigravity-chat-home'
@@ -23,7 +24,17 @@ export async function readAntigravityChatApiKey(): Promise<string | null> {
     return null
   }
   try {
-    return getSecretStore().decryptString(Buffer.from(sealed, 'base64')).trim() || null
+    const cipher = Buffer.from(sealed, 'base64')
+    const { plaintext, legacy } = await decryptOrOpenLegacy(cipher, () =>
+      getSecretStore().decryptString(cipher)
+    )
+    if (legacy && plaintext.trim()) {
+      // Sealed before the Quibo rename; re-seal under the current key.
+      await saveAntigravityChatApiKey(plaintext).catch(() =>
+        console.warn('[antigravity] could not re-seal a key saved before the rename')
+      )
+    }
+    return plaintext.trim() || null
   } catch (error) {
     console.warn('[antigravity] saved Gemini API key could not be decrypted:', error)
     return null

@@ -1,7 +1,8 @@
-import { chmod, stat } from 'node:fs/promises'
+import { chmod, readFile, stat } from 'node:fs/promises'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import { inCredentialFileOrder, stageCredentialFile } from './credential-file-io'
 import { isSecretUnavailableError } from './protected-secret-async-cache'
+import { openLegacyOrcaSecret } from './legacy-orca-safe-storage'
 import {
   credentialDecryptionMessage,
   type IntegrationCredentialService
@@ -41,19 +42,22 @@ export async function writeEncryptedCredential(
   path: string,
   value: string
 ): Promise<void> {
-  const store = getSecretStore()
-  if (store.isEncryptionAvailable('electron-sync')) {
-    const encryptAsync = store.encryptStringAsync
-    const sealed = encryptAsync
-      ? await withAsyncSecretSlot(() => encryptAsync.call(store, value, 'electron-sync'))
-      : store.encryptString(value)
-    await writeCredentialFileAtomic(path, sealed)
+  if (getSecretStore().isEncryptionAvailable('electron-sync')) {
+    await writeCredentialFileAtomic(path, await sealCredential(value))
     return
   }
   console.warn(
     `[${service.toLowerCase()}] secret encryption unavailable — storing credential in plaintext`
   )
   await writeCredentialFileAtomic(path, Buffer.from(value, 'utf-8'))
+}
+
+async function sealCredential(value: string): Promise<Buffer> {
+  const store = getSecretStore()
+  const encryptAsync = store.encryptStringAsync
+  return encryptAsync
+    ? await withAsyncSecretSlot(() => encryptAsync.call(store, value, 'electron-sync'))
+    : store.encryptString(value)
 }
 
 export function writeCredentialFileAtomic(
@@ -87,9 +91,11 @@ export class CredentialDecryptionError extends Error {
 }
 
 // Undecryptable ciphertext throws CredentialDecryptionError; an empty file returns null.
+// Pass the file's path so a credential sealed before the Quibo rename is re-sealed under the current key.
 export async function readStoredCredentialToken(
   service: IntegrationCredentialService,
-  raw: Buffer
+  raw: Buffer,
+  path?: string
 ): Promise<string | null> {
   if (raw.length === 0) {
     return null
@@ -107,11 +113,36 @@ export async function readStoredCredentialToken(
       if (isSecretUnavailableError(error)) {
         throw error
       }
+      const legacy = await openLegacyOrcaSecret(raw)
+      if (legacy !== null) {
+        if (path) {
+          await resealLegacyCredential(service, path, raw, legacy)
+        }
+        return usableToken(legacy)
+      }
       return readPlaintextLegacyCredential(service, raw)
     }
   }
 
   return readPlaintextLegacyCredential(service, raw)
+}
+
+async function resealLegacyCredential(
+  service: IntegrationCredentialService,
+  path: string,
+  raw: Buffer,
+  value: string
+): Promise<void> {
+  try {
+    // Skip when a save replaced the file since it was read.
+    const unchanged = async (): Promise<boolean> =>
+      (await readFile(path).catch(() => null))?.equals(raw) ?? false
+    await writeCredentialFileAtomic(path, await sealCredential(value), unchanged)
+  } catch {
+    console.warn(
+      `[${service.toLowerCase()}] could not re-seal a credential saved before the rename`
+    )
+  }
 }
 
 function readPlaintextLegacyCredential(

@@ -5,6 +5,7 @@ import {
   writeCredentialEnvelope as writeSecureFile
 } from '../credentials/credential-file-io'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
+import { decryptOrOpenLegacy } from '../credentials/legacy-orca-safe-storage'
 import { readFile, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -181,7 +182,17 @@ export async function readMiniMaxSessionCookie(): Promise<string | null> {
     try {
       const raw = await readFile(keyPath)
       const envelope = decodeCookieEnvelope(raw)
-      cachedMiniMaxCookie = envelope ? readEnvelope(envelope) : readLegacyCookie(raw)
+      const { plaintext, legacy } = await decryptOrOpenLegacy(envelope?.payload ?? raw, () =>
+        envelope ? readEnvelope(envelope) : readLegacyCookie(raw)
+      )
+      if (legacy) {
+        // Sealed before the Quibo rename; re-seal under the current key.
+        await writeSecureFile(
+          keyPath,
+          encodeCookieEnvelope('encrypted', getSecretStore().encryptString(plaintext))
+        ).catch(() => console.warn('[minimax] could not re-seal a cookie saved before the rename'))
+      }
+      cachedMiniMaxCookie = plaintext
       return cachedMiniMaxCookie
     } catch (error) {
       console.error('[minimax] failed to decode/decrypt session cookie', error)

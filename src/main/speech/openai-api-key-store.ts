@@ -4,6 +4,7 @@ import {
   stageCredentialFile
 } from '../credentials/credential-file-io'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
+import { decryptOrOpenLegacy } from '../credentials/legacy-orca-safe-storage'
 import { readCredentialFileProtection } from '../credentials/credential-file-protection'
 import {
   classifyUnenvelopedCredential,
@@ -114,15 +115,22 @@ export async function readOpenAiSpeechApiKey(): Promise<string> {
     try {
       const raw = await readFile(keyPath)
       const legacyJson = await readLegacyJsonStoredOpenAiKey()
-      if (legacyJson) {
-        cachedOpenAiSpeechApiKey = getSecretStore().decryptString(
-          Buffer.from(legacyJson.encryptedKeyBase64, 'base64')
+      const cipher = legacyJson ? Buffer.from(legacyJson.encryptedKeyBase64, 'base64') : raw
+      const { plaintext, legacy } = await decryptOrOpenLegacy(cipher, () => {
+        if (legacyJson) {
+          return getSecretStore().decryptString(cipher)
+        }
+        return getSecretStore().isEncryptionAvailable()
+          ? decryptOrLegacyPlaintext(raw)
+          : plaintextOnly(raw)
+      })
+      if (legacy) {
+        // Sealed before the Quibo rename; re-seal under the current key.
+        await stageCredentialFile(keyPath, getSecretStore().encryptString(plaintext)).catch(() =>
+          console.warn('[speech] could not re-seal a key saved before the rename')
         )
-        return cachedOpenAiSpeechApiKey
       }
-      cachedOpenAiSpeechApiKey = getSecretStore().isEncryptionAvailable()
-        ? decryptOrLegacyPlaintext(raw)
-        : plaintextOnly(raw)
+      cachedOpenAiSpeechApiKey = plaintext
       return cachedOpenAiSpeechApiKey
     } catch {
       throw new Error('OpenAI API key could not be decrypted')

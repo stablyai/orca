@@ -5,6 +5,7 @@ import { isBrowserRoutePartition } from '../../routing/partitions/browser-route-
 import { getSecretStore, hasSecretStore } from '../../../../shared/secure-storage/secret-store'
 import { writeSecureFile } from '../../../../shared/secure-storage/secure-file'
 import { isValidCdpCookie, type CdpCookie } from '../browser-cdp-cookie'
+import { decryptOrOpenLegacySync } from '../../../credentials/legacy-orca-safe-storage'
 
 const SNAPSHOT_FORMAT = 'orca-browser-session-cookies-v1'
 const SNAPSHOT_DIRECTORY = 'browser-session-cookies'
@@ -177,7 +178,9 @@ export async function readSessionCookieSnapshot(filePath: string): Promise<CdpCo
 
 function unsealSnapshot(sealed: Buffer): unknown {
   try {
-    return JSON.parse(getSecretStore().decryptString(sealed))
+    return JSON.parse(
+      decryptOrOpenLegacySync(sealed, () => getSecretStore().decryptString(sealed)).plaintext
+    )
   } catch {
     return undefined
   }

@@ -3,6 +3,7 @@ import type { BrowserPasswordEntrySummary } from '../../shared/browser/passwords
 import { getSecretStore, hasSecretStore } from '../../shared/secure-storage/secret-store'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 import { translateMain } from '../i18n/main-i18n'
+import { decryptOrOpenLegacySync } from '../credentials/legacy-orca-safe-storage'
 
 /**
  * On-disk vault: usernames and sites sit in one sealed index; each password is sealed on its own
@@ -120,6 +121,12 @@ export function unsealBrowserNote(
     : { ok: true, value: '' }
 }
 
+// Values sealed before the Quibo rename open with the old key until they are saved again.
+function openSealed(sealed: string): string {
+  const cipher = Buffer.from(sealed, 'base64')
+  return decryptOrOpenLegacySync(cipher, () => getSecretStore().decryptString(cipher)).plaintext
+}
+
 function unsealVaultValue(
   state: BrowserPasswordVaultState,
   kind: BrowserVaultValueBinding['kind'],
@@ -131,9 +138,7 @@ function unsealVaultValue(
     return { ok: false, reason: 'not-found' }
   }
   try {
-    const payload: unknown = JSON.parse(
-      getSecretStore().decryptString(Buffer.from(sealed, 'base64'))
-    )
+    const payload: unknown = JSON.parse(openSealed(sealed))
     if (
       Array.isArray(payload) &&
       payload.length === 4 &&
@@ -232,9 +237,7 @@ export function readBrowserPasswordVault(
   // Why corrupt also fails closed: rewriting it would destroy whatever logins it still holds.
   try {
     const persisted = parsePersistedVault(text)
-    const index = persisted
-      ? parseIndex(getSecretStore().decryptString(Buffer.from(persisted.index, 'base64')))
-      : null
+    const index = persisted ? parseIndex(openSealed(persisted.index)) : null
     return persisted && index
       ? { ok: true, value: { index, passwords: persisted.passwords, notes: persisted.notes ?? {} } }
       : browserPasswordsUnavailable(unsealableMessage())

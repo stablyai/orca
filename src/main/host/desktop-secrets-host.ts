@@ -8,6 +8,7 @@ import {
 } from '../../shared/backend/desktop-secrets-contract'
 import { assessSecretProtection, type SecretProtectionAssessment } from './electron-secret-store'
 import { guardedSafeStorage, SafeStorageWithheldError } from './safe-storage-availability'
+import { decryptOrOpenLegacy } from '../credentials/legacy-orca-safe-storage'
 
 export type DesktopSecretsHostDeps = {
   isAsyncEncryptionAvailable: () => Promise<boolean>
@@ -123,13 +124,19 @@ export function createDesktopSecretsHost(
       const cipher = decodeBase64Ciphertext(ciphertext)
       try {
         if (electronSync) {
-          return { plaintext: guardedSafeStorage.decryptString(cipher), shouldReEncrypt: false }
+          const opened = await decryptOrOpenLegacy(cipher, () =>
+            guardedSafeStorage.decryptString(cipher)
+          )
+          return { plaintext: opened.plaintext, shouldReEncrypt: opened.legacy }
         }
-        const opened = await deps.decryptStringAsync(cipher)
-        return {
-          plaintext: opened.result,
-          shouldReEncrypt: Boolean(opened.shouldReEncrypt)
-        }
+        let reEncrypt = false
+        const opened = await decryptOrOpenLegacy(cipher, async () => {
+          const current = await deps.decryptStringAsync(cipher)
+          reEncrypt = Boolean(current.shouldReEncrypt)
+          return current.result
+        })
+        // Sealed before the Quibo rename: the caller re-seals it under the current key.
+        return { plaintext: opened.plaintext, shouldReEncrypt: reEncrypt || opened.legacy }
       } catch (error) {
         if (isUnavailableError(error)) {
           throw error

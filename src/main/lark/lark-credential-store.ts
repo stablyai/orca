@@ -205,7 +205,7 @@ export class LarkCredentialStore {
       return {}
     }
     const raw = await readFile(this.filePath)
-    const token = await readStoredCredentialToken('Lark', raw)
+    const token = await readStoredCredentialToken('Lark', raw, this.filePath)
     if (!token) {
       return {}
     }

@@ -1,5 +1,6 @@
 import { app, safeStorage } from 'electron'
 import { guardedSafeStorage, safeStorageWithheldReason } from './safe-storage-availability'
+import { decryptOrOpenLegacy } from '../credentials/legacy-orca-safe-storage'
 import type {
   AsyncSecretProtectionAdapter,
   SecretSealing,
@@ -24,8 +25,11 @@ const darwinAsyncProtection: AsyncSecretProtectionAdapter = {
     if (cipher.length === 0) {
       throw new Error('secrets_unseal_failed')
     }
-    const opened = await guardedSafeStorage.decryptStringStrictAsync(cipher)
-    return opened.result
+    // A vault sealed before the Quibo rename opens with the old key; its next save re-seals it.
+    const opened = await decryptOrOpenLegacy(cipher, async () => {
+      return (await guardedSafeStorage.decryptStringStrictAsync(cipher)).result
+    })
+    return opened.plaintext
   }
 }
 

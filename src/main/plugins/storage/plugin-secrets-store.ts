@@ -11,6 +11,7 @@ import {
   PLUGIN_STORAGE_TOTAL_MAX_BYTES
 } from '../../../shared/plugins/workers/plugin-host-api-storage-schemas'
 import { pluginDataDir } from './plugin-storage-store'
+import { decryptOrOpenLegacySync } from '../../credentials/legacy-orca-safe-storage'
 
 // SafeStorage vault writes fail without OS encryption; never fall back to plaintext.
 
@@ -84,7 +85,9 @@ export class PluginSecretsStore {
       return { ok: false, error: 'OS-backed encryption is unavailable' }
     }
     try {
-      return { ok: true, value: safeStorage.decryptString(Buffer.from(ciphertext, 'base64')) }
+      const cipher = Buffer.from(ciphertext, 'base64')
+      const opened = decryptOrOpenLegacySync(cipher, () => safeStorage.decryptString(cipher))
+      return { ok: true, value: opened.plaintext }
     } catch {
       return { ok: false, error: 'failed to decrypt stored secret' }
     }
