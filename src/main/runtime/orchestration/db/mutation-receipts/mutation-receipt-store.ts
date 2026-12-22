@@ -1,7 +1,11 @@
 import { randomBytes } from 'node:crypto'
 import type { MutationReceiptRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
-import { ensureMutationReceiptCapacity } from './mutation-receipt-capacity'
+import {
+  ensureMutationReceiptCapacity,
+  getMutationReceiptLedgerRetention as readMutationReceiptLedgerRetention,
+  type MutationReceiptLedgerRetention
+} from './mutation-receipt-capacity'
 import type { OrchestrationDb } from '../orchestration-db'
 import { MUTATION_RECEIPT_COLUMN_LIST } from '../row-column-lists'
 import { retryNotReplayable } from './replay-only-request'
@@ -225,6 +229,12 @@ export function getMutationReceipt(
     .get(callerFingerprint, requestId) as MutationReceiptRow | undefined
 }
 
+export function getMutationReceiptLedgerRetention(
+  this: OrchestrationDb
+): MutationReceiptLedgerRetention {
+  return readMutationReceiptLedgerRetention(this.db)
+}
+
 export type MutationReceiptStoreMethods = {
   getLocalMutationCallerFingerprint: typeof getLocalMutationCallerFingerprint
   getOrCreateLocalMutationCallerFingerprint: typeof getOrCreateLocalMutationCallerFingerprint
@@ -235,6 +245,7 @@ export type MutationReceiptStoreMethods = {
   countPendingMutationReceipts: typeof countPendingMutationReceipts
   settlePendingMutationReceipts: typeof settlePendingMutationReceipts
   getMutationReceipt: typeof getMutationReceipt
+  getMutationReceiptLedgerRetention: typeof getMutationReceiptLedgerRetention
 }
 
 export function attachMutationReceiptStore(ctor: { prototype: object }): void {
@@ -247,7 +258,8 @@ export function attachMutationReceiptStore(ctor: { prototype: object }): void {
     discardPendingMutationReceipt,
     countPendingMutationReceipts,
     settlePendingMutationReceipts,
-    getMutationReceipt
+    getMutationReceipt,
+    getMutationReceiptLedgerRetention
   })
 }
 

@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type { RuntimeClient } from '../../runtime/client'
-import { readRetryRequestFlag } from './retry-request-flag'
+import { readRequestIdFlag, readRetryRequestFlag } from './retry-request-flag'
+import { CONFLICTING_REQUEST_ID_FLAGS_GUIDANCE } from '../../../shared/orchestration/orchestration-retry-request-id'
 import { orchestrationMutationRecoveryError } from './orchestration-mutation-recovery'
 import { isRequestUnsent } from '../../runtime/connection/client-error-recovery'
 import { replayOnlyRecipientCheck } from './replay-only-recipient'
@@ -20,7 +21,12 @@ export async function callOrchestrationMutation<TResult>(
 ) {
   // Reuse one request id so retries replay the mutation instead of applying it twice.
   const retryRequest = readRetryRequestFlag(flags)
-  const requestId = retryRequest ?? (retryBudgetMs > 0 ? randomUUID() : undefined)
+  const preRegisteredRequestId = readRequestIdFlag(flags)
+  if (retryRequest && preRegisteredRequestId) {
+    throw new RuntimeClientError('invalid_argument', CONFLICTING_REQUEST_ID_FLAGS_GUIDANCE)
+  }
+  const requestId =
+    retryRequest ?? preRegisteredRequestId ?? (retryBudgetMs > 0 ? randomUUID() : undefined)
   // A monotonic clock, so a wall-clock step neither stretches nor cuts the budget.
   const deadline = performance.now() + retryBudgetMs
   let sentError: RuntimeClientError | undefined

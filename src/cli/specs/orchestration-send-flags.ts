@@ -19,6 +19,7 @@ export const ORCHESTRATION_SEND_FLAGS = [
   'task-id',
   'dispatch-id',
   'dispatch-capability',
+  'request-id',
   'retry-request',
   'outcome',
   'files-modified',
