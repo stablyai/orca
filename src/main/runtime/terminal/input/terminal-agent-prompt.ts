@@ -131,11 +131,9 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
       if (pasteSafe) {
         await pasteSafe
       }
-      options.manualContinuation?.()
-      if (
-        options.manualContinuation &&
-        this.terminalRunFacts.readLastTypedInputAt(ptyId) !== null
-      ) {
+      const checkMove = options.manualContinuation
+      checkMove?.()
+      if (checkMove && this.terminalRunFacts.readLastTypedInputAt(ptyId) !== null) {
         throw new Error('pane_restart_input_held')
       }
       // Build renderGate after prompt rewrite so it waits on the actual written bytes and prompt text.
