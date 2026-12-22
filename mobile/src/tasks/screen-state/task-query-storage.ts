@@ -107,6 +107,16 @@ export const taskListStorage: PersistedHostFamily<TaskListSnapshot> = {
   }
 }
 
+/** The Tasks tabs' other reads; a family of its own, as a new GitHub list read cancels every `tasks.list` one. */
+export const taskStreamStorage: PersistedHostFamily<TaskListSnapshot> = {
+  ...taskListStorage,
+  family: 'tasks.stream'
+}
+
+export function taskStreamKey(hostId: string, params: HostQueryParams) {
+  return hostQueryKey(hostId, taskStreamStorage.family, TASKS_TARGET, params)
+}
+
 /** Per provider, the inputs of the list it showed last, so the next launch knows which stored list to draw. */
 export const taskLastListStorage: PersistedHostFamily<HostQueryParams> = {
   family: 'tasks.lastList',

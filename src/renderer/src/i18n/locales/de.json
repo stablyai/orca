@@ -30963,6 +30963,7 @@
       "emptySubtitle": "Frag {{name}} alles Mögliche. Der Bot merkt sich das Wichtige über Chats hinweg.",
       "nothingToReport": "Nichts zu melden",
       "mentionPaused": "Pausiert",
+      "mentionUnreachable": "Nicht erreichbar",
       "mentionPlaceholder": "Frag, was du möchtest, @ oder /",
       "mentionLabel": "Erwähnter Bot: {{name}}",
       "mentionMissing": "Dieser Bot existiert nicht mehr; diese Nachricht erreicht ihn nicht",
@@ -31326,9 +31327,7 @@
     },
     "page": {
       "serverDownTitle": "{{host}} nicht erreichbar",
-      "serverReconnectingTitle": "Verbindung zu {{host}} wird wiederhergestellt",
       "serverDownBody": "Prüfe, ob Orca auf {{host}} läuft, und verbinde dich dann erneut.",
-      "serverReconnectingBody": "Die Verbindung zum Server wurde unterbrochen. Orca versucht es automatisch erneut.",
       "serverReconnect": "Erneut verbinden"
     },
     "templates": {
@@ -32409,6 +32408,13 @@
         "label": "Elemente suchen",
         "placeholder": "Elemente suchen…",
         "noMatches": "Keine Elemente passen zu „{{query}}“."
+      },
+      "commentWait": {
+        "working": "Arbeitet daran…",
+        "busy": "Beendet noch etwas…",
+        "compacting": "Komprimiert den Chat…",
+        "starting": "Startet…",
+        "attention": "Wartet im Chat auf dich"
       }
     },
     "search": {
@@ -32608,7 +32614,7 @@
         "settingUp": "Deine Slack-App wird eingerichtet…",
         "create": "Slack-App erstellen",
         "waiting": "Warten auf Slack…",
-        "waitingDetail": "Schließe den Vorgang in Slack ab. Wenn dein Workspace einen Admin braucht, der neue Apps genehmigt, tritt {{name}} bei, sobald er zustimmt. Lehnt er ab, verwendet „Erneut installieren“ dieselbe App weiter.",
+        "waitingDetail": "Schließe den Vorgang in Slack ab. Slack verlangt eventuell, dass zuerst ein Admin {{name}} genehmigt. Komm nach der Genehmigung hierher zurück.",
         "close": "Schließen",
         "installAgain": "Erneut installieren",
         "uncertain": "Slack hat möglicherweise eine App namens {{name}} erstellt, die Orca nicht verwenden kann. Lösche sie in den Slack-App-Einstellungen, falls sie dort vorhanden ist, und richte sie dann erneut ein.",
@@ -32621,7 +32627,7 @@
         "ready": "Deine Slack-App ist bereit. Genehmige sie in Slack, um den Vorgang abzuschließen.",
         "approve": "In Slack genehmigen",
         "approveAsYourself": "Genehmige in Slack mit deinem eigenen Konto. Du genehmigst in einem anderen Browser?",
-        "waitingAdmin": "Wenn dein Workspace einen Admin braucht, der neue Apps genehmigt, tritt {{name}} bei, sobald er zustimmt. Lehnt er ab, verwendet „Erneut installieren“ dieselbe App weiter.",
+        "waitingAdmin": "Slack verlangt eventuell, dass zuerst ein Admin {{name}} genehmigt. Komm nach der Genehmigung hierher zurück, um abzuschließen.",
         "newLink": "Neuen Link abrufen",
         "linkCopied": "Link kopiert",
         "copyLink": "Link kopieren",
@@ -35318,8 +35324,14 @@
     "remindHelp": "Update-Erinnerungen anzeigen",
     "auto": "Auto-Update",
     "policy": "Dein Team verwaltet Updates",
-    "invite": "Agenten-CLIs automatisch aktualisieren?",
-    "keep": "Erinnerungen behalten",
+    "defaultOn": "Die neuesten Modelle früher erhalten",
+    "defaultOnBody": "Orca installiert Agenten-Updates, wo es möglich ist, oder erinnert dich daran.",
+    "gotIt": "Verstanden",
+    "turnOff": "Auto-Update ausschalten",
+    "turnedOff": "Auto-Update ist ausgeschaltet",
+    "turnedOffBody": "Du erhältst weiterhin Update-Erinnerungen.",
+    "latestModel": "Neuestes Modell",
+    "newBadge": "Neu",
     "updating": "Wird aktualisiert…",
     "tryAgain": "Erneut versuchen",
     "update": "Aktualisieren",
@@ -35459,10 +35471,10 @@
       "keep": "Beibehalten",
       "keepFailed": "Die App-Leiste konnte nicht gespeichert werden. Erneut versuchen.",
       "keptTitle": "App-Leiste und Aktivitätscenter sind aktiviert",
-      "keptDescription": "Beides lässt sich jederzeit unter Einstellungen › Experimentell ändern oder deaktivieren.",
+      "keptDescription": "Beides lässt sich jederzeit in den Einstellungen ändern oder deaktivieren.",
       "openSettings": "Einstellungen öffnen",
       "declinedTitle": "App-Leiste bleibt aus",
-      "declinedDescription": "Die App-Leiste lässt sich jederzeit unter Einstellungen › Experimentell aktivieren."
+      "declinedDescription": "Die App-Leiste lässt sich jederzeit unter Einstellungen › Darstellung aktivieren."
     }
   },
   "perfNotices": {
@@ -36072,6 +36084,11 @@
     "failedDiskFull": "Dein Datenträger ist voll.",
     "failedNotFound": "Orca konnte {{agent}} auf diesem Computer nicht finden.",
     "failedVersion": "Diese {{agent}}-Version unterstützt den Live-Status nicht.",
-    "failedSave": "Orca konnte deine Einstellungen nicht speichern."
+    "failedSave": "Orca konnte deine Einstellungen nicht speichern.",
+    "noticeTitle": "Live-Agentenstatus ist aktiviert",
+    "noticeBody": "Orca hat CLI-Hooks eingerichtet, damit du siehst, wann Agenten arbeiten, auf deine Eingabe warten oder fertig sind.",
+    "noticeSettingsLink": "Einstellungen › Agenten",
+    "turnOff": "Deaktivieren",
+    "gotIt": "Verstanden"
   }
 }

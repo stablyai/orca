@@ -402,8 +402,9 @@
   },
   "chat": {
     "botContext": {
-      "memory": "Memoria editada fuera de este chat",
-      "soul": "Se aplicó el alma actualizada"
+      "soulUpdated": "Alma actualizada",
+      "bothUpdated": "Alma y memoria actualizadas",
+      "memoryUpdated": "Memoria actualizada"
     },
     "tidyUp": {
       "tidiedMemory": "Memoria ordenada",
@@ -2046,12 +2047,7 @@
     "jiraConnectPrompt": {
       "checkAgain": "Verificar de nuevo",
       "connectHint": "Añade tu sitio de Jira en Ajustes → Integraciones de Orca de escritorio y verifica de nuevo.",
-      "connectOnDesktop": "Conecta Jira en tu escritorio",
-      "credentialUnreadable": "La conexión de Jira está guardada, pero no se puede leer: {{credentialError}}",
-      "connectTitle": "Conecta tu cuenta de Jira",
-      "connectMessage": "Explora y empieza a trabajar en tus incidencias asignadas de Jira directamente desde Tareas.",
-      "connect": "Conectar Jira",
-      "needsNewerOrca": "Jira necesita una versión más reciente."
+      "credentialUnreadable": "La conexión de Jira está guardada, pero no se puede leer: {{credentialError}}"
     },
     "markdownBlocks": {
       "copyCode": "Copiar código",
@@ -2542,6 +2538,9 @@
         "changes_other": "{{count}} cambios",
         "tidiedMemory": "Memoria ordenada",
         "changes_many": "{{count}} cambios"
+      },
+      "usageLimitActions": {
+        "statusUnknown": "Hora de restablecimiento desconocida."
       }
     },
     "hostOfflineBanner": {
@@ -3176,14 +3175,8 @@
       "addAccountsOnComputer": "Añade cuentas desde Ajustes → Cuentas en el escritorio.",
       "openComputerAccountsHint": "Abre las cuentas de este escritorio"
     },
-    "activeAgents": {
-      "heading": "Activos",
-      "nothingRunning": "Nada en ejecución",
-      "seeAll": "Ver todos los agentes"
-    },
     "bots": {
       "noBotsTitle": "Aún no hay bots",
-      "seeAll": "Ver todos los bots",
       "offOneBody": "Para activarlos, abre Orca en {{host}} y ve a Ajustes › Bots › Activar bots.",
       "offServerBody": "Para activarlos, abre Orca en {{desktop}} y ve a Ajustes › Bots › Activar bots en {{host}}.",
       "offManyTitle": "Los bots están desactivados en tus equipos",
@@ -3205,10 +3198,6 @@
       "pairComputer": "Empareja un equipo para ver aquí sus bots.",
       "needsNewerOrca": "Los bots necesitan una versión más reciente.",
       "search": "Buscar bots",
-      "filterNeedsYou": "Solo los que te necesitan",
-      "filterPaused": "En pausa",
-      "filterPausedLabel": "Mostrar bots en pausa",
-      "clearSearchAndFilters": "Borrar búsqueda y filtros",
       "newGroupOn": "Nuevo grupo en",
       "new": "Nuevo bot o grupo",
       "loading": "Cargando bots…",
@@ -3218,7 +3207,10 @@
       "pairTitle": "Bots en tu teléfono",
       "firstBody": "Elige una plantilla o describe lo que quieres que haga tu bot.",
       "discoveryFailed": "No se pudieron cargar los servidores de {{host}}.",
-      "readFailed": "No se pudieron cargar los bots de {{host}}."
+      "readFailed": "No se pudieron cargar los bots de {{host}}.",
+      "invites": "Invitaciones",
+      "cantReachMany": "No se puede conectar con {{count}} computadoras. Sus bots aparecerán cuando vuelvan.",
+      "allBots": "Todos los bots"
     },
     "computers": {
       "pairComputer": "Emparejar un equipo"
@@ -3259,6 +3251,24 @@
       "reorderExplainer": "Arrastra para reordenar. Los 3 primeros aparecen en la barra de pestañas.",
       "saveFailed": "No se pudo guardar el orden de las pestañas. Se restauró el orden anterior.",
       "resetOrder": "Restablecer"
+    },
+    "feed": {
+      "nothingNeedsYou": "Nada requiere tu atención",
+      "moreInSessions": "{{count}} más en Sesiones",
+      "ask": {
+        "plan": "Plan listo para tu revisión",
+        "runProgram": "Quiere ejecutar {{program}}",
+        "runCommand": "Quiere ejecutar un comando",
+        "browser": "Quiere usar el navegador",
+        "editFile": "Quiere editar {{file}}",
+        "editFiles": "Quiere editar archivos",
+        "readFile": "Quiere leer {{file}}",
+        "lookThrough": "Quiere revisar archivos",
+        "webSearch": "Quiere buscar en la web",
+        "openSite": "Quiere abrir {{site}}",
+        "useTool": "Quiere usar {{tool}}"
+      },
+      "moreWaiting": "{{count}} más esperando"
     }
   },
   "hooks": {
@@ -6009,7 +6019,6 @@
       "view": "Vista",
       "showOnRows": "Mostrar en las filas",
       "workspace": "Espacio de trabajo",
-      "layout": "Diseño",
       "groupBy": "Agrupar por",
       "orderBy": "Ordenar por",
       "title": "Filtrar y mostrar",
@@ -6023,11 +6032,17 @@
       "backToFilter": "Volver a «Filtrar y mostrar»",
       "which": "Cuáles",
       "show": "Mostrar",
-      "whichAfterSearch": "Cuáles (borra la búsqueda para cambiar)",
       "gitlabInbox": "Origen de la bandeja de entrada",
       "gitlabInboxDefault": "Copia local predeterminada",
       "gitlabInboxScope": "Todos los pendientes de la cuenta seleccionada",
-      "gitlabInboxUnavailable": "No disponible"
+      "gitlabInboxUnavailable": "No disponible",
+      "boards": "Tableros",
+      "connect": "Conectar una fuente",
+      "connectSources": "Conectar {{sources}}",
+      "jiraSite": "Sitio de Jira",
+      "linearTeams": "Equipos de Linear",
+      "linearWorkspace": "Espacio de trabajo de Linear",
+      "sources": "Fuentes"
     },
     "itemComments": {
       "noComments": "Aún no hay comentarios",
@@ -6066,11 +6081,14 @@
       "pullRequestsPlaceholder": "Buscar pull requests",
       "issuesPlaceholder": "Buscar issues",
       "sourcePlaceholder": "Buscar en {{provider}}",
-      "filter": "Filtrar"
+      "filter": "Filtrar",
+      "yourTasksPlaceholder": "Buscar en tus tareas"
     },
     "row": {
       "draft": "Borrador",
-      "approved": "Aprobado"
+      "approved": "Aprobado",
+      "needsYou": "Te necesita",
+      "workingIn": "Trabajando en {{project}}"
     },
     "providerItemList": {
       "results": "Resultados",
@@ -6079,7 +6097,9 @@
       "yourPullRequests": "Tus pull requests",
       "needsYourReview": "Necesitan tu revisión",
       "openIssues": "Issues abiertos",
-      "todos": "Pendientes"
+      "closedIssues": "Issues cerradas",
+      "closedPullRequests": "Pull requests cerradas",
+      "mergedPullRequests": "Pull requests fusionadas"
     },
     "itemDetailPage": {
       "checkPassed": "Aprobado",
@@ -6198,7 +6218,8 @@
       "updateGitLabItemFailed": "Error al actualizar el elemento de GitLab",
       "updateLinearIssueFailed": "Error al actualizar el problema de Linear",
       "updateReviewThreadFailed": "Error al actualizar el hilo de revisión",
-      "updateViewedStateFailed": "Error al actualizar el estado visto"
+      "updateViewedStateFailed": "Error al actualizar el estado visto",
+      "openWorkspace": "Abrir espacio de trabajo"
     },
     "itemDetailContent": {
       "checks": "Checks",
@@ -6269,65 +6290,33 @@
       "changeStatusFrom": "Cambiar el estado actual: {{status}}"
     },
     "listSurface": {
-      "connectLinearButton": "Conectar Linear",
       "needsNewerOrca": "La sección Tareas necesita una versión más reciente.",
-      "connectLinearMessage": "Consulta los issues de Linear que tienes asignados y empieza a trabajar en ellos directamente desde Tareas.",
-      "connectLinearTitle": "Conecta tu cuenta Linear",
       "jiraStatusFailed": "No se pudo leer el estado de Jira"
     },
     "options": {
       "all": "Todo",
-      "assignedToMe": "Asignado a mí",
       "assignee": "Asignado",
-      "board": "Tablero",
-      "boardDescription": "Columnas agrupadas",
       "closedState": "Cerrado",
       "completedState": "Completado",
       "createdState": "Creado",
-      "githubAssignedIssuesDescription": "Issues abiertos asignados a ti",
-      "githubDescription": "Issues y pull requests",
-      "githubIssuesDescription": "Issues de GitHub",
-      "githubOpenIssuesDescription": "Issues abiertos de GitHub",
-      "githubProjectsDescription": "Vistas de GitHub Projects",
-      "githubPullRequestsDescription": "Pull requests de GitHub",
-      "gitlabAllDescription": "Cualquier estado de GitLab",
-      "gitlabClosedDescription": "Issues y merge requests cerrados",
-      "gitlabDescription": "Issues y merge requests",
-      "gitlabMergedDescription": "Merge requests mergeados",
-      "gitlabOpenDescription": "Issues y merge requests abiertos",
       "identifier": "Identificador",
       "issues": "Issues",
-      "jiraDescription": "Issues asignados y reportados",
       "labels": "Etiquetas",
       "linearAllDescription": "Issues abiertos en los espacios de trabajo conectados",
       "linearAssignedDescription": "Issues que tienes asignados",
       "linearCompletedDescription": "Issues completados recientemente",
       "linearCreatedDescription": "Issues que has creado",
-      "linearDescription": "Issues asignados y del equipo",
-      "list": "Lista",
-      "listDescription": "Filas compactas de issues",
       "mergedState": "Mergeado",
-      "mine": "Mío",
       "myIssues": "Mis issues",
-      "myPullRequestsDescription": "Pull requests creadas por ti",
-      "myTodos": "Mis pendientes",
-      "myTodosDescription": "Tareas pendientes de GitLab",
-      "needsReview": "Necesita revisión",
       "noGrouping": "Sin agrupación",
-      "openPullRequestsDescription": "Pull requests abiertas",
       "openState": "Abierto",
       "priority": "Prioridad",
-      "projectMergeRequests": "MRs del proyecto",
-      "projectMergeRequestsDescription": "Solicitudes de fusión e issues por repositorio",
-      "projects": "Proyectos",
       "repository": "Repositorio",
-      "repositorySortDescription": "Agrupar por repositorio y luego por actividad más reciente",
-      "pullRequestsKind": "Pull requests",
-      "reviewRequestsDescription": "Solicitudes de revisión asignadas a ti",
       "status": "Estado",
       "team": "Equipo",
       "updated": "Actualizado",
-      "updatedSortDescription": "Actividad más reciente primero"
+      "newest": "Más recientes",
+      "pullRequests": "Pull requests"
     },
     "pickerProjection": {
       "allRepos": "Todos los repositorios",
@@ -6345,7 +6334,6 @@
       "sources_one": "{{count}} origen",
       "sources_other": "{{count}} orígenes",
       "unsupportedLayout": "Diseño no compatible en móviles",
-      "updatedSort": "Actualizado",
       "usesFieldAscending": "Usa {{field}} en orden ascendente",
       "usesFieldDescending": "Usa {{field}} en orden descendente",
       "usesGitHubRankOrder": "Usa el orden de clasificación de GitHub",
@@ -6451,15 +6439,10 @@
       "originSource": "Origen · {{slug}}"
     },
     "providerViewProjection": {
-      "all": "Todo",
       "allSites": "Todos los sitios",
       "allTeams": "Todos los equipos",
       "allWorkspaces": "Todos los espacios de trabajo",
       "chooseProject": "Elige proyecto",
-      "default": "Predeterminado",
-      "issues": "Issues",
-      "openState": "Abierto",
-      "projects": "Proyectos",
       "pullRequests": "PRs",
       "teams_many": "{{count}} equipos",
       "teams_one": "{{count}} equipo",
@@ -6471,9 +6454,6 @@
       "unassigned": "Sin asignar"
     },
     "screenChrome": {
-      "newGitHubIssue": "Nuevo issue de GitHub",
-      "newLinearIssue": "Nuevo issue de Linear",
-      "more": "Más",
       "title": "Tareas"
     },
     "smartSourceModes": {
@@ -6490,14 +6470,13 @@
       "repoRelativeDirectoriesRequired": "Usa directorios relativos al repositorio, no la raíz, rutas absolutas ni segmentos padre."
     },
     "taskViewOptions": {
-      "allSubtitle": "Issues sin resolver en los sitios seleccionados",
-      "assignedSubtitle": "Issues sin resolver asignados a ti",
-      "doneSubtitle": "Tus issues resueltos recientemente",
-      "noGitHubTasks": "No hay tareas de GitHub",
-      "noGitLabTasks": "No hay tareas de GitLab",
-      "noJiraTasks": "No hay tareas de Jira",
       "noLinearTasks": "No hay tareas de Linear",
-      "reportedSubtitle": "Issues sin resolver que has reportado"
+      "noClosedIssues": "No hay issues cerradas",
+      "noClosedPullRequests": "No hay pull requests cerradas",
+      "noMergedPullRequests": "No hay pull requests fusionadas",
+      "noOpenIssues": "No hay issues abiertas",
+      "noOpenPullRequests": "No hay pull requests abiertas",
+      "nothingForYou": "No tienes nada asignado"
     },
     "tasksCreateDrawers": {
       "connect": "Conectar",
@@ -6515,7 +6494,8 @@
       "newIssue": "Nueva incidencia",
       "create": "Crear",
       "fileInRow": "Archivar en",
-      "connectLinear": "Conectar Linear"
+      "connectLinear": "Conectar Linear",
+      "source": "Crear en"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Terminal en blanco"
@@ -6624,8 +6604,7 @@
       "loadLinearContextFailed": "Error al cargar el contexto de Linear",
       "loadMoreGitHubTasksFailed": "Error al cargar más tareas de GitHub",
       "loadTasksFailed": "Error al cargar las tareas",
-      "updateIssueSourceFailed": "Error al actualizar el origen de problemas",
-      "gitlabInboxSourceUnavailable": "El origen de la bandeja de entrada seleccionado no está disponible."
+      "updateIssueSourceFailed": "Error al actualizar el origen de problemas"
     },
     "projectBoard": {
       "addProjectFailed": "Error al agregar el proyecto.",
@@ -6676,9 +6655,6 @@
       "reopenIssueTitle": "Reabrir problema",
       "reopenIssueConfirm": "¿Reabrir problema #{{number}}?"
     },
-    "jiraFilters": {
-      "reported": "Reportados"
-    },
     "repositories": {
       "count_one": "{{count}} repositorio",
       "count_other": "{{count}} repositorios",
@@ -6711,6 +6687,15 @@
       "target": {
         "gitlabTodo": "Pendiente de GitLab"
       }
+    },
+    "boards": {
+      "githubProjects": "GitHub Projects"
+    },
+    "connectSource": {
+      "gitlabHint": "Instala glab en tu ordenador e inicia sesión allí."
+    },
+    "tabs": {
+      "forYou": "Para ti"
     }
   },
   "terminal": {
@@ -7111,7 +7096,16 @@
       "agentCommandMissing": "El agente de automatización no se inició; este host no pudo ejecutar su comando ({{missingCommandLine}}).",
       "agentNoResultWithin6h": "{{agent}} no informó de ningún resultado en un plazo de 6 horas. Abre el chat antes de volver a ejecutar.",
       "agentUnconfirmedAfterRestart": "{{agent}} no pudo confirmar esta ejecución tras el reinicio de Orca. Abre su espacio de trabajo antes de volver a ejecutar.",
-      "agentStoppedReporting": "{{agent}} dejó de informar el resultado de esta ejecución. Abre el chat antes de volver a ejecutar."
+      "agentStoppedReporting": "{{agent}} dejó de informar el resultado de esta ejecución. Abre el chat antes de volver a ejecutar.",
+      "blocked": {
+        "trustWorkspace": "El agente está esperando a que confíes en esta carpeta.",
+        "update": "El agente está esperando a que respondas a un aviso de actualización.",
+        "folder": "El agente pregunta en qué carpeta trabajar.",
+        "model": "El agente te pide que elijas un modelo.",
+        "approval": "El agente está esperando a que apruebes una acción.",
+        "signIn": "El agente está esperando a que inicies sesión.",
+        "prompt": "El agente se detuvo en un aviso que necesita tu respuesta."
+      }
     },
     "botTarget": {
       "fieldLabel": "Bot o proyecto",
@@ -8525,7 +8519,14 @@
         "unsnoozedMany": "Se canceló el aplazamiento de {{count}} elementos",
         "snoozedMany": "Se pospusieron {{count}} elementos hasta {{when}}"
       },
-      "commentTextLimit": "Un comentario admite hasta {{max}} caracteres. Acórtalo e inténtalo de nuevo."
+      "commentTextLimit": "Un comentario admite hasta {{max}} caracteres. Acórtalo e inténtalo de nuevo.",
+      "commentWait": {
+        "working": "Trabajando en esto…",
+        "busy": "Terminando otra cosa…",
+        "compacting": "Compactando el chat…",
+        "starting": "Iniciando…",
+        "attention": "Te espera en el chat"
+      }
     },
     "needs": {
       "permission": "Se necesita permiso",
@@ -8556,6 +8557,9 @@
       "confirmMaySkipApprovals": "Puede actuar sin preguntar antes",
       "confirmApproveOne": "{{person}} puede aprobar sus solicitudes",
       "confirmApproveMany": "Pueden aprobar sus solicitudes",
+      "confirmApproveOwnerOnly": "Solo tú puedes aprobar las solicitudes del bot",
+      "confirmApproveOnlyOne": "Solo tú y {{person}} podéis aprobar las solicitudes del bot",
+      "confirmApproveOnlyInvited": "Solo tú y las personas invitadas podéis aprobar las solicitudes del bot",
       "confirmGoogle": "Usar tu cuenta de Google",
       "confirmGitHub": "Comentar y hacer push en GitHub como tú",
       "confirmLinear": "Actualizar issues de Linear como tú",
@@ -9582,6 +9586,8 @@
     },
     "usageLimit": {
       "continuesAt": "Continúa a las {{time}}",
+      "reachedTitle": "Límite de uso alcanzado",
+      "resetsDetail": "Se restablece: {{time}}",
       "continues": "Continúa a las {{time}}",
       "hitLimit": "Límite alcanzado · se restablece a las {{time}}"
     },
@@ -9696,7 +9702,7 @@
         "readyTitle": "Tu app de Slack está lista",
         "prepare": "Continúa para configurar la app de Slack de este bot y luego apruébala en Slack.",
         "continue": "Continuar configuración",
-        "readyDetail": "Apruébala en Slack para terminar. Si tu espacio de trabajo necesita que un administrador apruebe las apps nuevas, {{name}} se une en cuanto lo haga.",
+        "readyDetail": "Apruébala en Slack para terminar. Puede que Slack pida que un administrador apruebe {{name}} primero. Cuando lo haga, vuelve aquí y apruébala de nuevo.",
         "approve": "Aprobar en Slack",
         "waiting": "Esperando a Slack…",
         "newLink": "Obtener un enlace nuevo",
