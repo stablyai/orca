@@ -1,3 +1,6 @@
+import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
+import { makeRuntimePtySpawnTestDeps } from '../runtime/spawn-preflight-test-deps-fixture'
+import { resolvePtySpawnHostEnv } from './spawn-host-env'
 import { waitingPlugins } from '../../../agent-hooks/installation/managed-agent-hook-status-report'
 import {
   startAgentHookBirthProof,
