@@ -18,6 +18,8 @@ export type HookServerStartOptions = {
   userDataPath?: string
   endpointNamespace?: string
   statusHooksEnabled?: boolean
+  allowLocalHook?: (agent: AgentHookSource | 'openclaude', paneKey?: string) => boolean
+  hookPaneAgent?: (paneKey: string) => 'claude' | 'openclaude' | undefined
   /** Restore state but accept no agent until `openHeldIngress`: an update candidate must not take work before its cutover commits. */
   holdIngress?: boolean
 }
@@ -115,6 +117,7 @@ export type PersistedAgentHookEventPayload = Omit<
   | 'acceptedReply'
   | 'replyCandidate'
 > & {
+  turnBootId?: string
   launchTokenHash?: string
 }
 

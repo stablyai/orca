@@ -565,8 +565,10 @@ async function openTabStream(scope: RpcCallerScope) {
     fake({ snapshots: [tabs(HOME, [ALICES_CHAT]), tabs(WORKER, [])], changeSequence: 1 })
   )
   const frames: z.infer<typeof StreamedTabs>[] = []
+  const method = 'session.tabs.subscribeAll'
+  await dispatcher.ensureMethodLoaded(method)
   void dispatcher.dispatchStreamingObjects(
-    { id: 't1', authToken: '', method: 'session.tabs.subscribeAll', params: null },
+    { id: 't1', authToken: '', method, params: null },
     (response) => {
       if (response.ok) {
         frames.push(StreamedTabs.parse(response.result))

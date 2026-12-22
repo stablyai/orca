@@ -4,20 +4,18 @@ import { writeCredentialFileAtomic } from '../../credentials/integration-credent
 import { withFileTransactionLock } from '../../filesystem/file-transaction-lock'
 import { readBoundedUserFile } from '../antigravity-orca-home-config-sync'
 import { seedInstallationId } from '../antigravity-installation-id'
-import {
-  antigravityTokenFileForSlot,
-  ANTIGRAVITY_UNIFIED_SESSION_FILE,
-  writeUnifiedSessionFlag
-} from '../native-credential-slot'
+import * as slot from '../native-credential-slot'
 import { privateFile } from './antigravity-history-destination'
 import { profileCredential } from './antigravity-profile-credential'
 import { antigravityProfileAppDataDir, profileDirectoryIdentity } from './antigravity-profile-paths'
 
-async function contents(path: string) {
+const contents = async (path: string) => {
   const file = await privateFile(path)
   return file ? readBoundedUserFile(path, file) : null
 }
-
+const write = (p: string, data: Buffer, guard?: () => Promise<boolean>) =>
+  writeCredentialFileAtomic(p, data, guard, true)
+const drop = (p: string) => rm(p, { force: true })
 export async function copyProfileLogin(
   profile: string,
   target: string,
@@ -45,11 +43,10 @@ export async function copyProfileLogin(
     if (!bytes || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(bytes.toString().trim())) {
       throw new Error('Invalid Antigravity installation ID')
     }
-    await writeCredentialFileAtomic(join(target, 'installation_id'), bytes, check, true)
+    await write(join(target, 'installation_id'), bytes, check)
     const token = join(target, basename(credential.path))
-    const marker = join(target, ANTIGRAVITY_UNIFIED_SESSION_FILE)
-    const previous = await contents(token)
-    const selected = await privateFile(marker)
+    const marker = join(target, slot.ANTIGRAVITY_UNIFIED_SESSION_FILE)
+    const [previous, selected] = [await contents(token), await privateFile(marker)]
     const { unified } = credential.login
     const mcp = 'mcp_oauth_tokens.json'
     const dest = join(target, mcp)
@@ -58,39 +55,21 @@ export async function copyProfileLogin(
     let published = false
     try {
       if (oauth) {
-        await writeCredentialFileAtomic(dest, oauth, check, true)
+        await write(dest, oauth, check)
       }
-      published = await writeCredentialFileAtomic(
-        token,
-        Buffer.from(credential.login.contents),
-        check,
-        true
-      )
+      published = await write(token, Buffer.from(credential.login.contents), check)
       await check()
-      if (unified && !selected) {
-        await writeUnifiedSessionFlag(marker)
+      if (Boolean(selected) !== unified) {
+        await (unified ? slot.writeUnifiedSessionFlag(marker) : rm(marker))
+        switched = true
       }
-      if (!unified && selected) {
-        await rm(marker)
-      }
-      switched = Boolean(selected) !== unified
       await check()
-      await rm(join(target, antigravityTokenFileForSlot(unified ? 'legacy' : 'unified')), {
-        force: true
-      })
+      await drop(join(target, slot.antigravityTokenFileForSlot(unified ? 'legacy' : 'unified')))
     } catch (error) {
       if (identity === (await profileDirectoryIdentity(target))) {
-        if (switched) {
-          await (selected ? writeUnifiedSessionFlag(marker) : rm(marker, { force: true }))
-        }
-        if (published) {
-          await (previous
-            ? writeCredentialFileAtomic(token, previous, undefined, true)
-            : rm(token, { force: true }))
-        }
-        if (oauth) {
-          await rm(dest, { force: true })
-        }
+        await (switched ? (selected ? slot.writeUnifiedSessionFlag(marker) : drop(marker)) : null)
+        await (published ? (previous ? write(token, previous) : drop(token)) : null)
+        await (oauth ? drop(dest) : null)
       }
       throw error
     }

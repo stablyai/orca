@@ -44,7 +44,11 @@ export function useLarkWhoCanAsk(bot: Bot, app: BotLarkApp): BotWhoCanAskService
           name: g.name || g.chatId,
           group: true as const
         }))
-        const members = res.value.people.map((p) => ({ id: p.openId, name: p.name || p.openId }))
+        const members = res.value.people.map((p) => ({
+          id: p.openId,
+          name: p.name || p.openId,
+          ...(p.app ? { app: true as const } : {})
+        }))
         return {
           ok: true,
           value: {

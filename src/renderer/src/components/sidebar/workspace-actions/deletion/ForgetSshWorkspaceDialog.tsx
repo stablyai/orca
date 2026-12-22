@@ -14,7 +14,10 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
-import { toSshExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  toSshExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/removal/removal'
 import type { SshWorkspaceForgetResolution } from './ssh-workspace-forget-resolution'
 import { useRemovalUnsavedFiles } from './use-removal-unsaved-files'
@@ -45,6 +48,13 @@ function isForgetModalData(data: unknown): data is ForgetSshWorkspaceModalData {
   return typeof candidate.worktreeId === 'string' && candidate.resolution != null
 }
 
+function forgetResolutionHostId(resolution: SshWorkspaceForgetResolution): ExecutionHostId | null {
+  if (resolution.kind === 'saved' || resolution.kind === 'ghost') {
+    return toSshExecutionHostId(resolution.targetId)
+  }
+  return resolution.kind === 'wsl-offline' ? resolution.executionHostId : null
+}
+
 export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
   const t = useTranslate()
   const modalData = useAppStoreKey('modalData')
@@ -53,7 +63,10 @@ export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
     ['modalData', 'sshTargetLabels', 'removedSshTargetLabels'],
     (s) => {
       const resolution = isForgetModalData(s.modalData) ? s.modalData.resolution : null
-      const targetId = resolution && resolution.kind !== 'not-ssh' ? resolution.targetId : undefined
+      const targetId =
+        resolution?.kind === 'saved' || resolution?.kind === 'ghost'
+          ? resolution.targetId
+          : undefined
       if (!targetId) {
         return ''
       }
@@ -78,7 +91,7 @@ export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
         ? [
             {
               id: modalData.worktreeId,
-              hostId: toSshExecutionHostId(modalData.resolution.targetId)
+              hostId: forgetResolutionHostId(modalData.resolution) ?? undefined
             }
           ]
         : [],
@@ -90,11 +103,10 @@ export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
     return null
   }
   const { worktreeId, displayName, resolution } = modalData
-  // This workspace’s named SSH target is the host confirmed for removal.
+  // The workspace's named SSH target, or its own local host, is the host confirmed for removal.
   const removalTarget: WorktreeRemovalTarget = {
     id: worktreeId,
-    executionHostId:
-      resolution.kind === 'not-ssh' ? null : toSshExecutionHostId(resolution.targetId)
+    executionHostId: forgetResolutionHostId(resolution)
   }
 
   // Why (STA-11912): a replacement at the same host and id must not inherit this confirmation.
@@ -168,24 +180,30 @@ export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
             )}
           </DialogTitle>
           <DialogDescription>
-            {resolution.kind !== 'saved'
+            {resolution.kind === 'wsl-offline'
               ? t(
-                  'components.sidebar.ForgetSshWorkspaceDialog.ghostHostLine',
-                  '{{host}} is no longer a saved host. Its files stay on it.',
-                  { host: hostLabel }
+                  'components.sidebar.ForgetSshWorkspaceDialog.wslOfflineLine',
+                  '{{name}} has files in {{distro}}, which Orca no longer opens from Windows. Orca stops its terminals and forgets it, leaving every file where it is.',
+                  { name: displayName, distro: resolution.distro }
                 )
-              : // Why only disconnected: other states may still recover, so the copy stays neutral.
-                connectionStatus === 'disconnected'
+              : resolution.kind !== 'saved'
                 ? t(
-                    'components.sidebar.ForgetSshWorkspaceDialog.disconnectedHostLine',
-                    '{{host}} isn’t connected. Its files stay on the host.',
+                    'components.sidebar.ForgetSshWorkspaceDialog.ghostHostLine',
+                    '{{host}} is no longer a saved host. Its files stay on it.',
                     { host: hostLabel }
                   )
-                : t(
-                    'components.sidebar.ForgetSshWorkspaceDialog.filesStayLine',
-                    'Its files stay on {{host}}.',
-                    { host: hostLabel }
-                  )}
+                : // Why only disconnected: other states may still recover, so the copy stays neutral.
+                  connectionStatus === 'disconnected'
+                  ? t(
+                      'components.sidebar.ForgetSshWorkspaceDialog.disconnectedHostLine',
+                      '{{host}} isn’t connected. Its files stay on the host.',
+                      { host: hostLabel }
+                    )
+                  : t(
+                      'components.sidebar.ForgetSshWorkspaceDialog.filesStayLine',
+                      'Its files stay on {{host}}.',
+                      { host: hostLabel }
+                    )}
           </DialogDescription>
         </DialogHeader>
 

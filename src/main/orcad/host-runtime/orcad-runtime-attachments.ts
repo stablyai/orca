@@ -1,3 +1,4 @@
+import { loadStoredBotGroups } from '../../bots/bot-group-runtime-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
 import type { Store } from '../../persistence/loading-store/store'
@@ -33,6 +34,8 @@ export async function attachOrcadRuntimeServices(args: {
   attachAccounts: () => void
 }): Promise<OrcadRelay> {
   const { runtime, store, userDataPath, registerCleanup } = args
+  // Open existing assignments before attaching the status store can restart a limited worker.
+  await loadStoredBotGroups(runtime)
   // Agent detection answers RPC before release reclaim, and must count Orca's copies then too.
   const { provideManagedAgentDetection } =
     await import('../../runtime/rpc/methods/host-management/managed-copy-detection')
@@ -71,9 +74,16 @@ export async function attachOrcadRuntimeServices(args: {
     isPackaged: getAppEnvironment().isPackaged(),
     getSettings: () => store.getSettings()
   })
-  // Agents here set Google up through a paired desktop's browser; their key and secret stay here.
+  // Agents here set Google up through a paired desktop's browser or this host's engine; their key and secret stay here.
   const { installGoogleSetupHostWatch } = await import('../../google/google-setup-host-watch')
-  registerCleanup(installGoogleSetupHostWatch(runtime))
+  const { runtimeBrowserEngineWorktreeIdForTab } =
+    await import('../../runtime/browser/installation/runtime-browser-commands-factory')
+  registerCleanup(
+    installGoogleSetupHostWatch(runtime, {
+      getWorktreeIdForTab: runtimeBrowserEngineWorktreeIdForTab,
+      engineDownloadsDir: () => getAppEnvironment().getPath('downloads')
+    })
+  )
   // A headless host dials its own paired servers; one removed by `orca environment rm` must stop.
   const { watchRemovedRuntimeEnvironmentTransports } =
     await import('../../ipc/runtime-environments/catalog/runtime-environment-removed-transports')

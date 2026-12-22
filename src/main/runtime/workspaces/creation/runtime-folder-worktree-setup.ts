@@ -21,7 +21,7 @@ import {
   resolveRuntimeSetupDecision
 } from './runtime-local-worktree-setup'
 import type { UnattendedSetupTrustContext } from '../../../workspace-hooks/effective-hook-config'
-import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { blockedWslGitForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
 export type RuntimeFolderWorktreeSetupDeps = {
   runtimeTarget: () => { wslDistro?: string } | undefined
@@ -52,7 +52,7 @@ export async function prepareFolderWorktreeSetup(args: {
     return undefined
   }
   // Only a create someone started may start the folder's stopped WSL distro.
-  if (!request.wslUserAct && (await blockedWslDistroForPath(repo.path))) {
+  if (!request.wslUserAct && (await blockedWslGitForPath(repo.path))) {
     return { warning: "Setup did not run because the folder's WSL distro isn't running." }
   }
   try {
