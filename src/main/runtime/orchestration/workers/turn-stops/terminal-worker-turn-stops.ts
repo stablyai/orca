@@ -112,7 +112,14 @@ export class TerminalWorkerTurnStops {
     ) {
       const resolved = this.resolve(change.paneKey)
       if (resolved) {
-        observeWorker(resolved.db, resolved.target, { presence: 'working' }, this.deps)
+        observeWorker(
+          resolved.db,
+          resolved.target,
+          change.kind === 'moved' && change.transition === 'prompt-submitted'
+            ? { presence: 'working', newTurn: true }
+            : { presence: 'working' },
+          this.deps
+        )
       }
     }
   }

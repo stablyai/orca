@@ -5,12 +5,15 @@ import {
 } from '../../../../../shared/agent-session/identity/orca-session-address'
 import type { AgentSessionExecutionLocation } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { OrchestrationDb } from '../../db/orchestration-db'
+import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
 import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { chatWorkerTurnStopReporter, observeChatWorkerWorking } from './chat-worker-turn-stops'
+import { TerminalWorkerTurnStops } from './terminal-worker-turn-stops'
 import { observeWorker } from './worker-presence-report'
 import { approvalReportId, reportWorkerApprovalClosed } from './worker-turn-stop-report'
 import { describeStop } from './worker-turn-stop-wording'
@@ -704,5 +707,137 @@ describe('modelUnavailable CLI update guidance in describeStop', () => {
     expect(stopFor({ agent: 'omp' }, '18.1.9')).not.toContain(
       'Warning: The user may need to update'
     )
+  })
+})
+
+describe('terminal worker new-turn sequence watermark', () => {
+  it('advances the watermark on prompt-submitted without advancing on same-turn working edges', async () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const workspace = { worktreeId: 'wt-1', sshHostId: null }
+      const rows = new Map<string, AgentStatusIpcPayload>()
+      const handles = new Map<string, string>()
+      const timers: (() => void)[] = []
+      const run = db.createRun({
+        objective: 'turns',
+        coordinatorHandle: 'term_coord',
+        coordinatorPaneKey: 'tab:coord'
+      })
+      const setRow = (
+        paneKey: string,
+        at: number,
+        overrides: Partial<AgentStatusIpcPayload> = {}
+      ) =>
+        rows.set(paneKey, {
+          agentType: 'claude',
+          state: 'working',
+          prompt: '',
+          paneKey,
+          worktreeId: workspace.worktreeId,
+          connectionId: null,
+          receivedAt: at,
+          stateStartedAt: at,
+          ...overrides
+        })
+      const sendStatus = (handle: string, senderDispatchId: string, subject: string) =>
+        db.insertMessage({
+          from: handle,
+          senderDispatchId,
+          to: `run:${run.id}`,
+          subject,
+          body: 'ok',
+          type: 'status',
+          runId: run.id
+        })
+      const flush = async (): Promise<void> => {
+        for (const cb of timers.splice(0)) {
+          cb()
+        }
+        for (let i = 0; i < 8; i++) {
+          await Promise.resolve()
+        }
+      }
+      const stops = new TerminalWorkerTurnStops({
+        getDb: () => db,
+        readHookRow: (key) => rows.get(key) ?? null,
+        getHandle: (key) => handles.get(key) ?? null,
+        getProcessIncarnation: (handle) => `incarnation:${handle}`,
+        readScreen: async (handle) => ({
+          handle,
+          status: 'running',
+          tail: [],
+          truncated: false,
+          nextCursor: null
+        }),
+        takeOpenApproval: async () => null,
+        markApprovalReported: () => {},
+        isWaitingForMail: () => false,
+        notify: () => {},
+        setTimer: (cb) => {
+          timers.push(cb)
+          return {
+            cancel: () => {
+              const i = timers.indexOf(cb)
+              if (i !== -1) {
+                timers.splice(i, 1)
+              }
+            }
+          }
+        }
+      })
+      const move = (
+        paneKey: string,
+        from: 'rest' | 'working' | 'needs-you',
+        to: 'working' | 'rest' | 'done',
+        at: number,
+        transition: 'prompt-submitted' | 'turn-finished' | null
+      ) => stops.observe({ kind: 'moved', paneKey, workspace, from, to, at, transition })
+      const escalations = () =>
+        db.getUnreadRunMailbox(run.id, 10, ['escalation']).map((m) => m.subject)
+
+      // Dispatch 1: user stops Turn 1 after a status report, leaving presence working; silent Turn 2 must escalate.
+      const pane1 = 'tab:worker-1',
+        handle1 = 'term_worker_1'
+      const d1 = createRootDispatch(
+        db,
+        db.createTask({ spec: 'reset', runId: run.id }).id,
+        handle1,
+        pane1
+      )
+      handles.set(pane1, handle1)
+      setRow(pane1, 1_000)
+      move(pane1, 'rest', 'working', 1_000, 'prompt-submitted')
+      sendStatus(handle1, d1.id, 's1')
+      setRow(pane1, 2_000, { state: 'done', interrupted: true })
+      move(pane1, 'working', 'rest', 2_000, null)
+      setRow(pane1, 60_000, { turnStartedAt: 60_000 })
+      move(pane1, 'rest', 'working', 60_000, 'prompt-submitted')
+      setRow(pane1, 65_000, { state: 'done', turnStartedAt: 60_000, lastAssistantMessage: 'Done.' })
+      move(pane1, 'working', 'done', 65_000, 'turn-finished')
+      await flush()
+      expect(escalations()).toEqual(['Worker stopped without reporting'])
+
+      // Dispatch 2: approval resume and restart seed keep Turn 1's watermark so its status suppresses escalation.
+      const pane2 = 'tab:worker-2',
+        handle2 = 'term_worker_2'
+      const d2 = createRootDispatch(
+        db,
+        db.createTask({ spec: 'resume', runId: run.id }).id,
+        handle2,
+        pane2
+      )
+      handles.set(pane2, handle2)
+      setRow(pane2, 70_000)
+      move(pane2, 'rest', 'working', 70_000, 'prompt-submitted')
+      sendStatus(handle2, d2.id, 's2')
+      move(pane2, 'needs-you', 'working', 71_000, null)
+      stops.observe({ kind: 'seeded', paneKey: pane2, workspace, phase: 'working', at: 72_000 })
+      setRow(pane2, 75_000, { state: 'done', turnStartedAt: 70_000, lastAssistantMessage: 'Done.' })
+      move(pane2, 'working', 'done', 75_000, 'turn-finished')
+      await flush()
+      expect(escalations()).toEqual(['Worker stopped without reporting'])
+    } finally {
+      db.close()
+    }
   })
 })
