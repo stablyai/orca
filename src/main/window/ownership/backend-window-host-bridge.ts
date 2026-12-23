@@ -244,11 +244,10 @@ export function createBackendWindowHostBridge(
         focus: () => a.type === 'focus' && w.focusWindow(a.windowKey, a.mode),
         selectWorkspace: () =>
           a.type === 'selectWorkspace' &&
-          w.selectWorkspace?.(
-            a.windowKey,
-            a.ref,
-            a.providesInitialSurface ? { providesInitialSurface: true } : undefined
-          ),
+          w.selectWorkspace?.(a.windowKey, a.ref, {
+            providesInitialSurface: a.providesInitialSurface,
+            tabId: a.tabId
+          }),
         destroy: () => a.type === 'destroy' && w.destroyWindow(a.windowKey),
         close: () => a.type === 'close' && w.closeWindow(a.windowKey),
         releaseAborted: () =>

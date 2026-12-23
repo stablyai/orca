@@ -4,11 +4,14 @@ import type { ExecutionHostId } from '../../../shared/execution-host/execution-h
 import type { WindowClaimMutationResult } from '../../../shared/window-ownership/window-claim-mutations'
 import {
   MAIN_WINDOW_KEY,
+  workspaceIdentityOf,
   type GroupWindowClaim,
   type WindowClaims,
   type WindowOwnershipView,
+  type WindowWorkspaceRef,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
+import { ownerOfGroup } from '../../../shared/window-ownership/window-group-claims'
 import type { TransferReason } from '../../../shared/window-ownership/window-ownership-contracts'
 import { EDITOR_KINDS } from '../../../shared/workspace-layout/editor-tabs/workspace-layout-workspace-move'
 import type { LayoutClientVisibility } from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
@@ -18,7 +21,7 @@ import type {
 } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
 import { commitOwnershipTransferSync } from './window-ownership-commit'
-import { pruneMissingGroupClaims } from './window-group-ownership'
+import { ownershipLevelsOf, pruneMissingGroupClaims } from './window-group-ownership'
 import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
 import type { WindowOwnershipState } from './window-ownership-state'
 import type { GroupTransferContext, HeldInput } from './window-group-quiesce'
@@ -58,6 +61,20 @@ export function ownerOfWorkspace(state: WindowOwnershipState, ws: WorkspaceIdent
   return state.applied.get(ws) ?? MAIN_WINDOW_KEY
 }
 
+/** Marks a group that leaves its window as one of several splits, so it comes back as a split. */
+export function ownSplitOf(
+  state: WindowOwnershipState,
+  ws: WorkspaceIdentity,
+  layout: WorkspaceLayout,
+  groupId: string
+): GroupWindowClaim['returnTo'] {
+  const besides = layout.groups.filter((group) => group.id !== groupId)
+  const stays = activeGroupOf(state, ws, ownerOfWorkspace(state, ws), { groups: besides })
+  return stays && !state.appliedGroups.get(ws)?.has(groupId)
+    ? { groupId, beforeTabId: null }
+    : undefined
+}
+
 export function claimedGroupsOf(
   state: WindowOwnershipState,
   windowKey: string
@@ -67,18 +84,18 @@ export function claimedGroupsOf(
   )
 }
 
-/** The group a move into a tab window lands in: its active group, else its first held group. */
+/** The group a tab moved to a window joins: the window's active group, else the first it draws. */
 export function activeGroupOf(
   state: WindowOwnershipState,
+  ws: WorkspaceIdentity,
   windowKey: string,
-  layout: WorkspaceLayout
+  layout: Pick<WorkspaceLayout, 'groups'>
 ) {
-  const held = new Set(claimedGroupsOf(state, windowKey).map((claim) => claim.groupId))
+  const drawn = layout.groups.filter(
+    (group) => ownerOfGroup(ownershipLevelsOf(state), ws, group.id) === windowKey
+  )
   const active = state.viewsByWindow.get(windowKey)?.split?.activeGroupId
-  if (active && held.has(active) && layout.groups.some((group) => group.id === active)) {
-    return active
-  }
-  return layout.groups.find((group) => held.has(group.id))?.id
+  return (drawn.find((group) => group.id === active) ?? drawn[0])?.id
 }
 
 /**
@@ -225,6 +242,25 @@ export function groupClaim(
     workspaceKey,
     groupId,
     ...(returnTo ? { returnTo } : {})
+  }
+}
+
+/** The window a user's move ends in shows the tab, or the one it already had on the same file (S10). */
+export function showInFront(
+  ctx: GroupTransferContext,
+  ref: WindowWorkspaceRef,
+  windowKey: string,
+  tab: WorkspaceLayout['tabs'][number] | undefined
+): void {
+  const tabs = ctx.ports.layout.readWorkspace?.(
+    workspaceIdentityOf(ref.hostId, ref.workspaceKey)
+  )?.tabs
+  const shown =
+    tab &&
+    (tabs?.find(({ id }) => id === tab.id) ??
+      tabs?.find(({ kind, entityId }) => kind === tab.kind && entityId === tab.entityId))
+  if (shown) {
+    ctx.ports.windows.selectWorkspace?.(windowKey, ref, { tabId: shown.id })
   }
 }
 

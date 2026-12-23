@@ -549,8 +549,9 @@ describe('tab windows (stage 2 §11 file 3)', () => {
     const tree = structuredClone(h.layout().groupLayout)
     const groupC = h.groupOf(h.c)
 
-    const moved = await h.service.groups.moveTabs(
-      { hostId: HOST, workspaceKey: WS, tabIds: [h.c], target: { windowKey: tabWindow } },
+    const moved = await h.service.groups.claimGroup(
+      { kind: 'group', hostId: HOST, workspaceKey: WS, groupId: groupC },
+      { windowKey: tabWindow },
       { cause: 'user' }
     )
     expect(moved).toEqual({ ok: true, windowKey: tabWindow })

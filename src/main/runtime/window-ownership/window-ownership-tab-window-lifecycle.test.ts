@@ -54,6 +54,7 @@ function harness(options: { splitLastTab?: boolean } = {}) {
   const held: { ptyId: string; to: string; text?: string }[] = []
   const destroyed: string[] = []
   const closed: string[] = []
+  const fronted: { windowKey: string; tabId: string | undefined }[] = []
   const aborts: { windowKey: string; transferId: string }[] = []
   const moveFailed: { windowKey: string; reason: string }[] = []
   let releaseOverride:
@@ -84,6 +85,9 @@ function harness(options: { splitLastTab?: boolean } = {}) {
         live.delete(key)
       },
       focusWindow: () => true,
+      selectWorkspace: (windowKey, _ref, selected) => {
+        fronted.push({ windowKey, tabId: selected?.tabId })
+      },
       requestRelease: async (windowKey, request) => {
         if (releaseOverride) {
           return await releaseOverride(windowKey, request)
@@ -180,6 +184,12 @@ function harness(options: { splitLastTab?: boolean } = {}) {
     },
     popOut,
     payloads,
+    fronted,
+    layout: () => model.workspaces[WS]!,
+    /** A plain layout write from outside the service. */
+    write: (command: Parameters<typeof build>[1][number]) => {
+      model = build(context, [command], model).model
+    },
     groupOf: (tabId: string) =>
       model.workspaces[WS]!.groups.find((group) => group.tabOrder.includes(tabId))!.id
   }
@@ -266,8 +276,9 @@ describe('tab window transfer failure and crash recovery lifecycle', () => {
   it('restores the split a tab window last had in front, and the workspace owner keeps its own', async () => {
     const h = harness({ splitLastTab: true })
     const tabWindow = await h.popOut(h.b)
-    await h.service.groups.moveTabs(
-      { hostId: HOST, workspaceKey: WS, tabIds: [h.c], target: { windowKey: tabWindow } },
+    await h.service.groups.claimGroup(
+      { kind: 'group', hostId: HOST, workspaceKey: WS, groupId: h.groupOf(h.c) },
+      { windowKey: tabWindow },
       { cause: 'user' }
     )
     const mainSplit = h.groupOf(h.a)
@@ -314,5 +325,62 @@ describe('tab window transfer failure and crash recovery lifecycle', () => {
     // Nor handed back to the owner while the desktop record still names one that moved out.
     stored.activeGroupIdByWorktree = { [WS]: left }
     expect(restoredSplit(MAIN_WINDOW_KEY)).toBeUndefined()
+  })
+})
+
+describe('where a moved tab lands', () => {
+  const strips = (h: ReturnType<typeof harness>) => h.layout().groups.map((group) => group.tabOrder)
+  it('the last tab of a strip joins the strip of the window it moves to, in front there', async () => {
+    const h = harness({ splitLastTab: true })
+    const tabWindow = await h.popOut(h.a)
+
+    await h.service.groups.moveTabs(
+      { hostId: HOST, workspaceKey: WS, tabIds: [h.c], target: { windowKey: tabWindow } },
+      { cause: 'user' }
+    )
+    expect(strips(h)).toEqual([[h.b], [h.a, h.c]])
+    expect(h.fronted).toEqual([{ windowKey: tabWindow, tabId: h.c }])
+
+    await h.service.groups.moveTabs(
+      { hostId: HOST, workspaceKey: WS, tabIds: [h.c], target: { windowKey: MAIN_WINDOW_KEY } },
+      { cause: 'user' }
+    )
+    expect(strips(h)).toEqual([[h.c, h.b], [h.a]])
+    expect(h.fronted.at(-1)).toEqual({ windowKey: MAIN_WINDOW_KEY, tabId: h.c })
+  })
+
+  it('a tab whose strip is gone comes back into the strip main has now, not as a split', async () => {
+    const h = harness()
+    const tabWindow = await h.popOut(h.b)
+    // Main splits C off, then closes the strip B came from.
+    h.write({
+      type: 'splitGroup',
+      workspace: WS,
+      tabId: h.c,
+      besideGroupId: h.groupOf(h.a),
+      direction: 'right'
+    })
+    h.write({ type: 'closeTabs', workspace: WS, tabIds: [h.a] })
+    await h.service.release(tabWindow)
+    expect(strips(h)).toEqual([[h.c, h.b]])
+  })
+
+  it('a split that left as a split comes back as one, in front', async () => {
+    const h = harness({ splitLastTab: true })
+    const tree = structuredClone(h.layout().groupLayout)
+    await h.service.release(await h.popOut(h.c))
+    expect(h.layout().groupLayout).toEqual(tree)
+    expect(h.fronted).toEqual([{ windowKey: MAIN_WINDOW_KEY, tabId: h.c }])
+  })
+
+  it('neither an agent’s move nor closing a tab window changes the tab in front', async () => {
+    const h = harness()
+    const tabWindow = await h.popOut(h.b)
+    await h.service.groups.moveTabs(
+      { hostId: HOST, workspaceKey: WS, tabIds: [h.c], target: { windowKey: tabWindow } },
+      { cause: 'agent' }
+    )
+    await h.service.handleWindowClosing(tabWindow, null)
+    expect(h.fronted).toEqual([])
   })
 })

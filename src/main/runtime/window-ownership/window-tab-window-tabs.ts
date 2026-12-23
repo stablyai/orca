@@ -31,7 +31,7 @@ export function tabWindowTabsOf(
   }
   const held = new Set(claims.map((claim) => claim.groupId))
   const tabIds = layout.groups.filter((group) => held.has(group.id)).flatMap((g) => g.tabOrder)
-  const groupId = activeGroupOf(state, windowKey, layout)
+  const groupId = activeGroupOf(state, ws, windowKey, layout)
   const saved = groupId ? ports.layout.activeTabOfGroup?.(ws, groupId) : undefined
   const front = layout.groups.find((group) => group.id === groupId)?.tabOrder[0]
   return {
