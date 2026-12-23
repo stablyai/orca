@@ -85,23 +85,36 @@ export function larkActionUuid(postId: string | undefined, suffix = ''): string 
   return suffix ? `act:${digest}:${suffix}` : `act:${digest}`
 }
 
-const LARK_AT_TAG_RE = /<at\s+(?:user_id|id)=["']?([^"'\s>]+)["']?[^>]*>([^<]*)<\/at>/gi
+// Code comes first, so a tag inside it stays as written; Lark mentions nobody there.
+const LARK_CODE_OR_AT_TAG_RE =
+  /```[^]*?```|(`+)(?!`)[^\n]*?[^`\n]\1(?!`)|<at\s+(?:user_id|id)=["']?([^"'\s<>]+)["']?[^<>]*>([^<]*)<\/at>/gi
 
-/** Normalizes Feishu `<at user_id="ou_...">Name</at>` and quoted `<at id="ou_..."></at>` tags to Card JSON 2.0 `<at id=ou_...></at>`. */
-export function normalizeLarkCardMentions(text: string): string {
-  return text.replace(LARK_AT_TAG_RE, '<at id=$1></at>')
-}
-
-/** Resolves Card JSON 2.0 `<at id=ou_...></at>` tags to `@Name` using known open_id -> name entries. */
-export function resolveLarkCardMentions(text: string, names?: ReadonlyMap<string, string>): string {
-  if (!names?.size || !text.includes('<at')) {
-    return text
-  }
-  return text.replace(LARK_AT_TAG_RE, (match, id: string, inner: string) => {
-    if (id.toLowerCase() === 'all') {
+/**
+ * Resolves a card's `<at id=ou_...></at>` tags to `@Name`. The ids are the sending app's own, so a tag
+ * goes by its place among the message's mentions, which hold ours, and by its id if the two don't line up.
+ */
+export function resolveLarkCardMentions(
+  text: string,
+  mentions: readonly { openId?: string; name?: string }[],
+  names?: ReadonlyMap<string, string>
+): string {
+  const isAll = (id: string) => id.toLowerCase() === 'all'
+  const ids = [...text.matchAll(LARK_CODE_OR_AT_TAG_RE)].flatMap(([, , id]) =>
+    id && !isAll(id) ? [id] : []
+  )
+  const aligned =
+    ids.length === mentions.length &&
+    ids.every((id, index) => mentions[ids.indexOf(id)]?.openId === mentions[index]?.openId)
+  let place = 0
+  return text.replace(LARK_CODE_OR_AT_TAG_RE, (match, _ticks, id: string | undefined, inner) => {
+    if (!id) {
+      return match
+    }
+    if (isAll(id)) {
       return '@all'
     }
-    const name = names.get(id)?.trim() || inner.trim()
+    const mention = aligned ? mentions[place++] : undefined
+    const name = (mention?.name || names?.get(id))?.trim() || inner.trim()
     return name ? `@${name}` : match
   })
 }
@@ -113,7 +126,11 @@ export function stripNothingSent(message: string): string {
 
 const NOT_IN_CHAT_CODES = new Set([230002, 230027])
 const NOT_FOUND_CODES = new Set([230011, 230004])
+const UNKNOWN_REACTION_CODE = 231001
 const EDIT_LIMIT_CODES = new Set([230072, 230073])
+
+export const NO_SUCH_LARK_REACTION =
+  'Feishu / Lark has no such reaction. Try 👍 👎 ❤️ 🎉 🔥 💯 or a Feishu reaction name.'
 
 const VERB_COPY: Readonly<
   Record<string, { nothingDone: string; fallback: (place: string) => string }>
@@ -156,6 +173,9 @@ export function mapLarkActionError(
           ? 'Reading group history in Feishu / Lark needs admin approval for the im:message.group_msg permission. Ask your owner to approve it in Feishu / Lark settings.'
           : `Feishu / Lark refused this action because the app is missing an approved permission. Ask your owner to approve it in Feishu / Lark settings.${nothingDone}`
       return { ok: false, refusal: 'needs_approval', message: readHint }
+    }
+    if (error.code === UNKNOWN_REACTION_CODE) {
+      return { ok: false, refusal: 'invalid_args', message: NO_SUCH_LARK_REACTION }
     }
     if (error.code !== null && EDIT_LIMIT_CODES.has(error.code)) {
       return {

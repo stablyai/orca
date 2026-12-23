@@ -41,7 +41,7 @@ export function escapeCardHtml(text: string): string {
   return text.replace(/[<>&]/g, (c) => (c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&amp;'))
 }
 
-function escapeCardMarkdown(text: string): string {
+export function escapeCardMarkdown(text: string): string {
   return text.replace(/[\\*_~`[\]()<>&]/g, (ch) => {
     if (ch === '<') {
       return '&lt;'
@@ -163,8 +163,8 @@ export function markdownSummaryPreview(markdown: string, fallback?: string): str
   )
 }
 
-const statusIconToken = (statusText: string): string =>
-  statusText.startsWith('Running')
+const statusIconToken = (statusText: string, isCommand?: boolean): string =>
+  isCommand || statusText.startsWith('Running')
     ? 'code_outlined'
     : statusText.startsWith('Updating the plan')
       ? 'list-check_outlined'
@@ -191,6 +191,7 @@ export function formatSettledStatusTitle(input: {
 
 export function buildStatusCard(input: {
   statusText: string
+  isCommand?: boolean
   steps?: readonly LarkCardStep[]
   canStop?: boolean
   stopValue?: Record<string, string>
@@ -206,7 +207,11 @@ export function buildStatusCard(input: {
       elements: [
         {
           tag: 'div',
-          icon: { tag: 'standard_icon', token: statusIconToken(statusText), color: 'blue' },
+          icon: {
+            tag: 'standard_icon',
+            token: statusIconToken(statusText, input.isCommand),
+            color: 'blue'
+          },
           text: { tag: 'plain_text', content: statusText, lines: 1 }
         }
       ]

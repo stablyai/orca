@@ -56,7 +56,11 @@ const cliSettingsSpec = (
 })
 const AGENT_SPECS: Record<AgentHookTarget, AgentFootprintSpec> = {
   claude: { homeDir: '.claude', configFiles: [SETTINGS] },
-  openclaude: { homeDir: '.openclaude', configFiles: [SETTINGS] },
+  openclaude: {
+    homeDir: '.openclaude',
+    configFiles: [SETTINGS],
+    homeEnv: ['OPENCLAUDE_CONFIG_DIR']
+  },
   codex: {
     homeDir: '.codex',
     configFiles: ['hooks.json', 'config.toml'],
@@ -66,7 +70,11 @@ const AGENT_SPECS: Record<AgentHookTarget, AgentFootprintSpec> = {
   qoder: cliSettingsSpec('.qoder', ['QODER_CONFIG_DIR'], 'QODER_CLI_HOME'),
   'qoder-cn': cliSettingsSpec('.qoder-cn', ['QODERCN_CONFIG_DIR'], 'QODERCN_CLI_HOME'),
   'qwen-code': cliSettingsSpec('.qwen', ['QWEN_HOME', 'QWEN_CONFIG_DIR'], 'QWEN_CLI_HOME'),
-  codebuddy: { homeDir: '.codebuddy', configFiles: [SETTINGS] },
+  codebuddy: {
+    homeDir: '.codebuddy',
+    configFiles: [SETTINGS],
+    homeEnv: ['CODEBUDDY_CONFIG_DIR']
+  },
   gemini: { homeDir: '.gemini', configFiles: [SETTINGS] },
   antigravity: {
     homeDir: '.gemini',
@@ -171,10 +179,11 @@ export function collectFootprintCandidates(
   const claudeConfigDir =
     readUserClaudeConfigDirAsSet(env, platform) ??
     (rawClaudeConfigDir?.trim() ? undefined : rawClaudeConfigDir)
-  const devinDir = join(home, isWindows ? 'AppData/Roaming/devin' : '.config/devin')
   const extraDirs: Partial<Record<AgentHookTarget, string[]>> = {
     claude: resolveDir(claudeConfigDir),
-    devin: [devinDir, ...(isWindows ? resolveDir(getEnv('APPDATA'), 'devin') : [])],
+    devin: isWindows
+      ? [join(home, 'AppData/Roaming/devin'), ...resolveDir(getEnv('APPDATA'), 'devin')]
+      : xdgDirs('devin'),
     hermes: isWindows ? resolveDir(getEnv('LOCALAPPDATA'), 'hermes') : []
   }
   const skipCodex = readOverride(getEnv('ORCA_CODEX_HOME'), false)

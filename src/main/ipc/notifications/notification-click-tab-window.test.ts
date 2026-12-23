@@ -1,4 +1,6 @@
 import { assert, beforeEach, describe, expect, it, vi } from 'vitest'
+import { chatPaneKey } from '../../../shared/agent-session/view/chat-pane-address'
+import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 
 // Why: the real selectWorkspace against a fake two-window registry, so the test sees which window a click raises.
 const { windows, revealed, ownerOfTab, crashed } = vi.hoisted(() => {
@@ -10,11 +12,18 @@ const { windows, revealed, ownerOfTab, crashed } = vi.hoisted(() => {
     moveTop: () => {},
     webContents: { send: vi.fn(), isDestroyed: () => false, isLoadingMainFrame: () => false }
   })
-  const windows = { main: makeWindow('main'), 'tab-1': makeWindow('tab-1') }
-  // The terminal tab "tab-T" was moved to its own window; every other tab stays in main.
-  const ownerOfTab = vi.fn((_ws: string, tabId: string | null | undefined) =>
-    tabId === 'tab-T' ? 'tab-1' : 'main'
-  )
+  const windows = {
+    main: makeWindow('main'),
+    'tab-1': makeWindow('tab-1'),
+    'bot-win': makeWindow('bot-win')
+  }
+  // The terminal tab "tab-T" was moved to its own window; moved bot/group homes live in "bot-win".
+  const ownerOfTab = vi.fn((ws: string, tabId: string | null | undefined) => {
+    if (ws === 'folder:bot-home-1' || ws === 'folder:group-home-1') {
+      return 'bot-win'
+    }
+    return tabId === 'tab-T' ? 'tab-1' : 'main'
+  })
   return { windows, revealed, ownerOfTab, crashed: new Set<string>() }
 })
 
@@ -63,6 +72,7 @@ describe('a notification click for a terminal tab in its own window', () => {
     crashed.clear()
     windows.main.webContents.send.mockClear()
     windows['tab-1'].webContents.send.mockClear()
+    windows['bot-win'].webContents.send.mockClear()
     ownerOfTab.mockClear()
   })
 
@@ -81,7 +91,11 @@ describe('a notification click for a terminal tab in its own window', () => {
     crashed.add('tab-1')
     await click(`tab-T:${leaf}`)
     expect(revealed).toEqual(['main'])
-    expect(sentChannels('main')).toEqual(['ui:activateWorktree', 'ui:focusTerminal'])
+    expect(sentChannels('main')).toEqual([
+      'ui:activateWorktree',
+      'ui:dismissWorkspaceOverlays',
+      'ui:focusTerminal'
+    ])
     expect(sentChannels('tab-1')).toEqual([])
   })
 
@@ -91,7 +105,11 @@ describe('a notification click for a terminal tab in its own window', () => {
     await click(`tab-M:${leaf}`)
     expect(revealed).toEqual(['main'])
     expect(ownerOfTab).toHaveBeenLastCalledWith(worktreeId, 'tab-M')
-    expect(sentChannels('main')).toEqual(['ui:activateWorktree', 'ui:focusTerminal'])
+    expect(sentChannels('main')).toEqual([
+      'ui:activateWorktree',
+      'ui:dismissWorkspaceOverlays',
+      'ui:focusTerminal'
+    ])
     expect(activatePayload('main')).toEqual({ repoId: 'repo-1', worktreeId })
     expect(windows.main.webContents.send).toHaveBeenLastCalledWith(
       'ui:focusTerminal',
@@ -104,6 +122,41 @@ describe('a notification click for a terminal tab in its own window', () => {
     await click(undefined)
     expect(revealed).toEqual(['main'])
     expect(ownerOfTab).toHaveBeenLastCalledWith(worktreeId, undefined)
-    expect(sentChannels('main')).toEqual(['ui:activateWorktree'])
+    expect(sentChannels('main')).toEqual(['ui:activateWorktree', 'ui:dismissWorkspaceOverlays'])
+  })
+
+  it('opens the owning bot window for a moved bot or group chat notification click', async () => {
+    const botPaneKey = chatPaneKey('sess-bot-1')
+    const botRoute = resolveNotificationClickRoute('folder:bot-home-1', botPaneKey, true)
+    assert(botRoute, 'bot chat notification has a route')
+    await openNotificationClickRoute(botRoute)
+    expect(revealed).toEqual(['bot-win'])
+    expect(windows['bot-win'].webContents.send).toHaveBeenCalledWith(
+      'ui:focusEditorTab',
+      expect.objectContaining({
+        tabId: parsePaneKey(botPaneKey)?.tabId,
+        worktreeId: 'folder:bot-home-1',
+        paneKey: botPaneKey
+      })
+    )
+    expect(sentChannels('main')).toEqual([])
+
+    revealed.length = 0
+    windows['bot-win'].webContents.send.mockClear()
+
+    const groupPaneKey = chatPaneKey('sess-group-1')
+    const groupRoute = resolveNotificationClickRoute('folder:group-home-1', groupPaneKey, true)
+    assert(groupRoute, 'group chat notification has a route')
+    await openNotificationClickRoute(groupRoute)
+    expect(revealed).toEqual(['bot-win'])
+    expect(windows['bot-win'].webContents.send).toHaveBeenCalledWith(
+      'ui:focusEditorTab',
+      expect.objectContaining({
+        tabId: parsePaneKey(groupPaneKey)?.tabId,
+        worktreeId: 'folder:group-home-1',
+        paneKey: groupPaneKey
+      })
+    )
+    expect(sentChannels('main')).toEqual([])
   })
 })

@@ -10,6 +10,8 @@ import { getDefaultSettings } from '../../../../../../shared/orca-profiles/const
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { CLIPBOARD_TEXT_WRITE_TOO_LARGE_ERROR } from '../../../../../../shared/clipboard/clipboard-text'
 import { useWslBridgeDistroRegistry } from '@/components/wsl-move/wsl-bridge-distro-registry'
+// Loads the lazy menu up front: on a cold CI runner its first import can outlast findByRole's one second.
+import './RepoWslBridgeOfflineIndicator'
 import { RepoScanUnavailableIndicator } from './RepoScanUnavailableIndicator'
 
 const moveWslBridgeDistro = vi.hoisted(() => vi.fn(async () => {}))

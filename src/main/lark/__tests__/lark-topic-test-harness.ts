@@ -2,16 +2,19 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { JournalConnectorReplyRow } from '../../../shared/agent-session/journal/journal-connector-reply'
 import type { Bot } from '../../../shared/bot-types'
 import type { ConnectorAsker } from '../../../shared/connectors/connector-cloud-contract'
 import { makeTestBot } from '../../bots/bot.test-fixture'
-import type { ConnectorReplyJournal } from '../../connector-cloud/connector-reply-outbox'
+import type {
+  ConversationEvent,
+  ConversationWatchListener
+} from '../../external-conversations/external-conversation-events'
 import type { ExternalConversationSeam } from '../../external-conversations/external-conversation-seam'
 import { LarkCredentialStore } from '../lark-credential-store'
 import { LarkHostService } from '../lark-host-service'
 import { LarkStateStore } from '../lark-state-store'
 import { FakeLarkServer } from './fake-lark-server'
+import { makeFakeJournal } from './fake-reply-journal'
 
 export const APP_SCOUT = 'cli_a1b2c3d4e5f60001'
 export const APP_PIP = 'cli_a1b2c3d4e5f60002'
@@ -20,6 +23,7 @@ export const APP_EXTERNAL = 'cli_a1b2c3d4e5f60099'
 export type CapturedTurn = {
   kind: 'start' | 'send'
   externalId: string
+  deliveryId: string
   prompt: string
   asker?: ConnectorAsker
 }
@@ -100,6 +104,7 @@ export function topicMentionEvent(input: {
   botOpenId?: string
   botName?: string
   senderOpenId?: string
+  otherMentions?: { key: string; id: { open_id: string }; name: string }[]
 }): Record<string, unknown> {
   return {
     sender: { sender_id: { open_id: input.senderOpenId ?? 'ou_owner_ada' }, sender_type: 'user' },
@@ -117,7 +122,8 @@ export function topicMentionEvent(input: {
           key: '@_user_1',
           id: { open_id: input.botOpenId ?? 'ou_bot_scout' },
           name: input.botName ?? 'Scout'
-        }
+        },
+        ...(input.otherMentions ?? [])
       ]
     }
   }
@@ -127,15 +133,19 @@ export function makeFakeSeam(preLinked: string[] = []) {
   const linked = new Set<string>(preLinked)
   const gone = new Set<string>()
   const turns: CapturedTurn[] = []
+  const listeners = new Set<ConversationWatchListener>()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal seam stub for LarkBridge tests.
   const seam = {
-    watch: () => () => undefined,
+    watch: (_host: unknown, listener: ConversationWatchListener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
     linkedChat: (key: { externalId: string }) =>
       linked.has(key.externalId) ? { sessionId: `sess_${key.externalId}` } : null,
     start: async (
       _host: unknown,
       key: { externalId: string },
-      _deliveryId: string,
+      deliveryId: string,
       input: { prompt: string; asker?: ConnectorAsker }
     ) => {
       linked.add(key.externalId)
@@ -143,6 +153,7 @@ export function makeFakeSeam(preLinked: string[] = []) {
       turns.push({
         kind: 'start',
         externalId: key.externalId,
+        deliveryId,
         prompt: input.prompt,
         asker: input.asker
       })
@@ -151,10 +162,16 @@ export function makeFakeSeam(preLinked: string[] = []) {
     send: async (
       _host: unknown,
       key: { externalId: string },
-      _deliveryId: string,
+      deliveryId: string,
       msg: { text: string; asker?: ConnectorAsker }
     ) => {
-      turns.push({ kind: 'send', externalId: key.externalId, prompt: msg.text, asker: msg.asker })
+      turns.push({
+        kind: 'send',
+        externalId: key.externalId,
+        deliveryId,
+        prompt: msg.text,
+        asker: msg.asker
+      })
       if (gone.has(key.externalId)) {
         linked.delete(key.externalId)
         gone.delete(key.externalId)
@@ -165,25 +182,8 @@ export function makeFakeSeam(preLinked: string[] = []) {
     answer: async () => ({ outcome: 'accepted' as const }),
     cancel: async () => ({ outcome: 'accepted' as const })
   } as unknown as ExternalConversationSeam
-  return { seam, turns, linked, gone }
-}
-
-export function makeFakeJournal() {
-  const rows: JournalConnectorReplyRow[] = []
-  const journal: ConnectorReplyJournal = {
-    read: async () => [...rows],
-    readOwed: async (account) => rows.filter((r) => r.account === account && r.fill !== undefined),
-    fillOutcomes: async () => true,
-    sent: async (keys) => {
-      for (const k of keys) {
-        const idx = rows.findIndex((r) => r.account === k.account && r.deliveryId === k.deliveryId)
-        if (idx !== -1) {
-          rows.splice(idx, 1)
-        }
-      }
-    }
-  }
-  return { journal, rows }
+  const emit = (event: ConversationEvent) => listeners.forEach((listener) => listener(event))
+  return { seam, turns, linked, gone, emit }
 }
 
 export type TopicHarnessTracker = {
@@ -212,6 +212,7 @@ export async function createTopicHarness(
     chatMembersPageSize?: number
     chatMembersError?: { httpStatus: number; code: number; msg: string }
     extraMembers?: { openId: string; name: string }[]
+    scout?: Partial<Parameters<FakeLarkServer['registerApp']>[0]>
     topicHistoryTimeoutMs?: number
     stateFile?: string
     preLinked?: string[]
@@ -244,7 +245,8 @@ export async function createTopicHarness(
     messagesById: options.messagesById,
     listMessagesError: options.listMessagesError,
     listMessagesDelayMs: options.listMessagesDelayMs,
-    groupMsgMissing: options.groupMsgMissing
+    groupMsgMissing: options.groupMsgMissing,
+    ...options.scout
   }
   server.registerApp(scoutCfg)
   server.registerApp({
@@ -253,7 +255,8 @@ export async function createTopicHarness(
     botOpenId: 'ou_bot_pip',
     botName: 'Pip',
     chats,
-    threadMessages: scoutCfg.threadMessages
+    threadMessages: scoutCfg.threadMessages,
+    messagesById: options.messagesById
   })
   await server.start()
   tracker.servers.push(server)

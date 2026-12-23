@@ -63,6 +63,9 @@ export type UISliceContextual = {
   settingsNavigationTarget: SettingsNavigationTarget | null
   openSettingsTarget: (target: NonNullable<UISliceContextual['settingsNavigationTarget']>) => void
   clearSettingsTarget: () => void
+  /** Section Settings reopens on when nothing targets one. Renderer-only; never persisted. */
+  lastSettingsSectionId: string
+  setLastSettingsSectionId: (sectionId: string) => void
   /** Entry keys retain last-pick order so regrouping resolves aliases. Renderer-only; never persisted. */
   settingsProjectHostSelection: Record<string, ExecutionHostId>
   settingsProjectSetupSelection: Record<string, string>

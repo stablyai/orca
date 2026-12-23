@@ -162,10 +162,8 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
   const act = useLatestHandler((item: BotItem, action: BotItemRowAction): void => {
     if (action.kind === 'open') {
       onOpen(item)
-    } else if (action.kind === 'done') {
-      void move([item], 'done')
     } else {
-      void move([item], 'canceled')
+      void move([item], action.kind === 'done' ? 'done' : 'canceled')
     }
   })
 
@@ -179,7 +177,10 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
       ref={listRef}
       className="flex flex-col gap-2"
       style={numberColumn}
-      onKeyDown={(event) => event.key === 'Escape' && setSelected(new Set())}
+      // The menus and dialogs inside bubble here through their portals; one that took this Escape prevented it.
+      onKeyDown={(event) =>
+        event.key === 'Escape' && !event.defaultPrevented && setSelected(new Set())
+      }
     >
       {BOT_ITEM_GROUP_IDS.map((id) => (
         <BotItemGroup
@@ -262,6 +263,7 @@ function BotItemGroup({
   const foldedByDefault = BOT_ITEM_GROUPS_FOLDED_BY_DEFAULT.has(id)
   const savedOpen = foldedByDefault ? !fold.open : fold.open
   const open = searching || savedOpen
+  const setOpen = (next: boolean): void => fold.onOpenChange(foldedByDefault ? !next : next)
   const closed = id === 'closed'
   // Back's row, taken as the list mounts: past the five shown rows, the group shows down to it.
   const [focusIndex] = useState(() =>
@@ -270,21 +272,16 @@ function BotItemGroup({
   const total = !searching && closed ? Math.max(closedTotal, items.length) : items.length
   const {
     listed: pagedCount,
-    reading,
+    moreReady,
     showMore,
     resetPreview
   } = useBotItemGroupPaging({
     initialShown: Math.max(BOT_ITEM_GROUP_ROWS, focusIndex + 1),
     loaded: items.length,
     total,
-    onReadMore: !searching && closed ? onMoreClosed : null
+    onReadMore: !searching && closed ? onMoreClosed : null,
+    folded: closed && !savedOpen
   })
-  const setOpen = (next: boolean): void => {
-    if (closed && !next) {
-      resetPreview()
-    }
-    fold.onOpenChange(foldedByDefault ? !next : next)
-  }
   // Needs you counts the rows it lists, asks first; runs a sign-in stopped are context, not counted.
   const activeAsks = searching ? NO_ASKS : asks
   const [needsYouExpanded, setNeedsYouExpanded] = useState(
@@ -425,7 +422,7 @@ function BotItemGroup({
             <BotItemGroupPaging
               closed={closed}
               more={total - listed}
-              reading={reading}
+              moreReady={moreReady}
               onMore={showMore}
               onFewer={
                 closed && listed > shownRowCount(total, BOT_ITEM_GROUP_ROWS) ? resetPreview : null

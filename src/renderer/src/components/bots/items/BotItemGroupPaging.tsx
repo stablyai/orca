@@ -10,31 +10,40 @@ import {
 import { shownRowCount } from '../../../../../shared/list-overflow'
 import { botErrorMessage } from '../bot-presentation'
 
+/** How many of a group's rows show, back to the preview once `folded` turns true (in any window). */
 export function useBotItemGroupPaging({
   initialShown,
   loaded,
   total,
-  onReadMore
+  onReadMore,
+  folded
 }: {
   initialShown: number
   loaded: number
   total: number
   onReadMore: (() => Promise<unknown>) | null
+  folded: boolean
 }): {
   listed: number
-  reading: boolean
+  moreReady: boolean
   showMore: () => void
   resetPreview: () => void
 } {
-  const [shown, setShown] = useState(initialShown)
+  const [preview, setPreview] = useState({ shown: initialShown })
   const [reading, setReading] = useState(false)
-  const previewReset = useRef(0)
-  const resetPreview = (): void => {
-    previewReset.current += 1
-    setShown(BOT_ITEM_GROUP_ROWS)
+  const [wasFolded, setWasFolded] = useState(folded)
+  const resetPreview = (): void => setPreview({ shown: BOT_ITEM_GROUP_ROWS })
+  if (folded !== wasFolded) {
+    setWasFolded(folded)
+    if (folded) {
+      resetPreview()
+    }
   }
+  const { shown } = preview
+  const listed = Math.min(loaded, shownRowCount(total, shown))
+  const moreReady = !reading && (onReadMore !== null || listed < loaded)
   const showMore = async (): Promise<void> => {
-    if (reading) {
+    if (!moreReady) {
       return
     }
     const next = botItemGroupNextStep({
@@ -44,35 +53,26 @@ export function useBotItemGroupPaging({
       total
     })
     if (next.read && onReadMore) {
-      const resetAtStart = previewReset.current
       setReading(true)
       await onReadMore().catch((error: unknown) => toast.error(botErrorMessage(error)))
       setReading(false)
-      // Keep the loaded page, but honor any preview reset made while it was loading.
-      if (previewReset.current !== resetAtStart) {
-        return
-      }
     }
-    setShown(next.shown)
+    // A reset made while the page loaded wins.
+    setPreview((current) => (current === preview ? { shown: next.shown } : current))
   }
-  return {
-    listed: Math.min(loaded, shownRowCount(total, shown)),
-    reading,
-    showMore: () => void showMore(),
-    resetPreview
-  }
+  return { listed, moreReady, showMore: () => void showMore(), resetPreview }
 }
 
 export function BotItemGroupPaging({
   closed,
   more,
-  reading,
+  moreReady,
   onMore,
   onFewer
 }: {
   closed: boolean
   more: number
-  reading: boolean
+  moreReady: boolean
   onMore: () => void
   onFewer: (() => void) | null
 }): React.JSX.Element | null {
@@ -101,7 +101,7 @@ export function BotItemGroupPaging({
         type="button"
         variant="ghost-muted-inset"
         size="xs-compact"
-        aria-disabled={reading && more > 0}
+        aria-disabled={more > 0 && !moreReady}
         onClick={more > 0 ? onMore : (onFewer ?? undefined)}
       >
         {more > 0 ? moreLabel : fewerLabel}
