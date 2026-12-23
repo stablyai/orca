@@ -126,7 +126,7 @@ export default function MobilePage(): React.JSX.Element {
       }
       if (source === 'refresh') {
         if (hasGeneratedRef.current && canMintMobilePairingOffer(pairingContext)) {
-          void generatePairing(true, address)
+          void generatePairing(true, address ?? '')
         }
         return
       }
