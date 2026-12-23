@@ -434,7 +434,9 @@ if (process.env.ORCAD_OMIT_AGENT_BROWSER === '0') {
     if (!isWindowsTarget) {
       chmodSync(browserDest, 0o755)
     }
-    verifyNativeBinaryFormat(browserDest, targetPlatform, targetArch, formatOptions)
+    // agent-browser has no win32-arm64 build; Windows ARM64 runs the x64 one.
+    const browserArch = isWindowsTarget ? 'x64' : targetArch
+    verifyNativeBinaryFormat(browserDest, targetPlatform, browserArch, formatOptions)
     stagedAgentBrowserFilename = browserName
   }
 }
