@@ -175,7 +175,12 @@ export class RelayedBinaryLanes {
       return true
     }
     if (frame.opcode === BinaryChannelOpcode.Close) {
+      const requestIds = [...lane.requestIds]
       this.drop(connectionId, frame.channel)
+      // The host sends no `end` for a closed channel, so nothing else would forget its requests.
+      for (const requestId of requestIds) {
+        lane.link.replies.cancel(requestId)
+      }
     }
     return true
   }
