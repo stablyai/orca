@@ -142,7 +142,11 @@ export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindNa
   if (/class/.test(parentType)) {
     return 'class'
   }
-  if (/(?:^|_)(?:struct|union)|record/.test(parentType)) {
+  if (parentType === 'record_declaration') {
+    // C# `record struct` is a value type; Java records and C# `record` / `record class` are classes.
+    return declNode.children.some((child) => child?.type === 'struct') ? 'struct' : 'class'
+  }
+  if (/(?:^|_)(?:struct|union)/.test(parentType)) {
     return 'struct'
   }
   if (/enum/.test(parentType)) {
@@ -157,7 +161,14 @@ export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindNa
   if (/function|macro/.test(parentType)) {
     return 'function'
   }
-  if (parentType === 'delegate_declaration' || /type_|alias/.test(parentType)) {
+  if (parentType === 'namespace_alias_definition') {
+    return 'module'
+  }
+  if (
+    parentType === 'delegate_declaration' ||
+    parentType === 'concept_definition' ||
+    /type_|alias/.test(parentType)
+  ) {
     return 'type'
   }
   if (/module|namespace|mod_/.test(parentType)) {

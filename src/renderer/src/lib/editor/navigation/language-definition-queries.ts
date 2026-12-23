@@ -109,6 +109,8 @@ export const CPP_DEFINITIONS = `
   (type_definition declarator: (type_identifier) @name)
   (alias_declaration name: (type_identifier) @name)
   (namespace_definition name: (namespace_identifier) @name)
+  (namespace_alias_definition name: (namespace_identifier) @name)
+  (concept_definition name: (identifier) @name)
   (preproc_def name: (identifier) @name)
   (preproc_function_def name: (identifier) @name)
   (field_declaration declarator: (field_identifier) @outline_name)
@@ -134,6 +136,8 @@ export const CSHARP_DEFINITIONS = `
   (field_declaration (variable_declaration (variable_declarator name: (identifier) @name)))
   (event_field_declaration (variable_declaration (variable_declarator name: (identifier) @name)))
   (event_declaration name: (identifier) @name)
+  (namespace_declaration name: (_) @outline_name)
+  (file_scoped_namespace_declaration name: (_) @outline_name)
 `
 
 export const RUBY_DEFINITIONS = `
