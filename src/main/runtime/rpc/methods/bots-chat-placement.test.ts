@@ -5,8 +5,7 @@ import {
 } from '../../../../shared/bots/bot-chat-tree-model'
 import type { Bot } from '../../../../shared/bot-types'
 import { makeTestBot } from '../../../bots/bot.test-fixture'
-import { botChatTreeForViewer } from '../../../bots/bot-chat-tree-viewer'
-import type * as ChatTreeHost from '../../../bots/bot-chat-tree-host'
+import type * as ChatTreeHost from '../../../bots/bot-chat-tree-shared'
 import { BOT_CHATS_PLACE_METHOD } from './bots-chat-placement'
 
 const BOT = makeTestBot()
@@ -21,7 +20,7 @@ const PARTS = vi.hoisted(
   })
 )
 
-vi.mock('../../../bots/bot-chat-tree-host', async (actual) => ({
+vi.mock('../../../bots/bot-chat-tree-shared', async (actual) => ({
   ...(await actual<typeof ChatTreeHost>()),
   readSharedBotChatTreeParts: async (
     _runtime: unknown,
@@ -47,6 +46,7 @@ function chat(chatId: string, fields: Partial<BotChatHostFacts> = {}): BotChatHo
 }
 
 function installParts(placeholder = false) {
+  BOT.workspaceChatPlacements = {}
   PARTS.selection = undefined
   const tree = buildBotChatTree({
     chats: [
@@ -68,34 +68,24 @@ function installParts(placeholder = false) {
 }
 
 function context(bot: Bot) {
-  let placements: NonNullable<Bot['workspaceChatPlacements']> = []
-  const placeWorkspaceChat = vi.fn(
-    async (_botId: string, instanceId: string, chatId: string | null) => {
-      const previousChatId =
-        placements.find((entry) => entry.instanceId === instanceId)?.chatId ?? null
-      placements = chatId === null ? [] : [{ instanceId, chatId }]
-      return { placements, previousChatId, changed: true }
+  const update = vi.fn(
+    async (_botId: string, edit: (current: Bot) => Partial<Bot> | null): Promise<Bot> => {
+      Object.assign(bot, edit(bot))
+      return bot
     }
   )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the placement handler reads only this runtime subset.
   const rpc = {
     pairedDeviceId: 'desktop',
     runtime: {
-      bots: {
-        assertEnabled: () => {},
-        list: () => [bot],
-        chatPlacements: {
-          read: async () => placements,
-          place: placeWorkspaceChat
-        }
-      },
+      bots: { assertEnabled: () => {}, list: () => [bot], update },
       requireStore: () => ({
         getWorktreeMeta: (id: string) => (id === 'wt' ? { instanceId: 'instance' } : undefined)
       }),
       lookAround: { botOfLook: () => null }
     }
   } as unknown as Parameters<typeof BOT_CHATS_PLACE_METHOD.handler>[1]
-  return { rpc, placeWorkspaceChat }
+  return { rpc, update }
 }
 
 function call(
@@ -111,19 +101,19 @@ function call(
 describe('bots.chats.place', () => {
   it('requires a worktree already handed to this Bot and an open chat from its tree', async () => {
     installParts()
-    const { rpc, placeWorkspaceChat } = context(BOT)
+    const { rpc, update } = context(BOT)
 
     await expect(call(rpc, { worktreeId: 'other', chatId: 'project' })).rejects.toThrow(
-      'worktree under this bot'
+      'already handed'
     )
-    await expect(call(rpc, { chatId: 'closed' })).rejects.toThrow('Choose an open chat')
-    await expect(call(rpc, { chatId: 'another-bots-chat' })).rejects.toThrow('Choose an open chat')
-    expect(placeWorkspaceChat).not.toHaveBeenCalled()
+    await expect(call(rpc, { chatId: 'closed' })).rejects.toThrow('visible open chat')
+    await expect(call(rpc, { chatId: 'another-bots-chat' })).rejects.toThrow('visible open chat')
+    expect(update).not.toHaveBeenCalled()
   })
 
   it('resolves a clear successor to its root, inspects without writing, and auto resets', async () => {
     installParts()
-    const { rpc, placeWorkspaceChat } = context(BOT)
+    const { rpc, update } = context(BOT)
 
     await expect(call(rpc, { chatId: 'chat:successor' })).resolves.toEqual({
       bot: BOT.name,
@@ -132,43 +122,34 @@ describe('bots.chats.place', () => {
       chatId: 'project',
       active: true
     })
-    expect(placeWorkspaceChat).toHaveBeenLastCalledWith(BOT.id, 'instance', 'project')
+    expect(BOT.workspaceChatPlacements).toEqual({ instance: 'project' })
 
     const inspected = await call(rpc, {})
     expect(inspected).toEqual({ bot: BOT.name, worktreeId: 'wt', chatId: 'project', active: true })
-    expect(PARTS.selection?.placements).toEqual([{ instanceId: 'instance', chatId: 'project' }])
+    expect(PARTS.selection?.placements).toEqual({ instance: 'project' })
     expect(PARTS.selection?.instanceOf('wt')).toBe('instance')
-    expect(placeWorkspaceChat).toHaveBeenCalledTimes(1)
+    expect(update).toHaveBeenCalledTimes(1)
 
     await expect(call(rpc, { chatId: 'auto' })).resolves.toMatchObject({
       previousChatId: 'project',
       chatId: null,
       active: false
     })
-    expect(placeWorkspaceChat).toHaveBeenLastCalledWith(BOT.id, 'instance', null)
+    expect(BOT.workspaceChatPlacements).toEqual({})
   })
 
   it('accepts only teammate placeholders retained by the owner projection', async () => {
     installParts(true)
-    const placeholder = PLACEHOLDER
-    expect(
-      botChatTreeForViewer(PARTS.current!.tree, { person: 'owner', bot: BOT }, { page: false })
-        .chats
-    ).not.toEqual(expect.arrayContaining([expect.objectContaining({ chatId: placeholder })]))
-    const { rpc, placeWorkspaceChat } = context(BOT)
+    const { rpc, update } = context(BOT)
 
-    await expect(call(rpc, { chatId: placeholder })).rejects.toThrow('Choose an open chat')
-    expect(placeWorkspaceChat).not.toHaveBeenCalled()
+    await expect(call(rpc, { chatId: PLACEHOLDER })).rejects.toThrow('visible open chat')
+    expect(update).not.toHaveBeenCalled()
 
-    PARTS.current!.tree.chats.find(({ chatId }) => chatId === placeholder)!.runningTotal = 1
-    expect(
-      botChatTreeForViewer(PARTS.current!.tree, { person: 'owner', bot: BOT }, { page: false })
-        .chats
-    ).toEqual(expect.arrayContaining([expect.objectContaining({ chatId: placeholder })]))
-    await expect(call(rpc, { chatId: placeholder })).resolves.toMatchObject({
-      chatId: placeholder,
+    PARTS.current!.tree.chats.find(({ chatId }) => chatId === PLACEHOLDER)!.runningTotal = 1
+    await expect(call(rpc, { chatId: PLACEHOLDER })).resolves.toMatchObject({
+      chatId: PLACEHOLDER,
       active: true
     })
-    expect(placeWorkspaceChat).toHaveBeenCalledWith(BOT.id, 'instance', placeholder)
+    expect(BOT.workspaceChatPlacements).toEqual({ instance: PLACEHOLDER })
   })
 })

@@ -277,9 +277,9 @@ export const BotSchema = lazyZodSchema(() =>
       .catch(undefined),
     /** What its owner answered on its offer cards, by card. */
     offerAnswers: z.array(BotOfferAnswerSchema).optional().catch(undefined),
-    /** Legacy mirror of the original placement implementation; durable state lives in the Bot home sidecar. */
+    /** Owner-chosen sidebar chats, keyed by immutable worktree instance. */
     workspaceChatPlacements: z
-      .array(z.object({ instanceId: z.string().min(1), chatId: z.string().min(1) }))
+      .record(z.string().min(1), z.string().min(1))
       .optional()
       .catch(undefined),
     /** Workspaces on a paired computer its owner handed it: their store holds the link, so Activity

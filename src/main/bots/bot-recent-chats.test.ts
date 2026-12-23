@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../runtime/rpc/methods/bots-chats', () => ({ readBotChats: vi.fn() }))
-vi.mock('./bot-chat-tree-host', () => ({ readSharedBotChatTreeParts: vi.fn() }))
+vi.mock('./bot-chat-tree-shared', () => ({ readSharedBotChatTreeParts: vi.fn() }))
 
 import { idleHomeRow } from '../../shared/bots/bot-chat-tree-homes'
 import { buildBotChatTree } from '../../shared/bots/bot-chat-tree-model'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { readBotChats } from '../runtime/rpc/methods/bots-chats'
-import { readSharedBotChatTreeParts } from './bot-chat-tree-host'
+import { readSharedBotChatTreeParts } from './bot-chat-tree-shared'
 import { makeTestBot } from './bot.test-fixture'
 import { readBotRecentChats, botRecentChatsSection, type BotRecentChat } from './bot-recent-chats'
 

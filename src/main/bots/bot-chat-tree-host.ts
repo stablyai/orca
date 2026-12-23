@@ -114,10 +114,12 @@ export async function openEmptyBotChat(
   return findReusableEmptyBotChat(chats, tabbed, store, bot, reusable, host)
 }
 
-export const readBotChatTree = async (
+export async function readBotChatTree(
   host: BotChatTreeHost,
   params: BotChatTreeParams
-): Promise<BotChatHostTree> => (await readBotChatTreeParts(host, params)).tree
+): Promise<BotChatHostTree> {
+  return (await readBotChatTreeParts(host, params)).tree
+}
 
 /** The tree with what it was built from: every Dispatch placed under its chat, each worker chat
  *  omitted from `tree.chats` because it lists only as a worker row, and each session's chat. */
@@ -257,6 +259,7 @@ export async function readBotChatTreeParts(
       }
     : built
   return {
+    handedWorkspaces,
     // `placed`, not `everyPlaced`: a deleted chat's title is gone with it. A page reads one chat only.
     tree: page
       ? tree
@@ -265,7 +268,6 @@ export async function readBotChatTreeParts(
           chats: await withFoldableRuns(tree.chats, inputs, build, store),
           workspaceTasks: botWorkspaceTasks(placed, host.workspaceExists)
         },
-    handedWorkspaces,
     placed,
     workerChats,
     rootOf,
@@ -273,22 +275,21 @@ export async function readBotChatTreeParts(
   }
 }
 
-export { readSharedBotChatTreeParts } from './bot-chat-tree-shared'
 export function runtimeBotChatTreeHost(
   runtime: OrcaRuntimeService
 ): BotChatTreeHost & BotNewChatOptions {
   return {
     ...runtimeBotActivityHost(runtime),
-    sessionRecords: () =>
-      runtime
-        .ensureStructuredAgentSessionHost()
-        .catch(() => undefined)
-        .then(readAgentSessionRecordStore),
+    sessionRecords: async () => {
+      await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+      return readAgentSessionRecordStore()
+    },
     db: () => runtime.getOrchestrationDb(),
-    dispatchWorkers: async (dispatchIds) =>
-      (
+    dispatchWorkers: async (dispatchIds) => {
+      const { readDispatchWorkers } =
         await import('../runtime/rpc/methods/orchestration/worker/session-workers-method')
-      ).readDispatchWorkers(runtime, dispatchIds, { lostTerminalsEnded: true }),
+      return readDispatchWorkers(runtime, dispatchIds, { lostTerminalsEnded: true })
+    },
     backgroundRuns: runtime.lookAround,
     unreadForTree: () => botChatUnreadForTree(runtime),
     ...(runtime.botChatTreeIndex ? { index: runtime.botChatTreeIndex } : {}),

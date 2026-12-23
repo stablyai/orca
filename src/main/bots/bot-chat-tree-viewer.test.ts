@@ -3,8 +3,10 @@ import { BotSchema } from '../../shared/bot-types'
 import { BotChatTreeReadSchema } from '../../shared/bots/bot-chat-tree-schema'
 import {
   applyWorkspaceChatPlacements,
-  editWorkspaceChatPlacement
+  editWorkspaceChatPlacement,
+  preservedWorkspaceChats
 } from './bot-workspace-chat-placement'
+import { overlayBotChats } from './bot-chat-tree-overlay'
 import type { BotChatTreeRead } from '../../shared/bots/bot-chat-tree'
 import {
   buildBotChatTree,
@@ -338,6 +340,38 @@ it('keeps owner read marks and tabs out of a teammate search on the same cached 
 })
 
 describe('owner workspace placement', () => {
+  it('preserves only the empty tabless chat targeted by an owned worktree', () => {
+    const chats = ['project', 'other'].map((chatId) => ({
+      ...chat(chatId),
+      home: false,
+      paneKey: chatId,
+      empty: true
+    }))
+    const preserveEmpty = preservedWorkspaceChats(
+      { placements: { instance: 'project' }, instanceOf: () => 'instance' },
+      new Set(['wt'])
+    )
+    const shown = overlayBotChats(
+      chats,
+      {
+        bot: makeTestBot(),
+        workspaceId: 'workspace',
+        links: [],
+        automationById: new Map(),
+        runs: []
+      },
+      {
+        rowByPaneKey: new Map(),
+        isUnread: undefined,
+        tabTitles: new Map(),
+        tabbed: new Set(),
+        preserveEmpty,
+        unseen: new Set()
+      }
+    )
+    expect(shown.map((entry) => entry.chatId)).toEqual(['project'])
+  })
+
   function fixture(closed = false, deleted = false) {
     const chats = [
       chat('home', { origin: 'home', whoseHome: 'owner' }),
@@ -361,7 +395,7 @@ describe('owner workspace placement', () => {
       const view = botChatTreeForViewer(host, owner, { page: false })
       applyWorkspaceChatPlacements(
         view,
-        bot.workspaceChatPlacements ?? [],
+        bot.workspaceChatPlacements ?? {},
         new Set(ids),
         () => instance
       )

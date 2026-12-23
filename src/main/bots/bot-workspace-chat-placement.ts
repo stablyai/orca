@@ -7,12 +7,16 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-h
 export type WorkspaceChatPlacements = NonNullable<Bot['workspaceChatPlacements']>
 
 export function editWorkspaceChatPlacement(bot: Bot, instanceId: string, chatId: string | null) {
-  const entries = bot.workspaceChatPlacements ?? []
-  if ((entries.find((entry) => entry.instanceId === instanceId)?.chatId ?? null) === chatId) {
+  const entries = { ...bot.workspaceChatPlacements }
+  if ((entries[instanceId] ?? null) === chatId) {
     return null
   }
-  const others = entries.filter((entry) => entry.instanceId !== instanceId)
-  return { workspaceChatPlacements: chatId === null ? others : [...others, { instanceId, chatId }] }
+  if (chatId === null) {
+    delete entries[instanceId]
+  } else {
+    entries[instanceId] = chatId
+  }
+  return { workspaceChatPlacements: entries }
 }
 
 export function availablePlacementChats(chats: readonly BotChatTreeChat[]): Set<string> {
@@ -33,11 +37,10 @@ export function placedWorkspaceChatTargets(
   worktrees: ReadonlySet<string>,
   instanceOf: (id: string) => string | undefined
 ): Map<string, string> {
-  const byInstance = new Map(placements.map(({ instanceId, chatId }) => [instanceId, chatId]))
   const targets = new Map<string, string>()
   for (const id of worktrees) {
     const instance = instanceOf(id)
-    const chatId = instance && byInstance.get(instance)
+    const chatId = instance ? placements[instance] : undefined
     if (chatId) {
       targets.set(id, chatId)
     }

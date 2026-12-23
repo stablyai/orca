@@ -1,4 +1,3 @@
-import { BOT_CHAT_COMMAND_SPECS } from './bot-chats'
 import {
   CONNECTOR_REPLY_CHOICE_MAX_CHARS,
   CONNECTOR_REPLY_MAX_CHOICES,
@@ -8,6 +7,7 @@ import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import { SLACK_MARKDOWN, SLACK_MENTION, TEXT_FILE } from './slack'
 import { BOT_CHATS_CLOSE_COMMAND_SPEC } from './bot-chats-close'
+import { BOT_CHATS_PLACE_COMMAND_SPEC } from './bot-chats'
 
 const BOT_NOTES = ['A bot lives on the computer that runs the command, in ~/.orca/bots/<name>.']
 
@@ -90,7 +90,20 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS]
   },
   BOT_CHATS_CLOSE_COMMAND_SPEC,
-  ...BOT_CHAT_COMMAND_SPECS,
+  BOT_CHATS_PLACE_COMMAND_SPEC,
+  {
+    path: ['bot', 'chats', 'open'],
+    summary: "Open one of a bot's chats in its tab bar, by the id `orca bot chats` prints",
+    usage: 'orca bot chats open <chat-id> [--bot <name>] [--focus] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'chat', 'focus'],
+    positionalArgs: ['chat'],
+    notes: [
+      ...BOT_NOTES,
+      "Gives a chat its tab in the bot's home again, with its history. That works for a running chat that is not shown (an Orca restart can drop its tab) and for most closed chats, such as a task chat Orca closed once its task finished. --focus also makes it the active tab in the host's Orca window.",
+      'The id may carry its chat: prefix. `orca bot chats --all` lists closed chats with their ids.'
+    ],
+    examples: ['orca bot chats open chat:orca_session_id:2f9e... --bot ranger --focus']
+  },
   {
     path: ['bot', 'new-chat'],
     hidden: true,

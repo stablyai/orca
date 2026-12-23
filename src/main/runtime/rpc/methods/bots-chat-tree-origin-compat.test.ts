@@ -12,7 +12,7 @@ import { remoteRuntimeClientCapabilities } from '../../../../shared/remote-runti
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type * as ChatSearchHost from '../../../bots/bot-chat-search-host'
 import { buildBotChatBase } from '../../../bots/bot-chat-tree-base'
-import type * as ChatTreeHost from '../../../bots/bot-chat-tree-host'
+import type * as ChatTreeShared from '../../../bots/bot-chat-tree-shared'
 import { makeTestBot } from '../../../bots/bot.test-fixture'
 import { DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES } from '../../../ipc/runtime-client/desktop-renderer-runtime-capabilities'
 import type { AgentSessionRecordReader } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
@@ -31,7 +31,7 @@ const SOURCES: readonly ConnectorSource[] = [
   'imessage'
 ]
 
-function buildParts(): ChatTreeHost.BotChatTreeParts {
+function buildParts(): ChatTreeShared.BotChatTreeParts {
   const workspaceId = folderWorkspaceKey(BOT.folderWorkspaceId)
   const links: ExternalConversationLink[] = SOURCES.map((source, index) => ({
     source,
@@ -87,18 +87,18 @@ function buildParts(): ChatTreeHost.BotChatTreeParts {
       })),
       workspaceChats: {}
     }
-    return { handedWorkspaces: new Set(), tree, placed: [], workerChats: [], rootOf: base.rootOf }
+    return { tree, handedWorkspaces: new Set(), placed: [], workerChats: [], rootOf: base.rootOf }
   } finally {
     db.close()
   }
 }
 
-const PARTS = vi.hoisted((): { current: ChatTreeHost.BotChatTreeParts | null } => ({
+const PARTS = vi.hoisted((): { current: ChatTreeShared.BotChatTreeParts | null } => ({
   current: null
 }))
 
-vi.mock('../../../bots/bot-chat-tree-host', async (actual) => ({
-  ...(await actual<typeof ChatTreeHost>()),
+vi.mock('../../../bots/bot-chat-tree-shared', async (actual) => ({
+  ...(await actual<typeof ChatTreeShared>()),
   readSharedBotChatTreeParts: async () => PARTS.current!
 }))
 
@@ -116,19 +116,15 @@ const chatTreeMethod = BOT_CHAT_TREE_METHODS.find((method) => method.name === 'b
 const searchMethod = BOT_CHAT_TREE_METHODS.find((method) => method.name === 'bots.chats.search')!
 
 function makeContext(
-  client: Pick<RpcContext, 'clientKind' | 'clientCapabilities'>,
-  readPlacements: () => Promise<
-    NonNullable<(typeof BOT)['workspaceChatPlacements']>
-  > = async () => []
+  client: Pick<RpcContext, 'clientKind' | 'clientCapabilities'>
 ): Parameters<typeof chatTreeMethod.handler>[1] {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these handlers read only bots and client capability fields.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these handlers read only bots.assertEnabled/list and client capability fields.
   return {
     ...client,
     runtime: {
       bots: {
         assertEnabled: () => {},
-        list: () => [BOT],
-        chatPlacements: { read: readPlacements }
+        list: () => [BOT]
       }
     }
   } as unknown as Parameters<typeof chatTreeMethod.handler>[1]
@@ -207,24 +203,6 @@ describe('connector chat origins for clients with and without capability', () =>
       const search = await searchMethod.handler({ botId: BOT.id, query: 'Release thread' }, context)
       expect(originsByChatId(tree)).toEqual(currentExpected)
       expect(originsByChatId(search)).toEqual(currentExpected)
-    }
-  })
-
-  it('returns automatic grouping with a diagnostic when placement state is unreadable', async () => {
-    PARTS.current = buildParts()
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    try {
-      const tree = await chatTreeMethod.handler(
-        { botId: BOT.id },
-        makeContext({}, async () => {
-          throw new Error('invalid sidecar')
-        })
-      )
-      expect(tree.diagnostic).toBe('workspace_chat_placements_unreadable')
-      expect(originsByChatId(tree)).toEqual(currentExpected)
-      expect(tree.workspaceChats).toEqual({})
-    } finally {
-      log.mockRestore()
     }
   })
 })
