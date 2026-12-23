@@ -1326,6 +1326,14 @@
       "providerAccounts": "{{agent}} 계정",
       "providerAccountsNote": "이 컴퓨터의 모든 {{agent}} 채팅에서 사용하는 계정이 변경됩니다.",
       "accountOutUntil": "한도 소진 · {{time}}부터 사용 가능",
+      "continuesAt": "{{time}}에 재개 예정",
+      "continueAt": "{{time}}에 재개",
+      "continueOnReset": "한도 초기화 시 재개",
+      "sessionReached": "세션 한도 도달",
+      "weeklyReached": "주간 한도 도달",
+      "weeklyModelReached": "모델별 주간 한도 도달",
+      "creditsReached": "추가 사용량 한도 도달",
+      "limitReached": "사용량 한도 도달",
       "accountPercentUsed": "{{value}}% 사용"
     },
     "useImageUpload": {

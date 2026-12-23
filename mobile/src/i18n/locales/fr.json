@@ -1027,6 +1027,14 @@
       "providerAccounts": "Compte {{agent}}",
       "providerAccountsNote": "Change le compte utilisé pour tous les chats avec {{agent}} sur cet ordinateur.",
       "accountOutUntil": "Quota épuisé jusqu’à {{time}}",
+      "continuesAt": "Reprise prévue · {{time}}",
+      "continueAt": "Reprendre · {{time}}",
+      "continueOnReset": "Reprendre à la réinitialisation",
+      "sessionReached": "Limite de la session atteinte",
+      "weeklyReached": "Limite hebdomadaire atteinte",
+      "weeklyModelReached": "Limite hebdomadaire du modèle atteinte",
+      "creditsReached": "Limite d’utilisation supplémentaire atteinte",
+      "limitReached": "Limite d’utilisation atteinte",
       "accountPercentUsed": "{{value}} % utilisés"
     },
     "useImageUpload": {

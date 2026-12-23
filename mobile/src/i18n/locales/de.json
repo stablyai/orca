@@ -986,6 +986,14 @@
       "providerAccounts": "{{agent}}-Konto",
       "providerAccountsNote": "Ändert das Konto für alle Chats mit {{agent}} auf diesem Computer.",
       "accountOutUntil": "Limit erreicht bis {{time}}",
+      "continuesAt": "Automatische Fortsetzung · {{time}}",
+      "continueAt": "Fortsetzen · {{time}}",
+      "continueOnReset": "Nach dem Zurücksetzen fortsetzen",
+      "sessionReached": "Sitzungslimit erreicht",
+      "weeklyReached": "Wochenlimit erreicht",
+      "weeklyModelReached": "Wochenlimit für das Modell erreicht",
+      "creditsReached": "Limit für zusätzliche Nutzung erreicht",
+      "limitReached": "Nutzungslimit erreicht",
       "accountPercentUsed": "{{value}} % verbraucht"
     },
     "useImageUpload": {
