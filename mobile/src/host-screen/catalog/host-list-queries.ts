@@ -21,6 +21,7 @@ import {
   readWorktreeCatalogSnapshot,
   type WorktreeCatalogSnapshot
 } from '../../worktree/catalog/worktree-catalog-snapshot-client'
+import { withoutEmptyChats } from '../../worktree/row-presentation/worktree-host-row-identity'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import {
   hostRepoCatalogRepos,
@@ -182,7 +183,12 @@ export const hostServerWorkspacesQuery = defineHostQuery<{ deltas: boolean }, Se
     const snapshots = input.deltas ? serverRowSnapshots.deltas : serverRowSnapshots.full
     const fetched = await fetchServerWorkspaces(client, snapshots)
     const held = previous ?? NO_SERVER_WORKSPACES
-    return fetched ? applyServerWorkspaces(held, fetched) : held
+    if (fetched) {
+      return applyServerWorkspaces(held, fetched)
+    }
+    return held.worktrees.some((row) => row.emptyChatAgentTypes)
+      ? { ...held, worktrees: held.worktrees.map(withoutEmptyChats) }
+      : held
   },
   staleTime: HOST_LIST_POLL_MS,
   gcTime: 30 * 60_000,

@@ -8,7 +8,10 @@ import {
 } from '../../worktree/execution-hosts/server-host-health'
 import { withServerHosts } from '../../worktree/execution-hosts/server-workspaces'
 import { buildWorktreeHostContextOf } from '../../worktree/row-presentation/worktree-host-context-labels'
-import { applyWorktreeRowDisplayState } from '../../worktree/row-presentation/worktree-host-row-identity'
+import {
+  applyWorktreeRowDisplayState,
+  withoutEmptyChats
+} from '../../worktree/row-presentation/worktree-host-row-identity'
 import type { HostScreenState } from '../use-host-screen-state'
 
 /** The desktop's platform: its own report, or the paired descriptor's before that lands. */
@@ -41,9 +44,14 @@ export function useHostDisplayWorktrees(
   )
   return useMemo(() => {
     // Use live rows only while connected; connecting/handshaking must preserve the cached list too.
-    const base = connState === 'connected' ? state.worktrees : state.lastKnownWorktrees
+    const connected = connState === 'connected'
+    const base = connected ? state.worktrees : state.lastKnownWorktrees
+    const servers = serverWorkspaces.worktrees
     const worktrees = applyWorktreeRowDisplayState(
-      [...base, ...serverWorkspaces.worktrees],
+      [
+        ...(connected && state.catalogError === null ? base : base.map(withoutEmptyChats)),
+        ...(connected ? servers : servers.map(withoutEmptyChats))
+      ],
       state.sleptIds,
       state.optimisticActiveWorktreeIdentity
     )
@@ -57,6 +65,7 @@ export function useHostDisplayWorktrees(
     return { worktrees, hostContextOf }
   }, [
     connState,
+    state.catalogError,
     state.worktrees,
     state.lastKnownWorktrees,
     serverWorkspaces.worktrees,

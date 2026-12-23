@@ -58,6 +58,11 @@ export function retainLiveSleptWorktreeIdentities(
   return still.size === previous.size ? previous : still
 }
 
+// Cached rows keep the last activity, but cannot say which empty chats are still open.
+export function withoutEmptyChats(row: Worktree): Worktree {
+  return row.emptyChatAgentTypes ? { ...row, emptyChatAgentTypes: undefined } : row
+}
+
 export function applyWorktreeRowDisplayState(
   base: Worktree[],
   sleptIds: ReadonlySet<string>,
@@ -68,7 +73,12 @@ export function applyWorktreeRowDisplayState(
   }
   return base.map((w) => {
     const slept = sleptIds.has(getWorktreeRowIdentity(w))
-      ? { liveTerminalCount: 0, hasAttachedPty: false, status: 'inactive' as const }
+      ? {
+          emptyChatAgentTypes: undefined,
+          liveTerminalCount: 0,
+          hasAttachedPty: false,
+          status: 'inactive' as const
+        }
       : null
     const active =
       optimisticActiveIdentity !== null
