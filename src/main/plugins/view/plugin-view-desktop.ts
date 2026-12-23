@@ -83,20 +83,32 @@ export type PluginViewDesktop = {
     panelId?: string
     filePath?: string
   }): Promise<PluginViewOpenResult>
-  shot(params: {
-    pluginKey: string
-    panelId?: string
-    colorScheme?: PluginViewColorScheme
-    width?: number
-    ifShown?: boolean
-    acts?: PluginShotAct[]
-  }): Promise<PluginShotResult | PluginShotNotShown>
+  shot(
+    params: {
+      pluginKey: string
+      panelId?: string
+      colorScheme?: PluginViewColorScheme
+      width?: number
+      ifShown?: boolean
+      acts?: PluginShotAct[]
+    },
+    signal?: AbortSignal
+  ): Promise<PluginShotResult | PluginShotNotShown>
   /** `shot --scenario`: captures a CLI-rendered tree without opening the plugin's panel. */
-  shotReplay(params: z.infer<typeof PluginShotReplayParams>): Promise<PluginShotReplayResult>
+  shotReplay(
+    params: z.infer<typeof PluginShotReplayParams>,
+    signal?: AbortSignal
+  ): Promise<PluginShotReplayResult>
   /** `shot --editor`: opens the file in the plugin's editor and captures that editor. */
-  shotEditor(params: z.infer<typeof PluginShotEditorParams>): Promise<PluginEditorShotResult>
+  shotEditor(
+    params: z.infer<typeof PluginShotEditorParams>,
+    signal?: AbortSignal
+  ): Promise<PluginEditorShotResult>
   /** `shot --status-bar` / `--window`: captures Orca's own chrome, where plugins draw too. */
-  shotChrome(params: z.infer<typeof PluginShotChromeParams>): Promise<PluginChromeShotResult>
+  shotChrome(
+    params: z.infer<typeof PluginShotChromeParams>,
+    signal?: AbortSignal
+  ): Promise<PluginChromeShotResult>
 }
 
 export type PluginViewDesktopDeps = {
@@ -198,27 +210,27 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
       return { pluginKey, kind: 'panel', panelId: panel.panelId, title: panel.title }
     },
 
-    shotEditor: (params) => {
+    shotEditor: (params, signal) => {
       const contents = requireContents()
-      return queuePluginShot(contents, () => shootPluginEditor(shotDeps, contents, params))
+      return queuePluginShot(contents, signal, () => shootPluginEditor(shotDeps, contents, params))
     },
-    shotChrome: (params) => {
+    shotChrome: (params, signal) => {
       const contents = requireContents()
-      return queuePluginShot(contents, () => shootPluginChrome(shotDeps, contents, params))
+      return queuePluginShot(contents, signal, () => shootPluginChrome(shotDeps, contents, params))
     },
 
-    shotReplay: (params) => {
+    shotReplay: (params, signal) => {
       const contents = requireContents()
-      return queuePluginShot(contents, () =>
+      return queuePluginShot(contents, signal, () =>
         shootPluginReplay({ contents, windowShown: deps.windowShown() }, params)
       )
     },
 
-    shot: async ({ pluginKey, panelId, colorScheme: requested, width, ifShown, acts }) => {
+    shot: async ({ pluginKey, panelId, colorScheme: requested, width, ifShown, acts }, signal) => {
       const contents = requireContents()
       // Why the panel and both window decisions inside the queue: an earlier shot can run for
       // tens of seconds, and a window shown meanwhile must not be themed or clicked.
-      return queuePluginShot(contents, async () => {
+      return queuePluginShot(contents, signal, async () => {
         const panel = await resolvePluginViewPanel(shotDeps.source, pluginKey, panelId)
         const actRefusal = acts ? pluginShotActRefusal(panel.ui, deps.windowShown()) : null
         if (actRefusal) {

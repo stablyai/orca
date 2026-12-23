@@ -122,6 +122,27 @@ it('ends a shot whose capture never returns and still captures the next shot', a
   ])
 })
 
+it('sends nothing for a shot its caller gave up on while it waited, and runs the next one', async () => {
+  const view = panelShots(
+    async () => drawn,
+    () => false
+  )
+  const gaveUp = new AbortController()
+  const first = view.shot({ pluginKey: 'p' })
+  const abandoned = view.shot({ pluginKey: 'p' }, gaveUp.signal)
+  const third = view.shot({ pluginKey: 'p' })
+  gaveUp.abort()
+  await first
+  await expect(abandoned).rejects.toMatchObject({ name: 'AbortError' })
+  await expect(third).resolves.toMatchObject({ png: Buffer.from('png').toString('base64') })
+  expect(sent).toEqual([
+    'open-panel current theme',
+    'end-capture',
+    'open-panel current theme',
+    'end-capture'
+  ])
+})
+
 it('lets open wait as long as the plugin list takes, past the shot step limit', async () => {
   vi.useFakeTimers()
   const view = panelShots(
