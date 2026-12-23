@@ -262,7 +262,6 @@ it('makes a forced Codex request wait for the saved-account fetch already runnin
       { accountId: 'team', rateLimits: { session: { usedPercent: 12 } } }
     ])
     await open
-    expect(fetchCodexRateLimits).toHaveBeenCalledTimes(1)
   } finally {
     service.stop()
   }

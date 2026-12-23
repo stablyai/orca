@@ -72,7 +72,12 @@ it('does not revive a previous roster when settings return to its key', async ()
   expect(view.result.current.localAccounts).toBeNull()
   expect(view.result.current.localRosterPending).toBe(true)
   await act(async () => {
-    previousRead.resolve(oldRoster)
+    previousRead.resolve({
+      ...oldRoster,
+      accounts: [{ ...account, id: 'b', email: 'b@example.com' }],
+      activeAccountId: 'b',
+      activeAccountIdsByRuntime: { host: 'b', wsl: {} }
+    })
     await previousRead.promise
   })
   expect(view.result.current.localAccounts).toBeNull()
@@ -80,11 +85,10 @@ it('does not revive a previous roster when settings return to its key', async ()
   await act(async () => {
     currentRead.resolve({
       ...oldRoster,
-      activeAccountId: 'b',
-      activeAccountIdsByRuntime: { host: 'b', wsl: {} }
+      accounts: [{ ...account, displayName: 'Current' }]
     })
     await currentRead.promise
   })
-  expect(view.result.current.localAccounts?.claude.activeAccountId).toBe('b')
+  expect(view.result.current.localAccounts?.claude.accounts[0].displayName).toBe('Current')
   expect(view.result.current.localRosterPending).toBe(false)
 })
