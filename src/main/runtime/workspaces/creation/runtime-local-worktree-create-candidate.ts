@@ -17,6 +17,7 @@ import {
   getGeneratedWorktreeCreateCandidate,
   getSuffixAfterHighestTakenBranch,
   getWorktreeCreateCandidate,
+  worktreeCandidatePath,
   WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS
 } from '../../../workspaces/creation/worktree-create-candidates'
 import { isGeneratedWorktreeCreateName } from '../../../../shared/new-workspace/worktree-create-retry-policy'
@@ -134,7 +135,7 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
   }
   const pathIsAvailable = async (): Promise<boolean> => {
     worktreePath = ensurePathWithinWorkspace(
-      computeWorktreePath(effectiveSanitizedName, args.repo.path, args.worktreePathSettings),
+      worktreeCandidatePath(args, sanitizedName, shouldRetireGeneratedName)(effectiveSanitizedName),
       args.workspaceRoot
     )
     // Orca owns the path until background removal settles, and while it is archived.
