@@ -51,13 +51,11 @@ export function queueWorktreeActivation(
   }
   const existing = inFlight.get(worktreeId)
   const prior = pendingWake()
-  const wake =
-    mobileWake && prior?.skipClaimKeys?.size
-      ? {
-          ...mobileWake,
-          skipClaimKeys: new Set([...prior.skipClaimKeys, ...(mobileWake.skipClaimKeys ?? [])])
-        }
-      : mobileWake
+  const wake = mobileWake && {
+    ...mobileWake,
+    wakeRecords: new WeakSet(sleepers(worktreeId).map(([, record]) => record)),
+    skipClaimKeys: new Set([...(prior?.skipClaimKeys ?? []), ...(mobileWake.skipClaimKeys ?? [])])
+  }
   if (wake) {
     for (const [, record] of sleepers(worktreeId)) {
       const byHost = wakes.get(record) ?? new Map<string | null, Wake>()
@@ -65,19 +63,17 @@ export function queueWorktreeActivation(
     }
   }
   if (existing?.connectionId === connectionId) {
-    existing.wake = wake ?? prior
+    existing.wake = wake ?? prior ?? existing.wake
     return existing.gate
   }
 
-  const desktopStarted = !wake && !prior
   const isCurrent = (): boolean =>
     inFlight.get(worktreeId) === request && inventoryConnection() === connectionId
   const getWake = (): Wake | undefined => {
-    const mobile = pendingWake()
-    // A phone joining a foreground recovery also needs its mount, not control of selection.
-    return mobile && desktopStarted && useAppStore.getState().activeWorktreeId === worktreeId
-      ? { ...mobile, suppressNavigation: false }
-      : mobile
+    // The initiator owns selection. Desktop tab creation already limits global
+    // focus to the active workspace, even if the user navigates away mid-read.
+    const mobile = request.wake
+    return mobile && !mobileWake ? { ...mobile, suppressNavigation: false } : mobile
   }
   const attempt = (): Promise<WorktreeAgentActivationOutcome> =>
     isCurrent() ? run(isCurrent, getWake) : Promise.resolve('blocked')

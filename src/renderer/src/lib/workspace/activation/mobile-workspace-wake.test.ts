@@ -1,5 +1,6 @@
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { takePendingBackgroundTerminalWorktreeMount } from '@/components/terminal/workspace-mounting/background-terminal-worktree-mount'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { useAppStore } from '@/store/index'
 import { registerHibernatedAgentWakeOwner } from '../../agent-session/resume/hibernated-agent-wake-owners'
 import { getProviderSessionClaimKey } from '../../../../../shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
@@ -140,7 +141,8 @@ it.each(['before', 'after'] as const)(
     await expect(gateWorktreeAgentActivation(worktreeId)).resolves.toBe('resumed')
     firstInventory.resolve([])
     await pending
-    expectMountedTab()
+    const tabId = expectMountedTab()
+    expect(useAppStore.getState().activeTabId).toBe(tabId)
   }
 )
 
@@ -163,16 +165,77 @@ it('recovers once if a second activation also loses its host before the first re
   expectMountedTab()
 })
 
-it('keeps desktop selection and mobile mounting when a phone joins desktop recovery', async () => {
-  const { dispatcher, started, firstInventory } = setupWake()
-  const desktop = gateWorktreeAgentActivation(worktreeId)
-  await started.promise
-  dispatcher.request(worktreeId)
-  firstInventory.resolve([])
-  await desktop
-  const tabId = expectMountedTab()
-  expect(useAppStore.getState().activeTabId).toBe(tabId)
-})
+it.each([true, false])(
+  'remembers desktop selection when a phone joins (foreground %s)',
+  async (foreground) => {
+    const { dispatcher, started, firstInventory } = setupWake()
+    useAppStore.setState({ activeTabTypeByWorktree: { [worktreeId]: 'editor' } })
+    const desktop = gateWorktreeAgentActivation(worktreeId)
+    await started.promise
+    dispatcher.request(worktreeId)
+    if (!foreground) {
+      useAppStore.setState({
+        activeWorktreeId: 'other::/other',
+        worktreesByRepo: {
+          repo: [makeWorktree({ id: worktreeId, repoId: 'repo', hostId: 'local' })]
+        },
+        activeTabId: 'other-tab',
+        activeTabType: 'editor'
+      })
+    }
+    firstInventory.resolve([])
+    await desktop
+    const tabId = expectMountedTab()
+    const state = useAppStore.getState()
+    expect(state.activeTabId).toBe(foreground ? tabId : 'other-tab')
+    expect(state.activeTabTypeByWorktree[worktreeId]).toBe('terminal')
+    expect(state.activeTabType).toBe(foreground ? 'terminal' : 'editor')
+  }
+)
+
+it.each(['desktop', 'phone'] as const)(
+  'only mounts the surviving phone session during %s recovery',
+  async (caller) => {
+    const { dispatcher, started, firstInventory } = setupWake()
+    const original = useAppStore.getState().sleepingAgentSessionsByPaneKey[paneKey]!
+    const secondKey = '7d0f3a52-6c1e-4b8a-9f2d-3e5b8c1a4d70:2298d567-252a-4291-8aa6-0284dd520d69'
+    const replaceSecond = (id: string) =>
+      useAppStore.setState({
+        sleepingAgentSessionsByPaneKey: {
+          [paneKey]: original,
+          [secondKey]: {
+            ...original,
+            paneKey: secondKey,
+            capturedAt: 200,
+            providerSession: { key: 'session_id', id }
+          }
+        }
+      })
+    replaceSecond('second')
+    dispatcher.request(worktreeId)
+    await started.promise
+    const pending = gateWorktreeAgentActivation(worktreeId)
+    await switchAway()
+    if (caller === 'desktop') {
+      firstInventory.resolve([])
+      await pending
+    }
+    replaceSecond('replacement')
+    returnHome()
+    if (caller === 'desktop') {
+      await gateWorktreeAgentActivation(worktreeId)
+    } else {
+      firstInventory.resolve([])
+      await pending
+    }
+    const state = useAppStore.getState()
+    const tabs = state.tabsByWorktree[worktreeId] ?? []
+    expect(tabs).toHaveLength(caller === 'desktop' ? 2 : 1)
+    expect(takePendingBackgroundTerminalWorktreeMount(worktreeId)?.tabIds).toEqual([tabs[0]!.id])
+    expect(state.activeTabId).toBe(caller === 'desktop' ? tabs[1]!.id : null)
+    expect(Boolean(state.sleepingAgentSessionsByPaneKey[secondKey])).toBe(caller === 'phone')
+  }
+)
 
 it('does not attach an abandoned wake to a replacement session in the same pane', async () => {
   const { dispatcher, started, firstInventory } = setupWake()
