@@ -399,7 +399,7 @@
       "saved": "질문을 ‘항목’에 저장했습니다.",
       "answer": "답변",
       "notSent": "답변을 보낼 수 없습니다. 다시 시도하세요.",
-      "movedOn": "이미 답변한 질문입니다.",
+      "movedOn": "이미 답변된 질문입니다.",
       "typeAnswer": "답변 입력",
       "answering": "답변 중: {{question}}",
       "stopAnswering": "답변 중단",

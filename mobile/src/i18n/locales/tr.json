@@ -405,7 +405,7 @@
       "stopAnswering": "Yanıtlamayı bırak",
       "ownWords": "Kendi sözlerinizle yanıtlayın",
       "readMore": "Devamını okumak için dokunun",
-      "wordsOnly": "Yalnızca metinle yanıt verebilirsiniz. Sohbete dosya göndermek için bu çubuğu kapatın.",
+      "wordsOnly": "Yalnızca metin yazılabilir. Sohbete dosya göndermek için bu çubuğu kapatın.",
       "noLongerOpen": "Artık yanıt gerekmiyor. Sohbete dönmek için bu çubuğu kapatın."
     },
     "botContext": {

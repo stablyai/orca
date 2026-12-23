@@ -399,7 +399,7 @@
       "saved": "問題已儲存到「項目」",
       "answer": "回答",
       "notSent": "無法送出回答，請再試一次。",
-      "movedOn": "這個問題已有人回答。",
+      "movedOn": "這個問題已有回答。",
       "typeAnswer": "輸入你的回答",
       "answering": "正在回答「{{question}}」",
       "stopAnswering": "停止回答",
