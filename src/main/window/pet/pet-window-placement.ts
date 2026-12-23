@@ -33,8 +33,10 @@ export function petWindowBounds(
   if (displays.length === 0) {
     return { x, y, ...size }
   }
+  // The feet's last row, not the edge below it, which a display underneath would share.
+  const feet = { x: anchor.x, y: anchor.y - 1 }
   const { workArea } = displays.reduce((nearest, display) =>
-    distanceToArea(anchor, display.workArea) < distanceToArea(anchor, nearest.workArea)
+    distanceToArea(feet, display.workArea) < distanceToArea(feet, nearest.workArea)
       ? display
       : nearest
   )
