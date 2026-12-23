@@ -103,7 +103,8 @@ export class MobileDesktopRelay {
       }
     } catch (error) {
       const refusal = relayError(error, 'The server connection was reset.')
-      return phone.reply(failure(request.id, refusal.code, refusal.message, redeem), request.method)
+      const target = redeem ? environmentId : undefined
+      return phone.reply(failure(request.id, refusal.code, refusal.message, target), request.method)
     }
     if (!this.binaryLanes.claim(link, request)) {
       return

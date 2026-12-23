@@ -1,3 +1,4 @@
+import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { RelayedClientAudience } from '../../../shared/remote-runtime/relay/relayed-client-audience'
 import { RELAY_REQUEST_NOT_FORWARDED } from '../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import type { RemoteRuntimePassthroughSocket } from '../../../shared/remote-runtime/remote-runtime-passthrough-socket'
@@ -90,8 +91,10 @@ export class RelayLink {
       if (!error) {
         continue
       }
-      const reply = () =>
-        this.phone.reply(failure(id, error.code, error.message, redemption?.forwarded === false))
+      const reply = () => {
+        const target = redemption?.forwarded === false ? this.environmentId : undefined
+        this.phone.reply(failure(id, error.code, error.message, target))
+      }
       // Queue overflow can close the link inside send. Wait for its admission verdict.
       if (redemption?.forwarded === false) {
         queueMicrotask(reply)
@@ -248,9 +251,12 @@ export function relayError(error: unknown, fallback: string): RemoteRuntimeClien
   return error instanceof RemoteRuntimeClientError ? error : unavailable(fallback)
 }
 
-/** A phone's refusal reply for a relayed request. */
-export function failure(id: string, code: string, message: string, notForwarded = false): string {
-  const error = { code, message, data: notForwarded ? RELAY_REQUEST_NOT_FORWARDED : undefined }
+/** Only a redeem link setup or queue refusal names the target the request never reached. */
+export function failure(id: string, code: string, message: string, refusedTarget?: string): string {
+  const data = refusedTarget?.isWellFormed()
+    ? RELAY_REQUEST_NOT_FORWARDED + toRuntimeExecutionHostId(refusedTarget)
+    : undefined
+  const error = { code, message, data }
   return JSON.stringify({ id, ok: false, error, _meta: { runtimeId: null } })
 }
 

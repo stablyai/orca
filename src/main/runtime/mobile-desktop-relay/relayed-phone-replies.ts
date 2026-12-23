@@ -1,3 +1,4 @@
+import { RELAY_REQUEST_NOT_FORWARDED } from '../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { withRelayedHostedPageCapabilities } from '../../../shared/browser/runtime/page-hosting-runtime-capabilities'
 import {
   readTerminalStreamFrameId,
@@ -175,6 +176,16 @@ export class RelayedPhoneReplies {
     }
     if (!isRecord(parsed) || typeof parsed.id !== 'string') {
       return { frame: plaintext }
+    }
+    // A reply from the target cannot establish that the desktop never forwarded a request.
+    if (
+      parsed.ok === false &&
+      isRecord(parsed.error) &&
+      typeof parsed.error.data === 'string' &&
+      parsed.error.data.startsWith(RELAY_REQUEST_NOT_FORWARDED)
+    ) {
+      delete parsed.error.data
+      plaintext = JSON.stringify(parsed)
     }
     const open = this.openRequests.get(parsed.id)
     if (!open) {
