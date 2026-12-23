@@ -50,6 +50,23 @@ function keysOf(result: LiveSessionStep): string[] {
   return 'session' in result ? [...result.session.sessionKeys] : []
 }
 
+describe('LiveAlertsSession dismissal across a stale host', () => {
+  it('keeps a dismissal when the agent is only stale, not observed idle', () => {
+    const session = new LiveAlertsSession()
+    const working = agent('a', 'working')
+    expect(step(session, 0, [working]).kind).toBe('show')
+    session.dismissed()
+    // The host goes stale: its agent is still listed, but we cannot see it end.
+    const stale = { staleHostIds: new Set(['host-1']) }
+    expect(step(session, 3_000, [working], stale).kind).toBe('none')
+    // On reconnect the same working agent must not bring the notification back.
+    expect(step(session, 6_000, [working]).kind).toBe('none')
+    // An observed idle transition does lift it.
+    expect(step(session, 9_000, [agent('a', 'done')]).kind).toBe('none')
+    expect(step(session, 12_000, [agent('a', 'working')]).kind).toBe('show')
+  })
+})
+
 describe('LiveAlertsSession', () => {
   it('starts with the first active agent and stays live while it works', () => {
     const session = new LiveAlertsSession()

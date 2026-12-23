@@ -12,8 +12,16 @@ export type LiveHostRows = {
   worktrees: readonly Worktree[]
 }
 
-// Claude's question tool waits on an answer, not on a permission.
-const QUESTION_TOOLS = new Set(['askuserquestion', 'ask_user_question', 'question'])
+// A question tool waits on an answer, not on a permission. Codex asks through
+// `request_user_input` and its async twin (CODEX_ASYNC_QUESTION_TOOL), which the shared
+// hook listener copies into waiting rows.
+const QUESTION_TOOLS = new Set([
+  'askuserquestion',
+  'ask_user_question',
+  'question',
+  'request_user_input',
+  'request_user_input_async'
+])
 
 /**
  * The notification phase of a desktop dot state. Monitoring (background tasks only) and idle
@@ -28,8 +36,10 @@ export function livePhaseForDot(dot: AgentDotState): LivePhase | null {
     case 'permission':
       return 'waiting'
     case 'done':
-    case 'unconfirmed':
       return 'done'
+    case 'unconfirmed':
+      // A turn that ended without a proven outcome is not a success: it renders as unknown.
+      return 'unknown'
     case 'failed':
       return 'failed'
     case 'interrupted':

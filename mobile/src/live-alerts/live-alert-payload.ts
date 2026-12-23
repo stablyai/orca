@@ -125,6 +125,8 @@ export function buildLivePayload(
   }
   const waiting = active.filter((agent) => agent.phase === 'waiting')
   const total = Math.max(input.sessionKeys.size, active.length)
+  // Only a proven end counts as finished; an `unknown` agent is neither running nor done.
+  const finished = sessionAgents(input).filter(isVerifiedFinish).length
   const line = primary.phase === 'waiting' ? waitingLine(primary) : rawWorkingLine(primary)
   return {
     phase: primary.phase === 'waiting' ? 'waiting' : 'working',
@@ -137,8 +139,9 @@ export function buildLivePayload(
     ),
     subText: subTextFor(primary, spansHosts(sessionAgents(input)), active.length - 1),
     chipText: liveChip(primary),
+    hideLabel: translate('liveAlerts.action.hide', 'Hide'),
     startedAt: input.startedAt,
-    progress: total >= 2 ? total - active.length : null,
+    progress: total >= 2 ? Math.min(finished, total) : null,
     progressMax: total >= 2 ? total : null,
     indeterminate: total < 2 && primary.phase === 'working',
     targetJson: JSON.stringify(liveAlertTarget(primary))
@@ -155,7 +158,7 @@ function buildFinishedPayload(
   const last = lastFinishedAgent(session)
   const total = input.sessionKeys.size
   // A session whose agents went stale without a result is not a completion; say so.
-  const lostTrack = last === null && session.some((agent) => agent.phase === 'unknown')
+  const lostTrack = hasLostTrack(input)
   const text = last
     ? finishedLine(last)
     : lostTrack
@@ -174,8 +177,10 @@ function buildFinishedPayload(
           ? chip('liveAlerts.chip.stopped', CHIP_STOPPED)
           : chip('liveAlerts.chip.done', CHIP_DONE)
         : null,
+    hideLabel: translate('liveAlerts.action.hide', 'Hide'),
     startedAt: input.startedAt,
-    progress: total >= 2 ? total : null,
+    // Unknown agents never reached a terminal outcome, so they cannot fill a segment.
+    progress: total >= 2 ? Math.min(done + stopped.length, total) : null,
     progressMax: total >= 2 ? total : null,
     indeterminate: false,
     targetJson: last ? JSON.stringify(liveAlertTarget(last)) : null
@@ -195,10 +200,21 @@ export function buildFinalPayload(
   input: LivePayloadInput,
   options: { pushEnabled: boolean }
 ): LiveAlertPayload | null {
-  if (shouldSkipFinalCard(options.pushEnabled)) {
+  // A completion push never announces an `unknown` session, so the card is the only signal then.
+  if (!hasLostTrack(input) && shouldSkipFinalCard(options.pushEnabled)) {
     return null
   }
   return buildFinishedPayload(input, 'final')
+}
+
+/** True when the session has an agent whose end was never proven, and no proven outcome at all. */
+export function hasLostTrack(input: LivePayloadInput): boolean {
+  const session = sessionAgents(input)
+  return lastFinishedAgent(session) === null && session.some((agent) => agent.phase === 'unknown')
+}
+
+function isVerifiedFinish(agent: LiveAgent): boolean {
+  return agent.phase === 'done' || agent.phase === 'failed' || agent.phase === 'stopped'
 }
 
 /**
@@ -220,6 +236,7 @@ export function buildDisconnectedPayload(
     text: translate('liveAlerts.text.disconnected', 'Lost connection to your desktop'),
     subText: null,
     chipText: phase === 'final' ? null : chip('liveAlerts.chip.offline', CHIP_OFFLINE),
+    hideLabel: translate('liveAlerts.action.hide', 'Hide'),
     startedAt,
     progress: null,
     progressMax: null,

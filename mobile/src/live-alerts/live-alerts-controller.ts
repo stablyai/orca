@@ -179,9 +179,11 @@ export class LiveAlertsController {
       pendingHostIds,
       lastSuccessAt
     })
+    // Stale *active* rows never render live, but an `unknown` row is the only evidence that the
+    // session has no proven outcome: dropping it would turn "Status unknown" into "Done".
     this.apply(
       step,
-      agents.filter((agent) => !staleHostIds.has(agent.hostId))
+      agents.filter((agent) => !staleHostIds.has(agent.hostId) || agent.phase === 'unknown')
     )
     this.deps.setKeepAlive(this.session.isShowing())
   }

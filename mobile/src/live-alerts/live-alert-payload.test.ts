@@ -201,6 +201,37 @@ describe('finished payloads', () => {
     expect(payload?.text).toBe('Created hello.txt.')
   })
 
+  it('never counts an unknown agent as finished in the progress bar', () => {
+    // Two agents, one working and one whose status decayed: neither has a verified end.
+    const working = agent('a')
+    const unknown = agent('b', { phase: 'unknown' })
+    const payload = buildLivePayload(input([working, unknown]), 1000)
+    expect(payload).toMatchObject({ progress: 0, progressMax: 2 })
+  })
+
+  it('counts only verified terminal outcomes on the finished card', () => {
+    const done = agent('a', { phase: 'done' })
+    const unknown = agent('b', { phase: 'unknown' })
+    expect(buildLingerPayload(input([done, unknown]))).toMatchObject({
+      progress: 1,
+      progressMax: 2
+    })
+  })
+
+  it('keeps the final card for an unknown-only session even when push covers completion', () => {
+    // A completion push never announces an unknown session, so the card is the only signal.
+    const unknown = agent('a', { phase: 'unknown' })
+    expect(buildFinalPayload(input([unknown]), { pushEnabled: true })).toMatchObject({
+      phase: 'final',
+      title: 'Status unknown'
+    })
+  })
+
+  it('still skips the final card for a verified finish when push covers completion', () => {
+    const done = agent('a', { phase: 'done' })
+    expect(buildFinalPayload(input([done]), { pushEnabled: true })).toBeNull()
+  })
+
   it('reports a lost desktop', () => {
     expect(buildDisconnectedPayload(5, 'working')).toMatchObject({
       phase: 'working',

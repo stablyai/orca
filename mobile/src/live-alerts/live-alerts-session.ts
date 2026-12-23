@@ -90,7 +90,9 @@ export class LiveAlertsSession {
       case 'idle':
         return this.start(input, current)
       case 'suppressed':
-        if (current.length === 0) {
+        // Only an observed idle transition lifts a dismissal. A host that went stale proves
+        // nothing, so its agent must not bring the notification back on reconnect.
+        if (current.length === 0 && stale.length === 0) {
           this.state = { kind: 'idle' }
         }
         return NONE
