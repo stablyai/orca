@@ -10380,9 +10380,7 @@
           "codexConfigSyncBlankSource": "Codex utilise toujours les derniers paramètres synchronisés car {{value0}} est vide. C'est attendu tant qu'un dossier synchronisé finit de se télécharger.",
           "codexConfigSyncManagedHomeUnavailable": "Orca n'a pas réussi à lire les fichiers Codex de ce compte à l'instant ; les paramètres peuvent donc ne plus se synchroniser. Cela se résout généralement tout seul — un antivirus ou un outil de sauvegarde les verrouille brièvement.",
           "codexConfigSyncUnreadableSource": "Codex utilise toujours les derniers paramètres synchronisés car {{value0}} n'a pas pu être lu. Vérifiez les permissions de ce fichier.",
-          "d5267cce63": "). Le cookie d'authentification couvre toujours la découverte de l'espace de travail ; l'authentification seule n'est pas suffisante pour l'utilisation. L'authentification OpenCode Go est basée sur le Web et partagée sur les terminaux Windows et WSL.",
           "62ab430f94": "Collez l'en-tête Cookie complet depuis DevTools → Réseau → toute requête opencode.ai, y compris __Host-console_session (par ex.",
-          "37b4b4a3f7": "auth=…; __Host-console_session=…",
           "0335bd31d5": "Collez l'en-tête complet du cookie opencode.ai, y compris __Host-console_session, pour la récupération de la limite de débit.",
           "codexLoginLinkPending": "Ouvrez ce lien dans le navigateur ou le profil à utiliser pour vous connecter à Codex.",
           "codexLoginLinkCopy": "Copier le lien",
@@ -14351,7 +14349,7 @@
                   "52f75876be": "Pull requests et statuts de commits pour les dépôts détectés",
                   "0b5242f8a2": "{{value0}} · Pull requests et statuts de commits",
                   "40f678df73": "Les identifiants Azure DevOps sont configurés mais l'authentification a échoué. Vérifiez le token, l'URL de base de l'API et les permissions du dépôt, puis redémarrez Orca si les variables d'environnement ont changé.",
-                  "7bd345e3f6": "uniquement quand Orca ne peut pas déduire l'URL de base de l'API depuis le remote git.",
+                  "7bd345e3f6": "si vous hébergez vous-même Azure DevOps Server ou si Orca ne peut pas déduire l’URL de base de l’API à partir du dépôt Git distant.",
                   "186a6689df": "ORCA_AZURE_DEVOPS_API_BASE_URL",
                   "b8a10b07c1": ". Définissez",
                   "fbfd237f5e": "ORCA_AZURE_DEVOPS_ACCESS_TOKEN",
@@ -21189,9 +21187,6 @@
           "4c22bc9913": "Automatisation externe supprimée.",
           "3a4c476aa0": "Échec de la nouvelle exécution de l'automatisation.",
           "a1bdb57008": "Exécution de l'automatisation en file d'attente.",
-          "8a3226f172": "Ouvrir les paramètres",
-          "d2a01b0b6f": "Vous pouvez changer cela dans les paramètres.",
-          "690b94da54": "Cette confirmation sera ignorée la prochaine fois.",
           "b11170a008": "Échec de l'enregistrement de l'automatisation.",
           "2a20596d6b": "Automatisation enregistrée.",
           "244727e655": "Automatisation mise à jour.",
@@ -27465,7 +27460,7 @@
       "noWorkspace": "Rien n’est ouvert",
       "fullPageView": "Cette page n’a pas de ligne dans la barre latérale",
       "archived": "Les espaces de travail archivés ne sont pas listés dans la barre latérale",
-      "botsOff": "Les bots sont désactivés, ce bot n’est donc pas listé",
+      "botsOff": "Ce bot ne figure pas dans la liste, car les bots sont masqués dans la barre latérale",
       "botHidden": "Ce bot est en pause et masqué par les options des bots",
       "renameBotPage": "La page d’un bot ou d’un groupe n’est pas un worktree. Pour le renommer, utilisez Renommer dans le menu de sa ligne.",
       "renameUnlisted": "Cet espace de travail n’est pas listé dans la barre latérale pour le moment, il ne peut donc pas y être renommé."
@@ -31651,15 +31646,11 @@
     "workspaces": {
       "showMore": "Afficher {{count}} de plus",
       "showFewer": "Afficher moins",
-      "moreAgents_one": "{{count}} agent de plus",
-      "moreAgents_other": "{{count}} agents de plus",
-      "moreAgents_many": "{{count}} agents de plus",
       "hideBotWorkspaces": "Masquer les espaces de travail des bots",
       "hideBotWorkspacesAria": "Lister les espaces de travail d’un bot, créés ou repris, uniquement sous le bot et non dans leur projet",
       "madeBy": "Créé par {{name}}",
       "botHeader": "Bot",
       "moveToProject": "Déplacer vers le projet",
-      "moreAgents": "{{count}} agents de plus",
       "heading": "Espaces de travail · {{total}}"
     },
     "connectorSetup": {
@@ -31711,6 +31702,7 @@
       "emptySubtitle": "Posez n’importe quelle question à {{name}}. Il se souvient de l’essentiel d’un chat à l’autre.",
       "nothingToReport": "Rien à signaler",
       "mentionPaused": "En pause",
+      "mentionUnreachable": "Injoignable",
       "mentionPlaceholder": "Posez une question, @ ou /",
       "mentionLabel": "Bot mentionné : {{name}}",
       "mentionMissing": "Ce bot n’existe plus ; ce message ne lui parviendra pas",
@@ -31846,9 +31838,7 @@
     },
     "page": {
       "serverDownTitle": "Impossible de joindre {{host}}",
-      "serverReconnectingTitle": "Reconnexion à {{host}}",
       "serverDownBody": "Vérifiez qu’Orca s’exécute sur {{host}}, puis reconnectez-vous.",
-      "serverReconnectingBody": "La connexion au serveur a été interrompue. Orca réessaie automatiquement.",
       "serverReconnect": "Reconnecter"
     },
     "templates": {
@@ -33043,6 +33033,13 @@
         "label": "Rechercher des éléments",
         "placeholder": "Rechercher des éléments…",
         "noMatches": "Aucun élément ne correspond à « {{query}} »."
+      },
+      "commentWait": {
+        "working": "Travaille dessus…",
+        "busy": "Termine autre chose…",
+        "compacting": "Compacte le chat…",
+        "starting": "Démarre…",
+        "attention": "Vous attend dans le chat"
       }
     },
     "search": {
@@ -34209,8 +34206,9 @@
       "groupAttachFailed": "Impossible de joindre les fichiers. Renvoyez dans un instant.",
       "groupMentionAmbiguous": "Corrigez la mention de bot ambiguë avant d’envoyer.",
       "groupMentionUnavailable": "Corrigez la mention de bot indisponible ou ambiguë avant d’envoyer.",
-      "groupReplierNotMember": "Choisissez un membre actuel du salon dans Réponses du salon.",
+      "groupReplierNotMember": "Choisissez d’abord un membre du salon sous « Réponses : ».",
       "groupMailNeverStarted": "Ce message n’a jamais lancé de tour.",
+      "groupRemoteCompact": "{{name}} s’exécute sur {{host}}, il est donc impossible de le compacter d’ici.",
       "groupRemoteUnreachable": "Impossible de joindre {{host}}. {{detail}}",
       "groupRemoteUnreachableRetry": "Impossible de joindre {{host}}. {{detail}} Publiez à nouveau pour réessayer.",
       "googleAccountsChanged": "Ses comptes Google ont changé depuis que vous les avez ouverts. Vérifiez-les et enregistrez à nouveau.",
@@ -34709,7 +34707,7 @@
         "settingUp": "Configuration de votre app Slack…",
         "create": "Créer l’app Slack",
         "waiting": "En attente de Slack…",
-        "waitingDetail": "Terminez dans Slack. Si votre espace de travail exige l’approbation d’un administrateur pour les nouvelles apps, {{name}} le rejoindra après cette approbation. En cas de refus, cliquez sur « Installer à nouveau » pour réutiliser la même app.",
+        "waitingDetail": "Terminez dans Slack. Slack peut demander qu’un administrateur approuve d’abord {{name}}. Une fois que c’est fait, revenez ici.",
         "close": "Fermer",
         "installAgain": "Installer à nouveau",
         "uncertain": "Slack a peut-être créé une app nommée {{name}} qu’Orca ne peut pas utiliser. Si elle existe, supprimez-la dans les paramètres de l’app Slack, puis relancez la configuration.",
@@ -34722,7 +34720,7 @@
         "ready": "Votre app Slack est prête. Approuvez-la dans Slack pour terminer.",
         "approve": "Approuver dans Slack",
         "approveAsYourself": "Approuvez dans Slack avec votre propre compte. Vous approuvez dans un autre navigateur ?",
-        "waitingAdmin": "Si votre espace de travail exige l’approbation d’un administrateur pour les nouvelles apps, {{name}} le rejoindra après cette approbation. En cas de refus, cliquez sur « Installer à nouveau » pour réutiliser la même app.",
+        "waitingAdmin": "Slack peut demander qu’un administrateur approuve d’abord {{name}}. Une fois que c’est fait, revenez ici pour terminer.",
         "newLink": "Obtenir un nouveau lien",
         "linkCopied": "Lien copié",
         "copyLink": "Copier le lien",
@@ -35956,8 +35954,14 @@
     "remindHelp": "Afficher les rappels de mise à jour",
     "auto": "Mise à jour auto",
     "policy": "Votre équipe gère les mises à jour",
-    "invite": "Mettre à jour automatiquement les CLI des agents ?",
-    "keep": "Garder les rappels",
+    "defaultOn": "Profitez plus tôt des derniers modèles",
+    "defaultOnBody": "Orca installe les mises à jour des agents quand c’est possible, ou vous les rappelle.",
+    "gotIt": "Compris",
+    "turnOff": "Désactiver la mise à jour auto",
+    "turnedOff": "La mise à jour auto est désactivée",
+    "turnedOffBody": "Vous recevrez toujours des rappels de mise à jour.",
+    "latestModel": "Dernier modèle",
+    "newBadge": "Nouveau",
     "updating": "Mise à jour…",
     "tryAgain": "Réessayer",
     "update": "Mettre à jour",
@@ -36151,10 +36155,10 @@
       "keep": "Conserver",
       "keepFailed": "Impossible d’enregistrer la Barre d'application. Réessayez.",
       "keptTitle": "La Barre d'application et le Centre d'activité sont activés",
-      "keptDescription": "Vous pouvez les modifier ou les désactiver à tout moment dans Paramètres › Expérimental.",
+      "keptDescription": "Vous pouvez les modifier ou les désactiver à tout moment dans Paramètres.",
       "openSettings": "Ouvrir les paramètres",
       "declinedTitle": "La Barre d'application reste désactivée",
-      "declinedDescription": "Vous pouvez activer la Barre d'application à tout moment dans Paramètres › Expérimental."
+      "declinedDescription": "Vous pouvez activer la Barre d'application à tout moment dans Paramètres › Apparence."
     }
   },
   "chats": {
@@ -36721,5 +36725,29 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "La distribution WSL « {{distro}} » n’est pas en cours d’exécution.",
     "startAndRetry": "Démarrer et réessayer"
+  },
+  "agentHooks": {
+    "removeFailedTitle": "Impossible de supprimer les hooks CLI pour {{agent}}",
+    "removeFailedTitleCount": "Impossible de supprimer les hooks CLI pour {{n}} agents",
+    "tryAgain": "Réessayer",
+    "copyPath": "Copier le chemin",
+    "copyPaths": "Copier les chemins",
+    "liveStatusFailedTitle": "Impossible d’activer le statut en direct pour {{agent}}",
+    "liveStatusFailedTitleCount": "Impossible d’activer le statut en direct pour {{n}} agents",
+    "liveStatusFailedBody": "Corrigez l’erreur de syntaxe dans le <file>fichier de paramètres {{agent}}</file>, puis réessayez.",
+    "liveStatusFailedBodyMany": "Corrigez les erreurs de syntaxe dans leurs <file>fichiers de paramètres</file>, puis réessayez.",
+    "failedPermission": "Orca n’est pas autorisé à modifier le <file>fichier de paramètres {{agent}}</file>.",
+    "failedPermissionMany": "Orca n’est pas autorisé à modifier leurs <file>fichiers de paramètres</file>.",
+    "failedRead": "Orca n’a pas pu lire le <file>fichier de paramètres {{agent}}</file>.",
+    "failedReadMany": "Orca n’a pas pu lire leurs <file>fichiers de paramètres</file>.",
+    "failedDiskFull": "Votre disque est plein.",
+    "failedNotFound": "Orca n’a pas trouvé {{agent}} sur cet ordinateur.",
+    "failedVersion": "Cette version de {{agent}} ne prend pas en charge le statut en direct.",
+    "failedSave": "Orca n’a pas pu enregistrer vos paramètres.",
+    "noticeTitle": "Le statut en direct des agents est activé",
+    "noticeBody": "Orca a configuré des hooks CLI pour que vous puissiez voir quand les agents travaillent, attendent votre réponse ou ont terminé.",
+    "noticeSettingsLink": "Paramètres › Agents",
+    "turnOff": "Désactiver",
+    "gotIt": "Compris"
   }
 }

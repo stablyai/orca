@@ -9487,9 +9487,7 @@
           "codexConfigSyncBlankSource": "{{value0}}이(가) 비어 있어 Codex가 마지막으로 동기화된 설정을 계속 사용합니다. 동기화 폴더의 다운로드가 끝나는 동안에는 정상입니다.",
           "codexConfigSyncManagedHomeUnavailable": "현재 Orca가 이 계정의 Codex 파일을 읽을 수 없어 설정이 동기화되지 않을 수 있습니다. 바이러스 백신이나 백업 도구가 파일을 잠시 잠근 경우가 많으며, 일반적으로 자동으로 해결됩니다.",
           "codexConfigSyncUnreadableSource": "{{value0}} 파일을 읽을 수 없어 Codex가 마지막으로 동기화된 설정을 계속 사용하고 있습니다. 해당 파일의 권한을 확인하세요.",
-          "d5267cce63": "). auth 쿠키로 워크스페이스 탐색은 계속 가능하지만, 사용량 조회에는 auth만으로 충분하지 않습니다. OpenCode Go 인증은 웹 기반이며 Windows와 WSL 터미널에서 공유됩니다.",
           "62ab430f94": "브라우저의 DevTools → 네트워크 → __Host-console_session을 포함한 모든 opencode.ai 요청에서 전체 쿠키 헤더를 붙여넣습니다(예:",
-          "37b4b4a3f7": "auth=…; __Host-console_session=…",
           "0335bd31d5": "속도 제한 가져오기를 위해 __Host-console_session을 포함한 전체 opencode.ai 쿠키 헤더를 붙여넣습니다.",
           "codexLoginLinkPending": "Codex에 로그인할 브라우저나 프로필에서 이 링크를 여세요.",
           "codexLoginLinkCopy": "링크 복사",
@@ -13483,7 +13481,7 @@
                   "40f678df73": "Azure DevOps 자격 증명이 구성되어 있지만 인증할 수 없습니다. 토큰, API 기본 URL, 저장소 권한을 확인하고, 환경 변수가 변경되었다면 Orca를 다시 시작하세요.",
                   "7bd345e3f6": "환경 변수를 설정하세요.",
                   "186a6689df": "ORCA_AZURE_DEVOPS_API_BASE_URL",
-                  "b8a10b07c1": ". Orca가 Git 원격에서 API 기본 URL을 추론할 수 없는 경우에만",
+                  "b8a10b07c1": ". Azure DevOps Server를 직접 호스팅하거나 Orca가 Git 원격 저장소에서 API 기본 URL을 알아낼 수 없는 경우",
                   "fbfd237f5e": "ORCA_AZURE_DEVOPS_ACCESS_TOKEN",
                   "087feb92f1": ",",
                   "48842720d2": "ORCA_AZURE_DEVOPS_TOKEN",
@@ -20243,9 +20241,6 @@
           "4c22bc9913": "외부 자동화가 삭제되었습니다.",
           "3a4c476aa0": "자동화를 다시 실행하지 못했습니다.",
           "a1bdb57008": "자동화 실행이 대기 중입니다.",
-          "8a3226f172": "설정 열기",
-          "d2a01b0b6f": "설정에서 이를 변경할 수 있습니다.",
-          "690b94da54": "다음번에는 이 확인을 건너뛰겠습니다.",
           "b11170a008": "자동화를 저장하지 못했습니다.",
           "2a20596d6b": "자동화가 저장되었습니다.",
           "244727e655": "자동화가 업데이트되었습니다.",
@@ -26773,7 +26768,7 @@
       "noWorkspace": "열려 있는 항목이 없습니다",
       "fullPageView": "이 페이지는 사이드바에 행이 없습니다",
       "archived": "보관된 워크스페이스는 사이드바에 표시되지 않습니다",
-      "botsOff": "Bots가 꺼져 있어 이 bot은 표시되지 않습니다",
+      "botsOff": "사이드바에 Bots가 표시되지 않아 이 bot도 목록에 없습니다",
       "botHidden": "이 bot은 일시 중지되어 Bot 옵션에 의해 숨겨져 있습니다",
       "renameBotPage": "bot이나 그룹의 페이지는 워크트리가 아닙니다. 이름을 바꾸려면 해당 행 메뉴의 이름 바꾸기를 사용하세요.",
       "renameUnlisted": "이 워크스페이스는 지금 사이드바에 표시되지 않아 그곳에서 이름을 바꿀 수 없습니다."
@@ -31048,15 +31043,12 @@
     "workspaces": {
       "showMore": "{{count}}개 더 보기",
       "showFewer": "간략히 표시",
-      "moreAgents_other": "에이전트 {{count}}개 더",
       "hideBotWorkspaces": "봇 워크스페이스 숨기기",
       "hideBotWorkspacesAria": "봇이 만들거나 넘겨받은 워크스페이스를 프로젝트가 아닌 봇 아래에만 표시",
       "madeBy": "{{name}}이(가) 만듦",
       "botHeader": "봇",
       "moveToProject": "프로젝트로 이동",
-      "moreAgents": "에이전트 {{count}}개 더",
-      "heading": "워크스페이스 · {{total}}",
-      "moreAgents_one": "에이전트 {{count}}개 더 보기"
+      "heading": "워크스페이스 · {{total}}"
     },
     "connectorSetup": {
       "pill": {
@@ -31106,6 +31098,7 @@
       "emptySubtitle": "{{name}}에게 무엇이든 물어보세요. 채팅이 달라도 중요한 내용은 기억합니다.",
       "nothingToReport": "보고할 내용 없음",
       "mentionPaused": "일시 중지됨",
+      "mentionUnreachable": "전송 불가",
       "mentionPlaceholder": "무엇이든 물어보세요, @ 또는 /",
       "mentionLabel": "멘션된 봇: {{name}}",
       "mentionMissing": "이 봇은 더 이상 없으므로 이 메시지가 전달되지 않습니다",
@@ -31469,9 +31462,7 @@
     },
     "page": {
       "serverDownTitle": "{{host}}에 연결할 수 없음",
-      "serverReconnectingTitle": "{{host}}에 다시 연결하는 중",
       "serverDownBody": "{{host}}에서 Orca가 실행 중인지 확인한 다음 다시 연결하세요.",
-      "serverReconnectingBody": "서버 연결이 끊어졌습니다. Orca가 자동으로 다시 시도하고 있습니다.",
       "serverReconnect": "다시 연결"
     },
     "templates": {
@@ -32657,6 +32648,13 @@
         "label": "항목 검색",
         "placeholder": "항목 검색…",
         "noMatches": "“{{query}}”과(와) 일치하는 항목이 없습니다."
+      },
+      "commentWait": {
+        "working": "이 댓글 처리 중…",
+        "busy": "다른 작업 마무리 중…",
+        "compacting": "채팅 압축 중…",
+        "starting": "시작 중…",
+        "attention": "채팅에서 답변 대기 중"
       }
     },
     "search": {
@@ -32856,7 +32854,7 @@
         "settingUp": "Slack 앱을 설정하는 중…",
         "create": "Slack 앱 만들기",
         "waiting": "Slack을 기다리는 중…",
-        "waitingDetail": "Slack에서 마무리하세요. 워크스페이스에서 새 앱에 관리자 승인이 필요하면 관리자가 승인한 뒤 {{name}}이(가) 참여합니다. 관리자가 거부하면 다시 설치로 같은 앱을 다시 사용할 수 있습니다.",
+        "waitingDetail": "Slack에서 마무리하세요. Slack에서 먼저 관리자의 {{name}} 승인을 요구할 수 있습니다. 관리자가 승인하면 여기로 돌아오세요.",
         "close": "닫기",
         "installAgain": "다시 설치",
         "uncertain": "Slack에 Orca가 사용할 수 없는 {{name}} 앱이 만들어졌을 수 있습니다. Slack 앱 설정에 그 앱이 있으면 삭제한 다음 다시 설정하세요.",
@@ -32869,7 +32867,7 @@
         "ready": "Slack 앱이 준비되었습니다. Slack에서 승인하면 완료됩니다.",
         "approve": "Slack에서 승인",
         "approveAsYourself": "내 계정으로 Slack에서 승인하세요. 다른 브라우저에서 승인하나요?",
-        "waitingAdmin": "워크스페이스에서 새 앱에 관리자 승인이 필요하면 관리자가 승인한 뒤 {{name}}이(가) 참여합니다. 관리자가 거부하면 다시 설치로 같은 앱을 다시 사용할 수 있습니다.",
+        "waitingAdmin": "Slack에서 먼저 관리자의 {{name}} 승인을 요구할 수 있습니다. 관리자가 승인하면 여기로 돌아와 마무리하세요.",
         "newLink": "새 링크 받기",
         "linkCopied": "링크를 복사했습니다",
         "copyLink": "링크 복사",
@@ -34161,8 +34159,9 @@
       "groupAttachFailed": "파일을 첨부하지 못했습니다. 잠시 후 다시 보내세요.",
       "groupMentionAmbiguous": "보내기 전에 모호한 봇 멘션을 수정하세요.",
       "groupMentionUnavailable": "보내기 전에 사용할 수 없거나 모호한 봇 멘션을 수정하세요.",
-      "groupReplierNotMember": "답장 설정에서 현재 그룹 멤버를 선택하세요.",
+      "groupReplierNotMember": "먼저 ‘답장:’에서 그룹 멤버를 선택하세요.",
       "groupMailNeverStarted": "이 메일은 턴을 시작하지 못했습니다.",
+      "groupRemoteCompact": "{{name}}은(는) {{host}}에서 실행되므로 여기에서 압축할 수 없습니다.",
       "groupRemoteUnreachable": "{{host}}에 연결할 수 없었습니다. {{detail}}",
       "groupRemoteUnreachableRetry": "{{host}}에 연결할 수 없었습니다. {{detail}} 다시 시도하려면 다시 게시하세요.",
       "composioKeyCantCreateSessions": "이 Composio 키로는 세션을 만들 수 없습니다. {{permission}} 권한이 필요합니다.",
@@ -35318,8 +35317,14 @@
     "remindHelp": "업데이트 알림 표시",
     "auto": "자동 업데이트",
     "policy": "팀에서 업데이트를 관리합니다",
-    "invite": "에이전트 CLI를 자동으로 업데이트할까요?",
-    "keep": "알림 유지",
+    "defaultOn": "최신 모델을 더 빨리 만나보세요",
+    "defaultOnBody": "Orca가 가능한 경우 에이전트 업데이트를 설치하고, 그렇지 않으면 알려 드립니다.",
+    "gotIt": "확인",
+    "turnOff": "자동 업데이트 끄기",
+    "turnedOff": "자동 업데이트가 꺼져 있습니다",
+    "turnedOffBody": "업데이트 알림은 계속 표시됩니다.",
+    "latestModel": "최신 모델",
+    "newBadge": "신규",
     "updating": "업데이트 중…",
     "tryAgain": "다시 시도",
     "update": "업데이트",
@@ -35501,10 +35506,10 @@
       "keep": "유지",
       "keepFailed": "앱 레일을 저장하지 못했습니다. 다시 시도하세요.",
       "keptTitle": "앱 레일과 활동 센터가 켜졌습니다",
-      "keptDescription": "설정 › 실험적에서 언제든지 변경하거나 끌 수 있습니다.",
+      "keptDescription": "설정에서 언제든지 변경하거나 끌 수 있습니다.",
       "openSettings": "설정 열기",
       "declinedTitle": "앱 레일이 꺼진 상태로 유지됩니다",
-      "declinedDescription": "앱 레일은 설정 › 실험적에서 언제든지 켤 수 있습니다."
+      "declinedDescription": "앱 레일은 설정 › 모양에서 언제든지 켤 수 있습니다."
     }
   },
   "chats": {
@@ -36046,5 +36051,29 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL 배포판 '{{distro}}'이(가) 실행 중이 아닙니다.",
     "startAndRetry": "시작 후 다시 시도"
+  },
+  "agentHooks": {
+    "removeFailedTitle": "{{agent}}의 CLI 훅을 제거하지 못했습니다",
+    "removeFailedTitleCount": "에이전트 {{n}}개의 CLI 훅을 제거하지 못했습니다",
+    "tryAgain": "다시 시도",
+    "copyPath": "경로 복사",
+    "copyPaths": "경로 복사",
+    "liveStatusFailedTitle": "{{agent}}의 실시간 상태를 켜지 못했습니다",
+    "liveStatusFailedTitleCount": "에이전트 {{n}}개의 실시간 상태를 켜지 못했습니다",
+    "liveStatusFailedBody": "<file>{{agent}} 설정 파일</file>의 구문 오류를 수정한 다음 다시 시도하세요.",
+    "liveStatusFailedBodyMany": "<file>설정 파일</file>의 구문 오류를 수정한 다음 다시 시도하세요.",
+    "failedPermission": "Orca에 <file>{{agent}} 설정 파일</file>을 변경할 권한이 없습니다.",
+    "failedPermissionMany": "Orca에 <file>설정 파일</file>을 변경할 권한이 없습니다.",
+    "failedRead": "Orca가 <file>{{agent}} 설정 파일</file>을 읽지 못했습니다.",
+    "failedReadMany": "Orca가 <file>설정 파일</file>을 읽지 못했습니다.",
+    "failedDiskFull": "디스크가 가득 찼습니다.",
+    "failedNotFound": "Orca가 이 컴퓨터에서 {{agent}}을(를) 찾지 못했습니다.",
+    "failedVersion": "이 {{agent}} 버전은 실시간 상태를 지원하지 않습니다.",
+    "failedSave": "Orca가 설정을 저장하지 못했습니다.",
+    "noticeTitle": "에이전트 실시간 상태가 켜져 있습니다",
+    "noticeBody": "에이전트가 작업 중인지, 입력을 기다리는지, 완료했는지 볼 수 있도록 Orca가 CLI 훅을 설정했습니다.",
+    "noticeSettingsLink": "설정 › 에이전트",
+    "turnOff": "끄기",
+    "gotIt": "확인"
   }
 }

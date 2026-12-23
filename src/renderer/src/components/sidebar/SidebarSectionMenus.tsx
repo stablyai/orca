@@ -60,7 +60,7 @@ export function SidebarSectionContextMenu({
   )
 }
 
-export function SidebarSectionItems() {
+function SidebarSectionItems() {
   const t = useTranslate()
   const controls = useSectionMenuControls()
   return (

@@ -1,15 +1,6 @@
 // The words a phone row says for one step: what it was for, never a wall of shell.
-import { nativeChatToolInputText } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-input-text'
 import type { NativeChatToolLineLabel } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-line-label'
 import type { Translate } from '../../../../i18n/mobile-i18n'
-import { nativeChatLooksLikeCommand } from '../../../../../../src/shared/native-chat/tools/native-chat-tidy-command'
-
-/** The agent's own short description of a shell call (Claude's Bash sends one); null when it has none
- *  or the "description" is the command itself. */
-export function mobileNativeChatStepDescription(input: unknown): string | null {
-  const description = nativeChatToolInputText(input, 'description')?.trim()
-  return description && !nativeChatLooksLikeCommand(description) ? description : null
-}
 
 /** The skill a Skill step loaded ("orchestration"), or null for any other step. */
 export function mobileNativeChatLoadedSkill(name: string, input: unknown): string | null {

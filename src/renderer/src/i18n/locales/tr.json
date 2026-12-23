@@ -126,7 +126,7 @@
       "noWorkspace": "Açık bir şey yok",
       "fullPageView": "Bu sayfanın kenar çubuğunda satırı yok",
       "archived": "Arşivlenmiş çalışma alanları kenar çubuğunda listelenmez",
-      "botsOff": "Bots kapalı, bu yüzden bu bot listelenmiyor",
+      "botsOff": "Kenar çubuğunda botlar gösterilmediği için bu bot listede görünmüyor",
       "botHidden": "Bu bot duraklatıldı ve Bot seçenekleriyle gizlendi",
       "renameBotPage": "Bir botun veya grubun sayfası bir worktree değildir. Yeniden adlandırmak için satırının menüsündeki Yeniden Adlandır’ı kullanın.",
       "renameUnlisted": "Bu çalışma alanı şu anda kenar çubuğunda listelenmiyor, bu yüzden orada yeniden adlandırılamaz."
@@ -10524,9 +10524,7 @@
           "a122332371": "wrk_… (otomatik arama için boş bırakın)",
           "dbdb0b0bd8": "Çalışma alanı kimliği geçersiz kılma",
           "d70a5287a4": "Otomatik arama başarısız olursa isteğe bağlı çalışma alanı kimliği geçersiz kılma.",
-          "d5267cce63": "). Auth çerezi çalışma alanı keşfini hâlâ kapsar; yalnızca auth kullanım için yeterli değildir. OpenCode Go kimlik doğrulaması web tabanlıdır ve Windows ile WSL terminalleri arasında paylaşılır.",
           "62ab430f94": "Tarayıcınızın DevTools → Network → herhangi bir opencode.ai isteğinden, __Host-console_session dahil tam Cookie başlığını yapıştırın (örn.",
-          "37b4b4a3f7": "auth=…; __Host-console_session=…",
           "67e3c33670": "OpenCode Go oturum çerezi",
           "0335bd31d5": "Oran sınırı verilerini almak için __Host-console_session dahil tam opencode.ai Cookie başlığını yapıştırın.",
           "ea631977b5": "OpenCode Go sağlayıcı ayarlarını yapılandırın.",
@@ -14570,7 +14568,7 @@
                   "52f75876be": "Tespit edilen repository'ler için pull request'ler ve commit durumları",
                   "0b5242f8a2": "{{value0}} · Pull request'ler ve commit durumları",
                   "40f678df73": "Azure DevOps kimlik bilgileri yapılandırılmış ancak kimlik doğrulanamadı. Belirteci, API temel URL'sini ve repository izinlerini kontrol edin, ardından ortam değişkenleri değiştiyse Orca'yı yeniden başlatın.",
-                  "7bd345e3f6": "yalnızca Orca API temel URL'sini git remote'undan türetemediğinde.",
+                  "7bd345e3f6": "(Azure DevOps Server’ı kendiniz barındırıyorsanız veya Orca uzak Git deposundan API temel URL’sini belirleyemiyorsa).",
                   "186a6689df": "ORCA_AZURE_DEVOPS_API_BASE_URL",
                   "b8a10b07c1": ". Şunu ayarlayın",
                   "fbfd237f5e": "ORCA_AZURE_DEVOPS_ACCESS_TOKEN",
@@ -21315,9 +21313,6 @@
           "4c22bc9913": "Harici otomasyon silindi.",
           "3a4c476aa0": "Otomasyon yeniden çalıştırılamadı.",
           "a1bdb57008": "Otomasyon çalıştırması kuyruğa alındı.",
-          "8a3226f172": "Ayarları Aç",
-          "d2a01b0b6f": "Bunu Ayarlar'dan değiştirebilirsiniz.",
-          "690b94da54": "Bir sonraki sefer bu onayı atlayacağız.",
           "b11170a008": "Otomasyon kaydedilemedi.",
           "2a20596d6b": "Otomasyon kaydedildi.",
           "244727e655": "Otomasyon güncellendi.",
@@ -31949,6 +31944,13 @@
         "label": "Öğelerde ara",
         "placeholder": "Öğelerde ara…",
         "noMatches": "“{{query}}” ile eşleşen öğe yok."
+      },
+      "commentWait": {
+        "working": "Bununla ilgileniyor…",
+        "busy": "Başka bir işi bitiriyor…",
+        "compacting": "Sohbeti sıkıştırıyor…",
+        "starting": "Başlatılıyor…",
+        "attention": "Sohbette sizi bekliyor"
       }
     },
     "hover": {
@@ -33094,8 +33096,9 @@
       "groupAttachFailed": "Dosyalar eklenemedi. Biraz sonra yeniden göndermeyi deneyin.",
       "groupMentionAmbiguous": "Göndermeden önce belirsiz bot bahsetmesini düzeltin.",
       "groupMentionUnavailable": "Göndermeden önce kullanılamayan veya belirsiz bot bahsetmesini düzeltin.",
-      "groupReplierNotMember": "Oda yanıtları bölümünde mevcut bir oda üyesi seçin.",
+      "groupReplierNotMember": "Önce “Yanıtlar:” altında bir oda üyesi seçin.",
       "groupMailNeverStarted": "Bu posta hiçbir tur başlatmadı.",
+      "groupRemoteCompact": "{{name}}, {{host}} üzerinde çalışıyor; bu yüzden buradan sıkıştırılamaz.",
       "groupRemoteUnreachable": "{{host}} cihazına ulaşılamadı. {{detail}}",
       "groupRemoteUnreachableRetry": "{{host}} cihazına ulaşılamadı. {{detail}} Yeniden denemek için tekrar gönderin.",
       "composioKeyCantCreateSessions": "Bu Composio anahtarı oturum oluşturamıyor. {{permission}} izni gerekir.",
@@ -33360,7 +33363,7 @@
         "settingUp": "Slack uygulamanız kuruluyor…",
         "create": "Slack uygulaması oluştur",
         "waiting": "Slack bekleniyor…",
-        "waitingDetail": "Kurulumu Slack’te tamamlayın. Yeni uygulamalar yönetici onayı gerektiriyorsa {{name}} onay verildiğinde çalışma alanına katılır. İstek reddedilirse “Yeniden kur” seçeneği aynı uygulamayı kullanır.",
+        "waitingDetail": "Kurulumu Slack’te tamamlayın. Slack, önce bir yöneticinin {{name}} için onay vermesini isteyebilir. Onay verildikten sonra buraya dönün.",
         "close": "Kapat",
         "installAgain": "Yeniden yükle",
         "uncertain": "Slack, {{name}} adlı bir uygulama oluşturmuş olabilir ancak Orca bu uygulamayı kullanamıyor. Uygulama Slack’in uygulama ayarlarında görünüyorsa silip kurulumu yeniden başlatın.",
@@ -33373,7 +33376,7 @@
         "ready": "Slack uygulamanız hazır. Kurulumu tamamlamak için Slack’te onay verin.",
         "approve": "Slack’te onayla",
         "approveAsYourself": "Slack’te kendi hesabınızla onay verin. Onayı başka bir tarayıcıda mı vereceksiniz?",
-        "waitingAdmin": "Yeni uygulamalar yönetici onayı gerektiriyorsa {{name}} onay verildiğinde çalışma alanına katılır. İstek reddedilirse “Yeniden kur” seçeneği aynı uygulamayı kullanır.",
+        "waitingAdmin": "Slack, önce bir yöneticinin {{name}} için onay vermesini isteyebilir. Onay verildikten sonra tamamlamak için buraya dönün.",
         "newLink": "Yeni bağlantı al",
         "linkCopied": "Bağlantı kopyalandı",
         "copyLink": "Bağlantıyı kopyala",
@@ -33582,14 +33585,11 @@
     "workspaces": {
       "showMore": "{{count}} tane daha göster",
       "showFewer": "Daha az göster",
-      "moreAgents_one": "{{count}} ajan daha",
-      "moreAgents_other": "{{count}} ajan daha",
       "hideBotWorkspaces": "Botların çalışma alanlarını gizle",
       "hideBotWorkspacesAria": "Botun oluşturduğu veya devraldığı çalışma alanlarını projelerinde gösterme; yalnızca botun altında listele",
       "madeBy": "Oluşturan: {{name}}",
       "botHeader": "Bot",
       "moveToProject": "Projeye taşı",
-      "moreAgents": "{{count}} ajan daha",
       "heading": "Çalışma alanları · {{total}}"
     },
     "connectorSetup": {
@@ -33606,6 +33606,7 @@
       "emptySubtitle": "{{name}} botuna istediğinizi sorun. Önemli bilgileri sonraki sohbetlerde de hatırlar.",
       "nothingToReport": "Bildirilecek bir şey yok",
       "mentionPaused": "Duraklatıldı",
+      "mentionUnreachable": "Ulaşılamaz",
       "mentionPlaceholder": "Sorunuzu yazın, @ veya /",
       "mentionLabel": "Bahsedilen bot: {{name}}",
       "mentionMissing": "Bu bot artık yok; mesajınız kendisine ulaşmayacak",
@@ -34171,9 +34172,7 @@
     },
     "page": {
       "serverDownTitle": "{{host}} adresine ulaşılamıyor",
-      "serverReconnectingTitle": "{{host}} sunucusuna yeniden bağlanılıyor",
       "serverDownBody": "{{host}} üzerinde Orca'nın çalıştığını kontrol edip yeniden bağlanın.",
-      "serverReconnectingBody": "Sunucuyla bağlantı kesildi. Orca otomatik olarak yeniden bağlanmayı deniyor.",
       "serverReconnect": "Yeniden bağlan"
     },
     "tabs": {
@@ -35277,10 +35276,10 @@
       "keep": "Tut",
       "keepFailed": "Uygulama çubuğu kaydedilemedi. Tekrar deneyin.",
       "keptTitle": "Uygulama çubuğu ve Etkinlik Merkezi açık",
-      "keptDescription": "Bunları istediğiniz zaman Ayarlar › Deneysel bölümünden değiştirebilir veya kapatabilirsiniz.",
+      "keptDescription": "Bunları istediğiniz zaman Ayarlar bölümünden değiştirebilir veya kapatabilirsiniz.",
       "openSettings": "Ayarları Aç",
       "declinedTitle": "Uygulama çubuğu kapalı kalacak",
-      "declinedDescription": "Uygulama çubuğunu istediğiniz zaman Ayarlar › Deneysel bölümünden açabilirsiniz."
+      "declinedDescription": "Uygulama çubuğunu istediğiniz zaman Ayarlar › Görünüm bölümünden açabilirsiniz."
     }
   },
   "chats": {
@@ -35359,8 +35358,14 @@
     "remindHelp": "Güncelleme hatırlatmalarını göster",
     "auto": "Otomatik güncelle",
     "policy": "Güncellemeleri ekibiniz yönetiyor",
-    "invite": "Ajan CLI’ları otomatik güncellensin mi?",
-    "keep": "Hatırlatmaya devam et",
+    "defaultOn": "En yeni modellere daha erken ulaşın",
+    "defaultOnBody": "Orca mümkün olduğunda ajan güncellemelerini yükler, aksi halde size hatırlatır.",
+    "gotIt": "Anladım",
+    "turnOff": "Otomatik güncellemeyi kapat",
+    "turnedOff": "Otomatik güncelleme kapalı",
+    "turnedOffBody": "Güncelleme hatırlatmaları almaya devam edersiniz.",
+    "latestModel": "En yeni model",
+    "newBadge": "Yeni",
     "thisComputer": "Bu bilgisayar",
     "updating": "Güncelleniyor…",
     "tryAgain": "Yeniden deneyin",
@@ -36060,5 +36065,29 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL dağıtımı '{{distro}}' çalışmıyor.",
     "startAndRetry": "Başlat ve yeniden dene"
+  },
+  "agentHooks": {
+    "removeFailedTitle": "{{agent}} için CLI kancaları kaldırılamadı",
+    "removeFailedTitleCount": "{{n}} ajan için CLI kancaları kaldırılamadı",
+    "tryAgain": "Yeniden dene",
+    "copyPath": "Yolu kopyala",
+    "copyPaths": "Yolları kopyala",
+    "liveStatusFailedTitle": "{{agent}} için canlı durum açılamadı",
+    "liveStatusFailedTitleCount": "{{n}} ajan için canlı durum açılamadı",
+    "liveStatusFailedBody": "<file>{{agent}} ayar dosyasındaki</file> söz dizimi hatasını düzeltip tekrar deneyin.",
+    "liveStatusFailedBodyMany": "<file>Ayar dosyalarındaki</file> söz dizimi hatalarını düzeltip tekrar deneyin.",
+    "failedPermission": "Orca’nın <file>{{agent}} ayar dosyasını</file> değiştirme izni yok.",
+    "failedPermissionMany": "Orca’nın <file>ayar dosyalarını</file> değiştirme izni yok.",
+    "failedRead": "Orca <file>{{agent}} ayar dosyasını</file> okuyamadı.",
+    "failedReadMany": "Orca <file>ayar dosyalarını</file> okuyamadı.",
+    "failedDiskFull": "Diskiniz dolu.",
+    "failedNotFound": "Orca bu bilgisayarda {{agent}} uygulamasını bulamadı.",
+    "failedVersion": "Bu {{agent}} sürümü canlı durumu desteklemiyor.",
+    "failedSave": "Orca ayarlarınızı kaydedemedi.",
+    "noticeTitle": "Canlı ajan durumu açık",
+    "noticeBody": "Orca, ajanların ne zaman çalıştığını, girdinizi beklediğini veya işini bitirdiğini görebilmeniz için CLI kancalarını kurdu.",
+    "noticeSettingsLink": "Ayarlar › Ajanlar",
+    "turnOff": "Kapat",
+    "gotIt": "Anladım"
   }
 }
