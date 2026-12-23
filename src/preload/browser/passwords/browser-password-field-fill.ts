@@ -122,7 +122,7 @@ export function applyBrowserPasswordFill(
   })
   const target = context.pickerTarget ?? context.resolveField(request.fieldToken)
   const form = target?.isConnected
-    ? context.scanner.scanFormOf(target, context.pickerTarget ? 'picker' : undefined)
+    ? context.scanner.scanFormOf(target, context.pickerTarget ? 'username-fill' : undefined)
     : null
   // Adding a password field cannot expand a username pick into permission to fill a password.
   if (!target || !form || (context.pickerTarget && form.parsed.kind !== 'username-only')) {
@@ -153,7 +153,7 @@ export function applyBrowserPasswordFill(
     }
     usernameInput.focus()
     if (context.pickerTarget) {
-      const current = context.scanner.scanFormOf(usernameInput, 'picker')
+      const current = context.scanner.scanFormOf(usernameInput, 'username-fill')
       if (
         current?.parsed.kind !== 'username-only' ||
         current.parsed.username?.element !== usernameInput

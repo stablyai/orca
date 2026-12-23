@@ -8,39 +8,67 @@ const MAX_USERNAME_CANDIDATES = 10
 
 export class BrowserPasswordUsernames {
   private readonly usernameCandidates = new Map<string, UsernameCandidate>()
-  private lastEvictedPick = -Infinity
-  private readonly unresolvedPicks = new Map<string, number>()
+  private readonly unresolvedPicks = new Map<string, { at: number; matchesRetry: boolean }>()
 
   constructor(private readonly now: () => number) {}
 
-  hasEvictedPick(at: number): boolean {
-    return at - this.lastEvictedPick <= USERNAME_CANDIDATE_TTL_MS
+  canPick(origin: string): boolean {
+    const site = registrableDomainOf(origin)
+    const cutoff = this.now() - USERNAME_CANDIDATE_TTL_MS
+    for (const [key, { at: pickedAt }] of this.unresolvedPicks) {
+      if (pickedAt < cutoff) {
+        this.unresolvedPicks.delete(key)
+      }
+    }
+    return (
+      !!site &&
+      (this.unresolvedPicks.has(site) || this.unresolvedPicks.size < MAX_USERNAME_CANDIDATES)
+    )
   }
 
   dispose(): void {
     this.usernameCandidates.clear()
     this.unresolvedPicks.clear()
-    this.lastEvictedPick = -Infinity
   }
 
-  remember(origin: string, candidate: UsernameCandidate | null): void {
+  picked(origin: string, matchesRetry = false): void {
+    const site = registrableDomainOf(origin)
+    if (!site || !this.canPick(origin)) {
+      return
+    }
+    // A conflicting pick or edit stays unresolved until an explicit username is submitted.
+    const prior = this.unresolvedPicks.get(site)
+    this.usernameCandidates.delete(site)
+    this.unresolvedPicks.set(site, {
+      at: this.now(),
+      matchesRetry: matchesRetry && prior?.matchesRetry !== false
+    })
+  }
+
+  remember(origin: string, candidate: UsernameCandidate): void {
     const site = registrableDomainOf(origin)
     if (!site) {
       return
     }
-    this.clear(origin)
-    if (candidate) {
-      this.usernameCandidates.set(site, candidate)
-    } else {
-      // An unrelated sign-in cannot evict an unresolved pick from the candidate list.
-      this.unresolvedPicks.set(site, this.now())
+    this.unresolvedPicks.delete(site)
+    this.usernameCandidates.delete(site)
+    this.usernameCandidates.set(site, candidate)
+    const oldest = this.usernameCandidates.keys().next().value
+    if (this.usernameCandidates.size > MAX_USERNAME_CANDIDATES && oldest) {
+      this.usernameCandidates.delete(oldest)
     }
-    const entries = candidate ? this.usernameCandidates : this.unresolvedPicks
-    const oldest = entries.keys().next().value
-    if (entries.size > MAX_USERNAME_CANDIDATES && oldest) {
-      // Excess picks can still invalidate unnamed attempts until their original deadline.
-      this.lastEvictedPick = this.unresolvedPicks.get(oldest) ?? this.lastEvictedPick
-      entries.delete(oldest)
+  }
+
+  restore(origin: string, username: string): void {
+    const current = this.peek(origin)
+    // A real form return restarts the retry window. Preserve any intervening uncertainty too.
+    if (
+      current === null &&
+      !this.unresolvedPicks.get(registrableDomainOf(origin) ?? '')?.matchesRetry
+    ) {
+      this.picked(origin)
+    } else if (!current) {
+      this.remember(origin, { username, at: this.now() })
     }
   }
 
@@ -50,7 +78,7 @@ export class BrowserPasswordUsernames {
       return undefined
     }
     const cutoff = this.now() - USERNAME_CANDIDATE_TTL_MS
-    const pickedAt = this.unresolvedPicks.get(site)
+    const pickedAt = this.unresolvedPicks.get(site)?.at
     if (pickedAt !== undefined && pickedAt >= cutoff) {
       return null
     }

@@ -202,7 +202,11 @@ function showSuggestions(
   focused: BrowserPasswordGuestFieldFocused
 ): void {
   // No password generation in v1, so a new-password field has nothing to offer.
-  if (focused.role === 'new-password') {
+  if (
+    focused.role === 'new-password' ||
+    (focused.fieldToken.startsWith(USERNAME_PICKER_PREFIX) &&
+      !state.tracker.canPickUsername(origin))
+  ) {
     return
   }
   const matches = vaultForGuest(state.guest)?.vault.findForOrigin(origin)
@@ -267,7 +271,7 @@ export async function fillBrowserPassword(input: {
     ? [...matches.value.exact, ...matches.value.sameSite].find((item) => item.id === input.entryId)
     : undefined
   const pickerOnly = input.fieldToken.startsWith(USERNAME_PICKER_PREFIX)
-  if (!entry || (pickerOnly && !entry.username)) {
+  if (!origin || !entry || (pickerOnly && !entry.username)) {
     return { ok: false, reason: 'unavailable' }
   }
   const { confirmBrowserPasswordFill } = await import('./browser-password-reauth')
@@ -281,7 +285,8 @@ export async function fillBrowserPassword(input: {
     frame.isDestroyed() ||
     frame.detached ||
     frame !== state.guest.mainFrame ||
-    toBrowserPasswordOrigin(frame.origin) !== origin
+    toBrowserPasswordOrigin(frame.origin) !== origin ||
+    (pickerOnly && !state.tracker.canPickUsername(origin))
   ) {
     return { ok: false, reason: 'unavailable' }
   }

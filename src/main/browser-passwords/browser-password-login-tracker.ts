@@ -78,6 +78,10 @@ export class BrowserPasswordLoginTracker {
     }
   }
 
+  canPickUsername(origin: string): boolean {
+    return this.usernames.canPick(origin)
+  }
+
   pickedUsername(origin: string, username: string | null): void {
     const site = registrableDomainOf(origin)
     if (!site) {
@@ -91,7 +95,7 @@ export class BrowserPasswordLoginTracker {
     const prior = attempt ?? this.lastSameDocSuccess
     const now = this.options.now()
     if (
-      previous === undefined &&
+      !previous &&
       username &&
       prior?.candidate?.username === username &&
       registrableDomainOf(prior.origin) === site &&
@@ -99,13 +103,13 @@ export class BrowserPasswordLoginTracker {
       now - prior.candidate.at <= USERNAME_CANDIDATE_TTL_MS
     ) {
       // Only a reported form return can restore this attempt's identity.
-      return
+      return this.usernames.picked(origin, true)
     }
     if (attempt && !attempt.candidate && registrableDomainOf(attempt.origin) === site) {
       this.cancelTimer()
       this.attempt = null
     }
-    this.usernames.remember(origin, null)
+    this.usernames.picked(origin)
   }
 
   submitted(origin: string, capture: BrowserPasswordGuestCapture): void {
@@ -186,8 +190,8 @@ export class BrowserPasswordLoginTracker {
       this.attempt?.stage === 'submitted' &&
       this.attempt.capture.formSignature === formSignature
     ) {
-      if (this.attempt.candidate && this.usernames.peek(this.attempt.origin) === undefined) {
-        this.usernames.remember(this.attempt.origin, this.attempt.candidate)
+      if (this.attempt.capture.username) {
+        this.usernames.restore(this.attempt.origin, this.attempt.capture.username)
       }
       this.dropAttempt()
       return
@@ -195,8 +199,8 @@ export class BrowserPasswordLoginTracker {
     if (this.lastSameDocSuccess?.formSignature === formSignature) {
       const retracted = this.lastSameDocSuccess
       this.lastSameDocSuccess = null
-      if (retracted.candidate && this.usernames.peek(retracted.origin) === undefined) {
-        this.usernames.remember(retracted.origin, retracted.candidate)
+      if (retracted.candidate) {
+        this.usernames.restore(retracted.origin, retracted.candidate.username)
       }
       this.options.onLoginRetracted?.()
     }
@@ -222,7 +226,7 @@ export class BrowserPasswordLoginTracker {
       ? { username: capture.username, at: startedAt }
       : this.usernames.peek(origin)
     // Even an unnamed Save could replace an existing blank-username login.
-    if (candidate === null || (!candidate && this.usernames.hasEvictedPick(startedAt))) {
+    if (candidate === null) {
       this.dropAttempt()
       return
     }
