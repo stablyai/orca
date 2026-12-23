@@ -40,7 +40,10 @@ export type BrowserPasswordFormScanner = {
   /** True when any connected input toggled away from `type=password` is currently rendered. */
   hasVisibleToggledPassword: () => boolean
   scan: () => ScannedPasswordForm[]
-  scanFormOf: (input: HTMLInputElement) => ScannedPasswordForm | null
+  scanFormOf: (
+    input: HTMLInputElement,
+    options?: { visibleOnly: boolean }
+  ) => ScannedPasswordForm | null
   summaryOf: (form: ScannedPasswordForm) => BrowserPasswordFormSummary
 }
 
@@ -237,9 +240,14 @@ export function createBrowserPasswordFormScanner(
 
   const parseGroup = (
     root: BrowserPasswordFormRoot,
-    inputs: readonly HTMLInputElement[]
+    inputs: readonly HTMLInputElement[],
+    visibleOnly = false
   ): ScannedPasswordForm | null => {
-    const fields = inputs.map(describe).filter((field): field is DomPasswordField => field !== null)
+    const fields = inputs
+      .map(describe)
+      .filter(
+        (field): field is DomPasswordField => field !== null && (!visibleOnly || field.visible)
+      )
     if (fields.length === 0) {
       return null
     }
@@ -296,9 +304,9 @@ export function createBrowserPasswordFormScanner(
       }
       return forms
     },
-    scanFormOf(input) {
+    scanFormOf(input, options) {
       const root = formRootOf(input)
-      return parseGroup(root, groupInputs().get(root) ?? [])
+      return parseGroup(root, groupInputs().get(root) ?? [], options?.visibleOnly)
     },
     summaryOf(form) {
       const { parsed } = form

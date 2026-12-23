@@ -108,7 +108,9 @@ export class BrowserPasswordLoginTracker {
     if (
       (this.attempt?.stage === 'navigating' || this.attempt?.stage === 'repeated') &&
       this.attempt.origin === origin &&
-      sameLogin(this.attempt.capture, capture)
+      sameLogin(this.attempt.capture, capture) &&
+      (this.attempt.capture.action ?? this.attempt.capture.documentAction) ===
+        (capture.action ?? capture.documentAction)
     ) {
       this.attempt.stage = 'repeated'
       return
