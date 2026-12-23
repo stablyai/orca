@@ -177,17 +177,15 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       throw new SshHostNotServedError(createRoute.connectionId)
     }
     const [
-      { createRuntimeLocalManagedWorktree },
+      { baseDriftWarningResult, createRuntimeLocalManagedWorktree },
       { buildRuntimeSetupReceipt, prepareRuntimeLocalWorktreeSetup },
       { notifyLineageRepos },
-      { startRuntimeLocalWorktreeTerminals },
-      { baseDriftWarningResult }
+      { startRuntimeLocalWorktreeTerminals }
     ] = await Promise.all([
       import('./runtime-local-worktree-create'),
       import('./runtime-local-worktree-setup'),
       import('../../../workspaces/catalog/worktree-lineage-change-notification'),
-      import('../startup/runtime-local-worktree-terminal-startup'),
-      import('../../../git/worktrees/creation/worktree-base-drift-warning')
+      import('../startup/runtime-local-worktree-terminal-startup')
     ])
     const localCreate = await createRuntimeLocalManagedWorktree({
       request: stampedArgs,

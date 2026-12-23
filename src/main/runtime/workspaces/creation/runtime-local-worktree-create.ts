@@ -13,30 +13,21 @@ import {
   getLocalProjectWorktreeGitOptions,
   getWorktreeCreationMirrorDistro
 } from '../../../workspaces/execution-host/project-runtime-git-options'
-import {
-  readDefaultBaseRefWithLocalGit,
-  type LocalGitExecOptions
-} from '../../../git/refs/resolution/repo-default-base-ref'
+import type { LocalGitExecOptions } from '../../../git/refs/resolution/repo-default-base-ref'
 
 import { resolveLocalGitUsername } from '../../../git/repositories/git-username'
 import {
   computeWorkspaceRoot,
   getWorktreePathSettings
 } from '../../../ipc/worktrees/paths/worktree-logic'
-import { resolveWorktreeCreateBase } from '../../../workspaces/creation/worktree-create-base'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
 import type {
   RemoteFetchResult,
   RemoteTrackingBase
 } from '../../repositories/runtime-remote-fetch-controller'
 import type { HostedReviewExecutionOptions } from '../../../source-control/hosted-review-git-options'
-import {
-  hasLocalWorktreeBaseRef,
-  isTrackingCandidateFallbackUsable
-} from '../../../git/worktrees/creation/worktree-base-ref-probe'
 import { canCheckoutExistingLocalBranch } from './runtime-worktree-create-git'
-import type { LocalBaseRefDriftWarning } from '../../../../shared/worktree/base-refs/base-ref-drift-types'
-import { getLocalBaseRefDriftWarningForWorktreeCreate } from '../../../git/worktrees/creation/worktree-base-drift-warning'
+import { selectRuntimeLocalWorktreeBase } from './runtime-local-worktree-base-selection'
 import { resolveRuntimeLocalWorktreeCreateCandidate } from './runtime-local-worktree-create-candidate'
 import {
   createRuntimeLocalGitWorktree,
@@ -56,6 +47,8 @@ import {
   localWorktreeCreateExecutionHost,
   type WorktreeCreateTimingRecorder
 } from '../../../workspaces/creation/worktree-create-timing'
+
+export { baseDriftWarningResult } from '../../../git/worktrees/creation/worktree-base-drift-warning'
 
 type RuntimeLocalWorktreeCreateArgs<T> = {
   request: RuntimeManagedWorktreeCreateArgs
@@ -112,7 +105,6 @@ async function performRuntimeLocalWorktreeCreate<T>(
   const pathSettings = getWorktreePathSettings(repo, settings, mirrorDistro)
   const gitExecOptions = getLocalProjectGitExecOptions(store, repo)
   const worktreeGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
-  let localBaseRefDriftWarning: LocalBaseRefDriftWarning | undefined
   args.timing.recordExecutionHost(localWorktreeCreateExecutionHost(gitExecOptions))
   // Resolve ask setup before Git work; checking after add formerly orphaned refused worktrees.
   if ((await getEffectiveHooksAsync(repo))?.scripts.setup) {
@@ -143,58 +135,28 @@ async function performRuntimeLocalWorktreeCreate<T>(
     anchorMemberPlan?.anchor,
     request.memberBaseBranches
   )
-  const resolvedTrackingBaseProbes = new Map<
-    string,
-    NonNullable<Awaited<ReturnType<typeof args.resolveRemoteTrackingBase>>>
-  >()
-  const baseBranchPromise = resolveWorktreeCreateBase({
+  const baseSelectionPromise = selectRuntimeLocalWorktreeBase({
+    repoPath: repo.path,
     requestedBaseBranch: anchorOverrideBase ?? request.baseBranch,
-    repoWorktreeBaseRef: anchorDefaultBase ?? repo.worktreeBaseRef,
-    resolveDefaultBaseRef: () => readDefaultBaseRefWithLocalGit(gitExecOptions),
-    explicitBaseHint: 'pass an explicit --base-branch',
-    isBaseUsable: async (candidate) => {
-      const remoteBase = await args.resolveRemoteTrackingBase(
-        repo.path,
-        candidate,
-        worktreeGitOptions
-      )
-      if (remoteBase) {
-        if (await args.hasRemoteTrackingRef(repo.path, remoteBase, worktreeGitOptions)) {
-          // Only cache positive tracking hits so transient misses never suppress a refresh.
-          resolvedTrackingBaseProbes.set(candidate, remoteBase)
-          return true
-        }
-        return isTrackingCandidateFallbackUsable(
-          repo.path,
-          candidate,
-          remoteBase.ref,
-          worktreeGitOptions
-        )
-      }
-      return hasLocalWorktreeBaseRef(repo.path, candidate, worktreeGitOptions)
-    },
-    onPersistedBaseSelected: async (candidate, defaultBaseRef) => {
-      localBaseRefDriftWarning = await getLocalBaseRefDriftWarningForWorktreeCreate(
-        repo.path,
-        candidate,
-        defaultBaseRef,
-        worktreeGitOptions
-      )
-    }
+    persistedBaseRef: anchorDefaultBase ?? repo.worktreeBaseRef,
+    gitExecOptions,
+    worktreeGitOptions,
+    resolveRemoteTrackingBase: args.resolveRemoteTrackingBase,
+    hasRemoteTrackingRef: args.hasRemoteTrackingRef
   })
-  const [username, baseBranch] = await Promise.all([usernamePromise, baseBranchPromise])
+  const [username, baseSelection] = await Promise.all([usernamePromise, baseSelectionPromise])
+  const { baseBranch, probedTrackingBase, localBaseRefDriftWarning } = baseSelection
   if (!baseBranch) {
     throw new Error(
       'Could not resolve a default base ref for this repo. Pass an explicit --base-branch and try again.'
     )
   }
-  const reusedTrackingBase = resolvedTrackingBaseProbes.get(baseBranch)
   const base = await resolveRuntimeLocalWorktreeCreateBase({
     repoPath: repo.path,
     baseBranch,
     localWorktreeGitOptions: worktreeGitOptions,
     allowLocalBaseFallback: request.allowLocalBaseFallback === true,
-    preprobed: reusedTrackingBase ? { remoteTrackingBase: reusedTrackingBase } : undefined,
+    preprobed: probedTrackingBase ? { remoteTrackingBase: probedTrackingBase } : undefined,
     resolveRemoteTrackingBase: args.resolveRemoteTrackingBase,
     hasRemoteTrackingRef: args.hasRemoteTrackingRef,
     refreshRemoteTrackingBase: args.refreshRemoteTrackingBase,
