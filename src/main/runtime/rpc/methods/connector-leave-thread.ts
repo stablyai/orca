@@ -19,7 +19,7 @@ import {
 } from '../../../connector-cloud/connector-thread-mute-saves'
 import { chatPaneKey } from '../../../external-conversations/external-conversation-chat'
 import {
-  isLarkGroupThread,
+  isKnownLarkGroupThread,
   isTelegramGroupThread,
   parseDiscordGuildThread
 } from '../../../external-conversations/external-conversation-leave-eligibility'
@@ -81,7 +81,7 @@ export const CONNECTOR_LEAVE_THREAD_METHOD = defineMethod({
         : key.source === 'discord'
           ? parseDiscordGuildThread(key) !== null
           : key.source === 'lark'
-            ? isLarkGroupThread(key)
+            ? isKnownLarkGroupThread(key, runtime.larkHost?.stateStore)
             : key.source === 'telegram' && isTelegramGroupThread(key)
     if (!allowedThread || !thread || thread === 'not_bot' || thread.botId !== bot.id) {
       throw new ConnectorActError('not_a_thread', NOT_A_THREAD)

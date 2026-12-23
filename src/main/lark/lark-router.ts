@@ -111,7 +111,7 @@ export class LarkRouter {
       if (text !== null && !bot.paused && (await this.tryManualOwnerPairing(app, event, text))) {
         return
       }
-      await this.routeAdmitted(app, bot, event, author, text, false)
+      await this.inTopicOrder(event, () => this.routeAdmitted(app, bot, event, author, text, false))
       return
     }
     if (event.chatType !== 'group') {
@@ -127,9 +127,13 @@ export class LarkRouter {
         await this.routeAdmitted(app, bot, asked, author, text, true)
       }
     }
-    await (event.threadId
-      ? runSerializedByKey(this.topicQueues, `${app.appId}:${event.threadId}`, run)
-      : run())
+    await this.inTopicOrder(event, run)
+  }
+
+  private inTopicOrder(event: LarkInboundMessageEvent, run: () => Promise<void>): Promise<void> {
+    return event.threadId
+      ? runSerializedByKey(this.topicQueues, `${event.appId}:${event.threadId}`, run)
+      : run()
   }
 
   private async routeAdmitted(

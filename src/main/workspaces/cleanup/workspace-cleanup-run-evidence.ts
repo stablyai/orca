@@ -12,6 +12,7 @@ import {
   type PairedFolderChildren
 } from './workspace-cleanup-paired-folder-children'
 import { scanWorkspaceCleanup } from '../../ipc/workspace-cleanup/workspace-cleanup-scan'
+import { createWorkspaceCleanupListing } from '../../ipc/workspace-cleanup/workspace-cleanup-worktree-listing'
 import { backfillWorkspaceCleanupPRCache } from '../../ipc/workspace-cleanup/workspace-cleanup-pr-backfill'
 import type { Repo } from '../../../shared/repository/repo-types'
 import {
@@ -180,12 +181,15 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       }
       const membership = buildFolderMembership(store, ps.worktrees, runtime)
       const owned = ps.worktrees.filter((summary) => isOwnedCleanupSummary(summary, repos))
-      const summaries = selectOwnedCleanupSummaries({
+      const selected = selectOwnedCleanupSummaries({
         owned,
         membership,
         ...args,
         repoOverrideId: repoOverride?.repoId
       })
+      // The Git scan below decides how fresh its own listings are, so this filter forces no check.
+      const listing = createWorkspaceCleanupListing(store, signal, () => 'reuse')
+      const summaries = await listing.withoutCompanionCheckouts(selected)
       return { membership, summaries }
     }
     let { membership, summaries } = await loadSummaries()
