@@ -1,13 +1,11 @@
-/** orcad forwards through its newest desktop attachment; older ones resume only after it detaches. */
+/** Routes orcad-local CLI browser commands to the requesting desktop, refusing when multiple desktops make the target ambiguous. */
 import { randomUUID } from 'node:crypto'
 import { BrowserError } from '../../browser/browser-error'
 import {
-  DESKTOP_BROWSER_BRIDGE_METHOD_CAPABILITIES,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
-  DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_MESSAGE,
-  type DesktopBrowserBridgeEvent,
   type DesktopBrowserBridgeResultChunkParams,
-  type DesktopBrowserBridgeResultParams
+  type DesktopBrowserBridgeResultParams,
+  type DesktopBrowserBridgeUnroutedReason
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { BROWSER_CLIENT_AUTOMATION_STAGED_RESULT_MAX_BYTES } from '../../../shared/browser/client-hosting/browser-client-automation-protocol'
 import { StagedResultChunks } from '../browser-host/commands/staged-result-chunks'
@@ -17,9 +15,27 @@ import type {
   DesktopBrowserBridgeFileReadParams
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-file-transfer-protocol'
 import { readLocalFileRange } from '../../filesystem/local-file-io/local-file-range-read'
-import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
-import { ORCAD_WSL_HOST_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { DesktopBrowserBridgeHostDownloads } from './desktop-browser-bridge-host-downloads'
+import {
+  DesktopBrowserBridgeUnroutedState,
+  createAttachmentPeerResolver,
+  desktopBrowserBridgeUnavailableError,
+  settleDesktopBrowserBridgeResult,
+  type DesktopBrowserBridgeAttachment,
+  type DesktopBrowserBridgeForward
+} from './desktop-browser-bridge-host-state'
+import {
+  DesktopBrowserBridgeRoutingState,
+  desktopBrowserBridgePageTarget,
+  getDesktopBrowserBridgeRoutingState,
+  type DesktopBrowserBridgeRoutingTarget
+} from './desktop-browser-bridge-routing-state'
+export {
+  isDesktopBrowserBridgeHostEnabled,
+  isManagedDesktopBrowserBridgeHostEnv,
+  setDesktopBrowserBridgeHostEnabled,
+  type DesktopBrowserBridgeForward
+} from './desktop-browser-bridge-host-state'
 
 // Stay below the subscription's 32-unacknowledged-request bound or completed results could strand.
 export const MAX_PENDING_PER_ATTACHMENT = 16
@@ -28,15 +44,7 @@ const MIN_DESKTOP_DEADLINE_MS = 1_000
 // Several commands can stage large results at once; bound their total, as page leases do.
 const MAX_STAGED_RESULT_BYTES = 2 * BROWSER_CLIENT_AUTOMATION_STAGED_RESULT_MAX_BYTES
 
-type Attachment = {
-  attachmentId: string
-  connectionId: string
-  pairedDeviceId: string
-  acceptsCancel?: boolean
-  enforcesExpectUrl?: boolean
-  capabilities?: readonly string[]
-  emit: (event: DesktopBrowserBridgeEvent) => void
-}
+type Attachment = DesktopBrowserBridgeAttachment & { attachedSeq: number }
 
 type PendingRequest = {
   attachmentId: string
@@ -46,70 +54,94 @@ type PendingRequest = {
   readablePaths?: ReadonlySet<string>
 }
 
-export type DesktopBrowserBridgeForward = {
-  method: string
-  params: Record<string, unknown>
-  workspaceId?: string
-  /** Files on this host the desktop may read while it answers: exactly those an upload named. */
-  readablePaths?: readonly string[]
-  /** Where on this host to save the download the command starts. */
-  downloadPath?: string
-}
-
 type Caller = { connectionId: string; pairedDeviceId: string }
 
 export class DesktopBrowserBridgeRegistry {
   private readonly attachments: Attachment[] = []
+  private readonly unrouted = new DesktopBrowserBridgeUnroutedState()
   private readonly pending = new Map<string, PendingRequest>()
   private readonly stagedResults = new StagedResultChunks<string>(MAX_STAGED_RESULT_BYTES)
   private readonly downloads = new DesktopBrowserBridgeHostDownloads()
 
-  attach(input: Omit<Attachment, 'attachmentId'>): { attachmentId: string; detach(): void } {
-    const attachment: Attachment = { ...input, attachmentId: randomUUID() }
-    this.attachments.push(attachment)
-    return {
-      attachmentId: attachment.attachmentId,
-      detach: () => this.detach(attachment.attachmentId)
-    }
+  constructor(readonly routing = new DesktopBrowserBridgeRoutingState()) {}
+
+  attach(
+    input: Omit<DesktopBrowserBridgeAttachment, 'attachmentId' | 'resolvePeer'> &
+      Parameters<typeof createAttachmentPeerResolver>[0]
+  ): { attachmentId: string; detach(): void } {
+    const resolvePeer = createAttachmentPeerResolver(input)
+    const attachmentId = randomUUID()
+    this.attachments.push({
+      ...input,
+      resolvePeer,
+      attachedSeq: this.routing.noteAttachment(
+        resolvePeer(),
+        input.peerKeyMatchesInstanceId !== false
+      ),
+      attachmentId
+    })
+    return { attachmentId, detach: () => this.detach(attachmentId) }
+  }
+
+  setUnroutedReason(
+    connectionId: string,
+    reason: DesktopBrowserBridgeUnroutedReason | null,
+    peerKey?: string | (() => string)
+  ): void {
+    this.unrouted.set(connectionId, reason, peerKey)
   }
 
   hasAttachment(): boolean {
     return this.attachments.length > 0
   }
 
-  /** Commands go to the newest attachment only, so an older one behind it can't help. */
-  newestAttachmentEnforcesExpectUrl(): boolean {
-    return this.attachments.at(-1)?.enforcesExpectUrl === true
+  unroutedReason(
+    target?: DesktopBrowserBridgeRoutingTarget
+  ): DesktopBrowserBridgeUnroutedReason | null {
+    return this.attachments.length === 0
+      ? this.unrouted.latestReason(this.routing.pinnedPeerFor(target))
+      : null
   }
 
-  newestAttachmentServes(method: string): boolean {
-    const required = DESKTOP_BROWSER_BRIDGE_METHOD_CAPABILITIES.get(method)
-    return !required || this.newestAttachmentDeclares(required)
+  selectAttachment(
+    target?: DesktopBrowserBridgeRoutingTarget
+  ): Pick<Attachment, 'attachmentId' | 'enforcesExpectUrl' | 'capabilities'> {
+    return this.routing.selectAttachment(this.attachments, target, this.unrouted)
   }
 
-  newestAttachmentDeclares(capability: string): boolean {
-    return this.attachments.at(-1)?.capabilities?.includes(capability) ?? false
-  }
-
-  forward(
+  async forward(
     request: DesktopBrowserBridgeForward,
     options: { timeoutMs: number; signal?: AbortSignal }
   ): Promise<unknown> {
-    const attachment = this.attachments.at(-1)
-    if (!attachment) {
-      return Promise.reject(unavailableError())
-    }
+    const attachment = this.routing.selectAttachment(
+      this.attachments,
+      {
+        attachmentId: request.attachmentId,
+        page: desktopBrowserBridgePageTarget(request.method, request.params)
+      },
+      this.unrouted
+    )
     if (this.pendingCount(attachment.attachmentId) >= MAX_PENDING_PER_ATTACHMENT) {
-      return Promise.reject(
-        new BrowserError('browser_busy', 'Too many browser commands are waiting on the desktop.')
+      throw new BrowserError(
+        'browser_busy',
+        'Too many browser commands are waiting on the desktop.'
       )
     }
-    if (request.downloadPath === undefined) {
-      return this.forwardTo(attachment, request, options)
-    }
-    return this.downloads.forward(attachment.attachmentId, request.downloadPath, (transferId) =>
-      this.forwardTo(attachment, { ...request, params: { ...request.params, transferId } }, options)
-    )
+    const result =
+      request.downloadPath === undefined
+        ? await this.forwardTo(attachment, request, options)
+        : await this.downloads.forward(
+            attachment.attachmentId,
+            request.downloadPath,
+            (transferId) =>
+              this.forwardTo(
+                attachment,
+                { ...request, params: { ...request.params, transferId } },
+                options
+              )
+          )
+    this.routing.observePageOwnership(attachment, request.method, request.params, result)
+    return result
   }
 
   private forwardTo(
@@ -183,7 +215,7 @@ export class DesktopBrowserBridgeRegistry {
         })
         emitted = true
       } catch {
-        this.pending.get(requestId)?.reject(unavailableError())
+        this.pending.get(requestId)?.reject(desktopBrowserBridgeUnavailableError())
       }
     })
   }
@@ -222,23 +254,7 @@ export class DesktopBrowserBridgeRegistry {
     if (!pending) {
       return false
     }
-    if (result.ok && result.stagedResultBytes !== undefined) {
-      const staged = this.stagedResults.take(result.requestId, result.stagedResultBytes)
-      if (staged.ok) {
-        pending.resolve(staged.value)
-      } else {
-        pending.reject(
-          new BrowserError(
-            staged.errorCode,
-            'The desktop ran the command, but its large result did not arrive complete. Try again.'
-          )
-        )
-      }
-    } else if (result.ok) {
-      pending.resolve(result.result)
-    } else {
-      pending.reject(new BrowserError(result.error.code, result.error.message, result.error.data))
-    }
+    settleDesktopBrowserBridgeResult(pending, this.stagedResults, result)
     return true
   }
 
@@ -266,7 +282,12 @@ export class DesktopBrowserBridgeRegistry {
     if (index === -1) {
       return
     }
-    this.attachments.splice(index, 1)
+    const [removed] = this.attachments.splice(index, 1)
+    const peer = removed.resolvePeer()
+    this.routing.noteDetach(
+      peer,
+      this.attachments.some((entry) => entry.resolvePeer().peerKey === peer.peerKey)
+    )
     this.downloads.detach(attachmentId)
     for (const pending of this.pending.values()) {
       if (pending.attachmentId === attachmentId) {
@@ -291,34 +312,11 @@ export class DesktopBrowserBridgeRegistry {
   }
 }
 
-function unavailableError(): BrowserError {
-  return new BrowserError(
-    DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
-    DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_MESSAGE
-  )
-}
+const registries = new WeakMap<WeakKey, DesktopBrowserBridgeRegistry>()
 
-const registries = new WeakMap<object, DesktopBrowserBridgeRegistry>()
-let hostEnabled = false
-
-/** Only managed SSH hosts serve the desktop bridge; WSL and user-started hosts use paired page hosts. */
-export function isManagedDesktopBrowserBridgeHostEnv(
-  env: NodeJS.ProcessEnv = process.env
-): boolean {
-  return Boolean(env[ORCAD_MANAGED_ACTIVATION_ROOT_ENV]) && env[ORCAD_WSL_HOST_ENV] !== '1'
-}
-
-export function setDesktopBrowserBridgeHostEnabled(enabled: boolean): void {
-  hostEnabled = enabled
-}
-
-export function isDesktopBrowserBridgeHostEnabled(): boolean {
-  return hostEnabled
-}
-
-export function peekDesktopBrowserBridgeRegistry(runtime: {
-  getRuntimeId(): string
-}): DesktopBrowserBridgeRegistry | undefined {
+export function peekDesktopBrowserBridgeRegistry(
+  runtime: WeakKey
+): DesktopBrowserBridgeRegistry | undefined {
   return registries.get(runtime)
 }
 
@@ -327,7 +325,7 @@ export function getDesktopBrowserBridgeRegistry(runtime: {
 }): DesktopBrowserBridgeRegistry {
   let registry = registries.get(runtime)
   if (!registry) {
-    registry = new DesktopBrowserBridgeRegistry()
+    registry = new DesktopBrowserBridgeRegistry(getDesktopBrowserBridgeRoutingState(runtime))
     registries.set(runtime, registry)
   }
   return registry

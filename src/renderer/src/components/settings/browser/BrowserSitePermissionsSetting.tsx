@@ -17,6 +17,8 @@ import {
   browserSitePermissionSiteName
 } from '../../browser-pane/page-prompts/browser-site-permission-copy'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
+import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../section-layout/SettingsGroup'
+import { cn } from '@/lib/class-names'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import { getBrowserSitePermissionsSearchEntry } from './browser-site-permissions-search'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
@@ -207,7 +209,14 @@ export function BrowserSitePermissionsSetting(): React.JSX.Element {
         </p>
       ) : null}
       {entries && entries.length > 0 ? (
-        <div className="space-y-2">
+        <div
+          className={cn(
+            'space-y-2',
+            // Past five sites the cards scroll under the header, at about five and a half cards.
+            entries.length > SETTINGS_GROUP_SCROLL_ROW_LIMIT &&
+              'max-h-[30rem] scrollbar-sleek scrollbar-sleek-persistent overflow-y-auto overscroll-contain'
+          )}
+        >
           {entries.map((entry) => (
             <div key={entry.origin} className="rounded-md border border-border/70 px-3 py-1">
               <p className="truncate pt-2 text-sm font-medium" title={entry.origin}>

@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 
-import { act, useMemo, useRef } from 'react'
+import { useMemo, useRef } from 'react'
+import { act } from '@testing-library/react'
 import { createRoot } from 'react-dom/client'
 import userEvent from '@testing-library/user-event'
-import { fireEvent } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getOverlayFocusOwners } from '@/lib/overlay-interaction/overlay-focus-ownership'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { NativeChatContextClearFade } from '../../conversation/projection/NativeChatContextClearFade'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import type {
@@ -47,7 +47,6 @@ function slotsOf(loaded: number, from: number): NativeChatTranscriptSlot[] {
 
 function Rail({ loaded, outline = 0, listEnabled = true, onSelect }: Props): React.JSX.Element {
   const scrollRef = useRef<HTMLDivElement | null>(null)
-  const railRef = useRef<HTMLDivElement | null>(null)
   const slots = useMemo(() => slotsOf(loaded, outline), [loaded, outline])
   const entries = useMemo<NativeChatRailOutlineEntry[]>(
     () =>
@@ -71,13 +70,7 @@ function Rail({ loaded, outline = 0, listEnabled = true, onSelect }: Props): Rea
   return (
     <div className="relative">
       <div ref={scrollRef} data-native-chat-scroll />
-      <NativeChatMessageRail
-        rail={rail}
-        railRef={railRef}
-        scrollRef={scrollRef}
-        onSelect={onSelect}
-        listEnabled={listEnabled}
-      />
+      <NativeChatMessageRail rail={rail} onSelect={onSelect} listEnabled={listEnabled} />
       <button type="button">Jump to latest</button>
     </div>
   )
@@ -85,12 +78,12 @@ function Rail({ loaded, outline = 0, listEnabled = true, onSelect }: Props): Rea
 
 function Harness(props: Props): React.JSX.Element {
   return (
-    <>
+    <TooltipProvider>
       <textarea aria-label="composer" defaultValue="hello world" />
       <NativeChatContextClearFade clearing={props.clearing ?? false}>
         <Rail {...props} />
       </NativeChatContextClearFade>
-    </>
+    </TooltipProvider>
   )
 }
 
@@ -131,105 +124,11 @@ const ticks = (): HTMLButtonElement[] =>
 const panel = (): HTMLElement | null => container.querySelector('[data-native-chat-rail-panel]')
 const filter = (): HTMLInputElement | null =>
   container.querySelector('[data-native-chat-rail-panel] input')
-const composer = (): HTMLTextAreaElement => container.querySelector('textarea')!
 const tabStop = (): HTMLButtonElement => ticks().find((tick) => tick.tabIndex === 0)!
-
-function hoverRail(): void {
-  const rail = container.querySelector('[data-native-chat-rail]')!
-  act(() => {
-    fireEvent.pointerOver(rail, { pointerType: 'mouse' })
-  })
-}
-
-function wait(ms: number): void {
-  act(() => {
-    vi.advanceTimersByTime(ms)
-  })
-}
 
 function user() {
   return userEvent.setup({ delay: null })
 }
-
-describe('NativeChatMessageRail in a tall pane', () => {
-  it('keeps 20 loaded messages in short mode: 20 ticks and no list on hover', () => {
-    render({ loaded: 20 })
-    expect(ticks()).toHaveLength(20)
-    hoverRail()
-    wait(400)
-    expect(panel()).toBeNull()
-    expect(tabStop().getAttribute('aria-keyshortcuts')).toBeNull()
-  })
-
-  it('lists 21 loaded messages 200ms after hover, still drawing 20 ticks', () => {
-    render({ loaded: 21 })
-    expect(ticks()).toHaveLength(20)
-    hoverRail()
-    wait(199)
-    expect(panel()).toBeNull()
-    wait(1)
-    expect(panel()).not.toBeNull()
-    expect(tabStop().getAttribute('aria-keyshortcuts')).toBe('Alt+ArrowDown')
-  })
-
-  it('samples 180 loaded messages to exactly 20 ticks, keeping both ends', () => {
-    render({ loaded: 180 })
-    const labels = ticks().map((tick) => tick.getAttribute('aria-label'))
-    expect(labels).toHaveLength(20)
-    expect(labels[0]).toBe('Message 1 of 180: prompt 1')
-    expect(labels.at(-1)).toBe('Message 180 of 180: prompt 180')
-  })
-
-  it('lists older outline messages when few are loaded, and a pick pages them in', async () => {
-    const keys = user()
-    render({ loaded: 5, outline: 35 })
-    expect(ticks()).toHaveLength(20)
-    hoverRail()
-    wait(200)
-    expect(panel()).not.toBeNull()
-    await keys.click(filter()!)
-    await keys.keyboard('older 7')
-    expect(panel()?.textContent).toContain('1 of 40')
-    // An outline row has no slot yet: the pick goes to the jump that pages history in.
-    await keys.keyboard('{Enter}')
-    expect(onSelect).toHaveBeenLastCalledWith(
-      expect.objectContaining({ id: 'm6', slotIndex: null })
-    )
-    expect(panel()).toBeNull()
-  })
-
-  it('closes the list and its timers when loaded history trims back to 20', () => {
-    render({ loaded: 21 })
-    hoverRail()
-    wait(200)
-    expect(panel()).not.toBeNull()
-    render({ loaded: 20 })
-    expect(panel()).toBeNull()
-    hoverRail()
-    wait(1000)
-    expect(panel()).toBeNull()
-  })
-})
-
-describe('NativeChatMessageRail in a 140px pane', () => {
-  it('lists 12 loaded messages on hover once the pane samples them to 8 ticks', () => {
-    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(140)
-    render({ loaded: 12 })
-    expect(ticks()).toHaveLength(8)
-    hoverRail()
-    wait(200)
-    expect(panel()).not.toBeNull()
-  })
-
-  it('keeps 8 loaded messages as ticks with no list', () => {
-    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(140)
-    render({ loaded: 8 })
-    expect(ticks()).toHaveLength(8)
-    hoverRail()
-    wait(400)
-    expect(panel()).toBeNull()
-  })
-})
 
 describe('rail keys', () => {
   it('walks into unsampled outline ticks; Space jumps one; Alt+↓ lists every message', async () => {
@@ -296,70 +195,6 @@ describe('rail keys', () => {
   })
 })
 
-describe('hover mode beside a focused composer', () => {
-  it('never owns focus or Escape, and a pointer pick keeps the caret', async () => {
-    const keys = user()
-    render({ loaded: 30 })
-    act(() => {
-      composer().focus()
-      composer().setSelectionRange(5, 5)
-    })
-    hoverRail()
-    wait(200)
-    expect(panel()).not.toBeNull()
-    expect(panel()?.getAttribute('role')).toBeNull()
-    expect(getOverlayFocusOwners()).toEqual([])
-    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
-    act(() => {
-      composer().dispatchEvent(escape)
-    })
-    expect(escape.defaultPrevented).toBe(false)
-    expect(panel()).not.toBeNull()
-    const row = Array.from(panel()!.querySelectorAll<HTMLElement>('[id*="-opt-"]')).find((option) =>
-      option.textContent?.includes('prompt 30')
-    )!
-    await keys.click(row)
-    expect(onSelect).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'm29' }))
-    expect(document.activeElement).toBe(composer())
-    expect(composer().selectionStart).toBe(5)
-  })
-
-  it('becomes a focus-mode dialog when the filter is clicked', async () => {
-    const keys = user()
-    render({ loaded: 30 })
-    hoverRail()
-    wait(200)
-    await keys.click(filter()!)
-    expect(panel()?.getAttribute('role')).toBe('dialog')
-    expect(getOverlayFocusOwners()).toContain(panel())
-    // Pointer leave no longer closes it.
-    act(() => {
-      fireEvent.pointerOut(container.querySelector('[data-native-chat-rail]')!, {
-        pointerType: 'mouse'
-      })
-    })
-    wait(500)
-    expect(panel()).not.toBeNull()
-  })
-})
-
-describe('teardown', () => {
-  it.each([
-    ['the pane hides', { listEnabled: false }],
-    ['a /clear starts', { clearing: true }]
-  ])('closes when %s and fires no timer after', (_, change) => {
-    render({ loaded: 30 })
-    hoverRail()
-    wait(200)
-    expect(panel()).not.toBeNull()
-    hoverRail()
-    render({ loaded: 30, ...change })
-    expect(panel()).toBeNull()
-    wait(1000)
-    expect(panel()).toBeNull()
-  })
-})
-
 describe('pane resize and hidden retention', () => {
   it('preserves visibility and tick capacity on 0x0 hidden measurement while reacting to real narrow resizes', () => {
     let width = 800
@@ -411,5 +246,45 @@ describe('pane resize and hidden retention', () => {
     notifyResize()
     expect(container.querySelector('[data-native-chat-rail]')).not.toBeNull()
     expect(ticks()).toHaveLength(20)
+  })
+})
+
+describe('rail width threshold', () => {
+  it('matches the 512px container query at a fractional 511.5px content width', () => {
+    // A 541.5px scroller with 15px classic gutters: clientWidth rounds its 511.5px content up to 512.
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(512)
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(542)
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 541.5, 400)
+    )
+    const observers: ResizeObserverCallback[] = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      class implements ResizeObserver {
+        constructor(callback: ResizeObserverCallback) {
+          observers.push(callback)
+        }
+        observe(): void {}
+        unobserve(): void {}
+        disconnect(): void {}
+      }
+    )
+    const resize = (width: number): void => {
+      act(() => {
+        for (const callback of observers) {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rail reads only contentRect.
+          callback([{ contentRect: new DOMRect(0, 0, width, 900) } as ResizeObserverEntry], {
+            disconnect() {}
+          } as ResizeObserver)
+        }
+      })
+    }
+
+    render({ loaded: 20 })
+    expect(container.querySelector('[data-native-chat-rail]')).toBeNull()
+    resize(512)
+    expect(ticks()).toHaveLength(20)
+    resize(511.5)
+    expect(container.querySelector('[data-native-chat-rail]')).toBeNull()
   })
 })
