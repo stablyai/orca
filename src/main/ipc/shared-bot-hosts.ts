@@ -78,6 +78,7 @@ export function registerSharedBotHostsHandlers(args: {
   /** The list this computer's phones read (sharedBots.phone.list) changed. */
   phoneSharesChanged: () => void
   ownAgents: () => OwnAgents
+  onOwnKeyReady: (listener: () => void) => void
 }): SharedBotHosts {
   const failures = new SharedBotHostFailures()
   const send = (state: SharedBotHostsState): void => {
@@ -104,6 +105,10 @@ export function registerSharedBotHostsHandlers(args: {
     teamSharingOn,
     args.ownAgents
   )
+  args.onOwnKeyReady(() => {
+    hosts.endHiddenConnections()
+    void hosts.ready().then(() => send(hosts.state()))
+  })
   const channels = [
     'sharedBotHosts:list',
     'sharedBotHosts:sendAgain',

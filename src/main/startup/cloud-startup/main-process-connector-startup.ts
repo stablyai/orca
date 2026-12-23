@@ -94,13 +94,8 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
     ownAgents: () => ({
       bots: store.getBots(),
       hostKey: runtime.botShareDevices?.getE2EEPublicKey() ?? null
-    })
-  })
-  // A list read before the key was there may still show this computer's own agents as shared with it.
-  runtime.onBotShareHostKeyReady(() => {
-    if (store.getBots().some((bot) => bot.shares?.length)) {
-      refreshSharedBotHosts()
-    }
+    }),
+    onOwnKeyReady: (listener) => runtime.onBotShareHostKeyReady(listener)
   })
   setMainProcessSharedBotHosts(sharedBotHosts)
   onSystemResume(() => {

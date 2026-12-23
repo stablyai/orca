@@ -40,8 +40,6 @@ export type SharedBotHostsDeps = Partial<Pick<SharedBotReadPaceDeps, 'invites' |
   account: () => string | null
   /** Orca Cloud's connector origin, for this computer's phones; null without a cloud. */
   connectorOrigin?: () => string | null
-  /** Whether this computer runs the share's agent itself: never listed here, the agent already is. */
-  runsHere?: (share: MineShare) => boolean
   publish: (state: SharedBotHostsState) => void
   failures?: SharedBotHostFailures
   now?: () => number
@@ -51,7 +49,7 @@ export class SharedBotHosts {
   readonly store: SharedBotHostStore
   private readonly links = new Map<string, SharedBotHostLink>()
   // Null until the cloud first answers: every kept share is listed meanwhile, none dropped.
-  private shares: Map<string, MineShare> | null = null
+  protected shares: Map<string, MineShare> | null = null
   readonly held: SharedBotHeldSends
   private readonly reads = new SerialRerun((applied) => this.readMine(applied), SHARES_LIST_WAIT_MS)
   private readonly pace: SharedBotReadPace
@@ -82,14 +80,14 @@ export class SharedBotHosts {
       request: (entry, method, params) => this.linkFor(entry).request(method, params),
       account: () => deps.account(),
       origin: () => deps.connectorOrigin?.() ?? null,
-      requests: () => sharedBotRequests(this.store, this.shares),
+      requests: () => this.state().requests ?? [],
       answer: (shareId, accept) => (accept ? this.accept(shareId) : this.decline(shareId))
     })
     this.pace = new SharedBotReadPace({
       ...deps,
       now: this.now,
       read: () => void this.refresh(),
-      nextReadMs: (woken) => this.offerWaits.nextReadMs(this.store.list(), this.readState, woken)
+      nextReadMs: (woken) => this.offerWaits.nextReadMs(this.listed(), this.readState, woken)
     })
   }
 
@@ -190,13 +188,13 @@ export class SharedBotHosts {
       return
     }
     // Signed out: the account's shares, keys and links go with it. Any other failure keeps them.
-    const shares = this.sharing.sharesIn(answer)?.filter((share) => !this.deps.runsHere?.(share))
+    const shares = this.sharing.sharesIn(answer)
     if (shares) {
       this.applyMine(shares, read)
     }
     applied()
     if (shares) {
-      await Promise.all(this.store.list().map((entry) => this.advance(entry)))
+      await Promise.all(this.listed().map((entry) => this.advance(entry)))
     }
     this.offerWaits.settled(wait)
     this.publish()
