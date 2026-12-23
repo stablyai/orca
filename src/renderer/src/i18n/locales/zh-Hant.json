@@ -30351,7 +30351,7 @@
       "distroReplacedFoldersUnreadable": "無法檢查 {{distro}} 中有哪些專案資料夾，因此未移動任何內容。請再次選擇「移到主機」。",
       "distroReplacedRegistryUnreadable": "無法讀取 Windows 的 WSL 發行版清單，因此未移動任何內容。請再次選擇「移到主機」。",
       "distroReplacedMoveRunning": "移至 {{distro}} 主機的作業已在進行中。完成後請再次選擇「移到主機」。",
-      "deferred": "正在完成移至 {{distro}} 主機的操作：部分終端機仍在忙碌。",
+      "deferred": "正在完成移至 {{distro}} 主機的操作：部分終端機或聊天仍在忙碌。",
       "stuck": "先前一次移至 {{distro}} 主機的操作尚未完全結束。",
       "declined": "移動已暫停，因為你已將這些專案帶回這台電腦。",
       "stateLost": "Orca 遺失了你先前為 {{distro}} 所做的選擇，因此不會自動移動這些專案。",
