@@ -193,6 +193,7 @@ export function useRepoHeaderDrag({
       autoscrollLastFrameTimeRef.current = frameTime
       const autoscroll = getWorktreeSidebarDragAutoscroll({
         point: headerScrollPoint(session.latestPoint, 0),
+        startY: session.startY,
         containerRect: container.getBoundingClientRect(),
         scrollTop: container.scrollTop,
         scrollHeight: container.scrollHeight,

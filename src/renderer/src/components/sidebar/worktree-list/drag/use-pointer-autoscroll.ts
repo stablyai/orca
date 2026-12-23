@@ -43,6 +43,7 @@ export function useWorktreePointerDragAutoscroll(args: {
       keepListRect(drag.lifted, containerRect)
       const autoscroll = getWorktreeSidebarDragAutoscroll({
         point: { clientX: drag.currentX, clientY: drag.currentY },
+        startY: drag.startY,
         containerRect,
         scrollTop: container.scrollTop,
         scrollHeight: container.scrollHeight,
