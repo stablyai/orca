@@ -1,13 +1,6 @@
 import { NativeChatLiveVoicePanel } from './NativeChatLiveVoicePanel'
 import { VoiceCamera } from './VoiceCamera'
-import {
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type RefObject
-} from 'react'
+import { useId, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { AudioLines } from 'lucide-react'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { Button } from '@/components/ui/button'
@@ -19,10 +12,10 @@ import {
   maybeSharedBotHost,
   subscribeSharedBotHosts
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import { answersAsTeammateDevice } from '@/runtime/hosts/teammate-views/teammate-view-environment'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   activeVoiceCall,
-  holdVoicePanel,
+  setVoicePanelOpen,
   startVoiceSession,
   stopVoiceSession,
   subscribeVoiceSession,
@@ -33,6 +26,7 @@ import {
   voiceDraftText,
   type LiveVoiceTranscript
 } from '../../../../../shared/agent-session/live-voice'
+import { pairingEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatComposerHandle } from '../composer/native-chat-composer-types'
 
@@ -60,11 +54,16 @@ function NativeChatLiveVoiceHostGate(props: VoiceButtonProps): React.JSX.Element
   const { target } = props
   const shared = useSyncExternalStore(
     subscribeSharedBotHosts,
-    () =>
-      target.kind === 'environment' &&
-      (answersAsTeammateDevice(target) || maybeSharedBotHost(target.environmentId))
+    () => target.kind === 'environment' && maybeSharedBotHost(target.environmentId)
   )
-  return shared ? null : (
+  // A call needs the owner's own device on that host, which only this computer or a paired one gives.
+  const own = useAppStoreKey(
+    'runtimeEnvironments',
+    (paired) =>
+      target.kind === 'local' ||
+      paired.some(({ id }) => id === pairingEnvironmentId(target.environmentId))
+  )
+  return shared || !own ? null : (
     <NativeChatLiveVoicePopover key={JSON.stringify([target, props.sessionId])} {...props} />
   )
 }
@@ -88,12 +87,15 @@ function NativeChatLiveVoicePopover({
     voiceSessionOf(target, sessionId)
   )
   const { state = IDLE, transcripts = [], task, frame, chatSessionId } = session ?? {}
-  // Arriving from the call's other chat shows the call that came along.
-  const [open, setOpen] = useState(() => isActive(state))
+  // Arriving from the call's other chat shows the panel that came along.
+  const [open, setOpen] = useState(() => isActive(state) && session?.panelOpen === true)
   const endButton = useRef<HTMLButtonElement>(null)
   const drafting = useRef(false)
 
-  useLayoutEffect(() => holdVoicePanel(target, sessionId), [target, sessionId])
+  const show = (next: boolean): void => {
+    setOpen(next)
+    setVoicePanelOpen(next)
+  }
 
   const addToDraft = (turn: LiveVoiceTranscript): void => {
     const text = voiceDraftText(turn)
@@ -103,23 +105,14 @@ function NativeChatLiveVoicePopover({
     }
     composer.appendText(text, { glow: true })
     drafting.current = true
-    setOpen(false)
-    stopVoiceSession()
+    show(false)
     composer.focus({ caretAtEnd: true })
   }
 
   const active = isActive(state)
   const label = t('components.native-chat.liveVoice.label', 'Voice conversation')
   return (
-    <Popover
-      open={open}
-      onOpenChange={(nextOpen) => {
-        setOpen(nextOpen)
-        if (!nextOpen) {
-          stopVoiceSession()
-        }
-      }}
-    >
+    <Popover open={open} onOpenChange={show}>
       <Tooltip>
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
@@ -145,11 +138,6 @@ function NativeChatLiveVoicePopover({
         className="flex max-h-(--radix-popover-content-available-height) w-80 max-w-(--radix-popover-content-available-width) flex-col"
         wheelScroll
         onClick={(event) => event.stopPropagation()}
-        onInteractOutside={(event) => {
-          if (task?.phase === 'attention' && active) {
-            event.preventDefault()
-          }
-        }}
         // An arriving approval card takes focus before the call hears of it; that is no dismissal.
         onFocusOutside={(event) => {
           if (active) {

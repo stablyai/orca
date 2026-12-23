@@ -1,3 +1,4 @@
+import { MobileOpenVoiceChatButton } from './MobileLiveVoiceHost'
 import { useMobileVoiceFrame } from './MobileVoiceFrame'
 import { hasLiveAudio } from '../../../mobile-web-shell/bridge/native-capabilities/bridge-live-voice-verb'
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react'
@@ -167,6 +168,7 @@ export function MobileLiveVoiceControls({
                     'Just say what you need. Codex does it in the voice chat, with that chat’s permissions.'
                   )}
           </Text>
+          <MobileOpenVoiceChatButton />
           {voice.task && (
             <MobilePendingButton
               {...button}

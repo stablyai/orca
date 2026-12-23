@@ -5429,6 +5429,7 @@
     "liveVoice": {
       "ask": "Just say what you need. Codex does it in the voice chat, with that chat’s permissions.",
       "cancelTask": "Cancel task",
+      "openChat": "Open voice chat",
       "frame": {
         "timeout": "Camera closed after 20 seconds.",
         "share": "Share a frame",

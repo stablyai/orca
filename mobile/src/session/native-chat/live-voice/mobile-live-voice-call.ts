@@ -15,6 +15,8 @@ import { mobileLiveVoiceRpc } from './mobile-live-voice-rpc'
 import type { MobileLiveVoiceBridge } from './use-mobile-live-voice-bridge'
 
 export type MobileLiveVoiceSnapshot = {
+  /** The Codex chat doing the work, once the call is answered. */
+  chatSessionId?: string
   task?: VoiceTaskStatus
   state: LiveVoiceState
   transcripts: readonly LiveVoiceTranscript[]
@@ -114,6 +116,13 @@ export function createMobileLiveVoiceCall({
     }
   }
 
+  function takeSnap(snap?: { seq: number; jpeg: string }) {
+    if (snap && snap.seq > takenSnap) {
+      takenSnap = snap.seq
+      void frames.share(snap.jpeg)
+    }
+  }
+
   async function syncPreview(view: MobileVoicePreviewView) {
     const frame = snapshot.frame
     try {
@@ -128,13 +137,10 @@ export function createMobileLiveVoiceCall({
       if (closed || previewView !== view) {
         return
       }
+      takeSnap(preview?.snap)
       if (!preview?.open) {
         endPreview(preview?.error)
         return
-      }
-      if (preview.snap && preview.snap.seq > takenSnap) {
-        takenSnap = preview.snap.seq
-        void frames.share(preview.snap.jpeg)
       }
       previewTimer = setTimeout(() => void syncPreview(view), 250)
     } catch {
@@ -147,7 +153,10 @@ export function createMobileLiveVoiceCall({
   function closePreview() {
     if (previewView) {
       endPreview()
-      void bridge({ action: 'previewClose', callId }).catch(() => undefined)
+      void bridge({ action: 'previewClose', callId }).then(
+        ({ preview }) => takeSnap(preview?.snap),
+        () => undefined
+      )
     }
   }
 
@@ -156,6 +165,7 @@ export function createMobileLiveVoiceCall({
       const answer = await rpc.start(sdp)
       if (!closed) {
         hasAnswer = true
+        publish({ chatSessionId: answer.chatSessionId })
         await bridge({ action: 'answer', callId, sdp: answer.sdp })
       }
     } catch (error) {

@@ -23,12 +23,13 @@ export type VoiceSession = {
   transcripts: LiveVoiceTranscript[]
   task?: VoiceTaskStatus
   frame?: FrameView
+  /** The call's own panel, kept through a switch between its two chats. */
+  panelOpen: boolean
 }
 
 let session: VoiceSession | undefined
 let call: ReturnType<typeof createNativeChatLiveVoiceCall> | null = null
 const listeners = new Set<() => void>()
-const panels = new Set<string>()
 
 const chatKey = (target: RuntimeClientTarget, sessionId: string) =>
   JSON.stringify([target, sessionId])
@@ -59,13 +60,22 @@ export function voiceSessionOf(
     : undefined
 }
 
+/** The call that is starting or running, whichever chat is on screen. */
+export function liveVoiceSession(): VoiceSession | undefined {
+  return call ? session : undefined
+}
+
+export function setVoicePanelOpen(panelOpen: boolean): void {
+  update({ panelOpen })
+}
+
 export const activeVoiceCall = () => call
 
 export function startVoiceSession(target: RuntimeClientTarget, sessionId: string): void {
   if (call) {
     stopVoiceSession()
   }
-  session = { target, sessionId, state: { phase: 'connecting' }, transcripts: [] }
+  session = { target, sessionId, state: { phase: 'connecting' }, transcripts: [], panelOpen: true }
   try {
     call = createNativeChatLiveVoiceCall({
       target,
@@ -94,29 +104,6 @@ export function stopVoiceSession(reason?: string): void {
     call = null
     update({ frame: undefined, state: { phase: 'ended' } })
   }
-}
-
-/** A call lives while a panel for one of its chats is on screen; moving between them keeps it. */
-export function holdVoicePanel(target: RuntimeClientTarget, sessionId: string): () => void {
-  const key = chatKey(target, sessionId)
-  panels.add(key)
-  return () => {
-    panels.delete(key)
-    window.setTimeout(() => {
-      if (call && ![...panels].some((id) => isCallChat(id))) {
-        stopVoiceSession('left-chat')
-      }
-    }, 5000)
-  }
-}
-
-function isCallChat(key: string): boolean {
-  return (
-    session !== undefined &&
-    [session.sessionId, session.chatSessionId].some(
-      (id) => id !== undefined && chatKey(session!.target, id) === key
-    )
-  )
 }
 
 window.addEventListener('pagehide', () => stopVoiceSession('window-closed'))

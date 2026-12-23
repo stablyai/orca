@@ -1,16 +1,16 @@
 import { hasLiveAudio } from '../../../mobile-web-shell/bridge/native-capabilities/bridge-live-voice-verb'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { randomV4Uuid } from '../../../platform/random-v4-uuid'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import { createMobileLiveVoiceCall, type MobileVoicePreviewView } from './mobile-live-voice-call'
 import {
-  createMobileLiveVoiceCall,
-  type MobileLiveVoiceSnapshot,
-  type MobileVoicePreviewView
-} from './mobile-live-voice-call'
+  liveVoiceCall as call,
+  readLiveVoice,
+  showLiveVoice,
+  subscribeLiveVoice
+} from './mobile-live-voice-store'
 import { useMobileLiveVoiceBridge } from './use-mobile-live-voice-bridge'
-
-const IDLE: MobileLiveVoiceSnapshot = { state: 'idle', transcripts: [], speaker: false }
 
 export function useMobileLiveVoice({
   client,
@@ -27,8 +27,7 @@ export function useMobileLiveVoice({
 }) {
   const bridge = useMobileLiveVoiceBridge()
   const [supported, setSupported] = useState(false)
-  const [view, setView] = useState<{ scopeKey: string; snapshot: MobileLiveVoiceSnapshot }>()
-  const call = useRef<ReturnType<typeof createMobileLiveVoiceCall> | null>(null)
+  const snapshot = useSyncExternalStore(subscribeLiveVoice, readLiveVoice)
   const eligible = client !== null && sessionId !== null
   useEffect(() => {
     if (!bridge || !eligible) {
@@ -53,26 +52,25 @@ export function useMobileLiveVoice({
   }, [bridge, eligible])
 
   useLayoutEffect(() => {
-    setView(undefined)
-    return () => {
-      call.current?.dispose()
-      call.current = null
+    // An ended call's message stays with the chat that showed it; a running call comes along.
+    if (!call.current) {
+      showLiveVoice()
     }
-  }, [bridge, client, scopeKey, sessionId])
+  }, [scopeKey, sessionId])
 
-  if (!bridge || !client || !sessionId || !supported) {
-    return null
-  }
-  const snapshot = view?.scopeKey === scopeKey ? view.snapshot : IDLE
   const active = hasLiveAudio(snapshot.state) || snapshot.state === 'pending'
   const canStart = !active && connection === 'connected' && !dictating
+
+  if (!bridge || !client || !(active || (sessionId && supported))) {
+    return null
+  }
 
   return {
     ...snapshot,
     active,
     canStart,
     start() {
-      if (!canStart || call.current) {
+      if (!canStart || !sessionId || call.current) {
         return
       }
       call.current = createMobileLiveVoiceCall({
@@ -84,13 +82,13 @@ export function useMobileLiveVoice({
           if (!hasLiveAudio(next.state) && next.state !== 'pending') {
             call.current = null
           }
-          setView({ scopeKey, snapshot: next })
+          showLiveVoice(next)
         }
       })
       call.current.start()
     },
     stop: () => call.current?.stop(),
-    dismiss: () => setView(undefined),
+    dismiss: () => showLiveVoice(),
     captureFrame: () => call.current?.captureFrame(),
     cameraSettings: () => call.current?.cameraSettings(),
     shareFrame: (jpeg: string) => call.current?.shareFrame(jpeg),

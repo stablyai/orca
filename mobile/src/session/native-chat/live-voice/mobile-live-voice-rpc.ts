@@ -16,7 +16,10 @@ const startOperation = defineRpcOperation({
   barrier: 'on-settle',
   read: rpcResultVariant(
     'voice-answer',
-    z.object({ sdp: z.string().max(65_536).startsWith('v=0') })
+    z.object({
+      sdp: z.string().max(65_536).startsWith('v=0'),
+      chatSessionId: z.string().optional()
+    })
   )
 })
 const pollOperation = defineRpcOperation({

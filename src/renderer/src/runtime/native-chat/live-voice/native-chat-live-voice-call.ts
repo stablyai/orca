@@ -213,19 +213,6 @@ export function createNativeChatLiveVoiceCall({
   })
 
   const connect = async (): Promise<void> => {
-    document.addEventListener(
-      'visibilitychange',
-      () => {
-        if (document.hidden) {
-          fail({ kind: 'connection' }, 'window-hidden')
-        }
-      },
-      { signal: startAdmission.signal }
-    )
-    if (document.hidden || closed) {
-      fail({ kind: 'connection' }, 'window-hidden')
-      return
-    }
     const permission = await window.api.developerPermissions
       .request({ id: 'microphone' })
       .catch(() => null)
