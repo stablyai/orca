@@ -30,6 +30,7 @@ export type BotLinkComputerAnswer<A extends BotLinkAnswer = BotLinkAnswer> = {
   /** A relayed server's name; the paired computer's own name is its profile's. */
   serverLabel?: string
   installationId?: string
+  installationEpoch?: string
   answer: A
 }
 
@@ -57,7 +58,20 @@ export async function readBotLinkComputerAnswers(
             }
           }
         }
-        return await readBotComputerAnswers(client, pairedHostId, options)
+        const entries = await readBotComputerAnswers(client, pairedHostId, options)
+        for (const entry of entries) {
+          if (entry.executionHost === LOCAL_EXECUTION_HOST_ID || entry.answer.kind !== 'bots') {
+            continue
+          }
+          const id = entry.answer.listedInstallationId
+          if (id && !entry.installationId) {
+            entry.installationId = id
+            entry.installationEpoch = entry.answer.listedEpoch
+          } else if (id && id !== entry.installationId) {
+            entry.answer = { kind: 'unreadable' }
+          }
+        }
+        return entries
       },
       { ...lifetime, timeoutMs: lifetime.timeoutMs ?? 10_000 }
     )

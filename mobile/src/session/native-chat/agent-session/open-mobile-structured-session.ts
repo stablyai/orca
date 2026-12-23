@@ -32,6 +32,7 @@ import { worktreeIdentityKey } from '../../../../../src/shared/worktree/id'
  *  A group member's chat comes back as its `room` and is never activated or revealed. */
 export async function openMobileStructuredSession(args: {
   botLinkTarget?: BotLinkOpenTarget
+  timeoutMs?: number
   onBeforeWrite?: () => void
   client: RpcClient
   source: StructuredSessionOpenSource
@@ -39,7 +40,7 @@ export async function openMobileStructuredSession(args: {
   signal?: AbortSignal
   inventory?: { worktreeId: string; tabs: readonly StructuredSessionOpenTab[] }
 }): Promise<StructuredSessionOpenResult | MobileGroupRoomTarget> {
-  const deadline = Date.now() + 15_000
+  const deadline = Date.now() + (args.timeoutMs ?? 15_000)
   const generation = args.client.getGeneration?.()
   // A bot link's open stops when the desktop reports its server connection reset, rather than
   // letting advisory inventory failures carry it on to activate or reveal through the next one.
@@ -51,7 +52,10 @@ export async function openMobileStructuredSession(args: {
     args.client.getState() === 'connected' &&
     args.client.getGeneration?.() === generation &&
     Date.now() < deadline
-  const stage = async <T>(request: (options: SendRequestOptions) => Promise<T>): Promise<T> => {
+  const stage = async <T>(
+    request: (options: SendRequestOptions) => Promise<T>,
+    onSend?: () => void
+  ): Promise<T> => {
     if (!current()) {
       throw new Error('Opening no longer belongs to this view')
     }
@@ -68,6 +72,7 @@ export async function openMobileStructuredSession(args: {
             if (!current() || signal.aborted) {
               throw new Error('Opening cancelled')
             }
+            onSend?.()
           }
         }),
       { signal: args.signal, timeoutMs }
@@ -163,20 +168,21 @@ export async function openMobileStructuredSession(args: {
           code: 'structured_agent_session_unsupported'
         })
       }
-      args.onBeforeWrite?.()
-      const reply = await stage((options) =>
-        sessionTabActivate.request(
-          args.client,
-          {
-            worktree: `id:${target.worktreeId}`,
-            tabId: tab.id,
-            navigation: 'caller',
-            notifyClients: false,
-            intent: 'user',
-            ...(args.botLinkTarget ? { botLinkTarget: args.botLinkTarget } : {})
-          },
-          options
-        )
+      const reply = await stage(
+        (options) =>
+          sessionTabActivate.request(
+            args.client,
+            {
+              worktree: `id:${target.worktreeId}`,
+              tabId: tab.id,
+              navigation: 'caller',
+              notifyClients: false,
+              intent: 'user',
+              ...(args.botLinkTarget ? { botLinkTarget: args.botLinkTarget } : {})
+            },
+            options
+          ),
+        args.onBeforeWrite
       )
       if (!reply.ok) {
         throw Object.assign(new Error('Activation refused'), reply.error)
@@ -187,17 +193,18 @@ export async function openMobileStructuredSession(args: {
       if (target.agent && !isStructuredAgentId(target.agent)) {
         return { reason: 'unsupported', beforeEffects: true }
       }
-      args.onBeforeWrite?.()
-      const reply = await stage((options) =>
-        structuredOpenReveal.request(
-          args.client,
-          {
-            sessionId: target.sessionId,
-            navigation: 'caller',
-            ...(args.botLinkTarget ? { botLinkTarget: args.botLinkTarget } : {})
-          },
-          options
-        )
+      const reply = await stage(
+        (options) =>
+          structuredOpenReveal.request(
+            args.client,
+            {
+              sessionId: target.sessionId,
+              navigation: 'caller',
+              ...(args.botLinkTarget ? { botLinkTarget: args.botLinkTarget } : {})
+            },
+            options
+          ),
+        args.onBeforeWrite
       )
       if (!reply.ok) {
         return structuredSessionOpenFailure(reply.error)

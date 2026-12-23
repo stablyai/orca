@@ -48,7 +48,7 @@ export async function redeemBotAccessRequest(
   if (!preferred || signal.aborted) {
     return { kind: 'failed' }
   }
-  const computer =
+  let computer =
     routes.clientFor(preferred.pairedHostId)?.getState() === 'connected'
       ? preferred
       : (liveAlternate(preferred, routes) ?? preferred)
@@ -59,6 +59,7 @@ export async function redeemBotAccessRequest(
     }
     const client = botPlaceClient(paired, entry)
     const feed = () => botRelayFeeds.get(client)
+    const epoch = () => botListEpoch(client, entry.executionHost, feed())
     const expected = entry.installationId ?? relayInstall(feed(), entry.executionHost)
     const valid = () => {
       if (
@@ -71,9 +72,13 @@ export async function redeemBotAccessRequest(
       // Disconnect clears the feed. Only a new snapshot can remove or replace this server.
       const current = feed()
       if (!current?.getAllSnapshot()) {
-        return true
+        return !entry.installationEpoch || entry.installationEpoch === epoch()
       }
       const install = relayInstall(current, entry.executionHost)
+      if (install === null && expected) {
+        // Older relay inventories lack IDs. Trust the scoped status only for the same connection.
+        return entry.installationEpoch === epoch()
+      }
       return install !== undefined && (!expected || expected === install)
     }
     return {
@@ -81,18 +86,54 @@ export async function redeemBotAccessRequest(
       paired,
       client,
       valid,
-      epoch: () => botListEpoch(client, entry.executionHost, feed())
+      epoch
     }
   }
-  const original = bind(computer)
+  type Route = NonNullable<ReturnType<typeof bind>>
+  let original = bind(computer)
   if (!original?.valid()) {
     return { kind: 'failed' }
   }
+  let sent = false
+  const spend = (route: Route) =>
+    accessRequestRedeem.request(
+      route.client,
+      { token },
+      {
+        signal,
+        failWhenDisconnected: true,
+        beforeSend: () => {
+          if (!route.valid() || route.paired.getState() !== 'connected') {
+            throw new Error('Bot link host disconnected')
+          }
+          sent = true
+        }
+      }
+    )
   let botId: string
   try {
-    const reply = accessRequestRedeem.interpret(
-      await accessRequestRedeem.request(original.client, { token }, { signal })
-    )
+    let result
+    try {
+      result = await spend(original)
+    } catch {
+      // Delivery is uncertain after beforeSend. Never spend the token twice on the same installation.
+      if (sent || !original.valid() || original.paired.getState() === 'connected') {
+        return { kind: 'failed' }
+      }
+      const alternate = liveAlternate(computer, routes)
+      const fallback = alternate && bind(alternate)
+      if (fallback?.valid()) {
+        original = fallback
+        computer = fallback.entry
+      } else if (
+        !(await waitForRpcClientReconnected(original.paired, 5000, signal)) ||
+        !original.valid()
+      ) {
+        return { kind: 'failed' }
+      }
+      result = await spend(original)
+    }
+    const reply = accessRequestRedeem.interpret(result)
     if (!reply.accepted) {
       return { kind: 'failed' }
     }
@@ -105,45 +146,56 @@ export async function redeemBotAccessRequest(
   }
 
   // The token is spent. Only the same installation can supply a missing bot.
-  type Route = NonNullable<ReturnType<typeof bind>>
   type Answer = BotLinkComputerAnswer['answer']
   const hasBot = (answer: Answer) =>
     answer.kind === 'bots' && answer.bots.some((bot) => bot.id === botId)
-  const read = async ({ entry, client, valid }: Route): Promise<Answer> => {
+  const read = async ({ entry, client, valid }: Route, refresh = false): Promise<Answer> => {
     const current = () => valid() && client.getState() === 'connected'
-    if (valid() && hasBot(entry.answer)) {
+    if (!refresh && valid() && hasBot(entry.answer)) {
       return entry.answer
     }
     if (!current()) {
       return { kind: 'unreachable' }
     }
-    return readHostBots(
+    const result = await readHostBots(
       client,
       entry.key,
       { signal, timeoutMs: 5000, failWhenDisconnected: true, budgetSpansConnect: true },
       current
     )
+    if (
+      entry.installationId &&
+      result.kind === 'bots' &&
+      result.listedInstallationId &&
+      entry.installationId !== result.listedInstallationId
+    ) {
+      return { kind: 'unreadable' }
+    }
+    return result
   }
   let route = original
   const epoch = original.epoch()
   let answer = await read(original)
   const offline = original.paired.getState() !== 'connected'
+  const absent = answer.kind === 'bots' && !hasBot(answer)
   if (
     !signal.aborted &&
-    (answer.kind === 'unreadable' ||
+    (absent ||
+      answer.kind === 'unreadable' ||
       answer.kind === 'unreachable' ||
       (hasBot(answer) && (offline || !original.valid())))
   ) {
     const alternate = liveAlternate(computer, routes, botId)
     const other = alternate && bind(alternate)
     if (other) {
-      const next = await read(other)
-      // A fresh absence wins, but a failed twin must not discard a confirmed offline Home.
-      if (next.kind === 'bots' || !hasBot(answer)) {
+      // A stale listing cannot overturn a fresh absence. Ask the twin to confirm the bot.
+      const next = await read(other, absent)
+      if (next.kind === 'bots' || answer.kind !== 'bots') {
         route = other
         answer = next
       }
     } else if (
+      !absent &&
       !hasBot(answer) &&
       original.valid() &&
       (offline || original.epoch() !== epoch) &&

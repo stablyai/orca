@@ -11,10 +11,12 @@ export async function openBotSessionLink(
   clientFor: (hostId: string) => RpcClient | null,
   signal: AbortSignal
 ) {
+  const deadline = performance.now() + 15_000
   let startedWrite = false
   const open = (session: LocatedBotSession) =>
     openMobileStructuredSession({
       signal,
+      timeoutMs: Math.max(0, deadline - performance.now()),
       botLinkTarget: session.authority,
       client: session.client,
       current: session.current,
@@ -31,7 +33,8 @@ export async function openBotSessionLink(
       target,
       computers.filter((entry) => entry !== first.computer && entry.installationId === id),
       clientFor,
-      signal
+      signal,
+      deadline
     )
     if (
       alternate.kind === 'open' &&

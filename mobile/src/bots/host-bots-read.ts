@@ -46,6 +46,8 @@ export type HostBotsRead =
   | {
       kind: 'bots'
       bots: PhoneBot[]
+      listedInstallationId?: string | null
+      listedEpoch?: string
       hideBotCreated: boolean
       view: BotSidebarView
       folders?: BotFolderMirror
@@ -215,7 +217,9 @@ export async function readHostBots(
       decodeHostStatusReply(statusReply)?.status?.hostDescriptor?.installationId ??
       relayInstall(feed, exec) ??
       null
-    publishHostBots(key, read, source, verifiedInstall, botListEpoch(client, exec, feed))
+    read.listedInstallationId = verifiedInstall
+    read.listedEpoch = botListEpoch(client, exec, feed)
+    publishHostBots(key, read, source, verifiedInstall, read.listedEpoch)
     noteListedBots(client, key, read.bots)
     return read
   } catch {
