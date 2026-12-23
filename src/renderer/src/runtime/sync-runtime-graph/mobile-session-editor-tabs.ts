@@ -6,6 +6,8 @@ import type {
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { editorRowHost } from '../../../../shared/workspace-session/session-tab-file-host'
 import { editorTabFileName } from '../../../../shared/workspace-layout/editor-tabs/editor-tab-file-name'
+import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
+import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import type { MobileSessionWorktreeInputs } from './types'
 import {
   getMobileMarkdownSourceFile,
@@ -26,8 +28,20 @@ export function buildMobileMarkdownTab(
   const draftVersion = inputs.editorDraftVersionByFileId.get(sourceFile.id)
   const title = editorTabFileName(file.relativePath, file.filePath) || 'Markdown'
   const unifiedTabId = unifiedTab?.id
+  const tabReference =
+    unifiedTabId && !sourceFile.isUntitled && !isVirtualEditorFile(file)
+      ? {
+          unifiedTabId,
+          kind: 'editor' as const,
+          filePath: formatClipboardFilePath(
+            file.filePath,
+            inputs.fileRevealOwnerByFileId.get(file.id) ?? 'unresolved'
+          )
+        }
+      : undefined
   return {
     type: 'markdown',
+    ...(tabReference ? { tabReference } : {}),
     id: unifiedTabId ?? file.id,
     title,
     filePath: file.filePath,
@@ -57,8 +71,20 @@ export function buildMobileFileTab(
   const title = editorTabFileName(file.relativePath, file.filePath) || 'File'
   const diffSource = isMobileFileDiffSource(file.diffSource) ? file.diffSource : undefined
   const unifiedTabId = unifiedTab?.id
+  const tabReference =
+    unifiedTabId && !isVirtualEditorFile(file)
+      ? {
+          unifiedTabId,
+          kind: 'editor' as const,
+          filePath: formatClipboardFilePath(
+            file.filePath,
+            inputs.fileRevealOwnerByFileId.get(file.id) ?? 'unresolved'
+          )
+        }
+      : undefined
   return {
     type: 'file',
+    ...(tabReference ? { tabReference } : {}),
     id: unifiedTabId ?? file.id,
     title,
     filePath: file.filePath,

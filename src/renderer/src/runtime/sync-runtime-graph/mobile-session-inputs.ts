@@ -1,5 +1,6 @@
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
+import { getOpenFileRevealOwner } from '@/lib/files/os-open/reveal-in-file-manager'
 import { hostSessionTabIdsByLocalTabForWorktree } from '../web-session-tabs-sync/identity/tracking-mappings'
 import { LOCAL_STRUCTURED_SESSION_OWNER } from '../native-chat/local-sessions/local-structured-session-owner'
 import { readLiveRuntimePaneTitlesRecord } from '@/store/keyed-subscriptions/live-tab-title-store'
@@ -119,6 +120,16 @@ export function buildMobileSessionWorktreeInputs(
       browserWorkspaces.length > 0
         ? runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
         : null,
+    remoteBrowserPageHandlesByPageId: narrowRecordByKeys(
+      state.remoteBrowserPageHandlesByPageId,
+      browserPageIds
+    ),
+    fileRevealOwnerByFileId: new Map(
+      openFileIds.flatMap((fileId) => {
+        const file = openFilesById?.get(fileId)
+        return file ? [[fileId, getOpenFileRevealOwner(state, file)] as const] : []
+      })
+    ),
     unifiedTabs: state.unifiedTabsByWorktree[worktreeId] ?? EMPTY_WORKTREE_UNIFIED_TABS,
     groups: state.groupsByWorktree[worktreeId] ?? EMPTY_WORKTREE_TAB_GROUPS,
     tabBarOrder: state.tabBarOrderByWorktree[worktreeId],

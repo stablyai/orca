@@ -6,6 +6,13 @@ import type { AgentStatusEntry } from '../../../../../src/shared/agent-status/co
 import { browserLoadErrorsEqual } from '../../../../../src/shared/browser/navigation/browser-load-failure'
 import { translate } from '../../../i18n/mobile-i18n'
 import type { MobileBrowserTab } from '../../../session/tabs/mobile-session-tabs'
+import type { TabReference } from '../../../../../src/shared/tab-reference/tab-reference'
+import {
+  mobileFileTabsReadSameDocument,
+  tabReferencesEqual
+} from '../../../session/tabs/mobile-session-tab-equality'
+
+export { mobileFileTabsReadSameDocument } from '../../../session/tabs/mobile-session-tab-equality'
 
 export type TerminalRecord = {
   handle: string
@@ -45,7 +52,7 @@ export type MobileTerminalSessionTab = Partial<
   isActive: boolean
 }
 
-type MobileSessionTabLike =
+type MobileSessionTabLike = { tabReference?: TabReference } & (
   | MobileTerminalSessionTab
   | {
       type: 'markdown'
@@ -81,6 +88,7 @@ type MobileSessionTabLike =
       unread?: true
       isActive?: boolean
     }
+)
 
 export function mobileTerminalThemesEqual(
   left: RuntimeMobileTerminalTheme | null | undefined,
@@ -117,21 +125,6 @@ export function mobileSessionTabsEqual(
   return a.length === b.length && a.every((tab, index) => mobileSessionTabEqual(tab, b[index]))
 }
 
-export function mobileFileTabsReadSameDocument(
-  a: Pick<
-    Extract<MobileSessionTabLike, { type: 'file' }>,
-    'relativePath' | 'diffSource' | 'oldPath'
-  >,
-  b: Pick<
-    Extract<MobileSessionTabLike, { type: 'file' }>,
-    'relativePath' | 'diffSource' | 'oldPath'
-  >
-): boolean {
-  return (
-    a.relativePath === b.relativePath && a.diffSource === b.diffSource && a.oldPath === b.oldPath
-  )
-}
-
 function mobileSessionTabEqual(
   a: MobileSessionTabLike,
   b: MobileSessionTabLike | undefined
@@ -141,7 +134,8 @@ function mobileSessionTabEqual(
     a.type !== b.type ||
     a.id !== b.id ||
     a.title !== b.title ||
-    a.isActive !== b.isActive
+    a.isActive !== b.isActive ||
+    !tabReferencesEqual(a.tabReference, b.tabReference)
   ) {
     return false
   }

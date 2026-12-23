@@ -2,9 +2,14 @@ import type { AppState } from '@/store/types'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import { getTerminalTabOwnerWorktreeIds } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import { hostSessionTabMappingRevision } from '../web-session-tabs-sync/state'
+import { findPage } from '@/store/slices/browser/pages/browser-page-records'
 import { mountedTerminalTabEntries } from '../hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import { ACTIVE_OWNER_FIELDS, OWNER_FIELDS, sameCatalogOwnership } from './catalog-owner-equality'
 import type { MobileSessionPublicationInputs } from './types'
+import {
+  browserPageReferenceHandleRecordsEqual,
+  browserPageReferenceHandlesEqual
+} from './mobile-session-browser-handles'
 
 export { ACTIVE_OWNER_FIELDS, OWNER_FIELDS }
 
@@ -120,6 +125,27 @@ export function collectDirtyMobileSessionWorkspaces(
     }
     for (const tabId of changes.keys) {
       addTerminalTabOwners(dirty, after, tabId)
+    }
+  }
+  if (
+    before.remoteBrowserPageHandlesByPageId !== after.remoteBrowserPageHandlesByPageId &&
+    !browserPageReferenceHandleRecordsEqual(
+      before.remoteBrowserPageHandlesByPageId,
+      after.remoteBrowserPageHandlesByPageId
+    )
+  ) {
+    for (const pageId of new Set([
+      ...Object.keys(before.remoteBrowserPageHandlesByPageId),
+      ...Object.keys(after.remoteBrowserPageHandlesByPageId)
+    ])) {
+      if (
+        !browserPageReferenceHandlesEqual(
+          before.remoteBrowserPageHandlesByPageId[pageId],
+          after.remoteBrowserPageHandlesByPageId[pageId]
+        )
+      ) {
+        addPresent(dirty, findPage(after.browserPagesByWorkspace, pageId)?.worktreeId)
+      }
     }
   }
   if (

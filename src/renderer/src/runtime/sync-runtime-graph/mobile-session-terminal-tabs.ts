@@ -124,6 +124,15 @@ export function buildMobileTerminalSurfaceTabs(
         ? { generatedTitle: terminal.generatedTitle.trim() }
         : {}),
       parentTabId: terminal.id,
+      ...(unifiedTabId
+        ? {
+            tabReference: {
+              unifiedTabId,
+              kind: 'terminal' as const,
+              terminalTabId: terminal.id
+            }
+          }
+        : {}),
       leafId,
       ptyId,
       ...(terminal.startupCwd ? { startupCwd: terminal.startupCwd } : {}),

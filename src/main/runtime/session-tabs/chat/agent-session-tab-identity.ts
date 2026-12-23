@@ -31,6 +31,19 @@ export function resolveChatTabActivation(
   )
 }
 
+function withMatchingChatReference(
+  row: Extract<RuntimeMobileSessionTabsSnapshot['tabs'][number], { type: 'agent-session' }>
+) {
+  if (
+    !row.tabReference ||
+    (row.tabReference.unifiedTabId === row.id && row.tabReference.orcaSessionId === row.sessionId)
+  ) {
+    return row
+  }
+  const { tabReference: _ref, tabReferenceSource: _src, ...withoutReference } = row
+  return withoutReference
+}
+
 /** Reject predecessor focus claims; reconstruct the committed surface passively. */
 export function reconcileChatTabIdentities(
   snapshot: RuntimeMobileSessionTabsSnapshot,
@@ -80,11 +93,23 @@ export function reconcileChatTabIdentities(
     }
     removed.add(tab.id)
     if (current && isReopenedChatTabId(current) && !listed.has(current)) {
-      const live = prior.get(tab.sessionId)
-      replacements.set(
-        current,
-        live?.id === current ? live : { ...tab, id: current, isActive: false }
+      const live = existing?.tabs.find(
+        (
+          candidate
+        ): candidate is Extract<
+          RuntimeMobileSessionTabsSnapshot['tabs'][number],
+          { type: 'agent-session' }
+        > =>
+          candidate.type === 'agent-session' &&
+          candidate.id === current &&
+          candidate.sessionId === tab.sessionId
       )
+      if (live) {
+        replacements.set(current, withMatchingChatReference(live))
+      } else {
+        const { tabReference: _ref, tabReferenceSource: _src, ...rest } = tab
+        replacements.set(current, { ...rest, id: current, isActive: false })
+      }
     }
     return false
   })
