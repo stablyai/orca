@@ -14,17 +14,31 @@ import { taskListStorage, taskStreamStorage } from '../screen-state/task-query-s
 // or remount within STREAM_FRESH_MS detects stale widened snapshots before skipping reads.
 const streamSnapshotSources = new WeakMap<QueryClient, Map<string, string>>()
 
+function streamSnapshotSourcesOf(queryClient: QueryClient): Map<string, string> {
+  let map = streamSnapshotSources.get(queryClient)
+  if (!map) {
+    const entries = new Map<string, string>()
+    streamSnapshotSources.set(queryClient, entries)
+    queryClient.getQueryCache().subscribe((event) => {
+      if (event.type === 'removed') {
+        entries.delete(event.query.queryHash)
+      }
+    })
+    map = entries
+  }
+  return map
+}
+
 export function recordStreamSnapshotSource(
   queryClient: QueryClient,
   queryHash: string,
   sourceSignature: string
 ): void {
-  let map = streamSnapshotSources.get(queryClient)
-  if (!map) {
-    map = new Map()
-    streamSnapshotSources.set(queryClient, map)
+  if (!queryClient.getQueryCache().get(queryHash)) {
+    streamSnapshotSources.get(queryClient)?.delete(queryHash)
+    return
   }
-  map.set(queryHash, sourceSignature)
+  streamSnapshotSourcesOf(queryClient).set(queryHash, sourceSignature)
 }
 
 export function readStreamSnapshotSource(
