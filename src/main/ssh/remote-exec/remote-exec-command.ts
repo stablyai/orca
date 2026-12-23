@@ -22,6 +22,7 @@ const MAX_EXEC_OUTPUT_CHARS = 1024 * 1024
 
 type ExecCommandOptions = SshExecOptions & {
   timeoutMs?: number
+  beforeDispatch?: () => void
   // Log stderr separately: zero-exit probes can need diagnostics, but mixing them into stdout could match probe tokens or OpenSSH noise.
   onStderr?: (stderr: string) => void
   /** Streamed into the command's stdin, then EOF. A read error terminates the command. */
@@ -166,7 +167,13 @@ async function execCommandOnce(
   command: string,
   options?: ExecCommandOptions
 ): Promise<string> {
-  const { timeoutMs = EXEC_TIMEOUT_MS, onStderr, stdin, ...execOptions } = options ?? {}
+  const {
+    timeoutMs = EXEC_TIMEOUT_MS,
+    onStderr,
+    stdin,
+    beforeDispatch,
+    ...execOptions
+  } = options ?? {}
   const signal = options?.signal
   if (signal?.aborted) {
     throw createSshOperationAbortError()
@@ -177,6 +184,7 @@ async function execCommandOnce(
   const fence = execOptions.wrapCommand === false ? null : buildPosixStdoutFence(command, 'SSH')
   const readPayload = (stdout: string): string => fence?.readStdout(stdout) ?? stdout
   let channel: RemoteCommandChannel
+  beforeDispatch?.()
   try {
     // Use closed stdin only when no input will be piped.
     channel =

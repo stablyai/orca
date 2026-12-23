@@ -165,15 +165,14 @@ export function wakeManagedOrcadUnlessCrashLooping(
   environmentId: string,
   hostLabel: string,
   slot: ManagedOrcadSlot,
-  onStarting?: () => void,
-  beforeLaunch?: () => void
+  onStarting?: () => void
 ): Promise<BrakedWake> {
   // Queued wakes must see the failure an earlier wake just recorded; the epoch is the caller's.
   const epoch = brake.resetEpoch(environmentId)
   const prior = wakes.get(environmentId)
   const wake = (async () => {
     await prior?.catch(() => {})
-    return wakeUnlessEngaged(environmentId, epoch, hostLabel, slot, onStarting, beforeLaunch)
+    return wakeUnlessEngaged(environmentId, epoch, hostLabel, slot, onStarting)
   })()
   wakes.set(environmentId, wake)
   void wake
@@ -191,8 +190,7 @@ async function wakeUnlessEngaged(
   epoch: number,
   hostLabel: string,
   slot: ManagedOrcadSlot,
-  onStarting?: () => void,
-  beforeLaunch?: () => void
+  onStarting?: () => void
 ): Promise<BrakedWake> {
   if (brake.engaged(environmentId) && (await latchedRunEndedWithoutCrash(environmentId, slot))) {
     brake.forget(environmentId)
@@ -202,10 +200,11 @@ async function wakeUnlessEngaged(
   try {
     // The brake refuses only a new launch, at the decision itself; live servers are reported as they are.
     const { wakeStoppedManagedOrcad } = await import('./orcad-managed-wake')
-    const wake = await wakeStoppedManagedOrcad(slot, onStarting, () => {
-      beforeLaunch?.()
-      return !brake.engaged(environmentId)
-    })
+    const wake = await wakeStoppedManagedOrcad(
+      slot,
+      onStarting,
+      () => !brake.engaged(environmentId)
+    )
     if (wake.outcome === 'launch-refused') {
       return {
         outcome: 'crash-loop',

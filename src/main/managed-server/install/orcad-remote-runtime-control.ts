@@ -16,12 +16,12 @@ import {
   type OrcadReadinessParse
 } from './orcad-remote-launch'
 import {
-  hasWindowsOrcadLaunchReport,
   readWindowsOrcadLaunchReport,
   readWindowsOrcadSlotRuntime,
   readWindowsOrcadSlotEntry,
   windowsOrcadLaunchCommand,
-  windowsOrcadLaunchRuntimeCommand
+  windowsOrcadLaunchRuntimeCommand,
+  windowsLaunchReportOutput
 } from './orcad-remote-launch-windows'
 import {
   ORCAD_READINESS_WAIT_MAX_SECONDS,
@@ -58,6 +58,7 @@ export type OrcadRemoteExecTarget = {
   conn: OrcadHostTransport
   host: RemoteHostPlatform
   signal?: AbortSignal
+  beforeLaunchDispatch?: () => void
   /** Locates the runtime store for host-record scripts; required on Windows, unused elsewhere. */
   remoteHome?: string
 }
@@ -70,26 +71,24 @@ export async function execOrcadRemote(
   beforeDispatch?: () => void
 ): Promise<string> {
   const fence = currentOrcadFence()
-  const run = (line: string): Promise<string> =>
+  const run = (line: string, guard?: () => void): Promise<string> =>
     execCommand(target.conn, line, {
       wrapCommand: target.host.commandDialect !== 'powershell',
-      signal
+      signal,
+      beforeDispatch: guard
     })
   try {
     if (!fence) {
-      beforeDispatch?.()
-      return await run(command)
+      return await run(command, beforeDispatch)
     }
     if (!isWindowsRemoteHost(target.host)) {
-      beforeDispatch?.()
-      return await run(`${posixOrcadFenceGuard(fence)} ${command}`)
+      return await run(`${posixOrcadFenceGuard(fence)} ${command}`, beforeDispatch)
     }
     // Host ops check ownership internally; other commands need a preceding check.
     if (!command.includes(ORCAD_WINDOWS_FENCE_ARG) && target.remoteHome) {
       await run(orcadWindowsHomeOpCommand(target.host, target.remoteHome, 'fence-check', []))
     }
-    beforeDispatch?.()
-    return await run(command)
+    return await run(command, beforeDispatch)
   } catch (error) {
     if (isUnconfirmedSshCommandTermination(error)) {
       throw error
@@ -186,11 +185,17 @@ export async function launchOrcadAndAwaitReadiness(
     )
     const slotRuntime = readWindowsOrcadSlotRuntime(slotAnswer)
     const slotEntry = readWindowsOrcadSlotEntry(slotAnswer, target.host, spec.remoteInstallDir)
-    target.onLaunchOwnership?.('launched')
     readWindowsOrcadLaunchReport(
       await windowsLaunchReportOutput(
-        target,
-        windowsOrcadLaunchCommand(target.host, spec, slotRuntime, slotEntry)
+        execOrcadRemote(
+          target,
+          windowsOrcadLaunchCommand(target.host, spec, slotRuntime, slotEntry),
+          target.signal,
+          () => {
+            target.beforeLaunchDispatch?.()
+            target.onLaunchOwnership?.('launched')
+          }
+        )
       )
     )
   } else {
@@ -205,7 +210,12 @@ export async function launchOrcadAndAwaitReadiness(
     )
     let launchOutput: string
     try {
-      launchOutput = await execOrcadRemote(target, launchCommand)
+      launchOutput = await execOrcadRemote(
+        target,
+        launchCommand,
+        target.signal,
+        target.beforeLaunchDispatch
+      )
     } catch (error) {
       if (
         isSshCommandExitError(error) &&
@@ -307,20 +317,4 @@ export async function launchOrcadAndAwaitReadiness(
     throw lastWaitError
   }
   return reusedIncumbent ? { ...last, reusedIncumbent: true } : last
-}
-
-/** The launcher writes its report before exiting nonzero, so a failed launch still names its cause. */
-async function windowsLaunchReportOutput(
-  target: OrcadRemoteExecTarget,
-  command: string
-): Promise<string> {
-  try {
-    return await execOrcadRemote(target, command)
-  } catch (error) {
-    // Without a report the command error carries the better diagnostic.
-    if (isSshCommandExitError(error) && hasWindowsOrcadLaunchReport(error.stdout)) {
-      return error.stdout
-    }
-    throw error
-  }
 }

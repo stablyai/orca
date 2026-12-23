@@ -155,10 +155,10 @@ async function wakeAfterPrior(
       if (!active) {
         return { outcome: 'not-activated' }
       }
-      const identity = await resolveOrcadSlotIdentity(options, active)
       if (!mayLaunch()) {
         return { outcome: 'launch-refused' }
       }
+      const identity = await resolveOrcadSlotIdentity(options, active)
       onStarting()
       return { outcome: 'started', readiness: await ensureOrcadSlotServing(options, identity) }
     },

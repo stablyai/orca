@@ -10,15 +10,28 @@ const host = vi.hoisted(
   (): {
     readinessFailure: Error
     reads: number
+    launches: number
     /** Set: the launch reused this live orcad, readiness answers ready, and its metadata read throws this. */
     reused: { readyLine: string; metadataFailure: Error } | null
     metadataReads: number
-  } => ({ readinessFailure: new Error('unset'), reads: 0, reused: null, metadataReads: 0 })
+  } => ({
+    readinessFailure: new Error('unset'),
+    reads: 0,
+    launches: 0,
+    reused: null,
+    metadataReads: 0
+  })
 )
 vi.mock('../../ssh/remote-exec/remote-exec-command', async (original) => ({
   ...(await original<typeof ExecModule>()),
-  execCommand: async (_conn: unknown, command: string) => {
+  execCommand: async (
+    _conn: unknown,
+    command: string,
+    options?: { beforeDispatch?: () => void }
+  ) => {
+    options?.beforeDispatch?.()
     if (command.includes('nohup')) {
+      host.launches++
       return host.reused ? 'ORCAD_LAUNCH_REUSED\n1\n' : 'ORCAD_LAUNCH_SPAWNED\n4242\n'
     }
     if (command.includes('orcad_readiness_polls')) {
@@ -47,6 +60,7 @@ beforeEach(() => {
   now = START
   vi.setSystemTime(now)
   host.reads = 0
+  host.launches = 0
   host.metadataReads = 0
   host.reused = null
 })
@@ -54,11 +68,18 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function launch(sleeps: number[]): ReturnType<typeof launchOrcadAndAwaitReadiness> {
+function launch(
+  sleeps: number[],
+  options?: {
+    orcadLaunchEnv: OrcadHostTransport['orcadLaunchEnv']
+    beforeLaunchDispatch: () => void
+  }
+): ReturnType<typeof launchOrcadAndAwaitReadiness> {
   return launchOrcadAndAwaitReadiness(
     {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mocked execCommand answers every command.
-      conn: {} as OrcadHostTransport,
+      conn: { orcadLaunchEnv: options?.orcadLaunchEnv } as OrcadHostTransport,
+      beforeLaunchDispatch: options?.beforeLaunchDispatch,
       host: getRemoteHostPlatform('linux-x64'),
       readinessTimeoutMs: 180_000,
       // The wait's clock moves only when it sleeps.
@@ -81,6 +102,26 @@ function launch(sleeps: number[]): ReturnType<typeof launchOrcadAndAwaitReadines
 }
 
 describe('orcad readiness wait after a launch', () => {
+  it('does not launch if the connection changes during launch environment setup', async () => {
+    const disconnected = new Error('Disconnected while preparing to launch.')
+    host.readinessFailure = new TransportRefusedError('The WSL distro d isn’t running.')
+    let disconnectedDuringSetup = false
+    await expect(
+      launch([], {
+        orcadLaunchEnv: async () => {
+          disconnectedDuringSetup = true
+          return []
+        },
+        beforeLaunchDispatch: () => {
+          if (disconnectedDuringSetup) {
+            throw disconnected
+          }
+        }
+      })
+    ).rejects.toBe(disconnected)
+    expect(host.launches).toBe(0)
+  })
+
   it('ends on the first refused read instead of retrying until the startup deadline', async () => {
     const refused = new TransportRefusedError('The WSL distro d isn’t running.')
     host.readinessFailure = refused

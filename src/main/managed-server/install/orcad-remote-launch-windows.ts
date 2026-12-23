@@ -25,6 +25,7 @@ import {
   ORCAD_WINDOWS_PROCESS_FILENAME
 } from './orcad-remote-host-support'
 import { orcadManagedLaunchEnv, type OrcadLaunchSpec } from './orcad-remote-launch'
+import { isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
 import { ORCAD_WINDOWS_LAUNCH_REFUSED_CODE } from '../../orcad/diagnostics/orcad-host-unavailable'
 
 export class OrcadWindowsLaunchRefusedError extends Error {
@@ -111,7 +112,7 @@ export function windowsOrcadLaunchCommand(
   ])
 }
 
-export function hasWindowsOrcadLaunchReport(output: string): boolean {
+function hasWindowsOrcadLaunchReport(output: string): boolean {
   return parseWindowsBreakawayLaunchReport(ORCAD_WINDOWS_BREAKAWAY_CONTRACT, output) !== null
 }
 
@@ -132,4 +133,17 @@ export function readWindowsOrcadLaunchReport(output: string): number {
     )
   }
   throw new Error("orcad's Windows launcher did not start the candidate: no launch report.")
+}
+
+/** The launcher writes its report before exiting nonzero, so a failed launch still names its cause. */
+export async function windowsLaunchReportOutput(output: Promise<string>): Promise<string> {
+  try {
+    return await output
+  } catch (error) {
+    // Without a report the command error carries the better diagnostic.
+    if (isSshCommandExitError(error) && hasWindowsOrcadLaunchReport(error.stdout)) {
+      return error.stdout
+    }
+    throw error
+  }
 }

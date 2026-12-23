@@ -12,6 +12,7 @@ import { holdWslForSshUpgrade } from '../../wsl/execution/wsl-ssh-upgrade-hold'
 import { wakeAlreadyActiveOrcad } from './orcad-already-active-wake'
 import { getRuntimeEnvironmentTransportGeneration } from '../../ipc/runtime-environments/connections/runtime-environment-transport-generation'
 import { forgetManagedOrcadAutomaticFailures } from './orcad-managed-loaded-state'
+import { getOrcadUpdateTransportRepair } from './orcad-update-transport-repair'
 import {
   clearManagedOrcadUpdateDeferral,
   recordManagedOrcadUpdateDeferral
@@ -205,13 +206,17 @@ export async function runManagedOrcadUpdate(
     args.checkConnection?.()
     const started =
       alreadyActive &&
-      (await wakeAlreadyActiveOrcad(slot, managed, () => {
-        args.checkConnection?.()
-        transportGeneration = getRuntimeEnvironmentTransportGeneration(environment.id)
-      }))
-    if (started) {
-      args.onTransportChanged?.(environment.id, transportGeneration)
-    }
+      (await wakeAlreadyActiveOrcad(
+        {
+          ...slot,
+          beforeLaunchDispatch: () => {
+            args.checkConnection?.()
+            transportGeneration = getRuntimeEnvironmentTransportGeneration(environment.id)
+            args.onTransportChanged?.(environment.id, transportGeneration)
+          }
+        },
+        managed
+      ))
     args.checkConnection?.()
     const readiness = await probeManagedOrcadReadiness(
       context,
@@ -229,7 +234,8 @@ export async function runManagedOrcadUpdate(
     if (updated.pairingRevision !== environment.pairingRevision) {
       args.onTransportChanged?.(environment.id, transportGeneration)
     }
-    if (started || result.outcome !== 'already-active') {
+    if (started || !alreadyActive || getOrcadUpdateTransportRepair(userDataPath, environment.id)) {
+      args.checkConnection?.()
       await followLaunchedServerPort(userDataPath, environment.id)
     }
     return {

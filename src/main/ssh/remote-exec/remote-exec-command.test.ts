@@ -2,6 +2,10 @@ import { EventEmitter } from 'node:events'
 import { expect, it, vi } from 'vitest'
 import type { RemoteCommandChannel } from '../../managed-server/install/remote-install-transport'
 import { execCommand, sshCommandExitError } from './remote-exec-command'
+import {
+  REMOTE_COMMAND_DECODER_UNAVAILABLE,
+  REMOTE_COMMAND_DECODER_UNAVAILABLE_EXIT
+} from './ssh-posix-command-wrapper'
 
 it('keeps UTF-8 characters that SSH packets split', async () => {
   const channel = Object.assign(new EventEmitter(), {
@@ -41,4 +45,34 @@ it('quotes a long command by its start and length so the host output stays reada
   expect(sshCommandExitError('cat record.json', 2, '').message).toBe(
     'Command "cat record.json" failed (exit 2): '
   )
+})
+
+it('does not dispatch an uncompressed retry after the connection changes', async () => {
+  const disconnected = new Error('Disconnected while the SSH command was opening.')
+  const channel = Object.assign(new EventEmitter(), {
+    stderr: new EventEmitter(),
+    close: () => {}
+  })
+  let firstAttemptOpened = false
+  const conn = {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: execCommand only uses the channel's events and close().
+    exec: vi.fn(async () => channel as unknown as RemoteCommandChannel),
+    usesSystemSshTransport: () => false
+  }
+  const result = execCommand(conn, 'start orcad', {
+    wrapCommand: false,
+    beforeDispatch: () => {
+      if (firstAttemptOpened) {
+        throw disconnected
+      }
+    }
+  })
+  const rejected = expect(result).rejects.toBe(disconnected)
+  await vi.waitFor(() => expect(conn.exec).toHaveBeenCalled())
+  firstAttemptOpened = true
+  channel.stderr.emit('data', Buffer.from(REMOTE_COMMAND_DECODER_UNAVAILABLE))
+  channel.emit('close', REMOTE_COMMAND_DECODER_UNAVAILABLE_EXIT)
+
+  await rejected
+  expect(conn.exec).toHaveBeenCalledTimes(1)
 })
