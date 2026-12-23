@@ -21,12 +21,22 @@ import {
 } from '../kit/MobileNativeChatStatusCard'
 import { MONO_SIZE, scaledType } from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatEventSheet } from '../messages/MobileNativeChatEventSheet'
+import { MobileNativeChatLongPressContent } from '../message-content/MobileNativeChatLongPressContent'
 import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
 
 /** Words this short read as a card's heading. */
 const HEADING = 44
-/** Words this long may be cut on a phone, so they open in full. */
-const LONG = 110
+/** Letters that surely fit one row of a narrow phone. */
+const NARROW = 34
+
+/** Whether a line's three rows may cut the words: counted on a narrow phone, wide scripts as two. */
+function mayClip(text: string, fontScale: number): boolean {
+  const rows = text
+    .split('\n')
+    .map((part) => part.length + (part.match(/[\u2e80-\uffef]/g)?.length ?? 0))
+    .reduce((total, width) => total + Math.max(1, Math.ceil((width * fontScale) / NARROW)), 0)
+  return rows > 3
+}
 
 export type MobileNativeChatNoticeCardProps = {
   icon: LucideIcon
@@ -65,9 +75,9 @@ export function MobileNativeChatNoticeCard({
   // A heading takes no full stop.
   const heading = text.length > HEADING ? text : text.replace(/[.。]$/u, '')
   const line = <Icon size={NOTIFICATION_MARK} strokeWidth={2} color={ink} />
-  const show = details || text.length > LONG ? () => setOpen(true) : undefined
+  const show = details || (!action && mayClip(text, fontScale)) ? () => setOpen(true) : undefined
   return (
-    <View>
+    <MobileNativeChatLongPressContent onLongPress={onLongPress} style={undefined}>
       {action ? (
         <MobileNativeChatCard
           icon={<Icon size={CHAT_CARD_ICON} strokeWidth={2} color={ink} />}
@@ -116,7 +126,7 @@ export function MobileNativeChatNoticeCard({
           ) : null}
         </MobileNativeChatEventSheet>
       ) : null}
-    </View>
+    </MobileNativeChatLongPressContent>
   )
 }
 

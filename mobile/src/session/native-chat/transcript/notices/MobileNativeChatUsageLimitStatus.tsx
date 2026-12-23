@@ -21,6 +21,7 @@ import {
   MobileNativeChatNotificationRow,
   NOTIFICATION_MARK
 } from '../kit/MobileNativeChatNotificationRow'
+import { MobileNativeChatLongPressContent } from '../message-content/MobileNativeChatLongPressContent'
 import { mobileNativeChatToneInk } from '../kit/MobileNativeChatStatusCard'
 import {
   nativeChatUsageLimitClock,
@@ -143,14 +144,16 @@ export function MobileNativeChatUsageLimitCard({
   const waits =
     !continuesItself && (auto !== null || switchAccount !== null || continueNow !== null)
   const hasSheet = hasDetails || auto !== null || (continuesItself && switchAccount !== null)
+  const refused = failed && !toast ? failedText : null
   const line = (
     <MobileNativeChatNotificationRow
       leading={mark(NOTIFICATION_MARK)}
       title={title}
       preview={
-        continuesItself && waiting && clock
+        refused ??
+        (continuesItself && waiting && clock
           ? t('chat.usageLimit.continuesAt', 'Continues at {{time}}', { time: clock })
-          : meta
+          : meta)
       }
       onPress={hasSheet ? sheet.show : undefined}
       onLongPress={hasSheet ? onLongPress : undefined}
@@ -159,35 +162,41 @@ export function MobileNativeChatUsageLimitCard({
   )
   return (
     <View role="group" aria-label={title} accessibilityLiveRegion="polite">
-      <MobileNativeChatCard
-        icon={mark(CHAT_CARD_ICON)}
-        title={title}
-        text={failed && !toast ? failedText : meta}
-        later={{ label: title, icon: mark(NOTIFICATION_MARK) }}
-        onOpen={hasSheet ? sheet.show : undefined}
-        actions={[
-          continueNow
-            ? { label: t('common.continue', 'Continue'), onPress: continueNow }
-            : auto !== null &&
-              !autoOn && {
-                label: clock
-                  ? t('chat.usageLimit.continueAt', 'Continue at {{time}}', { time: clock })
-                  : t('chat.usageLimit.continueOnReset', 'Continue when it resets'),
-                pending: auto.autoContinuePending !== null,
-                disabled: !settable,
-                onPress: () => flip(true)
-              },
-          switchAccount && {
-            label: t('chat.usageLimit.switchAccount', 'Switch account'),
-            onPress: switchAccount
-          }
-        ]}
-        // Nothing to press: it goes on by itself, or there is no way round it here.
-        settled={waits ? null : line}
-        fontScale={fontScale}
-      />
+      <MobileNativeChatLongPressContent onLongPress={onLongPress} style={undefined}>
+        <MobileNativeChatCard
+          icon={mark(CHAT_CARD_ICON)}
+          title={title}
+          text={refused ?? meta}
+          later={{ label: title, icon: mark(NOTIFICATION_MARK) }}
+          onOpen={hasSheet ? sheet.show : undefined}
+          actions={[
+            continueNow
+              ? { label: t('common.continue', 'Continue'), onPress: continueNow }
+              : auto !== null &&
+                !autoOn && {
+                  label: clock
+                    ? t('chat.usageLimit.continueAt', 'Continue at {{time}}', { time: clock })
+                    : t('chat.usageLimit.continueOnReset', 'Continue when it resets'),
+                  pending: auto.autoContinuePending !== null,
+                  disabled: !settable,
+                  onPress: () => flip(true)
+                },
+            switchAccount && {
+              label: t('chat.usageLimit.switchAccount', 'Switch account'),
+              onPress: switchAccount
+            }
+          ]}
+          // Nothing to press: it goes on by itself, or there is no way round it here.
+          settled={waits ? null : line}
+          fontScale={fontScale}
+        />
+      </MobileNativeChatLongPressContent>
       {hasSheet ? (
-        <MobileNativeChatDetailsSheet sheet={sheet} title={title} subtitle={meta ?? undefined}>
+        <MobileNativeChatDetailsSheet
+          sheet={sheet}
+          title={title}
+          subtitle={refused ?? meta ?? undefined}
+        >
           {auto || switchAccount ? (
             <MobileNativeChatSheetGroups>
               <ListGroup>

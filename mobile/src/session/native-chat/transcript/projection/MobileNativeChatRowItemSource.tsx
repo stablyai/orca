@@ -4,7 +4,10 @@ import {
   type NativeChatTurnDiff
 } from '../../../../../../src/shared/native-chat/tools/native-chat-turn-diffs'
 import { MobileNativeChatTurnDiffRollup } from '../tool-results/MobileNativeChatTurnDiffRollup'
-import { MobileNativeChatRowAtContext } from '../kit/mobile-native-chat-open-cards'
+import {
+  MobileNativeChatCardRowContext,
+  useMobileNativeChatCardRow
+} from '../kit/mobile-native-chat-open-cards'
 import { memo, useContext, useMemo, type ComponentProps } from 'react'
 import { View, type ViewStyle } from 'react-native'
 import {
@@ -88,6 +91,7 @@ export const MobileNativeChatRowContent = memo(function MobileNativeChatRowConte
     }
   }, [source])
   const { message } = props
+  const cardRow = useMobileNativeChatCardRow(message.timestamp ?? 0)
   // Mail a request card already shows draws nothing, so it keeps no gap either.
   const folded = useMobileFoldedIntoBotRequest(
     message.role === 'user' || message.agentStart ? message.from : undefined
@@ -122,7 +126,7 @@ export const MobileNativeChatRowContent = memo(function MobileNativeChatRowConte
         <MobileNativeChatTimeStamp fontScale={props.fontScale ?? 1} />
         <MobileNativeChatQuietTurnContext.Provider value={quietTurn}>
           <MobileNativeChatImageRowContext.Provider value={props.rowKey ?? props.message.id}>
-            <MobileNativeChatRowAtContext value={message.timestamp ?? 0}>
+            <MobileNativeChatCardRowContext value={cardRow}>
               <MobileNativeChatMessage
                 {...props}
                 foldedIntoRequest={folded}
@@ -135,7 +139,7 @@ export const MobileNativeChatRowContent = memo(function MobileNativeChatRowConte
                   ) : undefined
                 }
               />
-            </MobileNativeChatRowAtContext>
+            </MobileNativeChatCardRowContext>
           </MobileNativeChatImageRowContext.Provider>
         </MobileNativeChatQuietTurnContext.Provider>
       </View>

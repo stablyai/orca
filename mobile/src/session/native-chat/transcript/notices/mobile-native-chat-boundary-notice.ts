@@ -1,3 +1,4 @@
+import { ANTIGRAVITY_VERIFICATION_REQUIRED } from '../../../../../../src/shared/agent-accounts/antigravity/antigravity-account-verification'
 import { nativeChatBotCardOf } from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
 import type { NativeChatBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
 import {
@@ -65,10 +66,11 @@ export function mobileNativeChatNoticeDrawsLine(
   if (notice.automationResult) {
     return true
   }
-  // These have a fix to press: Sign in, Continue, Switch account.
+  // These have a fix to press: Sign in, Continue, Switch account, Verify.
   const card =
     readWholeAgentSessionFailureFact(notice.failure)?.kind === 'notSignedIn' ||
     notice.usageLimitTurnItemId !== undefined ||
-    notice.orcaStop !== undefined
+    notice.orcaStop !== undefined ||
+    notice.text === ANTIGRAVITY_VERIFICATION_REQUIRED
   return !card && nativeChatNoticeLook(notice, messageId).kind === 'line'
 }

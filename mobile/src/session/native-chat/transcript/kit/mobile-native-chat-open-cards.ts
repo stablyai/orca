@@ -5,6 +5,8 @@ import {
   useCallback,
   useContext,
   useLayoutEffect,
+  useMemo,
+  useRef,
   useSyncExternalStore
 } from 'react'
 
@@ -55,8 +57,23 @@ export function createMobileNativeChatOpenCards(): MobileNativeChatOpenCards {
   }
 }
 
-/** When the row a card draws in was written, which orders the cards. */
-export const MobileNativeChatRowAtContext = createContext(0)
+/** The transcript row a card draws in: when it was written, which orders the cards, and whether it is
+ *  still mounted. */
+export type MobileNativeChatCardRow = { at: number; mounted: { current: boolean } }
+
+export const MobileNativeChatCardRowContext = createContext<MobileNativeChatCardRow | null>(null)
+
+export function useMobileNativeChatCardRow(at: number): MobileNativeChatCardRow {
+  const mounted = useRef(true)
+  useLayoutEffect(() => {
+    mounted.current = true
+    // Runs before the row's own children are taken down.
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  return useMemo(() => ({ at, mounted }), [at])
+}
 
 const NEVER = (): (() => void) => () => {}
 
@@ -66,7 +83,8 @@ export function useMobileNativeChatNewestCard(
   key: string | undefined,
   waits: boolean
 ): boolean {
-  const at = useContext(MobileNativeChatRowAtContext)
+  const row = useContext(MobileNativeChatCardRowContext)
+  const at = row?.at ?? 0
   useLayoutEffect(() => {
     if (!cards || key === undefined) {
       return
@@ -76,7 +94,13 @@ export function useMobileNativeChatNewestCard(
     } else {
       cards.close(key)
     }
-  }, [cards, key, at, waits])
+    return () => {
+      // Gone while its row stays: something else draws there now. A row out of the window keeps its place.
+      if (row?.mounted.current !== false) {
+        cards.close(key)
+      }
+    }
+  }, [cards, key, at, row, waits])
   const read = useCallback(
     () => !cards || key === undefined || cards.newest() === key,
     [cards, key]
