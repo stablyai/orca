@@ -47,6 +47,8 @@ export type ManagedRuntime = {
   prepare?(folder: string, pin: ManagedRuntimePin): Promise<void>
   /** A version something besides launch resolution still runs, e.g. a saved settings path; reclaim keeps it. */
   retained?(): string | null
+  /** Told once a release is published, a same-version repair over the same path included. */
+  published?(): void
 }
 
 /** A managed runtime that is an agent CLI, and where its command sits in a release. */

@@ -39,6 +39,13 @@ const SIGN_IN_MS = 5 * 60_000
 
 // Each result keeps the launch it checked, so a sign-in chosen from it runs only on that launch.
 const lastHealth = new Map<CustomAcpAgentId, { health: CustomAcpAgentHealth; launch: string }>()
+let lastCheckedAt = 0
+
+/** Unique and increasing, so two checks begun in the same millisecond still order. */
+function nextCheckedAt(): number {
+  lastCheckedAt = Math.max(Date.now(), lastCheckedAt + 1)
+  return lastCheckedAt
+}
 
 /** A check that started earlier never replaces a later one's result. */
 function rememberHealth(health: CustomAcpAgentHealth, launch: string): void {
@@ -84,24 +91,28 @@ function terminalCommandLine(command: string, args: string[], env: Record<string
   return `env ${buildShellCommandFromArgv([...assignments, command, ...args], shell)}`
 }
 
-/** `launch` is the command the check resolved and ran, so the shown sign-in runs that same file. */
+/** The agent's own launch with the method's additions, so the shown sign-in runs as the check did. */
 function authMethod(
   method: AuthMethod,
-  launch: { command: string; prefixArgs: string[] }
+  launch: { command: string; prefixArgs: string[] },
+  agent: Pick<CustomAcpAgent, 'args' | 'env'>
 ): CustomAcpAuthMethod {
   const { command } = launch
   const raw: Record<string, unknown> = method
   let terminal: CustomAcpAuthMethod['terminal']
   if (raw.type === 'terminal') {
     const own = Array.isArray(raw.args) ? raw.args.filter((arg) => typeof arg === 'string') : []
-    const args = [...launch.prefixArgs, ...own]
+    const args = [...launch.prefixArgs, ...agent.args, ...own]
     // Names enter shell syntax, so only plain identifiers are kept.
-    const env = Object.fromEntries(
-      Object.entries(raw.env && typeof raw.env === 'object' ? raw.env : {}).filter(
-        (entry): entry is [string, string] =>
-          typeof entry[1] === 'string' && isValidCustomAcpEnvName(entry[0])
+    const env = {
+      ...agent.env,
+      ...Object.fromEntries(
+        Object.entries(raw.env && typeof raw.env === 'object' ? raw.env : {}).filter(
+          (entry): entry is [string, string] =>
+            typeof entry[1] === 'string' && isValidCustomAcpEnvName(entry[0])
+        )
       )
-    )
+    }
     terminal = { command, args, env, commandLine: terminalCommandLine(command, args, env) }
   }
   return {
@@ -149,7 +160,7 @@ async function checkEntered(
   const generation = gate.generation
   const health: CustomAcpAgentHealth = {
     agent: agentId,
-    checkedAt: Date.now(),
+    checkedAt: nextCheckedAt(),
     spawned: false,
     initialized: false,
     authMethods: [],
@@ -220,7 +231,9 @@ async function checkEntered(
         ...(info.version && { version: info.version })
       }
     }
-    health.authMethods = (initialized.authMethods ?? []).map((method) => authMethod(method, launch))
+    health.authMethods = (initialized.authMethods ?? []).map((method) =>
+      authMethod(method, launch, agent)
+    )
     if (signIn) {
       // The agent may have been changed since its sign-ins were shown; only one it offers now runs.
       if (!health.authMethods.some(({ id }) => id === signIn.methodId)) {

@@ -40,7 +40,7 @@ const EXTRACT_TIMEOUT_MS = 10 * 60_000
 
 export type RuntimeReleaseInstall = {
   agent: string
-  runtime: Pick<ManagedRuntime, 'label' | 'validate' | 'prepare'>
+  runtime: Pick<ManagedRuntime, 'label' | 'validate' | 'prepare' | 'published'>
   root: string
   pin: ManagedRuntimePin
   fetcher?: MainHttpClient['fetch']
@@ -156,6 +156,7 @@ export async function installRuntimeRelease(input: RuntimeReleaseInstall): Promi
     await publishRuntimeRelease(release, folder, previous, signal)
     published = true
     input.commit()
+    input.runtime.published?.()
   } finally {
     // Preserve the displaced copy if a filesystem failure also prevents restoration.
     if (published || !existsSync(previous)) {

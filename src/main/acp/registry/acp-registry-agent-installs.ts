@@ -143,7 +143,9 @@ function installFor(registryId: string, store: SettingsStore): Install {
       release = await acpRegistryRelease(registryId, label, () => true, signal)
     },
     // Custom-agent launches use the saved path, so its release outlives an update settings refused.
-    retained: () => savedAgents(store).find((row) => row.id === agent)?.registry?.version ?? null
+    retained: () => savedAgents(store).find((row) => row.id === agent)?.registry?.version ?? null,
+    // A same-version repair keeps the path, so checks begun before it no longer match.
+    published: () => customAcpLaunchGate(agent, label).noteChange()
   }
   const installation = new ManagedRuntimeInstallation(agent, runtime, {
     dataDirectory: getProfileUserDataPath(),
