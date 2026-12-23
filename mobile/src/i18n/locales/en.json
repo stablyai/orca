@@ -6622,6 +6622,7 @@
       "createLinearIssueFailed": "Failed to create Linear issue",
       "createProviderIssueFailed": "Failed to create {{provider}} issue",
       "createTaskFailed": "Failed to create task",
+      "gitlabInboxSourceUnavailable": "Selected inbox source is unavailable.",
       "loadGitLabTasksFailed": "Failed to load GitLab tasks",
       "loadGitHubTasksFailed": "Failed to load GitHub tasks",
       "loadLinearContextFailed": "Failed to load Linear context",

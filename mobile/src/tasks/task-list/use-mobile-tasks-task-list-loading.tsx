@@ -13,6 +13,11 @@ import { readTaskListRows } from './task-list-read'
 import { readTaskList, taskListParams } from '../screen-state/task-queries'
 import { taskListKey } from '../screen-state/task-query-storage'
 import { useTaskListCache } from './use-task-list-cache'
+import {
+  matchesRemovedTask,
+  planPostMutationListRefresh,
+  type TaskListIdentity
+} from './task-stream-state-match'
 import { recomputeOn } from '../../hooks/recompute-on'
 
 export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
@@ -70,6 +75,7 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
     clearShown,
     cancelRead,
     rememberPageCount,
+    isListShown,
     revalidating,
     rowsReadAt
   } = useTaskListCache(model)
@@ -208,8 +214,10 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
                       current.filter((item) => item.provider === 'github'),
                       snapshot.items,
                       githubRowsPerRepo(repos.length)
-                    ).filter((item) => item.key !== options.left?.key)
-                  : read
+                    ).filter((item) => !options.left || !matchesRemovedTask(item, options.left))
+                  : options.left
+                    ? read.filter((item) => !matchesRemovedTask(item, options.left!))
+                    : read
               )
               setError(snapshot.notice ?? '')
               if (snapshot.github) {
@@ -298,18 +306,43 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
       tasksSupported
     ]
   )
-  const currentLoader = useRef<typeof loadTasks | null>(loadTasks)
+  const activeListRef = useRef<
+    | (TaskListIdentity & {
+        loadTasks: typeof loadTasks
+        items: TaskItem[]
+        params: ReturnType<typeof taskListParams>
+      })
+    | null
+  >(null)
   useLayoutEffect(() => {
-    currentLoader.current = loadTasks
-    return () => {
-      currentLoader.current = null
+    activeListRef.current = {
+      loadTasks,
+      provider,
+      githubKind,
+      githubMode,
+      listsGitHub,
+      appliedQuery,
+      savedRepoKey,
+      items: model.items,
+      params: taskListParams(model, savedRepoKey)
     }
-  }, [loadTasks])
+    return () => {
+      activeListRef.current = null
+    }
+  })
   const captureTaskListRefresh = useCallback((): ((
     left?: TaskItem,
     provider?: TaskProvider
   ) => void) => {
     const generation = client?.getGeneration?.()
+    const captured: TaskListIdentity = {
+      listsGitHub,
+      provider,
+      githubKind,
+      githubMode,
+      appliedQuery,
+      savedRepoKey
+    }
     return (left, mutatedProvider) => {
       const sameConnection =
         clientRef.current === client && client?.getGeneration?.() === generation
@@ -318,17 +351,39 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
         removed: left,
         activeConnection: sameConnection
       })
-      if (!sameConnection) {
+      const activeList = activeListRef.current
+      if (!sameConnection || !activeList) {
         return
       }
-      if (currentLoader.current === loadTasks) {
-        void loadTasks({ silent: true, keepPages: true, left, joinStreams: true })
+      const plan = planPostMutationListRefresh({
+        captured,
+        current: activeList,
+        sameLoader: activeList.loadTasks === loadTasks,
+        shownNow: isListShown(activeList.params),
+        isLoading: unsettledLoadRef.current !== 0,
+        left,
+        mutatedProvider
+      })
+      if (plan.kind === 'reload') {
+        void activeList.loadTasks({ ...plan, joinStreams: true })
       } else {
-        // The user already moved to another tab while the write ran; refresh any newly invalidated streams there.
         void refreshTaskStreams({ join: true })
       }
     }
-  }, [client, clientRef, invalidateTaskStreams, loadTasks, refreshTaskStreams])
+  }, [
+    appliedQuery,
+    client,
+    clientRef,
+    githubKind,
+    githubMode,
+    invalidateTaskStreams,
+    isListShown,
+    listsGitHub,
+    loadTasks,
+    provider,
+    refreshTaskStreams,
+    savedRepoKey
+  ])
   // Abandoning an in-flight load must release its spinners; a successor load in the same commit re-sets them.
   useEffect(
     () => () => {

@@ -426,7 +426,7 @@ function BotItemGroup({
           {more > 0 ? (
             <button
               type="button"
-              disabled={reading}
+              disabled={reading || (!onMoreClosed && listed === items.length)}
               className="self-start py-0.5 pl-8 pr-2 text-xs text-muted-foreground hover:text-foreground"
               onClick={() => void showMore()}
             >

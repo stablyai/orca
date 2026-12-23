@@ -6434,6 +6434,7 @@
       "createLinearIssueFailed": "Linear 이슈를 만들지 못했습니다",
       "createProviderIssueFailed": "{{provider}} 이슈를 만들지 못했습니다",
       "createTaskFailed": "작업을 만들지 못했습니다",
+      "gitlabInboxSourceUnavailable": "선택한 수신함 소스를 사용할 수 없습니다.",
       "loadGitLabTasksFailed": "GitLab 작업을 불러오지 못했습니다",
       "loadGitHubTasksFailed": "GitHub 작업을 불러오지 못했습니다",
       "loadLinearContextFailed": "Linear 컨텍스트를 불러오지 못했습니다",

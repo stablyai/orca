@@ -53,6 +53,19 @@ export async function listRegisteredWorktreeCatalog(
   options: GitWorktreeExecOptions = {},
   fresh = false
 ): Promise<GitWorktreeInfo[]> {
+  return annotateSparseCheckoutStatus(
+    repoPath,
+    await listRegisteredWorktreeGraph(repoPath, options, fresh),
+    options
+  )
+}
+
+/** The verified registrations alone, without a sparse-checkout probe per worktree. */
+export async function listRegisteredWorktreeGraph(
+  repoPath: string,
+  options: GitWorktreeExecOptions = {},
+  fresh = false
+): Promise<GitWorktreeInfo[]> {
   const rows = await (fresh ? listWorktreesStrict : listVisibleWorktreeGraphSharedStrict)(
     repoPath,
     options
@@ -68,7 +81,7 @@ export async function listRegisteredWorktreeCatalog(
       `Git could not confirm the registered repository at ${repoPath}.`
     )
   }
-  return annotateSparseCheckoutStatus(repoPath, rows, options)
+  return rows
 }
 
 async function catalogProvesExternalBareStore(
