@@ -54,7 +54,9 @@ export function RuntimeEnvironmentsPane({
   const [pendingRemove, setPendingRemove] = useState<PublicKnownRuntimeEnvironment | null>(null)
   const remoteServerUpdates = useRemoteServerUpdates()
   const remoteServerUpdatesRunning = useAppStoreKey('remoteServerUpdatesRunning')
+  const remotePairPrefill = useAppStoreKey('remotePairPrefill')
   const refreshRemoteServerUpdates = appStoreActions.refreshRemoteServerUpdates
+  const clearRemotePairPrefill = appStoreActions.clearRemotePairPrefill
   const consumedAddServerIntentSignalRef = useRef(0)
   const {
     environments,
@@ -125,6 +127,23 @@ export function RuntimeEnvironmentsPane({
   // A managed update leaves the server's update entry describing the old build. The store owes the
   // re-check until a running check or update settles, even if Settings closes first.
   const requestRemoteServerUpdatesRecheck = appStoreActions.requestRemoteServerUpdatesRecheck
+  useEffect(() => {
+    if (!remotePairPrefill) {
+      return
+    }
+    setName(remotePairPrefill.name ?? '')
+    setPairingCode(remotePairPrefill.accessLink)
+    setAddServerFailure(null)
+    clearRemotePairPrefill()
+    setDialog('add')
+  }, [
+    clearRemotePairPrefill,
+    remotePairPrefill,
+    setAddServerFailure,
+    setName,
+    setPairingCode,
+    setDialog
+  ])
   useEffect(() => {
     if (
       !addServerIntentSignal ||
@@ -277,7 +296,10 @@ export function RuntimeEnvironmentsPane({
           setPairingCode(value)
           setAddServerFailure(null)
         }}
-        onClose={closeAddServerForm}
+        onClose={() => {
+          clearRemotePairPrefill()
+          closeAddServerForm()
+        }}
         onCloseAutoFocus={restoreAddFocus}
         onSubmit={(allowLoopback) => void addEnvironment(allowLoopback)}
       />

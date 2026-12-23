@@ -54,6 +54,7 @@ import { registerPluginLinkIpcBridge } from '../../components/plugins/declarativ
 import { registerPreflightWslRetryIpcBridge } from '../../runtime/hosts/wsl/preflight-wsl-retry-ipc-bridge'
 import { registerOsMarkdownFileOpenBridge } from './native-app/os-markdown-file-open-bridge'
 import { registerBotDeepLinkIpcBridge } from './bot-deep-link-ipc-bridge'
+import { registerRemotePairDeepLinkIpcBridge } from './remote-pair-deep-link-ipc-bridge'
 import { registerProjectCatalogIpcBridge } from './workspace-catalog/project-catalog-ipc-bridge'
 import { registerRateLimitIpcBridge } from './native-app/rate-limit-ipc-bridge'
 import { registerClaudeAccountSwitchIpcBridge } from '../../lib/provider-accounts/claude-account-switch-ipc-bridge'
@@ -126,21 +127,19 @@ export function installAppLifetimeIpcEvents(): () => void {
     )
   }
   unsubs.push(installBotHostListing(useAppStore, isPairedWebClientWindow()))
-  for (const stop of [
-    window.api.runtime.onOrchestrationSessionWorkersChanged?.(({ sessionId }) =>
-      noteOrchestrationSessionWorkersChanged(null, sessionId)
-    ),
-    window.api.runtime.onPeerMailReturned?.(() =>
-      emitPeerMailReturnedWindowEvent(LOCAL_EXECUTION_HOST_ID)
-    ),
-    window.api.runtime.onMcpServersChanged?.(() =>
-      emitMcpServersChangedWindowEvent(LOCAL_EXECUTION_HOST_ID)
-    )
-  ]) {
-    if (stop) {
-      unsubs.push(stop)
-    }
-  }
+  unsubs.push(
+    ...[
+      window.api.runtime.onOrchestrationSessionWorkersChanged?.(({ sessionId }) =>
+        noteOrchestrationSessionWorkersChanged(null, sessionId)
+      ),
+      window.api.runtime.onPeerMailReturned?.(() =>
+        emitPeerMailReturnedWindowEvent(LOCAL_EXECUTION_HOST_ID)
+      ),
+      window.api.runtime.onMcpServersChanged?.(() =>
+        emitMcpServersChangedWindowEvent(LOCAL_EXECUTION_HOST_ID)
+      )
+    ].filter((stop): stop is () => void => stop !== undefined)
+  )
   unsubs.push(
     window.api.workspaceCleanup.onRunFinished((run) =>
       emitWorkspaceCleanupRunFinishedWindowEvent({ environmentId: null, run })
@@ -210,6 +209,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   registerWorkspaceShortcutIpcBridge(unsubs)
   registerOsMarkdownFileOpenBridge(unsubs)
   registerBotDeepLinkIpcBridge(unsubs)
+  registerRemotePairDeepLinkIpcBridge(unsubs)
   startWindowOwnershipClientSync(unsubs)
   installWindowOwnershipSelectionSync(unsubs)
   registerWindowOwnershipMovedToast(unsubs)

@@ -6,6 +6,8 @@ export const WEB_PENDING_LINK_API = {
   consumePendingSkillShare: () => Promise.resolve(null),
   onBotLinkPending: () => noopUnsubscribe,
   consumePendingBotLink: () => Promise.resolve(null),
+  onRemotePairPending: () => noopUnsubscribe,
+  consumePendingRemotePair: () => Promise.resolve(null),
   onOpenPluginInstallLink: () => noopUnsubscribe,
   consumePendingPluginInstallLink: () => Promise.resolve(null)
 }

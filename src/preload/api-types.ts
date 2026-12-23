@@ -88,6 +88,7 @@ import type { StartupDraftUiApi } from './api/window-ui/ui-startup-draft-api'
 import type { UiWindowApi } from './api/window-ui/ui-window-api'
 import type { WindowOwnershipApi } from './api/window-ui/ownership-api'
 import type { BotLinkEventApi } from './api/bot-link-event-api'
+import type { RemotePairLinkEventApi } from './api/remote-pair-link-event-api'
 import type { UpdaterApi } from './api/updater/updater-api'
 import type { WorkspaceCleanupApi, WorkspaceSpaceApi } from './api/workspaces/workspace-cleanup-api'
 import type {
@@ -189,7 +190,12 @@ export type PreloadApi = {
   fs: FilesystemApi['fs']
   git: Merged<GitInspectionApi & GitOperationApi>
   ui: Merged<
-    UiCommandEventApi & UiWindowApi & BotLinkEventApi & StartupDraftUiApi & HistorySwipeUiApi
+    UiCommandEventApi &
+      UiWindowApi &
+      BotLinkEventApi &
+      RemotePairLinkEventApi &
+      StartupDraftUiApi &
+      HistorySwipeUiApi
   >
   runtime: RuntimeApi['runtime']
   runtimeEnvironments: RuntimeApi['runtimeEnvironments']

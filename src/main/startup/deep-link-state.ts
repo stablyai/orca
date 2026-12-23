@@ -14,6 +14,10 @@ import {
 } from '../../shared/skills/sharing/skill-share-link'
 import { formatConnectorLinkDeepLink, parseConnectorLinkDeepLink } from './connector-link-deep-link'
 import { PendingDeepLinkState } from './open-routing/skill-share-deep-link-state'
+import {
+  parseRemotePairDeepLink,
+  type RemotePairDeepLinkPayload
+} from '../../shared/remote-runtime/pairing/pairing-deep-link'
 
 export type DeepLink =
   | { kind: 'skill-share'; shareId: string }
@@ -21,6 +25,7 @@ export type DeepLink =
   | { kind: 'bot'; link: BotDeepLink }
   | { kind: 'connector-link'; link: ConnectorLinkDeepLink }
   | { kind: 'access-request'; link: BotAccessRequestDeepLink }
+  | { kind: 'remote-pair'; payload: RemotePairDeepLinkPayload }
 
 function deepLinkOf(value: string): DeepLink | null {
   const accessRequest = parseBotAccessRequestDeepLink(value)
@@ -34,6 +39,10 @@ function deepLinkOf(value: string): DeepLink | null {
   const connector = parseConnectorLinkDeepLink(value)
   if (connector) {
     return { kind: 'connector-link', link: connector }
+  }
+  const remotePair = parseRemotePairDeepLink(value)
+  if (remotePair) {
+    return { kind: 'remote-pair', payload: remotePair }
   }
   const botShareId = botShareIdFromArguments([value])
   if (botShareId) {
@@ -52,6 +61,8 @@ export class DeepLinkState {
   // The latest link of each service, so a GitHub link never replaces a Linear one.
   private readonly pendingConnectorLinks = new Map<ConnectorLinkSource, ConnectorLinkDeepLink>()
   private pendingAccessRequest: BotAccessRequestDeepLink | null = null
+  // Single slot: a newer pairing link replaces an older one until the renderer consumes it.
+  private pendingRemotePair: RemotePairDeepLinkPayload | null = null
 
   constructor(now?: () => number) {
     this.skillShares = new PendingDeepLinkState(([shareId]) => shareId ?? null, now)
@@ -79,6 +90,8 @@ export class DeepLinkState {
         this.pendingBotLink = link.link
       } else if (link.kind === 'access-request') {
         this.pendingAccessRequest = link.link
+      } else if (link.kind === 'remote-pair') {
+        this.pendingRemotePair = link.payload
       } else {
         this.pendingConnectorLinks.set(link.link.source, link.link)
       }
@@ -117,6 +130,12 @@ export class DeepLinkState {
     return link
   }
 
+  consumeRemotePair(): RemotePairDeepLinkPayload | null {
+    const payload = this.pendingRemotePair
+    this.pendingRemotePair = null
+    return payload
+  }
+
   /** Bots off: links that act on the account's bots are dropped. */
   discardConnectorLinks(): void {
     this.pendingConnectorLinks.clear()
@@ -131,12 +150,14 @@ export class DeepLinkState {
     const connectorLinks = [...this.pendingConnectorLinks.values()]
     this.pendingConnectorLinks.clear()
     const accessRequest = this.consumeAccessRequest()
+    const remotePair = this.consumeRemotePair()
     const botShareId = this.consumeBotShare()
     return [
       ...(shareId ? [`orca://skills/share/${shareId}`] : []),
       ...(bot ? [formatBotDeepLink(bot)] : []),
       ...connectorLinks.map(formatConnectorLinkDeepLink),
       ...(accessRequest ? [formatBotAccessRequestDeepLink(accessRequest)] : []),
+      ...(remotePair?.ok ? [remotePair.accessLink] : []),
       ...(botShareId ? [`orca://bots/share/${botShareId}`] : [])
     ]
   }

@@ -1,5 +1,6 @@
 import type { MarkdownDocument } from '../../../shared/file-listing/file-document'
 import type { BotDeepLinkOutcome } from '../../../shared/bot-deep-link'
+import type { RemotePairDeepLinkPayload } from '../../../shared/remote-runtime/pairing/pairing-deep-link'
 import type { BrowserTabCreateRequest } from '../../../shared/browser/workspaces/browser-tab-create-request'
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
@@ -68,6 +69,12 @@ export const uiStateAndMenuCommandsApi = {
   },
   consumePendingBotLink: (): Promise<BotDeepLinkOutcome | null> =>
     ipcRenderer.invoke('ui:consumePendingBotLink'),
+  onRemotePairPending: (callback: () => void): (() => void) => {
+    const listener = (): void => callback()
+    return subscribeToIpc('ui:remotePairPending', listener)
+  },
+  consumePendingRemotePair: (): Promise<RemotePairDeepLinkPayload | null> =>
+    ipcRenderer.invoke('ui:consumePendingRemotePair'),
   onOpenPluginInstallLink: (callback: (link: string) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, link: string): void => callback(link)
     return subscribeToIpc('ui:openPluginInstallLink', listener)
