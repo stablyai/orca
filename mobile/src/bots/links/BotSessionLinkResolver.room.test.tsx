@@ -17,17 +17,26 @@ const mocks = vi.hoisted(() => ({
   opened: { current: null as unknown }
 }))
 
+vi.hoisted(() => Object.assign(globalThis, { __DEV__: false }))
 vi.mock('react-native', () => ({ Alert: { alert: mocks.alert } }))
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: mocks.push }) }))
-vi.mock('../new-workspace/NewWorkspaceLoadingDrawer', () => ({ NewWorkspaceLoadingDrawer: () => null }))
+vi.mock('../new-workspace/NewWorkspaceLoadingDrawer', () => ({
+  NewWorkspaceLoadingDrawer: () => null
+}))
 vi.mock('../i18n/use-mobile-translation', () => ({
   useMobileTranslation: () => (_key: string, fallback: string, values?: Record<string, string>) =>
     fallback.replace(/\{\{(\w+)\}\}/g, (_, name: string) => values?.[name] ?? '')
 }))
-vi.mock('../session/use-open-mobile-session', () => ({ useOpenMobileSession: () => mocks.openSession }))
+vi.mock('../session/use-open-mobile-session', () => ({
+  useOpenMobileSession: () => mocks.openSession
+}))
 vi.mock('../navigation/use-open-host-stack-route', () => ({
   useOpenHostStackRoute: () => mocks.openHostRoute
 }))
+// The resolver's other host reads load native modules; a room open calls none of them.
+vi.mock('./use-bot-link-host-answers', () => ({ BOT_LINK_HOST_WAIT_MS: 0 }))
+vi.mock('./host-bots-read', () => ({}))
+vi.mock('../i18n/ui-intl-locale', () => ({ getUiIntlLocale: () => 'en' }))
 vi.mock('./pending-bot-link', () => ({
   abortWhenNotPending: () => () => {},
   botLinkPublishGeneration: () => 1
@@ -111,13 +120,21 @@ it('says why a member’s room could not be found, as other opens of that chat d
     'Couldn’t open this link',
     "Agent's chat is no longer on this host, so it cannot be reopened here."
   )
-  await resolve({ kind: 'failed', failure: { reason: 'unreachable', beforeEffects: false }, room: true })
+  await resolve({
+    kind: 'failed',
+    failure: { reason: 'unreachable', beforeEffects: false },
+    room: true
+  })
   expect(mocks.alert).toHaveBeenLastCalledWith(
     'Couldn’t open this link',
     "Agent's chat is not available yet. Retry in a moment."
   )
   // Too old to list its groups: the link's own update notice.
-  await resolve({ kind: 'failed', failure: { reason: 'unsupported', beforeEffects: true, code: 'method_not_found' }, room: true })
+  await resolve({
+    kind: 'failed',
+    failure: { reason: 'unsupported', beforeEffects: true, code: 'method_not_found' },
+    room: true
+  })
   expect(mocks.alert.mock.lastCall?.[1]).toBe('Opening this link needs a newer version.')
 })
 
