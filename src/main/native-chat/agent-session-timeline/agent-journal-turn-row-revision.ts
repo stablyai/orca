@@ -2,6 +2,7 @@
 
 import {
   MAX_CONTEXT_CATEGORIES,
+  MAX_CONTEXT_CATEGORY_ID_CHARS,
   MAX_CONTEXT_CATEGORY_NAME_CHARS,
   MAX_CONTEXT_MODEL_ID_CHARS,
   sameAgentSessionContextUsageFacts,
@@ -57,6 +58,7 @@ const MAX_CONTEXT_PART_BYTES: Record<keyof AgentSessionContextUsage, number> = (
       percentage: number,
       autoCompactAtTokens: number,
       categories: Array.from({ length: MAX_CONTEXT_CATEGORIES }, () => ({
+        id: text(MAX_CONTEXT_CATEGORY_ID_CHARS),
         name: text(MAX_CONTEXT_CATEGORY_NAME_CHARS),
         tokens: number,
         deferred: true as const

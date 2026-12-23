@@ -60,7 +60,7 @@ export function useMobileGoogleSetupAnswer(scope: MobileGoogleSetupScope): {
   const answer = async (card: GoogleSetupCard, values: string[]): Promise<void> => {
     const ok = await run(async () => {
       if (client) {
-        await answerMobileGoogleSetup(client, hostKey, botId, card, values)
+        await answerMobileGoogleSetup(client, hostKey, botId, card, values, scope.run)
       }
     })
     if (ok) {

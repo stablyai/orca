@@ -98,6 +98,15 @@ export function readBotGroupDisplayTurn(saved: BotGroupTurn, read?: BotGroupLive
   const { operationId, workerDispatchIds } = saved
   const stretch = read.stretch?.(operationId, workerDispatchIds)
   const journalItems = stretch?.items ?? read(operationId, workerDispatchIds)
+  if (stretch?.carryingOn) {
+    const turn: BotGroupTurn = {
+      ...saved,
+      reply: undefined,
+      outcome: undefined,
+      durationMs: undefined
+    }
+    return { turn, journalItems, openerKeepsTurn: false }
+  }
   const turn =
     stretch?.continuedBy && saved.reply === undefined
       ? { ...saved, continuedBy: stretch.continuedBy, reply: null }

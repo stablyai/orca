@@ -29,6 +29,9 @@ export function agentModelCatalogProbeUnavailability(
 /** Cancelled or folderless probes establish nothing about account health and are not cached. */
 export class AgentModelCatalogListingStoppedError extends Error {}
 
+/** The agent put this listing off, and would again if asked right away. */
+export class AgentModelCatalogListingDeferredError extends Error {}
+
 export type AgentModelCatalogFailure = {
   /** Hash keys omit the agent name; retain it for agent-wide expiration. */
   agent?: string

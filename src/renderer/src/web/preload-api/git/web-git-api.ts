@@ -5,7 +5,9 @@ import type { PreloadApi } from '../../../../../preload/api-types'
 import { callAbortableRuntimeEnvironment } from '../../../runtime/rpc/calls/abortable-runtime-environment-call'
 import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-worktree-selector'
 import { createWebGitRebaseApi } from './web-git-rebase-api'
-import { translate } from '@/i18n/i18n'
+import { createWebGitGenerationUnavailableApi } from './web-git-generation-unavailable-api'
+import type { GitDiffResult } from '../../../../../shared/git/diff/git-diff-compare-types'
+import { fromRemoteGitDiffReply } from '../../../../../shared/git/diff/git-diff-symlink-reply'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { createWebGitAtRiskLocalFilesApi } from './web-git-at-risk-local-files-api'
 import { mutateGitPath, mutateGitPaths, resolveGitConflict } from './web-git-mutations'
@@ -133,7 +135,7 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
       wakeWslDistro
     }) => {
       const file = await resolveRuntimeFilePath(filePath, worktreePath)
-      return callRuntimeResult('git.diff', {
+      return callRuntimeResult<GitDiffResult>('git.diff', {
         worktree: toRuntimeWorktreeSelector(file.worktree.id),
         filePath: file.relativePath,
         staged,
@@ -141,7 +143,7 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
         ...(encoding ? { encoding } : {}),
         ...(oldPath ? { oldPath } : {}),
         ...(wakeWslDistro ? { wakeWslDistro: true } : {})
-      })
+      }).then(fromRemoteGitDiffReply)
     },
     branchCompare: async ({ worktreePath, baseRef, admissionTier }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
@@ -229,29 +231,7 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
     commit: ({ worktreePath, message }) => callGitWriteRpc('git.commit', worktreePath, { message }),
     ...createGitCommitActionsApi(),
     completeMerge: ({ worktreePath }) => callGitWriteRpc('git.completeMerge', worktreePath),
-    generateCommitMessage: async () => ({
-      success: false,
-      error: translate(
-        'auto.web.web.preload.api.9fc90740b6',
-        'Commit message generation is unavailable in the web client.'
-      )
-    }),
-    discoverCommitMessageModels: async () => ({
-      success: false,
-      error: translate(
-        'auto.web.web.preload.api.e57c82d276',
-        'Commit message model discovery is unavailable in the web client.'
-      )
-    }),
-    cancelGenerateCommitMessage: () => Promise.resolve(),
-    generatePullRequestFields: async () => ({
-      success: false,
-      error: translate(
-        'auto.web.web.preload.api.b8a1618172',
-        'Pull request detail generation is unavailable in the web client.'
-      )
-    }),
-    cancelGeneratePullRequestFields: () => Promise.resolve(),
+    ...createWebGitGenerationUnavailableApi(),
     stage: async ({ worktreePath, filePath }) => mutateGitPath('git.stage', worktreePath, filePath),
     resolveConflict: async ({ worktreePath, filePath, resolution }) =>
       resolveGitConflict(worktreePath, filePath, resolution),

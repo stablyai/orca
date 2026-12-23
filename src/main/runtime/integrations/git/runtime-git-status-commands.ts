@@ -99,6 +99,15 @@ export class RuntimeGitStatusCommands {
     })
   }
 
+  /**
+   * Runs a client's Git mutation as a user act (E9): it may start a stopped WSL distro, and passive
+   * reads trust the distro again once it settles.
+   */
+  async runRuntimeGitUserAct<T>(worktreeSelector: string, act: () => Promise<T>): Promise<T> {
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    return readRuntimeGitUnlessWslStopped(target, act, true)
+  }
+
   async getRuntimeGitSubmoduleStatus(
     worktreeSelector: string,
     submodulePath: string,

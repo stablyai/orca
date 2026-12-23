@@ -208,11 +208,7 @@ export function useNativeChatReaderScrollInput(
       if (geometry.inView(match, bar)) {
         return
       }
-      const delta = nativeChatFindScrollDelta(
-        match.getBoundingClientRect(),
-        transcript.getBoundingClientRect(),
-        bar
-      )
+      const delta = nativeChatFindScrollDelta(match.getBoundingClientRect(), geometry.view(), bar)
       const maxScrollTop = transcript.scrollHeight - transcript.clientHeight
       const target = Math.min(Math.max(transcript.scrollTop + delta, 0), maxScrollTop)
       // A scroll that cannot move fires no scroll event, so nothing would re-arm following.

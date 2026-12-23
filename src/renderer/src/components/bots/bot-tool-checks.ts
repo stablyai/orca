@@ -5,22 +5,27 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { readBots } from '@/lib/bot-catalog-snapshot'
 import { useBots } from '@/lib/bot-catalog'
 import { isSameBot, type BotRef } from '@/lib/bot-hosts'
-import { isBotAppTool } from '../../../../shared/bots/bot-connector-entries'
 import type { BotOwnTool, BotToolProblem, BotTools } from '../../../../shared/bot-tools'
 import { subscribe, toolsRevision } from './bot-tools-revision'
 import {
+  currentProblems,
   finishedToolList,
   holdCheck,
   onToolList,
   readsFor,
-  type ToolList,
-  type CheckScope
+  toolsChangedSince,
+  toolsToCheck,
+  type CheckAnswer,
+  type CheckScope,
+  type ToolList
 } from './bot-tool-reads'
 
 type Problems = Record<string, BotToolProblem>
 
 const checkUnfinished = (): string =>
   translate('bots.tools.checkUnfinished', 'The check did not finish. Check again to retry.')
+const notChecked = (): string =>
+  translate('settings.mcpServers.status.notChecked', 'Not checked yet')
 
 // The host leaves a tool unconfirmed with no reason when its check stopped early; the reasonless
 // state is what a row shows while checking, so a finished one says why, in the reader's language.
@@ -48,17 +53,21 @@ const LOADING: BotToolsView = { status: 'loading' }
  */
 export type BotToolsCheck = 'check' | 'apps' | 'finished' | 'none'
 
-/** An app whose state its agent's CLI reports; one Orca signs in to or whose key is missing is known without a check. */
-const checkedApp = (tool: BotOwnTool): boolean =>
-  isBotAppTool(tool) && !tool.signIn && !tool.keyMissing
+const ownTools = (tools: BotTools): BotOwnTool[] => ('own' in tools ? tools.own : [])
 
-// A tool Orca signs in to or whose key is missing isn't checked: its state is already known, so it is never unconfirmed.
 const unconfirmed = (tools: readonly BotOwnTool[], detail?: string): Problems =>
   Object.fromEntries(
-    tools
-      .filter((tool) => !tool.signIn && !tool.keyMissing)
-      .map((tool) => [tool.name, { kind: 'unconfirmed' as const, ...(detail ? { detail } : {}) }])
+    tools.map((tool) => [
+      tool.name,
+      { kind: 'unconfirmed' as const, ...(detail ? { detail } : {}) }
+    ])
   )
+
+const finishedView = (tools: BotTools, answer: CheckAnswer | null): BotToolsView => ({
+  status: 'ready',
+  tools,
+  problems: answer ? finishedProblems(currentProblems(answer, ownTools(tools))) : {}
+})
 
 const noSubscription = () => () => {}
 
@@ -89,7 +98,7 @@ export function useBotTools(
     passive?.subscribe ?? noSubscription,
     passive?.snapshot ?? (() => undefined)
   )
-  const problems = useSyncExternalStore(subscribe, passive?.problems ?? (() => null))
+  const finished = useSyncExternalStore(subscribe, passive?.answer ?? (() => null))
   const [result, setResult] = useState<{ request: typeof request; view: BotToolsView }>()
   useEffect(() => {
     const { botId, hostId, agent, check } = request
@@ -98,12 +107,24 @@ export function useBotTools(
     }
     let live = true
     let release: (() => void) | null = null
+    const scope: CheckScope | null = check === 'check' ? 'all' : check === 'apps' ? 'remote' : null
+    let answer: CheckAnswer = { own: [], problems: {} }
     const ref = { hostId, id: botId }
     const read = readsFor(ref, agent)
     let view: BotToolsView = LOADING
     const setView = (next: BotToolsView) => {
       view = next
       setResult({ request, view })
+    }
+    // A tool added or edited elsewhere waits for Check again: starting its command is the owner's call.
+    const show = (tools: BotTools): void => {
+      const own = ownTools(tools)
+      const missed = scope ? toolsToCheck(toolsChangedSince(answer.own, own), scope) : []
+      setView({
+        status: 'ready',
+        tools,
+        problems: { ...unconfirmed(missed, notChecked()), ...currentProblems(answer, own) }
+      })
     }
     const watch = (list: ToolList): void => {
       void list.pending.then(
@@ -113,36 +134,32 @@ export function useBotTools(
           }
           // Host refreshes replace the list but keep the ongoing check.
           if (view.status === 'ready') {
-            setView({ ...view, tools })
+            show(tools)
             return
           }
-          const own = 'own' in tools ? tools.own : []
-          const scope: CheckScope | null =
-            check === 'check' && own.length > 0
-              ? 'all'
-              : check === 'apps' && own.some(checkedApp)
-                ? 'remote'
-                : null
-          if (!scope) {
-            setView({
-              status: 'ready',
-              tools,
-              problems: {}
-            })
+          const own = ownTools(tools)
+          const starts =
+            scope === 'all' ? own.length > 0 : scope && toolsToCheck(own, scope).length > 0
+          if (!scope || !starts) {
+            answer = { own, problems: {} }
+            show(tools)
             return
           }
-          setView({ status: 'ready', tools, problems: unconfirmed(own) })
-          const [held, letGo] = holdCheck(read, scope)
+          const [held, letGo] = holdCheck(read, scope, own)
           release = letGo
+          const checking = toolsToCheck(held.own, 'all')
+          answer = { own: held.own, problems: unconfirmed(checking) }
+          show(tools)
           // A check settles only the problems: the tools may have been read again since it started.
-          const showProblems = (problems: Problems): void => {
+          const settle = (problems: Problems): void => {
             if (live && view.status === 'ready') {
-              setView({ ...view, problems })
+              answer = { own: held.own, problems }
+              show(view.tools)
             }
           }
           void held.problems.then(
-            (problems) => showProblems(finishedProblems(problems)),
-            () => showProblems(unconfirmed(own, checkUnfinished()))
+            (problems) => settle(finishedProblems(problems)),
+            () => settle(unconfirmed(checking, checkUnfinished()))
           )
         },
         (error: unknown) =>
@@ -170,8 +187,8 @@ export function useBotTools(
     if (list instanceof Error) {
       return { status: 'error', message: list.message }
     }
-    return { status: 'ready', tools: list, problems: finishedProblems(problems ?? {}) }
-  }, [list, problems])
+    return finishedView(list, finished)
+  }, [list, finished])
   if (passive) {
     return { view: passiveView }
   }
@@ -182,7 +199,5 @@ export function readFinishedTools(bot: BotRef): BotToolsView {
   const agent = readBots().find((entry) => isSameBot(entry, bot))?.agent ?? null
   const read = finishedToolList(bot, agent, toolsRevision())
   const tools = read.snapshot()
-  return tools && !(tools instanceof Error)
-    ? { status: 'ready', tools, problems: finishedProblems(read.problems() ?? {}) }
-    : LOADING
+  return tools && !(tools instanceof Error) ? finishedView(tools, read.answer()) : LOADING
 }

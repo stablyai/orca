@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildWorktreeVisibilityListItems,
   buildWorktreeVisibilitySourceModel,
+  getHiddenWorktreeDetail,
   splitWorktreeSourceRootForDisplay
 } from './worktree-visibility-list-model'
 import {
@@ -21,6 +22,27 @@ describe('splitWorktreeSourceRootForDisplay', () => {
     })
     expect(splitWorktreeSourceRootForDisplay('/')).toEqual({ head: '', folder: '/' })
     expect(splitWorktreeSourceRootForDisplay('C:\\')).toEqual({ head: '', folder: 'C:\\' })
+  })
+})
+
+describe('getHiddenWorktreeDetail', () => {
+  const detail = (branch: string, folder: string): string =>
+    getHiddenWorktreeDetail(
+      repo,
+      { kind: 'built-in', id: 'claude' },
+      makeDetectedWorktree({
+        displayName: branch,
+        path: `${repo.path}/.claude/worktrees/${folder}`
+      })
+    )
+
+  it('shows the folder in any script unless it only flattens the branch', () => {
+    expect(detail('功能/支付', '旧目录')).toBe('旧目录')
+    expect(detail('feature/支付', 'feature-登录')).toBe('feature-登录')
+    expect(detail('feat/🚀', 'feat-🐛')).toBe('feat-🐛')
+    expect(detail('功能/登录', '功能-登录')).toBe('')
+    expect(detail('功能\u3000登录\u00a0页', '功能-登录-页')).toBe('')
+    expect(detail('한글/브랜치', '한글-브랜치'.normalize('NFD'))).toBe('')
   })
 })
 

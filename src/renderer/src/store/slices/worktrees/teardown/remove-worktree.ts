@@ -2,8 +2,10 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { beginHostQualifiedRemoval } from './host-qualified-worktree-removal'
 import {
   classifyWorktreeRemovalFailure,
-  getLockedWorktreeRemovalReason
+  getLockedWorktreeRemovalReason,
+  PairedServerUpdateRequiredRemovalError
 } from '../../../../../../shared/worktree/removal/removal'
+import { wslBridgeOfflineRefusalDistro } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { StructuredSessionTeardownRefusedError } from '../../../../../../shared/worktree/removal/structured-session-teardown-refusal'
 import { getWorktreeDeleteStateKey } from './worktree-delete-state'
 import { resolveWorktreeRemovalPreference } from './worktree-removal-preference'
@@ -40,18 +42,16 @@ export function createRemoveWorktree(
     } = start
     const sameIdSurvivingHostId = catalogSurvivorHostId ?? options?.sameIdSurvivingHostId ?? null
     const deleteStateKey = getWorktreeDeleteStateKey(get(), worktreeId, requiredExecutionHostId)
+    const deleteMark = {
+      isDeleting: true,
+      phase: 'deleting' as const,
+      ...(requiredExecutionHostId ? { executionHostId: requiredExecutionHostId } : {}),
+      error: null,
+      canForceDelete: false,
+      forceDeleteReason: null
+    }
     set((s) => ({
-      deleteStateByWorktreeId: {
-        ...s.deleteStateByWorktreeId,
-        [deleteStateKey]: {
-          isDeleting: true,
-          phase: 'deleting',
-          ...(requiredExecutionHostId ? { executionHostId: requiredExecutionHostId } : {}),
-          error: null,
-          canForceDelete: false,
-          forceDeleteReason: null
-        }
-      }
+      deleteStateByWorktreeId: { ...s.deleteStateByWorktreeId, [deleteStateKey]: deleteMark }
     }))
 
     try {
@@ -64,6 +64,7 @@ export function createRemoveWorktree(
         hostId,
         removalGenerationGuard,
         sameIdSurvivingHostId,
+        deleteMark,
         deleteStateKey
       })
     } catch (err) {
@@ -72,6 +73,8 @@ export function createRemoveWorktree(
       // Strip IPC/channel wrappers so the user-facing refusal leads the toast.
       const error = readIpcErrorDetail(err) ?? (err instanceof Error ? err.message : String(err))
       const sessionRefusal = err instanceof StructuredSessionTeardownRefusedError ? err.data : null
+      // Read from main's English refusal, before the detail above is localized.
+      const wslOfflineDistro = wslBridgeOfflineRefusalDistro(err)
       // Only archive-hook refusal can be retried via waiver rather than state repair; expose that toast choice (#19334).
       const { forceDeleteReason, canWaiveArchiveHook, locked } = classifyWorktreeRemovalFailure(
         error,
@@ -81,6 +84,13 @@ export function createRemoveWorktree(
         },
         sessionRefusal
       )
+      const failureReason =
+        err instanceof PairedServerUpdateRequiredRemovalError
+          ? { reasonCode: 'paired-server-update-required' as const }
+          : {}
+      if (get().deleteStateByWorktreeId[deleteStateKey] !== deleteMark) {
+        return { ok: false, error, ...failureReason, superseded: true }
+      }
       set((s) => ({
         deleteStateByWorktreeId: {
           ...s.deleteStateByWorktreeId,
@@ -91,11 +101,12 @@ export function createRemoveWorktree(
             canForceDelete: forceDeleteReason !== null,
             forceDeleteReason,
             ...(canWaiveArchiveHook ? { canWaiveArchiveHook: true } : {}),
+            ...(wslOfflineDistro ? { wslOfflineDistro } : {}),
             ...(locked ? { lockReason: getLockedWorktreeRemovalReason(error) } : {})
           }
         }
       }))
-      return { ok: false as const, error }
+      return { ok: false as const, error, ...failureReason }
     }
   }
 }

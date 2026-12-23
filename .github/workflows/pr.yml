@@ -294,6 +294,12 @@ jobs:
       - wait: full-source
 
       # Run gate scripts directly to avoid repeated package-manager startup.
+      - name: Start shipped WSL helpers and verify account settings
+        if: needs.code_paths.outputs.should_run == 'true'
+        run: |
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/remote-host-build/wsl-guest/build-wsl-guest.mjs
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/remote-host-build/wsl-guest/smoke-wsl-accounts.mjs
+
       - name: Check process-host imports
         if: '!cancelled()'
         id: process-host-imports
@@ -680,7 +686,9 @@ jobs:
         if: steps.orcad-smoke-scope.outputs.run == 'true'
         env:
           ORCA_BACKGROUND_LAUNCH: '1'
-        run: pnpm run smoke:orcad-terminal
+        run: |
+          pnpm run smoke:orcad-terminal
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/runtime-verification/packaged-main/smoke-helper-entries.mjs
 
   xterm_patch_sync:
     name: xterm patch sync

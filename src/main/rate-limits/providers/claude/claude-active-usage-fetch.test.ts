@@ -6,6 +6,7 @@ import { setMainHttpClient } from '../../../network/http-client'
 import { PROXY_ENVIRONMENT_KEYS } from '../../../../shared/network/network-proxy'
 import type { ClaudeRateLimitFetchOptions } from './claude-usage-fetch-options'
 import { fetchActiveClaudeRateLimits } from './claude-active-usage-fetch'
+import { clearClaudeUsageAdmissionForTests } from './claude-usage-admission'
 
 vi.mock('./claude-oauth-credentials', () => ({
   readClaudeOAuthCredentials: async () => ({ token: 'token', source: 'credentials-file' }),
@@ -41,6 +42,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  clearClaudeUsageAdmissionForTests()
   setPlatform(realPlatform)
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
@@ -52,6 +54,7 @@ async function routedProxies(
   options: Omit<ClaudeRateLimitFetchOptions, 'authPreparation'> = {},
   { runtime, proxyDown }: { runtime?: 'wsl'; proxyDown?: boolean } = {}
 ): Promise<unknown[]> {
+  clearClaudeUsageAdmissionForTests()
   const routed: unknown[] = []
   const response = (): Response => Response.json({ five_hour: { utilization: 12 } })
   setMainHttpClient({
