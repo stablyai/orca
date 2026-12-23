@@ -1,5 +1,4 @@
 import { tabListOfPty } from '../../session-tabs/person/person-workspace-target'
-import { heldTerminalCreate } from '../../session-tabs/person/teammate-workspace-surfaces'
 import type { TerminalWorkspaceCreationEvidence } from './terminal-workspace-scope'
 import {
   recordTerminalLaunchMetadata,
@@ -7,7 +6,7 @@ import {
   terminalLaunchPublicFacts
 } from './terminal-launch-result'
 import { revealCreatedTerminal } from './terminal-create-reveal'
-import { inCallerTabGroup } from './caller-pane-placement'
+import { placedTerminalCreate } from './caller-pane-placement'
 import type { PaneSpawnOperation } from '../../../ipc/pty/pane/pane-spawn-operation'
 import { OrcaRuntimeWithTerminalCreateDeduplication } from './terminal-create-deduplication'
 import { type PaneStartArgsOf, spawnInAdmittedPane } from './runtime-pane-admission'
@@ -51,7 +50,7 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
       opts.terminalColorQueryReplies,
       opts.terminalViewAttributes
     )
-    const presentation = resolveTerminalPresentation(opts)
+    const presentation = opts.tabless ? 'background' : resolveTerminalPresentation(opts)
     // Why: this process starts every terminal it can place, so a slow window only delays showing
     // it; a window-made create that timed out here still ran later, and a retry duplicated it.
     if (selector !== undefined) {
@@ -64,7 +63,7 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
       // The workspace it is filed under: a teammate's own for theirs, else the one it runs in.
       const list = tabListOfPty({ worktreeId: workspace.id, holder: agentOpts.holder })
       const saved = this.getWorkspaceSessionForWorktree(list)
-      const launchOpts = inCallerTabGroup(saved, list, heldTerminalCreate({ id: list }, agentOpts))
+      const launchOpts = placedTerminalCreate(saved, list, agentOpts)
       const launchTitleAt = { sequence: this.nextTitleObservationSequence(), epochMs: Date.now() }
       let cwd = this.resolveWorkspaceTerminalStartupCwd(workspace, launchOpts.cwd) ?? workspace.path
       // The window's latest published active group is where its reveal places the tab.
@@ -290,7 +289,7 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
           handle,
           ...(launchIncarnationId ? { incarnationId: launchIncarnationId } : {}),
           savedStartupCwd,
-          tabId,
+          ...(launchOpts.tabless ? {} : { tabId }),
           paneKey,
           ptyId: result.id,
           worktreeId: workspace.id,

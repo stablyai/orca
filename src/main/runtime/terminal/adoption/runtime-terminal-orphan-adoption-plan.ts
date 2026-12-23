@@ -2,6 +2,7 @@ import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { RuntimeTerminalOrphanAdoptionRequest } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { tablessPaneOf } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { hasClosedTerminalTabRecord } from '../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { terminalOrphanExecutionOwnersEqual } from './terminal-orphan-owner'
@@ -79,6 +80,10 @@ export function planRuntimeTerminalOrphanAdoption(
     const pty = ports.getPty(claim.terminal)
     if (pty && !ptyInList(pty, 'host')) {
       // A teammate's own terminal is in their list alone, never the host's saved layout.
+      throw new Error('terminal_orphan_owner_mismatch')
+    }
+    if (pty && tablessPaneOf(pty.ptyId) && ports.paneOf(pty).tabId === null) {
+      // Started without a tab on purpose: it is no orphan to give one back to.
       throw new Error('terminal_orphan_owner_mismatch')
     }
     const controllerIdentity = inventory.terminalIdentityByPtyId.get(claim.ptyId)

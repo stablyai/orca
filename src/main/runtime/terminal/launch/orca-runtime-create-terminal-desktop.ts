@@ -25,6 +25,11 @@ export async function createDesktopTerminal(
       `--shell ${opts.shellOverride} needs a workspace, because the shell is resolved on the workspace's execution host. No terminal was created.`
     )
   }
+  if (opts.tabless) {
+    throw new Error(
+      '--background needs a workspace, because only a window knows the active one and it would open a tab there. No terminal was created.'
+    )
+  }
   opts = applyRemoteViewerLaunchEnv(opts, opts.terminalImageViewerSupported)
   runtime.assertGraphReady()
   const windowId = runtime.getAuthoritativeWindowId(NO_WORKSPACE_OR_WINDOW_MESSAGE)

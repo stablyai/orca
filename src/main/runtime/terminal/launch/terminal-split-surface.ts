@@ -4,6 +4,7 @@ import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state
 import type { TerminalPaneSplitSource } from '../../../../shared/feature-education/feature-education-telemetry'
 import type { RuntimeTerminalSplit } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { tablessPaneOf } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { recordPtySurface } from '../surface/pty-recorded-surface-topology'
 import { randomUUID } from 'node:crypto'
 import { teammateTerminalStart } from '../../session-tabs/person/teammate-workspace-surfaces'
@@ -51,7 +52,11 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
     const parsedPaneKey = parsePaneKey(recorded.paneKey ?? '')
     const parentTabId = recorded.tabId?.trim()
     if (!parentTabId || !parsedPaneKey) {
-      throw new Error('terminal_handle_stale')
+      throw new Error(
+        tablessPaneOf(pty.ptyId)
+          ? 'This terminal was created with --background, so it has no tab to split. Open it in one with `orca terminal switch` first.'
+          : 'terminal_handle_stale'
+      )
     }
     const direction = opts.direction ?? 'horizontal'
     // A teammate's terminal splits in their own workspace; it runs in the Home, as its source does.

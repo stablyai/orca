@@ -182,10 +182,20 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     path: ['terminal', 'create'],
     summary: 'Create a terminal session in the current worktree',
     usage:
-      'orca terminal create [--worktree <selector>] [--title <name>] [--command <text>] [--shell <shell>] [--focus] [--keep-open] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'command', 'shell', 'title', 'focus', 'keep-open'],
+      'orca terminal create [--worktree <selector>] [--title <name>] [--command <text>] [--shell <shell>] [--focus | --background] [--keep-open] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'worktree',
+      'command',
+      'shell',
+      'title',
+      'focus',
+      'background',
+      'keep-open'
+    ],
     notes: [
       'Creates a visible terminal tab without switching focus when possible; falls back to a background handle if the UI cannot adopt it. Pass --focus to switch to it.',
+      '--background creates it without a tab: no Orca window or phone shows one, now or after a restart, until `orca terminal switch` opens it. `orca terminal list` and the Resource Manager still list it. It ends with `orca terminal close`, or when its workspace is put to sleep or removed.',
       'With --json, pass result.terminal.handle to --terminal on the same host.',
       'This creates a terminal and runs --command in it. To start an agent, use `orca agent launch` (or `orca worktree create --agent` for a new checkout), which follows your Chat | CLI choice.',
       'Run from an orchestration worker, the terminal closes when that worker closes; pass --keep-open to keep it.',
@@ -197,6 +207,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
       'orca terminal create --worktree active --command "pnpm dev" --json',
       'orca terminal create --worktree path:/projects/myapp --title "RUNNER" --command "npm test"',
       'orca terminal create --worktree path:/projects/myapp --command "pnpm dev" --focus',
+      'orca terminal create --worktree active --background --command "tail -f app.log" --json',
       'orca terminal create --worktree path:C:/src/app --shell cmd.exe --json'
     ]
   },

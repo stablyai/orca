@@ -22,6 +22,7 @@ import {
   parsePaneKey
 } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
+import { tablessPaneOf } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import {
   ptyHoldsRecordedSurface,
   type PtySurfaceTopology
@@ -70,6 +71,7 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
     const recorded = this.paneOfPty(pty)
     const pane = parsePaneKey(recorded.paneKey ?? '')
     const orphaned = !ptyHoldsRecordedSurface(pty.ptyId, recorded, this.ptySurfaceTopology())
+    const tabless = orphaned && tablessPaneOf(pty.ptyId) !== null
     const processTitle = getLatestPtyTitle(this.getPtyDisplayRecord(pty))
     const title = orphaned
       ? unshownPtyTitle(this, pty, processTitle, this.store)
@@ -78,12 +80,13 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
       orphaned || !recorded.tabId || !pane
         ? null
         : this.getSavedPaneTitle(pty.worktreeId, recorded.tabId, pane.leafId)
-    // A live process awaiting its pane binding is not evidence of an orphan.
+    // A live process awaiting its pane binding is not evidence of an orphan; a tabless one awaits none.
     if (
       orphaned &&
       !teammateOfPty(pty) &&
       (this.pendingPtyRegistrationIncarnations.has(pty.ptyId) ||
-        this.terminalMutationLock.hasActiveSpawns(worktreeIdentityKey(pty.worktreeId)))
+        (!tabless &&
+          this.terminalMutationLock.hasActiveSpawns(worktreeIdentityKey(pty.worktreeId))))
     ) {
       throw new Error('terminal_surface_ownership_unavailable')
     }
@@ -92,6 +95,7 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
       ptyId: pty.ptyId,
       incarnationId: pty.incarnationId,
       orphaned,
+      ...(tabless ? { tabless } : {}),
       ...(orphaned && pane && pane.tabId === recorded.tabId && recorded.paneKey
         ? { recordedPaneKey: recorded.paneKey }
         : {}),

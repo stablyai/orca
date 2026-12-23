@@ -92,6 +92,7 @@ export function terminalSpawnOptions({
     ...(launchOpts.sessionId ? { sessionId: launchOpts.sessionId } : {}),
     ...(launchOpts.isNewSession ? { isNewSession: true } : {}),
     ...(launchOpts.historySeed ? { historySeed: launchOpts.historySeed } : {}),
-    ...BACKGROUND_TERMINAL_SPAWN_FLAGS
+    ...BACKGROUND_TERMINAL_SPAWN_FLAGS,
+    ...(launchOpts.tabless ? { persistHostSessionBinding: false } : {})
   }
 }

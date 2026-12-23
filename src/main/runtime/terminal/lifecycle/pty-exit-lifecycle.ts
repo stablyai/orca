@@ -315,7 +315,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
     // Tab close can remove graph leaves before exit; settle dispatches through surviving PTY handle/pane identity too (STA-4603).
     const handle = this.handleByPtyId.get(ptyId)
     if (handle && !exitedSurfaces.some((surface) => surface.handle === handle)) {
-      exitedSurfaces.push({ handle, paneKey: closedPane?.paneKey ?? this.paneOfPty(pty).paneKey })
+      exitedSurfaces.push({ handle, paneKey: closedPane?.paneKey ?? this.addressedPaneKey(pty) })
     }
     const isLocalPty = pty?.connectionId == null
     for (const surface of preservesAbnormalSshSurface ? [] : exitedSurfaces) {

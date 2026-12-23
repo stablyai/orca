@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { tablessPaneOf } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import type {
   CommandOf,
   LayoutApplyReply
@@ -79,6 +80,8 @@ function isPlacementCandidate(
     inventory.workspaceIds.has(pty.worktreeId) &&
     pty.connectionId === null &&
     !pty.runtimeSessionOwned &&
+    // Its creator asked for no tab, which a restart must not undo.
+    !tablessPaneOf(pty.ptyId) &&
     pty.worktreeId !== FLOATING_TERMINAL_WORKTREE_ID &&
     !inventory.exitingPtyIds?.has(pty.ptyId)
   )

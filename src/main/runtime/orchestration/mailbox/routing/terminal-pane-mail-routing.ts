@@ -71,7 +71,7 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
     context?: TerminalIdentityReadContext
   ): string | null {
     const pty = this.getLivePtyForHandle(handle, context)?.pty
-    const livePaneKey = (context && pty ? context.paneOf(pty) : this.paneOfPty(pty)).paneKey
+    const livePaneKey = this.addressedPaneKey(pty, context)
     if (livePaneKey) {
       return livePaneKey
     }

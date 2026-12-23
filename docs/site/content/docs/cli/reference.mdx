@@ -241,6 +241,7 @@ orca terminal read --terminal <handle> --cursor <cursor> --limit 1000 --json
 orca terminal send --terminal <handle> --text "npm test" --enter --json
 orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 300000 --json
 orca terminal create --worktree active --title "tests" --command "npm test" --json
+orca terminal create --worktree active --background --command "tail -f app.log" --json
 orca terminal split --terminal <handle> --direction horizontal --command "npm run dev" --json
 orca terminal rename --terminal <handle> --title "runner" --json
 orca terminal set-pane-title --terminal <handle> --title "reviewer" --json
@@ -257,6 +258,16 @@ workspace, including its saved layouts and agent-resume records. Use workspace S
 terminals should resume later. If the execution host cannot confirm that every PTY stopped, bulk
 close returns a failing `unverifiable` result rather than claiming the processes exited.
 `terminal stop` remains only for compatibility with older tooling.
+
+`terminal create --background` starts a terminal without a tab, for a process nobody needs to look
+at. No Orca window, phone or paired client shows a tab for it, not even after a restart.
+`terminal list` marks it `background` (`"tabless": true` with `--json`), and the Resource Manager
+lists it under **Not in a tab**. `terminal read`, `send`, `wait` and `close` work as usual, and
+`terminal switch` opens it in a tab. It ends when you close it, or when you sleep or remove its
+workspace. One created by an orchestration worker also closes with that worker unless it was created
+with `--keep-open`. Quitting Orca leaves it running, like any other terminal, as long as the terminal
+daemon is available; it keeps its handle but not its `--title`. `--background` cannot be combined
+with `--focus`, and the CLI refuses it for a host that is too old to support it.
 
 <Callout title="Terminal handles">
   `orca terminal create --json` returns the handle in `result.terminal.handle`. Pass that value to

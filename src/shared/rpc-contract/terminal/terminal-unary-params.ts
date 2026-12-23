@@ -46,6 +46,8 @@ export const TerminalCreateParams = lazyZodSchema(() =>
     worktree: OptionalString,
     // Not closed with the worker that created it; older hosts drop it and close none.
     keepOpen: z.literal(true).optional(),
+    // No tab in any window, now or later. Older hosts drop it and open one: check the capability first.
+    tabless: z.literal(true).optional(),
     clientMutationId: z.string().min(1).max(128).optional(),
     reconcileExisting: z.boolean().optional(),
     command: OptionalString,
