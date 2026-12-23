@@ -11,6 +11,8 @@ export type DictationComposerTarget = RegisteredComposerTarget & {
   kind: 'composer'
   root: HTMLElement
   discarded?: true
+  /** A voice call takes its own words from here instead of the draft. */
+  collect?: (text: string) => void
 }
 
 const composerTargets = new WeakMap<HTMLElement, RegisteredComposerTarget>()
@@ -68,6 +70,18 @@ export function getDictationComposerTarget(
   root: HTMLElement
 ): RegisteredComposerTarget | undefined {
   return composerTargets.get(root)
+}
+
+export function focusedDictationComposer() {
+  for (let root = document.activeElement; root; root = root.parentElement) {
+    if (root instanceof HTMLElement) {
+      const target = getDictationComposerTarget(root)
+      if (target) {
+        return { kind: 'composer' as const, ...target, root }
+      }
+    }
+  }
+  return null
 }
 
 export function getDictationComposerElement(scopeKey: string): HTMLElement | null {

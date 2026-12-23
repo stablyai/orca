@@ -480,7 +480,9 @@
     "message": {
       "copyMessage": "Mesajı kopyala",
       "forkFromResponse": "Bu yanıttan çatalla",
-      "moreActions": "Diğer işlemler"
+      "moreActions": "Diğer işlemler",
+      "readAloud": "Sesli oku",
+      "stopReadingAloud": "Sesli okumayı durdur"
     },
     "messageActionsSheet": {
       "copyAndStartNewChat": "Kopyala, yeni sohbet aç",
@@ -1724,6 +1726,18 @@
       "waitingOnCommands_other": "{{count}} komutun tamamlanması bekleniyor",
       "waitingOnTasks_one": "{{count}} arka plan görevinin tamamlanması bekleniyor",
       "waitingOnTasks_other": "{{count}} arka plan görevinin tamamlanması bekleniyor"
+    },
+    "voiceCall": {
+      "start": "Sesli arama başlat",
+      "end": "Aramayı bitir",
+      "listening": "Dinliyor…",
+      "thinking": "Düşünüyor…",
+      "thinkingMuted": "Düşünüyor… Sessizde",
+      "speaking": "Konuşuyor…",
+      "muted": "Sessizde",
+      "mute": "Mikrofonu kapat",
+      "unmute": "Mikrofonu aç",
+      "stopSpeaking": "Konuşmayı durdur"
     }
   },
   "common": {

@@ -146,6 +146,10 @@ export type VoiceSettings = {
   aiCleanupInstructions?: string
   /** Said to take back what came just before it; only AI cleanup acts on it. Absent = "scratch that". */
   dictationCorrectionWord?: string
+  /** voiceURI of the system voice bot replies are read aloud with, in a voice call or by Read aloud. Absent = Automatic: the best installed voice for the language that is not a novelty voice. */
+  callReplyVoice?: string
+  /** Speaking rate for replies read aloud; Settings offers 0.75 to 1.5. Absent = 1. */
+  callReplyRate?: number
 }
 
 /** Where a dictation goes: an engine in the desktop's own process takes repoTerms, a host resolves worktreeId itself. */

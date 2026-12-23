@@ -78,7 +78,7 @@ export function useNativeChatPtyComposerSend(args: {
   clearSkillOrigin: () => void
   clearImageAttachments: () => void
   setNotice: (notice: string | null) => void
-}): (retry?: { text: string; imagePaths?: string[] }) => boolean {
+}): (retry?: { text: string; imagePaths?: string[]; spoken?: boolean }) => boolean {
   return useCallback(
     (retry) => {
       let text = retry?.text ?? args.draft
@@ -176,7 +176,7 @@ export function useNativeChatPtyComposerSend(args: {
           }
         }
       } else {
-        pendingId = args.onOptimisticSend?.(text, imagePaths, retry !== undefined)
+        pendingId = args.onOptimisticSend?.(text, imagePaths, retry !== undefined && !retry.spoken)
         if (pendingHandle) {
           args.trackPendingSend(pendingHandle, pendingId)
           if (retry && pendingId) {

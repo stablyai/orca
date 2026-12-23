@@ -33,6 +33,8 @@ import { recomputeOn } from '../../../../hooks/recompute-on'
 import { sayMobileNativeChatRewind } from '../../history/mobile-native-chat-rewind-copy'
 import { useMobileNativeChatRewindDialog } from './use-mobile-native-chat-rewind-dialog'
 import { MobileNativeChatRewindDialog } from './MobileNativeChatRewindDialog'
+import { MobileReadAloudClientContext } from '../../../../platform/read-aloud/read-aloud-client-context'
+import { useStopReadAloudWithChat } from '../../../../platform/read-aloud/read-aloud-turn'
 
 export function MobileNativeChatRowOverlaysHost({
   conversation,
@@ -54,6 +56,7 @@ export function MobileNativeChatRowOverlaysHost({
   children?: React.ReactNode
 }): React.JSX.Element {
   const t = useMobileTranslation()
+  useStopReadAloudWithChat(conversation.surfaceId)
   const hostUpdateLine = useHostUpdateToast().message
   const unavailableLine =
     rewindUnavailable?.kind === 'host-update'
@@ -134,7 +137,10 @@ export function MobileNativeChatRowOverlaysHost({
     <MobileNativeChatRowOverlaysContext.Provider value={overlays}>
       <MarkdownLinkHandlerContext.Provider value={openLink}>
         <MobileNativeChatRewindContext.Provider value={rewind}>
-          {children}
+          {/* Read aloud asks the chat's host to synthesize speech. */}
+          <MobileReadAloudClientContext.Provider value={imageSource?.client ?? null}>
+            {children}
+          </MobileReadAloudClientContext.Provider>
           {opened}
         </MobileNativeChatRewindContext.Provider>
       </MarkdownLinkHandlerContext.Provider>

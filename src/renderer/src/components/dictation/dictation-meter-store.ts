@@ -19,6 +19,13 @@ export function resetDictationMeter(): void {
   dictationMeterStore.setState(DEFAULT_DICTATION_METER, true)
 }
 
+/** Calls `listener` with every new meter reading; returns an unsubscribe. */
+export function subscribeDictationMeter(
+  listener: (meter: DictationMeterState) => void
+): () => void {
+  return dictationMeterStore.subscribe(listener)
+}
+
 export function useDictationMeter(): DictationMeterState {
   return useStore(dictationMeterStore, (state) => state)
 }

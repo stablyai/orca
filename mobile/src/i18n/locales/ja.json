@@ -480,7 +480,9 @@
     "message": {
       "copyMessage": "メッセージをコピーする",
       "forkFromResponse": "この応答から分岐",
-      "moreActions": "その他の操作"
+      "moreActions": "その他の操作",
+      "readAloud": "読み上げ",
+      "stopReadingAloud": "読み上げを停止"
     },
     "messageActionsSheet": {
       "copyAndStartNewChat": "コピーして新規チャット",
@@ -1720,6 +1722,18 @@
       "waitingOnCommands_other": "コマンド {{count}} 件の完了待ち",
       "waitingOnTasks_one": "バックグラウンドタスク {{count}} 件の完了待ち",
       "waitingOnTasks_other": "バックグラウンドタスク {{count}} 件の完了待ち"
+    },
+    "voiceCall": {
+      "start": "音声通話を開始",
+      "end": "通話を終了",
+      "listening": "聞き取り中…",
+      "thinking": "考え中…",
+      "thinkingMuted": "考え中… ミュート中",
+      "speaking": "読み上げ中…",
+      "muted": "ミュート中",
+      "mute": "ミュート",
+      "unmute": "ミュート解除",
+      "stopSpeaking": "読み上げを停止"
     }
   },
   "common": {

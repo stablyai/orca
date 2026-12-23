@@ -47,7 +47,9 @@ export type MobileDictationRun = {
   readonly recording: RefObject<MobileDictationRecording>
   readonly sendHeldAudio: RefObject<() => void>
   readonly finish: RefObject<(emptyTranscriptMessage: string) => Promise<void>>
-  readonly onTranscript: RefObject<(text: string) => void>
+  readonly onTranscript: RefObject<(text: string, partial: boolean) => void>
+  /** Something other than the speaker ended this recording. */
+  readonly cutShort: RefObject<boolean>
   readonly onAudioLimitReached: RefObject<(() => void) | undefined>
   readonly worktreeId: RefObject<string | undefined>
   readonly keptTranscript: MobileDictationTranscriptSoFar
@@ -91,7 +93,7 @@ export function settleMobileDictation(
   run.pendingAudioBudget.current.reset()
   run.applyStatus('idle')
   if (text) {
-    run.onTranscript.current(text)
+    run.onTranscript.current(text, run.cutShort.current)
   } else {
     run.reportError(new Error(emptyTranscriptMessage))
   }

@@ -45,6 +45,12 @@ export default defineConfig({
         find: /^@tiptap\/(core|pm)(.*)$/,
         replacement: fileURLToPath(new URL('./node_modules/@tiptap/$1$2', import.meta.url))
       },
+      {
+        find: 'expo-speech',
+        replacement: fileURLToPath(
+          new URL('./src/test-support/expo-speech-node.ts', import.meta.url)
+        )
+      },
       // Phone/host contract tests import original sources at runtime; only their Node type check reads declarations.
       { find: '@orca/test-mobile', replacement: fileURLToPath(new URL('./src', import.meta.url)) },
       { find: '@orca/test-host', replacement: fileURLToPath(new URL('../src', import.meta.url)) }

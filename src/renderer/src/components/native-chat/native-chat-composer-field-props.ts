@@ -1,3 +1,4 @@
+import type { NativeChatVoiceCallSource } from './composer/submit/use-native-chat-spoken-send'
 import type { NativeChatComposerInput } from './composer/editor/native-chat-composer-input'
 import type { useImeEnterGestureOwnership } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { ComposerAutocomplete } from '../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
@@ -61,6 +62,9 @@ export type NativeChatComposerFieldProps = {
   afterStop?: NativeChatAfterStopSend
   attachDisabled: boolean
   dictationDisabled: boolean
+  /** The chat's transcript, whose bot replies a voice call speaks; absent where calls aren't offered. */
+  /** The transcript a voice call reads and the way it sends; without it the composer offers no call. */
+  voiceCall?: NativeChatVoiceCallSource
   isDictating: boolean
   isDictationHoldMode: boolean
   imeEnterGesture: ReturnType<typeof useImeEnterGestureOwnership>

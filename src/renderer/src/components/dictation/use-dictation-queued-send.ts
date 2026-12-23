@@ -3,7 +3,11 @@ import { translate } from '@/i18n/i18n'
 import { useCallback, useEffect, useInsertionEffect, useRef, useState, type RefObject } from 'react'
 import { isDictationUnderway, type DictationSession } from './dictation-session-machine'
 import { dispatchDictationControl } from './dictation-control-events'
-import { followDictationDraft, getDictationComposerTarget } from './dictation-composer-registry'
+import {
+  followDictationDraft,
+  getDictationComposerTarget,
+  type DictationComposerTarget
+} from './dictation-composer-registry'
 import {
   type DictationInsertionTarget,
   pressDictationTerminalEnter
@@ -28,9 +32,20 @@ type ComposerSendQueue = (
   root: HTMLElement,
   scopeKey: string | undefined,
   send: () => void,
-  cancel: () => void
+  cancel: () => void,
+  /** Only the voice call that collects a recording's words may queue behind it. */
+  collected: boolean
 ) => boolean
 let composerSendQueue: ComposerSendQueue | null = null
+
+/** Stops a collecting dictation and runs `send` only if all of its words were transcribed. */
+export function sendAfterCollectedDictation(
+  target: DictationComposerTarget,
+  send: () => void,
+  cancel: () => void
+): boolean {
+  return composerSendQueue?.(target.root, target.scopeKey, send, cancel, true) ?? false
+}
 
 /**
  * A composer's Send: while it's being dictated into, it waits for the last words to land and render,
@@ -89,7 +104,7 @@ export function useSendAfterDictation<Intent>(
         waiting.current = false
       }
     }
-    if (root.current && composerSendQueue?.(root.current, scopeKey, queue, cancel)) {
+    if (root.current && composerSendQueue?.(root.current, scopeKey, queue, cancel, false)) {
       queued.current = true
       waiting.current = true
     } else {
@@ -132,7 +147,7 @@ export function useDictationQueuedSend(
   )
 
   useEffect(() => {
-    composerSendQueue = (root, scopeKey, send, cancel) => {
+    composerSendQueue = (root, scopeKey, send, cancel, collected) => {
       const kept = keptRef.current
       if (kept && !kept.target && sessionRef.current.sessionId !== null) {
         const composer = getDictationComposerTarget(root)
@@ -142,7 +157,7 @@ export function useDictationQueuedSend(
         }
       }
       const target = kept?.target
-      if (target?.kind !== 'composer') {
+      if (target?.kind !== 'composer' || Boolean(target.collect) !== collected) {
         return false
       }
       return matchesComposer(target, root, scopeKey) && queue('chat', send, cancel)

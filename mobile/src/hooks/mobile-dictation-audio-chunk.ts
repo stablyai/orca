@@ -127,6 +127,7 @@ export function useMobileDictationAudioChunks(capture: DictationCapture, run: Mo
       stopAtAudioLimit: () => {
         if (run.status.current === 'recording') {
           run.onAudioLimitReached.current?.()
+          run.cutShort.current = true
           void run.finish.current(dictationSessionErrorMessage('no-speech'))
         }
       }

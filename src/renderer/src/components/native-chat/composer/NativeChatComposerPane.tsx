@@ -260,7 +260,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       optimisticSendOutcome,
       terminalTabId
     })
-    const { goalMode, ...submission } = useNativeChatComposerSubmit({
+    const { goalMode, voiceSource, ...submission } = useNativeChatComposerSubmit({
       agent,
       textareaRef,
       structuredTransport,
@@ -397,12 +397,12 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             {...sendButton}
             {...{ isWorking, isStopping, afterStop, attachDisabled, imeEnterGesture }}
             {...Dictation.nativeChatDictationFieldProps(dict)}
+            voiceCall={pending ? undefined : voiceSource(recallSource?.messages)}
             {...draftEvents}
             onKeyDown={handleKeyDown}
             onPaste={handlePasteEvent}
             pickerListboxId={picker.listboxId}
             onChoosePickerItem={goalMode.interceptPick(orcaCommands.interceptPick(completeItem))}
-            goalMode={goalMode}
             onRetrySkills={picker.retrySkills}
             onChooseMentionFile={mentions.chooseMention}
             onRemoveImageAttachment={attachments.removeImageAttachment}
@@ -414,7 +414,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             sessionOptionsSnapshot={sessionOptions.snapshot}
             sessionOptionsPickerRequest={structuredTransport?.optionPickerRequest ?? null}
             harnessSwitch={structuredTransport?.harnessSwitch ?? null}
-            {...{ agent, launchPrompt, workspaceFooter, imageAttachments, contextUsage }}
+            {...{ agent, launchPrompt, workspaceFooter, imageAttachments, contextUsage, goalMode }}
             {...fieldOverrides}
           />
         </NativeChatComposerRoomProvider>

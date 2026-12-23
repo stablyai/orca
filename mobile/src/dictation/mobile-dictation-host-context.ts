@@ -13,6 +13,13 @@ export type MobileDictationHostToast = {
   action?: { label: string; onPress: () => void }
 }
 
+// A voice call's turn: whole utterances go to the call; anything it doesn't send stays in the chat's draft.
+export type MobileDictationCallSink = {
+  /** False when the call didn't send the words. */
+  readonly deliver: (text: string) => Promise<boolean>
+  readonly failed: () => void
+}
+
 // Who started the dictation and where its words go, fixed at the tap: leaving the screen never moves them.
 export type MobileDictationOwner = {
   // The starting screen instance, and the session it shows (a reopened screen of that session takes over its controls).
@@ -22,6 +29,7 @@ export type MobileDictationOwner = {
   // The computer the dictation runs on; the host outlives a route that moves to another computer.
   readonly hostId: string
   readonly target: MobileDictationAwayTarget
+  readonly call?: MobileDictationCallSink
   // The target tab's title, for the pill and its toasts.
   readonly title: string
   // The session route that opens the target tab again when its screen is gone.

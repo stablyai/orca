@@ -15,6 +15,9 @@ export const SPEECH_IPC_CHANNELS = [
   'speech:getOpenAiCompatibleProvider',
   'speech:saveOpenAiCompatibleProvider',
   'speech:clearOpenAiCompatibleProvider',
+  'speech:getReadAloudServer',
+  'speech:saveReadAloudServer',
+  'speech:clearReadAloudServer',
   'speech:downloadModel',
   'speech:cancelDownload',
   'speech:deleteModel',
@@ -40,10 +43,12 @@ export function registerLazySpeechHandlers(
   })
 
   registerLazyIpcHandleGroup(SPEECH_IPC_CHANNELS, async (ipc) => {
-    const [, { registerSpeechHandlers }] = await Promise.all([
+    const [, { registerSpeechHandlers }, { registerReadAloudServerHandlers }] = await Promise.all([
       ensureSpeechServiceFactories(),
-      import('./speech')
+      import('./speech'),
+      import('./speech-read-aloud-server')
     ])
+    registerReadAloudServerHandlers(ipc)
     audioPortHandler = registerSpeechHandlers(store, agentEnvResolvers, ipc, {
       attachAudioPortListener: false
     })

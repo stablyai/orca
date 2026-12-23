@@ -481,7 +481,9 @@
     "message": {
       "copyMessage": "複製訊息",
       "forkFromResponse": "從此回覆建立分支",
-      "moreActions": "更多操作"
+      "moreActions": "更多操作",
+      "readAloud": "朗讀",
+      "stopReadingAloud": "停止朗讀"
     },
     "messageActionsSheet": {
       "copyAndStartNewChat": "複製並開啟新聊天",
@@ -1737,6 +1739,18 @@
       "waitingOnCommands_other": "正在等待 {{count}} 個命令完成",
       "waitingOnTasks_one": "正在等待 {{count}} 個背景任務完成",
       "waitingOnTasks_other": "正在等待 {{count}} 個背景任務完成"
+    },
+    "voiceCall": {
+      "start": "開始語音通話",
+      "end": "結束通話",
+      "listening": "正在聆聽…",
+      "thinking": "正在思考…",
+      "thinkingMuted": "正在思考… 已靜音",
+      "speaking": "正在朗讀…",
+      "muted": "已靜音",
+      "mute": "靜音",
+      "unmute": "取消靜音",
+      "stopSpeaking": "停止朗讀"
     }
   },
   "common": {

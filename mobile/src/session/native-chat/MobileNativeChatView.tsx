@@ -16,7 +16,7 @@ import {
   MobileNativeChatDisclosureContext,
   useMobileNativeChatDisclosures
 } from './transcript/viewport/mobile-native-chat-disclosure-store'
-import { type NativeScrollEvent, type NativeSyntheticEvent, View } from 'react-native'
+import { View } from 'react-native'
 import { MobileNativeChatSendErrorBanner } from './status/MobileNativeChatSendErrorBanner'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
@@ -58,6 +58,9 @@ import { useMobileNativeChatPromptSlot } from './input/prompts/use-mobile-native
 import { MobileNativeChatOfflineQueue } from './input/queued-messages/MobileNativeChatOfflineQueue'
 import { useMobileNativeChatOfflineQueue } from './composer/delivery/use-mobile-native-chat-offline-sends'
 import { useThemedStyles } from '../../theme/themed-styles'
+
+import { MobileVoiceCallHost } from './voice-call/MobileVoiceCallHost'
+import { useMobileNativeChatEarlierPages } from './use-mobile-native-chat-earlier-pages'
 
 export type { MobileNativeChatInputLockReason } from './mobile-native-chat-view-props'
 
@@ -169,7 +172,7 @@ export function MobileNativeChatView({
     scopeKey: sendSurfaceId,
     turnLive: agentWorking === true
   })
-  const { jumpToTail, sendWithPin, recordScrollMetrics, scrollMayLoadEarlier } = tail
+  const { jumpToTail, sendWithPin } = tail
 
   const hasAttachments = Boolean(attachments?.length || structured?.files.length || isAttaching)
   const {
@@ -217,17 +220,10 @@ export function MobileNativeChatView({
       mobileNativeChatOtherBotCard(card, { cardId: '', timestamp: null, fallback: '', fontScale }),
     [fontScale]
   )
-  const loadEarlier = useCallback(() => onLoadEarlier?.(), [onLoadEarlier])
-  const loadEarlierNearTop = hasMore && olderPages === 'idle' ? loadEarlier : undefined
-  const onScroll = useCallback(
-    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const { contentOffset } = e.nativeEvent
-      recordScrollMetrics(e.nativeEvent)
-      if (contentOffset.y < 60 && scrollMayLoadEarlier()) {
-        loadEarlierNearTop?.()
-      }
-    },
-    [loadEarlierNearTop, scrollMayLoadEarlier, recordScrollMetrics]
+  const earlier = { hasMore, olderPages, onLoadEarlier }
+  const { loadEarlier, loadEarlierNearTop, onScroll } = useMobileNativeChatEarlierPages(
+    tail,
+    earlier
   )
 
   const turnBot = useContext(MobileNativeChatBotIdentityContext)
@@ -338,26 +334,32 @@ export function MobileNativeChatView({
         {...{ questionAttachTo, onAnswerInTerminal, notice }}
         collapsedPrompt={collapsed}
       />
-      <View style={promptOwnsInput || offlineQueue.composerHidden ? styles.hidden : undefined}>
-        <MobileNativeChatDraftComposer
-          draftScopeKey={composerScopeKey}
-          structured={structuredActivityUi ? structured : null}
-          {...{ draftKey, sendSurfaceId, readOnly: member }}
-          {...{ onChangeText: onComposerTextChange, onSend: handleSend }}
-          {...{ getSendCompletionGeneration, getComposerEditGeneration, inputRef, sendFollowUp }}
-          steerHead={tray.steerHead}
-          {...{ agent, sessionOptions, contextUsage }}
-          {...{ onAttachImage, onPasteImages, attachments, onRemoveAttachment }}
-          {...{ isAttaching, onMicPress, micActive, micStarting, micProcessing }}
-          {...{ dictationMode, onMicPressIn, onMicPressOut }}
-          {...offlineQueue.composerLock}
-          sendDisabled={!structuredActivityUi && hasPrompt}
-          placeholder={composerPlaceholder}
-          promptSuggestion={hasPrompt || offlineQueue.sends.length ? null : promptSuggestion}
-          {...{ filePaths, onNeedFiles, fileReference, skillDiscovery, onNeedSkills }}
-          stop={canStop ? { onStop, held: turnIndicator?.stopRequestInFlight === true } : null}
-        />
-      </View>
+      <MobileVoiceCallHost
+        {...{ sendSurfaceId, messages, working: agentWorking === true || waitingOnYou }}
+        {...{ member, offlineQueue, promptHeld: !structuredActivityUi && hasPrompt }}
+        send={(text, intent) => sendWithPin(() => onSend(text, intent))}
+      >
+        <View style={promptOwnsInput || offlineQueue.composerHidden ? styles.hidden : undefined}>
+          <MobileNativeChatDraftComposer
+            draftScopeKey={composerScopeKey}
+            structured={structuredActivityUi ? structured : null}
+            {...{ draftKey, sendSurfaceId, readOnly: member }}
+            {...{ onChangeText: onComposerTextChange, onSend: handleSend }}
+            {...{ getSendCompletionGeneration, getComposerEditGeneration, inputRef, sendFollowUp }}
+            steerHead={tray.steerHead}
+            {...{ agent, sessionOptions, contextUsage }}
+            {...{ onAttachImage, onPasteImages, attachments, onRemoveAttachment }}
+            {...{ isAttaching, onMicPress, micActive, micStarting, micProcessing }}
+            {...{ dictationMode, onMicPressIn, onMicPressOut }}
+            {...offlineQueue.composerLock}
+            sendDisabled={!structuredActivityUi && hasPrompt}
+            placeholder={composerPlaceholder}
+            promptSuggestion={hasPrompt || offlineQueue.sends.length ? null : promptSuggestion}
+            {...{ filePaths, onNeedFiles, fileReference, skillDiscovery, onNeedSkills }}
+            stop={canStop ? { onStop, held: turnIndicator?.stopRequestInFlight === true } : null}
+          />
+        </View>
+      </MobileVoiceCallHost>
     </>
   )
 

@@ -488,7 +488,9 @@
     "message": {
       "copyMessage": "Copiar mensaje",
       "forkFromResponse": "Crear una rama desde esta respuesta",
-      "moreActions": "Más acciones"
+      "moreActions": "Más acciones",
+      "readAloud": "Leer en voz alta",
+      "stopReadingAloud": "Dejar de leer en voz alta"
     },
     "messageActionsSheet": {
       "copyAndStartNewChat": "Copiar y crear un chat",
@@ -1775,6 +1777,18 @@
       "waitingOnTasks_one": "Esperando a que termine {{count}} tarea en segundo plano",
       "waitingOnTasks_other": "Esperando a que terminen {{count}} tareas en segundo plano",
       "waitingOnTasks_many": "Esperando a que terminen {{count}} tareas en segundo plano"
+    },
+    "voiceCall": {
+      "start": "Iniciar llamada de voz",
+      "end": "Finalizar llamada",
+      "listening": "Escuchando…",
+      "thinking": "Pensando…",
+      "thinkingMuted": "Pensando… Silenciado",
+      "speaking": "Hablando…",
+      "muted": "Silenciado",
+      "mute": "Silenciar",
+      "unmute": "Activar micrófono",
+      "stopSpeaking": "Dejar de hablar"
     }
   },
   "common": {

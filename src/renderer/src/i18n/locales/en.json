@@ -14512,7 +14512,12 @@
               "gpuKeyword": "graphics card",
               "cleanupDescription": "Let your agent fix punctuation, numbers and spoken corrections before insertion.",
               "cleanupKeyword": "correction word",
-              "cleanupScratchKeyword": "scratch that"
+              "cleanupScratchKeyword": "scratch that",
+              "readAloudTitle": "Read aloud",
+              "readAloudDescription": "The voice server Orca Mobile reads replies aloud with.",
+              "ttsKeyword": "tts",
+              "textToSpeechKeyword": "text to speech",
+              "kokoroKeyword": "kokoro"
             }
           }
         },
@@ -25616,6 +25621,28 @@
       },
       "groupMember": {
         "sendInRoom": "Send messages in the group chat."
+      },
+      "voiceCall": {
+        "start": "Start voice call",
+        "speaking": "Speaking…",
+        "thinking": "Thinking…",
+        "muted": "Muted",
+        "listening": "Listening…",
+        "label": "Voice call",
+        "skip": "Stop speaking",
+        "unmute": "Unmute",
+        "mute": "Mute",
+        "dictationOff": "Voice calls need dictation. Turn it on in Settings > Voice.",
+        "noModel": "Voice calls need a speech model. Choose one in Settings > Voice.",
+        "chatNotReady": "A voice call can start once this chat can take messages.",
+        "endCall": "End voice call",
+        "paused": "Paused"
+      },
+      "readAloud": {
+        "play": "Read aloud",
+        "pause": "Pause reading",
+        "resume": "Resume reading",
+        "stop": "Stop reading"
       }
     },
     "tab": {
@@ -26269,7 +26296,51 @@
           "correctionWordDescription": "Say it to take back what you just said: “at four, {{word}}, at five”.",
           "correctionWordOff": "None"
         },
-        "localOnlyNotice": "Dictate in any pane on this computer. {{host}} keeps its own settings."
+        "localOnlyNotice": "Dictate in any pane on this computer. {{host}} keeps its own settings.",
+        "call": {
+          "title": "Voice calls",
+          "description": "Talk with a bot in its chat: start a call beside the microphone, and the bot's replies are read aloud.",
+          "voice": "Reply voice",
+          "noVoices": "This computer offers no system voices, so voice calls are off.",
+          "voiceShort": "A system voice. Automatic picks one for your dictation language.",
+          "automaticNamed": "Automatic ({{name}})",
+          "automatic": "Automatic",
+          "rate": "Speaking speed",
+          "rateShort": "How fast replies are read.",
+          "preview": "Preview voice",
+          "stopPreview": "Stop preview",
+          "previewText": "Hi! This is how I will read my replies to you.",
+          "getBetterVoices": "For a more natural voice, download a Premium or Enhanced one in System Settings > Accessibility > Spoken Content > System Voice > Manage Voices."
+        },
+        "readAloud": {
+          "removeFailed": "Could not remove the voice server",
+          "rowMissing": "Phones paired with this computer read replies aloud with their own voice, where they have one. Add a server to use its voice instead.",
+          "rowSealedElsewhere": "Saved by another Orca app on this computer, which this one cannot read. Change it there, or remove it here.",
+          "rowUnreadable": "The saved voice server cannot be read. Set it up again.",
+          "rowConfigured": "{{model}} / {{voice}} at {{url}}",
+          "title": "Read aloud",
+          "description": "Read aloud on Orca Mobile: phones paired with this computer use it for every chat they show.",
+          "keyName": "Your voice server key",
+          "server": "Voice server",
+          "connected": "Saved",
+          "edit": "Edit",
+          "setUp": "Set up",
+          "remove": "Remove voice server",
+          "savedUnreachable": "Saved, but the voice server did not answer. Read aloud will fail until it does.",
+          "saveFailed": "Could not save the voice server",
+          "dialogTitle": "Voice server",
+          "dialogDescription": "Any OpenAI-compatible text-to-speech server that returns mp3, such as a local Kokoro or OpenAI. Orca asks it to say a short test phrase before saving.",
+          "baseUrl": "Base URL",
+          "baseUrlPlaceholder": "http://localhost:8880/v1",
+          "model": "Model",
+          "modelPlaceholder": "kokoro",
+          "voice": "Voice",
+          "voicePlaceholder": "af_heart",
+          "apiKey": "API Key",
+          "keySaved": "Saved key kept",
+          "keyOptional": "Optional for local servers",
+          "save": "Test and save"
+        }
       },
       "advanced": {
         "localOnlyNotice": "Compatibility settings apply to this computer only. {{host}} keeps its own settings."

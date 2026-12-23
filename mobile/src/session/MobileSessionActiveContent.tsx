@@ -1,4 +1,5 @@
 import { MobileSessionBotIdentity } from './native-chat/MobileSessionBotIdentity'
+import { MobileVoiceCallMicContext } from './native-chat/voice-call/mobile-voice-call-context'
 import { MobileBotCardHostProvider } from './native-chat/transcript/bot-cards/MobileBotCardHostProvider'
 import { nativeChatTerminalRunner } from './native-chat/native-chat-terminal-runner'
 import { useCallback, useMemo, useState } from 'react'
@@ -330,42 +331,46 @@ export function MobileSessionActiveContent(props: {
             <MobileNativeChatForkProvider controller={controller}>
               <MobileBotCardHostProvider {...{ client, hostId, executionHost, hostTitle }}>
                 <MobileSessionBotIdentity controller={controller}>
-                  <MobileNativeChatOverlay
-                    controller={nativeChatController}
-                    imageSource={nativeChatImageSource}
-                    hostId={hostId}
-                    executionHost={executionHost}
-                    worktreePath={controller.worktreePath}
-                    worktreeHostId={controller.worktreeHostId}
-                    connState={controller.connState}
-                    activeSessionTabId={controller.activeSessionTab?.id}
-                    onOpenFile={handleNativeChatFileTap}
-                    images={nativeChatImages}
-                    structuredComposer={nativeChatStructuredComposer}
-                    onMicPress={dictationEnabled ? handleDictationToggle : undefined}
-                    micActive={dictation.isStarting || dictation.isRecording}
-                    micStarting={dictation.isStarting}
-                    micProcessing={dictation.isProcessing}
-                    dictationMode={dictationMode}
-                    onMicPressIn={handleDictationPressIn}
-                    onMicPressOut={handleDictationPressOut}
-                    inputLockReason={nativeChatOverlayInputLockReason}
-                    sendErrorMessage={nativeChatSendError.message}
-                    onClearSendError={nativeChatSendError.clear}
-                    sendSurfaceId={controller.nativeChatScopeKey ?? ''}
-                    sessionId={resolveMobileNativeChatSessionId(controller.activeSessionTab)}
-                    getSendCompletionGeneration={controller.getSendCompletionGeneration}
-                    keyboardInset={keyboardLift}
-                    // A workspace routed to another server stops with that server, whose name the phone lacks.
-                    hostName={executionHost === undefined && hostProfile ? hostTitle : null}
-                    onOpenUrlInOrca={openUrlInOrca}
-                    linkOpenMode={controller.linkOpenMode}
-                    hostOutage={nativeChatHostOutage}
-                    onRunInTerminal={nativeChatTerminalRunner(controller)}
-                    onOpenAccounts={chatAccounts.openAccounts}
-                    accountSignIn={chatAccounts.accountSignIn}
-                    onToast={controller.showToast}
-                  />
+                  <MobileVoiceCallMicContext
+                    value={dictationEnabled ? controller.startCallDictation : null}
+                  >
+                    <MobileNativeChatOverlay
+                      controller={nativeChatController}
+                      imageSource={nativeChatImageSource}
+                      hostId={hostId}
+                      executionHost={executionHost}
+                      worktreePath={controller.worktreePath}
+                      worktreeHostId={controller.worktreeHostId}
+                      connState={controller.connState}
+                      activeSessionTabId={controller.activeSessionTab?.id}
+                      onOpenFile={handleNativeChatFileTap}
+                      images={nativeChatImages}
+                      structuredComposer={nativeChatStructuredComposer}
+                      onMicPress={dictationEnabled ? handleDictationToggle : undefined}
+                      micActive={dictation.isStarting || dictation.isRecording}
+                      micStarting={dictation.isStarting}
+                      micProcessing={dictation.isProcessing}
+                      dictationMode={dictationMode}
+                      onMicPressIn={handleDictationPressIn}
+                      onMicPressOut={handleDictationPressOut}
+                      inputLockReason={nativeChatOverlayInputLockReason}
+                      sendErrorMessage={nativeChatSendError.message}
+                      onClearSendError={nativeChatSendError.clear}
+                      sendSurfaceId={controller.nativeChatScopeKey ?? ''}
+                      sessionId={resolveMobileNativeChatSessionId(controller.activeSessionTab)}
+                      getSendCompletionGeneration={controller.getSendCompletionGeneration}
+                      keyboardInset={keyboardLift}
+                      // A workspace routed to another server stops with that server, whose name the phone lacks.
+                      hostName={executionHost === undefined && hostProfile ? hostTitle : null}
+                      onOpenUrlInOrca={openUrlInOrca}
+                      linkOpenMode={controller.linkOpenMode}
+                      hostOutage={nativeChatHostOutage}
+                      onRunInTerminal={nativeChatTerminalRunner(controller)}
+                      onOpenAccounts={chatAccounts.openAccounts}
+                      accountSignIn={chatAccounts.accountSignIn}
+                      onToast={controller.showToast}
+                    />
+                  </MobileVoiceCallMicContext>
                 </MobileSessionBotIdentity>
               </MobileBotCardHostProvider>
             </MobileNativeChatForkProvider>

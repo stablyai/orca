@@ -8,6 +8,8 @@ import { NativeChatComposerMenus } from '../pickers/NativeChatComposerMenus'
 import { NativeChatComposerActions } from '../controls/NativeChatComposerActions'
 import { NativeChatComposerNotices } from '../controls/NativeChatComposerNotices'
 import { NativeChatReplyStrip } from '../reply/NativeChatReplyStrip'
+import { NativeChatVoiceCallBar } from '../../voice-call/NativeChatVoiceCallBar'
+import { useNativeChatComposerVoiceCall } from '../../voice-call/use-native-chat-composer-voice-call'
 import { NativeChatImageAttachmentPreview } from '../../attachments/chips/NativeChatImageAttachmentPreview'
 
 import { useNativeChatComposerDraftUnsaved } from '../../drafts/use-native-chat-draft-unsaved'
@@ -58,6 +60,7 @@ export function NativeChatComposerField({
   afterStop,
   attachDisabled,
   dictationDisabled,
+  voiceCall: voiceSource,
   isDictating,
   isDictationHoldMode,
   imeEnterGesture,
@@ -192,6 +195,13 @@ export function NativeChatComposerField({
   const dictationHoldStart = useLatestHandler(onDictationHoldStart)
   const dictationHoldEnd = useLatestHandler(onDictationHoldEnd)
   const send = useLatestHandler(onSend)
+  const voiceCall = useNativeChatComposerVoiceCall({
+    tabId: positionTarget,
+    messages: editSession || launchPrompt ? undefined : voiceSource?.messages,
+    isWorking,
+    textareaRef,
+    send: voiceSource?.send
+  })
   const runSteerPreview = useLatestHandler(onSteerPreview ?? noop)
   const stop = useLatestHandler(onStop ?? noop)
   const exitGoalMode = useLatestHandler(goalMode?.exit ?? noop)
@@ -259,6 +269,7 @@ export function NativeChatComposerField({
             )}
             className="mb-1.5"
           />
+          {voiceCall ? <NativeChatVoiceCallBar call={voiceCall} /> : null}
           {joinedCard}
           <div
             ref={card}
@@ -381,9 +392,7 @@ export function NativeChatComposerField({
             </div>
             <div className={launch ? 'shrink-0' : 'flex flex-wrap items-center gap-2 pt-0.5'}>
               <NativeChatComposerActions
-                editSession={editSession}
-                attachDisabled={attachDisabled}
-                dictationDisabled={dictationDisabled}
+                {...{ editSession, attachDisabled, dictationDisabled, voiceCall }}
                 sendDisabled={sendButtonDisabled}
                 saveReasonId={saveReasonId}
                 sendBlockedReason={sendBlockedReason}
