@@ -152,6 +152,7 @@ export function BrowserPageToolbar({
 
   return (
     <BrowserChromeToolbar
+      onOpenExternal={onOpenExternal}
       showTourAnchors
       controls={{
         canGoBack: canGoBack || Boolean(convertedFrom),

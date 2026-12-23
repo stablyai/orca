@@ -13,6 +13,7 @@ import {
   isTerminalLinkActionActivation,
   isTerminalLinkDirectActivation
 } from '@/components/terminal-pane/links/gestures/terminal-link-activation'
+import { useItemWebMenu } from './use-item-web-menu'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useLatestHandler } from '@/lib/use-latest-handler'
@@ -20,7 +21,10 @@ import { useAppStore } from '@/store'
 import { routeNativeChatHref } from '../../../../../shared/native-chat/file-access/native-chat-href-routing'
 import { resolveNativeChatFileLink } from '../../native-chat/links/actions/native-chat-file-link'
 import type { NativeChatFileLinkContext } from '../../native-chat/links/actions/native-chat-file-link-context'
-import { nativeChatPlainLinkClickBehavior } from '../../native-chat/links/actions/native-chat-link-click-behavior'
+import {
+  nativeChatPlainLinkClickBehavior,
+  chatWebClickBehavior
+} from '../../native-chat/links/actions/native-chat-link-click-behavior'
 import {
   useNativeChatLinkActionRequest,
   useNativeChatLinkActionRequestHost,
@@ -150,7 +154,7 @@ export function botItemDirectLinkOpen(
       return 'immediate'
     }
     if (isTerminalLinkActionActivation(event)) {
-      const behavior = nativeChatPlainLinkClickBehavior(useAppStore.getState().settings)
+      const behavior = chatWebClickBehavior(useAppStore.getState().settings)
       if (behavior === 'open') {
         return 'immediate'
       }
@@ -171,6 +175,7 @@ export function useBotItemLinkHost(
   paneRef: RefObject<HTMLElement | null>,
   resolveWebLinkSource?: NativeChatWebLinkSourceResolver
 ): {
+  webMenu: React.ReactNode
   onLinkClick: CommentMarkdownLinkClickHandler | undefined
   linkActionHost: NativeChatLinkActionRequestHost
   linkActionRequest: LinkActionRequest | null
@@ -178,7 +183,7 @@ export function useBotItemLinkHost(
   onOpenSettings: (() => void) | undefined
   paneProps: Pick<
     HTMLAttributes<HTMLDivElement>,
-    'onClickCapture' | 'onAuxClickCapture' | 'onClick' | 'onKeyDown'
+    'onContextMenuCapture' | 'onClickCapture' | 'onAuxClickCapture' | 'onClick' | 'onKeyDown'
   >
 } {
   const {
@@ -191,6 +196,7 @@ export function useBotItemLinkHost(
     isVisible: true,
     resolveWebLinkSource
   })
+  const webMenu = useItemWebMenu(fileLinkContext ?? undefined, resolveWebLinkSource)
   const linkActionHost = useNativeChatLinkActionRequestHost(requestLinkActions, paneRef)
   const onLinkOpened = useBotItemLinkOpened()
   const hasLinkOpened = onLinkOpened !== null
@@ -297,11 +303,12 @@ export function useBotItemLinkHost(
   }, [hasLinkOpened, baseOnLinkClick, notifyLinkOpened])
 
   return {
+    webMenu: webMenu.menu,
     onLinkClick,
     linkActionHost,
     linkActionRequest,
     closeLinkActions,
     onOpenSettings: hasLinkOpened ? notifyLinkOpened : undefined,
-    paneProps
+    paneProps: { ...paneProps, onContextMenuCapture: webMenu.onContextMenuCapture }
   }
 }

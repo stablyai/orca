@@ -9944,7 +9944,7 @@
           "6480776a03": "Perfiles del navegador para el host seleccionado.",
           "5e19a692f7": "Host",
           "bc44903d30": "Sesión y cookies",
-          "7a366a05e1": "Enrutamiento de enlaces",
+          "7a366a05e1": "Navegador predeterminado para enlaces",
           "549f28cf10": "Agregar perfil",
           "e25fd16b91": "Motor de búsqueda predeterminado",
           "ddd634b250": "Sesión y cookies",
@@ -12175,7 +12175,7 @@
               "cleaned": "limpiado",
               "restart": "reiniciar"
             },
-            "f0eb09ce09": "Enrutamiento de enlaces",
+            "f0eb09ce09": "Navegador predeterminado para enlaces",
             "e2e32ba6da": "Etiquetas de localhost para worktrees",
             "5a70844e54": "Motor de búsqueda predeterminado",
             "f1da035bcb": "Sesión y cookies",
@@ -36283,6 +36283,15 @@
     "searchPlaceholder": "Filtrar actividad…",
     "clearSearch": "Borrar búsqueda",
     "filterByStatusActive": "Filtro: {{status}}"
+  },
+  "webLink": {
+    "open": "Abrir en el navegador de Orca",
+    "background": "Abrir en una pestaña en segundo plano",
+    "external": "Abrir en un navegador externo…",
+    "copy": "Copiar dirección del enlace",
+    "modified": "Si se desactiva, los enlaces se abren directamente. Hacer clic con {{shortcut}} abre una pestaña en segundo plano en Orca.",
+    "system": "Navegador del sistema",
+    "ask": "Mostrar acciones para enlaces web en chats y elementos"
   },
   "queueBatch": {
     "changed": "La cola cambió. Revisa los mensajes más recientes y vuelve a intentarlo.",

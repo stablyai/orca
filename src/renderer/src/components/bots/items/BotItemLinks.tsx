@@ -53,15 +53,18 @@ import {
 
 /** One line per link; what a second line would say (domain, folder, repo, state) is on hover. */
 function LinkRow({
+  webUrl,
   tip,
   viewportRef,
   ...row
 }: React.ComponentProps<typeof ActivityRowButton> & {
   tip?: string
+  webUrl?: string
   viewportRef?: Ref<HTMLDivElement>
 }): React.JSX.Element {
   const line = (
     <div
+      data-item-web-url={webUrl}
       ref={viewportRef}
       className={cn('flex w-full min-w-0 rounded-sm', !row.disabled && 'hover:bg-accent')}
     >
@@ -231,6 +234,7 @@ function GitHubRow({ row: hostRow }: { row: BotItemGitHubRow }): React.JSX.Eleme
       meta={ciGlyph(t, row)}
       metaClassName="self-center"
       tip={card ? undefined : tip}
+      webUrl={row.url}
       onClick={(event) => openWeb(row.url, event)}
     />
   )
@@ -272,6 +276,7 @@ function WebRow({ row }: { row: Extract<BotItemLinkRow, { kind: 'web' }> }): Rea
         )
       }
       tip={row.tip}
+      webUrl={row.url}
       onClick={(event) => openWeb(row.url, event)}
     />
   )

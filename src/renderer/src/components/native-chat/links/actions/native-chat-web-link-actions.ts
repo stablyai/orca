@@ -1,5 +1,4 @@
 import type { LinkActionRequest } from '@/components/link-actions/link-action-request'
-// Chat shares the terminal's link-click vocabulary: plain click asks, modifier click opens.
 import {
   isTerminalLinkActionActivation,
   isTerminalLinkDirectActivation
@@ -22,6 +21,7 @@ export type NativeChatWebLinkDeps = {
   sourceOwner: HttpLinkSourceOwner
   openWebInOwnerWindow?: NativeChatFileLinkContext['openWebInOwnerWindow']
   destinations: HttpLinkActionDestinations
+  inApp?: boolean
   /** Off: a plain click opens the routed destination outright, as it did before actions existed. */
   actionsEnabled: boolean
   plainClickBehavior?: TerminalLinkClickBehavior
@@ -46,9 +46,14 @@ export function openNativeChatWebLink(
     'worktreeId' | 'sourceOwner' | 'sourceTabId' | 'openWebInOwnerWindow'
   >,
   destination: HttpLinkDestination | undefined,
-  openInSourceGroup = false
+  openInSourceGroup = false,
+  background?: boolean
 ): void {
-  if (destination === 'orca' && !openInSourceGroup && deps.openWebInOwnerWindow?.(url)) {
+  if (
+    destination === 'orca' &&
+    !openInSourceGroup &&
+    deps.openWebInOwnerWindow?.(url, background)
+  ) {
     beginLinkOpenRequest()
     return
   }
@@ -57,6 +62,7 @@ export function openNativeChatWebLink(
     ...(deps.sourceTabId ? { sourceTabId: deps.sourceTabId } : {}),
     ...(openInSourceGroup ? { openInSourceGroup: true } : {}),
     sourceOwner: deps.sourceOwner,
+    ...(background !== undefined ? { background } : {}),
     modifierHeld: false,
     ...(destination ? { forceDestination: destination } : {})
   })
@@ -68,12 +74,19 @@ export function handleNativeChatWebLink(
   url: string,
   deps: NativeChatWebLinkDeps
 ): boolean {
+  if (!/^https?:\/\//i.test(url)) {
+    return false
+  }
   const open = (destination: HttpLinkDestination | undefined): void =>
     openNativeChatWebLink(url, deps, destination)
 
   if (isTerminalLinkDirectActivation(event)) {
     event.preventDefault()
-    open(httpLinkDirectClickDestination(deps.destinations, event.shiftKey))
+    if (deps.inApp && !event.shiftKey) {
+      openNativeChatWebLink(url, deps, 'orca', false, true)
+    } else {
+      open(httpLinkDirectClickDestination(deps.destinations, event.shiftKey))
+    }
     return true
   }
   if (!isTerminalLinkActionActivation(event)) {

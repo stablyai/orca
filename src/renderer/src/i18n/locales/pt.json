@@ -7958,7 +7958,7 @@
               "cleaned": "limpo",
               "restart": "reiniciar"
             },
-            "f0eb09ce09": "Roteamento de Links",
+            "f0eb09ce09": "Navegador padrão para links",
             "e2e32ba6da": "Rótulos de Worktree no Localhost",
             "5a70844e54": "Mecanismo de Busca Padrão",
             "f1da035bcb": "Sessão e Cookies",
@@ -10188,7 +10188,7 @@
           "7b649a578a": "Criando…",
           "4399c77caa": "Padrão",
           "bc44903d30": "Sessão e Cookies",
-          "7a366a05e1": "Roteamento de Links",
+          "7a366a05e1": "Navegador padrão para links",
           "549f28cf10": "Adicionar Perfil",
           "e25fd16b91": "Mecanismo de Busca Padrão",
           "ddd634b250": "Sessão e Cookies",
@@ -36293,6 +36293,15 @@
     "searchPlaceholder": "Filtrar atividade…",
     "clearSearch": "Limpar busca",
     "filterByStatusActive": "Filtro: {{status}}"
+  },
+  "webLink": {
+    "open": "Abrir no navegador do Orca",
+    "background": "Abrir em aba em segundo plano",
+    "external": "Abrir em navegador externo…",
+    "copy": "Copiar endereço do link",
+    "modified": "Quando desativado, os links abrem diretamente. Clicar com {{shortcut}} abre uma aba em segundo plano no Orca.",
+    "system": "Navegador do sistema",
+    "ask": "Mostrar ações para links da web em chats e itens"
   },
   "queueBatch": {
     "changed": "A fila mudou. Confira as mensagens mais recentes e tente novamente.",

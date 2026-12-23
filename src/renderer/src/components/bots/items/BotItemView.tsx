@@ -390,6 +390,7 @@ export function BotItemBody(
                 </NativeChatLinkClickContext>
               </NativeChatFileLinkExistenceContext>
             </NativeChatLinkPeekProvider>
+            {links.webMenu}
             <LinkActionPopover
               request={links.linkActionRequest}
               onClose={links.closeLinkActions}

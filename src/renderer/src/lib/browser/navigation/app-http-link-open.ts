@@ -20,6 +20,7 @@ export type OpenAppHttpLinkOptions = {
   worktreeId?: string | null
   /** The click, so the setting's Shift escape modifier applies. */
   event?: AppHttpLinkClick
+  background?: boolean
   /** Opens in the workspace's browser whatever the link setting says. */
   forceInApp?: boolean
   /** Explicit destination override when a surface bypasses the link setting. */
@@ -43,12 +44,10 @@ export function openAppHttpLink(
   if (!/^https?:\/\//i.test(url)) {
     return 'none'
   }
-  const state = appStateAccessor?.()
-  const hostWorktreeId = options.worktreeId || state?.activeWorktreeId
-  const host =
-    state && hostWorktreeId
-      ? resolveBrowserHost(state, hostWorktreeId, options.localSource === true)
-      : null
+  const host = resolveAppHttpLinkHost(options)
+  if (!host && options.forceInApp && options.background !== undefined) {
+    return 'none'
+  }
   if (options.destination === 'system') {
     return openOwnedHttpLink(url, {
       worktreeId: host?.worktreeId ?? null,
@@ -70,8 +69,17 @@ export function openAppHttpLink(
     sourceOwner: host?.owner ?? LOCAL_OWNER,
     allowRemoteInApp: true,
     modifierHeld: isEscapeModifierClick(options.event),
+    ...(options.background !== undefined ? { background: options.background } : {}),
     ...(options.forceInApp ? { forceInApp: true } : {})
   })
+}
+
+export function resolveAppHttpLinkHost(options: OpenAppHttpLinkOptions = {}) {
+  const state = appStateAccessor?.()
+  const hostWorktreeId = options.worktreeId || state?.activeWorktreeId
+  return state && hostWorktreeId
+    ? resolveBrowserHost(state, hostWorktreeId, options.localSource === true)
+    : null
 }
 
 const LOCAL_OWNER: HttpLinkSourceOwner = { kind: 'local' }

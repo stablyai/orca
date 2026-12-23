@@ -1,3 +1,6 @@
+import { openOwnedHttpLink } from '@/lib/browser/navigation/http-link-routing'
+import { resolveAppHttpLinkHost } from '@/lib/browser/navigation/app-http-link-open'
+import { useAppStore } from '@/store'
 import type { IBufferRange, ILinkHandler, Terminal } from '@xterm/xterm'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { installGuardedLinkProviderRegistration } from '@/lib/pane-manager/terminal-input/terminal-link-provider-guard'
@@ -13,7 +16,6 @@ export type PreviewTerminalLinkHandlers =
   | PreviewTerminalLinkHandler
   | ((defaults: PreviewTerminalLinkHandler) => PreviewTerminalLinkHandler)
 
-/** Use pane-style Mod+click but open externally because pop-outs have no workspace-scoped browser pane. */
 export function installPreviewTerminalLinks(
   terminal: Terminal,
   handlers?: PreviewTerminalLinkHandlers
@@ -23,7 +25,16 @@ export function installPreviewTerminalLinks(
       return
     }
     event.preventDefault()
-    void window.api.shell.openUrl(uri).catch(() => undefined)
+    if (/^https?:\/\//i.test(uri) && useAppStore.getState().settings?.openLinksInApp) {
+      const host = resolveAppHttpLinkHost()
+      openOwnedHttpLink(uri, {
+        worktreeId: host?.worktreeId,
+        sourceOwner: host?.owner ?? { kind: 'local' },
+        allowRemoteInApp: true
+      })
+    } else {
+      void window.api.shell.openUrl(uri).catch(() => undefined)
+    }
     terminal.clearSelection()
   }
   // Why: the preview has no pane tooltip; the native title still shows the destination before a Mod+click.

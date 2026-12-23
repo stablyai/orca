@@ -1,6 +1,9 @@
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import { Label } from '../../../ui/label'
-import { Switch } from '../../../ui/switch'
+import {
+  SettingsRow,
+  SettingsSegmentedControl,
+  SettingsSwitchRow
+} from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { getBrowserPaneSettingKeywords } from '../browser-pane-search'
 import { useTranslate } from '@/i18n/use-translate'
@@ -19,27 +22,49 @@ export function BrowserLinkRoutingSetting({
   updateSettings
 }: BrowserLinkRoutingSettingProps): React.JSX.Element {
   const t = useTranslate()
+  const title = t('auto.components.settings.BrowserPane.7a366a05e1', 'Default browser for links')
   return (
     <SearchableSetting
-      title={t('auto.components.settings.BrowserPane.7a366a05e1', 'Link routing')}
+      title={title}
       description={linkRoutingDescription}
       keywords={getBrowserPaneSettingKeywords('linkRouting', { isMac })}
-      className="flex items-center justify-between gap-4 py-3"
     >
-      <div className="space-y-0.5">
-        <Label>{t('auto.components.settings.BrowserPane.7a366a05e1', 'Link routing')}</Label>
-        <p className="text-xs text-muted-foreground">{linkRoutingDescription}</p>
-      </div>
-      <Switch
-        aria-label={t('auto.components.settings.BrowserPane.7a366a05e1', 'Link routing')}
-        checked={settings.openLinksInApp}
-        onCheckedChange={(checked) =>
-          updateSettings({
-            openLinksInApp: checked,
-            openLinksInAppPreferencePrompted: true
-          })
+      <SettingsRow
+        label={title}
+        description={settings.openLinksInApp ? linkRoutingDescription : undefined}
+        control={
+          <SettingsSegmentedControl<'system' | 'orca'>
+            ariaLabel={title}
+            size="sm"
+            wrap
+            value={settings.openLinksInApp ? 'orca' : 'system'}
+            onChange={(value) =>
+              updateSettings({
+                openLinksInApp: value === 'orca',
+                openLinksInAppPreferencePrompted: true
+              })
+            }
+            options={[
+              { value: 'system', label: t('webLink.system', 'System browser') },
+              { value: 'orca', label: t('statusBar.attention.orca', 'Orca') }
+            ]}
+          />
         }
       />
+      {settings.openLinksInApp && (
+        <SettingsSwitchRow
+          label={t('webLink.ask', 'Show actions for web links in chats and items')}
+          description={t(
+            'webLink.modified',
+            'When off, links open directly. {{shortcut}}-click opens a background tab in Orca.',
+            { shortcut: isMac ? '⌘' : 'Ctrl' }
+          )}
+          checked={settings.showChatWebLinkActions === true}
+          onChange={() =>
+            updateSettings({ showChatWebLinkActions: !settings.showChatWebLinkActions })
+          }
+        />
+      )}
     </SearchableSetting>
   )
 }

@@ -10600,7 +10600,7 @@
           "7b649a578a": "Création…",
           "4399c77caa": "Par défaut",
           "bc44903d30": "Session & cookies",
-          "7a366a05e1": "Routage des liens",
+          "7a366a05e1": "Navigateur par défaut pour les liens",
           "549f28cf10": "Ajouter un profil",
           "e25fd16b91": "Moteur de recherche par défaut",
           "ddd634b250": "Session & cookies",
@@ -12879,7 +12879,7 @@
               "cleaned": "nettoyé",
               "restart": "redémarrage"
             },
-            "f0eb09ce09": "Routage des liens",
+            "f0eb09ce09": "Navigateur par défaut pour les liens",
             "e2e32ba6da": "Libellés localhost des worktrees",
             "5a70844e54": "Moteur de recherche par défaut",
             "f1da035bcb": "Session & cookies",
@@ -36283,6 +36283,15 @@
     "searchPlaceholder": "Filtrer l’activité…",
     "clearSearch": "Effacer la recherche",
     "filterByStatusActive": "Filtre : {{status}}"
+  },
+  "webLink": {
+    "open": "Ouvrir dans le navigateur Orca",
+    "background": "Ouvrir dans un onglet en arrière-plan",
+    "external": "Ouvrir dans un navigateur externe…",
+    "copy": "Copier l’adresse du lien",
+    "modified": "Si cette option est désactivée, les liens s’ouvrent directement. {{shortcut}}-clic ouvre un onglet en arrière-plan dans Orca.",
+    "system": "Navigateur système",
+    "ask": "Afficher les actions des liens web dans les discussions et les éléments"
   },
   "queueBatch": {
     "changed": "La file d’attente a changé. Vérifiez les derniers messages, puis réessayez.",

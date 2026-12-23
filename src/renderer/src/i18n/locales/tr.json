@@ -10821,7 +10821,7 @@
           "7b649a578a": "Oluşturuluyor…",
           "4399c77caa": "Varsayılan",
           "bc44903d30": "Oturum ve Çerezler",
-          "7a366a05e1": "Bağlantı Yönlendirme",
+          "7a366a05e1": "Bağlantılar için varsayılan tarayıcı",
           "549f28cf10": "Profil Ekle",
           "e25fd16b91": "Varsayılan Arama Motoru",
           "ddd634b250": "Oturum ve Çerezler",
@@ -13099,7 +13099,7 @@
               "cleaned": "temizlenmiş",
               "restart": "yeniden başlat"
             },
-            "f0eb09ce09": "Bağlantı Yönlendirme",
+            "f0eb09ce09": "Bağlantılar için varsayılan tarayıcı",
             "e2e32ba6da": "Localhost Worktree Etiketleri",
             "5a70844e54": "Varsayılan Arama Motoru",
             "f1da035bcb": "Oturum ve Çerezler",
@@ -35640,6 +35640,15 @@
     "searchPlaceholder": "Etkinlikleri filtrele…",
     "clearSearch": "Aramayı temizle",
     "filterByStatusActive": "Filtre: {{status}}"
+  },
+  "webLink": {
+    "open": "Orca tarayıcısında aç",
+    "background": "Arka plan sekmesinde aç",
+    "external": "Harici tarayıcıda aç…",
+    "copy": "Bağlantı adresini kopyala",
+    "modified": "Kapalıyken bağlantılar doğrudan açılır. {{shortcut}} ile tıklamak Orca’da arka plan sekmesi açar.",
+    "system": "Sistem tarayıcısı",
+    "ask": "Sohbetler ve öğelerdeki web bağlantıları için eylemleri göster"
   },
   "queueBatch": {
     "changed": "Kuyruk değişti. Son mesajları kontrol edip tekrar deneyin.",
