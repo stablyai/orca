@@ -1,4 +1,4 @@
-import type { GitPushTarget } from '../../../../../shared/worktree/types'
+import type { GitPushLease, GitPushTarget } from '../../../../../shared/worktree/types'
 import type { MultiRepoWorkspaceStatusSnapshot } from '../../../../../shared/project/source-control/multi-repo-source-control-types'
 import type { TaskFolderMemberCheckout } from '../../../../../shared/project/task-folder/task-folder-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -107,7 +107,7 @@ export function pushTaskFolderMember(
   expectedStatus: string | undefined,
   options: {
     pushTarget?: GitPushTarget
-    forceWithLease?: boolean
+    forceWithLease?: boolean | GitPushLease
     setUpstream?: boolean
   } = {}
 ): Promise<{ branch: string; remote: string; compareUrl: string | null }> {
@@ -122,14 +122,15 @@ export function pushTaskFolderMember(
       ...options
     })
   }
+  const needsOptions = options.pushTarget || options.forceWithLease || options.setUpstream
   return callRuntimeRpc(
     route.target,
-    'git.taskFolderPushReviewedMember',
+    needsOptions ? 'git.taskFolderPushReviewedMember' : 'git.taskFolderPushMember',
     {
       worktree: toRuntimeWorktreeSelector(route.worktreeId),
       memberRootPath,
       expectedStatus,
-      ...options
+      ...(needsOptions ? options : {})
     },
     // Pushes wait on the network and credential helpers.
     { timeoutMs: 120_000 }

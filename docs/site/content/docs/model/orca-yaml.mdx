@@ -88,14 +88,20 @@ When no source choice is saved, a nonempty local hook selects **Local only** for
 
 Setup runs in a **Setup** terminal. On macOS/Linux, Orca writes a Bash runner with `set -e`; supported shell options on a leading `#!` line are replayed. On native Windows, the runner uses `.cmd` syntax. `if`, `for`, `( )` blocks, `rem`, `::`, labels and `^` continuations run as written, and Orca puts `call` before each command so npm and pnpm `.cmd` shims return to the script. Setup stops after any line that fails, including lines inside blocks; a one-line `for` is checked after its last pass. `exit /b N` sets the setup exit code. A leading POSIX-shell `#!` line opts into Bash only when Git Bash is configured and available; otherwise the `.cmd` runner refuses the script before running any commands. Choosing PowerShell as the terminal does not turn a setup script into PowerShell code.
 
+When a Windows workspace runs setup across linked repositories, all scripts share one shell. To use Git Bash, select it in Orca and start each setup script with `#!/usr/bin/env bash`. To use cmd, write each script in batch syntax and omit interpreter lines. Orca stops before running setup if the scripts mix these formats.
+
+In a multi-repository batch, each repository runs as a subroutine. Use unique label names across repositories. Orca scopes a plain `exit` to the current subroutine. Inside a nested `call :label`, `exit 0` returns to its caller and setup continues there. To end setup for that repository, run `exit /b 0` at the top level of its script.
+
 The setup runner receives:
 
-| Variable                                  | Value                                                             |
-| ----------------------------------------- | ----------------------------------------------------------------- |
-| `ORCA_ROOT_PATH`                          | Primary checkout path.                                            |
-| `ORCA_WORKTREE_PATH`                      | New worktree path.                                                |
-| `ORCA_WORKSPACE_NAME`                     | Worktree directory basename, rather than a renamed display title. |
-| `CONDUCTOR_ROOT_PATH`, `GHOSTX_ROOT_PATH` | Compatibility aliases for `ORCA_ROOT_PATH`.                       |
+| Variable                                                        | Value                                                                   |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `ORCA_ROOT_PATH`                                                | Primary checkout path for the repository running setup.                 |
+| `ORCA_WORKTREE_PATH`                                            | New checkout path for that repository.                                  |
+| `ORCA_WORKSPACE_NAME`                                           | Worktree directory basename, or the display name of a folder workspace. |
+| `CONDUCTOR_ROOT_PATH`, `GHOSTX_ROOT_PATH`, `SUPERSET_ROOT_PATH` | Aliases for `ORCA_ROOT_PATH`.                                           |
+| `CONDUCTOR_WORKSPACE_PATH`, `SUPERSET_WORKSPACE_PATH`           | Aliases for `ORCA_WORKTREE_PATH`.                                       |
+| `CONDUCTOR_WORKSPACE_NAME`, `SUPERSET_WORKSPACE_NAME`           | Aliases for `ORCA_WORKSPACE_NAME`.                                      |
 
 Paths and shell syntax differ by platform. Use `$ORCA_WORKTREE_PATH` in Bash and `%ORCA_WORKTREE_PATH%` in `.cmd` scripts. `wait-for-setup` waits for successful setup before agent startup; either the YAML or local wait setting enables it. This controls startup order, not whether setup runs.
 

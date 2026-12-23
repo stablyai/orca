@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { worktreeCreateGit } from '../../../git/worktrees/creation/worktree-create-git-executor'
 import { resolveProjectPrimaryMembersForWorktree } from '../task-folder/project-worktree-companion-members'
+import { resolveTaskFolderForCheckout } from '../task-folder/task-folder-initial-commits'
 import { assertTaskFolderGitMembersShareRootFilesystem } from '../task-folder/task-folder-wsl-member-placement'
 import { taskFolderAnchorBases } from '../task-folder/task-folder-git'
 import { shouldRunSetupForCreate } from '../../../workspace-hooks/effective-hook-config'
@@ -140,10 +141,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
     anchorMemberPlan?.anchor,
     request.memberBaseBranches
   )
-  const resolvedTrackingBaseProbes = new Map<
-    string,
-    NonNullable<Awaited<ReturnType<typeof args.resolveRemoteTrackingBase>>>
-  >()
+  const resolvedTrackingBaseProbes = new Map<string, RemoteTrackingBase>()
   const baseBranchPromise = resolveWorktreeCreateBase({
     requestedBaseBranch: anchorOverrideBase ?? request.baseBranch,
     repoWorktreeBaseRef: anchorDefaultBase ?? repo.worktreeBaseRef,
@@ -187,6 +185,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
     resolveRemoteTrackingBase: args.resolveRemoteTrackingBase,
     hasRemoteTrackingRef: args.hasRemoteTrackingRef,
     refreshRemoteTrackingBase: args.refreshRemoteTrackingBase,
+    fetchRemote: args.fetchRemote,
     timing: args.timing
   })
   const baseRefRefresh = startRuntimeLocalBaseRefRefresh({
@@ -238,8 +237,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
     pathClaim.release()
     candidate = await resolveCandidate()
   }
-  const materializationPlan = resolveProjectPrimaryMembersForWorktree(store, repo, request)
-  const multiMemberPlan = materializationPlan?.companions.length ? materializationPlan : null
+  const multiMemberPlan = await resolveTaskFolderForCheckout(store, repo, request)
   const taskFolderRootPath = multiMemberPlan ? candidate.worktreePath : undefined
   const effectiveWorktreePath =
     multiMemberPlan && taskFolderRootPath

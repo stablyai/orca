@@ -18,6 +18,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   setPlatform(realPlatform)
+  vi.unstubAllEnvs()
   await rm(root, { recursive: true, force: true })
 })
 
@@ -34,6 +35,7 @@ async function boot(options: {
   const download = await import('./bun-aot-runtime-download')
   const safety = await import('./bun-aot-runtime-early-safety')
   const health = await import('./bun-aot-runtime-health')
+  const sidecarLaunch = await import('../computer/sidecar-transport/computer-sidecar-runtime-exec')
   runtime.setInstalledBunAotRuntimePath(null)
   runtime.setStagedBunAotHelperResolver(null)
   const bundled = download.bunAotRuntimeBundledPath(root)
@@ -43,6 +45,9 @@ async function boot(options: {
   await mkdir(dirname(bundled), { recursive: true })
   await writeFile(bundled, 'runtime', { mode: 0o755 })
   await writeFile(`${bundled}.libsqlite3.dylib`, '')
+  const helperApp = join(root, 'Orca Computer Use.app')
+  await mkdir(helperApp, { recursive: true })
+  vi.stubEnv('ORCA_COMPUTER_MACOS_HELPER_APP_PATH', helperApp)
   await writeFile(
     join(root, 'bun-aot-policy-v2-stable.json'),
     JSON.stringify({ revision: 1, rolloutPercent: 100, ...options.shared })
@@ -67,7 +72,9 @@ async function boot(options: {
     fail: health.recordBunAotFallback,
     shared: () => runtime.resolveDesktopBunAotRuntimePath(),
     daemon: () => runtime.resolveStagedHelperBunAotRuntimePath('macos-daemon'),
-    sidecar: () => runtime.resolveStagedHelperBunAotRuntimePath('macos-computer-sidecar')
+    sidecar: () => runtime.resolveStagedHelperBunAotRuntimePath('macos-computer-sidecar'),
+    launchedSidecar: async () =>
+      (await sidecarLaunch.resolveComputerSidecarRuntime())?.execPath ?? null
   }
 }
 
@@ -145,4 +152,25 @@ describe('macOS daemon rollout switch', () => {
       expect(app.shared()).toBeNull()
     }
   )
+})
+
+describe('macOS computer-use sidecar rollout switch', () => {
+  const sidecarAt = (rolloutPercent: number): string =>
+    JSON.stringify({ revision: 1, helpers: { 'macos-computer-sidecar': { rolloutPercent } } })
+
+  it.each([
+    ['no policy', undefined],
+    ['0%', sidecarAt(0)]
+  ])('with %s, launches on Bun only for people who opted in', async (_name, staged) => {
+    const enrolled = await boot({ staged })
+    expect(enrolled.shared()).toBe(enrolled.bundled)
+    expect(await enrolled.launchedSidecar()).toBeNull()
+    const optedIn = await boot({ staged, settings: OPT_IN })
+    expect(await optedIn.launchedSidecar()).toBe(optedIn.bundled)
+  })
+
+  it('launches on Bun without opting in once its own percentage is raised', async () => {
+    const enrolled = await boot({ staged: sidecarAt(100) })
+    expect(await enrolled.launchedSidecar()).toBe(enrolled.bundled)
+  })
 })

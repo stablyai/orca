@@ -12,6 +12,12 @@ import type {
   SkillCloudVersion
 } from '../../../shared/skills/sharing/skill-cloud-contract'
 import { resolveArtifactCloudApiUrl } from '../../artifacts/artifact-cloud-config'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../shared/orca-profiles/orca-cloud-team-policy'
+import { isTeamFeatureBlocked } from '../../orca-profiles/cloud-auth/active-team-capabilities'
+import {
+  AGENT_SKILL_SHARING_BLOCKED_BY_TEAM_CODE,
+  AgentSkillSharingError
+} from '../../../shared/skills/sharing/agent-skill-sharing-contract'
 import { runSkillCloudOperation } from './skill-cloud-auth'
 import { uploadSkillPackageToSignedPolicy } from './skill-cloud-direct-upload'
 import { skillCloudRequest } from './skill-cloud-request'
@@ -25,6 +31,15 @@ function publishUploadIdempotencyKey(request: SkillCloudPublishRequest): string 
     request.idempotencyKey ??
     createHash('sha256').update(`${request.packageId}\0${request.archiveSha256}`).digest('hex')
   )
+}
+
+function assertTeamAllowsSkillSharing(): void {
+  if (isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.skillSharing)) {
+    throw new AgentSkillSharingError(
+      AGENT_SKILL_SHARING_BLOCKED_BY_TEAM_CODE,
+      'Skill sharing is turned off by your team.'
+    )
+  }
 }
 
 function id(value: string): string {
@@ -61,6 +76,7 @@ export class SkillCloudService {
   ): Promise<SkillCloudOperation<SkillCloudVersion>> {
     return this.withAuth(request, async (token, apiUrl) => {
       await beforeWrite?.()
+      assertTeamAllowsSkillSharing()
       let upload: {
         upload: {
           id: string
@@ -117,6 +133,7 @@ export class SkillCloudService {
         uploadOperation.fail(error)
         throw error
       }
+      assertTeamAllowsSkillSharing()
       request.onProgress?.({ phase: 'finalizing' })
       const finalizationOperation = startSkillPhaseOperation({
         phase: 'finalization',
@@ -156,6 +173,7 @@ export class SkillCloudService {
   ): Promise<SkillCloudOperation<SkillCloudShare>> {
     return this.withAuth(request, async (token, apiUrl) => {
       await beforeWrite?.()
+      assertTeamAllowsSkillSharing()
       const shared = await skillCloudRequest<{ share: SkillCloudShare }>({
         apiUrl,
         authToken: token,
