@@ -1,17 +1,11 @@
 import type { Translate } from '../../i18n/mobile-i18n'
-import {
-  dictationSetupErrorMessage,
-  dictationModelRowAction,
-  type MobileSpeechSetup
-} from '../mobile-dictation-setup'
-
-type RequestedConfig = { enabled: boolean } | { modelId: string }
+import { dictationSetupErrorMessage } from '../mobile-dictation-setup'
 
 export type DictationSetupError =
-  | { message: string; requested?: RequestedConfig }
+  | { message: string }
   | { kind: 'load' }
-  | { kind: 'download'; modelId: string }
-  | { kind: 'select' | 'update'; requested: RequestedConfig }
+  | { kind: 'download' }
+  | { kind: 'select' | 'update' }
   /** The computer, or the server it reaches, needs a newer Orca for voice setup from a phone. */
   | { kind: 'host-update' }
 
@@ -32,27 +26,4 @@ export function dictationSheetErrorMessage(
     case 'update':
       return t('components.dictationSetupSheet.updateFailed', 'Could not update')
   }
-}
-
-// A lost reply can hide a successful write. Keep the failure only while the change is missing.
-export function remainingDictationError(
-  failure: DictationSetupError | null,
-  next: MobileSpeechSetup
-): DictationSetupError | null {
-  if (failure && 'kind' in failure && failure.kind === 'download') {
-    const model = next.models.find((row) => row.id === failure.modelId)
-    return model && dictationModelRowAction(model, next.selectedModelId) === 'download'
-      ? failure
-      : null
-  }
-  const requested = failure && 'requested' in failure ? failure.requested : null
-  if (
-    requested &&
-    ('modelId' in requested
-      ? requested.modelId !== next.selectedModelId
-      : requested.enabled !== (next.enabled === true))
-  ) {
-    return failure
-  }
-  return null
 }
