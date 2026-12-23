@@ -49,7 +49,7 @@ export type AcpCompactionFrame = {
 export function readAcpCompactionUpdate(
   compaction: AcpCompaction,
   update: SessionUpdate,
-  dialect: Pick<AcpDialect, 'compactionUpdate'>
+  dialect: Pick<AcpDialect, 'compactionUpdate' | 'providerRetry'>
 ): boolean {
   const report =
     update.sessionUpdate === 'compaction_update' ? update : dialect.compactionUpdate?.(update)
@@ -73,7 +73,8 @@ export function readAcpCompactionUpdate(
     return true
   }
   if (update.sessionUpdate === 'agent_message_chunk') {
-    if (update.content.type === 'text') {
+    // A retry notice is not the model's reply.
+    if (update.content.type === 'text' && !dialect.providerRetry?.(update)) {
       compaction.reply += update.content.text
     }
     return true
@@ -86,7 +87,7 @@ export function absorbAcpCompactionFrame(
   prompt: { compaction?: AcpCompaction; durationMs?: number },
   extension: AcpCompactionFrame | undefined,
   update: SessionUpdate | undefined,
-  dialect: Pick<AcpDialect, 'compactionUpdate' | 'compactionUsageIsStale'>
+  dialect: Pick<AcpDialect, 'compactionUpdate' | 'compactionUsageIsStale' | 'providerRetry'>
 ): boolean {
   const { compaction } = prompt
   if (!compaction) {
@@ -178,7 +179,7 @@ export function acpCompactionEnd(
     stopReason === 'end_turn' && reply === undefined && !compaction.failure && !cancelled
   const unconfirmed =
     endedNormally &&
-    input.dialect.compactionIsSilent &&
+    input.dialect.compactCommandIsOptional &&
     !completed &&
     compaction.reply.trim() !== ''
   const verdict = structuredCompactionOutcome({

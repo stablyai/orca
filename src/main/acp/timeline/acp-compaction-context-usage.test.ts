@@ -83,6 +83,14 @@ describe('ACP compaction context usage', () => {
     ])
   })
 
+  it("does not read agy's retry notice as an answer to /compact", () => {
+    const lane = new AcpTimelineTranslator({ sessionId: SESSION, dialect: ANTIGRAVITY_ACP_DIALECT })
+    expect(compact(lane, [reply('\n\u26a0 Model produced invalid output.\n')])).toEqual([
+      { kind: 'unknown', capturedAt: 6 },
+      'end'
+    ])
+  })
+
   it('drops agy pre-compaction summarization usage on success and preserves usage on failure or stop', () => {
     for (const dialect of [ANTIGRAVITY_ACP_DIALECT, ANTIGRAVITY_AGY_ORCA_HOME_DIALECT]) {
       const lane = new AcpTimelineTranslator({ sessionId: SESSION, dialect })

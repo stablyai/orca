@@ -38,10 +38,9 @@ export async function compactAcpSession(
     if (!isCurrent()) {
       throw new StructuredAgentSessionInputNotAdmitted(rejectedAcpDispatch(session))
     }
-    const required = session.spec.dialect.advertisedCompactCommand
     if (
-      required &&
-      session.options.readCommands()?.some(({ name }) => name === required) === false
+      session.spec.dialect.compactCommandIsOptional &&
+      session.options.readCommands()?.some(({ name }) => name === 'compact') === false
     ) {
       throw new StructuredAgentSessionInputNotAdmitted({
         state: 'rejected',

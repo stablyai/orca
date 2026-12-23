@@ -398,10 +398,9 @@ export type AcpDialect = AcpDialectBase & {
   compactionUsageIsStale?: true
   /** The agent's own compaction report, read as the standard `compaction_update`. */
   compactionUpdate?(update: SessionUpdate): CompactionUpdate | undefined
-  /** When the session reports commands, it must list this one for compaction. */
-  advertisedCompactCommand?: string
-  /** A text reply without a completion report means the model may have answered the command. */
-  compactionIsSilent?: true
+  /** An agent may lack /compact and pass it to the model: a reported command list must name it, and
+   *  a text reply without a completion report leaves the compaction unconfirmed. */
+  compactCommandIsOptional?: true
   /** The agent's own command for /compact. */
   compactCommand?: string
   /** Orca's catalog ids (the agent CLI's) its chat server names differently, as the server's ids. */

@@ -333,8 +333,7 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   // agy acp yields an active prompt on a concurrent session/prompt without cancelling background work.
   promptSteers: true,
   // Custom agents can omit /compact and pass it to the model as ordinary text.
-  advertisedCompactCommand: 'compact',
-  compactionIsSilent: true,
+  compactCommandIsOptional: true,
   // agy's compaction usage_update carries the summarization call's pre-compaction total.
   compactionUsageIsStale: true,
   structuredPlanTasks: true,
