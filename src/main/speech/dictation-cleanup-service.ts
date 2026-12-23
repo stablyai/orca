@@ -83,7 +83,8 @@ export async function cleanUpDictatedText(
       voice: settings.voice,
       terms: input.terms,
       params,
-      target: { kind: 'local', cwd, laneId, ...(prepared.env ? { env: prepared.env } : {}) }
+      target: { kind: 'local', cwd, laneId, ...(prepared.env ? { env: prepared.env } : {}) },
+      shouldExecute: () => !isCloudVoiceBlockedByTeam()
     })
     const outcome = await Promise.race([generation, stop.promise])
     if (typeof outcome === 'string') {

@@ -75,8 +75,8 @@ export class SkillCloudService {
     beforeWrite?: () => Promise<void>
   ): Promise<SkillCloudOperation<SkillCloudVersion>> {
     return this.withAuth(request, async (token, apiUrl) => {
-      assertTeamAllowsSkillSharing()
       await beforeWrite?.()
+      assertTeamAllowsSkillSharing()
       let upload: {
         upload: {
           id: string
@@ -133,6 +133,7 @@ export class SkillCloudService {
         uploadOperation.fail(error)
         throw error
       }
+      assertTeamAllowsSkillSharing()
       request.onProgress?.({ phase: 'finalizing' })
       const finalizationOperation = startSkillPhaseOperation({
         phase: 'finalization',
@@ -171,8 +172,8 @@ export class SkillCloudService {
     beforeWrite?: () => Promise<void>
   ): Promise<SkillCloudOperation<SkillCloudShare>> {
     return this.withAuth(request, async (token, apiUrl) => {
-      assertTeamAllowsSkillSharing()
       await beforeWrite?.()
+      assertTeamAllowsSkillSharing()
       const shared = await skillCloudRequest<{ share: SkillCloudShare }>({
         apiUrl,
         authToken: token,

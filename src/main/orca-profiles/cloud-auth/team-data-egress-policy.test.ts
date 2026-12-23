@@ -54,6 +54,48 @@ it('uploads no recorded audio once the team turns cloud voice off mid-dictation'
   expect(fetch).not.toHaveBeenCalled()
 })
 
+it('sends no audio when the rule arrives while the key loads or before the retry', async () => {
+  const dictate = () => {
+    const session = new OpenAiTranscriptionSession(
+      () => resolveCloudTranscriptionTarget('openai-gpt-transcribe'),
+      undefined,
+      ['Orca']
+    )
+    session.feedAudio(new Float32Array(16_000).fill(0.1), 16_000)
+    return session.finish()
+  }
+  const sent = vi.fn()
+  fetch.mockImplementation(async (_url, init) => {
+    init.beforeSend?.()
+    sent()
+    blocked.add(ORCA_CLOUD_TEAM_POLICY_FLAGS.cloudVoice)
+    return Response.json({}, { status: 400 })
+  })
+  await expect(dictate()).rejects.toThrow(CLOUD_VOICE_BLOCKED_BY_TEAM_ERROR)
+  expect(sent).toHaveBeenCalledOnce()
+
+  blocked.clear()
+  sent.mockClear()
+  readKey.mockImplementationOnce(async () => {
+    blocked.add(ORCA_CLOUD_TEAM_POLICY_FLAGS.cloudVoice)
+    return 'sk-test'
+  })
+  await expect(dictate()).rejects.toThrow(CLOUD_VOICE_BLOCKED_BY_TEAM_ERROR)
+  expect(sent).not.toHaveBeenCalled()
+})
+
+it('creates no skill link when the rule arrives during the last check', async () => {
+  runOperation.mockImplementation((operation) => operation('token', 'https://cloud.example.com'))
+  const globalFetch = vi.spyOn(globalThis, 'fetch')
+  await expect(
+    new SkillCloudService('/unused').createShare('package', {}, async () => {
+      blocked.add(ORCA_CLOUD_TEAM_POLICY_FLAGS.skillSharing)
+    })
+  ).rejects.toThrow('Skill sharing is turned off by your team.')
+  expect(globalFetch).not.toHaveBeenCalled()
+  expect(fetch).not.toHaveBeenCalled()
+})
+
 it('contacts no speech provider to check credentials while cloud voice is off', async () => {
   blocked.add(ORCA_CLOUD_TEAM_POLICY_FLAGS.cloudVoice)
 

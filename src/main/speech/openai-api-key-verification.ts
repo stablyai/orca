@@ -47,6 +47,8 @@ async function rejectUnauthorizedKey(url: string, apiKey: string, label: string)
       AbortSignal.timeout(KEY_CHECK_TIMEOUT_MS)
     )
   } catch {
+    // Offline still saves; the team's rule does not.
+    assertTeamAllowsCloudVoice()
     return
   }
   if (response.status === 404 || response.status === 405) {
