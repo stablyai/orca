@@ -57,7 +57,10 @@ const UNAPPLIED_VIEWPORT: BrowserScreencastViewport = {
 const SCREENCAST_HOST_RELEASE_TIMEOUT_MS = 2_000
 
 type HostSize = BrowserScreencastGuestViewSize | null
-function sameHostViewportSize(a: HostSize | undefined, b: HostSize): boolean {
+function sameHostViewportSize(
+  a: { width: number; height: number } | null | undefined,
+  b: { width: number; height: number } | null
+): boolean {
   return a !== undefined && a?.width === b?.width && a?.height === b?.height
 }
 

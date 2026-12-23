@@ -1,4 +1,3 @@
-import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { AgentBrowserDevice, applyAgentViewport } from './agent-browser-viewport'
 import type { BrowserMouseModifier } from '../../cdp/input/cdp-pointer-targets'
 import { BrowserError } from '../../browser-error'
@@ -13,6 +12,7 @@ import {
   assertExpectedPageUrlForStep,
   runWithoutExpectedPageUrl
 } from '../../cdp/input/browser-expected-page-url'
+import { readSettingsEpoch } from '../../cdp/debugger/guest-cdp-metrics'
 import { sendGuestCdpCommand, viewerOwnsViewport } from '../../cdp/debugger/guest-cdp-command'
 import { touchEmulationParams as touchParams } from '../../cdp/input/guest-touch-emulation'
 import { assertRemoteCliBrowserAccess } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
@@ -266,16 +266,17 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
         ? await (await this.connectDeviceSession(sessionName)).proxy.withDevicePreset(run)
         : { result: await run(), metrics: undefined }
       const wc = this.requireTargetWebContents(target)
-      const preset = metrics ?? result
-      const mobile = isRecord(preset) && preset.mobile === true
+      const identity = metrics?.identity ?? readSettingsEpoch()
+      const size = metrics ?? result
+      const mobile = !!size && typeof size === 'object' && 'mobile' in size && size.mobile === true
       if (!metrics) {
         await sendGuestCdpCommand(wc, 'Emulation.setTouchEmulationEnabled', touchParams(mobile))
       }
-      const device = AgentBrowserDevice.safeParse(preset)
+      const device = AgentBrowserDevice.safeParse(size)
       if (device.success) {
         // Held across loads like `viewport`, but the page keeps the device's own user agent.
         const override = { ...device.data, mobile }
-        const options = { hold: true, device: metrics ? 'deferred' : 'live' } as const
+        const options = { hold: true, device: { live: !metrics, identity } }
         await applyAgentViewport(this.browserManager, wc, target, override, options)
       } else if (metrics) {
         throw new BrowserError('browser_error', 'Invalid device dimensions')

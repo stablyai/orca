@@ -175,10 +175,10 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
         userAgentCleared =
           (await this.writeCdpUserAgentOverride(guest, { userAgent: '' })) ||
           !this.canOverrideUserAgentOverCdp(guest)
-      } else if (keepUserAgent && source === 'agent') {
-        attempt.device = options.device
-        attempt.identity = cdp.readSettingsEpoch()
-        attempt.touch = options.device === 'live' ? attempt.identity : undefined
+      } else if (source === 'agent' && options.device) {
+        attempt.device = options.device.live ? 'live' : 'deferred'
+        attempt.identity = options.device.identity
+        attempt.touch = options.device.live ? cdp.readSettingsEpoch() : undefined
         this.cdpUserAgentOverrideStateByGuestId.delete(guest.id)
       }
       // A rejected replacement can leave the old preset in place without its device UA.

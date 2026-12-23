@@ -3,6 +3,7 @@ import type { WebContents } from 'electron'
 import { acquireElectronDebugger, type ElectronDebuggerLease } from './electron-debugger-lease'
 import type { CdpClientResponseWriter } from '../transport/cdp-client-response-writer'
 import type { CdpSyntheticSessionRegistry } from '../transport/cdp-synthetic-session-registry'
+import { readSettingsEpoch } from './guest-cdp-metrics'
 import { sendGuestCdpCommand, viewerOwnsViewport } from './guest-cdp-command'
 import { isOrcaFrameSessionTraffic } from '../input/guest-frame-input-sessions'
 import type { CapturePaintHold } from './guest-paint-hold'
@@ -14,7 +15,8 @@ import {
   syncDescribeProbeBudgetAfterLeaseRelease
 } from './cdp-describe-probe-budget'
 
-export type DevicePresetResult<T> = { result: T; metrics?: Record<string, unknown> }
+type DeviceMetrics = Record<string, unknown> & { identity?: number; touch?: boolean }
+export type DevicePresetResult<T> = { result: T; metrics?: DeviceMetrics }
 
 export class CdpDebuggerChannel {
   private nativeDebugger: WebContents['debugger'] | null = null
@@ -22,7 +24,7 @@ export class CdpDebuggerChannel {
   private debuggerDetachHandler: ((...args: unknown[]) => void) | null = null
   private debuggerLease: ElectronDebuggerLease | null = null
   private attached = false
-  private deferredDeviceMetrics?: Record<string, unknown>
+  private deferredDeviceMetrics?: DeviceMetrics
   private devicePresetClient: WebSocket | null = null
   private screencastPaintRelease: (() => void) | null = null
   private readonly describeProbeOwner = Symbol('cdp-debugger-channel')
@@ -142,19 +144,24 @@ export class CdpDebuggerChannel {
     sessionId?: string
   ): Promise<unknown> {
     const client = this.devicePresetClient
-    if (client && this.getClient() === client && sessionId === undefined) {
-      const metrics = method === 'Emulation.setDeviceMetricsOverride'
-      if (metrics && !this.deferredDeviceMetrics && viewerOwnsViewport(this.webContents)) {
-        const { width, height, deviceScaleFactor, mobile } = params
-        this.deferredDeviceMetrics = { width, height, deviceScaleFactor, mobile }
-        return Promise.resolve({})
-      }
-      if (this.deferredDeviceMetrics && method === 'Emulation.setTouchEmulationEnabled') {
-        this.devicePresetClient = null
-        return Promise.resolve({})
-      }
+    const own = client && this.getClient() === client && sessionId === undefined
+    const captured = own && this.deferredDeviceMetrics
+    const preset = own && !captured && method === 'Emulation.setDeviceMetricsOverride'
+    if (preset && viewerOwnsViewport(this.webContents)) {
+      const { width, height, deviceScaleFactor, mobile } = params
+      this.deferredDeviceMetrics = { width, height, deviceScaleFactor, mobile }
+      return Promise.resolve({})
     }
-    return sendGuestCdpCommand(this.webContents, method, params, sessionId, { fromDebugger: true })
+    if (captured && !captured.touch && method === 'Emulation.setTouchEmulationEnabled') {
+      captured.touch = true
+      return Promise.resolve({})
+    }
+    const options = { fromDebugger: true }
+    const sent = sendGuestCdpCommand(this.webContents, method, params, sessionId, options)
+    if (captured && method === 'Emulation.setUserAgentOverride') {
+      captured.identity ??= readSettingsEpoch()
+    }
+    return sent
   }
 
   forwardCommand(

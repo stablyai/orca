@@ -12,7 +12,6 @@ type MetricsWrites = {
   pending: number
   resume: Partial<Record<Restore, () => void>> & { shared?: PromiseWithResolvers<boolean> }
 }
-
 const writesByGuest = new WeakMap<WebContents, MetricsWrites>()
 
 function beginWrite(guest: WebContents): MetricsWrites {
@@ -33,7 +32,7 @@ export function readGuestDeviceMetricsEpoch(guest: WebContents): number {
 export function bumpGuestDeviceMetricsEpoch(guest: WebContents): number {
   const writes = beginWrite(guest)
   writes.metrics = writes.attempt
-  return writes.attempt
+  return writes.metrics
 }
 
 // A visible-area write owns the surface dimensions without replacing device emulation.
@@ -117,17 +116,16 @@ type SettingWrites = { issued: number; confirmed: number; pending: number; settl
 const debuggerSettings = new WeakMap<WebContents, Partial<Record<Setting, SettingWrites>>>()
 let settingSequence = 0
 export const readSettingsEpoch = (): number => settingSequence
-
-export function beginViewportSetting(guest: WebContents, setting: Setting): number {
-  delete debuggerSettings.get(guest)?.[setting]?.settled
-  return settingSequence
-}
-
 const settingMethods = new Map<string, Setting>([
   ['Emulation.setTouchEmulationEnabled', 'touch'],
   ['Emulation.setUserAgentOverride', 'identity'],
   ['Network.setUserAgentOverride', 'identity']
 ])
+
+export function beginViewportSetting(guest: WebContents, setting: Setting): number {
+  delete debuggerSettings.get(guest)?.[setting]?.settled
+  return settingSequence
+}
 
 export async function trackDebuggerSetting(
   guest: WebContents,
@@ -144,7 +142,6 @@ export async function trackDebuggerSetting(
   writes.issued = sequence
   writes.pending++
   debuggerSettings.set(guest, settings)
-
   try {
     const result = await sent
     writes.confirmed = Math.max(writes.confirmed, sequence)

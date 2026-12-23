@@ -42,10 +42,8 @@ export const { bumpGuestDeviceMetricsEpoch, readGuestDeviceMetricsEpoch } = metr
 
 export function viewerOwnsViewport(guest: WebContents): boolean {
   const owner = guestOwner(guest)
-  if (!owner || owner.disposed) {
-    return false
-  }
-  return !guest.isDestroyed() && !guest.isCrashed() && isEmbedderSizedScreencastGuest(guest)
+  const live = owner && !owner.disposed && !guest.isDestroyed() && !guest.isCrashed()
+  return !!live && isEmbedderSizedScreencastGuest(guest)
 }
 
 export function sendGuestViewportOverride(
@@ -56,13 +54,11 @@ export function sendGuestViewportOverride(
 ): Promise<unknown> {
   const { width, height, deviceScaleFactor, mobile } = override ?? {}
   const size = metrics.hasNewerVisibleSize(guest, restoreEpoch) ? { dontSetVisibleSize: true } : {}
-  return sendGuestCdpCommand(
-    guest,
-    override ? 'Emulation.setDeviceMetricsOverride' : 'Emulation.clearDeviceMetricsOverride',
-    override ? { width, height, deviceScaleFactor, mobile, ...size } : {},
-    undefined,
-    { onMetricsApplied }
-  )
+  const method = override
+    ? 'Emulation.setDeviceMetricsOverride'
+    : 'Emulation.clearDeviceMetricsOverride'
+  const params = override ? { width, height, deviceScaleFactor, mobile, ...size } : {}
+  return sendGuestCdpCommand(guest, method, params, undefined, { onMetricsApplied })
 }
 
 /** Gate viewport and passthrough CDP commands against crashed guests. */
@@ -138,14 +134,12 @@ export function sendGuestCdpCommand(
   }
   if (VIEWPORT_CHANGING_CDP_METHODS.has(method)) {
     return readRemoteCliAdmittedPage(guest.id, async () => {
-      if (sessionId === undefined && viewerOwnsViewport(guest)) {
-        throw new BrowserError(
-          'browser_cdp_error',
-          'A connected viewer controls the page viewport.'
-        )
-      }
       const submit = () => {
         assertRemoteCliPageAccess(guest.id)
+        if (sessionId === undefined && viewerOwnsViewport(guest)) {
+          const message = 'A connected viewer controls the page viewport.'
+          throw new BrowserError('browser_cdp_error', message)
+        }
         return submitViewportCommand(guest, method, params, send, sessionId)
       }
       return sessionId === undefined

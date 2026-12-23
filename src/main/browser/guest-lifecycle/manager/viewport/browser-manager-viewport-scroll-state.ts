@@ -12,7 +12,7 @@ export type BrowserViewportOverrideSource = 'user' | 'load' | 'agent' | 'reset'
 export type BrowserViewportOverrideOptions = {
   source?: BrowserViewportOverrideSource
   errors?: string[]
-  device?: 'live' | 'deferred'
+  device?: { live: boolean; identity: number }
 }
 
 export type ApplyViewportOptions = {

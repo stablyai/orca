@@ -36,7 +36,7 @@ export async function applyAgentViewport(
   guest: Electron.WebContents,
   target: { browserPageId: string; webContentsId: number },
   override: BrowserViewportOverride | null,
-  options: { hold: boolean; device?: 'live' | 'deferred' }
+  options: { hold: boolean; device?: { live: boolean; identity: number } }
 ): Promise<void> {
   const registered =
     browserManager.getGuestWebContentsId(target.browserPageId) === target.webContentsId
