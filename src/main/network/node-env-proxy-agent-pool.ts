@@ -214,6 +214,55 @@ function getPooledHttpProxyAgent(proxyUrl: URL): HttpAgent {
   )
 }
 
+let directHttpAgent: HttpAgent | null = null
+let directHttpsAgent: CompactCaHttpsAgent | null = null
+
+function directAgentOptions() {
+  return {
+    keepAlive: true,
+    timeout: IDLE_SOCKET_TIMEOUT_MS,
+    maxSockets: Infinity,
+    maxFreeSockets: MAX_FREE_SOCKETS_PER_KEY
+  }
+}
+
+export function dropIdleDirectSockets(targetUrl: URL): void {
+  const agent = targetUrl.protocol === 'https:' ? directHttpsAgent : directHttpAgent
+  if (agent) {
+    destroyFreeSockets(agent)
+  }
+}
+
+export function openDirectRequest(
+  targetUrl: URL,
+  method: string,
+  headers: Headers,
+  ca?: readonly string[]
+): ClientRequest {
+  const outgoingHeaders: OutgoingHttpHeaders = Object.fromEntries(headers)
+  outgoingHeaders['accept-encoding'] ??= 'identity'
+  outgoingHeaders['user-agent'] ??= DEFAULT_USER_AGENT
+  delete outgoingHeaders['proxy-authorization']
+  if (targetUrl.protocol === 'https:') {
+    const port = targetUrl.port ? Number(targetUrl.port) : 443
+    directHttpsAgent ??= new CompactCaHttpsAgent(directAgentOptions())
+    return httpsRequest(targetUrl, {
+      agent: directHttpsAgent,
+      port,
+      method,
+      headers: outgoingHeaders,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Node https.request only reads `ca`; preserving reference identity keeps WeakMap pool IDs stable.
+      ...(ca ? { ca: ca as string[] } : {})
+    })
+  }
+  directHttpAgent ??= new HttpAgent(directAgentOptions())
+  return httpRequest(targetUrl, {
+    agent: directHttpAgent,
+    method,
+    headers: outgoingHeaders
+  })
+}
+
 export function dropIdleProxySockets(proxyUrl: URL, targetUrl: URL): void {
   const kind = targetUrl.protocol === 'https:' ? 'https-tunnel' : 'http-forward'
   const agent = pooledAgents.get(proxyPoolKey(kind, proxyUrl))

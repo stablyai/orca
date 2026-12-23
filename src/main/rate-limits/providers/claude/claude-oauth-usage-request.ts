@@ -105,6 +105,8 @@ export type ClaudeUsageAccount = {
   /** The account's Claude folder, whose settings.json proxy Claude uses over the one Orca launches it with. */
   configDir: string
   networkProxySettings?: NetworkProxySettings
+  /** Per-agent env overrides configured for Claude (`agentDefaultEnv.claude`). */
+  agentEnv?: Readonly<Record<string, string>>
 }
 
 const FAILED_PROXY_BACKOFF_MS = 60_000
@@ -146,7 +148,9 @@ export async function requestClaudeOAuthEndpoint(
         account.configDir,
         client.appliesConfiguredProxy !== false && client.fetchThroughProxy
           ? account.networkProxySettings
-          : undefined
+          : undefined,
+        account.agentEnv,
+        { appWideUsesSecureProxyKeysOnly: client.appliesConfiguredProxy === false }
       )
     : null
   const abortIf = (): void => {
@@ -159,11 +163,9 @@ export async function requestClaudeOAuthEndpoint(
   const beforeSend = (): void => guard(options.onBeforeDispatch)
   if (accountProxy?.httpProxyUrl) {
     abortIf()
-    // Fail closed: a resolved settings.json proxy must never leak tokens onto the app-wide route.
+    // Fail closed: a resolved Claude proxy must never leak tokens onto the app-wide route.
     if (!client.fetchThroughProxy) {
-      throw new Error(
-        'Claude account settings.json configures a proxy that this host cannot enforce for usage checks.'
-      )
+      throw new Error('Claude configures a proxy that this host cannot enforce for usage checks.')
     }
     const isPost = options.method === 'POST'
     const proxyKey = `${accountProxy.httpProxyUrl}\0${accountProxy.httpProxyBypassRules}`
@@ -176,7 +178,8 @@ export async function requestClaudeOAuthEndpoint(
       const response = await client.fetchThroughProxy(
         accountProxy,
         url,
-        oauthRequestInit(token, options, signal, beforeSend)
+        oauthRequestInit(token, options, signal, beforeSend),
+        { bypassRuleStyle: 'no-proxy' }
       )
       failedAccountProxyBackoff.delete(proxyKey)
       return response
@@ -188,6 +191,17 @@ export async function requestClaudeOAuthEndpoint(
       }
       throw error
     }
+  }
+  if (accountProxy && !accountProxy.httpProxyUrl) {
+    abortIf()
+    // Fail closed: an explicit direct override must never send tokens onto the active app-wide proxy.
+    if (!client.fetchDirect) {
+      throw new Error(
+        'Claude disables the app-wide proxy, which this host cannot enforce for usage checks.'
+      )
+    }
+    guard()
+    return client.fetchDirect(url, oauthRequestInit(token, options, signal, beforeSend))
   }
   await ensureProxyFromEnvironment(url)
   guard()

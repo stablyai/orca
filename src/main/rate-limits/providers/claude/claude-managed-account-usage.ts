@@ -136,7 +136,8 @@ function readLogin(
       meta.retryAtMs = retryAtMs
       options.onAdmissionOutcome?.(outcome, retryAtMs)
     },
-    networkProxySettings: options.networkProxySettings
+    networkProxySettings: options.networkProxySettings,
+    claudeAgentEnv: options.claudeAgentEnv
   })
   sharedReadOutcomes.set(read, meta)
   options.readsByHome?.set(authPreparation.configDir, read)

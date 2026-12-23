@@ -1,5 +1,13 @@
-import { describe, expect, it, vi } from 'vitest'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
+import {
+  fetchClaudeManagedRuntimeUrl,
+  setClaudeManagedRuntimeAgentEnvSource
+} from '../claude/managed-runtime/claude-managed-runtime'
+import { setMainHttpClient } from '../network/http-client'
 import { StatsCollector } from '../stats/collector'
 import { partialRuntimeStore } from '../runtime/construction/test-context/runtime-store-partial-fixture'
 import {
@@ -17,6 +25,11 @@ function makeStore() {
 }
 
 describe('shared-runtime-construction', () => {
+  afterEach(() => {
+    setClaudeManagedRuntimeAgentEnvSource(null)
+    setMainHttpClient(null)
+  })
+
   it('defaults headless hosts to blocked desktop window status and Setup title', () => {
     const store = makeStore()
     const hookServer = new AgentHookServer()
@@ -119,5 +132,40 @@ describe('shared-runtime-construction', () => {
     expect(themeListeners).toHaveLength(1)
     dark = true
     themeListeners[0]()
+  })
+
+  it('wires Claude managed runtime agent env source on every host (including WSL orcad without account services)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-shared-runtime-claude-env-'))
+    try {
+      writeFileSync(join(dir, 'settings.json'), JSON.stringify({}))
+      createSharedOrcaRuntime({
+        store: partialRuntimeStore({
+          getSettings: () => ({
+            agentDefaultEnv: { claude: { HTTPS_PROXY: 'http://127.0.0.1:8787' } }
+          })
+        }),
+        stats: new StatsCollector(),
+        agentHookServer: new AgentHookServer()
+      })
+      const routed: unknown[] = []
+      setMainHttpClient({
+        appliesConfiguredProxy: false,
+        fetch: async () => new Response('direct'),
+        fetchThroughProxy: async (proxy) => {
+          routed.push(proxy)
+          return new Response('proxied')
+        },
+        proxySession: () => null
+      })
+      const res = await fetchClaudeManagedRuntimeUrl(
+        'https://downloads.claude.ai/claude-code-releases/stable',
+        undefined,
+        { env: { CLAUDE_CONFIG_DIR: dir, PROGRAMFILES: dir }, platform: 'win32' }
+      )
+      expect(await res.text()).toBe('proxied')
+      expect(routed).toEqual([{ httpProxyUrl: 'http://127.0.0.1:8787', httpProxyBypassRules: '' }])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

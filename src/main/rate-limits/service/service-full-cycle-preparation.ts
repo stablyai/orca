@@ -237,6 +237,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
         providerSignals.claude
       ]),
       networkProxySettings: this.networkProxySettingsResolver?.(),
+      claudeAgentEnv: this.claudeAgentEnvResolver?.(),
       claudeDisabled,
       claudeFetchGated,
       claudeAuthPreparation,
@@ -257,11 +258,10 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
           opencodeGeneration === this.opencodeFetchGeneration &&
           !providerSignals['opencode-go'].aborted
         ) {
+          const oc = openCodeGoConfig
           // An undecryptable or briefly unreadable saved key still counts, so the bar stays up.
           this.openCodeGoApiKeyConfigured =
-            r.status === 'found' ||
-            openCodeGoConfig.apiKeyError !== null ||
-            openCodeGoConfig.apiKeyReadSkipped
+            r.status === 'found' || oc.apiKeyError !== null || oc.apiKeyReadSkipped
         }
       },
       fetchKimi: (kimiSignal) => this.fetchKimiWithResolvedHome(kimiSignal),

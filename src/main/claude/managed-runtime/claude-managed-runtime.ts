@@ -10,11 +10,15 @@ import {
 } from '../../../shared/concurrency/abort-signal-reason'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { withoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
+import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
+import { readNetworkProxySettings } from '../../browser/network/execution-routes/browser-network-proxy-settings-source'
 import { getMainHttpClient } from '../../network/http-client'
 import type { ManagedRuntime, ManagedRuntimePin } from '../../node-runtime/managed-runtime-release'
 import { followLatestRelease } from '../../node-runtime/managed-runtime-latest-release'
 import { requireRuntimeAnswersVersion } from '../../node-runtime/managed-runtime-version-check'
 import { isMuslHost } from '../../node-runtime/linux-libc-probe'
+import { resolveClaudeSettingsProxyFromEnvs } from '../../rate-limits/providers/claude/claude-settings-proxy'
 import { claudeManagedSettingsFile } from '../configuration/claude-managed-settings-file'
 
 const RELEASES = 'https://downloads.claude.ai/claude-code-releases'
@@ -48,24 +52,38 @@ export function claudeManagedPlatform(
   return platform === 'linux' ? `linux-${arch}${musl ? '-musl' : ''}` : null
 }
 
-const channelSettingsSchema = lazyZodSchema(() =>
+const claudeRuntimeSettingsSchema = lazyZodSchema(() =>
   z.object({
-    autoUpdatesChannel: z.enum(['latest', 'stable']).optional()
+    autoUpdatesChannel: z.enum(['latest', 'stable']).optional().catch(undefined),
+    env: z.record(z.string(), z.unknown()).optional().catch(undefined)
   })
 )
 
 type ClaudeUpdateChannel = 'latest' | 'stable'
-const channelReads = new Map<string, Promise<ClaudeUpdateChannel>>()
+type ClaudeRuntimeSettings = {
+  channel: ClaudeUpdateChannel
+  userEnv: Record<string, string>
+  managedEnv: Record<string, string>
+}
 
-/** Claude's own `autoUpdatesChannel`; managed settings win over the user's, and Claude defaults to latest. */
-export function claudeUpdateChannel(
+const runtimeSettingsReads = new Map<string, Promise<ClaudeRuntimeSettings>>()
+let resolveClaudeAgentEnv: (() => Readonly<Record<string, string>> | undefined) | null = null
+
+export function setClaudeManagedRuntimeAgentEnvSource(
+  resolver: (() => Readonly<Record<string, string>> | undefined) | null
+): void {
+  resolveClaudeAgentEnv = resolver
+}
+
+function readClaudeRuntimeSettings(
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform
-): Promise<ClaudeUpdateChannel> {
-  const configDir = env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
+): Promise<ClaudeRuntimeSettings> {
+  const configDir =
+    readEnvironmentVariable(env, 'CLAUDE_CONFIG_DIR', platform) || join(homedir(), '.claude')
   const files = [join(configDir, 'settings.json'), claudeManagedSettingsFile(env, platform)]
   const key = JSON.stringify(files)
-  const pending = channelReads.get(key)
+  const pending = runtimeSettingsReads.get(key)
   if (pending) {
     return pending
   }
@@ -73,18 +91,129 @@ export function claudeUpdateChannel(
   const read = Promise.all(
     files.map(async (path) => {
       try {
-        return channelSettingsSchema.safeParse(
+        const parsed = claudeRuntimeSettingsSchema.safeParse(
           JSON.parse(withoutByteOrderMark(await readFile(path, 'utf8')))
-        ).data?.autoUpdatesChannel
+        ).data
+        const stringEnv = Object.fromEntries(
+          Object.entries(parsed?.env ?? {}).filter(
+            (entry): entry is [string, string] => typeof entry[1] === 'string'
+          )
+        )
+        return { channel: parsed?.autoUpdatesChannel, env: stringEnv }
       } catch {
-        return undefined
+        return { channel: undefined, env: {} }
       }
     })
   )
-    .then((channels) => channels.findLast((channel) => channel !== undefined) ?? 'latest')
-    .finally(() => channelReads.delete(key))
-  channelReads.set(key, read)
+    .then(([user, managed]) => ({
+      channel: managed.channel ?? user.channel ?? 'latest',
+      userEnv: user.env,
+      managedEnv: managed.env
+    }))
+    .finally(() => runtimeSettingsReads.delete(key))
+  runtimeSettingsReads.set(key, read)
   return read
+}
+
+/** Claude's own `autoUpdatesChannel`; managed settings win over the user's, and Claude defaults to latest. */
+export function claudeUpdateChannel(
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform
+): Promise<ClaudeUpdateChannel> {
+  return readClaudeRuntimeSettings(env, platform).then((settings) => settings.channel)
+}
+
+export type ClaudeManagedRuntimeFetchOptions = {
+  networkProxySettings?: NetworkProxySettings
+  agentEnv?: Readonly<Record<string, string>>
+  env?: NodeJS.ProcessEnv
+  platform?: NodeJS.Platform
+}
+
+function settingsLookupEnv(
+  baseEnv: NodeJS.ProcessEnv | undefined,
+  agentEnv: Readonly<Record<string, string>> | undefined,
+  platform: NodeJS.Platform
+): NodeJS.ProcessEnv | undefined {
+  if (!agentEnv) {
+    return baseEnv
+  }
+  const configDir = readEnvironmentVariable(agentEnv, 'CLAUDE_CONFIG_DIR', platform)
+  const managedPath = readEnvironmentVariable(
+    agentEnv,
+    'CLAUDE_CODE_MANAGED_SETTINGS_PATH',
+    platform
+  )
+  if (configDir === undefined && managedPath === undefined) {
+    return baseEnv
+  }
+  const source = baseEnv ?? process.env
+  return {
+    CLAUDE_CONFIG_DIR: configDir ?? readEnvironmentVariable(source, 'CLAUDE_CONFIG_DIR', platform),
+    CLAUDE_CODE_MANAGED_SETTINGS_PATH:
+      managedPath ?? readEnvironmentVariable(source, 'CLAUDE_CODE_MANAGED_SETTINGS_PATH', platform),
+    PROGRAMFILES: readEnvironmentVariable(source, 'PROGRAMFILES', platform)
+  }
+}
+
+function fetchClaudeManagedRuntimeWithSettings(
+  url: string,
+  init: RequestInit | undefined,
+  runtimeSettings: ClaudeRuntimeSettings,
+  agentEnv: Readonly<Record<string, string>> | undefined,
+  options?: ClaudeManagedRuntimeFetchOptions
+): Promise<Response> {
+  const client = getMainHttpClient()
+  const networkProxySettings =
+    options?.networkProxySettings ?? readNetworkProxySettings() ?? undefined
+  const proxy = resolveClaudeSettingsProxyFromEnvs({
+    userEnv: runtimeSettings.userEnv,
+    managedEnv: runtimeSettings.managedEnv,
+    networkProxySettings:
+      client.appliesConfiguredProxy !== false && client.fetchThroughProxy
+        ? networkProxySettings
+        : undefined,
+    agentEnv,
+    inheritedEnv: options?.env,
+    appWideUsesSecureProxyKeysOnly: client.appliesConfiguredProxy === false,
+    platform: options?.platform
+  })
+  if (proxy?.httpProxyUrl) {
+    // Fail closed: a resolved Claude proxy must never bypass onto the app-wide route.
+    if (!client.fetchThroughProxy) {
+      throw new Error(
+        'Claude configures a proxy that this host cannot enforce for runtime downloads.'
+      )
+    }
+    return client.fetchThroughProxy(proxy, url, init, { bypassRuleStyle: 'no-proxy' })
+  }
+  if (proxy && !proxy.httpProxyUrl) {
+    // Fail closed: an explicit direct override must never fall back onto the active app-wide proxy.
+    if (!client.fetchDirect) {
+      throw new Error(
+        'Claude disables the app-wide proxy, which this host cannot enforce for runtime downloads.'
+      )
+    }
+    return client.fetchDirect(url, init)
+  }
+  return client.fetch(url, init)
+}
+
+/** Fetches a Claude release asset through Claude's configured settings/agent proxy when set. */
+export async function fetchClaudeManagedRuntimeUrl(
+  url: string,
+  init?: RequestInit,
+  options?: ClaudeManagedRuntimeFetchOptions
+): Promise<Response> {
+  const signal = init?.signal ?? undefined
+  const platform = options?.platform ?? process.platform
+  const agentEnv = options?.agentEnv ?? resolveClaudeAgentEnv?.()
+  const runtimeSettings = await waitForPromiseWithSignal(
+    readClaudeRuntimeSettings(settingsLookupEnv(options?.env, agentEnv, platform), platform),
+    signal
+  )
+  throwIfSignalAborted(signal)
+  return fetchClaudeManagedRuntimeWithSettings(url, init, runtimeSettings, agentEnv, options)
 }
 
 async function fetchLatestPin(signal?: AbortSignal): Promise<ManagedRuntimePin | null> {
@@ -92,17 +221,25 @@ async function fetchLatestPin(signal?: AbortSignal): Promise<ManagedRuntimePin |
   if (!platform) {
     return null
   }
-  const channel = await waitForPromiseWithSignal(claudeUpdateChannel(), signal)
+  const agentEnv = resolveClaudeAgentEnv?.()
+  const runtimeSettings = await waitForPromiseWithSignal(
+    readClaudeRuntimeSettings(settingsLookupEnv(undefined, agentEnv, process.platform)),
+    signal
+  )
   throwIfSignalAborted(signal)
-  const { fetch } = getMainHttpClient()
-  const versionResponse = await fetch(`${RELEASES}/${channel}`, { signal })
+  const doFetch = (url: string, init?: RequestInit) =>
+    fetchClaudeManagedRuntimeWithSettings(url, init, runtimeSettings, agentEnv)
+  const versionResponse = await doFetch(`${RELEASES}/${runtimeSettings.channel}`, { signal })
   if (!versionResponse.ok) {
     throw new Error(`Claude release lookup failed (${versionResponse.status})`)
   }
   const version = (await versionResponse.text()).trim()
-  const manifestResponse = await fetch(`${RELEASES}/${encodeURIComponent(version)}/manifest.json`, {
-    signal
-  })
+  const manifestResponse = await doFetch(
+    `${RELEASES}/${encodeURIComponent(version)}/manifest.json`,
+    {
+      signal
+    }
+  )
   if (!manifestResponse.ok) {
     throw new Error(`Claude ${version} manifest lookup failed (${manifestResponse.status})`)
   }
@@ -139,7 +276,8 @@ export const CLAUDE_MANAGED_RUNTIME: ManagedRuntime = {
   label: 'Claude',
   root: (dataDirectory) => join(dataDirectory, 'agent-runtimes', 'claude'),
   ...followLatestRelease(fetchLatestPin),
-  validate: validateClaudeRelease
+  validate: validateClaudeRelease,
+  fetcher: fetchClaudeManagedRuntimeUrl
 }
 
 /** The executable inside a Claude release folder. */

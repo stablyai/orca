@@ -8,6 +8,8 @@ import { dropUnhostedClientBrowserTabs } from '../runtime/browser/client-pages/c
 import type { RuntimeConstructionDependencies } from '../runtime/construction/runtime-construction-dependencies'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { resolveTuiAgentLaunchEnv } from '../../shared/agent-launch/choices/tui-agent-launch-defaults'
+import { setClaudeManagedRuntimeAgentEnvSource } from '../claude/managed-runtime/claude-managed-runtime'
 import { setFreshLocalPtysPersistentCheck } from '../runtime/hosts/runtime-status-degradations'
 import {
   AgentStatusObservedPaneIdentities,
@@ -119,6 +121,10 @@ export function createSharedOrcaRuntime(
 ): SharedRuntimeConstructionResult {
   const { deps, observedPaneIdentities } = buildSharedRuntimeConstructionDeps(options)
   const runtime = new OrcaRuntimeService(options.store, options.stats, deps)
+  // Wire on every host (desktop, headless orcad, and WSL orcad where account services are skipped).
+  setClaudeManagedRuntimeAgentEnvSource(() =>
+    resolveTuiAgentLaunchEnv('claude', options.store.getSettings())
+  )
   // Fixed at startup: orcad has no desktop host, and Electron serve says so.
   if (!options.desktopHost || options.desktopHost.headlessServer) {
     runtime.markHeadlessServer()

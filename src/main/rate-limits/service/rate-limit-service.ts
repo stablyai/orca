@@ -178,6 +178,10 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.networkProxySettingsResolver = resolver
   }
 
+  setClaudeAgentEnvResolver(resolver: () => Readonly<Record<string, string>>): void {
+    this.claudeAgentEnvResolver = resolver
+  }
+
   setInactiveClaudeAccountsResolver(resolver: () => InactiveClaudeAccount[]): void {
     this.inactiveClaudeAccountsResolver = resolver
     this.inactiveClaudeAccountsGeneration += 1

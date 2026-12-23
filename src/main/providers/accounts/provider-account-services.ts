@@ -6,6 +6,7 @@ import {
   pendingAgentHookBirthProof
 } from '../../agent-hooks/installation/agent-hook-birth-proof'
 import { createAgentViewReconciler } from './provider-agent-view-reconcile'
+import { resolveTuiAgentLaunchEnv } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import type { Store } from '../../persistence/loading-store/store'
 import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { UsageReadingsStore } from '../../rate-limits/readings/usage-readings-store'
@@ -237,17 +238,11 @@ export function createProviderAccountServices(
     claudeRuntimeAuth.prepareForRateLimitFetch(target)
   )
   rateLimits.setSelectedHostClaudeAccountIdResolver(() => {
-    const settings = store.getSettings()
-    return (
-      settings.activeClaudeManagedAccountIdsByRuntime?.host ??
-      settings.activeClaudeManagedAccountId ??
-      null
-    )
+    const s = store.getSettings()
+    return s.activeClaudeManagedAccountIdsByRuntime?.host ?? s.activeClaudeManagedAccountId ?? null
   })
   // Live statusLine usage avoids OAuth endpoint polling and its 429s.
-  options.setClaudeStatusLineListener((event) => {
-    rateLimits.ingestLiveClaudeRateLimits(event)
-  })
+  options.setClaudeStatusLineListener((event) => rateLimits.ingestLiveClaudeRateLimits(event))
   rateLimits.setOpenCodeGoConfigResolver(
     () => {
       const settings = store.getSettings()
@@ -291,6 +286,9 @@ export function createProviderAccountServices(
   rateLimits.setClaudeOAuthUsageEnabledResolver(() => store.getSettings().claudeOAuthUsageEnabled)
   installStatusBarUsagePolicySync(store, rateLimits, options.statusBarVisibility)
   rateLimits.setNetworkProxySettingsResolver(() => store.getSettings())
+  rateLimits.setClaudeAgentEnvResolver(() =>
+    resolveTuiAgentLaunchEnv('claude', store.getSettings())
+  )
   rateLimits.setInactiveClaudeAccountsResolver(() => {
     const settings = store.getSettings()
     const selection = normalizeClaudeRuntimeSelection(settings)

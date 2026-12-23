@@ -29,54 +29,88 @@ export {
   type HttpConnectTunnelParams
 } from './http-connect-tunnel'
 
-const SECURE_PROXY_ENV_KEYS = ['https_proxy', 'HTTPS_PROXY', 'all_proxy', 'ALL_PROXY'] as const
-const PLAIN_PROXY_ENV_KEYS = ['http_proxy', 'HTTP_PROXY', 'all_proxy', 'ALL_PROXY'] as const
-const ALL_PROXY_ENV_KEYS = [...SECURE_PROXY_ENV_KEYS, 'http_proxy', 'HTTP_PROXY'] as const
+const SCHEME_SECURE_PROXY_ENV_KEYS = ['https_proxy', 'HTTPS_PROXY'] as const
+const SCHEME_PLAIN_PROXY_ENV_KEYS = ['http_proxy', 'HTTP_PROXY'] as const
+const ALL_PROXY_ONLY_ENV_KEYS = ['all_proxy', 'ALL_PROXY'] as const
+const ALL_PROXY_ENV_KEYS = [
+  ...SCHEME_SECURE_PROXY_ENV_KEYS,
+  ...SCHEME_PLAIN_PROXY_ENV_KEYS,
+  ...ALL_PROXY_ONLY_ENV_KEYS
+] as const
 const ALLOWED_TARGET_PROTOCOLS = new Set(['wss:', 'ws:', 'https:', 'http:'])
 
 type WebSocketClientOptions = ClientOptions & ClientRequestArgs
 
-export function resolveEnvProxyForUrl(
+export type EnvProxyResolution =
+  | { kind: 'proxy'; proxyUrl: URL; targetUrl: URL }
+  | { kind: 'direct' }
+  | { kind: 'unusable'; reason: string }
+
+export function resolveEnvProxyDecisionForUrl(
   targetUrl: string | URL,
   env: Record<string, string | undefined> = process.env
-): { proxyUrl: URL; targetUrl: URL } | null {
+): EnvProxyResolution {
   if (!firstNonEmptyEnv(env, ALL_PROXY_ENV_KEYS)) {
-    return null
+    return { kind: 'direct' }
   }
   let parsedTarget: URL
   try {
     parsedTarget = targetUrl instanceof URL ? targetUrl : new URL(targetUrl)
   } catch {
-    return null
+    return { kind: 'direct' }
   }
   if (!ALLOWED_TARGET_PROTOCOLS.has(parsedTarget.protocol)) {
-    return null
+    return { kind: 'direct' }
   }
   const isSecure = parsedTarget.protocol === 'wss:' || parsedTarget.protocol === 'https:'
-  const rawProxy = firstNonEmptyEnv(env, isSecure ? SECURE_PROXY_ENV_KEYS : PLAIN_PROXY_ENV_KEYS)
+  const schemeProxy = firstNonEmptyEnv(
+    env,
+    isSecure ? SCHEME_SECURE_PROXY_ENV_KEYS : SCHEME_PLAIN_PROXY_ENV_KEYS
+  )
+  const rawProxy = schemeProxy ?? firstNonEmptyEnv(env, ALL_PROXY_ONLY_ENV_KEYS)
   if (!rawProxy) {
-    return null
-  }
-  const normalized = normalizeProxyUrl(withDefaultHttpProxyScheme(rawProxy))
-  if (!normalized.ok || !normalized.value) {
-    return null
-  }
-  const proxyUrl = new URL(normalized.value)
-  if (proxyUrl.protocol !== 'http:' && proxyUrl.protocol !== 'https:') {
-    return null
-  }
-  const proxyPort = parseExplicitPort(proxyUrl.port, proxyUrl.protocol === 'https:' ? 443 : 80)
-  if (!isValidPort(proxyPort)) {
-    return null
+    return { kind: 'direct' }
   }
   const targetHost = unbracketHost(parsedTarget.hostname)
   const targetPort = parseExplicitPort(parsedTarget.port, isSecure ? 443 : 80)
   const rawNoProxy = env.no_proxy?.trim() || env.NO_PROXY?.trim() || ''
   const bypassRules = normalizeNoProxyRules(rawNoProxy)
   if (matchesProxyBypassRules({ host: targetHost, port: targetPort }, bypassRules, 'no-proxy')) {
-    return null
+    return { kind: 'direct' }
   }
-  return { proxyUrl, targetUrl: parsedTarget }
+  const normalized = normalizeProxyUrl(withDefaultHttpProxyScheme(rawProxy))
+  if (!normalized.ok || !normalized.value) {
+    // Only scheme-specific HTTPS_PROXY/HTTP_PROXY fail closed as Bun's fetch refuses them; unusable ALL_PROXY stays direct.
+    return schemeProxy
+      ? { kind: 'unusable', reason: normalized.message || 'Proxy settings are invalid' }
+      : { kind: 'direct' }
+  }
+  const proxyUrl = new URL(normalized.value)
+  if (proxyUrl.protocol !== 'http:' && proxyUrl.protocol !== 'https:') {
+    return schemeProxy
+      ? {
+          kind: 'unusable',
+          reason: `Unsupported proxy protocol for headless fetch: ${proxyUrl.protocol}`
+        }
+      : { kind: 'direct' }
+  }
+  const proxyPort = parseExplicitPort(proxyUrl.port, proxyUrl.protocol === 'https:' ? 443 : 80)
+  if (!isValidPort(proxyPort)) {
+    return schemeProxy
+      ? { kind: 'unusable', reason: 'Proxy settings are invalid' }
+      : { kind: 'direct' }
+  }
+  return { kind: 'proxy', proxyUrl, targetUrl: parsedTarget }
+}
+
+export function resolveEnvProxyForUrl(
+  targetUrl: string | URL,
+  env: Record<string, string | undefined> = process.env
+): { proxyUrl: URL; targetUrl: URL } | null {
+  const decision = resolveEnvProxyDecisionForUrl(targetUrl, env)
+  return decision.kind === 'proxy'
+    ? { proxyUrl: decision.proxyUrl, targetUrl: decision.targetUrl }
+    : null
 }
 
 export const resolveEnvProxyUrlForWebSocket = (

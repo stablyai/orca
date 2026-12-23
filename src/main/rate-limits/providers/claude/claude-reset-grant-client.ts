@@ -206,7 +206,10 @@ export async function executeClaudeResetGrant(args: {
   isChargedAccountActive: () => boolean
   resolveAuthPreparation: () => Promise<ClaudeRuntimeAuthPreparation | undefined> | undefined
   getCurrentReading: () => ProviderRateLimits | null
-  getNetworkProxySettings: () => NetworkProxySettings | undefined
+  getProxyOptions: () => {
+    networkProxySettings?: NetworkProxySettings
+    claudeAgentEnv?: Readonly<Record<string, string>>
+  }
   refreshClaude: () => Promise<void>
   invalidateChargedAccountCache: () => void
   getState: () => Promise<RateLimitState>
@@ -261,7 +264,14 @@ export async function executeClaudeResetGrant(args: {
     requestId: args.requestId,
     signal: args.signal,
     shouldAbortBeforeSend: staleOffer,
-    account: { configDir: auth.configDir, networkProxySettings: args.getNetworkProxySettings() }
+    account: (() => {
+      const proxy = args.getProxyOptions()
+      return {
+        configDir: auth.configDir,
+        networkProxySettings: proxy.networkProxySettings,
+        agentEnv: proxy.claudeAgentEnv
+      }
+    })()
   })
   if (outcome === 'staleOffer' || args.isStopped()) {
     return { outcome }

@@ -96,6 +96,7 @@ export type StartFullCycleProviderFetchesArgs = {
   providerSignals: Record<GatedUsageProvider, AbortSignal>
   claudeFetchSignal: AbortSignal
   networkProxySettings: NetworkProxySettings | undefined
+  claudeAgentEnv?: Readonly<Record<string, string>>
   claudeDisabled: boolean
   claudeFetchGated: boolean
   claudeAuthPreparation: ClaudeRuntimeAuthPreparation | undefined
@@ -233,6 +234,7 @@ export function startFullCycleProviderFetches(
                   allowPtyFallback: args.allowClaudePtyFallback,
                   allowUsagePanelSupplement: args.allowClaudeUsagePanelSupplement,
                   networkProxySettings: args.networkProxySettings,
+                  claudeAgentEnv: args.claudeAgentEnv,
                   explicit: args.explicit === true,
                   requestedAt: args.requestedAt,
                   previousReading: previousState.claude,

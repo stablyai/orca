@@ -1,7 +1,12 @@
 import type { ClientRequest, IncomingMessage } from 'node:http'
 import { PassThrough, type Readable, type Transform } from 'node:stream'
 import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib'
-import { dropIdleProxySockets, openProxiedRequest } from './node-env-proxy-agent-pool'
+import {
+  dropIdleDirectSockets,
+  dropIdleProxySockets,
+  openDirectRequest,
+  openProxiedRequest
+} from './node-env-proxy-agent-pool'
 import { NULL_BODY_STATUSES } from './readable-web-body'
 
 const DEFAULT_IDLE_TIMEOUT_MS = 300_000
@@ -142,17 +147,19 @@ function buildWebResponse(
   return webResponse
 }
 
-export function sendProxiedHttpRequest(
-  proxyUrl: URL,
+type NodeHttpRequestOptions = {
+  method: string
+  headers: Headers
+  body: Uint8Array<ArrayBuffer> | undefined
+  signal: AbortSignal | undefined
+  rejectRedirect: boolean
+  ca?: readonly string[]
+}
+
+function sendNodeHttpRequest(
+  proxyUrl: URL | null,
   targetUrl: URL,
-  options: {
-    method: string
-    headers: Headers
-    body: Uint8Array<ArrayBuffer> | undefined
-    signal: AbortSignal | undefined
-    rejectRedirect: boolean
-    ca?: readonly string[]
-  }
+  options: NodeHttpRequestOptions
 ): Promise<Response> {
   const { method, headers, body, signal, rejectRedirect, ca } = options
   if (signal?.aborted) {
@@ -202,7 +209,9 @@ export function sendProxiedHttpRequest(
       const connectAbort = new AbortController()
       let req: ClientRequest
       try {
-        req = openProxiedRequest(proxyUrl, targetUrl, method, headers, connectAbort.signal, ca)
+        req = proxyUrl
+          ? openProxiedRequest(proxyUrl, targetUrl, method, headers, connectAbort.signal, ca)
+          : openDirectRequest(targetUrl, method, headers, ca)
       } catch (error) {
         destroyActive()
         fail(error)
@@ -221,7 +230,8 @@ export function sendProxiedHttpRequest(
           return
         }
         attemptTimedOut = true
-        const error = new Error(`Proxied request timed out after ${DEFAULT_IDLE_TIMEOUT_MS}ms`)
+        const kind = proxyUrl ? 'Proxied' : 'Direct'
+        const error = new Error(`${kind} request timed out after ${DEFAULT_IDLE_TIMEOUT_MS}ms`)
         destroyActive(error)
         fail(error)
       })
@@ -241,7 +251,11 @@ export function sendProxiedHttpRequest(
           IDEMPOTENT_METHODS.has(method) &&
           isStaleSocketError(error)
         ) {
-          dropIdleProxySockets(proxyUrl, targetUrl)
+          if (proxyUrl) {
+            dropIdleProxySockets(proxyUrl, targetUrl)
+          } else {
+            dropIdleDirectSockets(targetUrl)
+          }
           send(false)
           return
         }
@@ -282,4 +296,19 @@ export function sendProxiedHttpRequest(
 
     send(true)
   })
+}
+
+export function sendProxiedHttpRequest(
+  proxyUrl: URL,
+  targetUrl: URL,
+  options: NodeHttpRequestOptions
+): Promise<Response> {
+  return sendNodeHttpRequest(proxyUrl, targetUrl, options)
+}
+
+export function sendDirectHttpRequest(
+  targetUrl: URL,
+  options: NodeHttpRequestOptions
+): Promise<Response> {
+  return sendNodeHttpRequest(null, targetUrl, options)
 }

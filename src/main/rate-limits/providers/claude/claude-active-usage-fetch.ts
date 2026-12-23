@@ -158,7 +158,11 @@ async function readActiveClaudeRateLimits(
   ]
   const proxy =
     auth && auth.runtime !== 'wsl'
-      ? { configDir: auth.configDir, networkProxySettings: options?.networkProxySettings }
+      ? {
+          configDir: auth.configDir,
+          networkProxySettings: options?.networkProxySettings,
+          agentEnv: options?.claudeAgentEnv
+        }
       : undefined
   const [at, onFreshDenial] = [options?.requestedAt, options?.onFreshDenial]
   const req = { k: home, d: dig, exp, at, sig, onFreshDenial }

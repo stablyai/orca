@@ -40,7 +40,7 @@ const EXTRACT_TIMEOUT_MS = 10 * 60_000
 
 export type RuntimeReleaseInstall = {
   agent: string
-  runtime: Pick<ManagedRuntime, 'label' | 'validate' | 'prepare'>
+  runtime: Pick<ManagedRuntime, 'label' | 'validate' | 'prepare' | 'fetcher'>
   root: string
   pin: ManagedRuntimePin
   fetcher?: MainHttpClient['fetch']
@@ -116,7 +116,7 @@ export async function installRuntimeRelease(input: RuntimeReleaseInstall): Promi
         maxArchiveBytes: pin.archiveBytes
       },
       archive,
-      input.fetcher ?? getMainHttpClient().fetch,
+      input.fetcher ?? input.runtime.fetcher ?? getMainHttpClient().fetch,
       signal,
       RUNTIME_ARCHIVE_RETRY_DELAYS_MS,
       (bytes) => {

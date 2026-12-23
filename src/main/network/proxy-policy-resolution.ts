@@ -1,6 +1,7 @@
 import {
   getProxyBypassRulesFromEnvironment,
   getProxyUrlFromEnvironment,
+  normalizeNoProxyRules,
   normalizeProxyBypassRules,
   normalizeProxyUrl,
   type NetworkProxySettings
@@ -21,14 +22,19 @@ export type ProxyApplyResult =
 export function buildProxyApplyTarget(
   source: 'settings' | 'env',
   proxyUrl: string,
-  rawBypassRules: string | null | undefined
+  rawBypassRules: string | null | undefined,
+  bypassRuleStyle?: 'chromium' | 'no-proxy'
 ): {
   result: Extract<ProxyApplyResult, { source: 'settings' | 'env' }>
   credentials: ElectronProxyCredentials | null
 } {
   const { proxyRules, credentials } = separateElectronProxyCredentials(proxyUrl)
-  const rules = normalizeProxyBypassRules(rawBypassRules)
-  const bypassRules = source === 'env' ? noProxyRulesForChromium(rules) : rules
+  const useNoProxyStyle = source === 'env' || bypassRuleStyle === 'no-proxy'
+  // Apply the 4096-char cap before expanding NO_PROXY bare hosts into host;*.host pairs.
+  const rules = useNoProxyStyle
+    ? normalizeNoProxyRules(rawBypassRules ?? undefined)
+    : normalizeProxyBypassRules(rawBypassRules)
+  const bypassRules = useNoProxyStyle ? noProxyRulesForChromium(rules) : rules
   return {
     result: { source, proxyRules, ...(bypassRules ? { proxyBypassRules: bypassRules } : {}) },
     credentials

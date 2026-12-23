@@ -42,6 +42,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
         readsByHome: () => this.claudeReadsByHome(),
         allowUsagePanelSupplement: () => this.shouldAllowClaudeUsagePanelSupplement(),
         networkProxySettings: () => this.networkProxySettingsResolver?.(),
+        claudeAgentEnv: () => this.claudeAgentEnvResolver?.(),
         cache: this.inactiveClaudeCache,
         fetching: this.inactiveClaudeFetching,
         mergeFetch: (fresh, before, current, startedAt) =>

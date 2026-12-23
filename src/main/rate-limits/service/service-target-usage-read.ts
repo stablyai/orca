@@ -72,7 +72,10 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
         isChargedAccountActive,
         resolveAuthPreparation: () => this.claudeAuthPreparationResolver?.(host),
         getCurrentReading: () => this.usageReading('claude'),
-        getNetworkProxySettings: () => this.networkProxySettingsResolver?.(),
+        getProxyOptions: () => ({
+          networkProxySettings: this.networkProxySettingsResolver?.(),
+          claudeAgentEnv: this.claudeAgentEnvResolver?.()
+        }),
         refreshClaude: () =>
           isStopped()
             ? Promise.resolve()
@@ -103,12 +106,10 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
     const wanted = PROVIDERS.filter((p) => Array.isArray(providers) && providers.includes(p))
     const before = readSelection()
     const signal = AbortSignal.timeout(TARGET_USAGE_READ_TIMEOUT_MS)
-    const readOne = (provider: TargetUsageReadProvider): Promise<ProviderRead> =>
-      this.readProviderForTarget(provider, target, signal, explicit).catch(
-        (error): ProviderRead => ({
-          reading: usageReadError(provider, error)
-        })
-      )
+    const readOne = (p: TargetUsageReadProvider): Promise<ProviderRead> =>
+      this.readProviderForTarget(p, target, signal, explicit).catch((e) => ({
+        reading: usageReadError(p, e)
+      }))
     // Each provider fails alone: one resolver's rejection must not discard the other's reading.
     const reads = await Promise.all(wanted.map(readOne))
     const after = readSelection()
@@ -207,6 +208,7 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
       allowPtyFallback: this.shouldAllowClaudePtyFallback(preparation),
       allowUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
       networkProxySettings: this.networkProxySettingsResolver?.(),
+      claudeAgentEnv: this.claudeAgentEnvResolver?.(),
       explicit,
       signal: combinedSignal
     })

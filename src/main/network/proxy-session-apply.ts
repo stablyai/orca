@@ -32,7 +32,11 @@ async function probeProxy(session: ProxySession, url: string): Promise<string | 
   }
 }
 
-export type ProxyApplyOptions = { env?: Record<string, string | undefined>; probeUrl?: string }
+export type ProxyApplyOptions = {
+  env?: Record<string, string | undefined>
+  probeUrl?: string
+  bypassRuleStyle?: 'chromium' | 'no-proxy'
+}
 
 export type SessionProxyApplicationState = {
   appliedKey: string | null
@@ -125,7 +129,8 @@ export async function resolveAndApplySessionProxy(
     const target = buildProxyApplyTarget(
       'settings',
       configured.value,
-      settings.httpProxyBypassRules
+      settings.httpProxyBypassRules,
+      options.bypassRuleStyle
     )
     return applySessionProxyResult(proxySession, state, target.result, target.credentials)
   }

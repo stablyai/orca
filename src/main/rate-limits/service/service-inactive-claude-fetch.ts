@@ -71,6 +71,7 @@ export type InactiveClaudeFetchHost = {
   readsByHome: () => Map<string, Promise<Limits>>
   allowUsagePanelSupplement: () => boolean
   networkProxySettings: () => NetworkProxySettings | undefined
+  claudeAgentEnv?: () => Readonly<Record<string, string>> | undefined
   cache: Map<string, Limits>
   fetching: Set<string>
   mergeFetch: (f: Limits, b: Limits | null, c: Limits | null, at: number) => Limits
@@ -264,6 +265,7 @@ export async function runInactiveClaudeAccountsPass(
         const fresh = await fetchInactiveClaudeAccountUsage(account, {
           allowUsagePanelSupplement: host.allowUsagePanelSupplement(),
           networkProxySettings: host.networkProxySettings(),
+          claudeAgentEnv: host.claudeAgentEnv?.(),
           readsByHome,
           paceBeforeDispatch,
           shouldCancelBeforeSend: () => checkStop(signal),

@@ -8,6 +8,7 @@ export type ClaudeRateLimitFetchOptions = {
   allowPtyFallback?: boolean
   allowUsagePanelSupplement?: boolean
   networkProxySettings?: NetworkProxySettings
+  claudeAgentEnv?: Readonly<Record<string, string>>
   includeResetGrants?: boolean
   explicit?: boolean
   requestedAt?: number
@@ -22,6 +23,7 @@ export type ClaudeRateLimitFetchOptions = {
 export type ClaudeManagedAccountUsageOptions = {
   allowUsagePanelSupplement?: boolean
   networkProxySettings?: NetworkProxySettings
+  claudeAgentEnv?: Readonly<Record<string, string>>
   /** One cycle's reads by login home, so accounts sharing a login are read once. */
   readsByHome?: Map<string, Promise<ProviderRateLimits>>
   requestedAt?: number

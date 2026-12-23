@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import type { ProviderProcessExit } from '../provider-process/managed-provider-process'
+import type { MainHttpClient } from '../network/http-client'
 import type { ArchiveDigest } from './runtime-archive-download'
 
 export type ManagedRuntimeMember = { path: string; sha256: string; bytes: number }
@@ -45,6 +46,8 @@ export type ManagedRuntime = {
   validate?(folder: string, pin: ManagedRuntimePin, signal: AbortSignal): Promise<void>
   /** Add files the unpacked release needs before it is checked and published, e.g. a second command name. */
   prepare?(folder: string, pin: ManagedRuntimePin): Promise<void>
+  /** Optional runtime-specific HTTP fetcher (e.g. Claude settings/agent proxy routing). */
+  fetcher?: MainHttpClient['fetch']
 }
 
 /** A managed runtime that is an agent CLI, and where its command sits in a release. */

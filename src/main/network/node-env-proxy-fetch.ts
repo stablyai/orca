@@ -1,16 +1,14 @@
-import { resolveEnvProxyForUrl } from '../../shared/network/websocket/env-proxy-websocket-agent'
-import { abortReason, REDIRECT_STATUSES, sendProxiedHttpRequest } from './node-env-proxy-request'
+import { PROXY_ENV_KEYS } from '../../shared/network/network-proxy'
+import { resolveEnvProxyDecisionForUrl } from '../../shared/network/websocket/env-proxy-websocket-agent'
+import {
+  abortReason,
+  REDIRECT_STATUSES,
+  sendDirectHttpRequest,
+  sendProxiedHttpRequest
+} from './node-env-proxy-request'
 import { directFetchWithOsTrust, getOsTrustCa } from './node-system-ca'
 
 const MAX_REDIRECTS = 20
-const PROXY_KEYS = [
-  'https_proxy',
-  'HTTPS_PROXY',
-  'http_proxy',
-  'HTTP_PROXY',
-  'all_proxy',
-  'ALL_PROXY'
-] as const
 const BODY_HEADERS = [
   'content-length',
   'content-type',
@@ -20,13 +18,35 @@ const BODY_HEADERS = [
 ] as const
 
 const hasEnvProxy = (env: Record<string, string | undefined>): boolean =>
-  PROXY_KEYS.some((key) => Boolean(env[key]?.trim()))
+  PROXY_ENV_KEYS.some((key) => Boolean(env[key]?.trim()))
+
+// Bun's fetch (and Node with NODE_USE_ENV_PROXY=1) reads process.env proxies directly, so direct hops must use node:http(s).
+function runtimeFetchReadsEnvProxy(): boolean {
+  return (
+    hasEnvProxy(process.env) &&
+    ('bun' in process.versions ||
+      process.env.NODE_USE_ENV_PROXY === '1' ||
+      process.execArgv.includes('--use-env-proxy'))
+  )
+}
+
+function parseHttpUrl(input: string | URL): URL | null {
+  try {
+    const parsed = input instanceof URL ? input : new URL(input)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed : null
+  } catch {
+    return null
+  }
+}
 
 function resolveHttpProxy(targetUrl: string | URL, env: Record<string, string | undefined>) {
-  const resolved = resolveEnvProxyForUrl(targetUrl, env)
-  return resolved &&
-    (resolved.targetUrl.protocol === 'http:' || resolved.targetUrl.protocol === 'https:')
-    ? resolved
+  const decision = resolveEnvProxyDecisionForUrl(targetUrl, env)
+  if (decision.kind === 'unusable') {
+    throw new Error(decision.reason)
+  }
+  return decision.kind === 'proxy' &&
+    (decision.targetUrl.protocol === 'http:' || decision.targetUrl.protocol === 'https:')
+    ? { proxyUrl: decision.proxyUrl, targetUrl: decision.targetUrl }
     : null
 }
 
@@ -140,12 +160,14 @@ export async function fetchWithNodeEnvProxy(
   env: Record<string, string | undefined> = process.env,
   beforeSend?: () => void
 ): Promise<Response> {
-  if (!hasEnvProxy(env)) {
+  const bypassRuntimeProxy = runtimeFetchReadsEnvProxy()
+  const envHasProxy = hasEnvProxy(env)
+  if (!envHasProxy && !bypassRuntimeProxy) {
     return directFetchWithOsTrust(input, init, beforeSend)
   }
-  const initialResolved = resolveHttpProxy(input, env)
+  const initialResolved = envHasProxy ? resolveHttpProxy(input, env) : null
   const redirectMode = init?.redirect ?? 'follow'
-  if (!initialResolved && redirectMode !== 'follow') {
+  if (!initialResolved && !bypassRuntimeProxy && redirectMode !== 'follow') {
     return directFetchWithOsTrust(input, init, beforeSend)
   }
   const signal = init?.signal ?? undefined
@@ -153,25 +175,21 @@ export async function fetchWithNodeEnvProxy(
     throw abortReason(signal)
   }
 
-  let currentUrl: URL
+  const parsedUrl = initialResolved ? initialResolved.targetUrl : parseHttpUrl(input)
+  if (!parsedUrl) {
+    beforeSend?.()
+    return globalThis.fetch(input, init)
+  }
+
+  let currentUrl: URL = parsedUrl
   let currentMethod: string
   let headers: Headers
   let body: Uint8Array<ArrayBuffer> | undefined
   let resolved: { proxyUrl: URL; targetUrl: URL } | null
   let redirects = 0
 
-  if (!initialResolved) {
+  if (!initialResolved && !bypassRuntimeProxy) {
     // Direct first hops (e.g. loopback / NO_PROXY) stay on native fetch unless they redirect.
-    try {
-      currentUrl = input instanceof URL ? input : new URL(input)
-    } catch {
-      beforeSend?.()
-      return globalThis.fetch(input, init)
-    }
-    if (currentUrl.protocol !== 'http:' && currentUrl.protocol !== 'https:') {
-      beforeSend?.()
-      return globalThis.fetch(input, init)
-    }
     const initialMethod = init?.method
     const initialHeaders = new Headers(init?.headers)
     const stableBody = snapshotMutableBody(init?.body)
@@ -223,7 +241,6 @@ export async function fetchWithNodeEnvProxy(
     redirects = 1
   } else {
     const request = init ? new Request(input, { ...init, signal: undefined }) : new Request(input)
-    currentUrl = initialResolved.targetUrl
     currentMethod = request.method.toUpperCase()
     headers = new Headers(request.headers)
     body =
@@ -234,25 +251,27 @@ export async function fetchWithNodeEnvProxy(
   }
 
   for (; ; redirects += 1) {
-    const ca =
-      resolved &&
-      (resolved.targetUrl.protocol === 'https:' || resolved.proxyUrl.protocol === 'https:')
-        ? await getOsTrustCa()
-        : undefined
+    const needsCa = resolved
+      ? resolved.targetUrl.protocol === 'https:' || resolved.proxyUrl.protocol === 'https:'
+      : bypassRuntimeProxy && currentUrl.protocol === 'https:'
+    const ca = needsCa ? await getOsTrustCa() : undefined
     let response: Response
-    if (resolved) {
+    if (resolved || bypassRuntimeProxy) {
       // A redirect continues an already-submitted request, including token rotations.
       if (redirects === 0) {
         beforeSend?.()
       }
-      response = await sendProxiedHttpRequest(resolved.proxyUrl, resolved.targetUrl, {
+      const reqOptions = {
         method: currentMethod,
         headers,
         body,
         signal,
         rejectRedirect: redirectMode === 'error',
         ca
-      })
+      }
+      response = resolved
+        ? await sendProxiedHttpRequest(resolved.proxyUrl, resolved.targetUrl, reqOptions)
+        : await sendDirectHttpRequest(currentUrl, reqOptions)
     } else {
       response = await directFetchWithOsTrust(currentUrl, {
         method: currentMethod,
@@ -292,6 +311,6 @@ export async function fetchWithNodeEnvProxy(
       location!,
       false
     ))
-    resolved = resolveHttpProxy(currentUrl, env)
+    resolved = envHasProxy ? resolveHttpProxy(currentUrl, env) : null
   }
 }
