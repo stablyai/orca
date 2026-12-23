@@ -57,6 +57,7 @@ describe('internal addresses with paths or query params', () => {
     ['localhost:443/login', 'https://localhost/login'],
     ['192.168.1.20/Team Docs', 'http://192.168.1.20/Team%20Docs'],
     ['http://2.5', 'http://2.0.0.5/'],
+    ['private!.dev?token=sample', 'https://private!.dev/?token=sample'],
     ['my_app.corp/x', 'https://my_app.corp/x'],
     ['münchen.de', 'https://xn--mnchen-3ya.de/'],
     ['ex%61mple.com', 'https://example.com/']

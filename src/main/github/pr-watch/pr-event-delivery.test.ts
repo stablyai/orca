@@ -8,8 +8,8 @@ import { withTestAgentSessionDatabase } from '../../runtime/agent-session/record
 import { openTestAgentSessionDatabase } from '../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import { insertPRCheckEvent } from './pr-check-event-tables'
 import { deliverPendingPullRequestEvents } from './pr-event-delivery'
-import { prWatchStorage } from './pr-watch-storage-client'
 import type { PRWatchStorage } from './pr-watch-storage'
+import { prWatchStorage } from './pr-watch-storage-client'
 import { insertPRChatAction } from './pr-watch-tables'
 
 const CHAT = 'chat'
