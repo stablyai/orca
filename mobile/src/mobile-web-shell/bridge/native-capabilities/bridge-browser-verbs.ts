@@ -77,9 +77,18 @@ export type BridgeBrowserViewShowParams = Omit<
 >
 export type BridgeBrowserViewEnding = (typeof BRIDGE_BROWSER_VIEW_ENDINGS)[number]
 
+// The tunnel runs through the host, so both wait for the connection's verdict; move and hide queue behind their show.
 export const BRIDGE_BROWSER_VERB_SCHEMAS = {
-  'native.browser.local': { params: browserLocalParamsSchema, result: browserLocalResultSchema },
-  'native.browser.view': { params: browserViewParamsSchema, result: browserViewResultSchema }
+  'native.browser.local': {
+    params: browserLocalParamsSchema,
+    result: browserLocalResultSchema,
+    desktop: true
+  },
+  'native.browser.view': {
+    params: browserViewParamsSchema,
+    result: browserViewResultSchema,
+    desktop: true
+  }
 } as const
 
 /** The verbs the shell serves itself once the phone-drawn browser has taken its own. */
