@@ -1,5 +1,6 @@
 import React from 'react'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
+import { lastEnteredDoneAt } from '@/components/dashboard/rows/agent-finished-timestamp'
 import { AgentMarkIcon } from '../activity/AgentMarkIcon'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import type { SlotAgentLine } from '../slots/worktree-card-slot-agent-signals'
@@ -12,6 +13,11 @@ function urgency({ kind, monitoring }: SlotAgentLine['signal']): number {
   return kind === 'needs' ? 4 : kind === 'failed' ? 3 : 0
 }
 
+/** A quiet agent counts from its last finished turn, so one that only started never replaces it. */
+function lineSince({ agent, signal }: SlotAgentLine): number {
+  return (urgency(signal) > 0 ? signal.at : lastEnteredDoneAt(agent)) ?? 0
+}
+
 /** The agent behind the row's state: the one that needs you, failed or works, else the last to finish. */
 function lineAgent(lines: readonly SlotAgentLine[]): SlotAgentLine | null {
   let best: SlotAgentLine | null = null
@@ -21,7 +27,7 @@ function lineAgent(lines: readonly SlotAgentLine[]): SlotAgentLine | null {
       continue
     }
     const lead = best ? urgency(line.signal) - urgency(best.signal) : 1
-    if (lead > 0 || (lead === 0 && (line.signal.at ?? 0) > (best?.signal.at ?? 0))) {
+    if (lead > 0 || (lead === 0 && best && lineSince(line) > lineSince(best))) {
       best = line
     }
   }

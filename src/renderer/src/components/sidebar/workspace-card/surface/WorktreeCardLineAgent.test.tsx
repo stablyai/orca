@@ -32,6 +32,15 @@ it.each<Case>([
   ['a failed agent over a working one', [working, failed], undefined, 'Antigravity'],
   ['a working agent over a finished one', [working, finished], undefined, 'Codex'],
   ['the last agent to finish', [{ ...working, state: 'done' }, finished], undefined, 'Claude'],
+  [
+    'the agent that finished over one that only started',
+    [
+      { ...finished, minutesAgo: 9 },
+      { agentType: 'codex', state: 'done', minutesAgo: 1, onlyStarted: true }
+    ],
+    undefined,
+    'Claude'
+  ],
   ['the agent it started with once its chat is closed', [], 'codex', 'Codex'],
   [
     'the agent it started with over an unidentified one',
