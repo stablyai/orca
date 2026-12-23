@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { useAppStore } from '@/store/index'
+import { hasPendingEditorFileWrite } from '../../save/queue/editor-file-write-lock'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { DiffContent, FileContent } from '../../loading/editor-panel-content-types'
 import { isEditorContentAtBaseline } from './editor-content-dirty-state'
@@ -26,33 +27,29 @@ export function useEditorContentChangeHandler({
 
   return useCallback(
     (file: OpenFile | null, content: string) => {
-      if (
-        !file ||
-        !useAppStore.getState().openFiles.some((candidate) => candidate.id === file.id)
-      ) {
+      const state = useAppStore.getState()
+      const live = file && state.openFiles.find((candidate) => candidate.id === file.id)
+      if (!file || !live) {
         return
       }
       setEditorDraft(file.id, content)
       applyEditorBufferText(useAppStore.getState(), file, content)
       const ignoreTrailingWhitespace = file.language === 'markdown'
-      if (file.mode === 'edit') {
-        const loaded = fileContentsRef.current[file.id]
-        const atBaseline = isEditorContentAtBaseline(content, loaded, ignoreTrailingWhitespace)
-        const atSavedText =
-          atBaseline &&
-          (!ignoreTrailingWhitespace || isEditorContentAtBaseline(content, loaded, false))
-        markFileDirty(file.id, !atBaseline)
-        // Why: back at the saved text, a kept draft could later restore stale text into the model.
-        if (atSavedText) {
-          clearEditorDraft(file.id)
-        }
+      const loaded =
+        file.mode === 'edit' ? fileContentsRef.current[file.id] : diffContentsRef.current[file.id]
+      const atBaseline = isEditorContentAtBaseline(content, loaded, ignoreTrailingWhitespace)
+      // Undo can reach the old disk text while a save is replacing it.
+      if (atBaseline && live.isDirty && hasPendingEditorFileWrite(state, live)) {
         return
       }
-      const diffContent = diffContentsRef.current[file.id]
-      markFileDirty(
-        file.id,
-        !isEditorContentAtBaseline(content, diffContent, ignoreTrailingWhitespace)
-      )
+      markFileDirty(file.id, !atBaseline)
+      if (
+        file.mode === 'edit' &&
+        atBaseline &&
+        (!ignoreTrailingWhitespace || isEditorContentAtBaseline(content, loaded, false))
+      ) {
+        clearEditorDraft(file.id)
+      }
     },
     [clearEditorDraft, markFileDirty, setEditorDraft]
   )
