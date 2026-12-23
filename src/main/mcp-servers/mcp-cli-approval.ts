@@ -2,7 +2,7 @@
 // says what would change and gives a fingerprint; the same call with it goes ahead. It stops
 // mistakes and leaves a log line. It is no lock: a program running as this user can repeat the call.
 import { createHmac } from 'node:crypto'
-import { BotToolUrl, type BotToolServer } from '../../shared/bot-tools'
+import type { BotToolServer } from '../../shared/bot-tools'
 import {
   ALL_MCP_SERVER_WORKSPACES,
   MCP_SERVER_AGENTS,
@@ -128,13 +128,9 @@ function projectsLine(
   return `all, also ones added later${off.length > 0 ? `, except ${names(off)}` : ''}`
 }
 
-/** Its address as it is read when it is contacted: every agent gets the one that was shown. */
-const asRead = (server: BotToolServer): BotToolServer =>
-  'url' in server ? { ...server, url: BotToolUrl.parse(new URL(server.url).href) } : server
-
-/** Adds `asked` for a command line, once `call` carries the fingerprint of exactly this request. */
+/** Adds `given` for a command line, once `call` carries the fingerprint of exactly this request. */
 export async function addMcpServersFromCli(
-  asked: readonly BotToolServer[],
+  given: readonly BotToolServer[],
   call: McpCliCall & {
     agentsOff: readonly string[]
     workspaces: McpServerWorkspaces | undefined
@@ -144,7 +140,6 @@ export async function addMcpServersFromCli(
   folder = mcpHostListFolder()
 ): Promise<McpServer[]> {
   const agentsOff = knownAgents(call.agentsOff)
-  const given = asked.map(asRead)
   await assertMcpServerNamesFree(given, folder)
   const { later, on, off } = call.workspaces ?? ALL_MCP_SERVER_WORKSPACES
   const targets = given.map(shownMcpServerTarget)

@@ -176,7 +176,7 @@ function substitutes(value: string, dialect: AgentMcpConfigDialect): boolean {
   )
 }
 
-function fieldsSubstitute(fields: ServerFields, dialect: AgentMcpConfigDialect): boolean {
+export function fieldsSubstitute(fields: ServerFields, dialect: AgentMcpConfigDialect): boolean {
   const values =
     'url' in fields
       ? [fields.url, ...Object.values(fields.headers ?? {})]

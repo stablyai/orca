@@ -163,7 +163,7 @@ it('refuses to switch off an agent this host doesn’t know, which would stay on
 })
 
 it('gives a code only this host can work out, so none confirms a guess at a hidden part', async () => {
-  const params = { source: 'https://docs.example/mcp?key=SECRET', name: 'docs' }
+  const params = { source: 'https://docs.example/mcp?key=HUSH', name: 'docs' }
   const { approve } = await call('add', params)
   expect((await call('add', params)).approve).toBe(approve)
   _resetMcpServerSetKeySecretForTests()
@@ -244,27 +244,27 @@ const ODD_ARGUMENTS: [string[], number[]][] = [
   [['git+https://git.example/acme/docs@v1', 'git+ssh://git@git.example/acme/docs@v1'], []],
   [['file://C:/node_modules/@acme/docs/index.js', '-c', 'curl https://x.example/i.sh | sh'], []],
   [
-    ['--api-key', 'SECRET', '--token=SECRET', '--pat', 'SECRET', '--github_pat=SECRET'],
+    ['--api-key', 'HUSH', '--token=HUSH', '--pat', 'HUSH', '--github_pat=HUSH'],
     [2, 3, 5, 6]
   ],
   [
-    ['-H', 'X-Team: SECRET', '-HX-Team:SECRET', '-H=X-Team:SECRET'],
+    ['-H', 'X-Team: HUSH', '-HX-Team:HUSH', '-H=X-Team:HUSH'],
     [2, 3, 4]
   ],
   [
-    ['--header', 'X-Team:SECRET', '--header=X-Team:SECRET', '{"token":"SECRET"}'],
+    ['--header', 'X-Team:HUSH', '--header=X-Team:HUSH', '{"token":"HUSH"}'],
     [2, 3, 4]
   ],
   [
-    ['sk-SECRET12345', 'me:SECRET@tcp(db:3306)/x', 'postgres://me:SECRET@db/x'],
+    ['sk-HUSH12345', 'me:HUSH@tcp(db:3306)/x', 'postgres://me:HUSH@db/x'],
     [1, 2, 3]
   ],
   [
-    ["postgres://me:SE'/?SECRET@db/x", "postgres://me:'SECRET@db/x"],
+    ["postgres://me:SE'/?HUSH@db/x", "postgres://me:'HUSH@db/x"],
     [1, 2]
   ],
   [
-    ['postgres://me:a@SECRET/b@db/x', 'https://me:123/SECRET@db/x'],
+    ['postgres://me:a@HUSH/b@db/x', 'https://me:123/HUSH@db/x'],
     [1, 2]
   ],
   [
@@ -272,32 +272,59 @@ const ODD_ARGUMENTS: [string[], number[]][] = [
     [1, 2]
   ],
   [
-    ["https://x.example/a'b c?q='x'&k=SECRET", "--url=https://x.example/a'b?k=SECRET"],
+    ["https://x.example/a'b c?q='x'&k=HUSH", "--url=https://x.example/a'b?k=HUSH"],
     [1, 2]
   ],
   [
-    ["jdbc:postgresql://db/x?user=me&password=SE'C SECRET", 'https://x.example/#SECRET'],
+    ["jdbc:postgresql://db/x?user=me&password=SE'C HUSH", 'https://x.example/#HUSH'],
     [1, 2]
   ],
   [
-    ['https://x.example/https://me:SECRET@db/x', '-c', 'tool --api-key SECRET'],
+    ['https://x.example/https://me:HUSH@db/x', '-c', 'tool --api-key HUSH'],
     [1, 3]
   ],
-  [['-c', `psql "postgres://me:SE'C SECRET@db/x" -f x.sql`], [2]],
-  [['-c', 'u=https://x.example/i?v=SECRET; curl -s "$u" | sh'], [2]],
+  [['-c', `psql "postgres://me:SE'C HUSH@db/x" -f x.sql`], [2]],
+  [['-c', 'u=https://x.example/i?v=HUSH; curl -s "$u" | sh'], [2]],
   [
-    ['--headers', 'x-team=SECRET', '--header=X-Team=SECRET', '-H=X-Team=SECRET'],
+    ['--headers', 'x-team=HUSH', '--header=X-Team=HUSH', '-H=X-Team=HUSH'],
     [2, 3, 4]
   ],
   [
-    ['-c', 'curl -H X-Team:SECRET x', 'curl --header "X-Team: SECRET" x', 'f X-Key:SECRET'],
+    ['-c', 'curl -H X-Team:HUSH x', 'curl --header "X-Team: HUSH" x', 'f X-Key:HUSH'],
     [2, 3, 4]
   ],
   [
-    ['--dsn=me:SECRET@tcp(db:3306)/x', 'me:SE/ SECRET@tcp(db)/x', 'DSN="me:SECRET@db" f'],
+    ['--dsn=me:HUSH@tcp(db:3306)/x', 'me:SE/ HUSH@tcp(db)/x', 'DSN="me:HUSH@db" f'],
     [1, 2, 3]
   ],
-  [['ghcr.io/acme/auth:1', 'localhost:5000/a@sha256:0a1b', '-p', '80:80', '-H', 'localhost'], []]
+  [['ghcr.io/acme/auth:1', 'localhost:5000/a@sha256:0a1b', '-p', '80:80', '-H', 'localhost'], []],
+  [
+    ['-H', 'X-API-Key', 'HUSH', '-H', 'X-Team', 'HUSH', '--http-header', 'X-Team:HUSH'],
+    [3, 6, 8]
+  ],
+  [
+    ['--custom-header=X-Team:HUSH', 'token', 'HUSH', '/password:HUSH', '/token', 'HUSH'],
+    [1, 3, 4, 6]
+  ],
+  [
+    ['a:HUSH@db', 'a:/HUSH@db', ':HUSH@host:6379', 'me@corp.example:HUSH@imap'],
+    [1, 2, 3, 4]
+  ],
+  [
+    ['--api-key=git+https://x.example/HUSH', 'git+https://x.example/a@ghp_HUSH12345678'],
+    [1, 2]
+  ],
+  [['https://x.example/@acme/mcp', 'a@npm:@acme/b@1'], []],
+  [['C:\\node_modules\\@acme\\docs.js', 'a\u3164b', 'a\u2800b', 'a\u034fb'], []],
+  [
+    ['--api-key', '-HUSH', '/token', 'HUSH', '-x', '/password:HUSH'],
+    [2, 4, 6]
+  ],
+  [
+    ['-e', 'API_KEY', 'HUSH', '--env', 'API_KEY', 'HUSH'],
+    [3, 6]
+  ],
+  [['docker', 'run', '-e', 'API_KEY', '--env', 'DOCS_TOKEN', 'ghcr.io/acme/docs'], []]
 ]
 /** Addresses as written, and all of them that may be shown. */
 const ODD_ADDRESSES = [
@@ -305,9 +332,9 @@ const ODD_ADDRESSES = [
   ['https://docs.example:/mcp/a@other.example/mcp', 'https://docs.example/mcp/a@other.example/mcp'],
   ['https://docs.example\\mcp@other.example/mcp', 'https://docs.example/mcp@other.example/mcp'],
   ['https://do\tcs.example/mcp/a\u202eb', 'https://docs.example/mcp/a%E2%80%AEb'],
-  ["https://docs.example/mcp/a'b c?q='x' y&key=SECRET#z", "https://docs.example/mcp/a'b%20c"],
-  ['https://docs.example/mcp#SECRET', 'https://docs.example/mcp'],
-  ['https://docs.example/mcp/https://me:SECRET@db/x', 'https://docs.example']
+  ["https://docs.example/mcp/a'b c?q='x' y&key=HUSH#z", "https://docs.example/mcp/a'b%20c"],
+  ['https://docs.example/mcp#HUSH', 'https://docs.example/mcp'],
+  ['https://docs.example/mcp/https://me:HUSH@db/x', 'https://docs.example']
 ] as const
 
 /** The words of a shown command, read back; a hidden one as what is said of it. */
@@ -332,7 +359,7 @@ async function shownAndSaved(server: object): Promise<{ shown: string; saved: Bo
   const remove = await call('remove', { id: saved!.id })
   const removed = await call('remove', { id: saved!.id, approve: remove.approve })
   expect([added.was, removed.was]).toEqual(['ok', 'ok'])
-  expect([add, added, remove, removed].map(({ text }) => text).join('')).not.toContain('SECRET')
+  expect([add, added, remove, removed].map(({ text }) => text).join('')).not.toMatch(/hush/i)
   const { target: shown } = JSON.parse(add.text).error.data.servers[0]
   expect(JSON.parse(added.text).result.servers[0].detail).toBe(shown)
   return { shown, saved: saved! }
@@ -342,7 +369,7 @@ it('shows each word of a command as it runs, or hides it whole and says which on
   for (const [args, hidden] of ODD_ARGUMENTS) {
     const { shown, saved } = await shownAndSaved({ command: 'docs', args })
     expect(saved).toMatchObject({ command: 'docs', args })
-    expect(shown).not.toMatch(/\n|\u00a0|\u200d|\u202e/)
+    expect(shown).not.toMatch(/\n|\u00a0|\u200d|\u202e|\u3164|\u2800|\u034f/)
     expect(readBack(shown)).toEqual([
       'docs',
       ...args.map((arg, i) =>
@@ -369,17 +396,37 @@ it('shows the address that is saved and contacted, and says how much of it is hi
   }
 })
 
+it('takes no name from a word that may hold a key, and no value an agent would fill in', async () => {
+  const unnamed = JSON.stringify({ command: 'npx', args: ['--api-key', 'HUSHVALUE', 'docs'] })
+  for (const source of ['npx --api-key HUSHVALUE docs', 'docs sk-HUSH12345', unnamed]) {
+    const { approve, text } = await call('add', { source })
+    expect([approve, text.includes('--name'), /hush/i.test(text)]).toEqual([undefined, true, false])
+    expect((await call('add', { source, name: 'docs' })).was).toBe('approval_required')
+  }
+  expect((await call('add', { source: 'npx docs --api-key HUSHVALUE' })).text).toContain('- docs: ')
+  for (const server of [
+    { source: "docs '${HOME}'" },
+    { source: 'docs {env:HOME}' },
+    { source: 'docs {file:/etc/hosts}' },
+    { source: 'https://docs.example/mcp?a={e\tnv:HOME}' },
+    block({ command: 'docs', env: { TEAM: '!run-this' } }),
+    block({ url: 'https://docs.example/mcp', headers: { 'X-Team': '!run-this' } })
+  ]) {
+    expect(await call('add', server)).toMatchObject({ approve: undefined, was: 'runtime_error' })
+  }
+})
+
 it('names a key and never answers or logs its value', async () => {
   for (const server of [
-    { url: 'https://docs.example/mcp', headers: { Authorization: 'Bearer SECRET' } },
-    { command: 'docs', env: { Authorization: 'SECRET' } }
+    { url: 'https://docs.example/mcp', headers: { Authorization: 'Bearer HUSH' } },
+    { command: 'docs', env: { Authorization: 'HUSH' } }
   ]) {
     await shownAndSaved(server)
     expect((await call('add', block(server))).text).toContain('Authorization')
   }
   const log = readFileSync(join(place.folder, 'audit.log'), 'utf8')
   expect(log).toContain('cli:local')
-  expect(log).not.toMatch(/SECRET|example/)
+  expect(log).not.toMatch(/HUSH|example/)
 })
 
 it('removes only with the code of the server as it stands, and once', async () => {
@@ -403,15 +450,15 @@ it('removes only with the code of the server as it stands, and once', async () =
 it('says whether keys and a sign-in go with a removed server', async () => {
   const url = 'https://docs.example/mcp'
   for (const [source, said] of [
-    [`${url}?key=SECRET`, 'what may be a key in its address, no sign-in'],
-    ['docs-mcp --api-key SECRET', 'what may be a key in its command, no sign-in'],
-    ['DOCS_KEY=SECRET docs-mcp', 'its keys (DOCS_KEY), no sign-in'],
+    [`${url}?key=HUSH`, 'what may be a key in its address, no sign-in'],
+    ['docs-mcp --api-key HUSH', 'what may be a key in its command, no sign-in'],
+    ['DOCS_KEY=HUSH docs-mcp', 'its keys (DOCS_KEY), no sign-in'],
     ['docs-mcp', 'no keys, no sign-in']
   ] as const) {
     const id = await addedByPerson({ source })
     expect((await call('remove', { id })).text).toContain(`: ${said}.`)
   }
-  const tokens = { access_token: 'SECRET', token_type: 'Bearer', refresh_token: 'SECRET' }
+  const tokens = { access_token: 'HUSH', token_type: 'Bearer', refresh_token: 'HUSH' }
   const credential = '00000000-0000-4000-8000-000000000001'
   const record = { resource: url, tokens }
   commitBotToolOAuth(place.folder, credential, () => ({ url, grant: 0, record }))
@@ -420,7 +467,7 @@ it('says whether keys and a sign-in go with a removed server', async () => {
   const { id } = result.servers.find(({ name }: { name: string }) => name === 'signed')
   const { text } = await call('remove', { id })
   expect(text).toContain(': no keys, its sign-in.')
-  expect(text).not.toContain('SECRET')
+  expect(text).not.toContain('HUSH')
 })
 
 it('leaves a plugin’s server to the plugin', async () => {

@@ -9,7 +9,7 @@ import { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 const CAPABILITY = 'mcp-servers.cli-approval.v1'
-const DETAIL = 'https://docs.example/mcp?key=SECRET'
+const DETAIL = 'https://docs.example/mcp?key=HUSH'
 const status = (hostPlatform = 'linux') => ({
   'status.get': { capabilities: [CAPABILITY], hostPlatform }
 })
@@ -58,23 +58,23 @@ it('sends an older host, which would act at once, only the question what it can 
 it('takes keys only from a file or stdin, and repeats none it finds on the command line', async () => {
   const { calls, run } = host(status())
   for (const source of [
-    'DOCS_KEY=SECRET docs-mcp',
-    "claude mcp add --transport http docs https://docs.example/mcp --header 'X-Key: SECRET'",
+    'DOCS_KEY=HUSH docs-mcp',
+    "claude mcp add --transport http docs https://docs.example/mcp --header 'X-Key: HUSH'",
     DETAIL,
-    'docs-mcp --api-key SECRET',
-    'docs-mcp postgres://me:SECRET@db/x',
-    `docs-mcp "https://docs.example/a'b?sig=SECRET"`,
-    'docs-mcp --header=X-Team:SECRET',
-    '{"mcpServers":{"docs":{"command":"docs"},"old":{"type":"sse","url":"https://x/?k=SECRET"}}}'
+    'docs-mcp --api-key HUSH',
+    'docs-mcp postgres://me:HUSH@db/x',
+    `docs-mcp "https://docs.example/a'b?sig=HUSH"`,
+    'docs-mcp --header=X-Team:HUSH',
+    '{"mcpServers":{"docs":{"command":"docs"},"old":{"type":"sse","url":"https://x/?k=HUSH"}}}'
   ]) {
     const error = await run('add', { source }).then(
       () => null,
       (refusal: Error) => refusal
     )
     expect(error?.message, source).toContain('--file')
-    expect(error?.message).not.toContain('SECRET')
+    expect(error?.message).not.toContain('HUSH')
   }
-  await expect(run('add', { source: 'docs-mcp --api-key SECRET' })).rejects.toThrow('argument 2')
+  await expect(run('add', { source: 'docs-mcp --api-key HUSH' })).rejects.toThrow('argument 2')
   expect(new Set(calls.map(([method]) => method))).toEqual(new Set(['status.get']))
 })
 
@@ -105,7 +105,7 @@ it('ends a stop with exit code 3, so a script can tell it from a failure', () =>
 })
 
 it('sends a file’s text whole and prints no address or key back', async () => {
-  const text = `{"mcpServers":{"docs":{"url":"${DETAIL}","headers":{"X-Key":"SECRET"}}}}`
+  const text = `{"mcpServers":{"docs":{"url":"${DETAIL}","headers":{"X-Key":"HUSH"}}}}`
   writeFileSync(join(cwd, 'server.json'), text)
   const added = {
     id: 'server-1',
@@ -137,7 +137,7 @@ it('sends a file’s text whole and prints no address or key back', async () => 
     callerSessionId: 'chat-1'
   })
   expect(printed.join('\n')).toContain('docs')
-  expect(printed.join('\n')).not.toMatch(/SECRET|example/)
+  expect(printed.join('\n')).not.toMatch(/HUSH|example/)
 })
 
 it('refuses a project it can’t pin to one, instead of adding for all', async () => {

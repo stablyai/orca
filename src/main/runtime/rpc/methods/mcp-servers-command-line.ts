@@ -1,7 +1,12 @@
 // What a command line may do to the host's MCP server list: add and remove, each with approval. Any
 // caller that isn't a person's window or phone counts as one, a caller of unknown identity included.
-import { visibleText } from '../../../../shared/mcp-servers/mcp-server-shown-target'
+import {
+  isNamedAfterKey,
+  visibleText
+} from '../../../../shared/mcp-servers/mcp-server-shown-target'
+import { BotToolUrl, type BotToolServer } from '../../../../shared/bot-tools'
 import type { McpServer } from '../../../../shared/mcp-servers/mcp-servers'
+import { fieldsSubstitute } from '../../../../shared/mcp/agent-mcp-config-entry'
 import type {
   McpServerAddParams,
   McpServerRemoveParams
@@ -28,20 +33,34 @@ export function peopleOnly(
   }
 }
 
+/** Its address as it is read when it is contacted: every agent gets the one that is shown. */
+const asRead = (server: BotToolServer): BotToolServer =>
+  'url' in server ? { ...server, url: BotToolUrl.parse(new URL(server.url).href) } : server
+
 export function addForCommandLine(
   params: McpServerAddParams,
   context: RpcContext
 ): Promise<McpServer[]> {
   refuseFromLook(params, context)
   const leftOut: string[] = []
-  const given =
+  const read =
     'config' in params
       ? [resolveBotToolInput(params.config)]
       : mcpServersOfPaste(params.source, params.name, (name) => leftOut.push(visibleText(name)))
+  const given = read.map(asRead)
+  if (given.some(isNamedAfterKey)) {
+    throw new Error(
+      'Nothing was changed: Orca would name the server after an argument that may hold a key. Name it with --name, or in an mcpServers block.'
+    )
+  }
+  // An agent would fill it in or, as Pi does with a leading `!`, run it: not what is shown.
+  leftOut.push(
+    ...given.filter((server) => fieldsSubstitute(server, 'pi-json')).map(({ name }) => name)
+  )
   // Settings lists what it found before it adds; here nobody would notice one missing.
   if (leftOut.length > 0) {
     throw new Error(
-      `Nothing was changed: Orca can’t add ${leftOut.join(', ')} as written. It takes no SSE server, own OAuth client, tool filter, working folder or \${VAR}, none marked disabled and no two of one name. Take it out and run the command again.`
+      `Nothing was changed: Orca can’t add ${leftOut.join(', ')} as written. It takes no SSE server, own OAuth client, tool filter, working folder, \${VAR} or value that starts with !, none marked disabled and no two of one name. Take it out and run the command again.`
     )
   }
   if ('source' in params && params.name !== undefined && given.length > 1) {

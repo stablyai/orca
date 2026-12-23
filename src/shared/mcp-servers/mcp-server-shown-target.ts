@@ -1,33 +1,50 @@
 // What a server runs or reaches, as text that may land in a log. Each word of a start command is
 // shown exactly as it runs or, when it may hold a key, left out whole: a cut inside a word is a
 // guess, and a wrong one shows the key or hides something else unnoticed.
-import type { BotToolServer } from '../bot-tools'
+import { botToolNameFrom, type BotToolServer } from '../bot-tools'
 
 const KEY_NAME = String.raw`(?:key|token|secret|pass|pwd|credential|auth(?!ors?\b)|bearer|cookie|(?<![a-z])pat(?![a-z]))[\w.-]*`
 const KEY_FLAG = new RegExp(`^-[^=\\s]*${KEY_NAME}$`, 'i')
-const HEADER_FLAG = /^(?:-H|--headers?)$/
+const KEY_WORD = new RegExp(`^/?[\\w.-]*${KEY_NAME}$`, 'i')
+/** Its `-e NAME` only passes a variable on; elsewhere the value may follow. */
+const CONTAINER = /(?:^|[\\/])(?:docker|podman)(?:\.exe)?$/i
+const HEADER_FLAG = /^(?:-H|--(?:[\w-]*-)?headers?)$/
 const MAY_HOLD_KEY = [
   // A key's name with a value after it, anywhere: `--token=…`, `"token": …`, `--token …`.
   new RegExp(`${KEY_NAME}(?:["']?\\s*=|["']\\s*:|:?\\s)\\s*["']?\\S`, 'i'),
-  // Not after a `/`: that is an image and its tag.
-  new RegExp(`(?<![\\w./-])[\\w.-]*${KEY_NAME}:\\S`, 'i'),
+  // Not after a path: that is an image and its tag.
+  new RegExp(`(?<![\\w./-])/?[\\w.-]*${KEY_NAME}:\\S`, 'i'),
   /\b(?:sk-|gh[opsu]_|github_pat_|glpat-|xox[a-z]-|AKIA)[\w-]{8,}/,
-  /(?<!\S)(?:-H(?:[=\s]|[^\s=]*:)|--headers?[=\s])\s*\S/,
-  // An address with a sign-in or more than a path, and `name:password@` without one.
-  /(?<!\bfile):\/\/.*[?#@]/s,
-  /(?<![\w./@-])(?!npm:|jsr:)[\w.-]{2,}:(?!\/\/).+@(?!sha256:)/s
+  /(?<!\S)(?:-H(?:[=\s]|[^\s=]*:)|--(?:[\w-]*-)?headers?[=\s])\s*\S/,
+  // `name:password@`, but no drive, package alias or image digest.
+  /(?<![\w./@-])(?![a-z]:[\\/](?:[^@]|(?<=[\\/])@)*$|(?:[\w.-]+@)?(?:npm|jsr):)[\w.@-]*:(?!\/\/).+@(?!sha256:)/is
 ]
-const REPOSITORY = /^(?:--[\w-]+=)?git\+(?:https?|ssh):\/\/(?:git@)?[\w.-]+\/[\w./-]+(?:@[\w.-]+)?$/
+/** An address with a sign-in or more than a path; a scope or a version in the path is neither. */
+const FULL_ADDRESS = /(?<!\bfile):\/\/.*[?#@]/s
+const PLAIN_ADDRESS =
+  /^(?:--[\w-]+=)?(?:https?:\/\/[\w.-]+(?:\/@?[\w.-]+)*\/?|git\+(?:https?|ssh):\/\/(?:git@)?[\w.-]+(?:\/[\w.-]+)+(?:@[\w.-]+)?)$/
 
-const mayHoldKey = (word: string, previous = ''): boolean =>
-  KEY_FLAG.test(previous) ||
-  (HEADER_FLAG.test(previous) && /[:=]/.test(word)) ||
-  (!REPOSITORY.test(word) && MAY_HOLD_KEY.some((pattern) => pattern.test(word)))
+function mayHoldKey(words: readonly string[], i: number): boolean {
+  const word = words[i]!
+  const [before = '', previous = ''] = [words[i - 2], words[i - 1]]
+  return (
+    KEY_FLAG.test(previous) ||
+    (HEADER_FLAG.test(previous) && /[:=\s]/.test(word)) ||
+    // Two words for a name and its value.
+    (!word.startsWith('-') &&
+      ((HEADER_FLAG.test(before) && !/[:=\s]/.test(previous)) ||
+        (i > 1 &&
+          KEY_WORD.test(previous) &&
+          !(/^(?:-e|--env)$/.test(before) && words.some((other) => CONTAINER.test(other)))))) ||
+    MAY_HOLD_KEY.some((pattern) => pattern.test(word)) ||
+    (FULL_ADDRESS.test(word) && !PLAIN_ADDRESS.test(word))
+  )
+}
 
 /** What can't be seen, or passes for a plain space, spelled out. */
 export const visibleText = (text: string): string =>
   text.replace(
-    /[^\p{L}\p{M}\p{N}\p{P}\p{S} ]/gu,
+    /[^\p{L}\p{M}\p{N}\p{P}\p{S} ]|\p{Default_Ignorable_Code_Point}|\u2800/gu,
     (char) => `\\u{${char.codePointAt(0)!.toString(16)}}`
   )
 
@@ -44,16 +61,27 @@ export function shownMcpServerTarget(server: BotToolServer): { text: string; hid
   }
   if ('url' in server) {
     const { href, origin, pathname } = new URL(server.url)
-    const shown = mayHoldKey(pathname) ? origin : origin + pathname
+    const shown = mayHoldKey([pathname], 0) ? origin : origin + pathname
     const more = href.length - shown.length
     return { text: more ? `${shown} ${hide('rest of the address', more)}` : shown, hidden }
   }
   const words = [server.command, ...server.args].map((word, i, all) =>
-    mayHoldKey(word, all[i - 1])
+    mayHoldKey(all, i)
       ? hide(i === 0 ? 'start command' : `argument ${i}`, word.length)
       : shownWord(word)
   )
   return { text: words.join(' '), hidden }
+}
+
+/** Whether its name was made up from a word that may hold a key, as from the first in `docs KEY`. */
+export function isNamedAfterKey(server: BotToolServer): boolean {
+  if ('url' in server) {
+    return false
+  }
+  const words = [server.command, ...server.args]
+  const made = botToolNameFrom(words.join(' '))
+  const plain = words.filter((_, i) => !mayHoldKey(words, i))
+  return server.name.startsWith(made) && made !== botToolNameFrom(plain.join(' '))
 }
 
 /** The names of a server's headers or environment values, never the values. */
