@@ -1,6 +1,5 @@
 import * as z from 'zod'
 import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../agent-session/agent-session-attachments'
-import { STARTS_WITH_CODE } from './bot-group-indented-code'
 import { BotNameSchema } from './bot-record-schemas'
 import {
   BotGroupRemoteBotsSchema as RemoteBots,
@@ -68,19 +67,22 @@ export const BotGroupSend = lazyZodSchema(() =>
     followUps: z.enum(['steer', 'queue']).optional(),
     // Older composers preview indented mentions as recipients.
     indentedCode: z.literal(true).optional(),
-    // Preserve leading indentation for code examples when routing group mentions.
-    text: z
-      .string()
-      .overwrite((text) => (STARTS_WITH_CODE.test(text) ? text.trimEnd() : text.trim()))
-      .max(100_000),
+    text: z.string(),
     images: z
       .array(z.string().min(1).max(4096))
       .max(AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT, 'Group messages take up to 20 images.')
       .optional()
-  }).refine(
-    (value) => value.text.length > 0 || (value.images?.length ?? 0) > 0,
-    'Message text or image is required.'
-  )
+  })
+    // Keep the original normalization for retries from older composers.
+    .overwrite((post) => ({
+      ...post,
+      text: post.indentedCode ? post.text.trimEnd() : post.text.trim()
+    }))
+    .refine(({ text }) => text.length <= 100_000, 'Message is too long.')
+    .refine(
+      (value) => value.text.length > 0 || (value.images?.length ?? 0) > 0,
+      'Message text or image is required.'
+    )
 )
 
 export const BotGroupStop = lazyZodSchema(() =>

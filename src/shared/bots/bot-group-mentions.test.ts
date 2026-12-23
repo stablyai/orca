@@ -114,6 +114,15 @@ it('keeps a header reply addressed to the shorter name without losing extra ment
 
 it.each([
   '    @everyone\n@Bob check',
+  '\u00a0\n\n    @everyone\n\n@Bob check',
+  '=\n    @Bob check',
+  'Intro\n==\n    @everyone\n@Bob check',
+  '- # Heading\n      @everyone\n\n@Bob check',
+  'Intro\n    - @Bob check',
+  'Intro\n    # @Bob check',
+  '````\n```\n@everyone\n````\n@Bob check',
+  '~~~\n~~~ text\n@everyone\n~~~~\n@Bob check',
+  '```\nx ```\n@everyone\n    ```\n@everyone\n```\n@Bob check',
   'Example:\n\n    @everyone here\n    @Alice too\n\n@Bob check',
   'Example:\r\n\r\n\t@everyone\r\n@Bob check',
   '- Review\n\n    @Bob check\n\n      @everyone',
@@ -129,13 +138,14 @@ it.each([
   '~~~\nx\n~~~\n    @everyone\n@Bob check'
 ])('ignores indented code in the draft and sent audience: %s', (text) => {
   const room = { ...group, replyMode: { kind: 'all' as const } }
-  const sent = BotGroupSend.parse({
+  const input = {
     groupId: 'room',
-    indentedCode: true,
     revision: 1,
     messageId: '00000000-0000-4000-8000-000000000001',
     text
-  })
+  }
+  expect(BotGroupSend.parse(input).text).toBe(text.trim())
+  const sent = BotGroupSend.parse({ ...input, indentedCode: true })
   expect(botGroupPostReach(sent.text, 0, room, bots).audience).toEqual(['bot-bob'])
   expect(botGroupDraftAudience(text, room, bots)).toEqual({ ids: ['bot-bob'], addressed: true })
 })
