@@ -75,12 +75,14 @@ describe('buildBotSidebarTree with the viewer’s live lines', () => {
     chats?: BotChatTreeChat[]
     workspaces?: { id: string }[]
     workspaceChats?: Record<string, string>
+    workspaceChatsByHost?: Record<string, string>
   }) {
     const homeId = opts.homeId ?? 'home'
     return buildBotSidebarTree({
       chats: opts.chats ?? [home(homeId), source(opts.tab)],
       workspaces: opts.workspaces ?? [{ id: 'kept' }],
       workspaceChats: opts.workspaceChats ?? { kept: 'source' },
+      workspaceChatsByHost: opts.workspaceChatsByHost,
       foldOf: (chatId) => (chatId === homeId ? (opts.homeOpen ? 'open' : undefined) : 'open'),
       stepsOf: () => 0,
       activeLineId: opts.activeLineId ?? null,
@@ -165,6 +167,29 @@ describe('buildBotSidebarTree with the viewer’s live lines', () => {
     expect(tree.notes.get('kept')).toBe('from-closed-chat')
     const folded = view({ chats: [home(), { ...source(), closed: true }] })
     expect(folded.chats[0]?.trailing).toEqual({ kind: 'time', at: 1 })
+  })
+
+  it.each([
+    ['workspaceChats', undefined],
+    ['workspaceChatsByHost', { [botWorkspaceHostKey('local', 'kept')]: 'deleted' }]
+  ])('lists an idle line whose chat was deleted under Home Chat, from %s (#71795)', (_, byHost) => {
+    const tree = view({
+      chats: [home(), source()],
+      workspaceChats: { kept: 'deleted' },
+      workspaceChatsByHost: byHost,
+      homeOpen: true
+    })
+    expect(linesOf(tree)).toEqual([['home', ['kept']]])
+    expect(tree.notes.get('kept')).toBe('from-closed-chat')
+  })
+
+  it('keeps an idle line of an open chat with no tab hidden when workspaceChatsByHost places it', () => {
+    const tree = view({
+      workspaceChatsByHost: { [botWorkspaceHostKey('local', 'kept')]: 'source' },
+      homeOpen: true
+    })
+    expect(linesOf(tree)).toEqual([['home', []]])
+    expect(tree.stray).toEqual([])
   })
 
   it('leaves a live line under its own chat while that chat has a tab', () => {
