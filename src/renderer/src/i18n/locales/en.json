@@ -34334,7 +34334,9 @@
         "lastItem": "Last item",
         "deleted": "This item was deleted.",
         "moreLinks": "{{count}} more links",
-        "loading": "Loading item…"
+        "loading": "Loading item…",
+        "copyItem": "Copy item",
+        "copyFailed": "Couldn't copy item."
       },
       "loading": "Loading items…",
       "readFailed": "Couldn't read items.",
