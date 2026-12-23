@@ -1,75 +1,99 @@
-import { useCallback, useMemo, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { QUIBO_FACTORY_PLUGIN_KEY } from '@/components/factory-page/quibo-factory-view'
-import {
-  usePluginDeclaredSettings,
-  type PluginDeclaredSettingsState
-} from '@/components/plugins/state/use-plugin-declared-settings'
-import type { QuiboComputerOption } from './quibo-shell-types'
+import { usePluginDeclaredSettings } from '@/components/plugins/state/use-plugin-declared-settings'
+import { selectProactiveSurfaceBusy } from '@/store/onboarding/onboarding-settled-gate'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import type { OrganisationDraft } from '../../../../shared/quibo/organisation-entries'
+import { useQuiboOnboardingMemory, type QuiboOnboardingMemory } from './quibo-onboarding-progress'
+import type { QuiboShellState } from './use-quibo-shell-state'
 
 export type QuiboAddActions = {
   /** Absent where organisations cannot be edited from here, such as on a remote computer. */
   connectOrganisation?: (trigger: HTMLElement | null) => void
   connectComputer: (trigger: HTMLElement | null) => void
+  /** The setup was started and left before its end. */
+  setupStarted: boolean
 }
 
-export type QuiboAddFlow =
-  | { kind: 'organisation'; settingKeys: readonly string[] }
-  | { kind: 'computer' }
+export type QuiboAddFlow = 'organisation' | 'computer'
 
-const FIRST_ORGANISATION_KEYS = ['engineUrl', 'engineTokenFile']
-const MORE_ORGANISATIONS_KEYS = ['organisations']
-
-function isFilled(value: unknown): boolean {
-  return typeof value === 'string' && value.trim() !== ''
-}
+const EMPTY_DRAFT: OrganisationDraft = { name: '', engineUrl: '', engineTokenFile: '' }
 
 export type QuiboAddOrganisation = {
   actions: QuiboAddActions
   flow: QuiboAddFlow | null
-  closeFlow: () => void
-  factorySettings: PluginDeclaredSettingsState
+  /** `finished` ends the setup; without it the next visit continues there. */
+  closeFlow: (finished?: boolean) => void
+  memory: QuiboOnboardingMemory
+  /** What was typed for a new organisation. Kept in memory only, until the setup closes. */
+  draft: OrganisationDraft
+  setDraft: (draft: OrganisationDraft) => void
   addButtonRef: RefObject<HTMLButtonElement | null>
   restoreFocus: (event: Event) => void
 }
 
 /** The ways to get an organisation into the shell, shared by the welcome screen and the rail's +. */
-export function useQuiboAddOrganisation(computer: QuiboComputerOption): QuiboAddOrganisation {
+export function useQuiboAddOrganisation(
+  {
+    activeComputer: computer,
+    noOrganisation
+  }: Pick<QuiboShellState, 'activeComputer' | 'noOrganisation'>,
+  settingsOpen: boolean
+): QuiboAddOrganisation {
   const [flow, setFlow] = useState<QuiboAddFlow | null>(null)
+  const [draft, setDraft] = useState(EMPTY_DRAFT)
   const triggerRef = useRef<HTMLElement | null>(null)
   const addButtonRef = useRef<HTMLButtonElement | null>(null)
-  const factorySettings = usePluginDeclaredSettings(QUIBO_FACTORY_PLUGIN_KEY, '')
-  const { snapshot } = factorySettings
+  const memory = useQuiboOnboardingMemory()
+  const { leave } = memory
+  // Why: on a new profile the first read can come before the plugin is on.
+  const [pluginChanges, setPluginChanges] = useState(0)
+  useEffect(
+    () => window.api?.plugins?.onChanged?.(() => setPluginChanges((count) => count + 1)),
+    []
+  )
+  const { snapshot } = usePluginDeclaredSettings(
+    QUIBO_FACTORY_PLUGIN_KEY,
+    `${pluginChanges}:${noOrganisation}`
+  )
+  const busy = useAppStoreFields(
+    ['contextualToursOnboardingVisible', 'activeContextualTourId', 'activeModal'],
+    selectProactiveSurfaceBusy
+  )
 
   // Why: plugin settings can only be written on this computer, never on the selected remote one.
   const editable =
     (computer.isLocal || Boolean(computer.isAllMachines)) &&
-    MORE_ORGANISATIONS_KEYS.every((key) => snapshot?.settings.some((entry) => entry.key === key))
-  // Why: the single-engine fields hold one organisation, so filling them again would replace it.
-  const hasSaved = isFilled(snapshot?.values.engineUrl) || isFilled(snapshot?.values.organisations)
+    Boolean(snapshot?.settings.some((entry) => entry.key === 'organisations'))
 
+  // First run. Orca's own welcome goes first; this one follows once that has closed.
+  if (flow === null && noOrganisation && editable && !memory.seen && !busy && !settingsOpen) {
+    setFlow('organisation')
+  }
+
+  const setupStarted = memory.progress !== null
   const actions = useMemo<QuiboAddActions>(() => {
     const start = (next: QuiboAddFlow, trigger: HTMLElement | null): void => {
       triggerRef.current = trigger
       setFlow(next)
     }
     return {
-      connectComputer: (trigger) => start({ kind: 'computer' }, trigger),
-      ...(editable
-        ? {
-            connectOrganisation: (trigger) =>
-              start(
-                {
-                  kind: 'organisation',
-                  settingKeys: hasSaved ? MORE_ORGANISATIONS_KEYS : FIRST_ORGANISATION_KEYS
-                },
-                trigger
-              )
-          }
-        : {})
+      setupStarted,
+      connectComputer: (trigger) => start('computer', trigger),
+      ...(editable ? { connectOrganisation: (trigger) => start('organisation', trigger) } : {})
     }
-  }, [editable, hasSaved])
+  }, [editable, setupStarted])
 
-  const closeFlow = useCallback(() => setFlow(null), [])
+  const closeFlow = useCallback(
+    (finished = false) => {
+      if (flow === 'organisation') {
+        leave(finished)
+        setDraft(EMPTY_DRAFT)
+      }
+      setFlow(null)
+    },
+    [flow, leave]
+  )
   const restoreFocus = useCallback((event: Event) => {
     event.preventDefault()
     // The welcome screen's button is gone once an organisation is connected.
@@ -78,5 +102,5 @@ export function useQuiboAddOrganisation(computer: QuiboComputerOption): QuiboAdd
     target?.focus()
   }, [])
 
-  return { actions, flow, closeFlow, factorySettings, addButtonRef, restoreFocus }
+  return { actions, flow, closeFlow, memory, draft, setDraft, addButtonRef, restoreFocus }
 }

@@ -13,6 +13,10 @@ import {
   QuiboCloudSessionSchema,
   type QuiboCloudSession
 } from '../../../../shared/quibo/cloud-session'
+import {
+  QuiboGithubRepositoriesSchema,
+  type QuiboGithubRepositories
+} from '../../../../shared/quibo/github-repositories'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   QuiboActionResult,
@@ -159,6 +163,20 @@ export async function getQuiboOrgDirectoryRpc(
       return { status: 'needs-update' }
     }
     throw error
+  }
+}
+
+export async function listQuiboGithubRepositoriesRpc(
+  target: RuntimeClientTarget
+): Promise<QuiboGithubRepositories> {
+  try {
+    return QuiboGithubRepositoriesSchema.parse(
+      await callRuntimeRpc<unknown>(target, 'quibo.listGithubRepositories', undefined, READ_TIMEOUT)
+    )
+  } catch (error) {
+    return {
+      status: hasRuntimeRpcErrorCode(error, 'method_not_found') ? 'needs-update' : 'unavailable'
+    }
   }
 }
 

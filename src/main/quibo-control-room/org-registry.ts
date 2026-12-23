@@ -2,6 +2,7 @@ import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { orgIdFromName } from '../../shared/quibo/organisation-entries'
 import { isUnreadableError } from '../../shared/secure-storage/secure-file'
 
 export type ConfiguredQuiboOrg = {
@@ -42,16 +43,6 @@ export function orgInitials(name: string): string {
     return (words[0][0] + words[1][0]).toUpperCase()
   }
   return trimmed.slice(0, 2).toUpperCase()
-}
-
-export function orgIdFromName(name: string): string {
-  return (
-    name
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '') || 'org'
-  )
 }
 
 function parseOrgEntries(raw: unknown): ConfiguredQuiboOrg[] {

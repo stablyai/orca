@@ -42,11 +42,13 @@ function PageLink({
 export function QuiboOrgIntegrationsPage({
   org,
   target,
-  notion
+  notion,
+  keepsShared
 }: {
   org: QuiboOrgSummary
   target: RuntimeClientTarget
   notion: ReturnType<typeof useQuiboOrgNotion>
+  keepsShared?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const { organisationId, status, checking } = notion
@@ -67,6 +69,7 @@ export function QuiboOrgIntegrationsPage({
           organisationId={organisationId}
           organisationName={org.name}
           status={status}
+          keepsShared={keepsShared}
         />
       ) : checking ? (
         <DelayedLoadingStatus label={t('quibo.shell.engine.checking', 'Checking…')} />

@@ -70,8 +70,6 @@ export const offline = shell(async () => {
 
 export const oneOrganisationWithoutNotion = shell(async () => [ORG], settled)
 
-export const connectOrganisation = shell(noOrgs, () => openWelcomeAction(0))
-
 export const connectComputer = shell(noOrgs, () => openWelcomeAction(1))
 
 export const addMenu = shell(

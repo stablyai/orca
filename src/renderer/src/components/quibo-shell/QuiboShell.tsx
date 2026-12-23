@@ -58,13 +58,13 @@ export function QuiboShell({
   const t = useTranslate()
   const state = useQuiboShellState()
   const { setSection } = state
-  const addOrganisation = useQuiboAddOrganisation(state.activeComputer)
   const repos = useAppStoreKey('repos')
   const worktreesByRepo = useAppStoreKey('worktreesByRepo')
   const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useQuiboSidebarCollapsed()
   const settingsWindow = useQuiboSettingsWindow(state.target, state.activeOrg !== null)
   const { open: settingsOpen, openSettings, openOrgPage } = settingsWindow
+  const addOrganisation = useQuiboAddOrganisation(state, settingsOpen)
 
   // Build projects & session tabs from the selected computer's repos/worktrees + engine snapshot.
   const hostRepos = useMemo(() => {
@@ -376,7 +376,13 @@ export function QuiboShell({
         onOpenAccounts={() => openSettings('accounts')}
         onRefresh={() => void state.refreshAll()}
       />
-      <QuiboAddOrganisationDialogs add={addOrganisation} />
+      <QuiboAddOrganisationDialogs
+        add={addOrganisation}
+        state={state}
+        notion={orgNotion}
+        hostRepos={hostRepos}
+        settings={settingsWindow}
+      />
       <QuiboSettingsWindow
         window={settingsWindow}
         state={state}

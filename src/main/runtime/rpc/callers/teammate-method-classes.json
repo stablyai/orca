@@ -1272,6 +1272,7 @@
     "quibo.getUsage",
     "quibo.launchTicket",
     "quibo.listCloudSessions",
+    "quibo.listGithubRepositories",
     "quibo.listOrgs",
     "quibo.makeTicketDiagrams",
     "quibo.postTicketDiagrams",

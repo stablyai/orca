@@ -19,7 +19,7 @@ export function QuiboAddOrganisationMenu({
   buttonRef: React.RefObject<HTMLButtonElement | null>
 }): React.JSX.Element {
   const t = useTranslate()
-  const { connectOrganisation, connectComputer } = actions
+  const { connectOrganisation, connectComputer, setupStarted } = actions
   return (
     <DropdownMenu modal={false}>
       <Tooltip>
@@ -43,7 +43,9 @@ export function QuiboAddOrganisationMenu({
         {connectOrganisation ? (
           <DropdownMenuItem onSelect={() => connectOrganisation(buttonRef.current)}>
             <Building2 />
-            {t('quibo.shell.orgRail.connectOrganisation', 'Connect an organisation…')}
+            {setupStarted
+              ? t('quibo.shell.orgRail.continueSetup', 'Continue setup…')
+              : t('quibo.shell.orgRail.addOrganisation', 'Add an organisation…')}
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuItem onSelect={() => connectComputer(buttonRef.current)}>

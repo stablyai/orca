@@ -54,7 +54,7 @@ export function QuiboNoOrgWelcome({
 }): React.JSX.Element {
   const t = useTranslate()
   const titleId = useId()
-  const { connectOrganisation, connectComputer } = actions
+  const { connectOrganisation, connectComputer, setupStarted } = actions
   return (
     <section
       data-testid="quibo-no-org-welcome"
@@ -81,12 +81,16 @@ export function QuiboNoOrgWelcome({
           {connectOrganisation ? (
             <WelcomeAction
               icon={Building2}
-              title={t('quibo.shell.welcome.organisationTitle', 'Connect an organisation')}
+              title={t('quibo.shell.welcome.setupTitle', 'Set up Quibo')}
               description={t(
-                'quibo.shell.welcome.organisationDescription',
-                'An organisation is created when its engine is set up. Once the engine is running, connect it here with its address and token file.'
+                'quibo.shell.welcome.setupDescription',
+                'Your Claude account, an organisation, its repositories and Notion, one step at a time. You can skip any step.'
               )}
-              cta={t('quibo.shell.welcome.organisationAction', 'Connect organisation')}
+              cta={
+                setupStarted
+                  ? t('quibo.shell.welcome.setupContinue', 'Continue setup')
+                  : t('quibo.shell.welcome.setupStart', 'Start setup')
+              }
               primary
               onStart={connectOrganisation}
             />

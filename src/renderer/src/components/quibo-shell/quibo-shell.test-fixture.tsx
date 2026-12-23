@@ -106,6 +106,8 @@ export function stubShell(
   factorySettings = FACTORY_SETTINGS
 ): () => void {
   return () => {
+    // The fixtures share this storage; the setup opens by itself only in its own.
+    window.localStorage.setItem('quibo.onboarding', '{"seen":true,"progress":null}')
     const { runtime, runtimeEnvironments, plugins } = window.api
     const answer = async (method: string): Promise<RuntimeRpcResponse<unknown>> => {
       const result =

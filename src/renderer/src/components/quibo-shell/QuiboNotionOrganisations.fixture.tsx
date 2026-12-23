@@ -272,24 +272,3 @@ export const lateAnswerAfterSwitch = shell({
     }
   }
 })
-
-let organisationAdded = false
-
-export const welcomeNotionStep = shell({
-  orgs: async () => (organisationAdded ? [ACME] : []),
-  statuses: { 'org-a1': NOT_CONNECTED },
-  interact: async () => {
-    organisationAdded = false
-    await element('[data-testid="quibo-no-org-welcome"]')
-    organisationAdded = true
-    const refresh = await until(
-      () =>
-        [...document.querySelectorAll<HTMLElement>('[data-quibo-status-bar] button')].find(
-          (button) => /refresh/i.test(button.title)
-        ),
-      'refresh'
-    )
-    refresh.click()
-    await element('[data-testid="quibo-welcome-notion"]')
-  }
-})

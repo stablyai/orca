@@ -275,9 +275,24 @@ its engine does not answer.
 Click its tile in the org rail. Hover over a tile to see the full name, and `(offline)` if its engine
 does not answer.
 
-To add one on this computer, press **+** and choose **Connect an organisation**. It edits the same
-**Organisations** setting as **Settings > Plugins > Quibo Factory**. On a paired computer, do this in
-Quibo on that computer. **+** also has **Connect another computer**.
+To add one on this computer, press **+** and choose **Add an organisation**. This opens the setup. On a
+paired computer, do this in Quibo on that computer. **+** also has **Connect another computer**.
+
+### Set up Quibo
+
+The setup opens by itself the first time, when this computer has no organisation. It has six steps:
+welcome, Claude account, organisation, code, tickets and a summary. You can skip any step.
+
+- **Claude account**: the account belongs to the computer, so all its organisations share it.
+- **Organisation**: connect an engine with its name, address and token file, or use one of a paired
+  computer. Quibo cannot create an organisation here: [set up its engine](ENGINE-SETUP.md) first. The
+  three details are saved together in the **Organisations** setting of **Settings > Plugins > Quibo
+  Factory**. Quibo saves the path of the token file, never the token.
+- **Code**: sign in to GitHub, then add repositories from the list. They are added to the computer.
+- **Tickets**: connect the organisation's own Notion. Slack is not available yet.
+
+If you close the setup, choose **+ > Continue setup** to go on where you left it. Typed details that you
+did not save are lost.
 
 ### Switch computer
 

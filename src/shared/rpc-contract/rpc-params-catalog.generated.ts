@@ -2467,6 +2467,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'quibo.getUsage': QuiboGetUsageParams,
   'quibo.launchTicket': QuiboLaunchTicketParams,
   'quibo.listCloudSessions': null,
+  'quibo.listGithubRepositories': null,
   'quibo.listOrgs': null,
   'quibo.makeTicketDiagrams': QuiboMakeTicketDiagramsParams,
   'quibo.postTicketDiagrams': QuiboPostTicketDiagramsParams,

@@ -19,6 +19,7 @@ import {
   launchQuiboTicket
 } from '../../../../quibo-control-room/control-room-service'
 import { listQuiboCloudSessions } from '../../../../quibo-control-room/cloud-sessions/cloud-session-service'
+import { listQuiboGithubRepositories } from '../../../../quibo-control-room/github-repositories'
 import { getQuiboOrgDirectory } from '../../../../quibo-control-room/org-directory'
 import { startQuiboEvaluation } from '../../../../quibo-control-room/org-evaluation'
 import { getQuiboRepeatedFailures } from '../../../../quibo-control-room/org-failures'
@@ -129,6 +130,13 @@ export const QUIBO_CONTROL_ROOM_METHODS = [
     share: 'not-shared',
     params: null,
     handler: async () => listQuiboCloudSessions()
+  }),
+  defineMethod({
+    name: 'quibo.listGithubRepositories',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: null,
+    handler: async () => listQuiboGithubRepositories()
   }),
   defineMethod({
     name: 'quibo.getMachineHealth',
