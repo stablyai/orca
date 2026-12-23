@@ -35,3 +35,17 @@ it('drops the retired first-bot card skip flag and keeps Enable bots as saved', 
     expect(stripRetiredGlobalSettings(stored)).toEqual({ botsEnabled })
   }
 })
+
+it('preserves Threads visibility when retiring the experiment and on subsequent loads', () => {
+  for (const [experimentalThreadsView, showThreadsSection, expected] of [
+    [true, undefined, true],
+    [true, false, false],
+    [false, true, false],
+    [false, undefined, undefined]
+  ] as const) {
+    const stored = { experimentalThreadsView, showThreadsSection }
+    const migrated = stripRetiredGlobalSettings(stored)
+    expect(migrated).toEqual({ showThreadsSection: expected })
+    expect(stripRetiredGlobalSettings(migrated)).toEqual(migrated)
+  }
+})

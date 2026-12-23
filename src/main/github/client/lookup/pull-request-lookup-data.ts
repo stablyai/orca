@@ -24,6 +24,7 @@ import {
 import { ownerRepoFromPullRequestUrl, sameOwnerRepo } from '../github-exec-scope'
 import { githubRepositoryWebHost } from '../../repositories/github-repository-host'
 export type PullRequestLookupData = {
+  id?: string
   number: number
   title: string
   state: string
@@ -60,6 +61,7 @@ export type PullRequestLookupPolicy = {
 }
 
 export type RestPullRequest = {
+  node_id?: string
   number: number
   title: string
   state: string
@@ -142,6 +144,7 @@ export function mapRestPullRequest(pr: RestPullRequest): PullRequestLookupData {
         }
       : undefined
   return {
+    ...(typeof pr.node_id === 'string' && pr.node_id ? { id: pr.node_id } : {}),
     number: pr.number,
     title: pr.title,
     state: pr.merged_at ? 'MERGED' : pr.state,
