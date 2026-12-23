@@ -276,7 +276,12 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       }
       return { name: record.conversationName ?? null, applied, changed }
     },
-    setProviderName: providerNamer.setProviderName
+    setProviderName: providerNamer.setProviderName,
+    forgetChat: (sessionId) => {
+      attempted.delete(sessionId)
+      forget(sessionId)
+      providerNamer.clearAutomaticFallback(sessionId)
+    }
   }
   return Object.assign(observe, naming)
 }

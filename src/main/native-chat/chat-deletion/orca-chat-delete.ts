@@ -114,6 +114,9 @@ function commitChatDeletion(
     host.mutations.removeStatus(
       records.map(({ sessionId, provider }) => ({ sessionId, agent: provider }))
     )
+    for (const sessionId of sessionIds) {
+      host.deps.conversationNaming?.forgetChat(sessionId)
+    }
     return 'forgotten'
   })
 }

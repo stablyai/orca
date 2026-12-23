@@ -377,6 +377,8 @@ export type StructuredAgentSessionConversationNaming = {
   /** Applies an automatic provider title unless auto-naming is off, the chat is user-named or a person's bot
    *  Home (its /clear successors included), or a worker owns the name; a bot's other chats take it. */
   setProviderName: (sessionId: string, name: string) => Promise<boolean>
+  /** Only once the chat's delete is committed: a closed chat still needs its naming state. */
+  forgetChat: (sessionId: string) => void
 }
 
 export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverContext & {
