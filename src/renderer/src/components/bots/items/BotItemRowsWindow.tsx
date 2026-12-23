@@ -34,11 +34,11 @@ import {
   focusBotItemBackRow,
   focusBotItemRow,
   groupFocusLeft,
-  plainTab,
-  rowArrowTarget,
-  rowTabTarget,
+  handleBotItemRowsKeyDown,
+  registerBotItemGroupFocus,
   type BotItemRowEdge
 } from './bot-item-row-tab-stops'
+import { useBotItemRowFocusRecovery } from './use-bot-item-row-focus-recovery'
 
 /** Drawn past each edge of the panel, so a scroll shows rows already there. */
 const OVERSCAN_PX = 300
@@ -59,7 +59,9 @@ export function BotItemRowsWindow({
   renderRow,
   backUid,
   onBackFocused,
-  disabled = false
+  disabled = false,
+  recoverFocus = false,
+  searchArrows = false
 }: {
   /** The group's shown rows, in order. */
   items: readonly BotItem[]
@@ -76,6 +78,10 @@ export function BotItemRowsWindow({
   /** The rows' controls are off (the host is offline): rows themselves take focus, so the keys still
    *  reach every row and a screen reader reads each one. */
   disabled?: boolean
+  /** Recovers keyboard focus on removal or live reorder in plain-list mode (active Needs you search). */
+  recoverFocus?: boolean
+  /** Enables cross-group ArrowUp/ArrowDown navigation across search results. */
+  searchArrows?: boolean
 }): React.JSX.Element {
   const container = useRef<HTMLDivElement | null>(null)
   const count = items.length
@@ -265,6 +271,7 @@ export function BotItemRowsWindow({
   // The row an arrow moved to: drawn, then focused as it mounts (scrolled to, unless `quiet`).
   // Focus somewhere in the group: the end's Shift+Tab entry steps aside.
   const [focusWithin, setFocusWithin] = useState(false)
+  const focusRecovery = useBotItemRowFocusRecovery(container, items, recoverFocus && all, disabled)
   const [target, setTarget] = useState<
     (RowPick & { quiet?: boolean; edge?: BotItemRowEdge }) | null
   >(null)
@@ -317,7 +324,7 @@ export function BotItemRowsWindow({
     }
   }, [stop, stopIndex, focused, focusedIndex, target, targetIndex, refocus])
   const tabStop = Math.max(0, stopIndex)
-  const rowsTakeFocus = disabled && !all
+  const rowsTakeFocus = disabled && (!all || searchArrows)
   const pinned = useMemo(
     () =>
       [tabStop, focusedIndex, targetIndex, backIndex].filter(
@@ -338,11 +345,11 @@ export function BotItemRowsWindow({
   const focusTarget = useCallback(
     (node: HTMLElement | null) => {
       if (node) {
-        focusBotItemRow(node, edge, disabled, quiet)
+        focusBotItemRow(node, edge, rowsTakeFocus, quiet, searchArrows)
         setTarget(null)
       }
     },
-    [quiet, edge, disabled]
+    [quiet, edge, rowsTakeFocus, searchArrows]
   )
   const focusBack = useCallback(
     (node: HTMLElement | null) => {
@@ -354,25 +361,22 @@ export function BotItemRowsWindow({
     [onBackFocused, rowsTakeFocus]
   )
 
-  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
-    if (all) {
-      return
+  const focusEdge = useLatestHandler((edge: 'first' | 'last'): boolean => {
+    const at = edge === 'first' ? 0 : items.length - 1
+    const item = items[at]
+    if (!item) {
+      return false
     }
-    if (plainTab(event)) {
-      // With its controls off (host offline) the group is one Tab stop, as main skipped its rows.
-      const next = disabled ? null : rowTabTarget(event, items)
-      if (next) {
-        event.preventDefault()
-        setTarget(next)
-      }
-      return
-    }
-    const next = rowArrowTarget(event, items)
-    if (next) {
-      event.preventDefault()
-      setTarget(next)
-    }
-  }
+    setTarget({ uid: item.uid, at })
+    return true
+  })
+  useLayoutEffect(() => {
+    const el = container.current
+    return searchArrows && el ? registerBotItemGroupFocus(el, focusEdge) : undefined
+  }, [searchArrows, focusEdge])
+
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void =>
+    handleBotItemRowsKeyDown(event, { all, disabled, searchArrows, items, setTarget })
 
   // A long group is a grid, the role assistive tech knows may be partly drawn: it says how many rows
   // there are and which one this is, and moves between rows with the arrows.
@@ -380,13 +384,18 @@ export function BotItemRowsWindow({
     <>
       <div
         ref={container}
+        data-bot-item-group=""
         role={all ? 'list' : 'grid'}
         aria-label={label}
         aria-rowcount={all ? undefined : count}
         className="-mb-0.5"
         onKeyDown={onKeyDown}
-        onFocus={() => setFocusWithin(true)}
+        onFocus={(event) => {
+          setFocusWithin(true)
+          focusRecovery.onFocus(event)
+        }}
         onBlur={(event) => {
+          focusRecovery.onBlur(event)
           const left = groupFocusLeft(event)
           setFocusWithin(left === 'within')
           if (left === 'page') {
@@ -407,7 +416,7 @@ export function BotItemRowsWindow({
                 data-bot-item-index={index}
                 data-bot-item-row={item.uid}
                 data-bot-item-tall={tallKey[index] === '1' ? '' : undefined}
-                tabIndex={rowsTakeFocus ? (index === tabStop ? 0 : -1) : undefined}
+                tabIndex={rowsTakeFocus ? (!all && index === tabStop ? 0 : -1) : undefined}
                 className="pb-0.5"
                 ref={
                   index === targetIndex ? focusTarget : index === backIndex ? focusBack : undefined
@@ -461,8 +470,5 @@ export function BotItemRowsWindow({
 }
 
 /** Rows not drawn, as their height. Never what the browser keeps in view: it keeps a drawn row. */
-function BotItemRowsGap({ height }: { height: number }): React.JSX.Element | null {
-  return height > 0 ? (
-    <div aria-hidden className="[overflow-anchor:none]" style={{ height }} />
-  ) : null
-}
+const BotItemRowsGap = ({ height }: { height: number }): React.JSX.Element | null =>
+  height > 0 ? <div aria-hidden className="[overflow-anchor:none]" style={{ height }} /> : null

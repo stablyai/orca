@@ -18,6 +18,28 @@ import { replaceLocalFileBytesIfUnchanged } from './local-disk-bytes-replace'
 import { writeLocalTextFileWithDiskPrecondition } from './local-disk-write-precondition'
 
 it.skipIf(process.platform === 'win32')(
+  'keeps a private binary replacement owner-only during the write',
+  async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-binary-save-'))
+    const path = join(dir, 'private.bin')
+    try {
+      await writeFile(path, 'old', { mode: 0o600 })
+      await replaceLocalFileBytesIfUnchanged(
+        path,
+        async (temp, options) => {
+          await writeFile(temp, 'new', options)
+          expect((await lstat(temp)).mode & 0o777).toBe(0o600)
+        },
+        {}
+      )
+      expect((await lstat(path)).mode & 0o777).toBe(0o600)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
   'recreates a deleted binary target where the kernel resolves the link, keeping the link',
   async () => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-binary-save-'))
@@ -87,3 +109,26 @@ it
     }
   }
 )
+
+it('saves a file whose name leaves no room for a longer temporary name', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-binary-save-'))
+  const names = [`${'a'.repeat(230)}.bin`, `${'雪'.repeat(76)}.bin`]
+  const original = Buffer.from([0, 1, 2])
+  const expectedSha256 = createHash('sha256').update(original).digest('hex')
+  try {
+    for (const name of names) {
+      await writeFile(join(dir, name), original)
+      await expect(
+        replaceLocalFileBytesIfUnchanged(
+          join(dir, name),
+          (temp) => writeFile(temp, Buffer.from([0, 3, 4])),
+          { expectedSha256 }
+        )
+      ).resolves.toEqual({ ok: true })
+      expect(await readFile(join(dir, name))).toEqual(Buffer.from([0, 3, 4]))
+    }
+    expect((await readdir(dir)).sort()).toEqual([...names].sort())
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})

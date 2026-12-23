@@ -21,13 +21,19 @@ export function botPreviewSignal(bot: BotPreviewFacts): BotPreviewSignal {
 
 const PRIORITY = { attention: 0, unread: 1, working: 2 }
 
-/** Only the collapsed preview ranks bots; ties retain the host's saved order. */
+/** Lower ranks first: Needs you, unread, working, then quiet; the folded faces and Agent Activity share it. */
+export function botPreviewSignalPriority(signal: BotPreviewSignal): number {
+  return signal === null ? 3 : PRIORITY[signal]
+}
+
+/** The collapsed preview ranks bots by signal alone; ties retain the host's saved order. */
 export function rankBotsForPreview<T extends BotPreviewFacts>(bots: readonly T[]): T[] {
   return bots
-    .map((bot, index) => {
-      const signal = botPreviewSignal(bot)
-      return { bot, index, priority: signal === null ? 3 : PRIORITY[signal] }
-    })
+    .map((bot, index) => ({
+      bot,
+      index,
+      priority: botPreviewSignalPriority(botPreviewSignal(bot))
+    }))
     .sort((a, b) => a.priority - b.priority || a.index - b.index)
     .map(({ bot }) => bot)
 }

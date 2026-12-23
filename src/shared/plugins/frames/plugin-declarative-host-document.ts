@@ -1,4 +1,5 @@
 import { PLUGIN_DECLARATIVE_MESSAGES } from '../declarative/plugin-declarative-message-names'
+import { normalizePluginManifestEntryPath } from '../installation/plugin-path-safety'
 import {
   PLUGIN_DECLARATIVE_POST_GLOBAL,
   PLUGIN_DECLARATIVE_RUNTIME_FILE,
@@ -19,7 +20,7 @@ export function buildPluginDeclarativeHostBody(entry: string): string {
     'orca/jsx-runtime': RUNTIME_PATH,
     'orca/jsx-dev-runtime': RUNTIME_PATH
   }
-  const entryPath = `/${entry.split('/').map(encodeURIComponent).join('/')}`
+  const entryPath = `/${normalizePluginManifestEntryPath(entry).split('/').map(encodeURIComponent).join('/')}`
   return (
     `<script type="importmap">${scriptJson({ imports })}</script>\n` +
     '<script type="module">\n' +

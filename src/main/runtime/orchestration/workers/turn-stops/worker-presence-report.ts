@@ -26,6 +26,7 @@ import {
 } from './worker-turn-stop-report'
 import { awaitsAPerson, isWorkerGone, isWorkerStartRest } from './worker-turn-stop-wording'
 import { startOutcomeReportIdFor } from './start-outcome-report'
+import { sliceTailAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 
 const LIVE_ATTACHMENT_STATES: readonly string[] = POTENTIALLY_LIVE_REMOTE_ATTACHMENT_STATES
 
@@ -38,7 +39,7 @@ export type WorkerRest = Pick<WorkerTurnStop, WorkerRestFact> & {
 
 export type WorkerGone = Pick<
   WorkerTurnStop,
-  'from' | 'lastOutput' | 'cause' | 'leftover' | 'neverStarted' | 'restartsOnMail'
+  'from' | 'lastOutput' | 'cause' | 'warning' | 'leftover' | 'neverStarted' | 'restartsOnMail'
 > & { reason: 'exited' | 'lost' | 'never-ready' | 'start-failed' }
 
 /** What an edge saw of its worker. `fence` names the rest: its process or chat turn and when it began,
@@ -58,7 +59,7 @@ export type WorkerObservation =
       /** The whole id, for a report those builds did not key by a stop. */
       legacyReportId?: string
       /** A rest the coordinator already knows of: recorded with nothing to report. */
-      unreported?: true
+      unreported?: true | ((current: WorkerPresenceRow | null) => boolean)
     }
   | {
       presence: 'gone'
@@ -123,7 +124,8 @@ export function observeWorker(
       ? pendingOrSent
       : reconcileWorkerReport(db, target, pendingOrSent, deps)
   }
-  const { rest } = observation
+  const { rest, unreported } = observation
+  const quiet = typeof unreported === 'function' ? unreported(current) : unreported
   // A rest proves its turn ran, though a missed hook may have hidden the turn's start.
   if (target.kind === 'local' && !isWorkerStartRest(rest.reason)) {
     confirmUnknownWorkerStart(db, dispatchId)
@@ -135,7 +137,7 @@ export function observeWorker(
     nextWorkerPresence(current, {
       presence: awaitsAPerson(rest.reason) ? 'prompt' : 'resting',
       fence: observation.fence,
-      report: observation.unreported ? null : storedReport(rest, observation)
+      report: quiet ? null : storedReport(rest, observation)
     }),
     deps
   )
@@ -229,7 +231,7 @@ function storedReport(
   const lastOutput = report.lastOutput?.trimEnd()
   return JSON.stringify({
     ...report,
-    ...(lastOutput !== undefined ? { lastOutput: lastOutput.slice(-STORED_OUTPUT_MAX_CHARS) } : {}),
+    lastOutput: lastOutput && sliceTailAtCodeUnitLimit(lastOutput, STORED_OUTPUT_MAX_CHARS),
     legacyStopKey: legacy.legacyStopKey,
     ...(legacy.legacyReportId ? { legacyReportId: legacy.legacyReportId } : {})
   })

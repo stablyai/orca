@@ -1,28 +1,32 @@
 import { Server, ServerOff } from 'lucide-react'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 
-/** Where an offer's bot runs, as a bot's header says it; red and slashed, saying why, when it can't. */
-export function NativeChatBotOfferHost(props: { host: string; problem: string | null }) {
-  const { host, problem } = props
-  const t = useTranslate()
+export function NativeChatBotOfferHost({
+  host,
+  problem
+}: {
+  host: string
+  problem: string | null
+}) {
   const Icon = problem ? ServerOff : Server
-  const tone = problem ? 'text-destructive' : 'text-muted-foreground'
   return (
-    <Tooltip open={problem ? undefined : false}>
-      <TooltipTrigger asChild>
-        <div
-          tabIndex={problem ? 0 : undefined}
-          className={`mb-1 flex w-fit max-w-full items-center gap-1 rounded-sm text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring ${tone}`}
-        >
-          <Icon className="size-3 shrink-0" aria-hidden />
-          <span className="truncate">{t('bots.panel.runsOn', 'Runs on {{host}}', { host })}</span>
-          {problem ? <span className="sr-only">{problem}</span> : null}
-        </div>
-      </TooltipTrigger>
-      <TooltipContent side="right" sideOffset={8}>
-        {problem}
-      </TooltipContent>
-    </Tooltip>
+    <span
+      className={cn(
+        'inline-flex min-w-0 items-center gap-1',
+        problem ? 'text-destructive' : 'text-muted-foreground'
+      )}
+    >
+      <Icon className="size-3 shrink-0" aria-hidden />
+      <span className="[overflow-wrap:anywhere]">{host}</span>
+    </span>
+  )
+}
+
+export function BotOfferWarning({ message }: { message: string }) {
+  return (
+    <span className="flex min-w-0 items-start gap-1.5 text-xs text-destructive [overflow-wrap:anywhere]">
+      <ServerOff className="mt-0.5 size-3 shrink-0" aria-hidden />
+      {message}
+    </span>
   )
 }

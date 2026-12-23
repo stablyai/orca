@@ -39,6 +39,7 @@ import {
   readMobileNativeChatDraftEditGeneration,
   setMobileNativeChatDraftText
 } from './mobile-native-chat-draft-store'
+import { readMobileNativeChatBoxQuestion } from './mobile-native-chat-draft-table'
 import { loadMobileNativeChatDrafts } from './mobile-native-chat-draft-persistence'
 
 const NO_PENDING_MESSAGES: MobileNativeChatPendingMessage[] = []
@@ -167,6 +168,7 @@ export function useMobileNativeChatDrafts(args: {
         draftKey,
         draftDestination: mobileNativeChatDraftDestination(draftKey),
         draftEditGeneration: readMobileNativeChatDraftEditGeneration(draftKey),
+        draftQuestion: readMobileNativeChatBoxQuestion(draftKey),
         pendingKey,
         normalizedText: normalizeReconcileText(text),
         boundary: {
@@ -184,7 +186,8 @@ export function useMobileNativeChatDrafts(args: {
 
   // Clear at send time because slow/lost acknowledgements must not leave delivered text in the composer; restore only on rejection.
   const clearDraftForSend = useCallback((origin: MobileNativeChatSendOrigin, text: string) => {
-    clearMobileNativeChatDraftForSend(origin.draftDestination, origin.draftEditGeneration, text)
+    const { draftDestination, draftEditGeneration, draftQuestion } = origin
+    clearMobileNativeChatDraftForSend(draftDestination, draftEditGeneration, text, draftQuestion)
   }, [])
 
   const restoreRejectedDraft = useCallback(
@@ -255,7 +258,7 @@ export function useMobileNativeChatDrafts(args: {
     [hasPending, messages]
   )
   useEffect(() => {
-    if (!pendingKey) {
+    if (!pendingKey || pendingCounterRef.current === 0) {
       return
     }
     setImagePreviewsBySession((previous) =>

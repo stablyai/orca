@@ -1,6 +1,6 @@
 import type { AppState } from '../../../types'
 import { compareWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/worktree-agent-row-order'
-import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
+import { placeEvictionCandidate } from './agent-status-projection-capacity'
 import { agentTypeToIconAgent } from '../../../../../../shared/agent-status/presentation/agent-type-icon-agent'
 import { structuralValuesEqualIgnoringUndefined as equal } from '../../../../../../shared/collections/structural-value-equality'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
@@ -202,21 +202,24 @@ export function publishProjectionRows(
     if (!entry) {
       data.ranks.delete(key)
     }
-    data.deadCandidates.delete(key)
-    data.freshCandidates.delete(key)
-    data.candidateExpiries.delete(key)
-    if (next.candidate) {
-      const candidate = { ...next.candidate, rank: data.ranks.get(key) ?? 0 }
+    const candidate = next.candidate ? { ...next.candidate, rank: data.ranks.get(key) ?? 0 } : null
+    if (candidate) {
       data.candidates.set(key, candidate)
-      if (candidate.dead || now - candidate.updatedAt > AGENT_STATUS_STALE_AFTER_MS) {
-        data.deadCandidates.set(key, candidate.rank)
-      } else {
-        data.freshCandidates.set(key, candidate.rank)
-        data.candidateExpiries.set(key, candidate.updatedAt + AGENT_STATUS_STALE_AFTER_MS)
-      }
     } else {
       data.candidates.delete(key)
     }
+    placeEvictionCandidate(
+      {
+        dead: data.deadCandidates,
+        fresh: data.freshCandidates,
+        liveStale: data.liveStaleCandidates,
+        liveDone: data.liveDoneCandidates,
+        expiries: data.candidateExpiries
+      },
+      key,
+      candidate,
+      now
+    )
     const agent = agentTypeToIconAgent(entry?.agentType),
       parsed = parsePaneKey(key)
     const icon =

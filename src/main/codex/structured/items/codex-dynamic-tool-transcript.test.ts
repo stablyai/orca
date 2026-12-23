@@ -5,9 +5,17 @@ import { projectCodexHistoryItem } from '../../history/journal-views/codex-histo
 import { constrainSavedHistoryItem } from '../../history/journal-views/codex-history-saved-constraints'
 import { retainedSize } from '../../history/journal-views/codex-history-workspace'
 import { codexRolloutItem } from '../../history/rollouts/codex-rollout-item-projection'
-import { capJournalToolOutput } from '../../../native-chat/agent-session-journal/journal-tool-output-cap'
+import {
+  capJournalToolOutput,
+  isWholeOfCutOutput
+} from '../../../native-chat/agent-session-journal/journal-tool-output-cap'
 import { itemBlocks } from '../../../../shared/agent-session/view/structured-agent-session-item-blocks'
-import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { isNativeChatAskCall } from '../../../../shared/native-chat/input/questions/native-chat-ask-row'
+import { nativeChatToolCategory } from '../../../../shared/native-chat/tools/native-chat-tool-icon'
+import type {
+  AgentJournalItemBody,
+  AgentJournalRenderItem
+} from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { CodexThreadItem } from './codex-thread-item-identity'
 
 const call = {
@@ -149,4 +157,122 @@ it('holds the saved cut copy of a large dynamic tool result during catch-up', ()
   const kept = constrainSavedHistoryItem(saved, historySourceItem(report(whole))!)
   expect(kept?.contentItems).toEqual([{ type: 'inputText', text: head }])
   expect(retainedSize(kept, saved)).toBeLessThan(4 * 1024)
+})
+
+it('preserves original byteLength, digest, and truncated: true for newly imported >64 KiB dynamic tool results', () => {
+  const whole = `${'line of report output\n'.repeat(60_000)}done`
+  const raw: CodexThreadItem = {
+    ...call,
+    status: 'completed',
+    contentItems: [{ type: 'inputText', text: whole }]
+  }
+  const expected = capJournalToolOutput(
+    {
+      itemId: 'call-1',
+      revision: 1,
+      sequence: 1,
+      observedAt: 0,
+      body: codexJournalItem(raw).body!
+    },
+    undefined
+  )
+  const projected = projectCodexHistoryItem(historySourceItem(raw)!, null)
+  expect(projected).toEqual(expected.body)
+  expect(projected?.kind === 'tool-call' && projected.output?.truncated).toBe(true)
+  expect(
+    projected?.kind === 'tool-call' &&
+      projected.output !== undefined &&
+      isWholeOfCutOutput(whole, projected.output)
+  ).toBe(true)
+  // Facts about the whole output never describe an output a later observation replaced.
+  const replaced = projectCodexHistoryItem(
+    { ...historySourceItem(raw)!, contentItems: [{ type: 'inputText', text: 'short' }] },
+    null
+  )
+  expect(replaced?.kind === 'tool-call' && replaced.output).toMatchObject({
+    head: 'short',
+    byteLength: 5,
+    truncated: false
+  })
+})
+
+it('qualifies unqualified dynamicToolCall names so they cannot collide with ask or built-in tool categories', () => {
+  const askBody = codexJournalItem({
+    type: 'dynamicToolCall',
+    id: 'call-ask',
+    tool: 'ask_user_question',
+    status: 'completed',
+    arguments: { questions: [{ question: 'Pick one?' }] }
+  }).body
+  expect(askBody?.kind === 'tool-call' ? askBody.name : null).toBe('dynamic/ask_user_question')
+  const askBlock = blocks(askBody)?.blocks[0]
+  expect(askBlock && isNativeChatAskCall(askBlock)).toBe(false)
+
+  const readBody = codexJournalItem({
+    type: 'dynamicToolCall',
+    id: 'call-read',
+    tool: 'read',
+    status: 'completed'
+  }).body
+  expect(readBody?.kind === 'tool-call' ? readBody.name : null).toBe('dynamic/read')
+  expect(nativeChatToolCategory('dynamic/read')).toBeNull()
+})
+
+it('binds/borrows dynamicToolCall arguments, identity, durationMs, and non-truncated output in constrainSavedHistoryItem', () => {
+  const bigArg = 'x'.repeat(20_000)
+  const withCommandInput: CodexThreadItem = {
+    ...call,
+    arguments: { command: 'deploy', cwd: '/repo', prompt: 'go', payload: bigArg },
+    status: 'completed',
+    durationMs: 750,
+    contentItems: [{ type: 'inputText', text: 'ok' }]
+  }
+  const saved: AgentJournalRenderItem = {
+    itemId: 'call-1',
+    revision: 1,
+    sequence: 1,
+    observedAt: 1,
+    body: codexJournalItem(withCommandInput).body!
+  }
+  const sparse = constrainSavedHistoryItem(saved, {
+    type: 'dynamicToolCall',
+    id: 'call-1',
+    status: 'completed'
+  })
+  expect(sparse).not.toBeNull()
+  expect(sparse?.namespace).toBe('demo')
+  expect(sparse?.tool).toBe('get_status')
+  expect(sparse?.durationMs).toBe(750)
+  expect(sparse?.contentItems).toEqual([{ type: 'inputText', text: 'ok' }])
+  expect(sparse?.arguments).toBe(saved.body.kind === 'tool-call' ? saved.body.input : undefined)
+  expect(retainedSize(sparse, saved)).toBeLessThan(1024)
+
+  // A row saved before names were qualified keeps matching its tool, even one named `dynamic`.
+  for (const tool of ['get_status', 'dynamic']) {
+    const bare: CodexThreadItem = {
+      type: 'dynamicToolCall',
+      id: 'call-1',
+      tool,
+      status: 'completed'
+    }
+    const body = codexJournalItem(bare).body
+    const legacy = body?.kind === 'tool-call' ? { ...saved, body: { ...body, name: tool } } : null
+    expect(constrainSavedHistoryItem(legacy, bare)?.tool).toBe(tool)
+  }
+
+  expect(
+    constrainSavedHistoryItem(saved, {
+      ...call,
+      tool: 'different_tool',
+      arguments: withCommandInput.arguments,
+      status: 'completed'
+    })
+  ).toBeNull()
+  expect(
+    constrainSavedHistoryItem(saved, {
+      ...call,
+      arguments: { command: 'other' },
+      status: 'completed'
+    })
+  ).toBeNull()
 })

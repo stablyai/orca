@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { workerDockScope } from './WorkerDockPill'
 
@@ -108,9 +108,6 @@ export function useWorkerDockHoverIntent({
     }
     const active = document.activeElement
     const dialog = dockDialog.current
-    if (active && element.contains(active) && isEditableTarget(active)) {
-      return
-    }
     if (
       opener.current === 'key' &&
       (element.contains(active) || (dialog?.isConnected && dialog.contains(active)))
@@ -143,6 +140,7 @@ export function useWorkerDockHoverIntent({
       const element = root.current
       if (
         event.key !== 'Escape' ||
+        isImeOwnedKeyboardEvent(event) ||
         (opener.current !== 'hover' && opener.current !== 'press') ||
         !element ||
         element.contains(document.activeElement) ||

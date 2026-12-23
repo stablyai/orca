@@ -81,7 +81,7 @@ async function askToOpenWindow(openWindowInBackground: OpenWindowInBackground): 
 function throwDesktopActivationBlocked(): never {
   throw new RuntimeClientError(
     'desktop_activation_blocked',
-    'Orca is running headlessly, but it cannot open a desktop window safely because the persistent terminal provider is unavailable. Quit Orca normally and start the app again; do not use open -n.'
+    'Orca is running headlessly and cannot open a desktop window on this runtime (for example, because it runs on its own virtual display or the persistent terminal provider is unavailable). Quit Orca normally and start the app again; do not use open -n.'
   )
 }
 

@@ -69,6 +69,32 @@ export function Parent() {
     ).toEqual({ 'mobile/src/parent.tsx': 5 })
   })
 
+  it('counts hooks the compiler caches after the first render, not hooks in their own statements', () => {
+    expect(
+      hazards({
+        'mobile/src/cached.ts': `import { useEffect, useRef } from 'react'
+export function useCached(state: string) {
+  const [seenRef, countRef] = [useRef(state), useRef(0)]
+  useEffect(() => {
+    seenRef.current = state
+    countRef.current += 1
+  }, [state])
+}
+`,
+        'mobile/src/separate.ts': `import { useEffect, useRef } from 'react'
+export function useSeparate(state: string) {
+  const seenRef = useRef(state)
+  const countRef = useRef(0)
+  useEffect(() => {
+    seenRef.current = state
+    countRef.current += 1
+  }, [state])
+}
+`
+      })
+    ).toEqual({ 'mobile/src/cached.ts': 2 })
+  })
+
   it('counts helpers that call a component during render, here, imported or re-exported, not factories', () => {
     expect(
       hazards({

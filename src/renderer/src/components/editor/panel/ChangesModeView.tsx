@@ -5,6 +5,7 @@ import type { GitDiffResult } from '../../../../../shared/git/diff/git-diff-comp
 import type { GitStatusEntry } from '../../../../../shared/git/status/git-status-types'
 import { ConflictBanner } from '../conflict-review/ConflictComponents'
 import { getDiffContentSignature } from '../diff/sections/diff-content-signature'
+import { getChangesModeModifiedSide } from './changes-mode-modified-side'
 import { useTranslate } from '@/i18n/use-translate'
 
 const DiffViewer = lazy(() => import('../diff/monaco-view/DiffViewer'))
@@ -62,12 +63,12 @@ export function ChangesModeView({
   }
   // Matching sides render blank in Monaco; explain that Changes mode has no changes to show.
   const isDiffBodyPruned = dc.largeDiffRenderLimit?.limited === true
-  const isCurrentDecodedFile =
-    !dc.modifiedFromCommit &&
-    dc.modifiedUtf8DiskSignature !== undefined &&
-    dc.modifiedUtf8DiskSignature === activeFile.lastKnownDiskSignature
-  const modifiedContent =
-    !hasEditBuffer && isCurrentDecodedFile ? dc.modifiedContent : workingTreeContent
+  const { content: modifiedContent, editable } = getChangesModeModifiedSide({
+    diff: dc,
+    lastKnownDiskSignature: activeFile.lastKnownDiskSignature,
+    workingTreeContent,
+    hasEditBuffer: hasEditBuffer === true
+  })
   const isIdentical = !isDiffBodyPruned && dc.originalContent === modifiedContent
   // Rotate only the HEAD model after commit/pull/rebase to refresh Monaco’s retained snapshot while preserving modified-side undo.
   const headContentSignature = getDiffContentSignature(dc.originalContent)
@@ -82,9 +83,11 @@ export function ChangesModeView({
       )}
       <div className="flex min-h-0 flex-1 flex-col">
         <DiffViewer
-          key={viewStateScopeId}
+          // DiffViewer wires editing only at mount.
+          key={`${viewStateScopeId}:${editable}`}
           modelKey={diffViewStateKey}
           modelOwnerKey={activeFile.id}
+          viewStateId={viewStateScopeId}
           originalModelKey={originalModelKey}
           originalContent={dc.originalContent}
           modifiedContent={modifiedContent}
@@ -93,7 +96,7 @@ export function ChangesModeView({
           filePath={activeFile.filePath}
           relativePath={activeFile.relativePath}
           sideBySide={sideBySide}
-          editable={true}
+          editable={editable}
           worktreeId={activeFile.worktreeId}
           noteSource={activeFile}
           onContentChange={onContentChange}

@@ -6,7 +6,7 @@ import { DROP_STAGING_RELATIVE_DIR } from '../../../../../shared/file-import/dro
 import { captureDirectSshMutationExpectation } from '@/runtime/hosts/ssh/ssh-mutation-expectation'
 import { useAppStore } from '@/store/index'
 import { importExternalPathsToRuntime } from '@/runtime/files/imports/runtime-file-import-client'
-import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
+import { readIpcErrorDetail, readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { showComposerDropFailureToast } from './composer-drop-failure-toast'
 import { collectComposerDropResult } from './composer-drop-result'
 import type { ComposerDropFailure, ComposerDropItemResult } from './composer-drop-result'
@@ -212,8 +212,10 @@ export function useAttachmentDropState(input: AttachmentDropStateInput) {
       }
       addComposerAttachments([selectedPath])
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to add attachment.'
-      toast.error(message)
+      toast.error(
+        readIpcErrorDetail(error) ??
+          translate('auto.hooks.useComposerState.addAttachmentFailed', 'Failed to add attachment.')
+      )
     }
   }, [addComposerAttachments, insertComposerFolderPaths, uploadComposerPaths])
 
@@ -272,9 +274,8 @@ export function useAttachmentDropState(input: AttachmentDropStateInput) {
         insertFolderPaths: insertComposerFolderPaths,
         onError: (error) =>
           toast.error(
-            error instanceof Error
-              ? error.message
-              : translate('components.toastFallbacks.filesDropFailed', 'Failed to drop files.')
+            readIpcErrorDetail(error) ??
+              translate('components.toastFallbacks.filesDropFailed', 'Failed to drop files.')
           )
       })
     },

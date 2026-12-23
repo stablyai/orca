@@ -25,7 +25,7 @@ vi.mock('../hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry', ()
   mountedTerminalTabEntries: () => mockedEntries.current
 }))
 
-vi.mock('@/lib/pane-manager/terminal-fit/terminal-stable-cell-fit-addon', () => ({
+vi.mock('@/lib/pane-manager/terminal-fit/read-terminal-stable-cell-size', () => ({
   readTerminalStableCellSize: () => ({ width: 8, height: 16 })
 }))
 
@@ -38,6 +38,10 @@ type PaneChrome = {
   headerHeight?: number
   cardBorder?: number
   cardInset?: number
+  /** A card border on the pane root itself, as split terminals draw it. */
+  rootBorder?: number
+  /** Flush groups overhang the body by 1px left, right and bottom (terminal.css [data-flush-edges]). */
+  flushEdges?: boolean
 }
 
 function mountMeasurablePane(
@@ -57,12 +61,22 @@ function mountMeasurablePane(
   const inset = chrome?.cardInset ?? 0
   const border = chrome?.cardBorder ?? 0
   const top = chrome ? (chrome.headerHeight ?? 0) + chrome.paddingY : 0
+  const rootBorder = chrome?.rootBorder ?? 0
+  const overhang = chrome?.flushEdges ? 1 : 0
   const root = document.createElement('div')
   root.className = 'terminal-pane-root'
   root.style.padding = `${inset}px`
+  for (const side of ['Top', 'Right', 'Bottom', 'Left'] as const) {
+    root.style.setProperty(`border-${side.toLowerCase()}-width`, `${rootBorder}px`)
+    root.style.setProperty(`border-${side.toLowerCase()}-style`, 'solid')
+    root.style.setProperty(
+      `margin-${side.toLowerCase()}`,
+      side === 'Top' ? '0px' : `-${overhang}px`
+    )
+  }
   const container = document.createElement('div')
-  const paneWidth = 800 - 2 * inset
-  const paneHeight = 600 - 2 * inset
+  const paneWidth = 800 + 2 * overhang - 2 * rootBorder - 2 * inset
+  const paneHeight = 600 + overhang - 2 * rootBorder - 2 * inset
   container.getBoundingClientRect = () => new DOMRect(inset, inset, paneWidth, paneHeight)
   const host = document.createElement('div')
   const hostHeight = paneHeight - 2 * border - (chrome ? top + chrome.paddingY : 0)
@@ -212,13 +226,21 @@ describe('getCachedTerminalGroupGridSizes', () => {
     }
   })
 
+  it('predicts the grid of a new tab whose card border sits on the pane root and overhangs flush edges', () => {
+    // Root border exaggerated so a missed border or overhang shifts the grid by whole cells.
+    const card = mountMeasurablePane(14, { paddingY: 4, rootBorder: 8, flushEdges: true })
+    try {
+      // Host box 786x577: 800 + 2 overhang - 16 border wide; 600 + 1 overhang - 16 border - 8 padding high.
+      // (786 - 14px scrollbar) / 8px cells, 577 / 16px cells.
+      expect(getCachedTerminalGroupGridSizes(14)?.groups['group-1']).toEqual({ cols: 96, rows: 36 })
+    } finally {
+      card.cleanup()
+    }
+  })
+
   it.each([4, 40])(
-    'a split card with a header gives the same new-tab grid as a single card (padding %ipx)',
+    'preserves the pane header height in the predicted new-tab grid (padding %ipx)',
     (paddingY) => {
-      const single = mountMeasurablePane(14, { paddingY, cardBorder: 8, cardInset: 20 })
-      const singleGrid = getCachedTerminalGroupGridSizes(14)
-      single.cleanup()
-      resetTerminalGroupGridSizesForTests()
       const headed = mountMeasurablePane(14, {
         paddingY,
         headerHeight: 28,
@@ -226,8 +248,12 @@ describe('getCachedTerminalGroupGridSizes', () => {
         cardInset: 20
       })
       try {
-        expect(singleGrid?.groups['group-1']).toBeDefined()
-        expect(getCachedTerminalGroupGridSizes(14)).toEqual(singleGrid)
+        // Host height = 600 - 40 inset - 16 border - (28 header + 2 * paddingY); rows = floor(hostHeight / 16).
+        const expectedRows = Math.floor((600 - 40 - 16 - (28 + 2 * paddingY)) / 16)
+        expect(getCachedTerminalGroupGridSizes(14)?.groups['group-1']).toEqual({
+          cols: 91,
+          rows: expectedRows
+        })
       } finally {
         headed.cleanup()
       }

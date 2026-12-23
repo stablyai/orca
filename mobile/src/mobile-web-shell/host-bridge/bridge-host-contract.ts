@@ -1,5 +1,9 @@
 import type { DesktopBound } from './bridge-host-verdict-hold'
 import type { BridgeAppFrame } from '../bridge/page-lifecycle/bridge-app-resumed'
+import type {
+  ConnectorLinkDeepLink,
+  ConnectorLinkSource
+} from '../../../../src/shared/connectors/connector-return-link-url'
 import type { HostStatusReply } from '../../transport/hosts/host-status-reply-schema'
 import type {
   BridgeTerminalKeyId,
@@ -22,9 +26,11 @@ import type {
 import type { BridgeInitRoute } from '../bridge/protocol/bridge-init-route'
 import type { BridgeClearableRouteParam } from '../bridge/page-lifecycle/bridge-route-update'
 import type { BridgeSafeAreaInsets } from '../bridge/page-geometry/bridge-safe-area-insets'
+import type { BridgeChatDismissZone } from '../bridge/page-geometry/bridge-chat-dismiss-zone'
 import type { BridgeFoldDivision } from '../bridge/page-geometry/bridge-fold-division'
 import type { BridgeHapticsKind } from '../bridge/native-capabilities/bridge-haptics-notify'
 import type { BridgeErrorCapture } from '../bridge/protocol/bridge-error-capture'
+import type { PageFaultStacks } from '../bridge/protocol/bridge-page-fault-stacks'
 import type { BridgeNativeVerb } from '../bridge/native-capabilities/bridge-native-verbs'
 import type { BridgeNotifyRefusal } from '../bridge/protocol/bridge-notify-grants'
 import type { PageStorageForInit } from '../page-storage/page-storage-keys'
@@ -123,7 +129,7 @@ export type BridgeHostOptions = {
   // Honor navigate’s Back on the native stack; return the refusal reason for diagnostics because the page gets no reply.
   onNavigateBack: () => BridgeNavigateBackOutcome
   // Required recovery: hash-checked disk bytes will fail again until the shell stops showing the broken generation.
-  onPageFault: (error: BridgeErrorCapture) => void
+  onPageFault: (error: BridgeErrorCapture, stacks: PageFaultStacks) => void
   // Ready is proof the bundle evaluated; the shell uses it to bound startup instead of waiting forever.
   onPageReady: () => void
   onPagePainted: () => void
@@ -140,6 +146,10 @@ export type BridgeHostOptions = {
     inputOwner?: string,
     toolbar?: BridgeTerminalToolbar
   ) => void
+  /** Connector sources this document is actively waiting on (empty once no trip waits or document ends). */
+  onConnectorReturnClaim?: (sources: readonly ConnectorLinkSource[], reassert: boolean) => void
+  /** Active chat composer bar bounds for native interactive keyboard dismissal, or null when inactive/document ends. */
+  onChatDismissZone?: (zone: BridgeChatDismissZone | null) => void
   /**
    * The page applied a one-shot route param and is asking for it to be erased (ruling 34), naming
    * the value it applied. The holder of that param compares before it clears: a tap that has moved
@@ -184,6 +194,8 @@ export type BridgeHost = {
   /** Tells a page that reads it that the app is leaving the foreground, or is back from the
    *  background (it answers through onPageSwapSafe); nothing for older pages. */
   sendAppFrame: (frame: BridgeAppFrame) => void
+  /** Hands the page one "Open Orca" connector return link. False for older pages or an undeliverable view. */
+  sendConnectorReturn: (link: ConnectorLinkDeepLink) => boolean
   // Transfer the session’s Back state on client-driven host rebuild; the mounted page never reclaims it. Ending sessions simply discard it.
   readSessionBack: () => BridgeSessionBack
   dispose: () => void

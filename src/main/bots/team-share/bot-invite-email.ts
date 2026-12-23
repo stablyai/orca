@@ -1,14 +1,16 @@
 // The invite email for someone a bot was just shared with, sent by Orca Cloud's sign-in service as
 // this host's signed-in account (the bot's owner). Only the email: the share stands either way.
+import { mainSessionFetch } from '../../network/main-session-fetch'
 import { randomUUID } from 'node:crypto'
 import * as z from 'zod'
 import { OrcaCloudRequestError } from '../../orca-profiles/cloud-auth/profile-cloud-client'
+import type { BotMascotId } from '../../../shared/bot-avatar'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 
 const INVITE_TIMEOUT_MS = 15_000
 const InviteAnswer = lazyZodSchema(() => z.object({ sent: z.boolean() }))
 
-export type BotInviteEmail = { to: string; agentName: string }
+export type BotInviteEmail = { to: string; agentName: string; mascot?: BotMascotId }
 
 /** A call as the host's signed-in account, with its access token and the sign-in service's address. */
 export type BotInviteCloudCall = <T>(
@@ -20,13 +22,18 @@ export async function postBotInvite(
   apiBaseUrl: string,
   accessToken: string,
   invite: BotInviteEmail,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = mainSessionFetch
 ): Promise<boolean> {
   const response = await fetchImpl(`${apiBaseUrl}/v1/desktop/agent-invites`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${accessToken}` },
     // One id per send, so the cloud's retry of this request mails once.
-    body: JSON.stringify({ ...invite, requestId: randomUUID() }),
+    body: JSON.stringify({
+      to: invite.to,
+      agentName: invite.agentName,
+      ...(invite.mascot ? { mascot: invite.mascot } : {}),
+      requestId: randomUUID()
+    }),
     redirect: 'error',
     signal: AbortSignal.timeout(INVITE_TIMEOUT_MS)
   })

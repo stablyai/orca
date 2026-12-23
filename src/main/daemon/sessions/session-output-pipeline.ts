@@ -22,6 +22,7 @@ export function createSessionOutputPipeline(
     rows: opts.rows,
     scrollback: opts.scrollback,
     wslDistro: opts.wslDistro,
+    uncHost: opts.uncHost,
     historySeedChunks: opts.historySeedChunks,
     historySeedAfterContent: opts.historySeedAfterContent,
     windowsPty: windowsPtyForOwnerBackend(opts.ownerBackend, release()),

@@ -6,25 +6,22 @@ import type { ConnectionState } from '../../transport/connection/connection-stat
 import { hostQueryKey } from '../../query/host-query-key'
 import {
   detectedAgentsQuery,
+  nativeChatDefaultsOf,
   refreshDetectedAgents,
   reloadNewTabSettings,
   useMobileAgentLaunchQueries,
   type MobileDetectedAgents
 } from './mobile-agent-launch-queries'
+import { useMobileNewTabChatAvailability } from './mobile-workspace-chat-availability-query'
 import { newTabAgentOptionsFrom } from './mobile-new-tab-agent-loader'
 import type { MobileNewTabAgentOption } from './mobile-new-tab-agent-options'
 import type { MobileNewTabAgentLoadState } from './mobile-agent-load-state'
 import type { AgentLaunchSurface } from '../../../../src/shared/agent-launch/contracts/agent-launch-surface'
 import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import type { NativeChatDefaultSettings } from '../../../../src/shared/agent-launch/choices/structured-native-chat-launch-route'
 import { useMobileRegisteredAgents } from '../native-chat/agent-session/use-mobile-registered-agent'
 import { useSerializedStoredState } from '../../storage/use-serialized-stored-state'
 import { loadNewAgentSurface, saveNewAgentSurface } from '../../storage/session-view-preferences'
 import { resolveNewTabAgentSurfaces } from './new-tab-agent-surface'
-import {
-  normalizeAgentDefaultSurface,
-  normalizeNativeChatProviderChoices
-} from '../../../../src/shared/native-chat/settings/native-chat-providers'
 
 // A login-shell refresh resets shared desktop state, so it runs once per workspace per connection.
 const refreshedTargets = new WeakMap<RpcClient, { epoch: string; targets: Set<string> }>()
@@ -54,6 +51,7 @@ export function useMobileNewTabAgentOptions(args: {
   hostId: string
   hostCapabilities: readonly string[] | null | undefined
   worktreeId: string
+  allowChatOnly?: boolean
   open: boolean
   prefetch: boolean
 }): {
@@ -74,20 +72,27 @@ export function useMobileNewTabAgentOptions(args: {
   })
   // A list this mount did not load may predate an install into a new PATH directory.
   const [mountedAt] = useState(Date.now)
+  const [refreshingCount, setRefreshingCount] = useState(0)
+  const detectionQueryKey = useMemo(
+    () => hostQueryKey(hostId, detectedAgentsQuery.family, target, input),
+    [hostId, input, target]
+  )
 
   useEffect(() => {
     if (!open || !client || connState !== 'connected') {
       return
     }
     if (!settingsSignalled) {
-      reloadNewTabSettings(queryClient, hostId, target.exec)
+      reloadNewTabSettings(queryClient, hostId, target.exec, client)
     }
-    const queryKey = hostQueryKey(hostId, detectedAgentsQuery.family, target, input)
-    const cached = queryClient.getQueryState<MobileDetectedAgents>(queryKey)
+    const cached = queryClient.getQueryState<MobileDetectedAgents>(detectionQueryKey)
     const refreshed = refreshedThisConnection(client)
-    const targetKey = hashKey(queryKey)
+    const targetKey = hashKey(detectionQueryKey)
     const reread = () =>
-      void queryClient.invalidateQueries({ queryKey, exact: true }, { cancelRefetch: false })
+      void queryClient.invalidateQueries(
+        { queryKey: detectionQueryKey, exact: true },
+        { cancelRefetch: false }
+      )
     if (cached?.data?.kind !== 'detected') {
       // No list yet, a failed read or another runtime's answer: every open asks again.
       reread()
@@ -107,15 +112,31 @@ export function useMobileNewTabAgentOptions(args: {
     // Claimed now so a reopen does not send a second refresh; the desktop finishes one even if this sheet closes.
     refreshed.add(targetKey)
     let sent = false
+    setRefreshingCount((count) => count + 1)
     void refreshDetectedAgents(queryClient, { hostId, client }, target, input, () => {
       sent = true
-    }).catch(() => {
-      // A failed refresh keeps the agents already listed; one that failed before sending may run again.
-      if (!sent) {
-        refreshed.delete(targetKey)
-      }
     })
-  }, [client, connState, hostId, input, mountedAt, open, queryClient, settingsSignalled, target])
+      .catch(() => {
+        // A failed refresh keeps the agents already listed; one that failed before sending may run again.
+        if (!sent) {
+          refreshed.delete(targetKey)
+        }
+      })
+      .finally(() => {
+        setRefreshingCount((count) => Math.max(0, count - 1))
+      })
+  }, [
+    client,
+    connState,
+    detectionQueryKey,
+    hostId,
+    input,
+    mountedAt,
+    open,
+    queryClient,
+    settingsSignalled,
+    target
+  ])
 
   const detected = detection.data
   const loadState: MobileNewTabAgentLoadState = !connected
@@ -127,16 +148,58 @@ export function useMobileNewTabAgentOptions(args: {
         : detection.isError || settings.isError
           ? 'error'
           : 'loading'
-  const listed = useMemo(
-    () =>
-      loadState === 'loaded' && detected?.kind === 'detected'
-        ? newTabAgentOptionsFrom(settings.data?.settings, detected.detectedAgents)
-        : NO_OPTIONS,
-    [detected, loadState, settings.data]
-  )
   // The host runs an agent as a chat only when its agents list has it.
   const structuredHost =
     args.hostCapabilities?.includes(STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY) === true
+  const wakeRelayedHost = useCallback(() => {
+    void queryClient.invalidateQueries(
+      { queryKey: detectionQueryKey, exact: true },
+      { cancelRefetch: false }
+    )
+  }, [detectionQueryKey, queryClient])
+  const detectionNeedsRefresh =
+    detected?.kind === 'detected' &&
+    detection.dataUpdatedAt < mountedAt &&
+    (detected.detectedAgents.length === 0 ||
+      client === null ||
+      !refreshedThisConnection(client).has(hashKey(detectionQueryKey)))
+  const detectionSettled =
+    detected?.kind === 'detected' &&
+    !detection.isFetching &&
+    refreshingCount === 0 &&
+    !detectionNeedsRefresh
+  const { availableChatAgents, waiting: waitingForChatAvailability } =
+    useMobileNewTabChatAvailability({
+      client,
+      connected,
+      open,
+      hostId,
+      hostCapabilities: args.hostCapabilities,
+      structuredHost,
+      allowChatOnly: args.allowChatOnly !== false,
+      worktreeId: args.worktreeId,
+      target,
+      detectedReady: detected?.kind === 'detected',
+      detectionSettled,
+      detectedRepo: detected?.kind === 'detected' ? detected.repo : null,
+      detectionError: detection.isError,
+      settingsData: settings.data?.settings,
+      hasSettings: Boolean(settings.data),
+      onWakeRelayedHost: wakeRelayedHost
+    })
+  const listed = useMemo(() => {
+    if (loadState !== 'loaded' || detected?.kind !== 'detected') {
+      return NO_OPTIONS
+    }
+    // Host availability also includes chat programs without a terminal launcher, such as dsh alone.
+    const cli = new Set(detected.detectedAgents)
+    const ids = availableChatAgents
+      ? [...detected.detectedAgents, ...availableChatAgents]
+      : detected.detectedAgents
+    return newTabAgentOptionsFrom(settings.data?.settings, ids).map((option) =>
+      cli.has(option.agent) ? option : { ...option, chatOnly: true, nativeChatDefault: true }
+    )
+  }, [availableChatAgents, detected, loadState, settings.data])
   const registered = useMobileRegisteredAgents(client, connected && structuredHost && open)
   const picked = useSerializedStoredState<AgentLaunchSurface | null>(
     null,
@@ -160,7 +223,7 @@ export function useMobileNewTabAgentOptions(args: {
     () =>
       structuredHost
         ? resolveNewTabAgentSurfaces({
-            agents: listed.map((option) => option.agent),
+            agents: listed.filter((option) => !option.chatOnly).map((option) => option.agent),
             chatAgents: registered && new Set(registered.map((row) => row.agent)),
             picked: picked.value,
             hostDefaults
@@ -171,13 +234,18 @@ export function useMobileNewTabAgentOptions(args: {
   const options = useMemo(
     () =>
       surfaces
-        ? listed.map((option) => ({
-            ...option,
-            cliOnly: !surfaces.canChat(option.agent),
-            nativeChatDefault: surfaces.nativeChatDefaultFor(option.agent)
-          }))
+        ? listed.map((option) =>
+            option.chatOnly
+              ? option
+              : {
+                  ...option,
+                  cliOnly: !surfaces.canChat(option.agent),
+                  nativeChatDefault: surfaces.nativeChatDefaultFor(option.agent),
+                  terminalView: picked.value === 'terminal'
+                }
+          )
         : listed,
-    [listed, surfaces]
+    [listed, picked.value, surfaces]
   )
   const onSelect = useCallback(
     (surface: AgentLaunchSurface) => {
@@ -190,27 +258,7 @@ export function useMobileNewTabAgentOptions(args: {
     () => (surfaces ? { selected: surfaces.selected, onSelect } : null),
     [onSelect, surfaces]
   )
-  return { loadState, options, surfaceChoice }
-}
-
-/** Absent on hosts older than the field, which keep deciding each launch themselves. */
-function nativeChatDefaultsOf(settings: unknown): NativeChatDefaultSettings | null | undefined {
-  if (!settings || typeof settings !== 'object' || !('nativeChatDefaults' in settings)) {
-    return undefined
-  }
-  const defaults = settings.nativeChatDefaults
-  if (defaults === null) {
-    return null
-  }
-  if (!defaults || typeof defaults !== 'object') {
-    return undefined
-  }
-  return {
-    agentDefaultSurface: normalizeAgentDefaultSurface(
-      'agentDefaultSurface' in defaults ? defaults.agentDefaultSurface : undefined
-    ),
-    nativeChatProviders: normalizeNativeChatProviderChoices(
-      'nativeChatProviders' in defaults ? defaults.nativeChatProviders : undefined
-    )
-  }
+  const waitingForAvailability =
+    loadState === 'loaded' && options.length === 0 && waitingForChatAvailability
+  return { loadState: waitingForAvailability ? 'loading' : loadState, options, surfaceChoice }
 }

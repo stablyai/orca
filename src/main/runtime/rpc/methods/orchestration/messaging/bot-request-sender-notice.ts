@@ -3,14 +3,25 @@
 
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import type { BotRequestOutcome } from '../../../../orchestration/db/bot-requests/bot-request-outcomes'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import { answeredOnCard, botRequestUnansweredText } from '../../../../../bots/bot-request-view'
 import {
+  botRequestNoticePayload,
+  type BotRequestOutcome
+} from '../../../../orchestration/db/bot-requests/bot-request-outcomes'
+import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import {
+  answeredOnCard,
+  botRequestUnansweredText,
+  type BotRequestRecord
+} from '../../../../../bots/bot-request-view'
+import {
+  botRequestHeldText,
   botRequestNotStartedText,
   type BotRequestNotStarted
 } from '../../../../../bots/bot-request-pending-view'
-import { claimBotRequestPendingNotice } from '../../../../orchestration/db/bot-requests/bot-request-pending-notices'
+import {
+  claimBotRequestHeldNotice,
+  claimBotRequestPendingNotice
+} from '../../../../orchestration/db/bot-requests/bot-request-pending-notices'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { awaitsAnswer } from '../../../../../bots/bot-request-policy'
 import { botRequestRecord } from './bot-request-record'
@@ -57,7 +68,8 @@ export function tellSender(
   outcome: BotRequestOutcome,
   why: Parameters<typeof botRequestUnansweredText>[1],
   reason?: string,
-  settled: () => void = () => {}
+  settled: () => void = () => {},
+  wasRead = false
 ): boolean {
   const record = botRequestRecord(db, request.id)
   if (!record || !awaitsAnswer(record.purpose)) {
@@ -66,7 +78,7 @@ export function tellSender(
   }
   return (
     deliverNotice(runtime, db, request, {
-      body: botRequestUnansweredText(record, why, reason),
+      body: botRequestUnansweredText(record, why, reason, wasRead),
       settled,
       // The outcome and its notice commit together, so a crash can't record one without the other.
       claim: () => db.recordBotRequestOutcome(request.id, outcome),
@@ -92,13 +104,8 @@ export function tellSenderNotStarted(
   attempt: Parameters<typeof claimBotRequestPendingNotice>[2],
   why: BotRequestNotStarted
 ): 'told' | 'skipped' | 'unverified' {
-  const record = botRequestRecord(db, request.id)
-  if (
-    !record ||
-    record.group ||
-    (record.purpose !== 'question' && record.purpose !== 'handoff') ||
-    db.getBotRequestOutcome(request.id) !== null
-  ) {
+  const record = openRecord(db, request.id)
+  if (!record) {
     return 'skipped'
   }
   return deliverNotice(runtime, db, request, {
@@ -107,6 +114,37 @@ export function tellSenderNotStarted(
     claim: () => claimBotRequestPendingNotice(db, request.id, attempt),
     ends: false
   })
+}
+
+/** Tells a request's sender, once, that its chat waits on its owner, so it may still answer. Like
+ *  the not-started notice it records no outcome, so the request still ends as it would have.
+ *  Null when no such notice may be sent (a room's request, or one already ended): it ends now. */
+export function tellSenderHeld(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  request: MessageRow
+): 'told' | 'skipped' | 'unverified' | null {
+  const record = openRecord(db, request.id)
+  if (!record) {
+    return null
+  }
+  return deliverNotice(runtime, db, request, {
+    body: botRequestHeldText(record, request),
+    settled: () => {},
+    claim: () => claimBotRequestHeldNotice(db, request.id),
+    ends: false
+  })
+}
+
+/** An unanswered, ungrouped question or handoff: the only requests told while still open. */
+function openRecord(db: OrchestrationDb, messageId: string): BotRequestRecord | null {
+  const record = botRequestRecord(db, messageId)
+  return record &&
+    !record.group &&
+    (record.purpose === 'question' || record.purpose === 'handoff') &&
+    db.getBotRequestOutcome(messageId) === null
+    ? record
+    : null
 }
 
 type Notice = {
@@ -179,7 +217,9 @@ function deliverNotice(
       subject,
       body: notice.body,
       // A word that is not the request's end names no thread, so nothing keyed on it reads it.
-      ...(notice.ends ? { threadId } : {}),
+      ...(notice.ends
+        ? { threadId, replyTo: request.id, payload: botRequestNoticePayload(request.id) }
+        : {}),
       runId: sender.runId
     })
   })

@@ -1,12 +1,15 @@
 import { useSupportedGroupHookSettings } from '@/components/settings/repository/hooks/use-supported-group-hook-settings'
+import { getProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import type { GeneralSubPage } from '../general/general-sub-pages'
 import type { McpServerSubPage } from '../mcp-servers/mcp-server-sub-page'
-import { useCallback, useMemo, useState } from 'react'
-import type { OrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import type { ProjectSettingsSubpage } from '../repository/project/ProjectSettingsHub'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { SettingsRepoHooksMap } from '../navigation/use-settings-repo-hooks-inspection'
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
 import { DEFAULT_APP_FONT_FAMILY } from '../../../../../shared/app-lifecycle/appearance/app-font-family'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
 import { usePluginFontFamilies } from '@/store/plugins/appearance/plugin-fonts'
 import { useSystemPrefersDark } from '@/hooks/theme/use-system-prefers-dark'
@@ -48,46 +51,48 @@ import {
   blockRemovalForUnsavedFiles,
   projectRemovalTargets
 } from '@/components/sidebar/workspace-actions/deletion/removal-unsaved-files'
+import { appStoreActions } from '@/store/actions'
 
 export function useSettingsStoreModel() {
   const hookSettingsGroups = useSupportedGroupHookSettings()
-  const settings = useAppStore((s) => s.settings)
-  const keybindings = useAppStore((s) => s.keybindings)
-  const updateSettings = useAppStore((s) => s.updateSettings)
-  const updateSettingsOrThrow = useAppStore((s) => s.updateSettingsOrThrow)
-  const setActiveRuntimeEnvironmentPreference = useAppStore(
-    (s) => s.setActiveRuntimeEnvironmentPreference
-  )
-  const fetchSettings = useAppStore((s) => s.fetchSettings)
-  const fetchKeybindings = useAppStore((s) => s.fetchKeybindings)
-  const closeSettingsPage = useAppStore((s) => s.closeSettingsPage)
+  const settings = useAppStoreKey('settings')
+  const keybindings = useAppStoreKey('keybindings')
+  const updateSettings = appStoreActions.updateSettings
+  const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
+  const setActiveRuntimeEnvironmentPreference =
+    appStoreActions.setActiveRuntimeEnvironmentPreference
+  const fetchSettings = appStoreActions.fetchSettings
+  const fetchKeybindings = appStoreActions.fetchKeybindings
+  const closeSettingsPage = appStoreActions.closeSettingsPage
   const repos = useUserManagedRepos()
-  const projects = useAppStore((s) => s.projects)
-  const projectHostSetups = useAppStore((s) => s.projectHostSetups)
-  const updateProject = useAppStore((s) => s.updateProject)
-  const updateRepo = useAppStore((s) => s.updateRepo)
-  const removeProject = useAppStore((s) => s.removeProject)
-  const settingsNavigationTarget = useAppStore((s) => s.settingsNavigationTarget)
-  const clearSettingsTarget = useAppStore((s) => s.clearSettingsTarget)
-  const settingsProjectHostSelection = useAppStore((s) => s.settingsProjectHostSelection)
-  const settingsProjectSetupSelection = useAppStore((s) => s.settingsProjectSetupSelection)
-  const setSettingsProjectHostSelection = useAppStore((s) => s.setSettingsProjectHostSelection)
-  const settingsSearchQuery = useAppStore((s) => s.settingsSearchQuery)
-  const setSettingsSearchQuery = useAppStore((s) => s.setSettingsSearchQuery)
-  const modelStates = useAppStore((s) => s.modelStates)
-  const refreshModelStates = useAppStore((s) => s.refreshModelStates)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
-  const runtimeEnvironmentCatalogHydrated = useAppStore((s) => s.runtimeEnvironmentCatalogHydrated)
+  const projects = useAppStoreKey('projects')
+  const projectHostSetups = useAppStoreKey('projectHostSetups')
+  const updateProject = appStoreActions.updateProject
+  const updateRepo = appStoreActions.updateRepo
+  const removeProject = appStoreActions.removeProject
+  const settingsNavigationTarget = useAppStoreKey('settingsNavigationTarget')
+  const clearSettingsTarget = appStoreActions.clearSettingsTarget
+  const settingsProjectHostSelection = useAppStoreKey('settingsProjectHostSelection')
+  const settingsProjectSetupSelection = useAppStoreKey('settingsProjectSetupSelection')
+  const setSettingsProjectHostSelection = appStoreActions.setSettingsProjectHostSelection
+  const settingsSearchQuery = useAppStoreKey('settingsSearchQuery')
+  const setSettingsSearchQuery = appStoreActions.setSettingsSearchQuery
+  const modelStates = useAppStoreKey('modelStates')
+  const refreshModelStates = appStoreActions.refreshModelStates
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
+  const runtimeEnvironmentCatalogHydrated = useAppStoreKey('runtimeEnvironmentCatalogHydrated')
 
   const projectHostSetupProjection = useProjectHostSetupProjection()
+  const groupingSettings = getProjectGroupingSettings(settings)
   // Use navigation’s grouping inputs so pane and navigation lists agree.
   const settingsProjectList = useMemo(
     () =>
       buildSettingsProjectList(repos, {
         projects: projectHostSetupProjection.projects,
-        projectHostSetups: projectHostSetupProjection.setups
+        projectHostSetups: projectHostSetupProjection.setups,
+        groupingSettings
       }),
-    [repos, projectHostSetupProjection]
+    [repos, projectHostSetupProjection, groupingSettings]
   )
   const repoIdToRepresentative = useMemo(
     () => buildRepoIdToRepresentative(settingsProjectList),
@@ -114,9 +119,7 @@ export function useSettingsStoreModel() {
     [removeProject]
   )
 
-  const [repoHooksMap, setRepoHooksMap] = useState<
-    Record<string, { hasHooks: boolean; hooks: OrcaHooks | null; mayNeedUpdate: boolean }>
-  >({})
+  const [repoHooksMap, setRepoHooksMap] = useState<SettingsRepoHooksMap>({})
   const systemPrefersDark = useSystemPrefersDark()
   const isWindows = isWindowsUserAgent()
   const isMac = isMacUserAgent()
@@ -145,8 +148,8 @@ export function useSettingsStoreModel() {
   const [scrollbackMode, setScrollbackMode] = useState<'preset' | 'custom'>('preset')
   const [prevScrollbackRows, setPrevScrollbackRows] = useState(settings?.terminalScrollbackRows)
   // Keep import state above sections so remounts cannot close the modal.
-  const terminalConfigImport = useTerminalConfigImport(updateSettings, settings)
-  const warpThemes = useWarpThemeImport(updateSettings, settings)
+  const terminalConfigImport = useTerminalConfigImport(settings)
+  const warpThemes = useWarpThemeImport(settings)
   const [installedFontSuggestions, setInstalledFontSuggestions] = useState<string[]>(
     mergeFontSuggestions([], getFallbackTerminalFonts())
   )
@@ -160,9 +163,14 @@ export function useSettingsStoreModel() {
     () => fontSuggestions.filter((font) => font !== DEFAULT_APP_FONT_FAMILY),
     [fontSuggestions]
   )
-  const [activeSectionId, setActiveSectionId] = useState('general')
+  // A pending target must not start on its own section, or a toggle link would close Settings as it opens.
+  const [activeSectionId, setActiveSectionId] = useState(() =>
+    settingsNavigationTarget ? 'general' : useAppStore.getState().lastSettingsSectionId
+  )
+  useEffect(() => appStoreActions.setLastSettingsSectionId(activeSectionId), [activeSectionId])
   const [generalSubPage, setGeneralSubPage] = useState<GeneralSubPage | null>(null)
   const [mcpServerSubPage, setMcpServerSubPage] = useState<McpServerSubPage | null>(null)
+  const [projectSubPage, setProjectSubPage] = useState<ProjectSettingsSubpage | null>(null)
   const [mountedSectionIds, setMountedSectionIds] = useState<Set<string>>(
     getInitialMountedSectionIds
   )
@@ -217,6 +225,8 @@ export function useSettingsStoreModel() {
     setGeneralSubPage,
     mcpServerSubPage,
     setMcpServerSubPage,
+    projectSubPage,
+    setProjectSubPage,
     settings,
     keybindings,
     updateSettings,
