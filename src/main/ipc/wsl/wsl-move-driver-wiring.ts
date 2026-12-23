@@ -58,6 +58,7 @@ import { inspectPtyProviderProcessForRenderer } from '../../providers/pty/proces
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { mainWindow, mainWindowWebContents } from '../../window/app-window-registry'
 import { sendToMainWindow } from '../../window/app-window-routing'
+import { readWslMoveBlockingChats } from './wsl-move-blocking-chats'
 import { registerWslMoveHandlers } from './wsl-move-handlers'
 import { wslMoveMappedDrivePorts } from './wsl-move-mapped-drive-ports'
 import { registerWslMoveWorktreeRepairHandler } from './wsl-move-worktree-repair-handler'
@@ -159,6 +160,7 @@ export function createWslMoveDriverDeps(
       (await store.statTerminalScrollbackSnapshotSize(
         makeTerminalScrollbackSnapshotRef(tabId, leafId)
       )) ?? 0,
+    chats: (workspaceIds) => readWslMoveBlockingChats(runtime, workspaceIds),
     automationRuns: () => store.listAutomationRuns(),
     dispatches: () =>
       (runtime.getExistingOrchestrationDb()?.listLegacyWorkerTerminalRecoveryRows() ?? []).map(
