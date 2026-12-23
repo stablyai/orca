@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   classifyWorktreeRemovalFailure,
   DIRTY_WORKTREE_REMOVAL_DETAIL,
+  isLockedWorktreeRemovalError,
+  isSubmoduleWorktreeRemovalRefusal,
   RUNNING_AGENT_SESSION_REMOVAL_PREFIX,
   STILL_LIVE_DETAIL_PREFIX,
   SUBMODULE_REMOVAL_REFUSAL,
@@ -60,6 +62,25 @@ describe('structured-session teardown refusal provenance', () => {
       locked: false
     })
     expect(isNestedWorktreeRemovalError(message)).toBe(false)
+  })
+
+  it('keeps a hook’s Git diagnostics out of workspace removal decisions', () => {
+    const output = 'fatal: cannot remove a locked working tree'
+    const message = formatArchiveHookFailure({
+      worktreePath: '/w/feature',
+      outcome: 'exited',
+      exitCode: 128,
+      output: `${output}\n${SUBMODULE_REMOVAL_REFUSAL}\n${NESTED_WORKTREE_REMOVAL_PREFIX} /w/other`
+    })
+    expect(isLockedWorktreeRemovalError(output)).toBe(true)
+    expect(isLockedWorktreeRemovalError(message)).toBe(false)
+    expect(isSubmoduleWorktreeRemovalRefusal(message)).toBe(false)
+    expect(isNestedWorktreeRemovalError(message)).toBe(false)
+    expect(classifyWorktreeRemovalFailure(message, STRICT, null)).toEqual({
+      forceDeleteReason: null,
+      canWaiveArchiveHook: true,
+      locked: false
+    })
   })
 
   it('never selects a session reason from text alone', () => {

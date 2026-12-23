@@ -1,6 +1,9 @@
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { GitWorktreeInfo, Worktree } from '../types'
-import { isArchiveHookRemovalError } from './archive-hook-removal-gate'
+import {
+  ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX,
+  isArchiveHookRemovalError
+} from './archive-hook-removal-gate'
 import type { StructuredSessionTeardownRefusal } from './structured-session-teardown-refusal'
 
 export function unregisteredFolderRefusal(worktreePath: string): Error {
@@ -124,8 +127,11 @@ export const DIRTY_WORKTREE_REMOVAL_DETAIL = 'Worktree has uncommitted or untrac
 export const SUBMODULE_DIRTY_REMOVAL_DETAIL =
   'Worktree has uncommitted or untracked changes, and it contains submodules.'
 
-// Status lines and paths can contain any refusal text. Only the leading verdict selects recovery.
+// Hook output, status lines and paths can quote other refusals. Only the leading verdict selects recovery.
 export function worktreeRemovalDiagnostic(message: string): string {
+  if (message.startsWith(ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX)) {
+    return ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX
+  }
   if (message.startsWith(DIRTY_WORKTREE_REMOVAL_DETAIL)) {
     return DIRTY_WORKTREE_REMOVAL_DETAIL
   }
