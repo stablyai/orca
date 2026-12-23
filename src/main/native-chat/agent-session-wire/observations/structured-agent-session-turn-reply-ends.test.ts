@@ -73,6 +73,8 @@ it('says a reply waits while a sent message may join it, then tells it once the 
   // A late rewrite of the ended row is no second end.
   commit(['a', 'success'])
   observe(['a', 'success'], { owesWork: true })
+  // Nor does a goal that starts meanwhile decide it; the goal's next turn does.
+  observe(['a', 'success'], { goalContinues: true })
   expect(heard).toEqual(['waits:a'])
   commit(['b'])
   observe(['b'], { goalContinues: true })
