@@ -3,11 +3,12 @@
 // Cloud's stream to disk. Neither passes through the host as bytes, and Orca sets no size cap.
 import { randomUUID } from 'node:crypto'
 import { createReadStream, openAsBlob } from 'node:fs'
-import { open, realpath, stat, unlink, type FileHandle } from 'node:fs/promises'
+import { open, readFile, realpath, stat, unlink, type FileHandle } from 'node:fs/promises'
 import { basename, extname, resolve } from 'node:path'
 import { isCommittedAgentSessionAttachmentPath } from '../../shared/agent-session/agent-session-attachments'
 import { escapeWindowsDeviceName } from '../../shared/browser/downloads/browser-download-filename'
 import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
+import { isSlackHtmlUpload, slackHtmlUploadBytes } from '../../shared/connectors/slack-html-upload'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
 import { getWslCallerDistro, toWslCallerPath } from '../hosts/wsl-caller-distro'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -73,7 +74,8 @@ const UPLOAD_CONTENT_TYPES: Readonly<Record<string, string>> = {
   '.htm': 'text/html'
 }
 
-/** The file's bytes to the source's upload URL, read from disk as they go; the URL itself is the
+/** The file's bytes to the source's upload URL, read from disk as they go (an HTML page's first pass
+ *  through slackHtmlUploadBytes); the URL itself is the
  *  credential, so nothing else is sent. A file that changed size since staging is refused, as the
  *  slot was cut for the old size. */
 export async function uploadFile(
@@ -82,7 +84,13 @@ export async function uploadFile(
   request: Fetch = (input, init) => fetch(input, init)
 ): Promise<void> {
   const type = UPLOAD_CONTENT_TYPES[extname(file.name).toLowerCase()]
-  const blob = await openAsBlob(file.path, type ? { type } : undefined)
+  const options = type ? { type } : undefined
+  const blob = isSlackHtmlUpload(file)
+    ? new Blob(
+        [new Uint8Array(slackHtmlUploadBytes(file.name, await readFile(file.path)))],
+        options
+      )
+    : await openAsBlob(file.path, options)
   if (blob.size !== file.size) {
     throw new RuntimeClientError(
       'invalid_argument',

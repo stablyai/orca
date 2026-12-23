@@ -1,5 +1,5 @@
 import { createServer, type IncomingHttpHeaders } from 'node:http'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -69,6 +69,13 @@ describe('uploadFile', () => {
     expect(sent.headers['content-type']).toBeUndefined()
     expect(sent.body.equals(bytes)).toBe(true)
   })
+})
+
+it('sends an HTML page as Slack reads it and leaves the file on disk as it was', async () => {
+  const page = '<style>\n.text{}\n</style>'
+  const sent = await upload('styled.html', Buffer.from(page))
+  expect(sent.body.toString()).toBe('<style> .text{}\n</style>')
+  expect(await readFile(join(dir, 'styled.html'), 'utf8')).toBe(page)
 })
 
 describe('localFile from a shell that set ORCA_CLI_CWD', () => {

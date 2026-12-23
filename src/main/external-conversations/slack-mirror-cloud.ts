@@ -15,6 +15,7 @@ import {
   type SlackMirrorPostBody,
   type SlackMirrorTypist
 } from '../../shared/connectors/connector-slack-mirror-contract'
+import { slackHtmlUploadBytes } from '../../shared/connectors/slack-html-upload'
 import type { ConnectorConversation } from '../../shared/connectors/connector-cloud-contract'
 import type { ConnectorResult } from '../connector-cloud/connector-cloud-request'
 import type { ConnectorTransport } from '../connector-cloud/connector-machine'
@@ -176,7 +177,10 @@ async function stageFiles(
       clientMessageId,
       fileId,
       conversation,
-      file: { name: sliceAtCodeUnitLimit(basename(path), 255), data: bytes.toString('base64') }
+      file: {
+        name: sliceAtCodeUnitLimit(basename(path), 255),
+        data: slackHtmlUploadBytes(basename(path), bytes).toString('base64')
+      }
     }
     const staged = await slackMirrorCall(call, 'files', body)
     if (!staged.ok) {
