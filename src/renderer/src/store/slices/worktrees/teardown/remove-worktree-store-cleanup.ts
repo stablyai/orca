@@ -13,6 +13,7 @@ import { removeWorkspaceUnreadState } from '../../workspace-attention/workspace-
 import { retireWorkspaceActivityStamps } from '../session/workspace-activity-stamps'
 import { removeWorktreeLayout } from '../../tabs/worktree-layout-lifecycle'
 import { omitSleepingAgentSessionsForWorktrees } from './sleeping-agent-session-omission'
+import type { WorktreeSurfaceIds } from './removed-worktree-surface-ids'
 import {
   noticeRemovedUnsavedFiles,
   type ConfirmedUnsavedDiscards
@@ -24,7 +25,8 @@ export function applyRemoveWorktreeSuccessState(
   worktreeId: string,
   tabIds: Set<string>,
   executionHostId?: ExecutionHostId,
-  confirmedDiscards?: ConfirmedUnsavedDiscards
+  confirmedDiscards?: ConfirmedUnsavedDiscards,
+  dropped?: WorktreeSurfaceIds
 ): void {
   // Clear module caches outside store state; reused IDs must re-arm ambiguity warnings.
   forgetAmbiguousOwnerWarnings([worktreeId])
@@ -63,6 +65,11 @@ export function applyRemoveWorktreeSuccessState(
     }
     const editorBufferKeepRequest = noticeRemovedUnsavedFiles(s, removedFileIds, confirmedDiscards)
     const omitByFileId = <T>(m: Record<string, T> | undefined) => omitRecordKeys(m, removedFileIds)
+    // Dropped files never reach the draft or notice paths above: only their view state goes.
+    const viewFileIds = new Set([...removedFileIds, ...(dropped?.fileIds ?? [])])
+    const omitByViewFileId = <T>(m: Record<string, T> | undefined) => omitRecordKeys(m, viewFileIds)
+    const omitByPageId = <T>(m: Record<string, T> | undefined) =>
+      omitRecordKeys(m, dropped?.pageIds ?? [])
     const activeFileCleared = s.activeFileId
       ? s.openFiles.some((f) => f.id === s.activeFileId && f.worktreeId === worktreeId)
       : false
@@ -102,6 +109,16 @@ export function applyRemoveWorktreeSuccessState(
       expandedPaneByTabId: omitByTabId(s.expandedPaneByTabId),
       canExpandPaneByTabId: omitByTabId(s.canExpandPaneByTabId),
       cacheTimerByKey: omitByPaneKey(s.cacheTimerByKey),
+      paneForegroundAgentByPaneKey: omitByPaneKey(s.paneForegroundAgentByPaneKey),
+      unreadTerminalTabs: omitByTabId(s.unreadTerminalTabs),
+      lastKnownRelayPtyIdByTabId: omitByTabId(s.lastKnownRelayPtyIdByTabId),
+      browserAnnotationsByPageId: omitByPageId(s.browserAnnotationsByPageId),
+      browserAnnotationMarkerIdsByPageId: omitByPageId(s.browserAnnotationMarkerIdsByPageId),
+      browserAudiblePageIds: omitByPageId(s.browserAudiblePageIds),
+      recentlyClosedBrowserPagesByWorkspace: omitRecordKeys(
+        s.recentlyClosedBrowserPagesByWorkspace,
+        dropped?.browserWorkspaceIds ?? []
+      ),
       deleteStateByWorktreeId: removeDeleteStatesForWorktreeIds(
         s.deleteStateByWorktreeId,
         new Set(worktreeIds)
@@ -124,12 +141,12 @@ export function applyRemoveWorktreeSuccessState(
       rightSidebarExplorerViewByWorktree: omitByWorktree(s.rightSidebarExplorerViewByWorktree),
       pendingReconnectTabByWorktree: omitByWorktree(s.pendingReconnectTabByWorktree),
       editorDrafts: omitByFileId(s.editorDrafts),
-      markdownViewMode: omitByFileId(s.markdownViewMode),
-      markdownRichModeSizeOverride: omitByFileId(s.markdownRichModeSizeOverride),
-      editorViewMode: omitByFileId(s.editorViewMode),
-      markdownFrontmatterVisible: omitByFileId(s.markdownFrontmatterVisible),
-      markdownTableOfContentsVisible: omitByFileId(s.markdownTableOfContentsVisible),
-      editorCursorLine: omitByFileId(s.editorCursorLine),
+      markdownViewMode: omitByViewFileId(s.markdownViewMode),
+      markdownRichModeSizeOverride: omitByViewFileId(s.markdownRichModeSizeOverride),
+      editorViewMode: omitByViewFileId(s.editorViewMode),
+      markdownFrontmatterVisible: omitByViewFileId(s.markdownFrontmatterVisible),
+      markdownTableOfContentsVisible: omitByViewFileId(s.markdownTableOfContentsVisible),
+      editorCursorLine: omitByViewFileId(s.editorCursorLine),
       explorerDisplayRootByWorktree: omitByWorktree(s.explorerDisplayRootByWorktree),
       showDotfilesByWorktree: omitByWorktree(s.showDotfilesByWorktree),
       gitGraphFiltersByWorktree: omitByWorktree(s.gitGraphFiltersByWorktree ?? {}),

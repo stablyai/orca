@@ -3,6 +3,11 @@ import { captureWorktreeTerminalNoticeRemoval } from '../../../terminals/retirem
 import type { TerminalTabRetirementState } from '../../../terminals/retirement/terminal-tab-retirement'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
+  captureWorktreeSurfaceIds,
+  type WorktreeSurfaceIds,
+  type WorktreeSurfaceState
+} from './removed-worktree-surface-ids'
+import {
   captureWorkspaceChatDraftKeys,
   deleteWorkspaceChatDraftOwners,
   type WorkspaceChatDraftKeys
@@ -14,10 +19,11 @@ export type WorktreeStateBeforeRemoval = {
   readonly terminalNotices: readonly TerminalNoticeLifetime[]
   readonly terminalPtyIds: readonly string[]
   readonly chatDraftKeys: WorkspaceChatDraftKeys
+  readonly surfaceIds: WorktreeSurfaceIds
 }
 
 export function captureWorktreeStateBeforeRemoval(
-  state: TerminalTabRetirementState,
+  state: TerminalTabRetirementState & WorktreeSurfaceState,
   worktreeId: string,
   executionHostId: ExecutionHostId | undefined
 ): WorktreeStateBeforeRemoval {
@@ -28,7 +34,8 @@ export function captureWorktreeStateBeforeRemoval(
     ),
     chatDraftKeys: captureWorkspaceChatDraftKeys(state, [
       { workspaceId: worktreeId, executionHostId }
-    ])
+    ]),
+    surfaceIds: captureWorktreeSurfaceIds(state, worktreeId)
   }
 }
 
