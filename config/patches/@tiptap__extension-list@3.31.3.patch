@@ -1,5 +1,5 @@
 diff --git a/dist/index.cjs b/dist/index.cjs
-index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..f82dec9b206b568592fd59e35dc363966e56bbe5 100644
+index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..9130646d825b678914b8a235a5319788262f5e5b 100644
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
 @@ -245,10 +245,9 @@ const ROMAN_NUMERALS = [
@@ -38,84 +38,68 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..f82dec9b206b568592fd59e35dc36396
  				nextLineIndex += 1;
  			} else {
  				if (sawBlankLine || interruptsLazyContinuation(nextLine)) break;
-@@ -851,12 +850,17 @@ function collectOrderedListItems(lines) {
- 				nextLineIndex += 1;
- 			}
- 		}
-+		// Orca patch: paragraph lines lose all indent; block lines are cut by one shared amount so code keeps its nesting.
-+		const { paragraphLines, blockLines } = splitItemContent(itemContentLines);
-+		const leadingWidth = (text) => text.length - text.trimStart().length;
-+		const blockIndent = blockLines.reduce((shared, text) => Math.min(shared, leadingWidth(text) || shared), indentLevel + marker.length + 2);
-+		const contentLines = [...paragraphLines.map((text) => text.trimStart()), ...blockLines.map((text) => text.slice(Math.min(leadingWidth(text), blockIndent)))];
- 		listItems.push({
- 			indent: indentLevel,
- 			number: itemNumber,
- 			type: markerType,
--			content: itemContentLines.join("\n").trim(),
--			contentLines: itemContentLines,
-+			content: contentLines.join("\n").trim(),
-+			contentLines,
- 			raw: itemLines.join("\n")
- 		});
- 		consumed = nextLineIndex;
-@@ -897,6 +901,64 @@ function parsePlainTextOrderedListPaste(text) {
+@@ -897,6 +896,68 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
  /**
-+* Orca patch: marker columns are counted without the delimiter, so trim() left later sibling tasks indented and
-+* parseIndentedBlocks cut into them. Dedent by the first task; a task one column deeper is a sibling, and other
-+* text at or within the first task's column stays nested under the task above until paragraph text follows a blank
-+* line. Other blocks stay even after a blank line, because the editor writes none before them. A fenced block moves
-+* as one unit; a delimiter 4 or more columns past the content of the list item above it opens no fence.
++* Orca patch: cut an item's block lines by the first one's indent, so nested code keeps its shape. A shallower list
++* item lowers the cut for the lines it owns. A closed fence moves with its opener until a shallower list item; a
++* delimiter 4 or more columns past the content of the list item above it opens no fence.
++* When the block starts with a task, a task one column deeper is a sibling, and other text at or within the first
++* task's column stays nested under the task above until paragraph text follows a blank line. Other blocks stay even
++* after a blank line, because the editor writes none before them.
 +*/
-+function dedentOrderedItemTaskBlock(blockLines) {
++function dedentOrderedItemBlock(blockLines) {
++	const listItemPattern = /^\s*(?:[-+*]|\d+[.)])\s+/;
 +	const isTaskLine = (line) => /^\s*[-+*]\s+\[[ xX]\][^\S\r\n]/.test(line);
 +	const leadingWidth = (line) => line.length - line.trimStart().length;
++	const closesFence = (line, marker) => {
++		const text = line.trim();
++		return text.length >= marker.length && text === marker[0].repeat(text.length);
++	};
 +	const firstIndex = blockLines.findIndex((line) => line.trim() !== "");
-+	if (firstIndex === -1 || !isTaskLine(blockLines[firstIndex])) return null;
-+	const firstIndent = leadingWidth(blockLines[firstIndex]);
++	if (firstIndex === -1) return "";
++	const lines = blockLines.slice(firstIndex);
++	const startsWithTask = isTaskLine(lines[0]);
++	const lastCloser = {
++		"`": lines.findLastIndex((line) => closesFence(line, "```")),
++		"~": lines.findLastIndex((line) => closesFence(line, "~~~"))
++	};
++	let baseIndent = leadingWidth(lines[0]);
 +	let sawBlank = false;
 +	let leftTask = false;
-+	let fence = null;
-+	let fenceIndent = 0;
-+	let fenceOutputIndent = 0;
 +	let contentIndent = 0;
-+	const trackListItem = (text) => {
-+		const item = text.match(/^\s*(?:[-+*]|\d+[.)])\s+/);
-+		if (item) contentIndent = item[0].length;
-+		return text;
-+	};
-+	return blockLines.slice(firstIndex).map((line) => {
-+		if (fence) {
-+			const closing = line.trim();
-+			if (leadingWidth(line) - fenceIndent < 4 && closing.length >= fence.length && closing === fence[0].repeat(closing.length)) fence = null;
-+			return line.trim() === "" ? "" : " ".repeat(fenceOutputIndent) + line.slice(Math.min(leadingWidth(line), fenceIndent));
-+		}
++	let fence = null;
++	return lines.map((line, index) => {
 +		if (line.trim() === "") {
-+			sawBlank = true;
++			sawBlank ||= !fence;
 +			return "";
 +		}
 +		const indent = leadingWidth(line);
-+		const depth = indent - firstIndent;
-+		if (isTaskLine(line)) {
++		const isListItem = listItemPattern.test(line);
++		if (fence && isListItem && indent < fence.indent) fence = null;
++		if (fence) {
++			const out = " ".repeat(fence.outputIndent) + line.slice(Math.min(indent, fence.indent));
++			if (indent - fence.indent < 4 && closesFence(line, fence.marker)) fence = null;
++			return out;
++		}
++		if (isListItem) baseIndent = Math.min(baseIndent, indent);
++		const depth = indent - baseIndent;
++		let out = line.slice(Math.min(indent, baseIndent));
++		if (startsWithTask && isTaskLine(line)) {
 +			sawBlank = false;
 +			leftTask = false;
-+			return trackListItem(depth === 1 ? line.trimStart() : line.slice(Math.min(indent, firstIndent)));
++			if (depth === 1) out = line.trimStart();
++		} else if (startsWithTask && depth > 0) {
++			if (depth === 1) out = ` ${out}`;
++		} else if (startsWithTask) {
++			if (sawBlank && !isBlockContentLine(line) && !PARAGRAPH_INTERRUPTERS.thematicBreak.test(out)) leftTask = true;
++			if (!leftTask) out = `  ${out}`;
 +		}
-+		const opener = line.match(/^\s*(`{3,}(?=[^`]*$)|~{3,})/);
-+		let out;
-+		if (depth > 0) out = depth === 1 ? ` ${line.slice(firstIndent)}` : line.slice(firstIndent);
-+		else {
-+			const isParagraphText = !isBlockContentLine(line) && !PARAGRAPH_INTERRUPTERS.thematicBreak.test(line.trim());
-+			if (sawBlank && isParagraphText && (depth === 0 || indent === 0)) leftTask = true;
-+			out = leftTask ? line.trimStart() : `  ${line.trimStart()}`;
-+		}
-+		trackListItem(out);
-+		if (opener && leadingWidth(out) - contentIndent < 4) {
-+			fence = opener[1];
-+			fenceIndent = indent;
-+			fenceOutputIndent = leadingWidth(out);
-+		}
++		if (isListItem) contentIndent = out.match(listItemPattern)[0].length;
++		const marker = out.match(/^\s*(`{3,}(?=[^`]*$)|~{3,})/)?.[1];
++		const outputIndent = leadingWidth(out);
++		if (marker && outputIndent - contentIndent < 4 && index < lastCloser[marker[0]]) fence = { marker, indent, outputIndent };
 +		return out;
 +	}).join("\n").trimEnd();
 +}
@@ -123,7 +107,7 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..f82dec9b206b568592fd59e35dc36396
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -911,7 +973,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -911,16 +972,17 @@ function buildNestedStructure(items, baseIndent, lexer) {
  	let currentIndex = 0;
  	while (currentIndex < items.length) {
  		const item = items[currentIndex];
@@ -131,18 +115,20 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..f82dec9b206b568592fd59e35dc36396
 +		// Orca patch: keep shallower siblings in right-aligned lists; drop when upstream fixes #8445.
 +		if (item.indent <= baseIndent) {
  			const { paragraphLines, blockLines } = splitItemContent(item.contentLines);
- 			const mainText = paragraphLines.join("\n").trim();
+-			const mainText = paragraphLines.join("\n").trim();
++			const mainText = paragraphLines.map((text) => text.trimStart()).join("\n").trim();
  			const tokens = [];
-@@ -920,7 +983,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+ 			if (mainText) tokens.push({
+ 				type: "paragraph",
  				raw: mainText,
  				tokens: lexer.inlineTokens(mainText)
  			});
 -			const additionalContent = blockLines.join("\n").trim();
-+			const additionalContent = dedentOrderedItemTaskBlock(blockLines) ?? blockLines.join("\n").trim();
++			const additionalContent = dedentOrderedItemBlock(blockLines);
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
  				tokens.push(...blockTokens);
-@@ -932,7 +995,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -932,7 +994,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				lookAheadIndex += 1;
  			}
  			if (nestedItems.length > 0) {
@@ -151,7 +137,7 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..f82dec9b206b568592fd59e35dc36396
  				tokens.push({
  					type: "list",
  					ordered: true,
-@@ -1076,7 +1139,8 @@ const OrderedList = _tiptap_core.Node.create({
+@@ -1076,7 +1138,8 @@ const OrderedList = _tiptap_core.Node.create({
  	markdownTokenName: "list",
  	parseMarkdown: (token, helpers) => {
  		if (token.type !== "list" || !token.ordered) return [];
@@ -161,7 +147,7 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..f82dec9b206b568592fd59e35dc36396
  		const typeValue = token.typeMarker;
  		const content = token.items ? parseListItems(token.items, helpers) : [];
  		const attrs = {};
-@@ -1110,7 +1174,8 @@ const OrderedList = _tiptap_core.Node.create({
+@@ -1110,7 +1173,8 @@ const OrderedList = _tiptap_core.Node.create({
  			return {
  				type: "list",
  				ordered: true,
@@ -172,7 +158,7 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..f82dec9b206b568592fd59e35dc36396
  				items,
  				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/index.js b/dist/index.js
-index 1fa29e72a755ce527b1840765bbe44e80df38c3d..1db615d1b474cc122d15042b7fefa078a51bffa2 100644
+index 1fa29e72a755ce527b1840765bbe44e80df38c3d..883d5e7d2a06522152c219de9e195246763b150d 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -233,10 +233,9 @@ const ROMAN_NUMERALS = [
@@ -211,84 +197,68 @@ index 1fa29e72a755ce527b1840765bbe44e80df38c3d..1db615d1b474cc122d15042b7fefa078
  				nextLineIndex += 1;
  			} else {
  				if (sawBlankLine || interruptsLazyContinuation(nextLine)) break;
-@@ -839,12 +838,17 @@ function collectOrderedListItems(lines) {
- 				nextLineIndex += 1;
- 			}
- 		}
-+		// Orca patch: paragraph lines lose all indent; block lines are cut by one shared amount so code keeps its nesting.
-+		const { paragraphLines, blockLines } = splitItemContent(itemContentLines);
-+		const leadingWidth = (text) => text.length - text.trimStart().length;
-+		const blockIndent = blockLines.reduce((shared, text) => Math.min(shared, leadingWidth(text) || shared), indentLevel + marker.length + 2);
-+		const contentLines = [...paragraphLines.map((text) => text.trimStart()), ...blockLines.map((text) => text.slice(Math.min(leadingWidth(text), blockIndent)))];
- 		listItems.push({
- 			indent: indentLevel,
- 			number: itemNumber,
- 			type: markerType,
--			content: itemContentLines.join("\n").trim(),
--			contentLines: itemContentLines,
-+			content: contentLines.join("\n").trim(),
-+			contentLines,
- 			raw: itemLines.join("\n")
- 		});
- 		consumed = nextLineIndex;
-@@ -885,6 +889,64 @@ function parsePlainTextOrderedListPaste(text) {
+@@ -885,6 +884,68 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
  /**
-+* Orca patch: marker columns are counted without the delimiter, so trim() left later sibling tasks indented and
-+* parseIndentedBlocks cut into them. Dedent by the first task; a task one column deeper is a sibling, and other
-+* text at or within the first task's column stays nested under the task above until paragraph text follows a blank
-+* line. Other blocks stay even after a blank line, because the editor writes none before them. A fenced block moves
-+* as one unit; a delimiter 4 or more columns past the content of the list item above it opens no fence.
++* Orca patch: cut an item's block lines by the first one's indent, so nested code keeps its shape. A shallower list
++* item lowers the cut for the lines it owns. A closed fence moves with its opener until a shallower list item; a
++* delimiter 4 or more columns past the content of the list item above it opens no fence.
++* When the block starts with a task, a task one column deeper is a sibling, and other text at or within the first
++* task's column stays nested under the task above until paragraph text follows a blank line. Other blocks stay even
++* after a blank line, because the editor writes none before them.
 +*/
-+function dedentOrderedItemTaskBlock(blockLines) {
++function dedentOrderedItemBlock(blockLines) {
++	const listItemPattern = /^\s*(?:[-+*]|\d+[.)])\s+/;
 +	const isTaskLine = (line) => /^\s*[-+*]\s+\[[ xX]\][^\S\r\n]/.test(line);
 +	const leadingWidth = (line) => line.length - line.trimStart().length;
++	const closesFence = (line, marker) => {
++		const text = line.trim();
++		return text.length >= marker.length && text === marker[0].repeat(text.length);
++	};
 +	const firstIndex = blockLines.findIndex((line) => line.trim() !== "");
-+	if (firstIndex === -1 || !isTaskLine(blockLines[firstIndex])) return null;
-+	const firstIndent = leadingWidth(blockLines[firstIndex]);
++	if (firstIndex === -1) return "";
++	const lines = blockLines.slice(firstIndex);
++	const startsWithTask = isTaskLine(lines[0]);
++	const lastCloser = {
++		"`": lines.findLastIndex((line) => closesFence(line, "```")),
++		"~": lines.findLastIndex((line) => closesFence(line, "~~~"))
++	};
++	let baseIndent = leadingWidth(lines[0]);
 +	let sawBlank = false;
 +	let leftTask = false;
-+	let fence = null;
-+	let fenceIndent = 0;
-+	let fenceOutputIndent = 0;
 +	let contentIndent = 0;
-+	const trackListItem = (text) => {
-+		const item = text.match(/^\s*(?:[-+*]|\d+[.)])\s+/);
-+		if (item) contentIndent = item[0].length;
-+		return text;
-+	};
-+	return blockLines.slice(firstIndex).map((line) => {
-+		if (fence) {
-+			const closing = line.trim();
-+			if (leadingWidth(line) - fenceIndent < 4 && closing.length >= fence.length && closing === fence[0].repeat(closing.length)) fence = null;
-+			return line.trim() === "" ? "" : " ".repeat(fenceOutputIndent) + line.slice(Math.min(leadingWidth(line), fenceIndent));
-+		}
++	let fence = null;
++	return lines.map((line, index) => {
 +		if (line.trim() === "") {
-+			sawBlank = true;
++			sawBlank ||= !fence;
 +			return "";
 +		}
 +		const indent = leadingWidth(line);
-+		const depth = indent - firstIndent;
-+		if (isTaskLine(line)) {
++		const isListItem = listItemPattern.test(line);
++		if (fence && isListItem && indent < fence.indent) fence = null;
++		if (fence) {
++			const out = " ".repeat(fence.outputIndent) + line.slice(Math.min(indent, fence.indent));
++			if (indent - fence.indent < 4 && closesFence(line, fence.marker)) fence = null;
++			return out;
++		}
++		if (isListItem) baseIndent = Math.min(baseIndent, indent);
++		const depth = indent - baseIndent;
++		let out = line.slice(Math.min(indent, baseIndent));
++		if (startsWithTask && isTaskLine(line)) {
 +			sawBlank = false;
 +			leftTask = false;
-+			return trackListItem(depth === 1 ? line.trimStart() : line.slice(Math.min(indent, firstIndent)));
++			if (depth === 1) out = line.trimStart();
++		} else if (startsWithTask && depth > 0) {
++			if (depth === 1) out = ` ${out}`;
++		} else if (startsWithTask) {
++			if (sawBlank && !isBlockContentLine(line) && !PARAGRAPH_INTERRUPTERS.thematicBreak.test(out)) leftTask = true;
++			if (!leftTask) out = `  ${out}`;
 +		}
-+		const opener = line.match(/^\s*(`{3,}(?=[^`]*$)|~{3,})/);
-+		let out;
-+		if (depth > 0) out = depth === 1 ? ` ${line.slice(firstIndent)}` : line.slice(firstIndent);
-+		else {
-+			const isParagraphText = !isBlockContentLine(line) && !PARAGRAPH_INTERRUPTERS.thematicBreak.test(line.trim());
-+			if (sawBlank && isParagraphText && (depth === 0 || indent === 0)) leftTask = true;
-+			out = leftTask ? line.trimStart() : `  ${line.trimStart()}`;
-+		}
-+		trackListItem(out);
-+		if (opener && leadingWidth(out) - contentIndent < 4) {
-+			fence = opener[1];
-+			fenceIndent = indent;
-+			fenceOutputIndent = leadingWidth(out);
-+		}
++		if (isListItem) contentIndent = out.match(listItemPattern)[0].length;
++		const marker = out.match(/^\s*(`{3,}(?=[^`]*$)|~{3,})/)?.[1];
++		const outputIndent = leadingWidth(out);
++		if (marker && outputIndent - contentIndent < 4 && index < lastCloser[marker[0]]) fence = { marker, indent, outputIndent };
 +		return out;
 +	}).join("\n").trimEnd();
 +}
@@ -296,7 +266,7 @@ index 1fa29e72a755ce527b1840765bbe44e80df38c3d..1db615d1b474cc122d15042b7fefa078
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -899,7 +961,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -899,16 +960,17 @@ function buildNestedStructure(items, baseIndent, lexer) {
  	let currentIndex = 0;
  	while (currentIndex < items.length) {
  		const item = items[currentIndex];
@@ -304,18 +274,20 @@ index 1fa29e72a755ce527b1840765bbe44e80df38c3d..1db615d1b474cc122d15042b7fefa078
 +		// Orca patch: keep shallower siblings in right-aligned lists; drop when upstream fixes #8445.
 +		if (item.indent <= baseIndent) {
  			const { paragraphLines, blockLines } = splitItemContent(item.contentLines);
- 			const mainText = paragraphLines.join("\n").trim();
+-			const mainText = paragraphLines.join("\n").trim();
++			const mainText = paragraphLines.map((text) => text.trimStart()).join("\n").trim();
  			const tokens = [];
-@@ -908,7 +971,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+ 			if (mainText) tokens.push({
+ 				type: "paragraph",
  				raw: mainText,
  				tokens: lexer.inlineTokens(mainText)
  			});
 -			const additionalContent = blockLines.join("\n").trim();
-+			const additionalContent = dedentOrderedItemTaskBlock(blockLines) ?? blockLines.join("\n").trim();
++			const additionalContent = dedentOrderedItemBlock(blockLines);
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
  				tokens.push(...blockTokens);
-@@ -920,7 +983,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -920,7 +982,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				lookAheadIndex += 1;
  			}
  			if (nestedItems.length > 0) {
@@ -324,7 +296,7 @@ index 1fa29e72a755ce527b1840765bbe44e80df38c3d..1db615d1b474cc122d15042b7fefa078
  				tokens.push({
  					type: "list",
  					ordered: true,
-@@ -1064,7 +1127,8 @@ const OrderedList = Node.create({
+@@ -1064,7 +1126,8 @@ const OrderedList = Node.create({
  	markdownTokenName: "list",
  	parseMarkdown: (token, helpers) => {
  		if (token.type !== "list" || !token.ordered) return [];
@@ -334,7 +306,7 @@ index 1fa29e72a755ce527b1840765bbe44e80df38c3d..1db615d1b474cc122d15042b7fefa078
  		const typeValue = token.typeMarker;
  		const content = token.items ? parseListItems(token.items, helpers) : [];
  		const attrs = {};
-@@ -1098,7 +1162,8 @@ const OrderedList = Node.create({
+@@ -1098,7 +1161,8 @@ const OrderedList = Node.create({
  			return {
  				type: "list",
  				ordered: true,
@@ -375,7 +347,7 @@ index 5d9fdc2674d8da66d895e843565c48c3ea61d62a..37f3cc98cab285b79adef2d26d6e39a7
  			}
  			return "- ";
 diff --git a/dist/kit/index.cjs b/dist/kit/index.cjs
-index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..aefdd58fa6b38e1c0519dc9ec09522f4446d40a3 100644
+index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..0a367f21a5f9afc487ff2f640dbe100b2d2339fe 100644
 --- a/dist/kit/index.cjs
 +++ b/dist/kit/index.cjs
 @@ -233,10 +233,9 @@ const ROMAN_NUMERALS = [
@@ -414,84 +386,68 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..aefdd58fa6b38e1c0519dc9ec09522f4
  				nextLineIndex += 1;
  			} else {
  				if (sawBlankLine || interruptsLazyContinuation(nextLine)) break;
-@@ -793,12 +792,17 @@ function collectOrderedListItems(lines) {
- 				nextLineIndex += 1;
- 			}
- 		}
-+		// Orca patch: paragraph lines lose all indent; block lines are cut by one shared amount so code keeps its nesting.
-+		const { paragraphLines, blockLines } = splitItemContent(itemContentLines);
-+		const leadingWidth = (text) => text.length - text.trimStart().length;
-+		const blockIndent = blockLines.reduce((shared, text) => Math.min(shared, leadingWidth(text) || shared), indentLevel + marker.length + 2);
-+		const contentLines = [...paragraphLines.map((text) => text.trimStart()), ...blockLines.map((text) => text.slice(Math.min(leadingWidth(text), blockIndent)))];
- 		listItems.push({
- 			indent: indentLevel,
- 			number: itemNumber,
- 			type: markerType,
--			content: itemContentLines.join("\n").trim(),
--			contentLines: itemContentLines,
-+			content: contentLines.join("\n").trim(),
-+			contentLines,
- 			raw: itemLines.join("\n")
- 		});
- 		consumed = nextLineIndex;
-@@ -839,6 +843,64 @@ function parsePlainTextOrderedListPaste(text) {
+@@ -839,6 +838,68 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
  /**
-+* Orca patch: marker columns are counted without the delimiter, so trim() left later sibling tasks indented and
-+* parseIndentedBlocks cut into them. Dedent by the first task; a task one column deeper is a sibling, and other
-+* text at or within the first task's column stays nested under the task above until paragraph text follows a blank
-+* line. Other blocks stay even after a blank line, because the editor writes none before them. A fenced block moves
-+* as one unit; a delimiter 4 or more columns past the content of the list item above it opens no fence.
++* Orca patch: cut an item's block lines by the first one's indent, so nested code keeps its shape. A shallower list
++* item lowers the cut for the lines it owns. A closed fence moves with its opener until a shallower list item; a
++* delimiter 4 or more columns past the content of the list item above it opens no fence.
++* When the block starts with a task, a task one column deeper is a sibling, and other text at or within the first
++* task's column stays nested under the task above until paragraph text follows a blank line. Other blocks stay even
++* after a blank line, because the editor writes none before them.
 +*/
-+function dedentOrderedItemTaskBlock(blockLines) {
++function dedentOrderedItemBlock(blockLines) {
++	const listItemPattern = /^\s*(?:[-+*]|\d+[.)])\s+/;
 +	const isTaskLine = (line) => /^\s*[-+*]\s+\[[ xX]\][^\S\r\n]/.test(line);
 +	const leadingWidth = (line) => line.length - line.trimStart().length;
++	const closesFence = (line, marker) => {
++		const text = line.trim();
++		return text.length >= marker.length && text === marker[0].repeat(text.length);
++	};
 +	const firstIndex = blockLines.findIndex((line) => line.trim() !== "");
-+	if (firstIndex === -1 || !isTaskLine(blockLines[firstIndex])) return null;
-+	const firstIndent = leadingWidth(blockLines[firstIndex]);
++	if (firstIndex === -1) return "";
++	const lines = blockLines.slice(firstIndex);
++	const startsWithTask = isTaskLine(lines[0]);
++	const lastCloser = {
++		"`": lines.findLastIndex((line) => closesFence(line, "```")),
++		"~": lines.findLastIndex((line) => closesFence(line, "~~~"))
++	};
++	let baseIndent = leadingWidth(lines[0]);
 +	let sawBlank = false;
 +	let leftTask = false;
-+	let fence = null;
-+	let fenceIndent = 0;
-+	let fenceOutputIndent = 0;
 +	let contentIndent = 0;
-+	const trackListItem = (text) => {
-+		const item = text.match(/^\s*(?:[-+*]|\d+[.)])\s+/);
-+		if (item) contentIndent = item[0].length;
-+		return text;
-+	};
-+	return blockLines.slice(firstIndex).map((line) => {
-+		if (fence) {
-+			const closing = line.trim();
-+			if (leadingWidth(line) - fenceIndent < 4 && closing.length >= fence.length && closing === fence[0].repeat(closing.length)) fence = null;
-+			return line.trim() === "" ? "" : " ".repeat(fenceOutputIndent) + line.slice(Math.min(leadingWidth(line), fenceIndent));
-+		}
++	let fence = null;
++	return lines.map((line, index) => {
 +		if (line.trim() === "") {
-+			sawBlank = true;
++			sawBlank ||= !fence;
 +			return "";
 +		}
 +		const indent = leadingWidth(line);
-+		const depth = indent - firstIndent;
-+		if (isTaskLine(line)) {
++		const isListItem = listItemPattern.test(line);
++		if (fence && isListItem && indent < fence.indent) fence = null;
++		if (fence) {
++			const out = " ".repeat(fence.outputIndent) + line.slice(Math.min(indent, fence.indent));
++			if (indent - fence.indent < 4 && closesFence(line, fence.marker)) fence = null;
++			return out;
++		}
++		if (isListItem) baseIndent = Math.min(baseIndent, indent);
++		const depth = indent - baseIndent;
++		let out = line.slice(Math.min(indent, baseIndent));
++		if (startsWithTask && isTaskLine(line)) {
 +			sawBlank = false;
 +			leftTask = false;
-+			return trackListItem(depth === 1 ? line.trimStart() : line.slice(Math.min(indent, firstIndent)));
++			if (depth === 1) out = line.trimStart();
++		} else if (startsWithTask && depth > 0) {
++			if (depth === 1) out = ` ${out}`;
++		} else if (startsWithTask) {
++			if (sawBlank && !isBlockContentLine(line) && !PARAGRAPH_INTERRUPTERS.thematicBreak.test(out)) leftTask = true;
++			if (!leftTask) out = `  ${out}`;
 +		}
-+		const opener = line.match(/^\s*(`{3,}(?=[^`]*$)|~{3,})/);
-+		let out;
-+		if (depth > 0) out = depth === 1 ? ` ${line.slice(firstIndent)}` : line.slice(firstIndent);
-+		else {
-+			const isParagraphText = !isBlockContentLine(line) && !PARAGRAPH_INTERRUPTERS.thematicBreak.test(line.trim());
-+			if (sawBlank && isParagraphText && (depth === 0 || indent === 0)) leftTask = true;
-+			out = leftTask ? line.trimStart() : `  ${line.trimStart()}`;
-+		}
-+		trackListItem(out);
-+		if (opener && leadingWidth(out) - contentIndent < 4) {
-+			fence = opener[1];
-+			fenceIndent = indent;
-+			fenceOutputIndent = leadingWidth(out);
-+		}
++		if (isListItem) contentIndent = out.match(listItemPattern)[0].length;
++		const marker = out.match(/^\s*(`{3,}(?=[^`]*$)|~{3,})/)?.[1];
++		const outputIndent = leadingWidth(out);
++		if (marker && outputIndent - contentIndent < 4 && index < lastCloser[marker[0]]) fence = { marker, indent, outputIndent };
 +		return out;
 +	}).join("\n").trimEnd();
 +}
@@ -499,7 +455,7 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..aefdd58fa6b38e1c0519dc9ec09522f4
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -853,7 +915,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -853,16 +914,17 @@ function buildNestedStructure(items, baseIndent, lexer) {
  	let currentIndex = 0;
  	while (currentIndex < items.length) {
  		const item = items[currentIndex];
@@ -507,18 +463,20 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..aefdd58fa6b38e1c0519dc9ec09522f4
 +		// Orca patch: keep shallower siblings in right-aligned lists; drop when upstream fixes #8445.
 +		if (item.indent <= baseIndent) {
  			const { paragraphLines, blockLines } = splitItemContent(item.contentLines);
- 			const mainText = paragraphLines.join("\n").trim();
+-			const mainText = paragraphLines.join("\n").trim();
++			const mainText = paragraphLines.map((text) => text.trimStart()).join("\n").trim();
  			const tokens = [];
-@@ -862,7 +925,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+ 			if (mainText) tokens.push({
+ 				type: "paragraph",
  				raw: mainText,
  				tokens: lexer.inlineTokens(mainText)
  			});
 -			const additionalContent = blockLines.join("\n").trim();
-+			const additionalContent = dedentOrderedItemTaskBlock(blockLines) ?? blockLines.join("\n").trim();
++			const additionalContent = dedentOrderedItemBlock(blockLines);
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
  				tokens.push(...blockTokens);
-@@ -874,7 +937,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -874,7 +936,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				lookAheadIndex += 1;
  			}
  			if (nestedItems.length > 0) {
@@ -527,7 +485,7 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..aefdd58fa6b38e1c0519dc9ec09522f4
  				tokens.push({
  					type: "list",
  					ordered: true,
-@@ -1018,7 +1081,8 @@ const OrderedList = _tiptap_core.Node.create({
+@@ -1018,7 +1080,8 @@ const OrderedList = _tiptap_core.Node.create({
  	markdownTokenName: "list",
  	parseMarkdown: (token, helpers) => {
  		if (token.type !== "list" || !token.ordered) return [];
@@ -537,7 +495,7 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..aefdd58fa6b38e1c0519dc9ec09522f4
  		const typeValue = token.typeMarker;
  		const content = token.items ? parseListItems(token.items, helpers) : [];
  		const attrs = {};
-@@ -1052,7 +1116,8 @@ const OrderedList = _tiptap_core.Node.create({
+@@ -1052,7 +1115,8 @@ const OrderedList = _tiptap_core.Node.create({
  			return {
  				type: "list",
  				ordered: true,
@@ -548,7 +506,7 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..aefdd58fa6b38e1c0519dc9ec09522f4
  				items,
  				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/kit/index.js b/dist/kit/index.js
-index ee2b2a9114cb40daa6061340ccd80d128c2981ba..3cb22ca662bc0d5313ff453c92c15a199cb2ce5f 100644
+index ee2b2a9114cb40daa6061340ccd80d128c2981ba..36119e1a7e389e6dd03c10ac50134e09634d6703 100644
 --- a/dist/kit/index.js
 +++ b/dist/kit/index.js
 @@ -232,10 +232,9 @@ const ROMAN_NUMERALS = [
@@ -587,84 +545,68 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..3cb22ca662bc0d5313ff453c92c15a19
  				nextLineIndex += 1;
  			} else {
  				if (sawBlankLine || interruptsLazyContinuation(nextLine)) break;
-@@ -792,12 +791,17 @@ function collectOrderedListItems(lines) {
- 				nextLineIndex += 1;
- 			}
- 		}
-+		// Orca patch: paragraph lines lose all indent; block lines are cut by one shared amount so code keeps its nesting.
-+		const { paragraphLines, blockLines } = splitItemContent(itemContentLines);
-+		const leadingWidth = (text) => text.length - text.trimStart().length;
-+		const blockIndent = blockLines.reduce((shared, text) => Math.min(shared, leadingWidth(text) || shared), indentLevel + marker.length + 2);
-+		const contentLines = [...paragraphLines.map((text) => text.trimStart()), ...blockLines.map((text) => text.slice(Math.min(leadingWidth(text), blockIndent)))];
- 		listItems.push({
- 			indent: indentLevel,
- 			number: itemNumber,
- 			type: markerType,
--			content: itemContentLines.join("\n").trim(),
--			contentLines: itemContentLines,
-+			content: contentLines.join("\n").trim(),
-+			contentLines,
- 			raw: itemLines.join("\n")
- 		});
- 		consumed = nextLineIndex;
-@@ -838,6 +842,64 @@ function parsePlainTextOrderedListPaste(text) {
+@@ -838,6 +837,68 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
  /**
-+* Orca patch: marker columns are counted without the delimiter, so trim() left later sibling tasks indented and
-+* parseIndentedBlocks cut into them. Dedent by the first task; a task one column deeper is a sibling, and other
-+* text at or within the first task's column stays nested under the task above until paragraph text follows a blank
-+* line. Other blocks stay even after a blank line, because the editor writes none before them. A fenced block moves
-+* as one unit; a delimiter 4 or more columns past the content of the list item above it opens no fence.
++* Orca patch: cut an item's block lines by the first one's indent, so nested code keeps its shape. A shallower list
++* item lowers the cut for the lines it owns. A closed fence moves with its opener until a shallower list item; a
++* delimiter 4 or more columns past the content of the list item above it opens no fence.
++* When the block starts with a task, a task one column deeper is a sibling, and other text at or within the first
++* task's column stays nested under the task above until paragraph text follows a blank line. Other blocks stay even
++* after a blank line, because the editor writes none before them.
 +*/
-+function dedentOrderedItemTaskBlock(blockLines) {
++function dedentOrderedItemBlock(blockLines) {
++	const listItemPattern = /^\s*(?:[-+*]|\d+[.)])\s+/;
 +	const isTaskLine = (line) => /^\s*[-+*]\s+\[[ xX]\][^\S\r\n]/.test(line);
 +	const leadingWidth = (line) => line.length - line.trimStart().length;
++	const closesFence = (line, marker) => {
++		const text = line.trim();
++		return text.length >= marker.length && text === marker[0].repeat(text.length);
++	};
 +	const firstIndex = blockLines.findIndex((line) => line.trim() !== "");
-+	if (firstIndex === -1 || !isTaskLine(blockLines[firstIndex])) return null;
-+	const firstIndent = leadingWidth(blockLines[firstIndex]);
++	if (firstIndex === -1) return "";
++	const lines = blockLines.slice(firstIndex);
++	const startsWithTask = isTaskLine(lines[0]);
++	const lastCloser = {
++		"`": lines.findLastIndex((line) => closesFence(line, "```")),
++		"~": lines.findLastIndex((line) => closesFence(line, "~~~"))
++	};
++	let baseIndent = leadingWidth(lines[0]);
 +	let sawBlank = false;
 +	let leftTask = false;
-+	let fence = null;
-+	let fenceIndent = 0;
-+	let fenceOutputIndent = 0;
 +	let contentIndent = 0;
-+	const trackListItem = (text) => {
-+		const item = text.match(/^\s*(?:[-+*]|\d+[.)])\s+/);
-+		if (item) contentIndent = item[0].length;
-+		return text;
-+	};
-+	return blockLines.slice(firstIndex).map((line) => {
-+		if (fence) {
-+			const closing = line.trim();
-+			if (leadingWidth(line) - fenceIndent < 4 && closing.length >= fence.length && closing === fence[0].repeat(closing.length)) fence = null;
-+			return line.trim() === "" ? "" : " ".repeat(fenceOutputIndent) + line.slice(Math.min(leadingWidth(line), fenceIndent));
-+		}
++	let fence = null;
++	return lines.map((line, index) => {
 +		if (line.trim() === "") {
-+			sawBlank = true;
++			sawBlank ||= !fence;
 +			return "";
 +		}
 +		const indent = leadingWidth(line);
-+		const depth = indent - firstIndent;
-+		if (isTaskLine(line)) {
++		const isListItem = listItemPattern.test(line);
++		if (fence && isListItem && indent < fence.indent) fence = null;
++		if (fence) {
++			const out = " ".repeat(fence.outputIndent) + line.slice(Math.min(indent, fence.indent));
++			if (indent - fence.indent < 4 && closesFence(line, fence.marker)) fence = null;
++			return out;
++		}
++		if (isListItem) baseIndent = Math.min(baseIndent, indent);
++		const depth = indent - baseIndent;
++		let out = line.slice(Math.min(indent, baseIndent));
++		if (startsWithTask && isTaskLine(line)) {
 +			sawBlank = false;
 +			leftTask = false;
-+			return trackListItem(depth === 1 ? line.trimStart() : line.slice(Math.min(indent, firstIndent)));
++			if (depth === 1) out = line.trimStart();
++		} else if (startsWithTask && depth > 0) {
++			if (depth === 1) out = ` ${out}`;
++		} else if (startsWithTask) {
++			if (sawBlank && !isBlockContentLine(line) && !PARAGRAPH_INTERRUPTERS.thematicBreak.test(out)) leftTask = true;
++			if (!leftTask) out = `  ${out}`;
 +		}
-+		const opener = line.match(/^\s*(`{3,}(?=[^`]*$)|~{3,})/);
-+		let out;
-+		if (depth > 0) out = depth === 1 ? ` ${line.slice(firstIndent)}` : line.slice(firstIndent);
-+		else {
-+			const isParagraphText = !isBlockContentLine(line) && !PARAGRAPH_INTERRUPTERS.thematicBreak.test(line.trim());
-+			if (sawBlank && isParagraphText && (depth === 0 || indent === 0)) leftTask = true;
-+			out = leftTask ? line.trimStart() : `  ${line.trimStart()}`;
-+		}
-+		trackListItem(out);
-+		if (opener && leadingWidth(out) - contentIndent < 4) {
-+			fence = opener[1];
-+			fenceIndent = indent;
-+			fenceOutputIndent = leadingWidth(out);
-+		}
++		if (isListItem) contentIndent = out.match(listItemPattern)[0].length;
++		const marker = out.match(/^\s*(`{3,}(?=[^`]*$)|~{3,})/)?.[1];
++		const outputIndent = leadingWidth(out);
++		if (marker && outputIndent - contentIndent < 4 && index < lastCloser[marker[0]]) fence = { marker, indent, outputIndent };
 +		return out;
 +	}).join("\n").trimEnd();
 +}
@@ -672,7 +614,7 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..3cb22ca662bc0d5313ff453c92c15a19
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -852,7 +914,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -852,16 +913,17 @@ function buildNestedStructure(items, baseIndent, lexer) {
  	let currentIndex = 0;
  	while (currentIndex < items.length) {
  		const item = items[currentIndex];
@@ -680,18 +622,20 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..3cb22ca662bc0d5313ff453c92c15a19
 +		// Orca patch: keep shallower siblings in right-aligned lists; drop when upstream fixes #8445.
 +		if (item.indent <= baseIndent) {
  			const { paragraphLines, blockLines } = splitItemContent(item.contentLines);
- 			const mainText = paragraphLines.join("\n").trim();
+-			const mainText = paragraphLines.join("\n").trim();
++			const mainText = paragraphLines.map((text) => text.trimStart()).join("\n").trim();
  			const tokens = [];
-@@ -861,7 +924,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+ 			if (mainText) tokens.push({
+ 				type: "paragraph",
  				raw: mainText,
  				tokens: lexer.inlineTokens(mainText)
  			});
 -			const additionalContent = blockLines.join("\n").trim();
-+			const additionalContent = dedentOrderedItemTaskBlock(blockLines) ?? blockLines.join("\n").trim();
++			const additionalContent = dedentOrderedItemBlock(blockLines);
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
  				tokens.push(...blockTokens);
-@@ -873,7 +936,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -873,7 +935,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				lookAheadIndex += 1;
  			}
  			if (nestedItems.length > 0) {
@@ -700,7 +644,7 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..3cb22ca662bc0d5313ff453c92c15a19
  				tokens.push({
  					type: "list",
  					ordered: true,
-@@ -1017,7 +1080,8 @@ const OrderedList = Node.create({
+@@ -1017,7 +1079,8 @@ const OrderedList = Node.create({
  	markdownTokenName: "list",
  	parseMarkdown: (token, helpers) => {
  		if (token.type !== "list" || !token.ordered) return [];
@@ -710,7 +654,7 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..3cb22ca662bc0d5313ff453c92c15a19
  		const typeValue = token.typeMarker;
  		const content = token.items ? parseListItems(token.items, helpers) : [];
  		const attrs = {};
-@@ -1051,7 +1115,8 @@ const OrderedList = Node.create({
+@@ -1051,7 +1114,8 @@ const OrderedList = Node.create({
  			return {
  				type: "list",
  				ordered: true,
@@ -721,7 +665,7 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..3cb22ca662bc0d5313ff453c92c15a19
  				items,
  				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/ordered-list/index.cjs b/dist/ordered-list/index.cjs
-index 9373d830293b67e463c9764cec5bacd8c189b473..fab29d070e9a0fe25ec46258ff7b1ca4c9c1d9a4 100644
+index 9373d830293b67e463c9764cec5bacd8c189b473..70ef3dba318dac11dc1f28c461e48fd4509959bf 100644
 --- a/dist/ordered-list/index.cjs
 +++ b/dist/ordered-list/index.cjs
 @@ -19,10 +19,9 @@ const ROMAN_NUMERALS = [
@@ -749,84 +693,68 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..fab29d070e9a0fe25ec46258ff7b1ca4
  				nextLineIndex += 1;
  			} else {
  				if (sawBlankLine || interruptsLazyContinuation(nextLine)) break;
-@@ -287,12 +284,17 @@ function collectOrderedListItems(lines) {
- 				nextLineIndex += 1;
- 			}
- 		}
-+		// Orca patch: paragraph lines lose all indent; block lines are cut by one shared amount so code keeps its nesting.
-+		const { paragraphLines, blockLines } = splitItemContent(itemContentLines);
-+		const leadingWidth = (text) => text.length - text.trimStart().length;
-+		const blockIndent = blockLines.reduce((shared, text) => Math.min(shared, leadingWidth(text) || shared), indentLevel + marker.length + 2);
-+		const contentLines = [...paragraphLines.map((text) => text.trimStart()), ...blockLines.map((text) => text.slice(Math.min(leadingWidth(text), blockIndent)))];
- 		listItems.push({
- 			indent: indentLevel,
- 			number: itemNumber,
- 			type: markerType,
--			content: itemContentLines.join("\n").trim(),
--			contentLines: itemContentLines,
-+			content: contentLines.join("\n").trim(),
-+			contentLines,
- 			raw: itemLines.join("\n")
- 		});
- 		consumed = nextLineIndex;
-@@ -333,6 +335,64 @@ function parsePlainTextOrderedListPaste(text) {
+@@ -333,6 +330,68 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
  /**
-+* Orca patch: marker columns are counted without the delimiter, so trim() left later sibling tasks indented and
-+* parseIndentedBlocks cut into them. Dedent by the first task; a task one column deeper is a sibling, and other
-+* text at or within the first task's column stays nested under the task above until paragraph text follows a blank
-+* line. Other blocks stay even after a blank line, because the editor writes none before them. A fenced block moves
-+* as one unit; a delimiter 4 or more columns past the content of the list item above it opens no fence.
++* Orca patch: cut an item's block lines by the first one's indent, so nested code keeps its shape. A shallower list
++* item lowers the cut for the lines it owns. A closed fence moves with its opener until a shallower list item; a
++* delimiter 4 or more columns past the content of the list item above it opens no fence.
++* When the block starts with a task, a task one column deeper is a sibling, and other text at or within the first
++* task's column stays nested under the task above until paragraph text follows a blank line. Other blocks stay even
++* after a blank line, because the editor writes none before them.
 +*/
-+function dedentOrderedItemTaskBlock(blockLines) {
++function dedentOrderedItemBlock(blockLines) {
++	const listItemPattern = /^\s*(?:[-+*]|\d+[.)])\s+/;
 +	const isTaskLine = (line) => /^\s*[-+*]\s+\[[ xX]\][^\S\r\n]/.test(line);
 +	const leadingWidth = (line) => line.length - line.trimStart().length;
++	const closesFence = (line, marker) => {
++		const text = line.trim();
++		return text.length >= marker.length && text === marker[0].repeat(text.length);
++	};
 +	const firstIndex = blockLines.findIndex((line) => line.trim() !== "");
-+	if (firstIndex === -1 || !isTaskLine(blockLines[firstIndex])) return null;
-+	const firstIndent = leadingWidth(blockLines[firstIndex]);
++	if (firstIndex === -1) return "";
++	const lines = blockLines.slice(firstIndex);
++	const startsWithTask = isTaskLine(lines[0]);
++	const lastCloser = {
++		"`": lines.findLastIndex((line) => closesFence(line, "```")),
++		"~": lines.findLastIndex((line) => closesFence(line, "~~~"))
++	};
++	let baseIndent = leadingWidth(lines[0]);
 +	let sawBlank = false;
 +	let leftTask = false;
-+	let fence = null;
-+	let fenceIndent = 0;
-+	let fenceOutputIndent = 0;
 +	let contentIndent = 0;
-+	const trackListItem = (text) => {
-+		const item = text.match(/^\s*(?:[-+*]|\d+[.)])\s+/);
-+		if (item) contentIndent = item[0].length;
-+		return text;
-+	};
-+	return blockLines.slice(firstIndex).map((line) => {
-+		if (fence) {
-+			const closing = line.trim();
-+			if (leadingWidth(line) - fenceIndent < 4 && closing.length >= fence.length && closing === fence[0].repeat(closing.length)) fence = null;
-+			return line.trim() === "" ? "" : " ".repeat(fenceOutputIndent) + line.slice(Math.min(leadingWidth(line), fenceIndent));
-+		}
++	let fence = null;
++	return lines.map((line, index) => {
 +		if (line.trim() === "") {
-+			sawBlank = true;
++			sawBlank ||= !fence;
 +			return "";
 +		}
 +		const indent = leadingWidth(line);
-+		const depth = indent - firstIndent;
-+		if (isTaskLine(line)) {
++		const isListItem = listItemPattern.test(line);
++		if (fence && isListItem && indent < fence.indent) fence = null;
++		if (fence) {
++			const out = " ".repeat(fence.outputIndent) + line.slice(Math.min(indent, fence.indent));
++			if (indent - fence.indent < 4 && closesFence(line, fence.marker)) fence = null;
++			return out;
++		}
++		if (isListItem) baseIndent = Math.min(baseIndent, indent);
++		const depth = indent - baseIndent;
++		let out = line.slice(Math.min(indent, baseIndent));
++		if (startsWithTask && isTaskLine(line)) {
 +			sawBlank = false;
 +			leftTask = false;
-+			return trackListItem(depth === 1 ? line.trimStart() : line.slice(Math.min(indent, firstIndent)));
++			if (depth === 1) out = line.trimStart();
++		} else if (startsWithTask && depth > 0) {
++			if (depth === 1) out = ` ${out}`;
++		} else if (startsWithTask) {
++			if (sawBlank && !isBlockContentLine(line) && !PARAGRAPH_INTERRUPTERS.thematicBreak.test(out)) leftTask = true;
++			if (!leftTask) out = `  ${out}`;
 +		}
-+		const opener = line.match(/^\s*(`{3,}(?=[^`]*$)|~{3,})/);
-+		let out;
-+		if (depth > 0) out = depth === 1 ? ` ${line.slice(firstIndent)}` : line.slice(firstIndent);
-+		else {
-+			const isParagraphText = !isBlockContentLine(line) && !PARAGRAPH_INTERRUPTERS.thematicBreak.test(line.trim());
-+			if (sawBlank && isParagraphText && (depth === 0 || indent === 0)) leftTask = true;
-+			out = leftTask ? line.trimStart() : `  ${line.trimStart()}`;
-+		}
-+		trackListItem(out);
-+		if (opener && leadingWidth(out) - contentIndent < 4) {
-+			fence = opener[1];
-+			fenceIndent = indent;
-+			fenceOutputIndent = leadingWidth(out);
-+		}
++		if (isListItem) contentIndent = out.match(listItemPattern)[0].length;
++		const marker = out.match(/^\s*(`{3,}(?=[^`]*$)|~{3,})/)?.[1];
++		const outputIndent = leadingWidth(out);
++		if (marker && outputIndent - contentIndent < 4 && index < lastCloser[marker[0]]) fence = { marker, indent, outputIndent };
 +		return out;
 +	}).join("\n").trimEnd();
 +}
@@ -834,7 +762,7 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..fab29d070e9a0fe25ec46258ff7b1ca4
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -347,7 +407,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -347,16 +406,17 @@ function buildNestedStructure(items, baseIndent, lexer) {
  	let currentIndex = 0;
  	while (currentIndex < items.length) {
  		const item = items[currentIndex];
@@ -842,18 +770,20 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..fab29d070e9a0fe25ec46258ff7b1ca4
 +		// Orca patch: keep shallower siblings in right-aligned lists; drop when upstream fixes #8445.
 +		if (item.indent <= baseIndent) {
  			const { paragraphLines, blockLines } = splitItemContent(item.contentLines);
- 			const mainText = paragraphLines.join("\n").trim();
+-			const mainText = paragraphLines.join("\n").trim();
++			const mainText = paragraphLines.map((text) => text.trimStart()).join("\n").trim();
  			const tokens = [];
-@@ -356,7 +417,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+ 			if (mainText) tokens.push({
+ 				type: "paragraph",
  				raw: mainText,
  				tokens: lexer.inlineTokens(mainText)
  			});
 -			const additionalContent = blockLines.join("\n").trim();
-+			const additionalContent = dedentOrderedItemTaskBlock(blockLines) ?? blockLines.join("\n").trim();
++			const additionalContent = dedentOrderedItemBlock(blockLines);
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
  				tokens.push(...blockTokens);
-@@ -368,7 +429,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -368,7 +428,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				lookAheadIndex += 1;
  			}
  			if (nestedItems.length > 0) {
@@ -862,7 +792,7 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..fab29d070e9a0fe25ec46258ff7b1ca4
  				tokens.push({
  					type: "list",
  					ordered: true,
-@@ -512,7 +573,8 @@ const OrderedList = _tiptap_core.Node.create({
+@@ -512,7 +572,8 @@ const OrderedList = _tiptap_core.Node.create({
  	markdownTokenName: "list",
  	parseMarkdown: (token, helpers) => {
  		if (token.type !== "list" || !token.ordered) return [];
@@ -872,7 +802,7 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..fab29d070e9a0fe25ec46258ff7b1ca4
  		const typeValue = token.typeMarker;
  		const content = token.items ? parseListItems(token.items, helpers) : [];
  		const attrs = {};
-@@ -546,7 +608,8 @@ const OrderedList = _tiptap_core.Node.create({
+@@ -546,7 +607,8 @@ const OrderedList = _tiptap_core.Node.create({
  			return {
  				type: "list",
  				ordered: true,
@@ -883,7 +813,7 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..fab29d070e9a0fe25ec46258ff7b1ca4
  				items,
  				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/ordered-list/index.js b/dist/ordered-list/index.js
-index ace73267067e8c785e080cbf5bc6655a0527aa36..bf8d687cc64d2e02c6b38a1ad2b5bc1ae4c710c6 100644
+index ace73267067e8c785e080cbf5bc6655a0527aa36..f027a933a917d977404e7fb8f7f4b4d4fbe36c16 100644
 --- a/dist/ordered-list/index.js
 +++ b/dist/ordered-list/index.js
 @@ -18,10 +18,9 @@ const ROMAN_NUMERALS = [
@@ -911,84 +841,68 @@ index ace73267067e8c785e080cbf5bc6655a0527aa36..bf8d687cc64d2e02c6b38a1ad2b5bc1a
  				nextLineIndex += 1;
  			} else {
  				if (sawBlankLine || interruptsLazyContinuation(nextLine)) break;
-@@ -286,12 +283,17 @@ function collectOrderedListItems(lines) {
- 				nextLineIndex += 1;
- 			}
- 		}
-+		// Orca patch: paragraph lines lose all indent; block lines are cut by one shared amount so code keeps its nesting.
-+		const { paragraphLines, blockLines } = splitItemContent(itemContentLines);
-+		const leadingWidth = (text) => text.length - text.trimStart().length;
-+		const blockIndent = blockLines.reduce((shared, text) => Math.min(shared, leadingWidth(text) || shared), indentLevel + marker.length + 2);
-+		const contentLines = [...paragraphLines.map((text) => text.trimStart()), ...blockLines.map((text) => text.slice(Math.min(leadingWidth(text), blockIndent)))];
- 		listItems.push({
- 			indent: indentLevel,
- 			number: itemNumber,
- 			type: markerType,
--			content: itemContentLines.join("\n").trim(),
--			contentLines: itemContentLines,
-+			content: contentLines.join("\n").trim(),
-+			contentLines,
- 			raw: itemLines.join("\n")
- 		});
- 		consumed = nextLineIndex;
-@@ -332,6 +334,64 @@ function parsePlainTextOrderedListPaste(text) {
+@@ -332,6 +329,68 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
  /**
-+* Orca patch: marker columns are counted without the delimiter, so trim() left later sibling tasks indented and
-+* parseIndentedBlocks cut into them. Dedent by the first task; a task one column deeper is a sibling, and other
-+* text at or within the first task's column stays nested under the task above until paragraph text follows a blank
-+* line. Other blocks stay even after a blank line, because the editor writes none before them. A fenced block moves
-+* as one unit; a delimiter 4 or more columns past the content of the list item above it opens no fence.
++* Orca patch: cut an item's block lines by the first one's indent, so nested code keeps its shape. A shallower list
++* item lowers the cut for the lines it owns. A closed fence moves with its opener until a shallower list item; a
++* delimiter 4 or more columns past the content of the list item above it opens no fence.
++* When the block starts with a task, a task one column deeper is a sibling, and other text at or within the first
++* task's column stays nested under the task above until paragraph text follows a blank line. Other blocks stay even
++* after a blank line, because the editor writes none before them.
 +*/
-+function dedentOrderedItemTaskBlock(blockLines) {
++function dedentOrderedItemBlock(blockLines) {
++	const listItemPattern = /^\s*(?:[-+*]|\d+[.)])\s+/;
 +	const isTaskLine = (line) => /^\s*[-+*]\s+\[[ xX]\][^\S\r\n]/.test(line);
 +	const leadingWidth = (line) => line.length - line.trimStart().length;
++	const closesFence = (line, marker) => {
++		const text = line.trim();
++		return text.length >= marker.length && text === marker[0].repeat(text.length);
++	};
 +	const firstIndex = blockLines.findIndex((line) => line.trim() !== "");
-+	if (firstIndex === -1 || !isTaskLine(blockLines[firstIndex])) return null;
-+	const firstIndent = leadingWidth(blockLines[firstIndex]);
++	if (firstIndex === -1) return "";
++	const lines = blockLines.slice(firstIndex);
++	const startsWithTask = isTaskLine(lines[0]);
++	const lastCloser = {
++		"`": lines.findLastIndex((line) => closesFence(line, "```")),
++		"~": lines.findLastIndex((line) => closesFence(line, "~~~"))
++	};
++	let baseIndent = leadingWidth(lines[0]);
 +	let sawBlank = false;
 +	let leftTask = false;
-+	let fence = null;
-+	let fenceIndent = 0;
-+	let fenceOutputIndent = 0;
 +	let contentIndent = 0;
-+	const trackListItem = (text) => {
-+		const item = text.match(/^\s*(?:[-+*]|\d+[.)])\s+/);
-+		if (item) contentIndent = item[0].length;
-+		return text;
-+	};
-+	return blockLines.slice(firstIndex).map((line) => {
-+		if (fence) {
-+			const closing = line.trim();
-+			if (leadingWidth(line) - fenceIndent < 4 && closing.length >= fence.length && closing === fence[0].repeat(closing.length)) fence = null;
-+			return line.trim() === "" ? "" : " ".repeat(fenceOutputIndent) + line.slice(Math.min(leadingWidth(line), fenceIndent));
-+		}
++	let fence = null;
++	return lines.map((line, index) => {
 +		if (line.trim() === "") {
-+			sawBlank = true;
++			sawBlank ||= !fence;
 +			return "";
 +		}
 +		const indent = leadingWidth(line);
-+		const depth = indent - firstIndent;
-+		if (isTaskLine(line)) {
++		const isListItem = listItemPattern.test(line);
++		if (fence && isListItem && indent < fence.indent) fence = null;
++		if (fence) {
++			const out = " ".repeat(fence.outputIndent) + line.slice(Math.min(indent, fence.indent));
++			if (indent - fence.indent < 4 && closesFence(line, fence.marker)) fence = null;
++			return out;
++		}
++		if (isListItem) baseIndent = Math.min(baseIndent, indent);
++		const depth = indent - baseIndent;
++		let out = line.slice(Math.min(indent, baseIndent));
++		if (startsWithTask && isTaskLine(line)) {
 +			sawBlank = false;
 +			leftTask = false;
-+			return trackListItem(depth === 1 ? line.trimStart() : line.slice(Math.min(indent, firstIndent)));
++			if (depth === 1) out = line.trimStart();
++		} else if (startsWithTask && depth > 0) {
++			if (depth === 1) out = ` ${out}`;
++		} else if (startsWithTask) {
++			if (sawBlank && !isBlockContentLine(line) && !PARAGRAPH_INTERRUPTERS.thematicBreak.test(out)) leftTask = true;
++			if (!leftTask) out = `  ${out}`;
 +		}
-+		const opener = line.match(/^\s*(`{3,}(?=[^`]*$)|~{3,})/);
-+		let out;
-+		if (depth > 0) out = depth === 1 ? ` ${line.slice(firstIndent)}` : line.slice(firstIndent);
-+		else {
-+			const isParagraphText = !isBlockContentLine(line) && !PARAGRAPH_INTERRUPTERS.thematicBreak.test(line.trim());
-+			if (sawBlank && isParagraphText && (depth === 0 || indent === 0)) leftTask = true;
-+			out = leftTask ? line.trimStart() : `  ${line.trimStart()}`;
-+		}
-+		trackListItem(out);
-+		if (opener && leadingWidth(out) - contentIndent < 4) {
-+			fence = opener[1];
-+			fenceIndent = indent;
-+			fenceOutputIndent = leadingWidth(out);
-+		}
++		if (isListItem) contentIndent = out.match(listItemPattern)[0].length;
++		const marker = out.match(/^\s*(`{3,}(?=[^`]*$)|~{3,})/)?.[1];
++		const outputIndent = leadingWidth(out);
++		if (marker && outputIndent - contentIndent < 4 && index < lastCloser[marker[0]]) fence = { marker, indent, outputIndent };
 +		return out;
 +	}).join("\n").trimEnd();
 +}
@@ -996,7 +910,7 @@ index ace73267067e8c785e080cbf5bc6655a0527aa36..bf8d687cc64d2e02c6b38a1ad2b5bc1a
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -346,7 +406,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -346,16 +405,17 @@ function buildNestedStructure(items, baseIndent, lexer) {
  	let currentIndex = 0;
  	while (currentIndex < items.length) {
  		const item = items[currentIndex];
@@ -1004,18 +918,20 @@ index ace73267067e8c785e080cbf5bc6655a0527aa36..bf8d687cc64d2e02c6b38a1ad2b5bc1a
 +		// Orca patch: keep shallower siblings in right-aligned lists; drop when upstream fixes #8445.
 +		if (item.indent <= baseIndent) {
  			const { paragraphLines, blockLines } = splitItemContent(item.contentLines);
- 			const mainText = paragraphLines.join("\n").trim();
+-			const mainText = paragraphLines.join("\n").trim();
++			const mainText = paragraphLines.map((text) => text.trimStart()).join("\n").trim();
  			const tokens = [];
-@@ -355,7 +416,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+ 			if (mainText) tokens.push({
+ 				type: "paragraph",
  				raw: mainText,
  				tokens: lexer.inlineTokens(mainText)
  			});
 -			const additionalContent = blockLines.join("\n").trim();
-+			const additionalContent = dedentOrderedItemTaskBlock(blockLines) ?? blockLines.join("\n").trim();
++			const additionalContent = dedentOrderedItemBlock(blockLines);
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
  				tokens.push(...blockTokens);
-@@ -367,7 +428,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -367,7 +427,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				lookAheadIndex += 1;
  			}
  			if (nestedItems.length > 0) {
@@ -1024,7 +940,7 @@ index ace73267067e8c785e080cbf5bc6655a0527aa36..bf8d687cc64d2e02c6b38a1ad2b5bc1a
  				tokens.push({
  					type: "list",
  					ordered: true,
-@@ -511,7 +572,8 @@ const OrderedList = Node.create({
+@@ -511,7 +571,8 @@ const OrderedList = Node.create({
  	markdownTokenName: "list",
  	parseMarkdown: (token, helpers) => {
  		if (token.type !== "list" || !token.ordered) return [];
@@ -1034,7 +950,7 @@ index ace73267067e8c785e080cbf5bc6655a0527aa36..bf8d687cc64d2e02c6b38a1ad2b5bc1a
  		const typeValue = token.typeMarker;
  		const content = token.items ? parseListItems(token.items, helpers) : [];
  		const attrs = {};
-@@ -545,7 +607,8 @@ const OrderedList = Node.create({
+@@ -545,7 +606,8 @@ const OrderedList = Node.create({
  			return {
  				type: "list",
  				ordered: true,

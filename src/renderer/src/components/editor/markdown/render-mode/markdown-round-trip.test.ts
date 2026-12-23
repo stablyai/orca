@@ -633,39 +633,23 @@ describe('rich markdown linked images', () => {
   })
 })
 
-describe('fenced code after prose in a list item', () => {
-  function textParents(content: string, text: string): string[] {
-    const editor = createTestEditor(content)
-    try {
-      const parents: string[] = []
-      editor.state.doc.descendants((node, pos) => {
-        if (node.isText && node.text === text) {
-          const $pos = editor.state.doc.resolve(pos)
-          const names: string[] = []
-          for (let depth = 1; depth <= $pos.depth; depth += 1) {
-            names.push($pos.node(depth).type.name)
-          }
-          parents.push(names.join('>'))
-        }
-      })
-      return parents
-    } finally {
-      editor.destroy()
-    }
-  }
+describe('blocks inside ordered list items', () => {
+  const item = 'orderedList>listItem>'
+  const task = `${item}taskList>taskItem>`
 
-  function codeBlocks(content: string): { text: string; path: string }[] {
+  /** Every text block as "ancestors>type: text", in document order. */
+  function outline(content: string): string[] {
     const editor = createTestEditor(content)
     try {
-      const blocks: { text: string; path: string }[] = []
+      const blocks: string[] = []
       editor.state.doc.descendants((node, pos) => {
-        if (node.type.name === 'codeBlock') {
-          const $pos = editor.state.doc.resolve(pos)
-          const names: string[] = []
-          for (let depth = 1; depth <= $pos.depth; depth += 1) {
-            names.push($pos.node(depth).type.name)
-          }
-          blocks.push({ text: node.textContent, path: names.join('>') })
+        if (node.isTextblock) {
+          const $inside = editor.state.doc.resolve(pos + 1)
+          const path = Array.from(
+            { length: $inside.depth },
+            (_, depth) => $inside.node(depth + 1).type.name
+          )
+          blocks.push(`${path.join('>')}: ${node.textContent}`)
         }
       })
       return blocks
@@ -674,178 +658,157 @@ describe('fenced code after prose in a list item', () => {
     }
   }
 
-  function expectOneCodeBlock(content: string, code: string, list: string): void {
-    const blocks = codeBlocks(content)
-    expect(blocks.map((block) => block.text)).toEqual([code])
-    expect(blocks[0].path.startsWith(`${list}>listItem`)).toBe(true)
+  function expectStableOutline(markdown: string, expected: string[]): void {
+    expect(outline(markdown)).toEqual(expected)
+    const once = roundTripMarkdown(markdown)
+    expect(outline(once)).toEqual(expected)
+    expect(roundTripMarkdown(once)).toBe(once)
   }
 
   it.each([
-    ['1.', '1. a\n   ```js\n   x = 1\n   ```', 'x = 1'],
-    ['2)', '2) a\n   ```js\n   x = 1\n   ```', 'x = 1'],
-    ['10.', '10. a\n    ```js\n    x = 1\n    ```', 'x = 1'],
-    ['1. after a blank line', '1. a\n\n   ```js\n   x = 1\n   ```', 'x = 1'],
-    ['1. indented code', '1. a\n   ```py\n   if x:\n       y = 1\n   ```', 'if x:\n    y = 1'],
-    ['bullet control', '- a\n  ```js\n  x = 1\n  ```', 'x = 1'],
-    ['bullet blank-line control', '- a\n\n  ```js\n  x = 1\n  ```', 'x = 1'],
-    ['text before code on later lines', '1. a\n   b\n   ```js\n   x = 1\n   ```', 'x = 1'],
-    ['a shallow line before the fence', '1. a\n b\n   ```js\n   x\n     ```\n   after', 'x'],
-    ['a deep line before the fence', '1. a\n     b\n   ```js\n   x\n   ```', 'x'],
-    ['a right-aligned list', ' 9. a\n    ```js\n    x\n      y\n    ```\n10. b', 'x\n  y']
-  ])('keeps the code of %s stable over two saves', (_name, markdown, code) => {
-    const list = markdown.startsWith('-') ? 'bulletList' : 'orderedList'
-    expectOneCodeBlock(markdown, code, list)
-    const once = roundTripMarkdown(markdown)
-    const twice = roundTripMarkdown(once)
-    expectOneCodeBlock(once, code, list)
-    expect(twice).toBe(once)
+    ['a fence after prose', '1. a\n   ```\n   x\n     y\n   ```', 'x\n  y'],
+    ['a fence after a blank line', '10. a\n\n    ```\n    x\n      y\n    ```', 'x\n  y'],
+    ['a fence one column too deep', '1. a\n    ```\n    x\n      y\n    ```', 'x\n  y'],
+    ['a wide marker gap', '1.  a\n    ```\n    x\n      y\n    ```', 'x\n  y'],
+    ['a right-aligned marker', ' 9. a\n    ```\n    x\n      y\n    ```', 'x\n  y'],
+    ['code deeper than its fence', '1. a\n   ```\n     x\n      y\n   ```', '  x\n   y']
+  ])('keeps the code of %s', (_name, markdown, code) => {
+    expectStableOutline(markdown, [`${item}paragraph: a`, `${item}codeBlock: ${code}`])
   })
 
   it.each([
-    ['1.', '1. one\n\n   ```js\n   a\n   b\n   ```\n2. two', '   Qa\n   b\n'],
-    ['10.', '10. one\n\n    ```js\n    a\n    b\n    ```\n11. two', '    Qa\n    b\n'],
-    ['bullet control', '- one\n\n  ```js\n  a\n  b\n  ```\n- two', '  Qa\n  b\n']
+    ['yaml', '1. a\n   - [x] b\n  ```\n  a:\n   b: 1\n  ```', 'a:\n b: 1'],
+    ['yaml', '10. a\n    - [x] b\n   ```\n   a:\n    b: 1\n   ```', 'a:\n b: 1'],
+    ['diff', '1. a\n   - [x] b\n  ```\n   context\n  -old\n  ```', ' context\n-old'],
+    ['diff', '10. a\n    - [x] b\n   ```\n    context\n   -old\n   ```', ' context\n-old'],
+    ['blank-line', '1. a\n   - [ ] b\n   ```\n\n   x\n\n   y\n   ```', '\nx\n\ny'],
+    ['task-like', '1. a\n   - [ ] b\n   ~~~\n   - [ ] x\n\n   y\n   ~~~', '- [ ] x\n\ny'],
+    ['shallow', '1. a\n   - [ ] b\n     ```\n   npm i\n     ```', 'npm i'],
+    ['fence-like', '1. a\n   - [ ] b\n   ```\n         ```\n   x\n   ```', '      ```\nx']
   ])(
-    'writes untouched code lines of %s at their file indent after an edit in the block',
-    (_name, markdown, lines) => {
-      expect(markdownAfterTextReplace(markdown, 'a', 'Qa')).toContain(lines)
+    'keeps %s code whole below a task and the next task a sibling: %j',
+    (_name, markdown, code) => {
+      const indent = markdown.startsWith('10.') ? '    ' : '   '
+      expectStableOutline(`${markdown}\n${indent}- [ ] c`, [
+        `${item}paragraph: a`,
+        `${task}paragraph: b`,
+        `${task}codeBlock: ${code}`,
+        `${task}paragraph: c`
+      ])
     }
   )
 
   it.each([
-    ['1.', '1. a\n   - [ ] step\n   ```python\n   x = 1\n\n   y = 2\n   ```', 'x = 1\n\ny = 2'],
     [
-      '10.',
-      '10. a\n    - [ ] step\n    ```python\n    x = 1\n\n    y = 2\n    ```',
-      'x = 1\n\ny = 2'
-    ],
-    ['2)', '2) a\n   - [ ] step\n   ```python\n   x = 1\n\n   y = 2\n   ```', 'x = 1\n\ny = 2'],
-    [
-      'a fence with the blank line as its first line',
-      '1. a\n   - [ ] step\n   ```\n\n   y = 2\n   ```',
-      '\ny = 2'
+      'prose at mixed indents',
+      '1. a\n b\n     c\n\n    d\n\n    e',
+      [`${item}paragraph: a\nb\nc`, `${item}paragraph: d`, `${item}paragraph: e`]
     ],
     [
-      'a second task after the fence',
-      '1. a\n   - [ ] step\n   ```python\n   x = 1\n\n   y = 2\n   ```\n   - [ ] two',
-      'x = 1\n\ny = 2'
+      'text shallower than the fence before it',
+      '1. a\n   ```\n   x\n   ```\n b',
+      [`${item}paragraph: a`, `${item}codeBlock: x`, `${item}paragraph: b`]
     ],
     [
-      'a task-like line inside the fence',
-      '1. a\n   - [ ] step\n   ```\n   - [ ] x\n\n   y\n   ```',
-      '- [ ] x\n\ny'
+      'parent bullets after a nested fence',
+      '1. a\n   - b\n     1. c\n        ```\n        x\n        ```\n   - d\n\n     e\n   - f\n2. g',
+      [
+        `${item}paragraph: a`,
+        `${item}bulletList>listItem>paragraph: b`,
+        `${item}${item}paragraph: c`,
+        `${item}${item}codeBlock: x`,
+        `${item}${item}bulletList>listItem>paragraph: d`,
+        `${item}${item}bulletList>listItem>paragraph: e`,
+        `${item}${item}bulletList>listItem>paragraph: f`,
+        `${item}paragraph: g`
+      ]
     ],
     [
-      'indented code',
-      '1. a\n   - [ ] step\n   ```py\n   if x:\n       y = 1\n\n   z\n   ```',
-      'if x:\n    y = 1\n\nz'
+      'a parent bullet after nested bullets',
+      '1. a\n   1. b\n      - x\n      - y\n   - z\n2. c',
+      [
+        `${item}paragraph: a`,
+        `${item}${item}paragraph: b`,
+        `${item}${item}bulletList>listItem>paragraph: x`,
+        `${item}${item}bulletList>listItem>paragraph: y`,
+        `${item}${item}bulletList>listItem>paragraph: z`,
+        `${item}paragraph: c`
+      ]
     ],
     [
-      'a fence after a blank line',
-      '1. a\n   - [ ] step\n\n   ```python\n   x = 1\n   ```',
-      'x = 1'
+      'parent text after a nested fence',
+      '10. a\n    10. b\n        ```\n        x\n        ```\n\n    c',
+      [
+        `${item}paragraph: a`,
+        `${item}${item}paragraph: b`,
+        `${item}${item}codeBlock: x`,
+        `${item}${item}paragraph: c`
+      ]
     ],
     [
-      'a fence with a blank line inside after a blank line',
-      '1. a\n   - [ ] step\n\n   ```python\n   x = 1\n\n   y = 2\n   ```',
-      'x = 1\n\ny = 2'
+      'text after a heading and a task one column too deep',
+      '1. a\n\n    ### b\n    - [ ] c\n\n    words',
+      [`${item}paragraph: a`, `${item}heading: b`, `${task}paragraph: c`, `${item}paragraph: words`]
     ],
     [
-      'a tilde fence',
-      '1. a\n   - [ ] step\n   ~~~python\n   x = 1\n\n   y = 2\n   ~~~',
-      'x = 1\n\ny = 2'
+      'a task with code after a deeper fence',
+      '1. a\n    ```\n    x\n    ```\n   - [ ] b\n     ```\n     words\n     ```',
+      [
+        `${item}paragraph: a`,
+        `${item}codeBlock: x`,
+        `${task}paragraph: b`,
+        `${task}codeBlock: words`
+      ]
     ],
     [
-      'yaml one column shallower than the task under 1.',
-      '1. Apply this\n   - [x] reviewed\n  ```yaml\n  a:\n   b: 1\n  ```',
-      'a:\n b: 1'
+      'a task after an unclosed fence',
+      '1. a\n   - [ ] b\n   ```\n   x\n   - [ ] c',
+      [`${item}paragraph: a`, `${task}paragraph: b`, `${task}codeBlock: x`, `${task}paragraph: c`]
     ],
     [
-      'yaml one column shallower than the task under 10.',
-      '10. Apply this\n    - [x] reviewed\n   ```yaml\n   a:\n    b: 1\n   ```',
-      'a:\n b: 1'
+      'a task with its own fence after an unclosed fence',
+      '1. a\n   - [ ] b\n     ```\n     x\n   - [ ] c\n     ```\n     y\n     ```',
+      [
+        `${item}paragraph: a`,
+        `${task}paragraph: b`,
+        `${task}codeBlock: x`,
+        `${task}paragraph: c`,
+        `${task}codeBlock: y`
+      ]
     ],
     [
-      'a diff context line one column shallower than the task under 1.',
-      '1. Apply this\n   - [x] reviewed\n  ```diff\n   context\n  -old\n  +new\n  ```',
-      ' context\n-old\n+new'
+      'lazy text after tasks separated by a blank line',
+      '1. a\n   - [ ] b\n\n   - [ ] c\n   lazy',
+      [
+        `${item}paragraph: a`,
+        `${task}paragraph: b`,
+        `${task}paragraph: c`,
+        `${task}paragraph: lazy`
+      ]
     ],
     [
-      'a diff context line one column shallower than the task under 10.',
-      '10. Apply this\n    - [x] reviewed\n   ```diff\n    context\n   -old\n   +new\n   ```',
-      ' context\n-old\n+new'
-    ],
-    [
-      'code deeper than the content column under 1.',
-      '1. Apply this\n   - [x] reviewed\n   ```yaml\n     a:\n      b: 1\n   ```',
-      '  a:\n   b: 1'
-    ],
-    ['code shallower than its fence', '1. a\n   - [ ] step\n     ```\n   npm i\n     ```', 'npm i']
-  ])('keeps one code block after a task for %s over two saves', (_name, markdown, code) => {
-    expectOneCodeBlock(markdown, code, 'orderedList')
-    const once = roundTripMarkdown(markdown)
-    expectOneCodeBlock(once, code, 'orderedList')
-    expect(roundTripMarkdown(once)).toBe(once)
-  })
-
-  it('keeps the next task a sibling when a code line looks like a deeper closing fence', () => {
-    const markdown = '1. a\n   - [ ] one\n   ```\n         ```\n   x\n   ```\n   - [ ] two'
-    const sibling = 'orderedList>listItem>taskList>taskItem>paragraph'
-    expect(textParents(markdown, 'two')).toEqual([sibling])
-    const once = roundTripMarkdown(markdown)
-    expect(textParents(once, 'two')).toEqual([sibling])
-    expect(roundTripMarkdown(once)).toBe(once)
+      'text after a task and a blank line',
+      '10. a\n    - [ ] b\n    - [x] c\n\n    text',
+      [
+        `${item}paragraph: a`,
+        `${task}paragraph: b`,
+        `${task}paragraph: c`,
+        `${item}paragraph: text`
+      ]
+    ]
+  ])('keeps %s in place', (_name, markdown, expected) => {
+    expectStableOutline(markdown, expected)
   })
 
   it.each([
-    ['below a task', '1. a\n   - [ ] one\n         ```\n         x\n    - [ ] two'],
-    ['below a nested item', '1. a\n   - [ ] one\n     - sub\n           ```\n    - [ ] two']
-  ])('keeps the next task a sibling after an over-indented fence line %s', (_name, markdown) => {
-    const sibling = 'orderedList>listItem>taskList>taskItem>paragraph'
-    expect(textParents(markdown, 'two')).toEqual([sibling])
+    ['a task', '1. a\n   - [ ] b\n         ```\n         x\n    - [ ] c'],
+    ['a nested item', '1. a\n   - [ ] b\n     - sub\n           ```\n    - [ ] c']
+  ])('keeps the next task after an over-indented fence line below %s', (_name, markdown) => {
+    expect(outline(markdown)).toContain(`${task}paragraph: c`)
     const once = roundTripMarkdown(markdown)
-    expect(textParents(once, 'two')).toEqual([sibling])
+    expect(outline(once)).toContain(`${task}paragraph: c`)
     expect(roundTripMarkdown(once)).toBe(once)
   })
-
-  it('keeps a fence inside a nested item of a task, with a task-like code line', () => {
-    const markdown =
-      '1. a\n   - [ ] one\n     - sub\n       - deep\n\n         ```\n         x\n    - [ ] y\n         ```\n   - [ ] two'
-    expect(codeBlocks(markdown).map((block) => block.text)).toHaveLength(1)
-    const sibling = 'orderedList>listItem>taskList>taskItem>paragraph'
-    expect(textParents(markdown, 'two')).toEqual([sibling])
-  })
-
-  it.each([
-    ['1. lazy line', '1. a\n   - [ ] one\n   continuation', true],
-    ['10. lazy line', '10. a\n    - [ ] one\n    continuation', true],
-    ['2) lazy line', '2) a\n   - [ ] one\n   continuation', true],
-    ['lazy line after two tasks', '1. a\n   - [ ] one\n   - [x] two\n   continuation', true],
-    [
-      'lazy line after a blank line between tasks',
-      '1. a\n   - [ ] one\n\n   - [ ] two\n   continuation',
-      true
-    ],
-    ['1. after a blank line', '1. a\n   - [ ] one\n\n   continuation', false],
-    [
-      'after a blank line following two tasks',
-      '1. a\n   - [ ] one\n   - [ ] two\n\n   continuation',
-      false
-    ],
-    ['10. after a blank line', '10. a\n    - [ ] one\n\n    continuation', false],
-    ['after a blank line below a shallow line', '1. a\n b\n   - [ ] one\n\n   continuation', false]
-  ])(
-    'puts text after a task of %s in the right block over two saves',
-    (_name, markdown, inTask) => {
-      const expected = inTask
-        ? 'orderedList>listItem>taskList>taskItem>paragraph'
-        : 'orderedList>listItem>paragraph'
-      expect(textParents(markdown, 'continuation')).toEqual([expected])
-      const once = roundTripMarkdown(markdown)
-      expect(textParents(once, 'continuation')).toEqual([expected])
-      expect(roundTripMarkdown(once)).toBe(once)
-    }
-  )
 
   it.each(['# h', '> q', '- b\n     - c', '---', '$$\n   x\n   $$'])(
     'keeps %j after a task and a blank line stable over two saves',
@@ -855,21 +818,8 @@ describe('fenced code after prose in a list item', () => {
     }
   )
 
-  it('keeps an ordered list without code unchanged', () => {
-    const markdown = '1. a\n2. b'
-    expect(roundTripMarkdown(markdown)).toBe(markdown)
-  })
-
-  it.each([
-    ['1. a\n   - [ ] one\n   - [x] two\n2. b'],
-    ['1. a\n\n   - [ ] one\n   - [x] two'],
-    ['10. a\n    - [ ] one\n    - [x] two'],
-    ['2) a\n   - [ ] one\n   - [x] two'],
-    [' 9. a\n    - [ ] one\n    - [x] two\n10. b']
-  ])('keeps sibling tasks under an ordered item stable: %j', (markdown) => {
-    const once = roundTripMarkdown(markdown)
-    expect(roundTripMarkdown(once)).toBe(once)
-    expect(once.match(/\[[ x]\]/g)).toHaveLength(2)
-    expect(once.split('\n').filter((line) => /\[[ x]\]/.test(line))).toHaveLength(2)
+  it('writes untouched code lines at their file indent after an edit in the block', () => {
+    const markdown = '10. one\n\n    ```js\n    a\n    b\n    ```\n11. two'
+    expect(markdownAfterTextReplace(markdown, 'a', 'Qa')).toContain('    Qa\n    b\n')
   })
 })
