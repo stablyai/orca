@@ -20,6 +20,7 @@ import {
   getEffectiveKeybindingsForDefinition,
   getDefaultBindings,
   isDefaultKeybinding,
+  isReservedQuitBinding,
   keybindingConflictGroups,
   bindingsOverlap,
   keybindingMainProcessConflictGroups
@@ -222,7 +223,7 @@ export function findKeybindingConflictsForDefinitions(
   }
 
   const seenConflictKeys = new Set<string>()
-  return Array.from(owners.values())
+  const conflicts = Array.from(owners.values())
     .filter(
       ({ actionIds }) =>
         actionIds.size > 1 &&
@@ -261,6 +262,18 @@ export function findKeybindingConflictsForDefinitions(
       seenConflictKeys.add(key)
       return true
     })
+  // Inspect the proposed setting before dispatch filters out reserved chords.
+  if (
+    options.includeMainProcessInterception &&
+    byId.has('app.quit') &&
+    customizedActions.has('app.quit')
+  ) {
+    const binding = overrides?.['app.quit']?.find((value) => isReservedQuitBinding(value, platform))
+    if (binding) {
+      conflicts.push({ binding, actionIds: ['app.quit', 'terminal.paste'] })
+    }
+  }
+  return conflicts
 }
 
 function setIntersects<T>(left: ReadonlySet<T>, right: ReadonlySet<T>): boolean {

@@ -22,6 +22,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { usePluginFontLoadKey } from '@/store/plugins/appearance/plugin-fonts'
 import { createPreviewGridClaim } from './geometry/preview-grid-claim'
 import { createPreviewBoxFit } from './geometry/preview-terminal-box-fit'
+import { useRegularTerminalInputFocus } from '../../terminal-pane/input/focus/use-regular-terminal-input-focus'
 import { openStandaloneTerminal } from '../../standalone-terminal/open-standalone-terminal'
 import type { StandaloneTerminal } from '../../standalone-terminal/open-standalone-terminal'
 import { terminalPreviewApiFor } from './transport/terminal-preview-api'
@@ -64,6 +65,7 @@ export function AgentTerminalPreview({
 }): React.JSX.Element {
   const t = useTranslate()
   const containerRef = useRef<HTMLDivElement>(null)
+  useRegularTerminalInputFocus({ containerRef })
   const terminalRef = useRef<Terminal | null>(null)
   const boxFitRef = useRef<ReturnType<typeof createPreviewBoxFit> | null>(null)
   const gridClaimRef = useRef<ReturnType<typeof createPreviewGridClaim> | null>(null)

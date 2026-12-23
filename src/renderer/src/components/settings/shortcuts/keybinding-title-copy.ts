@@ -22,6 +22,7 @@ type StaticKeybindingActionId = Exclude<
 const STATIC_TITLE_COPY = {
   'worktree.quickOpen': () => translate('keybindings.title.1d1d2ec47b', 'Go to file'),
   'app.settings': () => translate('keybindings.title.e316152321', 'Open settings'),
+  'app.quit': () => translate('tray.quit', 'Quit'),
   'app.forceReload': () => translate('keybindings.title.8a1982d598', 'Force reload'),
   'worktree.palette': () => translate('keybindings.title.worktreePalette', 'Search everything'),
   'worktree.navigateUp': () =>

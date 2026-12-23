@@ -14,7 +14,7 @@ import { installMainWindowWebviewSecurity } from './security/main-window-webview
 import { installWebviewHtmlFullscreenEscape } from './presentation/webview-html-fullscreen-escape'
 import { installBrowserClientPagesWhenHubLoads } from '../browser/hub/browser-hub-loader'
 import type { KeybindingOverrides } from '../../shared/keybindings/types'
-import { installCompanionWindowZoom } from './companion-window-zoom'
+import { installCompanionWindowInputRouting } from './companion-window-zoom'
 import {
   installSecondaryFullWindowInputRouting,
   resolveMainWindowZoomLevel
@@ -260,15 +260,13 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
       }
     })
   }
-  let disposeInputRouting: (() => void) | null = null
-  if (companion) {
-    installCompanionWindowZoom(window, options.getKeybindings)
-  } else {
-    disposeInputRouting = installSecondaryFullWindowInputRouting(window, {
-      nativeSettings,
-      getKeybindings: options.getKeybindings
-    })
-  }
+  const installInputRouting = companion
+    ? installCompanionWindowInputRouting
+    : installSecondaryFullWindowInputRouting
+  const disposeInputRouting = installInputRouting(window, {
+    nativeSettings,
+    getKeybindings: options.getKeybindings
+  })
 
   if (options.showOnReady !== false) {
     window.once('ready-to-show', () => {
@@ -297,7 +295,7 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
 
   window.on('closed', () => {
     mainI18n.off('languageChanged', updateTitle)
-    disposeInputRouting?.()
+    disposeInputRouting()
     options.onClosed?.(window)
   })
 

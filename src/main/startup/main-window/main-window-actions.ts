@@ -291,9 +291,12 @@ export function getSystemTrayOptions(): SystemTrayOptions | null {
 }
 
 export function getAppMenuQuitHandlers(): AppMenuQuitHandlers {
-  return state.isServeMode
-    ? { onQuit: quitFromUserCommand }
-    : { onQuitAndStopAllSessions: quitAndStopAllSessionsFromUserCommand }
+  return {
+    onQuit: quitFromUserCommand,
+    ...(state.isServeMode
+      ? {}
+      : { onQuitAndStopAllSessions: quitAndStopAllSessionsFromUserCommand })
+  }
 }
 
 // Every caller waits for the saved rollout block so the launch's icon owner is decided once, correctly.

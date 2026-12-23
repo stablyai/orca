@@ -112,6 +112,7 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
   registerAppMenu({
     appMenuLabel: state.devInstanceIdentity?.name ?? app.name,
     ...getAppMenuQuitHandlers(),
+    isTerminalFirst: () => settingsSource.getSettings().terminalShortcutPolicy === 'terminal-first',
     onCheckForUpdates: (options) => {
       runUserInitiatedUpdateCheck(options)
     },

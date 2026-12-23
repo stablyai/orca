@@ -103,8 +103,8 @@ export function readWebKeybindingDocument(): WebKeybindingDocument {
   }
 }
 
-// A browser tab cannot host the floating workspace, so its actions are always inert here.
-const WEB_INACTIVE_ACTION_IDS = inactiveFloatingWorkspaceActionIds(false)
+// Browser tabs have neither a desktop Quit command nor a floating workspace.
+const WEB_INACTIVE_ACTION_IDS = ['app.quit', ...inactiveFloatingWorkspaceActionIds(false)] as const
 let webSnapshotGeneration = 0
 
 export function getWebKeybindingSnapshot(): KeybindingFileSnapshot {
@@ -134,7 +134,7 @@ export function getWebKeybindingSnapshot(): KeybindingFileSnapshot {
     path: 'Browser local storage',
     platform,
     exists: window.localStorage.getItem(KEYBINDINGS_STORAGE_KEY) !== null,
-    overrides,
+    overrides: { ...overrides, 'app.quit': [] },
     floatingWorkspaceShortcutsActive: false,
     generation: webSnapshotGeneration,
     defaultOverrides: getWebDefaultOverrides(),

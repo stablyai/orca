@@ -234,7 +234,7 @@ export function shouldSuppressTerminalModifierKeyboardEvent(event: XtermBypassEv
 }
 
 // Key equivalents of the native macOS menu items (src/main/menu/); no page handler claims them.
-const MAC_NATIVE_MENU_CHORDS = ['Mod+H', 'Mod+Alt+H', 'Mod+M', 'Mod+Q', 'Mod+Ctrl+F', 'Mod+Alt+I']
+const MAC_NATIVE_MENU_CHORDS = ['Mod+H', 'Mod+Alt+H', 'Mod+M', 'Mod+Ctrl+F', 'Mod+Alt+I']
 
 /** Kitty encoding would cancel these keydowns, so the menu never sees them (#20837). */
 export function isMacNativeMenuChord(event: XtermBypassEvent): boolean {

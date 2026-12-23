@@ -1,7 +1,16 @@
 import { hasModifier } from './parser'
 import { isLatinShortcutKey } from './input'
-import { keybindingRunsInChatPrompt, keybindingRunsInTextField } from './matching'
-import type { KeybindingActionId, KeybindingInput } from './types'
+import {
+  keybindingMatchesAction,
+  keybindingRunsInChatPrompt,
+  keybindingRunsInTextField
+} from './matching'
+import type {
+  KeybindingActionId,
+  KeybindingInput,
+  KeybindingOverrides,
+  KeybindingMatchOptions
+} from './types'
 
 export type TextShortcutInput = KeybindingInput & {
   isComposing?: boolean
@@ -16,6 +25,20 @@ export function textInputOwnsComposition(input: TextShortcutInput): boolean {
     input.key === 'Dead' ||
     input.altGraph ||
     input.getModifierState?.('AltGraph')
+  )
+}
+
+export function matchesQuitShortcut(
+  input: TextShortcutInput,
+  platform: NodeJS.Platform,
+  keybindings?: KeybindingOverrides,
+  options: KeybindingMatchOptions = {}
+): boolean {
+  // Preserve macOS Command menu shortcuts even when the terminal owns control characters.
+  const command = platform === 'darwin' && (input.meta ?? input.metaKey)
+  return (
+    keybindingMatchesAction('app.quit', input, platform, keybindings, command ? {} : options) &&
+    !textInputOwnsComposition(input)
   )
 }
 

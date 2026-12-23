@@ -34,6 +34,11 @@ export function isRendererShortcutRecorderFocused(webContents: WebContents): boo
   return stateBySender.get(webContents)?.shortcutRecorderFocused === true
 }
 
+export function isRendererTerminalInputFocused(webContents: WebContents): boolean {
+  const state = stateBySender.get(webContents)
+  return Boolean(state?.terminalInputFocused || state?.floatingTerminalInputFocused)
+}
+
 function onMarkdownEditorFocused(event: IpcMainEvent, focused: unknown): void {
   const state = stateBySender.get(event.sender)
   if (state) {
