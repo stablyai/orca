@@ -10,6 +10,12 @@ import { reserveRemotePlacement } from '../../../../orchestration/db/remote-owne
 import { RpcDispatcher } from '../../../dispatcher'
 import { ORCHESTRATION_METHODS } from '../orchestration'
 import { remoteWorkerShow } from '../../../../orchestration/federation/remote-owned/remote-owned-reads'
+import { readWorkerDock } from '../../../../orchestration/dock/worker-dock-read'
+import { subscribeWorkerDock } from '../../../../orchestration/dock/worker-dock-stream'
+import {
+  createOrcaSessionId,
+  formatOrcaSessionAddress
+} from '../../../../../../shared/agent-session/identity/orca-session-address'
 
 const pairing = 'fingerprint_home'
 const paired = {
@@ -56,6 +62,8 @@ it('relays a paired worker status as progress at home and still wakes for action
   })
   const computer = { runtime, db: new OrchestrationDb(':memory:') }
   computer.runtime.setOrchestrationDb(computer.db)
+  const session = createOrcaSessionId(() => '22222222-2222-4222-8222-222222222222')
+  const party = formatOrcaSessionAddress(session)
 
   const home = computer.db.createRun({
     objective: 'Build the project',
@@ -73,7 +81,7 @@ it('relays a paired worker status as progress at home and still wakes for action
     taskId: task.id,
     requestKey: 'remote-start',
     create: { spec: 'Build' },
-    creator: { kind: 'system' }
+    creator: { kind: 'session', orcaSessionId: session }
   })
   const { dispatch } = server.db.createStartingWorkerDispatch({
     creator: { kind: 'system' },
@@ -97,6 +105,8 @@ it('relays a paired worker status as progress at home and still wakes for action
     .spyOn(server.runtime, 'getTerminalProcessIncarnation')
     .mockReturnValue('test:worker:1')
   const wakes = vi.spyOn(computer.runtime, 'notifyMessageArrived')
+  const dock = vi.fn<(snapshot: ReturnType<typeof readWorkerDock>) => void>()
+  const unsubscribe = subscribeWorkerDock(computer.db, party, dock, undefined, true, true)
   const send = (fields: Record<string, unknown>) =>
     harness.call(
       'orchestration.send',
@@ -112,6 +122,32 @@ it('relays a paired worker status as progress at home and still wakes for action
         progress_updated_at: expect.any(String)
       })
     )
+    expect(dock.mock.lastCall?.[0].rows).toMatchObject([
+      {
+        dispatchId: dispatch.id,
+        state: 'running',
+        progressNote: 'Compiling: Step 2 of 3',
+        ownerActionsAvailable: false,
+        stoppable: false
+      }
+    ])
+    expect(
+      readWorkerDock(computer.db, {
+        party,
+        direction: 'around',
+        currentOnly: true,
+        includeRows: false
+      })
+    ).toMatchObject({ identities: [{ dispatchId: dispatch.id, state: 'running' }], rows: [] })
+    expect(
+      readWorkerDock(computer.db, {
+        party: formatOrcaSessionAddress(
+          createOrcaSessionId(() => '33333333-3333-4333-8333-333333333333')
+        ),
+        direction: 'around',
+        currentOnly: true
+      }).identities
+    ).toEqual([])
     expect(wakes).not.toHaveBeenCalled()
     await expect(
       remoteWorkerShow(computer.runtime, getRemoteDispatch(computer.db, dispatch.id)!)
@@ -142,14 +178,18 @@ it('relays a paired worker status as progress at home and still wakes for action
       [`run:${home.id}`, 'escalation', escalation.message.id],
       [`run:${home.id}`, 'worker_done']
     ])
+    expect(dock.mock.lastCall?.[0].identities).toEqual([])
     // An older build stores the terminal transition without clearing the new columns.
+    const dockVersion = computer.db.workerDockSources.version(session)
     computer.db.db
       .prepare('UPDATE remote_dispatches SET progress_note = ? WHERE dispatch_id = ?')
       .run('Old note', dispatch.id)
+    expect(computer.db.workerDockSources.version(session)).toBe(dockVersion)
     await expect(
       remoteWorkerShow(computer.runtime, getRemoteDispatch(computer.db, dispatch.id)!)
     ).resolves.toMatchObject({ dispatch: { progressNote: null } })
   } finally {
+    unsubscribe()
     terminal.mockRestore()
     incarnation.mockRestore()
     wakes.mockRestore()

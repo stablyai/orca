@@ -39,6 +39,7 @@ import { installUnreadWorkerReportDispatchesSchema } from './messages/unread-wor
 import { installOpenBotRequestsSchema } from './bot-requests/bot-request-open-index'
 import { WorkerDockSourcePresence } from './worker-dock-source-presence'
 import { registerOrchestrationDbClass } from './orchestration-db-class'
+import { workerDockSourceOfSession } from '../dock/worker-dock-source'
 
 class OrchestrationDbCore {
   readonly crewChanges = new CrewChanges()
@@ -180,6 +181,10 @@ class OrchestrationDbCore {
       },
       () => {
         this.armedAutoReleasePaneKeys = null
+      },
+      (sessionId) => {
+        this.workerDockSources.invalidate(workerDockSourceOfSession(sessionId))
+        this.crewChanges.notify(new Set())
       }
     )
     hardenOrchestrationDatabaseFiles(dbPath)

@@ -38,6 +38,7 @@ import {
   workerDockDelegationsBackfillStarted
 } from './worker-dock-delegations'
 import { workerDockDelegationWake } from './worker-dock-delegation-wake'
+import { readRemoteWorkerDockRows } from './worker-dock-remote'
 
 const stateSql = `CASE f.state
   WHEN 'ready' THEN 'unavailable' WHEN 'succeeded' THEN CASE WHEN f.result_lost_at IS NOT NULL THEN 'unavailable' ELSE 'saving' END
@@ -188,6 +189,25 @@ function readWorkerDockOnce(
     if (providerFailures?.length) {
       identities.push(...providerFailures)
     }
+    const remoteRows = readRemoteWorkerDockRows(db, source)
+    for (const {
+      id,
+      dispatchId,
+      state,
+      changedAt,
+      ownerActionsAvailable,
+      settlement
+    } of remoteRows.values()) {
+      identities.push({
+        id,
+        dispatchId,
+        state,
+        changedAt,
+        ownerActionsAvailable,
+        settlement,
+        hasModel: false
+      })
+    }
     identities.sort(compareWorkerDockEntries)
     const found = request.anchor ? identities.findIndex((row) => row.id === request.anchor) : 0
     const center = Math.max(0, found)
@@ -196,11 +216,10 @@ function readWorkerDockOnce(
         ? center
         : Math.max(0, center - (request.direction === 'before' ? 49 : 10))
     const selected = request.includeRows === false ? [] : identities.slice(start, start + 50)
-    const workers = providerFailures?.length
-      ? selected.filter((row) => !row.kind || row.kind === 'worker')
-      : selected
+    const workers = selected.filter((row) => !row.kind || row.kind === 'worker')
+    const localIds = workers.filter((row) => !remoteRows.has(row.id)).map((row) => row.dispatchId)
     const details = new Map(
-      workers.length
+      localIds.length
         ? db.db
             .prepare(`SELECT f.dispatch_id, f.source, f.changed_at, f.report_id, f.reason,
       w.start_options, w.created_at, w.last_error, w.state,
@@ -208,11 +227,15 @@ function readWorkerDockOnce(
       FROM json_each(?) selected CROSS JOIN worker_dock_facts f ON f.dispatch_id = selected.value
       CROSS JOIN worker_dispatches w ON w.dispatch_id = f.dispatch_id
       CROSS JOIN dispatch_contexts d ON d.id = f.dispatch_id CROSS JOIN tasks t ON t.id = d.task_id`)
-            .all(JSON.stringify(workers.map((row) => row.dispatchId)))
+            .all(JSON.stringify(localIds))
             .map((row) => [row.dispatch_id, row])
         : []
     )
     const rows = workers.map((identity) => {
+      const remote = remoteRows.get(identity.id)
+      if (remote) {
+        return remote
+      }
       const row = details.get(identity.dispatchId)
       if (!row) {
         throw new Error('Worker dock snapshot changed inside its read transaction.')
