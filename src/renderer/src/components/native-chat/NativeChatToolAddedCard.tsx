@@ -7,7 +7,7 @@ import { BotToolFinishSignIn } from '@/components/bots/BotToolFinishSignIn'
 import { ConnectorPageBrowserPicker } from '@/components/bots/ConnectorPageBrowserPicker'
 import { botToolErrorMessage, removeBotTool } from '@/components/bots/bot-tools-client'
 import { useBotToolSignInAction } from '@/components/bots/bot-tool-sign-in-action'
-import { useBotTools } from '@/components/bots/bot-tool-checks'
+import { useBotTools, type BotToolsView } from '@/components/bots/bot-tool-checks'
 import {
   BOT_TOOL_ADDED_CARD_COPY,
   botToolAddedCardView,
@@ -45,7 +45,9 @@ export function NativeChatToolAddedCard({
   const say = sayWith(t)
   const { botId, tool } = added
   const { bot: cardBot, ref: bot } = useCardBot(botId)
-  const { view } = useBotTools(bot)
+  const tools = useBotTools(bot)
+  // Holds no draft, so it waits out a re-read instead of reading the kept list.
+  const view: BotToolsView = tools.refreshing ? { status: 'loading' } : tools.view
   // Kept with the chat tab: a card released mid-request returns still busy.
   const [busy, setBusy] = useNativeChatViewGuard(`bot-tool-added:${botId}:${tool.name}`, false)
   const own = view.status === 'ready' && 'own' in view.tools ? view.tools.own : null
