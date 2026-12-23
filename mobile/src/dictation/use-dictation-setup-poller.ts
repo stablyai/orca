@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { AppState } from 'react-native'
-import { DictationSetupPollController } from './dictation-setup-poll-controller'
+import { DictationSetupPollController, type RefreshResult } from './dictation-setup-poll-controller'
 
 type PollerOptions = {
   visible: boolean
   polling: boolean
-  refresh: () => Promise<boolean | undefined>
+  refresh: () => Promise<RefreshResult>
   intervalMs: number
 }
 

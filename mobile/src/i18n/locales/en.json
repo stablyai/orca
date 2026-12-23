@@ -4372,8 +4372,7 @@
       "harnessSwitched": "Switched from {{from}} to {{to}}",
       "changedFromCli": "Changed from the command line · {{when}}",
       "changedInChat": "Changed in this chat · {{when}}",
-      "changedAt": "Changed · {{when}}",
-      "opensDetails": "Shows the whole notice"
+      "changedAt": "Changed · {{when}}"
     },
     "lookAroundOff": {
       "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
@@ -4570,12 +4569,19 @@
       "metaResets": "Resets {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "Auto-continue",
-      "autoContinueAt": "Auto-continue at {{time}}",
       "autoContinueFailed": "Couldn't change auto-continue. Try again.",
       "providerAccounts": "{{agent}} account",
       "providerAccountsNote": "Changes the account for every {{agent}} chat on this computer.",
       "accountOutUntil": "Out until {{time}}",
-      "accountPercentUsed": "{{value}}% used"
+      "accountPercentUsed": "{{value}}% used",
+      "continuesAt": "Continues at {{time}}",
+      "continueAt": "Continue at {{time}}",
+      "continueOnReset": "Continue when it resets",
+      "sessionReached": "Session limit reached",
+      "weeklyReached": "Weekly limit reached",
+      "weeklyModelReached": "Weekly model limit reached",
+      "creditsReached": "Extra usage limit reached",
+      "limitReached": "Usage limit reached"
     },
     "composerPlaceholder": {
       "waitingForTerminal": "Waiting for terminal…"
@@ -5445,6 +5451,11 @@
       "earlierMessages": "Earlier messages",
       "notCarriedOver": "Not carried over",
       "carriedOver": "Carried over"
+    },
+    "card": {
+      "savedForLater": "{{what}} saved for later",
+      "moreOptions": "More options",
+      "notNow": "Not now"
     }
   },
   "sourceControl": {

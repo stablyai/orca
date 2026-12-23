@@ -1022,7 +1022,6 @@
       "metaResets": "Réinitialisation : {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "Continuer automatiquement",
-      "autoContinueAt": "Reprise automatique : {{time}}",
       "autoContinueFailed": "Impossible de modifier la reprise automatique. Réessayez.",
       "providerAccounts": "Compte {{agent}}",
       "providerAccountsNote": "Change le compte utilisé pour tous les chats avec {{agent}} sur cet ordinateur.",
