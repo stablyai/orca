@@ -1,6 +1,8 @@
 /* oxlint-disable react-doctor/no-adjust-state-on-prop-change -- Why: mobile browser state mirrors a remote desktop screencast session and CDP dialogs, which are external systems that cannot be derived during render. */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AppState, useWindowDimensions } from 'react-native'
+
+const isMobileBrowserAppActive = (): boolean => AppState.currentState === 'active'
 import { getResponsiveLayoutMetrics } from '../layout/responsive-layout-metrics'
 import type { MobileBrowserTab } from '../session/tabs/mobile-session-tabs'
 import { translate } from '../i18n/mobile-i18n'
@@ -223,6 +225,7 @@ export function MobileBrowserPane({
 
   const navigateTo = useCallback(
     async (url: string) => {
+      cancelGestureRef.current()
       const settled = await sendBrowserRequest(
         async (rpc, page, options) =>
           browserNavigate.interpret(await browserNavigate.request(rpc, { ...page, url }, options)),
@@ -252,6 +255,7 @@ export function MobileBrowserPane({
       pageCoveredRef,
       frameGeometry,
       frameMetadataRef,
+      isAppActive: isMobileBrowserAppActive,
       layoutRef,
       onToast,
       pageParams,
@@ -270,7 +274,14 @@ export function MobileBrowserPane({
   // Waits for anything still being typed, so it lands on the page it was typed into.
   const runPageCommand = useCallback(
     (send: BrowserPageCommandSend) => {
-      void pageInput.queue([{ run: () => sendBrowserRequest(send, { suppressError: true }) }])
+      void pageInput.queue([
+        {
+          run: () => {
+            cancelGestureRef.current()
+            return sendBrowserRequest(send, { suppressError: true })
+          }
+        }
+      ])
     },
     [pageInput, sendBrowserRequest]
   )

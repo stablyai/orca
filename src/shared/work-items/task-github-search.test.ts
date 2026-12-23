@@ -43,4 +43,11 @@ describe('scopeGitHubTaskSearch', () => {
     )
     expect(scopeGitHubTaskSearch('type:Bug crash', 'prs')).toBe('is:pr type:Bug crash')
   })
+
+  it('keeps the open tab type when a search names both issues and PRs', () => {
+    expect(scopeGitHubTaskSearch('is:issue is:pr state:all', 'issues')).toBe('is:issue state:all')
+    expect(scopeGitHubTaskSearch('is:pr type:issue is:open bug', 'prs')).toBe('is:pr is:open bug')
+    const label = `label:'x" is:merged "y'`
+    expect(scopeGitHubTaskSearch(`is:issue is:pr ${label}`, 'issues')).toBe(`is:issue ${label}`)
+  })
 })

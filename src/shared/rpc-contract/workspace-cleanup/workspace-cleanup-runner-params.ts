@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { WORKSPACE_CLEANUP_APPLY_TIMEOUT_MS } from '../../workspace-cleanup/workspace-cleanup-run'
 import {
   RepoWorkspaceCleanupPolicyParam,
   WorkspaceCleanupRulesParam
@@ -32,6 +33,21 @@ export const WorkspaceCleanupRunNowParams = lazyZodSchema(() =>
 
 export const WorkspaceCleanupDeleteOldOrcaChatsParams = lazyZodSchema(() =>
   z.object({ previewId: z.uuid(), replyBy: z.number().int().positive() }).strict()
+)
+
+export const WorkspaceCleanupApplyRulesParams = lazyZodSchema(() =>
+  z
+    .object({
+      rules: WorkspaceCleanupRulesParam,
+      expectedRules: WorkspaceCleanupRulesParam,
+      worktreeIds: z.array(z.string().min(1).max(4096)).max(5000),
+      expectedBranches: z
+        .record(z.string().min(1).max(4096), z.string().max(512))
+        .refine((record) => Object.keys(record).length <= 5000)
+        .optional(),
+      timeoutMs: z.number().int().nonnegative().max(WORKSPACE_CLEANUP_APPLY_TIMEOUT_MS)
+    })
+    .strict()
 )
 
 /** The workspaces this client holds unsaved editor buffers in on this host; replaces its last report. */

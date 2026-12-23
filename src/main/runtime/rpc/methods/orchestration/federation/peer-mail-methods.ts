@@ -8,7 +8,15 @@ import { withDeliveryHoldWarning } from '../messaging/send-delivery-hold'
 import { deliverPeerMailToBot } from './peer-mail-bot-delivery'
 import { workspaceTeammateOf } from '../../../../../bots/team-share/agent-workspace-tracker'
 import { storePeerMailForAgent } from './peer-mail-agent-store'
-import { peerMailSenderSnapshot } from '../../../../orchestration/federation/peer-mail/peer-mail-sender-snapshot'
+import {
+  peerMailSenderSnapshot,
+  stripPeerMailSenderBotIdentity
+} from '../../../../orchestration/federation/peer-mail/peer-mail-sender-snapshot'
+import { getPublishedHostDescriptor } from '../../../../hosts/platform-probe/host-descriptor'
+import {
+  peerWorkerReports,
+  settleReadPeerWorkerReports
+} from '../../../../orchestration/db/peer-runs/peer-worker-reports'
 import { waitForPeerMail } from '../../../../orchestration/federation/peer-mail/peer-mail-waiters'
 import {
   PeerMailAckParams,
@@ -144,13 +152,23 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
       if (replayed) {
         return replayed
       }
-      const senderSnapshot = peerMailSenderSnapshot(params.senderLabel, params.sender)
+      const teammate = workspaceTeammateOf(ctx)
+      const senderForSnapshot =
+        teammate !== null ? stripPeerMailSenderBotIdentity(params.sender) : params.sender
+      const runtimeId =
+        typeof runtime.getRuntimeId === 'function' ? runtime.getRuntimeId() : undefined
+      const senderSnapshot = peerMailSenderSnapshot(params.senderLabel, senderForSnapshot, {
+        ownInstallationId: runtimeId
+          ? getPublishedHostDescriptor(runtimeId)?.installationId
+          : undefined,
+        teammate: teammate !== null
+      })
       const routed = await deliverPeerMailToBot(
         runtime,
         params,
         peerFingerprint,
         senderSnapshot,
-        workspaceTeammateOf(ctx)
+        teammate
       )
       if (routed === 'delivered') {
         return { message: { id: params.messageId, to: params.to } }
@@ -231,6 +249,14 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
           )
         }
         return {
+          ...(params.checkWorkerReports && !ctx.signal?.aborted
+            ? {
+                workerReports: await peerWorkerReports(
+                  ctx.runtime.getOrchestrationDb(),
+                  peerFingerprint
+                )
+              }
+            : {}),
           items: items.map((item) => ({
             conversationId: item.dispatch_id,
             sequence: item.sequence,
@@ -276,6 +302,14 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
           direction: asks ? 'to_worker' : 'to_home',
           throughSequence: ack.throughSequence
         })
+      }
+      if (params.readReports?.length) {
+        try {
+          settleReadPeerWorkerReports(db, peerFingerprint, params.readReports)
+        } catch (error) {
+          // Delivery is committed. A later pull can retry the read receipt independently.
+          console.warn('[orchestration] Could not settle worker reports:', error)
+        }
       }
       return { acknowledged: params.acknowledgments.length }
     }

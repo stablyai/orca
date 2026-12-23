@@ -1,5 +1,6 @@
 import type { RuntimeTerminalCreate } from '../../shared/terminal/runtime/runtime-terminal-create-contract'
 import { readReachableCliStatus } from '../runtime/status/reachable-cli-status'
+import { readCallerPaneKey } from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import type {
   RuntimeTerminalFocus,
   RuntimeTerminalListResult,
@@ -36,6 +37,7 @@ import {
   type WithAnnotatedHostScope
 } from '../hosts/omitted-host-scope-selectors'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 import {
   isSupportedWindowsShellOverride,
   listSupportedWindowsShellOverrides
@@ -47,8 +49,7 @@ import {
 } from '../../shared/terminal/runtime-policy/terminal-runtime-capabilities'
 import {
   getBrowserWorktreeSelector,
-  getOptionalWorktreeSelector,
-  getRequiredWorktreeSelector
+  getOptionalWorktreeSelector
 } from '../workspace-selection/workspace-selector'
 import { getTerminalHandle } from './terminal-selector'
 import { revealPairedTerminalOnLocalDesktop } from './paired-terminal-desktop-reveal'
@@ -81,7 +82,7 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
         includeVisualLayouts: !json || flags.has('include-visual-layouts')
       }
     )
-    await annotateOmittedHostScope(result.result)
+    await annotateOmittedHostScope(result.result, client.environmentSelector)
     printResult(result, json, formatTerminalList)
   },
   'terminal show': async ({ flags, client, cwd, json }) => {
@@ -108,11 +109,12 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
         '--screen reads the current rendered screen, which has no cursor to page from. Use --cursor without --screen to page through accumulated output.'
       )
     }
+    const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
     const result = await client.call<{ terminal: RuntimeTerminalRead }>('terminal.read', {
       terminal: await getTerminalHandle(flags, cwd, client),
       ...(cursor !== undefined ? { cursor } : {}),
       ...(screen ? { screen: true } : {}),
-      limit: getOptionalPositiveIntegerFlag(flags, 'limit')
+      limit
     })
     // Older hosts ignore screen and return a stream without source; never present that as a screen.
     if (screen && result.result.terminal.source === undefined) {
@@ -121,7 +123,12 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
         'This Orca host does not support --screen reads, so it answered with accumulated output instead of the rendered screen. Update Orca on the host, or drop --screen to read accumulated output deliberately.'
       )
     }
-    printResult(result, json, formatTerminalRead)
+    const invocation = {
+      terminal: getPresentStringFlag(flags, 'terminal'),
+      limit,
+      serverFlag: followUpServerFlag(flags)
+    }
+    printResult(result, json, (value) => formatTerminalRead(value, invocation))
   },
   'terminal send': terminalSendHandler,
   'terminal wait': async ({ flags, client, cwd, json }) => {
@@ -142,16 +149,6 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
       // Chained commands such as wait && send need a failing exit for an unsatisfied condition.
       process.exitCode = 1
     }
-  },
-  'terminal stop': async ({ flags, client, cwd, json }) => {
-    const result = await client.call<{ stopped: number }>('terminal.stop', {
-      worktree: await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
-    })
-    printResult(
-      result,
-      json,
-      (value) => `Stopped ${value.stopped} ${value.stopped === 1 ? 'terminal' : 'terminals'}.`
-    )
   },
   'terminal rename': async ({ flags, client, cwd, json }) => {
     const result = await client.call<{ rename: RuntimeTerminalRename }>('terminal.rename', {
@@ -210,6 +207,8 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
         )
       }
     }
+    // The pane key, not ORCA_TAB_ID: a pane dragged to another tab keeps only its leaf id.
+    const callerPaneKey = readCallerPaneKey(process.env)
     const result = await client.call<{ terminal: RuntimeTerminalCreate }>(
       'terminal.create',
       {
@@ -219,12 +218,20 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
         title: getOptionalStringFlag(flags, 'title'),
         focus,
         ...(focus ? { presentation: 'focused' } : {}),
+        ...(callerPaneKey ? { callerPaneKey } : {}),
         ...(flags.has('keep-open') ? { keepOpen: true } : {}),
         // Compat: hosts before v1.4.211 (#22384) need renderer startup replies; remove once unsupported.
         ...(useRendererBackedInteractiveTerminal ? { rendererBacked: true, activate: focus } : {})
       },
       { preflightRuntimeId }
     )
+    const handle = result.result?.terminal?.handle
+    if (typeof handle !== 'string' || !handle.trim()) {
+      throw new RuntimeClientError(
+        'invalid_runtime_response',
+        'The host returned no usable terminal handle. The terminal may exist. Check `orca terminal list` on the same host before retrying.'
+      )
+    }
     printResult(result, json, formatTerminalCreate)
   },
   'terminal switch': terminalFocusHandler,
