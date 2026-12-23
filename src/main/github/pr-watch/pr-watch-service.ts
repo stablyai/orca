@@ -270,7 +270,6 @@ export class PRWatchService {
       }
       // An action time in the future means the clock was set back, so it cannot date this read.
       if (outcome.fetchedAt < watch.lastActionAt && watch.lastActionAt <= this.now()) {
-        refresh.schedulePRWatchRead({ prKey }, watch.candidate, this.now(), { candidateOnly: true })
         return
       }
       const rollup = observedPRCheckRollup(outcome)

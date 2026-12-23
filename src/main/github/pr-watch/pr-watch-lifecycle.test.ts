@@ -331,17 +331,6 @@ it('keeps a renewed watch on its newer checkout when an older action settles lat
   expect(watch.queue.get(prWatchQueueKey(JOB))?.dueAt).toBe(before.dueAt)
 })
 
-it('restores the renewed checkout after a stale found read', async () => {
-  const watch = fixture()
-  await watch.service.start()
-  watch.setNow(NEW_TIME)
-  await watch.settle(verifiedOn('new', NEW_TIME))
-  watch.queue.get(prWatchQueueKey(JOB))!.candidate = prWatchCandidate(workspace('old'), 12)
-  watch.setNow(NEW_TIME + 5_000)
-  await watch.observe(closedRead(OLD_TIME))
-  expect(watch.scheduled()).toBe('new')
-})
-
 it('keeps a queued newer checkout when an earlier read fails upstream', () => {
   const queue = new PRRefreshQueue(() => {})
   const job = { prKey: PR_KEY }
