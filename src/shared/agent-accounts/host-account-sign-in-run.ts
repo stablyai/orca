@@ -6,7 +6,7 @@ import {
 } from './host-account-sign-in-types'
 
 // Why above the host's 20s long poll: an unchanged flow answers at its own deadline, not ours.
-const WAIT_TIMEOUT_MS = 35_000
+export const WAIT_TIMEOUT_MS = 35_000
 // Why above the host's own 60s: a current host names its failure first; this ends hosts that predate it.
 const PROMPT_DEADLINE_MS = 90_000
 // Why: older hosts end a flow nobody asked about for 90s, so retrying a lost answer longer is moot there.

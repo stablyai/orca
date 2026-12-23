@@ -7,7 +7,10 @@ import {
   type HostAccountSignInProvider,
   type RelayedSignInProvider
 } from '../../../../src/shared/agent-accounts/host-account-sign-in-types'
-import type { HostAccountSignInTransport } from '../../../../src/shared/agent-accounts/host-account-sign-in-run'
+import {
+  WAIT_TIMEOUT_MS,
+  type HostAccountSignInTransport
+} from '../../../../src/shared/agent-accounts/host-account-sign-in-run'
 import {
   ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS,
   ANTIGRAVITY_CHAT_SIGN_IN_PHASES
@@ -228,8 +231,9 @@ function antigravitySignInTransport(client: RpcClient): Transport {
       params.flowId,
       await answered(agySignInWait.request(client, params, { timeoutMs }), agySignInWait.interpret)
     )
-  // Revision 0 is older than any flow, so the host answers at once with where this one stands.
-  const now = (flowId: string) => wait({ flowId, afterRevision: 0 }, CALL_TIMEOUT_MS)
+  // Revision 0 is older than any flow, so the host answers with where this one stands, though it
+  // holds an ended flow's answer like any long poll while that flow saves its account.
+  const now = (flowId: string) => wait({ flowId, afterRevision: 0 }, WAIT_TIMEOUT_MS)
   return {
     start: async () => {
       // changeAccount keeps agy's current login among the saved accounts, as desktop's Add account does;
