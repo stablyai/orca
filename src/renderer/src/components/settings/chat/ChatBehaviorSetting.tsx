@@ -126,7 +126,7 @@ export function ChatBehaviorSetting({
       </SearchableSetting>
       <NativeChatAgentAutoRestartSetting
         settings={settings}
-        updateSettings={updateSettings}
+        hostScope={hostScope}
         entry={entries.agentAutoRestart}
         forceVisible={forceVisible}
       />

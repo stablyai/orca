@@ -18,6 +18,7 @@ export function NativeChatHostSwitchSetting({
   hostScope: SettingsHostScope
   settingKey:
     | 'nativeChatAutoContinueAfterUsageLimit'
+    | 'nativeChatAgentAutoRestart'
     | 'nativeChatIdleCompaction'
     | 'nativeChatBackgroundCompaction'
     | 'nativeChatClaudeArtifactTool'

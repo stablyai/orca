@@ -2,19 +2,21 @@ import type React from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
-import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import { NativeChatHostSwitchSetting } from './NativeChatHostSwitchSetting'
 import type { getNativeChatAgentAutoRestartSearchEntry } from './native-chat-agent-auto-restart-search-entry'
 
 type NativeChatAgentAutoRestartSettingProps = {
   settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => void
+  /** The host whose watchdog restarts its chat agents. */
+  hostScope: SettingsHostScope
   entry: ReturnType<typeof getNativeChatAgentAutoRestartSearchEntry>
   forceVisible: boolean
 }
 
 export function NativeChatAgentAutoRestartSetting({
   settings,
-  updateSettings,
+  hostScope,
   entry,
   forceVisible
 }: NativeChatAgentAutoRestartSettingProps): React.JSX.Element {
@@ -26,19 +28,16 @@ export function NativeChatAgentAutoRestartSetting({
       forceVisible={forceVisible}
       className="max-w-none"
     >
-      <SettingsSwitchRow
+      <NativeChatHostSwitchSetting
+        settings={settings}
+        hostScope={hostScope}
+        settingKey="nativeChatAgentAutoRestart"
         label={entry.title}
         description={entry.description}
-        checked={settings.nativeChatAgentAutoRestart !== false}
         ariaLabel={t(
           'components.settings.nativeChat.agentAutoRestartToggle',
           'Toggle automatic restart of chat agents'
         )}
-        onChange={() =>
-          updateSettings({
-            nativeChatAgentAutoRestart: settings.nativeChatAgentAutoRestart === false
-          })
-        }
       />
     </SearchableSetting>
   )

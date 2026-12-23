@@ -300,6 +300,15 @@ export function buildPaneAgentFreshStartup(
     startupCommandDelivery: 'shell-ready',
     launchAgent: agent,
     ...(env && Object.keys(env).length > 0 ? { env } : {}),
-    ...(launchConfig ? { launchConfig } : {})
+    ...(launchConfig ? { launchConfig: withoutResumePointers(launchConfig) } : {})
   }
+}
+
+/** A fresh session keeps the launch options, never the old conversation's pointers a later resume would follow. */
+function withoutResumePointers({
+  ompResumeFilePath: _omp,
+  forkParentSessionId: _fork,
+  ...launchOptions
+}: SleepingAgentLaunchConfig): SleepingAgentLaunchConfig {
+  return launchOptions
 }

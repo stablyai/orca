@@ -63,9 +63,12 @@ export function NativeChatInteractiveCard({
         />
       )
     }
+    const askKey = nativeChatAskDismissKey(card.prompt) ?? undefined
     return (
       <NativeChatQuestionCard
-        key={nativeChatAskDismissKey(card.prompt)}
+        key={askKey}
+        // The card unmounts while its agent is gone; its picks and typed text come back with it.
+        memoryKey={askKey}
         prompt={card.prompt}
         isSubmitting={submitting}
         isCancelling={cancelling}

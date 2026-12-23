@@ -152,6 +152,8 @@ const HostOwnedSettingsSchema = z.object({
   nativeChatAutoName: z.boolean(),
   antigravityChatNaming: z.boolean(),
   nativeChatAutoContinueAfterUsageLimit: z.boolean(),
+  // The host's watchdog restarts its own exited chat agents.
+  nativeChatAgentAutoRestart: z.boolean(),
   nativeChatIdleStopMinutes: z.number().min(0),
   nativeChatIdleCompaction: z.boolean(),
   nativeChatBackgroundCompaction: z.boolean(),
@@ -200,6 +202,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   nativeChatAutoName: true,
   antigravityChatNaming: false,
   nativeChatAutoContinueAfterUsageLimit: true,
+  nativeChatAgentAutoRestart: true,
   nativeChatIdleStopMinutes: DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES,
   nativeChatIdleCompaction: true,
   nativeChatBackgroundCompaction: false,
