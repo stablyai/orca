@@ -220,7 +220,8 @@ export async function listUnifiedTasks(
       state,
       limit,
       timeoutMs: remainingTimeoutMs(),
-      signal: request.signal
+      signal: request.signal,
+      skipWhenEmptyRepoScope: !request.source
     })
   }
 

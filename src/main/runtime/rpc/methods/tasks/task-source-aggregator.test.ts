@@ -439,5 +439,25 @@ describe('unified task source aggregator', () => {
       status: 'ok',
       message: expect.stringContaining('merged search failed')
     })
+
+    // Unscoped automatic listings must not forward search queries to repo-scoped plugins with zero matched repos.
+    const unrelatedPluginQuery = vi.fn(async () => ({ status: 'ok' as const, data: { items: [] } }))
+    const unscopedWithQuery = await listUnifiedTasks(
+      createDeps({
+        listRepos: () => [ghRepo],
+        listPluginTaskSources: async () => [gongfengPlugin],
+        queryPluginTaskSource: unrelatedPluginQuery
+      }),
+      { query: 'confidential-key' }
+    )
+    expect(unrelatedPluginQuery).not.toHaveBeenCalled()
+    expect(unscopedWithQuery.sources).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          sourceId: 'plugin:tencent.gongfeng/gongfeng',
+          status: 'skipped'
+        })
+      ])
+    )
   })
 })

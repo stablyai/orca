@@ -66,6 +66,7 @@ export async function queryPluginSource(
     limit: number
     timeoutMs: number
     signal?: AbortSignal
+    skipWhenEmptyRepoScope?: boolean
   }
 ): Promise<SingleSourceQueryResult> {
   const repoIds = repos.map((repo) => repo.id)
@@ -83,6 +84,23 @@ export async function queryPluginSource(
         pluginKey: plugin.pluginKey,
         pluginSourceId: plugin.pluginSourceId,
         message: `Plugin has no worker entry; register orca.panels.handle('${PLUGIN_TASK_SOURCE_LIST_METHOD}', ...) to support orca tasks list.`
+      }
+    }
+  }
+  if (options.skipWhenEmptyRepoScope && handler.scope === 'repo' && repos.length === 0) {
+    return {
+      items: [],
+      report: {
+        sourceId: plugin.sourceKey,
+        label: plugin.title,
+        kind: 'plugin',
+        scope: handler.scope,
+        status: 'skipped',
+        itemCount: 0,
+        repoIds,
+        pluginKey: plugin.pluginKey,
+        pluginSourceId: plugin.pluginSourceId,
+        message: 'No matching repositories.'
       }
     }
   }
