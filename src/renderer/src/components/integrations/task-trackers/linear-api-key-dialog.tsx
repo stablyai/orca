@@ -5,6 +5,7 @@ import {
 import { useId, useMemo, useState } from 'react'
 import { ExternalLink, LoaderCircle, Lock } from 'lucide-react'
 import type { LinearWorkspace } from '../../../../../shared/linear/workspace-types'
+import { joinSentences } from '../../../../../shared/text/sentence-joining'
 import {
   buildLinearPersonalApiKeySettingsUrl,
   buildLinearWorkspaceApiSettingsUrl
@@ -225,16 +226,18 @@ export function LinearApiKeyDialog({
           ) : null}
           <div className="space-y-2 text-xs leading-relaxed text-muted-foreground">
             <p>
-              {t(
-                'auto.components.linear.api.key.dialog.af52a6227f',
-                'Create a Personal API key from Account > Security & Access.'
-              )}{' '}
-              {!workspace
-                ? t(
-                    'auto.components.linear.api.key.dialog.c9889a09f8',
-                    'Use Linear to choose the intended workspace before creating the key.'
-                  )
-                : null}
+              {joinSentences([
+                t(
+                  'auto.components.linear.api.key.dialog.af52a6227f',
+                  'Create a Personal API key from Account > Security & Access.'
+                ),
+                workspace
+                  ? ''
+                  : t(
+                      'auto.components.linear.api.key.dialog.c9889a09f8',
+                      'Use Linear to choose the intended workspace before creating the key.'
+                    )
+              ])}
             </p>
             <p>
               {t(

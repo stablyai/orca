@@ -5,6 +5,7 @@ import {
 } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { joinSentences } from '../../../../../../shared/text/sentence-joining'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
 import { Button } from '../../../ui/button'
 import { DropdownMenuItem, DropdownMenuSeparator } from '../../../ui/dropdown-menu'
@@ -90,12 +91,14 @@ export function ManagedServerDetailLines({
           ) : null}
           {status.deferredUpdate ? (
             <p>
-              {t(
-                'auto.components.settings.managedServers.row.deferredVersion',
-                'Update to {{version}} deferred.',
-                { version: status.deferredUpdate.candidateVersion }
-              )}{' '}
-              {managedServerOutcomeLabel(status.deferredUpdate, t)}
+              {joinSentences([
+                t(
+                  'auto.components.settings.managedServers.row.deferredVersion',
+                  'Update to {{version}} deferred.',
+                  { version: status.deferredUpdate.candidateVersion }
+                ),
+                managedServerOutcomeLabel(status.deferredUpdate, t)
+              ])}
             </p>
           ) : null}
         </>

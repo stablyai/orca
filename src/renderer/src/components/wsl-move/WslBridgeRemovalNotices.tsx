@@ -9,6 +9,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { wslSetVersion2Command } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import { isWslHostsSettingOn } from '../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import { joinSentences } from '../../../../shared/text/sentence-joining'
 import { useWslHostsAcceptNewWork } from '../../runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { moveWslBridgeDistro } from './wsl-bridge-move-distro'
 import { refreshWslBridgeDistroRegistry } from './wsl-bridge-distro-registry'
@@ -95,11 +96,13 @@ export function WslBridgeRemovalNoticeCard({
                 )}
           </p>
           <p className="text-xs leading-snug text-muted-foreground">
-            {t(
-              'wslMove.removalNotice.why',
-              'A future update stops opening WSL projects from Windows. Your files stay where they are.'
-            )}{' '}
-            {nextStep}
+            {joinSentences([
+              t(
+                'wslMove.removalNotice.why',
+                'A future update stops opening WSL projects from Windows. Your files stay where they are.'
+              ),
+              nextStep
+            ])}
           </p>
           <div className="flex flex-wrap gap-1.5">
             {cohort === 'wsl1' ? (
