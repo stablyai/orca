@@ -251,7 +251,7 @@
         "textSize": "テキストサイズ",
         "textSizeDescription": "メッセージ、アクティビティ、入力欄に適用します。チャット内で {{increase}} または {{decrease}} でも調整できます。",
         "codeTextSize": "コードのテキストサイズ",
-        "codeTextSizeDescription": "コードブロック、インラインコード、コマンド、ツールの出力。",
+        "codeTextSizeDescription": "コードブロック、コマンド、ツールの出力。",
         "lineHeight": "行の高さ",
         "lineHeightDescription": "メッセージの段落やリストの行間。",
         "lineHeightKeywordLineHeight": "行の高さ",
@@ -27040,6 +27040,16 @@
     },
     "threadsSplit": {
       "resize": "スレッド欄の高さを調整"
+    },
+    "hoverCard": {
+      "pullRequest": "PR {{reference}}",
+      "mergeRequest": "MR {{reference}}",
+      "issue": "Issue {{reference}}",
+      "startedByAutomation": "自動化により開始",
+      "startedBy": "開始元: {{name}}",
+      "madeWithCli": "Orca CLI で作成",
+      "stopPort": "停止",
+      "stopNamedPort": "{{name}} を停止"
     }
   },
   "editor": {
@@ -31154,7 +31164,6 @@
       "hideBotWorkspaces": "ボットのワークスペースを非表示",
       "hideBotWorkspacesAria": "ボットが作成または引き継いだワークスペースを、プロジェクト内ではなくボットの下にのみ表示します",
       "madeBy": "作成: {{name}}",
-      "botHeader": "ボット",
       "moveToProject": "プロジェクトに移動",
       "heading": "ワークスペース · {{total}}"
     },

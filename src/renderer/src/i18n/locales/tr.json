@@ -390,6 +390,16 @@
     },
     "threadsSplit": {
       "resize": "İleti dizileri bölümünün yüksekliğini ayarla"
+    },
+    "hoverCard": {
+      "pullRequest": "Pull request {{reference}}",
+      "mergeRequest": "Merge request {{reference}}",
+      "issue": "Sorun {{reference}}",
+      "startedByAutomation": "Bir otomasyon tarafından başlatıldı",
+      "startedBy": "Başlatan: {{name}}",
+      "madeWithCli": "Orca CLI ile oluşturuldu",
+      "stopPort": "Durdur",
+      "stopNamedPort": "Durdur: {{name}}"
     }
   },
   "app": {
@@ -1332,7 +1342,7 @@
         "textSize": "Metin boyutu",
         "textSizeDescription": "Mesajlar, etkinlik ve giriş alanı için geçerlidir. Sohbette {{increase}} veya {{decrease}} ile ayarlayın.",
         "codeTextSize": "Kod metni boyutu",
-        "codeTextSizeDescription": "Kod blokları, satır içi kod, komutlar ve araç çıktısı.",
+        "codeTextSizeDescription": "Kod blokları, komutlar ve araç çıktısı.",
         "lineHeight": "Satır yüksekliği",
         "lineHeightDescription": "Mesaj paragrafları ve listeleri için satır aralığı.",
         "lineHeightKeywordLineHeight": "satır yüksekliği",
@@ -33642,7 +33652,6 @@
       "hideBotWorkspaces": "Botların çalışma alanlarını gizle",
       "hideBotWorkspacesAria": "Botun oluşturduğu veya devraldığı çalışma alanlarını projelerinde gösterme; yalnızca botun altında listele",
       "madeBy": "Oluşturan: {{name}}",
-      "botHeader": "Bot",
       "moveToProject": "Projeye taşı",
       "heading": "Çalışma alanları · {{total}}"
     },
