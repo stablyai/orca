@@ -28,9 +28,11 @@ function commandHeader(source: string): string {
   // A Windows path can end in a literal backslash before the closing quote.
   const windowsPath = /"[A-Za-z]:\\[^"\n]*"(?=\s|$|&&|[;|])/y
   const command = source.includes('<<') ? withoutHeredocBodyLines(source) : source
+  const mayContainCase = command.includes('esac') || command.endsWith('…')
   const closers: string[] = []
   let header = ''
   let start = 0
+  let escaped = -1
   for (let i = 0; i < command.length; i++) {
     const at = i
     const char = command[i]
@@ -39,11 +41,23 @@ function commandHeader(source: string): string {
       closers.pop()
     } else if (close !== "'" && char === '\\') {
       i++
+      escaped = i
     } else if (close === '"' && char === '$' && command[i + 1] === '(') {
       closers.push(')')
       i++
     } else if (close === '"' || close === "'") {
       continue
+    } else if (char === '#' && (!i || (escaped !== i - 1 && /[\s;&|(]/.test(command[i - 1])))) {
+      const newline = command.indexOf('\n', i)
+      i = newline === -1 ? command.length : newline - 1
+    } else if (
+      close === ')' &&
+      mayContainCase &&
+      char === 'c' &&
+      /[\s;&|(]case\s/.test(command.slice(i - 1, i + 5))
+    ) {
+      // A case pattern can contain an unpaired ')'. Stop before guessing where the substitution ends.
+      return header
     } else if (char === '"' || char === "'") {
       windowsPath.lastIndex = i
       if (char === '"' && windowsPath.test(command)) {
@@ -57,7 +71,10 @@ function commandHeader(source: string): string {
       continue
     }
     if (!close) {
-      header += command.slice(start, at) + (char === '(' ? '(())' : '""')
+      header += command.slice(start, at)
+      if (char !== '#') {
+        header += char === '(' ? '(())' : '""'
+      }
     }
     if (!closers.length) {
       start = i + 1
