@@ -13,7 +13,7 @@ describe('ClaudeBackgroundTaskTracker', () => {
       description: 'Run build',
       is_backgrounded: true
     })
-    expect(tracker.state?.tasks.map((task) => task.id)).toEqual(['task-1'])
+    expect(tracker.state?.tasks?.map((task) => task.id)).toEqual(['task-1'])
     expect(tracker.goalBackgroundWork).toBe('live')
 
     tracker.observe({
@@ -114,7 +114,7 @@ describe('ClaudeBackgroundTaskTracker', () => {
       patch: { status: 'failed' }
     })
     expect(changed).toBe(true)
-    expect(tracker.state?.tasks.map((task) => task.id)).toEqual(['task-2'])
+    expect(tracker.state?.tasks?.map((task) => task.id)).toEqual(['task-2'])
     expect(tracker.state?.settledTasks).toEqual([
       expect.objectContaining({ id: 'task-1', state: 'blocked' })
     ])
@@ -143,7 +143,7 @@ describe('ClaudeBackgroundTaskTracker', () => {
       subtype: 'background_tasks_changed',
       tasks: [{ task_id: 'task-1', task_type: 'local_bash', status: 'running' }]
     })
-    expect(tracker.state?.tasks.map((task) => task.id)).toEqual(['task-1'])
+    expect(tracker.state?.tasks?.map((task) => task.id)).toEqual(['task-1'])
 
     tracker.observe({
       type: 'system',
@@ -151,6 +151,6 @@ describe('ClaudeBackgroundTaskTracker', () => {
       task_id: 'task-1',
       patch: { description: 'Updated after roster resume' }
     })
-    expect(tracker.state?.tasks[0]?.description).toBe('Updated after roster resume')
+    expect(tracker.state?.tasks?.[0]?.description).toBe('Updated after roster resume')
   })
 })
