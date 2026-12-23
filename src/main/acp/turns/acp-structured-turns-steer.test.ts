@@ -244,7 +244,7 @@ describe('AcpStructuredTurns concurrent prompt steering', () => {
     expect(h.prompts).toHaveLength(2)
     expect(h.cancels).toHaveLength(0)
     expect(h.turns.running).toBe(true)
-    expect(h.turns.holdsSteers).toBe(true)
+    expect(h.turns.holdsSteers()).toBe(true)
     const pendingM2 = h.turns.capturePendingSend('m2')
     expect(pendingM2()).toBe(true)
 
@@ -630,7 +630,7 @@ describe('AcpStructuredTurns concurrent prompt steering', () => {
     // Does not overlap or cancel an adopted pre-restart prompt.
     expect(h.prompts).toHaveLength(0)
     expect(h.cancels).toHaveLength(0)
-    expect(h.turns.holdsSteers).toBe(true)
+    expect(h.turns.holdsSteers()).toBe(true)
 
     earlier.resolve({ stopReason: 'end_turn' })
     await tick()

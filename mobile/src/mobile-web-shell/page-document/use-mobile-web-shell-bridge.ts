@@ -33,6 +33,7 @@ import type { BridgeHost, BridgeNavigateBackOutcome } from '../host-bridge/bridg
 import type { BridgeSessionBack } from '../host-bridge/bridge-host-back'
 import type { BridgeNativeVerb } from '../bridge/native-capabilities/bridge-native-verbs'
 import type { BridgeErrorCapture } from '../bridge/protocol/bridge-error-capture'
+import type { PageFaultStacks } from '../bridge/protocol/bridge-page-fault-stacks'
 import type { MobileWebShellSessionState } from '../session/mobile-web-shell-session-contract'
 import type { PageHostSnapshot } from '../host-gates/use-page-host-snapshot'
 import type { PageStorageForInit } from '../page-storage/page-storage-keys'
@@ -115,7 +116,7 @@ export type MobileWebShellBridgeArgs = {
   snapshot: PageHostSnapshot | null
   readStorage: () => PageStorageForInit
   onStorageWrite: (key: string, value: string | null) => void
-  onPageFault: (error: BridgeErrorCapture) => void
+  onPageFault: (error: BridgeErrorCapture, stacks: PageFaultStacks) => void
   onPageReady: () => void
   onPagePainted: () => void
   // Document resets explicitly publish false so retired pages cannot retain Back.
@@ -295,7 +296,7 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
         const mounted = hostRef.current
         if (mounted === null || mounted.sessionId !== sessionId) {
           if (sessionId !== null) {
-            framesWithoutHost.receive(
+            const storageWriteId = framesWithoutHost.receive(
               sessionId,
               event.nativeEvent.json,
               mounted === null
@@ -306,6 +307,10 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
                   }
                 : null
             )
+            const previous = establishedBackRef.current
+            if (storageWriteId !== undefined && previous?.sessionId === sessionId) {
+              previous.back = { ...previous.back, storageWriteId }
+            }
           }
           return
         }

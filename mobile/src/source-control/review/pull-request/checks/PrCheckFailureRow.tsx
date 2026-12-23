@@ -23,7 +23,7 @@ import type { ActionSheetAction } from '../../../../components/sheets/ActionShee
 import { PRCheckDetailView, type DetailEntry } from './PRCheckDetail'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { PR_TOUCH_TARGET } from '../comments/PrThreadRow'
-import { presentCheckDetail } from './pr-check-detail-content'
+import { presentCheckDetail, presentFailureAnnotation } from './pr-check-detail-content'
 
 // A failing check shows its error under its name and offers the two actions that settle it; the rest sit in ⋯.
 export function PrCheckFailureRow({
@@ -63,7 +63,8 @@ export function PrCheckFailureRow({
   const menuRef = useRef<HostInstance>(null)
   const details = entry?.status === 'loaded' ? entry.details : null
   const content = details ? presentCheckDetail(details, t) : null
-  const annotation = content?.annotations[0] ?? null
+  const annotation =
+    (details && presentFailureAnnotation(details.annotations, t)) ?? content?.annotations[0]
   const step = content?.jobs[0]?.failedSteps[0] ?? null
   const fallbackLine = step?.name ?? content?.summaryLines[1] ?? null
   const isCancelled = check.conclusion === 'cancelled'

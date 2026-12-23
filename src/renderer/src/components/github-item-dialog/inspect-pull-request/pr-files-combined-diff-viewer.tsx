@@ -131,6 +131,7 @@ function PRFilesCombinedDiffSections({
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   const loadedIndicesRef = useRef<Set<number>>(new Set())
   const loadingIndicesRef = useRef<Set<number>>(new Set())
+  const wakeIndicesRef = useRef<Set<number>>(new Set())
   const sectionsRef = useRef<DiffSection[]>(sections)
   const modifiedEditorsRef = useRef<Map<number, monacoEditor.IStandaloneCodeEditor>>(new Map())
   const handleSectionSaveRef = useRef<(index: number) => Promise<void>>(async () => {})
@@ -147,6 +148,7 @@ function PRFilesCombinedDiffSections({
         sectionsRef,
         loadedIndicesRef,
         loadingIndicesRef,
+        wakeIndicesRef,
         fileByPath,
         repoPath,
         repoId,
@@ -163,6 +165,7 @@ function PRFilesCombinedDiffSections({
 
   const retrySection = useCallback(
     (index: number) => {
+      wakeIndicesRef.current.add(index)
       retryPRFilesCombinedDiffSection({
         index,
         loadedIndicesRef,
@@ -177,6 +180,16 @@ function PRFilesCombinedDiffSections({
 
   const toggleSection = useCallback(
     (index: number) => {
+      // A loaded or loading section starts no load, so a mark would wait for a later passive one.
+      if (
+        sectionsRef.current[index]?.collapsed &&
+        !loadedIndicesRef.current.has(index) &&
+        !loadingIndicesRef.current.has(index)
+      ) {
+        wakeIndicesRef.current.add(index)
+      } else {
+        wakeIndicesRef.current.delete(index)
+      }
       togglePRFilesCombinedDiffSection({
         index,
         sectionsRef,
@@ -189,6 +202,18 @@ function PRFilesCombinedDiffSections({
 
   const setAllSectionsCollapsed = useCallback(
     (collapsed: boolean) => {
+      // Only sections this click loads; one already loaded keeps no mark for a later passive load.
+      wakeIndicesRef.current = new Set(
+        collapsed
+          ? []
+          : sectionsRef.current.flatMap((section, index) =>
+              section.collapsed &&
+              !loadedIndicesRef.current.has(index) &&
+              !loadingIndicesRef.current.has(index)
+                ? [index]
+                : []
+            )
+      )
       setAllPRFilesCombinedDiffSectionsCollapsed({
         collapsed,
         setSections,
@@ -202,6 +227,14 @@ function PRFilesCombinedDiffSections({
   const allSectionsCollapsed = sections.length > 0 && sections.every((section) => section.collapsed)
   const sectionIndexByKey = useCombinedDiffSectionIndexMap({ entrySignature: signature, sections })
 
+  const getItemKey = useCallback(
+    (index: number) => {
+      const section = sections[index]
+      return section ? `${section.key}:${section.collapsed ? 'collapsed' : 'expanded'}` : `${index}`
+    },
+    [sections]
+  )
+
   const virtualizer = useVirtualizer({
     count: sections.length,
     getScrollElement: () => scrollContainerRef.current,
@@ -213,10 +246,7 @@ function PRFilesCombinedDiffSections({
       return getDiffSectionRowEstimatedHeight(section, sectionHeights[index])
     },
     overscan: PR_DIFF_OVERSCAN,
-    getItemKey: (index) => {
-      const section = sections[index]
-      return section ? `${section.key}:${section.collapsed ? 'collapsed' : 'expanded'}` : `${index}`
-    }
+    getItemKey
   })
 
   useLayoutEffect(() => {

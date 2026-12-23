@@ -1,3 +1,4 @@
+import type { AttachmentInsertion } from '../../composer/editor/native-chat-composer-input'
 import { basename } from '@/lib/path'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { describeDropSkipReason } from '@/lib/files/drop/drop-skip-reason-copy'
@@ -20,12 +21,18 @@ import {
 import { stageClientFilesForAgent } from '@/runtime/files/imports/agent-file-staging'
 
 export type NativeChatPendingAttachmentOptions = NativeChatAttachmentFocusOptions & {
-  insertReferences?: ((paths: string[]) => void) | null
+  insertReferences?: ((paths: string[], placements?: AttachmentInsertion[]) => void) | null
 }
 
 export type NativeChatPendingAttachmentChips = {
   /** `serverOwned`: the file will live on the remote target, so a remote terminal may take it. */
-  begin: (previewUrl?: string, pendingName?: string, serverOwned?: boolean) => string | null
+  captureInsertion?: () => AttachmentInsertion | undefined
+  begin: (
+    previewUrl?: string,
+    pendingName?: string,
+    serverOwned?: boolean,
+    gesture?: AttachmentInsertion
+  ) => string | null
   resolve: (
     id: string,
     path: string,
@@ -47,10 +54,11 @@ export type NativeChatReservedAttachment = { path: string; chipId: string }
 export function reserveNativeChatAttachmentChips(
   chips: NativeChatPendingAttachmentChips,
   paths: string[],
-  serverOwned = false
+  serverOwned = false,
+  gesture?: AttachmentInsertion
 ): NativeChatReservedAttachment[] {
   return paths.flatMap((path) => {
-    const chipId = chips.begin(undefined, basename(path), serverOwned)
+    const chipId = chips.begin(undefined, basename(path), serverOwned, gesture)
     return chipId ? [{ path, chipId }] : []
   })
 }
