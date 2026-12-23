@@ -92,7 +92,7 @@ Raise `revision` in every file you change. CI rejects a change without it, and a
 - **The shared `darwin` percentage is a ceiling.** Both use the same install buckets, so at `darwin` 25 a daemon value of 50 still reaches 25%. `darwin-pre-14.6` caps older Macs the same way.
 - **Missing means 0.** With no file, no key or an unreadable cached file, only people who opted in get Bun. A failed or invalid download keeps the last good policy, so it cannot undo a kill.
 - **A running daemon is never touched.** Apps check for a new policy at start and every 4 hours. It applies the next time a daemon starts, usually after an app update, a Mac restart or "Restart terminals". A Mac that stays on one version can keep its Bun daemon for days after a kill.
-- **Failures are separate.** Each of these helpers has its own circuit breaker. It turns that helper off for the current app version after two failed starts within 10 minutes in one app session. The other helpers share one breaker, which no longer counts these two on macOS. A daemon rarely starts twice in a session, so watch the fallback rate, not `auto_disabled`. The sidecar reports no failures today, so its breaker never trips; it has its own fallback to Electron.
+- **Failures are separate.** Each of these helpers has its own circuit breaker. It turns that helper off for the current app version after two failed starts within 10 minutes in one app session. The other helpers share one breaker, which no longer counts these two on macOS. A daemon rarely starts twice in a session, so watch the fallback rate, not `auto_disabled`. The sidecar moves to Electron for the rest of the session after its first failure, so its breaker never sees a second one; watch its fallback rate too.
 
 ### Steps
 
@@ -107,7 +107,14 @@ The limits below are starting points, not measured baselines. Set them again fro
 | Macs whose daemon died (`died_respawn`), Bun against Node    | No higher | > 1.25x          | > 2x           |
 | Reports of lost terminals or repeated privacy prompts on Bun | None      | One, unexplained | One, confirmed |
 
-`child_role` and the common `platform` and `arch` properties identify the daemon, and `enrollment` splits opted-in from rollout. Node starts carry no `enrollment`. The sidecar sends no health events yet, on any platform, so do not ramp it on telemetry alone.
+`child_role` and the common `platform` and `arch` properties identify the daemon, and `enrollment` splits opted-in from rollout. Node starts carry no `enrollment`. For the sidecar, use `child_role = 'sidecar'` in the query below. Its `ready_ms` runs from start to the first answer, so it includes the first request. It starts only when someone uses computer use, so expect far fewer Macs than for the daemon.
+
+| Sidecar `fallback_reason`  | Meaning                                                                  |
+| -------------------------- | ------------------------------------------------------------------------ |
+| `peer_refused`             | The macOS helper did not accept the Bun sidecar; the request was retried |
+| `exit_before_ready`        | It exited before its first successful answer                             |
+| `startup_timeout`          | A request took over 60 s before its first successful answer              |
+| `spawn_error`, `ipc_error` | It could not be started, or its connection failed                        |
 
 **Starts and fallbacks**
 
