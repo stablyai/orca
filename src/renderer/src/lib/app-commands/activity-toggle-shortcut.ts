@@ -1,5 +1,13 @@
 import { returnToTerminalView } from '@/components/app-rail/app-rail-navigation'
-import { selectRailPageHidesWorkspaceList } from '@/components/app-rail/app-rail-layout'
+import {
+  selectRailPageHidesWorkspaceList,
+  showsWorkspaceSidebarForView
+} from '@/components/app-rail/app-rail-layout'
+import {
+  isBotWindow,
+  isProjectWindow,
+  isSingleWorkspaceWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '../../store/index'
 import type { KeybindingActionId } from '../../../../shared/keybindings/types'
 
@@ -15,16 +23,23 @@ export function runActivityToggleShortcut(
   if (activeView === 'settings') {
     return false
   }
+  // Scoped windows force the Workspaces body and gate Activity off, so leave the chord to fall through.
+  if (isProjectWindow() || isBotWindow() || isSingleWorkspaceWindow()) {
+    return false
+  }
+  // The layout hides the list on rail pages and full-page space/activity views; those views cannot show Activity.
+  const sidebarHiddenByView =
+    !showsWorkspaceSidebarForView(store.activeView) || selectRailPageHidesWorkspaceList(store)
   if (
     (store.sidebarBody ?? 'workspaces') === 'agents' &&
     store.sidebarOpen &&
-    // A rail page hides the list, so its saved Activity body is not visible; leave that path to the rail navigation.
-    !selectRailPageHidesWorkspaceList(store)
+    // A hidden sidebar is not showing the saved Activity body; leave that path to the rail navigation.
+    !sidebarHiddenByView
   ) {
     return claim('sidebar.activity.toggle', () => store.setSidebarBody('workspaces'))
   }
   return claim('sidebar.activity.toggle', () => {
-    if (selectRailPageHidesWorkspaceList(store)) {
+    if (sidebarHiddenByView) {
       returnToTerminalView({ getState: useAppStore.getState, setState: useAppStore.setState })
     }
     store.setSidebarBody('agents')
