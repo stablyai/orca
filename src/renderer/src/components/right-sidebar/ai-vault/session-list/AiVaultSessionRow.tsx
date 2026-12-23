@@ -57,6 +57,7 @@ export function VaultSessionRow({
   onJumpToWorktree,
   onResume,
   onContinueInNewSession,
+  chatFirst = false,
   onResumeInNewChat,
   onResumeInNewCli,
   resumeLabel: defaultResumeLabel,
@@ -92,6 +93,7 @@ export function VaultSessionRow({
   onJumpToWorktree?: () => void
   onResume: () => void
   onContinueInNewSession?: () => void
+  chatFirst?: boolean
   onResumeInNewChat?: () => void
   onResumeInNewCli?: () => void
   resumeLabel: string
@@ -238,6 +240,7 @@ export function VaultSessionRow({
           onJumpToWorktree={onJumpToWorktree}
           onResume={onResume}
           onContinueInNewSession={onContinueInNewSession}
+          chatFirst={chatFirst}
           onResumeInNewChat={onResumeInNewChat}
           onResumeInNewCli={onResumeInNewCli}
           onCopyResume={onCopyResume}
@@ -289,6 +292,7 @@ export function VaultSessionRow({
           onResumeInNewTab={onResumeInNewTab}
           subagentResume={onPick ? null : subagentResume}
           onContinueInNewSession={onContinueInNewSession}
+          chatFirst={chatFirst}
           onResumeInNewChat={onResumeInNewChat}
           onResumeInNewCli={onResumeInNewCli}
           // The unsaved notice's "open the log" hint needs the button the picker hides.
@@ -318,6 +322,7 @@ export function VaultSessionRow({
           onJumpToWorktree={onJumpToWorktree}
           onResume={onResume}
           onContinueInNewSession={onContinueInNewSession}
+          chatFirst={chatFirst}
           onResumeInNewChat={onResumeInNewChat}
           onResumeInNewCli={onResumeInNewCli}
           onCopyResume={onCopyResume}

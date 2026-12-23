@@ -21,10 +21,6 @@ import { getActiveStickyHeaderIndexForScroll } from '../../../sidebar/worktree-l
 import { EmptyState, SessionLoadingState } from './AiVaultSessionListStates'
 import type { AiVaultSessionListGroup } from './ai-vault-session-filters'
 import type { AiVaultOriginalPaneTarget } from '../session-actions/ai-vault-original-pane'
-import type {
-  AiVaultSessionResumeActions,
-  AiVaultSessionResumeState
-} from '../session-actions/ai-vault-session-resume'
 import type { AiVaultSessionWorktreeInfo } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
 import {
   extractVaultVirtualRowIndexes,
@@ -32,8 +28,11 @@ import {
   VAULT_GROUP_HEADER_ROW_HEIGHT,
   VAULT_SESSION_ROW_HEIGHT
 } from './ai-vault-virtual-rows'
-import type { AiVaultResumeInChatEligibility } from '../session-actions/ai-vault-session-resume-in-chat'
-import { AiVaultVirtualRow, type AiVaultListRow } from './AiVaultVirtualRow'
+import {
+  AiVaultVirtualRow,
+  type AiVaultListRow,
+  type AiVaultRowResumeProps
+} from './AiVaultVirtualRow'
 import type { AiVaultSearchHit } from '../../../../../../shared/ai-vault/search/ai-vault-search-types'
 import {
   resolveAiVaultSessionRowChatActions,
@@ -73,6 +72,7 @@ export function AiVaultSessionVirtualList({
   getWorktreeInfo,
   getSessionResumeState,
   getSessionResumeActions,
+  resumePreferences,
   getSessionResumeInChat,
   onToggleGroup,
   onJumpToOriginalPane,
@@ -94,7 +94,7 @@ export function AiVaultSessionVirtualList({
   keyboardRef,
   query = '',
   resumeHere
-}: {
+}: AiVaultRowResumeProps & {
   groups: readonly AiVaultSessionListGroup[]
   collapsedGroups: ReadonlySet<string>
   loading: boolean
@@ -115,9 +115,6 @@ export function AiVaultSessionVirtualList({
   isStructuredSessionOpen: (session: AiVaultSession) => boolean
   getSessionLiveState: (session: AiVaultSession) => AgentDotState | null
   getWorktreeInfo: (session: AiVaultSession) => AiVaultSessionWorktreeInfo | null
-  getSessionResumeState: (session: AiVaultSession) => AiVaultSessionResumeState
-  getSessionResumeActions: (session: AiVaultSession) => AiVaultSessionResumeActions
-  getSessionResumeInChat: (session: AiVaultSession) => AiVaultResumeInChatEligibility
   onToggleGroup: (key: string) => void
   onJumpToOriginalPane: (session: AiVaultSession) => void
   onJumpToWorktree: (worktreeId: string) => void
@@ -396,6 +393,7 @@ export function AiVaultSessionVirtualList({
                   getWorktreeInfo={getWorktreeInfo}
                   getSessionResumeState={getSessionResumeState}
                   getSessionResumeActions={getSessionResumeActions}
+                  resumePreferences={resumePreferences}
                   getSessionResumeInChat={getSessionResumeInChat}
                   onToggleGroup={onToggleGroup}
                   onToggleSessionDetails={toggleSessionDetails}
