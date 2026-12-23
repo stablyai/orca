@@ -30,3 +30,31 @@ it('nests a restarted section with its children and preserves unselected numberi
     editor.destroy()
   }
 })
+
+it('makes a task of the bullet a checkbox is typed in, keeping its children and neighbors', () => {
+  const editor = new Editor({
+    extensions: createRichMarkdownExtensions({ codec: createRichMarkdownEditorCodec() }),
+    content: '<ul><li>Plan</li><li>Ship<ul><li>Tag</li></ul></li><li></li></ul>'
+  })
+  const type = (text: string): void => {
+    for (const char of text) {
+      const { from, to } = editor.state.selection
+      const insert = () => editor.state.tr.insertText(char, from, to)
+      const handled = editor.view.someProp('handleTextInput', (handle) =>
+        handle(editor.view, from, to, char, insert)
+      )
+      if (!handled) {
+        editor.view.dispatch(insert())
+      }
+    }
+  }
+  try {
+    editor.commands.setTextSelection(editor.state.doc.firstChild!.nodeSize - 3)
+    type('[ ] Announce')
+    editor.commands.setTextSelection(11)
+    type('[x] ')
+    expect(editor.getMarkdown().trimEnd()).toBe('- Plan\n\n- [x] Ship\n  - Tag\n- [ ] Announce')
+  } finally {
+    editor.destroy()
+  }
+})
