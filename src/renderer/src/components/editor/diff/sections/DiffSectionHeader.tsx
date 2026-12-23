@@ -88,9 +88,15 @@ export function DiffSectionHeader({
           {hasLineCounts && (
             <span className="diff-section-header-counts tabular-nums ml-2">
               <span aria-hidden="true">
-                {added > 0 && <span className="text-green-600 dark:text-green-500">+{added}</span>}
+                {added > 0 && (
+                  <span className="text-[color:var(--git-decoration-added)]">+{added}</span>
+                )}
                 {added > 0 && removed > 0 && <span> </span>}
-                {removed > 0 && <span className="text-red-500">-{removed}</span>}
+                {removed > 0 && (
+                  <span className="text-[color:var(--git-decoration-deleted)] dark:text-[color:color-mix(in_srgb,white_15%,var(--git-decoration-deleted))]">
+                    -{removed}
+                  </span>
+                )}
               </span>
             </span>
           )}

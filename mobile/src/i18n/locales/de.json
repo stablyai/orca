@@ -8082,8 +8082,6 @@
     "items": {
       "chat": {
         "opensInItems": "Wird unter „Einträge“ geöffnet",
-        "moreItems": "+{{count}} weitere",
-        "commentOn": "Zu",
         "marked": "{{items}} als erledigt markiert",
         "canceled": "{{items}} abgebrochen",
         "added": "{{items}} hinzugefügt",
@@ -8102,12 +8100,10 @@
         "youMoved": "Du hast {{items}} auf „{{status}}“ gesetzt",
         "youChanged": "Du hast {{items}} geändert",
         "changes": "{{from}} → {{to}} · {{count}} Änderungen",
-        "chipLabel": "{{title}}, {{status}}",
         "addedAndMoved": "{{items}} hinzugefügt und auf „{{status}}“ gesetzt",
         "addedAndAsked": "{{items}} hinzugefügt und dich dazu gefragt",
         "addedAndDone": "{{items}} hinzugefügt und als erledigt markiert",
         "addedAndCanceled": "{{items}} hinzugefügt und abgebrochen",
-        "openChat": "{{chat}} öffnen",
         "byChat": {
           "moved": "{{chat}} hat {{items}} auf „{{status}}“ gesetzt",
           "askedYou": "{{chat}} hat dich zu {{items}} gefragt",

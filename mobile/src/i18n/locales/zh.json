@@ -8071,8 +8071,6 @@
     "items": {
       "chat": {
         "opensInItems": "在“事项”中打开",
-        "moreItems": "还有 {{count}} 项",
-        "commentOn": "已开启",
         "marked": "将 {{items}} 标记为已完成",
         "canceled": "取消了 {{items}}",
         "added": "添加了 {{items}}",
@@ -8091,12 +8089,10 @@
         "youMoved": "你将 {{items}} 移至“{{status}}”",
         "youChanged": "你更改了 {{items}}",
         "changes": "{{from}} → {{to}} · {{count}} 次更改",
-        "chipLabel": "{{title}}，{{status}}",
         "addedAndMoved": "添加了 {{items}} 并将其移至“{{status}}”",
         "addedAndAsked": "添加了 {{items}} 并就此向你提问",
         "addedAndDone": "添加了 {{items}} 并将其标记为已完成",
         "addedAndCanceled": "添加并取消了 {{items}}",
-        "openChat": "打开 {{chat}}",
         "byChat": {
           "moved": "{{chat}} 将 {{items}} 移至“{{status}}”",
           "askedYou": "{{chat}} 就 {{items}} 向你提问",

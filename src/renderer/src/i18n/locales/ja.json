@@ -332,7 +332,10 @@
       },
       "worktreeCardStyle": {
         "prFocused": "PR 重視",
-        "minimal": "ミニマル"
+        "minimal": "ミニマル",
+        "preview": "プレビュー",
+        "sampleTitle": "購入合計を修正",
+        "sampleAgentMessage": "合計に税が含まれるようになりました"
       },
       "warpThemes": {
         "couldNotReadFile": "ファイルを読み取れませんでした。",
@@ -12171,7 +12174,7 @@
             },
             "worktreeCardStyle": {
               "title": "カードのスタイル",
-              "description": "サイドバーでのワークスペースカードの見た目を選択します。"
+              "description": "ワークスペースカードの見た目。"
             },
             "appRail": {
               "title": "アプリレール",
