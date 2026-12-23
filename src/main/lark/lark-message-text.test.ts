@@ -285,7 +285,7 @@ describe('formatLarkListedMessage interactive card mentions and Card 2.0 payload
     )
   })
 
-  it('keeps the address of link buttons in either card version, once per card', () => {
+  it('keeps the address of link buttons in either card version, also when two share one', () => {
     const button = (label: string, link: object) => ({
       tag: 'button',
       text: { tag: 'plain_text', content: label },
@@ -313,24 +313,11 @@ describe('formatLarkListedMessage interactive card mentions and Card 2.0 payload
         }
       ]
     })
-    expect(extractLarkCardText(card2)).toBe('Read (https://a.test/guide)\nRead again\nApprove')
+    expect(extractLarkCardText(card2)).toBe(
+      'Read (https://a.test/guide)\nRead again (https://a.test/guide)\nApprove'
+    )
     expect(extractLarkCardText(card1)).toBe(
       'Open (https://a.test/open)\nLogs (https://a.test/logs)'
-    )
-  })
-
-  it('leaves a mention key inside an address out of mention replacement', () => {
-    const bodyContent = JSON.stringify({
-      elements: [
-        [
-          { tag: 'at', user_id: '@_user_1' },
-          { tag: 'a', text: 'Read', href: 'https://a.test/@_user_1/docs' }
-        ]
-      ]
-    })
-    const mentions = [{ key: '@_user_1', openId: 'ou_ada', name: 'Ada' }]
-    expect(formatLarkListedMessage({ msgType: 'interactive', bodyContent, mentions })).toBe(
-      '@Ada Read (https://a.test/%40_user_1/docs)'
     )
   })
 

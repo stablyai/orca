@@ -12,9 +12,7 @@ export function larkTextWithAddress(text: string, linkHref: unknown): string {
     return text
   }
   const label = text.trim()
-  // Mention keys are replaced in the finished text, so an address must not hold one.
-  const address = href.replace(/@(?=_user_\d|_all)/gi, '%40')
-  return text.replace(label, () => (label && label !== href ? `${label} (${address})` : address))
+  return text.replace(label, () => (label && label !== href ? `${label} (${href})` : href))
 }
 
 function cardLinkHref(rec: LarkRawRecord): string | undefined {
@@ -32,8 +30,7 @@ function cardLinkHref(rec: LarkRawRecord): string | undefined {
   )
 }
 
-/** `shownHrefs`: a card often links one address from its text and its button; it is written once. */
-function extractCardNodeText(node: unknown, shownHrefs: Set<string>): string {
+function extractCardNodeText(node: unknown): string {
   const rec = asLarkRecord(node)
   if (!rec) {
     return ''
@@ -46,28 +43,17 @@ function extractCardNodeText(node: unknown, shownHrefs: Set<string>): string {
     const name = asLarkString(rec.user_name) ?? asLarkString(rec.user_id)
     return name && !name.startsWith('@') ? `@${name}` : (name ?? '')
   }
-  const words = (text ?? '').replace(CARD_FONT, '')
-  const href = cardLinkHref(rec)
-  if (!href || shownHrefs.has(href)) {
-    return words
-  }
-  shownHrefs.add(href)
-  return larkTextWithAddress(words, href)
+  return larkTextWithAddress((text ?? '').replace(CARD_FONT, ''), cardLinkHref(rec))
 }
 
-function collectCardLines(
-  node: unknown,
-  lines: string[],
-  depth: number,
-  shownHrefs: Set<string>
-): void {
+function collectCardLines(node: unknown, lines: string[], depth: number): void {
   if (depth > MAX_CARD_WALK_DEPTH) {
     return
   }
   if (Array.isArray(node)) {
     // A mention's key must not run into the next word.
     const row = node
-      .map((part) => extractCardNodeText(part, shownHrefs))
+      .map(extractCardNodeText)
       .reduce(
         (text, part) => text + (/@_user_\d+$/.test(text) && /^\w/.test(part) ? ' ' : '') + part,
         ''
@@ -94,7 +80,7 @@ function collectCardLines(
   if (subtitle?.trim()) {
     lines.push(subtitle.trim())
   }
-  const direct = extractCardNodeText(rec, shownHrefs).trim()
+  const direct = extractCardNodeText(rec).trim()
   if (direct) {
     lines.push(direct)
   }
@@ -102,15 +88,15 @@ function collectCardLines(
     const children = rec[key]
     if (Array.isArray(children)) {
       for (const child of children) {
-        collectCardLines(child, lines, depth + 1, shownHrefs)
+        collectCardLines(child, lines, depth + 1)
       }
     }
   }
   if (rec.body) {
-    collectCardLines(rec.body, lines, depth + 1, shownHrefs)
+    collectCardLines(rec.body, lines, depth + 1)
   }
   if (rec.extra) {
-    collectCardLines(rec.extra, lines, depth + 1, shownHrefs)
+    collectCardLines(rec.extra, lines, depth + 1)
   }
 }
 
@@ -127,7 +113,7 @@ export function extractLarkCardText(content: string | undefined): string {
     // A live event carries a card only as a picture, and the card as its bot wrote it in user_dsl.
     const written = asLarkString(parsed.user_dsl)
     const lines: string[] = []
-    collectCardLines(written ? JSON.parse(written) : parsed, lines, 0, new Set())
+    collectCardLines(written ? JSON.parse(written) : parsed, lines, 0)
     return lines.length > 0 ? lines.join('\n') : '[card]'
   } catch {
     return '[card]'
