@@ -59,7 +59,10 @@ export function readAcpCompactionUpdate(
     if (report.status === 'in_progress') {
       compaction.startedId = report.compactionId
     }
-    if (report.status === 'completed') {
+    if (
+      report.status === 'completed' &&
+      (compaction.startedId === undefined || compaction.startedId === report.compactionId)
+    ) {
       compaction.completedId = report.compactionId
     }
     if (report.status === 'cancelled' && report.compactionId === compaction.startedId) {
@@ -164,7 +167,11 @@ export function acpCompactionEnd(
     compaction.cancelledId !== undefined && compaction.cancelledId === compaction.startedId
   const failed = acpStopReasonFailed(stopReason)
   if (failed) {
-    compaction.failure = mergeAcpTurnFailureEvidence(compaction.failure, input)
+    // After a matched cancellation only the RPC itself can establish a provider failure.
+    compaction.failure = mergeAcpTurnFailureEvidence(
+      cancelled ? undefined : compaction.failure,
+      input
+    )
   }
   // A provider can report a failure in-band and still acknowledge the command normally.
   if (

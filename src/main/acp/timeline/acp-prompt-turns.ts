@@ -133,7 +133,7 @@ export class AcpPromptTurns {
     if (update?.sessionUpdate === 'agent_message_chunk' && this.dialect.providerRetry?.(update)) {
       return true
     }
-    const { notices } = prompt.compaction
+    const { notices, completedId } = prompt.compaction
     const { handled } = notices.resolve(
       { ...input, turn: prompt.turn },
       (entry) => {
@@ -157,6 +157,13 @@ export class AcpPromptTurns {
       this.settleCompactionNotices(prompt, true)
     }
     const consumed = absorbAcpCompactionFrame(prompt, mapped, update, this.dialect)
+    // Only the first matching completion confirms recovery. Later patches can repeat the status.
+    if (
+      prompt.compaction.completedId !== completedId &&
+      prompt.compaction.completedId === prompt.compaction.startedId
+    ) {
+      notices.take(prompt.turn)
+    }
     const leadingWhitespace =
       update?.sessionUpdate === 'agent_message_chunk' &&
       update.content.type === 'text' &&

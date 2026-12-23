@@ -1,9 +1,10 @@
 import { expect, it } from 'vitest'
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
 import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
+import { AcpAgentError } from '../transport/acp-errors'
 
-it('keeps the provider refusal on end_turn unless that compaction was cancelled', () => {
-  function finish(...cancelledIds: string[]) {
+it('keeps a provisional refusal unless this compaction confirms recovery or cancellation', () => {
+  function finish(status?: 'cancelled' | 'completed', error?: AcpAgentError) {
     const lane = new AcpTimelineTranslator({ sessionId: 's', dialect: ANTIGRAVITY_ACP_DIALECT })
     lane.openPrompt('c', 1, 'compact:1')
     const report = (update: unknown) =>
@@ -16,17 +17,23 @@ it('keeps the provider refusal on end_turn unless that compaction was cancelled'
         text: '\n⚠ RESOURCE_EXHAUSTED (code 429): You exceeded your current quota. Please retry in 30s.\n'
       }
     })
-    for (const compactionId of cancelledIds) {
-      report({ sessionUpdate: 'compaction_update', compactionId, status: 'cancelled' })
+    if (status) {
+      report({ sessionUpdate: 'compaction_update', compactionId: 'current', status })
     }
-    return lane.promptResult('c', { stopReason: 'end_turn' }, 3)
+    report({ sessionUpdate: 'compaction_update', compactionId: 'earlier', status: 'cancelled' })
+    return error
+      ? lane.promptFailed('c', error, 3)
+      : lane.promptResult('c', { stopReason: 'end_turn' }, 3)
   }
 
-  expect(finish('earlier')).toMatchObject([
+  expect(finish()).toMatchObject([
     { body: { failure: { kind: 'usageLimitReached', usageLimit: { resetsAt: 30_002 } } } },
     { type: 'turn.end', outcome: 'failure' }
   ])
-  expect(finish('current', 'earlier')).toMatchObject([
-    { type: 'turn.end', outcome: 'cancellation' }
-  ])
+  expect(finish('completed').at(-1)).toMatchObject({ type: 'turn.end', outcome: 'success' })
+  const cancelled = [{ type: 'turn.end', outcome: 'cancellation' }]
+  expect(finish('cancelled')).toMatchObject(cancelled)
+  expect(finish('cancelled', new AcpAgentError(-32603, 'admitted_turn_failed'))).toMatchObject(
+    cancelled
+  )
 })
