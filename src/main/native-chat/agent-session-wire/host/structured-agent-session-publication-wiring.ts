@@ -23,6 +23,7 @@ export function createStructuredAgentSessionPublicationWiring(input: {
     agents: () => input.deps().agents,
     observe: (id, journal, rows) => {
       input.client().requestFailures.observe(id, journal, rows)
+      input.client().turnCompletionFeed.replyEnds.noteCommit(id, rows)
       input.observeRows()?.(id, journal, rows)
       observeNativeChatPromptSubmissions(journal, rows)
       const delivery = input.delivery()
