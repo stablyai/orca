@@ -26,9 +26,10 @@ import {
 } from '@/components/ui/context-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { useFolderAttention, type FolderReview } from './bot-folder-attention'
-import { saveFolders } from './bot-folder-storage'
+import { saveFolders, toggleBotFolder } from './bot-folder-storage'
 import { reorderFolder, type FolderRow } from './bot-sidebar-folders'
 import { cn } from '@/lib/class-names'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { FolderMenuContext, FolderGlyph, folderTint } from './BotFolderMenu'
 import { BOT_SIDEBAR_ROW_CLASS_NAME } from './BotSidebarRow'
 import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
@@ -73,11 +74,16 @@ function FolderActions({ row, context = false }: { row: FolderRow<Entry>; contex
         <ArrowDown />
         {t('bots.folders.down', 'Move down')}
       </Item>
-      <Separator />
-      <Item variant="destructive" onSelect={() => edit({ kind: 'delete', folder })}>
-        <Trash2 />
-        {t('bots.folders.delete', 'Delete folder')}
-      </Item>
+      {/* It would also break up the members this window does not show. */}
+      {!isSecondaryAppWindow() && (
+        <>
+          <Separator />
+          <Item variant="destructive" onSelect={() => edit({ kind: 'delete', folder })}>
+            <Trash2 />
+            {t('bots.folders.delete', 'Delete folder')}
+          </Item>
+        </>
+      )}
     </>
   )
 }
@@ -160,14 +166,7 @@ export function BotFolderRow({
             data-bot-folder-header=""
             data-project-group-header-drag-handle={onPointerDown ? '' : undefined}
             onPointerDown={onPointerDown}
-            onClick={() =>
-              void saveFolders((l) => ({
-                ...l,
-                folders: l.folders.map((f) =>
-                  f.id === folder.id ? { ...f, folded: !folder.folded } : f
-                )
-              }))
-            }
+            onClick={() => toggleBotFolder(folder)}
           >
             <span
               className={cn(

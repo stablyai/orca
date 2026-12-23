@@ -40,7 +40,9 @@ export function useBotSidebarReorder(
   manual: boolean,
   showOrder: (ids: readonly string[]) => void,
   groupedDrag?: FolderListDrag,
-  selection?: Pick<FolderListDrag, 'selectedEntries' | 'clearSelection'>
+  selection?: Pick<FolderListDrag, 'selectedEntries' | 'clearSelection'>,
+  /** In saved order, also what other windows hold, so a drop keeps their places. */
+  everyEntry = entries
 ) {
   const botIdsByBucket = useMemo(
     () => new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, entries.map(({ id }) => id)]]),
@@ -52,7 +54,7 @@ export function useBotSidebarReorder(
   const dragItemById = useMemo(() => {
     const items = new Map<string, ProjectGroupHeaderDragItem>(
       // Outside Manual, emit every entry on a real move so switching to Manual stays in sync even if old slots match.
-      entries.map((entry) => [
+      everyEntry.map((entry) => [
         entry.id,
         {
           parentGroupId: null,
@@ -66,7 +68,7 @@ export function useBotSidebarReorder(
       items.set(`folder:${folder.id}`, { parentGroupId: null, tabOrder: -1 })
     }
     return items
-  }, [entries, folders, manual])
+  }, [everyEntry, folders, manual])
   const draggedIdRef = useRef<string | null>(null)
   const restingHeightRef = useRef(0)
   const pendingWritesRef = useRef<BotOrderBatch | null>(null)
@@ -84,7 +86,7 @@ export function useBotSidebarReorder(
           return
         }
       }
-      const entry = entries.find((candidate) => candidate.id === id)
+      const entry = everyEntry.find((candidate) => candidate.id === id)
       if (!entry) {
         return
       }
@@ -97,7 +99,7 @@ export function useBotSidebarReorder(
       if (!pendingWritesRef.current) {
         const pending: BotOrderBatch = {
           writes: [],
-          ranks: new Map(entries.map((entry, i) => [entry.id, i]))
+          ranks: new Map(everyEntry.map((entry, i) => [entry.id, i]))
         }
         pendingWritesRef.current = pending
         const sortGuard = captureBotSortSwitchGuard()
@@ -121,7 +123,7 @@ export function useBotSidebarReorder(
           : updateBot(entry.bot, { sidebarOrder })
       writes.push(saved)
     },
-    [entries, showOrder]
+    [entries, everyEntry, showOrder]
   )
   const [draggedKeys, setDraggedKeys] = useState<string[]>([])
   // The list as it was let go over another window, held until that drop is answered.

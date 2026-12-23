@@ -4,6 +4,7 @@ import {
   matchesDragPointerMove,
   type DragPointerSession
 } from '@/components/sidebar/worktree-list/drag/drag-pointer-match'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { saveFolders } from './bot-folder-storage'
 import {
   applyFolderReorderDrop,
@@ -11,13 +12,15 @@ import {
   snapshotVisibleOrder,
   type FolderLayout
 } from './bot-sidebar-folders'
+import { snapshotPartialOrder } from './bot-folder-partial-view'
 import { planFolderDrop } from './bot-folder-drop-plan'
 import { captureBotSortSwitchGuard, switchBotSortToManualAfterDrop } from './bot-manual-sort-switch'
 import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
 
 export type FolderDrag = {
   layout: FolderLayout
-  savedEntries: readonly Entry[]
+  /** Every entry's id, also of those in other windows, so a drop keeps their places. */
+  order: readonly string[]
   visibleEntries: readonly Entry[]
   selectedEntries: readonly Entry[]
   clearSelection: () => void
@@ -180,7 +183,6 @@ export function dropInBotFolders(
   if (!target) {
     return
   }
-  const savedIds = drag.savedEntries.map((e) => e.id)
   const visibleIds = drag.visibleEntries.map((e) => e.id)
   if (id.startsWith('folder:')) {
     const { relativeTo, after } = target
@@ -192,8 +194,9 @@ export function dropInBotFolders(
       void saveFolders((layout) => {
         const result = applyFolderReorderDrop(layout, id, relativeTo, after, {
           manual,
-          savedOrder: savedIds,
-          visibleOrder: visibleIds
+          savedOrder: drag.order,
+          visibleOrder: visibleIds,
+          partial: isSecondaryAppWindow()
         })
         switched = result.switchesToManual
         beforeLayout = layout
@@ -226,7 +229,6 @@ export function saveFolderDrop(
   keys: readonly string[],
   manual: boolean
 ): void {
-  const savedIds = drag.savedEntries.map((e) => e.id)
   const visibleIds = drag.visibleEntries.map((e) => e.id)
   const sortGuard = captureBotSortSwitchGuard()
   let switchesToManual = false
@@ -235,8 +237,14 @@ export function saveFolderDrop(
   void saveFolders((layout) => {
     const plan = planFolderDrop(layout, target, keys, manual)
     switchesToManual = plan.switchesToManual
-    const base = switchesToManual ? snapshotVisibleOrder(layout, visibleIds) : layout
-    const moved = moveToFolder(base, keys, plan.place, switchesToManual ? visibleIds : savedIds)
+    const partial = isSecondaryAppWindow()
+    const base = !switchesToManual
+      ? layout
+      : partial
+        ? snapshotPartialOrder(layout, visibleIds, drag.order)
+        : snapshotVisibleOrder(layout, visibleIds)
+    const order = switchesToManual && !partial ? visibleIds : drag.order
+    const moved = moveToFolder(base, keys, plan.place, order)
     if (moved === base) {
       switchesToManual = false
       return layout

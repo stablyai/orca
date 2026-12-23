@@ -9,7 +9,6 @@ import React, { useRef, useState } from 'react'
 import { WorktreeSidebarDropIndicator } from '@/components/sidebar/worktree-list/drag/WorktreeSidebarDropIndicator'
 import { selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotHomeWorkspaces } from '@/lib/bot-catalog'
 import { useKnownNoBot } from '@/lib/bot-known-no-bot'
 import { useAppStore } from '@/store'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
@@ -20,7 +19,6 @@ import type { SidebarBotsSectionProps } from './SidebarBotsSection'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { selectSidebarCycleOrigin } from '@/components/sidebar/worktree-list/navigation/sidebar-keyboard-cycle-state'
 import { botGroupMemberBots } from '../../../../shared/bots/bot-group-roster'
-import { useHostKeyedBotSidebarEntries } from './bot-sidebar-entry-keys'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { BotSidebarDragFrame, type BotSidebarEntryDrag } from './BotSidebarDragFrame'
 import { BotGroupRow } from './BotGroupRow'
@@ -84,9 +82,10 @@ export function SidebarBotsSectionContent({
   const activeWorkspaceId = activeRoomId === null ? cycleOrigin : null
   const botWorkspaceId =
     tabScoped && activeWorkspaceId ? physicalWorkspaceOf(activeWorkspaceId) : activeWorkspaceId
-  const { windowClaims, allBots, bots, groups, primaryBotId, primaryHostId, offlineStripDown } =
-    useBotWindowScopedLists(windowScoped, scopedClaims)
-  const folderWorkspaces = useBotHomeWorkspaces(bots, groups)
+  const scoped = useBotWindowScopedLists(windowScoped, scopedClaims)
+  // Bots and groups share one list and one order; the folded header shows bots only.
+  const { windowClaims, allBots, bots, groups, savedEntries, allEntries, order } = scoped
+  const { primaryBotId, primaryHostId, offlineStripDown } = scoped
   const activeGroupId = activeRoomId ? findBotGroupRoom(groups, activeRoomId)?.group.id : null
   const deleteGroup = useBotGroupDelete()
   const [creation, setCreation] = useState<'new' | 'import' | null>(null)
@@ -96,12 +95,10 @@ export function SidebarBotsSectionContent({
     setCreation('new')
   }
   const [editingGroup, setEditingGroup] = useState<BotGroup | 'new' | null>(null)
-  // Bots and groups share one list and one order; the folded header shows bots only.
-  const savedEntries = useHostKeyedBotSidebarEntries(bots, groups, folderWorkspaces)
   const unresolvedClaims = windowScoped
     ? collectUnresolvedBotWindowClaims(windowClaims, bots, savedEntries)
     : []
-  const foldersEnabled = !windowScoped && !tabScoped
+  const foldersEnabled = !tabScoped
   const listRef = useRef<HTMLDivElement>(null)
   const hasEntries = savedEntries.length > 0
   const showSearch = !tabScoped && (windowScoped ? savedEntries.length >= 2 : hasEntries)
@@ -156,9 +153,10 @@ export function SidebarBotsSectionContent({
     list.manual,
     list.showOrder,
     grouped
-      ? { layout, rows, savedEntries, visibleEntries: arranged, selectedEntries, clearSelection }
+      ? { layout, rows, order, visibleEntries: arranged, selectedEntries, clearSelection }
       : undefined,
-    { selectedEntries, clearSelection }
+    { selectedEntries, clearSelection },
+    windowScoped ? allEntries : undefined
   )
   const draggingId = drag.state.draggingGroupId
   const showNoFolder =
@@ -199,7 +197,9 @@ export function SidebarBotsSectionContent({
       startWithFolder={startWithFolder}
       enabled={foldersEnabled}
       listRef={listRef}
-      layout={layout}
+      layout={list.sharedLayout}
+      shownFolders={layout.folders}
+      order={order}
       manualRootIds={list.manual ? grouped?.rootIds : undefined}
       savedEntries={savedEntries}
       selectionForEntry={selectionForEntry}

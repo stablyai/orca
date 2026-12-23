@@ -24,7 +24,9 @@ import type { SidebarFeedIndex } from './feed/sidebar-feed-index'
 import type { SidebarLineageParentIdentities } from './lineage/worktree-lineage-projection'
 import {
   filterCollapsedGroupsForProjectWindow,
+  filterReposForProjectWindow,
   filterRowsForProjectWindow,
+  scopeFolderWorkspacesForProjectWindow,
   scopeWorktreesForProjectWindow,
   type ProjectWindowScope
 } from './project-window-scope'
@@ -89,6 +91,20 @@ function makeLineage(
   }
 }
 
+function makeGroup(overrides: Partial<ProjectGroup> & { id: string; name: string }): ProjectGroup {
+  return {
+    parentPath: null,
+    parentGroupId: null,
+    createdFrom: 'manual',
+    tabOrder: 0,
+    isCollapsed: false,
+    color: null,
+    createdAt: 1,
+    updatedAt: 1,
+    ...overrides
+  }
+}
+
 function buildProjectWindowRows(args: {
   repos: Repo[]
   worktrees: Worktree[]
@@ -98,6 +114,7 @@ function buildProjectWindowRows(args: {
   filters?: Partial<typeof NO_WORKSPACE_ROW_FILTERS>
   collapsedGroups?: Set<string>
   groupBy?: 'repo' | 'none' | 'workspace-status'
+  projectGroups?: ProjectGroup[]
 }): Row[] {
   const repoMap = new Map(args.repos.map((r) => [r.id, r]))
   const repoOf = (worktree: Worktree) => repoMap.get(worktree.repoId)
@@ -158,7 +175,14 @@ function buildProjectWindowRows(args: {
     lineageParentIdentities: args.lineageParentIdentities,
     worktreeMap,
     nestLineage: true,
-    projectGroups: [],
+    projectGroups: scopeFolderWorkspacesForProjectWindow({
+      scope: args.projectWindowScope,
+      folderWorkspaces: [],
+      projectGroups: args.projectGroups ?? [],
+      scopedRepos: args.projectWindowScope
+        ? filterReposForProjectWindow(args.repos, args.projectWindowScope)
+        : args.repos
+    }).scopedProjectGroups,
     placeholderRepoIds: new Set(),
     importedWorktreesByRepo: new Map(),
     newExternalWorktreesInboxByRepo: new Map(),
@@ -170,7 +194,10 @@ function buildProjectWindowRows(args: {
     filterRepoIds: filters.filterRepoIds
   })
   const collapsed = args.projectWindowScope
-    ? filterCollapsedGroupsForProjectWindow(args.collapsedGroups ?? new Set())
+    ? filterCollapsedGroupsForProjectWindow(
+        args.collapsedGroups ?? new Set(),
+        args.projectWindowScope
+      )
     : (args.collapsedGroups ?? new Set())
   const rendered = plan.render(collapsed)
   return args.projectWindowScope
@@ -451,20 +478,60 @@ describe('project-window sidebar scoping from O1 snapshot (§3b)', () => {
     expect(remoteRowInA?.depth).toBe(1)
   })
 
-  it('scopes local and SSH folder workspaces with their owning project groups and ignores inherited row filters in tab windows', () => {
-    const makeGroup = (
-      overrides: Partial<ProjectGroup> & { id: string; name: string }
-    ): ProjectGroup => ({
-      parentPath: null,
-      parentGroupId: null,
-      createdFrom: 'manual',
-      tabOrder: 0,
-      isCollapsed: false,
-      color: null,
-      createdAt: 1,
-      updatedAt: 1,
-      ...overrides
+  it('shows the headers of the groups a workspace window holds something of, folded its own way', () => {
+    const grouped = (id: string, projectGroupId: string | null): Repo => ({
+      ...makeRepo(id, id),
+      projectGroupId
     })
+    const names = ['outer', 'inner', 'filtered', 'loose']
+    const rows = (collapsedGroups?: Set<string>) =>
+      buildProjectWindowRows({
+        repos: [
+          grouped('outer', 'g-outer'),
+          grouped('inner', 'g-inner'),
+          grouped('filtered', 'g-filtered'),
+          grouped('away', 'g-away'),
+          grouped('loose', null)
+        ],
+        worktrees: [...names, 'away'].map((name) =>
+          makeWorktree(`ws-${name}`, name, { isMainWorktree: name === 'filtered' })
+        ),
+        projectGroups: [
+          makeGroup({ id: 'g-outer', name: 'Outer' }),
+          makeGroup({ id: 'g-inner', name: 'Inner', parentGroupId: 'g-outer' }),
+          makeGroup({ id: 'g-filtered', name: 'Filtered' }),
+          makeGroup({ id: 'g-away', name: 'Away' })
+        ],
+        projectWindowScope: {
+          kind: 'workspace',
+          windowKey: 'win-2',
+          hostId: LOCAL_EXECUTION_HOST_ID,
+          workspaceKey: 'ws-outer',
+          repoId: 'outer',
+          repoTargets: names.map((repoId) => ({ hostId: LOCAL_EXECUTION_HOST_ID, repoId })),
+          snapshot: {
+            claims: [],
+            ownerByWorkspace: Object.fromEntries(
+              names.map((name) => [
+                workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, `ws-${name}`),
+                'win-2'
+              ])
+            )
+          }
+        },
+        filters: { hideDefaultBranchWorkspace: true },
+        collapsedGroups
+      }).map((row) =>
+        row.type === 'header' ? row.label : row.type === 'item' ? row.worktree.id : row.type
+      )
+
+    expect(rows().join(' ')).toBe('Outer outer ws-outer Inner inner ws-inner loose ws-loose')
+    expect(rows(new Set(['project-group:g-inner'])).join(' ')).toBe(
+      'Outer outer ws-outer Inner loose ws-loose'
+    )
+  })
+
+  it('scopes local and SSH folder workspaces with their owning project groups and ignores inherited row filters in tab windows', () => {
     const localGroup = makeGroup({ id: 'pg-local', name: 'Local Notes' })
     const sshGroup = makeGroup({
       id: 'pg-ssh',

@@ -1,6 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import { sanitizeRepoIcon, type RepoIcon } from '../../../../shared/repository/appearance/repo-icon'
 import { movingKeys } from './bot-folder-drop-plan'
+import { snapshotPartialOrder } from './bot-folder-partial-view'
 import { normalizeRepoBadgeColor } from '../../../../shared/repository/appearance/repo-badge-color'
 
 export type FolderIcon = string | Exclude<RepoIcon, { type: 'lucide' }>
@@ -74,12 +75,12 @@ export function deleteBotFolder(layout: FolderLayout, id: string): FolderLayout 
   )
 }
 
-function isFolderKey(key: string): boolean {
+export function isFolderKey(key: string): boolean {
   return key.startsWith('folder:')
 }
 
 // The folder list owns relative folder order, including after a reorder in an older client.
-function withFolderSlots(folders: BotFolder[], order: string[]): FolderLayout {
+export function withFolderSlots(folders: BotFolder[], order: string[]): FolderLayout {
   const first = order.findIndex((key) => !isFolderKey(key))
   if (first === -1) {
     return { folders, loose: [] }
@@ -90,7 +91,7 @@ function withFolderSlots(folders: BotFolder[], order: string[]): FolderLayout {
   return { folders, loose }
 }
 
-function rootOrder(layout: FolderLayout, unplaced: readonly string[]): string[] {
+export function rootOrder(layout: FolderLayout, unplaced: readonly string[]): string[] {
   const leading = layout.folders.length - layout.loose.filter(isFolderKey).length
   return [
     ...layout.folders.slice(0, leading).map((folder) => `folder:${folder.id}`),
@@ -228,15 +229,23 @@ export function applyFolderReorderDrop(
     manual: boolean
     savedOrder: readonly string[]
     visibleOrder: readonly string[]
+    /** `visibleOrder` holds only what this window has of `savedOrder`. */
+    partial?: boolean
   }
 ): { layout: FolderLayout; switchesToManual: boolean } {
   const switchesToManual = !options.manual && !target.startsWith('folder:')
-  const base = switchesToManual ? snapshotVisibleOrder(layout, options.visibleOrder) : layout
-  const order = options.manual
-    ? options.savedOrder
-    : switchesToManual
-      ? options.visibleOrder
-      : undefined
+  const base = !switchesToManual
+    ? layout
+    : options.partial
+      ? snapshotPartialOrder(layout, options.visibleOrder, options.savedOrder)
+      : snapshotVisibleOrder(layout, options.visibleOrder)
+  // Shifting a partial list by folder slots would also move folders it does not show.
+  const order =
+    options.manual || options.partial
+      ? options.savedOrder
+      : switchesToManual
+        ? options.visibleOrder
+        : undefined
   const moved = reorderFolder(base, id, target, after, order)
   if (moved === base) {
     return { layout, switchesToManual: false }

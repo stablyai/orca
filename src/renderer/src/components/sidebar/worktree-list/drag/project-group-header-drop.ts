@@ -112,15 +112,23 @@ export function getProjectGroupTabOrderUpdatesForSidebarDrop(args: {
 
   const orderedIds = siblingIds.slice()
   orderedIds.splice(siblingDropIndex, 0, args.draggedGroupId)
+  const { projectGroupById } = args
+  const bucketOf = (id: string): string | undefined => {
+    const group = projectGroupById.get(id)
+    return group && getProjectGroupHeaderDragBucketKey(group, projectGroupById)
+  }
+  // Siblings listed only in other windows keep their places.
+  const listed = new Set(orderedIds)
+  const places = [...projectGroupById]
+    .filter(([id]) => bucketOf(id) === bucketOf(args.draggedGroupId))
+    .sort(([, left], [, right]) => left.tabOrder - right.tabOrder)
 
   const updates: ProjectGroupTabOrderUpdate[] = []
-  for (const [index, groupId] of orderedIds.entries()) {
-    const group = args.projectGroupById.get(groupId)
-    if (!group) {
-      continue
-    }
+  let next = 0
+  for (const [index, [place]] of places.entries()) {
+    const groupId = listed.has(place) ? orderedIds[next++]! : place
     // Equal legacy ranks require updating the full order to represent an interior insertion.
-    if (group.tabOrder !== index) {
+    if (projectGroupById.get(groupId)?.tabOrder !== index) {
       updates.push({ groupId, tabOrder: index })
     }
   }

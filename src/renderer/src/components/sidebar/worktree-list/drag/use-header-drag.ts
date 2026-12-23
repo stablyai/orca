@@ -4,6 +4,8 @@ import { useCallback, useContext, useEffect, useMemo } from 'react'
 import type React from 'react'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import '@/store/project-groups/project-group-owner-routing'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
@@ -37,7 +39,6 @@ const readLiveRepos = (): readonly Repo[] => useAppStore.getState().repos
 const EMPTY_BUCKET_MAP = new Map<string, string[]>()
 const EMPTY_INDEX_MAP = new Map<string, number>()
 const EMPTY_STRING_MAP = new Map<string, string>()
-const EMPTY_PROJECT_GROUP_MAP = new Map<string, ProjectGroup>()
 const EMPTY_OWNER_HOST_MAP = new Map<string, ExecutionHostId | null>()
 
 export type WorktreeSidebarHeaderDrag = ReturnType<typeof useWorktreeSidebarHeaderDrag>
@@ -113,12 +114,11 @@ export function useWorktreeSidebarHeaderDrag(args: {
         : undefined,
     [hasProjectGroups, projectOrderBy, rows]
   )
+  // Other windows list only some groups, but order them among all.
+  const everyGroup = useAppStoreKey('projectGroups', (s) => (isSecondaryAppWindow() ? s : null))
   const projectGroupByIdForHeaderDrag = useMemo(
-    () =>
-      hasProjectGroups
-        ? new Map(projectGroups.map((group) => [group.id, group]))
-        : EMPTY_PROJECT_GROUP_MAP,
-    [hasProjectGroups, projectGroups]
+    () => new Map((everyGroup ?? projectGroups).map((group) => [group.id, group])),
+    [everyGroup, projectGroups]
   )
   const rootProjectHeaderCountByOccurrenceKey = useMemo(
     () => getRootProjectHeaderCountByOccurrenceKey(rootProjectHeaderKeys),

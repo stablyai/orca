@@ -112,7 +112,7 @@ function FolderHarness({ selected }: { selected: number[] }) {
   const reorder = useBotSidebarReorder(FOLDER_ENTRIES, listRef, true, true, () => {}, {
     layout: FOLDER_LAYOUT,
     rows: FOLDER_ROWS,
-    savedEntries: FOLDER_ENTRIES,
+    order: FOLDER_ENTRIES.map(({ id }) => id),
     visibleEntries: FOLDER_ENTRIES,
     selectedEntries: selected.map((index) => FOLDER_ENTRIES[index]!),
     clearSelection: () => {}
@@ -231,7 +231,7 @@ describe('dragging a folder out of the window', () => {
     const reorder = useBotSidebarReorder(entries, listRef, true, true, () => {}, {
       layout,
       rows: [{ id: 'folder:f' }, ...entries],
-      savedEntries: all,
+      order: all.map(({ id }) => id),
       visibleEntries: all,
       selectedEntries: [],
       clearSelection: () => {}

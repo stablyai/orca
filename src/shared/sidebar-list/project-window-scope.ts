@@ -116,13 +116,15 @@ export function withoutProjectAndHostFilters(filters: WorkspaceRowFilters): Work
   }
 }
 
-/** Keep only non-project/non-host collapse keys so a collapsed repo in main cannot hide a project window's list. */
+/** Keep the collapse keys that apply in a scoped window; the one project of a project window never folds. */
 export function filterCollapsedGroupsForProjectWindow(
-  collapsedGroups: ReadonlySet<string>
+  collapsedGroups: ReadonlySet<string>,
+  scope: ProjectWindowScope
 ): Set<string> {
   const next = new Set<string>()
   for (const key of collapsedGroups) {
-    if (isProjectSectionGroupKey(key) || key.startsWith('host:') || key === ALL_GROUP_KEY) {
+    const foldsProject = scope.kind !== 'workspace' && isProjectSectionGroupKey(key)
+    if (foldsProject || key.startsWith('host:') || key === ALL_GROUP_KEY) {
       continue
     }
     next.add(key)
@@ -158,7 +160,10 @@ export function filterRowsForProjectWindow<TRow extends Row | HostSectionRow>(
     if (row.type === 'host-header') {
       continue
     }
-    if (row.type === 'header' && row.key === ALL_GROUP_KEY) {
+    if (
+      row.type === 'header' &&
+      (row.key === ALL_GROUP_KEY || (row.projectGroup && !row.repo && row.count === 0))
+    ) {
       continue
     }
     if (

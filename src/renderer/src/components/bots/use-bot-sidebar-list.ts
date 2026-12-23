@@ -5,6 +5,8 @@ import { botRefKey } from '@/lib/bot-hosts'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useBotFolders } from './bot-folder-storage'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { folderLayoutHere } from './bot-folder-partial-view'
 import { arrangeFolders } from './bot-sidebar-folders'
 import { botSidebarEntryKey, poppedOutBotEntryKeys } from './bot-sidebar-entry-keys'
 import {
@@ -49,7 +51,12 @@ export function useBotSidebarList(
   const savedFacts = useBotPreviewFacts(savedRows, homeWorkersByHostIdentity)
   const sortSignals = new Map<string, BotPreviewSignal>()
   const factById = new Map<string, (typeof savedFacts)[number]>()
-  const layout = useBotFolders(foldersEnabled)
+  const sharedLayout = useBotFolders(foldersEnabled)
+  const ownFolds = useAppStoreKey('collapsedGroups', (s) => (isSecondaryAppWindow() ? s : null))
+  const layout = useMemo(
+    () => (ownFolds ? folderLayoutHere(sharedLayout, savedEntries, ownFolds) : sharedLayout),
+    [ownFolds, sharedLayout, savedEntries]
+  )
   const sortBy = useAppStoreKey('botSidebarView', (s) => s.sortBy)
   const manual = sortBy === 'manual'
   const hideSleeping = useAppStoreKey('botSidebarView', (s) => s.hideSleepingBots) && !tabScoped
@@ -125,6 +132,7 @@ export function useBotSidebarList(
     arranged: all,
     showOrder,
     layout,
+    sharedLayout,
     entries,
     rows,
     grouped,
