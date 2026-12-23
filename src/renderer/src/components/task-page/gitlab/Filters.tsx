@@ -84,6 +84,7 @@ function LabelFilter({ model }: { model: TaskPageComposerActionsModel }): React.
     errorFallback: noLabels,
     // Like GitHub's label filter, offer one project's labels: the first selected one that has any.
     load: async () => {
+      let failure: unknown = new Error(noLabels)
       for (const source of sources) {
         const names = await loadMetadata(gitLabLabelStore, JSON.stringify(source), async () => {
           const found = await gitLabApiFor(source[0]).listLabels(source[0])
@@ -92,21 +93,28 @@ function LabelFilter({ model }: { model: TaskPageComposerActionsModel }): React.
             throw new Error(noLabels)
           }
           return found
-        }).catch(() => [])
+        }).catch((error: unknown) => {
+          // A real failure, such as a stopped WSL distro, says more than "No labels".
+          if (!(error instanceof Error && error.message === noLabels)) {
+            failure = error
+          }
+          return []
+        })
         if (names.length > 0) {
           return names
         }
       }
-      throw new Error(noLabels)
+      throw failure
     }
   })
   const resolved = labels.resolvedKey === cacheKey
-  const loaded = [...new Set((resolved ? labels.data : []).filter(isGitLabLabelFilterName))]
+  const loaded = (resolved ? labels.data : []).filter(isGitLabLabelFilterName)
   // Applied labels stay listed, so they can be cleared after the project changes.
-  const options = [...gitlabLabels.filter((name) => !loaded.includes(name)), ...loaded]
+  const options = [...new Set([...gitlabLabels, ...loaded])]
   const [atSizeLimit, setAtSizeLimit] = useState(false)
   return (
-    <div className="min-w-72 border-t border-border/60">
+    // Adds no width of its own, so the chips size the popover and long names truncate.
+    <div className="w-0 min-w-full border-t border-border/60">
       <div className="px-3 pt-2 text-2xs text-muted-foreground">
         {t('auto.components.github.PRFilterSections.b1d9fdea08', 'Label')}
       </div>
@@ -196,7 +204,10 @@ export function TaskPageGitLabFilters({
             }
           />
         </PopoverTrigger>
-        <PopoverContent align="end">
+        <PopoverContent
+          align="end"
+          className="min-w-72 max-w-(--radix-popover-content-available-width)"
+        >
           <div className="flex flex-wrap items-center gap-2 p-2">
             <div className="flex flex-wrap gap-2">
               {(gitlabView === 'issues' ? gitLabIssueFilters : gitLabMRFilters).map(

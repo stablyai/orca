@@ -10,6 +10,7 @@ import { ArrowRight, ExternalLink } from 'lucide-react'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import {
   GITLAB_ISSUE_SEARCH_UPDATE_REQUIRED_MESSAGE,
+  GITLAB_LABEL_FILTER_UPDATE_REQUIRED_MESSAGE,
   GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE
 } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 export function TaskPageGitLabItemList({
@@ -50,7 +51,9 @@ export function TaskPageGitLabItemList({
               ? t('codeHost.errors.gitlab.issueSearchUpdateRequired', gitlabError)
               : gitlabError === GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE
                 ? t('codeHost.errors.gitlab.mrInvolvementUpdateRequired', gitlabError)
-                : gitlabError}
+                : gitlabError === GITLAB_LABEL_FILTER_UPDATE_REQUIRED_MESSAGE
+                  ? t('codeHost.errors.gitlab.labelFilterUpdateRequired', gitlabError)
+                  : gitlabError}
           </div>
         ) : null}
         {gitlabLoading && gitlabItems.length === 0 ? (

@@ -21,24 +21,13 @@ export function isGitLabLabelFilterName(name: unknown): name is string {
   )
 }
 
-export function normalizeGitLabLabelNames(value: readonly unknown[]): string[] {
-  const names: string[] = []
-  // Length of the encoded comma-joined list, as `labels=` sends it.
-  let encodedLength = 0
-  for (const name of new Set(value.filter(isGitLabLabelFilterName))) {
-    encodedLength += encodeURIComponent(name).length + (names.length > 0 ? 3 : 0)
-    if (encodedLength > GITLAB_FILTER_LABELS_MAX_ENCODED_LENGTH) {
-      break
-    }
-    names.push(name)
-  }
-  return names
-}
-
 /** Whether a request's labels reach GitLab exactly as sent; absent means no filter. */
 export function isGitLabLabelFilter(value: unknown): value is string[] | undefined {
   return (
     value === undefined ||
-    (Array.isArray(value) && normalizeGitLabLabelNames(value).length === value.length)
+    (Array.isArray(value) &&
+      value.every(isGitLabLabelFilterName) &&
+      new Set(value).size === value.length &&
+      encodeURIComponent(value.join(',')).length <= GITLAB_FILTER_LABELS_MAX_ENCODED_LENGTH)
   )
 }

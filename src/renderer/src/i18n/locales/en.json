@@ -30772,6 +30772,7 @@
         "issuePermissionDenied": "You don't have permission to edit this issue. Check your GitLab token scopes.",
         "jobLogPermissionDenied": "You don't have permission to read this job's log. Check your GitLab token scopes.",
         "jobProjectNotFound": "Could not find this job's GitLab project.",
+        "labelFilterUpdateRequired": "Filtering by label requires a newer Orca server. Update the server and try again.",
         "jobLogFailed": "Failed to load the job log: {{detail}}",
         "issueSearchUpdateRequired": "Searching issues requires a newer Orca server. Update the server and try again.",
         "mrInvolvementUpdateRequired": "Filtering merge requests by you requires a newer Orca server. Update the server and try again.",
