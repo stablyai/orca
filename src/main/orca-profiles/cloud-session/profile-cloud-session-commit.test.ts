@@ -69,10 +69,14 @@ import {
   takeCloudSessionTicket,
   commitCloudSessionCapabilities,
   commitCloudSessionRotation,
+  signOutCloudSession,
   signOutRevokedCloudSession,
   sessionFromExchange
 } from './profile-cloud-session-owner'
-import { readFreshOrcaCloudSession } from './profile-cloud-session-refresh'
+import {
+  readFreshOrcaCloudSession,
+  refreshAfterRejectedAccessToken
+} from './profile-cloud-session-refresh'
 import { onOrcaCloudSessionInvalidated } from './profile-cloud-session-invalidation'
 import { saveOrcaCloudSession } from './profile-cloud-session-store'
 import { getOrcaProfileIndexPath } from '../profile-storage-paths'
@@ -146,6 +150,8 @@ function linkedUserId(): string | undefined {
 
 describe('commitExchangedCloudSession', () => {
   beforeEach(() => {
+    // Keep the fixture on the stubbed fetch path even when a developer has a proxy.
+    vi.stubEnv('no_proxy', 'auth.example.test')
     userDataPath = mkdtempSync(join(tmpdir(), 'orca-session-commit-'))
     installSealing({ kind: 'os-keychain' })
     client.revokeOrcaCloudSession.mockReset()
@@ -531,6 +537,71 @@ describe('commitExchangedCloudSession', () => {
     await expect(commit(exchangeFor('user-a', 'a2-token'), { mayCommit })).resolves.toMatchObject({
       status: 'committed'
     })
+  })
+
+  it('keeps a replacement sign-in when the previous refresh is rejected mid-rotation', async () => {
+    const auth = { ...config, refreshEndpoint: 'https://auth.example.test/refresh' }
+    const old = Promise.withResolvers<Response>()
+    const current = Promise.withResolvers<Response>()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>().mockReturnValueOnce(old.promise).mockReturnValueOnce(current.promise)
+    )
+    const refresh = (exchange: OrcaCloudSessionExchangeResponse) =>
+      refreshAfterRejectedAccessToken(
+        auth,
+        ensureActiveOrcaProfile(userDataPath),
+        userDataPath,
+        sessionFromExchange(exchange)
+      )
+    const previous = refresh(exchangeFor('user-a', 'a-token'))
+    const replacement = exchangeFor('user-a', 'replacement')
+    await expect(commit(replacement)).resolves.toMatchObject({ status: 'committed' })
+    const first = refresh(replacement)
+    old.resolve(Response.json({ error: 'invalid_refresh_token' }, { status: 401 }))
+    await previous
+    expect(storedRefreshToken()).toBe('replacement')
+    const joined = refresh(replacement)
+    current.resolve(Response.json(exchangeFor('user-a', 'rotated')))
+
+    const results = await Promise.all([first, joined])
+    expect(storedRefreshToken()).toBe('rotated')
+    expect(
+      ensureActiveOrcaProfile(userDataPath).profile.cloud?.unexpectedSignoutEventId
+    ).toBeUndefined()
+    expect(results.map((result) => result.status)).toEqual(['found', 'found'])
+  })
+
+  it('does not retry an old operation under a different cloud profile of the same user', async () => {
+    const active = ensureActiveOrcaProfile(userDataPath)
+    const next = exchangeFor('user-a', 'replacement')
+    next.cloud.cloudProfileId = 'another-profile'
+    signInAs(next)
+    await expect(
+      refreshAfterRejectedAccessToken(
+        config,
+        active,
+        userDataPath,
+        sessionFromExchange(exchangeFor('user-a', 'a-token'))
+      )
+    ).rejects.toThrow('stale_cloud_session_mutation')
+    expect(storedRefreshToken()).toBe('replacement')
+  })
+
+  it('asks for a sign-in when a 401 lands after sign-out, without sending the token', async () => {
+    const fetchRefresh = vi.fn<typeof fetch>()
+    vi.stubGlobal('fetch', fetchRefresh)
+    const active = ensureActiveOrcaProfile(userDataPath)
+    signOutCloudSession(profileId, userDataPath)
+    await expect(
+      refreshAfterRejectedAccessToken(
+        config,
+        active,
+        userDataPath,
+        sessionFromExchange(exchangeFor('user-a', 'a-token'))
+      )
+    ).resolves.toEqual({ status: 'reconnect-required' })
+    expect(fetchRefresh).not.toHaveBeenCalled()
   })
 
   it('persists one unexpectedSignoutEventId per revocation, clears it on sign-in, and skips it on explicit sign-out', async () => {
