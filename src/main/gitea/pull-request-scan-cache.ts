@@ -1,7 +1,9 @@
 import { noteProviderCacheAnswer } from '../source-control/hosted-review-provider-read'
 import type { RawGiteaPullRequest } from './pull-request-mappers'
 
-export type GiteaPullRequestPageFetcher = (page: number) => Promise<RawGiteaPullRequest[] | null>
+export type GiteaPullRequestPageFetcher = (
+  page: number
+) => Promise<{ pulls: RawGiteaPullRequest[]; hasNextPage: boolean } | null>
 
 type GiteaPullRequestScanResult = {
   pullRequests: RawGiteaPullRequest[]
@@ -76,7 +78,6 @@ function reusableScanCacheEntry(repoKey: string): GiteaPullRequestScanEntry | nu
 export async function scanGiteaPullRequests(
   repoKey: string,
   fetchPage: GiteaPullRequestPageFetcher,
-  pageLimit: number,
   maxPages: number
 ): Promise<GiteaPullRequestScanResult> {
   const cached = reusableScanCacheEntry(repoKey)
@@ -95,13 +96,13 @@ export async function scanGiteaPullRequests(
     const pullRequests: RawGiteaPullRequest[] = []
     let status: GiteaPullRequestScanResult['status'] = 'capped'
     for (let page = 1; page <= maxPages; page++) {
-      const list = await fetchPage(page)
-      if (!list) {
+      const batch = await fetchPage(page)
+      if (!batch) {
         status = 'failed'
         break
       }
-      pullRequests.push(...list)
-      if (list.length < pageLimit) {
+      pullRequests.push(...batch.pulls)
+      if (!batch.hasNextPage) {
         status = 'complete'
         break
       }

@@ -224,8 +224,9 @@ export async function getGiteaPullRequestForBranch(
       ? await scanGiteaPullRequests(
           // Strict scans must not inherit an empty result produced by a failed lenient scan.
           throwOnFailure ? `${scanKey}::strict` : scanKey,
-          (page) =>
-            requestJsonAtBase<RawGiteaPullRequest[]>(
+          async (page) => {
+            let hasNextLink = false
+            const pulls = await requestJsonAtBase<RawGiteaPullRequest[]>(
               apiBase,
               pullsPath,
               {
@@ -235,11 +236,18 @@ export async function getGiteaPullRequestForBranch(
                   page,
                   limit: PULL_REQUEST_PAGE_LIMIT
                 },
-                timeoutMs: PULL_REQUEST_LIST_TIMEOUT_MS
+                timeoutMs: PULL_REQUEST_LIST_TIMEOUT_MS,
+                onResponse: ({ headers }) => {
+                  hasNextLink = /;\s*rel="next"/i.test(headers.get('link') ?? '')
+                }
               },
               throwOnFailure
-            ),
-          PULL_REQUEST_PAGE_LIMIT,
+            )
+            // Gitea can cap the requested limit via MAX_RESPONSE_ITEMS.
+            return pulls
+              ? { pulls, hasNextPage: hasNextLink || pulls.length >= PULL_REQUEST_PAGE_LIMIT }
+              : null
+          },
           MAX_PULL_REQUEST_PAGES
         )
       : null

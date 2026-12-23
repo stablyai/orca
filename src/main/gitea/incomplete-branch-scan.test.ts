@@ -17,15 +17,38 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
+const review = (number: number, branch: string) => ({
+  number,
+  title: 'Existing review',
+  state: 'open',
+  html_url: `https://gitea.example/team/repo/pulls/${number}`,
+  head: { ref: branch }
+})
+
+it('finds a branch on the next page when Gitea caps the requested page size', async () => {
+  vi.stubEnv('ORCA_GITEA_API_BASE_URL', 'https://gitea.example/api/v1')
+  setMainHttpClient({
+    fetch: async (target) => {
+      const url = new URL(target)
+      if (url.searchParams.get('page') === '2') {
+        return Response.json([review(7, 'fix')])
+      }
+      url.searchParams.set('page', '2')
+      return Response.json(
+        Array.from({ length: 20 }, (_, i) => review(27 - i, `other-${i}`)),
+        { headers: { Link: `<${url}>; rel="next",<${url}>; rel="last"`, 'X-Total-Count': '21' } }
+      )
+    },
+    proxySession: () => null
+  })
+
+  await expect(getGiteaPullRequestForBranchOrThrow('/repo', 'fix')).resolves.toMatchObject({
+    number: 7
+  })
+})
+
 it('keeps found reviews but cannot confirm absence from a capped list', async () => {
   vi.stubEnv('ORCA_GITEA_API_BASE_URL', 'https://gitea.example/api/v1')
-  const review = (number: number, branch: string) => ({
-    number,
-    title: 'Existing review',
-    state: 'open',
-    html_url: `https://gitea.example/team/repo/pulls/${number}`,
-    head: { ref: branch }
-  })
   setMainHttpClient({
     fetch: async (target: string | URL) => {
       const input = new URL(target)

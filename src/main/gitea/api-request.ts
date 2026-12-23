@@ -7,6 +7,7 @@ const REQUEST_TIMEOUT_MS = 5000
 export type GiteaRequestOptions = {
   searchParams?: Record<string, string | number>
   timeoutMs?: number
+  onResponse?: (response: Response) => void
   // Why: only a single-resource fetch may read 404 as "absent". See requestJsonAtBase.
   allowNotFound?: true | 'api'
 }
@@ -58,6 +59,7 @@ export async function requestJsonAtBase<T>(
       }
       return null
     }
+    options.onResponse?.(response)
     const data: T | null = await response.json()
     if (data === null && throwOnFailure) {
       throw new Error('Gitea returned an empty response')
