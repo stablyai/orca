@@ -16983,6 +16983,10 @@
             "a1f2c8d901": "Affichage"
           },
           "SourceControl": {
+            "memberPushSkipped": "Le commit a été créé en local. Une autre opération est en cours. Faites un push une fois celle-ci terminée.",
+            "memberReviewChanged": "Le dépôt a changé. Actualisez la vue et vérifiez les modifications avant de réessayer.",
+            "incompleteTaskIndex": "Le contrôle de code source ne peut pas afficher toutes les modifications. Réduisez le nombre de modifications et actualisez la vue avant de créer le commit.",
+            "createPrIntentReviewStaged": "Vérifiez les modifications indexées, puis réessayez « Créer une PR ».",
             "1406954883": "Effacer toutes les notes...",
             "conflictsSection": "Conflits",
             "cc05b2d088": "Ouvrir dans l'explorateur de fichiers",
@@ -28095,6 +28099,8 @@
       "savedBranchRecipeGlobal": "Recette de nom de branche enregistrée comme valeur par défaut globale."
     },
     "remoteError": {
+      "forcePushDestinationUnverified": "Définissez une branche amont ou choisissez explicitement la destination du push. Actualisez ensuite la vue et vérifiez la branche distante.",
+      "forcePushDestinationChanged": "La destination du push a changé. Actualisez la vue et vérifiez la branche distante.",
       "trackingIncomplete": "Le push a réussi. Vérifiez la configuration de la branche distante suivie avant le prochain push.",
       "submodule": {
         "namedRemoteChanged": "Le sous-module « {{name}} » a des modifications distantes. Faites un pull dans le sous-module, puis réessayez.",

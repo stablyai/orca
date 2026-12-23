@@ -16076,6 +16076,10 @@
             "a1f2c8d901": "查看"
           },
           "SourceControl": {
+            "memberPushSkipped": "已在本地提交。另一项操作正在进行，请在操作完成后推送",
+            "memberReviewChanged": "仓库已发生变化。请刷新并检查更改后重试",
+            "incompleteTaskIndex": "源代码控制无法显示所有更改。请缩小更改范围并刷新，然后再提交",
+            "createPrIntentReviewStaged": "请检查已暂存的更改，然后重试“创建 PR”",
             "1406954883": "清除所有笔记...",
             "conflictsSection": "冲突",
             "cc05b2d088": "在文件资源管理器中打开",
@@ -27594,6 +27598,8 @@
       "savedBranchRecipeGlobal": "已将分支名称预设保存为全局默认值"
     },
     "remoteError": {
+      "forcePushDestinationUnverified": "请设置上游分支或明确选择推送目标，然后刷新并检查远程分支",
+      "forcePushDestinationChanged": "推送目标已更改。请刷新并检查远程分支",
       "trackingIncomplete": "推送成功。再次推送前，请检查此分支的上游设置。",
       "submodule": {
         "namedRemoteChanged": "子模块“{{name}}”有远程更改。请在子模块内拉取后重试",

@@ -16068,6 +16068,10 @@
             "a1f2c8d901": "表示"
           },
           "SourceControl": {
+            "memberPushSkipped": "ローカルにコミットしました。別の操作が進行中です。完了してからプッシュしてください。",
+            "memberReviewChanged": "リポジトリに変更がありました。表示を更新し、変更内容を確認してからもう一度お試しください。",
+            "incompleteTaskIndex": "ソース管理ですべての変更を表示できません。変更を減らし、表示を更新してからコミットしてください。",
+            "createPrIntentReviewStaged": "ステージ済みの変更を確認してから、もう一度「PR を作成」を実行してください。",
             "1406954883": "すべてのメモをクリアします…",
             "conflictsSection": "競合",
             "cc05b2d088": "ファイルエクスプローラーで開く",
@@ -27575,6 +27579,8 @@
       "savedBranchRecipeGlobal": "ブランチ名レシピをグローバルの既定値として保存しました。"
     },
     "remoteError": {
+      "forcePushDestinationUnverified": "上流ブランチを設定するか、プッシュ先を明示的に選択してください。その後、表示を更新してリモートブランチを確認してください。",
+      "forcePushDestinationChanged": "プッシュ先が変わりました。表示を更新してリモートブランチを確認してください。",
       "trackingIncomplete": "プッシュは成功しました。次にプッシュする前に、このブランチの追跡先の設定を確認してください。",
       "submodule": {
         "namedRemoteChanged": "サブモジュール「{{name}}」にリモートの変更があります。サブモジュール内でプルしてから、もう一度お試しください。",

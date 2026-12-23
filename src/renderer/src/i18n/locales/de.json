@@ -17172,6 +17172,10 @@
             "a1f2c8d901": "Anzeigen"
           },
           "SourceControl": {
+            "memberPushSkipped": "Lokaler Commit erstellt. Ein anderer Vorgang läuft noch. Danach pushen.",
+            "memberReviewChanged": "Das Repository hat sich geändert. Vor dem nächsten Versuch die Ansicht aktualisieren und die Änderungen prüfen.",
+            "incompleteTaskIndex": "Die Quellcodeverwaltung kann nicht alle Änderungen anzeigen. Vor dem Commit den Umfang der Änderungen reduzieren und die Ansicht aktualisieren.",
+            "createPrIntentReviewStaged": "Vorgemerkte Änderungen prüfen und anschließend „PR erstellen“ erneut versuchen.",
             "1406954883": "Alle Notizen löschen…",
             "conflictsSection": "Konflikte",
             "cc05b2d088": "In File Explorer öffnen",
@@ -27603,6 +27607,8 @@
       "savedBranchRecipeGlobal": "Rezept für Branch-Namen als globalen Standard gespeichert."
     },
     "remoteError": {
+      "forcePushDestinationUnverified": "Einen Upstream-Branch festlegen oder ein Push-Ziel ausdrücklich auswählen. Dann die Ansicht aktualisieren und den Remote-Branch prüfen.",
+      "forcePushDestinationChanged": "Das Push-Ziel hat sich geändert. Die Ansicht aktualisieren und den Remote-Branch prüfen.",
       "trackingIncomplete": "Push erfolgreich. Prüfe vor dem nächsten Push die Upstream-Einstellungen dieses Branches.",
       "submodule": {
         "namedRemoteChanged": "Submodul „{{name}}“ hat Änderungen im Remote. Im Submodul pullen und erneut versuchen.",
