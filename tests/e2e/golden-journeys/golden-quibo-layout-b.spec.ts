@@ -326,7 +326,7 @@ test('Layout B: control room, launch and resume in the ticket drawer, approve in
       const sidebar = settings.locator('[data-settings-sidebar]')
       await expect(sidebar.getByRole('button', { name: 'Back to app' })).toBeHidden()
       await sidebar.getByTestId('quibo-org-page-secrets').click()
-      await expect(settings.getByTestId('quibo-org-page')).toContainText('Each app keeps its own')
+      await expect(settings.getByTestId('quibo-org-page')).toContainText('Shared by the apps')
       await sidebar.getByTestId('settings-page-general').click()
       await expect(settings.getByTestId('quibo-org-page')).toBeHidden()
       await expect(settings.getByText('Workspace folder').first()).toBeVisible()

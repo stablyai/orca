@@ -31,6 +31,8 @@ import type { QuiboTicketDrawer } from './use-quibo-ticket-drawer'
 const PullRequestPage = lazyWithRetry(() => import('@/components/pull-request-page/page/surface'))
 
 export type QuiboAppActions = {
+  /** Null without an organisation. */
+  orgName: string | null
   computer: QuiboComputerOption
   tickets: readonly QuiboSourcedTicket[]
   drawer: QuiboTicketDrawer
@@ -192,6 +194,7 @@ export function QuiboAppDetail({
               <QuiboAppSecrets
                 key={`${getRepoExecutionHostId(repo)}:${repo.id}`}
                 repo={repo}
+                orgName={actions.orgName}
                 computer={repoComputer}
               />
             </TabsContent>

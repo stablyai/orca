@@ -43,7 +43,7 @@ const twoComputers = (width: number) =>
         }
       })
     },
-    render: () => <QuiboAppSecrets repo={REMOTE} computer="build mini" />
+    render: () => <QuiboAppSecrets repo={REMOTE} orgName={null} computer="build mini" />
   })
 
 export const secondComputer = twoComputers(760)

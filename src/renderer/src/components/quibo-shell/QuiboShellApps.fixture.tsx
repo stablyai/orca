@@ -1,6 +1,8 @@
 import type { ComponentFixture } from '../../component-fixtures/component-fixture'
 import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import type { QuiboSecretsReady } from '../../../../shared/quibo/organisation-secrets'
+import { getProjectHostSetupProjectionFromState } from '@/store/projects/project-host-setup-selector'
 import { workItemDetailsCache } from '../github-item-dialog/load-item-details/work-item-details-cache'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 import {
@@ -48,7 +50,29 @@ const FILES = [
   { path: 'src/checkout/checkout-page.tsx', additions: 12, deletions: 30 }
 ].map((file) => ({ ...file, status: 'modified' as const, isBinary: false }))
 
+const SECRETS: QuiboSecretsReady = {
+  status: 'ready',
+  canSeal: true,
+  organisation: ['ERROR_TRACKER_DSN', 'MAIL_API_KEY', 'PACKAGE_REGISTRY_TOKEN'].map((name) => ({
+    name,
+    updatedAt: 1
+  })),
+  app: {
+    staging: [
+      { name: 'DATABASE_URL', updatedAt: 1 },
+      { name: 'MAIL_API_KEY', updatedAt: 1 }
+    ],
+    production: [],
+    overridden: ['MAIL_API_KEY'],
+    addedNames: ['ERROR_TRACKER_DSN', 'PACKAGE_REGISTRY_TOKEN'],
+    sharing: 'given'
+  },
+  deliveryIncomplete: false
+}
+const DECLARED = ['DATABASE_URL', 'MAIL_API_KEY', 'ERROR_TRACKER_DSN', 'PACKAGE_REGISTRY_TOKEN']
+
 type Answers = {
+  sharing?: NonNullable<QuiboSecretsReady['app']>['sharing']
   items?: readonly GitHubWorkItem[]
   fails?: boolean
   onGitHub?: boolean
@@ -56,7 +80,13 @@ type Answers = {
   repo?: Partial<Repo>
 }
 
-function stubApp({ items = PULL_REQUESTS, fails, onGitHub = true, gh }: Answers): () => void {
+function stubApp({
+  items = PULL_REQUESTS,
+  fails,
+  onGitHub = true,
+  gh,
+  sharing = 'given'
+}: Answers): () => void {
   const project = (name: string) => ({
     id: name,
     name,
@@ -70,7 +100,9 @@ function stubApp({ items = PULL_REQUESTS, fails, onGitHub = true, gh }: Answers)
     projects: [project('shop'), project('payments-api')]
   }
   return () => {
-    stubShell(async () => [ORG], snapshot, HEALTH)()
+    stubShell(async () => [ORG], snapshot, HEALTH, {
+      'quibo.listSecrets': { ...SECRETS, app: { ...SECRETS.app, sharing } }
+    })()
     workItemDetailsCache.clear()
     const { gh: ghApi, preflight, hooks, projects } = window.api
     const source = onGitHub ? { owner: 'acme', repo: 'shop' } : null
@@ -112,7 +144,8 @@ function stubApp({ items = PULL_REQUESTS, fails, onGitHub = true, gh }: Answers)
       },
       projects: {
         ...projects,
-        listSecretBindings: async () => [],
+        listSecretBindings: async () =>
+          DECLARED.map((name) => ({ name, kind: 'host-vault', updatedAt: 1 })),
         checkSecretsReadiness: async () => ({ ready: true, entries: [], protectionGap: null })
       }
     })
@@ -130,6 +163,12 @@ function appShell(
   app = 'shop',
   width = 1100
 ): ComponentFixture {
+  const repos = [
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shell reads only these fields
+    { id: 'shop', path: '/work/shop', displayName: 'shop', ...answers.repo } as Repo
+  ]
+  const { projects, setups } = getProjectHostSetupProjectionFromState({ repos })
+  const secretDeclarations = DECLARED.map((name) => ({ name, required: true }))
   const base = shell(
     async () => [ORG],
     async () => {
@@ -142,10 +181,9 @@ function appShell(
     width,
     {
       ...AGENT_STORE,
-      repos: [
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shell reads only these fields
-        { id: 'shop', path: '/work/shop', displayName: 'shop', ...answers.repo } as Repo
-      ]
+      repos,
+      projects: projects.map((project) => ({ ...project, config: { secretDeclarations } })),
+      projectHostSetups: setups
     }
   )
   return {
@@ -185,4 +223,15 @@ export const notGitHub = appShell({ onGitHub: false })
 export const plainFolder = appShell({ repo: { kind: 'folder' } })
 export const notAdded = appShell({}, undefined, 'payments-api')
 export const secrets = appShell({}, openTab)
+const openStaging = async (): Promise<void> => {
+  await openTab()
+  await click('[data-testid="quibo-secrets-staging"]')
+}
+export const secretsStaging = appShell({}, openStaging)
+export const secretsStagingNarrow = appShell({}, openStaging, 'shop', 640)
+export const secretsProduction = appShell({}, async () => {
+  await openTab()
+  await click('[data-testid="quibo-secrets-production"]')
+})
+export const secretsNotGiven = appShell({ sharing: 'several-organisations' }, openTab)
 export const secretsNarrow = appShell({}, openTab, 'shop', 640)

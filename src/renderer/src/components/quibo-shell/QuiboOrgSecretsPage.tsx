@@ -4,12 +4,18 @@ import { SettingsGroup } from '@/components/settings/section-layout/SettingsGrou
 import { DelayedLoadingStatus } from '@/components/ui/DelayedLoadingStatus'
 import { useTranslate } from '@/i18n/use-translate'
 import type { QuiboOrgApps } from './quibo-org-apps'
+import type { QuiboPipelineComputer } from './quibo-pipeline-computers'
+import { QuiboOrgSecretsOnComputer } from './QuiboOrgSecretsOnComputer'
 
-/** Secrets belong to an app's repository, so this only leads to each app's own page. */
+/** The organisation's own secrets on each computer that has it, then the way to each app's. */
 export function QuiboOrgSecretsPage({
+  orgName,
+  computers,
   apps: { apps, loading, unread },
   onOpenApp
 }: {
+  orgName: string
+  computers: readonly QuiboPipelineComputer[]
   apps: QuiboOrgApps
   onOpenApp: (appId: string) => void
 }): React.JSX.Element {
@@ -19,9 +25,16 @@ export function QuiboOrgSecretsPage({
       <p className="text-settings-detail text-muted-foreground">
         {t(
           'quibo.shell.orgPages.secretsIntro',
-          'Each app keeps its own secrets. Open an app to see or change them. Quibo has no secrets that apply to the whole organisation.'
+          'Shared by the apps of this organisation. New terminals and agents of an app receive them, unless the app has its own Development value.'
         )}
       </p>
+      {computers.map((entry) => (
+        <QuiboOrgSecretsOnComputer
+          key={`${entry.computer.id}:${orgName}`}
+          orgName={orgName}
+          entry={entry}
+        />
+      ))}
       {unread.length > 0 ? (
         <p
           role="status"
@@ -35,7 +48,13 @@ export function QuiboOrgSecretsPage({
         </p>
       ) : null}
       {apps.length > 0 ? (
-        <SettingsGroup>
+        <SettingsGroup
+          title={t('quibo.shell.secrets.appsTitle', 'App secrets')}
+          description={t(
+            'quibo.shell.secrets.appsDescription',
+            'Each app also keeps its own, for Development, Staging and Production.'
+          )}
+        >
           <ul>
             {apps.map(({ id, name, location, repo }) => (
               <li key={id} data-settings-row="">

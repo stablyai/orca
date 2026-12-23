@@ -955,6 +955,7 @@ import {
 import {
   QuiboCreateTicketParams,
   QuiboDecideApprovalParams,
+  QuiboDeleteSecretParams,
   QuiboGetAutoStartParams,
   QuiboGetGithubRepositoryFactsParams,
   QuiboGetOrgDirectoryParams,
@@ -966,9 +967,11 @@ import {
   QuiboGetUsageParams,
   QuiboInviteMemberParams,
   QuiboLaunchTicketParams,
+  QuiboListSecretsParams,
   QuiboMakeTicketDiagramsParams,
   QuiboPostTicketDiagramsParams,
   QuiboSetAutoStartParams,
+  QuiboSetSecretParams,
   QuiboStartEvaluationParams
 } from './quibo/control-room-params'
 import { ReferenceFind, ReferenceList } from './references/reference-params'
@@ -2464,6 +2467,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'projectHostSetup.update': ProjectHostSetupUpdate,
   'quibo.createTicket': QuiboCreateTicketParams,
   'quibo.decideApproval': QuiboDecideApprovalParams,
+  'quibo.deleteSecret': QuiboDeleteSecretParams,
   'quibo.getAutoStart': QuiboGetAutoStartParams,
   'quibo.getEvals': QuiboGetUsageParams,
   'quibo.getGithubRepositoryFacts': QuiboGetGithubRepositoryFactsParams,
@@ -2480,9 +2484,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'quibo.listCloudSessions': null,
   'quibo.listGithubRepositories': null,
   'quibo.listOrgs': null,
+  'quibo.listSecrets': QuiboListSecretsParams,
   'quibo.makeTicketDiagrams': QuiboMakeTicketDiagramsParams,
   'quibo.postTicketDiagrams': QuiboPostTicketDiagramsParams,
   'quibo.setAutoStart': QuiboSetAutoStartParams,
+  'quibo.setSecret': QuiboSetSecretParams,
   'quibo.startEvaluation': QuiboStartEvaluationParams,
   'reference.find': ReferenceFind,
   'reference.list': ReferenceList,

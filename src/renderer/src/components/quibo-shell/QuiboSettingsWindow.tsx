@@ -86,6 +86,8 @@ function OrgPageContent({
     case 'secrets':
       return (
         <QuiboOrgSecretsPage
+          orgName={org.name}
+          computers={computers}
           apps={apps}
           onOpenApp={(appId) => requestClose(() => onOpenAppSecrets(appId))}
         />

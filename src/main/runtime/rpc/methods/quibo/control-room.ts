@@ -1,6 +1,7 @@
 import {
   QuiboCreateTicketParams,
   QuiboDecideApprovalParams,
+  QuiboDeleteSecretParams,
   QuiboGetAutoStartParams,
   QuiboGetGithubRepositoryFactsParams,
   QuiboGetOrgDirectoryParams,
@@ -12,9 +13,11 @@ import {
   QuiboGetUsageParams,
   QuiboInviteMemberParams,
   QuiboLaunchTicketParams,
+  QuiboListSecretsParams,
   QuiboMakeTicketDiagramsParams,
   QuiboPostTicketDiagramsParams,
   QuiboSetAutoStartParams,
+  QuiboSetSecretParams,
   QuiboStartEvaluationParams
 } from '../../../../../shared/rpc-contract/quibo/control-room-params'
 import {
@@ -32,6 +35,12 @@ import { createQuiboTicket } from '../../../../quibo-control-room/org-create-tic
 import { getQuiboOrgDirectory } from '../../../../quibo-control-room/org-directory'
 import { startQuiboEvaluation } from '../../../../quibo-control-room/org-evaluation'
 import { getQuiboRepeatedFailures } from '../../../../quibo-control-room/org-failures'
+import {
+  deleteQuiboSecret,
+  listQuiboSecrets,
+  noticeOrganisationApps,
+  setQuiboSecret
+} from '../../../../quibo-control-room/organisation-secrets/organisation-secrets-service'
 import { inviteQuiboMember } from '../../../../quibo-control-room/org-invite-member'
 import { getQuiboEvals, getQuiboUsage } from '../../../../quibo-control-room/org-usage'
 import {
@@ -41,7 +50,15 @@ import {
   postQuiboTicketDiagrams
 } from '../../../../quibo-control-room/ticket-changes/ticket-changes-service'
 import { getQuiboTicketSteps } from '../../../../quibo-control-room/ticket-steps'
-import { defineMethod } from '../../core'
+import { isPersonRpcCaller } from '../../callers/rpc-caller-identity'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
+
+/** An agent's CLI must not learn which secrets exist, nor replace one. */
+function peopleOnly(context: RpcContext): void {
+  if (!isPersonRpcCaller(context)) {
+    throw new InvalidArgumentError('Only a person using Quibo can see or change these secrets.')
+  }
+}
 
 export const QUIBO_CONTROL_ROOM_METHODS = [
   defineMethod({
@@ -56,7 +73,11 @@ export const QUIBO_CONTROL_ROOM_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: QuiboGetOrgSnapshotParams,
-    handler: async (params, { runtime }) => getQuiboOrgSnapshot(params.orgName, runtime)
+    handler: async ({ orgName }, { runtime }) => {
+      const snapshot = await getQuiboOrgSnapshot(orgName, runtime)
+      void noticeOrganisationApps(orgName, snapshot, runtime)
+      return snapshot
+    }
   }),
   defineMethod({
     name: 'quibo.getOrgDirectory',
@@ -197,5 +218,35 @@ export const QUIBO_CONTROL_ROOM_METHODS = [
     share: 'not-shared',
     params: null,
     handler: async (_params, { runtime }) => getQuiboMachineHealth(runtime)
+  }),
+  defineMethod({
+    name: 'quibo.listSecrets',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: QuiboListSecretsParams,
+    handler: async (params, context) => {
+      peopleOnly(context)
+      return listQuiboSecrets(params, context.runtime)
+    }
+  }),
+  defineMethod({
+    name: 'quibo.setSecret',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: QuiboSetSecretParams,
+    handler: async (params, context) => {
+      peopleOnly(context)
+      return setQuiboSecret(params, context.runtime)
+    }
+  }),
+  defineMethod({
+    name: 'quibo.deleteSecret',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: QuiboDeleteSecretParams,
+    handler: async (params, context) => {
+      peopleOnly(context)
+      return deleteQuiboSecret(params, context.runtime)
+    }
   })
 ]

@@ -97,6 +97,7 @@ import { zcodePlanCredentialsApi } from './api/agent-accounts/zcode-plan-credent
 import { deepseekCredentialsApi } from './api/agent-accounts/deepseek-credentials-bridge'
 import { grokAccountsApi } from './api/agent-accounts/grok-accounts-bridge'
 import { quiboProvidersApi } from './api/agent-accounts/quibo-providers-bridge'
+import { quiboSecretsApi } from './api/quibo-secrets-bridge'
 import { cursorAccountsApi } from './api/agent-accounts/cursor-accounts-bridge'
 import { copilotAccountsApi } from './api/agent-accounts/copilot-accounts-bridge'
 import { sshApi } from './api/ssh/ssh-bridge'
@@ -221,6 +222,7 @@ const api = {
   deepseekCredentials: deepseekCredentialsApi,
   grokAccounts: grokAccountsApi,
   quiboProviders: quiboProvidersApi,
+  quiboSecrets: quiboSecretsApi,
   cursorAccounts: cursorAccountsApi,
   copilotAccounts: copilotAccountsApi,
   ssh: sshApi,

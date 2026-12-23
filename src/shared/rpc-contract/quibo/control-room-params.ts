@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { QUIBO_KEPT_ENVIRONMENTS } from '../../quibo/organisation-secrets'
 import { QUIBO_INVITE_ROLES } from '../../quibo/invite-member'
 import { STANDING_ROLES } from '../../quibo/standing-roles'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
@@ -104,6 +105,32 @@ export const QuiboSetAutoStartParams = lazyZodSchema(() =>
   z.object({
     orgName: z.string().min(1),
     enabled: z.boolean()
+  })
+)
+
+/** Without `app`, the organisation's own secret. Development secrets are Orca's `project.*` ones. */
+export const QuiboDeleteSecretParams = lazyZodSchema(() =>
+  z.object({
+    orgName: z.string().min(1),
+    app: z
+      .object({ projectId: z.string().min(1), environment: z.enum(QUIBO_KEPT_ENVIRONMENTS) })
+      .optional(),
+    name: z.string().trim().min(1).max(200)
+  })
+)
+
+export const QuiboListSecretsParams = lazyZodSchema(() =>
+  z.object({ orgName: z.string().min(1), projectId: z.string().min(1).optional() })
+)
+
+export const QuiboSetSecretParams = lazyZodSchema(() =>
+  QuiboDeleteSecretParams.extend({
+    // An environment variable cannot hold a NUL.
+    value: z
+      .string()
+      .min(1)
+      .max(32_000)
+      .refine((value) => !value.includes('\0'), 'Invalid secret value')
   })
 )
 

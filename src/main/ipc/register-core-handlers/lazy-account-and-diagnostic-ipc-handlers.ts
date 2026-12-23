@@ -104,6 +104,10 @@ export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimi
     const { registerQuiboProviderHandlers } = await import('../accounts/quibo-providers')
     registerQuiboProviderHandlers(ipc)
   })
+  registerLazyIpcHandleGroup(['quiboSecrets:reveal'], async (ipc) => {
+    const { registerQuiboSecretHandlers } = await import('../quibo-secrets')
+    registerQuiboSecretHandlers(ipc)
+  })
   registerLazyIpcHandleGroup(GROK_ACCOUNT_CHANNELS, async (ipc) => {
     const { registerGrokAccountHandlers } = await import('../accounts/grok-accounts')
     registerGrokAccountHandlers(ipc)

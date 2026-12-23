@@ -310,6 +310,7 @@ export function QuiboShell({
                   subtitle={[state.activeOrg?.name, formatComputerName(state.activeComputer.label)]
                     .filter(Boolean)
                     .join(' · ')}
+                  orgName={state.activeOrg?.name ?? null}
                   computer={state.activeComputer}
                   tickets={state.workItems.tickets}
                   drawer={drawer.list}

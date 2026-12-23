@@ -7,6 +7,7 @@ import type {
   QuiboUsageReport
 } from '../../../../shared/quibo/control-room-types'
 import type { QuiboAutoStart } from '../../../../shared/quibo/auto-start'
+import type { QuiboSecrets, QuiboSecretsReady } from '../../../../shared/quibo/organisation-secrets'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { appStoreActions } from '@/store/actions'
@@ -106,6 +107,17 @@ const ACCOUNTS = {
   codex: { accounts: [], activeAccountId: null }
 }
 
+const SECRETS: QuiboSecretsReady = {
+  status: 'ready',
+  canSeal: true,
+  organisation: [
+    { name: 'ERROR_TRACKER_DSN', updatedAt: 1 },
+    { name: 'PACKAGE_REGISTRY_TOKEN', updatedAt: 1 }
+  ],
+  app: null,
+  deliveryIncomplete: false
+}
+
 const SAVED = [
   { name: ACME.name, engineUrl: ACME.engineUrl, engineTokenFile: '/home/fixture/acme.token' }
 ]
@@ -117,6 +129,7 @@ type Options = {
   /** Null leaves the read unanswered. */
   autoStart?: QuiboAutoStart | null
   actorRole?: string
+  secrets?: QuiboSecrets
   width?: number
 }
 
@@ -128,6 +141,7 @@ function settingsWindow(
     saved = true,
     autoStart = { status: 'ready', enabled: false },
     actorRole = 'owner',
+    secrets: keptSecrets = SECRETS,
     width = 1280
   }: Options = {}
 ): ComponentFixture {
@@ -145,6 +159,7 @@ function settingsWindow(
           'quibo.getOrgDirectory': directory,
           'quibo.getAutoStart': autoStart ?? new Promise(() => {}),
           'quibo.getUsage': USAGE,
+          'quibo.listSecrets': keptSecrets,
           'accounts.list': ACCOUNTS,
           'notion.status': { connected: false, workspace: null, scope: 'own' }
         },
@@ -211,6 +226,17 @@ export const budgets = settingsWindow(openPage('budgets', '[data-testid="quibo-c
 export const workflows = settingsWindow(openPage('workflows'))
 export const members = settingsWindow(openPage('members'))
 export const secrets = settingsWindow(openPage('secrets'))
+export const secretsAdd = settingsWindow(async () => {
+  await openPage('secrets')()
+  ;(await waitFor('[data-testid="quibo-secret-add"]')).click()
+  await waitFor('[data-testid="quibo-secret-form"]')
+})
+export const secretsCannotSeal = settingsWindow(openPage('secrets'), {
+  secrets: { ...SECRETS, canSeal: false, organisation: [] }
+})
+export const secretsNoOrganisation = settingsWindow(openPage('secrets'), {
+  secrets: { status: 'refused', reason: 'no-organisation' }
+})
 
 const NOT_SHARED: QuiboOrgDirectory = { ...DIRECTORY, members: null, workflows: null }
 export const membersNotShared = settingsWindow(

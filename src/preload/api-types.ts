@@ -91,6 +91,7 @@ import type { UiWindowApi } from './api/window-ui/ui-window-api'
 import type { WindowOwnershipApi } from './api/window-ui/ownership-api'
 import type { BotLinkEventApi } from './api/bot-link-event-api'
 import type { UpdaterApi } from './api/updater/updater-api'
+import type { QuiboSecretsApi } from './api/quibo-secrets-bridge'
 import type { WorkspaceCleanupApi, WorkspaceSpaceApi } from './api/workspaces/workspace-cleanup-api'
 import type {
   LocalhostWorktreeLabelsApi,
@@ -207,6 +208,7 @@ export type PreloadApi = {
   deepseekCredentials: DeepSeekCredentialsApi
   grokAccounts: GrokAccountsApi
   quiboProviders: QuiboProvidersApi
+  quiboSecrets?: QuiboSecretsApi
   cursorAccounts: CursorAccountsApi
   copilotAccounts: CopilotAccountsApi
   ssh: SshApi
