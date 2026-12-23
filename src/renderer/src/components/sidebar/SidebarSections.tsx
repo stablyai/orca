@@ -25,7 +25,7 @@ export function SidebarSections({
   projectsHidden,
   projectsCollapsed,
   projectsFirst,
-  tabbed,
+  tabs,
   onOpenBot
 }: {
   projects: ReactNode
@@ -38,9 +38,10 @@ export function SidebarSections({
   projectsHidden: boolean
   projectsCollapsed: boolean
   projectsFirst: boolean
-  tabbed: boolean
+  tabs: readonly SidebarSection[]
   onOpenBot: () => void
 }): ReactNode {
+  const tabbed = tabs.length > 1
   const bots = botsShown && (sidebarOpen || MainSidebarBotsSection.isLoaded() || tabbed) && (
     <SidebarLoadingBoundary section="bots">
       <MainSidebarBotsSection.WithFallback
@@ -59,6 +60,7 @@ export function SidebarSections({
         projects={rowsMounted && projects}
         bots={rowsMounted && bots}
         threads={threads}
+        sections={tabs}
         visible={rowsMounted}
       />
     )
@@ -116,15 +118,20 @@ function SidebarSectionTabs({
   projects,
   bots,
   threads,
+  sections,
   visible
-}: Record<SectionTab, ReactNode> & { visible: boolean }): React.JSX.Element {
+}: Record<SectionTab, ReactNode> & {
+  sections: readonly SectionTab[]
+  visible: boolean
+}): React.JSX.Element {
   const t = useTranslate()
-  const [selectedTab, setTab] = useState(() => readPendingTab() ?? readSavedTab())
-  const tab = selectedTab === 'threads' && !threads ? 'projects' : selectedTab
-  if (tab !== selectedTab) {
-    setTab(tab)
-  }
-  const sections: SectionTab[] = threads ? ['projects', 'bots', 'threads'] : ['projects', 'bots']
+  const [selectedTab, setTab] = useState(() => {
+    const pending = readPendingTab()
+    return pending && sections.includes(pending) ? pending : readSavedTab()
+  })
+  const tab = sections.includes(selectedTab) ? selectedTab : sections[0]
+  const projectsAvailable = sections.includes('projects')
+  const botsAvailable = sections.includes('bots')
   const labels = {
     projects: t('dashboard.sidebar.projects', 'Projects'),
     bots: t('bots.section.title', 'Bots'),
@@ -132,27 +139,32 @@ function SidebarSectionTabs({
   }
   const panels = { projects, bots, threads }
 
-  useEffect(() => saveTab(tab), [tab])
+  useEffect(() => saveTab(selectedTab), [selectedTab])
 
   useLayoutEffect(() => {
+    const selectRevealTab = (section: SectionTab | undefined): void => {
+      if ((section === 'projects' && projectsAvailable) || (section === 'bots' && botsAvailable)) {
+        setTab(section)
+      }
+    }
     const showRevealSection = (event: Event): void => {
       const section =
         event instanceof CustomEvent && event.detail?.target?.type === 'sidebar-row'
           ? 'projects'
           : readSidebarRevealTarget().section
       if (section === 'projects' || section === 'bots') {
-        setTab(section)
+        selectRevealTab(section)
       }
     }
-    const showProjects = (): void => flushSync(() => setTab('projects'))
+    const showProjects = (): void => {
+      if (projectsAvailable) {
+        flushSync(() => setTab('projects'))
+      }
+    }
+    selectRevealTab(readPendingTab())
     const unsubscribe = subscribeAppStoreKeys(
       ['pendingRevealWorktree', 'pendingRevealSidebarRow'],
-      () => {
-        const section = readPendingTab()
-        if (section) {
-          setTab(section)
-        }
-      }
+      () => selectRevealTab(readPendingTab())
     )
     window.addEventListener(FOCUS_SIDEBAR_PROJECTS_EVENT, showProjects)
     window.addEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, showRevealSection)
@@ -164,7 +176,7 @@ function SidebarSectionTabs({
         showRevealSection
       )
     }
-  }, [])
+  }, [botsAvailable, projectsAvailable])
 
   return (
     <Tabs
@@ -172,8 +184,9 @@ function SidebarSectionTabs({
       className={cn('isolate min-h-30 flex-1', !visible && 'hidden')}
       value={tab}
       onValueChange={(value) => {
-        if (value === 'projects' || value === 'bots' || (value === 'threads' && threads)) {
-          setTab(value)
+        const section = sections.find((candidate) => candidate === value)
+        if (section) {
+          setTab(section)
         }
       }}
     >

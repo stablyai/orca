@@ -159,7 +159,11 @@ function Sidebar({
   const threadsEnabled = !setScoped && sectionsVisible.threads
   const threadsShown = mainList && sectionsVisible.threads
   const projectsHidden = mainList && !sectionsVisible.projects
-  const tabbedSections = botsShown && !projectsHidden && settings?.sidebarSectionLayout === 'tabs'
+  const tabs =
+    mainList && settings?.sidebarSectionLayout === 'tabs'
+      ? (['projects', 'bots', 'threads'] as const).filter((section) => sectionsVisible[section])
+      : []
+  const tabbedSections = tabs.length > 1
   const projectsCollapsed = useAppStoreKey(
     'collapsedGroups',
     (groups) =>
@@ -191,15 +195,16 @@ function Sidebar({
       projectScoped={projectScoped}
     />
   )
+  const daemonBanners = !isPairedWebClientWindow() && (
+    <>
+      <SeveredTerminalDaemonBanner />
+      <StalledTerminalDaemonBanner />
+    </>
+  )
   const projectsSection = (
     <React.Fragment key="projects">
       {!projectsHidden && header}
-      {!isPairedWebClientWindow() && (
-        <>
-          <SeveredTerminalDaemonBanner />
-          <StalledTerminalDaemonBanner />
-        </>
-      )}
+      {!tabbedSections && daemonBanners}
       {projectScoped ? null : (
         <ActivityThreadCollapseContext.Provider value={agentsCollapseState}>
           <SidebarActivityBody
@@ -331,6 +336,7 @@ function Sidebar({
                           }
                         />
                       )}
+                      {rowsMounted && tabbedSections && daemonBanners}
                       <SidebarSections
                         projects={projectsSection}
                         threads={threadsSection}
@@ -342,7 +348,7 @@ function Sidebar({
                         projectsHidden={projectsHidden}
                         projectsCollapsed={projectsCollapsed}
                         projectsFirst={sidebarProjectsFirst}
-                        tabbed={tabbedSections}
+                        tabs={tabs}
                         onOpenBot={closeWorkspaceBoard}
                       />
                     </>
