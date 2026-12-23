@@ -174,6 +174,27 @@ it("tells a teammate's turn who asks, and lists each person only their own items
   expect(owner).not.toContain('not your owner')
 })
 
+// An invited person on a chat app has no Orca account, so their chat isn't a teammate's.
+it("keeps the owner's other chats out of an invited chat-app member's turn", async () => {
+  const memberChat = '33333333-3333-4333-8333-333333333333'
+  db.recordBotConversationActsFor(memberChat, {
+    actsFor: [
+      {
+        kind: 'person',
+        source: 'lark',
+        userId: 'ou_maya',
+        name: 'Maya',
+        workspaceId: 'cli_example',
+        role: 'member',
+        placeKind: 'channel'
+      }
+    ]
+  })
+  const member = await turnText(memberChat)
+  expect(member).not.toContain('Owner debugging chat')
+  expect(member).not.toContain('Owner reply')
+})
+
 // Teammates open and reply in anyone's chat: the agent hears who typed each message, as the host
 // stamped it, never only whose chat it is.
 it('names the typist of a message that is not whom the chat is for', async () => {
