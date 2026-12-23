@@ -6,6 +6,7 @@ import {
   createdAtFromUnknown,
   extractHeadOwnerLogin,
   usersFromUnknown,
+  reviewTeamRequestsFromUnknown,
   latestReviewsFromUnknown,
   numberFromUnknown,
   issueStateReasonFieldFromUnknown,
@@ -127,6 +128,14 @@ export function mapPullRequestWorkItem(
       : {}),
     ...(item.reviewRequests !== undefined || item.requested_reviewers !== undefined
       ? { reviewRequests: usersFromUnknown(item.reviewRequests ?? item.requested_reviewers) }
+      : {}),
+    ...(item.reviewRequests !== undefined
+      ? {
+          reviewTeamRequests: reviewTeamRequestsFromUnknown(
+            item.reviewRequests,
+            baseOwnerRepo?.owner
+          )
+        }
       : {}),
     ...(item.latestReviews !== undefined
       ? { latestReviews: latestReviewsFromUnknown(item.latestReviews) }
