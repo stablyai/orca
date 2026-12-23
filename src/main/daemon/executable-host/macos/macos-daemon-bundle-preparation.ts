@@ -2,7 +2,8 @@ import * as macBundle from './macos-daemon-bundle'
 import { retireUnusedMacDaemonCopy } from './macos-daemon-bundle-retirement'
 
 const BUN_AOT_COPY_TIMEOUT_MS = 60_000
-const NODE_STANDBY_DELAY_MS = 500
+/** Past a usual copy, whose verification a second one would slow. */
+const NODE_STANDBY_DELAY_MS = 2_500
 
 type EntryFileName = Parameters<typeof macBundle.materializeMacDaemonBundle>[2]
 

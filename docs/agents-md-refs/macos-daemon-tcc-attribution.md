@@ -68,7 +68,7 @@ on it instead of Node. Everything else on this page applies to both.
   fork only if Node fails too.
 - Copying and verifying the 110 MB helper can outlast Bun's share of the budget on a slow Mac. The
   launch then uses Node without blaming Bun, and the copy finishes for the next launch. Node's own copy
-  starts alongside after 500 ms, so that fallback does not begin cold.
+  starts alongside after 2.5 s, so that fallback does not begin cold.
 - A downloaded runtime is not signed as Orca, so it never runs under launchd.
 - `ORCA_APP_RESOURCES_PATH` and `ORCA_TERMINAL_HOST_BIN` name the userData copy, never the installed
   app, which an update replaces.
