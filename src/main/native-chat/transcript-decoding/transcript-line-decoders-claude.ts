@@ -5,6 +5,7 @@ import {
   type NativeChatEditPatchHunk,
   type NativeChatMessage
 } from '../../../shared/native-chat/native-chat-types'
+import { MAX_EDIT_LINES } from '../../../shared/native-chat/tools/native-chat-edit-model'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { extractString } from '../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
@@ -27,8 +28,8 @@ import {
 import { NATIVE_CHAT_PROVIDER_TURN_START_PRESENTATION } from '../../../shared/native-chat/transcript/turns/native-chat-provider-turn-start'
 import { claudeLocalCommandReplyText } from '../../claude/transcripts/claude-local-command-reply'
 
-const MAX_EDIT_PATCH_HUNKS = 40
-const MAX_EDIT_PATCH_HUNK_LINES = 400
+// One row over the card's own cap, so the card itself cuts a longer edit and says so.
+const MAX_EDIT_PATCH_ROWS = MAX_EDIT_LINES + 1
 
 /** Render resolved result hunks; call-side snippet pairs cannot supply real file line numbers. */
 function claudeEditPatch(record: Record<string, unknown>): NativeChatEditPatch | null {
@@ -38,24 +39,32 @@ function claudeEditPatch(record: Record<string, unknown>): NativeChatEditPatch |
     return null
   }
   const hunks: NativeChatEditPatchHunk[] = []
-  for (const entry of raw.slice(0, MAX_EDIT_PATCH_HUNKS)) {
+  let rowsLeft = MAX_EDIT_PATCH_ROWS
+  for (const entry of raw) {
     const hunk = asRecord(entry)
     const lines = hunk?.lines
     if (
+      rowsLeft === 0 ||
       typeof hunk?.oldStart !== 'number' ||
       typeof hunk.newStart !== 'number' ||
       !Array.isArray(lines)
     ) {
       continue
     }
+    const rows: string[] = []
+    for (const line of lines) {
+      if (rowsLeft > 0 && typeof line === 'string') {
+        rows.push(line)
+        // The card skips `\ No newline at end of file`, so that must not use up a row.
+        rowsLeft -= line.startsWith('\\') ? 0 : 1
+      }
+    }
     hunks.push({
       oldStart: hunk.oldStart,
       oldLines: typeof hunk.oldLines === 'number' ? hunk.oldLines : 0,
       newStart: hunk.newStart,
       newLines: typeof hunk.newLines === 'number' ? hunk.newLines : 0,
-      lines: lines
-        .slice(0, MAX_EDIT_PATCH_HUNK_LINES)
-        .flatMap((line) => (typeof line === 'string' ? [line] : []))
+      lines: rows
     })
   }
   if (hunks.length === 0) {

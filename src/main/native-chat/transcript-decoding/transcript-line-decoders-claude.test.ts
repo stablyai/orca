@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { isToolResultBlock } from '../../../shared/native-chat/native-chat-types'
+import { editFilesFromToolPair } from '../../../shared/native-chat/tools/native-chat-edit-normalize'
 import {
   decodeClaudeChatTranscriptLine,
   decodeClaudeTranscriptLine
@@ -37,4 +39,38 @@ describe.each([
   it('drops a sidechain boundary', () => {
     expect(decode(compactBoundaryLine(true), 'fallback')).toBeNull()
   })
+})
+
+function editCard(hunkRows: string[][]) {
+  const structuredPatch = hunkRows.map((lines, index) => ({
+    oldStart: index * 100 + 1,
+    newStart: index * 100 + 1,
+    lines
+  }))
+  const line = JSON.stringify({
+    type: 'user',
+    uuid: 'u1',
+    message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: 'ok' }] },
+    toolUseResult: { filePath: '/repo/a.ts', structuredPatch }
+  })
+  const result = decodeClaudeTranscriptLine(line, 'fallback')?.blocks.find(isToolResultBlock)
+  return editFilesFromToolPair({ name: 'Edit', input: {}, result })?.[0]
+}
+
+function rewriteRows(count: number): string[] {
+  return [
+    ...Array.from({ length: count }, (_, index) => `-old ${index}`),
+    '\\ No newline at end of file',
+    ...Array.from({ length: count }, (_, index) => `+new ${index}`)
+  ]
+}
+
+it('counts every changed row of a large edit, or marks its card truncated', () => {
+  expect(editCard([rewriteRows(250)])).toMatchObject({ added: 250, removed: 250, truncated: false })
+  expect(editCard(Array.from({ length: 41 }, () => ['-a', '+b']))).toMatchObject({
+    added: 41,
+    removed: 41,
+    truncated: false
+  })
+  expect(editCard([rewriteRows(1_200)])).toMatchObject({ removed: 1_200, truncated: true })
 })
