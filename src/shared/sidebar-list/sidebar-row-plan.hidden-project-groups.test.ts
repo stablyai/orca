@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../execution-host/execution-host'
-import { withoutHiddenProjectGroups } from '../project/catalog/hidden-projects'
+import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-types'
+import { indexHiddenProjects } from '../project/catalog/hidden-projects'
 import type { ProjectGroup } from '../project/groups/project-group-types'
 import type { Repo } from '../repository/repo-types'
 import { planSidebarRows } from './sidebar-row-plan'
@@ -32,7 +33,29 @@ function repo(id: string, projectGroupId: string, hidden = false): Repo {
   }
 }
 
-function projectGroupHeaders(projectGroups: ProjectGroup[], repos: Repo[]): string[] {
+function folder(projectGroupId: string): FolderWorkspace {
+  return {
+    id: `folder-${projectGroupId}`,
+    projectGroupId,
+    name: projectGroupId,
+    folderPath: `/folders/${projectGroupId}`,
+    linkedTask: null,
+    comment: '',
+    isArchived: false,
+    isUnread: false,
+    isPinned: false,
+    sortOrder: 0,
+    lastActivityAt: 1,
+    createdAt: 1,
+    updatedAt: 1
+  }
+}
+
+function projectGroupHeaders(
+  projectGroups: ProjectGroup[],
+  repos: Repo[],
+  folderWorkspaces: FolderWorkspace[] = []
+): string[] {
   const rows = planSidebarRows({
     groupBy: 'repo',
     sortBy: 'manual',
@@ -51,23 +74,15 @@ function projectGroupHeaders(projectGroups: ProjectGroup[], repos: Repo[]): stri
     importedWorktreesByRepo: new Map(),
     newExternalWorktreesInboxByRepo: new Map(),
     pendingCreations: [],
-    folderWorkspaces: [],
+    folderWorkspaces,
     defaultHostId: LOCAL_EXECUTION_HOST_ID,
     pinnedDisplayPolicy: 'single-location',
-    filterRepoIds: []
+    filterRepoIds: [],
+    hiddenProjects: indexHiddenProjects(repos, LOCAL_EXECUTION_HOST_ID)
   }).render(new Set())
   return rows.flatMap((row) =>
     row.type === 'header' && row.projectGroup?.id ? [row.projectGroup.id] : []
   )
-}
-
-function keptGroupIds(
-  projectGroups: ProjectGroup[],
-  repos: Repo[],
-  folderGroupIds: string[] = []
-): string[] {
-  const folderWorkspaces = folderGroupIds.map((projectGroupId) => ({ projectGroupId }))
-  return withoutHiddenProjectGroups({ projectGroups, repos, folderWorkspaces }).map((g) => g.id)
 }
 
 describe('project groups whose projects are all hidden', () => {
@@ -100,25 +115,21 @@ describe('project groups whose projects are all hidden', () => {
   })
 
   it('judges a nested group by its whole subtree', () => {
-    const groups = [group('parent'), group('child', 'parent'), group('new-child', 'other')]
+    const groups = [group('parent'), group('child', 'parent')]
     const hiddenParent = repo('a', 'parent', true)
 
-    expect(keptGroupIds(groups, [hiddenParent, repo('b', 'child')])).toEqual([
+    expect(projectGroupHeaders(groups, [hiddenParent, repo('b', 'child')])).toEqual([
       'parent',
-      'child',
-      'new-child'
+      'child'
     ])
-    expect(keptGroupIds(groups, [hiddenParent, repo('b', 'child', true)])).toEqual(['new-child'])
+    expect(projectGroupHeaders(groups, [hiddenParent, repo('b', 'child', true)])).toEqual([])
     // A just-created child keeps its parent, so it is not promoted to the root.
-    expect(keptGroupIds([group('parent'), group('empty', 'parent')], [hiddenParent])).toEqual([
-      'parent',
-      'empty'
-    ])
+    expect(projectGroupHeaders(groups, [hiddenParent])).toEqual(['parent', 'child'])
   })
 
   it('keeps a group that still lists a folder workspace', () => {
-    expect(keptGroupIds([group('folders')], [repo('a', 'folders', true)], ['folders'])).toEqual([
-      'folders'
-    ])
+    expect(
+      projectGroupHeaders([group('folders')], [repo('a', 'folders', true)], [folder('folders')])
+    ).toEqual(['folders'])
   })
 })

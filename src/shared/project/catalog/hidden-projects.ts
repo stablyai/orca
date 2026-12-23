@@ -5,7 +5,6 @@ import {
   type ExecutionHostId
 } from '../../execution-host/execution-host'
 import { groupedBy } from '../../collections/grouped-by'
-import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../groups/project-group-types'
 import type { Repo } from '../../repository/repo-types'
 import { getWorktreeIdFromHostIdentity } from '../../worktree/host-qualified-identity'
@@ -236,46 +235,42 @@ export function withoutHiddenRepos<R extends HostedRepoRow>(repos: readonly R[])
     : repos
 }
 
-/**
- * Drops groups whose projects are all hidden, judged over the subtree: a group with a listed project,
- * a folder workspace or a kept child stays, and so does one with no projects yet (#38214).
- */
-export function withoutHiddenProjectGroups<G extends Pick<ProjectGroup, 'id' | 'parentGroupId'>>({
-  projectGroups: groups,
-  repos = [],
-  folderWorkspaces
-}: {
-  projectGroups: readonly G[]
-  repos?: readonly Pick<Repo, 'projectGroupId' | 'hiddenAt'>[]
-  folderWorkspaces: readonly Pick<FolderWorkspace, 'projectGroupId'>[]
-}): readonly G[] {
-  if (groups.length === 0 || !repos.some(isRepoHidden)) {
-    return groups
-  }
-  const listedGroupIds = new Set(folderWorkspaces.map((folder) => folder.projectGroupId))
+/** Groups whose subtree holds projects, all of them hidden; a group with no projects yet is not one (#38214). */
+export function fullyHiddenProjectGroupIds(
+  groups: readonly Pick<ProjectGroup, 'id' | 'parentGroupId'>[],
+  repos: readonly (Pick<Repo, 'projectGroupId'> & HostedRepoRow)[]
+): ReadonlySet<string> {
+  const listedGroupIds = new Set<string>()
   const hiddenGroupIds = new Set<string>()
   for (const repo of repos) {
     if (repo.projectGroupId) {
-      ;(isRepoHidden(repo) ? hiddenGroupIds : listedGroupIds).add(repo.projectGroupId)
+      const groupIds = isRepoHiddenFromProjects(repo) ? hiddenGroupIds : listedGroupIds
+      groupIds.add(repo.projectGroupId)
     }
+  }
+  const fullyHidden = new Set<string>()
+  if (hiddenGroupIds.size === 0) {
+    return fullyHidden
   }
   const childrenById = groupedBy(groups, (group) => group.parentGroupId)
-  const droppedById = new Map<string, boolean>()
-  const isDropped = (group: G): boolean => {
-    const known = droppedById.get(group.id)
-    if (known !== undefined) {
-      return known
+  const judged = new Set<string>()
+  const isFullyHidden = ({ id }: Pick<ProjectGroup, 'id'>): boolean => {
+    // Marked before recursing so a malformed parent cycle cannot loop forever.
+    if (!judged.has(id)) {
+      judged.add(id)
+      const children = childrenById.get(id) ?? []
+      if (
+        !listedGroupIds.has(id) &&
+        (hiddenGroupIds.has(id) || children.length > 0) &&
+        children.every(isFullyHidden)
+      ) {
+        fullyHidden.add(id)
+      }
     }
-    droppedById.set(group.id, false)
-    const children = childrenById.get(group.id) ?? []
-    const dropped =
-      !listedGroupIds.has(group.id) &&
-      (hiddenGroupIds.has(group.id) || children.length > 0) &&
-      children.every(isDropped)
-    droppedById.set(group.id, dropped)
-    return dropped
+    return fullyHidden.has(id)
   }
-  return groups.some(isDropped) ? groups.filter((group) => !isDropped(group)) : groups
+  groups.forEach(isFullyHidden)
+  return fullyHidden
 }
 
 /** Filter ids whose every copy is hidden select nothing visible; drop them rather than show an empty list. */
