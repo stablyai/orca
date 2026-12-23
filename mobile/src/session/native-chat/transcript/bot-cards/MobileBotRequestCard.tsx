@@ -285,10 +285,15 @@ function ClientAskRequestRow({
       sheetSubtitle={computer}
       fontScale={fontScale}
       details={
-        view.answer || subject ? (
+        view.answer || subject || failure ? (
           <>
+            {/* In full: a long name can push it out of the row. */}
+            {failure ? <Text style={[styles.answer, text]}>{failure}</Text> : null}
             {subject ? (
-              <Text selectable style={[view.answer ? styles.subject : styles.answer, text]}>
+              <Text
+                selectable
+                style={[view.answer || failure ? styles.subject : styles.answer, text]}
+              >
                 {subject}
               </Text>
             ) : null}
