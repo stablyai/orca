@@ -1,4 +1,5 @@
-export type WsOutboundQueuePriority = 'high' | 'normal'
+/** Drained in this order; `bulk` waits for everything else. */
+export type WsOutboundQueuePriority = 'high' | 'normal' | 'bulk'
 
 export type WsOutboundLaneEntry<TFrame> = {
   frame: TFrame | null
@@ -6,6 +7,7 @@ export type WsOutboundLaneEntry<TFrame> = {
   releaseQueuedBytes: () => void
   retained: boolean
   priority: WsOutboundQueuePriority
+  partlySent?: boolean
 }
 
 type LaneState<TFrame> = {
@@ -20,9 +22,8 @@ export type WsOutboundPriorityLanes<TFrame> = {
   highCount: () => number
   storageSlots: () => number
   push: (entry: WsOutboundLaneEntry<TFrame>) => void
-  popNextIf: (
-    predicate: (entry: WsOutboundLaneEntry<TFrame>) => boolean
-  ) => WsOutboundLaneEntry<TFrame> | null
+  peekNext: () => WsOutboundLaneEntry<TFrame> | null
+  popNext: () => void
   removeCanceled: (entry: WsOutboundLaneEntry<TFrame>) => void
   dropAll: () => void
   resetAll: () => void
@@ -31,8 +32,10 @@ export type WsOutboundPriorityLanes<TFrame> = {
 export function createWsOutboundPriorityLanes<TFrame>(): WsOutboundPriorityLanes<TFrame> {
   const high: LaneState<TFrame> = { entries: [], head: 0, count: 0 }
   const normal: LaneState<TFrame> = { entries: [], head: 0, count: 0 }
-  const laneFor = (priority: WsOutboundQueuePriority): LaneState<TFrame> =>
-    priority === 'high' ? high : normal
+  const bulk: LaneState<TFrame> = { entries: [], head: 0, count: 0 }
+  const lanes = { high, normal, bulk }
+  const drainOrder = [high, normal, bulk]
+  const laneFor = (priority: WsOutboundQueuePriority): LaneState<TFrame> => lanes[priority]
 
   const advanceHead = (lane: LaneState<TFrame>): void => {
     while (lane.head < lane.entries.length && !lane.entries[lane.head]?.retained) {
@@ -57,16 +60,12 @@ export function createWsOutboundPriorityLanes<TFrame>(): WsOutboundPriorityLanes
   }
 
   const activeLane = (): LaneState<TFrame> | null => {
-    if (high.count > 0) {
-      advanceHead(high)
-      if (high.head < high.entries.length) {
-        return high
-      }
-    }
-    if (normal.count > 0) {
-      advanceHead(normal)
-      if (normal.head < normal.entries.length) {
-        return normal
+    for (const lane of drainOrder) {
+      if (lane.count > 0) {
+        advanceHead(lane)
+        if (lane.head < lane.entries.length) {
+          return lane
+        }
       }
     }
     return null
@@ -86,25 +85,23 @@ export function createWsOutboundPriorityLanes<TFrame>(): WsOutboundPriorityLanes
 
   return {
     highCount: () => high.count,
-    storageSlots: () => high.entries.length + normal.entries.length,
+    storageSlots: () => high.entries.length + normal.entries.length + bulk.entries.length,
     push(entry): void {
       const lane = laneFor(entry.priority)
       lane.entries.push(entry)
       lane.count += 1
     },
-    popNextIf(predicate): WsOutboundLaneEntry<TFrame> | null {
+    peekNext(): WsOutboundLaneEntry<TFrame> | null {
       const lane = activeLane()
-      if (!lane) {
-        return null
+      return lane?.entries[lane.head] ?? null
+    },
+    popNext(): void {
+      const lane = activeLane()
+      if (lane) {
+        lane.entries[lane.head++] = undefined
+        lane.count -= 1
+        compactLane(lane)
       }
-      const entry = lane.entries[lane.head]
-      if (!entry || !predicate(entry)) {
-        return null
-      }
-      lane.entries[lane.head++] = undefined
-      lane.count -= 1
-      compactLane(lane)
-      return entry
     },
     removeCanceled(entry): void {
       const lane = laneFor(entry.priority)
@@ -116,12 +113,10 @@ export function createWsOutboundPriorityLanes<TFrame>(): WsOutboundPriorityLanes
       compactLane(lane)
     },
     dropAll(): void {
-      dropLane(high)
-      dropLane(normal)
+      drainOrder.forEach(dropLane)
     },
     resetAll(): void {
-      resetLane(high)
-      resetLane(normal)
+      drainOrder.forEach(resetLane)
     }
   }
 }

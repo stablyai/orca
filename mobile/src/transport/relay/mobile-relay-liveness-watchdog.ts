@@ -50,10 +50,12 @@ export const RELAY_NETWORK_CHANGE_PROBE_LIMIT = 2
 export function probeRelayOnForeground(
   watchdog: RpcSessionLivenessWatchdog,
   identity: RpcSessionIdentity,
-  reason: ForegroundNudgeReason
+  reason: ForegroundNudgeReason,
+  awaitingReply: boolean
 ): void {
   if (reason === 'app-resume') {
-    watchdog.probeAfterBackground(identity)
+    // The reply still due may be filling a slow link right now, so one silent window proves nothing.
+    watchdog.probeAfterBackground(identity, DECISIVE_PROBE_TIMEOUT_MS, awaitingReply ? 2 : 1)
   } else if (reason === 'network-change') {
     watchdog.probeNow(identity, DECISIVE_PROBE_TIMEOUT_MS, RELAY_NETWORK_CHANGE_PROBE_LIMIT)
   } else {

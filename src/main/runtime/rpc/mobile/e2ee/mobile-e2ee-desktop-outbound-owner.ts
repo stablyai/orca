@@ -17,6 +17,7 @@ import {
 } from './mobile-e2ee-v2-desktop-outbound'
 import type { DesktopMobileE2EEV2Session } from './mobile-e2ee-v2-desktop-session'
 import { REMOTE_RUNTIME_E2EE_V2_FRAME_OVERHEAD_BYTES } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
+import type { MobileE2EETransport } from '../../../../../shared/remote-runtime/e2ee/mobile-e2ee-v2-contract'
 import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import {
   createMobileE2EEOutboundMemoryBudget,
@@ -26,6 +27,12 @@ import {
 import type { RpcBinarySendOptions } from '../../transports/rpc-binary-sender'
 import type { RuntimeClientCapabilities } from '../../callers/runtime-client-capabilities'
 import { compressMobileE2EEV2Item } from './mobile-e2ee-v2-compressed-frame'
+import {
+  PACED_FRAMES_CLIENT_CAPABILITY,
+  pacedFramesDisabled,
+  readPacedReceipt
+} from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-paced-frame'
+import { MobileE2EEDeliveryWindow } from './mobile-e2ee-delivery-window'
 
 // Liveness probes, auth control frames, and interactive chat/terminal input jump ahead of parked bulk responses.
 const HIGH_PRIORITY_MOBILE_E2EE_RPC_METHODS = [
@@ -53,6 +60,13 @@ const HIGH_PRIORITY_MOBILE_E2EE_METHODS = new Set<string>([
   ...HIGH_PRIORITY_MOBILE_E2EE_RPC_METHODS
 ])
 
+// Bundle downloads run for minutes on a slow link, often in the background, so everything else passes them.
+const BULK_MOBILE_E2EE_METHODS = new Set<string>([
+  'mobileWeb.bundle.chunk',
+  'mobileWeb.bundle.range',
+  'mobileWeb.bundle.brotliRange'
+] satisfies readonly RpcMethodName[])
+
 function isHighPriorityMobileE2EEMethod(method: string): boolean {
   return HIGH_PRIORITY_MOBILE_E2EE_METHODS.has(method)
 }
@@ -63,6 +77,7 @@ export class MobileE2EEDesktopOutboundOwner {
   // Why: one queue per protocol for text and binary so same-lane frames stay ordered and never drop silently.
   private legacyQueue: WsOutboundBackpressureQueue<string | Buffer> | null = null
   private v2Queue: WsOutboundBackpressureQueue<DesktopMobileE2EEV2OutboundItem> | null = null
+  private deliveryWindow: MobileE2EEDeliveryWindow | null = null
   // Bytes each phone request's replies queued since the backlog was last empty; names an overflow's cause.
   private readonly backlogBytes = new Map<string, number>()
 
@@ -71,6 +86,7 @@ export class MobileE2EEDesktopOutboundOwner {
     private readonly isLegacyKeyed: () => boolean,
     private readonly onClose: (close: MobileE2EEOutboundBudgetClose) => void,
     private readonly clientCapabilities: RuntimeClientCapabilities,
+    private readonly transport: MobileE2EETransport,
     memoryBudget: MobileE2EEOutboundMemoryBudget = createMobileE2EEOutboundMemoryBudget()
   ) {
     this.memoryBudget = memoryBudget
@@ -109,6 +125,33 @@ export class MobileE2EEDesktopOutboundOwner {
     return this.enqueue(queue, sealed, sealed.byteLength, method)
   }
 
+  /** Takes the receipts out of a client's binary frames and passes on the rest. */
+  receive(
+    frame: Uint8Array<ArrayBufferLike>,
+    onFrame: ((frame: Uint8Array<ArrayBufferLike>) => void) | null
+  ): void {
+    const receipt = this.deliveryWindow && readPacedReceipt(frame)
+    if (receipt === null) {
+      onFrame?.(frame)
+      return
+    }
+    this.deliveryWindow?.acceptReceipt(receipt)
+    this.v2Queue?.flush()
+  }
+
+  // Relay only: a direct link has no hop hiding its backlog. Once on, it stays on so a started frame can finish.
+  private pacedWindow(): MobileE2EEDeliveryWindow | null {
+    if (
+      !this.deliveryWindow &&
+      this.transport === 'relay' &&
+      !pacedFramesDisabled() &&
+      this.clientCapabilities.current.includes(PACED_FRAMES_CLIENT_CAPABILITY)
+    ) {
+      this.deliveryWindow = new MobileE2EEDeliveryWindow()
+    }
+    return this.deliveryWindow
+  }
+
   enqueueV2(
     plain: DesktopMobileE2EEV2OutboundItem,
     session: DesktopMobileE2EEV2Session,
@@ -129,6 +172,7 @@ export class MobileE2EEDesktopOutboundOwner {
       session,
       memoryBudget: this.memoryBudget,
       socketMemory: this.socketMemory,
+      deliveryWindow: () => this.pacedWindow(),
       onOverflow: (evidence) => this.overflow(evidence.cap)
     })
     // Drop backlogged frames before running synchronous gzip compression.
@@ -150,7 +194,11 @@ export class MobileE2EEDesktopOutboundOwner {
     }
     // Binary frames (terminal output, screencast, channels) stay on the normal lane.
     const priority: WsOutboundQueuePriority =
-      plain.kind === 'text' && isHighPriorityMobileE2EEMethod(method) ? 'high' : 'normal'
+      plain.kind === 'text' && isHighPriorityMobileE2EEMethod(method)
+        ? 'high'
+        : this.pacedWindow() && BULK_MOBILE_E2EE_METHODS.has(method)
+          ? 'bulk'
+          : 'normal'
     return this.enqueue(this.v2Queue, item, bytes, method, priority)
   }
 

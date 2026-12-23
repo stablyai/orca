@@ -98,6 +98,7 @@ export class E2EEChannel {
       () => Boolean(this.sharedKey),
       (close) => this.closeForOutboundBudget(close),
       this.capabilitySource,
+      this.transportContext.transport,
       options.outboundMemoryBudget
     )
 
@@ -284,7 +285,7 @@ export class E2EEChannel {
       onDecryptFailure: () => this.trackDecryptFailure(),
       onDecryptSuccess: () => (this.consecutiveFailures = 0),
       onAuth: (plaintext) => this.handleAuth(plaintext),
-      onBinary: (plaintext) => this.binaryMessageHandler?.(plaintext),
+      onBinary: (plaintext) => this.outbound.receive(plaintext, this.binaryMessageHandler),
       onText: (plaintext) => {
         const method = mobileE2EEReplyMethod(plaintext)
         const send = (

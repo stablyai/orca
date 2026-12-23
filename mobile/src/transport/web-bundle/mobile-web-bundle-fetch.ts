@@ -7,6 +7,7 @@ import {
   type MobileWebBundleManifestRead,
   type MobileWebBundleManifestReply
 } from './mobile-web-bundle-reply-schemas'
+import { MOBILE_WEB_BUNDLE_WINDOW_STALL_MS, nextStallCheck } from './mobile-web-bundle-stall'
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import { MobileWebBundleFetchError } from './mobile-web-bundle-fetch-refusal'
 import { markRpcDeliveryUnknown } from '../rpc/rpc-delivery-ambiguity'
@@ -37,8 +38,6 @@ function connectionReadsOf(client: RpcClient): ConnectionReads {
   return reads
 }
 
-// Time fetch-wide inactivity; a queued read on a slow moving link can exceed a per-request stall budget (#29697).
-export const MOBILE_WEB_BUNDLE_WINDOW_STALL_MS = 30_000
 // Bound pending-read lifetimes so failed fetches release reassembly buffers after the queued-reply allowance.
 const WINDOW_READ_BACKSTOP_MS =
   (MAX_CONCURRENT_WINDOW_READS + 1) * MOBILE_WEB_BUNDLE_WINDOW_STALL_MS
@@ -117,17 +116,19 @@ export async function fetchMobileWebBundle(args: {
       stallTimer = null
     }
   }
-  const armStallClock = (delayMs = MOBILE_WEB_BUNDLE_WINDOW_STALL_MS): void => {
+  const armStallClock = (
+    delayMs = MOBILE_WEB_BUNDLE_WINDOW_STALL_MS,
+    quietSince = Date.now()
+  ): void => {
     disarmStallClock()
     // A read that lands after the fetch settled must not leave a timer behind.
     if (stopped.signal.aborted) {
       return
     }
     stallTimer = setTimeout(() => {
-      // Windows still arriving for another fetch on this connection mean this one waits for slots, not on a dead link.
-      const idleMs = Date.now() - connection.lastWindowAt
-      if (idleMs >= 0 && idleMs < MOBILE_WEB_BUNDLE_WINDOW_STALL_MS) {
-        armStallClock(MOBILE_WEB_BUNDLE_WINDOW_STALL_MS - idleMs)
+      const next = nextStallCheck(args.client, quietSince, connection.lastWindowAt)
+      if (next !== null) {
+        armStallClock(next.delayMs, next.quietSince)
         return
       }
       stopped.abort()

@@ -5,6 +5,7 @@ import {
   COMPRESSED_FRAMES_CLIENT_CAPABILITY,
   compressedFramesDisabled
 } from '../../../shared/remote-runtime/e2ee/paired-e2ee-compressed-frame'
+import { PACED_FRAMES_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/e2ee/paired-e2ee-paced-frame'
 import { AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY } from '../../../shared/agent-launch/installation/agent-cli-update'
 import { RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 import { IDLE_PASSIVE_CONTROL_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
@@ -54,7 +55,9 @@ export function relayedPhoneCapabilities(
   const withoutUnrouted = capabilities.filter(
     (capability) =>
       capability !== RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY &&
-      capability !== AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY
+      capability !== AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY &&
+      // The phone's own link, not this hop: the passthrough socket doesn't join parts.
+      capability !== PACED_FRAMES_CLIENT_CAPABILITY
   )
   const withCompression = compressedFramesDisabled()
     ? withoutUnrouted.filter((capability) => capability !== COMPRESSED_FRAMES_CLIENT_CAPABILITY)

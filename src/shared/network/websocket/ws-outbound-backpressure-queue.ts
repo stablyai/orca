@@ -17,6 +17,16 @@ export type WsOutboundOverflowEvidence = {
   maxFrameBytes: number
 }
 
+/** Sends frames below high priority in parts, and only while the link has room for more. */
+export type WsOutboundPacing<TFrame> = {
+  isOpen: () => boolean
+  /** The part to send now and what is left of the frame; `rest` is null with the last part. */
+  takePart: (
+    frame: TFrame,
+    priority: Exclude<WsOutboundQueuePriority, 'high'>
+  ) => { part: TFrame; rest: TFrame | null }
+}
+
 export type WsOutboundBackpressureQueueOptions<TFrame> = {
   /** Send only while the wire is at or below the soft cap. */
   send: (frame: TFrame) => void
@@ -28,6 +38,8 @@ export type WsOutboundBackpressureQueueOptions<TFrame> = {
   isWritable: () => boolean
   /** Optional process-wide native-buffer admission check. */
   canSend?: (frameBytes: number, alreadyRetained: boolean) => boolean
+  /** Null while the peer can't read parts; frames then go whole. */
+  pacing?: () => WsOutboundPacing<TFrame> | null
   /** Called once on limit/admission/send failure, after backlog cleanup; evidence retains pre-drop counts. Reconnect and replay an authoritative snapshot. */
   onOverflow: (evidence: WsOutboundOverflowEvidence) => void
   /** Park draining while bufferedAmount exceeds this threshold. */
@@ -60,6 +72,8 @@ export type WsOutboundBackpressureQueue<TFrame> = {
   enqueueCancelable: (frame: TFrame, options?: WsOutboundEnqueueOptions) => WsOutboundEnqueueResult
   /** True when nothing is parked and the wire has room, so enqueue would send this size directly. */
   isIdle: (frameBytes: number) => boolean
+  /** Drain now rather than at the next poll, e.g. when pacing reopens. */
+  flush: () => void
   /** Bytes currently held (not yet handed to the wire). */
   queuedBytes: () => number
   evidence: () => { queuedBytes: number; queuedFrames: number; storageSlots: number }
@@ -165,7 +179,7 @@ export function createWsOutboundBackpressureQueue<TFrame>(
   }
 
   const cancelEntry = (entry: WsOutboundLaneEntry<TFrame>): boolean => {
-    if (!releaseEntry(entry)) {
+    if (entry.partlySent || !releaseEntry(entry)) {
       return false
     }
     lanes.removeCanceled(entry)
@@ -191,13 +205,28 @@ export function createWsOutboundBackpressureQueue<TFrame>(
       if (bufferedAmount() > softCapBytes) {
         break
       }
-      const entry = lanes.popNextIf((next) => options.canSend?.(next.bytes, true) ?? true)
-      if (!entry) {
+      const next = lanes.peekNext()
+      if (!next || !(options.canSend?.(next.bytes, true) ?? true)) {
         break
       }
-      const frame = entry.frame!
-      releaseEntry(entry)
-      if (!sendFrame(frame)) {
+      let part: TFrame = next.frame!
+      let rest: TFrame | null = null
+      const pacing = next.priority === 'high' ? null : options.pacing?.()
+      if (pacing && next.priority !== 'high') {
+        if (!pacing.isOpen()) {
+          break
+        }
+        ;({ part, rest } = pacing.takePart(part, next.priority))
+      }
+      if (rest === null) {
+        lanes.popNext()
+        releaseEntry(next)
+      } else {
+        // Keeps its place and its claim: the peer needs the rest before anything else in this lane.
+        next.frame = rest
+        next.partlySent = true
+      }
+      if (!sendFrame(part)) {
         return
       }
       drainedFrames += 1
@@ -218,6 +247,7 @@ export function createWsOutboundBackpressureQueue<TFrame>(
     queuedFrames === 0 &&
     options.isWritable() &&
     bufferedAmount() <= softCapBytes &&
+    (options.pacing?.()?.isOpen() ?? true) &&
     (options.canSend?.(bytes, false) ?? true)
 
   const canSendHighImmediately = (bytes: number): boolean =>
@@ -239,7 +269,9 @@ export function createWsOutboundBackpressureQueue<TFrame>(
       return { accepted: false, queued: false, cancel: () => false }
     }
     const priority: WsOutboundQueuePriority = enqueueOptions?.priority ?? 'normal'
-    if (priority === 'high' ? canSendHighImmediately(bytes) : isIdle(bytes)) {
+    const idle = priority === 'high' ? canSendHighImmediately(bytes) : isIdle(bytes)
+    const paced = priority !== 'high' && Boolean(options.pacing?.())
+    if (idle && !paced) {
       return {
         accepted: sendFrame(frame),
         queued: false,
@@ -265,12 +297,14 @@ export function createWsOutboundBackpressureQueue<TFrame>(
       failOverflow(queued > maxQueuedBytes ? 'maxQueuedBytes' : 'maxQueuedFrames')
       return { accepted: false, queued: false, cancel: () => false }
     }
-    if (timer === null) {
+    if (idle) {
+      drain()
+    } else if (timer === null) {
       timer = setTimer(drain, drainPollMs)
     }
     return {
-      accepted: true,
-      queued: true,
+      accepted: !overflowed,
+      queued: entry.retained,
       cancel: () => cancelEntry(entry)
     }
   }
@@ -281,6 +315,12 @@ export function createWsOutboundBackpressureQueue<TFrame>(
     },
     enqueueCancelable,
     isIdle,
+    flush(): void {
+      if (timer !== null) {
+        stopTimer()
+        drain()
+      }
+    },
     queuedBytes: () => queued,
     evidence: () => ({
       queuedBytes: queued,

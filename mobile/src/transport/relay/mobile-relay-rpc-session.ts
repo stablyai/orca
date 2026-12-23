@@ -62,6 +62,7 @@ export function connectMobileRelayRpcSession(args: {
   let resumeExpiresAt: number | null = null
   let failure: Error | null = null
   let closed = false
+  let hostSendsParts = false
   const resumeConfirmation = createMobileRelayResumeConfirmationTracker({
     relayHostId: args.relay.relayHostId,
     resumeConfirmReqId: args.resumeConfirmReqId,
@@ -120,6 +121,10 @@ export function connectMobileRelayRpcSession(args: {
       lastConnectedAt = Date.now()
       livenessWatchdog.start(livenessIdentity)
       publishState('connected')
+    },
+    onPart: () => {
+      hostSendsParts = true
+      noteInbound()
     },
     onText: (plaintext) => {
       noteInbound()
@@ -183,7 +188,7 @@ export function connectMobileRelayRpcSession(args: {
     onStateChange: (listener) => subscribeToSet(stateListeners, listener),
     notifyForeground: (reason = 'focus') => {
       if (state === 'connected') {
-        probeRelayOnForeground(livenessWatchdog, livenessIdentity, reason)
+        probeRelayOnForeground(livenessWatchdog, livenessIdentity, reason, pending.hasWritten())
       }
     },
     close() {
@@ -207,7 +212,8 @@ export function connectMobileRelayRpcSession(args: {
     logSessionId,
     timeoutMessage: 'Relay health check failed',
     requestTimeoutMs,
-    hasWrittenPending: () => pending.hasWritten(),
+    // Parts show a slow reply arriving, so from a host that sends them silence means what it says.
+    hasWrittenPending: () => !hostSendsParts && pending.hasWritten(),
     isConnected: () => state === 'connected',
     sendFrame,
     onLog: args.onLog,
