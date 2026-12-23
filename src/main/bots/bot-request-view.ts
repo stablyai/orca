@@ -20,6 +20,7 @@ import { BOT_REQUEST_UNREAD_NOTE } from './bot-request-pending-view'
 /** What Orca keeps beside the mail: never written from the sender's own fields. */
 export type BotRequestRecord = {
   group?: BotGroupPeerScope
+  caseId?: string
   /** The uid of the item `send --item` named: an ask about it stops waiting once it is closed or gone. */
   item?: string
   fromBotId: string | null
@@ -301,7 +302,13 @@ export function botAnswerView(
           : record.answersRequest
             ? "Check which request this result belongs to. If it answers an outstanding question from another chat, use orca orchestration reply --id <original-question-id> --body '<answer>'. A final chat message alone does not answer agent mail."
             : `Pass this answer on to ${askersOf(record)} as your final message.`
-  return { from: record.toBotName, answers: `your ${record.purpose}`, next }
+  return {
+    from: record.toBotName,
+    answers: `your ${record.purpose}`,
+    next: record.caseId
+      ? `${next} If you own case ${record.caseId}, record this on that original item, not a new one. Treat a temporary blocker as waiting, not final.`
+      : next
+  }
 }
 
 /** Why a bot request ended without an answer: its turn ended or failed, or it was never read. */
@@ -357,19 +364,4 @@ export function botRequestUnansweredText(
   return record.fromWorker
     ? `${what}, so do it yourself or tell ${record.fromBotName} that ${bot} couldn't take it.`
     : `${what}, so do it yourself or tell ${askersOf(record)} that ${bot} couldn't take it.`
-}
-
-/** A bot request's mail payload: its view, and any store images claimed for the receiving chat
- *  (`send --item --file`), delivered as that chat's image blocks. */
-export function botRequestPayload(
-  record: BotRequestRecord,
-  messageId: string,
-  from: string,
-  images: readonly string[] = [],
-  questionLinked = false
-): string {
-  return JSON.stringify({
-    botRequest: botRequestView(record, messageId, from, questionLinked),
-    ...(images.length > 0 ? { images } : {})
-  })
 }

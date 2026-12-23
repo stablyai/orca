@@ -39,11 +39,21 @@ export async function addItem(
   const writer = writerOf(params, context)
   const store = runtime.botItems.store()
   const typed = (params.links ?? []).map((ref) => parseWritableItemLink(ref, '<n>'))
-  const { startedIn, actsFor, slackOrigin } = await turnStart(context, writer)
-  const links = uniqueBotItemLinks(startedIn ? withOrigin(typed, startedIn) : typed)
   const target = params.forBot
     ? botNamed(params.forBot, writer.bot, runtime.bots.list())
     : writer.bot
+  if (
+    target.id !== writer.bot.id &&
+    params.chat === undefined &&
+    runtime.getOrchestrationDb().isCaseMailStrict()
+  ) {
+    throw new BotItemError(
+      'invalid_argument',
+      'Case mail does not create cards in another bot’s Home. Add the card here without --for; after owner authorization, send a handoff with --case <item UID> and --action <action ID>. No item or mail was created.'
+    )
+  }
+  const { startedIn, actsFor, slackOrigin } = await turnStart(context, writer)
+  const links = uniqueBotItemLinks(startedIn ? withOrigin(typed, startedIn) : typed)
   const fields = {
     title: params.title,
     ...(params.description !== undefined ? { description: params.description } : {}),

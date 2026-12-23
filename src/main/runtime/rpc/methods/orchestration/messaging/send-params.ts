@@ -44,6 +44,9 @@ export const SendParams = lazyZodSchema(() =>
       /** With `to: bot:<name>`, the one of that bot's chats the mail lands in instead of its Home Chat;
        *  `new` starts a new chat for it. */
       chat: OptionalString,
+      caseId: z.string().trim().min(1).max(128).optional(),
+      actionId: z.string().trim().min(1).max(128).optional(),
+      caseApproval: OptionalString,
       /** With `to: bot:<name>`, an item number: the mail lands in the chat that owns it. With
        *  `to: dispatch:<id>` of a finished worker, its follow-up is for that item, as `worker-start --item`. */
       item: OptionalString,
@@ -65,6 +68,40 @@ export const SendParams = lazyZodSchema(() =>
       devMode: OptionalBoolean
     })
     .superRefine((params, ctx) => {
+      if (params.caseApproval !== undefined && params.caseId === undefined) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: '--approval requires --case <original item UID>.',
+          path: ['caseApproval']
+        })
+      }
+      if (params.caseId !== undefined && params.actionId === undefined) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: '--case requires --action <stable action ID>.',
+          path: ['actionId']
+        })
+      }
+      if (
+        params.actionId !== undefined &&
+        (!params.to?.startsWith('bot:') ||
+          (params.type !== 'handoff' && params.type !== 'question') ||
+          params.chat !== undefined ||
+          params.item !== undefined ||
+          params.on !== undefined ||
+          params.onClient !== undefined ||
+          params.threadId !== undefined ||
+          params.run !== undefined ||
+          params.files !== undefined ||
+          params.payload !== undefined)
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            '--action is for a local bot handoff or question; do not pass --on, --on-client, or an alternate delivery target.',
+          path: ['actionId']
+        })
+      }
       if (isDispatchMutationMessageType(params.type) && params.to && isGroupAddress(params.to)) {
         // Lifecycle authority targets one coordinator; fanout would leak signals to unrelated terminals.
         ctx.addIssue({

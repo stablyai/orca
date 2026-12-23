@@ -6,6 +6,7 @@ import { resolveBareOrchestrationRecipient } from '../messaging/recipient-routin
 import { prepareSessionRecipient } from '../messaging/session-recipient'
 import { refuseLegacyAttachedRecipient } from '../messaging/legacy-attachment-recipient-refusal'
 import { admitQueuedTerminalDelivery } from '../messaging/send-delivery-admission'
+import { assertPeerMailNotHome } from '../messaging/case-mail-home'
 
 const NOTHING_DELIVERED = { effectsApplied: false } as const
 
@@ -69,6 +70,7 @@ export async function storePeerMailForAgent<R>(
       NOTHING_DELIVERED
     )
   }
+  assertPeerMailNotHome(runtime, recipient.to, true)
   if (params.admits && !params.admits(recipient.to) && !params.admits(to)) {
     console.warn(
       `[orchestration] Dropped ${params.messageId} for ${to}: it took no part in that conversation`

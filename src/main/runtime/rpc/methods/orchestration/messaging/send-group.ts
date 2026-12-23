@@ -24,6 +24,7 @@ import {
   legacyAttachmentError
 } from './legacy-attachment-recipient-refusal'
 import { armStrandedGroupMessages } from './send-delivery-hold'
+import { guardGroupPeerHomes } from './case-mail-home'
 import {
   assertGroupRecipientsReachable,
   filterReadableGroupRecipients
@@ -32,8 +33,6 @@ import {
 import type { SendParams } from './send-params'
 import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
 import type { z } from 'zod'
-
-type SendParamsInput = z.infer<typeof SendParams>
 
 type GroupAgentSnapshot = OrchestrationAddressableAgent & { tabId?: string; leafId?: string }
 
@@ -108,7 +107,7 @@ function listRunGroupCandidates(args: {
 }
 
 export async function sendGroupMessage(args: {
-  params: SendParamsInput
+  params: z.infer<typeof SendParams>
   runtime: OrcaRuntimeService
   db: OrchestrationDb
   from: string
@@ -278,6 +277,8 @@ export async function sendGroupMessage(args: {
       `No recipient of ${groupAddress} resolved to a live terminal or durable Run/Dispatch mailbox.`
     )
   }
+
+  guardGroupPeerHomes(runtime, db, sender, uniqueRecipients)
 
   const threadId = params.threadId ?? `thread_${Date.now()}`
   const senderDispatchId = db.getActiveDispatchForIdentity(from, senderPaneKey)?.id

@@ -18,6 +18,7 @@ import {
   retireBotRequestNotice
 } from '../../db/bot-requests/bot-request-outcomes'
 import { settlePeerQuestionsOut } from './peer-questions-out'
+import { assertPeerMailNotHome } from '../../../rpc/methods/orchestration/messaging/case-mail-home'
 
 /** Stores a reply on a conversation this Orca opened, once; a replay finds the stored row. Pulled
  *  from a paired server, or returned by a paired computer whose agents this Orca's agents asked. */
@@ -37,6 +38,11 @@ export function storePeerReply(
     handle,
     keepLegacyAttachedRouting: true
   })
+  // A reply comes home from a paired Orca; it may not land in a Home Chat under strict case mail.
+  // A replay of one already stored is not a new delivery.
+  if (!db.getMessageById(messageId)) {
+    assertPeerMailNotHome(runtime, recipient.ok ? recipient.to : handle, true, db)
+  }
   const sender = options?.stripBotIdentity
     ? stripPeerMailSenderBotIdentity(payload.sender)
     : payload.sender

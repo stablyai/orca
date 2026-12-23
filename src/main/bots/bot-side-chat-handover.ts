@@ -135,14 +135,15 @@ export async function handOverBotChatToHome(
       ...new Set(raw.flatMap((id) => (isOrcaSessionId(id) ? [canonicalOrcaSessionId(id), id] : [])))
     ]
     const chatId = input.chatId ? rootOf(input.chatId) : (fromIds[0] ?? '')
-    if (suppressed.has(bot.id) || !chatId) {
-      return EMPTY
-    }
     const { reason, chatTitle, targetSessionId: tgt } = input
     const isRep = reason === 'replaced'
     let db = rt.getExistingOrchestrationDb
       ? rt.getExistingOrchestrationDb()
       : rt.getOrchestrationDb()
+    const caseBound = db?.getCaseBinding(chatId) || fromIds.some((id) => db?.getCaseBinding(id))
+    if (!chatId || suppressed.has(bot.id) || caseBound) {
+      return EMPTY
+    }
     const matchIds = new Set<string>([...fromIds, chatId])
     const move = (to: OrcaSessionId) => {
       if (!db) {

@@ -2468,7 +2468,11 @@
       "askAgentSwitch": "Ask before switching a bot’s agent",
       "askAgentSwitchDescription": "Switching agents in Home Chat also changes the bot’s default agent.",
       "queueFollowUps": "Queue follow-ups while a bot works",
-      "queueFollowUpsDescription": "Wait until the bot finishes. When off, it reads follow-ups at its next step. Slack is unaffected."
+      "queueFollowUpsDescription": "Wait until the bot finishes. When off, it reads follow-ups at its next step. Slack is unaffected.",
+      "caseMail": "Case mail",
+      "caseMailDescription": "Keep peer bot mail out of Home Chat. Existing Home-bound requests must finish before you enable this.",
+      "caseMailEnable": "Enable case mail",
+      "caseMailEnabled": "Enabled"
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",

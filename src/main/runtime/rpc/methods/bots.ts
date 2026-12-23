@@ -1,5 +1,6 @@
 import { SHARE_BY_BOT, SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
 import type { BotRosterEntry } from '../../../../shared/bot-roster'
+import { BOT_CASE_MAIL_ENABLE_METHOD, BOT_CASE_MAIL_STATUS_METHOD } from './bots-case-mail-enable'
 import { yieldToEventLoop } from '../../../../shared/concurrency/event-loop-yield'
 import {
   BotActivityRead,
@@ -67,6 +68,8 @@ async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
 // Off, nothing creates a bot or opens its Chat; listing, editing and deleting stay.
 export const BOT_METHODS = [
   BOT_LIST_METHOD,
+  BOT_CASE_MAIL_ENABLE_METHOD,
+  BOT_CASE_MAIL_STATUS_METHOD,
   defineMethod({
     name: 'bots.roster',
     permission: 'workspace',

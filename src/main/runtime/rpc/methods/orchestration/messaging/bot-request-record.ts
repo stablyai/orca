@@ -1,11 +1,31 @@
 // The record this host wrote beside a bot request when it admitted it.
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import type { BotRequestRecord } from '../../../../../bots/bot-request-view'
+import { botRequestView, type BotRequestRecord } from '../../../../../bots/bot-request-view'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { BotRequestActsFor } from '../../../../../bots/bot-request-asker'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { runtimeChatHost } from '../../../../../external-conversations/external-conversation-chat'
 import type { ActingMail, ActingSender } from './bot-recipient'
+
+/** The view carried by native mail, with its verified case identity and any admitted images. */
+export function botRequestPayload(
+  record: BotRequestRecord,
+  messageId: string,
+  from: string,
+  images: readonly string[] = [],
+  questionLinked = false
+): string {
+  const view = botRequestView(record, messageId, from, questionLinked)
+  if (record.caseId) {
+    view.case = record.caseId
+    view.caseRouting =
+      'Send new work on this case with --action <stable action ID>. Keep progress on the item. Use the original message thread and report a final result even if you already reported a temporary blocker.'
+  }
+  return JSON.stringify({
+    botRequest: view,
+    ...(images.length > 0 ? { images } : {})
+  })
+}
 
 /** The record this host wrote for a request; null for mail that isn't one. */
 export function botRequestRecord(db: OrchestrationDb, messageId: string): BotRequestRecord | null {

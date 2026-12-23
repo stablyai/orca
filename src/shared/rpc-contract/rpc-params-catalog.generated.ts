@@ -1505,6 +1505,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.avatar.slackIcon.upload': BotSlackIconUpload,
   'bots.avatar.slackIcon.wanted': BotSlackIconWanted,
   'bots.avatar.upload': BotAvatarUpload,
+  'bots.caseMail.enable': null,
+  'bots.caseMail.status': null,
   'bots.chat.open': BotChat,
   'bots.chat.reset': BotChatReset,
   'bots.chatTree': BotChatTreeRead,
