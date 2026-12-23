@@ -38,6 +38,15 @@ export function prepareAiVaultSessionForTerminalResume(
   return prepareAiVaultSessionHome(session, false, true)
 }
 
+/** Copying only names a command, so a host that cannot answer still leaves the default one to copy. */
+export function prepareAiVaultSessionForResumeCopy(
+  session: AiVaultSession
+): Promise<AiVaultSession> {
+  return session.agent === 'opencode2'
+    ? prepareAiVaultSessionForTerminalResume(session).catch(() => session)
+    : prepareAiVaultSessionForResume(session)
+}
+
 export function prepareAiVaultSessionResumeRequest(
   args: AiVaultPrepareSessionResumeArgs
 ): Promise<AiVaultPrepareSessionResumeResult> {
