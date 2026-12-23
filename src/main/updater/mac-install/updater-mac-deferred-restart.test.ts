@@ -61,6 +61,7 @@ vi.mock('../update-install-exit-watchdog')
 vi.mock('../lifecycle/electron-updater-proxy-session')
 vi.mock('../lifecycle/serve-supervisor-install-park')
 vi.mock('../lifecycle/updater-installer-session-release')
+vi.mock('./macos-shipit-job', () => ({ enableShipItJob: async () => {} }))
 vi.mock('./macos-shipit-scheduling')
 vi.mock('./macos-update-running-instances', () => ({
   getMacUpdateRunningInstances: async () => []
