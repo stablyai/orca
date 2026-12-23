@@ -22,10 +22,27 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   if (current.type === 'qualified_identifier' && current.parent?.type === 'function_declarator') {
     current = current.parent
   }
+  // Python 3.12 type aliases (`type Alias = ...`, `type Box[T] = ...`) nest their name under `type`/`generic_type`.
+  if (current.type === 'type' || current.type === 'generic_type') {
+    const aliasOwner =
+      current.parent?.type === 'type_alias_statement'
+        ? current.parent
+        : current.parent?.type === 'type' && current.parent.parent?.type === 'type_alias_statement'
+          ? current.parent.parent
+          : null
+    if (aliasOwner) {
+      current = aliasOwner
+    }
+  }
   // Ruby namespaced declarations (`class Admin::UsersController`) name their `class`/`module` via a `scope_resolution`.
   const scopeOwner = current.type === 'scope_resolution' ? current.parent : null
   if (scopeOwner?.type === 'class' || scopeOwner?.type === 'module') {
     current = scopeOwner
+  }
+  // TypeScript dotted namespaces/modules (`namespace A.B`) name their final segment via a `nested_identifier`.
+  const namespaceOwner = current.type === 'nested_identifier' ? current.parent : null
+  if (namespaceOwner?.type === 'internal_module' || namespaceOwner?.type === 'module') {
+    current = namespaceOwner
   }
   // Ruby `attr_accessor :name` lists its symbols inside the macro call's `argument_list`.
   if (current.type === 'argument_list' && current.parent?.type === 'call') {
@@ -34,7 +51,7 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   return current
 }
 
-/** Class fields: Ruby `attr_reader`/`attr_writer`/`attr_accessor` calls (the only Ruby `call` the definition query captures), Java and C# `int count;` / `string _name;` declarators under a `field_declaration`, Java interface constants, C# `event Handler Changed;` fields, C++ and Go `field_declaration`s, PHP `public $name;` elements under a `property_declaration`, and Python class-body `name = ...` assignments. */
+/** Class fields: Ruby `attr_reader`/`attr_writer`/`attr_accessor` calls (the only Ruby `call` the definition query captures), Java and C# `int count;` / `string _name;` declarators under a `field_declaration`, Java interface constants, C# `event Handler Changed;` fields, C++ and Go `field_declaration`s, PHP `public $name;` elements under a `property_declaration`, TypeScript `public_field_definition`s and JavaScript `field_definition`s, and Python class-body `name = ...` assignments. */
 export function isClassFieldDeclarator(decl: Node): boolean {
   if (decl.type === 'call') {
     return true
@@ -48,6 +65,8 @@ export function isClassFieldDeclarator(decl: Node): boolean {
   }
   return (
     decl.type === 'field_declaration' ||
+    decl.type === 'public_field_definition' ||
+    decl.type === 'field_definition' ||
     (decl.type === 'variable_declarator' &&
       (decl.parent?.type === 'field_declaration' ||
         decl.parent?.type === 'constant_declaration' ||

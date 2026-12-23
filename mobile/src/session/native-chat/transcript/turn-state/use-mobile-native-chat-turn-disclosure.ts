@@ -24,7 +24,7 @@ import { useMobileNativeChatTurnStatus } from './use-mobile-native-chat-turn-sta
 import { useMobileNativeChatQuietTurns } from './mobile-native-chat-quiet-turns'
 import { useMobileNativeChatQuietAnswers } from './use-mobile-native-chat-quiet-answers'
 import { mobileNativeChatLiveLinePlacement } from './mobile-native-chat-live-line-placement'
-import { mobileNativeChatSettledReplyActions } from './mobile-native-chat-reply-actions'
+import { useMobileNativeChatTurnEffects } from './use-mobile-native-chat-turn-effects'
 import { structuredAgentTurnOpeningSendPending } from '../../../../../../src/shared/agent-session/view/structured-agent-session-turn-timing'
 import type {
   MobileNativeChatLiveLine,
@@ -151,10 +151,11 @@ export function useMobileNativeChatTurnDisclosure({
     ]
   )
   const liveReasoningId = line?.reasoning?.message.id
-  // Copy and ⋯ mark the end of the agent's work: none on its newest reply while it still works.
-  const replyActionIndices = useMemo(
-    () => mobileNativeChatSettledReplyActions(rows, turnKeys, inLiveWorkingTurn, isWorking),
-    [isWorking, rows, turnKeys, inLiveWorkingTurn]
+  const { effectProps, drawn } = useMobileNativeChatTurnEffects(
+    { rows, turnKeys, inLiveWorkingTurn, isWorking },
+    answers.undrawnRows,
+    quiet?.ids,
+    receipts
   )
   const { fold, trailingRunIndex, workRuns, rowGaps, turnLines, turnSummaries } =
     useMobileNativeChatTranscriptRows({
@@ -162,13 +163,12 @@ export function useMobileNativeChatTurnDisclosure({
       rows,
       turnKeys,
       receipts,
-      undrawnRows: answers.undrawnRows,
       completedByTurn,
       expandedTurnKeys: expandedTurnIds,
       liveReasoningId,
       turnDiffs: summaries,
       turnBars: { bars, quiet, active, activeTurnKey },
-      replyActionIndices
+      ...drawn
     })
   const linePlacement = mobileNativeChatLiveLinePlacement(line, {
     active,
@@ -216,6 +216,7 @@ export function useMobileNativeChatTurnDisclosure({
         turnStatus?.workedSeconds != null && turnKey ? turnSummaries.get(turnKey) : undefined
       return {
         turnDiff: summaries.get(message.id),
+        ...effectProps(index, message.id),
         turnStatus,
         ...(turnSummary ? { turnSummary } : {}),
         ...mobileNativeChatTurnLineSideProps(turnLines.get(index)),
@@ -233,15 +234,13 @@ export function useMobileNativeChatTurnDisclosure({
           ? { inActingTurn: true as const }
           : {}),
         // A bot's answer that drew only its marker keeps just its turn's bar, as a folded row does.
-        ...(fold.foldedRows.has(index) || answers.undrawnRows.has(index)
-          ? { foldedAway: true }
-          : {}),
+        ...(fold.foldedRows.has(index) || drawn.undrawnRows.has(index) ? { foldedAway: true } : {}),
         ...(receipts?.has(message.id) ? { hasReceipt: true } : {}),
         // Without a user boundary, session working state remains authoritative; bridge chat knows only its synthetic stream row is live.
         activeTurnIsWorking: enabled
           ? inLiveWorkingTurn(index)
           : isWorking && message.id === NATIVE_CHAT_STREAMING_ID,
-        withoutMeta: message.role === 'assistant' && !replyActionIndices.has(index),
+        withoutMeta: message.role === 'assistant' && !drawn.replyActionIndices.has(index),
         trailingRun:
           index === trailingRunIndex ||
           (workRuns.heads.get(index)?.includes(rows[trailingRunIndex]!) ?? false),
@@ -264,6 +263,8 @@ export function useMobileNativeChatTurnDisclosure({
     [
       turnKeys,
       answers,
+      drawn,
+      effectProps,
       summaries,
       waiting,
       enabled,
@@ -273,7 +274,6 @@ export function useMobileNativeChatTurnDisclosure({
       completedByTurn,
       expandedTurnIds,
       inLiveWorkingTurn,
-      replyActionIndices,
       trailingRunIndex,
       workRuns,
       rowGaps,
