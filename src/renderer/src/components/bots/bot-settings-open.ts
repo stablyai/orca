@@ -1,7 +1,9 @@
+import { toast } from 'sonner'
 import { useAppStore } from '@/store'
-import { openBotHome, readBots } from '@/lib/bot-catalog'
+import { openBotHome, openBotWorkspace, readBots } from '@/lib/bot-catalog'
 import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
 import { botConnectorRowKey, openBotConnectorPage } from './bot-connector-page'
+import { botErrorMessage } from './bot-presentation'
 import type { Bot } from '../../../../shared/bot-types'
 import {
   type BotSettingsHost,
@@ -80,5 +82,40 @@ export function openBotConnectorsTab(bot: Bot, entryKey?: string): boolean {
   const { setRightSidebarTab, setRightSidebarOpen } = useAppStore.getState()
   setRightSidebarTab('bot-connectors')
   setRightSidebarOpen(true)
+  return true
+}
+
+/** Shows the open bot's panel at its Chats tab, and moves focus into it once mounted. */
+export function revealBotChats(): void {
+  const { setRightSidebarTab, setRightSidebarOpen } = useAppStore.getState()
+  setRightSidebarTab('bot-chats')
+  setRightSidebarOpen(true)
+  let frames = 0
+  const focusPanel = (): void => {
+    const panel = document.querySelector<HTMLElement>('[data-bot-chats-panel]')
+    if (panel) {
+      panel.focus({ preventScroll: true })
+    } else if (++frames < 30) {
+      requestAnimationFrame(focusPanel)
+    }
+  }
+  requestAnimationFrame(focusPanel)
+}
+
+/** The bot's page with its Chats tab showing, preserving its active chat tab; routes to the owning window if popped out. */
+export function openBotChatsTab(bot: Bot, onOpened?: () => void): boolean {
+  if (routeBotOpen(bot, { kind: 'chats' })) {
+    return true
+  }
+  void openBotWorkspace(bot)
+    .then((opened) => {
+      if (opened) {
+        onOpened?.()
+        revealBotChats()
+      }
+    })
+    .catch((error: unknown) => {
+      toast.error(botErrorMessage(error))
+    })
   return true
 }

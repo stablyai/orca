@@ -4,11 +4,10 @@ import React from 'react'
 import {
   AppWindow,
   Bell,
-  BellMinus,
   BellOff,
-  BellRing,
   Copy,
   LogIn,
+  MessagesSquare,
   Pause,
   Pencil,
   Play,
@@ -37,7 +36,6 @@ import {
   getSidebarWorkspaceMarkerWindowKey,
   useWindowOwnershipIndex
 } from '@/lib/workspace/ownership/window-ownership-index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
@@ -51,7 +49,8 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import { formatBotClaimRefusal } from '@/runtime/window-ownership/window-ownership-toast-labels'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { botErrorMessage } from './bot-presentation'
-import { openBotSettings } from './bot-settings-open'
+import { openBotChatsTab, openBotSettings } from './bot-settings-open'
+import { BotNotificationMuteMenuItem } from './BotNotificationMuteMenuItem'
 import { useBotGroupDelete } from './use-bot-group-delete'
 import { useDeleteBot } from './use-delete-bot'
 import { appStoreActions } from '@/store/actions'
@@ -79,28 +78,33 @@ export function BotRowWindowMenuItems({
   }
   const homeWorkspaceKey = folderWorkspaceKey(home.id)
 
+  const reportError = (error: unknown, fallback: string): void => {
+    toast.error(error instanceof Error ? error.message : fallback)
+  }
+
   if (windowKey) {
-    const handleShowWindow = (): void => {
-      void focusWindowByKey(windowKey).catch((error: unknown) => {
-        console.warn('[ownership] Focus bot window failed:', error)
-      })
-    }
-    const handleMoveBack = (): void => {
-      void releaseWindowItem(windowKey).catch((error: unknown) => {
-        toast.error(
-          error instanceof Error
-            ? error.message
-            : t('bots.windowMenu.moveBackFailed', 'Could not move bot back to main window.')
-        )
-      })
-    }
     return (
       <>
-        <ContextMenuItem onSelect={handleShowWindow}>
+        <ContextMenuItem
+          onSelect={() =>
+            void focusWindowByKey(windowKey).catch((error: unknown) => {
+              console.warn('[ownership] Focus bot window failed:', error)
+            })
+          }
+        >
           <AppWindow className="size-3.5" />
           {t('sidebar.windowMenu.showWindow', 'Show Window')}
         </ContextMenuItem>
-        <ContextMenuItem onSelect={handleMoveBack}>
+        <ContextMenuItem
+          onSelect={() =>
+            void releaseWindowItem(windowKey).catch((error: unknown) =>
+              reportError(
+                error,
+                t('bots.windowMenu.moveBackFailed', 'Could not move bot back to main window.')
+              )
+            )
+          }
+        >
           <LogIn className="size-3.5 rotate-180" />
           {t('bots.windowMenu.moveBackToMainWindow', 'Move back to main window')}
         </ContextMenuItem>
@@ -127,13 +131,9 @@ export function BotRowWindowMenuItems({
           toast.error(formatBotClaimRefusal(result.code, t))
         }
       })
-      .catch((error: unknown) => {
-        toast.error(
-          error instanceof Error
-            ? error.message
-            : t('bots.windowMenu.failed', 'Could not open bot in a new window.')
-        )
-      })
+      .catch((error: unknown) =>
+        reportError(error, t('bots.windowMenu.failed', 'Could not open bot in a new window.'))
+      )
   }
 
   return (
@@ -207,19 +207,33 @@ export function BotRowMenuItems({
   bot,
   home,
   offline,
-  onShare
+  shared = false,
+  onShare,
+  onOpenChats
 }: {
   bot: Bot
   home: FolderWorkspace
   offline: boolean
+  shared?: boolean
   onShare?: () => void
+  onOpenChats?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const run = (work: Promise<unknown>): void => {
     work.catch((error: unknown) => toast.error(botErrorMessage(error)))
   }
+  const allChats = (
+    <ContextMenuItem onSelect={() => (onOpenChats ? onOpenChats() : openBotChatsTab(bot))}>
+      <MessagesSquare className="size-3.5" />
+      {t('bots.chats.allChats', 'All chats')}
+    </ContextMenuItem>
+  )
+  if (shared) {
+    return allChats
+  }
   return (
     <>
+      {allChats}
       <ContextMenuItem onSelect={() => openBotSettings(bot.id)}>
         <Settings className="size-3.5" />
         {t('bots.row.settings', 'Bot settings…')}
@@ -298,9 +312,13 @@ export function BotRowContextMenuBody({
         <BotRowWindowMenuItems bot={bot} home={home} windowKey={windowKey} offline={offline} />
       }
       menuItems={
-        shared ? null : (
-          <BotRowMenuItems bot={bot} home={home} offline={offline} onShare={onShare} />
-        )
+        <BotRowMenuItems
+          bot={bot}
+          home={home}
+          offline={offline}
+          shared={shared}
+          onShare={onShare}
+        />
       }
       menuFooter={shared ? null : <BotRowMenuFooter bot={bot} offline={offline} />}
     />
@@ -378,26 +396,5 @@ export function BotRowContextMenuContent({
     <ContextMenuContent className={windowKey ? 'w-56' : 'w-52'}>
       <BotRowContextMenuBody bot={bot} home={home} windowKey={windowKey} onRename={onRename} />
     </ContextMenuContent>
-  )
-}
-
-/** Mounted only while the context menu is open, so closed rows never subscribe to the mute map. */
-function BotNotificationMuteMenuItem({ workspaceId }: { workspaceId: string }): React.JSX.Element {
-  const t = useTranslate()
-  const notificationsMuted = useAppStoreKey(
-    'notificationsMutedByWorktree',
-    (notificationsMutedByWorktree) => notificationsMutedByWorktree?.[workspaceId] === true
-  )
-  const toggleWorktreeNotificationsMuted = appStoreActions.toggleWorktreeNotificationsMuted
-  return (
-    <ContextMenuItem onSelect={() => toggleWorktreeNotificationsMuted(workspaceId)}>
-      {notificationsMuted ? <BellRing className="size-3.5" /> : <BellMinus className="size-3.5" />}
-      {notificationsMuted
-        ? t(
-            'auto.components.sidebar.WorktreeContextMenu.unmuteNotifications',
-            'Unmute Notifications'
-          )
-        : t('auto.components.sidebar.WorktreeContextMenu.muteNotifications', 'Mute Notifications')}
-    </ContextMenuItem>
   )
 }

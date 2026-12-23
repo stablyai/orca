@@ -10,6 +10,7 @@ import { botChatFoldKey } from '../../../../shared/bots/bot-chat-tree'
 import {
   botLiveWorkspaceIds,
   botSidebarListedChats,
+  botSidebarUnlistedChatCount,
   type BotLineLive
 } from '../../../../shared/bots/bot-sidebar-chat-groups'
 import {
@@ -31,6 +32,7 @@ import {
   toRevealHeld,
   useBotsRevealRequest
 } from './bots-sidebar-reveal-context'
+import { BotSidebarAllChatsButton } from './BotSidebarAllChatsButton'
 import { BotSidebarOlderToggle } from './BotSidebarOlderChats'
 import {
   useBotHomeFrontTab,
@@ -50,6 +52,7 @@ const OLDER_TOGGLE_KEY = '\u0000older-toggle'
  *  indent; settled ones a day old fold under one "Show N older" link. */
 export function BotSidebarChats({
   bot,
+  isActive = false,
   tree,
   workspaces,
   allWorkspaces,
@@ -64,6 +67,7 @@ export function BotSidebarChats({
   onShortcutWorkersChange
 }: {
   bot: Bot
+  isActive?: boolean
   tree: BotChatTree
   /** The bot's lines in Smart order, sleeping ones already left out. */
   workspaces: readonly Worktree[]
@@ -249,7 +253,9 @@ export function BotSidebarChats({
     ...(older.length > 0 && showOlder ? older.map((chatView) => chatRow(chatView, true)) : [])
   ]
 
-  if (rows.length === 0 && view.stray.length === 0) {
+  const unlistedCount = useMemo(() => botSidebarUnlistedChatCount(chats), [chats])
+
+  if (rows.length === 0 && view.stray.length === 0 && !isActive) {
     return null
   }
 
@@ -257,6 +263,9 @@ export function BotSidebarChats({
     // `contents`, so the rows stay the parent's flex children; it only watches the pointer and focus.
     <div ref={holdRef} className="contents" {...holdHandlers}>
       {rows}
+      {isActive ? (
+        <BotSidebarAllChatsButton bot={bot} unlistedCount={unlistedCount} onOpen={onOpen} />
+      ) : null}
       {view.stray.length > 0 ? (
         <div className="-ml-1 flex flex-col gap-1">
           <AttachedWorktreeCards

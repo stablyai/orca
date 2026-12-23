@@ -32086,7 +32086,9 @@
         "everyone": "所有人"
       },
       "kindConnector": "{{source}} 聊天",
-      "emptyHint": "新聊天、自动化运行及其工作者会显示在这里。"
+      "emptyHint": "新聊天、自动化运行及其工作者会显示在这里。",
+      "allChats": "全部会话",
+      "allChatsWithMore": "全部会话 · 另有 {{count}} 个"
     },
     "items": {
       "view": {

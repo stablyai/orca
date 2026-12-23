@@ -197,6 +197,7 @@ export function BotChatsTab({
     <BotUsageLimitStopsContext.Provider value={stopIndex}>
       <div
         tabIndex={-1}
+        data-bot-chats-panel=""
         className="@container flex min-h-0 min-w-0 flex-1 flex-col pt-2.5 outline-none"
       >
         {/* Outside the fieldset, so its settings open offline too and say what's unavailable. */}

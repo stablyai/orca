@@ -6,6 +6,7 @@ import type * as SharedBotChatOpenModule from '@/lib/agent-session/open/shared-b
 import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { endSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
 
 const mocks = vi.hoisted(() => {
@@ -53,7 +54,11 @@ vi.mock('@/lib/agent-session/open/shared-bot-chat-open', async (importOriginal) 
 vi.mock('sonner', () => ({ toast: { error: mocks.error } }))
 vi.mock('./BotHoverNeedsYou', () => ({ revealBotHome: mocks.revealHome }))
 
-import { openBotFromSidebar, openBotHomePanelFromSidebar } from './BotRow'
+import {
+  openBotChatsPanelFromSidebar,
+  openBotFromSidebar,
+  openBotHomePanelFromSidebar
+} from './BotRow'
 import { activeTabOf } from './bot-palette-open-focus'
 import { openBotHomeTab, openBotWorkspace } from '@/lib/bot-catalog'
 import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
@@ -703,6 +708,108 @@ describe('bot sidebar and workspace open', () => {
         'bots.chat.open',
         expect.anything()
       )
+    } finally {
+      Object.defineProperty(window, 'api', { configurable: true, value: previousApi })
+    }
+  })
+
+  it('reveals the Chats panel from the sidebar while preserving the bot’s active tab on a remote host', async () => {
+    const remoteHostId = 'runtime:remote-1' as const
+    const remoteBot: Bot = stampBotHost(remoteHostId, {
+      ...BOT,
+      id: 'remote-bot-1',
+      folderWorkspaceId: 'remote-home-1',
+      chatSessionId: 'remote-home-chat'
+    })
+    const remoteHomeKey = 'folder:remote-home-1'
+    useAppStore.setState({
+      folderWorkspaces: [
+        makeFolderWorkspace({
+          id: 'remote-home-1',
+          name: 'Remote Alpha',
+          projectGroupId: 'bots',
+          folderPath: '/srv/alpha',
+          executionHostId: remoteHostId
+        })
+      ],
+      activeWorktreeId: remoteHomeKey,
+      activeWorkspaceExecutionHostId: remoteHostId,
+      activeView: 'terminal',
+      rightSidebarOpen: false,
+      rightSidebarTab: 'bot-activity'
+    })
+    const homeTab = useAppStore.getState().createUnifiedTab(remoteHomeKey, 'agent-session', {
+      entityId: 'remote-home-chat',
+      label: 'Home',
+      executionHostId: remoteHostId,
+      activate: false
+    })
+    const feishuTab = useAppStore.getState().createUnifiedTab(remoteHomeKey, 'agent-session', {
+      entityId: 'feishu-dm-chat',
+      label: '你好',
+      executionHostId: remoteHostId,
+      activate: true
+    })
+
+    const onOpened = vi.fn()
+    openBotChatsPanelFromSidebar(remoteBot, onOpened)
+    await vi.waitFor(() => expect(onOpened).toHaveBeenCalledOnce())
+
+    const state = useAppStore.getState()
+    expect(state.rightSidebarOpen).toBe(true)
+    expect(state.rightSidebarTab).toBe('bot-chats')
+    expect(state.getActiveTab(remoteHomeKey)?.id).toBe(feishuTab.id)
+    expect(homeTab.id).not.toBe(feishuTab.id)
+  })
+
+  it('routes All chats to a popped-out bot window instead of mutating this window', () => {
+    const select = vi.fn().mockResolvedValue(true)
+    const openBot = vi.fn().mockResolvedValue({ ok: true })
+    const previousApi = window.api
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      value: { ...previousApi, ownership: { select, openBot } }
+    })
+    try {
+      useAppStore.setState({
+        activeWorktreeId: OTHER_HOME_KEY,
+        rightSidebarOpen: false,
+        rightSidebarTab: 'explorer'
+      })
+      setWindowOwnershipSnapshot(
+        {
+          claims: [
+            {
+              windowKey: 'bot-win-1',
+              windowNumber: 2,
+              claims: [
+                {
+                  kind: 'bot',
+                  hostId: 'local',
+                  homeWorkspaceKey: HOME_KEY,
+                  botId: BOT.id
+                }
+              ]
+            }
+          ],
+          ownerByWorkspace: {
+            [workspaceIdentityOf('local', HOME_KEY)]: 'bot-win-1'
+          }
+        },
+        { hydrated: true }
+      )
+
+      const onOpened = vi.fn()
+      openBotChatsPanelFromSidebar(BOT, onOpened)
+
+      expect(openBot).toHaveBeenCalledExactlyOnceWith({
+        hostId: 'local',
+        homeWorkspaceKey: HOME_KEY,
+        botId: BOT.id,
+        target: { kind: 'chats' }
+      })
+      expect(onOpened).not.toHaveBeenCalled()
+      expect(useAppStore.getState().rightSidebarTab).toBe('explorer')
     } finally {
       Object.defineProperty(window, 'api', { configurable: true, value: previousApi })
     }

@@ -2,6 +2,9 @@ import { expect, it } from 'vitest'
 import { parseBotOpenTarget } from './bot-open-request'
 
 const file = { kind: 'file', path: '/notes.md', confined: true }
+it('parses the chats panel target', () => {
+  expect(parseBotOpenTarget({ kind: 'chats' })).toEqual({ kind: 'chats' })
+})
 it('accepts only bounded HTTP(S) web targets with a host and explicit background choice', () => {
   const web = { kind: 'web', url: 'https://example.org/pull/7', background: false }
   expect(parseBotOpenTarget(web)).toEqual(web)

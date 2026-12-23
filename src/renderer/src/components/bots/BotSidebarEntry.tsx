@@ -19,6 +19,7 @@ import {
 import { BotSidebarDragFrame, type BotSidebarEntryDrag } from './BotSidebarDragFrame'
 import { BotRow } from './BotRow'
 import type { BotSidebarRowSelection } from './BotSidebarRow'
+import { BotSidebarAllChatsButton } from './BotSidebarAllChatsButton'
 import { BotSidebarChats } from './BotSidebarChats'
 import { botListsUnderRow } from '../../../../shared/bots/bot-sidebar-tree'
 import type { BotLineLive } from '../../../../shared/bots/bot-sidebar-chat-groups'
@@ -171,6 +172,7 @@ export function BotSidebarEntry({
         >
           <BotSidebarList
             bot={bot}
+            isActive={isActive}
             workspaces={workspaces}
             allWorkspaces={ordered}
             lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
@@ -191,6 +193,7 @@ export function BotSidebarEntry({
  *  Nothing until the first read lands, so the workers never flash unfolded before their folded chats. */
 export function BotSidebarList({
   bot,
+  isActive = false,
   workspaces,
   allWorkspaces,
   lineageChildrenByParentIdentity,
@@ -202,6 +205,7 @@ export function BotSidebarList({
   onShortcutWorkersChange
 }: {
   bot: Bot
+  isActive?: boolean
   workspaces: Worktree[]
   /** Every worker line, sleeping ones too, for what the fold of old chats must see. */
   allWorkspaces: readonly Worktree[]
@@ -249,6 +253,7 @@ export function BotSidebarList({
     return (
       <BotSidebarChats
         bot={bot}
+        isActive={isActive}
         tree={chatTree}
         workspaces={workspaces}
         allWorkspaces={allWorkspaces}
@@ -265,10 +270,13 @@ export function BotSidebarList({
     )
   }
   if (workspaces.length === 0 || !capped || !shown) {
-    return null
+    return isActive ? (
+      <BotSidebarAllChatsButton bot={bot} unlistedCount={0} onOpen={onOpen} />
+    ) : null
   }
   return (
     <>
+      {isActive ? <BotSidebarAllChatsButton bot={bot} unlistedCount={0} onOpen={onOpen} /> : null}
       {/* Names the lines as workspaces, so they don't read as the bot's chat threads; clicking folds them. */}
       {allowFold && onFoldBot ? (
         <button

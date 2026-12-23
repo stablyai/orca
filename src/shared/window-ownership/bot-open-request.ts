@@ -38,6 +38,7 @@ export type BotOpenTarget =
   | { readonly kind: 'needsYou' }
   | { readonly kind: 'newChat' }
   | { readonly kind: 'home' }
+  | { readonly kind: 'chats' }
   | { readonly kind: 'item'; readonly uid: string }
   | { readonly kind: 'itemNumber'; readonly number: number }
   | { readonly kind: 'settings'; readonly place?: BotOpenSettingsPlace }
@@ -134,6 +135,8 @@ export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
       return { kind: 'newChat' }
     case 'home':
       return { kind: 'home' }
+    case 'chats':
+      return { kind: 'chats' }
     case 'item':
       return isNonEmptyString(raw.uid) ? { kind: 'item', uid: raw.uid } : null
     case 'itemNumber':

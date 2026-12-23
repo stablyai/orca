@@ -25,6 +25,11 @@ export function botSidebarListedChats(chats: readonly BotChatTreeChat[]): BotCha
   return chats.filter((chat) => !chat.closed && (chat.origin === 'home' || chat.tab !== false))
 }
 
+/** Chats in the bot's Chats panel that the sidebar does not list (tabless background chats and closed chats). */
+export function botSidebarUnlistedChatCount(chats: readonly BotChatTreeChat[]): number {
+  return chats.length - botSidebarListedChats(chats).length
+}
+
 /** The viewer's own live lines: 0 while one waits on the owner, 1 while one works. */
 export type BotLineLive = ReadonlyMap<string, 0 | 1>
 

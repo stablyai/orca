@@ -326,3 +326,30 @@ it.each(['home', 'item'] as const)(
     expect(useAppStore.getState().activeWorktreeId).toBe(home)
   }
 )
+
+it('opens the bot workspace and reveals the Chats panel for a routed chats target', async () => {
+  useAppStore.setState({
+    ...ready,
+    folderWorkspaces: [folder],
+    activeWorktreeId: null,
+    rightSidebarOpen: false,
+    rightSidebarTab: 'explorer'
+  })
+  useAppStore.getState().createUnifiedTab(home, 'agent-session', {
+    entityId: 'home-chat',
+    label: 'Home',
+    activate: true
+  })
+  await applyBotOpenRequest({
+    botId: fixtureCos.id,
+    hostId: 'local',
+    homeWorkspaceKey: home,
+    target: { kind: 'chats' }
+  })
+  await vi.waitFor(() => {
+    const state = useAppStore.getState()
+    expect(state.activeWorktreeId).toBe(home)
+    expect(state.rightSidebarOpen).toBe(true)
+    expect(state.rightSidebarTab).toBe('bot-chats')
+  })
+})

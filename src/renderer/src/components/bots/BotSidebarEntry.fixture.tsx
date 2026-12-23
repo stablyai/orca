@@ -1,7 +1,10 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import type { BotChatTreeChat, BotChatTreeWorker } from '../../../../shared/bots/bot-chat-tree'
-import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  folderWorkspaceKey,
+  worktreeWorkspaceKey
+} from '../../../../shared/workspace/identity/workspace-scope'
 import { chat, clickText, fixtureFor, HOUR, NOW, worker } from './bot-sidebar-entry-fixture'
 
 const HOME_WORKERS = [
@@ -197,3 +200,32 @@ export const runListed = runFixture(false)
 
 /** Opened from a notification: the same row, selected in place. */
 export const runOpen = runFixture(true)
+
+/** Selected bot with only Home Chat tabbed and an unopened background Feishu DM chat. */
+export const selectedWithBackgroundFeishuDm = (() => {
+  const base = fixtureFor([
+    chat('home', 'Home Chat', 'home', {}, { tab: true, lastActiveAt: NOW - 10 * 60_000 }),
+    chat(
+      'feishu-dm-1',
+      '你好',
+      'lark',
+      {},
+      {
+        tab: false,
+        unseen: true,
+        lastActiveAt: NOW - 60_000,
+        preview: '你好！有什么可以帮你？'
+      }
+    )
+  ])
+  const homeKey = folderWorkspaceKey('fw-builder')
+  return defineFixture({
+    ...base,
+    store: {
+      ...base.store,
+      activeView: 'terminal',
+      activeWorktreeId: homeKey,
+      activeWorkspaceKey: homeKey
+    }
+  })
+})()

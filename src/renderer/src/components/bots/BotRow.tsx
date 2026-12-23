@@ -2,6 +2,8 @@ import React, { useEffect } from 'react'
 import { Server } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openBotWorkspace, updateBot } from '@/lib/bot-catalog'
+import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
+import { revealBotChats } from './bot-settings-open'
 import {
   focusWindowByKey,
   routeWorkspaceSelectionToOwner
@@ -208,14 +210,14 @@ export function BotRow({
           />
         }
         menuItems={
-          shared ? null : (
-            <BotRowMenuItems
-              bot={bot}
-              home={home}
-              offline={offline}
-              onShare={sharingOffered ? () => setSharing('people') : undefined}
-            />
-          )
+          <BotRowMenuItems
+            bot={bot}
+            home={home}
+            offline={offline}
+            shared={shared}
+            onShare={sharingOffered ? () => setSharing('people') : undefined}
+            onOpenChats={() => openBotChatsPanelFromSidebar(bot, onOpen)}
+          />
         }
         menuFooter={shared ? null : <BotRowMenuFooter bot={bot} offline={offline} />}
         selection={selection}
@@ -274,6 +276,16 @@ export function openBotHomePanelFromSidebar(bot: Bot, onOpened: () => void): voi
   openBotFromSidebar(bot, () => {
     onOpened()
     revealBotHome()
+  })
+}
+
+export function openBotChatsPanelFromSidebar(bot: Bot, onOpened: () => void): void {
+  if (routeBotOpen(bot, { kind: 'chats' })) {
+    return
+  }
+  openBotFromSidebar(bot, () => {
+    onOpened()
+    revealBotChats()
   })
 }
 
