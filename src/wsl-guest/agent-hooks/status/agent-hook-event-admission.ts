@@ -174,11 +174,17 @@ export function applyRelayHookEvent(
     ...(claudeSettledRequests ? { claudeSettledRequests } : {})
   })
   options.onAccepted?.(event)
+  // Forward continuation metadata so desktop validates against its own retained owner even after a relay restart.
   host.forward(
     buildRelayHookEnvelope(event, source, env, version, {
       ...options,
       ...(incoming.continuesOwnerSession && !event.agentPresence?.process
-        ? { continuesOwnerSession: true }
+        ? {
+            continuesOwnerSession: true,
+            ...(incoming.continuesFromSession
+              ? { continuesFromSession: incoming.continuesFromSession }
+              : {})
+          }
         : {})
     })
   )

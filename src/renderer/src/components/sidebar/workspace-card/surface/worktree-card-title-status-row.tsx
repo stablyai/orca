@@ -1,34 +1,19 @@
 import React from 'react'
 import { Activity, Moon } from 'lucide-react'
-import { useNow } from '@/lib/window-activity/use-now'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import { useTranslate } from '@/i18n/use-translate'
-import type { SlotException } from '../slots/worktree-card-slot-signal'
 import {
   CardWorkingSpinner,
   WorktreeCardSlot,
   WorktreeCardStatusPill,
-  WorktreeCardTitlePills,
-  WorktreeCardTitleTime
+  WorktreeCardTitlePills
 } from '../slots/WorktreeCardSlot'
+import { LiveTitleTime, OFFLINE_SLOT_SIGNAL } from './worktree-card-title-time'
 import { WorktreeCardVmStateBadge } from './WorktreeCardVmStateBadge'
 import { useWorktreeCardTitleStatus } from './worktree-card-title-status'
 
-const OFFLINE_SLOT_SIGNAL = { kind: 'offline' } as const
 const OWN_NEEDS_PILL = { kind: 'needs', count: 1 } as const
 const OWN_FAILED_PILL = { kind: 'failed' } as const
-
-/** Subscribes to the 30s clock only when a card has a timestamp to format. */
-function LiveTitleTime({
-  exceptions,
-  at
-}: {
-  exceptions: readonly SlotException[]
-  at: number | null
-}): React.JSX.Element {
-  const now = useNow(30_000, at !== null)
-  return <WorktreeCardTitleTime exceptions={exceptions} at={at} now={now} />
-}
 
 /** The title row's right edge: status (Needs you / Failed / VM state / working / offline) + time. */
 export function WorktreeCardTitleStatus(): React.JSX.Element | null {
