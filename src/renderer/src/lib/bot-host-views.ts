@@ -3,8 +3,8 @@ import { useSyncExternalStore } from 'react'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { readBotHostState, subscribeToBotChanges, type BotHostState } from './bot-catalog-snapshot'
 
-/** Why a listed host's bots can't be reached now: away, or a shared agent's first link still being
- *  made; null while live, or for a host that lists no bots here. Every unreachable check reads this. */
+/** Why a listed host's bots can't be reached now: away, at its connection limit, or a shared agent's
+ *  first link still being made; null while live, or for a host that lists no bots here. Every unreachable check reads this. */
 export type BotHostDown = Exclude<BotHostState, 'live'> | null
 
 export function readBotHostDown(hostId: ExecutionHostId): BotHostDown {
@@ -14,6 +14,12 @@ export function readBotHostDown(hostId: ExecutionHostId): BotHostDown {
 
 export function isBotHostDown(hostId: ExecutionHostId): boolean {
   return readBotHostDown(hostId) !== null
+}
+
+/** Away or full: down, and no first link is being made. */
+export function isBotHostAway(hostId: ExecutionHostId): boolean {
+  const down = readBotHostDown(hostId)
+  return down === 'offline' || down === 'full'
 }
 
 export function useBotHostDown(hostId: ExecutionHostId): BotHostDown {
