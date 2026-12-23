@@ -1,10 +1,10 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { ActivityIndicator, FlatList, Text, View } from 'react-native'
 import { MobileStateButton } from '../../components/feedback/MobileStateView'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import type { TaskItem } from '../mobile-tasks-project-workspace-types'
+import type { TaskItem, TaskListEntry } from '../mobile-tasks-project-workspace-types'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import { renderMobileTasksListState } from './mobile-tasks-list-state'
 import { TaskListRow } from './TaskListRow'
@@ -12,6 +12,7 @@ import { useSteadyEntries } from './use-steady-entries'
 
 // Within a row's height of the top, new rows above are in sight.
 const AT_TOP = 40
+const entryKey = (entry: TaskListEntry) => entry.key
 
 function listHeading(model: ConnectionPresentationModel): string {
   const { t, taskState, tasksView } = model
@@ -92,15 +93,36 @@ function TaskRows({
     handleGitHubPageChange,
     insets,
     listsGitHub,
+    loading,
     refreshTasks,
     refreshing,
     retryGitHubPage,
     setActionItem,
+    taskSort,
     taskUiReady,
+    tasksView,
     workspaceFor
   } = model
   const [scrolled, setScrolled] = useState(false)
-  const displayedEntries = useSteadyEntries(model.displayedEntries, scrolled)
+  const admitRepoSortPages = listsGitHub && tasksView !== 'for-you' && taskSort === 'repository'
+  // Keep steady-anchor tracking on the watermarked list so kept older rows at the tail never block new pages.
+  const steadyBaseEntries = useSteadyEntries(
+    model.steadyBaseEntries,
+    scrolled,
+    admitRepoSortPages
+      ? {
+          admitGitHubPage: githubPaginationLoading && !refreshing && !loading,
+          githubPageCount: githubPages.length
+        }
+      : undefined
+  )
+  const displayedEntries = useMemo(
+    () =>
+      model.keptOtherEntries.length === 0
+        ? steadyBaseEntries
+        : [...steadyBaseEntries, ...model.keptOtherEntries],
+    [model.keptOtherEntries, steadyBaseEntries]
+  )
   const openItem = useCallback(
     (item: TaskItem) => {
       if (item.provider === 'gitlabTodo') {
@@ -112,6 +134,24 @@ function TaskRows({
     },
     [setActionItem, taskUiReady]
   )
+  const extraData = useMemo(
+    () => [colorScheme, workspaceFor, openItem],
+    [colorScheme, workspaceFor, openItem]
+  )
+  const renderEntry = useCallback(
+    ({ item: entry, index }: { item: TaskListEntry; index: number }) =>
+      entry.type === 'section' ? (
+        <Heading title={entry.label} count={entry.count} first={index === 0} />
+      ) : (
+        <TaskListRow
+          item={entry.item}
+          section={entry.section}
+          workspace={workspaceFor(entry.item)}
+          onPress={openItem}
+        />
+      ),
+    [openItem, workspaceFor]
+  )
   const canLoadMore =
     listsGitHub &&
     githubCanShowPagination &&
@@ -121,8 +161,8 @@ function TaskRows({
       onScroll={({ nativeEvent }) => setScrolled(nativeEvent.contentOffset.y > AT_TOP)}
       scrollEventThrottle={100}
       data={displayedEntries}
-      extraData={[colorScheme, workspaceFor]}
-      keyExtractor={(entry) => entry.key}
+      extraData={extraData}
+      keyExtractor={entryKey}
       contentContainerStyle={{
         paddingBottom: spacing.lg + Math.max(insets.bottom, bottomBarHeight)
       }}
@@ -149,18 +189,7 @@ function TaskRows({
           </View>
         ) : undefined
       }
-      renderItem={({ item: entry, index }) =>
-        entry.type === 'section' ? (
-          <Heading title={entry.label} count={entry.count} first={index === 0} />
-        ) : (
-          <TaskListRow
-            item={entry.item}
-            section={entry.section}
-            workspace={workspaceFor(entry.item)}
-            onPress={openItem}
-          />
-        )
-      }
+      renderItem={renderEntry}
     />
   )
 }

@@ -50,14 +50,12 @@ export function useWorktreeCardFoundation({
   const agentActivityDisplayMode =
     useAppStoreKey('agentActivityDisplayMode') ?? DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE
   const hasProjectGroups = useAppStoreKey('projectGroups', (groups) => groups.length > 0)
-  // A one-line card is always the Compact card, which only the default style has.
   const worktreeCardsIntroChoice = useAppStoreKey('worktreeCardsIntroChoice')
   const drawnCardStyle = selectDrawnWorktreeCardStyle({ settings, worktreeCardsIntroChoice })
-  const newCardStyle = drawnCardStyle !== 'classic' && !compactLine
-  const newCardStyleV2 = drawnCardStyle === 'v2' && !compactLine
-  // A compact line keeps its own layout but takes the Minimal card's borderless active paint.
-  const v2ActivePaint = drawnCardStyle === 'v2' && compactLine
-  const compactWorktreeCards = compactLine || settings?.compactWorktreeCards === true
+  // A one-line card is always the Minimal card, whichever style the workspace list draws.
+  const newCardStyle = compactLine || drawnCardStyle !== 'classic'
+  const newCardStyleV2 = compactLine || drawnCardStyle === 'v2'
+  const compactWorktreeCards = settings?.compactWorktreeCards === true
   const cardDetails = useMemo(
     () => getWorktreeCardDetails(cardProps, { compactWorktreeCards, newCardStyle }),
     [cardProps, compactWorktreeCards, newCardStyle]
@@ -198,7 +196,6 @@ export function useWorktreeCardFoundation({
     hasProjectGroups,
     newCardStyle,
     newCardStyleV2,
-    v2ActivePaint,
     compactCards,
     cardDetails,
     handleEditIssue,

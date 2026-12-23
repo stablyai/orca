@@ -1,3 +1,4 @@
+// @orca-isolated-worker -- relaySpawn installs a process-wide ownership journal dir in a temp dir.
 import { execFileSync } from 'node:child_process'
 import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -254,7 +255,7 @@ it
     const [old, next, plainClient] = [legacy, current, plainEp].map((ep) => new DaemonClient(ep))
     const ownerExecutable = join(dir, 'orca-provider-exec')
     const srcC = resolve(__dirname, '../../../../native/provider-exec/provider-exec.c')
-    execFileSync('cc', ['-std=c11', '-O2', srcC, '-o', ownerExecutable])
+    execFileSync('cc', ['-std=c11', '-O2', '-pthread', srcC, '-o', ownerExecutable])
     const eventually = (fn: () => unknown) => vi.waitFor(fn, { timeout: 5000 })
     const req = (c: DaemonClient, t: string, p?: unknown) => c.request(t, p)
     const spec = {

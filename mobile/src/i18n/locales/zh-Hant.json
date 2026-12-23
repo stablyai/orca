@@ -394,6 +394,11 @@
     }
   },
   "chat": {
+    "botContext": {
+      "soulUpdated": "靈魂已更新",
+      "bothUpdated": "靈魂與記憶已更新",
+      "memoryUpdated": "記憶已更新"
+    },
     "tidyUp": {
       "tidiedMemory": "已整理記憶",
       "changes_one": "{{count}} 項變更",
@@ -2315,7 +2320,7 @@
         "permissionAuto": "替我核准",
         "permissionFullAccess": "完整存取權",
         "permissionAskDescription": "在設定未允許的編輯和命令前詢問",
-        "permissionAskSharedDescription": "在執行尚未獲準的編輯或命令前詢問",
+        "permissionAskSharedDescription": "在執行尚未獲准的編輯或命令前詢問",
         "permissionAcceptEditsAntigravityDescription": "允許編輯檔案；其餘操作會先詢問",
         "permissionAcceptEditsDescription": "核准檔案編輯和檔案命令；其餘操作會詢問",
         "permissionAutoDescription": "代你審查核准要求",
@@ -2480,6 +2485,9 @@
         "changes_one": "{{count}} 項變更",
         "changes_other": "{{count}} 項變更",
         "tidiedMemory": "已整理記憶"
+      },
+      "usageLimitActions": {
+        "statusUnknown": "重設時間未知。"
       }
     },
     "hostOfflineBanner": {
@@ -4654,7 +4662,7 @@
       "noEnabledAgents": "沒有已啟用的代理程式",
       "otherServerAgents": "其他伺服器上的代理程式",
       "pairServerHint": "請直接與該伺服器配對",
-      "presetsUnavailable": "代理程式預設無法使用"
+      "presetsUnavailable": "代理程式預設集無法使用"
     },
     "usePrAiTriage": {
       "launchFailed": "啟動代理程式失敗"
@@ -6375,7 +6383,7 @@
       "editPreset": "編輯 {{name}}",
       "fullCheckout": "完整檢出",
       "fullCheckoutSubtitle": "使用整個存放庫",
-      "newPreset": "新預設",
+      "newPreset": "新預設集",
       "noBranches": "沒有符合的分支。",
       "searchBranches": "搜尋分支",
       "sparseCheckoutTitle": "稀疏檢出"
@@ -6395,9 +6403,9 @@
       "directoriesLabel": "目錄",
       "directories_one": "{{count}} 個目錄",
       "directories_other": "{{count}} 個目錄",
-      "editSparsePreset": "編輯稀疏預設",
+      "editSparsePreset": "編輯稀疏預設集",
       "nameLabel": "名稱",
-      "newSparsePreset": "新增稀疏預設",
+      "newSparsePreset": "新增稀疏預設集",
       "runSetupAndCreate": "執行設定並建立",
       "setupSubtitle": "建立此工作區前，請先選擇是否為 {{name}} 執行設定。",
       "setupTitle": "要執行設定指令碼嗎？",
@@ -6472,8 +6480,8 @@
       "updateStatusFailed": "更新狀態失敗"
     },
     "workspaceCreationErrors": {
-      "loadSparsePresetsFailed": "載入稀疏預設失敗。",
-      "saveSparsePresetFailed": "儲存稀疏預設失敗。",
+      "loadSparsePresetsFailed": "載入稀疏預設集失敗。",
+      "saveSparsePresetFailed": "儲存稀疏預設集失敗。",
       "searchBranchesFailed": "搜尋分支失敗。"
     },
     "hostedReview": {
@@ -8391,7 +8399,14 @@
         "snoozed": "已推遲"
       },
       "needYouCount_one": "{{count}} 個項目需要你",
-      "commentTextLimit": "留言最多可輸入 {{max}} 個字元。請縮短內容後再試一次。"
+      "commentTextLimit": "留言最多可輸入 {{max}} 個字元。請縮短內容後再試一次。",
+      "commentWait": {
+        "working": "正在處理…",
+        "busy": "正在完成其他工作…",
+        "compacting": "正在壓縮聊天…",
+        "starting": "正在啟動…",
+        "attention": "在聊天中等你回覆"
+      }
     },
     "needs": {
       "permission": "需要權限",
@@ -8503,7 +8518,16 @@
       "controlBriefIfAdded": "你新增的人可以在這裡以你的身分操作。",
       "controlBriefOnHost": "對方可以在 {{computer}} 上以你的身分操作。",
       "controlBriefIfAddedOnHost": "你新增的人可以在 {{computer}} 上以你的身分操作。",
-      "yourComputer": "你的電腦"
+      "yourComputer": "你的電腦",
+      "reachDiscord": "以 {{name}} 的身分在 Discord 發文",
+      "reachTelegram": "以 {{name}} 的身分在 Telegram 發文",
+      "reachLark": "以 {{name}} 的身分在 Feishu / Lark 發文",
+      "titleManyGroups": "要授予 {{count}} 個群組存取 {{name}} 的權限嗎？",
+      "titleManyRoles": "要授予 {{count}} 個身分組存取 {{name}} 的權限嗎？",
+      "titleMixed": "要授予存取 {{name}} 的權限嗎？",
+      "confirmRoleScope": "在 {{server}} 中擁有 {{roles}} 的任何人（包括之後加入的人）都可以向 {{name}} 提問。",
+      "confirmGroupScopeOne": "{{groups}} 中的所有人都可以在該群組中 @ 提及 {{name}} 來提問，但無法透過私訊提問。",
+      "confirmGroupScopeMany": "{{groups}} 中的所有人都可以在這些群組中 @ 提及 {{name}} 來提問，但無法透過私訊提問。"
     },
     "accessDecide": {
       "expired": "此請求已被回覆或已過期。",
@@ -9409,7 +9433,8 @@
       "backShort": "返回",
       "addGitHubAccess": "新增存放庫或組織",
       "addBack": "重新新增",
-      "addBackNamed": "重新新增 {{name}}"
+      "addBackNamed": "重新新增 {{name}}",
+      "manageOn": "在 {{host}} 上管理"
     },
     "connector": {
       "titleSeparator": " · ",
@@ -9709,7 +9734,9 @@
       "needsSlack": "請先將 {{name}} 新增到 Slack，才能從你的工作區中選擇人員。",
       "noMatchDetail": "可以新增 Slack 工作區 {{workspace}} 中的成員、訪客以及來自其他組織的人員。其他人會收到一則私密提示，可藉此向你申請存取權限。",
       "add": "新增",
-      "allAdded": "他們已經可以提問"
+      "allAdded": "他們已經可以提問",
+      "noneYet": "目前沒有其他人可新增",
+      "needsUpdate": "更新後即可新增來自 {{services}} 的人員"
     },
     "linear": {
       "whoCanAsk": {
@@ -9926,6 +9953,8 @@
     },
     "usageLimit": {
       "continuesAt": "將於 {{time}} 繼續",
+      "reachedTitle": "已達使用上限",
+      "resetsDetail": "重設時間：{{time}}",
       "continues": "將於 {{time}} 繼續",
       "hitLimit": "已達上限 · {{time}} 重設"
     },
@@ -9979,7 +10008,33 @@
       "backLabel": "Bots",
       "reconnecting": "正在重新連線至 {{owner}} 的電腦…"
     },
-    "newAgentChatUnavailable": "無法使用"
+    "newAgentChatUnavailable": "無法使用",
+    "discord": {
+      "whoCanAsk": {
+        "search": "搜尋角色或人員",
+        "emptyHint": "請他們先在 {{server}} 中提及 @Orca。",
+        "rolesHeading": "Discord 身分組",
+        "peopleIn": "曾在 {{server}} 出現的使用者",
+        "noMatch": "找不到符合「{{query}}」的身分組或使用者"
+      }
+    },
+    "telegram": {
+      "whoCanAsk": {
+        "emptyHint": "請他們先傳訊息給 {{handle}}。",
+        "search": "搜尋 Telegram 中的人員",
+        "heading": "Telegram 中的人員",
+        "noMatch": "找不到符合「{{query}}」的人員"
+      }
+    },
+    "lark": {
+      "whoCanAsk": {
+        "emptyHint": "將 {{name}} 加入{{service}}群組，或請他們先傳訊息給它。",
+        "searchInWithGroups": "在 {{org}} 中搜尋群組或人員",
+        "groupsHeading": "{{service}} 群組",
+        "peopleIn": "{{org}} 中的人員",
+        "noMatchWithGroups": "找不到符合「{{query}}」的群組或人員"
+      }
+    }
   },
   "hostMutation": {
     "renameOffline": "{{host}} 已離線。你的文字會保留在這裡，直到可以儲存為止。",
@@ -10339,8 +10394,8 @@
     "emptyTitle": "尚無工作階段",
     "pairComputer": "配對電腦後即可在此查看其工作階段。",
     "loading": "正在載入工作階段…",
-    "noComputerBody": "電腦連線後,工作階段會顯示在這裡。",
-    "emptyBody": "啟動代理程式後,其工作階段會顯示在這裡。",
+    "noComputerBody": "電腦連線後，工作階段會顯示在這裡。",
+    "emptyBody": "啟動代理程式後，其工作階段會顯示在這裡。",
     "segments": {
       "workspaces": "工作區"
     }
@@ -10351,7 +10406,7 @@
     "emptyTitle": "沒有工作區",
     "pairComputer": "配對電腦後即可在此查看其工作區。",
     "loading": "正在載入工作區…",
-    "noComputerBody": "電腦連線後,工作區會顯示在這裡。",
+    "noComputerBody": "電腦連線後，工作區會顯示在這裡。",
     "filteredTitle": "沒有符合這些篩選條件的工作區",
     "clearFilters": "清除篩選",
     "emptyBody": "建立工作區後會顯示在這裡。",

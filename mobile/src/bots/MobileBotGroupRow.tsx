@@ -1,7 +1,6 @@
 import { HostContextPill } from '../worktree/row-presentation/HostContextPill'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
-import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
-import { useSharedNow } from '../hooks/use-now'
+import { useTimeAgo } from '../hooks/use-time-ago'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../platform/haptics/haptics'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
@@ -29,9 +28,9 @@ export function MobileBotGroupRow({
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
-  const now = useSharedNow(30_000)
   const line = mobileBotGroupLine(facts.group, facts.members.length, t)
   const down = facts.host?.word !== undefined
+  const age = useTimeAgo(down ? null : line.at, t)
   return (
     <MobileBotRowView
       avatar={
@@ -69,7 +68,7 @@ export function MobileBotGroupRow({
           />
         ) : null
       }
-      age={down || line.at === null ? null : formatTimeAgo(line.at, now, t)}
+      age={age}
       active={item.isActive}
       dimmed={down}
       divider={divider}

@@ -22,6 +22,7 @@ export const PROCESS_ROW_TIMEOUT_MS = 2_000
 /** Linux /proc starts use clock ticks; ps lstart requires second-boundary PID-reuse checks. */
 export type ProviderProcessRow = Pick<ProcessTableRow, 'pid' | 'ppid' | 'pgid' | 'startedAt'> & {
   startResolution: 'clock-tick' | 'microsecond' | 'second'
+  zombie?: boolean
 }
 
 /** `null`: no such process. `'unverifiable'`: the read failed, which proves nothing. */
@@ -68,7 +69,15 @@ export function parseLinuxProcStat(pid: number, stat: string): ProviderProcessRo
   if (!Number.isSafeInteger(ppid) || !Number.isSafeInteger(pgid) || !/^\d+$/.test(ticks ?? '')) {
     return null
   }
-  return { pid, ppid, pgid, startedAt: `clock-tick:${ticks}`, startResolution: 'clock-tick' }
+  const zombie = fields[0] === 'Z' || fields[0] === 'X' || fields[0] === 'x'
+  return {
+    pid,
+    ppid,
+    pgid,
+    startedAt: `clock-tick:${ticks}`,
+    startResolution: 'clock-tick',
+    ...(zombie ? { zombie } : {})
+  }
 }
 
 async function readLinuxProcStatRow(pid: number): Promise<ProcessRowRead> {
@@ -109,7 +118,8 @@ async function readDarwinProcessRow(pid: number, preciseOnly: boolean): Promise<
             ppid: row.ppid,
             pgid: row.pgid,
             startedAt: `microsecond:${row.startSec}:${row.startUsec}`,
-            startResolution: 'microsecond'
+            startResolution: 'microsecond',
+            ...(row.status === 5 ? { zombie: true } : {})
           }
         }
       }
@@ -125,7 +135,7 @@ async function readDarwinProcessRow(pid: number, preciseOnly: boolean): Promise<
 
 async function readPsProcessRow(pid: number): Promise<ProcessRowRead> {
   try {
-    const args = ['-o', 'pid=,ppid=,pgid=,lstart=', '-p', String(pid)]
+    const args = ['-o', 'pid=,ppid=,pgid=,tpgid=,stat=,lstart=', '-p', String(pid)]
     // Stable locale makes repeated start markers comparable.
     const env = { ...process.env, LANG: 'C', LC_ALL: 'C', TZ: 'UTC0' }
     const result =
@@ -141,15 +151,29 @@ async function readPsProcessRow(pid: number): Promise<ProcessRowRead> {
         timeoutMs: PROCESS_ROW_TIMEOUT_MS,
         maxOutputBytes: 4096
       }))
-    const row = parseProcessTable(result.stdout).find((entry) => entry.pid === pid)
-    if (row) {
-      const startedAtMs = Date.parse(`${row.startedAt} UTC`)
-      return Number.isFinite(startedAtMs)
-        ? { ...row, startedAt: new Date(startedAtMs).toISOString(), startResolution: 'second' }
-        : 'unverifiable'
+    const row = result.timedOut ? null : parsePsProcessRow(pid, result.stdout)
+    if (row !== null) {
+      return row
     }
     // ps exits 1 with no rows for a pid that does not exist; anything else is a failed read.
     return !result.timedOut && result.code === 1 ? null : 'unverifiable'
+  } catch {
+    return 'unverifiable'
+  }
+}
+
+export function parsePsProcessRow(pid: number, stdout: string): ProcessRowRead {
+  try {
+    const row = parseProcessTable(stdout, { stat: true }).find((entry) => entry.pid === pid)
+    if (!row) {
+      return null
+    }
+    const ms = Date.parse(`${row.startedAt} UTC`)
+    const { ppid, pgid, zombie } = row
+    const z = zombie ? { zombie } : {}
+    return Number.isFinite(ms)
+      ? { pid, ppid, pgid, startedAt: new Date(ms).toISOString(), startResolution: 'second', ...z }
+      : 'unverifiable'
   } catch {
     return 'unverifiable'
   }

@@ -394,6 +394,11 @@
     }
   },
   "chat": {
+    "botContext": {
+      "soulUpdated": "소울 업데이트됨",
+      "bothUpdated": "소울과 메모리 업데이트됨",
+      "memoryUpdated": "메모리 업데이트됨"
+    },
     "tidyUp": {
       "tidiedMemory": "메모리 정리됨",
       "changes_one": "변경 {{count}}개",
@@ -2456,6 +2461,9 @@
         "changes_one": "변경 {{count}}개",
         "changes_other": "변경 {{count}}개",
         "tidiedMemory": "메모리 정리됨"
+      },
+      "usageLimitActions": {
+        "statusUnknown": "초기화 시각을 알 수 없습니다."
       }
     },
     "hostOfflineBanner": {
@@ -7587,7 +7595,8 @@
       "backShort": "뒤로",
       "addGitHubAccess": "저장소 또는 조직 추가",
       "addBack": "다시 추가",
-      "addBackNamed": "{{name}} 다시 추가"
+      "addBackNamed": "{{name}} 다시 추가",
+      "manageOn": "{{host}}에서 관리"
     },
     "connector": {
       "titleSeparator": " · ",
@@ -8804,7 +8813,14 @@
         "heldTextLimit": "답변은 댓글 하나로 보내지며, 최대 {{max}}자까지 담을 수 있습니다. 답변을 줄이고 다시 시도하세요.",
         "sending": "보내는 중…"
       },
-      "commentTextLimit": "댓글은 최대 {{max}}자까지 입력할 수 있습니다. 내용을 줄인 후 다시 시도하세요."
+      "commentTextLimit": "댓글은 최대 {{max}}자까지 입력할 수 있습니다. 내용을 줄인 후 다시 시도하세요.",
+      "commentWait": {
+        "working": "이 댓글 처리 중…",
+        "busy": "다른 작업 마무리 중…",
+        "compacting": "채팅 압축 중…",
+        "starting": "시작 중…",
+        "attention": "채팅에서 답변 대기 중"
+      }
     },
     "needs": {
       "permission": "권한 필요",
@@ -8910,7 +8926,16 @@
       "controlBriefIfAdded": "추가하는 사람은 누구나 여기서 나를 대신해 작업할 수 있습니다.",
       "controlBriefOnHost": "이들은 {{computer}}에서 나를 대신해 작업할 수 있습니다.",
       "controlBriefIfAddedOnHost": "추가하는 사람은 누구나 {{computer}}에서 나를 대신해 작업할 수 있습니다.",
-      "yourComputer": "내 컴퓨터"
+      "yourComputer": "내 컴퓨터",
+      "reachDiscord": "{{name}} 이름으로 Discord에 게시",
+      "reachTelegram": "{{name}} 이름으로 Telegram에 게시",
+      "reachLark": "{{name}} 이름으로 Feishu / Lark에 게시",
+      "titleManyGroups": "그룹 {{count}}개에 {{name}}에 대한 접근 권한을 줄까요?",
+      "titleManyRoles": "역할 {{count}}개에 {{name}}에 대한 접근 권한을 줄까요?",
+      "titleMixed": "{{name}}에 대한 접근 권한을 줄까요?",
+      "confirmRoleScope": "{{server}}에서 {{roles}} 역할이 있는 사람은 나중에 추가되는 사람을 포함해 누구나 {{name}}에게 요청할 수 있습니다.",
+      "confirmGroupScopeOne": "{{groups}} 그룹의 모든 사람이 다이렉트 메시지가 아닌 해당 그룹에서 @{{name}} 멘션으로 요청할 수 있습니다.",
+      "confirmGroupScopeMany": "{{groups}} 그룹의 모든 사람이 다이렉트 메시지가 아닌 해당 그룹들에서 @{{name}} 멘션으로 요청할 수 있습니다."
     },
     "accessDecide": {
       "expired": "이 요청은 이미 응답되었거나 만료되었습니다.",
@@ -9887,10 +9912,14 @@
       "needsSlack": "워크스페이스에서 사람을 선택하려면 먼저 {{name}}을(를) Slack에 추가하세요.",
       "noMatchDetail": "{{workspace}} Slack의 멤버, 게스트, 다른 조직의 사람을 추가할 수 있습니다. 그 밖의 사람에게는 나에게 요청하라는 비공개 안내가 표시됩니다.",
       "add": "추가",
-      "allAdded": "이미 모두 요청할 수 있습니다"
+      "allAdded": "이미 모두 요청할 수 있습니다",
+      "noneYet": "아직 추가할 사람이 없습니다",
+      "needsUpdate": "{{services}} 사용자를 추가하려면 필요합니다"
     },
     "usageLimit": {
       "continuesAt": "{{time}}에 계속",
+      "reachedTitle": "사용 한도에 도달함",
+      "resetsDetail": "초기화: {{time}}",
       "continues": "{{time}}에 계속",
       "hitLimit": "한도 도달 · {{time}}에 초기화"
     },
@@ -9943,6 +9972,32 @@
       "ownerOffline": "{{ownerName}}님의 컴퓨터가 오프라인입니다",
       "unshared": "이 에이전트는 더 이상 공유되지 않습니다.",
       "notSent": "전송되지 않았습니다. 다시 시도하세요."
+    },
+    "discord": {
+      "whoCanAsk": {
+        "search": "역할 또는 사람 검색",
+        "emptyHint": "먼저 {{server}}에서 @Orca를 멘션해 달라고 요청하세요.",
+        "rolesHeading": "Discord 역할",
+        "peopleIn": "{{server}}에서 확인된 사용자",
+        "noMatch": "“{{query}}”와(과) 일치하는 역할이나 사람이 없습니다"
+      }
+    },
+    "telegram": {
+      "whoCanAsk": {
+        "emptyHint": "먼저 {{handle}}에 메시지를 보내 달라고 요청하세요.",
+        "search": "Telegram에서 사람 검색",
+        "heading": "Telegram의 사람",
+        "noMatch": "“{{query}}”와(과) 일치하는 사람이 없습니다"
+      }
+    },
+    "lark": {
+      "whoCanAsk": {
+        "emptyHint": "{{name}}을(를) {{service}} 그룹에 추가하거나 먼저 메시지를 보내 달라고 요청하세요.",
+        "searchInWithGroups": "{{org}}에서 그룹 또는 사람 검색",
+        "groupsHeading": "{{service}} 그룹",
+        "peopleIn": "{{org}}의 사람",
+        "noMatchWithGroups": "“{{query}}”에 일치하는 그룹이나 사람이 없습니다"
+      }
     }
   },
   "sidebar": {
