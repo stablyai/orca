@@ -252,7 +252,8 @@ export function createStructuredAttentionMobileDelivery(
       const desktopAllowed = isNotificationSourceEnabled(
         settings,
         'agent-task-complete',
-        news.agentState
+        news.agentState,
+        isBotSession
       )
       const origin = questionId ? undefined : structuredAttentionOrigin(edge)
       const event: MobileNotificationDispatchEvent = {

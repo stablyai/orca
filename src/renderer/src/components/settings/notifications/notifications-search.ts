@@ -102,6 +102,32 @@ const getHostNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEnt
     ]
   },
   {
+    title: translate('settings.notifications.botTaskComplete.label', 'Bot task complete'),
+    description: translate(
+      'settings.notifications.botTaskComplete.description',
+      'A bot finishes a reply or task in its chat.'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'auto.components.settings.notifications.search.ca8faa40d7',
+        'notifications'
+      )
+    ]
+  },
+  {
+    title: translate('settings.notifications.botNeedsInput.label', 'Bot needs input'),
+    description: translate(
+      'settings.notifications.botNeedsInput.description',
+      'A bot asks for permission or has a question.'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'auto.components.settings.notifications.search.ca8faa40d7',
+        'notifications'
+      )
+    ]
+  },
+  {
     title: translate('auto.components.settings.notifications.search.209323590a', 'Terminal bell'),
     description: translate(
       'auto.components.settings.notifications.search.d3f1c48677',

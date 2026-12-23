@@ -27,6 +27,7 @@ import { hasTypedAgentPermission } from '../../../../../shared/agent-launch/perm
 import { migrateAgentPermissionChoice } from '../../../../../shared/agent-launch/permissions/tui-agent-permission-lift'
 import { normalizeOsc52ClipboardDefaultOn } from '../../../../../shared/terminal/clipboard/osc52-clipboard-settings'
 import { normalizeTerminalCursorStyleDefault } from '../../../../../shared/terminal/appearance/terminal-cursor-style-settings'
+import { getDefaultNotificationSettings } from '../../../../../shared/notifications/notification-settings-defaults'
 import { normalizeDisabledTuiAgents } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { normalizeUiLanguage } from '../../../../../shared/i18n/ui-language'
 import { migratePortugueseUiLanguageOnLoad } from '../../../../../shared/i18n/portuguese-ui-language-migration'
@@ -44,6 +45,7 @@ export function migrateStoredWebSettings(
     ...normalizeAutoRenameBranchFromWorkDefaultOn(stored),
     ...normalizeTerminalCursorStyleDefault(stored),
     ...normalizeOsc52ClipboardDefaultOn(stored),
+    ...inheritBotNotificationSwitches(stored),
     terminalCustomThemes: normalizeTerminalCustomThemes(stored.terminalCustomThemes),
     ...splitLegacyTerminalColorOverrides(stored),
     ...migratePortugueseUiLanguageOnLoad(stored),
@@ -139,6 +141,22 @@ function migrateBrowserSavedAgentPermission(stored: Partial<GlobalSettings>) {
     null
   )
   return permission
+}
+
+/** Agent switches saved before the bot ones existed also covered bots. */
+function inheritBotNotificationSwitches(stored: Partial<GlobalSettings>) {
+  if (!stored.notifications) {
+    return {}
+  }
+  const saved: Partial<GlobalSettings['notifications']> = stored.notifications
+  const notifications = { ...getDefaultNotificationSettings(), ...saved }
+  return {
+    notifications: {
+      ...notifications,
+      botTaskComplete: saved.botTaskComplete ?? notifications.agentTaskComplete,
+      botNeedsInput: saved.botNeedsInput ?? notifications.agentNeedsInput
+    }
+  }
 }
 
 export function mergeSettings(
