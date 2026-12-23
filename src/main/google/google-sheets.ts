@@ -7,12 +7,16 @@ import type {
   SheetsTab,
   SheetsWriteView
 } from '../../shared/google/google-files-types'
-import { columnLetters, columnNumber, quotedTab, splitA1 } from '../../shared/google/sheets-a1'
+import { columnLetters, quotedTab, splitA1 } from '../../shared/google/sheets-a1'
 import { TOOL_OUTPUT_MAX_CHARS } from '../../shared/tool-output-limits'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 import { requireDriveId } from './google-drive-files'
 import { pickTab } from './google-sheets-tab'
-import { createUpsertRowIndex, normalizeUpsertInputKey } from './google-sheets-upsert-keys'
+import {
+  createUpsertRowIndex,
+  keyColumn,
+  normalizeUpsertInputKey
+} from './google-sheets-upsert-keys'
 
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets'
 // Room under the output cap for Orca's own lines around the table.
@@ -284,34 +288,6 @@ export async function upsertSheet(
     ranges.push(await appendRows(api, sheet, tab, cellsForInput(additions, formulas)))
   }
   return written(api, sheet, `Updated ${updates.length}, added ${additions.length}`, ranges)
-}
-
-/** The key column by its exact header, else a unique one ignoring case, else by letter. */
-function keyColumn(header: string[], key: string, firstColumn: number): number {
-  const wanted = key.trim()
-  const columnsWhere = (matches: (name: string) => boolean) =>
-    header.flatMap((name, index) => (matches(name) ? [index] : []))
-  const exact = columnsWhere((name) => name === wanted)
-  const named =
-    exact.length > 0 ? exact : columnsWhere((name) => name.toLowerCase() === wanted.toLowerCase())
-  if (named.length > 1) {
-    const columns = named.map((index) => columnLetters(firstColumn + index)).join(', ')
-    throw new GoogleToolError(
-      `Multiple columns match "${key}" (${columns}). Use a unique header or a column letter.`
-    )
-  }
-  if (named.length === 1) {
-    return named[0]
-  }
-  if (/^[A-Za-z]{1,3}$/.test(wanted)) {
-    const index = columnNumber(wanted) - firstColumn
-    if (index >= 0) {
-      return index
-    }
-  }
-  throw new GoogleToolError(
-    `No column "${key}". Use a header from row 1 (${header.filter(Boolean).join(', ') || 'none'}) or a column letter.`
-  )
 }
 
 const sameRow = (row: Cell[], header: string[]) =>
