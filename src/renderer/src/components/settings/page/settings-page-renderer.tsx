@@ -1,8 +1,27 @@
+import { PanelLeft } from 'lucide-react'
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { useAppStore } from '@/store'
+import { Sheet, SheetContent, SheetTitle } from '../../ui/sheet'
+import { Button } from '../../ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { SettingsHeader } from '../navigation/SettingsHeader'
+import { PROJECT_SETTINGS_SECTION_ID } from '../navigation/settings-navigation-types'
+import { getSettingsCheckoutHostId } from '../navigation/settings-checkout-list'
+import { getSettingsGroupSectionId } from '../navigation/settings-project-tree'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { getGeneralSubPageTitle } from '../general/general-sub-pages'
 import { getProjectSubPageTitle } from '../repository/project/ProjectSettingsHub'
-import { ActiveSettingsSectionProvider } from '../section-layout/SettingsSection'
+import {
+  ActiveSettingsPageSectionsProvider,
+  ActiveSettingsSectionProvider
+} from '../section-layout/SettingsSection'
 import { SettingsContentScrollElementProvider } from './settings-content-scroll-element'
+import { useSettingsSetupGuideProgress } from '../setup-guide/settings-setup-guide-progress'
 import { SettingsSidebar } from '../navigation/SettingsSidebar'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
@@ -11,64 +30,18 @@ import type { SettingsInteractionController } from './use-settings-interaction-c
 import { getSettingsHostServerName, type SettingsRenderContext } from './settings-render-context'
 import { PickedSettingsHostProvider } from '../host-scope/setting-scope-label'
 import {
-  renderAccountsSettingsSection,
-  renderAgentsSettingsSection,
-  renderDesktopCapabilitySettingsSections,
-  renderLinearSettingsSection,
-  renderMcpServersSettingsSection,
-  renderOrchestrationSettingsSection
-} from './settings-capability-section-renderers'
-import {
-  renderArtifactsSettingsSection,
-  renderSessionHistorySettingsSection,
-  renderAutomationsSettingsSection,
-  renderGeneralSettingsSection,
-  renderIntegrationsSettingsSection,
-  renderMobileSettingsSection,
-  renderOrcaAccountSettingsSection,
-  renderSetupGuideSettingsSection,
-  renderShareSkillsSettingsSection,
-  renderSharedLinksSettingsSection,
-  renderWorkspaceCleanupSettingsSection
-} from './settings-setup-workflow-section-renderers'
-import {
-  renderGitSettingsSection,
-  renderTasksSettingsSection
-} from './settings-git-task-section-renderers'
-import {
-  renderBrowserSettingsSection,
-  renderFloatingWorkspaceSettingsSection,
-  renderMobileEmulatorSettingsSection,
-  renderQuickCommandsSettingsSection,
-  renderTerminalSettingsSection
-} from './settings-interface-primary-section-renderers'
-import {
-  renderAppearanceSettingsSection,
-  renderChatSettingsSection,
-  renderInputSettingsSection,
-  renderNotificationsSettingsSection,
-  renderShortcutsSettingsSection,
-  renderStatsSettingsSection
-} from './settings-interface-secondary-section-renderers'
-import {
-  renderDeveloperPermissionsSettingsSection,
-  renderPrivacySettingsSection,
-  renderServersSettingsSection,
-  renderSshSettingsSection
-} from './settings-remote-security-section-renderers'
-import {
-  renderAdvancedSettingsSection,
-  renderDevSettingsSection,
-  renderExperimentalSettingsSection,
-  renderPluginsSettingsSection
-} from './settings-advanced-section-renderers'
-import { renderProjectSettingsSections } from './settings-project-section-renderer'
-import { renderBotsSettingsSections } from '../bots/settings-bots-section-renderer'
+  LazyActiveSettingsSections,
+  preloadSettingsSectionGroup
+} from './settings-lazy-section-groups'
 import { botIdFromSettingsSectionId, isBotsSettingsSection } from '../bots/bot-settings-section-ids'
 import {
   SettingsHostScopePicker,
   shouldShowSettingsHostScopePicker
 } from '../host-scope/SettingsHostScopePicker'
+import {
+  SettingsProjectHostPicker,
+  SettingsSingleHostBadge
+} from '../host-scope/SettingsProjectHostPicker'
 
 export function renderSettingsLoading(
   interactions: SettingsInteractionController,
@@ -86,43 +59,218 @@ export function renderSettingsLoading(
   )
 }
 
+function renderSettingsHeaderHostPicker(context: SettingsRenderContext): React.ReactNode {
+  const { model, view } = context
+  if (
+    isBotsSettingsSection(model.activeSectionId) ||
+    model.activeSectionId === PROJECT_SETTINGS_SECTION_ID
+  ) {
+    return null
+  }
+  const showMultiHostContext =
+    !model.isWebClient &&
+    shouldShowSettingsHostScopePicker(model.settingsHostScope, model.runtimeEnvironments)
+
+  if (view.activeProject && view.activeCheckout) {
+    const activeProject = view.activeProject
+    if (activeProject.setups.length > 1) {
+      return (
+        <SettingsProjectHostPicker
+          project={activeProject}
+          activeCheckout={view.activeCheckout}
+          onSelect={(setup) => {
+            model.setSettingsProjectHostSelection(
+              activeProject.selectionKey,
+              setup.hostId,
+              setup.id
+            )
+            if (model.isWebClient) {
+              return
+            }
+            const parsed = parseExecutionHostId(setup.hostId)
+            if (parsed?.kind === 'local') {
+              model.setSettingsHostChoice({ kind: 'local' })
+            } else if (
+              parsed?.kind === 'runtime' &&
+              model.runtimeEnvironments.some((env) => env.id === parsed.environmentId)
+            ) {
+              model.setSettingsHostChoice({
+                kind: 'environment',
+                environmentId: parsed.environmentId
+              })
+            }
+          }}
+        />
+      )
+    }
+    return showMultiHostContext ||
+      getSettingsCheckoutHostId(view.activeCheckout) !== LOCAL_EXECUTION_HOST_ID ? (
+      <SettingsSingleHostBadge setup={view.activeCheckout} />
+    ) : null
+  }
+
+  if (model.activeSectionId.startsWith('group-')) {
+    const activeGroup = model.hookSettingsGroups.find((group) => {
+      const owner = projectGroupHookOwner(group)
+      return owner !== null && getSettingsGroupSectionId(owner.id) === model.activeSectionId
+    })
+    if (!activeGroup) {
+      return null
+    }
+    const groupHostId = getRepoExecutionHostId(activeGroup)
+    return showMultiHostContext || groupHostId !== LOCAL_EXECUTION_HOST_ID ? (
+      <SettingsSingleHostBadge hostId={groupHostId} path={activeGroup.parentPath ?? undefined} />
+    ) : null
+  }
+
+  return showMultiHostContext ? (
+    <SettingsHostScopePicker
+      scope={model.settingsHostScope}
+      environments={model.runtimeEnvironments}
+      onChoose={model.setSettingsHostChoice}
+    />
+  ) : null
+}
+
+function SettingsNavigation({
+  context,
+  browseLabel
+}: {
+  context: SettingsRenderContext
+  browseLabel: string
+}): React.JSX.Element {
+  const setupGuideProgress = useSettingsSetupGuideProgress()
+  const { model, interactions, navigation, actions, view } = context
+  const { compact, navigationOpen, setNavigationOpen, browseButtonRef, searchInputRef } =
+    interactions
+  const closeNavigation = (): void => {
+    if (compact) {
+      setNavigationOpen(false)
+      model.setSettingsSearchQuery('')
+    }
+  }
+  const sidebar = (
+    <SettingsSidebar
+      settings={model.settings}
+      setupGuideProgress={setupGuideProgress}
+      activeSectionId={model.activeSectionId}
+      activeCheckout={view.activeCheckout}
+      revealRequestTick={model.pendingNavRequestTick}
+      pageGroups={view.pageNavGroups}
+      pageRows={view.pageRows}
+      repoSections={view.repoNavSections}
+      projectTree={view.projectTree}
+      searchCandidates={navigation.searchCandidates}
+      searchInputRef={interactions.searchInputRef}
+      // Deep-linked panes/modals own focus; plain entry focuses search.
+      inSheet={compact}
+      searchAutoFocus={
+        !compact &&
+        interactions.contentScrollElement === null &&
+        model.settingsNavigationTarget == null
+      }
+      onBack={interactions.closeSettingsPageWithPromptGuard}
+      onSkipToContent={compact ? undefined : () => interactions.contentScrollElement?.focus()}
+      onSelectSection={(id, checkout) => {
+        closeNavigation()
+        void actions.scrollToSection(id, checkout)
+      }}
+      onPreloadSection={preloadSettingsSectionGroup}
+      onOpenSearchResult={(result) => {
+        closeNavigation()
+        void actions.openSettingsSearchResult(result)
+      }}
+    />
+  )
+  return compact ? (
+    <Sheet
+      open={navigationOpen}
+      onOpenChange={(open) => (open ? setNavigationOpen(true) : closeNavigation())}
+    >
+      <SheetContent
+        data-settings-navigation-sheet={isMainWindow() ? '' : undefined}
+        side="left"
+        aria-describedby={undefined}
+        className="top-(--app-header-height) h-auto w-72 max-w-full"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          searchInputRef.current?.focus()
+          searchInputRef.current?.select()
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          browseButtonRef.current?.focus()
+        }}
+        onEscapeKeyDown={(event) => {
+          if (useAppStore.getState().settingsSearchInputQuery) {
+            event.preventDefault()
+            model.setSettingsSearchQuery('')
+            searchInputRef.current?.focus()
+          }
+        }}
+      >
+        <SheetTitle className="sr-only">{browseLabel}</SheetTitle>
+        {sidebar}
+      </SheetContent>
+    </Sheet>
+  ) : (
+    sidebar
+  )
+}
+
 export function renderSettingsPage(
   context: SettingsRenderContext,
   t: Translate = translate
 ): React.JSX.Element {
   const { model, interactions, navigation, actions, view } = context
+  const { compact, navigationOpen, setNavigationOpen, browseButtonRef } = interactions
+  const browseLabel = t('settings.navigation.browse', 'Browse settings')
   return (
     <div
       ref={interactions.setSettingsRootNode}
       className="settings-view-shell flex min-h-0 flex-1 overflow-hidden bg-background"
     >
-      <SettingsSidebar
-        settings={model.settings}
-        activeSectionId={model.activeSectionId}
-        generalGroups={view.generalNavGroups}
-        repoSections={view.repoNavSections}
-        searchCandidates={navigation.searchCandidates}
-        searchInputRef={interactions.searchInputRef}
-        // Deep-linked panes/modals own focus; plain entry focuses search.
-        searchAutoFocus={model.settingsNavigationTarget == null}
-        onBack={interactions.closeSettingsPageWithPromptGuard}
-        onSelectSection={actions.scrollToSection}
-        onOpenSearchResult={(result) => void actions.openSettingsSearchResult(result)}
-      />
+      <SettingsNavigation context={context} browseLabel={browseLabel} />
 
       <div data-settings-card="" className="flex min-h-0 min-w-0 flex-1 flex-col">
         <SettingsHeader
+          navigationToggle={
+            compact ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    ref={browseButtonRef}
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={browseLabel}
+                    aria-haspopup="dialog"
+                    aria-expanded={navigationOpen}
+                    onClick={() => setNavigationOpen(true)}
+                  >
+                    <PanelLeft />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>{browseLabel}</TooltipContent>
+              </Tooltip>
+            ) : null
+          }
           groupTitle={
             model.activeSectionId.startsWith('repo-') || model.activeSectionId.startsWith('group-')
               ? t('settings.breadcrumb.projectSettings', 'Project Settings')
+              : undefined
+          }
+          onGroup={
+            model.activeSectionId.startsWith('repo-') || model.activeSectionId.startsWith('group-')
+              ? () => void actions.scrollToSection(PROJECT_SETTINGS_SECTION_ID)
               : undefined
           }
           title={
             // A bot's page is under Bots; its view draws its own crumb below.
             (botIdFromSettingsSectionId(model.activeSectionId) !== null
               ? t('settings.bots.title', 'Bots')
-              : navigation.navSections.find((section) => section.id === model.activeSectionId)
-                  ?.title) ?? t('settings.breadcrumb.settings', 'Settings')
+              : (view.activePageRow?.title ??
+                navigation.navSections.find((section) => section.id === model.activeSectionId)
+                  ?.title)) ?? t('settings.breadcrumb.settings', 'Settings')
           }
           subPageTitle={
             model.settingsSearchQuery.trim()
@@ -148,34 +296,25 @@ export function renderSettingsPage(
                 : void actions.scrollToSection('general')
           }
           onClose={interactions.closeSettingsPageWithPromptGuard}
-          hostPicker={
-            !model.isWebClient &&
-            !isBotsSettingsSection(model.activeSectionId) &&
-            shouldShowSettingsHostScopePicker(
-              model.settingsHostScope,
-              model.runtimeEnvironments
-            ) ? (
-              <SettingsHostScopePicker
-                scope={model.settingsHostScope}
-                environments={model.runtimeEnvironments}
-                onChoose={model.setSettingsHostChoice}
-              />
-            ) : null
-          }
+          scrollElement={interactions.contentScrollElement}
+          hostPicker={renderSettingsHeaderHostPicker(context)}
         />
         <div
           ref={interactions.setContentScrollNode}
+          data-settings-active-section={model.activeSectionId}
+          tabIndex={-1}
           className={cn(
-            'min-h-0 flex-1',
+            'min-h-0 flex-1 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
             // Why a stable gutter: pages that start or stop scrolling must not shift sideways.
             view.isFocusedShortcutsPane
               ? 'overflow-hidden'
-              : 'overflow-y-auto scrollbar-sleek [scrollbar-gutter:stable]'
+              : 'settings-content-scroll overflow-y-auto scrollbar-sleek [scrollbar-gutter:stable]'
           )}
         >
           <div
             className={cn(
-              'mx-auto flex w-full flex-col gap-6 px-8 pt-6',
+              'mx-auto flex w-full flex-col px-3 pt-6 sm:px-8',
+              navigation.activePageSectionIds.length > 1 ? 'gap-16' : 'gap-6',
               view.isFocusedShortcutsPane ? 'h-full pb-6' : 'pb-24',
               view.isFocusedSetupGuidePane || view.isWidePluginsPane ? 'max-w-6xl' : 'max-w-[784px]'
             )}
@@ -191,50 +330,13 @@ export function renderSettingsPage(
             ) : (
               <SettingsContentScrollElementProvider value={interactions.contentScrollElement}>
                 <ActiveSettingsSectionProvider value={model.activeSectionId}>
-                  <PickedSettingsHostProvider
-                    value={model.isWebClient ? null : getSettingsHostServerName(model, t)}
-                  >
-                    {renderAgentsSettingsSection(context, t)}
-                    {renderMcpServersSettingsSection(context, t)}
-                    {renderAccountsSettingsSection(context, t)}
-                    {renderOrchestrationSettingsSection(context, t)}
-                    {renderLinearSettingsSection(context, t)}
-                    {renderDesktopCapabilitySettingsSections(context, t)}
-                    {renderOrcaAccountSettingsSection(context, t)}
-                    {renderSetupGuideSettingsSection(context, t)}
-                    {renderGeneralSettingsSection(context, t)}
-                    {renderWorkspaceCleanupSettingsSection(context, t)}
-                    {renderIntegrationsSettingsSection(context, t)}
-                    {renderBotsSettingsSections(context)}
-                    {renderMobileSettingsSection(context, t)}
-                    {renderAutomationsSettingsSection(context, t)}
-                    {renderArtifactsSettingsSection(context, t)}
-                    {renderShareSkillsSettingsSection(context, t)}
-                    {renderSharedLinksSettingsSection(context, t)}
-                    {renderSessionHistorySettingsSection(context, t)}
-                    {renderGitSettingsSection(context, t)}
-                    {renderTasksSettingsSection(context, t)}
-                    {renderTerminalSettingsSection(context, t)}
-                    {renderQuickCommandsSettingsSection(context, t)}
-                    {renderBrowserSettingsSection(context, t)}
-                    {renderMobileEmulatorSettingsSection(context, t)}
-                    {renderFloatingWorkspaceSettingsSection(context, t)}
-                    {renderAppearanceSettingsSection(context, t)}
-                    {renderChatSettingsSection(context)}
-                    {renderInputSettingsSection(context, t)}
-                    {renderNotificationsSettingsSection(context, t)}
-                    {renderShortcutsSettingsSection(context, t)}
-                    {renderStatsSettingsSection(context, t)}
-                    {renderServersSettingsSection(context, t)}
-                    {renderSshSettingsSection(context, t)}
-                    {renderDeveloperPermissionsSettingsSection(context, t)}
-                    {renderPrivacySettingsSection(context, t)}
-                    {renderAdvancedSettingsSection(context, t)}
-                    {renderDevSettingsSection(context, t)}
-                    {renderExperimentalSettingsSection(context, t)}
-                    {renderPluginsSettingsSection(context)}
-                    {renderProjectSettingsSections(context, t)}
-                  </PickedSettingsHostProvider>
+                  <ActiveSettingsPageSectionsProvider value={navigation.activePageSectionIds}>
+                    <PickedSettingsHostProvider
+                      value={model.isWebClient ? null : getSettingsHostServerName(model, t)}
+                    >
+                      <LazyActiveSettingsSections context={context} t={t} />
+                    </PickedSettingsHostProvider>
+                  </ActiveSettingsPageSectionsProvider>
                 </ActiveSettingsSectionProvider>
               </SettingsContentScrollElementProvider>
             )}

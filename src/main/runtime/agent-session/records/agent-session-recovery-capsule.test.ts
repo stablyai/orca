@@ -1,7 +1,8 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as durable from '../../../filesystem/durable-file-write'
 import {
   marker,
   NOW,
@@ -11,7 +12,10 @@ import {
   AgentSessionRecoveryCapsule,
   AGENT_SESSION_RECOVERY_CAPSULE_FILE
 } from './agent-session-recovery-capsule'
-import type { AgentSessionResumeFailureInput } from './agent-session-recovery-capsule-entries'
+import {
+  MAX_FAILURE_FIELD_LENGTH,
+  type AgentSessionResumeFailureInput
+} from './agent-session-recovery-capsule-entries'
 
 let directory: string
 let filePath: string
@@ -24,6 +28,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   await rm(directory, { recursive: true, force: true })
 })
@@ -48,6 +53,56 @@ async function fileFailure(overrides: Partial<AgentSessionResumeFailureInput> = 
 }
 
 describe('durable restart offers', () => {
+  it('keeps a confirmed interruption exactly once when its first durable write fails', async () => {
+    const work = marker()
+    const write = durable.writeTempFileDurable
+    vi.spyOn(durable, 'writeTempFileDurable').mockImplementationOnce(async (...args) => {
+      await write(...args)
+      throw new Error('storage flush failed')
+    })
+    await capsule.record([work], NOW)
+    const reopened = new AgentSessionRecoveryCapsule(directory)
+    expect(await reopened.beginResume([SESSION], 'resume', NOW)).toEqual([work])
+    await reopened.completeResume('resume', [SESSION], NOW)
+    expect(await capsule.list(NOW)).toEqual([])
+    expect(await readdir(directory)).toEqual([AGENT_SESSION_RECOVERY_CAPSULE_FILE])
+  })
+
+  it('refuses a failed write probe without publishing offers or changing existing ones', async () => {
+    await capsule.record([marker({ sessionId: 'existing' })], NOW)
+    const original = await readFile(filePath, 'utf8')
+    const probe = { probeWriteWhile: () => true }
+    expect(await capsule.canRecordForAutomaticContinuation([marker()], NOW, probe)).toBe(true)
+    expect(
+      await capsule.canRecordForAutomaticContinuation([marker()], NOW, {
+        probeWriteWhile: () => false
+      })
+    ).toBe(false)
+    expect(await readFile(filePath, 'utf8')).toBe(original)
+
+    const write = durable.writeTempFileDurable
+    vi.spyOn(durable, 'writeTempFileDurable').mockImplementation(async (...args) => {
+      await write(...args)
+      throw new Error('storage flush failed')
+    })
+    expect(await capsule.canRecordForAutomaticContinuation([marker()], NOW)).toBe(true)
+    expect(await capsule.canRecordForAutomaticContinuation([marker()], NOW, probe)).toBe(false)
+    expect(await readFile(filePath, 'utf8')).toBe(original)
+    expect(await readdir(directory)).toEqual([AGENT_SESSION_RECOVERY_CAPSULE_FILE])
+  })
+
+  it('previews automatic recovery without publishing, replacing a reservation or ignoring unreadable state', async () => {
+    expect(await capsule.canRecordForAutomaticContinuation([marker()], NOW)).toBe(true)
+    expect(await capsule.list(NOW)).toEqual([])
+    await capsule.record([marker()], NOW)
+    await capsule.beginResume([SESSION], 'operation-a', NOW)
+    const next = marker({ recordedAt: NOW + 1, teardownId: 'next' })
+    expect(await capsule.canRecordForAutomaticContinuation([next], NOW + 1)).toBe(false)
+    await writeFile(filePath, 'broken')
+    expect(await capsule.canRecordForAutomaticContinuation([next], NOW + 1)).toBe(false)
+    expect(await readFile(filePath, 'utf8')).toBe('broken')
+  })
+
   it('stores a crash offer in the shape released builds read, and reads it back as a crash', async () => {
     await capsule.record([marker({ trigger: 'crash', teardownId: 'crash:runtime-1' })], NOW)
 
@@ -109,6 +164,17 @@ describe('durable restart offers', () => {
     expect(await capsule.listFailed(NOW)).toEqual([])
     await capsule.rollbackResume('operation-a', NOW)
     expect(await capsule.list(NOW)).toEqual([marker()])
+  })
+
+  it('bounds a failure reason and latest prompt without splitting an emoji at the limit', async () => {
+    const whole = 'x'.repeat(MAX_FAILURE_FIELD_LENGTH - 1)
+    const emojiStraddlingCap = `${whole}\u{1F600}`
+    await capsule.record([marker()], NOW)
+    await fileFailure({ reason: emojiStraddlingCap, latestPrompt: emojiStraddlingCap })
+
+    const [filed] = await capsule.listFailed(NOW)
+    expect(filed?.reason).toBe(whole)
+    expect(filed?.latestPrompt).toBe(whole)
   })
 
   it('forgets a superseded failure only while it is the one that was read', async () => {
@@ -221,6 +287,23 @@ describe('durable restart offers', () => {
 
     await expect(capsule.list(NOW)).rejects.toThrow('duplicate_session')
     expect(await readFile(filePath, 'utf8')).toBe(duplicate)
+  })
+
+  it('serializes concurrent same-instance reads and writes without file-lock retry backoff', async () => {
+    await capsule.record([marker()], NOW)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const [offers, failures, reserved] = await Promise.all([
+        capsule.list(NOW),
+        capsule.listFailed(NOW),
+        capsule.beginResume([SESSION], 'operation-a', NOW)
+      ])
+      expect(offers).toEqual([marker()])
+      expect(failures).toEqual([])
+      expect(reserved).toEqual([marker()])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   // Offers expire only by user action, never TTL or clock drift.

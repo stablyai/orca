@@ -8,6 +8,7 @@ import {
   browserScreencastDialogEvent,
   createBrowserScreencastPageEventHandler
 } from './browser-screencast-cdp-events'
+import { emitCleanFrameAcrossLanes } from './browser-screencast-clean-frame'
 import { runDebuggerCommandWithTimeout } from './browser-screencast-debugger-command'
 import { createBrowserScreencastDeviceMetrics } from './browser-screencast-device-metrics'
 import {
@@ -25,10 +26,8 @@ import {
   getBrowserJavaScriptDialog,
   onBrowserJavaScriptDialogOpened
 } from '../../guest-lifecycle/prompts/browser-javascript-dialogs'
-import {
-  createBrowserScreencastEmulatedViewport,
-  createBrowserScreencastReemulateScheduler
-} from './browser-screencast-emulated-viewport'
+import { createBrowserScreencastEmulatedViewport } from './browser-screencast-emulated-viewport'
+import { createBrowserScreencastReemulateScheduler } from './browser-screencast-reemulate-scheduler'
 import type {
   BrowserScreencastFrameBudget,
   BrowserScreencastLane,
@@ -51,7 +50,7 @@ export async function startBrowserScreencast(
   const dbg = webContents.debugger
   let debuggerLease: ElectronDebuggerLease | null = null
   try {
-    debuggerLease = acquireElectronDebugger(webContents)
+    debuggerLease = acquireElectronDebugger(webContents, { screencast: true })
   } catch {
     throw new BrowserError(
       'browser_error',
@@ -69,6 +68,7 @@ export async function startBrowserScreencast(
   })
   const isClosed = (): boolean => closed
   const isStopping = (): boolean => stopping
+  const isInactive = (): boolean => closed || stopping
   const stopRequested = new AbortController()
   // Each lane encodes the page at its own budget; the stream's own session serves one of them.
   const lanes = new Set<BrowserScreencastLaneController>()
@@ -85,7 +85,7 @@ export async function startBrowserScreencast(
         lane.setViewport(next)
       }
     },
-    reemulate: () => reemulate()
+    reemulate: (source) => reemulateScheduler.reemulate(source)
   })
   let pendingCapture: Promise<unknown> = Promise.resolve()
   const runExclusiveCapture = <T>(capture: () => Promise<T>): Promise<T> => {
@@ -115,6 +115,7 @@ export async function startBrowserScreencast(
       enqueue,
       readZoomFactor,
       applyDeviceMetricsOverride: viewport.applyDeviceMetricsOverride,
+      isDeviceMetricsApplied: viewport.isApplied,
       invalidateDeviceMetrics: deviceMetrics.invalidate,
       runExclusiveCapture,
       observeGuestViewSize: viewport.observeGuestViewSize,
@@ -137,8 +138,6 @@ export async function startBrowserScreencast(
     runDebuggerCommandWithTimeout(method, () =>
       sendGuestCdpCommand(webContents, method, params, sessionId)
     )
-  const rootLaneIsFree = (): boolean =>
-    !Array.from(lanes).some((lane) => lane.cdpSessionId === undefined)
   const openLane = async (
     budget: BrowserScreencastFrameBudget,
     viewers: BrowserScreencastLaneViewers
@@ -148,11 +147,11 @@ export async function startBrowserScreencast(
       if (closed || stopping) {
         throw new BrowserError('browser_error', 'Browser stream ended.')
       }
-      const cdpSessionId = rootLaneIsFree()
-        ? undefined
-        : await attachOrcaPageSession(webContents, (method, params, sessionId) =>
+      const cdpSessionId = [...lanes].some((lane) => lane.cdpSessionId === undefined)
+        ? await attachOrcaPageSession(webContents, (method, params, sessionId) =>
             sendGuestCdpCommand(webContents, method, params, sessionId)
           )
+        : undefined
       if (cdpSessionId !== undefined && (closed || stopping)) {
         // Stop already ended the lanes it knew of; this session would outlive the stream.
         await detachOrcaPageSession(webContents, sendPageCommand, cdpSessionId)
@@ -176,14 +175,17 @@ export async function startBrowserScreencast(
 
   const reemulateScheduler = createBrowserScreencastReemulateScheduler({
     enqueue,
-    isInactive: () => closed || stopping,
+    isInactive,
     invalidateDeviceMetrics: deviceMetrics.invalidate,
+    rollbackPendingViewport: viewport.rollbackPendingRequest,
     applyDeviceMetrics: (applyOpts) =>
       runExclusiveCapture(() => viewport.applyDeviceMetricsOverride(applyOpts)),
     getActiveLanes: () => Array.from(lanes).filter((lane) => !lane.isStopped())
   })
-  const reemulate = reemulateScheduler.reemulate
 
+  const stopWatchingHostScale = options.watchHostDeviceScaleFactor?.(
+    () => void reemulateScheduler.reemulate('clamp').catch(() => {})
+  )
   const firstLane = createLane(undefined, options, {
     onFrame: options.onFrame,
     isViewerBacklogged: options.isViewerBacklogged
@@ -227,6 +229,7 @@ export async function startBrowserScreencast(
       return
     }
     closed = true
+    reemulateScheduler.dispose()
     for (const lane of Array.from(lanes)) {
       lane.close()
     }
@@ -234,9 +237,12 @@ export async function startBrowserScreencast(
     dbg.removeListener('detach', handleDetach as never)
     deviceMetrics.dispose()
     stopWatchingDialogs()
+    stopWatchingHostScale?.()
     debuggerLease?.release()
     debuggerLease = null
-    resolveDone()
+    // Release after the debugger lease and wait for preset restoration before allowing a replacement stream.
+    const hostReleased = viewport.releaseHostViewport()
+    void (hostReleased ? hostReleased.finally(resolveDone) : resolveDone())
   }
 
   const handleDetach = (): void => {
@@ -274,6 +280,7 @@ export async function startBrowserScreencast(
       await deviceMetrics.clear().catch(() => {})
     }
     finish()
+    await done
     throw new BrowserError(
       'browser_error',
       error instanceof Error ? error.message : 'Failed to start browser screencast.'
@@ -282,28 +289,24 @@ export async function startBrowserScreencast(
 
   return {
     updateViewport: (requested: BrowserScreencastViewport) => {
-      if (closed || stopping) {
+      if (isInactive()) {
         return Promise.resolve()
       }
       viewport.request(requested)
-      return reemulate()
+      return reemulateScheduler.reemulate('viewer')
     },
     isViewportApplied: viewport.isApplied,
-    emitCleanFrame: (cleanMark) => {
-      if (!closed && !stopping) {
-        for (const lane of lanes) {
-          void lane.emitCleanFrame(cleanMark).catch(() => {})
-        }
-      }
-    },
+    emitCleanFrame: (cleanMark, cleanOptions) =>
+      emitCleanFrameAcrossLanes(lanes, isInactive, stopRequested.signal, cleanMark, cleanOptions),
     firstLane: firstLane.handle,
     openLane,
     stop: () => {
-      if (closed || stopping) {
+      if (isInactive()) {
         return
       }
       stopping = true
       stopRequested.abort()
+      reemulateScheduler.dispose()
       for (const lane of Array.from(lanes)) {
         lane.handle.stop()
       }

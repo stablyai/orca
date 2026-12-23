@@ -110,7 +110,7 @@ export class AcpRelayItemContinuation implements ProviderRelayItemContinuation {
       this.seen.add(key)
       this.started.add(update.sessionId)
     }
-    return { key, start: start || full, end: false }
+    return { key, start, end: false }
   }
 
   rekey(line: string, tag: string): string {

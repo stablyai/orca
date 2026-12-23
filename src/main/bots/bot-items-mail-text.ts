@@ -18,6 +18,10 @@ import {
 } from '../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { statusOf } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
+import { BOT_ITEM_WAITING_CHECK_BACK_WHY } from './bot-item-waiting-check-back'
+
+const REASK_GUIDANCE =
+  "A new set replaces earlier unanswered questions: if any still matter, re-ask only those with one short `--comment` line saying what you took from the answers — don't re-ask answered ones."
 
 const STATUS_WORDS: Record<BotItemStatus, string> = {
   planned: 'Planned',
@@ -64,7 +68,7 @@ export function botItemChangeMail(
   const who =
     actor?.kind === 'owner'
       ? actor.person
-        ? `Your owner's teammate ${actor.person.name}`
+        ? inlineUntrusted(actor.person.name, 120) || 'Your owner'
         : 'Your owner'
       : actor?.kind === 'bot'
         ? actor.botId === lead?.item.ownerBotId
@@ -86,6 +90,13 @@ export function botItemChangeMail(
   // The mail carries every comment's images in order, so each comment's [Image #N] counts past the last's.
   let imagesBefore = 0
   const body = lines.map(({ event, item, what }) => {
+    if (isWaitingCheckBack(event)) {
+      const note = str(event.data.note)
+      const waited = note
+        ? `Item ${item.number} has waited 3 days on '${inlineUntrusted(note, 400)}' with nothing set to wake you.`
+        : `Item ${item.number} has waited 3 days with nothing set to wake you.`
+      return `- ${waited} Check it, then set a wait, move it, or close it. (event ${botItemEventId(event.id)})`
+    }
     const said = event.kind === 'commented' ? commentWords(event, imagesBefore) : ''
     imagesBefore += event.kind === 'commented' ? botItemCommentImages(event.data).length : 0
     return `- ${itemName(item)}: ${what} (event ${botItemEventId(event.id)})${said}`
@@ -122,13 +133,11 @@ export function botItemChangeMail(
       ? 'This item is currently assigned to your owner; stay silent unless they asked you to act.'
       : null,
     answered
-      ? `${who} answered your question, and the item is In progress again: carry on with that answer. A new set of questions replaces any earlier ones still unanswered, so include an earlier question again only if it still matters.`
+      ? `${who} answered your question, and the item is In progress again: carry on with that answer. ${REASK_GUIDANCE}`
       : null,
-    replied
-      ? `${who} replied on the item, so it moved to In progress. A new set of questions replaces any earlier ones still unanswered, so include an earlier question again only if it still matters.`
-      : null,
+    replied ? `${who} replied on the item, so it moved to In progress. ${REASK_GUIDANCE}` : null,
     tos.some(isClosed)
-      ? 'If something linked to a closed item is still running, stop or redirect it.'
+      ? 'If work on a closed item is still running, stop or redirect it. Any recurring automation stays on.'
       : null,
     tos.includes('waiting')
       ? "A Waiting item waits on what its note says: leave it until that happens, and don't start work on it."
@@ -168,9 +177,9 @@ function skippedNote(skipped: unknown): string {
   const named = questions.map((question) => `"${quoted(inlineUntrusted(question))}"`).join(', ')
   const closed =
     questions.length === 1
-      ? `this question is closed unanswered: ${named}. If it still matters`
-      : `these questions are closed unanswered: ${named}. If one still matters`
-  return `\n  [Orca: they skipped the rest of that set, so ${closed}, ask it again in a new set.]`
+      ? `this question is closed unanswered: ${named}. If it still matters, re-ask only it`
+      : `these questions are closed unanswered: ${named}. If any still matter, re-ask only those`
+  return `\n  [Orca: they skipped the rest of that set, so ${closed} with one short --comment line saying what you took from the answers — don't re-ask answered ones.]`
 }
 
 const quoted = (text: string): string => text.replaceAll('"', '\\"')
@@ -239,7 +248,11 @@ export function botItemMailWithoutExpiredImages(
 function changeWords(event: BotItemEventRecord): string | null {
   switch (event.kind) {
     case 'commented':
-      return isAnswer(event) ? `answered your question ${str(event.data.answers)}` : 'commented'
+      return isWaitingCheckBack(event)
+        ? 'checked back'
+        : isAnswer(event)
+          ? `answered your question ${str(event.data.answers)}`
+          : 'commented'
     case 'status': {
       const note = str(event.data.note)
       const words = statusWords(statusOf(event.data.from), statusOf(event.data.to))
@@ -284,6 +297,15 @@ export function botItemRequestMail(item: {
 /** The owner's comment naming the question it replies to: written while the bot asked. */
 function isAnswer(event: BotItemEventRecord): boolean {
   return event.kind === 'commented' && typeof event.data.answers === 'string'
+}
+
+/** Orca's 3-day check-back on a note-only Waiting item. */
+function isWaitingCheckBack(event: BotItemEventRecord): boolean {
+  return (
+    event.kind === 'commented' &&
+    event.actor.kind === 'orca' &&
+    event.actor.why === BOT_ITEM_WAITING_CHECK_BACK_WHY
+  )
 }
 
 function str(value: unknown): string | null {

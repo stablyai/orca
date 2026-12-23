@@ -21,7 +21,7 @@ export async function buildCli({
   outDir = 'out',
   check = runTypecheckProjects,
   execute = runProcess,
-  compiler = process.env.ORCA_CLI_BUILD_COMPILER ?? 'bun',
+  compiler = process.env.ORCA_CLI_BUILD_COMPILER ?? (supportsTsrs() ? 'tsrs' : 'bun'),
   resolveBunExecutable = resolveTypecheckBunExecutable
 } = {}) {
   if (compiler !== 'bun' && compiler !== 'tsrs') {
@@ -41,7 +41,7 @@ export async function buildCli({
     const manifest = createRequire(join(root, 'package.json')).resolve('tsrs/package.json')
     const result = await execute({
       program: process.execPath,
-      args: [join(dirname(manifest), 'bin', 'tsrs'), ...emitArguments, '--noEmitOnError'],
+      args: [join(dirname(manifest), 'bin', 'tsrs'), '--fast', ...emitArguments, '--noEmitOnError'],
       cwd: root,
       stdio: 'inherit',
       timeoutMs: null

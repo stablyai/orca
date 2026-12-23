@@ -104,6 +104,9 @@ export type KeybindingActionId =
   | 'editor.copyContext'
   | 'editor.previousChange'
   | 'editor.nextChange'
+  | 'editor.navigateBack'
+  | 'editor.navigateForward'
+  | 'editor.goToSymbolInWorkspace'
   | 'editor.addReviewNote'
   | 'sourceControl.sendReviewNotes'
   | 'fileExplorer.undo'
@@ -206,6 +209,12 @@ export type KeybindingInput = {
   metaKey?: boolean
   ctrlKey?: boolean
   shiftKey?: boolean
+  altGraph?: boolean
+  getModifierState?: (key: 'AltGraph') => boolean
+  // IME ownership; React events nest it in nativeEvent. Composing keydowns never match by physical key.
+  isComposing?: boolean
+  keyCode?: number
+  nativeEvent?: { isComposing?: boolean; keyCode?: number }
   // Set only by the double-tap detector; always a physical token (never 'Mod').
   doubleTapModifier?: PhysicalModifierToken
 }

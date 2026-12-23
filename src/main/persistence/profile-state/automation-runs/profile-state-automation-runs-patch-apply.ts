@@ -45,6 +45,8 @@ export type PreparedAutomationRunsPatch = {
   readonly kind: 'patch'
   readonly changed: boolean
   readonly deletes: readonly string[]
+  /** Set when one run is deleted without re-append so surviving tail ordinals shift in one SQL UPDATE. */
+  readonly singleDeletedOrdinal?: number
   readonly updates: readonly UpdatedRunRow[]
   readonly shiftedOrdinals: readonly ShiftedRunOrdinal[]
   readonly inserts: readonly UpdatedRunRow[]
@@ -237,6 +239,13 @@ export function applyProfileStateAutomationRunsPatch(
       remove.run(id)
     }
   }
+  if (preparation.singleDeletedOrdinal !== undefined && preparation.shiftedOrdinals.length > 0) {
+    db.prepare(
+      `UPDATE ${PROFILE_STATE_AUTOMATION_RUNS_TABLE}
+       SET ordinal = ordinal - 1, revision = ?, updated_at = ?
+       WHERE ordinal > ?`
+    ).run(nextRevision, now, preparation.singleDeletedOrdinal)
+  }
   if (preparation.updates.length > 0) {
     const updateRow = db.prepare(
       `UPDATE ${PROFILE_STATE_AUTOMATION_RUNS_TABLE}
@@ -247,7 +256,7 @@ export function applyProfileStateAutomationRunsPatch(
       updateRow.run(row.ordinal, row.payload, row.contentHash, nextRevision, now, row.id)
     }
   }
-  if (preparation.shiftedOrdinals.length > 0) {
+  if (preparation.singleDeletedOrdinal === undefined && preparation.shiftedOrdinals.length > 0) {
     const updateOrdinal = db.prepare(
       `UPDATE ${PROFILE_STATE_AUTOMATION_RUNS_TABLE}
        SET ordinal = ?, revision = ?, updated_at = ?

@@ -1,4 +1,6 @@
+import { readAgentHookAdmissionPhase } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
 import { preModeChatGetsFullAccess } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { StructuredAgentSessionRuntimeDeps } from '../installation/structured-agent-session-runtime-contract'
@@ -12,14 +14,28 @@ export function structuredAgentSettingGates(
 ): Pick<
   StructuredAgentSessionRuntimeDeps,
   | 'resolveAgentFullAccess'
-  | 'piManagedExtensionsEnabled'
+  | 'nativeChatClaudeArtifactTool'
+  | 'nativeChatBackgroundCompaction'
+  | 'piExtensionPolicy'
   | 'nativeChatPromptSuggestions'
   | 'sharedCodexServers'
 > {
   return {
     resolveAgentFullAccess: (agent) =>
       isTuiAgent(agent) && preModeChatGetsFullAccess(agent, getSettings(), process.platform),
-    piManagedExtensionsEnabled: () => isAgentStatusHooksEnabledForAgent(getSettings(), 'pi'),
+    nativeChatClaudeArtifactTool: () => getSettings().nativeChatClaudeArtifactTool === true,
+    nativeChatBackgroundCompaction: () => getSettings().nativeChatBackgroundCompaction === true,
+    piExtensionPolicy: () => {
+      if (pendingAgentHookBirthProof()) {
+        return { managed: false, rosterFallback: true }
+      }
+      const settings = getSettings()
+      const phase = readAgentHookAdmissionPhase(settings)
+      return {
+        managed: phase !== 'waiting' && isAgentStatusHooksEnabledForAgent(settings, 'pi'),
+        rosterFallback: phase !== null
+      }
+    },
     nativeChatPromptSuggestions: () => nativeChatShowsPromptSuggestions(getSettings()),
     // Offered for this computer's chats only: a remote or WSL server runs plain Node, not Electron.
     sharedCodexServers: () =>

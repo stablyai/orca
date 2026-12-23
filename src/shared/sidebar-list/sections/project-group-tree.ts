@@ -28,6 +28,13 @@ export type ProjectGroupTreeVisitor<V extends GroupedProjectEntry> = {
   projects: (entries: [string, V][], depth: number) => void
 }
 
+/** Sibling groups in sidebar order. */
+export const compareProjectGroups = (left: ProjectGroup, right: ProjectGroup): number =>
+  left.tabOrder - right.tabOrder ||
+  compareSidebarText(left.name, right.name) ||
+  compareCodePoints(left.executionHostId ?? '', right.executionHostId ?? '') ||
+  compareCodePoints(left.id, right.id)
+
 export function walkProjectGroupTree<V extends GroupedProjectEntry>(
   args: {
     entries: readonly [string, V][]
@@ -86,23 +93,26 @@ export function walkProjectGroupTree<V extends GroupedProjectEntry>(
     childGroupsByParentId.set(parentId, children)
   }
   for (const groups of childGroupsByParentId.values()) {
-    groups.sort(
-      (left, right) =>
-        left.tabOrder - right.tabOrder ||
-        compareSidebarText(left.name, right.name) ||
-        compareCodePoints(left.executionHostId ?? '', right.executionHostId ?? '') ||
-        compareCodePoints(left.id, right.id)
-    )
+    groups.sort(compareProjectGroups)
   }
 
+  const subtreeCountByGroupId = new Map<string, number>()
   const getProjectGroupSubtreeCount = (groupId: string): number => {
+    const cached = subtreeCountByGroupId.get(groupId)
+    if (cached !== undefined) {
+      return cached
+    }
+    // Seed before recursing so a malformed parent cycle cannot loop forever.
+    subtreeCountByGroupId.set(groupId, 0)
     const directCount = groupByProjectGroupId.get(groupId)?.length ?? 0
     const folderWorkspaceCount = folderCountByGroupId.get(groupId) ?? 0
     const children = childGroupsByParentId.get(groupId) ?? []
-    return children.reduce(
+    const total = children.reduce(
       (count, child) => count + getProjectGroupSubtreeCount(child.id),
       directCount + folderWorkspaceCount
     )
+    subtreeCountByGroupId.set(groupId, total)
+    return total
   }
 
   const walkProjectGroup = (projectGroup: ProjectGroup, depth: number): void => {

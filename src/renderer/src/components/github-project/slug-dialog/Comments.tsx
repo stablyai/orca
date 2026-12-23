@@ -1,14 +1,13 @@
+import { useCommentField } from '@/components/diff-comments/use-comment-field'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import React, { useState } from 'react'
 import { Send } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
+import { gitHubEmojiMarkdown } from '@/components/github/github-emoji-shortcodes'
 import { gitHubSlugApiForTarget } from '@/runtime/repository-github/github-slug-owner-api'
-import {
-  getCommentBodySubmitState,
-  hasBoundedCommentBodyText
-} from '@/lib/source-control/review/comments/comment-body-submit-state'
+import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
@@ -129,6 +128,10 @@ function CommentRow({
           <textarea
             autoFocus
             disabled={saving}
+            aria-label={t(
+              'auto.components.github.project.slug.dialog.Comments.editCommentLabel',
+              'Edit comment'
+            )}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             className="min-h-[80px] w-full rounded border border-border/50 bg-background p-2 text-sm"
@@ -155,7 +158,7 @@ function CommentRow({
           </div>
         </div>
       ) : (
-        <CommentMarkdown content={comment.body} />
+        <CommentMarkdown content={comment.body} extension={gitHubEmojiMarkdown} />
       )}
     </div>
   )
@@ -179,34 +182,30 @@ export function NewCommentForm({
   const t = useTranslate()
   const [draft, setDraft] = useState('')
   const [submitting, setSubmitting] = useState(false)
-  const canSubmitComment = hasBoundedCommentBodyText(draft)
+  const field = useCommentField(draft)
+  const draftLabel = t(
+    'auto.components.github.project.slug.dialog.Comments.1c95937c8b',
+    'Write a comment…'
+  )
   return (
     <div className="flex flex-col gap-2">
       <textarea
+        {...field.props}
         value={draft}
+        disabled={submitting}
         onChange={(e) => setDraft(e.target.value)}
-        placeholder={t(
-          'auto.components.github.project.slug.dialog.Comments.1c95937c8b',
-          'Write a comment…'
-        )}
-        className="min-h-[80px] w-full rounded border border-border/50 bg-background p-2 text-sm"
+        aria-label={draftLabel}
+        placeholder={draftLabel}
+        className="aria-invalid:ring-1 aria-invalid:ring-destructive aria-invalid:border-destructive min-h-[80px] w-full rounded border border-border/50 bg-background p-2 text-sm"
       />
+      {field.hint}
       <div className="flex justify-end">
         <Button
           size="sm"
-          disabled={!canSubmitComment || submitting}
+          disabled={!field.canSubmit || submitting}
           onClick={async () => {
             const bodyState = getCommentBodySubmitState(draft)
-            if (bodyState.status === 'empty') {
-              return
-            }
-            if (bodyState.status === 'too-large-leading-whitespace') {
-              toast.error(
-                t(
-                  'auto.components.github.project.slug.dialog.Comments.commentTooLarge',
-                  'Comment is too large to submit safely.'
-                )
-              )
+            if (bodyState.status !== 'ready') {
               return
             }
             setSubmitting(true)

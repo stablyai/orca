@@ -5,12 +5,11 @@ export function isBunVirtualPath(scriptPath: string | undefined): boolean {
   return typeof scriptPath === 'string' && BUN_VIRTUAL_PATH_RE.test(scriptPath)
 }
 
+declare const Bun: { main?: unknown } | undefined
+
 function readBunMain(): string | undefined {
-  const bun: unknown = Object.getOwnPropertyDescriptor(globalThis, 'Bun')?.value
-  if (typeof bun === 'object' && bun !== null && 'main' in bun && typeof bun.main === 'string') {
-    return bun.main
-  }
-  return undefined
+  // oxlint-disable-next-line unicorn/no-typeof-undefined -- Bun is an optional runtime global; direct comparison throws ReferenceError in Node/Electron.
+  return typeof Bun !== 'undefined' && typeof Bun.main === 'string' ? Bun.main : undefined
 }
 
 /** True when running inside a `bun build --compile` standalone binary (virtual `/$bunfs/` or `B:/~BUN/` entry). */
@@ -22,6 +21,13 @@ export function isBunCompiledExecutable(scriptPath?: string): boolean {
     return isBunVirtualPath(scriptPath)
   }
   return isBunVirtualPath(process.argv[1]) || isBunVirtualPath(readBunMain())
+}
+
+declare const __ORCA_BUN_AOT__: boolean | undefined
+
+/** True when running inside a Bun `--compile --aot` native executable (where `BUN_BE_BUN=1` is unavailable). */
+export function isBunAotExecutable(): boolean {
+  return isBunCompiledExecutable() && typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__
 }
 
 /**

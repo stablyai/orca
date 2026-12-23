@@ -1,5 +1,6 @@
 // Whether an agent is shared, read from both kinds of sharing: teammates who use it, and its copy link.
 import type { BotShare } from '../../../../../shared/bots/bot-team-shares'
+import { botAccountDisplayName } from '../../../../../shared/bots/bot-home-of'
 import type { BotShareLink } from '../sharing/use-bot-share-link'
 
 export type BotSharingState = {
@@ -17,7 +18,7 @@ export function botSharingState(
     teammates: (shares ?? []).flatMap((share) =>
       share.kind === 'account' && share.declinedAt !== undefined
         ? []
-        : [share.kind === 'account' ? (share.name ?? share.email) : share.email]
+        : [botAccountDisplayName(share) ?? share.email]
     ),
     link: link === undefined ? undefined : link !== null
   }

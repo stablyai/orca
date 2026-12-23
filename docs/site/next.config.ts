@@ -7,12 +7,25 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: process.cwd()
   },
+  async redirects() {
+    return [
+      {
+        source: '/docs/index',
+        destination: '/docs',
+        permanent: true
+      }
+    ]
+  },
   async headers() {
     const media = 'public, max-age=2592000, stale-while-revalidate=86400'
     return [
       {
         source: '/docs/:path*(png|jpg|jpeg|webp|avif|svg|ico)',
         headers: [{ key: 'Cache-Control', value: media }]
+      },
+      {
+        source: '/docs/oauth/client-metadata.json',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=300' }]
       }
     ]
   }

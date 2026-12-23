@@ -26,19 +26,48 @@ import {
   verifyRegistrationRemovedFromGit
 } from './missing-worktree-registration-removal'
 
-const BENIGN_RMDIR_CODES = new Set([
-  'ENOENT',
-  'ENOTDIR',
-  'ENOTEMPTY',
-  'EEXIST',
-  'EACCES',
-  'EPERM',
-  'EBUSY'
-])
+const RMDIR_REMAINS_CODES = new Set(['ENOTEMPTY', 'EEXIST', 'EACCES', 'EPERM', 'EBUSY'])
+
+export type EmptyHostDirectoryRemovalResult =
+  | 'absent'
+  | 'removed'
+  | 'not-directory'
+  | 'remains'
+  | 'skipped'
 
 /** Malformed worktree registrations ending in `.git` must keep their repair/prune refusal. */
 export function isGitFileWorktreePath(worktreePath: string): boolean {
   return worktreePath.split(/[\\/]/).at(-1) === '.git'
+}
+
+/** Capture host marker presence and root `dev:ino` right before `git worktree remove`. */
+export async function captureHostPreGitRemoveState(
+  targetPath: string,
+  options: GitWorktreeExecOptions = {}
+): Promise<{ hadMarker: boolean; expectedRoot?: string }> {
+  if (options.wslDistro || parseWslPath(targetPath)) {
+    return { hadMarker: false }
+  }
+  const [hadMarker, expectedRoot] = await Promise.all([
+    lstat(join(targetPath, '.git')).then(
+      () => true,
+      (error: unknown) => {
+        const code = getErrorCode(error)
+        return code !== 'ENOENT' && code !== 'ENOTDIR'
+      }
+    ),
+    lstat(targetPath, { bigint: true }).then(
+      (entry) =>
+        entry.isDirectory() &&
+        !entry.isSymbolicLink() &&
+        entry.dev !== undefined &&
+        entry.ino !== undefined
+          ? `${entry.dev}:${entry.ino}`
+          : undefined,
+      () => undefined
+    )
+  ])
+  return expectedRoot ? { hadMarker, expectedRoot } : { hadMarker }
 }
 
 /** True when the linked worktree's admin directory stores initialized submodule repositories. */
@@ -68,10 +97,10 @@ export async function hasLinkedWorktreeSubmoduleStore(
 export async function tryRemoveEmptyHostDirectory(
   worktreePath: string,
   options: GitWorktreeExecOptions = {}
-): Promise<void> {
+): Promise<EmptyHostDirectoryRemovalResult> {
   throwIfSignalAborted(options.signal)
   if (options.wslDistro || parseWslPath(worktreePath)) {
-    return
+    return 'skipped'
   }
   let entry
   try {
@@ -79,29 +108,46 @@ export async function tryRemoveEmptyHostDirectory(
   } catch (error) {
     const code = getErrorCode(error)
     if (code === 'ENOENT' || code === 'ENOTDIR') {
-      return
+      return 'absent'
     }
     throw error
   }
   // Never touch symlinks or non-directories; rmdir only removes an empty real directory.
   if (!entry.isDirectory() || entry.isSymbolicLink()) {
-    return
+    return 'not-directory'
   }
   throwIfSignalAborted(options.signal)
   try {
     // Await the single non-cancellable rmdir through settlement so cancellation never releases a gate mid-write.
     await removeHostEmptyDirectory(worktreePath)
+    return 'removed'
   } catch (error) {
     const code = getErrorCode(error)
+    if (code === 'ENOENT' || code === 'ENOTDIR') {
+      try {
+        const after = await waitForPromiseWithSignal(lstat(worktreePath), options.signal)
+        return after.isDirectory() && !after.isSymbolicLink() ? 'remains' : 'not-directory'
+      } catch (statError) {
+        const statCode = getErrorCode(statError)
+        if (statCode === 'ENOENT' || statCode === 'ENOTDIR') {
+          return 'absent'
+        }
+        throw statError
+      }
+    }
     // Leave any non-empty, replaced, or inaccessible folder untouched on disk; never recursively delete unverified files.
-    if (code && BENIGN_RMDIR_CODES.has(code)) {
-      return
+    if (code && RMDIR_REMAINS_CODES.has(code)) {
+      return 'remains'
     }
     throw error
   }
 }
 
-export type PrunableWorktreeRemovalOutcome = 'removed' | 'unregistered' | 'has-marker'
+export type PrunableWorktreeRemovalOutcome =
+  | 'removed'
+  | 'unregistered'
+  | 'has-marker'
+  | 'directory-remains'
 
 /**
  * Unregisters one dead worktree whose `.git` link is gone so `git worktree remove` cannot validate it.
@@ -111,7 +157,7 @@ export type PrunableWorktreeRemovalOutcome = 'removed' | 'unregistered' | 'has-m
 export async function removePrunableWorktreeRegistration(
   repoPath: string,
   worktreePath: string,
-  options: GitWorktreeExecOptions & { force?: boolean } = {}
+  options: GitWorktreeExecOptions & { force?: boolean; requireDirectoryRemoved?: boolean } = {}
 ): Promise<PrunableWorktreeRemovalOutcome> {
   if (isGitFileWorktreePath(worktreePath)) {
     return 'has-marker'
@@ -134,7 +180,14 @@ export async function removePrunableWorktreeRegistration(
     return 'has-marker'
   }
 
-  await tryRemoveEmptyHostDirectory(worktreePath, options)
+  const directoryState = await tryRemoveEmptyHostDirectory(worktreePath, options)
+  if (
+    options.requireDirectoryRemoved &&
+    directoryState !== 'absent' &&
+    directoryState !== 'removed'
+  ) {
+    return 'directory-remains'
+  }
 
   const assertMarkerStillAbsent = async (): Promise<void> => {
     const markerAfter = await waitForPromiseWithSignal(
@@ -198,15 +251,26 @@ export async function tryRecoverMissingGitLinkRemovalError(args: {
   originalError: unknown
   options: GitWorktreeExecOptions & { force?: boolean }
   beforeCheckoutDelete?: () => Promise<void>
+  requireDirectoryRemoved?: boolean
 }): Promise<boolean> {
-  const { repoPath, targetPath, originalError, options, beforeCheckoutDelete } = args
+  const {
+    repoPath,
+    targetPath,
+    originalError,
+    options,
+    beforeCheckoutDelete,
+    requireDirectoryRemoved = false
+  } = args
   if (options.signal?.aborted || isGitFileWorktreePath(targetPath)) {
     return false
   }
   try {
     if (await isCheckoutMissingGitLink(targetPath, options)) {
       await beforeCheckoutDelete?.()
-      const outcome = await removePrunableWorktreeRegistration(repoPath, targetPath, options)
+      const outcome = await removePrunableWorktreeRegistration(repoPath, targetPath, {
+        ...options,
+        requireDirectoryRemoved
+      })
       if (outcome === 'removed') {
         return true
       }

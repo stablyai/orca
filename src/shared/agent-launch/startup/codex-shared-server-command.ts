@@ -1,3 +1,5 @@
+import { agentArgOptionTokens } from '../../agent-session/options/launch/agent-session-option-agent-args'
+
 // Mirror tui/src/daemon_startup.rs exclusion conservatively: all -c/--enable/--disable skip warnings, avoiding false positives.
 const EMBEDDED_FLAGS: ReadonlySet<string> = new Set([
   '--no-daemon',
@@ -77,8 +79,12 @@ export function codexCommandLineJoinsSharedServer(commandLine: string): boolean 
   if (programIndex === -1) {
     return false
   }
-  const args = words.slice(programIndex + 1)
-  if (args.some(isEmbeddedFlag)) {
+  const allArgs = words.slice(programIndex + 1)
+  // Why stop at `--`: clap reads words after `--` as prompt text, never flags or subcommands.
+  const args = agentArgOptionTokens(allArgs)
+  // Why: ps drops quotes, so a `--` after a prompt or value may be inside it (`"fix -- it" --no-daemon`).
+  const separatorIsCertain = args.every((word) => VALUELESS_FLAGS.has(word))
+  if (!separatorIsCertain && allArgs.some(isEmbeddedFlag)) {
     return false
   }
   // Why only the first positional: clap reads a subcommand there, and later words are prompt text.

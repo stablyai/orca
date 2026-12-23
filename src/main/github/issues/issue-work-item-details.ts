@@ -1,8 +1,4 @@
-import {
-  GITHUB_BODY_MEDIA_TYPE,
-  githubBodyImageUrls,
-  removeFailedGitHubBodyHtml
-} from '../attachments/body-image-urls'
+import { GITHUB_BODY_MEDIA_TYPE, githubBodyImageUrls } from '../attachments/body-image-urls'
 import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import type {
   GitHubIssueTimelineItem,
@@ -11,6 +7,7 @@ import type {
 import type { GitHubAssignableUser } from '../../../shared/github/pull-requests/pull-request-types'
 import {
   ISSUE_DETAILS_QUERY,
+  issueDetailsErrors,
   issueItemSchema,
   type GraphQLIssueDetailsResponse
 } from './issue-details-query'
@@ -26,7 +23,7 @@ import {
 
 import { githubHostExecOptions } from '../repositories/github-repository-host'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../shared/github/repositories/repository-identity'
-import { getIssueTimelineItems } from './issue-timeline'
+import { getIssueTimelineItems, withIssueClosers } from './issue-timeline'
 import { readViewerLogin } from '../client/fetch/authenticated-viewer'
 import { viewerAuthorship } from '../../source-control/comment-viewer-authorship'
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../api/rate-limit'
@@ -34,6 +31,8 @@ import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../api/r
 export type CollapsedIssueDetails = {
   item?: MainWorkItem
   body: string
+  bodyUnavailable?: boolean
+  commentsLoaded?: boolean
   bodyImageUrls?: Record<string, string>
   comments: PRComment[]
   assignees: string[]
@@ -63,6 +62,9 @@ export async function getIssueDetailsViaGraphQL(
   }
   try {
     noteRepositoryRateLimitSpend(repository, 'graphql', 1, ghOptions)
+    const timelinePromise = getIssueTimelineItems(repository, issueNumber, ghOptions, fresh)
+    // Attach a handler immediately so early returns never emit an unhandled rejection; fresh still awaits timelinePromise.
+    const safeTimelinePromise = timelinePromise.catch((): GitHubIssueTimelineItem[] => [])
     let stdout: string
     let rejected = false
     try {
@@ -88,7 +90,7 @@ export async function getIssueDetailsViaGraphQL(
       rejected = true
     }
     const parsed: GraphQLIssueDetailsResponse = JSON.parse(stdout)
-    const errors = removeFailedGitHubBodyHtml(parsed.data, parsed.errors)
+    const errors = issueDetailsErrors(parsed)
     if (errors?.length || (rejected && !parsed.errors?.length)) {
       return null
     }
@@ -163,12 +165,23 @@ export async function getIssueDetailsViaGraphQL(
       assignees: assigneeUsers.map((assignee) => assignee.login),
       assigneeUsers,
       participants,
-      timelineItems: await getIssueTimelineItems(repository, issueNumber, ghOptions, fresh)
+      timelineItems: withIssueClosers(
+        await (fresh ? timelinePromise : safeTimelinePromise),
+        issue.timelineItems?.nodes ?? []
+      )
     }
     return details
   } catch {
     return null
   }
+}
+
+const UNREAD_ISSUE_CONTENT = {
+  body: '',
+  bodyUnavailable: true,
+  comments: [],
+  assignees: [],
+  timelineItems: []
 }
 
 export async function getIssueBodyAndComments(
@@ -178,9 +191,7 @@ export async function getIssueBodyAndComments(
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
   fresh = false
-): Promise<
-  Pick<CollapsedIssueDetails, 'body' | 'bodyImageUrls' | 'comments' | 'assignees' | 'timelineItems'>
-> {
+): Promise<Omit<CollapsedIssueDetails, 'item' | 'assigneeUsers' | 'participants'>> {
   const ghOptions = {
     ...ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions)),
     ...githubHostExecOptions(repository)
@@ -188,10 +199,7 @@ export async function getIssueBodyAndComments(
   try {
     if (repository) {
       if (repositoryRateLimitGuard(repository, 'core', ghOptions).blocked) {
-        if (fresh) {
-          throw new Error('GitHub details unavailable')
-        }
-        return { body: '', comments: [], assignees: [], timelineItems: [] }
+        throw new Error('GitHub details unavailable')
       }
       noteRepositoryRateLimitSpend(repository, 'core', 3, ghOptions)
       const [issueResult, commentsResult, timelineItems, viewerLogin] = await Promise.all([
@@ -203,7 +211,7 @@ export async function getIssueBodyAndComments(
             `repos/${repository.owner}/${repository.repo}/issues/${issueNumber}`
           ],
           ghOptions
-        ),
+        ).catch((error: unknown) => (fresh ? Promise.reject(error) : null)),
         ghExecFileAsync(
           [
             'api',
@@ -221,7 +229,7 @@ export async function getIssueBodyAndComments(
         body?: string | null
         body_html?: unknown
         assignees?: { login: string }[]
-      } = JSON.parse(issueResult.stdout)
+      } = issueResult ? JSON.parse(issueResult.stdout) : {}
       type RESTComment = {
         id: number
         user: { login: string; avatar_url: string; type?: string } | null
@@ -248,18 +256,18 @@ export async function getIssueBodyAndComments(
           ...viewerAuthorship(comment.user?.login, viewerLogin)
         }))
       )
-      const details = {
+      return {
         body: issue.body ?? '',
+        ...(issueResult ? {} : { bodyUnavailable: true, commentsLoaded: true }),
         bodyImageUrls: await githubBodyImageUrls(issue.body, issue.body_html),
         comments,
         assignees: (issue.assignees ?? []).map((assignee) => assignee.login),
         timelineItems
       }
-      return details
     }
     if (connectionId) {
       // A connection-backed lookup must not use ambient local GH_REPO/GH_HOST.
-      return { body: '', comments: [], assignees: [], timelineItems: [] }
+      return UNREAD_ISSUE_CONTENT
     }
     const { stdout } = await ghExecFileAsync(
       ['issue', 'view', String(issueNumber), '--json', 'body,comments,assignees'],
@@ -295,6 +303,6 @@ export async function getIssueBodyAndComments(
     if (fresh) {
       throw error
     }
-    return { body: '', comments: [], assignees: [], timelineItems: [] }
+    return UNREAD_ISSUE_CONTENT
   }
 }

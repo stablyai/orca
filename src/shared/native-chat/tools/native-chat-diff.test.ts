@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { diffFromToolCall } from './native-chat-diff'
+import { diffFromText, diffFromToolCall } from './native-chat-diff'
+
+const NO_NEWLINE = '\\ No newline at end of file'
 
 describe('diffFromToolCall', () => {
   it('shows the second file header of a multi-file change as a header, not as changed lines', () => {
@@ -23,18 +25,28 @@ describe('diffFromToolCall', () => {
     ])
   })
 
-  it('shows the header of an added file with raw content after an update as a header', () => {
+  it('keeps whole-file signs literal between patch sections', () => {
     const lines = diffFromToolCall('apply_patch', {
       changes: [
         { path: 'a.ts', kind: { type: 'update' }, diff: '@@ -1 +1 @@\n-old a\n+new a' },
-        { path: 'b.ts', kind: { type: 'add' }, diff: 'first line\nsecond line\n' }
+        { path: 'two\nlines.md', kind: { type: 'add' }, diff: '- Build\n- Test' },
+        { path: 'c.md', kind: 'delete', diff: '+ pending' },
+        { path: 'd.ts', kind: { type: 'update' }, diff: '@@ -1 +1 @@\n-old\n+new' }
       ]
     })
     expect(lines?.slice(5)).toEqual([
-      { kind: 'meta', text: '--- b.ts' },
-      { kind: 'meta', text: '+++ b.ts' },
-      { kind: 'context', text: 'first line' },
-      { kind: 'context', text: 'second line' }
+      { kind: 'meta', text: '--- "two\\nlines.md"' },
+      { kind: 'meta', text: '+++ "two\\nlines.md"' },
+      { kind: 'context', text: '- Build' },
+      { kind: 'context', text: '- Test' },
+      { kind: 'meta', text: '--- c.md' },
+      { kind: 'meta', text: '+++ c.md' },
+      { kind: 'context', text: '+ pending' },
+      { kind: 'meta', text: '--- d.ts' },
+      { kind: 'meta', text: '+++ d.ts' },
+      { kind: 'meta', text: '@@ -1 +1 @@' },
+      { kind: 'del', text: 'old' },
+      { kind: 'add', text: 'new' }
     ])
   })
 
@@ -77,5 +89,46 @@ describe('diffFromToolCall', () => {
     expect(lines).toHaveLength(10)
     expect(lines?.at(-2)).toEqual({ kind: 'add', text: 'new 3' })
     expect(lines?.at(-1)?.kind).toBe('meta')
+  })
+
+  it('keeps the note that explains a newline-only patch', () => {
+    const patch = `diff --git a/f b/f\nindex 1..2 100644\n--- a/f\n+++ b/f\n@@ -1 +1 @@\n-last\n${NO_NEWLINE}\n+last\n`
+    expect(diffFromToolCall('apply_patch', { patch })?.slice(-3)).toEqual([
+      { kind: 'del', text: 'last' },
+      { kind: 'meta', text: NO_NEWLINE },
+      { kind: 'add', text: 'last' }
+    ])
+  })
+})
+
+describe('diffFromText', () => {
+  const rowsOf = (text: string): [string, string][] | undefined =>
+    diffFromText(text)?.map((line) => [line.kind, line.text])
+
+  it("shows git's no-newline notes inside hunks as structure, not file lines", () => {
+    expect(
+      rowsOf(
+        `@@ -1,2 +1,2 @@\n a\n-b\n${NO_NEWLINE}\n+c\n${NO_NEWLINE}\n@@ -9 +9 @@\n x\n${NO_NEWLINE}`
+      )
+    ).toEqual([
+      ['meta', '@@ -1,2 +1,2 @@'],
+      ['context', ' a'],
+      ['del', 'b'],
+      ['meta', NO_NEWLINE],
+      ['add', 'c'],
+      ['meta', NO_NEWLINE],
+      ['meta', '@@ -9 +9 @@'],
+      ['context', ' x'],
+      ['meta', NO_NEWLINE]
+    ])
+  })
+
+  it('keeps backslash-led prose after a hunk as text', () => {
+    expect(rowsOf('@@ -1 +1 @@\n-a\n+b\n\\Users\\me\\a.txt')).toEqual([
+      ['meta', '@@ -1 +1 @@'],
+      ['del', 'a'],
+      ['add', 'b'],
+      ['context', '\\Users\\me\\a.txt']
+    ])
   })
 })

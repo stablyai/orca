@@ -33,7 +33,7 @@ export function getUsageChipDescription(p: ProviderRateLimits, t: Translate): st
 export function UsageErrorAlert({ label }: { label: string }): React.JSX.Element {
   return (
     <AlertTriangle
-      size={14}
+      size={11}
       role="img"
       aria-label={label}
       className="shrink-0 text-muted-foreground"
