@@ -37,7 +37,7 @@ import {
   type NativeChatReservedAttachment
 } from './native-chat-session-attachment-drop'
 
-// Stays below main's pending copy cap (8) so concurrent drops leave headroom and match libuv's default pool.
+// Matches libuv's default pool per batch; main queues concurrent batches beyond its 8 active slots.
 const LOCAL_ATTACHMENT_INTAKE_CONCURRENCY = 4
 
 type LocalAttachmentEntryOutcome =

@@ -22,7 +22,25 @@ export const BOT_ROW_END_CLASS_NAME = {
 
 export type BotRowMark = 'permission' | 'working' | 'failed'
 
-export type BotRowFold = { open: boolean; name: string; onToggle: () => void }
+export type BotRowFold = {
+  open: boolean
+  name: string
+  onToggle: (event: React.MouseEvent<HTMLButtonElement>) => void
+}
+
+export function BotRowMarkGlyph({ mark }: { mark: BotRowMark }): React.JSX.Element {
+  return mark === 'working' ? (
+    <CardWorkingSpinner />
+  ) : (
+    <StatusIndicator
+      status={mark}
+      showTooltip={false}
+      // The failed dot is 3px narrower than its box on each side.
+      className={mark === 'failed' ? '-mr-0.75' : undefined}
+      aria-hidden
+    />
+  )
+}
 
 /** A row's text: the name with the time or the mark in its place, then a second line. The row's
  *  controls lie over the ends of both, in the middle. */
@@ -79,17 +97,7 @@ export function BotRowText({
             >
               {mark ? (
                 <span id={markId} role="img" aria-label={getWorktreeStatusLabel(mark)}>
-                  {mark === 'working' ? (
-                    <CardWorkingSpinner />
-                  ) : (
-                    <StatusIndicator
-                      status={mark}
-                      showTooltip={false}
-                      // The failed dot is 3px narrower than its box on each side.
-                      className={mark === 'failed' ? '-mr-0.75' : undefined}
-                      aria-hidden
-                    />
-                  )}
+                  <BotRowMarkGlyph mark={mark} />
                 </span>
               ) : typeof value === 'string' ? (
                 // The padding keeps descenders inside the clip.
@@ -120,7 +128,7 @@ export function BotRowText({
   )
 }
 
-function BotRowChevron({
+export function BotRowChevron({
   fold,
   describedBy
 }: {
@@ -154,7 +162,7 @@ function BotRowChevron({
       aria-expanded={fold.open}
       onClick={(event) => {
         event.stopPropagation()
-        fold.onToggle()
+        fold.onToggle(event)
       }}
       onKeyDown={(event) => event.stopPropagation()}
     >

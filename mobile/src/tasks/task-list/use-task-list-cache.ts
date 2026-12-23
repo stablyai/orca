@@ -2,7 +2,10 @@ import { hashKey, skipToken, useQuery, useQueryClient } from '@tanstack/react-qu
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { type HostQueryKey, type HostQueryParams, hostScopeKey } from '../../query/host-query-key'
 import { persistedHostQueryKey, restoreStoredHostQueries } from '../../query/host-query-persistence'
+import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
+import { hostedReposSignature } from '../repositories/hosted-repo-selection'
 import { taskListQuery, type TaskListSnapshot } from '../screen-state/task-queries'
+import { recordStreamSnapshotSource } from './task-stream-cache-sync'
 import {
   taskLastListKey,
   taskLastListStorage,
@@ -167,18 +170,29 @@ export function useTaskListCache(view: TaskListView) {
   )
   // A read landed and its rows are on screen.
   const shown = useCallback(
-    (provider: string, params: HostQueryParams): void => {
+    (provider: string, params: HostQueryParams, hostedRepos?: readonly RepoSummary[]): void => {
       awaitingStoredRef.current = null
       shownProviderRef.current = provider
       queryClient.setQueryData(taskLastListKey(hostId, provider), params)
       const key = taskListKey(hostId, params)
-      shownListRef.current = hashKey(key)
+      const queryHash = hashKey(key)
+      shownListRef.current = queryHash
+      if (hostedRepos !== undefined) {
+        recordStreamSnapshotSource(queryClient, queryHash, hostedReposSignature(hostedRepos))
+      }
       setRowsReadAt(queryClient.getQueryState(key)?.dataUpdatedAt || null)
     },
     [hostId, queryClient]
   )
   const settle = useCallback((): void => {
     awaitingStoredRef.current = null
+    setRevalidating(false)
+  }, [])
+  // Drops the remembered list identity when a late-arriving server narrows away unrelated local rows.
+  const clearShown = useCallback((): void => {
+    awaitingStoredRef.current = null
+    shownProviderRef.current = null
+    shownListRef.current = null
     setRevalidating(false)
   }, [])
   // The GitHub page count lands after the rows; keep it with them.
@@ -194,13 +208,20 @@ export function useTaskListCache(view: TaskListView) {
     },
     [queryClient]
   )
+  const isListShown = useCallback(
+    (params: HostQueryParams | null): boolean =>
+      params !== null && shownListRef.current === hashKey(taskListKey(hostId, params)),
+    [hostId]
+  )
   return {
     revalidating,
     rowsReadAt,
     begin,
     shown,
     settle,
+    clearShown,
     cancelRead,
-    rememberPageCount
+    rememberPageCount,
+    isListShown
   }
 }

@@ -105,8 +105,9 @@ function TaskRows({
   } = model
   const [scrolled, setScrolled] = useState(false)
   const admitRepoSortPages = listsGitHub && tasksView !== 'for-you' && taskSort === 'repository'
-  const displayedEntries = useSteadyEntries(
-    model.displayedEntries,
+  // Keep steady-anchor tracking on the watermarked list so kept older rows at the tail never block new pages.
+  const steadyBaseEntries = useSteadyEntries(
+    model.steadyBaseEntries,
     scrolled,
     admitRepoSortPages
       ? {
@@ -114,6 +115,13 @@ function TaskRows({
           githubPageCount: githubPages.length
         }
       : undefined
+  )
+  const displayedEntries = useMemo(
+    () =>
+      model.keptOtherEntries.length === 0
+        ? steadyBaseEntries
+        : [...steadyBaseEntries, ...model.keptOtherEntries],
+    [model.keptOtherEntries, steadyBaseEntries]
   )
   const openItem = useCallback(
     (item: TaskItem) => {

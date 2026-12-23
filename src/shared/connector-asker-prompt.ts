@@ -16,6 +16,7 @@ import type { NativeChatBlock } from './native-chat/native-chat-types'
 import { fenceQuotedText, joinQuotedParts } from './quoted-text-fence'
 import { slackMarkupShownText } from './connectors/slack-message-markup'
 import { formatConnectorFileLine, shownConnectorName } from './connectors/connector-file-line'
+import { sliceAtCodeUnitLimit } from './text/surrogate-safe-text-slice'
 
 const PLACE_KINDS: Record<ConnectorAsker['place']['kind'], string> = {
   direct_message: 'direct message',
@@ -64,9 +65,8 @@ function shownPersonName(name: string | undefined): string | null {
     return shownName(name)
   }
   const label = `(${standing[1]})`
-  const base = shownName(name.slice(0, standing.index))
-    ?.slice(0, MAX_NAME_LENGTH - label.length - 1)
-    .trim()
+  const shown = shownName(name.slice(0, standing.index))
+  const base = shown && sliceAtCodeUnitLimit(shown, MAX_NAME_LENGTH - label.length - 1).trim()
   return base ? `${base} ${label}` : label
 }
 
