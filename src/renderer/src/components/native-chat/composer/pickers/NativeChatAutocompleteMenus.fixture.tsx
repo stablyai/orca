@@ -51,6 +51,15 @@ function CommandMenu({ invertedAccent = false }: { invertedAccent?: boolean }) {
                 description: 'Plan or implement a change',
                 argumentHint: '[plan|implement] [ref ...]',
                 sources: []
+              },
+              {
+                kind: 'skill',
+                id: 'skill:cartographer',
+                name: 'cartographer',
+                token: '/cartographer',
+                displayName: 'Картограф',
+                description: 'Map the codebase',
+                sources: []
               }
             ]
           }}

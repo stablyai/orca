@@ -5,7 +5,6 @@ import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions
 import { normalizeEmptyListItems } from '../schema/rich-markdown-normalize'
 import { createRichMarkdownEditorCodec } from './rich-markdown-source-transport'
 import { reconcileSerializedMarkdown } from './rich-markdown-source-reconcile'
-import { compactCanonicalTableRows, hasPaddedTableRows } from './rich-markdown-table-source-style'
 
 function realRoundTrip(markdown: string): string {
   const codec = createRichMarkdownEditorCodec()
@@ -85,11 +84,39 @@ describe('rich markdown table source style', () => {
     )
   })
 
-  it('leaves table-like lines inside fenced code alone', () => {
-    const fenced = '```\n| a  | b  |\n| -- | -- |\n```\n\n| x  | y |\n| ----- | --- |\n'
-    expect(compactCanonicalTableRows(fenced)).toBe(
-      '```\n| a  | b  |\n| -- | -- |\n```\n\n| x | y |\n| --- | --- |\n'
+  it('decides padded or compact for each table', () => {
+    const compact = '| Name | Qty |\n| --- | --- |\n| apple | 1 |\n| kiwi | 2 |'
+    const aligned = '| Fruit | Qty |\n|-------|-----|\n| fig   | 3   |\n| lime  | 4   |'
+    const source = `${compact}\n\n* text\n\n${aligned}\n`
+    expect(
+      saveAfterEdit(source, (md) => md.replace('apple', 'pineapples').replace('| 3   |', '| 30  |'))
+    ).toBe(source.replace('apple', 'pineapples').replace('| 3   |', '| 30  |'))
+  })
+
+  it('keeps a compact table compact when its header changes or another table is removed', () => {
+    expect(saveAfterEdit(COMPACT_TABLE, (md) => md.replace('Name', 'Fruit name'))).toBe(
+      COMPACT_TABLE.replace('Name', 'Fruit name')
     )
-    expect(hasPaddedTableRows('```\n| a  | b |\n|---|---|\n```\n')).toBe(false)
+    const aligned = '| Fruit | Qty |\n|-------|-----|\n| fig   | 3   |\n\n'
+    expect(
+      saveAfterEdit(`${aligned}${COMPACT_TABLE}`, (md) =>
+        md.replace(aligned, '').replace('apple', 'pineapples')
+      )
+    ).toBe(COMPACT_TABLE.replace('apple', 'pineapples'))
+  })
+
+  it('treats a blank cell written with two spaces as compact', () => {
+    const source = COMPACT_TABLE.replace('| kiwi | 2 |', '| kiwi |  |')
+    expect(saveAfterEdit(source, (md) => md.replace('apple', 'pineapples'))).toBe(
+      source.replace('apple', 'pineapples')
+    )
+  })
+
+  it('leaves table-like lines inside fenced code alone', () => {
+    const fence = '```\n| a  | b  |\n| -- | -- |\n```'
+    const source = `${fence}\n\n${COMPACT_TABLE}`
+    expect(saveAfterEdit(source, (md) => md.replace('apple', 'pineapples'))).toBe(
+      source.replace('apple', 'pineapples')
+    )
   })
 })

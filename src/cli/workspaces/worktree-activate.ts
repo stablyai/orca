@@ -3,6 +3,7 @@ import { printResult } from '../output/command-result-output'
 import { getRequiredWorktreeSelector } from '../workspace-selection/workspace-selector'
 import { folderIdOfSelector } from '../../shared/workspace/identity/workspace-scope'
 import { refuseFolderWorkspaceActivation } from './folder-workspace-mutations'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { refuseRelayedWslWindowCommand } from '../hosts/relayed-wsl-refusal'
 
 type WorktreeActivateResult = {
@@ -38,7 +39,7 @@ export const WORKTREE_ACTIVATE_HANDLERS: Record<string, CommandHandler> = {
     const worktree = await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
     const folderId = folderIdOfSelector(worktree)
     if (folderId !== undefined) {
-      refuseFolderWorkspaceActivation(folderId)
+      refuseFolderWorkspaceActivation(folderId, followUpServerFlag(flags))
     }
     const result = await client.call<WorktreeActivateResult>('worktree.activate', {
       worktree,

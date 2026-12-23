@@ -1,40 +1,75 @@
+// @orca-isolated-worker -- Keep the cold pane-account registry and its mocked data directory together.
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import * as fs from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type {
   AutomaticSwitchAdapter,
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
-import { DEFAULT_ACCOUNT_COOLDOWN_MS } from '../../../../shared/settings/host-owned-settings'
+import { AutomaticPaneHolderStore } from '../../session-lifecycle/projection/automatic-pane-holders'
+import {
+  createAntigravityAutomaticTerminalAdapter,
+  createClaudeAutomaticTerminalAdapter
+} from '../../session-lifecycle/projection/automatic-terminal-adapters'
+import { createCodexAutomaticTerminalAdapter } from '../../session-lifecycle/projection/codex-automatic-terminal-adapter'
 import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { completePaneAdoption } from '../../../ipc/pty/pane/complete-pane-adoption'
+import { clearProviderPtyState } from '../../../ipc/pty/provider/state-cleanup'
+import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import {
+  LEAF_A,
+  TAB_ID,
+  WORKTREE_ID,
+  setupMainOwnedWorkspace
+} from '../layout/main-owned-workspace-runtime-fixture'
+import {
+  detectAntigravityTerminalUsageLimit,
   detectClaudeTerminalUsageLimit,
-  detectCodexTerminalUsageLimit
+  detectCodexTerminalUsageLimit,
+  detectTerminalUsageLimit
 } from './terminal-usage-limit-detect'
-import { makePty, makeRow, movedToDone, NOW } from './terminal-usage-limit.test-fixture'
-import { TerminalUsageLimit, type TerminalUsageLimitDeps } from './terminal-usage-limit'
-import { TerminalWaitingQueue } from './terminal-waiting-queue'
-import { subscribeTerminalLimitAvailability } from './terminal-limit-availability'
+import { limitWorker } from './terminal-limit-worker.test-fixture'
 import {
-  canRetryTerminalWarm,
-  settleTerminalOutcomeKey,
-  type TerminalOutcomeEntry
-} from './terminal-outcome-tracking'
+  makeMockRuntime,
+  makePty,
+  makeRow,
+  movedToDone,
+  NOW
+} from './terminal-usage-limit.test-fixture'
+import { TerminalUsageLimit } from './terminal-usage-limit'
 import {
+  rememberTerminalOnward,
+  takeTerminalOnward,
+  type PendingTerminalOnward
+} from './terminal-usage-limit-onward'
+import { createPersistedPaneAccountOps } from '../identity/terminal-pane-account-match'
+import {
+  isTerminalPaneAccountsWarm,
   resetTerminalPaneAccountRegistryForTests,
   warmTerminalPaneAccounts
 } from '../identity/terminal-pane-account-registry'
+
+let paneAccountDir: string | null = null
+vi.mock('../../../codex/configuration/homes/codex-home-paths', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>()
+  return { ...actual, getOrcaUserDataPath: () => paneAccountDir ?? tmpdir() }
+})
 
 function harness(
   count: number,
   warm?: () => Promise<boolean>,
   now = () => NOW,
-  provider: 'claude' | 'codex' = 'claude',
-  usageService?: TerminalUsageLimitDeps['usageService']
+  agent: 'claude' | 'codex' | 'antigravity' = 'claude',
+  worker?: ReturnType<typeof limitWorker>
 ) {
   let host = 'a'
   const panes = Array.from({ length: count }, (_, i): AutomaticSwitchTerminalPane => ({
-    agent: provider,
+    agent,
     pty: makePty(`pty-${i}`),
     paneKey: `t:${i}`,
     session: { key: 'session_id', id: `s-${i}` }
@@ -44,16 +79,20 @@ function harness(
   const accounts = new Map<string, string>()
   const slowFirst = Promise.withResolvers<void>()
   const restarted: string[] = []
+  const resumes: [AutomaticSwitchTerminalPane['session'], string | undefined][] = []
   const mover = new AutomaticPaneMover({
-    isSwitchingEnabled: () => true,
+    paneRestartDispatchId: worker?.paneRestartDispatchId,
+    capturePaneRestartWorker: worker?.capturePaneRestartWorker,
+    isSwitchingEnabled: () => worker?.enabled ?? true,
     continuesAfterUsageLimit: () => true,
     phaseOf: () => 'done',
     restartRefusalBeforeStop: () => null,
-    restartAgentPaneInPlace: async (id) => {
-      if (provider === 'claude' && count > 1 && id === 'pty-0') {
+    restartAgentPaneInPlace: async (id, options) => {
+      if (count > 1 && id === 'pty-0') {
         await slowFirst.promise
       }
       restarted.push(id)
+      resumes.push([options.providerSession, options.followupPrompt])
       const index = panes.findIndex((pane) => pane.pty.ptyId === id)
       const ptyId = `${id}-next`
       panes[index] = { ...panes[index], pty: makePty(ptyId) }
@@ -66,17 +105,17 @@ function harness(
     return { ...cut, movedTo: host }
   })
   const adapter: AutomaticSwitchAdapter = {
-    provider,
-    label: 'Claude',
+    provider: agent,
+    label: agent,
     after: () => 0,
     idle: () => true,
     stateKey: () => 'k',
     switch: switchAccount,
     terminal: {
-      agents: [provider],
+      agents: [agent],
       resumes: true,
       warm,
-      limit: provider === 'codex' ? detectCodexTerminalUsageLimit : detectClaudeTerminalUsageLimit,
+      limit: (row, at) => detectTerminalUsageLimit(row, at)?.limit ?? null,
       panes: async () => panes,
       paneForKey: (key) => panes.find((pane) => pane.paneKey === key) ?? null,
       hostAccount: () => host,
@@ -85,31 +124,21 @@ function harness(
     }
   }
   const trigger = new TerminalUsageLimit({
-    adapters: () => new Map([[provider, adapter]]),
-    isSwitchingEnabled: () => true,
+    adapters: () => new Map([[adapter.provider, adapter]]),
+    isSwitchingEnabled: () => worker?.enabled ?? true,
     paneMover: () => mover,
     hostLaunchHome: async () => ({ variable: 'CLAUDE_CONFIG_DIR', path: '/tmp/a' }),
     readHookRow: (key) => rows.get(key) ?? null,
-    phaseOf: () => 'done',
+    phaseOf: (key) => (rows.get(key)?.state === 'working' ? 'working' : 'done'),
     readCooldowns: () => cooldowns,
     attemptTimeoutMs: 50,
-    usageService,
     now
   })
-  const stop = (i: number, at = NOW - 1000, failed = true, restored = false, resetsAt?: number) => {
+  const stop = (i: number, at = NOW - 1000, failed = true, restored = false) => {
     const { paneKey } = panes[i]
-    const row = makeRow({ agentType: provider, paneKey, stateStartedAt: at })
+    const row = makeRow({ paneKey, stateStartedAt: at })
     const agent = failed ? row.mainAgent : undefined
-    row.mainAgent = {
-      ...agent,
-      state: 'done',
-      stateStartedAt: at,
-      ...(failed &&
-        provider === 'codex' && {
-          outcome: 'failure',
-          failure: { error: 'usage_limit_exceeded', resetsAt }
-        })
-    }
+    row.mainAgent = { ...agent, state: 'done', stateStartedAt: at }
     rows.set(paneKey, row)
     if (restored) {
       trigger.reconcileHydratedPane(paneKey)
@@ -126,11 +155,11 @@ function harness(
     switchAccount,
     cooldowns,
     account,
-    adapter,
     trigger,
-    select: (selected: string) => {
-      host = selected
-    }
+    adapter,
+    rows,
+    panes,
+    resumes
   }
 }
 
@@ -139,6 +168,10 @@ afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
   resetTerminalPaneAccountRegistryForTests()
+  if (paneAccountDir) {
+    rmSync(paneAccountDir, { recursive: true, force: true })
+    paneAccountDir = null
+  }
 })
 
 it('moves ten limited panes independently, leaves healthy panes on A and handles subsequent limits', async () => {
@@ -156,27 +189,38 @@ it('moves ten limited panes independently, leaves healthy panes on A and handles
   expect(h.switchAccount).toHaveBeenCalledTimes(2)
 })
 
-it.each(['restored', 'live', 'rejected', 'denied'])('%s warm-up after timeout', async (kind) => {
-  vi.useFakeTimers({ now: NOW })
-  const read = Promise.withResolvers<string>()
-  const denied = kind === 'denied'
-  const warm = vi.fn(async () => true).mockImplementationOnce(() => read.promise.then(() => true))
-  const readFile = vi.spyOn(fs, 'readFile').mockReturnValue(read.promise)
-  const h = harness(1, denied ? warmTerminalPaneAccounts : warm, Date.now)
-  const result = h.stop(0, NOW - 1000, true, kind === 'restored')
-  await vi.advanceTimersByTimeAsync(51)
-  expect(await result).toEqual({ outcome: 'unmoved' })
-  expect(h.switchAccount).not.toHaveBeenCalled()
-  const failed = denied || kind === 'rejected'
-  const finishRead = failed
-    ? () => read.reject(Object.assign(new Error('denied'), { code: 'EACCES' }))
-    : () => read.resolve('')
-  finishRead()
-  await vi.advanceTimersByTimeAsync(0)
-  expect(readFile).toHaveBeenCalledTimes(denied ? 1 : 0)
-  expect(h.restarted).toEqual(failed ? [] : ['pty-0'])
-  expect(h.switchAccount).toHaveBeenCalledTimes(failed ? 0 : 1)
-})
+it.each(['restored', 'live', 'rejected', 'denied snapshot', 'denied journal'])(
+  '%s warm-up after timeout',
+  async (kind) => {
+    vi.useFakeTimers({ now: NOW })
+    const read = Promise.withResolvers<string>()
+    const denied = kind.startsWith('denied')
+    const warm = vi.fn(async () => true).mockImplementationOnce(() => read.promise.then(() => true))
+    if (denied) {
+      vi.spyOn(fs, 'readFile').mockImplementation((path) =>
+        String(path).endsWith(kind === 'denied journal' ? '.jsonl' : '.json')
+          ? read.promise
+          : Promise.resolve('')
+      )
+    }
+    const h = harness(1, denied ? warmTerminalPaneAccounts : warm, Date.now)
+    const result = h.stop(0, NOW - 1000, true, kind === 'restored')
+    await vi.advanceTimersByTimeAsync(51)
+    expect(await result).toEqual({ outcome: 'unmoved' })
+    expect(h.switchAccount).not.toHaveBeenCalled()
+    const failed = denied || kind === 'rejected'
+    const finishRead = failed
+      ? () => read.reject(Object.assign(new Error('denied'), { code: 'EACCES' }))
+      : () => read.resolve('')
+    finishRead()
+    await vi.advanceTimersByTimeAsync(0)
+    if (denied) {
+      expect(isTerminalPaneAccountsWarm()).toBe(false)
+    }
+    expect(h.restarted).toEqual(failed ? [] : ['pty-0'])
+    expect(h.switchAccount).toHaveBeenCalledTimes(failed ? 0 : 1)
+  }
+)
 
 it('consumes an already-started rejection at the deadline', async () => {
   const rejected = Promise.reject(new Error('expired'))
@@ -184,297 +228,327 @@ it('consumes an already-started rejection at the deadline', async () => {
   await new Promise<void>((resolve) => setImmediate(resolve))
 })
 
-it('wakes waiting Codex panes on reset or selection and drops exited panes and timers', async () => {
-  vi.useFakeTimers({ now: NOW })
-  const h = harness(4, undefined, Date.now, 'codex')
-  h.switchAccount.mockImplementation(async ({ cuts: [cut] }) => ({
-    reasons: [{ cut, reason: 'all-cooling-down' }]
-  }))
-  h.cooldowns.a = NOW + 10_000
-  h.cooldowns.b = NOW + 30_000
-  const stop = (index: number, resetsAt: number) => h.stop(index, undefined, true, false, resetsAt)
-  const initial = await Promise.all([
-    stop(0, NOW + 10_000),
-    stop(1, NOW + 30_000),
-    stop(2, NOW + 30_000)
-  ])
-  expect(initial).toEqual(
-    Array.from({ length: 3 }, () =>
-      expect.objectContaining({ outcome: 'unmoved', reasonText: expect.any(String) })
-    )
-  )
-  expect(vi.getTimerCount()).toBe(1)
-
-  h.trigger.notePtyExited('pty-2')
-  await vi.advanceTimersByTimeAsync(10_000)
-  expect(h.restarted).toEqual(['pty-0'])
-  expect(h.account(0)).toBe('a')
-
-  h.select('b')
-  delete h.cooldowns.b
-  h.trigger.notifyAvailabilityChanged(['codex'])
-  await vi.advanceTimersByTimeAsync(0)
-  expect(h.restarted).toEqual(['pty-0', 'pty-1'])
-  expect(h.account(1)).toBe('b')
-
-  h.select('a')
-  await stop(3, NOW + 30_000)
-  expect(vi.getTimerCount()).toBe(1)
-  h.trigger.dispose()
-  expect(vi.getTimerCount()).toBe(0)
-})
-
-it('keeps 64 waiting panes outside the settled cache so a warming pane can retry', () => {
-  const { adapter } = harness(0, undefined, undefined, 'codex')
-  const byPane = new Map<string, TerminalOutcomeEntry>()
-  const settled = new Set<string>()
-  const queue = new TerminalWaitingQueue(
-    byPane,
-    {
-      adapters: () => new Map([['codex', adapter]]),
-      isSwitchingEnabled: () => true,
-      phaseOf: () => 'done',
-      readHookRow: () => null,
-      readCooldowns: () => undefined,
-      now: () => NOW
-    },
-    async () => {},
-    settled
-  )
-  const row = makeRow()
-  const promise = Promise.resolve({ outcome: 'unmoved' as const })
-  const outcome = { stateStartedAt: row.stateStartedAt, turnEndedAt: row.stateStartedAt, promise }
-  for (let i = 0; i < 64; i++) {
-    const paneKey = `t:${i}`
-    const entry = { ...outcome }
-    byPane.set(paneKey, entry)
-    settleTerminalOutcomeKey(byPane, settled, paneKey, promise)
-    queue.retain(
-      entry,
-      adapter,
-      { agent: 'codex', paneKey, pty: makePty(paneKey), session: null },
-      makeRow({ paneKey }),
-      {}
-    )
-    settleTerminalOutcomeKey(byPane, settled, paneKey, promise)
+it.each([
+  ['claude', 'live', 'idle'],
+  ['codex', 'live', 'idle'],
+  ['antigravity', 'live', 'idle'],
+  ['claude', 'live', 'child'],
+  ['codex', 'restored', 'child'],
+  ['antigravity', 'restored', 'child'],
+  ['claude', 'live', 'new turn'],
+  ['codex', 'live', 'worker'],
+  ['claude', 'live', 'no account'],
+  ['codex', 'live', 'finished'],
+  ['codex', 'restored', 'reported'],
+  ['codex', 'live', 'disabled'],
+  ['codex', 'live', 'loading'],
+  ['codex', 'restored', 'unknown'],
+  ['codex', 'live', 'reassigned']
+] as const)('%s %s limit before pane adoption with %s', async (agent, source, activity) => {
+  const { runtime, bindPane } = await setupMainOwnedWorkspace()
+  const paneKey = makePaneKey(TAB_ID, LEAF_A)
+  const worker = limitWorker(runtime, paneKey, activity)
+  const warm = vi.fn(async () => true)
+  if (activity === 'loading') {
+    warm.mockImplementationOnce(() => new Promise(() => {}))
   }
-  const warming: TerminalOutcomeEntry = {
-    ...outcome,
-    unhydrated: true,
-    onward: {
-      provider: 'codex',
-      originalCut: { chain: 0, turnItemId: 'turn', turnEndedAt: NOW - 2000 },
-      cutId: 'cut',
-      ptyId: 'warming',
-      incarnationId: null,
-      accountId: 'b',
-      sourceAccountId: 'a',
-      signedOutAt: row.stateStartedAt
+  const h = harness(1, warm, undefined, agent, worker)
+  Object.assign(runtime, { terminalUsageLimit: h.trigger })
+  const owner = { tabId: TAB_ID, leafId: LEAF_A, ptyId: 'pty-0' }
+  bindPane(TAB_ID, LEAF_A, owner.ptyId)
+  const session: NonNullable<AutomaticSwitchTerminalPane['session']> = {
+    key: agent === 'antigravity' ? 'conversation_id' : 'session_id',
+    id: 'original'
+  }
+  const row = makeRow({ paneKey, agentType: agent, providerSession: session })
+  if (agent === 'codex') {
+    row.mainAgent!.failure = { error: 'usage_limit_exceeded', resetsAt: NOW + 3600_000 }
+  } else if (agent === 'antigravity') {
+    row.mainAgent!.failure = {
+      error: 'error',
+      message: 'Individual quota reached. Resets in 2h30m0s.'
     }
   }
-  byPane.set('warming', warming)
-  settleTerminalOutcomeKey(byPane, settled, 'warming', promise)
-  expect([...settled]).toEqual(['warming'])
-  expect(byPane.size).toBe(65)
-  expect(byPane.get('warming')?.onward).toEqual(warming.onward)
-  expect(canRetryTerminalWarm(byPane.get('warming'), warming, row, 'done')).toBe(true)
-
-  queue.clear('t:0')
-  expect([...settled]).toEqual(['warming', 't:0'])
-  queue.disposeAll()
-  expect(settled.size).toBe(64)
-  expect(byPane.size).toBe(64)
-})
-
-it('evicts failed hydration outcomes after 80 pane closes', async () => {
-  const h = harness(80, async () => false, undefined, 'codex')
-  h.adapter.terminal!.paneForKey = () => null
-  for (let i = 0; i < 80; i++) {
-    await h.stop(i)
-    h.trigger.notePtyExited(`pty-${i}`)
+  h.rows.set(paneKey, row)
+  h.adapter.terminal!.paneForKey = (key) => {
+    const pty = runtime['getPtyRecordForPaneKey'](key)
+    return pty?.ptyId === owner.ptyId ? { agent, paneKey, pty, session } : null
   }
-  const cached = Array.from({ length: 80 }, (_, i) =>
-    h.trigger.awaitLimitSwitch(`t:${i}`, NOW - 1000)
-  )
-  expect(cached.slice(0, 16)).toEqual(Array(16).fill(null))
-  expect(await Promise.all(cached.slice(16))).toEqual(
-    Array.from({ length: 64 }, () => ({ outcome: 'unmoved' }))
-  )
-})
-
-it('wakes a limited terminal when pausedAccounts changes', async () => {
-  vi.useFakeTimers({ now: NOW })
-  const h = harness(1, undefined, Date.now, 'codex')
-  const settings = new Set<(updates: Record<string, unknown>) => void>()
-  subscribeTerminalLimitAvailability(
-    {
-      onSettingsChanged: (listener) => {
-        settings.add(listener)
-        return () => settings.delete(listener)
-      }
-    },
-    { onChanged: () => () => {} },
-    h.trigger,
-    { clearHolderSnapshots: () => {} },
-    () => {}
-  )
-  h.select('b')
-  h.adapter.targetHold = () => null
-  await h.stop(0)
-  expect(h.restarted).toEqual([])
-  expect(vi.getTimerCount()).toBe(0)
-  h.adapter.targetHold = () => undefined
-  for (const update of settings) {
-    update({ pausedAccounts: [] })
-  }
-  await vi.advanceTimersByTimeAsync(0)
-  expect(h.restarted).toEqual(['pty-0'])
-  h.trigger.dispose()
-})
-
-it.each(['snapshot', 'delta'] as const)(
-  'wakes on a usage %s while waiting and drops the listeners when empty or disposed',
-  async (kind) => {
-    vi.useFakeTimers({ now: NOW })
-    type Usage = NonNullable<ReturnType<NonNullable<TerminalUsageLimitDeps['usageService']>>>
-    let revision = 0
-    const listen = <T>() => {
-      const listeners = new Set<T>()
-      return {
-        listeners,
-        subscribe: (fn: T) => {
-          listeners.add(fn)
-          return () => listeners.delete(fn)
-        }
-      }
-    }
-    const state = listen<Parameters<Usage['onStateChange']>[0]>()
-    const delta = listen<Parameters<Usage['onUsageChange']>[0]>()
-    const h = harness(2, undefined, Date.now, 'codex', () => ({
-      cachedUsageRevision: () => revision,
-      onStateChange: state.subscribe,
-      onUsageChange: delta.subscribe
-    }))
-    expect(state.listeners.size + delta.listeners.size).toBe(0)
-    h.select('b')
-    h.adapter.targetHold = () => null
-    await h.stop(0)
-    expect(delta.listeners.size).toBe(1)
-    h.adapter.targetHold = () => undefined
-    revision++
-    for (const notify of delta.listeners) {
-      notify([{ provider: 'claude' }])
-    }
-    await vi.advanceTimersByTimeAsync(0)
-    expect(h.restarted).toEqual([])
-    if (kind === 'snapshot') {
-      for (const notify of state.listeners) {
-        notify()
-      }
-    } else {
-      for (const notify of delta.listeners) {
-        notify([{ provider: 'codex' }])
-      }
-    }
-    await vi.advanceTimersByTimeAsync(0)
-    expect(h.restarted).toEqual(['pty-0'])
-    expect(state.listeners.size + delta.listeners.size).toBe(0)
-
-    h.adapter.targetHold = () => null
-    await h.stop(1)
-    expect(state.listeners.size).toBe(1)
-    h.trigger.dispose()
-    expect(state.listeners.size + delta.listeners.size).toBe(0)
-  }
-)
-
-it('retries once when availability changed during the switch that queued the stop', async () => {
-  vi.useFakeTimers({ now: NOW })
-  const h = harness(1, undefined, Date.now, 'codex')
-  const started = Promise.withResolvers<void>()
-  const finish = Promise.withResolvers<void>()
-  h.switchAccount.mockImplementationOnce(async ({ cuts: [cut] }) => {
-    started.resolve()
-    await finish.promise
-    return { reasons: [{ cut, reason: 'all-cooling-down' }] }
-  })
-  const stop = h.stop(0)
-  await started.promise
-  h.trigger.notifyAvailabilityChanged(['codex'])
-  finish.resolve()
-  await stop
-  await vi.advanceTimersByTimeAsync(0)
-  expect(h.restarted).toEqual(['pty-0'])
-  expect(h.switchAccount).toHaveBeenCalledTimes(2)
-})
-
-it.each(['reported reset', 'cooldown', 'still blocked'] as const)(
-  'retries once when a reset crosses the initial attempt boundary (%s)',
-  async (kind) => {
-    vi.useFakeTimers({ now: NOW })
-    const warm = vi.fn(async () => true)
-    const h = harness(1, warm, Date.now, 'codex')
-    const started = Promise.withResolvers<void>()
-    const finish = Promise.withResolvers<void>()
-    const resetsAt = NOW + 10
-    h.switchAccount.mockImplementationOnce(async ({ cuts: [cut] }) => {
-      started.resolve()
-      await finish.promise
-      return { reasons: [{ cut, reason: 'all-cooling-down' }] }
+  h.panes[0] = { ...h.panes[0], paneKey, session }
+  worker?.prepare(h.adapter, h.panes[0])
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: adoption only calls spawn on the provider.
+  const provider = {
+    spawn: async () => ({ id: owner.ptyId, isReattach: true })
+  } as unknown as IPtyProvider
+  const adopt = () =>
+    completePaneAdoption({
+      runtime,
+      provider,
+      owner,
+      store: undefined,
+      connectionId: null,
+      worktreeId: WORKTREE_ID,
+      spawnOptions: { cols: 80, rows: 24 }
     })
-    const cooldown = kind === 'cooldown'
-    if (cooldown) {
-      h.cooldowns.a = resetsAt
-    }
-    if (kind === 'still blocked') {
-      h.adapter.targetHold = () => null
-    }
-    const stop = h.stop(
-      0,
-      NOW - DEFAULT_ACCOUNT_COOLDOWN_MS - 1000,
-      true,
-      false,
-      cooldown ? undefined : resetsAt
+  const stop = movedToDone({ paneKey })
+  try {
+    h.trigger.observe(
+      source === 'live'
+        ? stop
+        : { kind: 'seeded', paneKey, workspace: stop.workspace, phase: 'done', at: NOW }
     )
-    await started.promise
-    await vi.advanceTimersByTimeAsync(20)
-    finish.resolve()
-    await stop
-    await vi.advanceTimersByTimeAsync(100)
-    expect(warm).toHaveBeenCalledTimes(2)
-    expect(h.restarted).toEqual(kind === 'still blocked' ? [] : ['pty-0'])
-    expect(h.switchAccount).toHaveBeenCalledTimes(1)
-    expect(vi.getTimerCount()).toBe(0)
-    h.trigger.dispose()
+    if (worker) {
+      await worker.waiting(h.trigger, row)
+    } else {
+      expect(await h.trigger.awaitLimitSwitch(paneKey, row.stateStartedAt)).toEqual({
+        outcome: 'unmoved'
+      })
+    }
+    if (activity === 'child' || activity === 'new turn') {
+      h.rows.set(paneKey, {
+        ...row,
+        state: 'working',
+        stateStartedAt: NOW - 500,
+        mainAgent:
+          activity === 'child' ? row.mainAgent : { state: 'working', stateStartedAt: NOW - 500 }
+      })
+      h.trigger.observe({ ...stop, from: 'done', to: 'working', transition: null })
+    }
+    await adopt()
+    expect(runtime['getPtyRecordForPaneKey'](paneKey)?.ptyId).toBe(owner.ptyId)
+    if (activity === 'child' || activity === 'new turn') {
+      h.rows.set(paneKey, { ...row, stateStartedAt: NOW })
+      h.trigger.observe(stop)
+    }
+    await adopt()
+    const canceled = activity === 'new turn'
+    const failed = ['no account', 'reassigned', 'finished', 'disabled'].includes(activity)
+    expect(await h.trigger.awaitLimitSwitch(paneKey, row.stateStartedAt)).toMatchObject(
+      canceled ? { outcome: 'superseded' } : failed ? { outcome: 'unmoved' } : continued
+    )
+    worker?.check()
+    expect(h.switchAccount).toHaveBeenCalledTimes(canceled || activity === 'disabled' ? 0 : 1)
+    expect(h.resumes).toEqual(
+      canceled || failed ? [] : [[session, NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE]]
+    )
+  } finally {
+    clearProviderPtyState(owner.ptyId, { exitProven: true })
+    await runtime.onPtyExit(owner.ptyId, -1)
+  }
+})
+
+it.each(['codex', 'claude', 'antigravity'] as const)(
+  'switches a %s pane whose tab changed after its account was persisted',
+  async (provider) => {
+    paneAccountDir = mkdtempSync(join(tmpdir(), `orca-moved-${provider}-`))
+    const leaf = '65d25c4b-e211-4572-ba1d-58df10dbb08f'
+    const oldPane = `08246227-92a4-4d56-9b8c-64bde6f3a2cb:${leaf}`
+    const newPane = `595d32b9-687a-47b7-b8ef-c0372075dea2:${leaf}`
+    const ptyId = `pty-${provider}`
+    const incId = `inc-${provider}`
+    const session = {
+      key: provider === 'antigravity' ? ('conversation_id' as const) : ('session_id' as const),
+      id: `sess-${provider}`
+    }
+    writeFileSync(
+      join(paneAccountDir, 'terminal-pane-accounts.json'),
+      JSON.stringify({
+        version: 1,
+        panes: {
+          [ptyId]: {
+            provider,
+            paneKey: oldPane,
+            incarnationId: incId,
+            launchTokenHash: `tok-${provider}`,
+            accountId: 'acct-a',
+            sessionId: session.id
+          }
+        }
+      })
+    )
+    const pty = { ...makePty(ptyId), incarnationId: incId, launchAgent: provider }
+    const ptysById = new Map([[ptyId, pty]])
+    let hostAccount = 'acct-a'
+    const failure =
+      provider === 'codex'
+        ? { error: 'usage_limit_exceeded', message: 'You have hit your usage limit' }
+        : provider === 'antigravity'
+          ? { error: 'quota_exhausted', message: 'Quota exceeded for this model' }
+          : { error: 'rate_limit', message: "You've hit your limit · resets 8pm (UTC)" }
+    const row = makeRow({
+      agentType: provider,
+      paneKey: newPane,
+      providerSession: session,
+      mainAgent: { state: 'done', outcome: 'failure', stateStartedAt: NOW - 1000, failure }
+    })
+    const persistedPaneAccounts = createPersistedPaneAccountOps(
+      ptysById,
+      (record) => ({ paneKey: record?.ptyId === ptyId ? newPane : null }),
+      {
+        getHydratedLaunchTokenHashForPaneKey: (key) =>
+          key === newPane ? `tok-${provider}` : undefined
+      }
+    )
+    // A successful restart can forget the old PTY before the switch settles.
+    let firstMatch: ReturnType<typeof persistedPaneAccounts.match> | undefined
+    const baseRuntime = makeMockRuntime(pty, {
+      ptysById,
+      persistedPaneAccounts: {
+        ...persistedPaneAccounts,
+        match: (agent, pane) => {
+          const result = persistedPaneAccounts.match(agent, pane)
+          firstMatch ??= result
+          return result
+        }
+      },
+      isReattachedPty: () => true,
+      paneOfPty: (record) => ({ paneKey: record?.ptyId === ptyId ? newPane : null }),
+      getPtyRecordForPaneKey: (key) => (key === newPane || key === oldPane ? pty : undefined),
+      getAgentStatusRowsForPane: (key) => (key === newPane ? [row] : []),
+      claudePaneOf: () => ({ pty, session }),
+      listClaudePanes: () => [{ pty, session }],
+      agyTerminalOf: () => ({ pty, session }),
+      snapshotAgyHostPtys: () => [pty],
+      store: () => ({ getSettings: () => ({}) })
+    })
+    const terminal =
+      provider === 'codex'
+        ? {
+            ...createCodexAutomaticTerminalAdapter({
+              ...baseRuntime,
+              codexPaneAccount: () => null,
+              store: () => ({
+                getSettings: () => ({
+                  codexAccountHistorySharing: 'shared',
+                  activeCodexManagedAccountId: hostAccount
+                })
+              })
+            }),
+            limit: detectCodexTerminalUsageLimit,
+            paneStillMoves: async () => true
+          }
+        : provider === 'claude'
+          ? {
+              ...createClaudeAutomaticTerminalAdapter(baseRuntime),
+              hostAccount: () => hostAccount,
+              limit: detectClaudeTerminalUsageLimit,
+              paneStillMoves: async () => true
+            }
+          : {
+              ...createAntigravityAutomaticTerminalAdapter(baseRuntime),
+              hostAccount: () => hostAccount,
+              limit: detectAntigravityTerminalUsageLimit,
+              paneStillMoves: async () => true
+            }
+
+    const restarted: string[] = []
+    const mover = new AutomaticPaneMover({
+      isSwitchingEnabled: () => true,
+      continuesAfterUsageLimit: () => true,
+      phaseOf: () => 'done',
+      restartRefusalBeforeStop: () => null,
+      restartAgentPaneInPlace: async (id) => {
+        restarted.push(id)
+        return { ok: true, ptyId: `${id}-next`, followupAccepted: Promise.resolve(true) }
+      }
+    })
+    const switchAccount = vi.fn<AutomaticSwitchAdapter['switch']>(async ({ cuts: [cut] }) => {
+      hostAccount = 'acct-b'
+      return { ...cut, movedTo: 'acct-b' }
+    })
+    const adapter: AutomaticSwitchAdapter = {
+      provider,
+      label: provider,
+      after: () => 0,
+      idle: () => true,
+      stateKey: () => hostAccount,
+      switch: switchAccount,
+      terminal
+    }
+    const trigger = new TerminalUsageLimit({
+      adapters: () => new Map([[provider, adapter]]),
+      isSwitchingEnabled: () => true,
+      paneMover: () => mover,
+      hostLaunchHome: async () => ({ variable: 'HOME', path: '/tmp/home' }),
+      readHookRow: (key) => (key === newPane ? row : null),
+      phaseOf: () => 'done',
+      readCooldowns: () => ({}),
+      now: () => NOW
+    })
+
+    trigger.observe(movedToDone({ paneKey: newPane, transition: 'errored' }))
+    const outcome = await trigger.awaitLimitSwitch(newPane, row.stateStartedAt)
+    expect(firstMatch).toEqual({ matched: true, accountId: 'acct-a' })
+    expect(outcome).toEqual({ outcome: 'moved', continued: true })
+    expect(switchAccount).toHaveBeenCalledTimes(1)
+    expect(restarted).toEqual([ptyId])
   }
 )
 
-it.each(['ready', 'denied', 'exited'] as const)(
-  'retries a timed-out waiting wake when hydration is %s',
-  async (kind) => {
-    vi.useFakeTimers({ now: NOW })
-    const read = Promise.withResolvers<string>()
-    const readFile = vi.spyOn(fs, 'readFile').mockReturnValue(read.promise)
-    const warm = vi.fn(warmTerminalPaneAccounts).mockResolvedValueOnce(true)
-    const h = harness(1, warm, Date.now, 'codex')
-    h.switchAccount.mockImplementationOnce(async ({ cuts: [cut] }) => ({
-      reasons: [{ cut, reason: 'all-cooling-down' }]
-    }))
-    await h.stop(0, undefined, true, false, NOW + 1000)
-    await vi.advanceTimersByTimeAsync(1051)
-    expect(h.restarted).toEqual([])
-    expect(vi.getTimerCount()).toBe(0)
-    if (kind === 'exited') {
-      h.trigger.notePtyExited('pty-0')
+it('preserves onward account walks and holder uniqueness after a pane moves tabs', async () => {
+  const leaf = '65d25c4b-e211-4572-ba1d-58df10dbb08f'
+  const oldPane = `tab-old:${leaf}`
+  const newPane = `tab-new:${leaf}`
+  const pending = new Map<string, PendingTerminalOnward>()
+  rememberTerminalOnward(
+    pending,
+    oldPane,
+    'codex',
+    {
+      paneForKey: () => ({
+        pty: { ptyId: 'pty-2', incarnationId: 'inc-2' },
+        session: { id: 'sess-1' }
+      }),
+      paneAccount: () => 'acct-b'
+    },
+    { ptyId: 'pty-1' },
+    'acct-a',
+    { chain: 0, turnItemId: '1', turnEndedAt: NOW - 2000 }
+  )
+  const signedOutRow = makeRow({
+    agentType: 'codex',
+    paneKey: newPane,
+    mainAgent: {
+      state: 'done',
+      outcome: 'failure',
+      stateStartedAt: NOW,
+      failure: { error: 'unauthorized', message: 'signed out' }
     }
-    if (kind === 'denied') {
-      read.reject(Object.assign(new Error('denied'), { code: 'EACCES' }))
-    } else {
-      read.resolve('')
-    }
-    await vi.advanceTimersByTimeAsync(0)
-    expect(readFile).toHaveBeenCalledTimes(1)
-    expect(h.restarted).toEqual(kind === 'ready' ? ['pty-0'] : [])
-    expect(warm).toHaveBeenCalledTimes(kind === 'ready' ? 3 : 2)
+  })
+  const onward = takeTerminalOnward(pending, newPane, signedOutRow, {
+    provider: 'codex',
+    terminal: {}
+  })
+  expect(onward).toMatchObject({ accountId: 'acct-b', ptyId: 'pty-2', signedOutAt: NOW })
+  expect(pending.size).toBe(0)
+
+  // A cached holder snapshot containing a pre-move pane key must not flag the moved pane as shared.
+  const holders = new AutomaticPaneHolderStore()
+  const pty = { ...makePty('pty-1'), incarnationId: 'inc-1' }
+  const session = { key: 'session_id' as const, id: 'sess-shared-check' }
+  const oldTarget: AutomaticSwitchTerminalPane = {
+    agent: 'codex',
+    pty,
+    paneKey: oldPane,
+    session
   }
-)
+  const movedTarget: AutomaticSwitchTerminalPane = {
+    agent: 'codex',
+    pty,
+    paneKey: newPane,
+    session
+  }
+  const terminal = {
+    agents: ['codex' as const],
+    resumes: true,
+    hostAccount: () => 'acct-b',
+    paneAccount: () => 'acct-a',
+    ptyIds: () => ['pty-1'],
+    sessionRowPaneKeys: () => [newPane],
+    paneForKey: (key: string) => (key === oldPane || key === newPane ? movedTarget : null),
+    panes: async () => [oldTarget]
+  }
+  await holders.scan('codex', terminal, 'acct-b')
+  holders.noteRestarted('codex', 'pty-other', 'pty-1', newPane, session.id)
+  expect(await holders.isShared('codex', terminal, movedTarget, 'acct-b')).toBe(false)
+})

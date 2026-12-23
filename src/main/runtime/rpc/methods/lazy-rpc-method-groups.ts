@@ -5,6 +5,7 @@ import { AGENT_SESSION_AGENTS_METHOD } from '../../../../shared/agent-session/ag
 import { AGENT_SESSION_AVAILABILITY_METHOD } from '../../../../shared/agent-session/agent-discovery/agent-session-agent-availability'
 import { AGENT_SESSION_ATTACHMENT_STREAM_METHOD } from '../../../../shared/agent-session/agent-session-attachment-upload-stream'
 import { prefixRpcMethodGroup as group, type LazyRpcMethodGroup } from '../lazy-rpc-method-group'
+import { loadOrchestrationDbClass } from '../../orchestration/db/orchestration-db-class'
 import { LAZY_BROWSER_RPC_METHOD_GROUPS } from './lazy-browser-rpc-method-groups'
 import { LAZY_HOST_RPC_METHOD_GROUPS } from './lazy-host-rpc-method-groups'
 import { LAZY_INTEGRATION_RPC_METHOD_GROUPS } from './lazy-integration-rpc-method-groups'
@@ -50,6 +51,11 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
   }),
   group(
     [],
+    async () => (await import('./host-management/wsl-host-reconnect')).WSL_HOST_RECONNECT_METHODS,
+    { exactNames: ['runtimeEnvironment.reconnectWslHost'] }
+  ),
+  group(
+    [],
     async () => (await import('./host-management/environment-doctor')).ENVIRONMENT_DOCTOR_METHODS,
     { exactNames: ['environment.doctor'] }
   ),
@@ -85,7 +91,13 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
   }),
   group(
     ['orchestration.'],
-    async () => (await import('./orchestration/orchestration')).ORCHESTRATION_METHODS,
+    async () => {
+      const [{ ORCHESTRATION_METHODS }] = await Promise.all([
+        import('./orchestration/orchestration'),
+        loadOrchestrationDbClass()
+      ])
+      return ORCHESTRATION_METHODS
+    },
     {
       streamingNames: [
         'orchestration.workerApprovalsSubscribe',
@@ -116,11 +128,13 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
     ['usage.'],
     async () => (await import('./host-management/usage-analytics')).USAGE_ANALYTICS_METHODS
   ),
-  group(
-    ['pairedServerAsks.'],
-    async () =>
-      (await import('./paired-server-asks/paired-server-asks-methods')).PAIRED_SERVER_ASKS_METHODS
-  ),
+  group(['pairedServerAsks.'], async () => {
+    const [{ PAIRED_SERVER_ASKS_METHODS }] = await Promise.all([
+      import('./paired-server-asks/paired-server-asks-methods'),
+      loadOrchestrationDbClass()
+    ])
+    return PAIRED_SERVER_ASKS_METHODS
+  }),
   group(['reference.'], async () => (await import('./reference/reference')).REFERENCE_METHODS),
   group(
     [],

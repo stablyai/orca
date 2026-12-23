@@ -18,6 +18,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { chatWorkerTurnStopReporter } from '../../orchestration/workers/turn-stops/chat-worker-turn-stops'
 import {
   isStructuredWorkerChat,
+  structuredChatHasActiveDispatch,
   structuredWorkerOpenTaskTitle,
   structuredWorkerOwesWork
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-custody'
@@ -28,6 +29,7 @@ import { claudeCliFlagSupport } from '../../../claude/cli-capabilities/claude-cl
 import { nativeChatIdleStopMs } from '../../../../shared/native-chat/settings/native-chat-idle-stop'
 import type { prWatchWorkspaceSources } from '../lifecycle/pr-watch-workspace-sources'
 import { workerDockFailureSink } from '../../orchestration/dock/worker-dock-provider-failures'
+import { botStructuredSessionWiring } from '../../../bots/bot-structured-session-wiring'
 import { workerDockSourceOfSession } from '../../orchestration/dock/worker-dock-source'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../orca-runtime'
@@ -58,7 +60,7 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   getCommitMessageAgentEnvironmentResolvers: NamingRuntime['getAgentEnvResolvers']
   getOrchestrationDbIfAvailable: () => OrchestrationDb | null
   getExistingOrchestrationDb: () => OrchestrationDb | null
-  getOrchestrationDb: () => OrchestrationDb
+  withOrchestrationDb: (write: (db: OrchestrationDb) => void) => void
   readWorkerDockSource: (
     source: string
   ) => ReturnType<NonNullable<StructuredHostDeps['readWorkerDockPresence']>>
@@ -67,16 +69,15 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
     OrcaRuntimeService['structuredAgentCatalogDependencies']
   >
   botStructuredSessionHostDeps: (
-    requireStore: () => RuntimeStore
+    requireStore: () => RuntimeStore,
+    wire: typeof botStructuredSessionWiring
   ) => ReturnType<OrcaRuntimeService['botStructuredSessionHostDeps']>
   usageLimitAutoContinueHostDeps: () => StructuredHostDeps['usageLimitAutoContinue']
   resolveStructuredAgentLaunchAccountHome: NonNullable<StructuredHostDeps['launchAccountHome']>
   resolveStructuredAgentSwitchAccountHome: NonNullable<
     StructuredHostDeps['resolveSwitchAccountHome']
   >
-  prepareStructuredAgentLaunchAccountHome: NonNullable<
-    StructuredHostDeps['prepareLaunchAccountHome']
-  >
+  prepareLaunchAccountHome: NonNullable<StructuredHostDeps['prepareLaunchAccountHome']>
   prepareSelectedCodexHomeForChat: NonNullable<
     StructuredHostDeps['prepareSelectedCodexHomeForChat']
   >
@@ -151,7 +152,10 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       claimKeyId: context.claimKeyId,
       logger,
       ...context.structuredAgentCatalogDependencies(),
-      ...context.botStructuredSessionHostDeps(() => context.requireStore()),
+      ...context.botStructuredSessionHostDeps(
+        () => context.requireStore(),
+        botStructuredSessionWiring
+      ),
       claudeCliFlags: claudeCliFlagSupport,
       usageLimitAutoContinue: context.usageLimitAutoContinueHostDeps(),
       isWorkspaceGone: (workspaceId, hostId) =>
@@ -181,8 +185,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
           record,
           context.requireStore().getSettings().antigravityChatAuth
         ),
-      prepareLaunchAccountHome: (record, launchDirectory) =>
-        context.prepareStructuredAgentLaunchAccountHome(record, launchDirectory),
+      prepareLaunchAccountHome: (...args) => context.prepareLaunchAccountHome(...args),
       prepareSelectedCodexHomeForChat: () => context.prepareSelectedCodexHomeForChat(),
       codexSystemDefaultHomeSelected: () => context.codexSystemDefaultHomeSelected(),
       onRequestFailure: (failure) => context.onStructuredRequestFailureForErrorMail(failure),
@@ -205,7 +208,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         )
       },
       statusSink: workerDockFailureSink(context.structuredAgentStatusSinkFn, {
-        getOrchestrationDb: context.getOrchestrationDb
+        withOrchestrationDb: context.withOrchestrationDb
       }),
       conversationNaming: nameChat,
       onSessionTabHidden: (sessionId) => context.onStructuredSessionTabHidden(sessionId),
@@ -218,7 +221,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         ...context.botAttentionDeliveryDeps(),
         // The same contexts the session's chat row carries.
         readOrchestration: (paneKey) => context.readOrchestrationForPaneKey(paneKey),
-        dispatch: (event) => context.dispatchMobileNotification(event),
+        dispatch: context.dispatchMobileNotification.bind(context),
         reconcile: (state) => context.reconcileStructuredPromptAttention(state)
       }),
       createTurnAttention: () =>
@@ -227,8 +230,20 @@ export async function ensureRuntimeStructuredAgentSessionHost(
           openExistingDb: () => context.getExistingOrchestrationDb()
         }),
       // Re-read dispatch ownership each sweep; absence of a database cannot keep the worker alive.
-      hasOpenDispatch: (record) =>
-        structuredWorkerOwesWork(context.getOrchestrationDbIfAvailable(), record),
+      hasOpenDispatch: (record, settlement) => {
+        const db = context.getOrchestrationDbIfAvailable()
+        if (!db || !structuredWorkerOwesWork(db, record)) {
+          return false
+        }
+        if (settlement) {
+          const revision = db.workerStatusRevision
+          settlement.dispatchBlocked = () =>
+            context.getOrchestrationDbIfAvailable() === db && db.workerStatusRevision === revision
+        }
+        return true
+      },
+      hasActiveWorkerDispatch: (sessionId) =>
+        structuredChatHasActiveDispatch(context.getExistingOrchestrationDb(), sessionId),
       // Workers fall back to Ask when a CLI meets its launch floor and only predates Auto; regular chats keep the upgrade prompt.
       autoVersionFallback: (agent, installed, minimum, sessionId) =>
         resolveStructuredWorkerIdentityForRoot(sessionId, context.getExistingOrchestrationDb()) !==

@@ -3,17 +3,14 @@ import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget
 } from '../../shared/agent-usage/rate-limits/rate-limit-types'
-import type {
-  AntigravityAccountStore,
-  AntigravityAccountVault,
-  StoredAntigravityAccount
-} from './native-account-store'
+import type { AntigravityAccountStore, AntigravityAccountVault } from './native-account-store'
 import {
   resolveAntigravityLoginEmail,
   resolveStoredAntigravityEmail,
   type AntigravityNativeCredential
 } from './native-credential-codec'
 import { readingNeedsSignIn } from '../../shared/agent-usage/rate-limits/usage-sign-out'
+import type { AntigravityLoginResolver } from './native-account-state'
 import type { AntigravityLoginReader, AntigravityQuietRead } from './native-account-login-view'
 import {
   antigravityCredentialLoginKey,
@@ -65,12 +62,13 @@ export type AntigravityUsageReadDeps = {
   withVaultWrite?: <T>(operation: () => Promise<T>) => Promise<T>
   backend: {
     read(signal?: AbortSignal): Promise<AntigravityNativeCredential | null>
+    readForUsage?(signal?: AbortSignal): Promise<AntigravityNativeCredential | null>
     readWithoutPrompt?(): Promise<AntigravityQuietRead>
   }
   logins: AntigravityLoginReader
   accountSwitchingEnabled: () => boolean
   parseCredential: (contents: string) => AntigravityNativeCredential
-  matches: (account: StoredAntigravityAccount, current: AntigravityNativeCredential) => boolean
+  resolveLogin: AntigravityLoginResolver
 }
 
 type PromptFreeLoginResult = {
@@ -95,7 +93,8 @@ export async function resolvePromptFreeLogin(
     if (!credential) {
       return { login: null, activeAccountId: null }
     }
-    const matched = vault.accounts.find((account) => deps.matches(account, credential))
+    const resolved = deps.resolveLogin(vault.accounts, credential)
+    const matched = resolved.status === 'match' ? resolved.account : undefined
     return {
       login: {
         kind: 'credential',
@@ -150,7 +149,8 @@ export async function resolvePromptFreeLogin(
       subjectKnown: Boolean(known?.subject)
     }
   }
-  const credential = await deps.backend.read(signal).catch(() => null)
+  const readCredential = deps.backend.readForUsage ?? deps.backend.read
+  const credential = await readCredential.call(deps.backend, signal).catch(() => null)
   return credentialLogin(credential)
 }
 

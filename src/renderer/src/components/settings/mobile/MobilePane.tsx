@@ -298,11 +298,11 @@ export function MobilePane(): React.JSX.Element {
     ]
   )
 
-  const copyRelayDiagnostics = useCallback(async (): Promise<void> => {
+  const copyRelayDiagnostics = useCallback(async (): Promise<boolean> => {
     if (relayMintFailure == null) {
-      return
+      return false
     }
-    await copyMobileRelayDiagnostics({
+    return copyMobileRelayDiagnostics({
       connectionMode,
       failure: relayMintFailure,
       selectedAddress,
@@ -381,7 +381,7 @@ export function MobilePane(): React.JSX.Element {
             failure={relayMintFailure}
             onUseLan={() => changeConnectionMode('local-only')}
             onRetry={() => void generateQR({ rotate: true })}
-            onCopyDiagnostics={() => void copyRelayDiagnostics()}
+            onCopyDiagnostics={copyRelayDiagnostics}
             busy={loading}
           />
         ) : null}

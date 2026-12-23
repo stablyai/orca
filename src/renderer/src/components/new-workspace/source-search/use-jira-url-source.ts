@@ -191,7 +191,7 @@ export function useJiraUrlSource(args: {
             force,
             signal: controller.signal
           })
-          if (!issue || !isResolvedJiraIssueMatch(parsed, site, issue)) {
+          if (!issue || !isResolvedJiraIssueMatch(site, issue)) {
             fail('read-failed')
             return
           }
