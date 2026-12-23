@@ -1,3 +1,4 @@
+import { translate } from '../i18n/mobile-i18n'
 import { toHostSessionPaneKey } from '../../../src/shared/workspace-layout/terminal-surface-id'
 import {
   STATUS_TEXT_MAX,
@@ -9,6 +10,7 @@ import {
   waitingLine
 } from './live-agent-status-text'
 import { isActiveLiveAgent, lastFinishedAgent, primaryLiveAgent } from './live-agent-summary'
+import { withElapsed } from './live-alert-elapsed'
 import type { LiveAgent, LiveAlertPayload, LiveAlertTarget } from './live-alert-types'
 
 // Status-bar chip words: 7 characters or fewer, so the 96 dp chip shows them whole.
@@ -18,6 +20,9 @@ export const CHIP_REPLY = 'Reply'
 export const CHIP_DONE = 'Done'
 export const CHIP_STOPPED = 'Stopped'
 export const CHIP_OFFLINE = 'Offline'
+
+/** Live Updates show a chip of 7 characters at most; a longer translation falls back to English. */
+export const CHIP_MAX = 7
 
 const WORKSPACE_MAX = 28
 const HOST_NAME_MAX = 18
@@ -55,40 +60,64 @@ function subTextFor(agent: LiveAgent, withHost: boolean, others: number): string
     parts.push(truncateStatusText(agent.hostName, HOST_NAME_MAX))
   }
   if (others > 0) {
-    parts.push(`+${others} more`)
+    parts.push(translate('liveAlerts.moreAgents', '+{{count}} more', { count: others }))
   }
   return truncateStatusText(parts.join(' · '), SUB_TEXT_MAX)
 }
 
 function liveTitle(waiting: readonly LiveAgent[], working: number): string {
   if (waiting.length === 1) {
-    return waiting[0].need === 'approval' ? 'Needs your approval' : 'Needs your input'
+    return waiting[0].need === 'approval'
+      ? translate('liveAlerts.title.approval', 'Needs your approval')
+      : translate('liveAlerts.title.input', 'Needs your input')
   }
   if (waiting.length > 1) {
-    return `${waiting.length} agents need you`
+    return translate('liveAlerts.title.severalNeedYou', '{{count}} agents need you', {
+      count: waiting.length
+    })
   }
-  return working === 1 ? 'Agent working' : `${working} agents working`
+  return working === 1
+    ? translate('liveAlerts.title.working', 'Agent working')
+    : translate('liveAlerts.title.severalWorking', '{{count}} agents working', { count: working })
+}
+
+/** A translated chip word, or the English one when the translation would not fit. */
+function chip(key: string, fallback: string): string {
+  const text = translate(key, fallback)
+  return text.length <= CHIP_MAX ? text : fallback
 }
 
 function liveChip(primary: LiveAgent): string {
   if (primary.phase !== 'waiting') {
-    return CHIP_WORKING
+    return chip('liveAlerts.chip.working', CHIP_WORKING)
   }
-  return primary.need === 'approval' ? CHIP_APPROVE : CHIP_REPLY
+  return primary.need === 'approval'
+    ? chip('liveAlerts.chip.approve', CHIP_APPROVE)
+    : chip('liveAlerts.chip.reply', CHIP_REPLY)
 }
 
 function finishedTitle(done: number, stopped: number): string {
   if (stopped === 0) {
-    return done > 1 ? `${done} agents done` : 'Done'
+    return done > 1
+      ? translate('liveAlerts.title.severalDone', '{{count}} agents done', { count: done })
+      : translate('liveAlerts.title.done', 'Done')
   }
   if (done === 0) {
-    return stopped > 1 ? `${stopped} agents stopped` : 'Agent stopped'
+    return stopped > 1
+      ? translate('liveAlerts.title.severalStopped', '{{count}} agents stopped', { count: stopped })
+      : translate('liveAlerts.title.stopped', 'Agent stopped')
   }
-  return `${done} done, ${stopped} stopped`
+  return translate('liveAlerts.title.doneAndStopped', '{{done}} done, {{stopped}} stopped', {
+    done,
+    stopped
+  })
 }
 
 /** The ongoing notification while at least one agent works or waits; null when none does. */
-export function buildLivePayload(input: LivePayloadInput): LiveAlertPayload | null {
+export function buildLivePayload(
+  input: LivePayloadInput,
+  now = Date.now()
+): LiveAlertPayload | null {
   const active = input.agents.filter(isActiveLiveAgent)
   const primary = primaryLiveAgent(active)
   if (!primary) {
@@ -96,11 +125,16 @@ export function buildLivePayload(input: LivePayloadInput): LiveAlertPayload | nu
   }
   const waiting = active.filter((agent) => agent.phase === 'waiting')
   const total = Math.max(input.sessionKeys.size, active.length)
-  const text = primary.phase === 'waiting' ? waitingLine(primary) : rawWorkingLine(primary)
+  const line = primary.phase === 'waiting' ? waitingLine(primary) : rawWorkingLine(primary)
   return {
     phase: primary.phase === 'waiting' ? 'waiting' : 'working',
     title: liveTitle(waiting, active.length - waiting.length),
-    text: truncateStatusText(text, STATUS_TEXT_MAX),
+    // No native chronometer: ColorOS 17 strips a promoted card's body when one is set, so the
+    // elapsed time is coarse text that changes once a minute.
+    text: truncateStatusText(
+      withElapsed(line, primary.phase === 'working' ? now - input.startedAt : 0),
+      STATUS_TEXT_MAX
+    ),
     subText: subTextFor(primary, spansHosts(sessionAgents(input)), active.length - 1),
     chipText: liveChip(primary),
     startedAt: input.startedAt,
@@ -120,13 +154,18 @@ function buildFinishedPayload(
   const stopped = session.filter((agent) => agent.phase === 'failed' || agent.phase === 'stopped')
   const last = lastFinishedAgent(session)
   const total = input.sessionKeys.size
-  const text = last ? finishedLine(last) : 'Finished'
+  const text = last ? finishedLine(last) : translate('liveAlerts.text.finished', 'Finished')
   return {
     phase,
     title: finishedTitle(done, stopped.length),
     text: truncateStatusText(text, STATUS_TEXT_MAX),
     subText: last ? subTextFor(last, spansHosts(session), 0) : null,
-    chipText: phase === 'lingering' ? lingerChip(done, stopped.length) : null,
+    chipText:
+      phase === 'lingering'
+        ? done === 0 && stopped.length > 0
+          ? chip('liveAlerts.chip.stopped', CHIP_STOPPED)
+          : chip('liveAlerts.chip.done', CHIP_DONE)
+        : null,
     startedAt: input.startedAt,
     progressFinished: total >= 2 ? total : null,
     progressTotal: total >= 2 ? total : null,
@@ -135,18 +174,31 @@ function buildFinishedPayload(
   }
 }
 
-function lingerChip(done: number, stopped: number): string {
-  return done === 0 && stopped > 0 ? CHIP_STOPPED : CHIP_DONE
-}
-
 /** Still ongoing for a few seconds after the last agent finished, so the result is seen. */
 export function buildLingerPayload(input: LivePayloadInput): LiveAlertPayload {
   return buildFinishedPayload(input, 'lingering')
 }
 
-/** The dismissable notification left behind when the session ends. */
-export function buildFinalPayload(input: LivePayloadInput): LiveAlertPayload {
+/**
+ * The dismissable notification left behind when the session ends. Null when the push path already
+ * announces completion: two alerts for one finish read as two events.
+ */
+export function buildFinalPayload(
+  input: LivePayloadInput,
+  options: { pushEnabled: boolean }
+): LiveAlertPayload | null {
+  if (shouldSkipFinalCard(options.pushEnabled)) {
+    return null
+  }
   return buildFinishedPayload(input, 'final')
+}
+
+/**
+ * Push notifications already announce a finished agent. The live card is silent either way; this
+ * decides whether it is shown at all.
+ */
+export function shouldSkipFinalCard(pushEnabled: boolean): boolean {
+  return pushEnabled
 }
 
 /** No fresh rows from the desktop while agents were running there. */
@@ -156,10 +208,10 @@ export function buildDisconnectedPayload(
 ): LiveAlertPayload {
   return {
     phase,
-    title: 'Disconnected',
-    text: 'Lost connection to your desktop',
+    title: translate('liveAlerts.title.disconnected', 'Disconnected'),
+    text: translate('liveAlerts.text.disconnected', 'Lost connection to your desktop'),
     subText: null,
-    chipText: phase === 'final' ? null : CHIP_OFFLINE,
+    chipText: phase === 'final' ? null : chip('liveAlerts.chip.offline', CHIP_OFFLINE),
     startedAt,
     progressFinished: null,
     progressTotal: null,

@@ -50,7 +50,8 @@ function input(agents: LiveAgent[], overrides: Partial<LivePayloadInput> = {}): 
 
 describe('buildLivePayload', () => {
   it('describes one working agent from its reply', () => {
-    const payload = buildLivePayload(input([agent('a')]))
+    // Same clock as startedAt: no elapsed suffix on a fresh session.
+    const payload = buildLivePayload(input([agent('a')]), 1000)
     expect(payload).toMatchObject({
       phase: 'working',
       title: 'Agent working',
@@ -162,7 +163,7 @@ describe('finished payloads', () => {
       text: 'Created hello.txt.',
       chipText: CHIP_DONE
     })
-    expect(buildFinalPayload(input([done]))).toMatchObject({
+    expect(buildFinalPayload(input([done]), { pushEnabled: false })).toMatchObject({
       phase: 'final',
       title: 'Done',
       chipText: null
@@ -176,12 +177,9 @@ describe('finished payloads', () => {
       [agent('a', { phase: 'failed' }), agent('b', { phase: 'stopped' })],
       [agent('a', { phase: 'done' }), agent('b', { phase: 'stopped' })]
     ]
-    expect(sessions.map((agents) => buildFinalPayload(input(agents)).title)).toEqual([
-      '2 agents done',
-      'Agent stopped',
-      '2 agents stopped',
-      '1 done, 1 stopped'
-    ])
+    expect(
+      sessions.map((agents) => buildFinalPayload(input(agents), { pushEnabled: false })?.title)
+    ).toEqual(['2 agents done', 'Agent stopped', '2 agents stopped', '1 done, 1 stopped'])
     const stopped = buildLingerPayload(input([agent('a', { phase: 'failed' })]))
     expect(stopped.chipText).toBe(CHIP_STOPPED)
   })

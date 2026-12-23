@@ -3,6 +3,8 @@ import { requireOptionalNativeModule } from 'expo-modules-core'
 export type LiveAlertsCapabilities = {
   sdkInt: number
   notificationsEnabled: boolean
+  /** Build.MANUFACTURER, lowercased: OEMs gate Live Updates behind their own, separate toggle. */
+  manufacturer: string
   /** Android 16 (API 36) or newer, where the Live Update (promoted notification) APIs exist. */
   promotionApi: boolean
   /** NotificationManager.canPostPromotedNotifications(): the user still allows Orca's Live Updates. */
@@ -28,8 +30,15 @@ type OrcaLiveAlertsNativeModule = {
     listener: OrcaLiveAlertsEvents[EventName]
   ): { remove(): void }
   getCapabilities(): LiveAlertsCapabilities
-  /** Posts or updates the live notification from live-alert-payload.ts JSON. */
-  show(payloadJson: string): Promise<LiveAlertShowResult>
+  /**
+   * Posts or updates the live notification from live-alert-payload.ts JSON. The channel name and
+   * description are localized, because Android settings show them.
+   */
+  show(
+    payloadJson: string,
+    channelName: string | null,
+    channelDescription: string | null
+  ): Promise<LiveAlertShowResult>
   /** Ends the live notification, leaving `payloadJson` as a dismissable one when given. */
   finish(payloadJson: string | null): Promise<void>
   cancel(): Promise<void>

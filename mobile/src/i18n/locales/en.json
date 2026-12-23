@@ -10552,7 +10552,58 @@
       "promotionOff": "Live Updates are off for Orca",
       "allowLiveUpdates": "Allow Live Updates",
       "batteryHint": "Some phones pause apps in the background. Set Orca’s battery usage to Unrestricted so the status keeps updating.",
-      "batterySettings": "Battery settings"
-    }
+      "batterySettings": "Battery settings",
+      "oemHintOnePlus": "OxygenOS and ColorOS keep their own “Show Live Updates on Live Alerts” switch, off by default. Turn it on so the floating Live Alert shows.",
+      "oemHintSamsung": "One UI has its own Live notifications switch, off by default. Turn it on so the Live notification shows in the Now bar."
+    },
+    "channel": {
+      "name": "Live agent activity",
+      "description": "Ongoing status while coding agents run on your desktop"
+    },
+    "title": {
+      "approval": "Needs your approval",
+      "input": "Needs your input",
+      "severalNeedYou_one": "{{count}} agent needs you",
+      "severalNeedYou_other": "{{count}} agents need you",
+      "working": "Agent working",
+      "severalWorking_one": "{{count}} agent working",
+      "severalWorking_other": "{{count}} agents working",
+      "done": "Done",
+      "severalDone_one": "{{count}} agent done",
+      "severalDone_other": "{{count}} agents done",
+      "stopped": "Agent stopped",
+      "severalStopped_one": "{{count}} agent stopped",
+      "severalStopped_other": "{{count}} agents stopped",
+      "doneAndStopped": "{{done}} done, {{stopped}} stopped",
+      "disconnected": "Disconnected",
+      "severalNeedYou": "{{count}} agents need you",
+      "severalWorking": "{{count}} agents working",
+      "severalDone": "{{count}} agents done",
+      "severalStopped": "{{count}} agents stopped"
+    },
+    "text": {
+      "finished": "Finished",
+      "disconnected": "Lost connection to your desktop"
+    },
+    "chip": {
+      "working": "Working",
+      "approve": "Approve",
+      "reply": "Reply",
+      "done": "Done",
+      "stopped": "Stopped",
+      "offline": "Offline"
+    },
+    "moreAgents_one": "+{{count}} more",
+    "moreAgents_other": "+{{count}} more",
+    "elapsed": {
+      "minutes_one": "{{count}} min",
+      "minutes_other": "{{count}} min",
+      "hours_one": "{{count}} h",
+      "hours_other": "{{count}} h",
+      "hoursMinutes": "{{hours}} h {{minutes}} min",
+      "minutes": "{{count}} min",
+      "hours": "{{count}} h"
+    },
+    "moreAgents": "+{{count}} more"
   }
 }

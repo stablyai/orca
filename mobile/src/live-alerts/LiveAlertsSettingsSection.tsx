@@ -13,6 +13,35 @@ import {
   type LiveAlertsPreferences
 } from './live-alerts-preferences'
 
+/**
+ * OEMs gate Live Updates behind their own switch, separate from Android's promotion permission:
+ * OnePlus/Oppo/Realme call it "Show Live Updates on Live Alerts" and ship it off; Samsung has its
+ * own Live notification gate. Neither is readable through the AOSP APIs, so the user is told.
+ */
+function oemLiveAlertHintKey(manufacturer: string | undefined): string | null {
+  if (!manufacturer) {
+    return null
+  }
+  if (
+    manufacturer.includes('oneplus') ||
+    manufacturer.includes('oppo') ||
+    manufacturer.includes('realme')
+  ) {
+    return 'liveAlerts.settings.oemHintOnePlus'
+  }
+  if (manufacturer.includes('samsung')) {
+    return 'liveAlerts.settings.oemHintSamsung'
+  }
+  return null
+}
+
+const OEM_HINT_FALLBACK: Record<string, string> = {
+  'liveAlerts.settings.oemHintOnePlus':
+    'OxygenOS and ColorOS keep their own “Show Live Updates on Live Alerts” switch, off by default. Turn it on so the floating Live Alert shows.',
+  'liveAlerts.settings.oemHintSamsung':
+    'One UI has its own Live notifications switch, off by default. Turn it on so the Live notification shows in the Now bar.'
+}
+
 /** Android 16+ only: the user turned Orca's Live Updates off in system settings. */
 function promotionBlocked(capabilities: LiveAlertsCapabilities | null): boolean {
   if (!capabilities?.notificationsEnabled || !capabilities.promotionApi) {
@@ -122,6 +151,7 @@ function LiveAlertsSettingsPanel({ native }: { native: LiveAlertsNativeAdapter }
 
   const title = t('liveAlerts.settings.title', 'Live agent status')
   const notificationsOff = capabilities?.notificationsEnabled === false
+  const oemHintKey = oemLiveAlertHintKey(capabilities?.manufacturer)
   return (
     <>
       <Text style={styles.heading}>{title}</Text>
@@ -152,6 +182,14 @@ function LiveAlertsSettingsPanel({ native }: { native: LiveAlertsNativeAdapter }
           action={t('liveAlerts.settings.allowLiveUpdates', 'Allow Live Updates')}
           testID="live-alerts-promotion-settings"
           onPress={() => native.openPromotionSettings()}
+        />
+      )}
+      {oemHintKey && (
+        <SettingsNotice
+          text={t(oemHintKey, OEM_HINT_FALLBACK[oemHintKey])}
+          action={t('liveAlerts.settings.notificationSettings', 'Notification settings')}
+          testID="live-alerts-oem-hint"
+          onPress={() => native.openAppNotificationSettings()}
         />
       )}
       <SettingsNotice

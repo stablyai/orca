@@ -1,4 +1,5 @@
 import { OrcaLiveAlerts } from '../../modules/orca-live-alerts/src'
+import { translate } from '../i18n/mobile-i18n'
 import type { LiveAlertsNativeAdapter } from './live-alert-types'
 
 function createAdapter(): LiveAlertsNativeAdapter | null {
@@ -6,6 +7,13 @@ function createAdapter(): LiveAlertsNativeAdapter | null {
   if (!native) {
     return null
   }
+  // The channel name and description show in Android settings, so they follow the UI language.
+  const channelName = () => translate('liveAlerts.channel.name', 'Live agent activity')
+  const channelDescription = () =>
+    translate(
+      'liveAlerts.channel.description',
+      'Ongoing status while coding agents run on your desktop'
+    )
   return {
     capabilities: () => {
       try {
@@ -14,7 +22,7 @@ function createAdapter(): LiveAlertsNativeAdapter | null {
         return null
       }
     },
-    show: (payload) => native.show(JSON.stringify(payload)),
+    show: (payload) => native.show(JSON.stringify(payload), channelName(), channelDescription()),
     finish: (payload) => native.finish(payload ? JSON.stringify(payload) : null),
     cancel: () => native.cancel(),
     subscribeTick: (listener) => {
