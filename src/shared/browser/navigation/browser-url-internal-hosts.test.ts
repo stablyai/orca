@@ -61,6 +61,15 @@ describe('internal addresses with paths or query params', () => {
     expect(normalizeBrowserNavigationUrl(input, 'google')).toBe(url)
   })
 
+  it('searches a bare dotted expression without forwarding URL parameters to search', () => {
+    expect(normalizeBrowserNavigationUrl('user.save()', 'google')).toBe(
+      'https://www.google.com/search?q=user.save()'
+    )
+    expect(normalizeBrowserNavigationUrl('user.save()?token=secret', 'google')).toBe(
+      'https://user.save()/?token=secret'
+    )
+  })
+
   it('leaves dotted numbers to the URL parser when search is off', () => {
     expect(normalizeBrowserNavigationUrl('2.5')).toBe('https://2.0.0.5/')
   })
