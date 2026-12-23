@@ -1,6 +1,5 @@
 import React from 'react'
 import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { UsageHeaderRefreshButton, UsageOptionsMenu } from './UsageOptionsMenu'
 import { UsageMachineSwitcher } from './UsageMachineSwitcher'
@@ -40,7 +39,7 @@ export function UsagePopoverHeader({
           {showMachineSwitcher && machine ? (
             <UsageMachineSwitcher machine={machine} />
           ) : (
-            <span className="truncate text-[11px]">
+            <span className="truncate text-2xs">
               · {t('auto.components.status.bar.UsageRosterPanel.allAgents', 'all agents')}
             </span>
           )}
@@ -64,12 +63,12 @@ export function UsagePopoverHeader({
               {
                 value: 'all',
                 label: t('usage.hostView.all', 'All hosts'),
-                tooltip: t('usage.hostView.allTooltip', 'This computer and every paired host')
+                description: t('usage.hostView.allTooltip', 'This computer and every paired host')
               },
               {
                 value: 'focused',
                 label: t('usage.hostView.focused', 'Focused host'),
-                tooltip: t(
+                description: t(
                   'usage.hostView.focusedTooltip',
                   'The host the focused workspace runs on, or the machine picked above'
                 )
@@ -91,7 +90,7 @@ function HostViewSegments({
   value: UsageHostView
   onChange: (value: UsageHostView) => void
   ariaLabel: string
-  options: { value: UsageHostView; label: string; tooltip: string }[]
+  options: { value: UsageHostView; label: string; description: string }[]
 }): React.JSX.Element {
   const focusOption = (current: HTMLElement, next: UsageHostView) => {
     const menu = current.closest('[role="menu"]')
@@ -113,37 +112,32 @@ function HostViewSegments({
         className="flex items-center"
       >
         {options.map((option, index) => (
-          <Tooltip key={option.value}>
-            <TooltipTrigger asChild>
-              <DropdownMenuRadioItem
-                value={option.value}
-                variant="segment"
-                data-usage-host-option={option.value}
-                onSelect={(event) => {
-                  event.preventDefault()
-                  if (option.value !== value && event.currentTarget instanceof HTMLElement) {
-                    focusOption(event.currentTarget, option.value)
-                  }
-                }}
-                onKeyDown={(event) => {
-                  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') {
-                    return
-                  }
-                  event.preventDefault()
-                  event.stopPropagation()
-                  const step = event.key === 'ArrowRight' ? 1 : -1
-                  const next = options[(index + step + options.length) % options.length]
-                  onChange(next.value)
-                  focusOption(event.currentTarget, next.value)
-                }}
-              >
-                {option.label}
-              </DropdownMenuRadioItem>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
-              {option.tooltip}
-            </TooltipContent>
-          </Tooltip>
+          <DropdownMenuRadioItem
+            key={option.value}
+            aria-description={option.description}
+            value={option.value}
+            variant="segment"
+            data-usage-host-option={option.value}
+            onSelect={(event) => {
+              event.preventDefault()
+              if (option.value !== value && event.currentTarget instanceof HTMLElement) {
+                focusOption(event.currentTarget, option.value)
+              }
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') {
+                return
+              }
+              event.preventDefault()
+              event.stopPropagation()
+              const step = event.key === 'ArrowRight' ? 1 : -1
+              const next = options[(index + step + options.length) % options.length]
+              onChange(next.value)
+              focusOption(event.currentTarget, next.value)
+            }}
+          >
+            {option.label}
+          </DropdownMenuRadioItem>
         ))}
       </DropdownMenuRadioGroup>
     </div>

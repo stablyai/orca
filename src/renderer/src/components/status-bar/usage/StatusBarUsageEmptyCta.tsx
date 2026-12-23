@@ -1,5 +1,6 @@
 import React, { useCallback } from 'react'
 import { BarChart3 } from 'lucide-react'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
 import { EyeOffDismissButton } from '@/components/dismiss/EyeOffDismissButton'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
@@ -61,20 +62,30 @@ export function StatusBarUsageEmptyCta({
     />
   )
 
+  const disabled = getUsageOwnerHostScope(remoteOwner) === null
+  const trigger = (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onBeforeOpen ? undefined : handleOpenSettings}
+      aria-label={label}
+      className="inline-flex h-5 cursor-pointer items-center gap-1.5 rounded px-1.5 text-xs font-normal text-muted-foreground transition-colors hover:bg-accent/70 hover:text-foreground"
+    >
+      <BarChart3 className="size-3.5" />
+      {/* Why "--" when remote: an empty host is a placeholder like the chips' "--"; the card says why. */}
+      <span>{remoteOwner ? '--' : label}</span>
+    </button>
+  )
   return (
     <HoverCard openDelay={150} closeDelay={80}>
       <HoverCardTrigger asChild>
-        <button
-          type="button"
-          disabled={getUsageOwnerHostScope(remoteOwner) === null}
-          onClick={handleOpenSettings}
-          aria-label={label}
-          className="inline-flex h-5 cursor-pointer items-center gap-1.5 rounded px-1.5 text-xs font-normal text-muted-foreground transition-colors hover:bg-accent/70 hover:text-foreground"
-        >
-          <BarChart3 className="size-3.5" />
-          {/* Why "--" when remote: an empty host is a placeholder like the chips' "--"; the card says why. */}
-          <span>{remoteOwner ? '--' : label}</span>
-        </button>
+        {onBeforeOpen ? (
+          <DropdownMenuItem asChild disabled={disabled} onSelect={handleOpenSettings}>
+            {trigger}
+          </DropdownMenuItem>
+        ) : (
+          trigger
+        )}
       </HoverCardTrigger>
       <HoverCardContent side="top" align="start" sideOffset={8} className="w-[260px] p-2.5">
         {remoteOwner ? (
@@ -100,7 +111,7 @@ export function StatusBarUsageEmptyCta({
                 type="button"
                 variant="default"
                 size="xs"
-                disabled={getUsageOwnerHostScope(remoteOwner) === null}
+                disabled={disabled}
                 onClick={handleOpenSettings}
               >
                 {t('auto.components.status.bar.StatusBarUsageEmptyCta.remoteAccounts', 'Accounts')}
@@ -139,7 +150,7 @@ export function StatusBarUsageEmptyCta({
               type="button"
               variant="default"
               size="sm"
-              disabled={getUsageOwnerHostScope(remoteOwner) === null}
+              disabled={disabled}
               onClick={handleOpenSettings}
               className="mt-0.5 h-7 w-full text-xs"
             >

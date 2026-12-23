@@ -40,6 +40,7 @@ export function StatusBarUsageMenuPanel({
     ownerUsage,
     remoteOwner,
     rosterProviders,
+    showEmptyUsageCta,
     statusBarUsageMode,
     usageMachine,
     usagePercentageDisplay
@@ -118,12 +119,14 @@ export function StatusBarUsageMenuPanel({
           isRefreshing={isRefreshing || anyFetching}
           onRefresh={handleRefresh}
         />
-        <div className="border-t border-border/70 px-3.5 py-2.5">
-          <StatusBarUsageEmptyCta
-            remoteOwner={remoteOwner}
-            onBeforeOpen={() => handleUsageMenuOpenChange(false)}
-          />
-        </div>
+        {showEmptyUsageCta ? (
+          <div className="border-t border-border/70 px-3.5 py-2.5">
+            <StatusBarUsageEmptyCta
+              remoteOwner={remoteOwner}
+              onBeforeOpen={() => handleUsageMenuOpenChange(false)}
+            />
+          </div>
+        ) : null}
         <UsagePopoverFooter
           actionsAvailable={actionsAvailable}
           onUsageDetails={handleUsageDetails}
