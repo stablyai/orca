@@ -51,8 +51,12 @@ export class SkillScanCoalescer<T> {
     options: SkillScanRunOptions,
     task: (signal: AbortSignal) => Promise<T>
   ): Promise<SkillScanOutcome<T>> {
+    const inFlight = this.pending.get(key)
     if (options.refresh) {
       // Forced scans must observe post-mutation disk. Keep superseded healthy callers alive; per-key publish ownership fences stale results.
+      if (inFlight && this.now() - inFlight.startedAt >= MAX_JOINABLE_SCAN_AGE_MS) {
+        this.abandon(inFlight)
+      }
       this.cache.delete(key)
       return { value: await this.start(key, options.ttlMs, task), cached: false }
     }
@@ -60,25 +64,28 @@ export class SkillScanCoalescer<T> {
     if (fresh) {
       return { value: fresh.value, cached: true }
     }
-    const inFlight = this.pending.get(key)
     if (inFlight && this.now() - inFlight.startedAt < MAX_JOINABLE_SCAN_AGE_MS) {
       return { value: await inFlight.promise, cached: true }
     }
     if (inFlight) {
-      if (this.abandonedScans >= MAX_ABANDONED_SCANS) {
-        // Keep stalled pending entry so the mount can recover without another walk while replacement budget is exhausted.
-        throw new SkillScanShedError()
-      }
-      // Abandoned scans must stop issuing more filesystem work once a replacement takes ownership.
-      this.abandonedScans += 1
-      inFlight.abort.abort()
-      void inFlight.promise
-        .catch(() => undefined)
-        .finally(() => {
-          this.abandonedScans -= 1
-        })
+      this.abandon(inFlight)
     }
     return { value: await this.start(key, options.ttlMs, task), cached: false }
+  }
+
+  private abandon(inFlight: PendingEntry<T>): void {
+    if (this.abandonedScans >= MAX_ABANDONED_SCANS) {
+      // Keep stalled pending entry so the mount can recover without another walk while replacement budget is exhausted.
+      throw new SkillScanShedError()
+    }
+    // Abandoned scans must stop issuing more filesystem work once a replacement takes ownership.
+    this.abandonedScans += 1
+    inFlight.abort.abort()
+    void inFlight.promise
+      .catch(() => undefined)
+      .finally(() => {
+        this.abandonedScans -= 1
+      })
   }
 
   /** Invalidate cached/pending results after disk mutations. */
