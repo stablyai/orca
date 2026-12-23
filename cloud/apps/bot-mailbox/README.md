@@ -45,7 +45,9 @@ pnpm --filter @orca-cloud/bot-mailbox start
 
 Terminate HTTPS at a trusted reverse proxy on the same host. Example nginx server
 block (supply your own hostname and certificate paths). Keep proxy diagnostics private
-and configure upstream rate limits, especially for enrollment.
+and configure upstream rate limits, especially for enrollment: `POST /v1/enroll`
+failure counting uses a space-wide shared window, so add per-IP rate limiting at the
+proxy (for example nginx `limit_req`) when untrusted callers can reach it.
 
 ```nginx
 server {
@@ -74,17 +76,26 @@ volume together. A fresh volume requires re-enrollment.
 
 - Regular process restarts on the same persistent volume do not affect revocations,
   chain stops, or acknowledgment sequence numbers.
-- If you restore from an earlier SQLite snapshot, **keep the TLS reverse proxy offline
-  until recovery is complete**: replay every `revoke`, `revoke-invite`, and `stop-chain`
-  recorded outside the volume since the snapshot, and instruct clients not to replay
-  pre-restore ACKs or trust pre-restore `afterStopSeq` cursors. Because `serverSeq` and
-  `stopSeq` rewind to the snapshot point, old ACKs can match new deliveries and old
-  cursors can skip new chain stops. If post-snapshot state changes cannot be verified,
-  initialize a fresh volume and re-enroll devices instead (queued mail is not preserved).
+- When restoring from an earlier SQLite snapshot, the default recommendation is to keep
+  the reverse proxy offline, initialize a fresh volume (`admin init`), and re-invite,
+  re-enroll devices, and republish bots (queued mail is not carried over).
+- If you must salvage an older snapshot, manual replay cannot guarantee complete parity
+  with lost post-snapshot state. Before reopening the reverse proxy, complete all of:
+  1. Run `revoke-invite` for every invitation still unused in the snapshot that may
+     have been redeemed or revoked after the snapshot.
+  2. Re-apply every post-snapshot device `revoke`, and verify and replay any
+     post-snapshot publication withdrawal or `allowFrom` tightening; otherwise stale
+     active rows re-authorize removed senders.
+  3. Replay every post-snapshot chain stop (including HTTP stops by participants, not
+     only local CLI `stop-chain`). For chains created and stopped after the snapshot,
+     `stop-chain` returns `not_found`; cancel already delivered work directly on the
+     affected clients.
+  4. Have clients discard pre-restore ACKs and reset `afterStopSeq` cursors, because
+     `serverSeq` and `stopSeq` rewind to the snapshot point.
 - Logical clearing of message subjects and bodies does not erase historical backups or
   old WAL pages.
-- v1 intentionally keeps the `POST /v1/ack { serverSeq }` contract unchanged here;
-  snapshot-rollback epoch protection is deferred to a future protocol revision.
+- v1 keeps the `POST /v1/ack { serverSeq }` contract unchanged; snapshot-rollback epoch
+  protection is deferred to a future protocol revision.
 
 ## Local administration
 
