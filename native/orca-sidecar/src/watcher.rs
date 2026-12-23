@@ -2,7 +2,7 @@ use crate::canary::{CanaryStart, DeliveryCanary};
 #[cfg(target_os = "macos")]
 use crate::filter::paths_equal_clean;
 use crate::filter::WatchFilter;
-use crate::flush_window::FlushWindow;
+use crate::flush_window::{git_is_writing_files, FlushWindow};
 #[cfg(target_os = "linux")]
 use crate::linux_inotify::{start_linux_inotify, LinuxInotifyState};
 #[cfg(any(target_os = "macos", test))]
@@ -676,6 +676,7 @@ fn start_subscription(
     validate_root_directory(&root)?;
     let filter = Arc::new(WatchFilter::new(root, &opts)?);
     let include_dir_meta = delivery.include_directory_metadata;
+    let host_batch_ms = delivery.host_batch_ms;
     let max_batch = delivery
         .max_events_per_batch
         .unwrap_or(DEFAULT_MAX_EVENTS_PER_BATCH);
@@ -698,6 +699,7 @@ fn start_subscription(
         gen_id,
         stop: stop.clone(),
         max_batch,
+        host_batch_ms,
         include_dir_meta,
         emitter,
         overflow_pending,
@@ -744,6 +746,7 @@ fn start_subscription(
     validate_root_directory(&root)?;
     let filter = Arc::new(WatchFilter::new(root, &opts)?);
     let include_dir_meta = delivery.include_directory_metadata;
+    let host_batch_ms = delivery.host_batch_ms;
     let max_batch = delivery
         .max_events_per_batch
         .unwrap_or(DEFAULT_MAX_EVENTS_PER_BATCH);
@@ -766,6 +769,7 @@ fn start_subscription(
         gen_id,
         stop: stop.clone(),
         max_batch,
+        host_batch_ms,
         include_dir_meta,
         emitter,
         overflow_pending,
@@ -926,6 +930,7 @@ fn start_subscription(
     let filter = Arc::new(WatchFilter::new(root, &opts)?);
     let root_identity = Arc::new(Mutex::new(root_dir_identity(filter.root())));
     let include_dir_meta = delivery.include_directory_metadata;
+    let host_batch_ms = delivery.host_batch_ms;
     let max_batch = delivery
         .max_events_per_batch
         .unwrap_or(DEFAULT_MAX_EVENTS_PER_BATCH);
@@ -1037,6 +1042,7 @@ fn start_subscription(
         gen_id,
         stop: stop.clone(),
         max_batch,
+        host_batch_ms,
         include_dir_meta,
         emitter,
         overflow_pending,
@@ -1436,6 +1442,7 @@ struct CoalescerConfig {
     gen_id: u64,
     stop: Arc<AtomicBool>,
     max_batch: usize,
+    host_batch_ms: Option<u16>,
     include_dir_meta: bool,
     emitter: NdjsonEmitter,
     overflow_pending: Arc<AtomicBool>,
@@ -1456,6 +1463,7 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
         gen_id,
         stop,
         max_batch,
+        host_batch_ms,
         include_dir_meta,
         emitter,
         overflow_pending,
@@ -1470,7 +1478,7 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
         canary,
     } = cfg;
     let mut pending: HashMap<String, WatcherEvent> = HashMap::new();
-    let mut window = FlushWindow::default();
+    let mut window = FlushWindow::new(host_batch_ms);
     #[cfg(target_os = "macos")]
     let mut seen_created = SeenCreatedCache::new(MAX_TRACKED_CREATED_PATHS);
 
@@ -1573,6 +1581,10 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
         // Check deadline BEFORE recv_timeout so continuous writes can never starve a flush.
         if let Some(deadline) = window.deadline() {
             if Instant::now() >= deadline {
+                if window.is_early() && git_is_writing_files(filter.root()) {
+                    window.widen();
+                    continue;
+                }
                 #[cfg(target_os = "macos")]
                 flush_pending_macos(
                     id,
@@ -1593,21 +1605,8 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
                 let remaining = deadline.saturating_duration_since(Instant::now());
                 match rx.recv_timeout(remaining) {
                     Ok(ev) => Some(ev),
-                    Err(mpsc::RecvTimeoutError::Timeout) => {
-                        #[cfg(target_os = "macos")]
-                        flush_pending_macos(
-                            id,
-                            gen_id,
-                            &mut pending,
-                            &mut seen_created,
-                            &emitter,
-                            canary.as_deref(),
-                        );
-                        #[cfg(not(target_os = "macos"))]
-                        flush_pending(id, gen_id, &mut pending, &emitter, canary.as_deref());
-                        window.flushed(Instant::now());
-                        continue;
-                    }
+                    // The deadline check above flushes.
+                    Err(mpsc::RecvTimeoutError::Timeout) => continue,
                     Err(mpsc::RecvTimeoutError::Disconnected) => {
                         if !stop.load(Ordering::Acquire) {
                             emitter.emit_for_gen(

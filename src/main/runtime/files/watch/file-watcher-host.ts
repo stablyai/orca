@@ -1,3 +1,4 @@
+import { WATCH_BATCH_LEADING_MS } from '../../../../shared/file-watch/filesystem-watch-batch-window'
 import type { FsChangeEvent } from '../../../../shared/file-watch/filesystem-change-event'
 import {
   forgetRuntimeWatcherProcessRoot,
@@ -130,7 +131,9 @@ function subscribeRuntimeRootWatch(root: RuntimeRootWatch, recovering: boolean):
     {
       delivery: {
         includeDirectoryMetadata: true,
-        maxEventsPerBatch: RUNTIME_FILE_WATCH_EVENT_LIMIT
+        maxEventsPerBatch: RUNTIME_FILE_WATCH_EVENT_LIMIT,
+        // The files.watch stream groups what it receives.
+        hostBatchMs: WATCH_BATCH_LEADING_MS
       },
       onInterruption: emitOverflow,
       onOverflow: emitOverflow,

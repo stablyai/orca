@@ -18,6 +18,8 @@ export type WatcherProcessSubscribeOptions = {
 export type WatcherProcessDeliveryOptions = {
   includeDirectoryMetadata?: boolean
   maxEventsPerBatch?: number
+  /** Set only by consumers that group for this long after a first message; the sidecar then sends that message sooner. */
+  hostBatchMs?: number
 }
 
 export type HostToWatcherMessage =

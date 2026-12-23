@@ -43,6 +43,9 @@ pub struct WatcherDeliveryOptions {
     pub include_directory_metadata: bool,
     #[serde(default)]
     pub max_events_per_batch: Option<usize>,
+    /// How long the host itself groups changes after its first message.
+    #[serde(default)]
+    pub host_batch_ms: Option<u16>,
 }
 
 #[derive(Debug, Deserialize)]

@@ -6,6 +6,7 @@ import type {
 } from '../../../../shared/file-watch/filesystem-change-event'
 import { watchBatchFlushDelayMs } from '../../../../shared/file-watch/filesystem-watch-batch-window'
 import {
+  BATCHED_WATCHER_DELIVERY,
   MAX_BATCHED_WATCHER_EVENTS,
   queueWatcherEvents,
   type WatcherEventBatchState
@@ -331,7 +332,7 @@ export async function createLocalWatcher(
       },
       watcherOptions,
       {
-        delivery: { maxEventsPerBatch: MAX_BATCHED_WATCHER_EVENTS },
+        delivery: BATCHED_WATCHER_DELIVERY,
         // A child restart or bounded-queue overflow loses path precision; both need the same conservative renderer refresh.
         onInterruption: markWatcherInterrupted,
         onOverflow: markWatcherInterrupted,
