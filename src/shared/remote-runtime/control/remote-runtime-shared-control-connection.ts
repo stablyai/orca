@@ -28,7 +28,7 @@ type LogicalSubscription = SharedControlTypes.SharedControlLogicalSubscription<u
 export class RemoteRuntimeSharedControlConnection {
   private state: SharedControlTypes.SharedControlConnectionState = 'closed'
   private channel: AuthenticatedRuntimeChannel | null = null
-  readonly reconnect = new SharedControlReconnectScheduler()
+  readonly reconnect = new SharedControlReconnectScheduler(() => this.options)
   private readonly readiness: SharedControlReadinessTimer
   private intentionallyClosed = false
   private readonly diagnostics: SharedControlDiagnosticsTracker
@@ -274,7 +274,7 @@ export class RemoteRuntimeSharedControlConnection {
         this.closeSocket(error, { close: socketClose.failedClose(cause, refused) }),
       markError: (message) => this.diagnostics.markError(message),
       isClosed: () => this.state === 'closed',
-      retry: (terminal) => (terminal ? this.reconnect.resetAttempt() : this.scheduleRetry()),
+      retry: (terminal) => (terminal ? this.reconnect.reset() : this.scheduleRetry()),
       publishDiagnostics: () => this.publishDiagnostics()
     })
   }

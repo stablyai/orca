@@ -1,6 +1,7 @@
 import { withReconnectJitter } from '../../network/reconnect-jitter'
 import { unrefTimer } from '../../timers/unref-timer'
 import { monotonicNow } from '../../concurrency/deadline-settle-notifier'
+import type { RemoteRuntimeSharedControlConnectionOptions } from './remote-runtime-shared-control-types'
 
 const ACTIVE_RECONNECT_DELAYS_MS = [250, 500, 1000, 2000, 4000, 8000, 15_000, 30_000]
 const IDLE_RECONNECT_DELAYS_MS = [...ACTIVE_RECONNECT_DELAYS_MS, 60_000, 120_000, 300_000]
@@ -19,6 +20,13 @@ export class SharedControlReconnectScheduler {
   private retryAt = 0
   /** With the circuit open, no caller dials again within this interval. */
   private dialedAt = 0
+
+  constructor(
+    private readonly options: () => Pick<
+      RemoteRuntimeSharedControlConnectionOptions,
+      'retryNotBeforeMs'
+    > = () => ({})
+  ) {}
 
   get isScheduled(): boolean {
     return this.timer !== null
@@ -136,7 +144,8 @@ export class SharedControlReconnectScheduler {
     // A subscriber may redial from onError before its close is counted.
     const holdUntil = Math.max(
       this.retryAt,
-      this.circuitOpen ? this.dialedAt + RECONNECT_CIRCUIT_OPEN_DELAY_MS : 0
+      this.circuitOpen ? this.dialedAt + RECONNECT_CIRCUIT_OPEN_DELAY_MS : 0,
+      monotonicNow() + (this.options().retryNotBeforeMs?.() ?? 0)
     )
     if (holdUntil <= monotonicNow()) {
       return false
@@ -190,6 +199,12 @@ export class SharedControlReconnectScheduler {
     }
     this.pendingOpen = null
     this.retryAt = 0
+  }
+
+  /** A terminal refusal stops pending retries; the next call opens on demand. */
+  reset(): void {
+    this.clear()
+    this.resetAttempt()
   }
 
   resetAttempt(): void {

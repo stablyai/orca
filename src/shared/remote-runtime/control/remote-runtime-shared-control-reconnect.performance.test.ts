@@ -115,9 +115,9 @@ async function connectUnderDemand(
 }
 
 /** Preparing a dial awaits 5 ms, as the sleep check reading the VM store does. */
-function slowSleepCheck(): Promise<() => boolean> {
-  // ast-grep-ignore: test-no-real-time-wait -- the fake clock runs this 5 ms preparation
-  return new Promise((resolve) => setTimeout(() => resolve(() => false), 5))
+function slowSleepCheck(delayMs = 5): Promise<() => boolean> {
+  // ast-grep-ignore: test-no-real-time-wait -- the fake clock runs this preparation
+  return new Promise((resolve) => setTimeout(() => resolve(() => false), delayMs))
 }
 
 const gapsSince = (dials: number[], from: number): number[] =>
@@ -314,9 +314,15 @@ it('a terminal Relay refusal ends an open circuit so the next call opens at once
     binaryChannels: false,
     openChannel: () => opener
   })
+  let redialOnTerminal = true
   const subscribed = connection.subscribe('session.watch', {}, 1_000, {
     onResponse: () => {},
-    onError: () => {}
+    onError: () => {
+      if (host.terminal && redialOnTerminal) {
+        redialOnTerminal = false
+        void connection.request('session.ping', {}, 1_000).catch(() => {})
+      }
+    }
   })
   await vi.advanceTimersByTimeAsync(20)
   await subscribed
@@ -328,6 +334,8 @@ it('a terminal Relay refusal ends an open circuit so the next call opens at once
   host.terminal = true
   const beforeTerminal = host.dials.length
   await vi.advanceTimersByTimeAsync(300_004)
+  await vi.advanceTimersByTimeAsync(0)
+  // A synchronous onError request must also open now, not leave a five-minute timer behind.
   expect(host.dials).toHaveLength(beforeTerminal + 1)
   expect(connection.getDiagnostics().reconnectAttempt).toBe(0)
 
@@ -336,5 +344,43 @@ it('a terminal Relay refusal ends an open circuit so the next call opens at once
   await vi.advanceTimersByTimeAsync(0)
   expect(host.dials).toHaveLength(beforeTerminal + 2)
   expect(host.dials.at(-1)).toBe(nextCallAt)
+  await vi.advanceTimersByTimeAsync(300_000)
+  expect(host.dials).toHaveLength(beforeTerminal + 2)
+  connection.close()
+})
+
+it('demand honors the host retry deadline while the hold is still pending', async () => {
+  const { host, opener } = refusingHost()
+  let holdMs = 5
+  let notBeforeMs = 0
+  const connection = new RemoteRuntimeSharedControlConnection(pairing, {
+    environmentId: 'env-slow-host-deadline',
+    binaryChannels: false,
+    openChannel: () => opener,
+    prepareSleepCheck: () => slowSleepCheck(holdMs),
+    retryNotBeforeMs: () => notBeforeMs
+  })
+  const subscribed = connection.subscribe('session.watch', {}, 1_000, {
+    onResponse: () => {},
+    onError: () => {}
+  })
+  await vi.advanceTimersByTimeAsync(20)
+  await subscribed
+  holdMs = 1_000
+  notBeforeMs = 60_000
+  host.refuse = true
+  host.drop()
+  const beforeDemand = host.dials.length
+  void connection.request('session.ping', {}, 1_000).catch(() => {})
+
+  await vi.advanceTimersByTimeAsync(500)
+  expect(host.dials).toHaveLength(beforeDemand)
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(host.dials).toHaveLength(beforeDemand)
+  await vi.advanceTimersByTimeAsync(31_000)
+  // The timer fired, but the new dial still spends one second in preparation.
+  expect(host.dials).toHaveLength(beforeDemand)
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(host.dials).toHaveLength(beforeDemand + 1)
   connection.close()
 })
