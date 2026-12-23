@@ -26,7 +26,7 @@ export async function mergePR(
   prRepo?: GitHubApiRepository | null,
   expectedHeadSha?: string | null,
   localGitOptions: LocalGitExecOptions = {}
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true; queued?: boolean } | { ok: false; error: string }> {
   const { ownerRepo, ghOptions } = await resolveGitHubRepoExecution(
     repoPath,
     prRepo,
@@ -99,10 +99,7 @@ export async function mergePR(
     if (expectedHeadSha) {
       args.push('--match-head-commit', expectedHeadSha)
     }
-    await ghExecFileAsync(args, {
-      ...ghOptions,
-      env: { ...process.env, GH_PROMPT_DISABLED: '1' }
-    })
+    await ghExecFileAsync(args, ghOptions)
     return { ok: true }
   } catch (err) {
     const message =

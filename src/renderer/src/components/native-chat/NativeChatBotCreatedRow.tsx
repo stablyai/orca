@@ -1,7 +1,6 @@
 import { useContext } from 'react'
 import { ArrowRightLeft } from 'lucide-react'
 import type { TookOverNotice } from '../../../../shared/native-chat/took-over-notice'
-import { useTranslation } from 'react-i18next'
 import { useBotForChat } from '@/components/bots/bot-workspace'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatDividerRow } from './NativeChatDividerRow'
@@ -18,7 +17,6 @@ export function NativeChatBotCreatedRow({
   timestamp: number | null
 }): React.JSX.Element {
   const t = useTranslate()
-  useTranslation()
   const bot = useBotForChat(useNativeChatVisualOwner())
   const firstKickoffId = useContext(NativeChatBotKickoffContext)?.firstKickoffId
   if (bot && (firstKickoffId ?? messageId) === messageId) {
@@ -47,7 +45,6 @@ export function NativeChatTookOverRow({
   timestamp: number | null
 }): React.JSX.Element | null {
   const t = useTranslate()
-  useTranslation()
   if (!tookOver) {
     return null
   }

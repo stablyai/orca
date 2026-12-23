@@ -1,4 +1,5 @@
 import { trustedCodexResumeHomes } from './codex-session-resume-home'
+import { prepareCodexPinnedLaunchHome as prepareCodexPinnedLaunchHomeWithDeps } from './codex-pinned-launch-home-preparation'
 import { prepareCodexSessionResume } from './codex-session-resume-preparation'
 import {
   prepareCodexAccountRestartResume,
@@ -7,10 +8,7 @@ import {
 } from './codex-legacy-session-resume'
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../../../codex-accounts/managed-homes/host-codex-managed-home-ownership'
 import { isCodexHistorySharedAcrossAccounts } from '../../../codex-accounts/runtime-home/routing/codex-history-sharing'
-import { codexHookService } from '../../hooks/installation/hook-service'
-import { reconcileCodexHooksForLaunch } from '../../hooks/reconciliation/codex-hook-reconcile'
 import { ensureCodexDaemonSocketGuard } from '../../configuration/settings/codex-config-mirror'
-import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
   getOrcaManagedCodexHomePath,
   getSystemCodexHomePath,
@@ -79,32 +77,15 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
   advanceBlockedSelection?: (input: CodexResumeBlockedSelectionInput) => Promise<boolean>
   now?: () => number
 }) {
-  // Pinned homes bypass the selected-account preparation done by pane spawn.
-  async function prepareCodexPinnedLaunchHome(
+  function prepareCodexPinnedLaunchHome(
     home: string,
     systemHomePath: string = getSystemCodexHomePath()
   ): Promise<void> {
-    const isSystemHome =
-      normalizeRuntimePathForComparison(home) === normalizeRuntimePathForComparison(systemHomePath)
-    const isHooksEnabled = (): boolean =>
-      isAgentStatusHooksEnabledForAgent(deps.getSettings(), 'codex')
-    try {
-      if (isSystemHome) {
-        await reconcileCodexHooksForLaunch()
-      } else if (isHooksEnabled()) {
-        await codexHookService.installForLaunchPrep(home, true, isHooksEnabled)
-      } else {
-        await codexHookService.refreshRuntimeUserHooksForLaunchPrep(home)
-      }
-    } catch (error) {
-      // Hook repair must not prevent launch in the verified home.
-      console.warn('[codex-hook-service] failed to prepare automatic resume home:', error)
-    }
-    if (!isSystemHome) {
-      await deps.getRuntimeHome()?.prepareAccountHistoryForPinnedHome(home)
-      // Hook repair may skip or fail before its config mirror applies the guard.
-      ensureCodexDaemonSocketGuard(home)
-    }
+    return prepareCodexPinnedLaunchHomeWithDeps(
+      { ...deps, ensureSocketGuard: ensureCodexDaemonSocketGuard },
+      home,
+      systemHomePath
+    )
   }
 
   const prepareCodexSessionResumeForLaunch: PrepareCodexSessionResume = async (args) => {
