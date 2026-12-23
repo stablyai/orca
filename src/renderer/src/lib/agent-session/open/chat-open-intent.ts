@@ -22,10 +22,21 @@ type OpenWatch = {
 
 let active: OpenWatch | undefined
 let intentRevision = 0
+let internalWatchDepth = 0
 
-/** Monotonic count of chat-open intent watches started, observed without cancelling an active intent. */
+/** Monotonic count of user chat-open intent watches started, observed without cancelling an active intent. */
 export function chatOpenIntentRevision(): number {
   return intentRevision
+}
+
+/** Runs an internal/routed chat-open watch without bumping the user chat-open revision. */
+export function runWithInternalChatOpenIntent<T>(action: () => T): T {
+  internalWatchDepth += 1
+  try {
+    return action()
+  } finally {
+    internalWatchDepth -= 1
+  }
 }
 
 export function historyChatOpenKey(
@@ -65,7 +76,9 @@ export function cancelPendingChatOpen(): void {
 
 /** A newer open or workspace navigation replaces the current intent. Duplicate opens share it. */
 export function watchChatOpenIntent(key?: string): ChatOpenIntent {
-  intentRevision += 1
+  if (internalWatchDepth === 0) {
+    intentRevision += 1
+  }
   const links = botThreadOpenRevision()
   if (active && (key === undefined || active.key !== key || active.links !== links)) {
     cancelPendingChatOpen()

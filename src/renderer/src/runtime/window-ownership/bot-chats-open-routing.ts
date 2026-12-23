@@ -22,12 +22,6 @@ let nextArrivalSeq = 0
 let lastCommittedArrivalSeq = 0
 let committingArrivalSeq: number | null = null
 
-type PendingItemNumberLookup = {
-  readonly controller: AbortController
-  readonly arrivalSeq: number
-}
-const activeItemNumberAborts = new Set<PendingItemNumberLookup>()
-
 export function nextRoutedArrivalSeq(): number {
   nextArrivalSeq += 1
   return nextArrivalSeq
@@ -37,16 +31,10 @@ export function isRoutedRequestCurrent(arrivalSeq: number): boolean {
   return arrivalSeq > lastCommittedArrivalSeq
 }
 
-/** Marks that a routed open committed local navigation, cancelling older in-flight item-number lookups. */
+/** Marks that a routed open committed local navigation so older routed opens will not overwrite it. */
 export function commitRoutedNavigation(arrivalSeq: number): void {
   if (arrivalSeq > lastCommittedArrivalSeq) {
     lastCommittedArrivalSeq = arrivalSeq
-  }
-  for (const entry of activeItemNumberAborts) {
-    if (entry.arrivalSeq < arrivalSeq) {
-      entry.controller.abort()
-      activeItemNumberAborts.delete(entry)
-    }
   }
 }
 
@@ -65,7 +53,6 @@ export function isGuardedRoutedTarget(target: BotOpenRequest['target']): boolean
   return (
     target.kind === 'home' ||
     target.kind === 'item' ||
-    target.kind === 'itemNumber' ||
     target.kind === 'settings' ||
     target.kind === 'connectors' ||
     target.kind === 'people'
@@ -101,20 +88,15 @@ export function applyRoutedPanelOpen(
   }
 }
 
-/** Resolves a routed `itemNumber` target while aborting if a newer routed navigation commits first. */
+/** Resolves a routed `itemNumber` target: still forwards cross-window items, but skips stale local opens. */
 export async function applyRoutedItemNumberOpen(
   bot: Bot,
   number: number,
   arrivalSeq: number
 ): Promise<void> {
-  if (!isRoutedRequestCurrent(arrivalSeq)) {
-    return
-  }
-  const entry: PendingItemNumberLookup = { controller: new AbortController(), arrivalSeq }
-  activeItemNumberAborts.add(entry)
   let openedLocalPage = false
   const openLocalPage = (pageBot: Bot): boolean => {
-    if (entry.controller.signal.aborted || !isRoutedRequestCurrent(arrivalSeq)) {
+    if (!isRoutedRequestCurrent(arrivalSeq)) {
       return false
     }
     const opened = withRoutedCommit(arrivalSeq, () => openBotHome(pageBot))
@@ -123,24 +105,19 @@ export async function applyRoutedItemNumberOpen(
     }
     return opened
   }
-  try {
-    const outcome = await openBotItemNumber({ bot, group: false }, number, openLocalPage, {
-      always: bot,
-      fromOwnerRouting: true,
-      signal: entry.controller.signal
-    })
-    if (entry.controller.signal.aborted || !isRoutedRequestCurrent(arrivalSeq)) {
-      return
+  const outcome = await openBotItemNumber({ bot, group: false }, number, openLocalPage, {
+    always: bot,
+    fromOwnerRouting: true
+  })
+  if (!isRoutedRequestCurrent(arrivalSeq)) {
+    return
+  }
+  if (outcome === 'opened') {
+    if (openedLocalPage) {
+      commitRoutedNavigation(arrivalSeq)
     }
-    if (outcome === 'opened') {
-      if (openedLocalPage) {
-        commitRoutedNavigation(arrivalSeq)
-      }
-    } else if (outcome !== 'cancelled') {
-      sayBotItemNotOpened(outcome, bot.hostId)
-    }
-  } finally {
-    activeItemNumberAborts.delete(entry)
+  } else if (outcome !== 'cancelled') {
+    sayBotItemNotOpened(outcome, bot.hostId)
   }
 }
 
@@ -236,15 +213,15 @@ export async function applyRoutedBotChatsOpen(
       return
     }
     openingHome = true
-    const opening = withRoutedCommit(arrivalSeq, () =>
-      runFromOwnerRouting(() =>
-        openBotChatsTab(bot, () => commitRoutedNavigation(arrivalSeq), {
-          current: duringOpenCurrent,
-          reportFailure: true
-        })
-      )
+    await runFromOwnerRouting(() =>
+      openBotChatsTab(bot, () => commitRoutedNavigation(arrivalSeq), {
+        current: duringOpenCurrent,
+        reportFailure: true,
+        internalIntent: true,
+        openHome: (targetBot) =>
+          withRoutedCommit(arrivalSeq, () => runFromOwnerRouting(() => openBotHome(targetBot)))
+      })
     )
-    await opening
   } finally {
     unsubscribe()
   }

@@ -8,7 +8,11 @@ import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client
 import { useAppStore } from '@/store'
 import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
 import { cancelPendingBotThreadOpen } from './agent-session/open/bot-thread-open-lifecycle'
-import { cancelPendingChatOpen, watchChatOpenIntent } from './agent-session/open/chat-open-intent'
+import {
+  cancelPendingChatOpen,
+  runWithInternalChatOpenIntent,
+  watchChatOpenIntent
+} from './agent-session/open/chat-open-intent'
 import { watchChatOpenPickFence } from './agent-session/open/chat-open-still-wanted'
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import {
@@ -101,6 +105,7 @@ export async function openBotWorkspace(
     )
   }
   if (options?.current?.() === false) {
+    options.onSuperseded?.()
     return false
   }
   cancelPendingBotThreadOpen()
@@ -111,8 +116,10 @@ export async function openBotWorkspace(
     return true
   }
   const hadPending = readSharedBotPendingOpen() !== null
+  const activateHome = options?.openHome ?? openBotHome
   const opened =
-    Boolean(useAppStore.getState().getKnownWorktreeById(worktreeId, bot.hostId)) && openBotHome(bot)
+    Boolean(useAppStore.getState().getKnownWorktreeById(worktreeId, bot.hostId)) &&
+    activateHome(bot)
   const activeTab = opened
     ? selectLocalActiveTabForWorktree(useAppStore.getState(), worktreeId, bot.hostId)
     : null
@@ -172,14 +179,17 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
       return routed
     }
   }
-  const intent = watchChatOpenIntent()
+  const intent = options?.internalIntent
+    ? runWithInternalChatOpenIntent(() => watchChatOpenIntent())
+    : watchChatOpenIntent()
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
+  const activateHome = options?.openHome ?? openBotHome
   let callerCurrentActive = true
   const callerCurrent = (): boolean =>
     callerCurrentActive ? options?.current?.() !== false : readSharedBotPendingOpen() === null
   const openHomeNow = (): boolean => {
     const before = callerCurrent()
-    const opened = intent.navigate(() => openBotHome(bot))
+    const opened = intent.navigate(() => activateHome(bot))
     // Opening a pending shared agent's real Home ends its remembered-click state via
     // onWorkspaceActivation; that hand-off itself is not a superseding navigation.
     if (opened && before && !callerCurrent()) {
@@ -217,6 +227,7 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
     const chatSessionId = await readChatSessionId()
     pickFence.setSessionId(chatSessionId)
     if (!stillWanted(chatSessionId)) {
+      options?.onSuperseded?.()
       return false
     }
     if (!homeOpened) {
@@ -224,7 +235,11 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
       await useAppStore.getState().fetchFolderWorkspaces({
         runtimeEnvironmentId: runtimeTargetEnvironmentId(botHostTarget(bot.hostId))
       })
-      if (!stillWanted(chatSessionId) || !openHomeNow()) {
+      if (!stillWanted(chatSessionId)) {
+        options?.onSuperseded?.()
+        return false
+      }
+      if (!openHomeNow()) {
         return false
       }
     }
@@ -241,7 +256,9 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
         )
         if (
           !(await openSharedBotChat(bot, worktreeId, chatSessionId, {
-            current: callerCurrent
+            current: callerCurrent,
+            internalIntent: true,
+            onSuperseded: options?.onSuperseded
           }))
         ) {
           return false
@@ -255,6 +272,7 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
         pickFence.resetBaseline()
         await activateStructuredAgentSessionTabOnOwner(worktreeId, chatSessionId)
         if (!stillWanted(chatSessionId)) {
+          options?.onSuperseded?.()
           return false
         }
       }

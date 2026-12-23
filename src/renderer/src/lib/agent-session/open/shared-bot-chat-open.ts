@@ -6,7 +6,11 @@ import {
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { botHostTarget } from '../../bot-hosts'
-import { openExistingStructuredSession } from './open-existing-structured-session'
+import { runWithInternalChatOpenIntent } from './chat-open-intent'
+import {
+  openDesktopStructuredSessionInteraction,
+  openExistingStructuredSession
+} from './open-existing-structured-session'
 import { revealStructuredSession } from './structured-session-restore'
 
 /** Opens a shared bot's chat and resolves whether it actually activated (false for other hosts). */
@@ -14,17 +18,23 @@ export async function openSharedBotChat(
   bot: { hostId: ExecutionHostId },
   worktreeId: string,
   sessionId: string,
-  options?: { current?: () => boolean }
+  options?: { current?: () => boolean; internalIntent?: boolean; onSuperseded?: () => void }
 ): Promise<boolean> {
   if (!sharedBotHostOf(bot.hostId)) {
     return false
   }
   dialSharedBotHostNow(bot.hostId)
-  const outcome = await openExistingStructuredSession(
-    { workspaceId: worktreeId, sessionId },
-    { target: botHostTarget(bot.hostId), present: () => {} }
-  )
-  return outcome === 'activated' && options?.current?.() !== false
+  const run = () =>
+    openDesktopStructuredSessionInteraction(
+      { kind: 'history', structuredSession: { workspaceId: worktreeId, sessionId } },
+      { target: botHostTarget(bot.hostId), present: () => {} }
+    )
+  const result = await (options?.internalIntent ? runWithInternalChatOpenIntent(run) : run())
+  if (result.kind === 'superseded' || options?.current?.() === false) {
+    options?.onSuperseded?.()
+    return false
+  }
+  return result.kind === 'opened'
 }
 
 /** False for any other host's chat, which its host's own activation reveals. `activate: false` only

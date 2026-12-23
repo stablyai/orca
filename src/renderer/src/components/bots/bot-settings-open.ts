@@ -4,7 +4,6 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { openBotHome, openBotWorkspace, readBots } from '@/lib/bot-catalog'
-import { chatOpenIntentRevision } from '@/lib/agent-session/open/chat-open-intent'
 import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { botConnectorRowKey, openBotConnectorPage } from './bot-connector-page'
@@ -202,27 +201,30 @@ export function revealBotChats(): void {
 export async function openBotChatsTab(
   bot: Bot,
   onOpened?: () => void,
-  options?: { readonly current?: () => boolean; readonly reportFailure?: boolean }
+  options?: {
+    readonly current?: () => boolean
+    readonly reportFailure?: boolean
+    readonly openHome?: (bot: Bot) => boolean
+    readonly internalIntent?: boolean
+  }
 ): Promise<boolean> {
   const openLocally = async (): Promise<boolean> => {
+    let superseded = false
     try {
-      const opening = openBotWorkspace(
-        bot,
-        options?.current ? { current: options.current } : undefined
-      )
-      const expectedIntentRev = chatOpenIntentRevision()
-      const opened = await opening
+      const opened = await openBotWorkspace(bot, {
+        ...(options?.current ? { current: options.current } : {}),
+        ...(options?.openHome ? { openHome: options.openHome } : {}),
+        ...(options?.internalIntent ? { internalIntent: true } : {}),
+        onSuperseded: () => {
+          superseded = true
+        }
+      })
       if (opened && options?.current?.() !== false) {
         onOpened?.()
         revealBotChats()
         return true
       }
-      if (
-        !opened &&
-        options?.reportFailure &&
-        options.current?.() !== false &&
-        chatOpenIntentRevision() === expectedIntentRev
-      ) {
+      if (!opened && !superseded && options?.reportFailure && options.current?.() !== false) {
         showBotChatsOpenFailedToast()
       }
       return false
