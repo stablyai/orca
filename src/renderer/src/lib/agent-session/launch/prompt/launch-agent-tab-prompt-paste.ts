@@ -13,6 +13,8 @@ export function pasteAgentLaunchPromptOnceReady(args: {
   submit: boolean
   /** The prompt as written, which Command Code's working row shows. */
   prompt: string
+  beforePaste?: () => boolean
+  pasteReceipt?: Parameters<typeof deliverLaunchPromptToAgentTab>[0]['pasteReceipt']
   onPromptDelivered?: () => void
   onPromptDeliveryUnconfirmed?: () => void
   /** The launch pane's PTY once its agent started; the paste goes there and nowhere else. */
@@ -31,6 +33,8 @@ export function pasteAgentLaunchPromptOnceReady(args: {
     agent,
     submit,
     forcePaste: true,
+    beforePaste: args.beforePaste,
+    pasteReceipt: args.pasteReceipt,
     onTimeout: timeoutNotice.onTimeout,
     onAgentExited: () => timeoutNotice.onAgentExited(args.content),
     ...(args.launchPty ? { launchPty: args.launchPty } : {}),

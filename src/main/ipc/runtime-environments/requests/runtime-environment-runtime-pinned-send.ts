@@ -40,7 +40,8 @@ async function sendOneShotRequestOnRuntime(
       requestPreparation,
       undefined,
       call.prepareGuard,
-      call.responseTimeoutMs
+      call.responseTimeoutMs,
+      call.onDispatched
     )
   } catch (error) {
     if (otherRuntime) {
@@ -86,7 +87,8 @@ export function sendEnvelopedOneShotCall(
         ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
         call.prepareRequest,
         call.prepareGuard,
-        call.responseTimeoutMs
+        call.responseTimeoutMs,
+        call.onDispatched
       )
     : sendSupportRoutedCallOnRuntime(route, call, expectedRuntimeId, 'one-shot')
 }

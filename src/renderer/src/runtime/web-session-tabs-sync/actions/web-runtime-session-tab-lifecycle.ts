@@ -40,7 +40,7 @@ import { isServerFrameDrawnWorkspace } from '../frame-drawn/frame-drawn-server-w
 import { redrawServerLayoutWorkspace } from '../../workspace-layout/server/server-layout-apply-routes'
 import { userTabCloseParams } from '../closing/web-session-user-tab-close-params'
 
-export async function activateWebRuntimeSessionTab(args: {
+type TabActivationArgs = {
   worktreeId: string
   tabId: string
   environmentId?: string | null
@@ -49,13 +49,19 @@ export async function activateWebRuntimeSessionTab(args: {
   /** The local tab visible at the gesture; later navigation away cancels the deferred focus. */
   expectedCurrentLocalTabId?: string | null
   expectedPairingRevision?: number
-}): Promise<boolean> {
+  isCurrent?: () => boolean
+}
+
+export async function activateWebRuntimeSessionTab(args: TabActivationArgs): Promise<boolean> {
   // COMPAT(legacy-relay-bridge, revisit 2027-01-15): an older relay runs a pane in this tab, and
   // activating that pane on the managed server would start a second shell there that no tab shows.
   // A click names no leaf, so the pane on screen does; the server would otherwise pick the first.
   // Loaded lazily: the module subscribes to main's pane list on import, and terminal panes load it.
   const { hasLegacyRelayBridgedPane, isLegacyRelayBridgedTab } =
     await import('../../../components/terminal-pane/pty-transport/legacy-relay/legacy-relay-bridge-panes')
+  if (args.isCurrent?.() === false) {
+    return false
+  }
   const leafId =
     args.leafId ??
     (hasLegacyRelayBridgedPane(args.tabId)
@@ -147,16 +153,10 @@ function resolveTabEnvironmentId(environmentId: string | null | undefined): stri
 
 async function callWebRuntimeSessionTabMethod(
   method: 'session.tabs.activate' | 'session.tabs.close',
-  args: {
-    worktreeId: string
-    tabId: string
-    environmentId?: string | null
+  args: TabActivationArgs & {
     reason?: RuntimeSessionTabCloseReason
     publicationEpoch?: string | null
     terminalHandle?: string | null
-    leafId?: string | null
-    expectedCurrentLocalTabId?: string | null
-    expectedPairingRevision?: number
     force?: boolean
     replay?: true
   }
@@ -208,6 +208,9 @@ async function callWebRuntimeSessionTabMethod(
   try {
     const { resolveHostSessionTabIdForWebSessionTab } =
       await import('../identity/tracking-mappings')
+    if (!isClose && args.isCurrent?.() === false) {
+      return 'failed'
+    }
     const hostTabId =
       resolveHostSessionTabIdForWebSessionTab({
         environmentId,
@@ -226,7 +229,9 @@ async function callWebRuntimeSessionTabMethod(
         args.worktreeId,
         hostTabId,
         args.leafId ?? undefined,
-        args.expectedCurrentLocalTabId
+        args.expectedCurrentLocalTabId,
+        undefined,
+        args.isCurrent
       )
     }
     const userCloseParams =
@@ -280,7 +285,13 @@ async function callWebRuntimeSessionTabMethod(
     return 'applied'
   } catch (error) {
     if (activationHostTabId) {
-      clearWebSessionFocusIntentIfMatches(intentOwner, args.worktreeId, activationHostTabId)
+      clearWebSessionFocusIntentIfMatches(
+        intentOwner,
+        args.worktreeId,
+        activationHostTabId,
+        undefined,
+        args.isCurrent
+      )
     }
     // tab_not_found/terminal_tab_not_found prove absence: keep suppression without TTL or stale snapshots resurrect unclosable panes (#9194, #21189). selector_not_found is transient worktree discovery (remote-browser-stream-errors.ts); every other failure remains retryable.
     const hostHasNoSuchTab =

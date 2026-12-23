@@ -79,6 +79,7 @@ function openAgentInNewTab(
     onPromptDeliveryUnconfirmed,
     pendingActivationSpawn,
     beforeSurfaceOpen,
+    canOpenAfterAdmission,
     activate
   } = args
   const store = agentTabLaunchStore(useAppStore.getState(), args)
@@ -121,6 +122,7 @@ function openAgentInNewTab(
       ...(args.focusIntent ? { focusIntent: args.focusIntent } : {}),
       ...(groupId ? { groupId } : {}),
       ...(beforeSurfaceOpen ? { beforeSurfaceOpen } : {}),
+      canOpenAfterAdmission,
       ...(args.onStructuredHostDeclined ? { onHostDeclined: args.onStructuredHostDeclined } : {}),
       // The host's "no" opens this same launch as a terminal, with the caller's arguments.
       openTerminal: (terminalPlan, terminalActivate) =>
@@ -186,6 +188,8 @@ function openAgentInNewTab(
     const webHostDelivery = launchAgentInWebHostTab({
       agent,
       worktreeId,
+      handoffReceipt: args.handoffReceipt,
+      isCancelled: canOpenAfterAdmission ? () => !canOpenAfterAdmission() : undefined,
       environmentId: runtimeEnvironmentId,
       workspaceExecutionHostId: args.workspaceExecutionHostId,
       groupId,
@@ -225,6 +229,7 @@ function openAgentInNewTab(
     newTabPromptLaunchesThroughHost({ promptDelivery, pastesPrompt: true, isRemote })
   ) {
     const launched = launchNewTabPromptThroughHost({
+      localHandoff: args.localHandoff,
       agent,
       worktreeId,
       ...(groupId ? { groupId } : {}),
@@ -283,6 +288,7 @@ function openAgentInNewTab(
   }
   if (pasteDraftAfterLaunch !== null) {
     const deliveryPromise = pasteAgentLaunchPromptOnceReady({
+      ...args.localHandoff,
       worktreeId,
       tabId: tab.id,
       agent,

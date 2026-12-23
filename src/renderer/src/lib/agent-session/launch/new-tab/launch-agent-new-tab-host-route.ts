@@ -4,6 +4,8 @@ import {
 } from '@/lib/agent-session/launch/pane/agent-launch-through-host'
 import { pasteAgentLaunchPromptOnceReady } from '@/lib/agent-session/launch/prompt/launch-agent-tab-prompt-paste'
 
+import type { LaunchAgentInNewTabArgs } from './launch-agent-in-new-tab-args'
+
 /** Local terminal actions start in their own pane; structured routes resolve earlier and SSH keeps its remote launch path. */
 export function newTabPromptLaunchesThroughHost(args: {
   promptDelivery: 'auto-submit' | 'draft' | 'submit-after-ready'
@@ -18,6 +20,7 @@ export function launchNewTabPromptThroughHost(
   args: HostAgentLaunchArgs & {
     /** What is pasted, which can differ from the prompt the user wrote. */
     pasteContent: string
+    localHandoff?: LaunchAgentInNewTabArgs['localHandoff']
     submit: boolean
     onPromptDelivered?: () => void
     onPromptDeliveryUnconfirmed?: () => void
@@ -26,7 +29,14 @@ export function launchNewTabPromptThroughHost(
   tabId: string
   promptDeliveryResult: Promise<{ delivered: boolean; failureNotified: boolean }>
 } {
-  const { pasteContent, submit, onPromptDelivered, onPromptDeliveryUnconfirmed, ...launch } = args
+  const {
+    localHandoff,
+    pasteContent,
+    submit,
+    onPromptDelivered,
+    onPromptDeliveryUnconfirmed,
+    ...launch
+  } = args
   const { tabId, started } = launchAgentThroughHost({
     ...launch,
     suppressStartupUpdatePrompt: submit
@@ -39,6 +49,7 @@ export function launchNewTabPromptThroughHost(
     submit,
     prompt: args.prompt,
     launchPty: started,
+    ...localHandoff,
     ...(onPromptDelivered ? { onPromptDelivered } : {}),
     ...(onPromptDeliveryUnconfirmed ? { onPromptDeliveryUnconfirmed } : {})
   })

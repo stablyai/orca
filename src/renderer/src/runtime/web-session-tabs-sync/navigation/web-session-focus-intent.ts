@@ -19,7 +19,10 @@ export type WebSessionFocusIntent = {
 
 export const MAX_WEB_SESSION_FOCUS_INTENTS = 512
 
-const pendingFocusByOwnerAndWorktree = new Map<string, WebSessionFocusIntent>()
+const pendingFocusByOwnerAndWorktree = new Map<
+  string,
+  { intent: WebSessionFocusIntent; isCurrent?: () => boolean }
+>()
 
 type WebSessionVisibleTabState = Pick<
   AppState,
@@ -134,7 +137,8 @@ export function recordWebSessionFocusIntent(
   hostTabId: string,
   leafId?: string,
   expectedCurrentLocalTabId?: string | null,
-  expectedCurrentLocalLeafId?: string | null
+  expectedCurrentLocalLeafId?: string | null,
+  isCurrent?: () => boolean
 ): void {
   const trimmed = hostTabId.trim()
   if (!worktreeId || !trimmed) {
@@ -144,11 +148,14 @@ export function recordWebSessionFocusIntent(
   const key = focusIntentPartitionKey(owner, worktreeId)
   pendingFocusByOwnerAndWorktree.delete(key)
   pendingFocusByOwnerAndWorktree.set(key, {
-    hostTabId: trimmed,
-    ...(trimmedLeafId ? { leafId: trimmedLeafId } : {}),
-    ...(expectedCurrentLocalTabId !== undefined ? { expectedCurrentLocalTabId } : {}),
-    ...(expectedCurrentLocalLeafId !== undefined ? { expectedCurrentLocalLeafId } : {}),
-    recordedAt: Date.now()
+    isCurrent,
+    intent: {
+      hostTabId: trimmed,
+      ...(trimmedLeafId ? { leafId: trimmedLeafId } : {}),
+      ...(expectedCurrentLocalTabId !== undefined ? { expectedCurrentLocalTabId } : {}),
+      ...(expectedCurrentLocalLeafId !== undefined ? { expectedCurrentLocalLeafId } : {}),
+      recordedAt: Date.now()
+    }
   })
   while (pendingFocusByOwnerAndWorktree.size > MAX_WEB_SESSION_FOCUS_INTENTS) {
     const oldest = pendingFocusByOwnerAndWorktree.keys().next()
@@ -163,7 +170,14 @@ export function peekWebSessionFocusIntent(
   owner: WebSessionIntentOwner,
   worktreeId: string
 ): WebSessionFocusIntent | null {
-  return pendingFocusByOwnerAndWorktree.get(focusIntentPartitionKey(owner, worktreeId)) ?? null
+  const key = focusIntentPartitionKey(owner, worktreeId)
+  const pending = pendingFocusByOwnerAndWorktree.get(key)
+  // A snapshot can arrive while the activation RPC is still waiting for its reply.
+  if (pending?.isCurrent?.() === false) {
+    pendingFocusByOwnerAndWorktree.delete(key)
+    return null
+  }
+  return pending?.intent ?? null
 }
 
 export function clearWebSessionFocusIntent(owner: WebSessionIntentOwner, worktreeId: string): void {
@@ -174,10 +188,15 @@ export function clearWebSessionFocusIntentIfMatches(
   owner: WebSessionIntentOwner,
   worktreeId: string,
   hostTabId: string,
-  leafId?: string
+  leafId?: string,
+  isCurrent?: () => boolean
 ): void {
   const key = focusIntentPartitionKey(owner, worktreeId)
-  const intent = pendingFocusByOwnerAndWorktree.get(key)
+  const pending = pendingFocusByOwnerAndWorktree.get(key)
+  if (isCurrent !== pending?.isCurrent) {
+    return
+  }
+  const intent = pending?.intent
   if (intent?.hostTabId === hostTabId && (leafId === undefined || intent.leafId === leafId)) {
     pendingFocusByOwnerAndWorktree.delete(key)
   }

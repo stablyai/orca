@@ -6,11 +6,14 @@ const MAX_AMBIGUOUS_CREATE_ATTEMPTS = 2
 
 export type AgentSessionCreateOperation = {
   readonly clientOperationId: string
-  run<TResult>(invoke: (clientOperationId: string) => Promise<TResult>): Promise<TResult>
+  run<TResult>(
+    invoke: (clientOperationId: string) => Promise<TResult>,
+    recover?: (error: unknown) => Promise<TResult>
+  ): Promise<TResult>
 }
 
 function isAmbiguousCreateFailure(error: unknown): boolean {
-  // RPC failure proves the host answered; only transport loss leaves creation unknown and replayable under the same operation ID.
+  // Only transport loss permits another create attempt. Structured failures use lookup only.
   return (
     !(error instanceof RuntimeRpcCallError) &&
     !(error instanceof Error && error.name === 'AbortError')
@@ -21,17 +24,24 @@ export function createAgentSessionCreateOperation(): AgentSessionCreateOperation
   const clientOperationId = createAgentSessionOperationId()
   return {
     clientOperationId,
-    async run(invoke) {
+    async run(invoke, recover) {
       let lastError: unknown
       for (let attempt = 0; attempt < MAX_AMBIGUOUS_CREATE_ATTEMPTS; attempt += 1) {
         try {
           return await invoke(clientOperationId)
         } catch (error) {
+          // The handoff receipt also tracks earlier attempts that a pre-dispatch failure cannot settle.
+          if (recover && error instanceof RuntimeRpcCallError) {
+            return recover(error)
+          }
           lastError = error
           if (!isAmbiguousCreateFailure(error)) {
             throw error
           }
         }
+      }
+      if (recover) {
+        return recover(lastError)
       }
       throw lastError
     }

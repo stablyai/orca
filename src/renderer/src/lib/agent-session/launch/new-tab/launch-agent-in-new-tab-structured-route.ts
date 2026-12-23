@@ -28,6 +28,7 @@ export function launchStructuredAgentFromNewTab(args: {
   groupId?: string
   focusIntent?: NativeChatComposerFocusIntent
   beforeSurfaceOpen?: LaunchAgentInNewTabArgs['beforeSurfaceOpen']
+  canOpenAfterAdmission?: LaunchAgentInNewTabArgs['canOpenAfterAdmission']
   onHostDeclined?: () => StructuredLaunchTerminal
   openTerminal: (terminalPlan: AgentSessionLaunchPlan, activate?: false) => AgentTabLaunchOutcome
 }): StructuredFromNewTab | Extract<AgentTabLaunchOutcome, { refused: unknown }> | null {
@@ -37,12 +38,17 @@ export function launchStructuredAgentFromNewTab(args: {
   }
   const launch = beginStructuredAgentSessionProvisionalLaunch({
     plan,
-    hooks: {},
+    // Explicit Chat publishes before admission, so guard the actual create as well.
+    hooks: { beforeCreate: args.canOpenAfterAdmission },
+    canOpenAdmitted: args.canOpenAfterAdmission,
     ...(args.focusIntent ? { focusIntent: args.focusIntent } : {}),
     target: { worktreeId: args.worktreeId },
     ...(args.groupId ? { targetGroupId: args.groupId } : {}),
     ...(args.onHostDeclined ? { declinedOpensCallerSurface: true as const } : {}),
     onHostDeclined: (_target, activate) => {
+      if (args.canOpenAfterAdmission?.() === false) {
+        return { opened: false }
+      }
       if (args.onHostDeclined) {
         return args.onHostDeclined()
       }

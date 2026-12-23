@@ -110,7 +110,8 @@ export function executeSupportRoutedCall(
             args.prepareRequest,
             args.prepareGuard,
             args.responseTimeoutMs,
-            args.idlePassive
+            args.idlePassive,
+            args.onDispatched
           ),
     unsupported: (route) =>
       args.expectedRuntimeId !== undefined
@@ -125,7 +126,8 @@ export function executeSupportRoutedCall(
             ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
             args.prepareRequest,
             args.prepareGuard,
-            args.responseTimeoutMs
+            args.responseTimeoutMs,
+            args.onDispatched
           ),
     markUsed: (environmentId, response) => {
       if (response.ok && args.recordUsage !== false) {

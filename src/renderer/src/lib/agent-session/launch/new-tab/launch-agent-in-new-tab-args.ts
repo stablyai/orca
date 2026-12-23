@@ -1,3 +1,4 @@
+import type { HandoffReceipt } from '@/runtime/hosted-terminals/creation/terminal-create-contracts'
 import type { AgentSessionLaunchRequest } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { LaunchSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
@@ -60,6 +61,13 @@ export type LaunchAgentInNewTabArgs = LaunchAgentInNewTabRequest & {
   beforeSurfaceOpen?: (
     surface: { kind: 'local-terminal' } | { kind: 'host-published' }
   ) => boolean | void
+  /** Recheck a delayed launch without repeating the workspace reveal. */
+  canOpenAfterAdmission?: () => boolean
+  localHandoff?: {
+    beforePaste: () => boolean
+    pasteReceipt: { pasted: boolean; submitted: boolean }
+  }
+  handoffReceipt?: HandoffReceipt
   /** Opens instead of this agent's terminal when the host declines its structured chat. */
   onStructuredHostDeclined?: () => StructuredLaunchTerminal
 }

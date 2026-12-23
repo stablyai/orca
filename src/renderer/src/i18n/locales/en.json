@@ -25847,6 +25847,15 @@
       }
     },
     "agentSessionContinuation": {
+      "notRevealed": "Orca found the terminal but could not open it. Check the destination workspace and try again.",
+      "openTerminal": "Open terminal",
+      "wakeNotice": "Opening a sleeping terminal will wake it.",
+      "notLocated": "Could not locate the terminal. Check the original connection and workspace.",
+      "located": "Check the recovered terminal. Paste the context only if it is missing.",
+      "draftPending": "Orca pasted the context into the {{agent}} terminal in {{workspace}} but could not confirm submission. Check the draft and press Enter only if it is still waiting.",
+      "contextNotSent": "{{agent}} started in {{workspace}}, but the context was not sent. Copy the prompt and paste it into the new terminal in that workspace.",
+      "contextSentOnChangedHost": "The new {{agent}} session started in {{workspace}} after the runtime changed. Orca did not resend the context because it was included in the start request. Check the session and paste it only if it is missing.",
+      "startUnconfirmed": "Orca could not confirm whether {{agent}} started in {{workspace}}. Check its terminals before starting again.",
       "preparingContext": "Preparing saved chat context…",
       "handOffToAnotherAgent": "Hand off to agent",
       "untitledSession": "Current session",
@@ -25872,7 +25881,12 @@
       "modeLatestStatus": "Latest status (recommended)",
       "modeFullTranscript": "Full transcript",
       "modeFullCost": "Slower, and uses more of your plan or API credits.",
-      "startSessionSentence": "Start session"
+      "startSessionSentence": "Start session",
+      "originalDirectory": "Original directory",
+      "destination": "Destination",
+      "searchWorkspaces": "Search workspaces…",
+      "noWorkspaces": "No matching workspaces.",
+      "workspaceUnavailable": "This workspace is unavailable. Choose another destination."
     },
     "status": {
       "bar": {

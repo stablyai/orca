@@ -32,7 +32,9 @@ const PTY_SPAWN_TIMEOUT_MS = 8000
 // A slower foreground read proves nothing; waiting on it would hold the prompt while the user types in the composer.
 const EXITED_AGENT_CHECK_TIMEOUT_MS = 500
 
-/** Paste after DECSET 2004 plus the agent’s composer signal/quiet window. Drafts stay editable unless submit appends Enter; false means no paste. timeoutMs controls readiness only, and onTimeout reports missing readiness. */
+export type AgentPasteReceipt = { pasted: boolean; submitted: boolean }
+
+/** A failed Enter does not undo the draft. Callers needing both outcomes can supply a receipt. */
 export async function pasteDraftWhenAgentReady(args: {
   tabId: string
   content: string
@@ -47,6 +49,7 @@ export async function pasteDraftWhenAgentReady(args: {
   /** The launch pane's PTY once its spawn says the agent started there; null when it didn't. */
   launchPty?: Promise<string | null>
   beforePaste?: () => boolean
+  pasteReceipt?: AgentPasteReceipt
 }): Promise<boolean> {
   const { tabId, content, agent, submit, forcePaste, timeoutMs, onTimeout, onUnconfirmedDelivery } =
     args
@@ -106,6 +109,7 @@ export async function pasteDraftWhenAgentReady(args: {
     submit: submit === true,
     agent,
     inputKind: 'launch',
+    pasteReceipt: args.pasteReceipt,
     beforePaste: args.beforePaste
   })
 }
@@ -188,6 +192,7 @@ async function sendBracketedPasteToAgent(args: {
   submit: boolean
   agent?: TuiAgent
   inputKind: TerminalInputKind
+  pasteReceipt?: AgentPasteReceipt
   beforePaste?: () => boolean | Promise<boolean>
 }): Promise<boolean> {
   const { ptyId, agent, inputKind, owner } = args
@@ -210,6 +215,9 @@ async function sendBracketedPasteToAgent(args: {
         owner ? write : undefined
       )
       const pasted = pastedBytes !== null
+      if (args.pasteReceipt) {
+        args.pasteReceipt.pasted = pasted
+      }
       if (!pasted || !evaluated.submit) {
         return pasted
       }
@@ -218,25 +226,33 @@ async function sendBracketedPasteToAgent(args: {
         resolvePasteIngestHostPlatform(remotePtyOwnerMachineForPtyId(ptyId)),
         pastedBytes
       )
-      if (evaluated.confirmSubmit && !(await evaluated.confirmSubmit())) {
-        return pasted
+      const confirmSubmit = evaluated.confirmSubmit ?? args.beforePaste
+      if (confirmSubmit && !(await confirmSubmit())) {
+        // A hook-added Enter is optional for a draft, but a requested submission is incomplete.
+        return !args.submit && pasted
       }
       const submitted = await write('\r')
+      if (args.pasteReceipt) {
+        args.pasteReceipt.submitted = submitted
+      }
 
       if (submitRetryDelayMs !== undefined) {
         // Some composers render before accepting Enter; retry best-effort without downgrading the first submission verdict.
         await new Promise<void>((resolve) => window.setTimeout(resolve, submitRetryDelayMs))
-        if (evaluated.confirmSubmit && !(await evaluated.confirmSubmit())) {
+        if (confirmSubmit && !(await confirmSubmit())) {
           return submitted
         }
         try {
-          await write('\r')
+          const retried = await write('\r')
+          if (args.pasteReceipt && retried) {
+            args.pasteReceipt.submitted = true
+          }
         } catch {
           // Why: a rejected retry leaves the first Enter's verdict untouched.
         }
       }
 
-      return submitted
+      return submitted || args.pasteReceipt?.submitted === true
     })
   } catch {
     return false

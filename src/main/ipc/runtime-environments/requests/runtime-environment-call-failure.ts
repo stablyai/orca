@@ -8,13 +8,19 @@ import type {
 import { runtimeEnvironmentManualDisconnectReason } from '../connectivity/runtime-environment-manual-disconnect'
 
 export function manuallyDisconnectedResponse(
-  environment: Awaited<ReturnType<typeof resolveEnvironment>>
+  environment: Awaited<ReturnType<typeof resolveEnvironment>>,
+  createStatus?: 'not-dispatched' | 'unconfirmed' | 'refused'
 ): RuntimeRpcResponse<never> {
   return {
     id: 'runtime.manualDisconnect',
     ok: false,
     error: {
       code: 'runtime_manually_disconnected',
+      ...(createStatus === 'not-dispatched'
+        ? { data: { notDispatched: true } }
+        : createStatus !== undefined
+          ? { data: { createUnconfirmed: createStatus === 'unconfirmed' } }
+          : {}),
       message: runtimeEnvironmentManualDisconnectReason(environment.id)
     },
     _meta: { runtimeId: environment.runtimeId }

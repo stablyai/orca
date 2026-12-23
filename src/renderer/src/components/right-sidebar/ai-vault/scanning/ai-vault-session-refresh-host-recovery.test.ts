@@ -215,6 +215,7 @@ describe('useAiVaultSessionRefresh wake intent', () => {
       const host = useAiVaultExecutionHostScope({
         activeWorktreeId: null,
         resumeTargetState: {
+          detectedWorktreesByRepo: {},
           folderWorkspaces: [],
           projectGroups: [],
           repos: [],

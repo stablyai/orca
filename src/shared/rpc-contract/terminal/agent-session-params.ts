@@ -207,6 +207,7 @@ export const CreateAgentSessionParams: z.ZodType<RuntimeCreateAgentSessionReques
   () =>
     z
       .object({
+        clientOperationReplayOnly: z.literal(true).optional(),
         terminalKittyKeyboardProtocol: z.boolean().optional(),
         clientOperationId: z
           .string()

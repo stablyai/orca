@@ -23,6 +23,7 @@ type EmptyGroupCreateBatch = {
 }
 
 export type TerminalCreateSelection = {
+  readonly isCurrent?: () => boolean
   readonly key: string
   readonly token: number
   readonly worktreeId: string
@@ -289,7 +290,7 @@ export function shouldActivateFrameDrawnCreatedTab(
   if (batch) {
     disposeEmptyGroupBatch(batch)
   }
-  if (state.activeWorktreeId !== worktreeId) {
+  if (selection.isCurrent?.() === false || state.activeWorktreeId !== worktreeId) {
     return false
   }
   const { key: currentKey } = selectionParts(state, worktreeId)

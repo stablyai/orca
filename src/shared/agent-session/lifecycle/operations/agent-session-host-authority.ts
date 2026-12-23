@@ -12,6 +12,46 @@ import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
 import type { SpawnIntent } from '../../../terminal/pty/admission/spawn-admission-contract'
 import type { TerminalOscColorQueryReplyColors } from '../../../terminal/protocol/queries/terminal-osc-color-reply'
 
+// Admission failures cannot settle a prior create whose reply was lost.
+export function agentCreateFailureStatus({
+  code,
+  data
+}: {
+  code: string
+  data?: unknown
+}): 'unconfirmed' | 'refused' | undefined {
+  if (typeof data === 'object' && data !== null) {
+    if ('notDispatched' in data && data.notDispatched === true) {
+      return undefined
+    }
+    if ('createUnconfirmed' in data && typeof data.createUnconfirmed === 'boolean') {
+      return data.createUnconfirmed ? 'unconfirmed' : 'refused'
+    }
+  }
+  if (
+    code === 'unauthorized' ||
+    code === 'forbidden' ||
+    code === 'account_preparation_failed' ||
+    code === 'runtime_manually_disconnected' ||
+    code === 'runtime_environment_changed'
+  ) {
+    return undefined
+  }
+  return code === 'runtime_timeout' ||
+    code === 'remote_runtime_unavailable' ||
+    code === 'agent_session_operation_unknown'
+    ? 'unconfirmed'
+    : 'refused'
+}
+
+export function isUnconfirmedAgentCreateFailure(
+  error: { code: string; data?: unknown },
+  previouslyUnconfirmed = false
+): boolean {
+  const status = agentCreateFailureStatus(error)
+  return status === undefined ? previouslyUnconfirmed : status === 'unconfirmed'
+}
+
 export const AGENT_SESSION_RPC_ERROR_CODES = [
   'agent_session_identity_required',
   'agent_session_conflict',
@@ -140,6 +180,8 @@ export type RuntimeEnsureAgentSessionResult = {
 
 export type RuntimeCreateAgentSessionRequest = {
   clientOperationId: string
+  /** Recover an accepted operation without authorizing a new terminal. */
+  clientOperationReplayOnly?: true
   terminalKittyKeyboardProtocol?: boolean
   worktree: string
   agent: TuiAgent

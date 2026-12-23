@@ -49,25 +49,26 @@ const SEAM_UNIFIED_TAB_FIELDS = ['unifiedTabsByWorktree'] as const
 
 function focusCreatedTerminalIfActive(
   worktreeId: string,
-  tabId: string,
-  terminalTabId: string,
-  groupId: string
+  tab: { id: string; entityId: string },
+  groupId: string,
+  isCurrent?: () => boolean
 ): void {
   if (
     useAppStore.getState().activeWorktreeId === worktreeId &&
     typeof window !== 'undefined' &&
     typeof requestAnimationFrame === 'function'
   ) {
-    focusTerminalTabSurface(terminalTabId, undefined, {
+    focusTerminalTabSurface(tab.entityId, undefined, {
       shouldFocus: () => {
         const latest = useAppStore.getState()
         const activeGroup = latest.groupsByWorktree[worktreeId]?.find(
           (group) => group.id === latest.activeGroupIdByWorktree[worktreeId]
         )
         return (
+          isCurrent?.() !== false &&
           latest.activeWorktreeId === worktreeId &&
           activeGroup?.id === groupId &&
-          activeGroup.activeTabId === tabId &&
+          activeGroup.activeTabId === tab.id &&
           // A focused menu or dialog can open while the remote terminal is starting.
           !isTabCreateMenuOpen() &&
           !isFocusInOverlayOwner()
@@ -88,7 +89,7 @@ function anchorUnifiedTabId(worktreeId: string, afterTabId: string): string {
 }
 
 /** The mirrored tab of a host terminal once it is drawn; null if it never is within timeout. */
-async function waitForMirroredTerminalTab(worktreeId: string, unifiedTabId: string) {
+export async function waitForMirroredTerminalTab(worktreeId: string, unifiedTabId: string) {
   const findTab = () =>
     (useAppStore.getState().unifiedTabsByWorktree[worktreeId] ?? []).find(
       (tab) => tab.id === unifiedTabId
@@ -172,7 +173,7 @@ export async function activateFrameDrawnCreatedTerminal(
     if (Object.keys(patch).length > 0) {
       useAppStore.setState(patch)
     }
-    focusCreatedTerminalIfActive(worktreeId, currentTab.id, currentTab.entityId, currentTab.groupId)
+    focusCreatedTerminalIfActive(worktreeId, currentTab, currentTab.groupId, selection?.isCurrent)
   } finally {
     releaseTerminalCreateSelection(selection)
   }
@@ -217,6 +218,7 @@ export async function settleWebRuntimeTerminalPlacement(
     )
     // Caller navigation yields to a tab, group, or newer create the user triggered while waiting.
     const immediateActivate =
+      placement.selection?.isCurrent?.() !== false &&
       !deferBatchActivation &&
       placement.activate &&
       (!frameDrawn ||
@@ -236,14 +238,19 @@ export async function settleWebRuntimeTerminalPlacement(
         })
       })
       if (immediateActivate) {
-        focusCreatedTerminalIfActive(worktreeId, tab.id, tab.entityId, targetGroup.id)
+        focusCreatedTerminalIfActive(
+          worktreeId,
+          tab,
+          targetGroup.id,
+          placement.selection?.isCurrent
+        )
       }
     } else if (immediateActivate && frameDrawn) {
       const patch = buildFrameDrawnTabSelectionPatch(initialState, worktreeId, tab)
       if (Object.keys(patch).length > 0) {
         useAppStore.setState(patch)
       }
-      focusCreatedTerminalIfActive(worktreeId, tab.id, tab.entityId, targetGroup.id)
+      focusCreatedTerminalIfActive(worktreeId, tab, targetGroup.id, placement.selection?.isCurrent)
     }
     if (anchorId) {
       // The create caller owns this insertion; subsequent host snapshots preserve client order.
@@ -276,7 +283,12 @@ export async function settleWebRuntimeTerminalPlacement(
     if (Object.keys(patch).length > 0) {
       useAppStore.setState(patch)
     }
-    focusCreatedTerminalIfActive(worktreeId, currentTab.id, currentTab.entityId, currentTab.groupId)
+    focusCreatedTerminalIfActive(
+      worktreeId,
+      currentTab,
+      currentTab.groupId,
+      placement.selection?.isCurrent
+    )
   } finally {
     releaseTerminalCreateSelection(placement.selection)
     forgetWebSessionTerminalPlacement({ environmentId, worktreeId, hostTabId })

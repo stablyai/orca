@@ -48,10 +48,12 @@ import {
   isContinuationAgentAllowed
 } from './agent-session-continuation-selection'
 import { appStoreActions } from '@/store/actions'
+import { HandoffDestinationPicker, type HandoffDestinations } from './HandoffDestinationPicker'
 
 type AgentSessionContinuationDialogProps = {
   open: boolean
   request: AgentSessionContinuationRequest | null
+  destinations?: HandoffDestinations
   onOpenChange: (open: boolean) => void
   /** Fires after the new session launched, so a host can step aside for the new tab. */
   onStarted?: () => void
@@ -62,12 +64,25 @@ const EMPTY_DISABLED_AGENTS: TuiAgent[] = []
 export function AgentSessionContinuationDialog({
   open,
   request,
+  destinations,
   onOpenChange,
   onStarted
 }: AgentSessionContinuationDialogProps): React.JSX.Element {
   const t = useTranslate()
-  const workspace = request ? worktreeLaunchWorkspace(request.worktreeId) : null
+  const destination = destinations?.value
+  const unavailable = destinations?.unavailable ?? false
+  const worktreeId = unavailable ? undefined : (destination?.worktreeId ?? request?.worktreeId)
+  const initialCwd = destination?.path ?? request?.initialCwd
+  const workspace = worktreeId ? worktreeLaunchWorkspace(worktreeId) : null
   const abortRef = useRef<AbortController | null>(null)
+  const activeStart = useRef<{ request: AgentSessionContinuationRequest } | null>(null)
+  // Losing the destination stops delivery, but the same dialog still owns the result.
+  useLayoutEffect(
+    () => () => {
+      activeStart.current = null
+    },
+    [open, request]
+  )
   const agentFieldRef = useRef<HTMLDivElement>(null)
   const contextLabelId = useId()
   const settings = useAppStoreKey('settings')
@@ -85,25 +100,17 @@ export function AgentSessionContinuationDialog({
     draft?: AgentPickerDraft
     entry?: AgentPickerEntry
   } | null>(null)
-  const detectionTarget = useAgentDetectionTargetForWorktree(request?.worktreeId ?? null)
+  const detectionTarget = useAgentDetectionTargetForWorktree(worktreeId ?? null)
   const [contextPick, setContextPick] = useState<{
     request: AgentSessionContinuationRequest | null
     mode: AgentSessionContinuationContextMode
   } | null>(null)
   // One start's own token: a closed or reopened dialog no longer waits on a start it left behind.
-  const [startingFor, setStartingFor] = useState<{
-    request: AgentSessionContinuationRequest
-  } | null>(null)
-  if (!open) {
-    if (pick) {
-      setPick(null)
-    }
-    if (contextPick) {
-      setContextPick(null)
-    }
-    if (startingFor) {
-      setStartingFor(null)
-    }
+  const [startingFor, setStartingFor] = useState<typeof activeStart.current>(null)
+  if (!open && (pick || contextPick || startingFor)) {
+    setPick(null)
+    setContextPick(null)
+    setStartingFor(null)
   }
   const contextMode = contextPick?.request === request ? contextPick.mode : 'focused'
   const starting = open && startingFor?.request === request
@@ -111,8 +118,8 @@ export function AgentSessionContinuationDialog({
   const disabledAgents = settings?.disabledTuiAgents ?? EMPTY_DISABLED_AGENTS
 
   const observation = useAgentMenuObservation(
-    workspace ? { workspace, launchCwd: request?.initialCwd } : null,
-    open && Boolean(request),
+    workspace ? { workspace, launchCwd: initialCwd } : null,
+    open && Boolean(workspace),
     detectionTarget
   )
   const { detectedIds, detectionFailed } = observation.detection
@@ -160,7 +167,7 @@ export function AgentSessionContinuationDialog({
         )
     )
   const preparing = request === null
-  const controlsDisabled = preparing || detecting || starting
+  const controlsDisabled = preparing || detecting || starting || unavailable
   const hasFullContext = request ? hasFullAgentSessionContext(request.source) : false
 
   useLayoutEffect(() => {
@@ -171,21 +178,23 @@ export function AgentSessionContinuationDialog({
   }, [open, controlsDisabled, destinationModel.state])
 
   useEffect(() => {
-    const abort = open && request ? new AbortController() : null
+    const abort = open && request && worktreeId ? new AbortController() : null
     abortRef.current = abort
     return () => abort?.abort()
-  }, [open, request])
+  }, [open, request, worktreeId])
 
   const draftScope = useAgentPickerDraftScope(request)
   const currentPick = pick?.request === request && pickable.includes(pick.agent) ? pick : null
   const selectedAgent =
-    currentPick?.agent ??
-    chooseInitialContinuationAgent({
-      availableAgents: pickable,
-      automaticAgents: pickable.filter((agent) => detectedIds?.includes(agent)),
-      sourceAgent: request?.avoidSourceAgent ? null : (request?.source.sourceAgent ?? null),
-      defaultAgent: settings?.defaultTuiAgent
-    })
+    destination && pick?.request === request && !currentPick
+      ? null
+      : (currentPick?.agent ??
+        chooseInitialContinuationAgent({
+          availableAgents: pickable,
+          automaticAgents: pickable.filter((agent) => detectedIds?.includes(agent)),
+          sourceAgent: request?.avoidSourceAgent ? null : (request?.source.sourceAgent ?? null),
+          defaultAgent: settings?.defaultTuiAgent
+        }))
   const selection = observation.selectionFor(selectedAgent, currentPick?.surface)
 
   useEffect(() => {
@@ -201,6 +210,7 @@ export function AgentSessionContinuationDialog({
   const handleStart = async (): Promise<void> => {
     if (
       !request ||
+      !worktreeId ||
       detecting ||
       !selectedAgent ||
       starting ||
@@ -214,15 +224,16 @@ export function AgentSessionContinuationDialog({
       return
     }
     const start = { request }
-    // Aborts when the dialog closes or moves to another request; a sent launch still settles.
+    activeStart.current = start
     const signal = abortRef.current?.signal
     setStartingFor(start)
     const launched = await launchAgentSessionContinuation({
       agent: selectedAgent,
       prompt,
-      worktreeId: request.worktreeId,
-      groupId: request.groupId,
-      initialCwd: request.initialCwd,
+      worktreeId,
+      groupId: destination ? undefined : request.groupId,
+      initialCwd,
+      validateDestination: destinations?.validate,
       launchChoice: selection.choice,
       ...(currentPick?.draft
         ? agentPickerFreshLaunchInputs(
@@ -240,9 +251,11 @@ export function AgentSessionContinuationDialog({
     })
     setStartingFor((current) => (current === start ? null : current))
     // A late finish is reported by the launch's own owners, never by a dialog it no longer holds.
-    if (launched && !signal?.aborted) {
+    if (launched && activeStart.current === start) {
       onOpenChange(false)
-      onStarted?.()
+      if (launched === true) {
+        onStarted?.()
+      }
     }
   }
 
@@ -279,6 +292,7 @@ export function AgentSessionContinuationDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         size="form"
+        scrollable={!!destinations}
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           const field = agentFieldRef.current
@@ -321,7 +335,7 @@ export function AgentSessionContinuationDialog({
             draftScope={draftScope}
             disabled={controlsDisabled}
             model={destinationModel}
-            worktreeId={request?.worktreeId}
+            worktreeId={worktreeId}
             agent={selectedAgent}
             cli={selection.cli}
             value={currentPick?.draft}
@@ -331,8 +345,10 @@ export function AgentSessionContinuationDialog({
               setPick({ request, agent, surface: draft?.surface, draft, entry })
             }
           />
-          {agentStatus ? <p className="text-xs text-muted-foreground">{agentStatus}</p> : null}
-          {detectionFailed && !preparing && !detecting ? (
+          {agentStatus && !unavailable ? (
+            <p className="text-xs text-muted-foreground">{agentStatus}</p>
+          ) : null}
+          {detectionFailed && !preparing && !detecting && !unavailable ? (
             <DialogError>
               {t(
                 'components.agentSessionContinuation.detectionFailed',
@@ -341,6 +357,8 @@ export function AgentSessionContinuationDialog({
             </DialogError>
           ) : null}
         </div>
+
+        {destinations && <HandoffDestinationPicker {...destinations} disabled={starting} />}
 
         <div className="grid min-w-0 gap-1.5">
           <label id={contextLabelId} className="text-[13px] font-medium">

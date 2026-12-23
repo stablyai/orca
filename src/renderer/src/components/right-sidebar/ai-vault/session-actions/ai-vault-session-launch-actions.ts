@@ -4,7 +4,7 @@ import {
   resolveAiVaultSessionLaunchTargetOrNotify
 } from './ai-vault-session-launch-feedback'
 import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
-import { useCallback, useContext, useRef, useState } from 'react'
+import { useCallback, useContext, useRef } from 'react'
 import { toast } from 'sonner'
 import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import {
@@ -21,6 +21,7 @@ import {
 import { translate } from '@/i18n/i18n'
 import { describeAiVaultCliForkFailure, launchAiVaultCliFork } from './ai-vault-session-cli-fork'
 import { loadDatabaseAiVaultSessionContinuation } from './ai-vault-session-continuation'
+import { useAiVaultHandoffStore, replaceAiVaultHandoff } from './ai-vault-handoff-store'
 import { prepareAiVaultSessionContinuation } from '../../../../../../shared/ai-vault/resume/ai-vault-session-continuation'
 import { isAiVaultDatabaseSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-handoff'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
@@ -40,7 +41,6 @@ import type {
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { AiVaultSessionResumeTargetState } from './ai-vault-session-resume'
-import type { AgentSessionContinuationRequest } from '../../../../../../shared/agent-session/conversation-context/agent-session-continuation'
 
 type AiVaultTerminalLaunchStartup = AiVaultResumeStartup &
   Pick<Parameters<typeof launchAiVaultSessionAndReveal>[0], 'aiVaultTitle'>
@@ -57,12 +57,6 @@ export function useAiVaultSessionLaunchActions({
   agentCmdOverrides?: Partial<Record<AiVaultAgent, string | null>>
 }) {
   const confirm = useContext(ConfirmationDialogContext)
-  // An open dialog whose request is null is still saving the conversation on its host.
-  const [continuation, setContinuation] = useState<{
-    request: AgentSessionContinuationRequest | null
-  } | null>(null)
-  // Only the latest Hand Off may fill or close the dialog.
-  const continuationAttempt = useRef<object | null>(null)
 
   const buildResumeCommand = useCallback(
     (session: AiVaultSession, worktreeId?: string | null): string =>
@@ -261,34 +255,24 @@ export function useAiVaultSessionLaunchActions({
         return
       }
       const target = { session, targetWorktreeId: targetId.worktreeId, targetWorkspacePath }
-      const attempt = {}
-      continuationAttempt.current = attempt
-      if (!isAiVaultDatabaseSession(session)) {
-        setContinuation({ request: prepareAiVaultSessionContinuation(target) })
+      const attempt = {
+        session: { filePath: session.filePath, executionHostId: session.executionHostId },
+        request: isAiVaultDatabaseSession(session)
+          ? null
+          : prepareAiVaultSessionContinuation(target)
+      }
+      useAiVaultHandoffStore.setState({ handoff: attempt })
+      if (attempt.request) {
         return
       }
-      setContinuation({ request: null })
       void loadDatabaseAiVaultSessionContinuation(target).then((request) => {
-        if (continuationAttempt.current !== attempt) {
-          return
+        if (replaceAiVaultHandoff(attempt, request ? { ...attempt, request } : null) && !request) {
+          notifyAiVaultSessionNoContinuationContext()
         }
-        if (request) {
-          setContinuation({ request })
-          return
-        }
-        setContinuation(null)
-        notifyAiVaultSessionNoContinuationContext()
       })
     },
     [activeWorktree?.id, activeWorktreeId, targetState]
   )
-
-  const handleContinuationDialogOpenChange = useCallback((open: boolean): void => {
-    if (!open) {
-      continuationAttempt.current = null
-      setContinuation(null)
-    }
-  }, [])
 
   return {
     buildResumeStartup,
@@ -296,9 +280,6 @@ export function useAiVaultSessionLaunchActions({
     handleResume,
     handleResumeInNewCli,
     handleResumeInNewChat,
-    handleContinueInNewSession,
-    continuationOpen: continuation !== null,
-    continuationRequest: continuation?.request ?? null,
-    handleContinuationDialogOpenChange
+    handleContinueInNewSession
   }
 }

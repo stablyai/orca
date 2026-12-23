@@ -1,10 +1,5 @@
 import type { LaunchAgentInNewTabArgs } from './launch-agent-in-new-tab-args'
-import { readHostAgentStartupSettings } from '@/runtime/agent-launch-settings/agent-launch-settings-transport'
 import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { resolveAgentStartupPlanInputs } from '../../../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
-import { sourceControlActionAgentArgs } from '../../../../../../shared/source-control/ai/recipes/source-control-action-launch-preferences'
-import { readLaunchPermissionChoice } from '../../../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
-import { resolveHostAgentStartupShell } from '../../../../../../shared/shell/launch/windows-terminal-shell'
 import { structuredAgentLabel } from '../structured-agent-session-launch-label'
 import type { SessionOptionValue } from '../../../../../../shared/native-chat/input/native-chat-session-options'
 import { agentSessionCreateCapabilities } from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-create-request'
@@ -17,15 +12,18 @@ import { toast } from 'sonner'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { completeWebHostAgentLaunch } from '@/lib/agent-session/launch/new-tab/web-host-agent-launch-completion'
 import { deliverCreatedWebRuntimeAgentSessionPrompt } from '@/runtime/hosted-terminals/creation/web-runtime-created-agent-prompt-delivery'
-import type { CreateWebRuntimeSessionTerminalOnHostArgs } from '@/runtime/hosted-terminals/creation/terminal-create-contracts'
+import { recordHostChangedPromptDelivery } from '../prompt/host-changed-prompt-delivery'
+import { buildPairedLegacyAgentLaunch } from './paired-legacy-agent-launch'
+import type {
+  HandoffReceipt,
+  CreateWebRuntimeSessionTerminalOnHostArgs
+} from '@/runtime/hosted-terminals/creation/terminal-create-contracts'
 import {
-  planLaunchAgentStartupPrompt,
   planHostedAgentPrompt,
   hostedAgentPromptHostFacts,
   hostedAgentPromptDelivery,
   hostedAgentPromptRequest
 } from '../prompt/launch-agent-startup-prompt-plan'
-import { TUI_AGENT_CONFIG } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { LaunchAgentStartupPromptPlan } from '../prompt/launch-agent-startup-prompt-plan'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AgentStartupShell } from '../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
@@ -57,6 +55,7 @@ export async function launchAgentInWebHostTab(args: {
   onPromptDeliveryUnconfirmed?: () => void
   selectWorktree?: boolean
   isCancelled?: () => boolean
+  handoffReceipt?: HandoffReceipt
 }): Promise<{ delivered: boolean; failureNotified: boolean } & AgentTerminalLaunchCompletion> {
   const {
     agent,
@@ -77,10 +76,14 @@ export async function launchAgentInWebHostTab(args: {
   )
   const hasPrompt = prompt.length > 0
   const pairingRevision = environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined
-  const runtimeId = environmentId
-    ? lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(environmentId))?.runtimeId
-    : undefined
-  let legacyPreparationCancelled = false
+  const readStatus = () =>
+    environmentId ? lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(environmentId)) : undefined
+  const runtimeId = readStatus()?.runtimeId
+  const sameHost = () =>
+    !environmentId ||
+    (getRuntimeEnvironmentRevision(environmentId) === pairingRevision &&
+      (!runtimeId || readStatus()?.runtimeId === runtimeId))
+  const legacyLaunchState = { preparationCancelled: false }
   let startup: LaunchAgentStartupPromptPlan
   let launch: CreateWebRuntimeSessionTerminalOnHostArgs
   try {
@@ -99,22 +102,50 @@ export async function launchAgentInWebHostTab(args: {
       ? await pairedAgentLaunchInputs({ ...args, environmentId, complete, capable })
       : { preparedAgentCommand: true }
     // Why: negotiation must not retarget this launch to a replacement pairing.
-    if (environmentId && getRuntimeEnvironmentRevision(environmentId) !== pairingRevision) {
+    if (
+      environmentId &&
+      (getRuntimeEnvironmentRevision(environmentId) !== pairingRevision ||
+        (runtimeId && readStatus()?.runtimeId !== runtimeId))
+    ) {
       throw new DOMException('Agent launch cancelled', 'AbortError')
     }
     // Why: prompt delivery is client-owned; the host supplies launch settings.
-    const hostStatus = environmentId
-      ? lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(environmentId))
-      : undefined
+    const hostStatus = readStatus()
     const platform = args.launchPlatform ?? hostStatus?.hostPlatform
     startup = planHostedAgentPrompt(agent, prompt, promptDelivery, {
       ...hostedAgentPromptHostFacts(platform, hostStatus?.terminalWindowsShell),
       ...(args.launchShell ? { shell: args.launchShell } : {}),
       submitFollowup: args.submitFollowup
     })
+    const legacyLaunch = buildPairedLegacyAgentLaunch({
+      agent,
+      agentArgs,
+      actionAgentArgs: args.actionAgentArgs,
+      sessionOptions: args.sessionOptions,
+      prompt,
+      promptDelivery,
+      hasPrompt,
+      environmentId,
+      pairingRevision,
+      runtimeId,
+      launchPlatform: args.launchPlatform,
+      launchShell: args.launchShell,
+      submitFollowup: args.submitFollowup,
+      failureMessage,
+      startup,
+      setStartup: (next) => {
+        startup = next
+      },
+      isCancelled: args.isCancelled,
+      sameHost,
+      readStatus,
+      state: legacyLaunchState
+    })
     launch = {
       worktreeId,
       environmentId,
+      handoffReceipt: args.handoffReceipt,
+      isCancelled: args.isCancelled,
       ...(args.trustWorktreeId ? { trustWorktreeId: args.trustWorktreeId } : {}),
       targetGroupId: groupId,
       activate: args.activate !== false,
@@ -130,101 +161,7 @@ export async function launchAgentInWebHostTab(args: {
         ? { agentSessionCreateCapability: AGENT_SESSION_CREATE_OPTIONS_RUNTIME_CAPABILITY }
         : {}),
       ...hostedAgentPromptRequest(startup, prompt, promptDelivery),
-      legacyAgentLaunch: async () => {
-        if (
-          !Object.keys(args.sessionOptions ?? {}).length &&
-          args.actionAgentArgs === undefined &&
-          agentArgs === undefined &&
-          (!hasPrompt || promptDelivery === 'auto-submit')
-        ) {
-          return hasPrompt && startup.pasteDraftAfterLaunch === null ? { agentPrompt: prompt } : {}
-        }
-        try {
-          const owner = environmentId ? { environmentId, pairingRevision, runtimeId } : null
-          const hostSettings = owner
-            ? await readHostAgentStartupSettings(owner).catch((error: unknown) => {
-                if (error instanceof Error && error.name === 'AbortError') {
-                  throw error
-                }
-                return null
-              })
-            : null
-          const status = environmentId
-            ? lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(environmentId))
-            : undefined
-          if (args.isCancelled?.()) {
-            throw new DOMException('Agent launch cancelled', 'AbortError')
-          }
-          if (
-            environmentId &&
-            (getRuntimeEnvironmentRevision(environmentId) !== pairingRevision ||
-              (runtimeId && status?.runtimeId !== runtimeId))
-          ) {
-            throw new DOMException('Agent launch cancelled', 'AbortError')
-          }
-          if (hostSettings) {
-            const platform = args.launchPlatform ?? status?.hostPlatform ?? 'linux'
-            const shell =
-              args.launchShell ??
-              resolveHostAgentStartupShell({
-                platform,
-                isRemote: true,
-                hostTerminalWindowsShell: status?.terminalWindowsShell,
-                gitBashAvailable: status?.gitBashAvailable
-              })
-            const permissionMode = readLaunchPermissionChoice(args.sessionOptions)
-            const authoredArgs =
-              args.actionAgentArgs !== undefined
-                ? sourceControlActionAgentArgs(
-                    {
-                      agentArgs: args.actionAgentArgs,
-                      ...(permissionMode
-                        ? { launchPreferences: { agentId: agent, permissionMode } }
-                        : {})
-                    },
-                    agent,
-                    hostSettings,
-                    shell
-                  )
-                : agentArgs
-            startup = planLaunchAgentStartupPrompt({
-              base: resolveAgentStartupPlanInputs({
-                agent,
-                settings: hostSettings,
-                agentArgs: authoredArgs,
-                sessionOptions: args.sessionOptions,
-                platform,
-                shell,
-                isRemote: true
-              }),
-              prompt,
-              promptDelivery,
-              submitFollowup: args.submitFollowup,
-              isFollowupPath: TUI_AGENT_CONFIG[agent].promptInjectionMode === 'stdin-after-start'
-            })
-          } else {
-            // Why: this desktop's launch settings must never build a command the paired host runs (#38866).
-            throw new Error(failureMessage)
-          }
-        } catch (error) {
-          legacyPreparationCancelled = error instanceof Error && error.name === 'AbortError'
-          throw error
-        }
-        if (args.isCancelled?.()) {
-          legacyPreparationCancelled = true
-          throw new DOMException('Agent launch cancelled', 'AbortError')
-        }
-        const plan = startup.startupPlan
-        if (!plan) {
-          throw new Error(failureMessage)
-        }
-        return {
-          command: plan.launchCommand,
-          env: plan.env,
-          launchConfig: plan.launchConfig,
-          startupCommandDelivery: plan.startupCommandDelivery
-        }
-      }
+      legacyAgentLaunch: legacyLaunch.legacyAgentLaunch
     }
   } catch (error) {
     const cancelled = error instanceof Error && error.name === 'AbortError'
@@ -242,20 +179,63 @@ export async function launchAgentInWebHostTab(args: {
     return { delivered: false, failureNotified: false, outcome: { status: 'failed', message: '' } }
   }
   const created = await createWebRuntimeSessionTerminalResult(launch)
-  if (args.isCancelled?.()) {
+  const receipt = args.handoffReceipt
+  if (created.outcome.status === 'failed' && receipt?.createUnconfirmed) {
     return { delivered: false, failureNotified: false, outcome: created.outcome }
   }
-  const promptDelivered =
+  const pasteReceipt = receipt ? { pasted: false, submitted: false } : undefined
+  let blindPaste = false
+  const canDeliver = (): boolean => !args.isCancelled?.() && (!receipt || sameHost())
+  const deliveryResult =
     hasPrompt &&
-    !args.isCancelled?.() &&
+    canDeliver() &&
     (await deliverCreatedWebRuntimeAgentSessionPrompt(created, {
       agent,
-      beforePaste: () => !args.isCancelled?.(),
-      onUnconfirmedDelivery: args.onPromptDeliveryUnconfirmed,
+      beforePaste: canDeliver,
+      handoffReceipt: receipt,
+      pasteReceipt,
+      onUnconfirmedDelivery: () => {
+        blindPaste = true
+        args.onPromptDeliveryUnconfirmed?.()
+      },
       ...hostedAgentPromptDelivery(startup, prompt, promptDelivery)
     }))
-  if (args.isCancelled?.()) {
+  const promptDelivered = deliveryResult || pasteReceipt?.submitted === true
+  if (
+    receipt &&
+    pasteReceipt?.pasted &&
+    !pasteReceipt.submitted &&
+    (startup.submitPastedPrompt || !promptDelivered)
+  ) {
+    receipt.draftPending = true
     return { delivered: false, failureNotified: false, outcome: created.outcome }
+  }
+  if (receipt?.contextNotSent || !canDeliver()) {
+    const promptCarriedByCreate = recordHostChangedPromptDelivery({
+      receipt,
+      hasPrompt,
+      created,
+      startup,
+      sameHost
+    })
+    if (receipt && promptDelivered && blindPaste) {
+      onPromptDelivered?.()
+    }
+    // A hook can lose permission to press Enter after the draft was already pasted.
+    if (
+      receipt &&
+      !pasteReceipt?.pasted &&
+      !promptDelivered &&
+      created.outcome.status === 'created' &&
+      startup.pasteDraftAfterLaunch !== null
+    ) {
+      receipt.contextNotSent = true
+    }
+    return {
+      delivered: promptDelivered || promptCarriedByCreate,
+      failureNotified: false,
+      outcome: created.outcome
+    }
   }
   return completeWebHostAgentLaunch({
     ...args,
@@ -266,6 +246,6 @@ export async function launchAgentInWebHostTab(args: {
     onPromptDelivered,
     promptDelivered,
     failureMessage,
-    legacyPreparationCancelled
+    legacyPreparationCancelled: legacyLaunchState.preparationCancelled
   })
 }
