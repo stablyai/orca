@@ -68,6 +68,8 @@ export function MobileBotGroupTranscript({
   const { showJumpToTail: away, releaseFollow: leaveTail } = tail
   const reader = useMemo(() => ({ away, leaveTail }), [away, leaveTail])
   const attach = tail.listProps.ref
+  // Where the view last was, to place its end again when the room grows without a scroll.
+  const view = useRef({ offset: 0, height: 0 })
   // The page's ScrollView reports no drags, so a scroll right after the reader's touch is theirs.
   const readerAt = useRef(0)
   const noteReader = () => {
@@ -128,16 +130,32 @@ export function MobileBotGroupTranscript({
             keyboardShouldPersistTaps="handled"
             style={styles.grow}
             contentContainerStyle={styles.transcript}
-            onContentSizeChange={tail.pinToTailAfterContentResize}
-            onLayout={tail.pinToTail}
-            onScroll={(event) =>
-              Platform.OS === 'web'
-                ? tail.pageListProps.onEndDistance(
-                    distanceFromTail(event.nativeEvent),
-                    Date.now() - readerAt.current < READER_SCROLL_MS
-                  )
-                : tail.recordScrollMetrics(event.nativeEvent)
-            }
+            onContentSizeChange={(width, height) => {
+              tail.pinToTailAfterContentResize(width, height)
+              // A discussion opened by hand pushes the end away under a reader who stays put.
+              if (!tail.pageListProps.isFollowing()) {
+                const { offset, height: shown } = view.current
+                tail.pageListProps.onEndDistance(height - offset - shown, false)
+              }
+            }}
+            onLayout={(event) => {
+              view.current.height = event.nativeEvent.layout.height
+              tail.pinToTail(event)
+            }}
+            onScroll={({ nativeEvent }) => {
+              view.current = {
+                offset: nativeEvent.contentOffset.y,
+                height: nativeEvent.layoutMeasurement.height
+              }
+              if (Platform.OS === 'web') {
+                tail.pageListProps.onEndDistance(
+                  distanceFromTail(nativeEvent),
+                  Date.now() - readerAt.current < READER_SCROLL_MS
+                )
+              } else {
+                tail.recordScrollMetrics(nativeEvent)
+              }
+            }}
             onTouchMove={noteReader}
             onScrollBeginDrag={tail.beginUserScroll}
             onScrollEndDrag={tail.endUserDrag}

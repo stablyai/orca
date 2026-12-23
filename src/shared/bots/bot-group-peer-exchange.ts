@@ -32,8 +32,8 @@ const succeeded = (turn: BotGroupTurn) =>
 
 /** Moves what members mailed each other off the timeline and onto the turn that answered with it,
  *  so a request reads as its question and its answer. It follows only links the host saved, into
- *  words the room shows: an exchange still running, failed, or leading to no answer stays where it
- *  was, and so does every row of `inPlace`. */
+ *  words the room shows: an exchange still running, failed, or leading to no answer stays whole
+ *  where it was, and so does every row of `inPlace`. */
 export function foldBotGroupPeerExchanges(
   rows: readonly BotGroupRoomRow[],
   inPlace: readonly BotGroupFoldedRow[] = []
@@ -103,17 +103,33 @@ export function foldBotGroupPeerExchanges(
 
   const placed = new Set(inPlace.map(({ id }) => id))
   const answers = new Map<BotGroupRoomRow, string>()
-  const exchanges = new Map<string, BotGroupRoomRow[]>()
   for (const row of rows) {
     const answer = placed.has(row.id) ? undefined : answerTo(row)
     if (answer) {
       answers.set(row, answer.turn.operationId)
-      exchanges.set(answer.turn.operationId, [])
     }
+  }
+  const staying = new Set(rows.filter((row) => !answers.has(row)).map(({ id }) => id))
+  const readsStaying = (row: BotGroupRoomRow) =>
+    row.answeredLines?.some((id) => staying.has(id)) === true
+  // A read stays with a request it answered, and one that was itself a request keeps its own read.
+  for (let held = true; held;) {
+    held = false
+    for (const row of answers.keys()) {
+      if (readsStaying(row)) {
+        answers.delete(row)
+        staying.add(row.id)
+        held = true
+      }
+    }
+  }
+  const exchanges = new Map<string, BotGroupRoomRow[]>()
+  for (const operationId of answers.values()) {
+    exchanges.set(operationId, [])
   }
   // A bot that answers on reading a reply: that line sits with the exchange, above its words.
   const readAndAnswered = (row: BotGroupRoomRow) =>
-    !row.requester && exchanges.has(peerMailTurn(row)?.operationId ?? '')
+    !row.requester && !readsStaying(row) && exchanges.has(peerMailTurn(row)?.operationId ?? '')
   for (const row of rows) {
     const answer = answers.get(row)
     if (answer !== undefined) {

@@ -82,17 +82,18 @@ it('never hides an exchange that is still running, failed, or led to no words in
       read('read', 'lead', ['ask'], keptBy('post'))
     ],
     [post(FINAL), ask('ask', 'lead', 'a'), read('read', 'lead', ['ask'], {})],
-    // The peer is working on after it answered, failed, or ended without saying how.
-    [
-      post(FINAL),
-      ask('ask', 'lead', 'a', { answer: 'Looks fine' }),
-      read('read', 'lead', ['ask'], FINAL)
-    ],
-    [
-      post(FINAL),
-      ask('ask', 'lead', 'a', { reply: null, answer: 'Looks fi', outcome: 'failure' }),
-      read('read', 'lead', ['ask'], FINAL)
-    ],
+    // The peer is working on after it answered, failed, or ended without saying how. The line
+    // that read its answer stays with it, whether that turn spoke or another one did.
+    ...[
+      { answer: 'Looks fine' },
+      { reply: null, answer: 'Looks fi', outcome: 'failure' as const }
+    ].flatMap((peer) =>
+      [FINAL, keptBy('post')].map((reader) => [
+        post(FINAL),
+        ask('ask', 'lead', 'a', peer),
+        read('read', 'lead', ['ask'], reader)
+      ])
+    ),
     [post(FINAL), ask('ask', 'lead', 'a', { reply: null }), read('read', 'lead', ['ask'], FINAL)],
     // Records from before the host saved these links.
     [
@@ -106,6 +107,21 @@ it('never hides an exchange that is still running, failed, or led to no words in
   for (const rows of rooms) {
     expect(shown(rows)).toEqual(plain(...rows.map(({ id }) => id)))
   }
+})
+
+it('keeps a line that read two replies until both exchanges can fold', () => {
+  const both = (b: Partial<BotGroupTurn>) =>
+    shown([
+      post(FINAL),
+      ask('ask-a', 'lead', 'a'),
+      ask('ask-b', 'lead', 'b', b),
+      read('read', 'lead', ['ask-a', 'ask-b'], keptBy('post'))
+    ])
+  expect(both({ answer: 'Looks fine' })).toEqual([
+    { id: 'post', folded: ['ask-a'] },
+    ...plain('ask-b', 'read')
+  ])
+  expect(both(ANSWERED)).toEqual([{ id: 'post', folded: ['ask-a', 'ask-b', 'read'] }])
 })
 
 it('loses no line when two members took in each other’s replies', () => {
