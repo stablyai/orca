@@ -34,6 +34,7 @@ export function getTerminalHistoryQuarantineOwnerDir(basePath: string, sessionId
 
 // Reference-count across managers so permission sweeps cannot change frozen recovery fingerprints.
 const recoveryFrozenSessionDirs = new Map<string, number>()
+const activePermissionRepairsBySessionDir = new Map<string, Set<Promise<void>>>()
 
 export function markTerminalHistorySessionRecoveryFrozen(sessionDir: string): void {
   const key = resolve(sessionDir)
@@ -50,6 +51,47 @@ export function unmarkTerminalHistorySessionRecoveryFrozen(sessionDir: string): 
     recoveryFrozenSessionDirs.set(key, held - 1)
   } else {
     recoveryFrozenSessionDirs.delete(key)
+  }
+}
+
+/** Run an async permission change only while unfrozen, and let a concurrent freeze wait for it before fingerprinting. */
+export async function runUnfrozenTerminalHistoryPermissionMutation(
+  sessionDir: string,
+  mutate: () => Promise<void>
+): Promise<boolean> {
+  const key = resolve(sessionDir)
+  if (recoveryFrozenSessionDirs.has(key)) {
+    return false
+  }
+  const operation = mutate()
+  let active = activePermissionRepairsBySessionDir.get(key)
+  if (!active) {
+    active = new Set()
+    activePermissionRepairsBySessionDir.set(key, active)
+  }
+  active.add(operation)
+  try {
+    await operation
+  } finally {
+    active.delete(operation)
+    if (active.size === 0) {
+      activePermissionRepairsBySessionDir.delete(key)
+    }
+  }
+  return true
+}
+
+/** Wait for any permission repair already in flight on this session dir before computing its freeze fingerprint. */
+export async function waitForTerminalHistorySessionPermissionRepairs(
+  sessionDir: string
+): Promise<void> {
+  const key = resolve(sessionDir)
+  while (true) {
+    const active = activePermissionRepairsBySessionDir.get(key)
+    if (!active || active.size === 0) {
+      return
+    }
+    await Promise.allSettled(active)
   }
 }
 

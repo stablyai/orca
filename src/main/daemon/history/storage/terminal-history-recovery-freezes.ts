@@ -3,6 +3,7 @@ import { getHistorySessionDirName } from './history-paths'
 import {
   markTerminalHistorySessionRecoveryFrozen,
   unmarkTerminalHistorySessionRecoveryFrozen,
+  waitForTerminalHistorySessionPermissionRepairs,
   type ActiveHistoryRecoveryFreeze
 } from './terminal-history-recovery-quarantine'
 
@@ -20,10 +21,12 @@ export class TerminalHistoryRecoveryFreezes {
     return this.bySessionId.has(sessionId)
   }
 
-  hold(sessionId: string, freeze: ActiveHistoryRecoveryFreeze): void {
+  hold(sessionId: string, freeze: ActiveHistoryRecoveryFreeze): Promise<void> {
     this.bySessionId.set(sessionId, freeze)
+    const dir = this.sessionDir(sessionId)
     // Hold before fingerprinting: an intervening permission sweep would invalidate recovery.
-    markTerminalHistorySessionRecoveryFrozen(this.sessionDir(sessionId))
+    markTerminalHistorySessionRecoveryFrozen(dir)
+    return waitForTerminalHistorySessionPermissionRepairs(dir)
   }
 
   release(sessionId: string): void {

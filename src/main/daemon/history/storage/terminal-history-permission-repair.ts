@@ -8,7 +8,11 @@ import {
   PRIVATE_FILE_MODE,
   supportsPosixFileModes
 } from '../../endpoint/publication/daemon-private-file-modes'
-import { isTerminalHistorySessionDirRecoveryProtectedAsync } from './terminal-history-recovery-quarantine'
+import {
+  isTerminalHistoryQuarantineEntry,
+  isTerminalHistorySessionDirRecoveryProtectedAsync,
+  runUnfrozenTerminalHistoryPermissionMutation
+} from './terminal-history-recovery-quarantine'
 
 const REPAIR_MARKER_NAME = '.permissions-repaired-v1'
 // Bound repair work across the retained session backlog.
@@ -29,21 +33,31 @@ async function chmodQuietly(path: string, mode: number): Promise<void> {
 }
 
 async function tightenTree(root: string): Promise<void> {
-  const queue: { dir: string; depth: number }[] = [{ dir: root, depth: 0 }]
+  const queue: { dir: string; depth: number; sessionDir: string | null }[] = [
+    { dir: root, depth: 0, sessionDir: null }
+  ]
   let budget = MAX_REPAIR_ENTRIES
   while (queue.length > 0 && budget > 0) {
     const current = queue.shift()
     if (!current) {
       return
     }
+    const freezeTarget = current.sessionDir ?? current.dir
     // chmod changes recovery fingerprints; frozen trees are tightened by their own writers after recovery.
-    if (
-      current.depth > 0 &&
-      (await isTerminalHistorySessionDirRecoveryProtectedAsync(current.dir))
-    ) {
-      continue
+    if (current.depth > 0) {
+      if (await isTerminalHistorySessionDirRecoveryProtectedAsync(current.dir)) {
+        continue
+      }
+      if (
+        !(await runUnfrozenTerminalHistoryPermissionMutation(freezeTarget, () =>
+          chmodQuietly(current.dir, PRIVATE_DIR_MODE)
+        ))
+      ) {
+        continue
+      }
+    } else {
+      await chmodQuietly(current.dir, PRIVATE_DIR_MODE)
     }
-    await chmodQuietly(current.dir, PRIVATE_DIR_MODE)
     let entries: Dirent[]
     try {
       entries = await readdir(current.dir, { withFileTypes: true })
@@ -59,17 +73,30 @@ async function tightenTree(root: string): Promise<void> {
       const child = join(current.dir, entry.name)
       if (entry.isDirectory()) {
         if (current.depth < MAX_REPAIR_DEPTH) {
-          queue.push({ dir: child, depth: current.depth + 1 })
+          const childSessionDir =
+            current.depth === 0
+              ? isTerminalHistoryQuarantineEntry(entry.name)
+                ? null
+                : child
+              : current.sessionDir
+          queue.push({ dir: child, depth: current.depth + 1, sessionDir: childSessionDir })
         }
       } else if (entry.isFile()) {
         // A freeze may begin after this directory was queued.
-        if (
-          current.depth > 0 &&
-          (await isTerminalHistorySessionDirRecoveryProtectedAsync(current.dir))
-        ) {
-          break
+        if (current.depth > 0) {
+          if (await isTerminalHistorySessionDirRecoveryProtectedAsync(current.dir)) {
+            break
+          }
+          if (
+            !(await runUnfrozenTerminalHistoryPermissionMutation(freezeTarget, () =>
+              chmodQuietly(child, PRIVATE_FILE_MODE)
+            ))
+          ) {
+            break
+          }
+        } else {
+          await chmodQuietly(child, PRIVATE_FILE_MODE)
         }
-        await chmodQuietly(child, PRIVATE_FILE_MODE)
       }
     }
   }
