@@ -86,7 +86,10 @@ export async function migrateBotGroupHomes(
       groups.pendingHomes.delete(id)
       groups.trackHomeFolderId?.(home.folderWorkspaceId)
       releaseVerifiedGroupMail(groups, group, onFailure)
-      await closeStructuredAgentSessionChild(anchorSessionId, { runtime: groups.runtime })
+      await closeStructuredAgentSessionChild(anchorSessionId, {
+        evictedBy: 'bot-group-home-move',
+        runtime: groups.runtime
+      })
     }).catch(onFailure)
   }
   if (isCurrent() && promoted) {

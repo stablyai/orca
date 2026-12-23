@@ -10,7 +10,11 @@ import {
 } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-icon'
 import { nativeChatToolRowVerbCopy } from './native-chat-tool-row-verb-copy'
 import { nativeChatToolLineView } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-line-view'
-import { nativeChatPlainCommandInput } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-input-text'
+import { nativeChatCommandLanguage } from '../../../../../../src/shared/native-chat/tools/native-chat-command-language'
+import {
+  nativeChatFullCommand,
+  nativeChatPlainCommandInput
+} from '../../../../../../src/shared/native-chat/tools/native-chat-tool-input-text'
 import type {
   NativeChatToolCallBlock,
   NativeChatToolResultBlock
@@ -38,12 +42,12 @@ import { useThemedStyles } from '../../../../theme/themed-styles'
 import {
   mobileNativeChatLoadedSkill,
   mobileNativeChatStepCommandDetail,
-  mobileNativeChatStepDescription,
   mobileNativeChatStepDuration,
+  mobileNativeChatStepExitCode,
   mobileNativeChatStepHasHiddenCommand,
   mobileNativeChatSubagentReport
 } from './mobile-native-chat-step-words'
-import { nativeChatTidyCommand } from '../../../../../../src/shared/native-chat/tools/native-chat-tidy-command'
+import { truncateToolDetail } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-summary'
 
 function subagentPrompt(input: unknown): string | null {
   if (typeof input !== 'object' || input === null) {
@@ -184,12 +188,18 @@ export const MobileNativeChatToolLine = memo(function MobileNativeChatToolLine({
     () => nativeChatToolLineView(block, result),
     [block, result]
   )
-  // The row says what the step was for, so its sheet always carries the full command itself.
-  const commandDetail = mobileNativeChatStepCommandDetail(label)
+  const duration = call ? mobileNativeChatStepDuration(call.durationMs, t) : null
+  const hasExecutionDetails =
+    duration !== null || mobileNativeChatStepExitCode(call?.exitCode) !== undefined
+  // Codex can classify a quiet shell command as a read, search or listing.
+  const quietExecution =
+    !label?.command && !hasDetail && hasExecutionDetails && typeof call?.input === 'object'
   // Only a command written as one string is copied: an argv joined for show would lose its boundaries.
-  const plainCommand = call && label?.command ? nativeChatPlainCommandInput(call.input) : null
+  const plainCommand =
+    call && (label?.command || quietExecution) ? nativeChatPlainCommandInput(call.input) : null
   // As written: a trailing escaped space is part of the command.
   const copyCommand = plainCommand?.trim() ? plainCommand : null
+  const commandDetail = mobileNativeChatStepCommandDetail(label)
   const verb = label?.verb ? nativeChatToolRowVerbCopy(t)[label.verb] : null
   const mcp = call ? mcpToolIdentity(call.name, call.mcpIdentity) : null
   const name = call
@@ -197,38 +207,29 @@ export const MobileNativeChatToolLine = memo(function MobileNativeChatToolLine({
       ? `${mcp.server} / ${mcp.tool}`
       : call.name
     : t('chat.nativeChatToolLine.result', 'Result')
-  // A shell step says what it was for, and a skill which one it loaded, never its raw input. Without a
-  // description, a command is cut to what it runs; the whole command is in the details.
+  // A skill's step says which one it loaded, never its raw input.
   const skill = call ? mobileNativeChatLoadedSkill(call.name, call.input) : null
-  const description =
-    call && label?.command
-      ? mobileNativeChatStepDescription(call.input)
-      : skill
-        ? t('chat.nativeChatToolLine.loadedSkill', 'Loaded {{value0}} skill', { value0: skill })
-        : null
-  const target = description
-    ? description
-    : label
-      ? label.command
-        ? nativeChatTidyCommand(label.target)
-        : label.target
-      : resultPreview
+  const description = label?.described
+    ? label.target
+    : skill
+      ? t('chat.nativeChatToolLine.loadedSkill', 'Loaded {{value0}} skill', { value0: skill })
+      : null
+  const target = description ?? label?.target ?? resultPreview
   const commandAlone = label?.command === true && verb !== null && target.length > 0
-  // Mobile swaps a shell command for its description or tidied line, so keep the sheet openable
-  // whenever the collapsed row doesn't already show the whole command.
   // A step that left a task running reads as that task: its row says how the task stands.
   const task = useMobileNativeChatLaunchedTask(call?.callId, t)
   const taskTold = Boolean(task?.result.sentence || task?.result.output || task?.result.path)
+  // A quiet command may still have hidden text or an exit code and duration to show.
   const canOpenDetail =
     hasDetail ||
     taskTold ||
+    (hasExecutionDetails && (label?.fullCommand ?? copyCommand) !== null) ||
     mobileNativeChatStepHasHiddenCommand({ commandDetail, description, target })
   const filePath = label?.filePath ?? null
   // One target per row: the file opens from the step's sheet, or from the row when it has nothing else.
   const openFile = filePath && onOpenFile ? () => onOpenFile(filePath) : undefined
   const type = toolType(fontScale)
   const iconSize = TOOL_GLYPH_SIZE * fontScale
-  const duration = call ? mobileNativeChatStepDuration(call.durationMs, t) : null
   const lifecycle = call ? agentJournalToolCallLifecycle(call) : undefined
   const status = failed
     ? 'failed'
@@ -249,6 +250,11 @@ export const MobileNativeChatToolLine = memo(function MobileNativeChatToolLine({
           onPress={() => (canOpenDetail ? setSheet('open') : openFile ? openFile() : undefined)}
           disabled={!canOpenDetail && !openFile}
           accessibilityRole="button"
+          accessibilityValue={
+            label?.fullCommand && label.fullCommand !== target
+              ? { text: truncateToolDetail(label.fullCommand) }
+              : undefined
+          }
           accessibilityHint={
             canOpenDetail
               ? t('chat.nativeChatToolLine.opensDetails', 'Opens its details')
@@ -296,8 +302,14 @@ export const MobileNativeChatToolLine = memo(function MobileNativeChatToolLine({
           duration={duration}
           call={call}
           body={body}
-          commandDetail={commandDetail}
-          commandLanguage={label?.commandLanguage ?? null}
+          commandDetail={
+            commandDetail ?? (quietExecution ? nativeChatFullCommand(call.input) : null)
+          }
+          commandLanguage={
+            quietExecution
+              ? nativeChatCommandLanguage(call.name, call.input)
+              : (label?.commandLanguage ?? null)
+          }
           copyCommand={copyCommand}
           results={results}
           openFile={openFile}

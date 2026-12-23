@@ -9,10 +9,8 @@ import { readAntigravityOpeningPrompt } from '../../ai-vault/scanners/antigravit
 import { createAntigravitySummaryWorkspaceLookup } from '../../ai-vault/scanners/antigravity/session-scanner-antigravity-summaries-lookup'
 import type { SessionFileChoice } from '../../ai-vault/session-scanner-types'
 import type { SessionSearchFileRow } from '../storage/session-search-store-types'
-import {
-  AntigravityWorkspaceSearchCache,
-  backfillAntigravitySessionCwds
-} from './session-search-antigravity-cwd-backfill'
+import { backfillAntigravitySessionCwds } from './session-search-antigravity-backfill-columns'
+import { AntigravityWorkspaceSearchCache } from './session-search-antigravity-workspace-cache'
 import {
   collectAdmittedAntigravityWindow,
   createAdmittedAntigravityPrefetchState
@@ -308,7 +306,7 @@ it('bounds summary cache, batches cohorted/interleaved/sparse roots, prunes stal
         store: {
           retentionCutoff: null,
           acceptingReads: true,
-          updateSessionCwds: async () => true
+          updateAntigravitySessions: async () => true
         },
         candidates: legacyCandidates,
         rows: legacyRows,
