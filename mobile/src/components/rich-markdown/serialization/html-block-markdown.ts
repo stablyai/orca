@@ -12,7 +12,7 @@ import { holdsUnownedList, listMarkdown } from './html-list-markdown'
 import { escapeParagraphLines } from './markdown-paragraph-escape'
 
 // A line after a typed blank line opens a paragraph on reload, so its indent is spelled as an entity or it reads as code.
-function paragraphMarkdown(nodes: Iterable<Node>, escapeBlockStarts = true): string {
+export function paragraphMarkdown(nodes: Iterable<Node>, escapeBlockStarts = true): string {
   const indentOffsets: number[] = []
   let shift = 0
   const text = inlineNodesMarkdown(nodes)
@@ -181,16 +181,10 @@ function tableCellMarkdown(cell: Element): string {
 
 // Unknown block elements serialize inline content so browser-created tags cannot lose user text.
 export function blockMarkdown(
-  node: Node,
+  node: Element,
   legacyChildIndent = false,
   escapeBlockStarts = true
 ): string {
-  if (node.nodeType === Node.TEXT_NODE) {
-    return paragraphMarkdown([node], escapeBlockStarts)
-  }
-  if (!(node instanceof Element)) {
-    return ''
-  }
   const tag = node.tagName.toLowerCase()
   if (/^h[1-6]$/.test(tag)) {
     if (Array.from(node.children).some((child) => child.tagName.toLowerCase() === 'pre')) {

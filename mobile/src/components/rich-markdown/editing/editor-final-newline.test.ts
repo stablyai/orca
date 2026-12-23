@@ -87,6 +87,21 @@ it('keeps a UTF-8 BOM out of the heading and in the saved note', () => {
   })
 })
 
+it('saves items taken out of a list as one paragraph each, links and wrapped lines included', () => {
+  const { changes } = open('- one\n- two\n- three\n')
+  const editor = document.getElementById('editor')!
+
+  // The markup Chrome's insertUnorderedList leaves.
+  editor.innerHTML =
+    'call <a href="https://hotel.test/book?id=7">the hotel</a><br data-wrap-indent="0">today' +
+    '<br>pack <strong>bags</strong><br><ul><li><p>three</p></li></ul>'
+  editor.dispatchEvent(new Event('input'))
+
+  expect(changes).toEqual([
+    'call [the hotel](https://hotel.test/book?id=7)\ntoday\n\npack **bags**\n\n- three\n'
+  ])
+})
+
 it('emits empty string when clearing an LF-terminated note, and preserves LF on re-typing', () => {
   const { changes } = open('# Title\n\nFirst line\n')
   const editor = document.getElementById('editor')!
