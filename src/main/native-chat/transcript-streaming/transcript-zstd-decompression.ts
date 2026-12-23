@@ -1,16 +1,55 @@
-import { pipeline, type Readable } from 'node:stream'
+import { pipeline, Transform, type Readable } from 'node:stream'
 import { createZstdDecompress } from 'node:zlib'
 
-export function isZstdTranscriptPath(path: string): boolean {
-  return path.endsWith('.zst') || path.endsWith('.zstd')
+/** Cap decompressed transcript output so a small `.jsonl.zst` cannot exhaust CPU or memory. */
+export const MAX_ZSTD_TRANSCRIPT_DECOMPRESSED_BYTES = 64 * 1024 * 1024
+
+export class ZstdTranscriptSizeLimitError extends Error {
+  constructor(public readonly maxBytes: number) {
+    super(`Compressed transcript exceeds ${maxBytes} byte decompressed size limit`)
+    this.name = 'ZstdTranscriptSizeLimitError'
+  }
 }
 
-/** Pipes raw compressed bytes through the zstd decoder; errors on the raw stream surface on the output. */
-export function zstdTranscriptStream(raw: Readable): Readable {
+export function isDeterministicZstdDecodeError(error: unknown): boolean {
+  if (error instanceof ZstdTranscriptSizeLimitError) {
+    return true
+  }
+  const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : null
+  return (
+    typeof code === 'string' &&
+    ((code.startsWith('ZSTD_error_') && code !== 'ZSTD_error_memory_allocation') ||
+      /^(?:Z_(?:BUF|DATA|STREAM|VERSION)_ERROR|Z_NEED_DICT)$/.test(code))
+  )
+}
+
+export function isZstdTranscriptPath(path: string): boolean {
+  const lower = path.toLowerCase()
+  return lower.endsWith('.zst') || lower.endsWith('.zstd')
+}
+
+/** Pipes raw compressed bytes through the zstd decoder with an optional decompressed-size budget; errors surface on the output. */
+export function zstdTranscriptStream(raw: Readable, maxDecompressedBytes = Infinity): Readable {
   const decoder = createZstdDecompress()
-  // pipeline links lifetimes so an early close of the decoded stream releases the raw stream's fd.
-  pipeline(raw, decoder, () => undefined)
-  return decoder
+  if (!Number.isFinite(maxDecompressedBytes)) {
+    // pipeline links lifetimes so an early close of the decoded stream releases the raw stream's fd.
+    pipeline(raw, decoder, () => undefined)
+    return decoder
+  }
+  let decompressedBytes = 0
+  const limiter = new Transform({
+    transform(chunk, _encoding, callback) {
+      const length = Buffer.isBuffer(chunk) ? chunk.length : Buffer.byteLength(chunk)
+      decompressedBytes += length
+      if (decompressedBytes > maxDecompressedBytes) {
+        callback(new ZstdTranscriptSizeLimitError(maxDecompressedBytes))
+        return
+      }
+      callback(null, chunk)
+    }
+  })
+  pipeline(raw, decoder, limiter, () => undefined)
+  return limiter
 }
 
 /** Collects at most `length` decompressed bytes; compressed transcripts are small enough to keep in memory. */

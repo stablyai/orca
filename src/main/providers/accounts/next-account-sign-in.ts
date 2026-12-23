@@ -11,13 +11,20 @@ import {
   isSameClaudeLogin,
   readClaudeFolderLoginAsync
 } from '../../claude-accounts/sign-in/claude-account-folder'
+import { isClaudeFolderLoginForAccount } from '../../claude-accounts/selection/observed-claude-managed-login'
 import { CodexManagedHomePath } from '../../codex-accounts/managed-homes/codex-managed-home-path'
-import { codexAuthMatchesManagedAccount } from '../../codex-accounts/credentials/codex-auth-identity'
+import {
+  codexAuthMatchesManagedAccount,
+  readCodexJwtExpiryMs
+} from '../../codex-accounts/credentials/codex-auth-identity'
 import { hasStoredCodexSubscription } from '../../codex-accounts/credentials/managed-codex-auth-readiness'
 import { readClaudeOAuthCredentials } from '../../rate-limits/providers/claude/claude-oauth-credentials'
 import { canonicalPath } from './account-recovery-history'
 
 const LOGIN_EVIDENCE_TTL_MS = 30_000
+// Heuristic for automatic selection, not proof of logout: a refresh token rarely outlives months
+// unused, and the margin keeps a recently lapsed (still renewable) login eligible.
+const CODEX_LOGIN_DEAD_AFTER_EXPIRY_MS = 90 * 24 * 60 * 60 * 1000
 const MAX_LOGIN_EVIDENCE = 128
 
 type CandidateLogin = { home: string; covered: boolean; checkLogin?: () => Promise<boolean> }
@@ -41,18 +48,27 @@ const claudeLoginEvidence = new WeakMap<object, Map<string, LoginEvidenceEntry>>
 const codexLoginEvidence = new Map<string, LoginEvidenceEntry>()
 const codexHomes = new CodexManagedHomePath()
 
-export async function hasCodexSubscription(account: CodexManagedAccount): Promise<boolean> {
+export async function hasCodexSubscription(
+  account: CodexManagedAccount,
+  now: number
+): Promise<boolean> {
   try {
     const home = await codexHomes.readHostOwnership(account.managedHomePath, account.id)
     const auth = home && (await readFile(join(home, 'auth.json'), 'utf8'))
     return Boolean(
       auth &&
       hasStoredCodexSubscription(auth) &&
-      codexAuthMatchesManagedAccount(auth, account, null)
+      codexAuthMatchesManagedAccount(auth, account, null) &&
+      !codexLoginLongDead(auth, now)
     )
   } catch {
     return false
   }
+}
+
+function codexLoginLongDead(auth: string, now: number): boolean {
+  const expiresAt = readCodexJwtExpiryMs(JSON.parse(auth).tokens.access_token)
+  return expiresAt !== null && expiresAt <= now - CODEX_LOGIN_DEAD_AFTER_EXPIRY_MS
 }
 
 export function claudeRecoveryLogin(
@@ -75,7 +91,10 @@ export function claudeRecoveryLogin(
     const login = await readIdentity(profileHome)
     const home = login ? profileHome : systemHome
     const identity = login ?? (await (systemLogin ??= readIdentity(systemHome)))
-    if (!identity || !isSameClaudeLogin(identity, account)) {
+    const matches = login
+      ? isClaudeFolderLoginForAccount(router.savedAccounts(), account, login)
+      : Boolean(identity && isSameClaudeLogin(identity, account))
+    if (!matches) {
       return { home: profileHome, covered: false }
     }
     const checkLogin = () =>
@@ -83,7 +102,14 @@ export function claudeRecoveryLogin(
         credentialsFileConfigDir: home,
         keychainConfigDir: login ? home : systemKeychainHome,
         unsuffixedKeychainFallback: !login
-      }).then((credential) => Boolean(credential.token || credential.hasRefreshableCredentials))
+      }).then((credential) => {
+        // Claude can't renew once its refresh token and any access token are past their stored expiry.
+        const now = Date.now()
+        const lapsed =
+          (credential.refreshTokenExpiresAt ?? Infinity) <= now &&
+          (!credential.token || (credential.accessTokenExpiresAt ?? Infinity) <= now)
+        return !lapsed && Boolean(credential.token || credential.hasRefreshableCredentials)
+      })
     return {
       home,
       covered: !login,
@@ -181,7 +207,7 @@ export async function resolveCandidateLogin(input: {
       ? {
           home: account.managedHomePath,
           covered: false,
-          checkLogin: () => hasCodexSubscription(account)
+          checkLogin: () => hasCodexSubscription(account, now)
         }
       : await readClaudeLogin?.(account)
 

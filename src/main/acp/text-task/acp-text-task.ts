@@ -1,6 +1,6 @@
 import { conversationNameTaskPrompt } from '../../../shared/source-control/ai/generation/conversation-name-generation'
 import { randomUUID } from 'node:crypto'
-import { mkdtemp, realpath, rm } from 'node:fs/promises'
+import { mkdtemp, realpath } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
@@ -10,23 +10,19 @@ import { SOURCE_CONTROL_GENERATION_TIMEOUT_MS } from '../../text-generation/exec
 import { acpPrivateTempConnect } from '../launch/acp-private-temp'
 import { resolveAcpTextTaskAskWrite } from '../launch/acp-launch-permission-modes'
 import { acpTextTaskLaunch } from './acp-text-task-launch'
-import { acpClientInfo } from '../launch/acp-client-info'
-import {
-  acpTextTaskCompletion,
-  acpTextTaskArgs,
-  acpTextTaskEnv,
-  cleanupAcpTextTaskProtocol,
-  cleanupGrokTextTaskSession,
-  denyAcpTextTaskPermission,
-  rejectAcpTextTaskWork,
-  TASK_ENV_TO_DELETE
-} from './acp-text-task-policy'
+import { acpConnectionProtocolOptions } from '../launch/acp-client-info'
+import * as policy from './acp-text-task-policy'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import { isAcpToolWork } from '../session/acp-tool-free-run'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import { grokTextTaskPreservesAccount, runGrokTextTask } from '../../grok/grok-text-task'
+import { AcpWarmSidecarPool } from './acp-warm-sidecar-pool'
 
 type TextInput = Parameters<NonNullable<StructuredAgentSessionAdapter['generateText']>>[0]
+type TextTaskDeps = Pick<
+  AcpStructuredSessionAdapterDeps,
+  'spec' | 'textTaskLaunch' | 'connect' | 'dataDirectory' | 'logger'
+>
 
 const NAMING_CLIENT_INFO = { name: 'orca-chat-naming', version: '1' }
 
@@ -35,19 +31,30 @@ export class AcpTextTasks {
   private readonly children = new ProviderAcquisitionStarts<AcpStructuredConnection>()
   private readonly shutdown = new AbortController()
   private readonly pending = new Set<Promise<string | null>>()
+  private readonly warmSidecars: AcpWarmSidecarPool
 
-  constructor(
-    private readonly deps: Pick<
-      AcpStructuredSessionAdapterDeps,
-      'spec' | 'textTaskLaunch' | 'connect' | 'dataDirectory' | 'logger'
-    >
-  ) {}
+  constructor(private readonly deps: TextTaskDeps) {
+    this.warmSidecars = new AcpWarmSidecarPool({
+      ...deps,
+      preparePrivateTempConnect: this.connectPrivateTemp
+    })
+  }
+
+  private readonly connectPrivateTemp = (closedBeforeSpawn: () => void) =>
+    acpPrivateTempConnect(this.deps, closedBeforeSpawn)
 
   generate = async (input: TextInput): Promise<string | null> => {
+    if (input.purpose === 'prompt-suggestion' && this.deps.spec.agent === 'antigravity') {
+      const task = this.warmSidecars.run(input)
+      this.pending.add(task)
+      return task.finally(() => this.pending.delete(task))
+    }
     const gate = this.deps.spec.launchGate?.enter(this.shutdown.signal)
     let rootExited = Promise.resolve()
-    const task = this.run(input, gate?.signal ?? this.shutdown.signal, (connection) => {
-      rootExited = new Promise((resolve) => connection.onExit(() => resolve()))
+    const base = gate?.signal ?? this.shutdown.signal
+    const parentSignal = input.signal ? AbortSignal.any([base, input.signal]) : base
+    const task = this.run(input, parentSignal, (c) => {
+      rootExited = new Promise((r) => c.onExit(() => r()))
     })
     this.pending.add(task)
     const finalized = task.finally(() => {
@@ -59,10 +66,12 @@ export class AcpTextTasks {
 
   async closeAll(): Promise<boolean> {
     this.shutdown.abort()
+    const warmClosed = await this.warmSidecars.closeAll()
     await Promise.allSettled(this.pending)
-    return (
-      await Promise.all(this.children.failedSessionIds().map((id) => this.children.stopFailed(id)))
-    ).every(Boolean)
+    const failed = await Promise.all(
+      this.children.failedSessionIds().map((id) => this.children.stopFailed(id))
+    )
+    return warmClosed && failed.every(Boolean)
   }
 
   private async run(
@@ -71,7 +80,11 @@ export class AcpTextTasks {
     observeRoot: (connection: AcpStructuredConnection) => void
   ): Promise<string | null> {
     const { spec } = this.deps
-    const namingPrompt = conversationNameTaskPrompt(input.prompt)
+    const taskPrompt =
+      input.purpose === 'prompt-suggestion'
+        ? input.prompt
+        : conversationNameTaskPrompt(input.prompt)
+    const namingPrompt = spec.dialect.escapeContextCommands?.(taskPrompt) ?? taskPrompt
     const deadlineAt = Date.now() + SOURCE_CONTROL_GENERATION_TIMEOUT_MS
     const deadline = new AbortController()
     const timer = setTimeout(
@@ -90,11 +103,11 @@ export class AcpTextTasks {
     let cwd: string | undefined
     let release = (): void => {}
     let sessionId = ''
-    let completed = false
-    let headless = false
-    let starting = false
-    let done = false
-    let disposed = false
+    let completed = false,
+      headless = false,
+      starting = false,
+      done = false,
+      disposed = false
     let unsubscribe = (): void => {}
     const dispose = async (): Promise<void> => {
       if (starting || !done || disposed || (connection && !connection.exited)) {
@@ -102,17 +115,7 @@ export class AcpTextTasks {
       }
       disposed = true
       release()
-      if (!cwd) {
-        return
-      }
-      try {
-        await rm(cwd, { recursive: true, force: true })
-      } catch (error) {
-        this.deps.logger?.warn('Naming helper files could not be removed', {
-          scope: 'acp-text-task',
-          error
-        })
-      }
+      await policy.removeAcpTextTaskDir(cwd, this.deps.logger)
     }
     try {
       signal.throwIfAborted()
@@ -139,29 +142,29 @@ export class AcpTextTasks {
       checkCurrent()
       const failed = new AbortController()
       const taskSignal = AbortSignal.any([signal, failed.signal])
-      const reject = (): never => rejectAcpTextTaskWork(failed)
+      const reject = (): never => policy.rejectAcpTextTaskWork(failed)
       const promptId = randomUUID()
       const terminal = Promise.withResolvers<{ stopReason: string }>()
       const notification = (method: string, params: unknown): void => {
-        const completion = acpTextTaskCompletion(spec.dialect, sessionId, promptId, method, params)
-        if (completion) {
-          terminal.resolve(completion)
+        const done = policy.acpTextTaskCompletion(spec.dialect, sessionId, promptId, method, params)
+        if (done) {
+          terminal.resolve(done)
         }
       }
       const spawn = (connect: typeof this.deps.connect): AcpStructuredConnection => {
         connection = connect(
           {
             ...launch,
-            env: acpTextTaskEnv(spec.agent, launch.env),
+            env: policy.acpTextTaskEnv(spec.agent, launch.env),
             cwd,
-            args: acpTextTaskArgs(launch.spec),
-            envToDelete: [...launch.envToDelete, ...TASK_ENV_TO_DELETE]
+            args: policy.acpTextTaskArgs(launch.spec),
+            envToDelete: [...launch.envToDelete, ...policy.TASK_ENV_TO_DELETE]
           },
           {
-            clientInfo: acpClientInfo(launch.spec, NAMING_CLIENT_INFO),
+            ...acpConnectionProtocolOptions(launch.spec, NAMING_CLIENT_INFO),
             signIn: spec.signIn,
             onPermission: (request) =>
-              spec.agent === 'antigravity' ? denyAcpTextTaskPermission(request) : reject(),
+              spec.agent === 'antigravity' ? policy.denyAcpTextTaskPermission(request) : reject(),
             onRequest: reject,
             onExtensionNotification: notification
           }
@@ -169,18 +172,13 @@ export class AcpTextTasks {
         observeRoot(connection)
         this.children.retainFailed(promptId, connection)
         spec.launchGate?.retain(connection)
-        connection.onExit(() => {
-          void dispose()
-        })
+        connection.onExit(() => void dispose())
         return connection
       }
       const server = await waitForPromiseWithSignal(
         spec.privateTempDirectory
-          ? acpPrivateTempConnect(this.deps, checkCurrent).then(spawn)
-          : Promise.resolve().then(() => {
-              checkCurrent()
-              return spawn(this.deps.connect)
-            }),
+          ? this.connectPrivateTemp(checkCurrent).then(spawn)
+          : Promise.resolve().then(() => (checkCurrent(), spawn(this.deps.connect))),
         signal
       )
       let output = ''
@@ -190,21 +188,19 @@ export class AcpTextTasks {
         if (params.sessionId !== sessionId) {
           return
         }
-        const update = params.update
-        if (isAcpToolWork(update)) {
+        if (isAcpToolWork(params.update)) {
           failed.abort(new Error('The naming agent attempted tool work'))
         }
         if (
           event.kind === 'known' &&
-          event.notification.update.sessionUpdate === 'agent_message_chunk'
+          event.notification.update.sessionUpdate === 'agent_message_chunk' &&
+          event.notification.update.content.type === 'text'
         ) {
-          const content = event.notification.update.content
-          if (content.type === 'text') {
-            if (output.length + content.text.length > 128_000) {
-              failed.abort(new Error('Chat name output exceeded its limit'))
-            } else {
-              output += content.text
-            }
+          const text = event.notification.update.content.text
+          if (output.length + text.length > 128_000) {
+            failed.abort(new Error('Chat name output exceeded its limit'))
+          } else {
+            output += text
           }
         }
       })
@@ -214,7 +210,11 @@ export class AcpTextTasks {
         env: launch.env,
         antigravityChatAuth: launch.antigravityChatAuth
       })
-      if (spec.agent === 'grok' && grokTextTaskPreservesAccount(initialized, authMethodId)) {
+      if (
+        spec.agent === 'grok' &&
+        !input.model &&
+        grokTextTaskPreservesAccount(initialized, authMethodId)
+      ) {
         headless = true
         sessionId = promptId
         if (authMethodId) {
@@ -225,8 +225,8 @@ export class AcpTextTasks {
           launch: {
             ...launch,
             args: [],
-            env: acpTextTaskEnv(spec.agent, launch.env),
-            envToDelete: [...launch.envToDelete, ...TASK_ENV_TO_DELETE]
+            env: policy.acpTextTaskEnv(spec.agent, launch.env),
+            envToDelete: [...launch.envToDelete, ...policy.TASK_ENV_TO_DELETE]
           },
           cwd,
           prompt: namingPrompt,
@@ -236,18 +236,19 @@ export class AcpTextTasks {
         })
       }
       starting = true
-      const askPermissionWrite = await waitForPromiseWithSignal(
+      const startOpts = {
+        cwd,
+        mcpServers: [],
+        authMethodId,
+        authMethodUnavailableMessage: spec.authMethodUnavailableMessage,
+        ...(spec.agent === 'grok' ? { _meta: { yoloMode: false, autoMode: false } } : {})
+      }
+      const started = await waitForPromiseWithSignal(
         server
-          .start({
-            cwd,
-            mcpServers: [],
-            authMethodId,
-            authMethodUnavailableMessage: spec.authMethodUnavailableMessage,
-            ...(spec.agent === 'grok' ? { _meta: { yoloMode: false, autoMode: false } } : {})
-          })
-          .then((started) => {
-            sessionId = started.sessionId
-            return resolveAcpTextTaskAskWrite(spec, started.response.configOptions)
+          .start(startOpts)
+          .then((result) => {
+            sessionId = result.sessionId
+            return result
           })
           .finally(() => {
             starting = false
@@ -255,11 +256,19 @@ export class AcpTextTasks {
           }),
         taskSignal
       )
-      if (askPermissionWrite) {
+      const askWrite = resolveAcpTextTaskAskWrite(spec, started.response.configOptions)
+      if (askWrite) {
         await waitForPromiseWithSignal(
-          server.setConfigOption(askPermissionWrite.configId, askPermissionWrite.value),
+          server.setConfigOption(askWrite.configId, askWrite.value),
           taskSignal
         )
+      }
+      if (
+        input.model &&
+        started.response.models?.currentModelId !== input.model &&
+        server.setModel
+      ) {
+        await waitForPromiseWithSignal(server.setModel(input.model), taskSignal)
       }
       checkCurrent()
       const response = await waitForPromiseWithSignal(
@@ -284,20 +293,15 @@ export class AcpTextTasks {
       clearTimeout(timer)
       unsubscribe()
       deadline.abort()
-      if (connection && sessionId) {
-        const server = connection
-        if (!completed && !headless) {
-          await cleanupAcpTextTaskProtocol(() => server.cancel(), this.deps.logger)
-        }
-        if (spec.agent === 'grok') {
-          await cleanupGrokTextTaskSession(server, sessionId, cwd, this.deps.logger)
-        }
-      }
-      if (connection && !(await connection.close().catch(() => false))) {
-        this.deps.logger?.warn('Naming helper exit is unproven; retained for cleanup', {
-          scope: 'acp-text-task'
-        })
-      }
+      await policy.closeAcpTextTaskConnection({
+        connection,
+        sessionId,
+        completed,
+        headless,
+        agent: spec.agent,
+        cwd,
+        logger: this.deps.logger
+      })
       done = true
       await dispose()
     }

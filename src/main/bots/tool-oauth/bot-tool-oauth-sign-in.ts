@@ -15,20 +15,30 @@ import {
   type BotToolOAuthRecord
 } from '../bot-tool-credentials'
 import { discoverBotToolAuth, type BotToolAuthServer } from './bot-tool-oauth-discovery'
-import { isSecureOAuthEndpoint } from './secure-oauth-fetch'
+import { documentClient } from './bot-tool-oauth-document'
+import { isSecureOAuthEndpoint, type OAuthFetch } from './secure-oauth-fetch'
 import {
   ATTEMPT_TTL_MS,
   BotToolSignInError,
+  ORCA_CLIENT_METADATA_URL,
   TOKEN_DEADLINE_MS,
   discoveryOptions,
   extra,
   fetchFor,
   inTransaction,
   now,
+  sameClient,
   sameIssuer,
   type BotToolOAuthKey
 } from './bot-tool-oauth'
 import { revokeTokens } from './bot-tool-oauth-revoke'
+import {
+  authorizableScope,
+  declaresNoScope,
+  registrationCovers,
+  scopeTokens,
+  withRegisteredScope
+} from './bot-tool-oauth-scope'
 
 /**
  * One sign-in waiting for the browser. The caller that started it owns it: the callback that
@@ -68,7 +78,6 @@ function clientMetadata(redirectUri: string, metadata: AuthorizationServerMetada
   return {
     client_name: 'Orca',
     redirect_uris: [redirectUri],
-    grant_types: ['authorization_code', 'refresh_token'],
     response_types: ['code'],
     ...(method ? { token_endpoint_auth_method: method } : {})
   } satisfies OAuthClientMetadata
@@ -80,7 +89,47 @@ function requestedScope(server: BotToolAuthServer): string | undefined {
   if (!scope || !server.metadata.scopes_supported?.includes('offline_access')) {
     return scope || undefined
   }
-  return scope.split(/\s+/).includes('offline_access') ? scope : `${scope} offline_access`
+  return scopeTokens(scope).includes('offline_access') ? scope : `${scope} offline_access`
+}
+
+/**
+ * Registers Orca for `scope`. After an OAuth error (e.g. `invalid_client_metadata`) it asks again
+ * without `refresh_token`, where the server's list omits it, then without a scope.
+ */
+async function registerOrcaClient(
+  server: BotToolAuthServer,
+  redirectUri: string,
+  scope: string | undefined,
+  fetchFn: OAuthFetch
+): Promise<OAuthClientInformationMixed> {
+  const [{ registerClient }, { OAuthError }] = await Promise.all([
+    import('@modelcontextprotocol/sdk/client/auth.js'),
+    import('@modelcontextprotocol/sdk/server/auth/errors.js')
+  ])
+  const client = clientMetadata(redirectUri, server.metadata)
+  // Some servers accept `refresh_token` without listing it, so both grants are asked for first.
+  const grantSets = [['authorization_code', 'refresh_token']]
+  if (server.metadata.grant_types_supported?.includes('refresh_token') === false) {
+    grantSets.push(['authorization_code'])
+  }
+  for (const registeredScope of scope ? [scope, undefined] : [undefined]) {
+    for (const grantTypes of grantSets) {
+      try {
+        const registered = await registerClient(server.issuer, {
+          metadata: server.metadata,
+          clientMetadata: { ...client, grant_types: grantTypes },
+          scope: registeredScope,
+          fetchFn
+        })
+        return withRegisteredScope(registered, registeredScope)
+      } catch (error) {
+        if (!(error instanceof OAuthError)) {
+          throw new BotToolSignInError('unsupported')
+        }
+      }
+    }
+  }
+  throw new BotToolSignInError('unsupported')
 }
 
 /** Google issues a refresh token only for an offline request with consent. */
@@ -117,29 +166,23 @@ export async function beginBotToolSignIn(
   }
   const fetchFn = fetchFor(entry.url, signal)
   const stored = entry.record
-  // A registration is reused only for the issuer and exact redirect it was made for.
-  let client: OAuthClientInformationMixed | undefined =
-    stored.client &&
+  const wanted = requestedScope(need)
+  const declaresNone = declaresNoScope(need.metadata)
+  // Orca's document where it signs in with one, else a registration: reused only for the issuer and
+  // exact redirect it was made for, and only if it holds every scope now wanted.
+  const client: OAuthClientInformationMixed =
+    (await documentClient(need.metadata, signal)) ??
+    (stored.client &&
+    stored.client.client_id !== ORCA_CLIENT_METADATA_URL &&
     stored.issuer &&
     sameIssuer(stored.issuer, need.issuer) &&
-    stored.redirectUri === redirectUri
+    stored.redirectUri === redirectUri &&
+    registrationCovers(stored.client, wanted, declaresNone)
       ? stored.client
-      : undefined
-  const { registerClient, startAuthorization } =
-    await import('@modelcontextprotocol/sdk/client/auth.js')
-  if (!client) {
-    try {
-      client = await registerClient(need.issuer, {
-        metadata: need.metadata,
-        clientMetadata: clientMetadata(redirectUri, need.metadata),
-        fetchFn
-      })
-    } catch {
-      throw new BotToolSignInError('unsupported')
-    }
-  }
+      : await registerOrcaClient(need, redirectUri, declaresNone ? undefined : wanted, fetchFn))
+  const { startAuthorization } = await import('@modelcontextprotocol/sdk/client/auth.js')
+  const scope = authorizableScope(client, wanted)
   const state = randomBytes(32).toString('base64url')
-  const scope = requestedScope(need)
   let started: Awaited<ReturnType<typeof StartAuthorizationFn>>
   try {
     started = await startAuthorization(need.issuer, {
@@ -262,9 +305,9 @@ function makeAttempt(
         }
         throw new BotToolSignInError(controller.signal.aborted ? 'cancelled' : 'superseded')
       }
-      // The sign-in it replaced ends too, unless it was the same client (see above).
+      // The sign-in it replaced ends too, unless it holds the same client (see above).
       const old = seen.replaced
-      if (old?.tokens && old.client?.client_id !== started.client.client_id) {
+      if (old?.tokens && !sameClient(old, { client: started.client, issuer: server.issuer })) {
         void revokeTokens(entry.url, old)
       }
     },

@@ -11,7 +11,10 @@ import {
   foldToolMessages,
   isUndrawnProviderFrameMessage
 } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-fold'
-import { projectNativeChatTaskListFrames } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-frames'
+import {
+  isTaskListControlFrameMessage,
+  projectNativeChatTaskListFrames
+} from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-frames'
 import { foldSubagentItems } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-items'
 import { prepareNativeChatMessages } from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-message-preparation'
 import {
@@ -74,9 +77,9 @@ export function mobileNativeChatEmptyState(
     agent: agent ?? undefined
   })
   switch (status) {
-    // Missing history may mean new or unreadable; promise neither in the waiting copy.
+    // Agents like Codex report no session id until the first prompt; greet as a new chat like desktop.
     case 'waiting-session':
-      return mobileNativeChatEmptyStateCopy('notFound', agentLabel, t)
+      return newChat()
     // A session the running agent just reported has no file until its first prompt.
     case 'awaiting-transcript':
       return sessionLive ? newChat() : mobileNativeChatEmptyStateCopy('notFound', agentLabel, t)
@@ -134,8 +137,11 @@ export function finishMobileNativeChatMessages(
 ): NativeChatMessage[] {
   // Plan frames must not consume another call's result.
   return projectNativeChatTaskListFrames(stripNoiseMessages(messages)).filter(
-    // A reply boundary draws nothing but still ends the answer before it in the turn fold.
-    (message) => !isWordlessProviderFrameMessage(message) || isAgentSessionReplyBoundary(message)
+    // Reply boundaries and plan-clearing frames draw nothing but govern turn folding and task state.
+    (message) =>
+      !isWordlessProviderFrameMessage(message) ||
+      isAgentSessionReplyBoundary(message) ||
+      isTaskListControlFrameMessage(message)
   )
 }
 

@@ -1,5 +1,5 @@
 import React from 'react'
-import { useTranslation } from 'react-i18next'
+import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import {
   Code,
   Eye,
@@ -15,6 +15,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import type { MarkdownViewMode } from '@/store/slices/editor/types/open-file'
 import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 
 // Combine markdown modes with orthogonal edit/changes state in one mutually exclusive toggle; edit is the non-markdown source counterpart.
 type BuiltInEditorToggleValue = MarkdownViewMode | 'edit' | 'changes'
@@ -123,12 +124,14 @@ export default function EditorViewToggle({
   metadataOverride,
   customEditorTitles
 }: EditorViewToggleProps): React.JSX.Element {
+  const t = useTranslate()
   // Metadata uses getters; subscribe here so language changes repaint labels.
-  useTranslation()
+  useUiLanguageRevision()
   return (
     <TooltipProvider>
       <ToggleGroup
         type="single"
+        aria-label={t('menu.view', 'View')}
         size="sm"
         className="h-[23px] [&_[data-slot=toggle-group-item]]:h-[23px] [&_[data-slot=toggle-group-item]]:min-w-[24px] [&_[data-slot=toggle-group-item]]:px-2"
         variant="outline"

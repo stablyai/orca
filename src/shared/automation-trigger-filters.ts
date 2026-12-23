@@ -1,5 +1,6 @@
 // A Slack, GitHub or Linear rule's filters: their caps, and the names saved beside them.
 import type { AutomationConnectorEventTrigger } from './automation-event-triggers'
+import { sliceAtCodeUnitLimit } from './text/surrogate-safe-text-slice'
 
 // The cloud's caps on a rule; it drops a rule over them, which would then never fire.
 const MAX_TRIGGER_PLACES = 10
@@ -28,7 +29,7 @@ export function withTriggerNames(
   const kept = Object.fromEntries(
     values.flatMap((value) => {
       const name = names[value]?.trim()
-      return name ? [[value, name.slice(0, MAX_TRIGGER_FILTER_LENGTH)]] : []
+      return name ? [[value, sliceAtCodeUnitLimit(name, MAX_TRIGGER_FILTER_LENGTH)]] : []
     })
   )
   const named: AutomationConnectorEventTrigger = { ...rule, names: kept }

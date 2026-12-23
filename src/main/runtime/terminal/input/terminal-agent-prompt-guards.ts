@@ -12,10 +12,16 @@ import { OrcaRuntimeWithResubmitHeldAgentPrompt } from './terminal-agent-prompt-
 import { detectTerminalWaitBlockedReason } from '../wait/terminal-wait-detection'
 import { isHeadlessScreenLagging } from '../wait/blocked-tail-screen-clear'
 import {
+  projectedComposerDraft,
   projectTerminalVisibleLines,
   restoreProjectedComposerDraft
 } from '../../../daemon/emulation/terminal-screen-projection'
 import { isHeldAgentPromptDraft } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
+import {
+  isAntigravityEmulatorComposerEmpty,
+  isAntigravityProviderComposerEmpty
+} from './agent-composer-draft-reader'
+import type { RuntimeVisibleTerminalState } from '../records/runtime-terminal-state-records'
 import type { RuntimeTerminalWaitBlockedReason } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeTerminalPromptSubmitHold } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 
@@ -24,13 +30,14 @@ const SUBMIT_HOLD_SCREEN_RETRIES = 2
 /** A dialog on a screen, read with the composer's draft put back, unless that draft is exactly the
  *  brief: its own text may read like a dialog. Any other draft may be a dialog's selected row. */
 function readSubmitHoldOnScreen(
-  screen: { lines: string[]; draft?: string },
+  screen: Pick<RuntimeVisibleTerminalState, 'lines' | 'draft' | 'composerDraft'>,
   briefDrafts: readonly string[]
 ): RuntimeTerminalWaitBlockedReason | null {
-  const holdsBrief = briefDrafts.some((brief) => isHeldAgentPromptDraft(screen.draft, brief, 0))
+  const composerDraft = projectedComposerDraft(screen)
+  const holdsBrief = briefDrafts.some((brief) => isHeldAgentPromptDraft(composerDraft, brief, 0))
   const lines = holdsBrief
     ? screen.lines
-    : restoreProjectedComposerDraft(screen.lines, screen.draft)
+    : restoreProjectedComposerDraft(screen.lines, composerDraft)
   return detectTerminalWaitBlockedReason(lines.join('\n'))
 }
 
@@ -179,11 +186,12 @@ export abstract class OrcaRuntimeWithAgentPromptWriteGuards extends OrcaRuntimeW
   ): Promise<{
     held: RuntimeTerminalPromptSubmitHold | null
     checkNow: ((current: AgentPromptActivity) => RuntimeTerminalPromptSubmitHold | null) | null
+    screen: RuntimeVisibleTerminalState | null
   }> {
     // Why only acceptQueued: its receipt carries the withheld Enter back to a caller that reports it.
     if (!options.withholdSubmitOnDialog || !options.acceptQueued || !options.requestId) {
       await write.beforeWrite()
-      return { held: null, checkNow: null }
+      return { held: null, checkNow: null, screen: null }
     }
     const prompt = options.promptForSchedule
     // The composer may show the typed lead line ahead of the pasted brief.
@@ -193,16 +201,17 @@ export abstract class OrcaRuntimeWithAgentPromptWriteGuards extends OrcaRuntimeW
         : options.leadLine
           ? [prompt, `${options.leadLine} ${prompt}`]
           : [prompt]
-    const held = await waitForAgentPromptPromise(
+    const { held, screen } = await waitForAgentPromptPromise(
       this.readAgentPromptSubmitHold(handle, ptyId, write.permissionBaseline, briefDrafts),
       write.signal
     )
     if (held) {
-      return { held, checkNow: null }
+      return { held, checkNow: null, screen }
     }
     await write.beforeWrite()
     return {
       held: null,
+      screen,
       checkNow: (current) =>
         this.readAgentPromptSubmitHoldNow(
           handle,
@@ -222,16 +231,61 @@ export abstract class OrcaRuntimeWithAgentPromptWriteGuards extends OrcaRuntimeW
     ptyId: string,
     permissionBaseline: AgentPromptActivity,
     briefDrafts: readonly string[]
-  ): Promise<RuntimeTerminalPromptSubmitHold | null> {
+  ): Promise<{
+    held: RuntimeTerminalPromptSubmitHold | null
+    screen: RuntimeVisibleTerminalState | null
+  }> {
     let screen = await this.readCurrentTerminalWaitScreen(ptyId)
     // Null means output arrived during the read, perhaps the dialog itself: read it again.
     for (let retry = 0; screen === null && retry < SUBMIT_HOLD_SCREEN_RETRIES; retry += 1) {
       screen = await this.readCurrentTerminalWaitScreen(ptyId)
     }
-    return (
-      (screen ? readSubmitHoldOnScreen(screen, briefDrafts) : null) ??
-      this.readAgentPromptPermissionHold(handle, ptyId, permissionBaseline)
-    )
+    const resolvedScreen = screen ?? null
+    return {
+      held:
+        (resolvedScreen ? readSubmitHoldOnScreen(resolvedScreen, briefDrafts) : null) ??
+        this.readAgentPromptPermissionHold(handle, ptyId, permissionBaseline),
+      screen: resolvedScreen
+    }
+  }
+
+  /** Classifies an Antigravity worker composer before submit: `'empty'` triggers re-paste, `'stale'` requests one fresh provider screen read (#63212). */
+  protected classifyAntigravityComposerBeforeSubmit(
+    ptyId: string,
+    options: RuntimeAgentPromptWriteOptions,
+    permissionBaseline: AgentPromptActivity,
+    baseline: AgentPromptActivity,
+    caughtUpScreen: RuntimeVisibleTerminalState | null
+  ): 'empty' | 'stale' | 'ready' {
+    if (
+      options.composerReady ||
+      !options.withholdSubmitOnDialog ||
+      !options.acceptQueued ||
+      !options.requestId ||
+      (this.getPaneTerminalAgent(ptyId) ?? this.getPtyAgent(ptyId)) !== 'antigravity'
+    ) {
+      return 'ready'
+    }
+    const turnStarted =
+      baseline.status === 'working' ||
+      baseline.workingSequence > permissionBaseline.workingSequence ||
+      (baseline.explicitWorkingStartedAt ?? 0) > (permissionBaseline.explicitWorkingStartedAt ?? 0)
+    if (turnStarted) {
+      return 'ready'
+    }
+    if (this.providerSnapshotPreferredPtys.has(ptyId)) {
+      if (caughtUpScreen !== null && caughtUpScreen.sequence < this.getPtyOutputSequence(ptyId)) {
+        return 'stale'
+      }
+      return isAntigravityProviderComposerEmpty(caughtUpScreen) ? 'empty' : 'ready'
+    }
+    const state = this.readWholeScreenModel(ptyId)
+    return Boolean(state) &&
+      state!.unrepaintedReflowGrid === undefined &&
+      state!.outputSequence >= this.getPtyOutputSequence(ptyId) &&
+      isAntigravityEmulatorComposerEmpty(state!.emulator)
+      ? 'empty'
+      : 'ready'
   }
 
   /** The same check with no await before Enter, on the live grid, plus input someone else typed

@@ -8,45 +8,15 @@ import {
 } from './external-chromium-browser-session'
 import {
   ANY_BULLET,
+  HAS_FILLED_CUSTOM_ROLE_PASSWORD_SCRIPT,
   applySnapshotPasswordMaskToLines,
   collectSnapshotPasswordCandidates
 } from './external-chromium-snapshot-line-mask'
+import { runExternalChromiumWithinBudget } from './external-chromium-command-budget'
 
 const MAX_REF_CHECKS = 128
+const PASSWORD_PROBE_TIMEOUT_MS = 2_000
 const EMPTY_REFS = new Set<string>()
-
-// Bounded check run only when a snapshot contains a ref-less non-input bullet line (e.g. `<input type="password" role="img">`).
-const HAS_FILLED_CUSTOM_ROLE_PASSWORD_SCRIPT = `(() => {
-  const MAX_FRAMES = 16, MAX_NODES = 1000;
-  let frames = 0, nodes = 0;
-  const checkRoot = (root) => {
-    if (!root) return false;
-    const walker = (root.ownerDocument || root).createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
-    for (let el = walker.nextNode(); el; el = walker.nextNode()) {
-      if (++nodes > MAX_NODES) return true;
-      if (el.localName === 'input' && el.type === 'password' && typeof el.value === 'string' && el.value.length > 0 && el.getAttribute('role')) {
-        return true;
-      }
-      if (el.shadowRoot && checkRoot(el.shadowRoot)) return true;
-    }
-    return false;
-  };
-  const visitWin = (win) => {
-    if (++frames > MAX_FRAMES) return true;
-    try {
-      if (checkRoot(win.document?.documentElement)) return true;
-    } catch {
-      return true;
-    }
-    let childCount = 0;
-    try { childCount = win.frames.length; } catch { return true; }
-    for (let i = 0; i < childCount; i += 1) {
-      if (visitWin(win.frames[i])) return true;
-    }
-    return false;
-  };
-  return visitWin(window);
-})()`
 
 type SnapshotMaskSession = Pick<ExternalChromiumBrowserSession, 'runSteps'>
 
@@ -59,13 +29,15 @@ type SnapshotMaskOptions = {
   expectedTab?: AgentBrowserTab
   unifiedDiff?: boolean
   failClosedAll?: boolean
+  deadline: number
 }
 
 function readAttrValue(result: unknown): string {
-  if (typeof result === 'string') {
-    return result
-  }
-  return isRecord(result) && typeof result.value === 'string' ? result.value : ''
+  return typeof result === 'string'
+    ? result
+    : isRecord(result) && typeof result.value === 'string'
+      ? result.value
+      : ''
 }
 
 function tabStillMatches(
@@ -89,7 +61,8 @@ async function resolvePasswordMaskTargets(
   session: SnapshotMaskSession,
   refsToCheck: readonly string[],
   checkReflessNonInput: boolean,
-  expectedTab?: AgentBrowserTab
+  expectedTab: AgentBrowserTab | undefined,
+  deadline: number
 ): Promise<{
   passwordRefs: Set<string>
   unverifiedRefs: Set<string>
@@ -113,20 +86,24 @@ async function resolvePasswordMaskTargets(
   if (commands.length === 0) {
     return { passwordRefs, unverifiedRefs, maskReflessNonInput: false }
   }
-  let steps: AgentBrowserStep[]
-  try {
-    steps = await session.runSteps(commands)
-  } catch {
+  const failClosed = () => {
     for (const ref of batchRefs) {
       unverifiedRefs.add(ref)
     }
     return { passwordRefs, unverifiedRefs, maskReflessNonInput: checkReflessNonInput }
   }
+  let steps: AgentBrowserStep[]
+  try {
+    steps = await runExternalChromiumWithinBudget(
+      deadline,
+      'Password classification probe',
+      (budget) => session.runSteps(commands, budget)
+    )
+  } catch {
+    return failClosed()
+  }
   if (tabStepIndex !== -1 && expectedTab && !tabStillMatches(expectedTab, steps[tabStepIndex])) {
-    for (const ref of batchRefs) {
-      unverifiedRefs.add(ref)
-    }
-    return { passwordRefs, unverifiedRefs, maskReflessNonInput: checkReflessNonInput }
+    return failClosed()
   }
   for (let i = 0; i < batchRefs.length; i += 1) {
     const step = steps[i]
@@ -148,7 +125,7 @@ async function resolvePasswordMaskTargets(
 async function maskSnapshotLines(
   session: SnapshotMaskSession,
   lines: readonly string[],
-  options: SnapshotMaskOptions = {}
+  options: SnapshotMaskOptions
 ): Promise<string[] | null> {
   const { hasAnyCandidate, hasReflessNonInput, refsToCheck } = collectSnapshotPasswordCandidates(
     lines,
@@ -167,7 +144,8 @@ async function maskSnapshotLines(
     session,
     refsToCheck,
     hasReflessNonInput,
-    options.expectedTab
+    options.expectedTab,
+    options.deadline
   )
   return applySnapshotPasswordMaskToLines(
     lines,
@@ -180,34 +158,32 @@ async function maskSnapshotLines(
   )
 }
 
-/** Masks filled password lengths in external-Chromium snapshots without altering normal textboxes. */
-export async function maskExternalChromiumSnapshotPasswords(
+async function maskSnapshotText(
+  session: SnapshotMaskSession,
+  text: string,
+  maskOpts: SnapshotMaskOptions
+): Promise<string> {
+  if (!ANY_BULLET.test(text)) {
+    return text
+  }
+  const masked = await maskSnapshotLines(session, text.split('\n'), maskOpts)
+  return masked ? masked.join('\n') : text
+}
+
+async function maskSnapshotPayload(
   session: SnapshotMaskSession,
   snapshot: ExternalChromiumSnapshotPayload,
-  expectedTab?: AgentBrowserTab,
-  options?: { unifiedDiff?: boolean; failClosedAll?: boolean }
+  maskOpts: SnapshotMaskOptions
 ): Promise<ExternalChromiumSnapshotPayload> {
-  const maskOpts: SnapshotMaskOptions = {
-    expectedTab,
-    unifiedDiff: options?.unifiedDiff,
-    failClosedAll: options?.failClosedAll
-  }
   if (typeof snapshot === 'string') {
-    if (!ANY_BULLET.test(snapshot)) {
-      return snapshot
-    }
-    const masked = await maskSnapshotLines(session, snapshot.split('\n'), maskOpts)
-    return masked ? masked.join('\n') : snapshot
+    return maskSnapshotText(session, snapshot, maskOpts)
   }
   if (!isRecord(snapshot)) {
     return snapshot
   }
   if (snapshot.kind === 'full' && typeof snapshot.tree === 'string') {
-    if (!ANY_BULLET.test(snapshot.tree)) {
-      return snapshot
-    }
-    const masked = await maskSnapshotLines(session, snapshot.tree.split('\n'), maskOpts)
-    return masked ? { ...snapshot, tree: masked.join('\n') } : snapshot
+    const tree = await maskSnapshotText(session, snapshot.tree, maskOpts)
+    return tree !== snapshot.tree ? { ...snapshot, tree } : snapshot
   }
   if (
     snapshot.kind === 'delta' &&
@@ -227,10 +203,26 @@ export async function maskExternalChromiumSnapshotPasswords(
   return snapshot
 }
 
+/** Masks filled password lengths in external-Chromium snapshots without altering normal textboxes. */
+export async function maskExternalChromiumSnapshotPasswords(
+  session: SnapshotMaskSession,
+  snapshot: ExternalChromiumSnapshotPayload,
+  expectedTab?: AgentBrowserTab,
+  options?: { unifiedDiff?: boolean; failClosedAll?: boolean }
+): Promise<ExternalChromiumSnapshotPayload> {
+  return maskSnapshotPayload(session, snapshot, {
+    expectedTab,
+    unifiedDiff: options?.unifiedDiff,
+    failClosedAll: options?.failClosedAll,
+    deadline: Date.now() + PASSWORD_PROBE_TIMEOUT_MS
+  })
+}
+
 async function maskExecPayloadRecord(
   session: SnapshotMaskSession,
   record: Record<string, unknown>,
-  failClosedAll: boolean
+  failClosedAll: boolean,
+  deadline: number
 ): Promise<Record<string, unknown>> {
   let next = record
   if (
@@ -241,20 +233,17 @@ async function maskExecPayloadRecord(
       typeof record.snapshot === 'string'
         ? record.snapshot
         : { ...record.snapshot, kind: String(record.snapshot.kind) }
-    const masked = await maskExternalChromiumSnapshotPasswords(session, payload, undefined, {
-      failClosedAll
-    })
+    const masked = await maskSnapshotPayload(session, payload, { failClosedAll, deadline })
     if (masked !== payload) {
       next = { ...next, snapshot: masked }
     }
   }
   if (typeof record.diff === 'string' && ANY_BULLET.test(record.diff)) {
-    const maskedDiff = await maskExternalChromiumSnapshotPasswords(
-      session,
-      record.diff,
-      undefined,
-      { unifiedDiff: true, failClosedAll }
-    )
+    const maskedDiff = await maskSnapshotPayload(session, record.diff, {
+      unifiedDiff: true,
+      failClosedAll,
+      deadline
+    })
     if (typeof maskedDiff === 'string' && maskedDiff !== record.diff) {
       next = { ...next, diff: maskedDiff }
     }
@@ -272,6 +261,7 @@ export async function maskExternalChromiumExecSnapshotResult(
   if (method !== 'browserExec') {
     return result
   }
+  const deadline = Date.now() + PASSWORD_PROBE_TIMEOUT_MS
   if (command[0] === 'batch' && Array.isArray(result)) {
     let changed = false
     const lastIndex = result.length - 1
@@ -283,13 +273,16 @@ export async function maskExternalChromiumExecSnapshotResult(
         continue
       }
       // Only the final batch step still owns live refs; earlier snapshots fail closed with zero probes.
-      const maskedResult = await maskExecPayloadRecord(session, step.result, i < lastIndex)
+      const maskedResult = await maskExecPayloadRecord(
+        session,
+        step.result,
+        i < lastIndex,
+        deadline
+      )
       if (maskedResult !== step.result) {
         changed = true
-        nextSteps.push({ ...step, result: maskedResult })
-      } else {
-        nextSteps.push(step)
       }
+      nextSteps.push(maskedResult !== step.result ? { ...step, result: maskedResult } : step)
     }
     return changed ? nextSteps : result
   }
@@ -297,7 +290,7 @@ export async function maskExternalChromiumExecSnapshotResult(
     (command[0] === 'snapshot' || (command[0] === 'diff' && command[1] === 'snapshot')) &&
     isRecord(result)
   ) {
-    return maskExecPayloadRecord(session, result, false)
+    return maskExecPayloadRecord(session, result, false, deadline)
   }
   return result
 }

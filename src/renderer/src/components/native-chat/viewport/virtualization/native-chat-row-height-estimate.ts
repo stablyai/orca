@@ -1,8 +1,8 @@
 import { nativeChatProseToMarkdown } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-prose'
 // Keep estimates arithmetic over cached metrics; per-measurement block scans would traverse the whole transcript.
 
-import { NATIVE_CHAT_TURN_DIFF_FILE_LIMIT } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 import { agentMessageIsCompact } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
+import { nativeChatMessageDrawsOneLineRow } from '../../../../../../shared/native-chat/transcript/events/native-chat-activity-rows'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { withoutSentImagePromptMarkers } from '../../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
@@ -23,6 +23,7 @@ export type NativeChatRowContentMetrics = {
   toolCount: number
   /** One closed summary row per subagent group; its rows exist only once opened. */
   subagentGroupCount: number
+  backgroundTaskCount: number
 }
 
 export type NativeChatRowChromeMetrics = {
@@ -33,6 +34,8 @@ export type NativeChatRowChromeMetrics = {
   hasOpenedPullRequests?: boolean
   /** Folded prose/tools paint only a roster and must not reserve their expanded height. */
   folded?: boolean
+  /** Clamped single-line Needs you cards drawn in place of the message body. */
+  needsYouCount?: number
 }
 
 export type NativeChatRowTypography = {
@@ -47,26 +50,36 @@ export const DEFAULT_ROW_TYPOGRAPHY: NativeChatRowTypography = {
   spacingScale: 1
 }
 const PROSE_MIN_LINES = 1
-const USER_BUBBLE_CHROME_PX = 32
+/** The bubble's padding. */
+const USER_BUBBLE_CHROME_PX = 20
+/** In-flow user footer: `gap-0.5` + `mt-0.5` (4px) above `h-6` (24px). */
+const USER_META_ROW_PX = 28
 const USER_FOLD_TOGGLE_PX = 24
 const IMAGE_STRIP_PX = 88
 /** Header margin and vertical padding; its summary can occupy two text lines. */
 const TOOL_RUN_CHROME_PX = 16
 /** A reasoning row draws only its one-line trigger (`min-h-6`) until opened; opening remeasures it. */
 const COLLAPSED_REASONING_PX = 24
-/** A message between agents is one status row until opened. */
-const COMPACT_AGENT_MESSAGE_PX = 24
+/** A collapsed one-line event, agent mail, handoff, or bot update fold row (`h-7` / `min-h-7`). */
+export const NATIVE_CHAT_ONE_LINE_ROW_PX = 28
+/** One clamped `Needs you` row (`min-h-7`, matching other timeline rows) and the `gap-1.5` between items. */
+const NEEDS_YOU_ROW_PX = NATIVE_CHAT_ONE_LINE_ROW_PX
+const NEEDS_YOU_GAP_PX = 6
 const SUBAGENT_ROW_PX = 32
 export const NATIVE_CHAT_SUBAGENT_HEAD_PX = SUBAGENT_ROW_PX
 const STATUS_ROW_PX = 28
+/** A turn's "Worked for" bar (`min-h-6`). */
+const TURN_BAR_PX = 24
 const TURN_DIFF_PX = 28
+/** Desktop rows a changed-files card shows before "Show N more"; mobile keeps the shared limit. */
+export const NATIVE_CHAT_TURN_DIFF_SHOWN_FILES = 5
 const RECEIPT_PX = 56
-/** How far assistant prose's controls hang below the row (`-mb-1`) when they may; a row that keeps
- *  them in flow is that much taller. */
-const AGENT_CONTROLS_OVERHANG_PX = 4
+/** In-flow response action row: `mt-2` (8px) + `h-5` (20px). */
+const AGENT_CONTROLS_PX = 28
 const ROW_MIN_PX = 24
-/** Charge internal gap-5 only; the virtualizer owns inter-row gaps, which would otherwise compound drift. */
-export const NATIVE_CHAT_ROW_GAP_PX = 20
+/** The gap between blocks (`gap-4`). Charge it inside a row only; the virtualizer owns inter-row
+ *  gaps, which would otherwise compound drift. */
+export const NATIVE_CHAT_ROW_GAP_PX = 16
 // Cap estimates to keep scrolling usable; mounted measurements may legitimately exceed this limit.
 const ROW_MAX_PX = 1600
 
@@ -127,12 +140,14 @@ export function nativeChatRowContentMetrics(
     textLines >= maxLines || markdown.length >= scanLimit || markdown.length >= charBudget - 1
   const metrics: NativeChatRowContentMetrics = {
     role: message.role,
-    compactAgentMessage: agentMessageIsCompact(message),
+    compactAgentMessage:
+      agentMessageIsCompact(message) || nativeChatMessageDrawsOneLineRow(message),
     textLines,
     userFolds: message.role === 'user' && nativeChatUserMessageFolds(markdown),
     imageCount: content.prose.filter((block) => block.type === 'image-ref').length,
     toolCount: content.tools.length,
-    subagentGroupCount: content.subagentGroups.length
+    subagentGroupCount: content.subagentGroups.length,
+    backgroundTaskCount: content.backgroundTasks.length
   }
   metricsCache.set(message, {
     charsPerLine: typography.charsPerLine,
@@ -154,19 +169,41 @@ export function nativeChatWorkRunContentMetrics(
     userFolds: false,
     imageCount: headIsLead ? head.imageCount : 0,
     toolCount: 1,
-    subagentGroupCount: 0
+    subagentGroupCount: 0,
+    backgroundTaskCount: 0
   }
 }
 
-/** A row estimate with its response controls in flow, for a row estimated with them hanging. */
-export function nativeChatRowHeightWithControlsInFlow(
+/** A row estimate with its response's action row under it. */
+export function nativeChatRowHeightWithControls(
   estimatedHeight: number,
   typography = DEFAULT_ROW_TYPOGRAPHY
 ): number {
-  return Math.min(
-    ROW_MAX_PX,
-    estimatedHeight + AGENT_CONTROLS_OVERHANG_PX * typography.spacingScale
+  return Math.min(ROW_MAX_PX, estimatedHeight + AGENT_CONTROLS_PX * typography.spacingScale)
+}
+
+/** Whether the row draws work (thoughts, tool runs, subagent or task rows) and no words or images. */
+export function nativeChatMetricsDrawOnlyWork(metrics: NativeChatRowContentMetrics): boolean {
+  return (
+    metrics.role === 'reasoning' || (!nativeChatMetricsDrawProse(metrics) && drawsWork(metrics))
   )
+}
+
+/** Whether the row's last drawn part is work: an assistant row draws its tool run after its words,
+ *  and the journal writes task and subagent rows as system rows. */
+export function nativeChatMetricsEndOnWork(metrics: NativeChatRowContentMetrics): boolean {
+  return (
+    metrics.role === 'reasoning' ||
+    ((metrics.role === 'assistant' || metrics.role === 'system') && drawsWork(metrics))
+  )
+}
+
+export function nativeChatMetricsDrawProse(metrics: NativeChatRowContentMetrics): boolean {
+  return metrics.role !== 'reasoning' && (metrics.textLines > 0 || metrics.imageCount > 0)
+}
+
+function drawsWork(metrics: NativeChatRowContentMetrics): boolean {
+  return metrics.toolCount + metrics.subagentGroupCount + metrics.backgroundTaskCount > 0
 }
 
 export function estimateNativeChatRowHeight(
@@ -181,10 +218,15 @@ export function estimateNativeChatRowHeight(
     height = RECEIPT_PX * scale
     partCount = 1
   } else if (chrome.folded === true) {
-    height = content.subagentGroupCount * STATUS_ROW_PX * scale
+    // A folded row still draws the subagent and task rows it keeps.
+    height = (content.subagentGroupCount + content.backgroundTaskCount) * STATUS_ROW_PX * scale
     partCount = height > 0 ? 1 : 0
+  } else if ((chrome.needsYouCount ?? 0) > 0) {
+    const count = chrome.needsYouCount!
+    height = (count * NEEDS_YOU_ROW_PX + (count - 1) * NEEDS_YOU_GAP_PX) * scale
+    partCount = 1
   } else if (content.compactAgentMessage) {
-    height = COMPACT_AGENT_MESSAGE_PX * scale
+    height = NATIVE_CHAT_ONE_LINE_ROW_PX * scale
     partCount = 1
   } else {
     height =
@@ -196,7 +238,7 @@ export function estimateNativeChatRowHeight(
           ? (NATIVE_CHAT_USER_MESSAGE_FOLDED_PX + USER_FOLD_TOGGLE_PX) * scale
           : content.textLines * typography.lineHeightPx
     if (content.role === 'user' && content.textLines > 0) {
-      height += USER_BUBBLE_CHROME_PX * scale
+      height += (USER_BUBBLE_CHROME_PX + USER_META_ROW_PX) * scale
     }
     if (content.imageCount > 0) {
       height += IMAGE_STRIP_PX * scale
@@ -205,17 +247,19 @@ export function estimateNativeChatRowHeight(
       // A run is one collapsed header by default; its members only exist while open.
       height += TOOL_RUN_CHROME_PX * scale + 2 * typography.lineHeightPx
     }
-    height += content.subagentGroupCount * STATUS_ROW_PX * scale
+    height += (content.subagentGroupCount + content.backgroundTaskCount) * STATUS_ROW_PX * scale
     partCount = height > 0 ? 1 : 0
   }
   if (chrome.hasStatus) {
-    height += STATUS_ROW_PX * scale
+    height += TURN_BAR_PX * scale
     partCount += 1
   }
   if (chrome.hasTurnDiff) {
     const files = chrome.turnDiffFileCount ?? 0
-    const shownFiles = shownRowCount(files, NATIVE_CHAT_TURN_DIFF_FILE_LIMIT)
-    height += TURN_DIFF_PX * scale * (1 + shownFiles + (shownFiles < files ? 1 : 0))
+    const shownFiles = shownRowCount(files, NATIVE_CHAT_TURN_DIFF_SHOWN_FILES)
+    // A one-file card has no header row.
+    const headerRows = files === 1 ? 0 : 1
+    height += TURN_DIFF_PX * scale * (headerRows + shownFiles + (shownFiles < files ? 1 : 0))
     partCount += 1
   }
   if (chrome.hasOpenedPullRequests) {

@@ -1,6 +1,11 @@
 // Markdown to Docs edits, for `orca docs append` (the Docs API takes no Markdown): headings, bullet
 // and numbered lists, bold, italic, code and links. Tables and quotes go in as plain lines.
 
+import { createMarkdownFenceTracker } from '../../shared/markdown/markdown-fence-scanner'
+import { GLOB_DOUBLE_STAR_PATTERN } from '../../shared/markdown/markdown-glob-stars'
+import { codeSpanEnds, matchLinkDestination } from './google-docs-markdown-scan'
+import { markdownHardBreaks } from './google-docs-hard-breaks'
+
 type Span = { start: number; end: number; bold?: true; italic?: true; code?: true; link?: string }
 type Paragraph = { start: number; end: number; heading?: number; list?: 'bullet' | 'numbered' }
 
@@ -10,103 +15,22 @@ export type MarkdownText = { text: string; paragraphs: Paragraph[]; spans: Span[
 const PUNCTUATION = /[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/.source
 const ESCAPED_PUNCTUATION = new RegExp(String.raw`\\(${PUNCTUATION})`, 'g')
 const ESCAPE_OR_BACKTICKS = new RegExp(`${ESCAPED_PUNCTUATION.source}|(\`+)`, 'g')
-const LINK_SCHEME = /https?\\?:\\?\/\\?\//y
-const LINK_TITLE = /\s+"[^"]*"\)/y
-const WHITESPACE = /\s/
-const STYLED =
-  /\*\*((?:\\.|[^\\])+?)\*\*|(?<![\p{L}\p{M}\p{N}_])__((?:\\.|(?!__)[^\\])+?)__(?!_*[\p{L}\p{M}\p{N}])|\[((?:\\.|[^[\]\\])+)\]\(|\*((?:\\.|[^*\\\s])(?:\\.|[^*\\])*?)\*|(?<![\p{L}\p{M}\p{N}_])_((?:\\.|[^_\\\s])(?:\\.|[^_\\])*?)_(?!_*[\p{L}\p{M}\p{N}])/u
-    .source
-const INLINE = new RegExp(`${ESCAPE_OR_BACKTICKS.source}|${STYLED}`, 'gu')
-
-type LinkMatch = { url: string; end: number } | { failedRunEnd: number }
-
-/** Parses an HTTP(S) link destination after `](` in one pass so unclosed runs stay linear. */
-function matchLinkDestination(line: string, destStart: number): LinkMatch | undefined {
-  LINK_SCHEME.lastIndex = destStart
-  if (!LINK_SCHEME.test(line)) {
-    return undefined
-  }
-  const bodyStart = LINK_SCHEME.lastIndex
-  let i = bodyStart
-  let depth = 0
-  let balanced = true
-  let firstClose = -1
-  let trailingBackslash = false
-
-  while (i < line.length && !WHITESPACE.test(line[i]!)) {
-    const ch = line[i]
-    if (ch === '\\') {
-      if (i + 1 < line.length && !WHITESPACE.test(line[i + 1]!)) {
-        i += 2
-        continue
-      }
-      trailingBackslash = true
-      break
-    }
-    if (ch === '(') {
-      if (balanced && depth === 0) {
-        depth = 1
-      } else {
-        balanced = false
-        if (firstClose !== -1) {
-          return { url: line.slice(destStart, firstClose), end: firstClose + 1 }
-        }
-      }
-      i += 1
-      continue
-    }
-    if (ch === ')') {
-      if (i === bodyStart) {
-        return undefined
-      }
-      if (!balanced || depth === 0) {
-        return { url: line.slice(destStart, i), end: i + 1 }
-      }
-      depth = 0
-      if (firstClose === -1) {
-        firstClose = i
-      }
-      i += 1
-      continue
-    }
-    i += 1
-  }
-
-  if (i === bodyStart) {
-    return undefined
-  }
-  if (!trailingBackslash && i < line.length && ((balanced && depth === 0) || firstClose === -1)) {
-    LINK_TITLE.lastIndex = i
-    if (LINK_TITLE.test(line)) {
-      return { url: line.slice(destStart, i), end: LINK_TITLE.lastIndex }
-    }
-  }
-  if (firstClose !== -1) {
-    return { url: line.slice(destStart, firstClose), end: firstClose + 1 }
-  }
-  return { failedRunEnd: trailingBackslash ? i + 1 : i }
-}
-
-/** Maps each backtick run's start to its code span's end: the next run of the same length. */
-function codeSpanEnds(text: string): Map<number, number> {
-  // Indexed up front so a run with no closer costs one step, not a rescan.
-  const ends = new Map<number, number>()
-  const nextRunByLength = new Map<number, number>()
-  for (const run of [...text.matchAll(/`+/g)].toReversed()) {
-    const length = run[0].length
-    const next = nextRunByLength.get(length)
-    if (next !== undefined) {
-      ends.set(run.index, next + length)
-    }
-    // Why: an escaped first backtick leaves the rest of the run to open a shorter span one index later.
-    const shorter = nextRunByLength.get(length - 1)
-    if (shorter !== undefined) {
-      ends.set(run.index + 1, shorter + length - 1)
-    }
-    nextRunByLength.set(length, run.index)
-  }
-  return ends
-}
+const LINK_LABEL = String.raw`\[((?:\\.|[^[\]\\])+)\]\(`
+const emphasisPattern = ({
+  opener = '',
+  closer = '',
+  boldStop = ''
+}: { opener?: string; closer?: string; boldStop?: string } = {}) =>
+  String.raw`(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*${opener}((?:${boldStop}(?:\\.|[^\\]))+?)${closer}(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*|(?<![\p{L}\p{M}\p{N}_])__${opener}((?:\\.|(?!__)[^\\])+?)${closer}__(?!_*[\p{L}\p{M}\p{N}])|(?:(?<!(?<!\\)\*)|(?=\*[\p{L}\p{M}\p{N}]))\*((?:\\.|[^*\\\s])(?:\\.|[^*\\])*?)(?<!\s)(?!${GLOB_DOUBLE_STAR_PATTERN})\*|(?<![\p{L}\p{M}\p{N}_])_((?:\\.|[^_\\\s])(?:\\.|[^_\\])*?)${closer}_(?!_*[\p{L}\p{M}\p{N}])`
+const INLINE = new RegExp(`${ESCAPE_OR_BACKTICKS.source}|${emphasisPattern()}|${LINK_LABEL}`, 'gu')
+const LABEL_INLINE = new RegExp(
+  `${ESCAPE_OR_BACKTICKS.source}|${emphasisPattern({
+    opener: String.raw`(?!\s)`,
+    closer: String.raw`(?<!\s)`,
+    boldStop: String.raw`(?!\\?\s\*\*\S)`
+  })}`,
+  'gu'
+)
 
 /** Decodes escapes in styled text, leaving code spans inside it as written. */
 function decodeInlineText(inner: string): string {
@@ -128,15 +52,15 @@ function decodeInlineText(inner: string): string {
 }
 
 /** One line's inline marks: the text without them, and where each style goes. */
-function inline(line: string, offset: number): { text: string; spans: Span[] } {
+function inline(line: string, offset: number, marks = INLINE): { text: string; spans: Span[] } {
   const codeEnds = codeSpanEnds(line)
   let text = ''
   const spans: Span[] = []
   let last = 0
   let failedLinkRunEnd = -1
-  INLINE.lastIndex = 0
-  for (let match = INLINE.exec(line); match; match = INLINE.exec(line)) {
-    const [whole, escaped, ticks, bold1, bold2, linkText, italic1, italic2] = match
+  marks.lastIndex = 0
+  for (let match = marks.exec(line); match; match = marks.exec(line)) {
+    const [whole, escaped, ticks, bold1, bold2, italic1, italic2, linkText] = match
     const codeEnd = ticks === undefined ? undefined : codeEnds.get(match.index)
     if (ticks !== undefined && codeEnd === undefined) {
       continue
@@ -151,7 +75,7 @@ function inline(line: string, offset: number): { text: string; spans: Span[] } {
           failedLinkRunEnd = matched.failedRunEnd
         }
         // Resume after `[` so escapes or styles inside a failed label still parse.
-        INLINE.lastIndex = match.index + 1
+        marks.lastIndex = match.index + 1
         continue
       }
       link = matched
@@ -159,7 +83,7 @@ function inline(line: string, offset: number): { text: string; spans: Span[] } {
     text += line.slice(last, match.index)
     last = codeEnd ?? link?.end ?? match.index + whole.length
     // Resume after a code span or link so nothing inside it is read as a mark.
-    INLINE.lastIndex = last
+    marks.lastIndex = last
     if (escaped !== undefined) {
       text += escaped
       continue
@@ -167,32 +91,54 @@ function inline(line: string, offset: number): { text: string; spans: Span[] } {
     const start = offset + text.length
     if (ticks !== undefined) {
       // Code spans keep backslashes literally; other inline text uses Markdown escapes.
-      text += line.slice(match.index + ticks.length, last - ticks.length)
+      const code = line.slice(match.index + ticks.length, last - ticks.length)
+      // CommonMark strips one space from each side when both are there, unless it is all spaces.
+      const padded = code.startsWith(' ') && code.endsWith(' ') && /[^ ]/.test(code)
+      text += padded ? code.slice(1, -1) : code
       spans.push({ start, end: offset + text.length, code: true })
       continue
     }
-    text += decodeInlineText(bold1 ?? bold2 ?? linkText ?? italic1 ?? italic2 ?? '')
+    if (link && linkText !== undefined) {
+      const label = inline(linkText, start, LABEL_INLINE)
+      text += label.text
+      const url = link.url.replace(ESCAPED_PUNCTUATION, '$1')
+      spans.push(...label.spans, { start, end: offset + text.length, link: url })
+      continue
+    }
+    text += decodeInlineText(bold1 ?? bold2 ?? italic1 ?? italic2 ?? '')
     const end = offset + text.length
     spans.push(
       bold1 !== undefined || bold2 !== undefined
         ? { start, end, bold: true }
-        : link !== undefined
-          ? { start, end, link: link.url.replace(ESCAPED_PUNCTUATION, '$1') }
-          : { start, end, italic: true }
+        : { start, end, italic: true }
     )
   }
   return { text: text + line.slice(last), spans }
 }
 
-export function markdownToDocText(markdown: string): MarkdownText {
+/** Where a line's indentation ends, up to `limit` columns, with tabs at stops of four. */
+function indentation(line: string, limit = Infinity): { at: number; column: number } {
+  let at = 0
+  let column = 0
+  for (; column < limit && (line[at] === ' ' || line[at] === '\t'); at += 1) {
+    column = line[at] === '\t' ? column + 4 - (column % 4) : column + 1
+  }
+  return { at, column }
+}
+
+export async function markdownToDocText(markdown: string): Promise<MarkdownText> {
   const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
+  const hardBreaks = await markdownHardBreaks(lines)
   const paragraphs: Paragraph[] = []
   const spans: Span[] = []
   const out: string[] = []
   let length = 0
-  let inCode = false
+  const fence = createMarkdownFenceTracker()
+  // A fence nested in a list item is indented; its code lines drop that many columns.
+  let fenceIndent = 0
   // A soft-wrapped line continues the paragraph above it.
   let open = false
+  let hardBreak: 'spaces' | 'backslash' | undefined
   const push = (line: string, style: Omit<Paragraph, 'start' | 'end'> = {}, raw = false) => {
     const start = length + (out.length ? 1 : 0)
     const shown = raw ? { text: line, spans: [] } : inline(line, start)
@@ -204,17 +150,24 @@ export function markdownToDocText(markdown: string): MarkdownText {
       spans.push({ start, end: length, code: true })
     }
   }
-  for (const line of lines) {
-    if (/^\s*```/.test(line)) {
-      inCode = !inCode
+  for (const [index, line] of lines.entries()) {
+    const trimmed = line.trim()
+    const inCode = fence.insideFence
+    if (!inCode || /^\s*(?:`{3,}|~{3,})[ \t]*$/.test(line)) {
+      // Docs accepts backticks at any indentation. Tildes follow the shared scanner.
+      fence.consume(trimmed.startsWith('```') ? trimmed : line.trimEnd())
+    }
+    if (inCode !== fence.insideFence) {
+      fenceIndent = indentation(line).column
       open = false
       continue
     }
     if (inCode) {
-      push(line, {}, true)
+      const { at, column } = indentation(line, fenceIndent)
+      // A tab that crosses the fence's column keeps the rest of its width as spaces.
+      push(' '.repeat(Math.max(0, column - fenceIndent)) + line.slice(at), {}, true)
       continue
     }
-    const trimmed = line.trim()
     const heading = /^(#{1,6})\s+(.*)$/.exec(trimmed)
     const item = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(line)
     if (
@@ -224,7 +177,10 @@ export function markdownToDocText(markdown: string): MarkdownText {
     ) {
       open = false
     } else if (heading) {
-      push(heading[2] ?? '', { heading: heading[1]?.length ?? 1 })
+      // The optional closing run of #s is syntax; `C#` and `\#` stay text.
+      push((heading[2] ?? '').replace(/(?<=^|[ \t])#+$/, '').trimEnd(), {
+        heading: heading[1]?.length ?? 1
+      })
       open = false
     } else if (item) {
       // Nesting goes in as leading tabs, which Docs turns into list levels.
@@ -234,7 +190,12 @@ export function markdownToDocText(markdown: string): MarkdownText {
       })
       open = false
     } else if (open && !trimmed.startsWith('|')) {
-      const joined = inline(` ${trimmed.replace(/^>\s?/, '')}`, length)
+      if (hardBreak === 'backslash') {
+        out[out.length - 1] = out.at(-1)!.slice(0, -1)
+        length -= 1
+      }
+      // A vertical tab is Docs' line break inside the same paragraph.
+      const joined = inline(`${hardBreak ? '\v' : ' '}${trimmed.replace(/^>\s?/, '')}`, length)
       out[out.length - 1] += joined.text
       length += joined.text.length
       const paragraph = paragraphs.at(-1)
@@ -246,13 +207,21 @@ export function markdownToDocText(markdown: string): MarkdownText {
       push(trimmed.replace(/^>\s?/, ''))
       open = !trimmed.startsWith('|')
     }
+    hardBreak = hardBreaks.get(index)
   }
   return { text: out.join('\n'), paragraphs, spans }
 }
 
 /** The batchUpdate requests that insert `markdown` at `index`, styled, after an optional new line. */
-export function appendRequests(markdown: string, index: number, newParagraph: boolean): unknown[] {
-  const converted = markdownToDocText(markdown)
+export async function appendRequests(
+  markdown: string,
+  index: number,
+  newParagraph: boolean
+): Promise<unknown[]> {
+  const converted = await markdownToDocText(markdown)
+  if (converted.text.length === 0) {
+    return []
+  }
   const base = index + (newParagraph ? 1 : 0)
   const all = { startIndex: base, endIndex: base + converted.text.length }
   const range = (part: { start: number; end: number }) => ({

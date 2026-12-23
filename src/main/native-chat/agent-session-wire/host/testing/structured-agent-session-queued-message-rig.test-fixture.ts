@@ -23,7 +23,6 @@ import {
   HOST_TEST_SESSION as DEFAULT_SESSION,
   HOST_TEST_THREAD as THREAD,
   hostTestAttachParams,
-  hostTestMessage,
   hostTestOperationId,
   resetHostTestOperationIds
 } from './structured-agent-session-host-test-data.test-fixture'
@@ -33,6 +32,7 @@ import { createStructuredAgentSessionLogger } from '../structured-agent-session-
 import {
   createQueuedRigProvider,
   eventually,
+  rigMessage,
   type RigSendOptions,
   type QueuedRigProviderOptions
 } from './structured-agent-session-queued-message-rig-provider.test-fixture'
@@ -56,6 +56,7 @@ export async function createQueuedMessageTestRig(
     usageLimitAutoContinue?: StructuredAgentSessionHostDeps['usageLimitAutoContinue']
     /** Other host hooks a case sets, such as its turn context or queued-message gates. */
     hostDeps?: Partial<StructuredAgentSessionHostDeps>
+    beforeAttach?: (host: StructuredAgentSessionHost, root: string) => void
     attach?: Parameters<typeof hostTestAttachParams>[1]
   } = {}
 ) {
@@ -68,14 +69,13 @@ export async function createQueuedMessageTestRig(
     options,
     () => host
   )
-  const { adapter, proveOpen } = provider
-  const journalDatabase = await openTestAgentSessionDatabase(root)
+  let journalDatabase = await openTestAgentSessionDatabase(root)
   const makeHost = () =>
     new StructuredAgentSessionHost({
       agents: claudeAndCodexDeclared(),
       logger: createStructuredAgentSessionLogger(),
       store,
-      adapter,
+      adapter: provider.adapter,
       journalDatabase,
       claimKeyId: 'key-1',
       mintSpawnToken: () => 'spawn-1',
@@ -88,6 +88,7 @@ export async function createQueuedMessageTestRig(
       ...(options.recoveryCapsule ? { recoveryCapsule: new AgentSessionRecoveryCapsule(root) } : {})
     })
   let host = makeHost()
+  options.beforeAttach?.(host, root)
   const firstAttach = hostTestAttachParams(null, {
     ...(options.location ? { location: options.location } : {}),
     envelope: {
@@ -126,7 +127,7 @@ export async function createQueuedMessageTestRig(
 
   /** Match client RPC sends; internal marks host-origin mail/continuations, from identifies the agent. */
   function send(text: string, delivery?: 'queue-if-active', options?: RigSendOptions) {
-    const body = { ...hostTestMessage(text), ...(options?.from ? { from: options.from } : {}) }
+    const body = rigMessage(text, options)
     const clientOperationId = hostTestOperationId()
     // Sender identity is excluded from the payload fingerprint.
     const fields = {
@@ -136,12 +137,13 @@ export async function createQueuedMessageTestRig(
       ...(options?.optionsAgent ? { optionsAgent: options.optionsAgent } : {}),
       ...(options?.targetSelection ? { targetSelection: options.targetSelection } : {})
     }
-    const sent = envelope(fields, 'agentSession.send', clientOperationId)
+    const sent = envelope(fields, 'agentSession.send', clientOperationId, options?.sessionId)
     const result = host.send(QUEUED_RIG_CALLER, {
       envelope: { ...sent, expectedRuntimeFence: options?.fence ?? 1 },
       ...fields,
       body,
-      ...(options?.internal ? {} : { userSend: true as const })
+      ...(options?.internal ? {} : { userSend: true as const }),
+      ...(options?.personsMessage ? { personsMessage: true as const } : {})
     })
     return { id: clientOperationId, result }
   }
@@ -173,15 +175,19 @@ export async function createQueuedMessageTestRig(
     })
   }
 
-  async function submission(id: string): Promise<AgentJournalSubmission | undefined> {
-    await host.history({ sessionId: SESSION, direction: 'tail' })
-    return host.collaboratorsForTests().sessions.get(SESSION)!.journal.reads.submission(id)
+  /** The open session's journal, which a case seeds rows into as the provider would. */
+  const journal = (id = SESSION) => host.collaboratorsForTests().sessions.get(id)!.journal
+
+  async function submission(id: string, sessionId = SESSION) {
+    await host.history({ sessionId, direction: 'tail' })
+    return journal(sessionId).reads.submission(id)
   }
 
   async function handoff(draftId: string): Promise<AgentJournalSubmission | undefined> {
     await host.history({ sessionId: SESSION, direction: 'tail' })
-    const journal = host.collaboratorsForTests().sessions.get(SESSION)!.journal
-    return (await journal.reads.input({ kind: 'linked-to', messageId: draftId })).submissions.at(-1)
+    return (await journal().reads.input({ kind: 'linked-to', messageId: draftId })).submissions.at(
+      -1
+    )
   }
 
   /** Handoff submission IDs differ from their draft IDs. */
@@ -207,15 +213,16 @@ export async function createQueuedMessageTestRig(
     }))
   }
 
-  /** Wait for startup proof before the first send can hold work. */
-  async function workingSend(carried?: RigSendOptions['carried']): Promise<string> {
-    const { id, result } = send('work on this', undefined, carried ? { carried } : undefined)
+  /** Wait for startup proof and provider dispatch before the first send can hold work. */
+  async function workingSend(options?: RigSendOptions): Promise<string> {
+    const sessionId = options?.sessionId ?? SESSION
+    const { id, result } = send('work on this', undefined, options)
     await result
     await eventually(async () => {
-      if (host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
-        proveOpen()
+      if (host.collaboratorsForTests().sessions.get(sessionId)?.child?.phase === 'starting') {
+        provider.proveOpen()
       }
-      expect((await submission(id))?.handedOverAt).toBeDefined()
+      expect(provider.dispatch.mock.calls.some(([c]) => c.clientMessageId === id)).toBe(true)
     })
     return id
   }
@@ -250,18 +257,17 @@ export async function createQueuedMessageTestRig(
     host = makeHost()
   }
 
-  /** A crash loses process-local lease authority as well as cached conversation state. */
+  /** A crash also closes the database, so the dead host's unfinished work can't write under the next. */
   async function crashRestartHostFromDisk(): Promise<void> {
     await host.collaboratorsForTests().runtimeState.stopLeaseRenewal()
-    await store.renewLeases([])
+    await closeTestJournalHostDatabase(root)
+    journalDatabase = await openTestAgentSessionDatabase(root)
     store = await openTestAgentSessionRecordStore(root, options)
-    host = makeHost()
-  }
-
-  async function quitRestartHostProcess(): Promise<void> {
-    await host.flushAllStreamedEvents()
     crashRestartHostProcess()
   }
+
+  const quitRestartHostProcess = (): Promise<void> =>
+    host.flushAllStreamedEvents().then(crashRestartHostProcess)
 
   async function queuePause(sessionId = SESSION): Promise<AgentSessionQueuePause | null> {
     const page = await host.history({ sessionId, direction: 'tail' })
@@ -269,10 +275,6 @@ export async function createQueuedMessageTestRig(
       throw new Error('history refused')
     }
     return page.page.queuePause ?? null
-  }
-
-  async function restartOffers() {
-    return (await host.restartResume.list()).map(({ sessionId, work }) => ({ sessionId, work }))
   }
 
   function resume(clientOperationId = hostTestOperationId()) {
@@ -285,7 +287,7 @@ export async function createQueuedMessageTestRig(
     await eventually(() =>
       expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('starting')
     )
-    proveOpen()
+    provider.proveOpen()
     await Promise.resolve()
   }
 
@@ -309,6 +311,7 @@ export async function createQueuedMessageTestRig(
     stop,
     sendNow,
     deleteQueued,
+    journal,
     submission,
     handoff,
     handoffId,
@@ -321,7 +324,8 @@ export async function createQueuedMessageTestRig(
     crashRestartHostFromDisk,
     quitRestartHostProcess,
     queuePause,
-    restartOffers,
+    restartOffers: async () =>
+      (await host.restartResume.list()).map(({ sessionId, work }) => ({ sessionId, work })),
     resume,
     proveStart,
     dispose

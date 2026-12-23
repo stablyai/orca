@@ -16,6 +16,7 @@ import {
   getRequiredStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 
 const PRESET_TRIGGERS = new Set<AutomationSchedulePreset>(['hourly', 'daily', 'weekdays', 'weekly'])
 const SCHEDULE_MODIFIER_FLAGS = ['day', 'time'] as const
@@ -68,22 +69,6 @@ function getOptionalDayFlag(flags: Map<string, string | boolean>): number | unde
     throw new RuntimeClientError('invalid_argument', '--day must be an integer from 0 to 6')
   }
   return day
-}
-
-function requirePromptText(prompt: string): string {
-  if (!prompt.trim()) {
-    throw new RuntimeClientError('invalid_argument', '--prompt requires non-whitespace text')
-  }
-  return prompt
-}
-
-export function getPromptFlag(flags: Map<string, string | boolean>): string {
-  return requirePromptText(getRequiredStringFlag(flags, 'prompt'))
-}
-
-export function getOptionalPromptFlag(flags: Map<string, string | boolean>): string | undefined {
-  const prompt = getOptionalStringFlag(flags, 'prompt')
-  return prompt === undefined ? undefined : requirePromptText(prompt)
 }
 
 export function getProviderFlag(flags: Map<string, string | boolean>): TuiAgent {
@@ -161,9 +146,10 @@ export function getScheduleFlag(
     return { ...EVENT_ONLY_SCHEDULE }
   }
   if (raw === 'manual') {
+    const serverFlag = followUpServerFlag(flags)
     throw new RuntimeClientError(
       'invalid_argument',
-      'Manual-only automations are not supported yet. Create a scheduled automation with --disabled and run it with `orca automations run <id>` when needed.'
+      `Manual-only automations are not supported yet. Create a scheduled automation with --disabled and run it with \`orca automations run <id>${serverFlag ? ` ${serverFlag}` : ''}\` when needed.`
     )
   }
   validateScheduleModifierApplicability(flags, raw)

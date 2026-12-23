@@ -74,7 +74,7 @@ export function antigravityAccounts(ctx: HandlerContext) {
     choices: async () =>
       (await read()).result.accounts.map((account) => ({
         id: account.id,
-        names: [account.email, account.subject]
+        names: [account.email, account.displayName, account.subject]
       })),
     list: async () => printResult(await read(), json, formatAntigravityAccounts),
     select: async (accountId: string | null) => {

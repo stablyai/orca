@@ -2,6 +2,7 @@ import { stripQuietBotMarker } from '../../shared/bot-quiet-result'
 import type { BotGroupReplyRange } from '../../shared/bots/bot-group-command-schemas'
 import type { BotGroupPostedReply } from '../../shared/bots/bot-group-schema'
 import type { BotGroupTranscript } from '../../shared/bots/bot-group-transcript'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
 const REPLY_BUDGET = 512 * 1024 - Buffer.byteLength(',"replies":[]')
@@ -30,7 +31,7 @@ export function readBotGroupReplies(
           ...turn,
           ...(members.has(turn.sessionId) ? {} : { revoked: true }),
           reply: turn.reply ? stripQuietBotMarker(turn.reply) : undefined,
-          answer: turn.answer?.slice(0, 16_000)
+          answer: turn.answer && sliceAtCodeUnitLimit(turn.answer, 16_000)
         }
       }
       let bytes = Buffer.byteLength(JSON.stringify(visible)) + 1

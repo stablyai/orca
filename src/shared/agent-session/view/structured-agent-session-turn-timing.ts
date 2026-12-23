@@ -1,6 +1,7 @@
 // Durable host-clock lifecycle endpoints/provider durations keep settled timing identical on desktop/mobile without client clocks.
 
 import { agentJournalSubmissionKey } from '../journal/agent-session-journal-item-key'
+import { automaticSwitchMovedTurnItemIds } from '../journal/automatic-switch-note'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission,
@@ -38,9 +39,9 @@ export type StructuredAgentTurnTiming = {
 }
 
 function readTiming(
-  item: Pick<AgentJournalRenderItem, 'body' | 'observedAt'>
+  item: Pick<AgentJournalRenderItem, 'body' | 'observedAt'>,
+  turn = readAgentJournalTurn(item.body)
 ): StructuredAgentTurnTiming | null {
-  const turn = readAgentJournalTurn(item.body)
   if (!turn) {
     return null
   }
@@ -86,15 +87,18 @@ function readStructuredAgentJournalTurns(
   const anchors = structuredAgentTurnAnchors(items, submissions)
   const byAnchor = new Map<string, StructuredAgentTurnTiming | null>()
   const byTurnId = new Map<string, StructuredAgentTurnTiming | null>()
+  const movedTurns = automaticSwitchMovedTurnItemIds(items)
   for (const item of items) {
     const anchor = anchors.get(item.itemId)
     const turn = anchor === undefined ? null : readAgentJournalTurn(item.body)
     if (anchor === undefined || !turn) {
       continue
     }
-    const timing = readTiming(item)
+    const timing = readTiming(item, turn)
     byTurnId.set(turn.turnId, timing)
-    if (timing || turn.state === 'unverifiable') {
+    if (timing?.verdict === 'failure' && movedTurns.has(item.itemId)) {
+      byAnchor.set(anchor, null)
+    } else if (timing || turn.state === 'unverifiable') {
       byAnchor.set(anchor, timing)
     }
   }

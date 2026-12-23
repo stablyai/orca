@@ -1,4 +1,10 @@
 import { countAgentTuiInputLines } from './agent-tui-input-clear'
+import { sanitizeAgentPromptText } from './agent-prompt-sanitize'
+import {
+  isClaudePastedTextChipDraft,
+  PASTED_TEXT_LINES_PLACEHOLDER
+} from './claude-pasted-text-chip'
+import { terminalDisplayWidth } from '../../terminal/display-width/terminal-display-width'
 import { AGENT_PROMPT_EFFECT_TIMEOUT_MS } from '../../orchestration/orchestration-timing-budgets'
 import {
   iterateTerminalInputChunks,
@@ -105,8 +111,10 @@ const HELD_PROMPT_TEXT_MIN_CHARS = 32
 const OPENCODE_PASTED_LINES_PLACEHOLDER = /^\[Pasted ~(\d+) lines\]$/
 // Copilot collapses multi-line pastes into `[Paste #1 - N lines]` (#44248); require #1 so an earlier user paste is never submitted.
 const COPILOT_PASTED_LINES_PLACEHOLDER = /^\[Paste #1 - (\d+) lines?\]$/
+const ANTIGRAVITY_PASTED_CHARS_PLACEHOLDER = /^\[Pasted text #\d+ (\d+) chars?\]$/
 const OPENCODE_PASTE_COLLAPSE_MIN_LINES = 3
 const OPENCODE_PASTE_COLLAPSE_OVER_CHARS = 150
+const CURSOR_PASTE_COLLAPSE_OVER_CHARS = 800
 // dsh-tui 0.20 folds a paste of 6+ lines or 600+ chars into `▸ N lines・M chars・<first line>・hover
 // to peek` (zh `N 行・M 字`); String.raw keeps the orcad bundle ASCII.
 const DSH_PASTE_FOLD_CHIP = new RegExp(
@@ -127,14 +135,62 @@ export function openCodeCollapsesPaste(prompt: string): boolean {
   )
 }
 
+/** Whether Cursor Agent shows `prompt` as `[Pasted text #N +M lines]`: it measures a paste with LF
+ *  line endings and each tab as 2 spaces. */
+export function cursorCollapsesPaste(prompt: string): boolean {
+  // Why a prefix: CRLF at most halves the length, so this much of a huge prompt decides it.
+  const measured = prompt.slice(0, 2 * (CURSOR_PASTE_COLLAPSE_OVER_CHARS + 1))
+  return (
+    sanitizeAgentPromptText(measured).replace(/\r\n?/g, '\n').replace(/\t/g, '  ').length >
+    CURSOR_PASTE_COLLAPSE_OVER_CHARS
+  )
+}
+
 /** Whether the composer's typed text is exactly `prompt`: proof its paste landed. Spacing the
- *  projection can't vouch for, such as a wrap or trailing whitespace, fails it and keeps the wait. */
+ *  projection can't vouch for, such as trailing whitespace, fails it and keeps the wait. With
+ *  `wrapColumns`, a row break after a row the composer filled reads as the prompt's space there
+ *  (or nothing, mid-word); a newline in the prompt still has to show as one (#62583). */
 export function isCompleteAgentPromptDraft(
   draft: string | null | undefined,
-  prompt: string
+  prompt: string,
+  wrapColumns?: number
 ): boolean {
+  if (!draft) {
+    return false
+  }
   const lineEndings = (text: string): string => text.replace(/\r\n?/g, '\n')
-  return !!draft && lineEndings(draft) === lineEndings(sanitizeAgentPromptText(prompt))
+  const expected = lineEndings(sanitizeAgentPromptText(prompt))
+  const typed = lineEndings(draft)
+  if (typed === expected || wrapColumns === undefined) {
+    return typed === expected
+  }
+  const [firstRow, ...nextRows] = typed.split('\n')
+  if (!expected.startsWith(firstRow)) {
+    return false
+  }
+  let end = firstRow.length
+  let previousRow = firstRow
+  for (const row of nextRows) {
+    const next = expected[end]
+    if (next !== '\n') {
+      // Why: the composer wraps at a space and splits only a word too long for a row, so its own
+      // wrap is a break where what follows could not have fit on the row before it.
+      const carried = next === ' ' ? ` ${/^\S*/.exec(row)?.[0] ?? ''}` : ([...row][0] ?? '')
+      if (
+        next === undefined ||
+        terminalDisplayWidth(previousRow) + terminalDisplayWidth(carried) <= wrapColumns
+      ) {
+        return false
+      }
+    }
+    end += next === '\n' || next === ' ' ? 1 : 0
+    if (!expected.startsWith(row, end)) {
+      return false
+    }
+    end += row.length
+    previousRow = row
+  }
+  return end === expected.length
 }
 
 // Why drop whitespace: Codex paints its own wraps, which read back as line breaks wherever they
@@ -216,19 +272,33 @@ export function isHeldAgentPromptDraft(
   if (!draft) {
     return false
   }
-  const openCodeLines = OPENCODE_PASTED_LINES_PLACEHOLDER.exec(draft.trim())?.[1]
+  const trimmedDraft = draft.trim()
+  const openCodeLines = OPENCODE_PASTED_LINES_PLACEHOLDER.exec(trimmedDraft)?.[1]
   if (openCodeLines !== undefined) {
     return Number(openCodeLines) === countAgentTuiInputLines(openCodePasteText(prompt))
   }
+  if (isClaudePastedTextChipDraft(trimmedDraft, prompt)) {
+    return true
+  }
   const expected = sanitizeAgentPromptText(prompt).replace(/\r\n?/g, '\n')
-  const copilotLines = COPILOT_PASTED_LINES_PLACEHOLDER.exec(draft.trim())?.[1]
-  if (copilotLines !== undefined) {
-    const shownLines = Number(copilotLines)
+  const pastedLines =
+    COPILOT_PASTED_LINES_PLACEHOLDER.exec(trimmedDraft)?.[1] ??
+    PASTED_TEXT_LINES_PLACEHOLDER.exec(trimmedDraft)?.[1]
+  if (pastedLines !== undefined) {
+    const shownLines = Number(pastedLines)
     const rawLines = countAgentTuiInputLines(expected)
     const trimmedLines = countAgentTuiInputLines(expected.replace(/\n+$/, ''))
     return shownLines >= trimmedLines && shownLines <= rawLines
   }
-  const dshFold = DSH_PASTE_FOLD_CHIP.exec(draft.trim())
+  const antigravityChars = ANTIGRAVITY_PASTED_CHARS_PLACEHOLDER.exec(trimmedDraft)?.[1]
+  if (antigravityChars !== undefined) {
+    const shownChars = Number(antigravityChars)
+    return (
+      shownChars >= [...expected.trim()].length &&
+      shownChars <= [...expected].length + HELD_PROMPT_COUNT_SLACK_CHARS
+    )
+  }
+  const dshFold = DSH_PASTE_FOLD_CHIP.exec(trimmedDraft)
   if (dshFold) {
     // Why 8 spaces: dsh expands a pasted tab; it counts UTF-16 units, as String#length does.
     const pasted = expected.replace(/\t/g, '        ')
@@ -281,25 +351,6 @@ export function resolveAgentPromptSubmitDelayForAgent(
       lineCount: countAgentTuiInputLines(prompt)
     }
   )
-}
-
-const ESCAPE = '\x1b'
-const INERT_ESCAPE = '<ESC>'
-
-export function sanitizeAgentPromptText(text: string): string {
-  let escapeIndex = text.indexOf(ESCAPE)
-  if (escapeIndex === -1) {
-    return text
-  }
-
-  let sanitized = ''
-  let start = 0
-  while (escapeIndex !== -1) {
-    sanitized += `${text.slice(start, escapeIndex)}${INERT_ESCAPE}`
-    start = escapeIndex + ESCAPE.length
-    escapeIndex = text.indexOf(ESCAPE, start)
-  }
-  return sanitized + text.slice(start)
 }
 
 /** `leadLine` is typed, not pasted; folded to one line so it cannot submit. */

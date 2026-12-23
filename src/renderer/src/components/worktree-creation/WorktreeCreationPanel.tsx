@@ -1,8 +1,17 @@
 import React from 'react'
-import { Loader2, RotateCcw } from 'lucide-react'
-import { useAppStore } from '@/store'
-import { retryBackgroundWorktreeCreation } from '@/lib/workspace/creation/worktree-creation-flow'
+import { Link2, Loader2, MessagesSquare, RotateCcw, SquareTerminal } from 'lucide-react'
+import { appStoreActions } from '@/store/actions'
+import { Button } from '@/components/ui/button'
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import { WorktreeSetupSteps } from './WorktreeSetupSteps'
+import { deriveWorktreeSetupSteps } from './worktree-setup-steps'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import {
+  retryBackgroundWorktreeCreation,
+  switchCreationToChat
+} from '@/lib/workspace/creation/worktree-creation-flow'
+import {
+  canSwitchCreationToChat,
   getCreationProgressLabel,
   getVisibleCheckoutProgress
 } from '@/lib/workspace/creation/pending-worktree-creation'
@@ -11,6 +20,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import WorktreeCreationTabStrip from './WorktreeCreationTabStrip'
 import { formatElapsedTime, useWorktreeCreationClock } from './worktree-creation-clock'
 import { VmBuildSheet } from './VmBuildSheet'
+import { PaneCard } from '@/components/tab-group/panel/PaneCard'
+import { useFailedSetupRepair } from '../runtime-access/rejected-host-repair'
 
 /** Debounced in-frame creation placeholder: tab strip names the workspace while body shows status, enabling same-frame handoff without duplicating labels. */
 export default function WorktreeCreationPanel({
@@ -21,24 +32,35 @@ export default function WorktreeCreationPanel({
   reserveCollapsedSidebarHeaderSpace?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const entry = useAppStore((s) => s.pendingWorktreeCreations[creationId])
+  const entry = useAppStoreEntry('pendingWorktreeCreations', creationId)
   const progressLabelId = React.useId()
   // Depend on primitive status so stderr’s fresh entry objects cannot continuously reset the interval.
   const now = useWorktreeCreationClock(entry?.status === 'creating')
+  const repair = useFailedSetupRepair(
+    creationId,
+    entry?.request.workspaceRunContext?.hostId ?? entry?.request.executionHostId,
+    entry?.status === 'error',
+    t
+  )
   if (!entry) {
     return null
   }
 
-  const dismiss = (): void => useAppStore.getState().removePendingWorktreeCreation(creationId)
+  const dismiss = (): void => appStoreActions.removePendingWorktreeCreation(creationId)
   const isError = entry.status === 'error'
   // Failed VM creations retain provisioning-vm phase so error and progress share the centered layout.
   const isVmCreation = entry.phase === 'provisioning-vm'
   const title = entry.request.displayName || entry.request.name
   const elapsedLabel = formatElapsedTime(now - entry.startedAt)
   const checkoutProgress = getVisibleCheckoutProgress(entry)
+  const agentLabel =
+    entry.request.agent && canSwitchCreationToChat(entry)
+      ? structuredAgentLabel(entry.request.agent)
+      : null
 
   return (
-    <div className="absolute inset-0 flex flex-col bg-background">
+    // data-creation-surface: the app-rail shell paints this with the frame, like a real tab group's canvas (main.css).
+    <div data-creation-surface="" className="absolute inset-0 flex flex-col bg-background">
       <WorktreeCreationTabStrip
         title={title}
         isError={isError}
@@ -46,7 +68,7 @@ export default function WorktreeCreationPanel({
         onCancel={dismiss}
       />
 
-      <div className="min-h-0 flex-1 p-3">
+      <PaneCard surfaceClassName="bg-background p-3">
         {isVmCreation ? (
           // Keep the log fixed across provisioning/failure; swap only header and actions.
           <VmBuildSheet
@@ -66,13 +88,12 @@ export default function WorktreeCreationPanel({
             onRetry={() => retryBackgroundWorktreeCreation(creationId)}
             onDismiss={dismiss}
             onEditRecipe={() => {
-              const state = useAppStore.getState()
-              state.openSettingsTarget({
+              appStoreActions.openSettingsTarget({
                 pane: 'experimental',
                 repoId: null,
                 sectionId: 'ephemeral-vms'
               })
-              state.openSettingsPage()
+              appStoreActions.openSettingsPage()
             }}
           />
         ) : isError ? (
@@ -83,21 +104,36 @@ export default function WorktreeCreationPanel({
                 'Couldn’t create worktree'
               )}
             </span>
-            <span className="text-muted-foreground">
-              {entry.error ??
+            <span aria-live="polite" className="wrap-anywhere text-muted-foreground">
+              {repair.message ??
+                entry.error ??
                 t(
                   'auto.components.worktree.creation.WorktreeCreationPanel.767951265d',
                   'Something went wrong while creating the worktree.'
                 )}
             </span>
-            <button
-              type="button"
-              onClick={() => retryBackgroundWorktreeCreation(creationId)}
-              className="inline-flex items-center gap-1 text-foreground hover:underline"
-            >
-              <RotateCcw className="size-3" />
-              {t('auto.components.worktree.creation.WorktreeCreationPanel.34dd5ee38b', 'Retry')}
-            </button>
+            {entry.errorHelp && !repair.state ? (
+              <span className="basis-full text-muted-foreground">{entry.errorHelp}</span>
+            ) : null}
+            {repair.state === 'rejected' ? (
+              <button
+                type="button"
+                onClick={repair.openRepair}
+                className="inline-flex items-center gap-1 text-foreground hover:underline"
+              >
+                <Link2 className="size-3" />
+                {t('auto.components.sidebar.HostSectionHeaderMenu.repair', 'Re-pair…')}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => retryBackgroundWorktreeCreation(creationId)}
+                className="inline-flex items-center gap-1 text-foreground hover:underline"
+              >
+                <RotateCcw className="size-3" />
+                {t('auto.components.worktree.creation.WorktreeCreationPanel.34dd5ee38b', 'Retry')}
+              </button>
+            )}
             <button
               type="button"
               onClick={dismiss}
@@ -105,6 +141,46 @@ export default function WorktreeCreationPanel({
             >
               {t('auto.components.worktree.creation.WorktreeCreationPanel.dabd226118', 'Dismiss')}
             </button>
+          </div>
+        ) : agentLabel ? (
+          <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col items-center overflow-y-auto">
+            <div className="my-auto flex w-full max-w-md flex-col gap-3 py-2 motion-safe:animate-in motion-safe:fade-in">
+              <h2 className="flex items-center gap-2 text-sm font-medium">
+                <SquareTerminal aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                {t(
+                  'auto.components.worktree.creation.WorktreeCreationPanel.openInTerminal',
+                  'Opening {{agent}} in Terminal',
+                  { agent: agentLabel }
+                )}
+              </h2>
+              <WorktreeSetupSteps
+                steps={deriveWorktreeSetupSteps(entry, now)}
+                agentLabel={agentLabel}
+                error={null}
+                onRetry={() => retryBackgroundWorktreeCreation(creationId)}
+                onDismiss={dismiss}
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-muted-foreground">
+                  {t(
+                    'auto.components.worktree.creation.WorktreeCreationPanel.queueInChat',
+                    'Queue messages while you wait.'
+                  )}
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => switchCreationToChat(creationId)}
+                >
+                  <MessagesSquare aria-hidden />
+                  {t(
+                    'auto.components.worktree.creation.WorktreeCreationPanel.switchToChat',
+                    'Switch to Chat'
+                  )}
+                </Button>
+              </div>
+            </div>
           </div>
         ) : (
           <div className="flex min-h-0 max-w-3xl flex-col gap-2 text-xs text-muted-foreground">
@@ -124,7 +200,8 @@ export default function WorktreeCreationPanel({
             ) : null}
           </div>
         )}
-      </div>
+      </PaneCard>
+      {repair.dialog}
     </div>
   )
 }

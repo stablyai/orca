@@ -111,11 +111,11 @@ describe('batched bot linked-worker reads & cache isolation contract', () => {
     join.workersWritten([unrelated])
     await vi.runAllTimersAsync()
 
-    const lineageSpy = vi.spyOn(db, 'listWorkerTerminalResources')
+    const readSpy = vi.spyOn(botWorkWorkersRead, 'readWorkers')
     const second = await join.readLinkedWorkers([settledA, settledB])
     expect(second.get(settledA)?.worker?.state).toBe('failed')
     expect(second.get(settledB)?.worker?.state).toBe('failed')
-    expect(lineageSpy).not.toHaveBeenCalled()
+    expect(readSpy).not.toHaveBeenCalled()
   })
 
   it('blocks stale admission when a write arrives between readStates() return and deferred keep()', async () => {

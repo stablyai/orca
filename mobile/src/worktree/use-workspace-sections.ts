@@ -116,13 +116,16 @@ export function useWorkspaceSections(args: {
     [plan, collapsedGroups, hostContextOf]
   )
 
+  const isSearching = search.trim().length > 0
   const sections = useMemo(
     () =>
-      rawSections.map((s) => ({
-        ...s,
-        data: collapsedGroups.has(s.key) ? [] : s.data
-      })),
-    [rawSections, collapsedGroups]
+      isSearching
+        ? rawSections
+        : rawSections.map((s) => ({
+            ...s,
+            data: collapsedGroups.has(s.key) ? [] : s.data
+          })),
+    [rawSections, collapsedGroups, isSearching]
   )
 
   return { sections, rawSections, uniqueRepos, repoById }

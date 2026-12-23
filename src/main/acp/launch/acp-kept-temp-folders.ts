@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, mkdtemp, rm, rmdir } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rmdir } from 'node:fs/promises'
 import { join, sep } from 'node:path'
 import { z } from 'zod'
+import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { DaemonClient } from '../../daemon/transport/client/daemon-client'
 import type { ProviderRelayListResult } from '../../daemon/protocol/daemon-provider-relay-protocol'
@@ -10,11 +11,13 @@ import {
   syncDirectory,
   writeFileDurable
 } from '../../filesystem/durable-file-write'
+import { removeTreeWithReadOnlyFolders } from '../../filesystem/read-only-tree-removal'
 import { launchPreparationFailure } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { resolveSharedServerTempRoot } from '../shared-server/acp-shared-server-process'
 
 export const ACP_KEPT_TEMP_OWNER_FILE = '.orca-owner.json'
+const rootOperations = new Map<string, Promise<void>>()
 const activeFolders = new Set<string>()
 const heldFolders = new Map<string, () => void>()
 const ownerSchema = lazyZodSchema(() => {
@@ -65,6 +68,13 @@ export function acpSharedRelayChatKeyForAttempt(agent: string, attemptId: string
   return `acp-shared:${agent}:${attemptId}`
 }
 
+export function acpSharedRelayAttemptId(chatKey: string, agent: string): string | undefined {
+  const prefix = `acp-shared:${agent}:`
+  return chatKey.startsWith(prefix) && chatKey.length > prefix.length
+    ? chatKey.slice(prefix.length)
+    : undefined
+}
+
 export function acpKeptTempRoot(
   dataDirectory: string,
   agent: string,
@@ -86,12 +96,29 @@ export async function removeKeptAcpFolder(
   logger?: StructuredAgentSessionLogger
 ): Promise<boolean> {
   try {
-    await rm(path, { recursive: true, force: true })
+    await removeTreeWithReadOnlyFolders(path)
     return true
   } catch (error) {
     logger?.warn('ACP kept temp folder not removed', { scope: 'acp-kept-temp', path, error })
     return false
   }
+}
+
+function keptFolderRelease(
+  root: string,
+  path: string,
+  logger?: StructuredAgentSessionLogger
+): (proven: boolean) => Promise<void> {
+  let releasing: Promise<void> | undefined
+  return (proven) =>
+    (releasing ??= (async () => {
+      if (proven) {
+        await removeKeptAcpFolder(path, logger)
+        await runKeyedSerializedOperation(rootOperations, root, () => rmdir(root)).catch(() => {})
+        heldFolders.delete(path)
+      }
+      activeFolders.delete(path)
+    })())
 }
 
 export async function allocateAcpKeptTempFolder(input: {
@@ -105,10 +132,21 @@ export async function allocateAcpKeptTempFolder(input: {
   logger?: StructuredAgentSessionLogger
 }) {
   const root = await acpKeptTempRoot(input.dataDirectory, input.agent, input.poolKey)
+  const createRun = async (): Promise<string> => {
+    await mkdir(root, { recursive: true, mode: 0o700 })
+    return mkdtemp(join(root, 'run-'))
+  }
   let path: string
   try {
-    await mkdir(root, { recursive: true, mode: 0o700 })
-    path = await mkdtemp(join(root, 'run-'))
+    path = await runKeyedSerializedOperation(rootOperations, root, () =>
+      createRun().catch((error: NodeJS.ErrnoException) => {
+        // Another process can still remove the empty root during mkdir or before mkdtemp.
+        if (error.code !== 'ENOENT' && error.code !== 'EEXIST') {
+          throw error
+        }
+        return createRun()
+      })
+    )
   } catch (error) {
     throw launchPreparationFailure(error)
   }
@@ -124,16 +162,7 @@ export async function allocateAcpKeptTempFolder(input: {
   const ownerPath = join(path, ACP_KEPT_TEMP_OWNER_FILE)
   const save = () =>
     writeFileDurable(durableWriteTempPath(ownerPath), ownerPath, JSON.stringify(owner), 0o600)
-  let releasing: Promise<void> | undefined
-  const release = (proven: boolean): Promise<void> =>
-    (releasing ??= (async () => {
-      if (proven) {
-        await removeKeptAcpFolder(path, input.logger)
-        await rmdir(root).catch(() => {})
-        heldFolders.delete(path)
-      }
-      activeFolders.delete(path)
-    })())
+  const release = keptFolderRelease(root, path, input.logger)
   activeFolders.add(path)
   try {
     await save()
@@ -160,6 +189,64 @@ export async function allocateAcpKeptTempFolder(input: {
 }
 
 export type AcpKeptTempFolder = Awaited<ReturnType<typeof allocateAcpKeptTempFolder>>
+
+/** Adopts a preserved kept temp folder matching a kept relay so the sweep leaves it alone. */
+export async function adoptAcpKeptTempFolderForRelay(input: {
+  dataDirectory: string
+  agent: string
+  poolKey: string
+  relayId: string
+  attemptId?: string
+  daemonInstance: string
+  logger?: StructuredAgentSessionLogger
+}): Promise<AcpKeptTempFolder | null> {
+  const root = await acpKeptTempRoot(input.dataDirectory, input.agent, input.poolKey)
+  for (const entry of await readdir(root, { withFileTypes: true }).catch(() => [])) {
+    if (!entry.isDirectory() || !entry.name.startsWith('run-')) {
+      continue
+    }
+    const path = join(root, entry.name)
+    if (activeFolders.has(path) || heldFolders.has(path)) {
+      continue
+    }
+    let owner = parseAcpKeptTempOwner(
+      await readFile(join(path, ACP_KEPT_TEMP_OWNER_FILE), 'utf8').catch(() => '')
+    )
+    if (
+      activeFolders.has(path) ||
+      heldFolders.has(path) ||
+      !owner ||
+      owner.daemon.instance !== input.daemonInstance ||
+      (owner.relayId !== input.relayId && (!input.attemptId || owner.attemptId !== input.attemptId))
+    ) {
+      continue
+    }
+    activeFolders.add(path)
+    const ownerPath = join(path, ACP_KEPT_TEMP_OWNER_FILE)
+    const release = keptFolderRelease(root, path, input.logger)
+    return {
+      path,
+      attemptId: owner.attemptId,
+      currentOwner: () => owner!,
+      async updateOwner(patch) {
+        owner = { ...owner!, ...patch }
+        await writeFileDurable(
+          durableWriteTempPath(ownerPath),
+          ownerPath,
+          JSON.stringify(owner),
+          0o600
+        )
+      },
+      holdUntilSwept(onSettled) {
+        activeFolders.delete(path)
+        heldFolders.set(path, onSettled)
+      },
+      removeIfProvenExited: release,
+      removeUnused: () => release(true)
+    }
+  }
+  return null
+}
 
 export function listAcpSpawnFences(
   client: DaemonClient,

@@ -15,6 +15,7 @@ import { getReadonlyWorkspaceAttachments } from '../../../shared/workspace-attac
 import { isGitHubPRSuppressed } from '../../../shared/worktree/hosted-review/github-pr-suppression'
 import type { WorkspaceAttachment, Worktree } from '../../../shared/worktree/types'
 import { HOST_PR_BACKFILL_TTL_MS } from '../../github/pull-requests/refresh/host-pr-cache-backfill'
+import { cachedGitHubPRUrl } from '../../github/pull-requests/refresh/host-pr-cache-read'
 import {
   buildHeldFileAncestorKeySet,
   normalizePathForContainment
@@ -123,6 +124,44 @@ function readCachedReviewPREntry(
   return { pr, fetchedAt }
 }
 
+type ReviewPRRepo = Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>
+type ReadPrVerifiedAt = (repo: ReviewPRRepo, branch: string, prNumber: number) => number | undefined
+
+function isCachedClosedPRFresh(
+  cachedEntry: { pr: PRInfo; fetchedAt?: number },
+  repo: ReviewPRRepo,
+  branch: string,
+  now?: number,
+  readPrVerifiedAt?: ReadPrVerifiedAt
+): boolean {
+  const fetchedAt =
+    typeof cachedEntry.fetchedAt === 'number' && Number.isFinite(cachedEntry.fetchedAt)
+      ? cachedEntry.fetchedAt
+      : -Infinity
+  const verifiedAt = readPrVerifiedAt?.(repo, branch, cachedEntry.pr.number) ?? -Infinity
+  const freshestAt = Math.max(fetchedAt, verifiedAt)
+  return Number.isFinite(freshestAt) && (now ?? Date.now()) - freshestAt < HOST_PR_BACKFILL_TTL_MS
+}
+
+/** True when an unlinked cached closed PR with a pinned URL has aged past the closed-PR verification TTL. */
+export function hasStaleUnlinkedClosedPR(
+  worktree: WorktreeReviewView,
+  repo: ReviewPRRepo,
+  prCache: PRCacheView<PRInfo>,
+  now?: number,
+  readPrVerifiedAt?: ReadPrVerifiedAt
+): boolean {
+  if (typeof worktree.linkedPR === 'number' && worktree.linkedPR > 0) {
+    return false
+  }
+  const cachedEntry = readCachedReviewPREntry(worktree, repo, prCache)
+  return (
+    cachedEntry?.pr.state === 'closed' &&
+    cachedGitHubPRUrl(cachedEntry.pr) !== undefined &&
+    !isCachedClosedPRFresh(cachedEntry, repo, worktree.branch, now, readPrVerifiedAt)
+  )
+}
+
 /**
  * Fail-closed check for open, draft, stale-closed, uncached, non-GitHub, or cross-repo review holds.
  * A secondary review attachment is considered settled ONLY when every present identity field
@@ -131,14 +170,10 @@ function readCachedReviewPREntry(
  */
 export function hasOpenOrUnverifiedReviewHold(args: {
   worktree: WorktreeReviewView
-  repo: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>
+  repo: ReviewPRRepo
   prCache: PRCacheView<PRInfo>
   now?: number
-  readPrVerifiedAt?: (
-    repo: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>,
-    branch: string,
-    prNumber: number
-  ) => number | undefined
+  readPrVerifiedAt?: ReadPrVerifiedAt
 }): boolean {
   const { worktree, repo, prCache } = args
   const cachedEntry = readCachedReviewPREntry(worktree, repo, prCache)
@@ -148,15 +183,14 @@ export function hasOpenOrUnverifiedReviewHold(args: {
   }
   // A merged PR cannot reopen; a closed PR can reopen remotely and must be freshly verified within TTL.
   let closedFresh = false
-  if (cachedPr?.state === 'closed') {
-    const fetchedAt =
-      typeof cachedEntry?.fetchedAt === 'number' && Number.isFinite(cachedEntry.fetchedAt)
-        ? cachedEntry.fetchedAt
-        : -Infinity
-    const verifiedAt = args.readPrVerifiedAt?.(repo, worktree.branch, cachedPr.number) ?? -Infinity
-    const freshestAt = Math.max(fetchedAt, verifiedAt)
-    const now = args.now ?? Date.now()
-    closedFresh = Number.isFinite(freshestAt) && now - freshestAt < HOST_PR_BACKFILL_TTL_MS
+  if (cachedEntry && cachedPr?.state === 'closed') {
+    closedFresh = isCachedClosedPRFresh(
+      cachedEntry,
+      repo,
+      worktree.branch,
+      args.now,
+      args.readPrVerifiedAt
+    )
     if (!closedFresh) {
       return true
     }

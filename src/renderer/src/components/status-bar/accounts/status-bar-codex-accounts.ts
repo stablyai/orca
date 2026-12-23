@@ -184,8 +184,16 @@ export function buildCodexStatusSwitchGroups(
   return groups
 }
 
+export type CodexStatusAccountSettings = Pick<
+  GlobalSettings,
+  | 'codexManagedAccounts'
+  | 'activeCodexManagedAccountId'
+  | 'activeCodexManagedAccountIdsByRuntime'
+  | 'managedAccountDisplayNames'
+>
+
 function withCodexDisplayName(
-  settings: GlobalSettings,
+  settings: CodexStatusAccountSettings,
   accountId: string
 ): { displayName?: string } {
   const displayName = getManagedAccountDisplayName(
@@ -197,7 +205,7 @@ function withCodexDisplayName(
 }
 
 function getCodexStatusAccountsFromSettings(
-  settings: GlobalSettings | null | undefined
+  settings: CodexStatusAccountSettings | null | undefined
 ): CodexRateLimitAccountsState | null {
   if (!settings) {
     return null
@@ -234,7 +242,7 @@ function getCodexStatusAccountsFromSettings(
 
 /** `ownerEnvironmentId` is the server owning the shown accounts; `null` is this desktop. */
 export function resolveCodexStatusAccountState(
-  settings: GlobalSettings | null | undefined,
+  settings: CodexStatusAccountSettings | null | undefined,
   runtimeState: CodexRateLimitAccountsState,
   ownerEnvironmentId: string | null
 ): CodexRateLimitAccountsState {

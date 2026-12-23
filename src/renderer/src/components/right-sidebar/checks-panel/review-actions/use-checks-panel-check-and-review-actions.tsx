@@ -113,7 +113,11 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
                       url: check.url,
                       prRepo: pr?.prRepo ?? null
                     },
-                    { repoId: repo.id, repoOwnerExecutionHostId: getRepoExecutionHostId(repo) }
+                    {
+                      repoId: repo.id,
+                      repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
+                      wakeWslDistro: true
+                    }
                   )
             } catch {
               console.warn('[ChecksPanel] failed to load check details for AI fix prompt')
@@ -167,6 +171,8 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
     gitLabProjectRefRef
   ])
 
+  // Read outside the callback so its deps name exactly what it uses.
+  const activeWorktreeHead = activeWorktree?.head ?? null
   const refreshLinkedGitHubPullRequest = useCallback(
     async (linkedPRNumber: number): Promise<void> => {
       if (!repo || !branch) {
@@ -202,6 +208,7 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
               repoId: repo.id,
               repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
               branch,
+              currentHeadOid: activeWorktreeHead,
               linkedGitHubPR: linkedPRNumber,
               userRefresh: true,
               linkedGitLabMR,
@@ -275,7 +282,8 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
                 repoId: repo.id,
                 repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
                 prRepo: refreshedPR.prRepo,
-                userRefresh: true
+                userRefresh: true,
+                wakeWslDistro: true
               })
                 .then(
                   (result) => {
@@ -319,6 +327,7 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
       )
     },
     [
+      activeWorktreeHead,
       activeWorktreeId,
       branch,
       fetchHostedReviewForBranch,
@@ -372,9 +381,14 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
     [activeWorktreeId]
   )
 
-  const { handleUnlinkReview, handleLinkAnotherReview, handleLinkSuppressedPullRequest } =
-    useChecksPanelReviewLinkActions(model, refreshLinkedGitHubPullRequest)
+  const {
+    canUnlinkReview,
+    handleUnlinkReview,
+    handleLinkAnotherReview,
+    handleLinkSuppressedPullRequest
+  } = useChecksPanelReviewLinkActions(model, refreshLinkedGitHubPullRequest)
   return {
+    canUnlinkReview,
     handleFixChecksWithAI,
     refreshLinkedGitHubPullRequest,
     handleOpenPR,

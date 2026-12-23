@@ -1,5 +1,6 @@
 // Fence, Sleep, then prove exit; refusal lifts the fence but leaves already-slept workspaces restorable.
 import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
+import type { WslMovePauseReason } from '../../../../shared/wsl-move/wsl-move-pause-reason'
 import type { WslMoveExitProof, WslMoveExitProofScope } from './wsl-move-exit-proof'
 import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import type {
@@ -8,6 +9,7 @@ import type {
 } from '../terminal-state/wsl-move-restore-hints'
 import {
   assessWslMoveTerminals,
+  wslMoveChatBlockers,
   type WslMoveGateBlocker,
   type WslMoveGateInputs
 } from './wsl-move-terminal-gate'
@@ -19,10 +21,21 @@ export type WslMoveQuiesceScope = {
   panes: readonly WslMoveRestoreHintPane[]
 }
 
+export type WslMoveSleepResult = {
+  failedWorktreeIds: string[]
+  pauseReason?: WslMovePauseReason
+  /** Chats paused though nothing proved their agent gone, for telemetry's count. */
+  unprovenChatIds?: string[]
+}
+
 export type WslMoveQuiesceDeps = {
   gateInputs: () => Promise<WslMoveGateInputs>
-  /** Return failed workspaces; reject if the renderer cannot answer. */
-  sleepWorkspaces: (workspaceIds: readonly string[]) => Promise<{ failedWorktreeIds: string[] }>
+  /** Return failed workspaces; reject if the renderer cannot answer. `pausedIds` are the ones this
+   *  pause's earlier attempts already paused. */
+  sleepWorkspaces: (
+    workspaceIds: readonly string[],
+    pausedIds: readonly string[]
+  ) => Promise<WslMoveSleepResult>
   /** Include degraded-mode PTYs absent from daemon censuses. */
   livePtyIds: (workspaceIds: readonly string[]) => readonly string[]
   captureRestoreHints: (
@@ -46,18 +59,47 @@ const SLEEP_RETRY_MS = 1_000
 export async function sleepUntilPaused(
   deps: Pick<WslMoveQuiesceDeps, 'sleepWorkspaces' | 'wait'>,
   workspaceIds: readonly string[]
-): Promise<string[]> {
+): Promise<WslMoveSleepResult> {
   let pending = workspaceIds
   for (let attempt = 1; ; attempt += 1) {
-    const { failedWorktreeIds } = await deps.sleepWorkspaces(pending)
-    if (failedWorktreeIds.length === 0 || attempt >= SLEEP_ATTEMPTS) {
-      return failedWorktreeIds
+    const slept = await deps.sleepWorkspaces(
+      pending,
+      workspaceIds.filter((id) => !pending.includes(id))
+    )
+    if (slept.failedWorktreeIds.length === 0 || attempt >= SLEEP_ATTEMPTS) {
+      return slept
     }
-    pending = failedWorktreeIds
+    pending = slept.failedWorktreeIds
     await (deps.wait ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms))))(
       SLEEP_RETRY_MS * attempt
     )
   }
+}
+
+/** Sleeps the workspaces, and names the chats that started work after the gate passed. */
+export async function pauseUnlessChatsWork(
+  deps: Pick<WslMoveQuiesceDeps, 'sleepWorkspaces' | 'wait'>,
+  workspaceIds: readonly string[],
+  gateInputs: () => Promise<WslMoveGateInputs>
+): Promise<{ slept: WslMoveSleepResult; blockers: WslMoveGateBlocker[] }> {
+  const slept = await sleepUntilPaused(deps, workspaceIds)
+  const blockers = await chatsBlockingWslMovePause(slept, gateInputs)
+  if (slept.pauseReason !== 'chat_running' || blockers.length > 0) {
+    return { slept, blockers }
+  }
+  // Its turn may have just ended. Only once more: a process left by an earlier run never ends.
+  const again = await sleepUntilPaused(deps, workspaceIds)
+  return { slept: again, blockers: await chatsBlockingWslMovePause(again, gateInputs) }
+}
+
+async function chatsBlockingWslMovePause(
+  slept: WslMoveSleepResult,
+  gateInputs: () => Promise<WslMoveGateInputs>
+): Promise<WslMoveGateBlocker[]> {
+  if (slept.pauseReason !== 'chat_running' && slept.pauseReason !== 'chat_unverifiable') {
+    return []
+  }
+  return wslMoveChatBlockers((await gateInputs()).chats)
 }
 
 export type WslMoveQuiesceRefusalReason =
@@ -85,6 +127,7 @@ export type WslMoveQuiesceResult =
       reason: WslMoveQuiesceRefusalReason
       blockers?: WslMoveGateBlocker[]
       failedWorktreeIds?: string[]
+      pauseReason?: WslMovePauseReason
       liveSessionIds?: string[]
       detail?: string
       /** False if journal removal failed and the fence remains. */
@@ -165,9 +208,16 @@ async function quiesceUnderLock(
   }
 
   try {
-    const failedWorktreeIds = await sleepUntilPaused(deps, scope.workspaceIds)
-    if (failedWorktreeIds.length > 0) {
-      return refuse({ reason: 'sleep-failed', failedWorktreeIds })
+    const { slept, blockers } = await pauseUnlessChatsWork(
+      deps,
+      scope.workspaceIds,
+      deps.gateInputs
+    )
+    if (blockers.length > 0) {
+      return refuse({ reason: 'terminals-blocked', blockers })
+    }
+    if (slept.failedWorktreeIds.length > 0) {
+      return refuse({ reason: 'sleep-failed', ...slept })
     }
   } catch (error) {
     const detail = describe(error)
@@ -214,6 +264,11 @@ async function proveAndRecord(
   }
   if (proof.verdict === 'unverifiable') {
     return refuse({ reason: 'exit-unverifiable', detail: proof.reason })
+  }
+  // The fence stops new terminals, not a message that starts a chat's agent again.
+  const blockers = wslMoveChatBlockers((await deps.gateInputs()).chats)
+  if (blockers.length > 0) {
+    return refuse({ reason: 'terminals-blocked', blockers })
   }
   const quiesced: WslMoveCutover = {
     ...fenced,
