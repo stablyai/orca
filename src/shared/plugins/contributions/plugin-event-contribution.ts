@@ -40,8 +40,7 @@ export const PLUGIN_V1_EVENT_ALIASES: ReadonlyMap<string, PluginEventName> = new
   ['worktree.removed', 'workspace.removed']
 ])
 
-/** Each event is gated by the read capability of its domain, never a blanket event grant.
- *  Null: the domain is not sensitive, so any approved plugin may listen. */
+/** Required capability per event. A null entry lets any approved plugin listen. */
 export const PLUGIN_EVENT_CAPABILITY: Record<PluginEventName, PluginCapabilityKind | null> = {
   'workspace.created': 'workspace:read',
   'workspace.removed': 'workspace:read',
@@ -54,7 +53,7 @@ export const PLUGIN_EVENT_CAPABILITY: Record<PluginEventName, PluginCapabilityKi
 /** Whether a plugin with these grants (null: not approved) may hear `event`. */
 export function pluginEventCapabilityGranted(
   event: PluginEventName,
-  granted: readonly PluginCapabilityKind[] | null | undefined
+  granted: readonly string[] | null | undefined
 ): boolean {
   const required = PLUGIN_EVENT_CAPABILITY[event]
   return Boolean(granted) && (required === null || granted?.includes(required) === true)

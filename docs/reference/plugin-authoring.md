@@ -327,12 +327,15 @@ Panels hear workspace and agent events the same way workers do, with the same ca
 needs `history:watch` and workspace events need `workspace:read`.
 A panel needs no `contributes.events` entry for that; it subscribes while it is open.
 
-A worker with `history:read` can call `agent.listSessions` on activation and again on
-`agent.history.changed`. The notification alone grants no access to the list.
-Orca sends `{}` after an explicit local chat or history deletion succeeds. A panel can ask
-its worker for the refreshed list. Events are not replayed and do not cover background
-cleanup or external file changes. A missing row in a limited list alone is never enough
-to remove a saved bookmark.
+Orca sends `agent.history.changed` with an empty payload (`{}`) after a request to delete
+a native chat or Session History entry succeeds on this computer. This includes chats and
+entries outside `agent.listSessions`, such as Antigravity IDE conversations. Events are
+not replayed and do not cover background cleanup or external file changes.
+
+A worker that declares the event in `contributes.events` needs `history:watch` to receive it
+and `history:read` to call `agent.listSessions`. Read the list on activation and refresh it
+on each notification. A panel can ask its worker for the refreshed list. A missing row in
+a limited list alone is never enough to remove a saved bookmark.
 
 To show the workspace's agents, list them once with `agents.list` (`agent:read`), then follow
 `agent.status.changed`. Both name each agent's terminal with `terminalId`, the id

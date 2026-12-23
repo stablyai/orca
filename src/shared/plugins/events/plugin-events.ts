@@ -111,7 +111,7 @@ export const PLUGIN_EVENT_SUMMARIES: Record<PluginEventName, string> = {
   'workspace.removed':
     'A worktree workspace was removed; `workspaceListId` (host API 1.7) is the id `workspace.list` gave it.',
   'agent.history.changed':
-    'A request to delete a native chat or a Session History entry succeeded on this computer. A worker can refresh with `agent.listSessions`. The event carries no identifiers. A missing row in a limited list does not prove deletion.',
+    'An explicit request to delete a native chat or Session History entry on this computer succeeded. The event carries no identifiers and covers sessions outside `agent.listSessions` too. A worker with `history:read` can refresh the list. A missing row alone does not prove deletion.',
   'agent.status.changed':
     'An agent in a terminal pane changed status; `workspaceId` is null when Orca cannot tie the pane to a workspace, `workspaceListId` (host API 1.7) is the id `workspace.list` gives that workspace, `terminalId` names its terminal when Orca lists it, and `sessionId` (host API 1.8) is what `agent.resume` takes. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent.',
   'workspace.changed':

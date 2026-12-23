@@ -136,7 +136,7 @@ declare module 'orca/host' {
       result: { agents: { terminalId: string | null; title: string | null; agent: string | null; state: "working" | "blocked" | "waiting" | "done"; stateStartedAt: number; sessionId?: string | null; task?: { title: string } | null }[] }
       surfaces: "worker" | "panel" | "editor"
     }
-    /** Delivers a workspace, agent or editor event to this panel as `orca.on(event)`; needs the event's read capability, when it has one. The frame APIs call it for you. Since host API 1.2. */
+    /** Delivers a workspace, agent or editor event to this panel or editor as `orca.on(event)`. Requires the capability for that event, if any. The frame APIs call it for you. Since host API 1.2. */
     "events.subscribe": {
       params: { event: "workspace.created" | "workspace.removed" | "agent.status.changed" | "agent.history.changed" | "workspace.changed" | "editor.typography.changed" }
       result: { ok: true }
@@ -312,7 +312,7 @@ declare module 'orca/host' {
     "workspace.removed": { workspaceId: string; workspaceListId?: string; kind: "worktree" | "folder"; path: string }
     /** An agent in a terminal pane changed status; `workspaceId` is null when Orca cannot tie the pane to a workspace, `workspaceListId` (host API 1.7) is the id `workspace.list` gives that workspace, `terminalId` names its terminal when Orca lists it, and `sessionId` (host API 1.8) is what `agent.resume` takes. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent. */
     "agent.status.changed": { workspaceId: string | null; workspaceListId?: string; paneKey: string; terminalId?: string; title?: string; state: "working" | "blocked" | "waiting" | "done"; receivedAt: number; mainAgent?: { state: "working" | "blocked" | "waiting" | "done"; outcome?: "success" | "failure" | "cancellation" | "superseded" | "interruption" | "unconfirmed"; stateStartedAt: number }; sessionId?: string }
-    /** A request to delete a native chat or a Session History entry succeeded on this computer. A worker can refresh with `agent.listSessions`. The event carries no identifiers. A missing row in a limited list does not prove deletion. */
+    /** An explicit request to delete a native chat or Session History entry on this computer succeeded. The event carries no identifiers and covers sessions outside `agent.listSessions` too. A worker with `history:read` can refresh the list. A missing row alone does not prove deletion. */
     "agent.history.changed": Record<string, never>
     /** The focused workspace changed, or its terminals were opened, closed or renamed; `context` is what `workspace.readContext` now answers, its `workspaceId` included. Each new subscriber first gets the current context. */
     "workspace.changed": { context: { workspaceId?: string; branch: string; displayName: string; terminals: { id: string; title?: string }[] } | null }

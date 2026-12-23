@@ -3,7 +3,6 @@
 // its journal rows page out in the background. Workers it started, memory, items, connector threads
 // and the agent's own transcript stay.
 import { dropMcpAppModelContext } from '../mcp-apps/mcp-app-model-context'
-import { isAiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { notifySessionHistoryDeletion } from '../../ai-vault/deletion/session-history-deletion'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
@@ -254,12 +253,7 @@ export async function deleteOrcaChat(
   if (committed !== 'forgotten') {
     return { outcome: 'refused', reason: committed === 'worker' ? 'workers' : 'unavailable' }
   }
-  if (
-    chat.records.some(
-      ({ location, provider }) =>
-        location.executionHostId === LOCAL_EXECUTION_HOST_ID && isAiVaultAgent(provider)
-    )
-  ) {
+  if (chat.records.some(({ location }) => location.executionHostId === LOCAL_EXECUTION_HOST_ID)) {
     notifySessionHistoryDeletion()
   }
   for (const record of chat.records) {
