@@ -42,6 +42,9 @@ export async function verifyWorkerCommitHistory(cwd: string, required: string[])
   delete env.GIT_DIR
   delete env.GIT_WORK_TREE
   delete env.GIT_COMMON_DIR
+  delete env.GIT_OBJECT_DIRECTORY
+  delete env.GIT_ALTERNATE_OBJECT_DIRECTORIES
+  delete env.GIT_SHALLOW_FILE
   const options = { cwd, env, signal: AbortSignal.timeout(10000) }
   const read = async (...args: string[]) => (await gitExecFileAsync(args, options)).stdout
   const snapshot = async () => {

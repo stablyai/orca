@@ -3,7 +3,7 @@ import { mkdtemp, realpath, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { removeTree } from '../../../../../../../shared/file-write/windows-transient-lock-removal'
 import { installRealWorkerThreadChildProcesses } from '../../../../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { verifyWorkerCommitHistory } from './worker-required-commits'
@@ -42,6 +42,17 @@ it('refuses a sibling worktree commit until the target HEAD contains every input
     expect(await git('-C', consumer, 'rev-parse', 'HEAD')).toBe(base)
     await git('-C', consumer, 'merge', '--ff-only', api)
     await expect(verifyWorkerCommitHistory(consumer, [base, api])).resolves.toBeUndefined()
+    const shallow = join(root, 'foreign-shallow')
+    await writeFile(shallow, `${api}\n`)
+    try {
+      vi.stubEnv('GIT_SHALLOW_FILE', shallow)
+      await expect(verifyWorkerCommitHistory(consumer, [base])).resolves.toBeUndefined()
+      vi.stubEnv('GIT_OBJECT_DIRECTORY', join(root, 'missing-objects'))
+      vi.stubEnv('GIT_ALTERNATE_OBJECT_DIRECTORIES', join(root, 'missing-alternates'))
+      await expect(verifyWorkerCommitHistory(consumer, [base])).resolves.toBeUndefined()
+    } finally {
+      vi.unstubAllEnvs()
+    }
     const blob = await git('rev-parse', 'HEAD:api.txt')
     await expect(verifyWorkerCommitHistory(consumer, [blob])).rejects.toThrow(blob)
   } finally {

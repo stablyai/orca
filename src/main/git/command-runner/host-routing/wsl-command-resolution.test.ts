@@ -131,6 +131,29 @@ describe('WSL Git pathspec and lock env forwarding', () => {
     expect(inheritedCmd).not.toContain('GIT_INDEX_FILE=')
   })
 
+  it('pins real ancestry in WSL even when the host already disables replacement objects', () => {
+    stubWin32Wsl()
+    vi.stubEnv('GIT_NO_REPLACE_OBJECTS', '1')
+    const drive = resolveGitCommand(['rev-parse', 'HEAD'], {
+      cwd: 'C:\\work\\repo',
+      wslDistro: 'Ubuntu',
+      env: offlineGitEnv(process.env, 'win32')
+    })
+    expect(drive.wslMode).toBe('direct-git')
+    expect(drive.args.join(' ')).toContain('GIT_NO_REPLACE_OBJECTS=1')
+    const command = resolveGitCommand(
+      ['merge-base', '--is-ancestor', 'HEAD^', 'HEAD'],
+      {
+        cwd: '\\\\wsl.localhost\\Ubuntu\\tmp\\repo',
+        wslDistro: 'Ubuntu',
+        env: offlineGitEnv(process.env, 'win32')
+      },
+      true,
+      true
+    )
+    expect(command.args.at(-1)).toMatch(/GIT_NO_REPLACE_OBJECTS=\S*1\S* .*merge-base/)
+  })
+
   it('pins the offline env in login-shell commands, after profiles run', () => {
     stubWin32Wsl()
     const env = offlineGitEnv({ ...process.env }, 'win32')
