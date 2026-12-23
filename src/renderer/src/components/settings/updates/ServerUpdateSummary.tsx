@@ -16,10 +16,11 @@ type SummaryPart = { id: string; text: string; count: number; destructive?: bool
 function serverSummaryParts(entries: RemoteServerUpdateEntry[], t: Translate): SummaryPart[] {
   const count = (phase: RemoteServerUpdateEntry['phase']): number =>
     entries.filter((entry) => entry.phase === phase).length
-  // "Ready" is what Update all runs, so a row held for terminals is not counted.
-  const available = entries.filter(
+  const offered = entries.filter(
     (entry) => entry.phase === 'available' && isRemoteServerBatchUpdatable(entry)
-  ).length
+  )
+  const deferred = offered.filter((entry) => entry.managedOverSsh && entry.error).length
+  const available = offered.length - deferred
   const failed = count('failed')
   const settled = entries.filter((entry) => entry.phase === 'current' || entry.phase === 'updated')
   // A newer server needs nothing from its own updater; this app is the one behind.
@@ -36,6 +37,14 @@ function serverSummaryParts(entries: RemoteServerUpdateEntry[], t: Translate): S
       count: failed,
       destructive: true,
       text: t('settings.about.servers.failedCount', '{{value0}} failed', { value0: failed })
+    },
+    {
+      id: 'deferred',
+      count: deferred,
+      text: t('statusBar.attention.wslUpdatesDeferred', '{{count}} updates deferred', {
+        count: deferred,
+        defaultValue_one: '{{count}} update deferred'
+      })
     },
     {
       id: 'available',

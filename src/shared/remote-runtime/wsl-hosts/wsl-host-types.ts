@@ -89,7 +89,8 @@ export type WslHostDeferredUpdate = {
   forceable: boolean
   /** The build the deferral was decided over; Update anyway is pinned to it. Absent from older mains. */
   incumbentVersion?: string | null
-  /** Its census counted zero running chats, so passing live terminals ends no chat turn. */
+  firstBlockingChatTitle?: string
+  /** Its census ruled out chat interruptions when passing live terminals. */
   countedNoChats?: true
   /** The incumbent server is proven stopped and could not restart; only a kept daemon may hold terminals (#52171). */
   incumbentStopped?: true

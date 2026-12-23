@@ -9,7 +9,7 @@ import {
   writeOrcadActivationRecord
 } from './orcad-activation-record-store'
 import { launchAndJudgeOrcadSlot } from './orcad-candidate-launch-verdict'
-import { recountLostInProcessCount } from './orcad-update-plan'
+import { refuseIncompleteRecount } from './orcad-update-plan'
 import {
   asksCandidateForLiveDaemons,
   awaitsCandidateDaemonProbe,
@@ -68,10 +68,16 @@ export async function activateInstalledOrcad(
   const notActivated = (
     code: string,
     reason: string,
-    extra: { startCheckFailed?: true; forceable?: true; liveTerminals?: number } = {}
+    extra: Pick<
+      Outcome,
+      'startCheckFailed' | 'forceable' | 'liveTerminals' | 'firstBlockingChatTitle'
+    > = {}
   ): Outcome => ({ outcome: 'installed-not-activated', fullVersion, code, reason, ...extra })
   const deferred = (defer: Extract<OrcadUpdatePlan, { action: 'defer' }>): Outcome =>
     notActivated(defer.code, defer.reason, {
+      ...(defer.firstBlockingChatTitle
+        ? { firstBlockingChatTitle: defer.firstBlockingChatTitle }
+        : {}),
       ...(defer.forceable ? { forceable: true as const } : {}),
       ...(defer.liveTerminals !== undefined ? { liveTerminals: defer.liveTerminals } : {})
     })
@@ -177,7 +183,7 @@ export async function activateInstalledOrcad(
       now: () => now().getTime(),
       refuse: (recounted) => {
         const plan =
-          recountLostInProcessCount(census, recounted) ?? planFor(recounted, hostDaemonProtocols)
+          refuseIncompleteRecount(census, recounted) ?? planFor(recounted, hostDaemonProtocols)
         return plan.action === 'defer' ? deferred(plan) : null
       },
       prepare: () => writeOrcadActivationTransaction(options, transaction),

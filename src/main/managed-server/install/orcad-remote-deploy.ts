@@ -90,6 +90,7 @@ export type OrcadDeployResult =
       /** Full force may pass this uncounted-census deferral once the candidate proves no daemon. */
       forceable?: true
       liveTerminals?: number
+      firstBlockingChatTitle?: string
     }
 
 export async function deployOrcad(

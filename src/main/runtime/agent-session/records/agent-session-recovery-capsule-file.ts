@@ -55,6 +55,14 @@ export async function publishRecoveryCapsuleState(
   now: number,
   dismissedAt: number | undefined
 ): Promise<void> {
+  await writeRecoveryFileDurable(filePath, serializeRecoveryCapsule(records, now, dismissedAt))
+}
+
+export function serializeRecoveryCapsule(
+  records: Pick<RecoveryCapsuleState, 'entries' | 'failed'>,
+  now: number,
+  dismissedAt: number | undefined
+): string {
   const { entries, failed } = normalizeState(records, now)
   const { serialized } = stringifyJsonWithinByteLimit(
     {
@@ -78,7 +86,7 @@ export async function publishRecoveryCapsuleState(
     },
     MAX_CAPSULE_BYTES
   )
-  await writeRecoveryFileDurable(filePath, serialized)
+  return serialized
 }
 
 // Serialize same-capsule calls ahead of the cross-process file lock so reads and writes never self-contend.

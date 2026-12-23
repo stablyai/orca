@@ -52,6 +52,18 @@ async function fileFailure(overrides: Partial<AgentSessionResumeFailureInput> = 
 }
 
 describe('durable restart offers', () => {
+  it('previews automatic recovery without publishing, replacing a reservation or ignoring unreadable state', async () => {
+    expect(await capsule.canRecordForAutomaticContinuation([marker()], NOW)).toBe(true)
+    expect(await capsule.list(NOW)).toEqual([])
+    await capsule.record([marker()], NOW)
+    await capsule.beginResume([SESSION], 'operation-a', NOW)
+    const next = marker({ recordedAt: NOW + 1, teardownId: 'next' })
+    expect(await capsule.canRecordForAutomaticContinuation([next], NOW + 1)).toBe(false)
+    await writeFile(filePath, 'broken')
+    expect(await capsule.canRecordForAutomaticContinuation([next], NOW + 1)).toBe(false)
+    expect(await readFile(filePath, 'utf8')).toBe('broken')
+  })
+
   it('stores a crash offer in the shape released builds read, and reads it back as a crash', async () => {
     await capsule.record([marker({ trigger: 'crash', teardownId: 'crash:runtime-1' })], NOW)
 

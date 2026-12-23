@@ -27,6 +27,7 @@ export type OrcadManagedDeferral = {
   forceable?: boolean
   /** Counted live terminals Update anyway carries across; absent when uncounted. */
   liveTerminals?: number
+  firstBlockingChatTitle?: string
 }
 
 /** The one deferral Update anyway may pass: counted terminals the daemon carries across. */
@@ -38,7 +39,7 @@ const ORCAD_UPDATE_UNCOUNTED_TERMINALS_CODES: ReadonlySet<string> = new Set([
   'orcad_update_daemon_protocol_unverifiable'
 ])
 
-/** Chats run inside the server, so a restart ends their turns; only a confirmed full force passes. */
+/** The host reported chats it could not safely carry through this restart. */
 export const ORCAD_UPDATE_CHATS_RUNNING_CODE = 'orcad_update_chats_running'
 /** The server did not count its chats (older builds don't), so passing live terminals may end some. */
 export const ORCAD_UPDATE_CHATS_UNCOUNTED_CODE = 'orcad_update_chats_uncounted'

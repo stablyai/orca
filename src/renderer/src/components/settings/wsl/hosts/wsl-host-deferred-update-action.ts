@@ -106,7 +106,7 @@ export function wslHostDeferredUpdateLine(
   )
   const why = deferred.incumbentStopped
     ? stoppedServerLine(deferred, t)
-    : managedServerOutcomeLabel({ outcome: 'deferred', code: deferred.code }, t)
+    : managedServerOutcomeLabel({ ...deferred, outcome: 'deferred' }, t)
   return `${version} ${why}`
 }
 

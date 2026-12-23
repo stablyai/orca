@@ -1,6 +1,8 @@
 import { defineFixture, type ComponentFixture } from '../../../component-fixtures/component-fixture'
 import { updaterCodedMessage } from '../../../../../shared/updater/updater-failure-copy'
 import type { RemoteServerUpdateEntry } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import { ORCAD_UPDATE_CHATS_RUNNING_CODE } from '../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { managedServerOutcomeLabel } from '../runtime-environments/managed-servers/managed-server-copy'
 import { useAppStore } from '@/store'
 import {
   CARD_340_FRAME,
@@ -264,6 +266,24 @@ export const serversFailed = serversIn(
   false
 )
 export const serversFailedNarrow = narrow(serversFailed)
+export const chatDeferred = serversIn(
+  new Map([
+    [
+      'env-1',
+      server('env-1', 'build-box', 'available', '1.4.270-reboot.abcdef123456', {
+        managedOverSsh: true,
+        targetVersion: NEXT,
+        error: managedServerOutcomeLabel({
+          outcome: 'deferred',
+          code: ORCAD_UPDATE_CHATS_RUNNING_CODE,
+          firstBlockingChatTitle: 'Review the release checklist'
+        })
+      })
+    ]
+  ]),
+  false
+)
+export const chatDeferredNarrow = narrow(chatDeferred)
 export const serversDone = serversIn(
   new Map(
     [...UPDATING_SERVERS.values()].map((entry) => [

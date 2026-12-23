@@ -21,7 +21,10 @@ import { wslHostStatusDetailMessage } from '../../../sidebar/host-admission/wsl/
 import { Button } from '../../../ui/button'
 import { DropdownMenuItem } from '../../../ui/dropdown-menu'
 import { ConfirmStrip } from '../../runtime-environments/managed-servers/managed-server-row-content'
-import { isOrcadUncountedTerminalsDeferral } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import {
+  isOrcadUncountedTerminalsDeferral,
+  isOrcadUpdateChatsDeferral
+} from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { ServerListRow, ServerRowChip, type ServerRowStatus } from '../../host-rows/ServerListRow'
 import { WslMoveOrchestratorStatusLine } from '../../../wsl-move/WslMoveOrchestratorStatusLine'
 import { hasOpenWslMoveNewDistroProjects } from '../../../wsl-move/WslMoveNotFoundLine'
@@ -166,7 +169,11 @@ export function WslHostRow({
       icon={<TerminalSquare className="size-4" />}
       chips={<ServerRowChip>{t('auto.components.settings.wslHosts.chip', 'WSL')}</ServerRowChip>}
       meta={
-        <span className="truncate">
+        <span
+          className={
+            deferred && isOrcadUpdateChatsDeferral(deferred.code) ? 'wrap-anywhere' : 'truncate'
+          }
+        >
           {notWslHost
             ? t(
                 'auto.components.settings.wslHosts.notStartedAsWslHost',

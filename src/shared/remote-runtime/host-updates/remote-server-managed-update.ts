@@ -1,4 +1,5 @@
 import {
+  isOrcadUpdateChatsDeferral,
   orcadManagedStatusOffersUpdate,
   orcadUpdateAnywayConfirmation
 } from '../orcad-lifecycle/orcad-managed-runtime'
@@ -112,7 +113,7 @@ export async function runManagedRemoteServerUpdate(
     return finish(
       held ?? {
         ...restarting,
-        phase: 'failed',
+        phase: isOrcadUpdateChatsDeferral(result.code) ? 'available' : 'failed',
         error: transport.describeManagedOutcome?.(result, false) ?? result.reason
       }
     )

@@ -19,8 +19,11 @@ export const OrcadTerminalCensusSchema = lazyZodSchema(() =>
     inProcessSessions: CountSchema.optional(),
     /** Of liveSessions, kept chats with work still owned by a daemon. */
     liveRelays: CountSchema.optional(),
-    /** Native chats with a live provider, which a stop ends; absent on older hosts, so unknown. */
+    /** All loaded or starting chats, including those kept by a daemon. */
     chatSessions: CountSchema.optional(),
+    /** Explicit update only. A failed assessment is unknown, never an idle host. */
+    updateBlockingChats: CountSchema.optional(),
+    firstBlockingChatTitle: z.string().optional(),
     /** Admission-fence expiry, epoch ms; 0 means reopened. Absence never proves older servers fenced admission. */
     admissionClosedUntil: z.number().finite().nonnegative().optional()
   })
@@ -33,6 +36,10 @@ export type OrcadTerminalCensus = z.infer<typeof OrcadTerminalCensusSchema> & {
   unansweredBecause?: string
   /** Client-side, never on the wire: the incumbent orcad is proven not running, so it runs no terminals itself. */
   incumbentStopped?: true
+}
+
+export function orcadUpdateChatBlockers(census: OrcadTerminalCensus): number | null | undefined {
+  return census.updateBlockingChats === undefined ? census.chatSessions : census.updateBlockingChats
 }
 
 export function countOrcadTerminals(census: OrcadTerminalCensus): number | null {
@@ -82,6 +89,8 @@ export const OrcadTerminalCensusParamsSchema = lazyZodSchema(() =>
     admissionFenceId: z.uuid().optional(),
     /** Before restart, release unused finished automation terminals; older servers ignore this optional request. */
     releaseFinishedAutomationTerminals: z.literal(true).optional(),
+    /** Preview chat safety first, then release idle providers only under the final admission fence. */
+    assessChatRestart: z.literal(true).optional(),
     /** Fence new terminals before the final census/stop; 0 reopens. Older servers ignore this optional request. */
     closeAdmissionForMs: z
       .number()

@@ -9,6 +9,23 @@ afterEach(() => {
 })
 
 describe('TerminalUpdateAdmission unified paths', () => {
+  it('never authorizes a stop under a different or expired fence', async () => {
+    let now = 1_000
+    const admission = new TerminalUpdateAdmission(undefined, () => now)
+    const deadline = admission.close(60_000, 'owner')
+    const conflicted = await admission.closeAndCount({ durationMs: 60_000 }, async () => {
+      throw new Error('must not release idle chats under another stop’s fence')
+    })
+    expect(conflicted.settled).toBe(false)
+    expect(admission.ownsFence('owner', deadline)).toBe(true)
+    now = deadline
+    const expired = await admission.closeAndCount({ durationMs: 60_000 }, async () => {
+      now += 60_000
+      return 0
+    })
+    expect(expired.settled).toBe(false)
+  })
+
   it.each(['timed', 'lease', 'exit'] as const)(
     'queries only the one named session while closed via %s',
     async (closeKind) => {

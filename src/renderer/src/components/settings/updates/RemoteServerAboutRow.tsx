@@ -103,10 +103,11 @@ export function RemoteServerAboutRow({
   const errorId = useId()
   const failed = entry.phase === 'failed'
   const help = getRemoteServerEntryHelp(entry, t)
+  const actionHelp = failed || (entry.phase === 'available' && entry.managedOverSsh) ? help : null
   const version = getRemoteServerVersionDescription(entry, t)
   // Manual and restarting help are long sentences; the status on the right already says it.
   const sub =
-    help && entry.phase !== 'manual' && entry.phase !== 'restarting' && !failed
+    help && entry.phase !== 'manual' && entry.phase !== 'restarting' && !actionHelp
       ? `${version} · ${help}`
       : version
   const progress =
@@ -168,12 +169,19 @@ export function RemoteServerAboutRow({
       </div>
       <div className="col-start-2 row-start-2 min-w-0 @max-xs/about-servers:col-end-4">
         {subtitle}
-        {failed && help ? (
-          <span id={errorId} className="sr-only">
-            {help}
-          </span>
-        ) : null}
       </div>
+      {actionHelp ? (
+        <span
+          id={errorId}
+          className={
+            failed
+              ? 'sr-only'
+              : 'col-start-2 col-end-4 row-start-3 wrap-anywhere text-settings-detail text-muted-foreground'
+          }
+        >
+          {actionHelp}
+        </span>
+      ) : null}
       <div className="col-start-3 row-start-1 row-end-3 flex justify-end @max-xs/about-servers:row-end-2">
         {entry.phase === 'available' || failed ? (
           <ServerRestartButton
@@ -198,7 +206,7 @@ export function RemoteServerAboutRow({
                     `${t('auto.components.settings.managedServers.row.updateAnyway', 'Update anyway')} ${entry.name}`
                   : t('settings.about.servers.updateOne', 'Update {{name}}', { name: entry.name })
             }
-            describedBy={failed && help ? errorId : undefined}
+            describedBy={actionHelp ? errorId : undefined}
             onArm={onArm}
             onDisarm={onDisarm}
             onConfirm={onConfirm}

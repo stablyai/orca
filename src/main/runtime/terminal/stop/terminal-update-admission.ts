@@ -161,11 +161,20 @@ export class TerminalUpdateAdmission {
   /** Closes admission, waits for pre-close spawns to settle, then runs `count`. */
   async closeAndCount<T>(
     mode: { durationMs: number; fenceId?: string } | { lease: true; signal?: AbortSignal },
-    count: () => Promise<T>
+    count: (stillFenced: () => boolean) => Promise<T>
   ) {
     const signal = 'lease' in mode ? mode.signal : undefined
     signal?.throwIfAborted()
     const closedUntil = 'lease' in mode ? 0 : this.close(mode.durationMs, mode.fenceId)
+    const lostFence = () =>
+      'durationMs' in mode &&
+      mode.durationMs > 0 &&
+      (closedUntil <= this.now() ||
+        this.closedUntilMs !== closedUntil ||
+        this.fenceId !== mode.fenceId)
+    if (lostFence()) {
+      return { settled: false as const, closedUntil }
+    }
     const release = 'lease' in mode ? this.acquireCloseLease() : () => {}
     try {
       if (
@@ -176,7 +185,13 @@ export class TerminalUpdateAdmission {
         return { settled: false as const, closedUntil }
       }
       signal?.throwIfAborted()
-      return { settled: true as const, value: await count(), closedUntil, release }
+      if (lostFence()) {
+        return { settled: false as const, closedUntil }
+      }
+      const value = await count(() => 'lease' in mode || (mode.durationMs > 0 && !lostFence()))
+      return lostFence()
+        ? { settled: false as const, closedUntil }
+        : { settled: true as const, value, closedUntil, release }
     } catch (error) {
       release()
       throw error
