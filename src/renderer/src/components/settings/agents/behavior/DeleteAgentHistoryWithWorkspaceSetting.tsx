@@ -27,6 +27,7 @@ import { useCodexHistoryDiskUsage } from './use-codex-history-disk-usage'
 import { useOrcaChatHistoryDiskUsage } from './use-orca-chat-history-disk-usage'
 import { matchesSettingsSearch } from '../../search/settings-search'
 import { appStoreActions } from '@/store/actions'
+import { DeleteIdleOrcaChatsSetting } from './DeleteIdleOrcaChatsSetting'
 
 type HistorySettingProps = { hostScope: SettingsHostScope; settings: GlobalSettings }
 
@@ -37,6 +38,7 @@ export function DeleteAgentHistoryWithWorkspaceSetting(
   return (
     <>
       <DeleteOrcaChatsSwitch {...props} />
+      <DeleteIdleOrcaChatsSetting {...props} />
       <DeleteCliHistorySwitch {...props} />
     </>
   )

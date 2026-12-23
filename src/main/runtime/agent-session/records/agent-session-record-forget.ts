@@ -38,7 +38,7 @@ export function forgetIdleAgentSessionRecord(
     !agentSessionExecutionLocationsEqual(record.location, forget.location) ||
     !agentSessionLeaseIsReleased(record.lease) ||
     record.lastTurn?.state === 'open' ||
-    agentSessionRecordLastUsedAt(record) > forget.idleBefore ||
+    Math.max(agentSessionRecordLastUsedAt(record), record.reopenedAt ?? 0) > forget.idleBefore ||
     (successor !== null && (state.records.has(successor) || state.unreadableRecords.has(successor)))
   ) {
     return false

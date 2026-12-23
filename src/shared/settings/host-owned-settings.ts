@@ -16,6 +16,7 @@ import { PausedAccountsSchema } from './paused-accounts'
 import { HOST_SETTINGS_WRITABLE_WHEN_REPORTED } from './host-setting-write-compatibility'
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
 import * as promptSuggestionsHost from '../native-chat/prompt-suggestions/prompt-suggestion-predictor-schema'
+import { DELETE_IDLE_ORCA_CHATS_NEVER } from './workspace-chat-history-settings'
 import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../orchestration/workers/nested-worker-depth'
 import {
   DEFAULT_TERMINAL_THEME_DARK,
@@ -152,6 +153,7 @@ const HostOwnedSettingsSchema = z.object({
   deleteChatHistoryWithWorkspace: z.boolean(),
   deleteOrcaChatsWithWorkspace: z.boolean(),
   deleteAgentTranscriptsWithWorkspace: z.boolean(),
+  deleteIdleOrcaChatsAfterDays: z.number().int().min(0),
   nativeChatAutoName: z.boolean(),
   nativeChatResumeWorkOnRestart: z.boolean(),
   antigravityChatNaming: z.boolean(),
@@ -205,6 +207,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   deleteChatHistoryWithWorkspace: false,
   deleteOrcaChatsWithWorkspace: false,
   deleteAgentTranscriptsWithWorkspace: false,
+  deleteIdleOrcaChatsAfterDays: DELETE_IDLE_ORCA_CHATS_NEVER,
   nativeChatAutoName: true,
   nativeChatResumeWorkOnRestart: false,
   antigravityChatNaming: false,

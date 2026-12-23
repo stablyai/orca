@@ -109,6 +109,16 @@ export type OrcaChatDeletionObserver = {
   settled: (sessionId: string, deleted: boolean | null) => void
 }
 
+export type ForgetHostNativeChatsOptions = {
+  observer?: OrcaChatDeletionObserver
+  /** Cutoff passed to `forgetIdleChat`; defaults to the deleted-workspace 1-hour grace window. */
+  idleBefore?: () => number
+  /** Re-checks inside the conversation lane that the chat is still explicitly closed. */
+  requireExplicitlyClosed?: boolean
+  budgetEndsAt?: number
+  signal?: AbortSignal
+}
+
 /**
  * Each chat is deleted in its conversation lane, so no open or start can race it. `shouldForget`
  * runs before the lane and again there after any conversion of the chat, right before the store
@@ -117,10 +127,25 @@ export type OrcaChatDeletionObserver = {
 export async function forgetHostNativeChats(
   chats: readonly AgentSessionRecord[],
   shouldForget: (chat: AgentSessionRecord) => Promise<boolean>,
-  observer?: OrcaChatDeletionObserver
+  observerOrOptions?: OrcaChatDeletionObserver | ForgetHostNativeChatsOptions
 ): Promise<ChatHistorySweepResult> {
+  const options: ForgetHostNativeChatsOptions =
+    observerOrOptions && 'started' in observerOrOptions
+      ? { observer: observerOrOptions }
+      : (observerOrOptions ?? {})
+  const { observer, requireExplicitlyClosed, budgetEndsAt, signal } = options
   const result: ChatHistorySweepResult = { deleted: 0, failed: 0, freedBytes: 0 }
-  for (const chat of [...chats].sort((left, right) => right.createdAt - left.createdAt)) {
+  const sorted = [...chats].sort(
+    (left, right) =>
+      right.createdAt - left.createdAt || right.sessionId.localeCompare(left.sessionId)
+  )
+  for (let index = 0; index < sorted.length; index += 1) {
+    signal?.throwIfAborted()
+    if (index > 0 && budgetEndsAt !== undefined && performance.now() >= budgetEndsAt) {
+      result.resumeAfter = sorted[index - 1].sessionId
+      return result
+    }
+    const chat = sorted[index]
     if (!(await shouldForget(chat))) {
       continue
     }
@@ -134,14 +159,24 @@ export async function forgetHostNativeChats(
       forgotten = await host.serialize(sessionId, async () => {
         // Any history read opens the conversation, so an open one may be on screen. A worker that
         // still owes a dispatch is settled through its record, so it stays until that is done.
-        if (host.hasSession(sessionId) || host.deps.hasOpenDispatch?.(chat)) {
+        if (
+          host.hasSession(sessionId) ||
+          host.deps.hasOpenDispatch?.(chat) ||
+          (requireExplicitlyClosed &&
+            (!host.deps.store.isSessionExplicitlyClosed(sessionId) ||
+              host.deps.teammateListsChat?.(sessionId, location.workspaceId) === true))
+        ) {
           return false
         }
         const tabShown = host.isSessionTabVisible(sessionId)
         let deleted: boolean | 'uncopied'
         try {
           deleted = await host.deps.store.forgetIdleChat(
-            { sessionId, location, idleBefore: Date.now() - WORKSPACE_CLEANUP_RULE_GRACE_MS },
+            {
+              sessionId,
+              location,
+              idleBefore: options.idleBefore?.() ?? Date.now() - WORKSPACE_CLEANUP_RULE_GRACE_MS
+            },
             () => shouldForget(chat),
             observer ? () => observer.started(sessionId) : undefined
           )

@@ -1,4 +1,16 @@
-/** What workspace cleanup deletes once a workspace's folder is gone. Absent means off for each. */
+const DAY_MS = 24 * 60 * 60 * 1000
+
+export const DELETE_IDLE_ORCA_CHATS_NEVER = 0
+export const DELETE_IDLE_ORCA_CHATS_DAY_CHOICES: readonly number[] = [
+  DELETE_IDLE_ORCA_CHATS_NEVER,
+  7,
+  14,
+  30,
+  60,
+  90
+]
+
+/** What workspace cleanup deletes once a workspace's folder is gone, plus opt-in idle Orca chat retention. Absent means off for each. */
 export type WorkspaceChatHistorySettings = {
   /** Orca's own chats; seeded on only for new profiles, so existing users keep their choice. */
   deleteOrcaChatsWithWorkspace?: boolean
@@ -6,6 +18,26 @@ export type WorkspaceChatHistorySettings = {
   deleteAgentTranscriptsWithWorkspace?: boolean
   /** The older combined switch, which older builds and hosts read: kept true only while both are on. */
   deleteChatHistoryWithWorkspace?: boolean
+  /** Days a closed Orca chat stays idle in a live workspace before Orca deletes it; 0 never deletes it. */
+  deleteIdleOrcaChatsAfterDays?: number
+}
+
+/** Saved retention days, or 0 (never) when absent or unusable; persisted settings are untrusted. */
+export function deleteIdleOrcaChatsAfterDays(
+  settings: { readonly deleteIdleOrcaChatsAfterDays?: unknown } | null | undefined
+): number {
+  const days = settings?.deleteIdleOrcaChatsAfterDays
+  return typeof days === 'number' && Number.isInteger(days) && days > 0
+    ? days
+    : DELETE_IDLE_ORCA_CHATS_NEVER
+}
+
+/** Idle window before Orca deletes a closed native chat in a live workspace; null never deletes it. */
+export function deleteIdleOrcaChatsAfterMs(
+  settings: { readonly deleteIdleOrcaChatsAfterDays?: unknown } | null | undefined
+): number | null {
+  const days = deleteIdleOrcaChatsAfterDays(settings)
+  return days === DELETE_IDLE_ORCA_CHATS_NEVER ? null : days * DAY_MS
 }
 
 /**

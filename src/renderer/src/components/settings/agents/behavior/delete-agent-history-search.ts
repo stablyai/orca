@@ -31,3 +31,15 @@ export const getDeleteOrcaChatsSearchEntry = createLocalizedCatalog(() => ({
   ),
   keywords: getDeleteAgentHistorySearchEntry().keywords
 }))
+
+export const getDeleteIdleOrcaChatsSearchEntry = createLocalizedCatalog(() => ({
+  title: translate(
+    'components.settings.agents.deleteHistoryWithWorkspace.idleOrcaTitle',
+    'Delete closed Orca chats after'
+  ),
+  description: translate(
+    'components.settings.agents.deleteHistoryWithWorkspace.idleOrcaDescription',
+    'Permanently delete closed Orca chats after they sit idle, including in current workspaces. Open tabs, background chats, and bot Home chats are kept.'
+  ),
+  keywords: getDeleteAgentHistorySearchEntry().keywords
+}))

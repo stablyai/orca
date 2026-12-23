@@ -34,16 +34,21 @@ import {
   logChatHistorySweepSummary,
   type ChatHistorySweepSummary
 } from './chat-history-sweep-summary'
+import type { IdleNativeChatCursor } from './idle-native-chats'
 
 export type ChatHistorySweepParts = {
   transcripts: ChatHistorySweepResult
   orcaChats: ChatHistorySweepResult
   resumeAfter?: string
+  idleResumeAfter?: IdleNativeChatCursor
   notScanned?: true
   telemetry?: ChatHistoryCleanupTelemetry
 }
 export type ChatHistorySweepOptions = Pick<ChatHistorySweepDeps, 'resumeAfter' | 'budgetEndsAt'> & {
   orcaChatDeletion?: OrcaChatDeletionObserver
+  idleResumeAfter?: IdleNativeChatCursor
+  /** Skips live-workspace idle retention (used by deleted-workspace-only backfill). */
+  skipIdleRetention?: boolean
 }
 export type ChatHistoryTarget = Pick<AiVaultSession, 'agent' | 'filePath'>
 
