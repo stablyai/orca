@@ -7,6 +7,7 @@ import {
 } from '../../shared/runtime/bun-compiled-executable'
 
 declare const __ORCA_BUNDLED_AOT_WORKERS__: boolean | undefined
+declare const __ORCA_DESKTOP_AOT_CORE_WORKERS__: Readonly<Record<string, string>> | undefined
 
 /** Repo-relative `.js` paths bundled into desktop `orca-runtime` beside `Bun.main`. */
 export const BUNDLED_BUN_AOT_WORKER_ENTRIES: Readonly<Record<string, string>> = {
@@ -22,7 +23,11 @@ export const BUNDLED_BUN_AOT_WORKER_ENTRIES: Readonly<Record<string, string>> = 
   'workspace-space-scan-worker-entry.js':
     'src/main/workspaces/space-analysis/workspace-space-scan-worker-entry.js',
   'claude-conversation-fork-worker-entry.js':
-    'src/main/claude/transcripts/claude-conversation-fork-worker-entry.js'
+    'src/main/claude/transcripts/claude-conversation-fork-worker-entry.js',
+  // Only the dev `--core` build defines these; the shipped runtime does not contain the core.
+  ...(typeof __ORCA_DESKTOP_AOT_CORE_WORKERS__ === 'object'
+    ? __ORCA_DESKTOP_AOT_CORE_WORKERS__
+    : {})
 }
 
 function readBunMain(): string | undefined {
