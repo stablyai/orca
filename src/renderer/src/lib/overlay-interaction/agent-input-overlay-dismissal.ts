@@ -1,14 +1,15 @@
 import { isAgentInputMovingFocus } from '@/components/browser-pane/host-guest/input/agent-input-focus-guard'
 
-/** Agent browser input borrows focus and returns it; an open overlay must not read that as the user leaving. */
+/** Agent browser input borrows focus and returns it; an open overlay and its owner must not read that as the user leaving. */
 export function ignoreAgentInputFocusOutside<E extends Event>(
   handler?: (event: E) => void
 ): (event: E) => void {
   return (event) => {
-    handler?.(event)
-    if (isAgentInputMovingFocus()) {
+    if (event.type === 'dismissableLayer.focusOutside' && isAgentInputMovingFocus()) {
       event.preventDefault()
+      return
     }
+    handler?.(event)
   }
 }
 

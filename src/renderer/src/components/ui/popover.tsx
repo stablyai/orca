@@ -232,6 +232,7 @@ function PopoverContent({
                 handleOverlayCloseAutoFocus(event, props.onCloseAutoFocus)
               }
               onFocusOutside={ignoreAgentInputFocusOutside(props.onFocusOutside)}
+              onInteractOutside={ignoreAgentInputFocusOutside(props.onInteractOutside)}
               onEscapeKeyDown={(event) => handleImeOverlayEscape(event, props.onEscapeKeyDown)}
             />
           </PopoverLayerContext>
