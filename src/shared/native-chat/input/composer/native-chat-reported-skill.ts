@@ -1,8 +1,13 @@
 import type { DiscoveredSkill } from '../../../skills/discovery/skills'
 import type { NativeChatSessionSkill } from '../commands/native-chat-slash-commands'
 import type { NativeChatPickerItem } from './native-chat-picker-items'
-import { isSafeDisplayText, stripUnsafeDisplayCharacters } from '../../../text/display-text-safety'
+import {
+  isSafeDisplayText,
+  stripUnsafeDisplayCharacters,
+  toSafeDisplayLine
+} from '../../../text/display-text-safety'
 import { sliceAtCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
+import { boundPickerText, PICKER_DISPLAY_NAME_MAX_CHARS } from './bound-picker-text'
 
 export function locatedPickerSkill(
   skill: NativeChatSessionSkill,
@@ -38,8 +43,8 @@ type ReportedSkillCopy = Pick<
 /** A provider display name, bounded for the row; the token keeps inserting the technical name. */
 function displayNameCopy(displayName: string | undefined, name: string): { displayName?: string } {
   const display = displayName
-    ? sliceAtCodeUnitLimit(stripUnsafeDisplayCharacters(displayName), 120)
-    : ''
+    ? boundPickerText(toSafeDisplayLine(displayName), PICKER_DISPLAY_NAME_MAX_CHARS)
+    : undefined
   return display && display !== name ? { displayName: display } : {}
 }
 

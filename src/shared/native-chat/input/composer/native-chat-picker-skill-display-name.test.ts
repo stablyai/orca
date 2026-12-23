@@ -67,10 +67,35 @@ describe('skill picker display names', () => {
       })
     }
   })
+
+  it('falls back to the technical token when the display name has nothing to show', () => {
+    const [item] = buildNativeChatPickerItems([], [], '', '$', [
+      { name: 'plain', path: '/w/skills/plain/SKILL.md', displayName: ' \u200b \n' }
+    ])
+    expect(item).not.toHaveProperty('displayName')
+  })
+
+  it('prefers an exact technical name over an equal display name', () => {
+    const items = buildNativeChatPickerItems([], [], 'review', '$', [
+      { name: 'audit', path: '/w/skills/audit/SKILL.md', displayName: 'Review' },
+      { name: 'review', path: '/w/skills/review/SKILL.md' }
+    ])
+    expect(items.map((item) => item.token)).toEqual(['$review', '$audit'])
+  })
+
+  it.each([
+    ['$我的|提交 now', '$my-svn-commit now'],
+    ['$my-svn|-commit请检查', '$my-svn-commit 请检查'],
+    ['$我的|请检查', '$my-svn-commit 请检查']
+  ])('replaces only the typed name around the caret in %s', (text, draft) => {
+    const caret = text.indexOf('|')
+    const [item] = itemsForDraft(text.slice(0, caret))
+    expect(applyPickerSuggestion(text.replace('|', ''), caret, item!).draft).toBe(draft)
+  })
 })
 
 describe('matchSkillSigil shell forms', () => {
-  it.each(['$HOME', '$5', '$(pwd)', '$?'])('keeps %s closed', (draft) => {
+  it.each(['$HOME', '$HOME目录', '$5', '$(pwd)', '$?'])('keeps %s closed', (draft) => {
     expect(autocomplete(draft)).toEqual({ mode: 'none' })
   })
 })
