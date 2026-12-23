@@ -17,6 +17,7 @@ import {
 } from '../../shared/bots/bot-item-ask'
 import { botItemEventId, parseBotItemEventId, type BotItemActor } from '../../shared/bots/bot-items'
 import { BotItemError } from './bot-item-error'
+import type { BotItemBotActor, BotItemSetInput } from './bot-items-input'
 import { eventRecordOf, eventViewOf, optionalInteger } from './bot-items-rows'
 
 /** The pairing rules a kept ask was worked out by; bump it with any change to what
@@ -99,15 +100,36 @@ function itemEventRecords(db: SyncDatabase, uid: string, upToId?: number) {
   return rows.map(eventRecordOf)
 }
 
-/** `ask` led by the waiting ask's unanswered questions, as they were asked; one it asks again is asked once. */
-export function askWithUnanswered(db: SyncDatabase, uid: string, ask: BotItemAsk): BotItemAsk {
+/** `ask` led by the waiting ask's unanswered questions, as they were asked; one it asks again is asked
+ *  once. Refused unless both asks show, and take their answers, in the same place. */
+export function askWithUnanswered(
+  db: SyncDatabase,
+  uid: string,
+  ask: BotItemAsk,
+  place: Pick<BotItemSetInput, 'askedInConversation' | 'suppressSlackOriginCard'>,
+  actor: BotItemBotActor
+): BotItemAsk {
   const events = itemEventRecords(db, uid).map(eventViewOf)
   const waiting = botItemWaitingAsk({ status: 'working' }, events)
-  const earlier = botItemAskOf(events.find((event) => event.id === waiting?.askId)?.data ?? {})
+  const earlier = events.find((event) => event.id === waiting?.askId)
   const asked = new Set(ask.questions.map((question) => question.prompt))
-  const kept = (earlier?.questions ?? []).filter(
+  const kept = (botItemAskOf(earlier?.data ?? {})?.questions ?? []).filter(
     (question, index) => waiting?.answers[index] === null && !asked.has(question.prompt)
   )
+  if (!earlier || kept.length === 0) {
+    return ask
+  }
+  const samePlace =
+    earlier.actor.kind === 'bot' &&
+    earlier.actor.chatId === actor.chatId &&
+    !earlier.data.askedInConversation === !place.askedInConversation &&
+    !earlier.data.suppressSlackOriginCard === !place.suppressSlackOriginCard
+  if (!samePlace) {
+    throw new BotItemError(
+      'invalid_argument',
+      'The unanswered questions were not asked in the same place (another chat or conversation, or privately). Nothing was changed. Ask from the chat and conversation that asked them, or ask again the ones that still matter without --keep-unanswered.'
+    )
+  }
   const questions = [...kept, ...ask.questions]
   if (questions.length > BOT_ITEM_ASK_LIMITS.questions) {
     throw new BotItemError(

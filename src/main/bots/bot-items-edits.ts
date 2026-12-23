@@ -133,7 +133,7 @@ export class BotItemsEdits extends BotItemsReads {
     const images = changes.images?.length ? { images: changes.images } : {}
     const ask =
       changes.ask && changes.keepUnanswered
-        ? askWithUnanswered(this.db, uid, changes.ask)
+        ? askWithUnanswered(this.db, uid, changes.ask, changes, actor)
         : changes.ask
     const commentData =
       commentText !== undefined || ask

@@ -141,24 +141,60 @@ it('carries the unanswered questions, as asked, into a later set that keeps them
   store.set(uid, { status: 'needs_you', ask: { questions: [hosts, go] } }, AGENT, NOW)
   const first = store.get(uid)!.questionEvent!
   comment(`${HOSTS} → Yes`, first)
-  const askMergeToo = () =>
+  const askToo = (question: typeof merge) =>
     store.set(
       uid,
-      { status: 'needs_you', ask: { questions: [merge] }, keepUnanswered: true },
+      { status: 'needs_you', ask: { questions: [question] }, keepUnanswered: true },
       AGENT,
       NOW
     )
-  askMergeToo()
+  askToo(merge)
   expect(lastComment().data.ask).toEqual({ questions: [go, merge] })
   const second = store.get(uid)!.questionEvent!
   comment(`${GO} → Wait`, second)
   expect(view().replyingTo).toMatchObject({ eventId: botItemEventId(second), line: MERGE })
   // Asked again in the later set, a question is asked once, by its new options.
-  askMergeToo()
-  expect(lastComment().data.ask).toEqual({ questions: [merge] })
+  const mergeAgain = { prompt: MERGE, options: [{ label: 'Merge now' }] }
+  askToo(mergeAgain)
+  expect(lastComment().data.ask).toEqual({ questions: [mergeAgain] })
   // Without the flag a later set still replaces it.
   ask([HOSTS])
   expect(lastComment().data.ask).toMatchObject({ questions: [{ prompt: HOSTS }] })
+})
+
+const asks = (prompt: string) => ({
+  status: 'needs_you' as const,
+  ask: { questions: [{ prompt, options: [] }] }
+})
+const IN_THREAD = { askedInConversation: 'thread' }
+const PRIVATE = { suppressSlackOriginCard: true as const }
+
+// Kept there, a private question could show in Slack, or an answer miss the thread that asked.
+it.each([
+  ['privately', PRIVATE, AGENT, {}],
+  ['openly, the new ones privately', {}, AGENT, PRIVATE],
+  ['in a conversation', IN_THREAD, AGENT, {}],
+  ['outside the conversation', {}, AGENT, IN_THREAD],
+  ['from another chat', {}, { ...AGENT, chatId: 'other' }, {}]
+])('writes nothing when the unanswered questions were asked %s', (_, first, asker, next) => {
+  const { store, uid } = item()
+  store.set(uid, { ...asks(HOSTS), ...first }, asker, NOW)
+  const before = store.events(uid, 0, 200)
+  const later = { ...asks(GO), ...next, title: 'New title', keepUnanswered: true }
+  expect(() => store.set(uid, later, AGENT, NOW)).toThrow(/not asked in the same place/)
+  expect(store.events(uid, 0, 200)).toEqual(before)
+  expect(store.get(uid)?.title).toBe('Ship it')
+})
+
+it('keeps questions within one conversation, also after a /clear gave it a new session', () => {
+  const { store, uid, lastComment } = item()
+  store.set(uid, { ...asks(HOSTS), ...IN_THREAD }, AGENT, NOW)
+  const cleared = { askedInConversation: 'thread-after-clear' }
+  store.set(uid, { ...asks(GO), ...cleared, keepUnanswered: true }, AGENT, NOW)
+  expect(lastComment().data).toMatchObject({
+    ...cleared,
+    ask: { questions: [{ prompt: HOSTS }, { prompt: GO }] }
+  })
 })
 
 it('writes nothing when the unanswered and the new questions together pass the limit', () => {
