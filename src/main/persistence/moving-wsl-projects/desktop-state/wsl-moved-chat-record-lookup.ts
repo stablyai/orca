@@ -152,39 +152,57 @@ export function rowlessWslMovedProjectForWorkspace(
   return distro?.toLowerCase() === project.distro.toLowerCase() ? project : null
 }
 
+/** A moved chat's old folder as it was opened, and on the share a drive letter in it named then. */
+export function wslMovedChatSource(
+  workspaceId: string
+): { path: string | null; sharePath: string | null; drives: readonly WslMappedDrive[] } | null {
+  const ref = wslMoveProjectRefForWorkspace(workspaceId)
+  const project = ref ? recordedWslMovedProject(ref) : null
+  if (!ref || !(project || wslMoveHostDistro(ref))) {
+    return null
+  }
+  const id = 'repoId' in ref ? ref.repoId : ref.folderWorkspaceId
+  const path =
+    'repoId' in ref
+      ? (splitWorktreeIdForFilesystem(workspaceId)?.worktreePath ?? null)
+      : (project?.path ?? null)
+  const drives = readableWslMoveFence()?.hostMappedDrives.get(id) ?? []
+  return { path, sharePath: path && toWslDistroUncPath(path, drives), drives }
+}
+
 /**
  * The folder a moved project's chat continues in, where its row can't say: the row is gone, or the
- * drive letter it names leads elsewhere now. Null for any other workspace.
+ * drive letter it names leads elsewhere now, or nobody knows where. Null for any other workspace.
  */
 export function wslMovedChatFolder(
   store: RowStore | null | undefined,
   workspaceId: string
 ): string | null {
   const rowless = rowlessWslMovedProjectForWorkspace(store, workspaceId)
-  if (rowless?.kind === 'folder') {
-    return rowless.path
+  const source = wslMovedChatSource(workspaceId)
+  if (!source?.path || !source.sharePath) {
+    return rowless?.kind === 'folder' ? rowless.path : null
   }
-  const worktree = splitWorktreeIdForFilesystem(workspaceId)
-  if (!worktree || !(rowless || isRecordedWslMovedRepo(worktree.repoId))) {
-    return null
+  const { path, sharePath } = source
+  if (path === sharePath) {
+    return rowless ? path : null
   }
-  const { repoId, worktreePath } = worktree
-  const drives = readableWslMoveFence()?.hostMappedDrives.get(repoId) ?? []
-  const folder = pathWhileDriveUnchanged(worktreePath, drives)
-  return rowless || folder !== worktreePath ? folder : null
+  const now = wslMappedDriveLastKnownShare(path[0])?.share ?? null
+  return driveStillLeadsTo(path, sharePath, now) ? rowless && path : sharePath
 }
 
-/** A drive letter may lead elsewhere since the move; the share it named then still does not. */
-function pathWhileDriveUnchanged(path: string, movedDrives: readonly WslMappedDrive[]): string {
-  const uncPath = toWslDistroUncPath(path, movedDrives)
-  const now = uncPath === path ? null : wslMappedDriveLastKnownShare(path[0])
-  if (!now) {
-    return path
-  }
-  const pathNow = now.share
-    ? toWslDistroUncPath(path, [{ letter: path[0].toUpperCase(), share: now.share }])
+/** Whether `path`'s drive letter, now mapped to `share`, still names the folder at `sharePath`. */
+export function driveStillLeadsTo(path: string, sharePath: string, share: string | null): boolean {
+  const now = share
+    ? parseWslUncPath(toWslDistroUncPath(path, [{ letter: path[0].toUpperCase(), share }]))
     : null
-  return pathNow?.toLowerCase() === uncPath.toLowerCase() ? path : uncPath
+  const then = parseWslUncPath(sharePath)
+  return (
+    now !== null &&
+    then !== null &&
+    now.distro.toLowerCase() === then.distro.toLowerCase() &&
+    now.linuxPath === then.linuxPath
+  )
 }
 
 /**

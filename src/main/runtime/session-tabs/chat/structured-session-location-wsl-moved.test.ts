@@ -1,9 +1,10 @@
 // A moved project's chat keeps the location its retained row gave it once that row is gone.
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import { WorktreeSet } from '../../../../shared/rpc-contract/workspaces/worktree-params'
 import {
@@ -16,6 +17,7 @@ import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-se
 import { resolveAgentSessionLaunchDirectory } from '../../agent-session/launch/agent-session-launch-directory'
 import * as driveKinds from '../../../wsl/filesystem/drive-letter-kinds'
 import { wslMovedChatFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
+import { loadWslMoveFence } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { lastKnownWslMappedDrives } from '../../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import { repo } from '../../../persistence/__fixtures__/wsl-mover/wsl-mover-profile-rows'
 import {
@@ -78,39 +80,84 @@ it('continues a moved chat in its old folder once its row is gone', async () => 
   await expect(runtime.launchFolder(MOVED_REPO_WORKTREE_ID)).resolves.toBe(MOVED_REPO_PATH)
 })
 
-it.each(['kept', 'gone'])(
-  'continues a moved chat on the share its drive named, once the letter leads elsewhere (row %s)',
-  async (row) => {
-    const share = '\\\\wsl.localhost\\Ubuntu\\home\\dev'
-    const project = { ...MOVED_REPO, path: 'Z:\\repo-1' }
-    const seeded = await seedRecordedWslMove(project, { mappedDrives: [{ letter: 'Z', share }] })
-    cleanups.push(seeded.cleanup)
-    lastKnownWslMappedDrives.set('Z', { share, at: 0 })
-    cleanups.push(() => void lastKnownWslMappedDrives.delete('Z'))
-    const rows = { getRepos: () => (row === 'kept' ? [repo('repo-1', project.path)] : []) }
-    const folder = () =>
-      resolveAgentSessionLaunchDirectory(
-        {
-          store: { pinLaunchDirectory: vi.fn() },
-          resolveWorkspacePath: async (id) => wslMovedChatFolder(rows, id) ?? project.path
-        },
-        agentSessionRecordFixture({
-          sessionId: 'chat',
-          location: { workspaceId: 'repo-1::Z:\\repo-1' }
-        })
-      )
-    // Windows answers at resume; the last answer still names the old share.
-    const ask = vi.spyOn(driveKinds, 'classifyDriveLetters')
-    ask.mockResolvedValue([])
-    await expect(folder()).resolves.toBe(project.path)
+const Z_SHARE = '\\\\wsl.localhost\\Ubuntu\\home\\dev'
+const Z_REPO = { ...MOVED_REPO, path: 'Z:\\repo-1' }
+const Z_WORKSPACE = { ...Z_REPO, kind: 'folder' as const, id: 'folder-1' }
 
-    ask.mockImplementation(async () => {
-      lastKnownWslMappedDrives.set('Z', { share: null, at: 0 })
-      return []
-    })
-    await expect(folder()).resolves.toBe(MOVED_REPO_PATH)
+async function movedThroughDrive(kind: string, row: string) {
+  const isWorkspace = kind === 'folder workspace'
+  const seeded = await seedRecordedWslMove(isWorkspace ? Z_WORKSPACE : Z_REPO, {
+    mappedDrives: [{ letter: 'Z', share: Z_SHARE }]
+  })
+  // The answer saved before the letter changed.
+  lastKnownWslMappedDrives.set('Z', { share: Z_SHARE, at: 0 })
+  cleanups.push(seeded.cleanup, () => void lastKnownWslMappedDrives.delete('Z'))
+  const repoRow: Repo = {
+    ...repo('repo-1', 'Z:\\repo-1'),
+    kind: kind === 'folder project' ? 'folder' : 'git'
   }
-)
+  const rows = {
+    getRepos: () => (row === 'kept' && !isWorkspace ? [repoRow] : []),
+    getFolderWorkspaces: () =>
+      row === 'kept' && isWorkspace ? [folderRow('local', 'Z:\\repo-1')] : []
+  }
+  const workspaceId = isWorkspace ? 'folder:folder-1' : 'repo-1::Z:\\repo-1'
+  const resume = () =>
+    resolveAgentSessionLaunchDirectory(
+      {
+        store: { pinLaunchDirectory: vi.fn() },
+        resolveWorkspacePath: async (id) => wslMovedChatFolder(rows, id) ?? 'Z:\\repo-1'
+      },
+      agentSessionRecordFixture({ sessionId: 'chat', location: { workspaceId } })
+    )
+  return { ...seeded, resume, folder: () => wslMovedChatFolder(rows, workspaceId) }
+}
+
+/** What Windows says of the letter at resume; a run that failed repeats its old answer. */
+function windowsSays(share: string | null, ran = true) {
+  vi.spyOn(driveKinds, 'classifyDriveLetters').mockResolvedValue(
+    share === null ? [] : [{ letter: 'Z', share }]
+  )
+  vi.spyOn(driveKinds, 'driveLetterClassifiedAt').mockReturnValue(ran ? Infinity : 0)
+}
+
+const UBUNTU_FOLDER = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\repo-1'
+
+describe.each([
+  ['git repo', 'kept'],
+  ['git repo', 'gone'],
+  ['folder project', 'kept'],
+  ['folder project', 'gone'],
+  ['folder workspace', 'kept'],
+  ['folder workspace', 'gone']
+])('a chat moved through a drive letter (%s, row %s)', (kind, row) => {
+  it.each([
+    ['unchanged', Z_SHARE, true, 'Z:\\repo-1'],
+    ['in another distro', '\\\\wsl.localhost\\Debian\\home\\dev', true, UBUNTU_FOLDER],
+    ['differing only in case', '\\\\wsl.localhost\\Ubuntu\\home\\Dev', true, UBUNTU_FOLDER],
+    ['gone', null, true, UBUNTU_FOLDER],
+    ['unknown, only an old answer left', Z_SHARE, false, UBUNTU_FOLDER]
+  ])('resumes in its own distro with the letter %s', async (_letter, share, ran, expected) => {
+    const { resume } = await movedThroughDrive(kind, row)
+    windowsSays(share, ran)
+    await expect(resume()).resolves.toBe(expected)
+  })
+
+  it('reads its own distro when nothing was ever learned of the letter', async () => {
+    const { folder } = await movedThroughDrive(kind, row)
+    lastKnownWslMappedDrives.delete('Z')
+    expect(folder()).toBe(UBUNTU_FOLDER)
+  })
+})
+
+it('refuses to resume a chat moved through a drive letter when the move journal is unreadable', async () => {
+  const { resume, userDataPath } = await movedThroughDrive('folder workspace', 'kept')
+  windowsSays(Z_SHARE)
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  writeFileSync(join(userDataPath, 'orcad-migration-cutovers-wsl', 'corrupt.json'), '{')
+  loadWslMoveFence(userDataPath)
+  await expect(resume()).rejects.toMatchObject({ reason: 'launchPreparationFailed' })
+})
 
 it("never resolves the host's own workspaces, or any other path, to the moved local chat", async () => {
   const { store, runtime } = await movedRuntime()

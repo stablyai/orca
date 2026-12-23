@@ -1,22 +1,36 @@
-import { toWslDistroUncPath } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
-import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
-import { classifyDriveLetters } from '../../../wsl/filesystem/drive-letter-kinds'
-import { confirmWslMappedDriveLetterFromGate } from '../../../wsl/filesystem/wsl-mapped-drive-gate-checks'
-import { readableWslMoveFence } from '../quiescence/wsl-move-scope-guard'
-
-// One resume asks more than once.
-const ANSWER_MAX_AGE_MS = 10_000
+import {
+  classifyDriveLetters,
+  driveLetterClassifiedAt
+} from '../../../wsl/filesystem/drive-letter-kinds'
+import { wslMappedDriveLetterForCheck } from '../../../wsl/filesystem/wsl-mapped-drive-last-known-read'
+import { isWslMoveFenceReadable } from '../quiescence/wsl-move-scope-guard'
+import { driveStillLeadsTo, wslMovedChatSource } from './wsl-moved-chat-record-lookup'
 
 /**
- * Before a moved chat resumes: asks Windows where its drive letter leads now. Never opens the
- * drive, which could boot whichever distro it leads to.
+ * The folder a moved chat opened through a drive letter resumes in; null for any other chat. The
+ * letter stands only while Windows, asked now, still names the share it was then. Never opens the
+ * drive, which could boot whichever distro it leads to. Throws when that share isn't known.
  */
-export async function refreshWslMovedChatDrive(workspaceId: string): Promise<void> {
-  const worktree = splitWorktreeIdForFilesystem(workspaceId)
-  const drives = worktree && readableWslMoveFence()?.hostMappedDrives.get(worktree.repoId)
-  if (drives && toWslDistroUncPath(worktree.worktreePath, drives) !== worktree.worktreePath) {
-    await classifyDriveLetters([worktree.worktreePath[0]], undefined, ANSWER_MAX_AGE_MS)
-    // When that run failed, the registry still names a persistent mapping.
-    await confirmWslMappedDriveLetterFromGate(worktree.worktreePath)
+export async function wslMovedChatLaunchFolder(workspaceId: string): Promise<string | null> {
+  const source = wslMovedChatSource(workspaceId)
+  if (!source) {
+    return null
   }
+  const { path, sharePath, drives } = source
+  if (!path || !sharePath || path === sharePath) {
+    const unknowable = path
+      ? !isWslMoveFenceReadable() && wslMappedDriveLetterForCheck(path) !== null
+      : drives.length > 0
+    if (unknowable) {
+      throw new Error(`cannot tell which WSL distro this moved chat ran in: ${workspaceId}`)
+    }
+    return null
+  }
+  const letter = path[0].toUpperCase()
+  const askedAt = Date.now()
+  const kinds = await classifyDriveLetters([letter], undefined, 0)
+  // A failed run repeats its old answer.
+  const answered = (driveLetterClassifiedAt(letter) ?? 0) >= askedAt
+  const share = answered ? (kinds.find((kind) => kind.letter === letter)?.share ?? null) : null
+  return driveStillLeadsTo(path, sharePath, share) ? path : sharePath
 }

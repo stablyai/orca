@@ -1,5 +1,8 @@
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import {
+  AgentSessionPreSpawnError,
+  launchPreparationFailure
+} from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import { isChatFolder } from '../records/agent-session-passive-read-folder'
 import { agentSessionPinnedLaunchDirectory } from '../records/agent-session-record-launch-directory'
@@ -7,7 +10,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/floating-workspace-worktree'
 import { isLocalBotHomeDirectory } from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { refreshWslMovedChatDrive } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-drive-refresh'
+import { wslMovedChatLaunchFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-drive-refresh'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../workspaces/catalog/workspace-selector-candidates'
 
 /** Resuming a missing floating launch directory elsewhere would change the conversation. */
@@ -41,7 +44,14 @@ export async function resolveAgentSessionLaunchDirectory(
     return pinned
   }
   const { workspaceId, executionHostId } = record.location
-  await refreshWslMovedChatDrive(workspaceId)
+  if (executionHostId === LOCAL_EXECUTION_HOST_ID) {
+    const movedFolder = await wslMovedChatLaunchFolder(workspaceId).catch((error) => {
+      throw launchPreparationFailure(error)
+    })
+    if (movedFolder !== null) {
+      return movedFolder
+    }
+  }
   const resolved = await deps.resolveWorkspacePath(workspaceId).catch((error) => {
     // A failed scan can miss a live checkout too, so the saved catalog must also say it is gone.
     throw error instanceof Error &&
