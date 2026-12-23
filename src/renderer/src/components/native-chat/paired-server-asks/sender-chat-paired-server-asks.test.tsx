@@ -348,6 +348,39 @@ describe('NativeChatPairedServerAskStack sender-chat behavior', () => {
     expect(container.textContent).toContain('dev-linux wants to message Design on this computer')
   })
 
+  it('ignores a held Enter or Space on the allow buttons but takes a fresh press', () => {
+    const onDecide = vi.fn()
+    render(
+      <PairedServerAskCardView
+        card={makeCard('msg-1')}
+        botName="Design"
+        submitting={undefined}
+        onDecide={onDecide}
+      />
+    )
+    // As a browser does: Enter activates on keydown and Space on keyup, unless prevented.
+    const press = (button: HTMLButtonElement, type: string, key: string, repeat = false): void => {
+      const event = new KeyboardEvent(type, { key, repeat, bubbles: true, cancelable: true })
+      act(() => {
+        if (button.dispatchEvent(event) && type === (key === ' ' ? 'keyup' : 'keydown')) {
+          button.click()
+        }
+      })
+    }
+    for (const [index, decision] of ['once', 'allow'].entries()) {
+      const button = buttons()[index]!
+      onDecide.mockClear()
+      press(button, 'keydown', 'Enter', true)
+      press(button, 'keydown', ' ', true)
+      press(button, 'keyup', ' ')
+      expect(onDecide).not.toHaveBeenCalled()
+      press(button, 'keydown', 'Enter')
+      press(button, 'keydown', ' ')
+      press(button, 'keyup', ' ')
+      expect(onDecide.mock.calls).toEqual([[decision], [decision]])
+    }
+  })
+
   it('opens the info popover on host-owned colors, and Escape returns focus to its button', async () => {
     sentByButton(makeCard('msg-1'))
     const info = container.querySelector<HTMLButtonElement>('[aria-haspopup="dialog"]')!
