@@ -38,6 +38,8 @@ export type SharedBotHostView = {
   /** Accepted here and not live yet, while its one share-list read that waits for the host's offer,
    *  and that offer's dial, are out: it reads as connecting rather than away. Absent from an older main. */
   accepting?: boolean
+  /** Its host is on but refused this computer: it has as many connections as it takes. Absent: no. */
+  hostFull?: boolean
   /** When Accept on this computer placed its row: it sorts as a bot made then. Absent: accepted
    *  before, or elsewhere, and it keeps its old place. */
   placedAt?: number
@@ -69,7 +71,7 @@ export function sharedBotHostView(
     | 'agentCard'
     | 'botPurpose'
   >,
-  reach: Pick<SharedBotHostView, 'link' | 'accepting' | 'holds' | 'held'>
+  reach: Pick<SharedBotHostView, 'link' | 'accepting' | 'hostFull' | 'holds' | 'held'>
 ): SharedBotHostView {
   const { environmentId, shareId, botId, botName, ownerName, accountId } = share
   const { placedAt, sidebarOrder, agentCard, botPurpose } = share

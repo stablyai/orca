@@ -54,7 +54,7 @@ export type LibprocAddon = {
   hasEverStarted?: () => boolean
   /** True when the table lane has an active scan quarantine or unreaped abandoned worker. */
   isTableStalled?: () => boolean
-  /** True when the path lane has an unreaped abandoned worker. */
+  /** True when the path lane has an active pid quarantine or unreaped abandoned worker. */
   isPathStalled?: () => boolean
   /** True while the table lane is performing its initial startup handshake. */
   isTableWarmingUp?: () => boolean

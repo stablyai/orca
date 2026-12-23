@@ -4,7 +4,7 @@ import { fork, spawn, type ChildProcess } from 'node:child_process'
 import { isBunAotExecutable } from '../../../shared/runtime/bun-compiled-executable'
 import {
   desktopAppResourcesPathEnv,
-  resolveDesktopBunAotRuntimePath
+  resolveReadyDesktopBunAotRuntimePath
 } from '../../../shared/runtime/desktop-bun-aot-runtime'
 import { buildOrcaInternalChildArgs } from '../../../shared/runtime/orcad-internal-child'
 import {
@@ -89,7 +89,7 @@ export function spawnAiVaultServiceProcess(
 ): ChildProcess {
   const internalRuntimeExec = isBunAotExecutable()
     ? process.execPath
-    : resolveDesktopBunAotRuntimePath()
+    : resolveReadyDesktopBunAotRuntimePath()
   const usesDesktopBunAot = !isBunAotExecutable() && internalRuntimeExec !== null
   const healthProbe = startBunAotHelperHealthProbe('scanner', internalRuntimeExec !== null)
   const child = internalRuntimeExec

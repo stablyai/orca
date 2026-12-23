@@ -377,6 +377,7 @@
     },
     "botWindow": {
       "offlineNotice": "Host ist offline. Aktionen sind erst nach Wiederverbindung verfügbar.",
+      "hostFullNotice": "Der Computer von {{bot}} hat sein Verbindungslimit erreicht. Orca versucht es weiter.",
       "offlineBot": "Offline-Bot"
     },
     "tabWindow": {
@@ -15758,6 +15759,7 @@
             "updateAnyway": "Trotzdem aktualisieren",
             "notNow": "Jetzt nicht",
             "forceUpdate": "Terminals laufen weiter und verbinden sich nach dem Serverneustart erneut.",
+            "forceUpdateLegacyChats": "Laufende Chats und Terminals können weiterlaufen. Auf diesem älteren Server kann die Übermittlung von Nachrichten während des Updates unterbrochen werden. Warte mit dem Senden weiterer Nachrichten, bis das Update abgeschlossen ist.",
             "forceUpdateUncounted": "Orca konnte die Terminals auf diesem Host nicht zählen. Das Update wird nur ausgeführt, wenn dort kein Terminal-Daemon läuft, und alle Terminals, die Orcas Server selbst ausführt, werden beendet."
           },
           "description": "Orca installiert sich auf einem leeren SSH-Host und hält sich selbst aktuell.",
@@ -15840,8 +15842,9 @@
             "hostNewer": "Nicht abgeschlossen: Der Server dieses Hosts wurde zuletzt von einer neueren Orca-Version ausgeführt. Orca aktualisieren und dann erneut versuchen.",
             "preflightFailed": "Nicht abgeschlossen: Der neue Orca-Server hat seine Startprüfung auf diesem Host nicht bestanden. Orca hat den Host daher unverändert gelassen.",
             "defaultServerRowMenu": "Nicht abgeschlossen: Dieser Server ist der Standard-Host für neue Projekte. Ändere den Standard-Host vor dem Stoppen über das ⋯-Menü eines Servers.",
-            "chatsRunning": "Noch nicht fertig: Auf diesem Host laufen noch Chats. Aktualisiere, sobald sie abgeschlossen sind.",
-            "chatsUncounted": "Noch nicht fertig: Der Server dieses Hosts kann nicht feststellen, ob Chats laufen, und ein Update würde sie beenden. Aktualisiere, wenn der Host inaktiv ist."
+            "chatInterrupted": "Das Update könnte „{{title}}“ unterbrechen. Versuche es erneut, wenn der Chat inaktiv ist. Bei älteren Servern muss der Agent eventuell erst beendet sein.",
+            "chatsRunning": "Beim Update startet der Server neu. Das könnte einen Chat unterbrechen. Versuche es erneut, wenn die Agenten fertig sind. Ältere Server zählen eventuell auch inaktive Chats mit.",
+            "chatsUncounted": "Orca konnte nicht feststellen, ob ein Neustart einen Chat unterbrechen würde. Versuche das Update erneut, wenn dieser Host inaktiv ist."
           },
           "reassurance": "Über SSH verbinden. Nur Orcas Liste der Projekte, Tabs und Terminals wird auf den Host verschoben. Code und Dateien bleiben an ihrem Ort."
         },
@@ -32138,6 +32141,7 @@
       "delete": "Bot löschen",
       "runsOn": "Läuft auf {{host}}",
       "disconnected": "Getrennt",
+      "hostFull": "Verbindungslimit erreicht",
       "idle": "Inaktiv",
       "paused": "Pausiert",
       "reading": "Liest deine Nachricht",
