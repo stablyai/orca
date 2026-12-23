@@ -11,6 +11,7 @@ import {
   MAIN_WINDOW_KEY,
   type BotWindowClaim
 } from '../../../../shared/window-ownership/window-claims'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { startTransition, useCallback, useMemo, useRef, useState } from 'react'
 import { settleAllOrThrowFirst } from '../../../../shared/concurrency/map-with-concurrency'
@@ -23,7 +24,7 @@ import {
 } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
 import { updateBot } from '@/lib/bot-catalog'
 import { readBotHostState } from '@/lib/bot-catalog-snapshot'
-import { callBotRpc } from '@/lib/bot-hosts'
+import { reorderBotGroups } from '@/lib/bot-group-list'
 import {
   isSharedBotHost,
   setSharedBotSidebarOrder
@@ -36,7 +37,11 @@ import {
 import { botErrorMessage } from './bot-presentation'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 
-type Batch = { writes: Promise<unknown>[]; ranks: Map<string, number> }
+type Batch = {
+  writes: Promise<unknown>[]
+  ranks: Map<string, number>
+  groupOrders: Map<ExecutionHostId, Map<string, number>>
+}
 
 async function previewBotOrder(
   pending: Batch,
@@ -119,29 +124,34 @@ export function useBotSidebarReorder(
       if (!pendingWritesRef.current) {
         const pending: Batch = {
           writes: [],
-          ranks: new Map(entries.map((entry, i) => [entry.id, i]))
+          ranks: new Map(entries.map((entry, i) => [entry.id, i])),
+          groupOrders: new Map()
         }
         pendingWritesRef.current = pending
         const sortGuard = captureBotSortSwitchGuard()
         queueMicrotask(() => {
           pendingWritesRef.current = null
+          for (const [hostId, orders] of pending.groupOrders) {
+            pending.writes.push(reorderBotGroups(hostId, orders))
+          }
           startTransition(() => previewBotOrder(pending, sortGuard, showOrder))
         })
       }
-      const { writes, ranks } = pendingWritesRef.current
+      const { writes, ranks, groupOrders } = pendingWritesRef.current
       ranks.set(id, sidebarOrder)
       if (owner.sidebarOrder === sidebarOrder) {
         return
       }
-      const saved = isShared
-        ? setSharedBotSidebarOrder(entry.bot.hostId, sidebarOrder)
-        : entry.kind === 'group'
-          ? callBotRpc(entry.group, 'bots.groups.reorder', {
-              groupId: entry.group.id,
-              sidebarOrder
-            })
+      if (entry.kind === 'group') {
+        const orders = groupOrders.get(entry.group.hostId) ?? new Map<string, number>()
+        groupOrders.set(entry.group.hostId, orders.set(entry.group.id, sidebarOrder))
+        return
+      }
+      writes.push(
+        isShared
+          ? setSharedBotSidebarOrder(entry.bot.hostId, sidebarOrder)
           : updateBot(entry.bot, { sidebarOrder })
-      writes.push(saved)
+      )
     },
     [entries, showOrder]
   )

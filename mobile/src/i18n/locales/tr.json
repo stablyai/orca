@@ -3291,6 +3291,7 @@
       "serverUpdateAnyway": "{{server}} yine de güncellensin mi?",
       "updateAnyway": "Yine de güncelle",
       "notNow": "Şimdi değil",
+      "updateAnywayLegacyChats": "Mevcut sohbetler ve terminaller çalışmaya devam edebilir. Bu eski sunucu, güncelleme sırasında gönderilen mesajların iletimini kesintiye uğratabilir. Yeni mesaj göndermeden önce güncellemenin bitmesini bekleyin.",
       "updateAnywayUncounted": "Orca bu sunucudaki terminalleri sayamadı. Güncelleme yalnızca sunucuda terminal arka plan hizmeti çalışmıyorsa sürer. Orca sunucusunun doğrudan çalıştırdığı terminaller kapanır.",
       "updateAnywayCounted": "Bu sunucuda terminaller çalışıyor. Güncelleme boyunca çalışmaya devam ederler ve Orca sunucusu yeniden başladığında bölmeleri yeniden bağlanır.",
       "serverUpdatedTo": "{{server}}, {{version}} sürümüne güncellendi",

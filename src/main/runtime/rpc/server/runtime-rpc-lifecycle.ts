@@ -1,3 +1,4 @@
+import { sharedHostOneLinkOn } from '../../../bots/team-share/shared-host-one-link-switch'
 import { stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
@@ -235,6 +236,7 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
       deviceRegistry,
       ...(this.botShareDevices ? { botShareDevices: this.botShareDevices } : {}),
       e2eeKeypair,
+      takesLanes: sharedHostOneLinkOn,
       onText: (socket, plaintext, reply, sendBinary) => {
         void this.trackSocketRequest(socket, plaintext, reply, () =>
           this.handleWebSocketMessage(

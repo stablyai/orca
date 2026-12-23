@@ -1626,8 +1626,8 @@
       "useExample": "Utiliser cet exemple",
       "description": "S’exécute dans le dossier partagé à la création d’un espace de travail. Les scripts locaux restent ici. Votre équipe partage `orca.yaml`.",
       "invalidSetup": "Le fichier est présent, mais Orca n'a pas trouvé de script de setup valide.",
-      "supportedKeys": "Définissez uniquement les clés prises en charge : `scripts` et `setup`.",
-      "supportedArchiveKeys": "Ne définissez que les clés prises en charge : `scripts`, `setup` et `archive`.",
+      "supportedKeys": "Les clés de premier niveau prises en charge incluent {{keys}}. Placez `setup` sous `scripts`.",
+      "supportedArchiveKeys": "Les clés de premier niveau prises en charge incluent {{keys}}. Placez `setup` et `archive` sous `scripts`.",
       "invalidArchive": "Le fichier est présent, mais Orca n'a trouvé aucun script de configuration ou d'archivage valide."
     },
     "uninstall": {
@@ -11432,7 +11432,7 @@
           "175daba180": "Exemple",
           "623e0c9f31": "`orca.yaml` n'a pas pu être analysé",
           "07ba35bc68": "Vérifiez l'indentation sous `scripts:`. Les clés de hook doivent être indentées de deux espaces, et les lignes de commande de quatre.",
-          "787ca433ef": "Définissez uniquement les clés prises en charge : `scripts`, `setup`, `archive` et `issueCommand`.",
+          "787ca433ef": "Les clés de premier niveau prises en charge incluent {{keys}}. Placez `setup` et `archive` sous `scripts`.",
           "ecc73d9125": "Comparez votre fichier au modèle fonctionnel ci-dessous et recopiez cette structure si besoin.",
           "0cc712b823": "Le fichier de configuration principal existe à la racine du dépôt, mais Orca n'a pas encore pu analyser les définitions de hooks prises en charge.",
           "aba825233f": "Le fichier contient des clés de configuration que cette version d'Orca ne reconnaît pas. Vous devrez peut-être mettre à jour Orca, ou vérifier le fichier pour écarter une faute de frappe.",
@@ -15658,6 +15658,7 @@
             "updateAnyway": "Mettre à jour quand même",
             "notNow": "Pas maintenant",
             "forceUpdate": "Les terminaux continuent de fonctionner et se reconnectent après le redémarrage du serveur.",
+            "forceUpdateLegacyChats": "Les chats et terminaux en cours peuvent rester actifs. Cet ancien serveur risque d’interrompre la transmission des messages envoyés pendant la mise à jour. Attendez la fin de la mise à jour avant d’envoyer d’autres messages.",
             "forceUpdateUncounted": "Orca n'a pas pu compter les terminaux de cet hôte. La mise à jour n'a lieu que si aucun démon de terminal n'y est en cours d'exécution, et tous les terminaux exécutés par le serveur d'Orca lui-même seront fermés."
           },
           "description": "Orca s’installe sur un hôte SSH vide et se maintient à jour.",
@@ -15740,8 +15741,9 @@
             "hostNewer": "Non effectué : le serveur de cet hôte a été exécuté en dernier par une version plus récente d'Orca. Mettez Orca à jour, puis réessayez.",
             "preflightFailed": "Non effectué : le nouveau serveur Orca a échoué à sa vérification de démarrage sur cet hôte, donc Orca a laissé l'hôte tel quel.",
             "defaultServerRowMenu": "Non effectué : ce serveur est l’hôte par défaut des nouveaux projets. Changez l’hôte par défaut depuis le menu ⋯ d’un serveur avant de l’arrêter.",
-            "chatsRunning": "Pas encore terminé : des chats sont en cours sur cet hôte. Mettez à jour une fois qu’ils sont terminés.",
-            "chatsUncounted": "Pas encore terminé : le serveur de cet hôte ne peut pas indiquer si des chats sont en cours, et la mise à jour y mettrait fin. Mettez à jour lorsque l’hôte est inactif."
+            "chatInterrupted": "La mise à jour pourrait interrompre « {{title}} ». Réessayez quand le chat sera inactif. Sur les anciens serveurs, il faut parfois attendre que l’agent s’arrête.",
+            "chatsRunning": "La mise à jour redémarre le serveur et pourrait interrompre un chat. Réessayez quand les agents auront terminé. Les anciens serveurs peuvent aussi compter les chats inactifs.",
+            "chatsUncounted": "Orca n’a pas pu déterminer si un redémarrage interromprait un chat. Réessayez la mise à jour quand cet hôte sera inactif."
           },
           "reassurance": "Connectez-vous via SSH. Seule la liste des projets, onglets et terminaux d’Orca passe sur l’hôte. Le code et les fichiers restent en place."
         },
@@ -23178,6 +23180,7 @@
         "agents": "Agents",
         "recent": "Récents",
         "send": "Envoyer",
+        "sendShortcutHint": "{{shortcut}} pour envoyer",
         "alternateSteerHint": "{{shortcut}} pour envoyer maintenant",
         "alternateInterruptHint": "{{shortcut}} pour interrompre et envoyer",
         "previewQueue": "Mettre en file",
@@ -25904,6 +25907,11 @@
         "markNewMessagesTitle": "Marquer les nouveaux messages",
         "markNewMessagesCopy": "Marquez le début des nouveaux messages à votre retour. Si vous étiez au dernier message, faites défiler jusqu’au repère.",
         "markNewMessagesSearchUnread": "non lu",
+        "followUpBehaviorShortcutCopy": "Gardez les messages et images en attente jusqu’à la fin du tour. {{shortcut}} inverse ce comportement pour un message. Si la zone est vide, cela envoie immédiatement le premier message en attente.",
+        "sendShortcutTitle": "Envoyer les messages avec",
+        "sendShortcutCopy": "Choisissez {{shortcut}} pour ajouter des lignes avec Entrée.",
+        "sendShortcutSearchNewLine": "nouvelle ligne",
+        "sendShortcutSearchShortcut": "raccourci clavier",
         "followUpBehaviorCopy": "Gardez les messages et images en attente jusqu’à la fin du tour. Cmd/Ctrl+Entrée inverse ce comportement pour un message. Si la zone est vide, cela envoie immédiatement le premier message en attente.",
         "inlineVisualsTitle": "Visuels intégrés",
         "inlineVisualsCopy": "Autorisez les agents à inclure des graphiques, diagrammes et maquettes dans les nouveaux chats.",
@@ -28071,6 +28079,7 @@
       "savedBranchRecipeGlobal": "Recette de nom de branche enregistrée comme valeur par défaut globale."
     },
     "remoteError": {
+      "trackingIncomplete": "Le push a réussi. Vérifiez la configuration de la branche distante suivie avant le prochain push.",
       "submodule": {
         "namedRemoteChanged": "Le sous-module « {{name}} » a des modifications distantes. Faites un pull dans le sous-module, puis réessayez.",
         "remoteChanged": "Un sous-module a des modifications distantes. Faites un pull dans le sous-module, puis réessayez.",
@@ -28844,7 +28853,7 @@
       "more": "Plus de fournisseurs",
       "multiple": "{{value0}} actifs",
       "noWsl": "WSL n’est pas disponible sur cet hôte.",
-      "order": "Faites glisser pour définir la priorité. Vous pouvez toujours passer manuellement aux comptes en pause.",
+      "order": "Faites glisser pour définir la priorité lorsque Claude, Codex ou Antigravity a au moins deux comptes enregistrés. Vous pouvez toujours passer manuellement aux comptes en pause.",
       "pending": "Terminez ou annulez d’abord la connexion en cours.",
       "reapply": "Réappliquer le compte",
       "refresh": "Actualiser l’utilisation de Claude et Codex",

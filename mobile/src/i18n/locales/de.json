@@ -3291,6 +3291,7 @@
       "serverUpdateAnyway": "{{server}} trotzdem aktualisieren?",
       "updateAnyway": "Trotzdem aktualisieren",
       "notNow": "Jetzt nicht",
+      "updateAnywayLegacyChats": "Laufende Chats und Terminals können weiterlaufen. Auf diesem älteren Server kann die Übermittlung von Nachrichten während des Updates unterbrochen werden. Warte mit dem Senden weiterer Nachrichten, bis das Update abgeschlossen ist.",
       "updateAnywayUncounted": "Orca konnte die Terminals auf diesem Host nicht zählen. Das Update wird nur ausgeführt, wenn dort kein Terminal-Daemon läuft, und alle Terminals, die Orcas Server selbst ausführt, werden beendet.",
       "updateAnywayCounted": "Auf diesem Host laufen Terminals. Sie laufen während des Updates weiter, und ihre Bereiche verbinden sich erneut, wenn der Orca-Server neu startet.",
       "serverUpdatedTo": "{{server}} auf {{version}} aktualisiert",
