@@ -12,7 +12,7 @@ import {
 } from '../../../../../../shared/workspace/status/workspace-statuses'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import WorkspaceKanbanLaneCardList from './WorkspaceKanbanLaneCardList'
 import { serializeWorkspaceLaneFullIds } from '../drag/workspace-kanban-filtered-drop-index'
@@ -84,7 +84,10 @@ function WorkspaceKanbanStatusLane({
   const laneScrollRef = useRef<HTMLDivElement | null>(null)
   const meta = getWorkspaceStatusVisualMeta(status, t)
   const statusLabel = translateWorkspaceBoardStatusLabel(status, t)
-  const isHostManaged = useAppStore((s) => !s.workspaceStatuses.some(({ id }) => id === status.id))
+  const isHostManaged = useAppStoreKey(
+    'workspaceStatuses',
+    (statuses) => !statuses.some(({ id }) => id === status.id)
+  )
   const hostManagedLabel = t(
     'auto.components.sidebar.WorkspaceKanbanStatusLane.hostManagedReadOnly',
     'Read-only here. Edit this status on the paired host.'

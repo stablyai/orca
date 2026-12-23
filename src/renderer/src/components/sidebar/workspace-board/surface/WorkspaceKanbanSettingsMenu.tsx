@@ -232,15 +232,11 @@ export default function WorkspaceKanbanSettingsMenu({
                 'Read-only here. Edit these statuses on their paired hosts.'
               )}
             </p>
-            <ul role="presentation" className="mt-1 space-y-0.5 px-2">
+            <ul className="mt-1 space-y-0.5 px-2">
               {hostManagedStatuses.map((status) => {
                 const meta = getWorkspaceStatusVisualMeta(status, t)
                 return (
-                  <li
-                    key={status.id}
-                    role="presentation"
-                    className="flex items-center gap-1.5 px-1 py-0.5 text-[12px]"
-                  >
+                  <li key={status.id} className="flex items-center gap-1.5 px-1 py-0.5 text-[12px]">
                     <meta.icon aria-hidden="true" className={cn('size-3.5 shrink-0', meta.tone)} />
                     <span className="min-w-0 break-words">
                       {translateWorkspaceBoardStatusLabel(status)}
