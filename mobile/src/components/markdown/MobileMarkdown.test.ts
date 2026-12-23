@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { plainText } from './parsing/mobile-markdown-plain-text'
 import { normalizeMobileMarkdownPreviewHtml } from './parsing/mobile-markdown-preview-html'
+import { parseMobileMarkdownTree } from './parsing/mobile-markdown-tree'
 
 describe('normalizeMobileMarkdownPreviewHtml', () => {
   it('normalizes common README HTML into readable Markdown preview text', () => {
@@ -214,5 +216,27 @@ describe('normalizeMobileMarkdownPreviewHtml', () => {
     expect(normalizeMobileMarkdownPreviewHtml(`${'<p>x'.repeat(4096)}</p>`)).toBe(
       `${'x'.repeat(4095)}\nx`
     )
+  })
+})
+
+describe('parseMobileMarkdownTree', () => {
+  it('shows component and tag names as typed in chat, while a README still drops its tags', () => {
+    const blocks = (source: string, chat: boolean): string[] =>
+      parseMobileMarkdownTree(source, false, chat).children.map(plainText)
+    expect({
+      plan: blocks('1. Replace <Modal /> with a <dialog>', true),
+      ownMessage: blocks('why does <Header /> render twice inside <Layout>?', true),
+      attribute: blocks('Wrap it in <Suspense fallback={null}>…</Suspense><!-- why -->', true),
+      block: blocks('Then:\n\n<AppProviders>\n  <Router />\n</AppProviders>\n\nRestart.', true),
+      codeInHtml: blocks('<div>Use `<Card />` in <Row /></div>', true),
+      readme: blocks('<p align="center">\n  <my-logo /><strong>Orca</strong> runs\n</p>', false)
+    }).toEqual({
+      plan: ['Replace <Modal /> with a <dialog>'],
+      ownMessage: ['why does <Header /> render twice inside <Layout>?'],
+      attribute: ['Wrap it in <Suspense fallback={null}>…</Suspense>'],
+      block: ['Then:', '<AppProviders>\n  <Router />\n</AppProviders>', 'Restart.'],
+      codeInHtml: ['Use <Card /> in <Row />'],
+      readme: ['Orca runs']
+    })
   })
 })

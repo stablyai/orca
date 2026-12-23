@@ -1,7 +1,7 @@
 import type { PhrasingContent } from 'mdast'
 import type { Token } from '../blocks/mobile-markdown-code-nodes'
 import { plainText } from './mobile-markdown-plain-text'
-import { attrValue } from './mobile-markdown-preview-html'
+import { attrValue, normalizeMobileMarkdownPreviewHtml } from './mobile-markdown-preview-html'
 
 // Inline HTML tags desktop's sanitized renderer draws (GitHub's allowlist), as spans. Tags outside it
 // keep only their text, as before.
@@ -78,12 +78,16 @@ export function inlineTagNode(
     case 'strike':
       return { type: 'delete', children }
     case 'code':
-      // Tags inside the code keep only their text, as the HTML would show.
+      // Tags inside the code keep only their text, as the HTML would show; chat's escaped ones stay.
       return {
         type: 'inlineCode',
         value: children
-          .filter((child) => child.type !== 'html')
-          .map(plainText)
+          .filter((child) => child.type !== 'html' || child.value.startsWith('&lt;'))
+          .map((child) =>
+            child.type === 'html'
+              ? normalizeMobileMarkdownPreviewHtml(child.value)
+              : plainText(child)
+          )
           .join('')
       }
     default:

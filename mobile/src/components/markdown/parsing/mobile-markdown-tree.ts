@@ -20,6 +20,7 @@ import { htmlPieces, restoreImageTokens, unindentImages } from './mobile-markdow
 import { normalizeMobileMarkdownPreviewHtml } from './mobile-markdown-preview-html'
 import { endLinkifyUrlsAtProsePunctuation } from './markdown-linkify-prose-boundary'
 import { withLastBlockClosed } from './mobile-markdown-forming-tail'
+import { escapeUnknownTags } from './mobile-markdown-unknown-tags'
 
 // Like desktop and GitHub, support only reference-style footnotes. Pandoc's ^[...] eats regex classes like ^[0-9] and x^[2].
 const markdown = new MarkdownIt({ html: true, linkify: true })
@@ -148,6 +149,9 @@ function summaryPhrasing(html: string, env: MathEnv): PhrasingContent[] {
 
 /** markdown-it's flat token stream as the mdast tree the renderer draws. */
 function toTree(tokens: readonly Token[], source: string, env: MathEnv): Root {
+  if (env.chatMath) {
+    escapeUnknownTags(tokens)
+  }
   const root: Root = { type: 'root', children: [] }
   const lines = source.split('\n')
   const stack: Parent[] = [root]
@@ -292,7 +296,7 @@ function hasBlockTableAt(source: string, line: number): boolean {
 }
 
 /** `growing`: the text is still arriving, so markup its end leaves open is closed first, instead
- *  of flashing raw markers and half-written links. `chatMath`: chat's `\(` and `\[` math too.
+ *  of flashing raw markers and half-written links. `chatMath`: chat's `\(` math and unknown tags too.
  *  `parsed`: the source's tokens and their env, when the caller has read them already.
  *  `documentImages`: a file's own HTML images, of any source and inside links and headings, stay images. */
 export function parseMobileMarkdownTree(
