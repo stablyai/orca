@@ -113,3 +113,21 @@ describe('useBotItemWalk: a deletion racing a Closed page read', () => {
     expect(result.current.place).toEqual({ index: 3, total: 3 })
   })
 })
+
+it('reads the next page from the held list an item opened from, not the list that replaced it', async () => {
+  const opened = pagedList()
+  const replacement: BotItemWalkList = {
+    ...pagedList().list,
+    loadMoreClosed: async () => ({ items: [closed(9)], more: false })
+  }
+  const botKey = `bot-${bots++}`
+  const held: BotItemWalkList = { ...opened.list, held: true }
+  const { result, rerender } = renderHook(({ list }) => useBotItemWalk(list, botKey), {
+    initialProps: { list: held }
+  })
+  act(() => result.current.open('uid-2'))
+  rerender({ list: replacement })
+  await act(async () => result.current.step(1))
+  await opened.land({ items: [closed(3)], more: false })
+  expect(result.current.uid).toBe('uid-3')
+})

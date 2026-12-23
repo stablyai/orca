@@ -1,5 +1,5 @@
 // A bot's picture, edited where it shows: a click opens the picture picker in a popover. A picture being
-// generated keeps going with the popover closed, the avatar veiled with a spinner, and lands on its own.
+// generated keeps going with the popover closed, the avatar veiled with a spinner, then waits here.
 import { useState } from 'react'
 import { useBotHostHas } from '@/lib/bot-host-status'
 import {
@@ -19,7 +19,7 @@ import { BOT_EDIT_HINT } from './bot-edit-hint'
 import { BOT_PICTURE_DROP_OUTLINE, BotPicturePicker, pictureTakesLook } from './BotPicturePicker'
 import { useGenerateFace } from './AvatarGenerateFace'
 import { useBotPictureGenerating } from './avatar-generation-requests'
-import { canCheckRevision, failedForToast } from './avatar-generation-request-apply'
+import { failedForToast, readyForToast } from './avatar-generation-request-apply'
 
 export function BotPictureButton({
   bot,
@@ -54,20 +54,13 @@ export function BotPictureButton({
           : t('settings.bots.avatarSlackNoteColor', 'Slack gets the picture, not the color.')}
       </p>
     ) : null
-  // Above the popover, so a run outlives it. The picture made is uploaded by the request store, behind
-  // the host's revision check; a host without it gets the picture only while the picker is open.
+  // Above the popover, so a run outlives it.
   const face = useGenerateFace(
-    (made, apply) => {
-      if (!apply || canCheckRevision(bot)) {
-        return
-      }
-      if (open) {
-        picture.upload(made.png, -1)
-      } else {
-        failedForToast(bot.name)
+    () => {
+      if (!open) {
+        readyForToast(bot, bot.name)
       }
     },
-    undefined,
     {
       owner: () => ({ kind: 'bot', bot }),
       background: true,
@@ -123,7 +116,7 @@ export function BotPictureButton({
         <div
           className={cn(
             BOT_PICTURE_DROP_OUTLINE,
-            'scrollbar-sleek min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain px-3 py-4'
+            'scrollbar-sleek min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain px-3 pt-4 pb-3'
           )}
         >
           <BotPicturePicker
@@ -139,6 +132,7 @@ export function BotPictureButton({
             footer={slackNote}
             generate={face}
             onIntakeStart={picture.beginIntake}
+            onDone={() => setOpen(false)}
             onOpenSignIn={(openSettings) => {
               setOpen(false)
               openSettings()

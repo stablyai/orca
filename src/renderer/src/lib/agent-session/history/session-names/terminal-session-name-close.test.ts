@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import type * as RuntimeRpcCallModule from '@/runtime/rpc/calls/runtime-rpc-call'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, assert, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
@@ -11,6 +11,7 @@ import {
 import { CreateTerminalTabCommand } from '../../../../../../shared/rpc-contract/workspace-layout/workspace-layout-terminal-tab-params'
 import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture'
 import { launchAiVaultSessionInNewTab } from '@/lib/agent-session/resume/history/launch-ai-vault-session'
+import { resolveTerminalTabTitle } from '../../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { getSavedTerminalSessionName } from './terminal-session-names'
 
@@ -100,7 +101,7 @@ function seedClaudeTab(sessionId: string): void {
 }
 
 // STA-11180: a tab renamed and then closed (Ctrl+W) must not come back under its old title.
-describe('a renamed agent tab keeps its name after the user closes it', () => {
+describe('terminal titles across close and Session History resume', () => {
   let main: TabsDrawnFromMain | undefined
 
   afterEach(() => {
@@ -108,6 +109,59 @@ describe('a renamed agent tab keeps its name after the user closes it', () => {
     main = undefined
     useAppStore.setState(useAppStore.getInitialState(), true)
   })
+
+  it('preserves launchAgent and seeds eligible provider titles on local resume', async () => {
+    useAppStore.setState({ activeWorktreeId: WT, activeWorkspaceExecutionHostId: 'local' })
+    main = await drawTabsFromMain(useAppStore)
+    launchAiVaultSessionInNewTab({
+      agent: 'antigravity',
+      worktreeId: WT,
+      command: 'antigravity',
+      cwd: '/repo',
+      providerSession: { key: 'conversation_id', id: 'original' },
+      aiVaultTitle: { title: ' Project plan ', kind: 'named' }
+    })
+    await main.settle()
+    const [tab] = useAppStore.getState().tabsByWorktree[WT]
+    expect(tab).toMatchObject({
+      launchAgent: 'antigravity',
+      customTitle: null,
+      startupCwd: '/repo',
+      aiVaultTitle: {
+        agent: 'antigravity',
+        sessionId: 'original',
+        title: 'Project plan',
+        kind: 'named'
+      }
+    })
+    expect(resolveTerminalTabTitle(tab, false)).toBe('Project plan')
+  })
+
+  it.each([
+    ['gemini', 'Source', { key: 'session_id', id: 'source' }],
+    ['codex', 'Source', undefined],
+    ['claude', '<system-reminder>internal</system-reminder>', { key: 'session_id', id: 'source' }],
+    ['claude', 'Claude 4bacae20', { key: 'session_id', id: '4bacae20-1234-5678' }]
+  ] as const)(
+    'keeps %s launchAgent without seeding an ineligible provider title',
+    async (agent, title, providerSession) => {
+      useAppStore.setState({ activeWorktreeId: WT, activeWorkspaceExecutionHostId: 'local' })
+      main = await drawTabsFromMain(useAppStore)
+      launchAiVaultSessionInNewTab({
+        agent,
+        worktreeId: WT,
+        command: agent,
+        cwd: '/repo',
+        providerSession,
+        aiVaultTitle: { title }
+      })
+      await main.settle()
+      const [tab] = useAppStore.getState().tabsByWorktree[WT]
+      expect(tab).toMatchObject({ launchAgent: agent, customTitle: null, startupCwd: '/repo' })
+      expect(tab.aiVaultTitle).toBeUndefined()
+      expect(resolveTerminalTabTitle(tab, false)).toBe('Terminal 1')
+    }
+  )
 
   it('keeps the name for Session History and for reopening the closed tab', async () => {
     seedClaudeTab('s-1')
@@ -139,11 +193,15 @@ describe('a renamed agent tab keeps its name after the user closes it', () => {
       agent: 'claude',
       worktreeId: WT,
       command: 'claude --resume s-2',
+      aiVaultTitle: { title: 'Provider name' },
       providerSession: { key: 'session_id', id: 's-2' }
     })
     await main.settle()
     const resumed = useAppStore.getState().tabsByWorktree[WT]?.find((tab) => tab.id === tabId)
     expect(resumed?.customTitle).toBe('Renamed')
+    expect(resumed?.aiVaultTitle?.title).toBe('Provider name')
+    assert.isDefined(resumed)
+    expect(resolveTerminalTabTitle(resumed, false)).toBe('Renamed')
   })
 
   it('saves no name for an unrenamed tab and forgets a cleared one', async () => {

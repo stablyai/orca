@@ -1,13 +1,14 @@
 import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { BrowserWindow } from 'electron'
+import { BrowserWindow, ipcMain } from 'electron'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
 } from '../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import type * as FolderLink from '../../workspaces/catalog/imported-folder-project-link'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { rekeyAgentSessionRecordWorkspaces } from '../../runtime/agent-session/records/agent-session-workspace-rekey'
 
@@ -32,7 +33,9 @@ vi.mock('./repo-added-telemetry', () => ({ emitRepoAdded: () => undefined }))
 vi.mock('../../workspaces/catalog/repo-git-remote-identity', () => ({
   readCurrentGitRemoteIdentity: async (repo: Repo) => repo
 }))
-vi.mock('../../workspaces/catalog/imported-folder-project-link', () => ({
+// Keep the real rollback so a failed link still has to clean up the registration.
+vi.mock('../../workspaces/catalog/imported-folder-project-link', async (importOriginal) => ({
+  ...(await importOriginal<typeof FolderLink>()),
   linkImportedFolderToProject: async (_getStore: unknown, repo: Repo) => {
     // Fail only after the identity read a restore started by the add would also make.
     await readProjectIdentity(repo)
@@ -76,11 +79,16 @@ function savedChatStore(workspaceId: string) {
 /** The desktop Add project and Set up existing folder handlers over one store. */
 function registerHandlers(store: Store): void {
   const window = new BrowserWindow()
-  registerRepoCreationHandlers(window, store, () => undefined)
-  registerProjectHostSetupHandlers(window, store, {
-    enqueueRepositoryMetadata: () => undefined,
-    resolveRepositoryMetadata: async () => false
-  })
+  registerRepoCreationHandlers(window, store, () => undefined, ipcMain)
+  registerProjectHostSetupHandlers(
+    window,
+    store,
+    {
+      enqueueRepositoryMetadata: () => undefined,
+      resolveRepositoryMetadata: async () => false
+    },
+    ipcMain
+  )
 }
 
 describe('desktop re-add of a removed project (#40409)', () => {

@@ -15,12 +15,21 @@ import {
   workspaceIdsNamedByPartition
 } from '../../../../shared/workspace-session/workspace-session-stranded-partition-adoption'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+import { mayBeInWslWithoutLookup } from '../quiescence/wsl-move-unread-journal-folders'
 import {
+  isWslMoveFenceLoaded,
+  isWslMoveFenceReadable,
   hasWslMoveFrozenSessions,
   isWslMoveWorkspaceHostOwned,
   isWslMoveWorkspaceSessionFrozen
 } from '../quiescence/wsl-move-scope-guard'
 import { hostOwnedChatTabRows } from '../desktop-state/wsl-move-host-owned-chat-tabs'
+import {
+  canProveRepoIdsNotWslMoved,
+  isWslMovedChatRecordReadable
+} from '../desktop-state/wsl-moved-chat-record-lookup'
 
 const CHAT_TAB_FIELDS = ['unifiedTabs', 'tabGroups', 'tabGroupLayouts'] as const
 
@@ -88,13 +97,38 @@ export function keepWslMoveFrozenSessionsForStore(
   next: WorkspaceSessionState,
   prior: WorkspaceSessionState | undefined
 ): WorkspaceSessionState {
+  if (isWslMoveFenceLoaded() && !isWslMoveFenceReadable() && !isWslMovedChatRecordReadable()) {
+    // Neither file names a row-less moved workspace, so the renderer can't list one: a workspace
+    // whose tabs the write omits and that may be in WSL is kept, not closed.
+    return keepWslMoveFrozenSessions(
+      next,
+      prior,
+      (workspaceId) =>
+        !Object.hasOwn(next.unifiedTabs ?? {}, workspaceId) && mayBeWslWorkspace(workspaceId)
+    )
+  }
   if (!hasWslMoveFrozenSessions()) {
     return next
   }
+  // Unprovable, the renderer may not list a row-less moved workspace: its absence is no close.
+  const provable = canProveRepoIdsNotWslMoved()
   return keepWslMoveFrozenSessions(
     next,
     prior,
     isWslMoveWorkspaceSessionFrozen,
-    isWslMoveWorkspaceHostOwned
+    (workspaceId) =>
+      isWslMoveWorkspaceHostOwned(workspaceId) &&
+      (provable || Object.hasOwn(next.unifiedTabs ?? {}, workspaceId))
   )
+}
+
+/** A folder key names no path, so any folder may be in WSL. */
+function mayBeWslWorkspace(workspaceId: string): boolean {
+  const scope = parseWorkspaceKey(workspaceId)
+  if (scope?.type === 'folder') {
+    return true
+  }
+  const worktreeId = scope?.type === 'worktree' ? scope.worktreeId : workspaceId
+  const path = splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
+  return path !== undefined && mayBeInWslWithoutLookup(path)
 }
