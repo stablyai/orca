@@ -97,7 +97,12 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
               prepared: prepared.prepared
             })
           : () => {}
-      return { release, ...(keptOldAccount ? { keptOldAccount: true } : {}) }
+      const releaseRestart = () => {
+        release()
+        // A restart that ends before spawn must not leave the writer-exclusion helper holding the lock.
+        void prepared?.releaseWindowsWriterHold?.().catch(() => {})
+      }
+      return { release: releaseRestart, ...(keptOldAccount ? { keptOldAccount: true } : {}) }
     },
     adoptStablePane: async (args) => {
       if (args.signal?.aborted) {

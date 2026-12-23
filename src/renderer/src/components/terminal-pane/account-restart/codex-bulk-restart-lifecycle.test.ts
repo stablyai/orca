@@ -530,6 +530,57 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
     })
   })
 
+  it('skips writing a stale notice when the kept-old answer arrives during the scan', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(rendererPlatform, 'getRendererAppPlatform').mockReturnValue('win32')
+    vi.spyOn(toast, 'error').mockImplementation(() => 'err-toast')
+    const ptyId = 'pty-kept-old-inflight'
+    const settings = {
+      ...getDefaultSettings('/tmp'),
+      activeCodexManagedAccountId: 'acct-b',
+      activeCodexManagedAccountIdsByRuntime: { host: 'acct-b', wsl: {} }
+    }
+    useAppStore.setState({
+      settings,
+      tabsByWorktree: { 'wt-a': [makeTab('tab-keep', 'wt-a', ptyId)] },
+      ptyIdsByTabId: { 'tab-keep': [ptyId] },
+      terminalLayoutsByTabId: { 'tab-keep': makeLayout(LEAF_1, ptyId) },
+      codexRestartNoticeByPtyId: {},
+      pendingPaneAccountRestarts: {}
+    })
+    const stalePanes =
+      Promise.withResolvers<{ ptyId: string; launchAccountId: string; activeAccountId: string }[]>()
+    const listStalePanes = vi.fn(() => stalePanes.promise)
+    vi.stubGlobal('window', {
+      api: {
+        codexAccounts: {
+          listRecordedPaneLanes: vi.fn(async () => ({})),
+          listStalePanes,
+          list: vi.fn(async () => ({
+            accounts: [
+              { id: 'acct-a', email: 'a@example.test' },
+              { id: 'acct-b', email: 'b@example.test' }
+            ]
+          }))
+        }
+      }
+    })
+    vi.spyOn(processInspection, 'inspectRuntimeTerminalProcess').mockResolvedValue({
+      foregroundProcess: 'codex',
+      hasChildProcesses: true,
+      source: 'runtime'
+    } as never)
+
+    notifyCodexPaneBoundForStaleSweep(ptyId)
+    await vi.advanceTimersByTimeAsync(300)
+    expect(listStalePanes).toHaveBeenCalledTimes(1)
+    expect(notifyWindowsCodexRestartKeptOldAccount(ptyId, 'codex', true)).toBe(true)
+    stalePanes.resolve([{ ptyId, launchAccountId: 'acct-a', activeAccountId: 'acct-b' }])
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(useAppStore.getState().codexRestartNoticeByPtyId[ptyId]).toBeUndefined()
+  })
+
   it('shows a retry toast only for an actual Windows Codex kept-old replacement', () => {
     vi.spyOn(rendererPlatform, 'getRendererAppPlatform').mockReturnValue('win32')
     const toastError = vi.spyOn(toast, 'error').mockImplementation(() => 'err-toast')

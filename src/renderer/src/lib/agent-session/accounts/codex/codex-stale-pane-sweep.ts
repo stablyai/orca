@@ -185,7 +185,10 @@ async function flush(): Promise<void> {
 
   let scans: CodexPaneScanResult[]
   try {
-    scans = await markRestoredStaleCodexSessionsForRestart({ ptyIds })
+    scans = await markRestoredStaleCodexSessionsForRestart({
+      ptyIds,
+      isSuppressed: isKeptOldAnswerCurrent
+    })
   } catch (err) {
     console.warn('Codex stale-pane restart sweep failed:', err)
     // Treat throws as inconclusive retry attempts and re-arm untouched later panes so no queue entry is stranded.
