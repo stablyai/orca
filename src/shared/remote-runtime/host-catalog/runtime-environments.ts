@@ -166,6 +166,13 @@ export function isDirectUserPairedRuntimeEnvironment(
   return endpoint !== undefined && !isRuntimeRelayEndpoint(endpoint.endpoint)
 }
 
+export function canRecheckPairedRuntimeOnSend(environment: PublicKnownRuntimeEnvironment): boolean {
+  return (
+    environment.connectionDependency !== 'ssh-tunnel' &&
+    isDirectUserPairedRuntimeEnvironment(environment)
+  )
+}
+
 /** A WSL distro added as a host; keyed by its deployment record's kind, never by its name. */
 export function isWslHostRuntimeEnvironment<
   T extends { orcadDeployment?: OrcadDeploymentLink | null }
