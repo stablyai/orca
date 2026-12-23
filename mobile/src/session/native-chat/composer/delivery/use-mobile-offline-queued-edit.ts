@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createNonSecureContextUuid } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
+import { queuedEditTextForKeptImages } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
 import {
   closeMobileNativeChatEditInputs,
   readMobileNativeChatDraftInputs,
@@ -165,12 +166,23 @@ export function useMobileOfflineQueuedEdit(
         }
       },
       removeImage: (id) => {
-        if (active.current?.key === edit.key) {
-          updateMobileNativeChatDraftInputs(edit.key, (current) => ({
-            ...current,
-            images: current.images.filter((image) => image.id !== id)
-          }))
+        const current = active.current
+        if (current?.key !== edit.key) {
+          return
         }
+        const images = readMobileNativeChatDraftInputs(edit.key).images
+        const kept = images.filter((image) => image.id !== id)
+        if (kept.length === images.length) {
+          return
+        }
+        change(
+          queuedEditTextForKeptImages(
+            current.text,
+            images.map(({ id }) => id),
+            kept.map(({ id }) => id)
+          )
+        )
+        updateMobileNativeChatDraftInputs(edit.key, (inputs) => ({ ...inputs, images: kept }))
       }
     }
   }

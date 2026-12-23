@@ -8,10 +8,12 @@ import {
   type MobileNativeChatDraftDestination
 } from '../drafts/mobile-native-chat-draft-inputs'
 import { useCallback, useMemo } from 'react'
+import { queuedEditTextForKeptImages } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
 import { translate } from '../../../../i18n/mobile-i18n'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../../../transport/connection/connection-state'
 import type { MobileImageSource } from '../../../../platform/media-picking/media-picker-contract'
+import { setMobileNativeChatDraftText } from '../drafts/mobile-native-chat-draft-store'
 import type { PendingNativeChatImage } from './mobile-native-chat-image-attachment'
 import type { MobilePastedImages } from './mobile-native-chat-composer-paste'
 import {
@@ -143,11 +145,16 @@ export function useMobileNativeChatImageAttachments({
 
   const removeAttachment = useCallback(
     (id: string): void => {
-      const scope = scopeKey
-      if (!scope) {
+      const imageIds = readMobileNativeChatDraftInputs(scopeKey).images.map(({ id }) => id)
+      const keptIds = imageIds.filter((imageId) => imageId !== id)
+      if (!scopeKey || keptIds.length === imageIds.length) {
         return
       }
-      removeMobileNativeChatDraftImages(scope, [id])
+      // Why: the text's [Image #N] references must follow the images that remain.
+      setMobileNativeChatDraftText(scopeKey, (text) =>
+        queuedEditTextForKeptImages(text, imageIds, keptIds)
+      )
+      removeMobileNativeChatDraftImages(scopeKey, [id])
     },
     [scopeKey]
   )
