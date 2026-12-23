@@ -5,6 +5,7 @@ import {
   ghAuthLoginCommand,
   ghAuthRefreshCommand
 } from '../../../shared/github/projects/project-gh-auth-commands'
+import { ellipsizeCodeUnits } from '../../../shared/text/surrogate-safe-text-slice'
 
 export type GhGraphqlError = {
   type?: string
@@ -176,7 +177,7 @@ export function classifyProjectError(
       .split('\n')
       .map((l) => l.trim())
       .find((l) => l.length > 0) ?? ''
-  const safe = firstLine.length > 200 ? `${firstLine.slice(0, 200)}…` : firstLine
+  const safe = ellipsizeCodeUnits(firstLine, 200)
   return {
     type: 'unknown',
     message: safe ? `GitHub request failed: ${safe}` : 'GitHub request failed.',

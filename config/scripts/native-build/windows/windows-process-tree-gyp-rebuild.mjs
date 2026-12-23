@@ -27,6 +27,12 @@ const COMMAND_LINE_PATCH_MARKER = 'kProcessCommandLineInformation'
 /** Only the snapshot reader resolves this, so its name is in both the source and the built addon. */
 const SNAPSHOT_CREATION_TIME_MARKER = 'NtQuerySystemInformation'
 
+/** Only an addon built with the snapshot getter registers this (profile-state recovery needs it). */
+export const SNAPSHOT_CREATION_TIME_EXPORT = 'getSnapshotProcessCreationTime'
+
+/** Only an addon built with the job-list patch registers this (Windows quota probes need it). */
+export const SPAWN_WITH_JOB_LIST_EXPORT = 'spawnSuspendedWithJobList'
+
 const CREATION_TIME_PATCH_MARKERS = [
   ['src/process.h', 'CREATIONTIME = 4'],
   ['src/process.h', 'ULONGLONG creationTimeMs'],
@@ -39,8 +45,13 @@ const CREATION_TIME_PATCH_MARKERS = [
   ['src/process.cc', 'walk_complete = true'],
   ['src/process_worker.cc', 'SetError("windows process walk stopped'],
   ['src/addon.cc', 'exports.Set("getProcessCreationTime"'],
+  ['src/addon.cc', `exports.Set("${SNAPSHOT_CREATION_TIME_EXPORT}"`],
+  ['src/process_job.cc', 'CreateChildPipe(pipe_prefix + L"-0", PIPE_ACCESS_DUPLEX)'],
+  ['src/addon.cc', `exports.Set("${SPAWN_WITH_JOB_LIST_EXPORT}"`],
+  ['lib/index.js', `exports.${SPAWN_WITH_JOB_LIST_EXPORT}`],
   ['lib/index.js', '["CreationTime"] = 4'],
   ['lib/index.js', 'exports.getProcessCreationTime'],
+  ['lib/index.js', `exports.${SNAPSHOT_CREATION_TIME_EXPORT}`],
   ['lib/index.ts', 'CreationTime = 4'],
   ['lib/index.ts', 'export const getProcessCreationTime'],
   ['typings/windows-process-tree.d.ts', 'creationTimeMs?: number'],
@@ -155,7 +166,12 @@ export function windowsProcessTreeAddonDefect(addonPath, arch) {
   if (!binary.includes(RELAY_LAUNCHER_EXPORT)) {
     return `it does not export ${RELAY_LAUNCHER_EXPORT}, so it predates the relay launcher patch`
   }
-  for (const name of [KILL_ON_CLOSE_JOB_EXPORT, RELEASE_JOB_EXPORT, SPAWN_IN_JOB_EXPORT]) {
+  for (const name of [
+    KILL_ON_CLOSE_JOB_EXPORT,
+    RELEASE_JOB_EXPORT,
+    SPAWN_IN_JOB_EXPORT,
+    SPAWN_WITH_JOB_LIST_EXPORT
+  ]) {
     if (!binary.includes(name)) {
       return `it does not export ${name}, so it predates the job patch`
     }
@@ -165,6 +181,9 @@ export function windowsProcessTreeAddonDefect(addonPath, arch) {
   }
   if (!binary.includes(SNAPSHOT_CREATION_TIME_MARKER)) {
     return "it misses other accounts' creation times, so it predates the snapshot creation-time patch"
+  }
+  if (!binary.includes(SNAPSHOT_CREATION_TIME_EXPORT)) {
+    return `it does not export ${SNAPSHOT_CREATION_TIME_EXPORT}, so it predates the snapshot getter patch`
   }
   return null
 }

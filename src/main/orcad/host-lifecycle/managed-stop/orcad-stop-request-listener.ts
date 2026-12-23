@@ -1,5 +1,6 @@
 // Consume slot stop files; retain validated instance-bound requests as evidence until exit is proven.
 import { unlinkSync, watch, type FSWatcher } from 'node:fs'
+import { access, constants } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import {
   ORCAD_STOP_REQUEST_FILENAME,
@@ -108,22 +109,44 @@ export function installOrcadStopRequestListeners(
     options.prepareDeadlineMs ?? ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS
   )
   // Initial checks can close listeners synchronously before setup returns.
+  let closed = false
   const listeners: OrcadStopRequestListener[] = []
   const close = (): void => {
+    closed = true
     for (const listener of listeners) {
       listener.close()
     }
   }
-  listeners.push(
-    listenForRequest(
-      join(options.installRoot, ORCAD_STOP_REQUEST_FILENAME),
-      (path) => {
-        unlinkSync(path)
-        return true
-      },
-      () => onRequest(),
-      pollIntervalMs
-    )
+  void access(options.installRoot, constants.W_OK).then(
+    () => {
+      if (closed) {
+        return
+      }
+      listeners.push(
+        listenForRequest(
+          join(options.installRoot, ORCAD_STOP_REQUEST_FILENAME),
+          (path) => {
+            try {
+              unlinkSync(path)
+              return true
+            } catch (error) {
+              if (hasErrorCode(error, 'EACCES') || hasErrorCode(error, 'EROFS')) {
+                return null
+              }
+              throw error
+            }
+          },
+          () => {
+            close()
+            onRequest()
+          },
+          pollIntervalMs
+        )
+      )
+    },
+    () => {
+      // Read-only or inaccessible install root cannot receive slot stop files.
+    }
   )
   const managedStop = options.managedStop
   if (managedStop) {

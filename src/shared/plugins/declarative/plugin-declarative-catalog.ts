@@ -174,7 +174,8 @@ const emptyStateProps = lazyZodSchema(() =>
 const linkProps = lazyZodSchema(() =>
   z
     .object({
-      // Why no `javascript:`/`file:`: the host opens it in the OS browser, never in Orca.
+      // Why no `javascript:`/`file:`: the host opens it as a web or mail link, never as script
+      // or a local file.
       href: z
         .string()
         .max(2048)

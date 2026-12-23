@@ -1,4 +1,5 @@
 import type { ProfileSaveDomains } from '../profile-save-domains'
+import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type {
   RemovedSshTargetTombstone,
@@ -24,6 +25,12 @@ export type SshTargetStateOperations = {
   scheduleSave: (domains: ProfileSaveDomains) => void
 }
 
+let sshTargetsRevision = 0
+
+export function getSshTargetsRevision(): number {
+  return sshTargetsRevision
+}
+
 export function getSshTargets(state: PersistedState): SshTarget[] {
   return (state.sshTargets ?? []).map(normalizeSshTarget)
 }
@@ -33,9 +40,33 @@ export function getSshTarget(state: PersistedState, id: string): SshTarget | und
   return target ? normalizeSshTarget(target) : undefined
 }
 
+/** A re-added project can reuse the exact worktree paths held by an interrupted deletion. */
+export function cancelPendingSshProjectCleanup(
+  state: PersistedState,
+  targetId: string,
+  repoId: string
+): boolean {
+  const target = state.sshTargets?.find((entry) => entry.id === targetId)
+  const pending = target?.pendingWorkspaceCleanup
+  if (!target || !pending || !Array.isArray(pending.worktreeIds)) {
+    return false
+  }
+  const worktreeIds = pending.worktreeIds.filter(
+    (id) => typeof id === 'string' && getRepoIdFromWorktreeId(id) !== repoId
+  )
+  if (worktreeIds.length === pending.worktreeIds.length) {
+    return false
+  }
+  target.pendingWorkspaceCleanup = worktreeIds.length ? { ...pending, worktreeIds } : undefined
+  state.sshTargets = [...(state.sshTargets ?? [])]
+  sshTargetsRevision += 1
+  return true
+}
+
 export function addSshTarget(operations: SshTargetStateOperations, target: SshTarget): void {
   // Replace the array to invalidate identity-cached automation projections.
   operations.state.sshTargets = [...(operations.state.sshTargets ?? []), normalizeSshTarget(target)]
+  sshTargetsRevision += 1
   operations.scheduleSave(['sshTargets'])
 }
 
@@ -68,6 +99,7 @@ export function updateSshTarget(
   }
   // Invalidate identity-cached lists after mutating the shared row.
   operations.state.sshTargets = [...(operations.state.sshTargets ?? [])]
+  sshTargetsRevision += 1
   operations.scheduleSave(['sshTargets', 'retiredWorktreeNamesByNamespace'])
   return { ...target }
 }
@@ -82,6 +114,7 @@ export function removeSshTarget(operations: SshTargetStateOperations, id: string
   }
   operations.state.sshTargets = nextTargets
   operations.state.sshPtyConsumerRecoveries = nextRecoveries
+  sshTargetsRevision += 1
   operations.protectedSecrets.removeRetainedBlob(sshPtyOwnerLeaseSecretSlot(id))
   operations.scheduleSave(['sshTargets', 'sshPtyConsumerRecoveries'])
 }

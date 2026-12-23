@@ -7,6 +7,7 @@ import type {
   OrchestrationCompatibilitySshAttachmentAuthority,
   OrchestrationCompatibilitySshTerminal
 } from '../../orchestration/terminal-authority/orchestration-compatibility-authority'
+import { resolveRemotePaneTerminalHandle } from '../surface/remote-layout-subscription-pool'
 import { randomUUID } from 'node:crypto'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
 
@@ -209,6 +210,18 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
       throw new Error('terminal_handle_stale')
     }
     return { ptyId: leaf.ptyId }
+  }
+
+  protected resolveRemotePaneTerminalHandle(ptyId: string) {
+    return resolveRemotePaneTerminalHandle(
+      {
+        pty: this.ptysById.get(ptyId),
+        verdictStatus: this.getPtyLivenessVerdict(ptyId)?.status,
+        issueHandle: (pty) => this.issuePtyHandle(pty),
+        resolveLiveLeafPtyId: (handle) => this.resolveLiveLeafForHandle(handle)?.ptyId
+      },
+      ptyId
+    )
   }
 
   getOrchestrationCompatibilityHostId(): 'local' {

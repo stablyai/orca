@@ -9,6 +9,8 @@ import {
   compareRankedPickerEntries,
   limitSkillsAcrossScopes
 } from './native-chat-picker-skill-selection'
+import { getMatchRank } from './native-chat-picker-match-rank'
+import { toComposedSearchQuery } from '../../../quick-open/quick-open-path-search'
 
 export type NativeChatPickerItem =
   | {
@@ -250,8 +252,9 @@ function rankItems<T extends NativeChatPickerItem>(
   if (!query) {
     return entries.map((entry) => entry.item)
   }
+  const searchQuery = toComposedSearchQuery(query)
   return entries
-    .map((entry) => ({ ...entry, rank: getMatchRank(entry.item, query, matchDescriptions) }))
+    .map((entry) => ({ ...entry, rank: getMatchRank(entry.item, searchQuery, matchDescriptions) }))
     .filter((entry) => entry.rank !== null)
     .sort(compareRankedPickerEntries)
     .map((entry) => entry.item)
@@ -263,69 +266,19 @@ export function preferredNativeChatPickerIndex(
   items: readonly NativeChatPickerItem[],
   query: string
 ): number {
+  const searchQuery = toComposedSearchQuery(query)
   let bestIndex = 0
   let bestRank = Number.POSITIVE_INFINITY
   for (let index = 0; index < items.length; index += 1) {
     const item = items[index]
     const rank =
-      item.kind === 'skill' && item.unavailableReason ? null : getMatchRank(item, query, true)
+      item.kind === 'skill' && item.unavailableReason ? null : getMatchRank(item, searchQuery, true)
     if (rank !== null && rank < bestRank) {
       bestRank = rank
       bestIndex = index
     }
   }
   return bestIndex
-}
-
-const NO_ALIASES: readonly string[] = []
-
-function getMatchRank(
-  item: Pick<NativeChatPickerItem, 'name' | 'description'> & { aliases?: readonly string[] },
-  query: string,
-  matchDescriptions: boolean
-): number | null {
-  const normalizedQuery = query.toLowerCase()
-  let rank = getNameRank(item.name.toLowerCase(), normalizedQuery)
-  for (const alias of item.aliases ?? NO_ALIASES) {
-    // A provider's own name match outranks an alias match of the same tier.
-    const aliasRank = getNameRank(alias, normalizedQuery)
-    if (aliasRank !== null && (rank === null || aliasRank + 0.5 < rank)) {
-      rank = aliasRank + 0.5
-    }
-  }
-  if (rank !== null) {
-    return rank
-  }
-  if (matchDescriptions && item.description?.toLowerCase().includes(normalizedQuery)) {
-    return 4
-  }
-  return null
-}
-
-function getNameRank(name: string, query: string): number | null {
-  if (name === query) {
-    return 0
-  }
-  if (name.startsWith(query)) {
-    return 1
-  }
-  if (name.includes(query)) {
-    return 2
-  }
-  return isSubsequence(query, name) ? 3 : null
-}
-
-function isSubsequence(query: string, value: string): boolean {
-  let queryIndex = 0
-  for (const character of value) {
-    if (character === query[queryIndex]) {
-      queryIndex += 1
-    }
-    if (queryIndex === query.length) {
-      return true
-    }
-  }
-  return false
 }
 
 function sanitizePickerText(value: string, maxLength: number): string {

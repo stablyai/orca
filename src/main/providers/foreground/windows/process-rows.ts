@@ -15,18 +15,43 @@ export type WindowsProcessRow = {
   ppid: number
   name: string
   command: string
+  /** True only when the kernel returned the actual command line (not the `name` fallback after query denial). */
+  hasCommandLine?: true
   creationTimeMs?: number
 }
 
 export type WindowsProcessCandidate = WindowsProcessRow & { depth: number }
 
+const MAX_WINDOWS_FOREGROUND_COMMAND_LINE_CHARS = 1024
+
+/** Observed kernel command line of the resolved unambiguous console-attached foreground anchor; omits overlong lines rather than truncating. */
+export function collectWindowsForegroundCommandLines(
+  candidates: readonly WindowsProcessCandidate[],
+  identity: { processName: string | null; processId?: number }
+): string[] | undefined {
+  if (!identity.processName || identity.processId === undefined) {
+    return undefined
+  }
+  const anchor = candidates.find((candidate) => candidate.pid === identity.processId)
+  if (
+    !anchor ||
+    anchor.hasCommandLine !== true ||
+    anchor.command.length > MAX_WINDOWS_FOREGROUND_COMMAND_LINE_CHARS
+  ) {
+    return undefined
+  }
+  return [anchor.command]
+}
+
 function toProcessRow(row: NativeWindowsProcessRow): WindowsProcessRow {
+  const hasCommandLine = row.commandLineUnavailable !== true && row.command.trim().length > 0
   return {
     pid: row.pid,
     ppid: row.ppid,
     name: row.name,
     // Query denial can hide command lines; preserve image-name recognition as fallback.
     command: row.command || row.name,
+    ...(hasCommandLine ? { hasCommandLine: true as const } : {}),
     ...(typeof row.creationTimeMs === 'number' ? { creationTimeMs: row.creationTimeMs } : {})
   }
 }
@@ -62,6 +87,8 @@ export type WindowsPaneProcessInventory = {
   anchorRow: WindowsProcessRow | null
   /** The root exited; candidates are its orphans, which can prove an agent but never a shell. */
   rootExited?: true
+  /** The live root's creation time, so a pane whose shell reused a pid is not mistaken for the earlier one. */
+  rootCreationTimeMs?: number
 }
 
 export async function queryWindowsPaneProcessInventory(
@@ -89,10 +116,12 @@ export async function queryWindowsPaneProcessInventory(
     options.anchorProcessId !== undefined
       ? (index.byPid.get(options.anchorProcessId) ?? null)
       : null
-  if (index.byPid.has(rootPid)) {
+  const root = index.byPid.get(rootPid)
+  if (root) {
     return {
       candidates: collectDescendantsFromIndex(index, rootPid).sort((a, b) => b.depth - a.depth),
-      anchorRow
+      anchorRow,
+      ...(root.creationTimeMs !== undefined ? { rootCreationTimeMs: root.creationTimeMs } : {})
     }
   }
   const spawnedAt = options.paneSpawnedAtMs

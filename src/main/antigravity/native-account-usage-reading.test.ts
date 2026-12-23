@@ -1,10 +1,14 @@
 import { expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '../../shared/agent-usage/rate-limits/rate-limit-types'
-import { credential, harness } from './native-account-test-fixtures'
+import { credential, harness, refreshedWithoutIdToken } from './native-account-test-fixtures'
 import {
   readAntigravityUsageSnapshot,
-  recordAntigravityUsageReading
+  recordAntigravityUsageReading,
+  sanitizeStoredAntigravityUsage,
+  seedAntigravityCachedUsage
 } from './native-account-usage-reading'
+import { recordInactiveAntigravityUsageReadings } from './native-account-inactive-usage'
+import { storedAntigravityReading } from './native-account-usage-schema'
 
 const target = { runtime: 'host' as const, wslDistro: null }
 const signedOut: ProviderRateLimits = {
@@ -130,4 +134,112 @@ it('keeps attributing quota across agy refreshing its keychain login in place, n
   expect((await h.service.listAccounts()).activeAccountId).toBe(b)
   h.setNative(credential('a', 7), '20261208150000Z')
   expect((await h.service.listAccounts()).activeAccountId).toBeNull()
+})
+
+it('uses id_token_email in usage snapshots only when identity is absent and preserves saved verified emails', async () => {
+  const subjectOnly = (sub: string, email: string) =>
+    JSON.stringify({
+      auth_method: 'consumer',
+      id_token: `e30.${Buffer.from(JSON.stringify({ iss: 'https://accounts.google.com', sub, email, email_verified: false })).toString('base64url')}.synthetic`,
+      id_token_email: email,
+      token: {
+        access_token: `synthetic-${sub}`,
+        refresh_token: `refresh-${sub}`,
+        expiry: '2030-01-01T00:00:00Z'
+      }
+    })
+
+  const h = harness(refreshedWithoutIdToken(1, 'refresh-headless'))
+  const snap = (s = h) =>
+    s.service.runPromptFreeUsageOp((deps) => readAntigravityUsageSnapshot(deps, target), 'parallel')
+
+  expect((await snap())?.login).toMatchObject({
+    kind: 'credential',
+    accountId: null,
+    email: 'a@example.invalid'
+  })
+  const keptId = (await h.service.addCurrentAccount({ keepUnidentified: true })).activeAccountId!
+  expect(h.getVault().accounts[0]?.email).toBe('a@example.invalid')
+  expect(await snap()).toMatchObject({
+    login: { kind: 'credential', accountId: keptId, email: 'a@example.invalid' },
+    accounts: [{ accountId: keptId, email: 'a@example.invalid' }]
+  })
+
+  const h2 = harness(credential('a', 1))
+  const savedId = (await h2.service.addCurrentAccount()).activeAccountId!
+  h2.setNative(subjectOnly('a', 'spoofed@example.invalid'))
+  expect((await snap(h2))?.login).toMatchObject({ accountId: savedId, email: 'a@example.invalid' })
+  expect((await h2.service.listAccounts()).currentAccount?.email).toBe('a@example.invalid')
+
+  h2.setNative(subjectOnly('b', 'unverified@example.invalid'))
+  expect((await snap(h2))?.login).toMatchObject({ accountId: null, email: null })
+  expect((await h2.service.listAccounts()).currentAccount?.email).toBeNull()
+
+  // Recording usage must not restore an earlier unverified email once a subject-only JWT appears.
+  const h3 = harness(refreshedWithoutIdToken(1, 'refresh-b'))
+  const before = (await snap(h3))!.login!
+  expect(before.email).toBe('a@example.invalid')
+  h3.setNative(subjectOnly('b', 'a@example.invalid'))
+  const recorded = await h3.service.runPromptFreeUsageOp((deps) =>
+    recordAntigravityUsageReading(deps, target, before, signedOut)
+  )
+  expect(recorded?.account).toEqual({ id: null, email: null })
+})
+
+it('preserves reading source and ignores untrusted pre-fix or inactive host readings on macOS (#68348)', async () => {
+  const h = harness(credential('a', 1))
+  const accountId = (await h.service.addCurrentAccount()).activeAccountId!
+  const okAt = (usedPercent: number, updatedAt: number): ProviderRateLimits => ({
+    provider: 'antigravity',
+    session: { usedPercent, windowMinutes: 300, resetsAt: null, resetDescription: null },
+    weekly: null,
+    updatedAt,
+    error: null,
+    status: 'ok',
+    usageMetadata: {}
+  })
+
+  // Inactive recordings stamp source='inactive' and stay hidden on darwin host while remaining valid on linux.
+  const storedCred = h.getVault().accounts[0]!.credentials
+  await h.service.runPromptFreeUsageOp((deps) =>
+    recordInactiveAntigravityUsageReadings(deps, target, [
+      { accountId, originalCredentials: storedCred, limits: okAt(77, 200) }
+    ])
+  )
+  const inactiveEntry = sanitizeStoredAntigravityUsage(h.getVault().accounts[0]?.usage)
+  expect(inactiveEntry?.[0]?.source).toBe('inactive')
+  expect(storedAntigravityReading(h.getVault().accounts[0]!, target, 'darwin')).toBeNull()
+  expect(
+    storedAntigravityReading(h.getVault().accounts[0]!, target, 'linux')?.session?.usedPercent
+  ).toBe(77)
+
+  // Untagged legacy host readings are also ignored on darwin host, but preserved on linux/win32/wsl.
+  const untagged = {
+    ...h.getVault().accounts[0]!,
+    usage: [{ target, rateLimits: okAt(58, 300) }]
+  }
+  expect(storedAntigravityReading(untagged, target, 'darwin')).toBeNull()
+  expect(storedAntigravityReading(untagged, target, 'linux')?.session?.usedPercent).toBe(58)
+  expect(storedAntigravityReading(untagged, target, 'win32')?.session?.usedPercent).toBe(58)
+  const wslTarget = { runtime: 'wsl' as const, wslDistro: 'Ubuntu' }
+  const untaggedWsl = {
+    ...h.getVault().accounts[0]!,
+    usage: [{ target: wslTarget, rateLimits: okAt(41, 300) }]
+  }
+  expect(storedAntigravityReading(untaggedWsl, wslTarget, 'darwin')?.session?.usedPercent).toBe(41)
+
+  // Seeding or recording an active reading stamps source='active' and replaces an untrusted darwin reading.
+  const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+  try {
+    await h.service.runPromptFreeUsageOp((deps) =>
+      seedAntigravityCachedUsage(deps, target, accountId, okAt(19, 150))
+    )
+    const activeEntry = sanitizeStoredAntigravityUsage(h.getVault().accounts[0]?.usage)
+    expect(activeEntry?.[0]?.source).toBe('active')
+    expect(
+      storedAntigravityReading(h.getVault().accounts[0]!, target, 'darwin')?.session?.usedPercent
+    ).toBe(19)
+  } finally {
+    platformSpy.mockRestore()
+  }
 })

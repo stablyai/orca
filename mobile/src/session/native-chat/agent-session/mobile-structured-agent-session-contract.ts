@@ -3,7 +3,12 @@ import type { MobileSessionItemLink } from '../../mobile-session-item-target'
 import type { AgentSessionSlashCommand } from '../../../../../src/shared/agent-session/agent-session-wire'
 import type { NativeChatSendFollowUp } from '../../../../../src/shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import type { StructuredAgentSessionHostSupport } from './mobile-structured-agent-session-host-support'
+import type { StructuredAgentSessionTargetSelection } from '../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { AgentSessionChangeSurface } from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import type {
+  MobileHarnessSwitchUnavailableReason,
+  StructuredAgentSessionHostSupport
+} from './mobile-structured-agent-session-host-support'
 import type {
   MobileNativeChatSendIntent,
   MobileNativeChatSendOutcome
@@ -38,6 +43,32 @@ import type { MobileNativeChatUsageLimit } from '../status/use-mobile-native-cha
 import type { MobileStructuredMcpPanel } from '../mcp/use-mobile-structured-mcp-panel'
 import type { MobileStructuredAccountUsage } from '../usage/use-mobile-structured-account-usage'
 import type { MobileStructuredAsyncQuestionSkip } from './use-mobile-structured-async-questions'
+
+type HarnessSwitchOptions = Readonly<Record<string, string>>
+export type MobileStructuredHarnessSwitch = {
+  activeAgent: string | null
+  pendingSwitch: {
+    agent: string
+    model?: string
+    effort?: string
+    fastMode?: string
+    serviceTier?: string
+    modelLabel?: string
+    /** Set when the bot's agent was changed outside this chat, e.g. 'cli'. */
+    changedVia?: AgentSessionChangeSurface
+  } | null
+  queuedSwitchAgent: string | null
+  selectedAgent: string | null
+  switching: boolean
+  targetSelection?: StructuredAgentSessionTargetSelection
+  pickedTargetSelection?: StructuredAgentSessionTargetSelection
+  targetModelLabel?: string
+  /** Label the pick or host stage carried; unset when targetModelLabel is a fallback. */
+  pickedModelLabel?: string
+  unavailableReason: MobileHarnessSwitchUnavailableReason | null
+  switchTo: (a: string, o?: HarnessSwitchOptions, m?: string, p?: string) => Promise<boolean>
+  cancelSwitch: () => Promise<boolean>
+}
 
 export type StructuredMobileSession = Omit<
   ReturnType<typeof useMobileStructuredAgentOptions>,
@@ -96,9 +127,12 @@ export type StructuredMobileSession = Omit<
     unresolvedFailureRows: ReadonlySet<string>
     /** The agent's suggested next message for an empty, idle composer; null when unavailable. */
     promptSuggestion: string | null
+    preWorkAgent: string | null
+    harnessSwitch: MobileStructuredHarnessSwitch
   }
 
 export type MobileStructuredAgentSessionArgs = {
+  botChat?: boolean
   itemLink?: MobileSessionItemLink
   client: RpcClient | null
   /** The paired host the route opened: its query cache holds the chat's last model lists. */
@@ -113,6 +147,8 @@ export type MobileStructuredAgentSessionArgs = {
   connected: boolean
   /** Capability facts from the shared runtime status probe; null follows the legacy wire. */
   hostSupport: StructuredAgentSessionHostSupport | null
+  hostAppVersion?: string | null
+  clientAppVersion?: string | null
   agent: string | null
   /** What the session reported for its `/` menu; undefined until read or on an older host. */
   onCommandsChanged?: () => void
