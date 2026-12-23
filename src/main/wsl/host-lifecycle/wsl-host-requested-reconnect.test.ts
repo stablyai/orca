@@ -38,8 +38,9 @@ async function crashedHost(extra: Partial<WslHostDeploymentRecord> = {}) {
   store.records = [
     { kind: 'wsl', distro, localPort: 1, remotePort: 2, environmentId, createdAt: 1, ...extra }
   ]
-  const wsl: { reachability: WslHostReachability; enabled: boolean } = {
+  const wsl: { reachability: WslHostReachability; enabled: boolean; connecting: boolean } = {
     reachability: 'available',
+    connecting: false,
     enabled: true
   }
   const created = new WslHostService({
@@ -70,6 +71,7 @@ async function crashedHost(extra: Partial<WslHostDeploymentRecord> = {}) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what a reconnect reads
   const connector = {
     get: () => null,
+    isConnecting: () => wsl.connecting,
     isSettling: () => false,
     reachability: async () => wsl.reachability,
     connect
@@ -159,6 +161,29 @@ it('never reconnects a host waiting on the user’s Update, or one Orca stopped 
   noteWslHostIdleStop(idle.environmentId)
   await expect(idle.created.reconnectRequested(idle.environmentId)).resolves.toBe(false)
   expect(idle.connect).not.toHaveBeenCalled()
+})
+
+it('never starts a connect while an Update or another connect runs', async () => {
+  const { connect, created, environmentId, ready, relayed, wsl } = await crashedHost()
+  const update = Promise.withResolvers<void>()
+  connect.mockImplementationOnce(async () => {
+    await update.promise
+    await ready()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the service only stores it
+    return {} as WslOrcadConnection
+  })
+  const updating = created.connect(environmentId, { intent: 'update' })
+  await expect(relayed(true)).rejects.toMatchObject(UNAVAILABLE)
+  update.resolve()
+  await updating
+  await relayed(true)
+  expect(connect).toHaveBeenCalledOnce()
+
+  // One the service did not start, such as liveness's own, before any status shows it.
+  wsl.reachability = 'unreachable'
+  wsl.connecting = true
+  await expect(relayed(true)).rejects.toMatchObject(UNAVAILABLE)
+  expect(connect).toHaveBeenCalledOnce()
 })
 
 it('makes one attempt for concurrent requests', async () => {

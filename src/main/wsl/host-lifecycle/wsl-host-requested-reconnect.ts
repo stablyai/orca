@@ -32,6 +32,8 @@ export class WslHostRequestedReconnects {
   private readonly inFlight = new Map<string, Promise<boolean>>()
   private readonly attempts = new Map<string, number>()
   private readonly readySince = new Map<string, number>()
+  /** Connects the service runs, counted per host. */
+  private readonly serviceConnects = new Map<string, number>()
 
   constructor(private readonly port: RequestedReconnectPort) {}
 
@@ -52,6 +54,21 @@ export class WslHostRequestedReconnects {
       timer = setTimeout(() => resolve(false), CALLER_WAIT_MS)
     })
     return Promise.race([pending, waitedOut]).finally(() => clearTimeout(timer))
+  }
+
+  /** Runs a Connect, Update or Force, steps between its connects included; no request starts another. */
+  async holdDuring(environmentId: string, connect: () => Promise<void>): Promise<void> {
+    this.serviceConnects.set(environmentId, (this.serviceConnects.get(environmentId) ?? 0) + 1)
+    try {
+      await connect()
+    } finally {
+      const left = (this.serviceConnects.get(environmentId) ?? 1) - 1
+      if (left > 0) {
+        this.serviceConnects.set(environmentId, left)
+      } else {
+        this.serviceConnects.delete(environmentId)
+      }
+    }
   }
 
   noteState(environmentId: string, state: WslHostStatus['state']): void {
@@ -106,6 +123,8 @@ export class WslHostRequestedReconnects {
       !isWslHostIdleStopped(environmentId) &&
       !status?.deferredUpdate &&
       !(status && UNTOUCHED_STATES.has(status.state)) &&
+      !this.serviceConnects.has(environmentId) &&
+      !connector.isConnecting(record.distro) &&
       !connector.isSettling(record.distro)
     )
   }

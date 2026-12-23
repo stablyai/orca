@@ -196,7 +196,9 @@ export class WslHostService {
       removing: this.removing,
       parked: this.parked
     }
-    await connectWslHostForUser(port, record, { ...options, withdrawPendingRemoval })
+    await this.requestedReconnects.holdDuring(environmentId, () =>
+      connectWslHostForUser(port, record, { ...options, withdrawPendingRemoval })
+    )
   }
 
   /** A runtime call (a poll, a fetch) never boots a distro (E9); see ensureWslHostForRuntimeCall. */
