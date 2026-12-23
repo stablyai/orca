@@ -12,17 +12,13 @@ import { listWorktreesStrict as listGitWorktreesStrict } from '../../../git/work
 import { resolveWorktreeRemovalMetadata } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import {
   authorizeUnregisteredWindowsRemoval,
-  nativeWindowsMarkerMissing,
   usesNativeWindowsRemoval
 } from '../../../git/worktrees/removal/windows-worktree-removal'
 import {
   isMissingPrunableWorktreeRegistration,
   isPrunableGitFileWorktree
 } from '../../../workspaces/removal/worktree-prunable-git-file'
-import {
-  isCheckoutMarkerAbsentForArchiveHook,
-  readCheckoutRootState
-} from '../../../workspaces/removal/worktree-removal-gitdir-identity'
+import { readCheckoutRootState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-table'
 import { findRegisteredWorktreeReleasingDiedAddLock } from '../../../workspaces/removal/died-worktree-add-lock'
 import { assertNestedWorktreeRemovalApproval } from '../../../workspaces/removal/nested-worktree-removal-plan'
@@ -52,6 +48,7 @@ import {
 } from './worktree-removal-ownership'
 import { removeFolderWorkspace } from './remove-folder-workspace'
 import { removeUnregisteredWorktree } from './remove-unregistered-worktree'
+import { captureArchiveHookCheckoutGuard } from './archive-hook-checkout-guard'
 import {
   assertPreflightUnlocked,
   verifyStaleRemoval,
@@ -257,24 +254,28 @@ export async function executeWorktreeRemoval(
   if (archiveScript) {
     if (args.skipArchive) {
       archiveHookSkipped = { reason: 'skipped' }
-    } else if (
-      (await nativeWindowsMarkerMissing(canonicalWorktreePath, localWorktreeGitOptions)) ||
-      (await isCheckoutMarkerAbsentForArchiveHook(canonicalWorktreePath, localWorktreeGitOptions))
-    ) {
-      archiveHookSkipped = { reason: 'checkout-missing' }
     } else {
-      await withWorktreeRemoveStageSpan('archive_hook', 'local', async () => {
-        archiveHookOverride = await runRegisteredArchiveHook({
-          registeredWorktree,
-          repo,
-          localOptions: localWorktreeGitOptions,
-          worktreeId: args.worktreeId,
-          hooks,
-          projectStore: store,
-          allowFailure: args.allowFailedArchiveHook === true
+      const checkoutGuard = await captureArchiveHookCheckoutGuard(
+        canonicalWorktreePath,
+        localWorktreeGitOptions
+      )
+      if (!checkoutGuard) {
+        archiveHookSkipped = { reason: 'checkout-missing' }
+      } else {
+        await withWorktreeRemoveStageSpan('archive_hook', 'local', async () => {
+          archiveHookOverride = await runRegisteredArchiveHook({
+            registeredWorktree,
+            repo,
+            localOptions: localWorktreeGitOptions,
+            worktreeId: args.worktreeId,
+            hooks,
+            projectStore: store,
+            allowFailure: args.allowFailedArchiveHook === true,
+            checkoutGuard
+          })
+          archiveHookRan = !archiveHookOverride
         })
-        archiveHookRan = !archiveHookOverride
-      })
+      }
     }
   }
 
