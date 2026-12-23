@@ -23,11 +23,21 @@ import { useWorktreeActivityStatuses } from './workspace-card/activity/use-workt
 const COMPACT_LINES = { compactLine: true }
 const CHILDREN_INLINE_STYLE = getLineageChildrenInlineStyle(LINEAGE_CHILDREN_INLINE_OFFSET)
 
-// Older renderers have only the store-wide subscription.
+type BotViewStore = Pick<typeof useAppStore, 'subscribe'> & {
+  subscribeKeys?: (keys: ['botSidebarView'], listener: () => void) => () => void
+}
+
 function subscribeToBotView(listener: () => void): () => void {
-  return 'subscribeKeys' in useAppStore && typeof useAppStore.subscribeKeys === 'function'
-    ? useAppStore.subscribeKeys(['botSidebarView'], listener)
-    : useAppStore.subscribe(listener)
+  const store: BotViewStore = useAppStore
+  if (store.subscribeKeys) {
+    return store.subscribeKeys(['botSidebarView'], listener)
+  }
+  // Older renderers only provide Zustand's plain subscription.
+  return store.subscribe((next, previous) => {
+    if (next.botSidebarView.showWorktreeDetails !== previous.botSidebarView.showWorktreeDetails) {
+      listener()
+    }
+  })
 }
 
 const readWorktreeDetails = () => useAppStore.getState().botSidebarView.showWorktreeDetails === true

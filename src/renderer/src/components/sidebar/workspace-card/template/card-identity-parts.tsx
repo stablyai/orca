@@ -1,6 +1,5 @@
 import React from 'react'
 import { useWslHostDistro, WslHostMark } from '@/components/wsl-host-mark/WslHostMark'
-import { BotWorktreeDetails } from '../identity/bot-worktree-details'
 import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import CacheTimer from '../activity/CacheTimer'
 import { TruncatedSidebarLabel } from '../../../ui/truncated-sidebar-label'
@@ -293,9 +292,6 @@ export const CARD_IDENTITY_PARTS = {
   Branch: part(['tooltip'], (props, _children, card) => sidebarLabel(card.branch, props.tooltip)),
   IdentityLabel: part(['tooltip'], (props, _children, card) =>
     card.identityDisplay ? sidebarLabel(card.identityDisplay, props.tooltip) : null
-  ),
-  BotWorktreeDetails: part([], (_props, _children, card) =>
-    card.workerDetails ? <BotWorktreeDetails details={card.workerDetails} /> : null
   ),
   FolderPath: part([], (_props, _children, { worktree }) => (
     <WorktreeCardFolderPath path={worktree.path} />

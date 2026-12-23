@@ -1,6 +1,7 @@
 import React, { Suspense } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
+import { BotWorktreeDetails } from '../identity/bot-worktree-details'
 import WorktreeCardAgents from '../activity/WorktreeCardAgents'
 import { WorktreeCardAgentMarkStack } from '../activity/WorktreeCardAgentMarkStack'
 import { WorktreeCardLineAgents } from '../activity/worktree-card-line-agents'
@@ -60,6 +61,9 @@ export const CARD_ACTIVITY_PARTS = {
   StatusLane: part(['unreadAction'], (props, _children, card) => (
     <WorktreeCardStatusLane card={card} showUnreadAction={props.unreadAction === true} />
   )),
+  BotWorktreeDetails: part([], (_props, _children, card) =>
+    card.workerDetails ? <BotWorktreeDetails details={card.workerDetails} /> : null
+  ),
   Agents: part(['tight'], (props, _children, card) => (
     <WorktreeCardAgents
       worktreeId={card.worktree.id}
