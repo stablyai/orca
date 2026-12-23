@@ -4,11 +4,13 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { QuiboOrgSummary } from '../../../../shared/quibo/control-room-types'
 import { QuiboAddOrganisationMenu } from './QuiboAddOrganisationMenu'
 import { QuiboPersonalMenu } from './QuiboPersonalMenu'
+import type { QuiboOrgBadges } from './use-quibo-org-badges'
 import type { QuiboAddActions } from './use-quibo-add-organisation'
 import type { QuiboOpenSettings } from './use-quibo-settings-window'
 
 type QuiboOrgRailProps = {
   orgs: readonly QuiboOrgSummary[]
+  badges: QuiboOrgBadges
   loading: boolean
   activeOrgName: string | null
   onSelectOrg: (name: string) => void
@@ -22,6 +24,7 @@ type QuiboOrgRailProps = {
 
 export function QuiboOrgRail({
   orgs,
+  badges,
   loading,
   activeOrgName,
   onSelectOrg,
@@ -42,15 +45,26 @@ export function QuiboOrgRail({
         <div className="flex flex-col items-center gap-2">
           {orgs.map((org) => {
             const isActive = org.name === activeOrgName
+            const badge = badges.get(org.name) ?? null
+            const needs =
+              badge === null
+                ? t('quibo.shell.orgRail.needsUnread', 'what needs you could not be read')
+                : badge > 0
+                  ? t('quibo.shell.orgRail.needsYou', '{{count}} need you', {
+                      count: badge,
+                      defaultValue_one: '{{count}} needs you'
+                    })
+                  : null
+            const label = t('quibo.shell.orgRail.organisation', 'Organisation: {{name}}', {
+              name: org.name
+            })
             return (
               <Tooltip key={org.id}>
                 <TooltipTrigger asChild>
                   <button
                     type="button"
                     data-testid={`quibo-org-tile-${org.id}`}
-                    aria-label={t('quibo.shell.orgRail.organisation', 'Organisation: {{name}}', {
-                      name: org.name
-                    })}
+                    aria-label={[label, needs].filter(Boolean).join(', ')}
                     aria-current={isActive ? 'true' : undefined}
                     onClick={() => onSelectOrg(org.name)}
                     className={`relative flex size-9 items-center justify-center rounded-lg border text-[12px] font-semibold tracking-[0.02em] transition-colors ${
@@ -63,17 +77,29 @@ export function QuiboOrgRail({
                       <span className="absolute top-2 bottom-2 -left-[9px] w-[3px] rounded-r bg-[#ececef]" />
                     ) : null}
                     <span>{org.initials}</span>
-                    {org.needsYouCount > 0 ? (
-                      <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full border-[1.5px] border-[#101012] bg-[#f59e0b] px-1 font-mono text-[9.5px] font-bold text-[#0b0b0c]">
-                        {org.needsYouCount}
+                    {needs ? (
+                      <span
+                        data-testid="quibo-org-badge"
+                        className={`absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold tabular-nums ring-2 ring-tab-bar ${
+                          badge === null
+                            ? 'bg-muted text-muted-foreground'
+                            : 'bg-status-warning text-background'
+                        }`}
+                      >
+                        {badge ?? '–'}
                       </span>
                     ) : null}
                   </button>
                 </TooltipTrigger>
                 <TooltipContent side="right" sideOffset={8}>
-                  {org.online
-                    ? org.name
-                    : t('quibo.shell.orgRail.offline', '{{name}} (offline)', { name: org.name })}
+                  {[
+                    org.online
+                      ? org.name
+                      : t('quibo.shell.orgRail.offline', '{{name}} (offline)', { name: org.name }),
+                    needs
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </TooltipContent>
               </Tooltip>
             )

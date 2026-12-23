@@ -107,7 +107,7 @@ export function stubShell(
   listOrgs: OrgsAnswer,
   snapshot = SNAPSHOT,
   health?: QuiboMachineHealth,
-  /** More answers by method. */
+  /** More answers by method; a function gets the params. */
   extra: Readonly<Record<string, unknown>> = {},
   factorySettings = FACTORY_SETTINGS
 ): () => void {
@@ -115,7 +115,11 @@ export function stubShell(
     // The fixtures share this storage; the setup opens by itself only in its own.
     window.localStorage.setItem('quibo.onboarding', '{"seen":true,"progress":null}')
     const { runtime, runtimeEnvironments, plugins } = window.api
-    const answer = async (method: string): Promise<RuntimeRpcResponse<unknown>> => {
+    const answer = async (
+      method: string,
+      params?: unknown
+    ): Promise<RuntimeRpcResponse<unknown>> => {
+      const given = extra[method] ?? NO_BOTS[method]
       const result =
         method === 'quibo.listOrgs'
           ? await listOrgs()
@@ -123,7 +127,9 @@ export function stubShell(
             ? snapshot
             : method === 'quibo.getMachineHealth'
               ? health
-              : (extra[method] ?? NO_BOTS[method])
+              : typeof given === 'function'
+                ? await given(params)
+                : given
       return result === undefined
         ? {
             id: 'fixture',
@@ -133,11 +139,14 @@ export function stubShell(
         : { id: 'fixture', ok: true, result, _meta: { runtimeId: 'fixture' } }
     }
     Object.assign(window.api, {
-      runtime: { ...runtime, call: async (args: { method: string }) => answer(args.method) },
+      runtime: {
+        ...runtime,
+        call: async (args: { method: string; params?: unknown }) => answer(args.method, args.params)
+      },
       runtimeEnvironments: {
         ...runtimeEnvironments,
-        call: async ({ method }: { method: string }) =>
-          method === 'status.get' ? MINI_STATUS : answer(method)
+        call: async ({ method, params }: { method: string; params?: unknown }) =>
+          method === 'status.get' ? MINI_STATUS : answer(method, params)
       },
       plugins: {
         ...plugins,

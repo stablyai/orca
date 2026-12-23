@@ -357,7 +357,6 @@ export function PipelineSample({
         healthChecking={false}
         lastSyncedAt={null}
         runningSessionsCount={0}
-        openTasksCount={0}
       />
       <QuiboFactoryView
         drawer={CLOSED_DRAWER}

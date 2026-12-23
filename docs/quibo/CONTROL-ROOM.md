@@ -9,12 +9,12 @@ The screenshots use invented data.
 
 ## The window
 
-| Area                | What it does                                                                                                                                  |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| Top bar             | Search with **Jump to…** or `Cmd+K` (`Ctrl+K` on Windows and Linux), and the [bell](#bell).                                                   |
-| Org rail (far left) | One tile per organisation. An amber number means that many items need you. **+** adds an organisation; the menu at the bottom opens Settings. |
-| Sidebar             | The screens of the organisation. Hide or show it with `Cmd+B` (`Ctrl+B`).                                                                     |
-| Status bar (bottom) | Short live facts, and the [computer list](#switch-computer). Click one to open its screen.                                                    |
+| Area                | What it does                                                                                                                                                                         |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Top bar             | Search with **Jump to…** or `Cmd+K` (`Ctrl+K` on Windows and Linux), and the [bell](#bell).                                                                                          |
+| Org rail (far left) | One tile per organisation. An amber number means that many items need you, and – means that it could not be read. **+** adds an organisation; the menu at the bottom opens Settings. |
+| Sidebar             | The screens of the organisation. Hide or show it with `Cmd+B` (`Ctrl+B`).                                                                                                            |
+| Status bar (bottom) | Short live facts, and the [computer list](#switch-computer). Click one to open its screen.                                                                                           |
 
 Data refreshes about every 10 seconds, and more slowly when the window is not in focus. **Refresh**
 updates it now.
@@ -194,6 +194,18 @@ Failures are read when you open the tab or press **Refresh**.
 Jobs that run on a schedule. Press **New Automation** or start from a template. **Runs** shows past runs.
 
 ![Automations, with templates](images/control-room-automations.png)
+
+### Apps
+
+One card per repository of the organisation, with its description and open pull requests from GitHub.
+They are read with the GitHub login (`gh`) of the computer that has the repository.
+
+### Organisation menu
+
+Click the organisation's name at the top of the sidebar. The chip below it, such as **3/4 machines online**,
+opens **Remote hosts**. **Invite people** is there for owners and admins. It adds the person and shows a
+sign-in line for the central database once, for you to send. See
+[Engine setup](ENGINE-SETUP.md).
 
 ### Settings
 

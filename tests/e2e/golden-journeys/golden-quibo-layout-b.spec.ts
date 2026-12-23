@@ -78,6 +78,37 @@ test('Layout B: control room, launch and resume in the ticket drawer, approve in
       await page.getByTestId('quibo-nav-tasks').click()
     })
 
+    await test.step('The organisation header counts machines, and its menu invites a person', async () => {
+      const machines = page.getByTestId('quibo-org-hosts-chip')
+      const settings = page.getByTestId('quibo-settings-window')
+      await expect(machines).toHaveText('3/4 machines online')
+      await machines.click()
+      await expect(settings.getByTestId('quibo-org-page')).toContainText('build box 1')
+      await page.keyboard.press('Escape')
+      await expect(settings).toBeHidden()
+      const nav = page.locator('[data-testid^="quibo-nav-"]')
+      await expect(nav.nth(2)).toContainText('Agents')
+      await expect(page.getByTestId('quibo-nav-factory')).toHaveText('Pipeline6')
+      await expect(
+        page.getByRole('button', { name: 'Organisation: Acme Robotics, 2 need you' })
+      ).toBeVisible()
+
+      await page.getByTestId('quibo-org-menu').click()
+      await page.getByRole('menuitem', { name: 'Invite people' }).click()
+      const invite = page.getByTestId('quibo-invite')
+      await invite.getByLabel('Name').fill('Sam Sample')
+      await invite.getByRole('button', { name: 'Add and make code' }).click()
+      await expect(page.getByTestId('quibo-invite-setting')).toContainText('smoke-code@HOST')
+      await page.keyboard.press('Escape')
+      await expect(invite).toBeVisible()
+      await invite.getByRole('button', { name: 'Done' }).click()
+      await page.getByTestId('quibo-org-menu').click()
+      await page.getByRole('menuitem', { name: 'Members & roles' }).click()
+      await expect(settings.getByTestId('quibo-org-page')).toContainText('Sam Sample')
+      await page.keyboard.press('Escape')
+      await expect(settings).toBeHidden()
+    })
+
     await test.step('A new ticket reaches the engine, opens in the drawer and shows on the board', async () => {
       await tasks.getByRole('button', { name: 'New ticket' }).click()
       const dialog = page.getByTestId('quibo-new-ticket')

@@ -17,6 +17,8 @@ import type {
 } from '../../../../shared/quibo/control-room-types'
 import { WorkersPlaceholder } from './HealthPlaceholder'
 import { QuiboAgentWaitingBadge } from './QuiboAgentWaitingBadge'
+import { QuiboNavCountLabel } from './QuiboNavCountLabel'
+import type { QuiboNavCounts } from './quibo-nav-counts'
 import { QuiboOrgHeader, type QuiboOrgHeaderProps } from './QuiboOrgHeader'
 import { resolveLiveAgentCount } from './quibo-live-agent-count'
 import type { QuiboSectionId } from './quibo-shell-types'
@@ -35,7 +37,9 @@ type QuiboSidebarProps = {
   runningSessionsCount: number
   /** Agents that wait for a person; the counts above leave them out. */
   waitingAgentsCount?: number
-  openTasksCount: number
+  counts?: QuiboNavCounts
+  /** The list above the sections. */
+  top?: React.ReactNode
   /** Lists below the sections. */
   children?: React.ReactNode
 }
@@ -71,7 +75,8 @@ export function QuiboSidebar({
   lastSyncedAt,
   runningSessionsCount,
   waitingAgentsCount = 0,
-  openTasksCount,
+  counts,
+  top,
   children
 }: QuiboSidebarProps): React.JSX.Element {
   const t = useTranslate()
@@ -79,7 +84,6 @@ export function QuiboSidebar({
     activeOrg?.runningAgentsCount ?? 0,
     runningSessionsCount
   )
-  const tasksCount = Math.max(activeOrg?.openTasksCount ?? 0, openTasksCount)
   const [moreOpen, setMoreOpen] = useQuiboSidebarMore()
   const moreActive = section === 'automations'
 
@@ -93,17 +97,7 @@ export function QuiboSidebar({
       id: 'tasks',
       label: t('quibo.shell.nav.tasks', 'Tasks'),
       icon: <CheckSquare className="size-3.5 shrink-0" />,
-      badge:
-        tasksCount > 0 ? (
-          <span className="inline-flex h-[18px] min-w-[20px] items-center justify-center rounded-full border border-[#232327] bg-[#1c1c20] px-1.5 font-mono text-[11px] text-[#a1a1aa]">
-            {tasksCount}
-          </span>
-        ) : undefined
-    },
-    {
-      id: 'factory',
-      label: t('quibo.shell.nav.factory', 'Pipeline'),
-      icon: <Workflow className="size-3.5 shrink-0" />
+      badge: counts?.tasks && <QuiboNavCountLabel count={counts.tasks} />
     },
     {
       id: 'agents',
@@ -111,7 +105,7 @@ export function QuiboSidebar({
       icon: <Bot className="size-3.5 shrink-0" />,
       badge:
         agentsCount > 0 || waitingAgentsCount > 0 ? (
-          <span className="inline-flex items-center gap-1">
+          <span className="inline-flex items-center gap-1.5">
             {agentsCount > 0 ? (
               <span
                 data-testid="quibo-sidebar-agents-running"
@@ -119,20 +113,29 @@ export function QuiboSidebar({
                   count: agentsCount,
                   defaultValue_one: '{{count}} agent running'
                 })}
-                className="inline-flex h-[18px] items-center gap-1 rounded-full border border-[#34d399]/30 bg-[#34d399]/15 px-1.5 font-mono text-[11px] font-medium text-[#34d399]"
+                className="inline-flex items-center gap-1 text-xs text-status-success tabular-nums"
               >
-                <span className="size-1.5 rounded-full bg-[#34d399]" />
+                <span aria-hidden className="size-1.5 rounded-full bg-status-success" />
                 {agentsCount}
               </span>
             ) : null}
             {waitingAgentsCount > 0 ? <QuiboAgentWaitingBadge count={waitingAgentsCount} /> : null}
           </span>
+        ) : activeOrg ? (
+          <QuiboNavCountLabel count={{ value: activeOrg.online ? 0 : null }} />
         ) : undefined
+    },
+    {
+      id: 'factory',
+      label: t('quibo.shell.nav.factory', 'Pipeline'),
+      icon: <Workflow className="size-3.5 shrink-0" />,
+      badge: counts?.factory && <QuiboNavCountLabel count={counts.factory} />
     },
     {
       id: 'apps',
       label: t('quibo.shell.nav.apps', 'Apps'),
-      icon: <LayoutGrid className="size-3.5 shrink-0" />
+      icon: <LayoutGrid className="size-3.5 shrink-0" />,
+      badge: counts?.apps && <QuiboNavCountLabel count={counts.apps} />
     }
   ]
   const moreItems: NavItem[] = [
@@ -177,6 +180,7 @@ export function QuiboSidebar({
       <QuiboOrgHeader activeOrg={activeOrg} {...header} />
 
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-2 scrollbar-sleek">
+        {top}
         <nav aria-label={t('quibo.shell.nav.label', 'Sections')} className="flex flex-col gap-0.5">
           {navItems.map(renderItem)}
           {/* The active section stays visible, so More cannot close over it. */}

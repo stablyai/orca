@@ -12,7 +12,8 @@ import type {
 } from '../../../../shared/quibo/control-room-types'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { computerDotClass } from './quibo-computer-connection'
-import { healthRows, readHealth, type HealthRow } from './quibo-factory-health'
+import type { HealthRow } from './quibo-factory-health'
+import { quiboOrgHosts } from './quibo-org-hosts'
 import type { QuiboPipelineComputer } from './quibo-pipeline-computers'
 import { QuiboComputerCosts } from './QuiboCostsTab'
 import { QuiboNotionSetupSteps } from './QuiboNotionSetup'
@@ -134,24 +135,27 @@ function missingReadings({ reading, machine }: HealthRow, t: Translate): string 
 export function QuiboOrgRemoteHostsPage({
   org,
   state: { activeComputer, snapshot, fleet },
-  computers,
   onOpenRemoteHosts
 }: {
   org: QuiboOrgSummary
   state: Pick<QuiboShellState, 'activeComputer' | 'snapshot' | 'fleet'>
-  computers: readonly QuiboPipelineComputer[]
   onOpenRemoteHosts: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const rows = useMemo(() => {
-    const own = new Set(computers.map(({ computer }) => computer.id))
-    // A computer that never answered may not have this organisation at all.
-    return healthRows(readHealth({ activeComputer, activeOrg: org, snapshot, fleet })).filter(
-      ({ reading }) => !reading || own.has(reading.computer.id)
-    )
-  }, [activeComputer, org, snapshot, fleet, computers])
+  const { rows, checking, complete } = useMemo(
+    () => quiboOrgHosts({ activeComputer, activeOrg: org, snapshot, fleet }),
+    [activeComputer, org, snapshot, fleet]
+  )
   return (
     <>
+      {complete || checking ? null : (
+        <p role="status" className="text-xs text-muted-foreground">
+          {t(
+            'quibo.shell.orgPages.hostsUnread',
+            'The computers that the engine knows could not be read, so some may be missing.'
+          )}
+        </p>
+      )}
       <SettingsGroup>
         <ul>
           {rows.map((row) => (

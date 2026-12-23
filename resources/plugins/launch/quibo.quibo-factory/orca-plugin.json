@@ -18,8 +18,8 @@
         "when": "workspace"
       },
       { "id": "go-to-tasks", "title": "Quibo: Go to Tasks" },
-      { "id": "go-to-pipeline", "title": "Quibo: Go to Pipeline" },
       { "id": "go-to-agents", "title": "Quibo: Go to Agents" },
+      { "id": "go-to-pipeline", "title": "Quibo: Go to Pipeline" },
       { "id": "go-to-apps", "title": "Quibo: Go to Apps" },
       { "id": "open-settings", "title": "Quibo: Open settings" },
       { "id": "switch-organisation", "title": "Quibo: Switch organisation" },

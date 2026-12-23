@@ -1,5 +1,14 @@
 import type React from 'react'
-import { ChevronDown, Plug, Server, Settings, Wallet } from 'lucide-react'
+import {
+  ChevronDown,
+  GitBranch,
+  Plug,
+  Server,
+  Settings,
+  UserPlus,
+  Users,
+  Wallet
+} from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,34 +19,57 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { QuiboOrgSummary } from '../../../../shared/quibo/control-room-types'
+import { orgRoleLabel } from './quibo-org-access'
+import type { QuiboOrgHosts } from './quibo-org-hosts'
 import type { QuiboOpenSettings, QuiboOrgPageId } from './use-quibo-settings-window'
 
 export type QuiboOrgHeaderProps = {
   orgs: readonly QuiboOrgSummary[]
   activeOrg: QuiboOrgSummary | null
+  /** The person's role in the organisation; null when the engine does not say. */
+  actorRole?: string | null
+  /** Null without an organisation. */
+  hosts?: QuiboOrgHosts | null
   notionConnected: boolean
   appCount: number
   onSelectOrg: (name: string) => void
   onOpenSettings: QuiboOpenSettings
   onOpenOrgPage: (page: QuiboOrgPageId) => void
   onOpenApps: () => void
+  /** Missing when the engine would refuse it. */
+  onInvite?: () => void
 }
 
 const CHIP = 'rounded-full border px-1.5 py-px text-[11px] leading-4 whitespace-nowrap'
 const CHIP_BUTTON = `${CHIP} border-border text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring`
 
+function hostsLabel({ rows, online, checking, complete }: QuiboOrgHosts, t: Translate): string {
+  if (checking) {
+    return t('quibo.shell.sidebar.hostsChecking', 'Checking machines…')
+  }
+  return complete
+    ? t('quibo.shell.sidebar.hosts', '{{online}}/{{total}} machines online', {
+        online,
+        total: rows.length
+      })
+    : t('quibo.shell.sidebar.hostsPartial', '{{online}}/? machines online', { online })
+}
+
 /** The sidebar's top: the organisation's name and menu, with its state below. */
 export function QuiboOrgHeader({
   orgs,
   activeOrg,
+  actorRole = null,
+  hosts = null,
   notionConnected,
   appCount,
   onSelectOrg,
   onOpenSettings,
   onOpenOrgPage,
-  onOpenApps
+  onOpenApps,
+  onInvite
 }: QuiboOrgHeaderProps): React.JSX.Element {
   const t = useTranslate()
   const name = activeOrg?.name ?? t('quibo.shell.sidebar.noOrganisation', 'No organisation')
@@ -60,15 +92,46 @@ export function QuiboOrgHeader({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-60">
           {activeOrg ? (
-            <DropdownMenuItem onSelect={() => onOpenOrgPage('overview')}>
-              <Settings />
-              {t('quibo.shell.orgMenu.settings', 'Org settings')}
-            </DropdownMenuItem>
+            <>
+              <div className="flex items-center gap-2 px-2 py-1.5">
+                <span
+                  aria-hidden
+                  className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border bg-accent text-2xs font-semibold"
+                >
+                  {activeOrg.initials}
+                </span>
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-semibold" title={activeOrg.name}>
+                    {activeOrg.name}
+                  </div>
+                  {actorRole ? (
+                    <div className="truncate text-2xs text-muted-foreground">
+                      {orgRoleLabel(t, actorRole)}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => onOpenOrgPage('overview')}>
+                <Settings />
+                {t('quibo.shell.orgMenu.settings', 'Org settings')}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => onOpenOrgPage('members')}>
+                <Users />
+                {t('quibo.shell.orgPages.members', 'Members & roles')}
+              </DropdownMenuItem>
+            </>
           ) : null}
           <DropdownMenuItem onSelect={openIntegrations}>
             <Plug />
             {t('quibo.shell.orgMenu.integrations', 'Integrations')}
           </DropdownMenuItem>
+          {activeOrg ? (
+            <DropdownMenuItem onSelect={() => onOpenOrgPage('workflows')}>
+              <GitBranch />
+              {t('quibo.shell.orgPages.workflows', 'Workflows')}
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuItem
             onSelect={() => (activeOrg ? onOpenOrgPage('remote-hosts') : onOpenSettings('servers'))}
           >
@@ -79,6 +142,12 @@ export function QuiboOrgHeader({
             <DropdownMenuItem onSelect={() => onOpenOrgPage('budgets')}>
               <Wallet />
               {t('quibo.shell.orgMenu.budgets', 'Budgets')}
+            </DropdownMenuItem>
+          ) : null}
+          {onInvite ? (
+            <DropdownMenuItem onSelect={onInvite}>
+              <UserPlus />
+              {t('quibo.shell.orgMenu.invite', 'Invite people…')}
             </DropdownMenuItem>
           ) : null}
           {orgs.length > 0 ? (
@@ -109,6 +178,24 @@ export function QuiboOrgHeader({
         {notionConnected ? (
           <button type="button" onClick={openIntegrations} className={CHIP_BUTTON}>
             {t('quibo.shell.sidebar.notion', 'Notion')}
+          </button>
+        ) : null}
+        {hosts ? (
+          <button
+            type="button"
+            data-testid="quibo-org-hosts-chip"
+            title={
+              hosts.complete || hosts.checking
+                ? undefined
+                : t(
+                    'quibo.shell.orgPages.hostsUnread',
+                    'The computers that the engine knows could not be read, so some may be missing.'
+                  )
+            }
+            onClick={() => onOpenOrgPage('remote-hosts')}
+            className={CHIP_BUTTON}
+          >
+            {hostsLabel(hosts, t)}
           </button>
         ) : null}
         {appCount > 0 ? (

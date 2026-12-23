@@ -1,6 +1,6 @@
 import type React from 'react'
 
-/** A titled list below the sidebar's sections. */
+/** A titled list in the sidebar, above or below its sections. */
 export function QuiboSidebarBlock({
   testId,
   title,

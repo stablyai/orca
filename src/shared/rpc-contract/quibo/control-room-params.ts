@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { QUIBO_INVITE_ROLES } from '../../quibo/invite-member'
 import { STANDING_ROLES } from '../../quibo/standing-roles'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
@@ -32,6 +33,28 @@ export const QuiboCreateTicketParams = lazyZodSchema(() =>
     body: z.string().max(20_000),
     /** Makes it an internal ticket for this standing agent. */
     internalFor: z.enum(STANDING_ROLES).optional()
+  })
+)
+
+export const QuiboInviteMemberParams = lazyZodSchema(() =>
+  z.object({
+    orgName: z.string().min(1),
+    name: z.string().trim().min(1).max(200),
+    role: z.enum(QUIBO_INVITE_ROLES),
+    /** Of a member already added: replaces their code instead of adding them. */
+    memberId: z.string().min(1).optional()
+  })
+)
+
+export const QuiboGetGithubRepositoryFactsParams = lazyZodSchema(() =>
+  z.object({
+    /** `owner/name` on github.com. */
+    repository: z
+      .string()
+      .max(200)
+      .regex(/^[\w.-]+\/[\w.-]+$/),
+    /** The GitHub CLI login that the repository is set to use. */
+    ghAccount: z.object({ host: z.literal('github.com'), user: z.string().min(1) }).optional()
   })
 )
 
@@ -87,6 +110,8 @@ export const QuiboSetAutoStartParams = lazyZodSchema(() =>
 export type QuiboGetOrgSnapshotArgs = z.infer<typeof QuiboGetOrgSnapshotParams>
 export type QuiboDecideApprovalArgs = z.infer<typeof QuiboDecideApprovalParams>
 export type QuiboCreateTicketArgs = z.infer<typeof QuiboCreateTicketParams>
+export type QuiboInviteMemberArgs = z.infer<typeof QuiboInviteMemberParams>
+export type QuiboGetGithubRepositoryFactsArgs = z.infer<typeof QuiboGetGithubRepositoryFactsParams>
 export type QuiboLaunchTicketArgs = z.infer<typeof QuiboLaunchTicketParams>
 export type QuiboStartEvaluationArgs = z.infer<typeof QuiboStartEvaluationParams>
 export type QuiboGetTicketStepsArgs = z.infer<typeof QuiboGetTicketStepsParams>

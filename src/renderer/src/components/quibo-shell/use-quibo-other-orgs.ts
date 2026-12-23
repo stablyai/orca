@@ -10,11 +10,11 @@ const POLL_MS = 60_000
 const readingKey = (computerId: string, orgName: string): string =>
   JSON.stringify([computerId, orgName])
 
-/** The other organisations of these computers, to tell their agents apart; only the ones that answered. */
+/** The other organisations of these computers, for their badges and to tell their agents apart; only the ones that answered. */
 export function useQuiboOtherOrgs(
   computers: readonly QuiboMachineOverview[],
   activeOrgName: string | null,
-  /** Changes when there is a new agent to place; empty when there is none. */
+  /** Changes when there is a new agent to place. */
   agentsKey: string
 ): readonly QuiboOrgReading[] {
   const [byKey, setByKey] = useState<Readonly<Record<string, QuiboOrgReading>>>({})
@@ -31,7 +31,7 @@ export function useQuiboOtherOrgs(
           ),
     [computers, activeOrgName]
   )
-  const wantedKey = agentsKey ? wanted.map(({ key }) => key).join() : ''
+  const wantedKey = wanted.map(({ key }) => key).join()
 
   const read = useEffectEvent(() => {
     for (const { computer, name, key } of wanted) {

@@ -52,7 +52,6 @@ describe('QuiboSidebar live agent counts', () => {
         healthChecking={false}
         lastSyncedAt={1_700_000_000_000}
         runningSessionsCount={4}
-        openTasksCount={11}
       />
     )
 

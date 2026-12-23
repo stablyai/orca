@@ -2,6 +2,7 @@ import {
   QuiboCreateTicketParams,
   QuiboDecideApprovalParams,
   QuiboGetAutoStartParams,
+  QuiboGetGithubRepositoryFactsParams,
   QuiboGetOrgDirectoryParams,
   QuiboGetOrgSnapshotParams,
   QuiboGetRepeatedFailuresParams,
@@ -9,6 +10,7 @@ import {
   QuiboGetTicketDiagramsParams,
   QuiboGetTicketStepsParams,
   QuiboGetUsageParams,
+  QuiboInviteMemberParams,
   QuiboLaunchTicketParams,
   QuiboMakeTicketDiagramsParams,
   QuiboPostTicketDiagramsParams,
@@ -24,11 +26,13 @@ import {
 } from '../../../../quibo-control-room/control-room-service'
 import { listQuiboCloudSessions } from '../../../../quibo-control-room/cloud-sessions/cloud-session-service'
 import { listQuiboGithubRepositories } from '../../../../quibo-control-room/github-repositories'
+import { getQuiboGithubRepositoryFacts } from '../../../../quibo-control-room/github-repository-facts'
 import { getQuiboAutoStart, setQuiboAutoStart } from '../../../../quibo-control-room/org-auto-start'
 import { createQuiboTicket } from '../../../../quibo-control-room/org-create-ticket'
 import { getQuiboOrgDirectory } from '../../../../quibo-control-room/org-directory'
 import { startQuiboEvaluation } from '../../../../quibo-control-room/org-evaluation'
 import { getQuiboRepeatedFailures } from '../../../../quibo-control-room/org-failures'
+import { inviteQuiboMember } from '../../../../quibo-control-room/org-invite-member'
 import { getQuiboEvals, getQuiboUsage } from '../../../../quibo-control-room/org-usage'
 import {
   getQuiboTicketChanges,
@@ -125,6 +129,13 @@ export const QUIBO_CONTROL_ROOM_METHODS = [
     handler: async (params) => createQuiboTicket(params)
   }),
   defineMethod({
+    name: 'quibo.inviteMember',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: QuiboInviteMemberParams,
+    handler: async (params) => inviteQuiboMember(params)
+  }),
+  defineMethod({
     name: 'quibo.getTicketChanges',
     permission: 'workspace',
     share: 'not-shared',
@@ -172,6 +183,13 @@ export const QUIBO_CONTROL_ROOM_METHODS = [
     share: 'not-shared',
     params: null,
     handler: async () => listQuiboGithubRepositories()
+  }),
+  defineMethod({
+    name: 'quibo.getGithubRepositoryFacts',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: QuiboGetGithubRepositoryFactsParams,
+    handler: async (params) => getQuiboGithubRepositoryFacts(params)
   }),
   defineMethod({
     name: 'quibo.getMachineHealth',

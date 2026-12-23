@@ -11,6 +11,20 @@ const ReplySchema = lazyZodSchema(() =>
   z.array(z.object({ full_name: z.string(), clone_url: z.string(), private: z.boolean() }))
 )
 
+/** Why a read through the GitHub CLI failed. */
+export function githubReadProblem(error: unknown): {
+  status: 'not-installed' | 'signed-out' | 'unavailable'
+} {
+  const code = error instanceof Error && 'code' in error ? error.code : null
+  if (code === 'ENOENT') {
+    return { status: 'not-installed' }
+  }
+  const detail = error instanceof Error ? error.message : ''
+  return code === GH_AUTH_EXIT_CODE || /gh auth login|HTTP 401/i.test(detail)
+    ? { status: 'signed-out' }
+    : { status: 'unavailable' }
+}
+
 /** The repositories that this computer's GitHub CLI login can open. Reads only. */
 export async function listQuiboGithubRepositories(): Promise<QuiboGithubRepositories> {
   try {
@@ -29,13 +43,6 @@ export async function listQuiboGithubRepositories(): Promise<QuiboGithubReposito
       hasMore: repositories.length === PAGE_SIZE
     }
   } catch (error) {
-    const code = error instanceof Error && 'code' in error ? error.code : null
-    if (code === 'ENOENT') {
-      return { status: 'not-installed' }
-    }
-    const detail = error instanceof Error ? error.message : ''
-    return code === GH_AUTH_EXIT_CODE || /gh auth login|HTTP 401/i.test(detail)
-      ? { status: 'signed-out' }
-      : { status: 'unavailable' }
+    return githubReadProblem(error)
   }
 }

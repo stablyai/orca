@@ -124,6 +124,15 @@ const ACTIONS = {
   'dispatcher.launch': (state, [ticketId]) => {
     state.tickets.set(ticketId, { status: 'running', reason: null, awaitingLaunch: false })
   },
+  'members.add': (state, [name, role]) => {
+    const member = { id: `m${state.members.length + 10}`, kind: 'human', name, role }
+    state.members.push(member)
+    return member
+  },
+  'members.createLogin': (_state, [memberId]) => ({
+    login: `quibo_smoke_${memberId}`,
+    password: 'smoke-code'
+  }),
   // The real engine reopens an approved ticket that no live run holds.
   'approvals.decide': (state, [approvalId, decision]) => {
     const approval = buildSmokeEngineData()['approvals.list'].find((a) => a.id === approvalId)
@@ -145,6 +154,7 @@ function readSmokeEngineData(state) {
   const patch = (records, changes) => records.map((r) => ({ ...r, ...changes.get(r.id) }))
   return {
     ...data,
+    'members.list': [...data['members.list'], ...state.members],
     'tickets.list': patch([...data['tickets.list'], ...state.created], state.tickets),
     'approvals.list': patch(data['approvals.list'], state.approvals)
   }
@@ -164,7 +174,13 @@ function stepHistory(state, ticketId) {
 }
 
 export function startSmokeEngine(port) {
-  const state = { tickets: new Map(), approvals: new Map(), created: [], autoStart: false }
+  const state = {
+    tickets: new Map(),
+    approvals: new Map(),
+    created: [],
+    members: [],
+    autoStart: false
+  }
   const server = createServer((req, res) => {
     const send = (status, body) => {
       res.writeHead(status, { 'Content-Type': 'application/json' })

@@ -106,7 +106,6 @@ function OrgPageContent({
         <QuiboOrgRemoteHostsPage
           org={org}
           state={state}
-          computers={computers}
           onOpenRemoteHosts={() => openSettings('servers')}
         />
       )

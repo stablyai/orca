@@ -1,4 +1,4 @@
-const SHELL_COMMANDS = ['go-to-tasks', 'go-to-pipeline', 'go-to-agents', 'go-to-apps', 'open-settings']
+const SHELL_COMMANDS = ['go-to-tasks', 'go-to-agents', 'go-to-pipeline', 'go-to-apps', 'open-settings']
 
 /**
  * Commands that act on the Quibo window. A worker cannot reach it, so they travel in a status bar

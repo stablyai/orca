@@ -456,6 +456,12 @@
         "ticketCount_one": "{{count}} ticket",
         "ticketCount_other": "{{count}} tickets"
       },
+      "apps": {
+        "github": {
+          "openPrs_one": "{{count}} open PR",
+          "openPrs_other": "{{count}} open PRs"
+        }
+      },
       "computerAgents": {
         "running_one": "{{org}}: {{count}} agent running",
         "running_other": "{{org}}: {{count}} agents running"
@@ -508,6 +514,10 @@
         "label": "Orca bots and automations for {{org}}",
         "profileSummary": "Profile: <code>{{profile}}</code> · Zero Orca Cloud enforced · Mode: <strong>{{mode}}</strong>",
         "title": "{{org}} · Orca Bots & Automations"
+      },
+      "orgRail": {
+        "needsYou_one": "{{count}} needs you",
+        "needsYou_other": "{{count}} need you"
       },
       "sidebar": {
         "apps_one": "{{count}} app",

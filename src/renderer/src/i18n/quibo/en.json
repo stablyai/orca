@@ -4523,7 +4523,9 @@
         "apps": "Apps",
         "accounts": "Accounts",
         "more": "More",
-        "label": "Sections"
+        "label": "Sections",
+        "countUnread": "Could not be read",
+        "countPartial": "Some could not be read, so there may be more"
       },
       "age": {
         "justNow": "just now",
@@ -4602,7 +4604,10 @@
         "add": "Add organisation",
         "connectComputer": "Connect another computer…",
         "continueSetup": "Continue setup…",
-        "addOrganisation": "Add an organisation…"
+        "addOrganisation": "Add an organisation…",
+        "needsUnread": "what needs you could not be read",
+        "needsYou_one": "{{count}} needs you",
+        "needsYou_other": "{{count}} need you"
       },
       "session": {
         "agent": "Agent",
@@ -4627,7 +4632,10 @@
         "agentsLoading": "Reading agents…",
         "newAgent": "New agent",
         "appsUnread": "Some apps could not be read",
-        "notSynced": "Not synced"
+        "notSynced": "Not synced",
+        "hostsChecking": "Checking machines…",
+        "hosts": "{{online}}/{{total}} machines online",
+        "hostsPartial": "{{online}}/? machines online"
       },
       "apps": {
         "unread": "Apps may be missing or out of date. Could not read the list from: {{computers}}.",
@@ -4685,7 +4693,22 @@
           "delivery": "New terminals and agents in this app's workspaces receive these secrets. Ones that are already open keep what they started with.",
           "fileUnread": "Could not read orca.yaml of this repository. Secrets it declares may be missing here."
         },
-        "addToSee": "Add its repository to see its pull requests and secrets."
+        "addToSee": "Add its repository to see its pull requests and secrets.",
+        "github": {
+          "noDescription": "No description on GitHub",
+          "loading": "Reading GitHub…",
+          "notGitHub": "Not on GitHub, or its address is not known",
+          "notFound": "GitHub does not show this repository to the signed-in account",
+          "unread": "Could not read GitHub",
+          "openPrs_one": "{{count}} open PR",
+          "openPrs_other": "{{count}} open PRs",
+          "review": "{{value}} in review",
+          "notInstalled": "The GitHub command line tool (gh) is not installed on the computer that has these apps, so descriptions and pull requests cannot be read.",
+          "signedOut": "GitHub is signed out on the computer that has these apps. Run gh auth login there, then refresh.",
+          "needsUpdate": "The computer that has these apps cannot read GitHub for this list yet. Update Quibo there.",
+          "unavailable": "Could not read some apps from GitHub. It may be out of reach or limiting requests.",
+          "refresh": "Refresh"
+        }
       },
       "statusBar": {
         "openAccounts": "Open AI Provider Accounts",
@@ -5101,7 +5124,8 @@
         "integrations": "Integrations",
         "remoteHosts": "Remote hosts",
         "budgets": "Budgets",
-        "organisations": "Organisations"
+        "organisations": "Organisations",
+        "invite": "Invite people…"
       },
       "personalMenu": {
         "online": "You (online)",
@@ -5196,7 +5220,8 @@
         "secretsKeywords": "apps environment variables",
         "integrationsKeywords": "Notion token",
         "remoteHostsKeywords": "computers CPU RAM",
-        "budgetsKeywords": "costs usage"
+        "budgetsKeywords": "costs usage",
+        "hostsUnread": "The computers that the engine knows could not be read, so some may be missing."
       },
       "onboarding": {
         "claudeUnreadable": "Could not read the accounts of {{computer}}.",
@@ -5378,6 +5403,35 @@
         "none": "Does not have {{org}}",
         "notListed": "{{org}}: its engine does not list this computer",
         "unknown": "{{org}}: agents unknown"
+      },
+      "invite": {
+        "needsUpdate": "The computer that runs this organisation cannot invite people yet. Update Quibo there.",
+        "codeUnconfirmed": "{{name}} was added, but the engine did not send the sign-in code. Try again to replace it.",
+        "codeRefused": "{{name}} was added, but has no sign-in code: {{reason}}",
+        "unconfirmed": "The engine did not confirm it, but it may have added {{name}}. Look in Members & roles before you try again.",
+        "refused": "Not added: {{reason}}",
+        "readyTitle": "{{name}} was added",
+        "readyDescription": "Send them this line privately. It is shown only now, works once and expires in {{hours}} hours.",
+        "readyHost": "Quibo does not know the address of your central database. Replace HOST, the port and DATABASE before you send it.",
+        "readyUse": "They set it for the Quibo Engine on their computer. Its first start signs them in and replaces the code.",
+        "copyFailed": "Could not copy it. Select the line and copy it.",
+        "copied": "Copied",
+        "copy": "Copy line",
+        "done": "Done",
+        "title": "Invite people",
+        "description": "Adds a person to {{organisation}} and makes a sign-in code for its central database. Quibo sends nothing; you give them the code.",
+        "name": "Name",
+        "role": "Role",
+        "close": "Close",
+        "cancel": "Cancel",
+        "retryCode": "Make the code again",
+        "submit": "Add and make code"
+      },
+      "roles": {
+        "owner": "Owner",
+        "admin": "Admin",
+        "member": "Member",
+        "viewer": "Viewer"
       }
     },
     "ticket": {

@@ -1,18 +1,28 @@
 import { useEffect, useEffectEvent, useMemo } from 'react'
-import type { QuiboEngineTicket } from '../../../../shared/quibo/control-room-types'
+import type {
+  QuiboEngineTicket,
+  QuiboOrgSnapshot
+} from '../../../../shared/quibo/control-room-types'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useNotionTaskList } from '../task-page/notion/use-notion-tasks'
-import type { QuiboOrgNotion } from './quibo-org-notion'
+import { navCount, type QuiboNavCount } from './quibo-nav-counts'
 import type { QuiboSprintCounts } from './quibo-shell-types'
 import { countSprintTasks } from './quibo-sprint-counts'
 import { buildTaskItems } from './quibo-task-items'
+import type { useQuiboOrgNotion } from './use-quibo-org-notion'
 
 export function useNotionSprintCounts(
   target: RuntimeClientTarget,
-  { organisationId, showsTasks }: QuiboOrgNotion,
+  { organisationId, showsTasks, unknown, checking }: ReturnType<typeof useQuiboOrgNotion>,
   lastSyncedAt: number | null,
-  tickets: readonly QuiboEngineTicket[]
-): { counts: QuiboSprintCounts; cardTitles: readonly string[] } {
+  tickets: readonly QuiboEngineTicket[],
+  /** What the Tasks screen lists; `tickets` may be of several computers. */
+  snapshot: QuiboOrgSnapshot | null
+): {
+  counts: QuiboSprintCounts
+  cardTitles: readonly string[]
+  tasksCount: QuiboNavCount | undefined
+} {
   const homeNotion = useNotionTaskList(target, null, '', { organisationId, enabled: showsTasks })
   const { loadMore } = homeNotion
   const reload = useEffectEvent(() => homeNotion.reload())
@@ -47,9 +57,24 @@ export function useNotionSprintCounts(
   ])
 
   const cardTitles = useMemo(() => homeNotion.tasks.map(({ title }) => title), [homeNotion.tasks])
-  const counts = useMemo(() => {
-    const cards = showsTasks && !homeNotion.unmapped && !homeNotion.error ? homeNotion.tasks : []
-    return countSprintTasks(buildTaskItems(cards, tickets))
-  }, [showsTasks, homeNotion.unmapped, homeNotion.error, homeNotion.tasks, tickets])
-  return { counts, cardTitles }
+  const cards = useMemo(
+    () => (showsTasks && !homeNotion.unmapped && !homeNotion.error ? homeNotion.tasks : []),
+    [showsTasks, homeNotion.unmapped, homeNotion.error, homeNotion.tasks]
+  )
+  const counts = useMemo(() => countSprintTasks(buildTaskItems(cards, tickets)), [cards, tickets])
+  const listed = useMemo(
+    () => buildTaskItems(cards, snapshot?.tickets ?? []).length,
+    [cards, snapshot?.tickets]
+  )
+  const tasksCount = navCount(listed, {
+    loading: !snapshot || homeNotion.loading || checking,
+    unread:
+      (showsTasks && homeNotion.error !== null) ||
+      (unknown && !checking) ||
+      (snapshot !== null &&
+        (!snapshot.online ||
+          snapshot.error !== null ||
+          Boolean(snapshot.unread?.includes('tickets'))))
+  })
+  return { counts, cardTitles, tasksCount }
 }
