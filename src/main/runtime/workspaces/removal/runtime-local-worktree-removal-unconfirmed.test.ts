@@ -1,4 +1,4 @@
-// Real Git and disk: when Git can't be read after trash, removal keeps every host record.
+// Interrupted removal must preserve changed checkouts and unconfirmed host records.
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises'
@@ -13,7 +13,10 @@ import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type * as GitExecFile from '../../../git/command-runner/git-exec-file'
 import { readCheckoutMarkerIdentity } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
-import { assertCheckoutNotReplaced } from '../../../workspaces/removal/worktree-removal-leftover'
+import {
+  assertCheckoutNotReplaced,
+  CheckoutIdentityRefusal
+} from '../../../workspaces/removal/worktree-removal-leftover'
 import {
   drainBackgroundWorktreeRemovals,
   loadWorktreeRemovalRecords,
@@ -125,6 +128,10 @@ async function interruptedTrashedRemoval(): Promise<{
   }
   await mkdir(recordsDir, { recursive: true })
   await writeWorktreeRemovalRecords(recordsDir, () => [record])
+  return { record, recordsDir, ...removalHost(repoPath) }
+}
+
+function removalHost(repoPath: string) {
   let purged = false
   let removedEmitted = false
   const host: InterruptedWorktreeRemovalHost = {
@@ -140,8 +147,41 @@ async function interruptedTrashedRemoval(): Promise<{
     },
     publish: () => {}
   }
-  return { record, recordsDir, host, purged: () => purged, removedEmitted: () => removedEmitted }
+  return { host, purged: () => purged, removedEmitted: () => removedEmitted }
 }
+
+it('keeps a checkout committed while an interrupted removal waits for watchers', async () => {
+  const repoPath = join(scratchDir, 'repo')
+  const worktreePath = join(scratchDir, 'checkout')
+  await initRepo(repoPath)
+  await git(['worktree', 'add', '-q', '-b', 'feature', worktreePath], repoPath)
+  const { stdout } = await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: worktreePath })
+  const file = join(worktreePath, 'seed.txt')
+  const { host } = removalHost(repoPath)
+  host.acquireWatcherRemoval = async () => {
+    await writeFile(file, 'new work\n')
+    await git(['commit', '-qam', 'new work'], worktreePath)
+    return { finish: async () => {} }
+  }
+  const job = interruptedLocalWorktreeRemovalJob(
+    {
+      worktreeId: 'repo::feature',
+      repoId: 'repo',
+      repoPath,
+      worktreePath,
+      gitdir: await readCheckoutMarkerIdentity(worktreePath),
+      branch: 'feature',
+      head: stdout.trim(),
+      force: false,
+      deleteBranch: false,
+      requestedAt: FIXED_TIMESTAMP
+    },
+    host,
+    'startup'
+  )
+  await expect(job.run(new AbortController().signal)).rejects.toThrow(CheckoutIdentityRefusal)
+  expect(await readFile(file, 'utf8')).toBe('new work\n')
+})
 
 it('keeps records unconfirmed when Git cannot be read after a runtime orphan cleanup trashes the checkout', async () => {
   const repoPath = join(scratchDir, 'repo')

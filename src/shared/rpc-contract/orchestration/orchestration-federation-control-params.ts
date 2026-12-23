@@ -9,6 +9,12 @@ export const FederationDispatchParams = lazyZodSchema(() =>
   })
 )
 
+export const FederationReleaseParams = lazyZodSchema(() =>
+  FederationDispatchParams.extend({
+    homeSettledState: z.enum(['abandoned', 'stopped']).optional()
+  })
+)
+
 export const FederationReadParams = lazyZodSchema(() =>
   FederationDispatchParams.extend({
     cursor: OptionalFiniteNumber,

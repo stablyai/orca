@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type {
   RemoveWorktreeResult,
@@ -11,6 +10,8 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { readWorktreeMetaForRepo } from '../../../persistence/host-qualified-worktree-meta'
+import { rememberForgottenWorktreePaths } from './forgotten-worktree-paths'
 
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
@@ -20,7 +21,9 @@ import { killAllProcessesForWorktree } from '../../../runtime/workspaces/removal
 import { invalidateAuthorizedRootsCache } from './registered-worktree-roots-cache'
 import { preservedBranchCleanupScopeKey } from '../../../../shared/git/branches/preserved-branch-cleanup'
 import { FOLDER_WORKSPACE_MESSAGE } from '../../../../shared/git/branches/preserved-branch-force-delete-refusal'
-import { notifyWorktreesChanged, cleanupUnusedWorktreePushTargetRemote } from '../worktree-remote'
+import { cleanupUnusedWorktreePushTargetRemote } from '../worktree-remote'
+import { notifyWorktreesChanged } from '../worktree-change-notifications'
+import { notifyReposChanged } from '../../repos/repos-changed-notification'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { forceDeleteLocalBranch } from '../../../git/worktrees/removal/worktree-branch-removal'
@@ -47,7 +50,7 @@ import { teardownStops } from '../../../runtime/workspaces/removal/owned-session
 
 export function registerWorktreeForgetHandlers(
   context: WorktreeIpcContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   const { mainWindow, store, runtime, worktreeRemovalsInFlight } = context
 
@@ -126,6 +129,9 @@ export function registerWorktreeForgetHandlers(
         })
 
         runtime.clearOptimisticReconcileToken(args.worktreeId)
+        const forgottenMembers = repo
+          ? readWorktreeMetaForRepo(store, args.worktreeId, repo)?.taskFolderMembers
+          : undefined
         // Resolve omitted hosts too, or orphan cleanup purges the local partition and leaves remote state.
         removeWorktreeMetadataAndTransientState(
           { store, runtime },
@@ -133,6 +139,18 @@ export function registerWorktreeForgetHandlers(
           ownerHost?.id,
           args.snapshotPruneBatchId
         )
+        if (
+          repo &&
+          rememberForgottenWorktreePaths(
+            store,
+            repo,
+            parseWorktreeId(args.worktreeId).worktreePath,
+            forgottenMembers
+          )
+        ) {
+          // Renderers refresh their rows, so a stale copy cannot write the old lists back.
+          notifyReposChanged(mainWindow)
+        }
         // Cached authorization outlives metadata; invalidate it before the forgotten path can remain accessible.
         invalidateAuthorizedRootsCache()
         if (ownerHost?.id) {
@@ -204,9 +222,10 @@ export function registerWorktreeForgetHandlers(
       await cleanupUnusedWorktreePushTargetRemote(
         repo.path,
         args.worktreeId,
-        cleanupTarget.pushTarget,
+        cleanupTarget,
         store,
-        localWorktreeGitOptions
+        localWorktreeGitOptions,
+        cleanupTarget.hostId
       )
 
       preservedBranchCleanupByScope.delete(

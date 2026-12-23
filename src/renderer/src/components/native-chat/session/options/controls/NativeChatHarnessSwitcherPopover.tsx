@@ -116,9 +116,11 @@ function HarnessSwitcherBody({
   onClose,
   onNotePick,
   paneAgent,
-  onPaneChange
+  onPaneChange,
+  loadingAgents
 }: NativeChatHarnessSwitcherPopoverProps & {
   entries: AgentPickerEntry[]
+  loadingAgents?: number
   paneAgent: Agent | undefined
   onPaneChange: (agent: Agent) => void
 }): React.JSX.Element {
@@ -247,7 +249,14 @@ function HarnessSwitcherBody({
   // A pick resolves as a chat, never as the agent's preferred Terminal setup.
   // A live write in flight holds further picks, rail ones too, which it would drop.
   const writing = live.some((row) => pendingIds.has(row.id))
-  const pick: AgentLaunchPickerDropdownPick = (agent, draft, entry) => {
+  const pick: AgentLaunchPickerDropdownPick = (
+    agent,
+    draft,
+    entry,
+    _surface,
+    _permissionPicked,
+    modelPicked
+  ) => {
     if (writing) {
       return
     }
@@ -286,11 +295,19 @@ function HarnessSwitcherBody({
     const picked = choices
       ? switchOptionsFromChoices({ ...choices, options: { ...defaults, ...choices.options } })
       : undefined
+    const writes = liveHarnessPick(picked, live, entry, modelPicked)
+    const apply = () => writes.forEach(([row, next]) => onSetOption(row, next))
+    const switched = harnessSwitch.switchTo(agent)
+    // Nothing staged: apply now so the picker never shows a gap; the host clear still runs.
+    if (harnessSwitch.targetSelection && !harnessSwitch.pickedTargetSelection) {
+      apply()
+      lastSwitch.current = switched
+      return
+    }
     // Applied once the pick is saved, so a refused one changes nothing.
-    const writes = liveHarnessPick(picked, live)
-    lastSwitch.current = harnessSwitch.switchTo(agent).then((saved) => {
+    lastSwitch.current = switched.then((saved) => {
       if (saved) {
-        writes.forEach(([row, next]) => onSetOption(row, next))
+        apply()
       }
       return saved
     })
@@ -302,13 +319,15 @@ function HarnessSwitcherBody({
       keptAgent={isTuiAgent(activeAgent) ? activeAgent : undefined}
       value={value}
       draftScope={draftScope}
-      disabled={harnessSwitch.switching || writing}
+      disabled={harnessSwitch.switching}
+      optionWriteInFlight={writing}
       selectAgentOnTab
       browseOnTab
       variant="switcher"
       inPopover
       effortDefault={false}
       agentDisabledReason={agentDisabledReason}
+      loadingAgents={loadingAgents}
       onPaneChange={onPaneChange}
       onSearchQueryChange={setSearchQuery}
       suppressEmptySearch={promptMatch !== null}
@@ -346,8 +365,8 @@ function ObservedHarnessSwitcherBody(
     onPaneChange: (agent: Agent) => void
   }
 ): React.JSX.Element {
-  const entries = useHarnessSwitcherEntries(props.harnessSwitch, props.paneAgent)
-  return <HarnessSwitcherBody {...props} entries={entries} />
+  const { entries, loadingAgents } = useHarnessSwitcherEntries(props.harnessSwitch, props.paneAgent)
+  return <HarnessSwitcherBody {...props} entries={entries} loadingAgents={loadingAgents} />
 }
 
 /** The launch picker as the composer's agent and model pick; mounted only while open. */

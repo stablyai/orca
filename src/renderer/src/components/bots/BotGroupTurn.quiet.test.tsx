@@ -25,7 +25,11 @@ function row(itemId: string, sequence: number, body: AgentJournalItemBody): Agen
 }
 
 /** A member's turn in a group room: the mail that opened it, then the member's final words. */
-function renderMemberTurn(state: 'running' | 'completed', words: string): HTMLElement {
+function renderMemberTurn(
+  state: 'running' | 'completed',
+  words: string,
+  openerKeepsTurn?: true
+): HTMLElement {
   const turn: Turn = {
     operationId: 'mail-op',
     botId: 'bot-1',
@@ -34,6 +38,7 @@ function renderMemberTurn(state: 'running' | 'completed', words: string): HTMLEl
     agent: 'claude',
     sessionId: 'bot-group-member-1',
     mailbox: true,
+    ...(openerKeepsTurn ? { openerKeepsTurn } : {}),
     frozenItems: [
       row('turn-1', 0, {
         kind: 'turn',
@@ -86,6 +91,16 @@ it("draws a member's quiet result as its bot chat does, never its marker", () =>
   expect(renderMemberTurn('completed', 'Done, see ITEM-1.').textContent).toContain(
     'Done, see ITEM-1.'
   )
+})
+
+it('shows a mail wake steered into a turn its opener keeps only while that turn works', () => {
+  expect(
+    renderMemberTurn('running', 'Peer replied', true).querySelector('[aria-label="Stop Triage"]')
+  ).not.toBeNull()
+  cleanup()
+  expect(renderMemberTurn('completed', 'Peer replied', true).textContent).toBe('')
+  cleanup()
+  expect(renderMemberTurn('completed', 'Peer replied').textContent).toContain('Worked for')
 })
 
 it('hides item comments and status moves in a group room while keeping Needs you asks', () => {

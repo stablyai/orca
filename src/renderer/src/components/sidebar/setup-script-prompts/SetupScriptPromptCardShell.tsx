@@ -1,3 +1,4 @@
+import { useSubmitAttempt } from '@/components/ui/field-error'
 import { useState } from 'react'
 import { RepoBadgeMark } from '@/components/repo/RepoBadgeLabel'
 import {
@@ -51,6 +52,9 @@ export function SetupScriptPromptCardShell({
   const t = useTranslate()
   const [reviewOpen, setReviewOpen] = useState(false)
   const showDetected = !isInspectionError && !sharedSetupIgnored && detectedSetupPreview !== null
+  const missingSetup =
+    showDetected && detectedSetupPreview.editable && !detectedSetupPreview.setup.trim()
+  const [attempted, setAttempted] = useSubmitAttempt(missingSetup)
   const isImport = showDetected && !detectedSetupPreview.editable
   return (
     <div
@@ -86,6 +90,7 @@ export function SetupScriptPromptCardShell({
 
         {showDetected && detectedSetupPreview.editable ? (
           <DetectedSetupPreview
+            invalid={attempted && missingSetup}
             setup={detectedSetupPreview.setup}
             onSetupChange={onSetupDraftChange}
             provenance={candidateProvenance}
@@ -99,7 +104,13 @@ export function SetupScriptPromptCardShell({
         ) : detectedSetupPreview && isPackageManagerSuggestion ? (
           <PackageManagerActions
             isSaving={isImporting}
-            onSave={onImport}
+            onSave={() => {
+              if (missingSetup) {
+                setAttempted(true)
+                return
+              }
+              onImport()
+            }}
             onConfigure={onConfigure}
           />
         ) : detectedSetupPreview ? (

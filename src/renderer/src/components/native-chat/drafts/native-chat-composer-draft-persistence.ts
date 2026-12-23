@@ -1,9 +1,7 @@
 // Persist whole memory records, journal unconfirmed changes on unload, and adopt other windows’ confirmed writes.
 
-import { basename } from '@/lib/path'
-import { isNativeChatKeptPastePath } from '../paste/native-chat-image-paste'
-import { isNativeChatPastedImagePath } from '../../../../../shared/native-chat/attachments/native-chat-image-label'
-import { isAgentSessionAttachmentStorePath } from '../../../../../shared/agent-session/agent-session-attachments'
+import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { savedForm } from './native-chat-composer-draft-saved-form'
 import {
   dirtyScopes,
   deferredRemovals,
@@ -17,10 +15,12 @@ import {
   refusedScopes,
   unconfirmed,
   reconcileRestoredImageChecks,
-  type DraftRecord,
   type UnconfirmedDraftChange
 } from './native-chat-composer-draft-memory'
 import type { AppendBeforeLoad, DraftAppend } from './native-chat-composer-draft-load'
+import * as paneDrafts from './native-chat-pane-draft-moves'
+import { writeMovedPaneDraft } from './native-chat-pane-draft-write'
+import * as paneEdits from './native-chat-pane-draft-edits'
 import {
   journalNativeChatComposerDraftChanges,
   pruneNativeChatComposerDraftJournal
@@ -28,7 +28,6 @@ import {
 import {
   nativeChatComposerDraftStorage,
   parseStoredNativeChatComposerDraft,
-  type NativeChatComposerDraftImage,
   type StoredNativeChatComposerDraft
 } from './native-chat-composer-draft-storage'
 
@@ -42,60 +41,30 @@ const inFlight = new Set<Promise<boolean>>()
 const scopeWrites = new Map<string, Set<Promise<boolean>>>()
 let channel: BroadcastChannel | null = null
 
-function completeDeferredRemovals(destinationScope: string, savedAt: number): void {
-  let released = false
-  for (const [sourceScope, pending] of deferredRemovals) {
-    if (pending.destinationScope === destinationScope && savedAt >= pending.savedAt) {
-      deferredRemovals.delete(sourceScope)
-      released = true
-    }
-  }
-  if (released) {
-    flushNativeChatComposerDrafts()
-  }
-}
+export {
+  isKeptLocalPaste,
+  unavailableNativeChatComposerDraftImage
+} from './native-chat-composer-draft-saved-form'
 
-/** An image the draft names but can no longer send, so the user can attach it again. */
-export function unavailableNativeChatComposerDraftImage(
-  image: NativeChatComposerDraftImage
-): NativeChatComposerDraftImage {
-  return image.unavailableName === undefined
-    ? { id: image.id, path: '', unavailableName: basename(image.path) }
-    : image
-}
-
-/** A local paste in Orca's paste folder: it outlives the run, so a restore can show and send it. */
-export function isKeptLocalPaste(image: NativeChatComposerDraftImage): boolean {
-  return !image.connectionId && isNativeChatKeptPastePath(image.path)
-}
-
-/** Omit launch seeds; retain durable local/server pastes, reduce other pastes to unavailable names, and drop empty records. */
-function savedForm(record: DraftRecord): StoredNativeChatComposerDraft | null {
-  const { unsavedText, ...saved } = record
-  const images = saved.images.map((image) =>
-    isNativeChatPastedImagePath(image.path) &&
-    !isKeptLocalPaste(image) &&
-    !isAgentSessionAttachmentStorePath(image.path)
-      ? unavailableNativeChatComposerDraftImage(image)
-      : image
-  )
-  const text = saved.text === unsavedText ? '' : saved.text
-  if (text === '' && images.length === 0 && !saved.targetSelection) {
-    return null
-  }
-  return { ...saved, text, images }
-}
-
-function confirm(scopeKey: string, change: UnconfirmedDraftChange): void {
+function confirm(
+  scopeKey: string,
+  change: UnconfirmedDraftChange,
+  replayIds?: readonly string[]
+): void {
+  paneEdits.paneWrites.delete(change)
   if (unconfirmed.get(scopeKey) === change) {
     unconfirmed.delete(scopeKey)
+    paneEdits.replayedPaneEdits.delete(scopeKey)
     if (refusedScopes.delete(scopeKey)) {
       notifyScope(scopeKey)
     }
   }
-  pruneNativeChatComposerDraftJournal(scopeKey, change.at)
+  const ids = change.transfer ? [...(replayIds ?? []), change.transfer.id] : replayIds
+  pruneNativeChatComposerDraftJournal(scopeKey, change.at, ids)
   channel?.postMessage({ scopeKey })
-  completeDeferredRemovals(scopeKey, change.at)
+  if (paneDrafts.confirmDraftRemovals(scopeKey, change, channel)) {
+    flushNativeChatComposerDrafts()
+  }
 }
 
 function markScopeRefused(scopeKey: string, error: unknown): void {
@@ -107,6 +76,7 @@ function markScopeRefused(scopeKey: string, error: unknown): void {
 }
 
 function refuse(scopeKey: string, change: UnconfirmedDraftChange, error: unknown): void {
+  paneEdits.failedPaneWrites.add(change)
   if (unconfirmed.get(scopeKey) !== change) {
     return
   }
@@ -119,12 +89,29 @@ function persist(scopeKey: string): void {
   // A refused deliberate setup removal retries only null, even beside new live input.
   const record = isNativeChatSetupDraft(scopeKey) ? undefined : records.get(scopeKey)
   const draft = record ? savedForm(record) : null
-  const change: UnconfirmedDraftChange = { draft, at: draft?.savedAt ?? nextSavedAt() }
+  const replay = paneEdits.replayedPaneEdits.get(scopeKey)
+  const at = draft?.savedAt ?? (replay?.cleared ? replay.at : nextSavedAt())
+  const retire = paneDrafts.retiringPaneDrafts(scopeKey, at)
+  const previous = retire && unconfirmed.get(scopeKey)
+  const change = {
+    draft,
+    at,
+    retire,
+    transfer: retire
+      ? { id: createNonSecureContextUuid(), previous: previous?.retire ? previous : undefined }
+      : undefined
+  }
   unconfirmed.set(scopeKey, change)
   const storage = nativeChatComposerDraftStorage()
-  const written = (draft ? storage.write(scopeKey, draft) : storage.remove([scopeKey])).then(
+  const write =
+    change.retire || replay
+      ? writeMovedPaneDraft(scopeKey, change, replay)
+      : draft
+        ? storage.write(scopeKey, draft, paneEdits.firstPaneDraftWrite(record))
+        : storage.remove([scopeKey])
+  const written = write.then(
     () => {
-      confirm(scopeKey, change)
+      confirm(scopeKey, change, replay && [...replay.steps.keys()])
       return true
     },
     (error: unknown) => {
@@ -132,6 +119,7 @@ function persist(scopeKey: string): void {
       return false
     }
   )
+  paneEdits.paneWrites.set(change, written)
   track(scopeKey, written)
 }
 
@@ -211,7 +199,9 @@ function appendBeforeLoad(scopeKey: string, append: DraftAppend): void {
         entry.committed = true
         pruneNativeChatComposerDraftJournal(scopeKey, appendedAt)
         channel?.postMessage({ scopeKey })
-        completeDeferredRemovals(scopeKey, appendedAt)
+        if (paneDrafts.confirmDraftRemovals(scopeKey, { at: appendedAt }, channel)) {
+          flushNativeChatComposerDrafts()
+        }
         return true
       },
       (error: unknown) => {
