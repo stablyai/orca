@@ -21,6 +21,8 @@ export type StructuredAgentSessionTurnContextPlan = {
   instructionsKey?: string
   /** Keys of home files and recent-chats digest this turn vouches for; recorded once taken. */
   botContextKeys?: AgentSessionBotContextKeys
+  /** The agent may have taken the turn. Invalidate affected bases without confirming delivery. */
+  uncertain?: () => AgentSessionBotContextKeys | undefined
   /** The agent took the turn: what was sent is now what it has. `instructionsRecorded` says whether
    *  `instructionsKey`'s receipt was written; when not, the next turn sends them again. */
   given: (receipt: { instructionsRecorded: boolean }) => void
@@ -49,6 +51,10 @@ export type StructuredAgentSessionTurnContext = {
   /** The host instructions key this session's launch rendered, and whether its start gives them to
    *  any context (an agent that rebuilds its prompt) rather than only a new one. Null: none. */
   launchedInstructions?: (sessionId: string) => AgentSessionLaunchedInstructions | null
+  /** A provider proved this input never ran after admitting it on write. */
+  unrun?: (sessionId: string, clientMessageId: string) => AgentSessionBotContextKeys | undefined
+  /** An interrupted provider may have lost input already accepted on write. */
+  providerDisconnected?: (sessionId: string) => void
   /** The provider compacted this conversation; earlier turn updates may have been summarized away. */
   compacted?: (sessionId: string) => void
   /** Monotonic per-session compaction counter; lets an in-flight turn drop stale keys in `taken`. */
@@ -79,11 +85,14 @@ export type StructuredAgentSessionTurnContext = {
   ) => void
   /** A turn's reply is final: told once when the turn ends, before work it started finishes.
    *  `turnEnded` waits for that work and never hears an end a later turn superseded meanwhile.
-   *  `readItems` reads its journal as `turnEnded`'s does. */
+   *  `readItems` reads its journal as `turnEnded`'s does. `placed`, when a sent message still waited
+   *  then, resolves once that message can no longer join the turn: which message it answers is
+   *  unknown until then. */
   turnReplied?: (
     sessionId: string,
     turnId: string,
-    readItems: (since: number | null) => Promise<TurnEndedRows>
+    readItems: (since: number | null) => Promise<TurnEndedRows>,
+    placed?: Promise<void>
   ) => void
 }
 

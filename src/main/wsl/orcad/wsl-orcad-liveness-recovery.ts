@@ -1,6 +1,7 @@
 /** C4 recovery uses bounded relaunch backoff, then census before publishing terminal verdicts. Recovery is never a user action, so it needs a confirmed-running distro and never boots one (E9). */
 import { OrcadHostUnsupportedError } from '../../orcad/diagnostics/orcad-host-unavailable'
-import { OrcadLaunchBlockedError } from '../../managed-server/activation/orcad-launch-blocked'
+import { orcadLaunchBlockedCause } from '../../managed-server/activation/orcad-launch-blocked'
+import { wslConnectFailureStatus } from './wsl-orcad-connection-errors'
 import {
   OrcadManagedIdentityError,
   OrcadManagedPairingRejectedError
@@ -19,6 +20,20 @@ import {
   assertBackgroundStillRunning,
   holdBackgroundStopFence
 } from './wsl-orcad-background-stop-fences'
+
+/**
+ * Provably final (unsupported distro, changed account, sealed refusals, a launch check that won't
+ * clear by itself); an unclassified `foreign` answer may be a restart, so it is retried.
+ */
+export function isFinalWslOrcadFailure(error: unknown): boolean {
+  return (
+    orcadLaunchBlockedCause(error)?.retry === false ||
+    error instanceof OrcadHostUnsupportedError ||
+    error instanceof OrcadManagedPairingRejectedError ||
+    (error instanceof OrcadManagedIdentityError &&
+      (error.sealed || error.kind === 'replaced-server'))
+  )
+}
 
 export type WslOrcadRecoveryReason = 'orcad-exited' | 'distro-restarted' | 'distro-stopped'
 
@@ -113,16 +128,9 @@ export async function recoverWslOrcad(
       if (!context.current()) {
         return null
       }
-      // Provably final (unsupported distro, changed account, sealed refusals, a launch check that
-      // won't clear by itself); an unclassified `foreign` answer may be a restart, so it backs off.
-      if (
-        (error instanceof OrcadLaunchBlockedError && !error.retry) ||
-        error instanceof OrcadHostUnsupportedError ||
-        error instanceof OrcadManagedPairingRejectedError ||
-        (error instanceof OrcadManagedIdentityError &&
-          (error.sealed || error.kind === 'replaced-server'))
-      ) {
-        context.publish({ state: 'failed', reason: error.message, terminals })
+      if (isFinalWslOrcadFailure(error)) {
+        // A deferred update keeps its Update/Force hints.
+        context.publish({ ...wslConnectFailureStatus(error), terminals })
         return null
       }
     } finally {

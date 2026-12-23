@@ -3,10 +3,9 @@ import { translate } from '@/i18n/i18n'
 import { useCallback, useEffect, useInsertionEffect, useRef, useState, type RefObject } from 'react'
 import { isDictationUnderway, type DictationSession } from './dictation-session-machine'
 import { dispatchDictationControl } from './dictation-control-events'
-import { getDictationComposerTarget } from './dictation-composer-registry'
+import { followDictationDraft, getDictationComposerTarget } from './dictation-composer-registry'
 import {
   type DictationInsertionTarget,
-  focusedDictationComposer,
   pressDictationTerminalEnter
 } from './dictation-insertion-target'
 import type { DictationKeptRecording } from './dictation-kept-recording'
@@ -109,7 +108,7 @@ async function sendIfStillQueued(
   }
 }
 
-/** Chat Enter finishes for review. Explicit Send and terminal Enter wait for delivery. */
+/** The composer handles its own Enter. Both chat and terminal sends wait for delivery. */
 export function useDictationQueuedSend(
   sessionRef: RefObject<DictationSession>,
   keptRef: RefObject<DictationKeptRecording | null>
@@ -139,6 +138,7 @@ export function useDictationQueuedSend(
         const composer = getDictationComposerTarget(root)
         if (composer && composer.scopeKey === scopeKey) {
           kept.target = { kind: 'composer', ...composer, root }
+          followDictationDraft(kept.target)
         }
       }
       const target = kept?.target
@@ -156,25 +156,10 @@ export function useDictationQueuedSend(
     ({ target: eventTarget }: KeyboardEvent): boolean => {
       const kept = keptRef.current
       const target = kept?.target
-      if (sessionRef.current.sessionId === null || !kept) {
-        return false
-      }
-      if (!target || target.kind === 'composer') {
-        const editor =
-          eventTarget instanceof HTMLElement &&
-          (eventTarget.isContentEditable || eventTarget instanceof HTMLTextAreaElement)
-        const focused = editor ? focusedDictationComposer() : null
-        const sameDraft =
-          focused && (!target || matchesComposer(target, focused.root, focused.scopeKey))
-        if (!sameDraft && !(target && eventTarget === document.body)) {
-          return false
-        }
-        dispatchDictationControl('stop')
-        return true
-      }
       // Only the pane's own terminal input: its search box and chat cover are portaled into the pane too.
       return (
-        target.kind === 'terminal' &&
+        kept !== null &&
+        target?.kind === 'terminal' &&
         eventTarget instanceof HTMLElement &&
         eventTarget.classList.contains('xterm-helper-textarea') &&
         eventTarget.closest('.pane[data-pane-id]') === target.pane &&
@@ -188,7 +173,7 @@ export function useDictationQueuedSend(
         )
       )
     },
-    [keptRef, queue, sessionRef]
+    [keptRef, queue]
   )
 
   const clear = useCallback(() => {

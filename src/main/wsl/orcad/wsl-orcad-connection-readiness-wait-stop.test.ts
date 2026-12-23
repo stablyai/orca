@@ -4,6 +4,7 @@
 import { spawn as spawnChild } from 'node:child_process'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PipedProcessSpawner } from '@orca/process-host/process-spec'
+import type * as DistroCatalog from '../discovery/distro-catalog'
 import type * as ExecModule from '../../ssh/remote-exec/remote-exec-command'
 import { launchOrcadAndAwaitReadiness } from '../../managed-server/install/orcad-remote-runtime-control'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
@@ -12,6 +13,19 @@ import { WslDistroNotRunningError } from './wsl-orcad-connection-errors'
 import { WslOrcadConnectionManager } from './wsl-orcad-connection'
 import { createWslOrcadHostTransport } from './wsl-orcad-host-transport'
 import type { WslOrcadDeployOptions, WslOrcadLaunch } from './wsl-orcad-launch-contract'
+
+const wsl = vi.hoisted((): { listed: string[] } => ({ listed: [] }))
+
+// Only `wsl -l --running` is faked: each background wsl.exe first reads it.
+vi.mock('../discovery/distro-catalog', async (importOriginal) => {
+  const { resolveRunningWslDistros } = await import('../discovery/wsl-running-distro-cache')
+  return {
+    ...(await importOriginal<typeof DistroCatalog>()),
+    listRunningWslDistrosAsync: (
+      options: Parameters<typeof DistroCatalog.listRunningWslDistrosAsync>[0]
+    ) => resolveRunningWslDistros(async () => [...wsl.listed], options)
+  }
+})
 
 vi.mock('../../ssh/remote-exec/remote-exec-command', async (original) => {
   const actual = await original<typeof ExecModule>()
@@ -55,6 +69,7 @@ describeOnPosix('a no-boot reconnect waiting for readiness when the distro stops
   it('fails at once, and the user connect queued behind it runs its own deploy', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const distro = 'ReadinessWaitStop'
+    wsl.listed = [distro]
     const { spawn, spawns } = localWsl()
     const deploys: ('no-boot' | 'user')[] = []
     let stopped = false
@@ -109,6 +124,7 @@ describeOnPosix('a no-boot reconnect waiting for readiness when the distro stops
     const user = manager.ensure(distro)
     // `wsl --terminate`: the no-boot connect's fence refuses every later command.
     noteWslDistroMayHaveStopped(distro)
+    wsl.listed = []
     stopped = true
     const spawnsAtStop = spawns()
     await expect(reconnect).rejects.toBeInstanceOf(WslDistroNotRunningError)
