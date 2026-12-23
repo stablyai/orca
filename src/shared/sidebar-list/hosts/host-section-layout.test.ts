@@ -4,6 +4,7 @@ import type { Worktree } from '../../worktree/types'
 import { renderSidebarFeedRows } from '../feed/sidebar-feed-rows'
 import { planSidebarRows } from '../sidebar-row-plan'
 import { resolveSidebarHostSectionLayout } from './host-section-layout'
+import { ALL_GROUP_KEY } from '../sections/group-keys'
 
 const hostOptions = [
   { id: 'local', kind: 'local', label: 'local', detail: '', health: 'local' },
@@ -160,5 +161,73 @@ describe('same project registered on two hosts', () => {
     )
     expect(sectionRows.filter((row) => row.type === 'host-header')).toHaveLength(2)
     expect(sectionRows.filter((row) => row.type === 'item')).toHaveLength(2)
+  })
+})
+
+describe('default all-hosts view with one content host', () => {
+  const localRepo = repo('a')
+  const remoteRepo = repo('a', { connectionId: 'box' })
+  const worktrees = [worktree('a2', 'a', { hostId: 'ssh:box' })]
+  const plan = planSidebarRows({
+    groupBy: 'none',
+    sortBy: 'manual',
+    worktrees,
+    repoMap: new Map([['a', localRepo]]),
+    repos: [localRepo, remoteRepo],
+    repoOfWorktree: () => remoteRepo,
+    prGroupOf: () => 'in-progress',
+    workspaceStatuses: [],
+    projectOrderBy: 'manual',
+    lineageById: {},
+    worktreeMap: new Map(worktrees.map((entry) => [entry.id, entry])),
+    nestLineage: false,
+    projectGroups: [],
+    placeholderRepoIds: new Set(),
+    importedWorktreesByRepo: new Map(),
+    newExternalWorktreesInboxByRepo: new Map(),
+    pendingCreations: [],
+    folderWorkspaces: [],
+    defaultHostId: 'local',
+    pinnedDisplayPolicy: 'single-location',
+    filterRepoIds: []
+  })
+  const planned = {
+    plan,
+    orderedHostOptions: [...hostOptions],
+    hostLayout: resolveSidebarHostSectionLayout({
+      workspaceHostScope: view.workspaceHostScope,
+      visibleWorkspaceHostIds: view.visibleWorkspaceHostIds,
+      hostOptions
+    })
+  }
+
+  it('keeps project-view collapse keys and rows unscoped with one content host', () => {
+    expect(planned.hostLayout).toEqual({
+      mode: 'project',
+      hostScoped: false,
+      sectionsMayDraw: false
+    })
+    const expanded = renderSidebarFeedRows(planned, view, new Set())
+    expect(expanded.sectionRows.some((row) => row.type === 'host-header')).toBe(false)
+    expect(expanded.sectionRows.filter((row) => row.type === 'item')).toHaveLength(1)
+    const allHeader = expanded.sectionRows.find(
+      (row) => row.type === 'header' && row.key === ALL_GROUP_KEY
+    )
+    expect(
+      allHeader && allHeader.type === 'header' ? allHeader.collapseKey : 'missing'
+    ).toBeUndefined()
+
+    const collapsed = renderSidebarFeedRows(planned, view, new Set([ALL_GROUP_KEY]))
+    expect(
+      collapsed.sectionRows.some((row) => row.type === 'header' && row.key === ALL_GROUP_KEY)
+    ).toBe(true)
+    expect(collapsed.sectionRows.filter((row) => row.type === 'item')).toHaveLength(0)
+
+    const hostScopedCollapsed = renderSidebarFeedRows(
+      planned,
+      view,
+      new Set([`${ALL_GROUP_KEY}:host:ssh:box`])
+    )
+    expect(hostScopedCollapsed.sectionRows.filter((row) => row.type === 'item')).toHaveLength(1)
   })
 })
