@@ -5,6 +5,7 @@ import { isClaudeDialogHoldingPane, showsAgentDialog } from '../wait/claude-open
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { detectTerminalWaitBlockedReason } from '../wait/terminal-wait-detection'
 import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
+import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { RuntimeTerminalRowMetadata } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import {
@@ -27,6 +28,7 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
   private readonly deliveryProviderCaptureInFlight = new Set<string>()
   protected abstract collectPaneKeysForPty(ptyId: string): Set<string>
   protected abstract getExistingTerminalHandlesForPtyId(ptyId: string): string[]
+  protected abstract getMailRecipientAgent(ptyId: string): TerminalAgent | null
 
   /** Hook rows for every pane key and handle the PTY answers to. A given handle (the prompt guard's) also reads its
    *  public rows, including the pane the hook server indexed it under, which a moved pane no longer names. */
@@ -83,7 +85,7 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
       respawnedAt: this.agentPromptExplicitStatusFloorByPtyId.get(ptyId),
       readScreenLines: () => this.readLiveTerminalScreenLines(ptyId),
       readTrustedScreenLines: () =>
-        this.getPaneAgentForTuiIdle(ptyId) === 'claude'
+        this.getMailRecipientAgent(ptyId) === 'claude'
           ? (this.readCurrentTrustedScreen(ptyId)?.lines ?? null)
           : null
     })
@@ -92,7 +94,7 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
   /** Typed wake lines would land in the Claude subagent transcript its agent-view plugin shows. */
   protected isClaudeOpenSubagentHoldingPty(ptyId: string): boolean {
     return (
-      this.getPaneAgentForTuiIdle(ptyId) === 'claude' &&
+      this.getMailRecipientAgent(ptyId) === 'claude' &&
       agentHookServer.claudeSubagentInView(this.collectPaneKeysForPtyWithRaw(ptyId))
     )
   }

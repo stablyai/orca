@@ -225,7 +225,7 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
       !this.isPtyAwaitingUserInput(ptyId) &&
       (options?.deferred === true ||
         this.isAntigravityMailGuardTarget(ptyId) ||
-        this.getPaneAgentForTuiIdle(ptyId) === 'claude')
+        this.getMailRecipientAgent(ptyId) === 'claude')
     ) {
       await this.catchUpTrustedScreen(ptyId)
     }

@@ -11,6 +11,9 @@ export type PaneAgentIdentity = {
   resumeKept?: true
   /** Positive local process observation; shell foreground does not end a stopped job. */
   suspended?: true
+  /** This host's hooks named the process that owns the pane, with no exit or stop seen since.
+   *  The process can be gone already: check its presence before relying on it. */
+  sessionOwner?: true
   /** Shared servers survive the pane; their conversation must not be launched again on wake. */
   executionHost?: 'pane-owned' | 'shared' | 'unverifiable'
 }

@@ -282,17 +282,9 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     if (hold) {
       return { kind: hold }
     }
-    const { verdict, readScreenInputVeto } = this.deliveryTuiVerdict(pty)
-    return terminalDeliveryRefusal({
-      verdict,
-      recognizedAgent: !!this.getPaneTerminalAgent(ptyId),
-      readScreenInputVeto
-    })
-  }
-
-  private deliveryTuiVerdict(pty: RuntimePtyWorktreeRecord) {
+    const agent = this.getMailRecipientAgent(ptyId)
     const readWait = () => readTerminalWaitText(pty)
-    const evidence = ptyTuiIdleEvidence(this.tuiIdleEvidenceSource, pty, readWait)
+    const evidence = ptyTuiIdleEvidence(this.tuiIdleEvidenceSource, pty, readWait, false, agent)
     // Why no blocked reader or cursor-draft veto: a lingering tail prompt would spin rechecks, and
     // delivery runs `ptyDeliveryHold` first so its capped draft hold owns ready-lane draft checks.
     const verdict = evaluateTuiIdle({
@@ -300,7 +292,11 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       readTailBlockedReason: () => null,
       readComposerHoldsDraft: undefined
     })
-    return { verdict, readScreenInputVeto: evidence.readScreenInputVeto }
+    return terminalDeliveryRefusal({
+      verdict,
+      recognizedAgent: agent !== null,
+      readScreenInputVeto: evidence.readScreenInputVeto
+    })
   }
 
   private ptyDeliveryHold(ptyId: string): PtyDeliveryHold {
@@ -310,7 +306,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       facts: this.terminalRunFacts,
       state: this.readWholeScreenModel(ptyId),
       hydrationPending: this.headlessHydrationState.get(ptyId) === 'pending',
-      agent: this.getPaneTerminalAgent(ptyId),
+      agent: this.getMailRecipientAgent(ptyId),
       providerHasDraft: this.providerScreenHasComposerDraft(ptyId)
     })
   }

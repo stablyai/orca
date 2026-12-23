@@ -1,6 +1,7 @@
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { OrcaRuntimeWithListManagedWorktrees } from '../managed-workspace-operations'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { resolveTerminalTitlePolicyAgentType } from '../../../../shared/agent-status/title/terminal-title-agent-type'
 import type { ForegroundShellProbe } from '../../orchestration/mailbox/routing/mailbox-delivery-target'
@@ -16,6 +17,8 @@ import {
 import { reattachedRestTitleAgent } from '../../terminal/wait/reattached-rest-title'
 
 export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWithListManagedWorktrees {
+  protected abstract armDeliveryRecheck(ptyId: string): void
+
   launchedAgentTerminalIdentity(ptyId: string): unknown {
     return this.ptysById.get(ptyId)
   }
@@ -42,26 +45,76 @@ export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWit
       : 'unknown'
   }
 
-  /** Mail waits while a shell is in front: the pane's agent status outlives the agent's exit.
-   *  A local daemon without per-terminal foreground observation would list every session per read. */
-  protected mailForegroundShellProbe(ptyId: string): ForegroundShellProbe | null {
-    const pty = this.ptysById.get(ptyId)
-    const agent =
-      this.getPaneTerminalAgent(ptyId) ??
-      (pty?.lastOscTitle ? resolveTerminalTitlePolicyAgentType(pty.lastOscTitle) : null)
+  /** The agent mail is typed to: the pane's own, else the one its hooks name. A wrapper such as sudo
+   *  runs the agent on a pty of its own, so the pane's foreground process never names it (#47058). */
+  protected getMailRecipientAgent(ptyId: string): TerminalAgent | null {
+    return this.getPaneTerminalAgent(ptyId) ?? this.readHookOwnerAgent(ptyId)
+  }
+
+  private readHookOwnerAgent(ptyId: string): TuiAgent | null {
+    // Why: the hook row outlives its agent, so it counts only where mail's probe runs before typing.
+    const terminal = this.canProbeMailForeground(ptyId)
+      ? this.getOrchestrationMailboxTerminal(ptyId)
+      : null
+    const processIncarnation = terminal && this.getTerminalProcessIncarnation(terminal.handle)
+    if (!processIncarnation) {
+      return null
+    }
+    for (const paneKey of terminal.paneKeys) {
+      const observed = this.readObservedAgentStatusPaneIdentityFn(paneKey)
+      if (observed.kind !== 'observed' || observed.processIncarnation !== processIncarnation) {
+        continue
+      }
+      const identity = this.readPaneAgentIdentity(paneKey, null)
+      if (identity?.sessionOwner && isTuiAgent(identity.status.agentType)) {
+        return identity.status.agentType
+      }
+    }
+    return null
+  }
+
+  /** A local daemon without per-terminal foreground observation would list every session per read. */
+  private canProbeMailForeground(ptyId: string): boolean {
     const host = this.launchedAgentHost(ptyId)
     // Windows proves only a local non-WSL shell alone; wsl.exe and SSH reads never see the agent.
-    const unprovable = host.windows
-      ? !host.shellAloneProvable
-      : !host.remote && !this.ptyController?.supportsForegroundObservation?.(ptyId)
-    if ((!isTuiAgent(agent) && (agent !== null || !pty?.lastExplicitAgentStatus)) || unprovable) {
+    return host.windows
+      ? host.shellAloneProvable
+      : host.remote || this.ptyController?.supportsForegroundObservation?.(ptyId) === true
+  }
+
+  /** Mail waits while a shell is in front: the pane's agent status outlives the agent's exit. */
+  protected mailForegroundShellProbe(ptyId: string): ForegroundShellProbe | null {
+    const pty = this.ptysById.get(ptyId)
+    const paneAgent = this.getPaneTerminalAgent(ptyId)
+    const hookAgent = paneAgent ? null : this.readHookOwnerAgent(ptyId)
+    const agent =
+      paneAgent ??
+      hookAgent ??
+      (pty?.lastOscTitle ? resolveTerminalTitlePolicyAgentType(pty.lastOscTitle) : null)
+    if (
+      (!isTuiAgent(agent) && (agent !== null || !pty?.lastExplicitAgentStatus)) ||
+      !this.canProbeMailForeground(ptyId)
+    ) {
       return null
     }
     const tuiAgent = isTuiAgent(agent) ? agent : null
     return {
       incarnationId: this.ptysById.get(ptyId)?.incarnationId ?? null,
-      read: async () => (await this.readLaunchedAgentForeground(ptyId, tuiAgent)) === 'shell'
+      read: async () =>
+        (await this.readLaunchedAgentForeground(ptyId, tuiAgent)) === 'shell' ||
+        (hookAgent !== null && (await this.isHookOwnerUnproven(ptyId)))
     }
+  }
+
+  /** The check settles an exit or a stop on the hook row, so delivery then ranks the pane without it. */
+  private async isHookOwnerUnproven(ptyId: string): Promise<boolean> {
+    const verdict = await this.recheckHookAgentPresenceForPty(ptyId)
+    if (verdict === 'live' || this.readHookOwnerAgent(ptyId) === null) {
+      return false
+    }
+    // An idle agent sends no later edge, so an unreadable process is asked about again.
+    this.armDeliveryRecheck(ptyId)
+    return true
   }
 
   /** Whether a command mark's agent is itself still in front: any other program is the shell's turn. */
