@@ -34,7 +34,7 @@ export function useQuiboHomeSessions(
       return [...claimItems.filter((item) => !item.waiting), ...waitingItems]
     }
     const sessionItems = sessionTabs
-      .filter((tab) => !tab.waiting || waitingItems.length === 0)
+      .filter((tab) => (tab.waiting ? waitingItems.length === 0 : tab.live))
       .map((tab) => ({
         id: tab.id,
         title: tab.label,

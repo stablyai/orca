@@ -27,6 +27,8 @@ export type FleetSessionEntry = {
   live: boolean
   /** Its ticket's agent waits for a person. */
   waiting?: boolean
+  /** The computer it runs on; without it, the selected one. */
+  computerId?: string
 }
 
 type QuiboFleetTreeProps = {
@@ -112,6 +114,12 @@ export function QuiboFleetTree({
             entry.healthChecking ?? false
           )
 
+          const isHomeOfSessions =
+            isSelectedMachine || (activeHostId === ALL_MACHINES_ID && entry.computer.isLocal)
+          const ownSessions = sessionTabs.filter(({ computerId }) =>
+            computerId ? computerId === entry.computer.id : isHomeOfSessions
+          )
+
           return (
             <div key={entry.computer.id} className="mb-2">
               <div className="flex items-center gap-1 rounded px-1.5 py-1 hover:bg-[#18181c]">
@@ -145,11 +153,9 @@ export function QuiboFleetTree({
 
               {isOpen ? (
                 <div className="mt-0.5 ml-3 border-l border-[#232327] pl-2">
-                  {(isSelectedMachine ||
-                    (activeHostId === ALL_MACHINES_ID && entry.computer.isLocal)) &&
-                  sessionTabs.length > 0 ? (
+                  {ownSessions.length > 0 ? (
                     <div className="mb-1">
-                      {sessionTabs.map((tab) => (
+                      {ownSessions.map((tab) => (
                         <button
                           key={tab.id}
                           type="button"
@@ -163,13 +169,13 @@ export function QuiboFleetTree({
                           <span
                             className={
                               !tab.live
-                                ? 'text-[#f87171]'
+                                ? 'text-muted-foreground'
                                 : tab.waiting
                                   ? 'text-[#fbbf24]'
                                   : 'text-[#34d399]'
                             }
                           >
-                            {tab.live ? '○' : '×'}
+                            {tab.live ? '○' : '·'}
                           </span>
                           <span className="min-w-0 flex-1 truncate">{tab.label}</span>
                           {tab.waiting ? <QuiboAgentWaitingBadge /> : null}
@@ -273,12 +279,7 @@ export function QuiboFleetTree({
                     )
                   })}
 
-                  {entry.orgs.length === 0 &&
-                  (!(
-                    isSelectedMachine ||
-                    (activeHostId === ALL_MACHINES_ID && entry.computer.isLocal)
-                  ) ||
-                    sessionTabs.length === 0) ? (
+                  {entry.orgs.length === 0 && ownSessions.length === 0 ? (
                     <div className="px-1.5 py-0.5 text-[11px] text-[#52525b]">
                       {engineState === 'online' || engineState === 'offline'
                         ? t('quibo.shell.fleet.noOrgs', '· no orgs')

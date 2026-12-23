@@ -5,9 +5,8 @@ import { toggleWorktreePaletteFromShortcut } from '@/hooks/app-commands/settings
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { QuiboCloudSession } from '../../../../shared/quibo/cloud-session'
-import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import { QuiboAgentsView, type QuiboSessionTab } from './QuiboAgentsView'
+import { QuiboAgentsView } from './QuiboAgentsView'
 import { QuiboAppsView } from './QuiboAppsView'
 import { QuiboFactoryView } from './QuiboFactoryView'
 import { QuiboAddOrganisationDialogs } from './QuiboAddOrganisationDialogs'
@@ -15,10 +14,8 @@ import { QuiboNotificationBell } from './QuiboNotificationBell'
 import { QuiboOrgRail } from './QuiboOrgRail'
 import { openCloudSession, teleportCloudSession } from './quibo-cloud-session-actions'
 import { openCheckedUrl } from './quibo-https-url'
-import { isHomeFolderRepo } from './quibo-org-apps'
+import { reposOnComputer } from './quibo-org-apps'
 import { resolveLiveAgentCount } from './quibo-live-agent-count'
-import { sectionToTopLevelView } from './quibo-section-view'
-import { sessionTicketSlug } from './quibo-session-ticket'
 import { QuiboSettingsWindow } from './QuiboSettingsWindow'
 import { QuiboShellContent } from './QuiboShellContent'
 import { QuiboSidebar } from './QuiboSidebar'
@@ -31,12 +28,14 @@ import { formatComputerName, QuiboTopBar } from './QuiboTopBar'
 import { useQuiboAddOrganisation } from './use-quibo-add-organisation'
 import { useQuiboAttention } from './use-quibo-attention'
 import { useQuiboCloudSessions } from './use-quibo-cloud-sessions'
+import { useQuiboComputerSessions } from './use-quibo-computer-sessions'
 import { useQuiboHomeSessions } from './use-quibo-home-sessions'
 import { useQuiboOrgApps } from './use-quibo-org-apps'
 import { useQuiboOrgNotion } from './use-quibo-org-notion'
 import { useQuiboSettingsWindow } from './use-quibo-settings-window'
 import { useQuiboShellState } from './use-quibo-shell-state'
 import { useQuiboSidebarCollapsed } from './use-quibo-sidebar-collapsed'
+import { useQuiboWorkspaceView } from './use-quibo-workspace-view'
 import { useQuiboTicketDrawer } from './use-quibo-ticket-drawer'
 
 const NO_WORKTREES = {}
@@ -66,51 +65,23 @@ export function QuiboShell({
   const { open: settingsOpen, openSettings, openOrgPage } = settingsWindow
   const addOrganisation = useQuiboAddOrganisation(state, settingsOpen)
 
-  // Build projects & session tabs from the selected computer's repos/worktrees + engine snapshot.
-  const hostRepos = useMemo(() => {
-    const all = repos ?? []
-    if (state.activeComputer.isAllMachines) {
-      return all
-    }
-    if (state.activeComputer.isLocal) {
-      return all.filter((r) => !r.connectionId)
-    }
-    return all.filter(
-      (r) =>
-        r.connectionId === state.activeComputer.id ||
-        r.executionHostId === toRuntimeExecutionHostId(state.activeComputer.id) ||
-        (r as { ownerHostId?: string }).ownerHostId === state.activeComputer.id ||
-        (r as { environmentId?: string }).environmentId === state.activeComputer.id
-    )
-  }, [repos, state.activeComputer])
+  const hostRepos = useMemo(
+    () => reposOnComputer(repos ?? NO_REPOS, state.activeComputer),
+    [repos, state.activeComputer]
+  )
 
   const waitingSlugs = useMemo(
     () => waitingTicketSlugs(state.snapshot, state.fleet),
     [state.snapshot, state.fleet]
   )
-  const sessionTabs = useMemo<QuiboSessionTab[]>(() => {
-    const tabs: QuiboSessionTab[] = []
-    for (const repo of hostRepos) {
-      const worktrees = (worktreesByRepo?.[repo.id] ?? []).filter((w) => !w.isArchived)
-      for (const wt of worktrees) {
-        const ticketSlug = sessionTicketSlug(wt)
-        tabs.push({
-          id: wt.id,
-          label: wt.displayName || repo.displayName,
-          subtitle: isHomeFolderRepo(repo.displayName)
-            ? t('quibo.shell.nav.home', 'Home')
-            : repo.displayName,
-          active: wt.id === activeWorktreeId,
-          live: true,
-          waiting: ticketSlug !== null && waitingSlugs.has(ticketSlug),
-          ticketSlug
-        })
-      }
-    }
-    return tabs
-  }, [hostRepos, worktreesByRepo, activeWorktreeId, waitingSlugs, t])
+  const {
+    sessions,
+    tabs: sessionTabs,
+    reading: sessionsReading,
+    retry: retrySessions
+  } = useQuiboComputerSessions(state, repos ?? NO_REPOS, waitingSlugs)
   const waitingSessionsCount = sessionTabs.filter((tab) => tab.waiting).length
-  const runningSessionsCount = sessionTabs.length - waitingSessionsCount
+  const runningSessionsCount = sessionTabs.filter((tab) => tab.live && !tab.waiting).length
 
   const orgApps = useQuiboOrgApps(
     state,
@@ -120,13 +91,11 @@ export function QuiboShell({
     waitingSlugs
   )
 
-  const handleSelectSession = useCallback(
-    (worktreeId: string) => {
-      appStoreActions.setActiveWorktree(worktreeId)
-      setSection('agents')
-    },
-    [setSection]
-  )
+  const agentsVisible = !state.orgsError && state.section === 'agents'
+  const handleSelectSession = useQuiboWorkspaceView(state, sessions, {
+    agentsVisible,
+    settingsOpen
+  })
 
   const handleTeleport = useCallback(
     (session: QuiboCloudSession, computer: QuiboComputerOption) =>
@@ -141,7 +110,6 @@ export function QuiboShell({
 
   const runningSessionsForHome = useQuiboHomeSessions(state, sessionTabs, handleSelectSession)
 
-  const agentsVisible = !state.orgsError && state.section === 'agents'
   const drawer = useQuiboTicketDrawer({
     computerId: state.activeComputer.id,
     orgName: state.activeOrg?.name ?? null,
@@ -154,22 +122,6 @@ export function QuiboShell({
   // Why: readiness marker for the CDP smoke; busy until the active org's snapshot has loaded.
   const orgDataBusy =
     !state.orgsError && (state.orgsLoading || (Boolean(state.activeOrg) && !state.snapshot))
-
-  // Keep the underlying workspace view in sync so Terminal sees clean hidden -> visible transitions.
-  useEffect(() => {
-    // Orca's view stays on Settings while its window is open; closing runs this again.
-    if (settingsOpen) {
-      return
-    }
-    appStoreActions.setActiveView(agentsVisible ? 'terminal' : sectionToTopLevelView(state.section))
-    if (!agentsVisible) {
-      return
-    }
-    const first = sessionTabs[0]
-    if (first && !sessionTabs.some((t) => t.id === activeWorktreeId)) {
-      appStoreActions.setActiveWorktree(first.id)
-    }
-  }, [agentsVisible, settingsOpen, state.section, sessionTabs, activeWorktreeId])
 
   // Trigger a fit/paint pass after Agents becomes visible so xterm paints immediately on first open.
   useEffect(() => {
@@ -344,6 +296,8 @@ export function QuiboShell({
               snapshot={state.snapshot}
               fleet={state.fleet}
               sessionTabs={sessionTabs}
+              sessionsReading={sessionsReading}
+              onRetrySessions={retrySessions}
               cloudSessions={cloudSessions}
               onOpenCloudSession={openCloudSession}
               onTeleport={handleTeleport}

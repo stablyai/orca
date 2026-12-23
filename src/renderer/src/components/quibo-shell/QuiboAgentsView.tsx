@@ -7,6 +7,8 @@ import type { QuiboCloudSession } from '../../../../shared/quibo/cloud-session'
 import { QuiboAgentPlaceBadge } from './QuiboAgentPlaceBadge'
 import { QuiboAgentWaitingBadge } from './QuiboAgentWaitingBadge'
 import { QuiboFleetTree } from './QuiboFleetTree'
+import type { QuiboSessionsReading } from './quibo-computer-sessions'
+import { QuiboSessionsNotice } from './QuiboSessionsNotice'
 import { ticketForSession } from './quibo-session-ticket'
 import type { QuiboComputerOption, QuiboMachineOverview, QuiboSectionId } from './quibo-shell-types'
 import type { QuiboCloudSessionsByComputer } from './use-quibo-cloud-sessions'
@@ -21,6 +23,8 @@ export type QuiboSessionTab = {
   waiting: boolean
   /** Engine ticket slug (`ticket-<n>-<id>`) of the session's workspace, when it runs one. */
   ticketSlug: string | null
+  /** The computer it runs on. */
+  computerId?: string
 }
 
 type QuiboAgentsViewProps = {
@@ -29,6 +33,9 @@ type QuiboAgentsViewProps = {
   snapshot: QuiboOrgSnapshot | null
   fleet?: readonly QuiboMachineOverview[]
   sessionTabs: readonly QuiboSessionTab[]
+  /** Whether the computer's lists arrived; without it an empty list means there are none. */
+  sessionsReading?: QuiboSessionsReading
+  onRetrySessions?: () => void
   cloudSessions: QuiboCloudSessionsByComputer
   onSelectComputer?: (hostId: string) => void
   onSelectOrg?: (orgName: string) => void
@@ -70,6 +77,8 @@ export function QuiboAgentsView({
   snapshot,
   fleet = EMPTY_FLEET,
   sessionTabs,
+  sessionsReading,
+  onRetrySessions,
   cloudSessions,
   onSelectComputer,
   onSelectOrg,
@@ -164,7 +173,9 @@ export function QuiboAgentsView({
         </div>
 
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-          {sessionTabs.length === 0 ? (
+          {sessionTabs.length === 0 && sessionsReading && sessionsReading.state !== 'ready' ? (
+            <QuiboSessionsNotice reading={sessionsReading} onRetry={onRetrySessions} />
+          ) : sessionTabs.length === 0 ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
               <div className="text-[14px] font-medium text-[#ececef]">
                 {t('quibo.shell.agents.noSessions', 'No active agent sessions on {{computer}}', {

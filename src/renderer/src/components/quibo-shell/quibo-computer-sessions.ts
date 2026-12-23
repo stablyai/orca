@@ -1,0 +1,178 @@
+import {
+  selectDetectedWorktreesByRepo,
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  getWorktreeExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
+import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+import type { DetectedWorktreeListResult, Worktree } from '../../../../shared/worktree/types'
+import { sessionTicketSlug } from './quibo-session-ticket'
+import type { QuiboComputerOption } from './quibo-shell-types'
+
+export type QuiboComputerSession = {
+  id: string
+  hostId: ExecutionHostId
+  computerId: string
+  label: string
+  /** The repository, project group or folder that holds the workspace. */
+  project: string
+  live: boolean
+  ticketSlug: string | null
+}
+
+export type QuiboSessionSources = {
+  /** Repositories of the computers in scope. */
+  repos: readonly Repo[]
+  worktreesByRepo: Readonly<Record<string, readonly Worktree[]>>
+  detectedWorktreesByRepo: Readonly<Record<string, DetectedWorktreeListResult>>
+  folderWorkspaces: readonly FolderWorkspace[]
+  projectGroups: readonly ProjectGroup[]
+  /** Workspaces with a running terminal, on any computer. */
+  liveWorkspaceIds: ReadonlySet<string>
+}
+
+export type QuiboSessionsState =
+  | 'ready'
+  | 'connecting'
+  | 'reconnecting'
+  | 'offline'
+  | 'loading'
+  | 'unread'
+
+export type QuiboSessionsReading = {
+  /** Anything but `ready` means an empty list is not proof that nothing runs. */
+  state: QuiboSessionsState
+  computers: readonly string[]
+}
+
+const LOCAL_COMPUTER_ID = 'local'
+
+export function computerHostId(computer: QuiboComputerOption): ExecutionHostId {
+  return computer.target.kind === 'environment'
+    ? toRuntimeExecutionHostId(computer.target.environmentId)
+    : LOCAL_EXECUTION_HOST_ID
+}
+
+/** SSH hosts are reached through this computer, so their sessions belong to it. */
+export function computerIdOfHost(hostId: ExecutionHostId): string {
+  const host = parseExecutionHostId(hostId)
+  return host?.kind === 'runtime' ? host.environmentId : LOCAL_COMPUTER_ID
+}
+
+function lastFolder(path: string): string {
+  return (
+    path
+      .replace(/[\\/]+$/, '')
+      .split(/[\\/]/)
+      .at(-1) || path
+  )
+}
+
+/** Every open workspace, plus the hidden or archived ones where a terminal still runs. */
+export function collectComputerSessions(
+  { isAllMachines, ...computer }: QuiboComputerOption,
+  sources: QuiboSessionSources
+): QuiboComputerSession[] {
+  const { liveWorkspaceIds } = sources
+  const inScope = (hostId: ExecutionHostId): boolean =>
+    isAllMachines || hostId === computerHostId(computer)
+  const sessions = new Map<string, QuiboComputerSession>()
+  const add = (
+    id: string,
+    hostId: ExecutionHostId,
+    session: Pick<QuiboComputerSession, 'label' | 'project' | 'ticketSlug'>
+  ): void => {
+    if (inScope(hostId) && !sessions.has(id)) {
+      const computerId = computerIdOfHost(hostId)
+      sessions.set(id, { id, hostId, computerId, live: liveWorkspaceIds.has(id), ...session })
+    }
+  }
+  for (const repo of sources.repos) {
+    const addWorktree = (worktree: Worktree): void =>
+      add(worktree.id, getWorktreeExecutionHostId(worktree, repo), {
+        label: worktree.displayName || repo.displayName,
+        project: repo.displayName,
+        ticketSlug: sessionTicketSlug(worktree)
+      })
+    const listed = selectWorktreesByRepo(sources)[repo.id] ?? []
+    listed.filter(({ isArchived }) => !isArchived).forEach(addWorktree)
+    ;[...listed, ...(selectDetectedWorktreesByRepo(sources)[repo.id]?.worktrees ?? [])]
+      .filter(({ id }) => liveWorkspaceIds.has(id))
+      .forEach(addWorktree)
+  }
+  for (const workspace of selectFolderWorkspaces(sources)) {
+    const id = folderWorkspaceKey(workspace.id)
+    if (!workspace.isArchived || liveWorkspaceIds.has(id)) {
+      const group = sources.projectGroups.find((entry) => entry.id === workspace.projectGroupId)
+      add(id, getFolderWorkspaceHostId(workspace, sources.projectGroups), {
+        label: workspace.name || lastFolder(workspace.folderPath),
+        project: group?.name ?? lastFolder(workspace.folderPath),
+        ticketSlug: sessionTicketSlug({ path: workspace.folderPath, branch: '' })
+      })
+    }
+  }
+  // A terminal can arrive before the list that names its workspace.
+  for (const id of liveWorkspaceIds) {
+    const parsed = sessions.has(id) ? null : splitWorktreeIdForFilesystem(id)
+    const owners = sources.repos.filter((repo) => repo.id === parsed?.repoId)
+    if (parsed && owners.length === 1) {
+      add(id, getWorktreeExecutionHostId({}, owners[0]), {
+        label: lastFolder(parsed.worktreePath),
+        project: owners[0].displayName,
+        ticketSlug: sessionTicketSlug({ path: parsed.worktreePath, branch: '' })
+      })
+    }
+  }
+  return [...sessions.values()]
+}
+
+/** Whether the computer's workspace lists arrived; a failed read must never pass for "none". */
+export function computerSessionsState(
+  computer: QuiboComputerOption,
+  repos: readonly Repo[],
+  {
+    catalogHostIds,
+    detectedWorktreesByRepo
+  }: {
+    catalogHostIds: ReadonlySet<string>
+    detectedWorktreesByRepo: QuiboSessionSources['detectedWorktreesByRepo']
+  }
+): QuiboSessionsState {
+  if (computer.connection !== 'connected') {
+    return computer.connection
+  }
+  if (!catalogHostIds.has(computerHostId(computer))) {
+    return 'loading'
+  }
+  const lists = repos.map((repo) => detectedWorktreesByRepo[repo.id])
+  if (lists.some((list) => list && !list.authoritative && list.worktrees.length === 0)) {
+    return 'unread'
+  }
+  return lists.some((list) => !list) ? 'loading' : 'ready'
+}
+
+const WORST_FIRST: readonly QuiboSessionsState[] = [
+  'offline',
+  'unread',
+  'reconnecting',
+  'connecting',
+  'loading'
+]
+
+export function mergeSessionsReadings(
+  readings: readonly { name: string; state: QuiboSessionsState }[]
+): QuiboSessionsReading {
+  const state = WORST_FIRST.find((s) => readings.some((r) => r.state === s)) ?? 'ready'
+  return { state, computers: readings.filter((r) => r.state === state).map((r) => r.name) }
+}
