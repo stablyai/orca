@@ -45,7 +45,8 @@ type Placed = Tab & {
   end: (ending: BridgeBrowserViewEnding, left?: Pick<Tab, 'viewMode' | 'url'>) => void
 }
 
-type FullScreen = Tab & { fromPlaced: boolean }
+// The id is new for each opening, so a request that replaces an open full screen gets a view of its own.
+type FullScreen = Tab & { id: number; fromPlaced: boolean }
 
 function settingNetwork(drawing: MobileBrowserDrawing): MobileLocalBrowserNetwork {
   return drawing === 'phone' ? 'phone' : 'host'
@@ -77,6 +78,11 @@ export function useNativeLocalBrowser(
   const styles = useThemedStyles(stylesSheet)
   const { client } = useHostClient(hostId)
   const [fullScreen, setFullScreen] = useState<FullScreen | null>(null)
+  const lastFullScreenId = useRef(0)
+  const openFullScreen = useCallback((tab: Omit<FullScreen, 'id'>) => {
+    lastFullScreenId.current += 1
+    setFullScreen({ ...tab, id: lastFullScreenId.current })
+  }, [])
   const [placed, setPlaced] = useState<Placed | null>(null)
   const placedRef = useRef<Placed | null>(null)
   // The show the page wants now; a hide that arrives while its show is starting clears it.
@@ -147,7 +153,7 @@ export function useNativeLocalBrowser(
       if (generation !== documentGeneration.current || !screenFocused.current) {
         return {}
       }
-      setFullScreen({
+      openFullScreen({
         worktreeId: parsed.worktreeId,
         url: parsed.url,
         viewMode: parsed.viewMode ?? 'mobile',
@@ -156,7 +162,7 @@ export function useNativeLocalBrowser(
       })
       return {}
     },
-    [requireLocal]
+    [openFullScreen, requireLocal]
   )
 
   const serveView = useCallback(
@@ -227,11 +233,11 @@ export function useNativeLocalBrowser(
             })
         })
         if (parsed.fullScreen && screenFocused.current) {
-          setFullScreen({ ...tab, fromPlaced: true })
+          openFullScreen({ ...tab, fromPlaced: true })
         }
       })
     },
-    [endPlaced, place, requireLocal]
+    [endPlaced, openFullScreen, place, requireLocal]
   )
 
   const onPageLayout = useCallback((event: LayoutChangeEvent) => {
@@ -323,7 +329,10 @@ export function useNativeLocalBrowser(
             onUrlChange={(url) => updateLive({ url })}
             fullScreen={{
               active: false,
-              onToggle: () => setFullScreen({ ...(live.current ?? placed), fromPlaced: true })
+              onToggle: () => {
+                const { worktreeId, url, viewMode, network } = live.current ?? placed
+                openFullScreen({ worktreeId, url, viewMode, network, fromPlaced: true })
+              }
             }}
             pending={null}
             onStreamFromHost={(url) => {
@@ -345,6 +354,7 @@ export function useNativeLocalBrowser(
       )}
       {fullScreen && (
         <MobileLocalBrowserFullScreen
+          key={fullScreen.id}
           client={client}
           hostId={hostId}
           worktreeId={fullScreen.worktreeId}
