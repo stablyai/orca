@@ -22,7 +22,12 @@ import type { TmuxHookPane } from './tmux-client-attachment'
 export type HookProcessVerdict = 'root' | 'nested' | 'competing' | 'unknown' | 'unattached'
 
 /** A verdict and, for a root, the pane binding it was read against. */
-export type HookRootEvidence = { verdict: HookProcessVerdict; binding?: string }
+export type HookRootEvidence = {
+  verdict: HookProcessVerdict
+  binding?: string
+  /** The pane's foreground job is this process or runs it, which `sudo` does on a pty of its own. */
+  inFront?: boolean
+}
 
 /** One bounded evidence read per pane and process; every hook of that process shares the first
  *  attempt's answer deadline, retries included. */
@@ -231,6 +236,24 @@ export function classifyPaneHookProcess(input: {
   return role === 'shell' ? 'foreign' : 'bridged'
 }
 
+/** A job stopped or backgrounded on its own terminal is not in front, whatever runs that terminal.
+ *  A shell at its prompt also counts as running its background jobs; callers rule it out first. */
+function isInFront(rows: readonly ProcessTableRow[], rootPid: number, senderPid: number): boolean {
+  const byPid = new Map(rows.map((row) => [row.pid, row]))
+  const root = byPid.get(rootPid)
+  let row = byPid.get(senderPid)
+  if (!root || !hasControllingTty(root.tty) || !row || row.pgid !== row.tpgid) {
+    return false
+  }
+  for (let depth = 0; row && depth < MAX_ANCESTRY_DEPTH; depth++) {
+    if (row.tty === root.tty && row.pgid === root.tpgid) {
+      return true
+    }
+    row = byPid.get(row.ppid)
+  }
+  return false
+}
+
 async function collectRows(
   io: HookPaneProcessIo,
   rootPid: number,
@@ -265,16 +288,15 @@ async function classifyAgainst(
   io: HookPaneProcessIo,
   rootPid: number,
   request: HookRootEvidenceRequest
-): Promise<HookProcessVerdict | OtherTerminal> {
-  const rows = await collectRows(io, rootPid, request.process.pid)
+): Promise<{ verdict: HookProcessVerdict | OtherTerminal; inFront: boolean }> {
+  const senderPid = request.process.pid
+  const rows = await collectRows(io, rootPid, senderPid)
   return rows
-    ? classifyPaneHookProcess({
-        rows,
-        rootPid,
-        senderPid: request.process.pid,
-        agent: request.agent
-      })
-    : 'unknown'
+    ? {
+        verdict: classifyPaneHookProcess({ rows, rootPid, senderPid, agent: request.agent }),
+        inFront: isInFront(rows, rootPid, senderPid)
+      }
+    : { verdict: 'unknown', inFront: false }
 }
 
 /** Positive pane-membership evidence for a hook's process, read on the pane's execution host
@@ -287,46 +309,45 @@ export async function readHookRootEvidence(
   if (root === 'legacy') {
     return undefined
   }
-  const verdict = root
-    ? await readAgainstRoot(request, io, root.pid)
-    : request.tmux
-      ? 'unattached'
-      : 'unknown'
-  return verdict === 'root' && root ? { verdict, binding: root.incarnation } : { verdict }
+  if (!root) {
+    return { verdict: request.tmux ? 'unattached' : 'unknown' }
+  }
+  const evidence = await readAgainstRoot(request, io, root.pid)
+  return evidence.verdict === 'root' ? { ...evidence, binding: root.incarnation } : evidence
 }
 
 async function readAgainstRoot(
   request: HookRootEvidenceRequest,
   io: HookPaneProcessIo,
   rootPid: number
-): Promise<HookProcessVerdict> {
+): Promise<HookRootEvidence> {
   const { tmux } = request
   // The probe pins PID reuse to the hook's start identity before rows name its lineage.
   if ((await io.probe(request.process)) !== 'live') {
-    return tmux ? 'unattached' : 'unknown'
+    return { verdict: tmux ? 'unattached' : 'unknown' }
   }
-  const verdict = await classifyAgainst(io, rootPid, request)
+  const { verdict, inFront } = await classifyAgainst(io, rootPid, request)
   if (verdict !== 'bridged' && verdict !== 'tmux') {
-    return verdict === 'foreign' ? 'competing' : verdict
+    return { verdict: verdict === 'foreign' ? 'competing' : verdict, inFront }
   }
   // Only the outer pane's foreground client links a tmux server, which may predate the pane.
   if (!tmux || !io.readTmux) {
-    return verdict === 'tmux' ? 'unattached' : 'unknown'
+    return { verdict: verdict === 'tmux' ? 'unattached' : 'unknown', inFront }
   }
   const bridge = await io.readTmux(tmux.socket, rootPid, tmux.pane)
   // Shown in another terminal is verified foreign; no answer at all stays status-only.
   if (bridge === 'elsewhere' || (bridge && bridge.selected !== tmux.pane)) {
-    return 'competing'
+    return { verdict: 'competing' }
   }
   const inner = bridge?.innerPid
-  const innerVerdict = inner ? await classifyAgainst(io, inner, request) : 'unknown'
+  const innerVerdict = inner ? (await classifyAgainst(io, inner, request)).verdict : 'unknown'
   const recheck = inner ? await io.readTmux(tmux.socket, rootPid, tmux.pane) : undefined
   if (recheck === 'elsewhere' || recheck?.selected !== tmux.pane || recheck.innerPid !== inner) {
-    return 'unattached'
+    return { verdict: 'unattached' }
   }
   return innerVerdict === 'root' || innerVerdict === 'nested' || innerVerdict === 'competing'
-    ? innerVerdict
-    : 'unattached'
+    ? { verdict: innerVerdict }
+    : { verdict: 'unattached' }
 }
 
 export function hookProcessKey(process: AgentProcessIdentity): string {

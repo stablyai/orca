@@ -1,7 +1,6 @@
 // Gathers each tui-idle evaluation's evidence from runtime state; tui-idle-evidence.ts ranks it.
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import {
   antigravityComposerHoldsDraft,
   isAntigravityEmptyIdleComposer
@@ -193,15 +192,13 @@ export function ptyTuiIdleEvidence(
   source: TuiIdleEvidenceSource,
   pty: RuntimePtyWorktreeRecord,
   readWaitText: () => string,
-  acceptsMidTurnInput = false,
-  /** Mail also ranks for an agent only its hooks name; waits rank for the pane's own. */
-  paneAgent: TerminalAgent | null = source.getPaneAgent(pty.ptyId)
+  acceptsMidTurnInput = false
 ): TuiIdleEvaluationInput {
   const tailText = lazyWaitText(readWaitText)
   // Why only after a tail block: the screen may clear one (#24187), and a clear tail never pays the read.
   let clearingScreenText: string | null = null
   const waitText = () => clearingScreenText ?? tailText()
-  const agent = isTuiAgent(paneAgent) ? paneAgent : null
+  const agent = source.getPaneAgent(pty.ptyId)
   // Memoize screen reads once per evaluation: caughtUp is identical to ruled when caught up.
   let caughtUpScreen: RuledScreen | null | undefined
   const readCaughtUp = (): RuledScreen | null =>

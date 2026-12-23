@@ -123,6 +123,27 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     return row?.agentPresence?.suspended !== true && row?.agentPresence?.ended !== true
   }
 
+  /** Whether the pane's agent runs now in the pane's foreground job, itself or under a wrapper. */
+  async isPaneAgentInFront(paneKey: string): Promise<boolean> {
+    // The presence check first: it settles an exit or a stop on the row.
+    if ((await this.checkAgentPresence(paneKey)) !== 'live') {
+      return false
+    }
+    const resolved = this.resolvePaneKeyAlias(paneKey)
+    const row = this.state.lastStatusByPaneKey.get(resolved)
+    const presence = row?.agentPresence
+    if (!presence?.process) {
+      return false
+    }
+    const evidence = await this.readHookRootEvidence?.({
+      paneKey: resolved,
+      worktreeId: row?.worktreeId,
+      agent: presence.agent,
+      process: presence.process
+    })
+    return evidence?.inFront === true
+  }
+
   private claudeAgentEnded(paneKey: string): boolean {
     return (
       this.state.lastStatusByPaneKey.get(this.resolvePaneKeyAlias(paneKey))?.agentPresence

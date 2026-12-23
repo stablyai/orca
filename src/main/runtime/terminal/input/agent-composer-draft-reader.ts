@@ -162,6 +162,16 @@ export function readRecognizedAgentComposerDraftFromContext(
   return agent === 'copilot' ? readCopilotBarPasteDraft(context) : null
 }
 
+/** Whether a caught-up cursor rests in this agent's own composer, drafted or empty. */
+export function isCursorInAgentComposer(
+  context: TerminalCursorContext | null,
+  agent: TerminalAgent
+): boolean {
+  return (
+    readRecognizedAgentComposerDraftFromContext(context, agent, agent === 'antigravity') !== null
+  )
+}
+
 /** Reads the composer's current draft from a projected screen, preferring cursor context when available. */
 export function readAgentComposerDraftFromScreen(
   screen: Pick<RuntimeVisibleTerminalState, 'lines' | 'draft' | 'composerDraft'>,

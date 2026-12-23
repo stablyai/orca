@@ -117,6 +117,8 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
 
   protected readonly checkHookAgentPresenceFn!: HostBindings['checkHookAgentPresence'] | null
 
+  protected isHookAgentInFrontFn: HostBindings['isHookAgentInFront'] | null = null
+
   protected readonly reconcileAgentStatusForEndedProcessFn!:
     | HostBindings['reconcileAgentStatusForEndedProcess']
     | null

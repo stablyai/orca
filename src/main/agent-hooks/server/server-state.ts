@@ -116,7 +116,8 @@ export abstract class AgentHookServerState extends AgentHookServerStateContract 
       ? {
           ...identity,
           ...(running && presence.suspended ? { suspended: true as const } : {}),
-          ...(running &&
+          ...(this.statusHooksEnabled &&
+          running &&
           !presence.suspended &&
           presence.sessionOwner &&
           presence.agent === row?.payload.agentType &&

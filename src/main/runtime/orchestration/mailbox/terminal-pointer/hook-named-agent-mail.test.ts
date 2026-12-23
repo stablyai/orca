@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
 import { agentHookRuntimeDeps } from '../../../../agent-hooks/runtime/agent-hook-runtime-deps'
 import {
@@ -10,6 +10,8 @@ import {
   RUNNING_SHELL
 } from '../../../../agent-hooks/server/testing/server.test-fixtures'
 import { settledWriteStub } from '../../../../providers/testing/settled-pty-write-stub'
+import { readHookRootEvidence } from '../../../../../shared/agent-hook-listener/presence/hook-process-root-evidence'
+import type { ProcessTableRow } from '../../../../../shared/process-observation/tables/process-table-snapshot'
 import type { probeAgentProcessPresence } from '../../../../../shared/agent-status/process/agent-process-presence-probe'
 import {
   AgentStatusObservedPaneIdentities,
@@ -20,6 +22,7 @@ import {
   createDatabase,
   createRuntime,
   insertDirectRunMessage,
+  isMailboxPointer,
   PANE_KEY,
   pointerCount,
   PTY_ID,
@@ -43,20 +46,63 @@ vi.mock('../../../../../shared/agent-status/process/agent-process-presence-probe
   probeAgentProcessPresence: probe
 }))
 
-type AgentProcessNow = 'live' | 'exited' | 'stopped' | 'unverifiable'
-
 const TURN_ENDED_OVER_SHELL = { hook_event_name: 'Stop', background_tasks: [RUNNING_SHELL] }
 const TOOL_RUNNING = { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: {} }
+const RULE = '─'.repeat(60)
+const AGENT_PID = 4001
+
+function screen(title: string, rows: readonly string[], cursor = ''): string {
+  return `\x1b[H\x1b[2J\x1b]0;${title}\x07\x1b[15;1H${rows.join('\r\n')}${cursor}`
+}
+const composer = (glyph: string): string =>
+  screen('\u2810 Watch the build', [RULE, `${glyph} `, RULE], '\x1b[16;3H')
+const CLAUDE_COMPOSER = composer('❯')
+const AGY_DIALOG = screen('\u2810 Watch the build', [
+  'Requesting permission for:',
+  '   rm -rf build',
+  'Run this command?',
+  '> 1. Yes, run command',
+  '  2. No, cancel',
+  '  ↑/↓ Navigate · tab Amend',
+  'esc to cancel'
+])
+
+/** The pane's terminal is ttys001; the agent runs under `host` on a pty of its own, ttys002. */
+function processTable(host: string, inFront: string): ProcessTableRow[] {
+  const frontPid = inFront === host ? 200 : inFront === 'zsh' ? 100 : 300
+  const onPane = { tty: 'ttys001', tpgid: frontPid, stat: 'S+' }
+  const onOwn = { tty: 'ttys002', tpgid: AGENT_PID, stat: 'Ss+' }
+  return [
+    { pid: 100, ppid: 1, pgid: 100, command: '-zsh', ...onPane },
+    { pid: 200, ppid: 100, pgid: 200, command: host, ...onPane },
+    { pid: 300, ppid: 100, pgid: 300, command: inFront, ...onPane },
+    // A detached host leaves the agent under launchd.
+    { pid: 201, ppid: inFront === host ? 200 : 1, pgid: 201, command: host, ...onOwn },
+    { pid: AGENT_PID, ppid: 201, pgid: AGENT_PID, command: 'claude', ...onOwn }
+  ]
+}
 
 let server: AgentHookServer
+let host: string
+let foreground: string
 
 beforeEach(async () => {
   const userDataPath = mkdtempSync(join(tmpdir(), 'orca-hook-named-agent-'))
   temporaryDirectories.push(userDataPath)
+  host = 'sudo'
+  foreground = 'sudo'
+  probe.mockResolvedValue('live')
   server = new AgentHookServer()
   await server.start({ env: 'production', userDataPath })
-  // The host's verdict on a sudo-wrapped agent: it runs on another pty than the pane's.
-  server.setHookRootEvidenceReader(async () => ({ verdict: 'unknown' }))
+  server.setHookRootEvidenceReader((request) =>
+    readHookRootEvidence(request, {
+      resolveRoot: async () => ({ pid: 100, incarnation: 'mailbox-incarnation' }),
+      probe,
+      readProcesses: async (pids) =>
+        processTable(host, foreground).filter((row) => pids.includes(row.pid)),
+      readTerminal: async (tty) => processTable(host, foreground).filter((row) => row.tty === tty)
+    })
+  )
 })
 
 afterEach(() => {
@@ -69,106 +115,155 @@ afterEach(() => {
   }
 })
 
-// A Claude started by hand through sudo: the pane's foreground process never names it (#47058).
-it.skipIf(process.platform === 'win32').each<{
-  name: string
-  delivered: boolean
-  hook?: Record<string, unknown>
-  foreground?: string
-  agentNow?: AgentProcessNow
-  observes?: boolean
-  replacedPty?: boolean
-}>([
-  { name: 'idle over a background shell', delivered: true },
-  { name: 'mid-turn', delivered: true, hook: TOOL_RUNNING },
-  { name: 'exited to the shell', delivered: false, foreground: 'zsh', agentNow: 'exited' },
-  {
-    name: 'exited behind another program',
-    delivered: false,
-    foreground: 'vim',
-    agentNow: 'exited'
-  },
-  {
-    name: 'stopped behind another program',
-    delivered: false,
-    foreground: 'vim',
-    agentNow: 'stopped'
-  },
-  { name: 'unreadable', delivered: false, agentNow: 'unverifiable' },
-  { name: 'from the PTY this one replaced', delivered: false, replacedPty: true },
-  { name: 'on a host that cannot read the foreground', delivered: false, observes: false }
-])(
-  'types mail for an agent only its hooks name: $name → $delivered',
-  async ({ delivered, hook, foreground = 'sudo', agentNow = 'live', observes, replacedPty }) => {
-    vi.useFakeTimers()
-    probe.mockResolvedValue('live')
-    const db = createDatabase('orca-hook-named-agent-')
-    const identities = new AgentStatusObservedPaneIdentities()
-    const deps = agentHookRuntimeDeps(server, identities, () => ({}))
-    const { runtime } = await createRuntime(db, {
-      launchAgent: null,
-      agentHookDeps: {
-        getPaneAgentIdentity: deps.getPaneAgentIdentity,
-        getAgentStatusSnapshotForPane: deps.getAgentStatusSnapshotForPane,
-        readObservedAgentStatusPaneIdentity: deps.readObservedAgentStatusPaneIdentity,
-        checkHookAgentPresence: deps.checkHookAgentPresence
+async function createHookNamedPane(options: { observes?: boolean } = {}) {
+  vi.useFakeTimers()
+  const db = createDatabase('orca-hook-named-agent-')
+  const identities = new AgentStatusObservedPaneIdentities()
+  const deps = agentHookRuntimeDeps(server, identities, () => ({}))
+  const { runtime } = await createRuntime(db, {
+    launchAgent: null,
+    agentHookDeps: {
+      getPaneAgentIdentity: deps.getPaneAgentIdentity,
+      getAgentStatusSnapshotForPane: deps.getAgentStatusSnapshotForPane,
+      readObservedAgentStatusPaneIdentity: deps.readObservedAgentStatusPaneIdentity,
+      checkHookAgentPresence: deps.checkHookAgentPresence,
+      isHookAgentInFront: deps.isHookAgentInFront
+    }
+  })
+  server.subscribeEnrichedStatus((event) =>
+    recordObservedAgentStatusPaneIdentity(identities, event, runtime)
+  )
+  const write = vi.fn((_ptyId: string, _data: string) => true)
+  runtime.setPtyController({
+    write,
+    writeWithSettlement: settledWriteStub(write),
+    kill: vi.fn(),
+    getSize: () => ({ cols: 80, rows: 24 }),
+    getForegroundProcess: async () => foreground,
+    supportsForegroundObservation: () => options.observes ?? true,
+    inspectProcess: async (ptyId) => ({
+      foregroundProcess: foreground,
+      hasChildProcesses: true,
+      foregroundObservation: {
+        ptyId,
+        ptyIncarnationId: runtime['ptysById'].get(ptyId)?.incarnationId ?? '',
+        authorityGeneration: 'test',
+        observationEpoch: 1,
+        capturedAgeMs: 0,
+        verdict: 'observed',
+        source: 'pty-master',
+        foregroundKind: foreground === 'zsh' ? 'shell' : 'non-shell',
+        processName: foreground
       }
     })
-    server.subscribeEnrichedStatus((event) =>
-      recordObservedAgentStatusPaneIdentity(identities, event, runtime)
+  })
+  const post = async (payload: Record<string, unknown>, agent = 'claude') => {
+    const agentProcess = { pid: AGENT_PID, platform: process.platform, startTime: 'b' }
+    const response = await postHookEvent(
+      server,
+      buildBody(payload, {
+        paneKey: PANE_KEY,
+        tabId: TAB_ID,
+        worktreeId: WORKTREE_ID,
+        agentProcess: JSON.stringify(agentProcess),
+        ...(agent === 'claude' ? {} : { hookEventName: String(payload.hookEventName) })
+      }),
+      `/hook/${agent}`
     )
-    const write = vi.fn(() => true)
-    runtime.setPtyController({
-      write,
-      writeWithSettlement: settledWriteStub(write),
-      kill: vi.fn(),
-      getForegroundProcess: async () => foreground,
-      supportsForegroundObservation: () => observes ?? true,
-      inspectProcess: async (ptyId) => ({
-        foregroundProcess: foreground,
-        hasChildProcesses: true,
-        foregroundObservation: {
-          ptyId,
-          ptyIncarnationId: runtime['ptysById'].get(ptyId)?.incarnationId ?? '',
-          authorityGeneration: 'test',
-          observationEpoch: 1,
-          capturedAgeMs: 0,
-          verdict: 'observed',
-          source: 'pty-master',
-          foregroundKind: foreground === 'zsh' ? 'shell' : 'non-shell',
-          processName: foreground
-        }
-      })
-    })
+    expect(response.status).toBe(204)
+  }
+  let sequence = 0
+  const paint = async (output: string) => {
+    runtime.onPtyData(PTY_ID, output, ++sequence)
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+  }
+  const startClaude = async (event: Record<string, unknown> = TOOL_RUNNING) => {
+    for (const payload of [
+      { hook_event_name: 'SessionStart', source: 'startup' },
+      { hook_event_name: 'UserPromptSubmit', prompt: 'Start the watcher' },
+      event
+    ]) {
+      await post({ session_id: 'session-a', ...payload })
+    }
+  }
+  const send = () => {
+    const run = createBoundRun(db, 'Hook-named agent')
+    const message = insertDirectRunMessage(db, run.id, 'Only the agent may read this')
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    return {
+      delivered: () => db.getMessageById(message.id)?.delivered_at != null,
+      hold: () => runtime.readTerminalMailHold(`run:${run.id}`)?.kind
+    }
+  }
+  return { db, runtime, identities, write, post, paint, startClaude, send }
+}
+
+type AgentProcessNow = 'live' | 'exited' | 'stopped' | 'unverifiable'
+
+// Started by hand through sudo: the pane's foreground process never names the agent (#47058).
+describe.skipIf(process.platform === 'win32')('mail for an agent only its hooks name', () => {
+  it.each<{
+    name: string
+    delivered: boolean
+    event?: Record<string, unknown>
+    host?: string
+    foreground?: string
+    screen?: string
+    agentNow?: AgentProcessNow
+    observes?: boolean
+    replacedPty?: boolean
+    hooksOff?: boolean
+  }>([
+    { name: 'idle over a background shell', delivered: true, event: TURN_ENDED_OVER_SHELL },
+    { name: 'mid-turn', delivered: true },
+    { name: 'exited to the shell', delivered: false, foreground: 'zsh', agentNow: 'exited' },
+    { name: 'exited behind vim', delivered: false, foreground: 'vim', agentNow: 'exited' },
+    { name: 'stopped behind vim', delivered: false, foreground: 'vim', agentNow: 'stopped' },
+    { name: 'detached behind psql', delivered: false, foreground: 'psql', screen: 'db=> ' },
+    { name: 'detached behind another Claude over ssh', delivered: false, foreground: 'ssh' },
+    { name: 'run by a host app that shows its own UI', delivered: false, host: 'node', screen: '' },
+    { name: 'unreadable', delivered: false, agentNow: 'unverifiable' },
+    { name: 'from the PTY this one replaced', delivered: false, replacedPty: true },
+    { name: 'on a host that cannot read the foreground', delivered: false, observes: false },
+    { name: 'mid-turn with status hooks turned off', delivered: false, hooksOff: true },
+    {
+      name: 'at an idle title with status hooks turned off',
+      delivered: true,
+      hooksOff: true,
+      screen: '\x1b]0;✳ Claude Code\x07'
+    },
+    {
+      name: 'unreadable at an idle title',
+      delivered: true,
+      agentNow: 'unverifiable',
+      screen: '\x1b]0;✳ Claude Code\x07'
+    }
+  ])('$name → $delivered', async (scenario) => {
+    host = scenario.host ?? 'sudo'
+    foreground = host
+    const pane = await createHookNamedPane({ observes: scenario.observes })
     try {
-      const agentProcess = JSON.stringify({ pid: 4001, platform: process.platform, startTime: 'b' })
-      for (const payload of [
-        { hook_event_name: 'SessionStart', source: 'startup' },
-        { hook_event_name: 'UserPromptSubmit', prompt: 'Start the watcher' },
-        hook ?? TURN_ENDED_OVER_SHELL
-      ]) {
-        const response = await postHookEvent(
-          server,
-          buildBody(
-            { session_id: 'session-a', ...payload },
-            { paneKey: PANE_KEY, tabId: TAB_ID, worktreeId: WORKTREE_ID, agentProcess }
-          )
-        )
-        expect(response.status).toBe(204)
-      }
-      await runtime.listTerminals()
-      if (replacedPty) {
-        identities.record(PANE_KEY, {
+      await pane.startClaude(scenario.event)
+      await pane.runtime.listTerminals()
+      if (scenario.replacedPty) {
+        pane.identities.record(PANE_KEY, {
           kind: 'observed',
           terminalHandle: TERMINAL_HANDLE,
           processIncarnation: `${PTY_ID}:replaced-incarnation`,
           dispatchId: null
         })
       }
-      runtime.onPtyData(PTY_ID, '\x1b]0;\u2810 Watch the build\x07', 1)
+      await pane.paint(CLAUDE_COMPOSER)
+      foreground = scenario.foreground ?? host
+      if (scenario.screen !== undefined) {
+        await pane.paint(`\x1b[H\x1b[2J${scenario.screen}`)
+      }
       await vi.advanceTimersByTimeAsync(4_000)
-      expect(runtime.getPaneTerminalAgent(PTY_ID)).toBeNull()
-
+      expect(pane.runtime.getPaneTerminalAgent(PTY_ID)).toBeNull()
+      if (scenario.hooksOff) {
+        server.setStatusHooksEnabled(false)
+      }
+      const { agentNow = 'live' } = scenario
       probe.mockImplementation(async (_process, _read, _platform, onSuspensionObserved) => {
         if (agentNow !== 'stopped') {
           return agentNow
@@ -176,15 +271,45 @@ it.skipIf(process.platform === 'win32').each<{
         onSuspensionObserved?.(true)
         return 'unverifiable'
       })
-      const run = createBoundRun(db, 'Hook-named agent')
-      const message = insertDirectRunMessage(db, run.id, 'Only the agent may read this')
-      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+
+      const mail = pane.send()
       await vi.advanceTimersByTimeAsync(10_000)
 
-      expect(pointerCount(write)).toBe(delivered ? 1 : 0)
-      expect(db.getMessageById(message.id)?.delivered_at != null).toBe(delivered)
+      expect(pointerCount(pane.write)).toBe(scenario.delivered ? 1 : 0)
+      expect(mail.delivered()).toBe(scenario.delivered)
+      expect(mail.hold()).toBe(scenario.delivered ? undefined : 'busy-program')
     } finally {
-      db.close()
+      pane.db.close()
     }
-  }
-)
+  })
+
+  it('never answers an Antigravity permission dialog that opens before the Enter', async () => {
+    const pane = await createHookNamedPane()
+    try {
+      const turn = { conversationId: 'conversation-a' }
+      await pane.post(
+        { hookEventName: 'PreInvocation', lastUserInput: 'Watch the build', ...turn },
+        'antigravity'
+      )
+      await pane.runtime.listTerminals()
+      await pane.paint(composer('>'))
+      await vi.advanceTimersByTimeAsync(4_000)
+      expect(pane.runtime.getPaneTerminalAgent(PTY_ID)).toBeNull()
+
+      pane.write.mockImplementation((_ptyId, data) => {
+        if (isMailboxPointer(data)) {
+          void pane.paint(AGY_DIALOG)
+        }
+        return true
+      })
+      const mail = pane.send()
+      await vi.advanceTimersByTimeAsync(10_000)
+
+      expect(pointerCount(pane.write)).toBe(1)
+      expect(pane.write.mock.calls.filter(([, data]) => data === '\r')).toEqual([])
+      expect(mail.delivered()).toBe(false)
+    } finally {
+      pane.db.close()
+    }
+  })
+})
