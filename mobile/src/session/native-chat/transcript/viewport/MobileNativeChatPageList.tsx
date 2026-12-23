@@ -202,8 +202,8 @@ export function MobileNativeChatPageList({
   })
 
   const sendPin = useMobileNativeChatSendPin(
-    { rowBox, scroller, latest, write, resting, notePlace, setDrawn },
-    { pinnedTurn, onSendPinned }
+    { rowBox, scroller, latest, write, resting, notePlace, forgetPlace, setDrawn },
+    { pinnedTurn, onSendPinned, onEndDistance }
   )
 
   const drawAndFetch = useCallback(

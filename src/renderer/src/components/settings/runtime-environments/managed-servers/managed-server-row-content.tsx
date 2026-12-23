@@ -89,7 +89,7 @@ export function ManagedServerDetailLines({
             </p>
           ) : null}
           {status.deferredUpdate ? (
-            <p>
+            <p className="wrap-anywhere">
               {t(
                 'auto.components.settings.managedServers.row.deferredVersion',
                 'Update to {{version}} deferred.',
