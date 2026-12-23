@@ -20,7 +20,7 @@ import {
   resolveAvailableBunAotBinary,
   resolveBunAotTarget
 } from './bun-aot-runtime-download'
-import { clearStagedBunAotHelperFailures } from './bun-aot-staged-helpers'
+import { clearStagedBunAotHelperFailures } from './bun-aot-staged-rollout'
 
 export {
   bunAotRuntimeBundledPath,

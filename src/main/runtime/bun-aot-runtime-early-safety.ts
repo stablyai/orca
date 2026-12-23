@@ -36,7 +36,7 @@ import { bindBunAotCircuitBreakerObservers, BunAotCircuitBreaker } from './bun-a
 import {
   prepareStagedBunAotHelpers,
   startStagedBunAotHelperPolicyLiveUpdates
-} from './bun-aot-staged-helpers'
+} from './bun-aot-staged-rollout'
 
 export function evaluateStoreBunAotRollout(
   store: Store,

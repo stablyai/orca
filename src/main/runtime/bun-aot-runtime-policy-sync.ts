@@ -16,7 +16,7 @@ import {
 } from './bun-aot-runtime-early-safety'
 import type { createBunAotRuntimeLifecycleController } from './bun-aot-runtime-lifecycle'
 import type { BunAotRuntimeManager } from './bun-aot-runtime-manager'
-import { reportStagedBunAotHelperTrips } from './bun-aot-staged-helpers'
+import { reportStagedBunAotHelperTrips } from './bun-aot-staged-rollout'
 
 type LifecycleController = ReturnType<typeof createBunAotRuntimeLifecycleController>
 
