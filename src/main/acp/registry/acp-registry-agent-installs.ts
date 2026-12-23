@@ -85,20 +85,24 @@ function saveAgents(store: SettingsStore, agents: CustomAcpAgent[]): void {
   )
 }
 
-/** Writes the installed release into the agent's settings row, keeping the person's own choices. */
-function saveInstalled(store: SettingsStore, registryId: string, install: Install): void {
+/** The agent's settings row for the installed release, keeping the person's own choices. */
+function installedAgents(
+  store: SettingsStore,
+  registryId: string,
+  install: Pick<Install, 'release' | 'runtime'>
+): CustomAcpAgent[] {
   const id = acpRegistryCustomAgentId(registryId)
   const release = install.release()
   const member = release && 'executables' in release.pin ? release.pin.executables[0] : undefined
   if (!id || !release || !member) {
-    throw new Error(`${registryId} installed but its listing changed; not saved as an agent.`)
+    throw new Error(`${registryId}'s listing changed; not saved as an agent.`)
   }
   const { pin, listing, target } = release
   const folder = join(install.runtime.root(getProfileUserDataPath()), pin.version)
   const saved = savedAgents(store)
   const existing = saved.find((agent) => agent.id === id)
   if (!existing && saved.length >= CUSTOM_ACP_AGENT_LIMITS.agents) {
-    throw new Error(`${registryId} installed but Orca already keeps the most custom agents.`)
+    throw new Error(`Orca already keeps the most custom agents; ${registryId} not saved.`)
   }
   const agent: CustomAcpAgent = {
     ...existing,
@@ -114,12 +118,11 @@ function saveInstalled(store: SettingsStore, registryId: string, install: Instal
   }
   // Normalizing drops a row past its limits, which would read as uninstalled; keep the old row.
   if (normalizeCustomAcpAgents([agent]).length !== 1) {
-    throw new Error(`${registryId} ${pin.version} installed but its settings exceed Orca's limits.`)
+    throw new Error(
+      `${registryId} ${pin.version}'s settings exceed Orca's limits; not saved as an agent.`
+    )
   }
-  saveAgents(
-    store,
-    existing ? saved.map((row) => (row.id === id ? agent : row)) : [...saved, agent]
-  )
+  return existing ? saved.map((row) => (row.id === id ? agent : row)) : [...saved, agent]
 }
 
 function installFor(registryId: string, store: SettingsStore): Install {
@@ -133,6 +136,9 @@ function installFor(registryId: string, store: SettingsStore): Install {
   }
   const label = knownAcpRegistryAgent(registryId)?.name ?? registryId
   let release: Release | null = null
+  // Shares the agent's launch gate, so no chat or check starts between the stop and the change.
+  const fence = <T>(work: () => Promise<T>): Promise<T> =>
+    customAcpLaunchGate(agent, label).run(() => stopStructuredAgentChats(agent, label), work)
   const runtime: ManagedRuntime = {
     label,
     root: (dataDirectory) => join(dataDirectory, 'agent-runtimes', 'acp-registry', registryId),
@@ -144,8 +150,12 @@ function installFor(registryId: string, store: SettingsStore): Install {
     },
     // Custom-agent launches use the saved path, so its release outlives an update settings refused.
     retained: () => savedAgents(store).find((row) => row.id === agent)?.registry?.version ?? null,
-    // A same-version repair keeps the path, so checks begun before it no longer match.
-    published: () => customAcpLaunchGate(agent, label).noteChange()
+    // The saved row keeps launching this path, so the swap waits out its checks and chats, and
+    // happens only when settings will take the new row.
+    replacing: (swap) => {
+      installedAgents(store, registryId, { release: () => release, runtime })
+      return fence(swap)
+    }
   }
   const installation = new ManagedRuntimeInstallation(agent, runtime, {
     dataDirectory: getProfileUserDataPath(),
@@ -153,9 +163,7 @@ function installFor(registryId: string, store: SettingsStore): Install {
     findExternal: async () => false,
     // Update is the person's choice here: the catalog offers it.
     updatesEnabled: () => false,
-    // Shares the agent's launch gate, so no chat starts between the stop and the removal.
-    fence: (work) =>
-      customAcpLaunchGate(agent, label).run(() => stopStructuredAgentChats(agent, label), work)
+    fence
   })
   const install: Install = {
     installation,
@@ -168,7 +176,7 @@ function installFor(registryId: string, store: SettingsStore): Install {
       }
       try {
         if (operation.kind === 'install') {
-          saveInstalled(store, registryId, install)
+          saveAgents(store, installedAgents(store, registryId, install))
         } else {
           saveAgents(
             store,

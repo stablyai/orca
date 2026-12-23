@@ -94,11 +94,6 @@ export class AcpLaunchGate {
     return this.changes
   }
 
-  /** A setup change made outside `run`, such as an install publishing over the launched files. */
-  noteChange(): void {
-    this.changes += 1
-  }
-
   /** Refuses starts during an operation and aborts existing starts when one begins. */
   enter(signal: AbortSignal | undefined): { signal: AbortSignal; leave: () => void } {
     if (this.operating) {

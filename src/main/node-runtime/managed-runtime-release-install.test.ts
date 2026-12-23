@@ -72,10 +72,14 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true })
 })
 
-function install(signal = new AbortController().signal, archive = bytes) {
+function install(
+  signal = new AbortController().signal,
+  archive = bytes,
+  replacing?: (swap: () => Promise<void>) => Promise<void>
+) {
   return installRuntimeRelease({
     agent: 'server-agent',
-    runtime: { label: 'Server' },
+    runtime: { label: 'Server', replacing },
     root,
     pin: pinFor(archive),
     fetcher: async () => new Response(new Uint8Array(archive)),
@@ -95,6 +99,20 @@ it('keeps a release installed if cancelled after moving the copy being replaced'
   expect(controller.signal.aborted).toBe(true)
   expect(await readFile(join(root, '1.5.2', 'server'), 'utf8')).toBe('republished server')
   expect(await readdir(root)).toEqual(['1.5.2'])
+})
+
+it('swaps a same-version copy only inside the runtime fence, and a new one without it', async () => {
+  const served = () => readFile(join(root, '1.5.2', 'server'), 'utf8')
+  const fenced: string[] = []
+  const replacing = async (swap: () => Promise<void>) => {
+    fenced.push(await served())
+    await swap()
+    fenced.push(await served())
+  }
+  await install(undefined, bytes, replacing)
+  await install(undefined, Buffer.from('republished server'), replacing)
+
+  expect(fenced).toEqual(['server 1.5.2', 'republished server'])
 })
 
 it('publishes on Windows once a scanner releases the just-run copy', async () => {

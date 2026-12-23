@@ -84,8 +84,11 @@ function terminalCommandLine(command: string, args: string[], env: Record<string
     return run
   }
   if (shell === 'powershell') {
+    // $env: is the whole shell's, so the prior values come back once the sign-in ends.
+    const saves = entries.map(([name], i) => `$orcaPrior${i} = $env:${name}`)
     const sets = entries.map(([name, value]) => `$env:${name} = ${quotePowerShellLiteral(value)}`)
-    return [...sets, run].join('; ')
+    const restores = entries.map(([name], i) => `$env:${name} = $orcaPrior${i}`)
+    return `${[...saves, ...sets].join('; ')}; try { ${run} } finally { ${restores.join('; ')} }`
   }
   const assignments = entries.map(([name, value]) => `${name}=${value}`)
   return `env ${buildShellCommandFromArgv([...assignments, command, ...args], shell)}`
@@ -104,15 +107,16 @@ function authMethod(
     const own = Array.isArray(raw.args) ? raw.args.filter((arg) => typeof arg === 'string') : []
     const args = [...launch.prefixArgs, ...agent.args, ...own]
     // Names enter shell syntax, so only plain identifiers are kept.
-    const env = {
-      ...agent.env,
-      ...Object.fromEntries(
+    const env = overlayEnvironmentVariables(
+      agent.env,
+      Object.fromEntries(
         Object.entries(raw.env && typeof raw.env === 'object' ? raw.env : {}).filter(
           (entry): entry is [string, string] =>
             typeof entry[1] === 'string' && isValidCustomAcpEnvName(entry[0])
         )
-      )
-    }
+      ),
+      process.platform
+    )
     terminal = { command, args, env, commandLine: terminalCommandLine(command, args, env) }
   }
   return {
