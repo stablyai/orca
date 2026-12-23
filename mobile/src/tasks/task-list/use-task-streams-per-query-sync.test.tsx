@@ -11,6 +11,7 @@ import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import { reconcileRepoSelection } from '../repositories/hosted-repo-selection'
 import { taskListKey } from '../screen-state/task-query-storage'
+import { readStreamInFlightSource } from './stream-snapshot-sources'
 import type { TasksTab } from './task-view'
 import { useMobileTasksProviderLoadActions } from './use-mobile-tasks-provider-load-actions'
 import { useMobileTasksTaskListLoading } from './use-mobile-tasks-task-list-loading'
@@ -105,13 +106,24 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-function createSyncClient(sent: RecordedCall[]): RpcClient {
+function createSyncClient(
+  sent: RecordedCall[],
+  hold?: { repoIds: Set<string>; resolvers: (() => void)[] }
+): RpcClient {
   const ok = (result: unknown): RpcResponse => ({ id: String(sent.length), ok: true, result })
   return {
     sendRequest: async (method, params) => {
       const record = isRecord(params) ? params : undefined
       sent.push({ method, params: record })
       const repoId = typeof record?.repo === 'string' ? record.repo.replace(/^id:/, '') : ''
+      if (
+        hold?.repoIds.has(repoId) &&
+        (method === 'github.listWorkItemsBatch' ||
+          method === 'github.listWorkItems' ||
+          method === 'gitlab.listWorkItems')
+      ) {
+        await new Promise<void>((resolve) => hold.resolvers.push(resolve))
+      }
       if (method === 'github.listWorkItemsBatch') {
         const queries = Array.isArray(record?.queries)
           ? record.queries.filter((q): q is string => typeof q === 'string')
@@ -175,14 +187,19 @@ function mountHarness(options: {
   selectedGitLabTodoRepoId?: string | null
   visibleProviders: readonly TaskProvider[]
   initialTab?: TasksTab
+  initialDesktopRepos?: readonly RepoSummary[]
   initialServerRepos?: readonly RepoSummary[]
   queryClient: QueryClient
   store: ReturnType<typeof createMemoryStore>
 }) {
   const sent: RecordedCall[] = []
-  const desktopRepos = [LOCAL_A, LOCAL_B]
+  const hold: { repoIds: Set<string>; resolvers: (() => void)[] } = {
+    repoIds: new Set<string>(),
+    resolvers: []
+  }
+  const desktopRepos = [...(options.initialDesktopRepos ?? [LOCAL_A, LOCAL_B])]
   let currentServerRepos = [...(options.initialServerRepos ?? [])]
-  const client = createSyncClient(sent)
+  const client = createSyncClient(sent, hold)
   const persistence = createHostQueryPersistence(options.queryClient, options.store.backend)
   const selectedLinearTeamIds = new Set<string>()
   const repoListEnsureLoaded = async () => [...desktopRepos, ...currentServerRepos]
@@ -302,6 +319,18 @@ function mountHarness(options: {
     },
     setTab: (tab: TasksTab) => {
       act(() => s.setTab(tab))
+    },
+    holdRepos: (repoIds: readonly string[]) => {
+      hold.repoIds = new Set(repoIds)
+    },
+    releaseHeld: async () => {
+      hold.repoIds.clear()
+      await act(async () => {
+        for (const resolve of hold.resolvers.splice(0)) {
+          resolve()
+        }
+        await vi.advanceTimersByTimeAsync(0)
+      })
     },
     flush: async () => {
       for (let i = 0; i < 80; i += 1) {
@@ -608,6 +637,110 @@ describe('useTaskStreams per-query stale sync (STA-32918)', () => {
     } finally {
       harness.unmount()
       queryClient.clear()
+    }
+  })
+
+  it('cancels an in-flight [A, B] refresh and keeps zero B items when server B answers and disconnects before A finishes (STA-33049)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] })
+    const hasInFlight = (qc: QueryClient) =>
+      qc
+        .getQueryCache()
+        .getAll()
+        .some((q) => readStreamInFlightSource(qc, q.queryHash) !== undefined)
+
+    // 1. Batched GitHub streams on For you (all projects selected).
+    const forYouClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const forYou = mountHarness({
+      selectedRepoIds: [],
+      initialDesktopRepos: [LOCAL_A],
+      visibleProviders: ['github'],
+      queryClient: forYouClient,
+      store: createMemoryStore('host-1')
+    })
+    try {
+      await forYou.flush()
+      forYou.sent.length = 0
+      forYou.holdRepos([LOCAL_A.id])
+      forYou.connect([SRV_1])
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(
+        forYou.sent
+          .filter((c) => c.method === 'github.listWorkItemsBatch')
+          .map((c) => c.params?.repo)
+          .sort()
+      ).toEqual(['id:local-1', 'id:server-1'])
+
+      forYou.sent.length = 0
+      forYou.connect([])
+      await forYou.releaseHeld()
+      await forYou.flush()
+
+      expect(
+        forYou.sent
+          .filter((c) => c.method === 'github.listWorkItemsBatch')
+          .map((c) => c.params?.repo)
+      ).toEqual(['id:local-1'])
+      expect(forYou.titles()).toEqual([
+        'Review PR on local-1',
+        'My PR on local-1',
+        'Assigned issue on local-1'
+      ])
+      expect(hasInFlight(forYouClient)).toBe(false)
+    } finally {
+      forYou.unmount()
+      forYouClient.clear()
+    }
+
+    // 2. Non-batched GitLab stream + active GitHub list on Issues (all projects selected).
+    const issuesClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const issues = mountHarness({
+      selectedRepoIds: [],
+      initialDesktopRepos: [LOCAL_A],
+      initialTab: 'issues',
+      visibleProviders: ['github', 'gitlab'],
+      queryClient: issuesClient,
+      store: createMemoryStore('host-1')
+    })
+    try {
+      await issues.flush()
+      issues.sent.length = 0
+      issues.holdRepos([LOCAL_A.id])
+      issues.connect([SRV_1])
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(
+        issues.sent
+          .filter((c) => c.method === 'gitlab.listWorkItems')
+          .map((c) => c.params?.repo)
+          .sort()
+      ).toEqual(['id:local-1', 'id:server-1'])
+      expect(
+        issues.sent
+          .filter((c) => c.method === 'github.listWorkItems')
+          .map((c) => c.params?.repo)
+          .sort()
+      ).toEqual(['id:local-1', 'id:server-1'])
+
+      issues.sent.length = 0
+      issues.connect([])
+      await issues.releaseHeld()
+      await issues.flush()
+
+      expect(
+        issues.sent.filter((c) => c.method === 'gitlab.listWorkItems').map((c) => c.params?.repo)
+      ).toEqual(['id:local-1'])
+      expect(
+        issues.sent.filter((c) => c.method === 'github.listWorkItems').map((c) => c.params?.repo)
+      ).toEqual(['id:local-1'])
+      expect(issues.items().map((i) => i.title)).toEqual(['Assigned issue on local-1'])
+      expect(issues.titles()).toEqual(['GitLab issue on local-1'])
+      expect(hasInFlight(issuesClient)).toBe(false)
+    } finally {
+      issues.unmount()
+      issuesClient.clear()
     }
   })
 })

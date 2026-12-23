@@ -13,6 +13,7 @@ import type {
   Repo,
   WorktreeVisibilityDefaults
 } from '../../../../../../shared/repository/repo-types'
+import { isEventTargetInsideCurrentTarget } from '../../workspace-card/controller/worktree-card-dom-events'
 import { REPO_HEADER_ACTION_BUTTON_CLASS } from './repo-header-action-button-class'
 import { getRepoHeaderCreateState } from './repo-header-create-state'
 import {
@@ -116,6 +117,10 @@ export function RepoHeaderMenuScope({
   const handleContextMenu = (event: React.MouseEvent<HTMLDivElement>): void => {
     event.preventDefault()
     event.stopPropagation()
+    // Why: right-clicks on the open menu bubble here through its portal and would move it onto another project.
+    if (!isEventTargetInsideCurrentTarget(event.currentTarget, event.target)) {
+      return
+    }
     const isKeyboardTrigger = event.clientX === 0 && event.clientY === 0
     if (isKeyboardTrigger) {
       requestOpen(null)

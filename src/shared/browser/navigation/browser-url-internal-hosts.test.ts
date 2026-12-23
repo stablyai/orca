@@ -75,6 +75,16 @@ describe('internal addresses with paths or query params', () => {
     }
   )
 
+  it('searches bare text only when its last label mixes scripts as no TLD does', () => {
+    const resolve = (input: string) => normalizeBrowserNavigationUrl(input, 'google')
+    expect(resolve('6.25전쟁')).toBe('https://www.google.com/search?q=6.25%EC%A0%84%EC%9F%81')
+    // Real TLDs and anything with a URL component still open.
+    expect(resolve('네이버.한국')).toBe('https://xn--950bt9s8xi.xn--3e0b707e/')
+    expect(resolve('example.vermögensberatung')).toBe('https://example.xn--vermgensberatung-pwb/')
+    expect(resolve('www.例え。jp')).toBe('https://www.xn--r8jz45g.jp/')
+    expect(resolve('6.25전쟁?token=sample')).toBe('https://6.xn--25-j68jti/?token=sample')
+  })
+
   it('leaves dotted numbers to the URL parser when search is off', () => {
     expect(normalizeBrowserNavigationUrl('2.5')).toBe('https://2.0.0.5/')
   })

@@ -19,9 +19,11 @@ import {
   hostedReposSignature,
   parseTaskRepoKey
 } from '../repositories/hosted-repo-selection'
-import { taskListKey } from '../screen-state/task-query-storage'
+import { taskListKey, taskStreamKey } from '../screen-state/task-query-storage'
 import { diffCachedHostedQueries, staleCachedHostedQueries } from './hosted-stream-cache-diff'
+import { planStreamReads } from './task-stream-batch-read'
 import { readStreamSnapshotSource, recordStreamSnapshotSource } from './task-stream-cache-sync'
+import type { TaskStream } from './task-streams'
 import { useMobileTasksProviderLoadActions } from './use-mobile-tasks-provider-load-actions'
 import { useTaskStreams, type TaskStreamsModel } from './use-task-streams'
 
@@ -530,23 +532,35 @@ describe('mobile Tasks For you GitHub list RPC budget (STA-32758 / #77647)', () 
     }
   })
 
-  it('scans projects linearly O(P + L) instead of O(P * L) across 20 saved GitHub lists x 200 projects on open/reconnect (STA-32969)', () => {
-    const projectCount = 200
-    const savedListCount = 20
-    const baseRepos = makeRepos(projectCount)
-    let projectIdReads = 0
-    const instrumentedRepos: RepoSummary[] = baseRepos.map((repo) => {
+  const trackProjectIdReads = (baseRepos: readonly RepoSummary[]) => {
+    let reads = 0
+    const repos = baseRepos.map((repo) => {
       const tracked = { ...repo }
       const repoId = repo.id
       Object.defineProperty(tracked, 'id', {
         enumerable: true,
         get: () => {
-          projectIdReads += 1
+          reads += 1
           return repoId
         }
       })
       return tracked
     })
+    return {
+      repos,
+      readCount: () => reads,
+      reset: () => {
+        reads = 0
+      }
+    }
+  }
+
+  it('scans projects linearly O(P + L) instead of O(P * L) across 20 saved GitHub lists x 200 projects on open/reconnect (STA-32969)', () => {
+    const projectCount = 200
+    const savedListCount = 20
+    const baseRepos = makeRepos(projectCount)
+    const tracked = trackProjectIdReads(baseRepos)
+    const instrumentedRepos = tracked.repos
 
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     try {
@@ -562,7 +576,7 @@ describe('mobile Tasks For you GitHub list RPC budget (STA-32758 / #77647)', () 
         recordStreamSnapshotSource(queryClient, hashKey(key), hostedReposSignature([repo]))
       }
 
-      projectIdReads = 0
+      tracked.reset()
       const stale = staleCachedHostedQueries({
         queryClient,
         hostId: 'host-1',
@@ -573,7 +587,7 @@ describe('mobile Tasks For you GitHub list RPC budget (STA-32758 / #77647)', () 
       expect(stale.resetStreamHashes.size).toBe(0)
       expect(stale.resetListHashes.size).toBe(0)
       // Single pass over P=200 repos + O(1) lookup per L=20 saved lists (240 vs 12,040 before fix).
-      expect(projectIdReads).toBeLessThanOrEqual(projectCount * 2 + savedListCount * 4)
+      expect(tracked.readCount()).toBeLessThanOrEqual(projectCount * 2 + savedListCount * 4)
 
       // Live server-repo diff across the same 20 saved lists x 200 projects must also scale as O(P + L).
       const lateServerRepo: RepoSummary = {
@@ -583,7 +597,7 @@ describe('mobile Tasks For you GitHub list RPC budget (STA-32758 / #77647)', () 
         kind: 'git',
         executionHostId: 'runtime:late'
       }
-      projectIdReads = 0
+      tracked.reset()
       const differ = createServerRepoListDiffer({
         repos: [...instrumentedRepos, lateServerRepo],
         previousServerRepos: [],
@@ -599,7 +613,7 @@ describe('mobile Tasks For you GitHub list RPC budget (STA-32758 / #77647)', () 
       })
       expect(diff.resetStreamHashes.size).toBe(0)
       expect(diff.resetListHashes.size).toBe(0)
-      expect(projectIdReads).toBeLessThanOrEqual(projectCount * 4 + savedListCount * 4)
+      expect(tracked.readCount()).toBeLessThanOrEqual(projectCount * 4 + savedListCount * 4)
 
       // Unfiltered (all-project) saved lists also reuse the precomputed index in O(P + L).
       const allSig = hostedReposSignature(baseRepos)
@@ -613,7 +627,7 @@ describe('mobile Tasks For you GitHub list RPC budget (STA-32758 / #77647)', () 
         queryClient.setQueryData(key, { items: [] })
         recordStreamSnapshotSource(queryClient, hashKey(key), allSig)
       }
-      projectIdReads = 0
+      tracked.reset()
       const staleWithAll = staleCachedHostedQueries({
         queryClient,
         hostId: 'host-1',
@@ -621,7 +635,188 @@ describe('mobile Tasks For you GitHub list RPC budget (STA-32758 / #77647)', () 
         readSnapshotSource: readStreamSnapshotSource
       })
       expect(staleWithAll.resetListHashes.size).toBe(0)
-      expect(projectIdReads).toBeLessThanOrEqual(projectCount * 4 + savedListCount * 4)
+      expect(tracked.readCount()).toBeLessThanOrEqual(projectCount * 4 + savedListCount * 4)
+    } finally {
+      queryClient.clear()
+    }
+  })
+
+  it('memoizes recorded-vs-next signature comparisons to O(P + L) across 20 saved lists x 200 projects on server connect and disconnect (STA-33047)', () => {
+    const projectCount = 200
+    const savedListCount = 20
+    const baseRepos = makeRepos(projectCount)
+    const serverRepo: RepoSummary = {
+      id: 'server-b',
+      displayName: 'server-b',
+      path: '/srv/b',
+      kind: 'git',
+      executionHostId: 'runtime:srv-b'
+    }
+    const baseSig = hostedReposSignature(baseRepos)
+    const withServerRepos = [...baseRepos, serverRepo]
+    const withServerSig = hostedReposSignature(withServerRepos)
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const countSplitTokens = <T,>(run: () => T): { result: T; tokens: number } => {
+      let tokens = 0
+      const originalSplit = String.prototype.split
+      const spy = vi.spyOn(String.prototype, 'split').mockImplementation(function (
+        this: string,
+        ...args: Parameters<typeof originalSplit>
+      ) {
+        const parts = originalSplit.apply(this, args)
+        if (Object.is(args[0], '\n') && parts.length > 1) {
+          tokens += parts.length
+        }
+        return parts
+      })
+      try {
+        return { result: run(), tokens }
+      } finally {
+        spy.mockRestore()
+      }
+    }
+    const runDiff = (
+      repos: readonly RepoSummary[],
+      previousServerRepos: readonly RepoSummary[],
+      nextServerRepos: readonly RepoSummary[]
+    ) => {
+      const differ = createServerRepoListDiffer({ repos, previousServerRepos, nextServerRepos })
+      return countSplitTokens(() =>
+        diffCachedHostedQueries({
+          queryClient,
+          hostId: 'host-1',
+          nextIndex: differ.nextIndex,
+          readSnapshotSource: readStreamSnapshotSource,
+          diffForRepoKey: (repoKey) => differ.diffSelection(parseTaskRepoKey(repoKey)),
+          diffForInbox: (inboxSource) => differ.diffSelection(new Set(), inboxSource || null)
+        })
+      )
+    }
+    try {
+      for (let i = 0; i < savedListCount; i += 1) {
+        const key = taskStreamKey('host-1', {
+          provider: 'github',
+          query: `label:s-${i}`,
+          repos: ''
+        })
+        queryClient.setQueryData(key, { items: [] })
+        recordStreamSnapshotSource(queryClient, hashKey(key), baseSig)
+      }
+      const connected = runDiff(withServerRepos, [], [serverRepo])
+      expect(connected.result.invalidateStreamHashes.size).toBe(savedListCount)
+      expect(connected.result.resetStreamHashes.size).toBe(0)
+      // 1 comparison (~401 split tokens), NOT 20 comparisons (~8,020 tokens).
+      expect(connected.tokens).toBeLessThanOrEqual(projectCount * 4)
+
+      for (let i = 0; i < savedListCount; i += 1) {
+        const key = taskStreamKey('host-1', {
+          provider: 'github',
+          query: `label:s-${i}`,
+          repos: ''
+        })
+        recordStreamSnapshotSource(queryClient, hashKey(key), withServerSig)
+      }
+      const disconnected = runDiff(baseRepos, [serverRepo], [])
+      expect(disconnected.result.resetStreamHashes.size).toBe(savedListCount)
+      expect(disconnected.tokens).toBeLessThanOrEqual(projectCount * 4)
+
+      const stale = countSplitTokens(() =>
+        staleCachedHostedQueries({
+          queryClient,
+          hostId: 'host-1',
+          repos: baseRepos,
+          readSnapshotSource: readStreamSnapshotSource
+        })
+      )
+      expect(stale.result.resetStreamHashes.size).toBe(savedListCount)
+      expect(stale.tokens).toBeLessThanOrEqual(projectCount * 4)
+
+      // 20 saved lists with 20 distinct widened missing filters also compare once O(P + L).
+      queryClient.clear()
+      for (let i = 0; i < savedListCount; i += 1) {
+        const key = taskListKey('host-1', {
+          provider: 'github',
+          kind: 'issues',
+          query: `label:w-${i}`,
+          repos: `missing-repo-${i}`
+        })
+        queryClient.setQueryData(key, { items: [] })
+        recordStreamSnapshotSource(queryClient, hashKey(key), withServerSig)
+      }
+      const widened = runDiff(baseRepos, [serverRepo], [])
+      expect(widened.result.resetListHashes.size).toBe(savedListCount)
+      expect(widened.tokens).toBeLessThanOrEqual(projectCount * 4)
+
+      const widenedStale = countSplitTokens(() =>
+        staleCachedHostedQueries({
+          queryClient,
+          hostId: 'host-1',
+          repos: baseRepos,
+          readSnapshotSource: readStreamSnapshotSource
+        })
+      )
+      expect(widenedStale.result.resetListHashes.size).toBe(savedListCount)
+      expect(widenedStale.tokens).toBeLessThanOrEqual(projectCount * 4)
+    } finally {
+      queryClient.clear()
+    }
+  })
+
+  it('performs zero repo scans or sorts in planStreamReads for Linear and Jira streams with 200 projects (STA-33046)', () => {
+    const tracked = trackProjectIdReads(makeRepos(200))
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const dummyClient: RpcClient = {
+      sendRequest: async () => ({ id: '1', ok: true, result: null }),
+      subscribe: () => () => {},
+      updateTerminalSubscriptionViewport: () => {},
+      getState: () => 'connected',
+      getReconnectAttempt: () => 0,
+      getLastConnectedAt: () => 0,
+      onStateChange: () => () => {},
+      notifyForeground: () => {},
+      close: () => {}
+    }
+    const nonHostedStreams: TaskStream[] = [
+      {
+        provider: 'linear',
+        query: 'search term',
+        linearFilter: 'all',
+        params: { provider: 'linear', filter: 'all', query: 'search term' }
+      },
+      {
+        provider: 'jira',
+        query: 'search term',
+        jiraFilter: 'all',
+        params: { provider: 'jira', filter: 'all', query: 'search term' }
+      }
+    ]
+    const plan = () =>
+      planStreamReads({
+        client: dummyClient,
+        hostId: 'host-1',
+        queryClient,
+        streams: nonHostedStreams,
+        reads: new Map(),
+        failures: {},
+        freshMs: 60_000,
+        join: true,
+        repoListEnsureLoaded: async () => tracked.repos,
+        getCurrentRepos: () => tracked.repos,
+        getSelectedRepoIds: () => new Set(),
+        fetchGitHubItemsPage: vi.fn(),
+        fetchGitHubItemsBatch: vi.fn(),
+        readStream: async () => '',
+        getInvalidationEpoch: () => 0
+      })
+    try {
+      expect(plan().every((entry) => !entry.skip)).toBe(true)
+      expect(tracked.readCount()).toBe(0)
+
+      for (const stream of nonHostedStreams) {
+        queryClient.setQueryData(taskStreamKey('host-1', stream.params), { items: [] })
+      }
+      expect(plan().every((entry) => entry.skip)).toBe(true)
+      expect(tracked.readCount()).toBe(0)
     } finally {
       queryClient.clear()
     }

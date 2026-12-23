@@ -20,7 +20,7 @@ import {
   rejectPaneSpawnReservation,
   reserveIdlePaneSpawn
 } from '../pane/spawn-reservation'
-import { restoreProvisionalPtySize } from './spawn-options-assembly'
+import { restoreProvisionalPtySize } from './spawn-size-seed'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { releaseStoppedPaneBinding } from '../pane/pane-owner-replacement'
 import { LocalPtyProviderChangedError } from '../provider/local-startup-promises'

@@ -131,8 +131,8 @@ async function fill(host: Host, mine = 1) {
 }
 
 // The desktop's control again, on a new socket, keeping its generation and splices.
-async function rebind(host: Host): Promise<Socket> {
-  const ack = host.control.sent.find((frame) => frame.type === 'host-hello-ack')!
+async function rebind(host: Host, from = host.control): Promise<Socket> {
+  const ack = from.sent.find((frame) => frame.type === 'host-hello-ack')!
   const ws = await host.open()
   await host.relay.webSocketMessage(
     ws as never,
@@ -434,6 +434,42 @@ describe('a control that changes during the calls', () => {
   })
 })
 
+describe('the end of the orphan grace', () => {
+  it('leaves the session of a control seated while the old splices close', async () => {
+    const host = await fullHost({})
+    await fill(host)
+    await host.relay.webSocketClose(host.control as never, 1006, '')
+    elapse(30_000)
+    const { open, passed } = gate()
+    let calls = 0
+    host.useStub((object) => ({
+      closeSplice: async (id: string, code: number, reason: string) => {
+        if (calls++ < 8) { await passed }
+        return object.closeSplice(id, code, reason)
+      }
+    }))
+    const alarm = host.relay.alarm()
+    await vi.advanceTimersByTimeAsync(0)
+    const seated = await host.activate(host.assignmentEpoch)
+    open()
+    await alarm
+    // Its next rebind is accepted only against the session it was given.
+    await host.relay.webSocketClose(seated as never, 1006, '')
+    await rebind(host, seated)
+    expect(host.metrics.filter((m) => m.blobs[0] === 'control_active').map((m) => m.blobs[1])).toEqual(['new', 'new', 'rebind'])
+  })
+
+  it('clears the mark when nobody came back', async () => {
+    const host = await fullHost({})
+    await fill(host)
+    await host.relay.webSocketClose(host.control as never, 1006, '')
+    elapse(30_000)
+    await host.relay.alarm()
+    expect(host.state.kv.get('session')).toMatchObject({ generation: 1, orphanedAt: null })
+    expect(await host.conns()).toEqual({})
+  })
+})
+
 describe('a lost answer to the close', () => {
   it('closes no second splice, and the next dial takes the slot', async () => {
     const host = await fullHost()
@@ -594,6 +630,21 @@ describe('slot metrics', () => {
     }))
     expect((await host.resume('a')).code).toBe(4429)
     expect(slotsFull(host).map((m) => m.blobs[1])).toEqual(['refused'])
+  })
+
+  it('counts no reclaimed slot for a phone whose desktop left meanwhile', async () => {
+    const host = await fullHost()
+    await fill(host)
+    elapse(SILENT_MS)
+    host.useStub((object) => ({
+      isAlive: (id: string, detail?: boolean) => object.isAlive(id, detail),
+      closeIfSilent: async (id: string, ms: number) => {
+        await host.relay.webSocketClose(host.control as never, 1006, '')
+        return object.closeIfSilent(id, ms)
+      }
+    }))
+    expect((await host.resume('a')).code).toBe(4404)
+    expect(slotsFull(host)).toEqual([])
   })
 
   it('never lets a failure to count decide an admission', async () => {
