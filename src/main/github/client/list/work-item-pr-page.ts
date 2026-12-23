@@ -6,7 +6,7 @@ import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/g
 import type { GitHubRepoExecOptions } from '../../repositories/github-api-repository'
 import { mapPullRequestWorkItem } from '../map/work-item'
 import type { MainWorkItem } from '../map/work-item-field-coercion'
-import { buildWorkItemListRequest } from './work-item-list-request'
+import { buildWorkItemListRequest, type WorkItemRestGate } from './work-item-list-request'
 import { searchWorkItemPage, usesGraphqlWorkItemSearch } from './work-item-search-page'
 
 const PR_NODE_SELECTION = `__typename ... on PullRequest {
@@ -78,6 +78,7 @@ export async function listPullRequestWorkItemPage(args: {
   page: number
   options: GitHubRepoExecOptions
   noCache?: boolean
+  runRest?: WorkItemRestGate
 }): Promise<MainWorkItem[]> {
   const request = buildWorkItemListRequest({ kind: 'pr', ...args })
   const preferGraphql = args.limit <= 100 && usesGraphqlWorkItemSearch(args.ownerRepo, args.options)
@@ -119,7 +120,8 @@ export async function listPullRequestWorkItemPage(args: {
       }
     }
   }
-  const { stdout } = await ghExecFileAsync(request.args, options)
+  const runRest = () => ghExecFileAsync(request.args, options)
+  const { stdout } = await (args.runRest ? args.runRest(runRest) : runRest())
   return z
     .array(z.record(z.string(), z.unknown()))
     .parse(JSON.parse(stdout))

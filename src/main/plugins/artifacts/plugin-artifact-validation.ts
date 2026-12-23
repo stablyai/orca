@@ -8,6 +8,7 @@ import {
 import { parsePluginVmRecipeArtifact } from '../../../shared/plugins/artifacts/plugin-vm-recipe-artifact'
 import { PLUGIN_IMAGE_RULES } from '../../../shared/plugins/images/plugin-image-fields'
 import { PLUGIN_NEW_FILE_TEMPLATE_MAX_BYTES } from '../../../shared/plugins/contributions/plugin-new-file-contribution'
+import { normalizePluginManifestEntryPath } from '../../../shared/plugins/installation/plugin-path-safety'
 import { validatePluginImageArtifacts } from '../media/plugin-image-artifact-validation'
 import { validatePluginFontArtifacts } from '../media/plugin-font-files'
 import { PLUGIN_FONT_FILE_MAX_BYTES } from '../../../shared/plugins/contributions/plugin-font-contribution'
@@ -124,6 +125,15 @@ function declaredArtifactPaths(manifest: PluginManifest): DeclaredArtifact[] {
         )
       )
   ]
+}
+
+/** Every file the manifest names, lowercased and `/`-separated. */
+export function declaredPluginPaths(manifest: PluginManifest): ReadonlySet<string> {
+  return new Set(
+    declaredArtifactPaths(manifest).map(({ path }) =>
+      normalizePluginManifestEntryPath(path).toLowerCase()
+    )
+  )
 }
 
 /** Why: APFS and NTFS resolve `dark.json` to a committed `DARK.json`, but Linux does not. */

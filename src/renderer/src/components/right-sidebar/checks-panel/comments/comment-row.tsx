@@ -74,7 +74,7 @@ export function CommentRow({
     reacted: boolean
   ) => Promise<boolean>
   onQueueForAgent?: () => void
-  onOpenLocation?: (path: string, line: number) => void
+  onOpenLocation?: (path: string, line?: number) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const images = useGitHubImagePending()

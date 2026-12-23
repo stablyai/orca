@@ -15,6 +15,7 @@ import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attach
 import { setAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { FakeLarkServer, type FakeLarkAppConfig } from './__tests__/fake-lark-server'
 import { makeFakeJournal } from './__tests__/fake-reply-journal'
+import { MENTIONED_NOTE } from '../connector-cloud/connector-delivery-notes'
 import { LarkHostService } from './lark-host-service'
 import { larkConversationExternalId, larkReplyAccount } from './lark-message-text'
 
@@ -227,6 +228,8 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
     expect(turn.asker?.text).toBe('Can you check this?')
     const quotedCtx = turn.asker?.context[0]
     expect(quotedCtx).toMatchObject({ kind: 'quoted', name: 'Devon' })
+    // The group is on Who can ask, so its people may ask.
+    expect(quotedCtx).not.toHaveProperty('noAccess')
     const quotedBody = quotedCtx && 'text' in quotedCtx ? quotedCtx.text : ''
     expect(quotedBody).toContain(
       'Export bug\nDisabled after selecting dates for @Kai [image] [image]'
@@ -309,7 +312,7 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
     await vi.waitFor(() => expect(deliveries).toHaveLength(1))
     expect(deliveries[0]!.images).toBeUndefined()
     expect(deliveries[0]!.asker?.context).toEqual([
-      { kind: 'quoted', name: 'ou_outsider_paz', text: 'See screenshot [image]' }
+      { kind: 'quoted', name: 'ou_outsider_paz', noAccess: true, text: 'See screenshot [image]' }
     ])
     expect(deliveries[0]!.asker?.note).toContain('Skipped attachments from the quoted message')
     expect(srv.resourceRequests).toEqual([])
@@ -513,7 +516,7 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
     await vi.waitFor(() => expect(deliveries).toHaveLength(1))
     expect(deliveries[0]!.text).toBe('still answer me')
     expect(deliveries[0]!.asker?.context).toEqual([])
-    expect(deliveries[0]!.asker?.note).toBe("Couldn't read the quoted message.")
+    expect(deliveries[0]!.asker?.note).toBe(`Couldn't read the quoted message.\n${MENTIONED_NOTE}`)
     expect(
       srv.ops.some(
         (op) =>
@@ -785,6 +788,8 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
     })
     await vi.waitFor(() => expect(deliveries).toHaveLength(3))
     expect(deliveries[1]!.externalId).toBe(newExtId)
+    expect(deliveries[1]!.asker?.note).toBeUndefined()
+    expect(deliveries[2]!.asker?.note).toBe(MENTIONED_NOTE)
     expect(deliveries[2]!.externalId).toBe(
       larkConversationExternalId(APP_ID, 'omt_om_quoted_ask_2')
     )

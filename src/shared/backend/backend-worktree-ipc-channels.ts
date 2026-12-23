@@ -111,6 +111,23 @@ export const REPO_CATALOG_IPC_INVOKE_CHANNELS = (
   ] as const
 ).flat()
 
+export const BACKEND_CATALOG_EDIT_IPC_INVOKE_CHANNELS = [
+  'worktrees:updateMeta',
+  'worktrees:persistSortOrder',
+  'repos:update',
+  'repos:reorder',
+  'repos:reorderForHost',
+  'projects:update',
+  'projectGroups:update',
+  'projectGroups:updateMany',
+  'projectGroups:moveProject',
+  'folderWorkspaces:update',
+  'sparsePresets:save',
+  'sparsePresets:remove',
+  'workspaceCleanup:dismiss',
+  'workspaceCleanup:clearDismissals'
+] as const
+
 export const BACKEND_CATALOG_IPC_INVOKE_CHANNELS = [
   ...WORKTREE_HANDLER_CHANNELS,
   ...REPO_CATALOG_IPC_INVOKE_CHANNELS,

@@ -5,7 +5,7 @@ import { loadLarkChatMembers, type LarkChatClient, type LarkChatNames } from './
 import type { LarkInboundMessageEvent } from './lark-ws-events'
 
 const NAMES_MAX_AGE_MS = 60_000
-const NAMES_WAIT_MS = 2_000
+export const NAMES_WAIT_MS = 2_000
 const MAX_NOTED_MENTIONS = 20
 const NOBODY: LarkChatNames = new Map()
 
@@ -26,8 +26,11 @@ const NOT_OWN_WORDS = [
 // Lark shows a tag in these HTML elements as a real one.
 const HTML_CODE_OR_LINK = /<(code|pre|a|link)\b[^<>]*>[^]*?(?:<\/\1\s*>|$)/gi
 
-/** `markdown` for a card and `message` for a text message, with real tags; `plain` reads each as `@Name`. */
-export type LarkMentionText = { markdown: string; message: string; plain: string }
+/**
+ * `markdown` for a card and `message` for a text message, with real tags; `plain` reads each as `@Name`.
+ * `file` is `plain` with code as written, only for an attached file: Lark would read a tag anywhere else.
+ */
+export type LarkMentionText = { markdown: string; message: string; plain: string; file: string }
 
 /** The chat a message goes to, or the one person a DM addressed by open_id reaches. */
 export type LarkMentionPlace =
@@ -35,13 +38,17 @@ export type LarkMentionPlace =
   | { openId: string }
 
 /** Who can be tagged there; nobody when Lark takes too long, so an answer never waits on it. */
-async function namesAt(client: LarkChatClient, place: LarkMentionPlace): Promise<LarkChatNames> {
+export async function larkNamesAt(
+  client: LarkChatClient,
+  place: LarkMentionPlace,
+  waitMs = NAMES_WAIT_MS
+): Promise<LarkChatNames> {
   if ('openId' in place || place.receiveIdType === 'open_id') {
     return new Map([['openId' in place ? place.openId : place.chatId, '']])
   }
   let timer: ReturnType<typeof setTimeout> | undefined
   const tooLong = new Promise<LarkChatNames>((resolve) => {
-    timer = setTimeout(resolve, NAMES_WAIT_MS, NOBODY)
+    timer = setTimeout(resolve, waitMs, NOBODY)
   })
   const names = loadLarkChatMembers(client, place.chatId, NAMES_MAX_AGE_MS)
   return Promise.race([names, tooLong]).finally(() => clearTimeout(timer))
@@ -57,10 +64,10 @@ export async function larkMentionText(
   text: string
 ): Promise<LarkMentionText> {
   if (text.search(TAG) === -1) {
-    return { markdown: text, message: text, plain: text }
+    return { markdown: text, message: text, plain: text, file: text }
   }
   const [names, outsideCode, outsideAll] = await Promise.all([
-    namesAt(client, place),
+    larkNamesAt(client, place),
     blankMarkdown(text, MARKDOWN_CODE),
     blankMarkdown(text, NOT_OWN_WORDS)
   ])
@@ -69,8 +76,8 @@ export async function larkMentionText(
     text.replace(
       TAG,
       (raw: string, escaped, slackId, slackLabel, attributes, label, at: number) => {
-        // Code keeps `<@…>`, which Lark never reads, but no `<at …>`: that one could notify everyone.
-        if (slackId && outsideCode[at] !== raw[0]) {
+        // Sent code keeps `<@…>`, which Lark never reads, but no `<at …>`: that one could notify everyone.
+        if ((slackId || form === 'file') && outsideCode[at] !== raw[0]) {
           return raw
         }
         const id: string | undefined = slackId ?? AT_ID.exec(attributes ?? '')?.[1]
@@ -81,13 +88,24 @@ export async function larkMentionText(
         if (!id || !name) {
           return raw.replace('<', '<\u200b')
         }
-        if (form === 'plain' || escaped || !names.has(id) || !own.startsWith(raw, at)) {
+        if (
+          form === 'plain' ||
+          form === 'file' ||
+          escaped ||
+          !names.has(id) ||
+          !own.startsWith(raw, at)
+        ) {
           return `@${name}`
         }
         return form === 'markdown' ? `<at id=${id}></at>` : `<at user_id="${id}">${name}</at>`
       }
     )
-  return { markdown: render('markdown'), message: render('message'), plain: render('plain') }
+  return {
+    markdown: render('markdown'),
+    message: render('message'),
+    plain: render('plain'),
+    file: render('file')
+  }
 }
 
 /** Orca's line on whom a message tagged, with the ids the agent tags them by. */
