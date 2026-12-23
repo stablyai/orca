@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import {
-  WINDOW_DROP_LABEL_MAX_CHARS,
-  type ClaimResult,
-  type WindowDropHighlightItem,
-  type WindowDropHighlightRequest,
-  type WindowDropLabel,
-  type WindowDropPoint
+import type {
+  ClaimResult,
+  WindowDropHighlightItem,
+  WindowDropHighlightRequest,
+  WindowDropLabel,
+  WindowDropPoint,
+  WindowMoveRefusalReason
 } from '../../../../../shared/window-ownership/window-ownership-contracts'
 import type { SidebarDragPreview } from '@/components/sidebar/worktree-list/drag/worktree-sidebar-pointer-drag-dom'
 import { isLeavingList, openFloatingDragRow, type FloatingDragRow } from './floating-drag-row'
+import { endWindowDrag, noteWindowDragLeft, takeWindowDrag } from './window-drag-log'
 import {
   startWindowDrop,
   untilOwnedElsewhere,
@@ -26,6 +27,7 @@ import {
 } from './window-ownership-client'
 
 type DropResult = ClaimResult | boolean | undefined
+type DropRefusal = { readonly refused: WindowMoveRefusalReason | 'nothing_to_move' }
 
 // Require dragging past a row-height margin outside the viewport so edge overshoots cancel instead of detaching.
 export const WINDOW_DROP_DETACH_MARGIN_PX = 36
@@ -77,27 +79,6 @@ export type WindowDropPayload = {
   readonly label?: WindowDropLabel
 }
 
-/** One dragged thing is named, cut to length; several are only counted. */
-export function windowDropLabel(
-  count: number,
-  of: 'bots' | 'workspaces' | 'items',
-  firstName: string | undefined
-): WindowDropLabel | undefined {
-  if (count > 1) {
-    return { kind: 'count', of, count }
-  }
-  const name = firstName?.trim()
-  if (!name) {
-    return undefined
-  }
-  if (name.length <= WINDOW_DROP_LABEL_MAX_CHARS) {
-    return { kind: 'name', name }
-  }
-  // A cut through a surrogate pair would leave a broken character before the ellipsis.
-  const cut = name.slice(0, WINDOW_DROP_LABEL_MAX_CHARS - 1).replace(/[\uD800-\uDBFF]$/, '')
-  return { kind: 'name', name: `${cut.trimEnd()}…` }
-}
-
 export type WindowDropHighlightTracker = {
   /** Without a source the pointer is inside: only a floating row already open still follows it. */
   update: (
@@ -115,6 +96,10 @@ function sameDeps(a: readonly unknown[] | null, b: readonly unknown[]): boolean 
   return (
     a !== null && a.length === b.length && a.every((value, index) => Object.is(value, b[index]))
   )
+}
+
+function dragKind(items: WindowDropHighlightRequest['items']): { kind?: string } {
+  return items ? { kind: 'workspaceKey' in items ? 'tab' : items[0]?.claim.kind } : {}
 }
 
 /** Frame-throttled hover tracker that caches dragged items across frames and sends coordinate-only moves. */
@@ -154,6 +139,7 @@ export function createWindowDropHighlightTracker(): WindowDropHighlightTracker {
     if (!sameDeps(cachedDeps, current.source.deps)) {
       const payload = current.source.build()
       if (payload) {
+        noteWindowDragLeft(dragKind(payload.items))
         lastSent = { x: current.x, y: current.y }
         updateDropHighlight({ x: current.x, y: current.y, ...payload })
       } else {
@@ -195,6 +181,7 @@ export function createWindowDropHighlightTracker(): WindowDropHighlightTracker {
         clear()
         return
       }
+      noteWindowDragLeft()
       pending = { x: event.screenX, y: event.screenY, source }
       if (frameId === null) {
         frameId = window.requestAnimationFrame(flush)
@@ -202,6 +189,9 @@ export function createWindowDropHighlightTracker(): WindowDropHighlightTracker {
     },
     nestingChanged: () => floatingRow?.nestingChanged(),
     clear: (drop) => {
+      if (!drop) {
+        endWindowDrag('cancelled')
+      }
       floatingRow?.close(drop)
       floatingRow = null
       clear()
@@ -229,7 +219,7 @@ export function useWindowDropHighlightTracker(): WindowDropHighlightTracker {
 }
 
 /**
- * Plan and execute a window drop for one or more items; returns undefined if any item is refused.
+ * Plan and execute a window drop for one or more items; says why if any item is refused.
  * With a deadline, also waits until then for this window's list to show the move.
  * With `select: false`, an open window keeps showing the workspace it has.
  */
@@ -238,14 +228,15 @@ export function dispatchWindowDropClaims(
   target: string | null,
   dropPoint: WindowDropPoint,
   options?: { onSuccess?: () => void; deadline?: AbortSignal; select?: boolean }
-): Promise<ClaimResult> | undefined {
+): Promise<ClaimResult> | DropRefusal {
   if (items.length === 0) {
-    return undefined
+    return { refused: 'nothing_to_move' }
   }
   const sourceWindowKey = currentWindowKey()
   const planned = planWindowMovesFromSnapshot(items, target, sourceWindowKey)
-  if (planned.some((action) => action.action === 'refuse')) {
-    return undefined
+  const refusal = planned.find((action) => action.action === 'refuse')
+  if (refusal) {
+    return { refused: refusal.reason }
   }
 
   const claims = items.map((item) => item.claim)
@@ -281,7 +272,7 @@ export function dropOutsideWindow(
     target: string | null,
     point: WindowDropPoint,
     deadline: AbortSignal
-  ) => Promise<DropResult> | undefined
+  ) => Promise<DropResult> | DropRefusal | undefined
 ): false | WindowDrop {
   const resolve = window.api?.ownership?.dropTarget
   if (!resolve || event.pointerType === 'touch') {
@@ -294,36 +285,51 @@ export function dropOutsideWindow(
     viewportHeight: window.innerHeight
   })
   if (decision === 'local') {
+    endWindowDrag('inside')
     return false
   }
   const point = { x: event.screenX, y: event.screenY }
   const placed = [event.clientX, event.clientY, point.x, point.y].every(Number.isFinite)
-  const failed = () => toast.error(translate('tabWindow.failed', 'Could not move to that window.'))
+  const outsidePx = Math.max(
+    -event.clientX,
+    -event.clientY,
+    event.clientX - window.innerWidth,
+    event.clientY - window.innerHeight
+  )
+  const ended = takeWindowDrag(Math.round(outsidePx))
+  const failed = (reason: string) => {
+    ended(reason)
+    toast.error(translate('tabWindow.failed', 'Could not move to that window.'))
+  }
   return startWindowDrop(event, async (deadline, onSent) => {
+    deadline.addEventListener('abort', () => ended('no_answer'), { once: true })
     try {
       const target = placed ? await resolve(point.x, point.y) : currentWindowKey()
       // Inside the edge margin, only transfer if the release landed on another Orca window.
       if (target === currentWindowKey() || (decision === 'cancel' && target === null)) {
+        ended(target === null ? 'inside_margin' : 'own_or_unclear_window')
         return
       }
       // The rows are already back in the list, so moving them now would come as a surprise.
       if (deadline.aborted) {
-        failed()
+        failed('no_answer')
         return
       }
       const moving = move(target, point, deadline)
-      if (moving) {
-        onSent()
+      if (!moving || 'refused' in moving) {
+        ended(`refused:${moving?.refused ?? 'nothing_to_move'}`)
+        return
       }
+      onSent()
       const result = await moving
-      if (
-        result === false ||
-        (result && result !== true && !result.ok && result.code !== 'commit_failed')
-      ) {
-        failed()
+      const code = result && result !== true && !result.ok ? result.code : undefined
+      if (result === false || (code && code !== 'commit_failed')) {
+        failed(`failed:${code ?? 'move'}`)
+        return
       }
+      ended(code ? `failed:${code}` : target === null ? 'opened' : 'moved')
     } catch {
-      failed()
+      failed('failed:error')
     }
   })
 }
