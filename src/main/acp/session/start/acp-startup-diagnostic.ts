@@ -30,7 +30,9 @@ export function withAcpStartupDiagnostic(
   let words = acpPromptErrorDetail(dialect, error)
   if (error.data != null && acpErrorDataWords(error.data) === undefined) {
     try {
-      words = dialect.promptErrorDetail?.(error) ?? JSON.stringify(redactValue(error.data)) ?? words
+      words =
+        dialect.promptErrorDetail?.(error) ??
+        [words, JSON.stringify(redactValue(error.data))].filter(Boolean).join('\n')
     } catch {
       // Diagnostic formatting must never replace the agent's rejection.
     }

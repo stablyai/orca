@@ -1,4 +1,6 @@
+import { handlePaletteButtonKeyDown } from '@/components/cmd-j/palette-button-keydown'
 import React from 'react'
+import { Button } from '@/components/ui/button'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -362,4 +364,35 @@ export function getPaletteSupportingTextLabel(
     case 'automation':
       return t('worktreeJumpPalette.matchLabel.automationItem', 'Automation')
   }
+}
+
+export function PaletteRetryButton({
+  source,
+  onRetry
+}: {
+  source: 'settings' | 'tasks' | 'wait'
+  onRetry: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      aria-label={
+        source === 'wait'
+          ? t('worktreeJumpPalette.waitForSettings', 'Wait again for settings')
+          : source === 'settings'
+            ? t('worktreeJumpPalette.retrySettings', 'Retry settings')
+            : t('worktreeJumpPalette.retryTasks', 'Retry tasks')
+      }
+      onKeyDown={handlePaletteButtonKeyDown}
+      onClick={onRetry}
+    >
+      {source === 'wait'
+        ? t('worktreeJumpPalette.waitAgain', 'Wait again')
+        : source === 'settings'
+          ? t('common.retry', 'Retry')
+          : t('worktreeJumpPalette.taskSearchRetry', 'Retry')}
+    </Button>
+  )
 }
