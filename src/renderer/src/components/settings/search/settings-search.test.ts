@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { getSettingsSearchTitleMatchRanges } from '../navigation/settings-search-results'
+import { getWorkspaceCleanupSettingsSearchEntries } from '../workspace-cleanup/workspace-cleanup-settings-search'
 import { scoreSettingsSearch, type SettingsSearchEntry } from './settings-search'
 
 function scoreEntry(query: string, entry: SettingsSearchEntry): number {
@@ -127,5 +128,12 @@ describe('settings search all-words fallback', () => {
     expect(scoreEntry('usage usage', { title: 'x', keywords: ['usage'] })).toBe(100)
     const sentence = 'one two three four five six seven eight nine ten eleven twelve'
     expect(scoreEntry(sentence, { title: 'x', description: sentence })).toBe(500)
+  })
+})
+
+describe('workspace cleanup settings search entries', () => {
+  it('indexes the finished bot workspace rule under Workspace Cleanup', () => {
+    const titles = getWorkspaceCleanupSettingsSearchEntries().map((entry) => entry.title)
+    expect(titles).toContain('Delete finished bot workspaces')
   })
 })

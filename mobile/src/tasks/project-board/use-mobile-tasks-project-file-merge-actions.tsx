@@ -16,17 +16,21 @@ import {
 } from '../item-detail/mobile-task-item-state-operations'
 import { githubReviewCommentWrite } from '../item-detail/mobile-task-item-comment-operations'
 import { deleteDraftIfUnchanged } from '../item-detail/task-draft-rows'
+import {
+  type ProjectBoardTaskSyncModel,
+  projectRowRemovedTask,
+  useProjectBoardTaskSync
+} from './use-project-board-task-sync'
 
 export type ProjectFileMergeActionsInput = Pick<
   ProjectReviewCheckActionsModel,
   | 'claimPublication'
-  | 'actionItem'
-  | 'detailPayload'
   | 'activeGitHubProjectHost'
   | 'client'
   | 'expandedPrFilePath'
   | 'findProjectRowRepo'
   | 'captureTaskListRefresh'
+  | 'invalidateTaskStreams'
   | 'isProjectRowOpen'
   | 'patchOpenProjectRowDetail'
   | 'prFileCommentDrafts'
@@ -45,7 +49,8 @@ export type ProjectFileMergeActionsInput = Pick<
   | 'setProjectMutating'
   | 'setProjectRowDetailError'
   | 'setProjectRowItem'
->
+> &
+  Partial<ProjectBoardTaskSyncModel>
 
 export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileMergeActionsInput>(
   model: Model
@@ -76,6 +81,7 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
     setProjectRowDetailError,
     setProjectRowItem
   } = model
+  const captureProjectBoardTaskSync = useProjectBoardTaskSync(model)
   const loadProjectGitHubFileContents = useCallback(
     async (row: GitHubProjectRow, file: GitHubDetailFile): Promise<void> => {
       const repo = findProjectRowRepo(row)
@@ -253,13 +259,13 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
         projectMutating ||
         row.itemType !== 'PULL_REQUEST' ||
         !repo ||
-        !row.content.number
+        !row.content.number ||
+        row.content.state === 'CLOSED' ||
+        row.content.state === 'MERGED'
       ) {
         return
       }
-      if (row.content.state === 'CLOSED' || row.content.state === 'MERGED') {
-        return
-      }
+      const syncTaskLists = captureProjectBoardTaskSync()
       setProjectMutating(true)
       setProjectRowDetailError('')
       try {
@@ -283,22 +289,14 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
           )
         }
         triggerSuccess()
-        setProjectRowItem((current) =>
-          current?.id === row.id
-            ? { ...current, content: { ...current.content, state: 'MERGED' } }
-            : current
-        )
+        syncTaskLists(projectRowRemovedTask(row, repo, 'pr', activeGitHubProjectHost))
+        const markMerged = (candidate: GitHubProjectRow): GitHubProjectRow =>
+          candidate.id === row.id
+            ? { ...candidate, content: { ...candidate.content, state: 'MERGED' } }
+            : candidate
+        setProjectRowItem((current) => (current ? markMerged(current) : current))
         setGithubProjectTable((table) =>
-          table
-            ? {
-                ...table,
-                rows: table.rows.map((candidate) =>
-                  candidate.id === row.id
-                    ? { ...candidate, content: { ...candidate.content, state: 'MERGED' } }
-                    : candidate
-                )
-              }
-            : table
+          table ? { ...table, rows: table.rows.map(markMerged) } : table
         )
       } catch (err) {
         triggerError()
@@ -312,7 +310,14 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
         setProjectMutating(false)
       }
     },
-    [activeGitHubProjectHost, client, findProjectRowRepo, projectMutating, projectRowDetail]
+    [
+      activeGitHubProjectHost,
+      captureProjectBoardTaskSync,
+      client,
+      findProjectRowRepo,
+      projectMutating,
+      projectRowDetail
+    ]
   )
 
   const toggleGitHubStatus = useCallback(
@@ -368,7 +373,7 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
               )
           )
         }
-        refreshList()
+        refreshList(item)
         if (!isCurrent()) {
           return
         }

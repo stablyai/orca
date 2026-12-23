@@ -271,27 +271,25 @@ export function fetchPRCheckDetails(
     checkName?: string
     url?: string | null
     prRepo?: GitHubPrRepoSlug | null
+    // Only a user's tap or action may start the host's stopped WSL distro (E9); prefetches never do.
+    wakeWslDistro?: boolean
   }
 ): Promise<GitHubPrReadOutcome<PRCheckRunDetails | null>> {
-  const params: Record<string, unknown> = {}
-  if (args.checkRunId !== undefined) {
-    params.checkRunId = args.checkRunId
-  }
-  if (args.workflowRunId !== undefined) {
-    params.workflowRunId = args.workflowRunId
-  }
-  if (args.checkName !== undefined) {
-    params.checkName = args.checkName
-  }
-  if (args.url !== undefined) {
-    params.url = args.url
-  }
   return settleGithubPrRead(githubPrCheckDetailsRead, () =>
     githubPrCheckDetailsRead.request(
       client,
-      githubPrRequestParams(githubPrCheckDetailsRead.operation.method, worktreeId, params, {
-        prRepo: args.prRepo
-      })
+      githubPrRequestParams(
+        githubPrCheckDetailsRead.operation.method,
+        worktreeId,
+        {
+          ...(args.checkRunId !== undefined ? { checkRunId: args.checkRunId } : {}),
+          ...(args.workflowRunId !== undefined ? { workflowRunId: args.workflowRunId } : {}),
+          ...(args.checkName !== undefined ? { checkName: args.checkName } : {}),
+          ...(args.url !== undefined ? { url: args.url } : {}),
+          ...(args.wakeWslDistro ? { wakeWslDistro: true } : {})
+        },
+        { prRepo: args.prRepo }
+      )
     )
   )
 }

@@ -1,0 +1,112 @@
+// Turns the tags in a bot's words (`<@ou_…>`, as on Slack) into Feishu/Lark tags for people and bots in that chat.
+import { shownConnectorName } from '../../shared/connectors/connector-file-line'
+import { blankMarkdown, MARKDOWN_CODE } from '../../shared/markdown/blank-markdown'
+import { loadLarkChatMembers, type LarkChatClient, type LarkChatNames } from './lark-chat-members'
+import type { LarkInboundMessageEvent } from './lark-ws-events'
+
+const NAMES_MAX_AGE_MS = 60_000
+export const NAMES_WAIT_MS = 2_000
+const MAX_NOTED_MENTIONS = 20
+const NOBODY: LarkChatNames = new Map()
+
+// `<@id>` or `<@id|Name>`, or anything Lark could read as its own `<at …>`; a backslash before one makes it words.
+const TAG =
+  /(\\)?(?:<@((?:ou|on)_\w+|all)(?:\|([^<>]*))?>|<at\b(?:([^<>]*)>(?:([^<]*)<\/at\s*>)?)?)/gi
+const AT_ID = /(?:^|[\s/])(?:user_id|ids?|email)\s*=\s*["']?([^"'\s/]+)/i
+const OPEN_ID = /^ou_\w+$/
+
+const NOT_OWN_WORDS = [
+  ...MARKDOWN_CODE,
+  'blockquote',
+  'link',
+  'linkReference',
+  'image',
+  'imageReference'
+] as const
+// Lark shows a tag in these HTML elements as a real one.
+const HTML_CODE_OR_LINK = /<(code|pre|a|link)\b[^<>]*>[^]*?(?:<\/\1\s*>|$)/gi
+
+/** `markdown` for a card and `message` for a text message, with real tags; `plain` reads each as `@Name`. */
+export type LarkMentionText = { markdown: string; message: string; plain: string }
+
+/** The chat a message goes to, or the one person a DM addressed by open_id reaches. */
+export type LarkMentionPlace =
+  | { chatId: string; receiveIdType?: 'chat_id' | 'open_id' }
+  | { openId: string }
+
+/** Who can be tagged there; nobody when Lark takes too long, so an answer never waits on it. */
+export async function larkNamesAt(
+  client: LarkChatClient,
+  place: LarkMentionPlace,
+  waitMs = NAMES_WAIT_MS
+): Promise<LarkChatNames> {
+  if ('openId' in place || place.receiveIdType === 'open_id') {
+    return new Map([['openId' in place ? place.openId : place.chatId, '']])
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const tooLong = new Promise<LarkChatNames>((resolve) => {
+    timer = setTimeout(resolve, waitMs, NOBODY)
+  })
+  const names = loadLarkChatMembers(client, place.chatId, NAMES_MAX_AGE_MS)
+  return Promise.race([names, tooLong]).finally(() => clearTimeout(timer))
+}
+
+/**
+ * Tags only people and bots in the place it goes to: an id from elsewhere and everyone (`all`) stay
+ * words, as does a tag in code, a quote or a link. Lark refuses a whole card over one id it can't find.
+ */
+export async function larkMentionText(
+  client: LarkChatClient,
+  place: LarkMentionPlace,
+  text: string
+): Promise<LarkMentionText> {
+  if (text.search(TAG) === -1) {
+    return { markdown: text, message: text, plain: text }
+  }
+  const [names, outsideCode, outsideAll] = await Promise.all([
+    larkNamesAt(client, place),
+    blankMarkdown(text, MARKDOWN_CODE),
+    blankMarkdown(text, NOT_OWN_WORDS)
+  ])
+  const own = outsideAll.replace(HTML_CODE_OR_LINK, (html) => ' '.repeat(html.length))
+  const render = (form: keyof LarkMentionText): string =>
+    text.replace(
+      TAG,
+      (raw: string, escaped, slackId, slackLabel, attributes, label, at: number) => {
+        // Code keeps `<@…>`, which Lark never reads, but no `<at …>`: that one could notify everyone.
+        if (slackId && outsideCode[at] !== raw[0]) {
+          return raw
+        }
+        const id: string | undefined = slackId ?? AT_ID.exec(attributes ?? '')?.[1]
+        const name =
+          shownConnectorName(names.get(id ?? '')) ??
+          shownConnectorName(slackLabel ?? label) ??
+          shownConnectorName(id)
+        if (!id || !name) {
+          return raw.replace('<', '<\u200b')
+        }
+        if (form === 'plain' || escaped || !names.has(id) || !own.startsWith(raw, at)) {
+          return `@${name}`
+        }
+        return form === 'markdown' ? `<at id=${id}></at>` : `<at user_id="${id}">${name}</at>`
+      }
+    )
+  return { markdown: render('markdown'), message: render('message'), plain: render('plain') }
+}
+
+/** Orca's line on whom a message tagged, with the ids the agent tags them by. */
+export function larkMentionNote(
+  event: Pick<LarkInboundMessageEvent, 'mentions'>,
+  botOpenId: string | undefined
+): string | undefined {
+  const tagged = new Map<string, string>()
+  for (const { openId, name } of event.mentions) {
+    const shown = shownConnectorName(name)
+    if (openId && openId !== botOpenId && OPEN_ID.test(openId) && shown) {
+      tagged.set(openId, `<@${openId}|${shown}>`)
+    }
+  }
+  return tagged.size > 0
+    ? `[Orca: tagged in their message: ${[...tagged.values()].slice(0, MAX_NOTED_MENTIONS).join(', ')}]`
+    : undefined
+}

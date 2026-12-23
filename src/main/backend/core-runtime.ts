@@ -31,6 +31,7 @@ export type BackendCoreHost = {
   prepareCliLauncher(): Promise<void>
   prepareSecrets(userDataPath: string): Promise<void>
   prepareFirstRunEducation?(store: Store): Promise<void> | void
+  onPersistenceSaveDelayChanged?(delayed: boolean): void
   runQuitHandlers(): void
   onProgress?(stage: string): void
   exposeRuntime?(

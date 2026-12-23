@@ -242,14 +242,16 @@ export async function fetchGitLabJobTrace(
 
 export function fetchGitLabAssignableUsers(
   client: UnvalidatedRpcRequestPort,
-  worktreeId: string
+  worktreeId: string,
+  wakeWslDistro = false
 ): Promise<GitHubPrReadOutcome<GitLabAssignableUser[]>> {
   return settleRead(
     gitlabAssignableUsersRead.operation.method,
     gitlabAssignableUsersRead.interpret,
     () =>
       gitlabAssignableUsersRead.request(client, {
-        repo: mobileRepoSelectorFromWorktreeId(worktreeId)
+        repo: mobileRepoSelectorFromWorktreeId(worktreeId),
+        ...(wakeWslDistro ? { wakeWslDistro: true } : {})
       })
   )
 }
