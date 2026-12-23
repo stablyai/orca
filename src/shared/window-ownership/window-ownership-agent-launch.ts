@@ -79,6 +79,7 @@ export type OwnershipWorktreeCreationLaunchPayload = {
   readonly repoId: string
   readonly agent: TuiAgent | null
   readonly agentLaunchRoute?: OwnershipAgentLaunchRoute
+  readonly requestedSurface?: 'chat' | 'terminal'
   readonly structuredLaunch: boolean
   readonly setup?: WorktreeSetupLaunch
   readonly issueCommand?: { readonly command: string; readonly env?: Record<string, string> }

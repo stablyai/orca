@@ -22,6 +22,18 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   if (current.type === 'qualified_identifier' && current.parent?.type === 'function_declarator') {
     current = current.parent
   }
+  // Python 3.12 type aliases (`type Alias = ...`, `type Box[T] = ...`) nest their name under `type`/`generic_type`.
+  if (current.type === 'type' || current.type === 'generic_type') {
+    const aliasOwner =
+      current.parent?.type === 'type_alias_statement'
+        ? current.parent
+        : current.parent?.type === 'type' && current.parent.parent?.type === 'type_alias_statement'
+          ? current.parent.parent
+          : null
+    if (aliasOwner) {
+      current = aliasOwner
+    }
+  }
   // Ruby namespaced declarations (`class Admin::UsersController`) name their `class`/`module` via a `scope_resolution`.
   const scopeOwner = current.type === 'scope_resolution' ? current.parent : null
   if (scopeOwner?.type === 'class' || scopeOwner?.type === 'module') {

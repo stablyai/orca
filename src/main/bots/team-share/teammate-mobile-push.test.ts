@@ -101,6 +101,7 @@ describe('teammate shared-agent mobile push forwarding and deduplication', () =>
       readNotificationSettings: () => settings,
       findActiveWindow: () => null,
       isWindowVisible: () => false,
+      isAppFocused: () => false,
       setTrayAttention: (attention) => tray.push(attention),
       isNotificationSupported: () => true,
       dispatchMobileNotification: (payload) => controller.dispatch(payload),
