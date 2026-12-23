@@ -31,6 +31,15 @@ import {
   hasOpenAiSpeechApiKey
 } from '../../speech/openai-api-key-store'
 import { saveVerifiedOpenAiSpeechApiKey } from '../../speech/openai-api-key-verification'
+import type {
+  DictationServerSetResult,
+  DictationServerStatus
+} from '../../../shared/speech/dictation-server-params'
+import {
+  clearDictationServer,
+  getDictationServerStatus,
+  setDictationServer
+} from './runtime-dictation-server'
 import type { SecretAtRestProtection } from '../../../shared/secure-storage/secret-at-rest-protection'
 
 export type OpenAiSpeechKeyStatus = {
@@ -181,6 +190,22 @@ export class RuntimeMobileSpeechCatalog {
   async clearOpenAiKey(): Promise<OpenAiSpeechKeyStatus> {
     await clearOpenAiSpeechApiKey()
     return this.openAiKeyStatus()
+  }
+
+  async dictationServerStatus(): Promise<DictationServerStatus> {
+    return getDictationServerStatus(this.requireStore())
+  }
+
+  async setDictationServer(input: {
+    baseUrl: string
+    model: string
+    apiKey?: string
+  }): Promise<DictationServerSetResult> {
+    return setDictationServer(this.requireWritableStore(), input)
+  }
+
+  async clearDictationServer(): Promise<DictationServerStatus> {
+    return clearDictationServer(this.requireWritableStore())
   }
 
   private requireStore(): RuntimeStore {
