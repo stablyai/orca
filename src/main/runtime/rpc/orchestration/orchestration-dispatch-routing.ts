@@ -1,3 +1,4 @@
+import { isAgentMessageMethod } from '../../../../shared/agent-conversations/agent-conversation-contracts'
 import { isDurableMutation } from '../../../../shared/orchestration/orchestration-rpc-contract'
 import { ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { OrcaRuntimeService } from '../../orca-runtime'
@@ -86,7 +87,7 @@ export class OrchestrationDispatchRouting {
       !legacyCoordinator &&
       (request.method.startsWith('orchestration.federation') ||
         (durableMutation &&
-          request.method !== 'agent.send' &&
+          !isAgentMessageMethod(request.method) &&
           request.orchestrationContractVersion !== ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION))
     const mutations =
       needsMutationExecutor || needsFallbackCallerFingerprint

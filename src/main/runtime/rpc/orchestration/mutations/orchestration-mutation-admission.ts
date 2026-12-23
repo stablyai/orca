@@ -1,5 +1,8 @@
 import { isOrchestrationRetryRequestId } from '../../../../../shared/orchestration/orchestration-retry-request-id'
-import { AGENT_CONVERSATION_REFUSAL_CODES as CODES } from '../../../../../shared/agent-conversations/agent-conversation-contracts'
+import {
+  AGENT_CONVERSATION_REFUSAL_CODES as CODES,
+  isAgentMessageMethod
+} from '../../../../../shared/agent-conversations/agent-conversation-contracts'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
 import { retryNotReplayable } from '../../../orchestration/db/mutation-receipts/replay-only-request'
@@ -17,10 +20,10 @@ export async function openMutationReceiptAccess(
   requireExisting: boolean,
   callerFingerprintOverride?: string
 ): Promise<{ db: OrchestrationDb; callerFingerprint: string }> {
-  if (method === 'agent.send' && !isOrchestrationRetryRequestId(requestId)) {
+  if (isAgentMessageMethod(method) && !isOrchestrationRetryRequestId(requestId)) {
     throw new OrchestrationError(
       'invalid_argument',
-      'Invalid orchestrationRequestId for `agent.send`: expected a UUID.'
+      `Invalid orchestrationRequestId for \`${method}\`: expected a UUID.`
     )
   }
   const loading = orchestrationDbClassLoading()
@@ -31,7 +34,7 @@ export async function openMutationReceiptAccess(
   if (!existingDb && requireExisting) {
     throw retryNotReplayable(requestId, 'receipt_absent')
   }
-  if (!existingDb && method === 'agent.send') {
+  if (!existingDb && isAgentMessageMethod(method)) {
     await refuseUnsupportedFreshAgentSend(runtime, params)
   }
   const db = existingDb ?? runtime.getOrchestrationDbForReceipts()

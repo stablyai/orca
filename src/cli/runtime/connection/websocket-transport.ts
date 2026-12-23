@@ -1,3 +1,4 @@
+import { isAgentMessageMethod } from '../../../shared/agent-conversations/agent-conversation-contracts'
 import type { PairedRuntimeConnection } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import type {
   RuntimeRequestSelection,
@@ -67,7 +68,7 @@ function clientCapabilitiesFor(method: string) {
   if (method === 'agentSession.modelCatalog' || method === 'preflight.agentModels') {
     return [...AGENT_READ_CLIENT_CAPABILITIES, AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY]
   }
-  return method === 'agent.read' || method === 'agent.send' || method === 'agent.wait'
+  return method === 'agent.read' || method === 'agent.wait' || isAgentMessageMethod(method)
     ? AGENT_READ_CLIENT_CAPABILITIES
     : CLI_CLIENT_CAPABILITIES
 }

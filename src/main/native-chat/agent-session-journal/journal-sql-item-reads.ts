@@ -1,5 +1,6 @@
 import { boundedStoredJson, boundedStoredJsonSql } from './journal-stored-json-bounds'
 import { readJournalStoredItem } from './journal-stored-output-rows'
+import { journalSendAsksOwnSettings as asksOwnSettings } from './journal-domain-submission-records'
 import type Database from '../../sqlite/sync-database'
 import {
   readJournalHistoryItemsPage,
@@ -152,7 +153,7 @@ export function readJournalDomainItems(
       return {
         kind: 'message-options',
         options: {
-          ordinaryMessage: body?.kind === 'message' && !body.command,
+          ordinaryMessage: asksOwnSettings(db, target, operation.clientMessageId, body),
           runningTurn:
             readAgentJournalTurn(newestJournalDomainTurnOrClear(db, prefix)?.body)?.state ===
             'running'

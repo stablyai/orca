@@ -707,6 +707,7 @@
     "accounts.zcodePlanSaveApiKey",
     "agent.read",
     "agent.send",
+    "agent.steer",
     "agent.show",
     "agent.wait",
     "agentActivity.orchestration",

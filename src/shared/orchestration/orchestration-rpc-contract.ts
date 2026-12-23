@@ -1,3 +1,4 @@
+import { isAgentMessageMethod } from '../agent-conversations/agent-conversation-contracts'
 import { ORCHESTRATION_CONTRACT_VERSION } from './orchestration-runtime-capabilities'
 
 export type OrchestrationMigrationReason =
@@ -87,7 +88,7 @@ export function isTerminalPromptMutation(method: string, params: unknown): boole
 
 export function isDurableMutation(method: string, params: unknown): boolean {
   return (
-    method === 'agent.send' ||
+    isAgentMessageMethod(method) ||
     isOrchestrationMutation(method, params) ||
     isTerminalPromptMutation(method, params)
   )

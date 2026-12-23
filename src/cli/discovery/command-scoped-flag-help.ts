@@ -48,8 +48,14 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     'retry-request':
       '--retry-request <id>   Replay the send with this request ID; never sends twice'
   },
+  'agent steer': {
+    id: AGENT_ID_FLAG_HELP,
+    text: '--text <text>          The message to add to the running turn',
+    'retry-request':
+      '--retry-request <id>   Replay the steer with this request ID; never sends twice'
+  },
   'agent wait': {
-    'request-id': '--request-id <id>      The request ID `orca agent send` printed',
+    'request-id': '--request-id <id>      The request ID `agent send` or `agent steer` printed',
     timeout: '--timeout <seconds>    How long to wait (default 60, at most 600)'
   },
   'emulator gesture': {

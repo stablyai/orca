@@ -59,6 +59,7 @@ export function applyJournalDomainLifecycleDispatches(
       if (
         attempt &&
         attempt.admission.familyId === null &&
+        !attempt.admission.liveTurnOnly &&
         body?.kind === 'message' &&
         unsentSendIsOwnersWork(attempt.admission.sourceKind, attempt.admission.origin, body) &&
         !body.command &&

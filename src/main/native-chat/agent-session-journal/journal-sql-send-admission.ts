@@ -1,6 +1,5 @@
 import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
 import type Database from '../../sqlite/sync-database'
-import { pendingPromptsAllUnanswerableHere } from '../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
 import { refuse } from '../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { journalDomainInputEligibility } from './journal-domain-input-eligibility'
 import { JournalSqlScope } from './journal-sql-scope'
@@ -29,6 +28,7 @@ import {
   publishedQueuedBodyBytes
 } from './queued-messages/queued-message-published-bytes'
 import type { JournalWriterCommand } from './journal-writer-command'
+import { eligibilityRefusal, mayQueueBehindWork } from './journal-send-admission'
 import type { JournalSendAdmissionResult } from './journal-send-admission'
 
 /** Replay, queue eligibility, byte budget and acceptance share this writer position. */
@@ -140,14 +140,9 @@ export function applyJournalSqlSendAdmission(
   ) {
     return superseded()
   }
-  if (eligibility.blocked) {
-    return refused(
-      refuse(
-        'agent_session_operation_unknown',
-        { reason: 'rewindUnconfirmed', rewindReason: 'outcome-unknown' },
-        'agent_session_rewind:outcome-unknown'
-      )
-    )
+  const ineligible = eligibilityRefusal(operation, eligibility)
+  if (ineligible) {
+    return refused(ineligible)
   }
   // A connector message's carried cards: read again here, so a Retry or edit since never sends twice.
   const carried = journalDomainCarriedCards(db, scope, input.body, savedAt)
@@ -169,7 +164,7 @@ export function applyJournalSqlSendAdmission(
   }
   let queue = false
   let staleMail = false
-  if (operation.fromAgent || !pendingPromptsAllUnanswerableHere(eligibility.prompts)) {
+  if (mayQueueBehindWork(operation, eligibility.prompts)) {
     queue = eligibility.prompts.length > 0 || eligibility.work.working() || !!eligibility.pending
     if (!queue && operation.fromAgent) {
       queue = journalFailureHoldsMail(db, scope, facts, !!orchestrationMailNotice(input.body.from))

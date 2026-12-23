@@ -76,8 +76,15 @@ export const AGENT_CONVERSATION_REFUSAL_CODES = {
   unavailable: 'agent_unavailable',
   noTranscript: 'agent_no_transcript',
   terminalUnsupported: 'agent_terminal_unsupported',
-  sendUnkeyed: 'agent_send_unkeyed'
+  sendUnkeyed: 'agent_send_unkeyed',
+  steerNotRunning: 'agent_steer_not_running',
+  steerUnsupported: 'agent_steer_unsupported'
 } as const
+
+/** The RPCs that put one message into a chat; they share receipts, retry and `agent wait`. */
+export function isAgentMessageMethod(method: string): boolean {
+  return method === 'agent.send' || method === 'agent.steer'
+}
 
 export const AGENT_WAIT_DEFAULT_MS = 60_000
 export const AGENT_WAIT_MAX_MS = 600_000
@@ -108,6 +115,8 @@ export type AgentSendChatTarget = {
   /** The conversation context the message entered; a replaced context fences the wait. */
   epoch: string
   fence: number
+  /** `agent steer` only: the one turn the message may join. */
+  liveTurnId?: string
 }
 
 export type AgentSendResult =

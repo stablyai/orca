@@ -173,7 +173,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
             steerCommand: acpSteerCommand(session, input.body),
             ...msgOptions.acpTurnModelGuard(session, prepared.confirmedModel)
           },
-          mail ? 'mail' : input.body.from === undefined ? 'steer' : 'cancel'
+          // A sender with no orchestration record is `agent steer`, which must not cancel.
+          mail ? 'mail' : input.body.from?.orchestration ? 'cancel' : 'steer'
         )
         this.children.staleModels.admitted(sessionId, session.options)
       })

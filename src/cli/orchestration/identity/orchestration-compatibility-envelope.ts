@@ -36,6 +36,8 @@ export function createChatCallerEvidence(
  *  chat (older hosts ignore the evidence), and automation, item and connector post writes, which act
  *  for that session. */
 const SESSION_EVIDENCE_METHODS: ReadonlySet<string> = new Set([
+  // A steer from a chat is shown as that chat's, not the person's.
+  'agent.steer',
   'agent.launch',
   'agent.launchReplay',
   'automation.create',

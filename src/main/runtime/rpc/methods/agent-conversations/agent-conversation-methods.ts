@@ -4,6 +4,7 @@ import {
   AgentReadParams,
   AgentSendParams,
   AgentShowParams,
+  AgentSteerParams,
   AgentWaitParams
 } from '../../../../../shared/rpc-contract/agent-conversation-params'
 import type {
@@ -25,7 +26,8 @@ import { waitForAgentSend } from '../../../agent-conversations/agent-conversatio
 // Listing reads every workspace's open agents, so no workspace page may hide one.
 const AGENT_LIST_WORKTREE_LIMIT = 10_000
 
-/** `orca agent list/show/read/send/wait`: agents by their Orca session ID. Only `send` writes: one
+/** `orca agent list/show/read/send/steer/wait`: agents by their Orca session ID. Only `send` and
+ *  `steer` write: one
  *  message into a chat, kept under its request ID; the rest never send to, start or wake an agent. */
 export const AGENT_CONVERSATION_METHODS = [
   defineMethod({
@@ -69,6 +71,15 @@ export const AGENT_CONVERSATION_METHODS = [
     share: 'not-shared',
     params: AgentSendParams,
     handler: async (params, ctx): Promise<AgentSendResult> => sendToAgentConversation(ctx, params)
+  }),
+  defineMethod({
+    // Its own method, not a send flag: an older host must refuse rather than drop it and send.
+    name: 'agent.steer',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: AgentSteerParams,
+    handler: async (params, ctx): Promise<AgentSendResult> =>
+      sendToAgentConversation(ctx, { ...params, steer: true })
   }),
   defineMethod({
     name: 'agent.wait',

@@ -157,6 +157,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  agent show                Show where an agent is open, by its Orca session ID',
   '  agent read                Read what an agent said, by its Orca session ID',
   '  agent send                Send a message to a chat agent, by its Orca session ID',
+  "  agent steer               Add a message to a chat agent's running turn",
   '  agent wait                Wait for the turn that took an agent send to end',
   '  agent hooks               Inspect and toggle Orca agent lifecycle hooks',
   '  claude-teams              Start Claude Code Agent Teams in the current Orca terminal',

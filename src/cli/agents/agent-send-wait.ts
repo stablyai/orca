@@ -14,33 +14,40 @@ import {
 } from '../../shared/agent-conversations/agent-conversation-contracts'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
 
-/** `orca agent send` and `orca agent wait`: one message into a chat, then the end of its turn. */
-export const AGENT_SEND_WAIT_HANDLERS: Record<string, CommandHandler> = {
-  'agent send': async ({ flags, client, json }) => {
-    const retryRequest = readRetryRequestFlag(flags)
-    const params = {
-      id: normalizeAgentReference(getRequiredStringFlag(flags, 'id')),
-      text: getRequiredStringFlag(flags, 'text'),
-      ...(flags.get('now') === true ? { now: true } : {})
-    }
-    const response = await client
-      .call<AgentSendResult>(
-        'agent.send',
-        params,
-        // An explicit retry may only replay its receipt; with none left on the host it sends nothing.
-        retryRequest ? { orchestrationRequestId: retryRequest, orchestrationReplayOnly: true } : {}
-      )
-      .catch((error: unknown) => {
-        throw agentSendError(error, client)
-      })
-    const result = response.result
-    if (result.status === 'refused') {
-      throw new RuntimeClientError(result.code, `${result.message} Nothing was sent.`)
-    }
-    printResult(response, json, (accepted) =>
-      formatAgentSend(accepted, flags, client, params.now === true)
+async function sendAgentMessage(
+  { flags, client, json }: Parameters<CommandHandler>[0],
+  verb: 'send' | 'steer'
+): Promise<void> {
+  const retryRequest = readRetryRequestFlag(flags)
+  const now = verb === 'send' && flags.get('now') === true
+  const params = {
+    id: normalizeAgentReference(getRequiredStringFlag(flags, 'id')),
+    text: getRequiredStringFlag(flags, 'text'),
+    ...(now ? { now: true } : {})
+  }
+  const response = await client
+    .call<AgentSendResult>(
+      `agent.${verb}`,
+      params,
+      // An explicit retry may only replay its receipt; with none left on the host it sends nothing.
+      retryRequest ? { orchestrationRequestId: retryRequest, orchestrationReplayOnly: true } : {}
     )
-  },
+    .catch((error: unknown) => {
+      throw agentSendError(error, client, verb)
+    })
+  const result = response.result
+  if (result.status === 'refused') {
+    throw new RuntimeClientError(result.code, `${result.message} Nothing was sent.`)
+  }
+  printResult(response, json, (accepted) =>
+    formatAgentSend(accepted, flags, client, verb === 'steer' ? 'steer' : now ? 'now' : 'queue')
+  )
+}
+
+/** `orca agent send`, `steer` and `wait`: one message into a chat, then the end of its turn. */
+export const AGENT_SEND_WAIT_HANDLERS: Record<string, CommandHandler> = {
+  'agent send': (context) => sendAgentMessage(context, 'send'),
+  'agent steer': (context) => sendAgentMessage(context, 'steer'),
   'agent wait': async ({ flags, client, json }) => {
     const seconds = getOptionalPositiveIntegerValueFlag(flags, 'timeout')
     if (seconds !== undefined && seconds * 1000 > AGENT_WAIT_MAX_MS) {
@@ -85,7 +92,7 @@ function hostName(client: RuntimeClient): string {
 function agentMethodMissing(
   error: unknown,
   client: RuntimeClient,
-  verb: 'send' | 'wait',
+  verb: 'send' | 'steer' | 'wait',
   tail: string
 ): unknown {
   // An older host also refuses a replay-only retry's contract before looking the method up.
@@ -98,8 +105,8 @@ function agentMethodMissing(
     : error
 }
 
-function agentSendError(error: unknown, client: RuntimeClient): unknown {
-  const missing = agentMethodMissing(error, client, 'send', ' Nothing was sent.')
+function agentSendError(error: unknown, client: RuntimeClient, verb: 'send' | 'steer'): unknown {
+  const missing = agentMethodMissing(error, client, verb, ' Nothing was sent.')
   if (missing !== error || !(error instanceof RuntimeClientError)) {
     return missing
   }
@@ -115,7 +122,7 @@ function agentSendError(error: unknown, client: RuntimeClient): unknown {
   return requestId && SEND_OUTCOME_UNKNOWN_CODES.has(error.code)
     ? new RuntimeClientError(
         error.code,
-        `${error.message.replace(/ Orchestration mutation request ID: \S+$/, '')} The message may have been accepted. Rerun the exact command with \`--retry-request ${requestId}\`; it only replays this send and never sends twice.`,
+        `${error.message.replace(/ Orchestration mutation request ID: \S+$/, '')} The message may have been accepted. Rerun the exact command with \`--retry-request ${requestId}\`; it only replays this ${verb} and never sends twice.`,
         data
       )
     : error
@@ -125,7 +132,7 @@ function formatAgentSend(
   result: AgentSendResult,
   flags: Map<string, string | boolean>,
   client: RuntimeClient,
-  now: boolean
+  mode: 'queue' | 'now' | 'steer'
 ): string {
   if (result.status !== 'accepted') {
     return ''
@@ -133,10 +140,12 @@ function formatAgentSend(
   const { receipt } = result
   const where =
     receipt.delivery === 'admitted_queued'
-      ? now
+      ? mode === 'now'
         ? 'queued to steer its current turn'
         : 'queued behind its current turn'
-      : 'handed to the agent'
+      : mode === 'steer'
+        ? 'steering its running turn'
+        : 'handed to the agent'
   const environment = environmentFlag(flags, client)
   const pairingNote = pairingCodeNote(flags)
   return [

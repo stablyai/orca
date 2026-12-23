@@ -37,6 +37,10 @@ import {
 } from '../operations/structured-agent-session-target-selection'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
+  bindLiveBatchTurn,
+  unbindLiveBatchTurn
+} from '../providers/structured-agent-session-dispatch-input'
+import {
   compactionAdmissionBlocked,
   type ConversationCommandAdmissionContext
 } from '../operations/structured-conversation-command-admission'
@@ -45,6 +49,8 @@ export type StructuredSendAdmissionParams = {
   envelope: { clientOperationId: string; expectedRuntimeFence?: number | null }
   body: AgentJournalMessageItem
   steerIntoTurnItemId?: string
+  /** `agent steer`: join only this running turn, keeping the settings it already runs with. */
+  liveTurnId?: string
   delivery?: 'queue-if-active'
   queuedImageCards?: boolean
   options?: Readonly<Record<string, string>>
@@ -66,6 +72,7 @@ export type StructuredSendAdmissionParams = {
 export type StructuredSendHostParams = Pick<
   StructuredSendAdmissionParams,
   | 'steerIntoTurnItemId'
+  | 'liveTurnId'
   | 'expectedContinuationLaunch'
   | 'expectedEpoch'
   | 'admitting'
@@ -106,7 +113,9 @@ export async function admitStructuredAgentSessionSend(
   queueOnly = false
 ): Promise<TurnOutcome<AgentSessionSendResult> | null> {
   const record = context.deps.store.getRecord?.(ctx.sessionId)
-  let { targetSelection, inheritedFromStaged } = resolveAdmittedTargetSelection(params, record)
+  // A staged switch waits for the next turn: a live-turn send joins the running one.
+  const staged = params.liveTurnId === undefined ? record : undefined
+  let { targetSelection, inheritedFromStaged } = resolveAdmittedTargetSelection(params, staged)
   if (
     targetSelection &&
     !(context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
@@ -153,7 +162,7 @@ export async function admitStructuredAgentSessionSend(
   }
   // Never bake the outgoing harness's model/effort onto a send composed for a previous harness.
   const captured =
-    staleOptionsAgent || staleSwitchFence
+    staleOptionsAgent || staleSwitchFence || params.liveTurnId !== undefined
       ? { options: undefined }
       : captureStructuredExecutionOptions(ctx, params.options, params.selection)
   if ('refusal' in captured) {
@@ -205,6 +214,9 @@ export async function admitStructuredAgentSessionSend(
   // Refuse before invalidating a restart check. Recheck inside the writer if admission changes.
   assertUpdateAllowsSend(context, ctx.sessionId, switchesAgent)
   let refused: { error: unknown } | undefined
+  const messageId = params.envelope.clientOperationId
+  // Held through handover, so the provider rejects the message rather than opening a new turn.
+  bindLiveBatchTurn(ctx.journal, messageId, params.liveTurnId)
   try {
     const commit = await ctx.journal.write(
       {
@@ -221,12 +233,14 @@ export async function admitStructuredAgentSessionSend(
             : {}),
           ...(source ? { source } : {}),
           options: captured.options,
-          ...(targetSelection ? { targetSelection } : {})
+          ...(targetSelection ? { targetSelection } : {}),
+          ...(params.liveTurnId !== undefined ? { liveTurnOnly: true as const } : {})
         },
         fromPerson,
         fromAgent: !fromPerson && params.body.from !== undefined,
         deliveryMode,
         ...(params.steerIntoTurnItemId ? { steerIntoTurnItemId: params.steerIntoTurnItemId } : {}),
+        ...(params.liveTurnId !== undefined ? { liveTurnId: params.liveTurnId } : {}),
         ...(switchOwesWork ? { owesWork: true as const } : {}),
         ...(queueOnly ? { queueOnly: true } : {}),
         ...(params.usageLimitContinuationOfTurnItemId !== undefined
@@ -271,6 +285,7 @@ export async function admitStructuredAgentSessionSend(
       return null
     }
     if (result.kind === 'refused') {
+      unbindLiveBatchTurn(ctx.journal, messageId)
       return { ok: false as const, refusal: result.refusal }
     }
     if (result.kind !== 'admitted') {
@@ -278,6 +293,9 @@ export async function admitStructuredAgentSessionSend(
     }
     return { ok: true as const, value: result.value }
   } catch (error) {
+    if (!ctx.operationReceipt?.isCommitted()) {
+      unbindLiveBatchTurn(ctx.journal, messageId)
+    }
     if (refused) {
       throw refused.error
     }

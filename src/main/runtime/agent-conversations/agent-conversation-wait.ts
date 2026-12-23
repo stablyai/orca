@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import {
+  isAgentMessageMethod,
   AGENT_WAIT_DEFAULT_MS,
   AGENT_WAIT_MAX_MS,
   type AgentSendChatTarget,
@@ -58,7 +59,7 @@ export async function waitForAgentSend(
     return { requestId, status: 'unproven', reason: 'receipt_unavailable' }
   }
   const row = db.getMutationReceipt(callerFingerprint, requestId)
-  if (!row || row.method !== 'agent.send') {
+  if (!row || !isAgentMessageMethod(row.method)) {
     return { requestId, status: 'unproven', reason: 'receipt_unavailable' }
   }
   if (row.state !== 'completed') {
