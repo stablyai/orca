@@ -111,6 +111,7 @@ export function QuiboFactoryView({
           onValueChange={(next) => {
             setTab(next)
             setFound(null)
+            props.drawer.close()
           }}
           className="min-h-0 flex-1"
         >

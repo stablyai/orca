@@ -193,19 +193,3 @@ export function taskLaunchTicket(
   }
   return matches.length === 1 ? matches[0] : { ...matches[0], source: null }
 }
-
-/** Tasks marks busy by ticket id, the work-item actions by key. */
-export function busyTaskId(items: QuiboWorkItems, busyKey: string | null): string | null {
-  return items.tickets.find((ticket) => ticket.key === busyKey)?.id ?? busyKey
-}
-
-export function launchTaskById(
-  items: QuiboWorkItems,
-  ticketId: string,
-  launch: (ticket: QuiboSourcedTicket) => Promise<unknown>
-): void {
-  const ticket = taskLaunchTicket(items, ticketId)
-  if (ticket) {
-    void launch(ticket)
-  }
-}

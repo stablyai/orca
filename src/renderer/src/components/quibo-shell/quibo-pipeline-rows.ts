@@ -32,6 +32,7 @@ export type QuiboPipelineWorkspace = Pick<
 
 export type QuiboPipelineRow = PipelineEntry & {
   key: string
+  ticketId: string
   computerName: string | null
   cancelled: boolean
   /** Its agent holds the ticket and waits for a person. */
@@ -234,6 +235,7 @@ function buildRow(
   return {
     ...entry,
     key: ticket.key,
+    ticketId: ticket.id,
     computerName: ticket.source?.computerName ?? null,
     cancelled: ticket.status === 'cancelled',
     waiting: claim !== undefined && claimWaits(ticket.status),

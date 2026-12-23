@@ -1,7 +1,7 @@
 import { expect, test } from '@stablyai/playwright-test'
 import { createRestartSession } from '../desktop/electron-fixtures/orca-restart'
 
-test('Layout B: control room, launch from Tasks, resume and approve in Needs you @golden', async () => {
+test('Layout B: control room, launch and resume in the ticket drawer, approve in Needs you @golden', async () => {
   const testInfo = test.info()
   // Dynamic: Playwright compiles static imports to CommonJS, where import.meta fails.
   const { startSmokeEngine, writeSmokeProfile } =
@@ -24,6 +24,7 @@ test('Layout B: control room, launch from Tasks, resume and approve in Needs you
     const content = page.locator('[data-workspace-shell-content]')
     const tasks = page.getByTestId('quibo-tasks-view')
     const needsYou = page.getByTestId('quibo-needs-you-view')
+    const drawer = page.getByTestId('quibo-ticket-drawer')
     const taskGroup = (status: string) => tasks.getByRole('region', { name: status, exact: true })
 
     await test.step('Control room loads the seeded organisation', async () => {
@@ -44,12 +45,27 @@ test('Layout B: control room, launch from Tasks, resume and approve in Needs you
 
     await test.step('Launch in Tasks starts an open ticket', async () => {
       await tasks.getByText('Document the release checklist').click()
-      await tasks.getByRole('button', { name: 'Launch', exact: true }).click()
-      await expect(tasks.getByText('Launched ticket.')).toBeVisible()
+      await expect(drawer).toContainText('T-105')
+      await drawer.getByRole('button', { name: 'Launch', exact: true }).click()
+      await expect(drawer.getByText('Launched ticket.')).toBeVisible()
       await expect(taskGroup('In progress')).toContainText('T-105 · Document the release checklist')
     })
 
-    await test.step('Resume launches the ticket and it leaves Needs you', async () => {
+    await test.step('The list stays usable behind the drawer, and Escape returns to its row', async () => {
+      await tasks.getByText('Rotate staging API keys').click()
+      await expect(drawer.getByRole('heading', { level: 2 })).toHaveText('Rotate staging API keys')
+      await drawer.getByRole('button', { name: 'Open full view' }).click()
+      await expect(tasks).toBeHidden()
+      await page.keyboard.press('Escape')
+      await expect(drawer).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(drawer).toBeHidden()
+      await expect(
+        taskGroup('Needs owner').getByRole('button', { name: 'Rotate staging API keys' })
+      ).toBeFocused()
+    })
+
+    await test.step('The bell opens the ticket in the drawer, and Resume launches it', async () => {
       const bell = page.getByTestId('quibo-bell')
       await expect(bell).toHaveText('2')
       await bell.click()
@@ -57,10 +73,11 @@ test('Layout B: control room, launch from Tasks, resume and approve in Needs you
         .getByTestId('quibo-bell-popover')
         .getByRole('button', { name: 'Rotate staging API keys' })
         .click()
-      await expect(needsYou.locator('[aria-current]')).toContainText('Rotate staging API keys')
-      await needsYou.getByRole('button', { name: 'Resume', exact: true }).click()
-      await expect(needsYou.getByText('Launched ticket.')).toBeVisible()
-      await expect(needsYou.getByText('Rotate staging API keys')).toBeHidden()
+      await expect(drawer.getByRole('heading', { level: 2 })).toHaveText('Rotate staging API keys')
+      await drawer.getByRole('button', { name: 'Resume', exact: true }).click()
+      await expect(drawer.getByText('Launched ticket.')).toBeVisible()
+      await expect(drawer.getByRole('button', { name: 'Resume', exact: true })).toBeHidden()
+      await expect(bell).toHaveText('1')
     })
 
     await test.step('Tasks shows the resumed ticket in progress', async () => {

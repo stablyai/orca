@@ -11,6 +11,7 @@ import type { Worktree } from '../../../../shared/worktree/types'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { getWorktreeReviewCacheKeys } from '../sidebar/workspace-card/review/worktree-card-pr-derivation'
 import { QuiboFactoryView, type QuiboFactoryViewProps } from './QuiboFactoryView'
+import { CLOSED_DRAWER } from './quibo-shell.test-fixture'
 import { QuiboSidebar } from './QuiboSidebar'
 import {
   QUIBO_SHELL_THEME_VARS,
@@ -333,6 +334,7 @@ function Sample({
         openTasksCount={0}
       />
       <QuiboFactoryView
+        drawer={CLOSED_DRAWER}
         state={{
           activeComputer: computer,
           snapshot,

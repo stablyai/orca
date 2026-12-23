@@ -40,7 +40,7 @@ export function pipelinePhaseLabel(id: string, t: Translate): string {
   }
 }
 
-function ciCell(ci: QuiboPipelineRow['card']['ci'], t: Translate): Cell | null {
+export function ciCell(ci: QuiboPipelineRow['card']['ci'], t: Translate): Cell | null {
   switch (ci) {
     case 'passing':
       return { label: t('quibo.shell.factory.ciPassing', 'Passing'), className: SUCCESS }
@@ -54,7 +54,7 @@ function ciCell(ci: QuiboPipelineRow['card']['ci'], t: Translate): Cell | null {
   }
 }
 
-function reviewCell(review: QuiboPipelineRow['card']['review'], t: Translate): Cell | null {
+export function reviewCell(review: QuiboPipelineRow['card']['review'], t: Translate): Cell | null {
   switch (review) {
     case 'approved':
       return { label: t('quibo.shell.factory.reviewApproved', 'Approved'), className: SUCCESS }
@@ -68,7 +68,7 @@ function reviewCell(review: QuiboPipelineRow['card']['review'], t: Translate): C
   }
 }
 
-function mergedCell(state: QuiboPipelineRow['prState'], t: Translate): Cell | null {
+export function mergedCell(state: QuiboPipelineRow['prState'], t: Translate): Cell | null {
   switch (state) {
     case 'merged':
       return { label: t('quibo.shell.factory.prMerged', 'Merged'), className: SUCCESS }
@@ -115,7 +115,7 @@ function LinkAction({
   ) : null
 }
 
-function StatusText({ cell }: { cell: Cell | null }): React.JSX.Element {
+export function StatusText({ cell }: { cell: Cell | null }): React.JSX.Element {
   const t = useTranslate()
   if (!cell) {
     return (
@@ -133,7 +133,7 @@ function StatusText({ cell }: { cell: Cell | null }): React.JSX.Element {
   )
 }
 
-function Phases({
+export function Phases({
   phase,
   cancelled,
   waiting
@@ -191,9 +191,14 @@ function Branch({
   )
 }
 
+/** The ticket's own button, which opens it and takes the focus back. */
+export const pipelineTicketElement = (key: string): HTMLElement | null =>
+  document.querySelector(`[data-pipeline-ticket="${CSS.escape(key)}"]`)
+
 export function QuiboPipelineRowView({
   row,
   showComputer,
+  selected,
   onOpenUrl,
   onOpenWorkspace,
   onOpenCloudSession,
@@ -202,12 +207,24 @@ export function QuiboPipelineRowView({
   row: QuiboPipelineRow
   onOpenTicket: (row: QuiboPipelineRow) => void
   showComputer: boolean
+  /** Its ticket is open. */
+  selected: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const { card, workspaceId, cloudSession } = row
   const ci = <StatusText cell={ciCell(card.ci, t)} />
   return (
-    <tr data-testid="quibo-pipeline-row" className="border-b border-border last:border-0">
+    <tr
+      data-testid="quibo-pipeline-row"
+      aria-current={selected || undefined}
+      className="cursor-pointer border-b border-border last:border-0 hover:bg-muted/40 aria-[current=true]:bg-accent"
+      onClick={(event) => {
+        // The title's button is the keyboard's way in; the other buttons keep their own action.
+        if (event.target instanceof Element && !event.target.closest('button')) {
+          onOpenTicket(row)
+        }
+      }}
+    >
       <td className="max-w-0 px-3 py-2">
         <div className="flex min-w-0 items-center gap-2">
           <span className="shrink-0 font-mono text-muted-foreground">{card.id}</span>
@@ -217,6 +234,7 @@ export function QuiboPipelineRowView({
               size="inlineInherit"
               className="min-w-0 shrink"
               title={card.title}
+              data-pipeline-ticket={row.key}
               onClick={() => onOpenTicket(row)}
             >
               <span className="truncate">{card.title}</span>

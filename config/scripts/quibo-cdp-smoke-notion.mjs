@@ -156,12 +156,13 @@ export function buildSelectTaskExpression(step) {
   })()`
 }
 
-/** Evaluates to null when the preview has a Launch button exactly when the step expects one. */
+/** Evaluates to null when the drawer has a Launch button exactly when the step expects one. */
 export function buildLaunchPendingExpression(step) {
   return `(() => {
-    const preview = document.querySelector(${JSON.stringify(`${step.view} aside`)})
-    if (preview?.querySelector('h2')?.textContent !== ${JSON.stringify(step.item)}) return 'preview not open'
-    const shown = [...preview.querySelectorAll('button')].some((node) => node.textContent.trim() === 'Launch')
+    const drawer = document.querySelector('[data-testid="quibo-ticket-drawer"]')
+    const title = drawer?.querySelector('h2')?.textContent
+    if (!title || !${JSON.stringify(step.item)}.endsWith(title)) return 'ticket drawer not open'
+    const shown = [...drawer.querySelectorAll('button')].some((node) => node.textContent.trim() === 'Launch')
     if (shown === ${step.launch}) return null
     return shown ? 'Launch button shown for a Notion task' : 'no Launch button for an engine ticket'
   })()`

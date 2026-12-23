@@ -117,12 +117,15 @@ function TraceView({ traces }: { traces: InsightsTrace[] }): React.JSX.Element {
 export function TicketPage({
   ticket,
   traces,
+  overview,
   changes,
   initialTab = 'overview',
   onBack
 }: {
   ticket: TicketPageData
   traces?: InsightsTrace[]
+  /** Shown in place of the description alone. */
+  overview?: React.ReactNode
   changes?: React.ReactNode
   initialTab?: TicketTab
   onBack?: () => void
@@ -176,7 +179,7 @@ export function TicketPage({
         ))}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
-        {tab === 'overview' ? <Overview ticket={ticket} /> : null}
+        {tab === 'overview' ? (overview ?? <Overview ticket={ticket} />) : null}
         {tab === 'changes' ? changes : null}
         {tab === 'timeline' ? <Timeline entries={ticket.timeline ?? []} /> : null}
         {tab === 'trace' ? <TraceView traces={ticketTraces} /> : null}

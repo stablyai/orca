@@ -10,6 +10,7 @@ import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/r
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { defineFixture, type ComponentFixture } from '../../component-fixtures/component-fixture'
 import { QuiboFactoryView } from './QuiboFactoryView'
+import { CLOSED_DRAWER } from './quibo-shell.test-fixture'
 import {
   QUIBO_SHELL_THEME_VARS,
   type QuiboClaudeLimits,
@@ -221,6 +222,7 @@ function Sample({
   return (
     <div className="dark flex" style={style}>
       <QuiboFactoryView
+        drawer={CLOSED_DRAWER}
         state={{
           activeComputer: computer,
           snapshot,

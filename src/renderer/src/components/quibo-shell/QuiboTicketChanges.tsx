@@ -1,6 +1,5 @@
 import type React from 'react'
 import { useMemo } from 'react'
-import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { engineTicketSlug } from '../../../../packages/quibo/src/workers/worker-list'
 import {
@@ -8,7 +7,6 @@ import {
   parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { TicketChangesView } from '../quibo-tickets/TicketChangesView'
-import { TicketPage } from '../quibo-tickets/TicketPage'
 import { useTicketChanges, type TicketChangesQuestion } from '../quibo-tickets/use-ticket-changes'
 import { checkedHttpsUrl } from './quibo-https-url'
 import { workspacesByTicketSlug } from './quibo-pipeline-rows'
@@ -29,7 +27,7 @@ function useTicketWorkspace(ticket: QuiboSourcedTicket): QuiboTicketWorkspace | 
   }, [repos, worktreesByRepo, slug])
 }
 
-function ChangesTab({
+function Changes({
   question,
   onOpenUrl
 }: {
@@ -45,24 +43,18 @@ function ChangesTab({
   )
 }
 
-type QuiboTicketDetailProps = {
+/** The ticket's diff and diagrams, read while shown. */
+export function QuiboTicketChanges({
+  ticket,
+  prUrl,
+  onOpenUrl
+}: {
+  /** Its source must be known. */
   ticket: QuiboSourcedTicket
-  status: string
   /** Used when the ticket's open workspace knows no pull request. */
   prUrl: string | null
   onOpenUrl: (url: string) => void
-  onBack: () => void
-}
-
-/** The ticket page, opened from a row of Pipeline or Tasks. */
-export function QuiboTicketDetail({
-  ticket,
-  status,
-  prUrl,
-  onOpenUrl,
-  onBack
-}: QuiboTicketDetailProps): React.JSX.Element {
-  const t = useTranslate()
+}): React.JSX.Element | null {
   const workspace = useTicketWorkspace(ticket)
   const reviews = useQuiboPipelineReviews(
     useMemo(() => (workspace ? [workspace] : []), [workspace])
@@ -89,27 +81,11 @@ export function QuiboTicketDetail({
     workspaceId: workspace?.worktree.id ?? null,
     prUrl: checkedHttpsUrl(review?.url) ?? prUrl
   }
-  return (
-    <TicketPage
-      ticket={{
-        id: ticket.cardId,
-        title: ticket.title,
-        status,
-        description:
-          ticket.body ||
-          t('quibo.shell.tasks.noTicketDescription', 'No description written for this ticket yet.')
-      }}
-      changes={
-        question ? (
-          <ChangesTab
-            key={JSON.stringify([environmentId, question.workspaceId, question.prUrl])}
-            question={question}
-            onOpenUrl={onOpenUrl}
-          />
-        ) : undefined
-      }
-      initialTab={question ? 'changes' : 'overview'}
-      onBack={onBack}
+  return question ? (
+    <Changes
+      key={JSON.stringify([environmentId, question.workspaceId, question.prUrl])}
+      question={question}
+      onOpenUrl={onOpenUrl}
     />
-  )
+  ) : null
 }

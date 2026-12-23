@@ -7,11 +7,11 @@ import { QuiboNeedsYouView, type QuiboNeedsYouRequest } from './QuiboNeedsYouVie
 import { QuiboNoOrgWelcome } from './QuiboNoOrgWelcome'
 import { QuiboWelcomeNotionStep } from './QuiboNotionSetup'
 import { QuiboTasksView } from './QuiboTasksView'
-import { busyTaskId, launchTaskById } from './quibo-work-items'
 import type { useQuiboOrgNotion } from './use-quibo-org-notion'
 import type { QuiboSectionId } from './quibo-shell-types'
 import type { QuiboAddActions } from './use-quibo-add-organisation'
 import type { QuiboShellState } from './use-quibo-shell-state'
+import type { QuiboTicketDrawer } from './use-quibo-ticket-drawer'
 
 type HomeProps = React.ComponentProps<typeof QuiboControlRoomHome>
 
@@ -20,6 +20,7 @@ type QuiboShellContentProps = {
   needsYouRequest: QuiboNeedsYouRequest | null
   addActions: QuiboAddActions
   notion: ReturnType<typeof useQuiboOrgNotion>
+  drawer: QuiboTicketDrawer
   sprintCounts: HomeProps['sprintCounts']
   runningSessions: HomeProps['runningSessions']
   liveAgentCount: HomeProps['liveAgentCount']
@@ -48,6 +49,7 @@ export function QuiboShellContent({
   needsYouRequest,
   addActions,
   notion,
+  drawer,
   sprintCounts,
   runningSessions,
   liveAgentCount,
@@ -142,10 +144,7 @@ export function QuiboShellContent({
       target={state.target}
       activeOrg={state.activeOrg}
       snapshot={state.snapshot}
-      workItems={state.workItems}
-      busyActionId={busyTaskId(state.workItems, state.busyActionId)}
-      actionNotice={state.actionNotice}
-      onLaunchTicket={(id) => launchTaskById(state.workItems, id, state.launchTicket)}
+      drawer={drawer}
       onOpenExternal={openExternal}
       onRefreshEngine={() => void state.refreshAll()}
     />

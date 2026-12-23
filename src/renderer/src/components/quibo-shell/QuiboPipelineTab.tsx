@@ -1,49 +1,35 @@
 import type React from 'react'
-import { useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DelayedLoadingStatus } from '@/components/ui/DelayedLoadingStatus'
 import { Input } from '@/components/ui/input'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { engineTicketSlug } from '../../../../packages/quibo/src/workers/worker-list'
-import type { QuiboOrgSummary } from '../../../../shared/quibo/control-room-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../shared/worktree/types'
-import { pipelineComputers, type QuiboPipelineComputer } from './quibo-pipeline-computers'
+import type { QuiboPipelineComputer } from './quibo-pipeline-computers'
 import {
-  COLUMNS,
   filterPipeline,
   NO_PIPELINE_FILTER,
   PIPELINE_STATUSES,
   type PipelineStatus
 } from './quibo-pipeline-plugin'
+import type { QuiboPipelineRow } from './quibo-pipeline-rows'
 import {
-  buildPipelineRows,
-  cloudSessionsByTicketId,
-  workspacesByTicketSlug,
-  type QuiboPipelineRow
-} from './quibo-pipeline-rows'
-import {
-  pipelinePhaseLabel,
+  pipelineTicketElement,
   QuiboPipelineRowView,
   type QuiboPipelineRowActions
 } from './QuiboPipelineRow'
-import { QuiboTicketDetail } from './QuiboTicketDetail'
 import { formatComputerName } from './QuiboTopBar'
-import type { QuiboCloudSessionsByComputer } from './use-quibo-cloud-sessions'
-import { useQuiboPipelineReviews } from './use-quibo-pipeline-reviews'
+import { usePipelineRows, type QuiboPipelineData } from './use-quibo-pipeline-rows'
 import type { QuiboShellState } from './use-quibo-shell-state'
+import type { QuiboTicketDrawer } from './use-quibo-ticket-drawer'
 
 const PAGE_SIZE = 100
 
-export type QuiboPipelineTabProps = QuiboPipelineRowActions & {
-  state: Pick<QuiboShellState, 'activeComputer' | 'snapshot' | 'fleet' | 'workItems' | 'refreshAll'>
-  activeOrg: QuiboOrgSummary
-  /** The selected computer's projects. */
-  repos: readonly Repo[]
-  worktreesByRepo: Readonly<Record<string, readonly Worktree[]>>
-  cloudSessions: QuiboCloudSessionsByComputer
-}
+export type QuiboPipelineTabProps = QuiboPipelineRowActions &
+  QuiboPipelineData & {
+    state: Pick<QuiboShellState, 'refreshAll'>
+    drawer: QuiboTicketDrawer
+  }
 
 function statusLabel(status: PipelineStatus, t: Translate): string {
   switch (status) {
@@ -56,57 +42,6 @@ function statusLabel(status: PipelineStatus, t: Translate): string {
     case 'done':
       return t('quibo.shell.factory.filterDone', 'Done')
   }
-}
-
-function usePipelineRows({
-  state,
-  activeOrg,
-  repos,
-  worktreesByRepo,
-  cloudSessions
-}: Omit<QuiboPipelineTabProps, keyof QuiboPipelineRowActions>): {
-  computers: QuiboPipelineComputer[]
-  rows: QuiboPipelineRow[]
-  unknown: number
-} {
-  const { activeComputer, snapshot, fleet, workItems } = state
-  const computers = useMemo(
-    () => pipelineComputers({ activeComputer, activeOrg, snapshot, fleet }),
-    [activeComputer, activeOrg, snapshot, fleet]
-  )
-  // Why: a computer without this organisation reports another one, whose tickets do not belong here.
-  const tickets = useMemo(
-    () => workItems.tickets.filter((ticket) => ticket.source?.orgName === activeOrg.name),
-    [workItems, activeOrg.name]
-  )
-  // A string, so a poll that brings the same tickets does not restart the review reads.
-  const slugs = tickets.map(engineTicketSlug).sort().join(' ')
-  const workspaces = useMemo(() => {
-    const wanted = new Set(slugs.split(' '))
-    const open = repos.flatMap((repo) =>
-      (worktreesByRepo[repo.id] ?? [])
-        .filter((worktree) => !worktree.isArchived)
-        .map((worktree) => ({ ...worktree, repo, worktree }))
-    )
-    return new Map([...workspacesByTicketSlug(open)].filter(([slug]) => wanted.has(slug)))
-  }, [slugs, repos, worktreesByRepo])
-  const targets = useMemo(() => [...workspaces.values()], [workspaces])
-  const reviews = useQuiboPipelineReviews(targets)
-
-  const { rows, unknown } = useMemo(
-    () =>
-      buildPipelineRows({
-        tickets,
-        snapshotOf: (ticket) =>
-          computers.find(({ computer }) => computer.id === ticket.source?.computerId)?.snapshot ??
-          (snapshot?.org.name === activeOrg.name ? snapshot : null),
-        workspaces,
-        reviews,
-        cloudSessions: cloudSessionsByTicketId(cloudSessions, fleet, activeOrg.name)
-      }),
-    [tickets, computers, snapshot, activeOrg.name, workspaces, reviews, cloudSessions, fleet]
-  )
-  return { computers, rows, unknown }
 }
 
 export function QuiboFactoryOfflineNotice({
@@ -139,9 +74,11 @@ export function QuiboFactoryOfflineNotice({
 function PipelineTable({
   rows,
   showComputer,
+  selectedKey,
   ...actions
 }: QuiboPipelineRowActions & {
   rows: readonly QuiboPipelineRow[]
+  selectedKey: string | null
   showComputer: boolean
   onOpenTicket: (row: QuiboPipelineRow) => void
 }): React.JSX.Element {
@@ -174,6 +111,7 @@ function PipelineTable({
               key={row.key}
               row={row}
               showComputer={showComputer}
+              selected={row.key === selectedKey}
               {...actions}
             />
           ))}
@@ -188,39 +126,25 @@ export function QuiboPipelineTab({
   onOpenUrl,
   onOpenWorkspace,
   onOpenCloudSession,
+  drawer,
   initialSearch = '',
   ...data
 }: QuiboPipelineTabProps & { initialSearch?: string }): React.JSX.Element {
   const t = useTranslate()
   const [filter, setFilter] = useState({ ...NO_PIPELINE_FILTER, search: initialSearch })
   const [limit, setLimit] = useState(PAGE_SIZE)
-  const [openKey, setOpenKey] = useState<string | null>(null)
   const { computers, rows, unknown } = usePipelineRows(data)
-  const openRow = rows.find(({ key }) => key === openKey)
-  const openTicket = data.state.workItems.tickets.find(({ key }) => key === openKey)
+  const selectedKey = drawer.current?.kind === 'engine' ? drawer.current.key : null
+  // The bell may open a ticket far down the list.
+  useEffect(() => {
+    if (selectedKey) {
+      pipelineTicketElement(selectedKey)?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [selectedKey])
   const shown = filterPipeline(rows, filter)
   const offline = computers.filter((entry) => entry.state === 'offline')
   const loading = computers.some((entry) => entry.state === 'loading')
   const hiddenCount = Math.max(0, shown.length - limit)
-
-  if (openRow && openTicket) {
-    return (
-      <QuiboTicketDetail
-        key={openRow.key}
-        ticket={openTicket}
-        status={
-          openRow.cancelled
-            ? t('quibo.shell.factory.cancelled', 'Cancelled')
-            : openRow.waiting
-              ? t('quibo.shell.agents.waiting', 'Waiting')
-              : pipelinePhaseLabel(COLUMNS[openRow.phase].id, t)
-        }
-        prUrl={openRow.prUrl}
-        onOpenUrl={onOpenUrl}
-        onBack={() => setOpenKey(null)}
-      />
-    )
-  }
 
   return (
     <div
@@ -304,7 +228,10 @@ export function QuiboPipelineTab({
           onOpenUrl={onOpenUrl}
           onOpenWorkspace={onOpenWorkspace}
           onOpenCloudSession={onOpenCloudSession}
-          onOpenTicket={(row) => setOpenKey(row.key)}
+          selectedKey={selectedKey}
+          onOpenTicket={({ key, ticketId }) =>
+            drawer.open({ kind: 'engine', key, id: ticketId }, () => pipelineTicketElement(key))
+          }
         />
       ) : rows.length > 0 ? (
         <div className="flex items-center gap-2 text-xs text-muted-foreground">

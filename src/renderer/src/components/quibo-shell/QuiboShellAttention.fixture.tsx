@@ -100,7 +100,8 @@ export const bellUnread = attentionShell(
 export const bellOpenedApproval = attentionShell(attentionSnapshot(), async () => {
   await openPopover('quibo-bell', '[data-bell-group="failed-ci"]')()
   ;(await waitFor('[data-bell-group="approvals"] button:last-child')).click()
-  await waitFor('[data-testid="quibo-needs-you-view"] [aria-current]')
+  await waitFor('[data-quibo-ticket-drawer] h2')
+  await new Promise((resolve) => setTimeout(resolve, 250))
 })
 
 const READ_HEALTH: QuiboMachineHealth = {
