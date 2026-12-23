@@ -33,6 +33,7 @@ const SendAgainArgs = lazyZodSchema(() =>
     clientMessageId: z.string().min(1)
   })
 )
+const HostArgs = lazyZodSchema(() => z.object({ environmentId: z.string().min(1) }))
 const SidebarOrderArgs = lazyZodSchema(() =>
   z.object({
     environmentId: z.string().min(1),
@@ -103,6 +104,7 @@ export function registerSharedBotHostsHandlers(args: {
     'sharedBotHosts:sendAgain',
     'sharedBotHosts:accept',
     'sharedBotHosts:decline',
+    'sharedBotHosts:dialHeldNow',
     'sharedBotHosts:setSidebarOrder'
   ]
   for (const channel of channels) {
@@ -126,6 +128,12 @@ export function registerSharedBotHostsHandlers(args: {
     'sharedBotHosts:decline',
     (_event, raw: unknown) => teamSharingOn() && hosts.decline(ShareArgs.parse(raw).shareId)
   )
+  ipcMain.handle('sharedBotHosts:dialHeldNow', (_event, raw: unknown) => {
+    const { environmentId } = HostArgs.parse(raw)
+    if (teamSharingOn()) {
+      hosts.dialHeldNow(environmentId)
+    }
+  })
   ipcMain.handle('sharedBotHosts:setSidebarOrder', async (_event, raw: unknown) => {
     const { environmentId, sidebarOrder } = SidebarOrderArgs.parse(raw)
     if (!teamSharingOn()) {
