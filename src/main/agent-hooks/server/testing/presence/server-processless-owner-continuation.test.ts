@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RelayAgentHookServer } from '../../../../../wsl-guest/agent-hooks/server/agent-hook-server'
 import { AgentHookServer, _internals } from '../../agent-hook-server'
-import { buildBody, PANE, postHookEvent } from '../server.test-fixtures'
+import { buildBody, FRESH_PANE, PANE, postHookEvent } from '../server.test-fixtures'
 
 vi.mock('../../../../telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../../../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
@@ -464,5 +464,156 @@ describe('a process-less Claude pane owner continuing across sessions', () => {
     } finally {
       relay.stop()
     }
+  })
+
+  it.each([
+    {
+      name: '/resume back to S1 with SessionEnd',
+      between: [
+        { hook_event_name: 'SessionEnd', reason: 'clear', session_id: 'S2' },
+        { hook_event_name: 'SessionStart', source: 'resume', session_id: 'S1' }
+      ],
+      returning: { hook_event_name: 'UserPromptSubmit', session_id: 'S1', prompt: 'back in S1' }
+    },
+    {
+      name: '/resume back to S1 without SessionEnd',
+      between: [{ hook_event_name: 'SessionStart', source: 'resume', session_id: 'S1' }],
+      returning: { hook_event_name: 'UserPromptSubmit', session_id: 'S1', prompt: 'back in S1' }
+    },
+    {
+      name: 'quit then claude --resume S1',
+      between: [
+        { hook_event_name: 'SessionEnd', reason: 'prompt_input_exit', session_id: 'S2' },
+        { hook_event_name: 'SessionStart', source: 'resume', session_id: 'S1' }
+      ],
+      returning: { hook_event_name: 'UserPromptSubmit', session_id: 'S1', prompt: 'back in S1' }
+    },
+    {
+      name: 'killed (no SessionEnd) then claude --resume S1',
+      between: [{ hook_event_name: 'SessionStart', source: 'resume', session_id: 'S1' }],
+      returning: { hook_event_name: 'PreToolUse', session_id: 'S1', tool_name: 'Bash' }
+    },
+    {
+      name: '/resume S1 then nested claude --resume S2 before nested Codex',
+      between: [
+        { hook_event_name: 'SessionStart', source: 'resume', session_id: 'S1' },
+        { hook_event_name: 'SessionStart', source: 'resume', session_id: 'S2' }
+      ],
+      returning: { hook_event_name: 'PreToolUse', session_id: 'S1', tool_name: 'Bash' }
+    }
+  ])('returns to Claude after nested Codex: $name (#78008)', async ({ between, returning }) => {
+    await postClaude({ hook_event_name: 'UserPromptSubmit', session_id: 'S1', prompt: 'first' })
+    await postClaude({ hook_event_name: 'SessionStart', source: 'clear', session_id: 'S2' })
+    for (const event of between) {
+      await postClaude(event)
+    }
+    await postCodex({
+      hook_event_name: 'UserPromptSubmit',
+      session_id: 'codex-1',
+      prompt: 'nested codex'
+    })
+    expect(row()).toMatchObject({
+      agentType: 'codex',
+      state: 'working',
+      providerSession: { id: 'codex-1' }
+    })
+
+    await postClaude(returning)
+    expect(row()).toMatchObject({
+      agentType: 'claude',
+      state: 'working',
+      providerSession: { id: 'S1' }
+    })
+  })
+
+  it('ignores late SubagentStop(S1) and strips remote priorSessions claims (#78008)', async () => {
+    await postClaude({ hook_event_name: 'UserPromptSubmit', session_id: 'S1', prompt: 'first' })
+    await postClaude({ hook_event_name: 'SessionStart', source: 'clear', session_id: 'S2' })
+    await postCodex({
+      hook_event_name: 'UserPromptSubmit',
+      session_id: 'codex-1',
+      prompt: 'nested codex'
+    })
+    await postClaude({ hook_event_name: 'SubagentStop', session_id: 'S1' })
+    expect(row()).toMatchObject({
+      agentType: 'codex',
+      state: 'working',
+      providerSession: { id: 'codex-1' }
+    })
+    await postClaude({
+      hook_event_name: 'PreToolUse',
+      session_id: 'S1',
+      tool_use_id: 'toolu_plugin_example',
+      tool_name: 'Bash'
+    })
+    expect(row()).toMatchObject({
+      agentType: 'codex',
+      state: 'working',
+      providerSession: { id: 'codex-1' }
+    })
+
+    const connectionId = 'wsl:Ubuntu'
+    const freshRow = () => server.getStatusSnapshotForPane(FRESH_PANE)[0]
+    server.beginRemoteRelaySession(connectionId)
+    server.ingestRemote(
+      {
+        paneKey: FRESH_PANE,
+        worktreeId: 'wt-1',
+        source: 'claude',
+        hookEventName: 'Stop',
+        providerSession: { key: 'session_id', id: 'S-remote' },
+        agentPresence: { agent: 'claude', session: 'S-remote', priorSessions: ['S-evil'] },
+        payload: { agentType: 'claude', state: 'done', prompt: 'remote' }
+      },
+      connectionId
+    )
+    server.ingestRemote(
+      {
+        paneKey: FRESH_PANE,
+        worktreeId: 'wt-1',
+        source: 'codex',
+        hookEventName: 'UserPromptSubmit',
+        providerSession: { key: 'session_id', id: 'codex-2' },
+        payload: { agentType: 'codex', state: 'working', prompt: 'nested codex 2' }
+      },
+      connectionId
+    )
+    expect(freshRow()).toMatchObject({
+      agentType: 'codex',
+      state: 'working',
+      providerSession: { id: 'codex-2' }
+    })
+    server.ingestRemote(
+      {
+        paneKey: FRESH_PANE,
+        worktreeId: 'wt-1',
+        source: 'claude',
+        hookEventName: 'PreToolUse',
+        providerSession: { key: 'session_id', id: 'S-evil' },
+        payload: { agentType: 'claude', state: 'working', prompt: '', toolName: 'Bash' }
+      },
+      connectionId
+    )
+    expect(freshRow()).toMatchObject({
+      agentType: 'codex',
+      state: 'working',
+      providerSession: { id: 'codex-2' }
+    })
+    server.ingestRemote(
+      {
+        paneKey: FRESH_PANE,
+        worktreeId: 'wt-1',
+        source: 'claude',
+        hookEventName: 'PreToolUse',
+        providerSession: { key: 'session_id', id: 'S-remote' },
+        payload: { agentType: 'claude', state: 'working', prompt: '', toolName: 'Bash' }
+      },
+      connectionId
+    )
+    expect(freshRow()).toMatchObject({
+      agentType: 'claude',
+      state: 'working',
+      providerSession: { id: 'S-remote' }
+    })
   })
 })

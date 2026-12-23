@@ -167,6 +167,13 @@ export function normalizeHookPayload(
         paneKey,
         worktreeId,
         connectionId: null,
+        hookEventName: typeof eventName === 'string' ? eventName : undefined,
+        toolUseId: readFirstString(hookPayloadRecord, ['tool_use_id', 'toolUseId']),
+        toolAgentId: readFirstString(hookPayloadRecord, ['agent_id', 'agentId']),
+        teammateName:
+          source === 'claude' && eventName === 'TeammateIdle'
+            ? readString(hookPayloadRecord, 'teammate_name')
+            : undefined,
         providerSession: providerSession ?? undefined,
         statusAdmissionSession,
         ...claudeClear.markers,

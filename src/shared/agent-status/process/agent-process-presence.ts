@@ -8,12 +8,16 @@ export type AgentProcessIdentity = {
   startTime: string
 }
 
+export const MAX_PRIOR_OWNER_SESSIONS = 16
+
 /** The agent that owns a pane, from its first hook until it ends; the process when a hook proved it. */
 export type AgentProcessPresence = {
   agent: AgentType
   process?: AgentProcessIdentity
   /** Provider session that claimed the pane; later turns of the owner reuse it. */
   session?: string
+  /** Earlier sessions owned by this process-less owner across /clear (most recent first). */
+  priorSessions?: readonly string[]
   ended?: true
   /** Ended by no user (a signal, a power-off), so the pane's saved resume stays. Saved. */
   resumeKept?: true
@@ -71,7 +75,10 @@ export function readHookAgentProcess(
     : undefined
 }
 
-export function readAgentProcessPresence(value: unknown): AgentProcessPresence | undefined {
+export function readAgentProcessPresence(
+  value: unknown,
+  options?: { allowPriorSessions?: boolean }
+): AgentProcessPresence | undefined {
   if (
     !value ||
     typeof value !== 'object' ||
@@ -83,6 +90,7 @@ export function readAgentProcessPresence(value: unknown): AgentProcessPresence |
     return undefined
   }
   const process = 'process' in value ? readAgentProcessIdentity(value.process) : undefined
+  const ended = 'ended' in value && value.ended === true
   const session =
     value.agent === 'hermes' || value.agent === 'antigravity'
       ? extractAgentProviderSession(value.agent, {
@@ -92,15 +100,23 @@ export function readAgentProcessPresence(value: unknown): AgentProcessPresence |
       : 'session' in value && typeof value.session === 'string' && value.session.length <= 256
         ? value.session
         : undefined
+  const priorSessions =
+    options?.allowPriorSessions === true &&
+    !process &&
+    !ended &&
+    session &&
+    value.agent !== 'hermes' &&
+    value.agent !== 'antigravity' &&
+    'priorSessions' in value
+      ? readPriorOwnerSessions(value.priorSessions, session)
+      : undefined
   return {
     agent: value.agent,
     ...(process ? { process } : {}),
     ...(session ? { session } : {}),
-    ...('ended' in value && value.ended === true ? { ended: true as const } : {}),
-    ...('ended' in value &&
-    value.ended === true &&
-    'resumeKept' in value &&
-    value.resumeKept === true
+    ...(priorSessions ? { priorSessions } : {}),
+    ...(ended ? { ended: true as const } : {}),
+    ...(ended && 'resumeKept' in value && value.resumeKept === true
       ? { resumeKept: true as const }
       : {}),
     ...('sessionOwner' in value && value.sessionOwner === true
@@ -110,6 +126,56 @@ export function readAgentProcessPresence(value: unknown): AgentProcessPresence |
     ...(process && 'fallback' in value && value.fallback === true
       ? { fallback: true as const }
       : {})
+  }
+}
+
+function readPriorOwnerSessions(
+  value: unknown,
+  currentSession: string | undefined
+): string[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined
+  }
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const entry of value) {
+    if (
+      typeof entry !== 'string' ||
+      entry.trim().length === 0 ||
+      entry.length > 256 ||
+      entry === currentSession ||
+      seen.has(entry)
+    ) {
+      continue
+    }
+    seen.add(entry)
+    out.push(entry)
+    if (out.length === MAX_PRIOR_OWNER_SESSIONS) {
+      break
+    }
+  }
+  return out.length > 0 ? out : undefined
+}
+
+export function withRotatedOwnedSession(
+  owner: AgentProcessPresence,
+  nextSession: string
+): AgentProcessPresence {
+  const priorSessions: string[] = []
+  for (const candidate of [owner.session, ...(owner.priorSessions ?? [])]) {
+    if (!candidate || candidate === nextSession || priorSessions.includes(candidate)) {
+      continue
+    }
+    priorSessions.push(candidate)
+    if (priorSessions.length === MAX_PRIOR_OWNER_SESSIONS) {
+      break
+    }
+  }
+  const { priorSessions: _oldPrior, ...rest } = owner
+  return {
+    ...rest,
+    session: nextSession,
+    ...(priorSessions.length > 0 ? { priorSessions } : {})
   }
 }
 
@@ -142,4 +208,64 @@ export function hasOtherAgentProcessOwner(
     (presence.agent !== incoming.agent ||
       (incoming.process && !isSameAgentProcess(presence.process, incoming.process)))
   )
+}
+
+const NON_RETURN_HOOK_EVENTS = new Set([
+  'SubagentStart',
+  'SubagentStop',
+  'TeammateIdle',
+  'SessionEnd'
+])
+
+// Matches CLAUDE_PLUGIN_TOOL_USE_ID_PREFIX in agent-hook-listener without introducing a layer cycle.
+const CLAUDE_PLUGIN_TOOL_USE_ID_PREFIX = 'toolu_plugin_'
+
+function isMainSessionPriorOwnerReturn(args: {
+  hookEventName?: string
+  toolAgentId?: string
+  teammateName?: string
+  toolUseId?: string
+}): boolean {
+  const eventName = args.hookEventName?.trim()
+  return Boolean(
+    eventName &&
+    !args.toolAgentId &&
+    !args.teammateName &&
+    !args.toolUseId?.startsWith(CLAUDE_PLUGIN_TOOL_USE_ID_PREFIX) &&
+    !NON_RETURN_HOOK_EVENTS.has(eventName)
+  )
+}
+
+export function transitionProcesslessOwnerSession(args: {
+  owner: AgentProcessPresence
+  incomingAgent: AgentType | undefined
+  incomingSession: string | undefined
+  incomingProcess: AgentProcessIdentity | undefined
+  incomingFallback?: boolean
+  remote: boolean
+  separateAdmission: boolean
+  continuesOwnerSession: boolean
+  replacedSession: string | undefined
+  hookEventName?: string
+  toolAgentId?: string
+  teammateName?: string
+  toolUseId?: string
+}): AgentProcessPresence | undefined {
+  const { owner, incomingSession: nextSession } = args
+  if (
+    owner.process ||
+    owner.ended ||
+    !nextSession ||
+    owner.session === undefined ||
+    nextSession === owner.session ||
+    owner.agent !== args.incomingAgent ||
+    args.separateAdmission ||
+    (args.remote && args.incomingProcess && !args.incomingFallback)
+  ) {
+    return undefined
+  }
+  const continuesOwned = args.continuesOwnerSession && args.replacedSession === owner.session
+  const returnsToPrior =
+    Boolean(owner.priorSessions?.includes(nextSession)) && isMainSessionPriorOwnerReturn(args)
+  return continuesOwned || returnsToPrior ? withRotatedOwnedSession(owner, nextSession) : undefined
 }
