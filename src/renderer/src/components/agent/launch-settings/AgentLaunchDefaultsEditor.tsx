@@ -73,10 +73,7 @@ export function AgentCommandOverrideInput({
             if (event.key === 'Escape') {
               event.preventDefault()
               // Why: blur() runs onBlur at once; without the flush it saves the edit.
-              // A pending save has no edit to cancel, and draftSeed is still the old command.
-              if (!pending) {
-                flushSync(() => setCmdDraft(draftSeed))
-              }
+              flushSync(() => setCmdDraft(draftSeed))
               event.currentTarget.blur()
             }
           }}

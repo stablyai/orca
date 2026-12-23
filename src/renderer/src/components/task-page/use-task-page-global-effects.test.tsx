@@ -31,7 +31,7 @@ function renderFields(): void {
   render(
     <TasksEscapeOwner>
       <ProjectDateCell value="2026-01-10" editable label="Due" onCommit={onCommit} />
-      <ProjectTextCell value="Old" editable placeholder="Add" onCommit={onCommit} />
+      <ProjectTextCell value="Old" editable label="Title" placeholder="Add" onCommit={onCommit} />
       <ProjectViewToolbar
         tableState={
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the toolbar reads only these fields without a table.
