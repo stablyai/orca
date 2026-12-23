@@ -99,6 +99,23 @@ it('searches every folder named in the include, at any depth, and matches nothin
   ])
 })
 
+it('applies a typed (NFC) include or exclude to a folder name stored decomposed (NFD)', async () => {
+  const folder = 'café'
+  mkdirSync(join(root, folder))
+  writeFileSync(join(root, folder, 'menu.txt'), 'a = 1;\n')
+  const files = async (includePattern?: string, excludePattern?: string) =>
+    (
+      await runBundledRipgrepTextSearch({
+        options: { query: '1;$', rootPath: root, useRegex: true, includePattern, excludePattern },
+        rootPath: root,
+        resultRootPath: root,
+        onSpawn: () => () => undefined
+      })
+    ).files.map((file) => file.relativePath.normalize('NFC'))
+  expect(await files('café')).toEqual(['café/menu.txt'])
+  expect(await files(undefined, 'café')).toEqual(['unix.txt', 'win.txt'])
+})
+
 it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
   'skips unreadable files and folders but still fails for an unreadable root or a bad regex',
   async () => {
