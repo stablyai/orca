@@ -33,6 +33,18 @@ import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 import { holdPassiveRestoreOfStoppedWslDistro } from '../wsl/daemon-wsl-passive-restore-hold'
 import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 
+function isolatesHistory(
+  opts: PtySpawnOptions,
+  wslDistro: string | undefined
+): opts is PtySpawnOptions & { worktreeId: string } {
+  return (
+    opts.attachOnly !== true &&
+    Boolean(opts.worktreeId) &&
+    opts.historyIsolationEnabled === true &&
+    (process.platform !== 'win32' || Boolean(wslDistro))
+  )
+}
+
 export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
   // Checked again in doSpawn: retirement can close admission while spawn awaits.
   private assertSpawnAdmission(): void {
@@ -78,23 +90,15 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     }
   }
 
-  protected withHistoryIsolation(opts: PtySpawnOptions): PtySpawnOptions {
-    const wslContext = resolveWslSessionContext({
-      cwd: opts.cwd,
-      sessionId: opts.sessionId,
-      shellOverride: opts.shellOverride,
-      terminalWindowsWslDistro: opts.terminalWindowsWslDistro
-    })
-    if (
-      opts.attachOnly === true ||
-      !opts.worktreeId ||
-      opts.historyIsolationEnabled !== true ||
-      (process.platform === 'win32' && !wslContext)
-    ) {
+  private withHistoryIsolation(
+    opts: PtySpawnOptions,
+    wslDistro: string | undefined
+  ): PtySpawnOptions {
+    if (!isolatesHistory(opts, wslDistro)) {
       return opts
     }
     const env = { ...opts.env }
-    const preferredShell = wslContext
+    const preferredShell = wslDistro
       ? 'bash'
       : opts.shellOverride || env.SHELL || process.env.SHELL || '/bin/zsh'
     const shellPath = resolveUnixShellPath(preferredShell)
@@ -104,11 +108,11 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
       shellPath,
       opts.cwd ?? resolveSafePtyDefaultCwd()
     ] as const
-    const result = wslContext
-      ? injectHistoryEnv(...historyArgs, { wslDistro: wslContext.distro })
+    const result = wslDistro
+      ? injectHistoryEnv(...historyArgs, { wslDistro })
       : injectHistoryEnv(...historyArgs)
-    if (wslContext) {
-      injectWslFishHistoryEnv(env, opts.worktreeId, wslContext.distro)
+    if (wslDistro) {
+      injectWslFishHistoryEnv(env, opts.worktreeId, wslDistro)
       addWslEnvKeys(env, ['HISTFILE', 'fish_history'])
     }
     logHistoryInjection(opts.worktreeId, result)
@@ -221,8 +225,7 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
       ? undefined
       : await this.historyReader?.probeRestorableHistoryAsync(sessionId)
     const hasRestorableHistory = historyProbe !== undefined && historyProbe.status !== 'none'
-    const mayReattach =
-      !minted && !attachOnly && opts.isNewSession !== true && opts.historyIsolationEnabled === true
+    const mayReattach = !minted && opts.isNewSession !== true && isolatesHistory(opts, wslDistro)
     const isRunning =
       (hasRestorableHistory || mayReattach) && (await this.getAppliedSize(sessionId)) !== null
     if (hasRestorableHistory) {
@@ -241,7 +244,7 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     let effectiveRows = restoreInfo?.rows ?? opts.rows
 
     // A running shell keeps the history file it started with; only a new one needs the file checks.
-    const launchOpts = isRunning ? opts : this.withHistoryIsolation(opts)
+    const launchOpts = isRunning ? opts : this.withHistoryIsolation(opts, wslDistro)
     const barrier = resolveDaemonPtyStartupBarrier(launchOpts, wslDistro, resolveUnixShellPath)
     const context: DaemonPtySpawnContext = {
       opts: barrier.opts,

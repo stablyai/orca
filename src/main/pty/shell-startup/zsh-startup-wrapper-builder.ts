@@ -152,14 +152,20 @@ ${joinBlocks([
   ),
   `  if [[ -n "\${_orca_histfile:-}" && "\${HISTFILE:-}" != "$_orca_histfile" ]]; then
     # Before this hook, zsh loaded the file that the startup files named (macOS /etc/zshrc).
-    if [[ -o share_history ]]; then
-      # share_history imports HISTFILE by its position in the last file; a new list makes it read ours once.
-      local _orca_startup_histfile="\${HISTFILE:-}" _orca_histsize="$HISTSIZE" _orca_savehist="$SAVEHIST"
+    if [[ -o share_history && -r "$_orca_histfile" ]]; then
+      # Only fc -p records where share_history's next import starts, or it would list this file again.
+      local _orca_startup_histfile="\${HISTFILE:-}" _orca_histsize="$HISTSIZE"
       HISTFILE=""
-      builtin fc -p
-      HISTSIZE="$_orca_histsize" SAVEHIST="$_orca_savehist"
+      builtin fc -p "$_orca_histfile" 1 "$SAVEHIST"
+      # A list holds at least one entry: fc -p leaves this file's last, older than the rest and evicted below.
+      local _orca_first_event="\${(k)history}"
+      HISTSIZE="$_orca_histsize"
       [[ ! -r "$_orca_startup_histfile" ]] || builtin fc -R "$_orca_startup_histfile"
-      HISTFILE="$_orca_histfile"
+      builtin fc -R
+      if (( \${+history[\${_orca_first_event:-0}]} )); then
+        HISTSIZE=$(( \${#history} - 1 ))
+        HISTSIZE="$_orca_histsize"
+      fi
     else
       HISTFILE="$_orca_histfile"
       [[ ! -r "$HISTFILE" ]] || builtin fc -R
