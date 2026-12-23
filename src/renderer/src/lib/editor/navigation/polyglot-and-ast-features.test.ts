@@ -452,6 +452,23 @@ describe('Co-worker review regression invariants', () => {
     ])
   })
 
+  it('lists C++ concepts and namespace aliases in the outline', async () => {
+    const cppSrc = [
+      'namespace fs = std::filesystem;',
+      'template <typename T>',
+      'concept Numeric = requires(T t) { t + t; };',
+      ''
+    ].join('\n')
+    const symbols = await findAllDefinitionsInText('cpp', cppSrc)
+    expect(symbols.map((s) => `${s.line}:${s.name}:${s.kind}`)).toEqual([
+      '1:fs:module',
+      '3:Numeric:type'
+    ])
+    expect(await findDefinitionsInText('cpp', cppSrc, 'Numeric')).toEqual([
+      { line: 3, column: 9, endLine: 3, endColumn: 16 }
+    ])
+  })
+
   it('lists and resolves Ruby classes and modules declared with a namespace path', async () => {
     const rbSrc = [
       'class Admin::UsersController < ApplicationController',
@@ -590,6 +607,26 @@ describe('Co-worker review regression invariants', () => {
     expect(await findDefinitionsInText('csharp', csSrc, 'Closed')).toEqual([
       { line: 3, column: 29, endLine: 3, endColumn: 35 }
     ])
+  })
+
+  it('lists C# block and file-scoped namespaces in the outline only', async () => {
+    const blockSrc = [
+      'namespace Acme.Billing',
+      '{',
+      '  public class Invoice {}',
+      '  namespace Internal { class Ledger {} }',
+      '}',
+      ''
+    ].join('\n')
+    expect(
+      (await findAllDefinitionsInText('csharp', blockSrc)).map((s) => `${s.name}:${s.kind}`)
+    ).toEqual(['Acme.Billing:module', 'Invoice:class', 'Internal:module', 'Ledger:class'])
+    expect(await findDefinitionsInText('csharp', blockSrc, 'Internal')).toEqual([])
+
+    const fileScopedSrc = ['namespace Acme.Api;', '', 'public class Client {}', ''].join('\n')
+    expect(
+      (await findAllDefinitionsInText('csharp', fileScopedSrc)).map((s) => `${s.name}:${s.kind}`)
+    ).toEqual(['Acme.Api:module', 'Client:class'])
   })
 
   it('lists Java, C# and PHP class fields as properties', async () => {
