@@ -13,6 +13,7 @@ import type { UsagePercentageDisplay } from '../agent-usage/display/usage-percen
 import type { StatusBarUsageMode } from '../status-bar/status-bar-usage-mode'
 import type { UsageMachine } from '../agent-usage/display/usage-machine'
 import type { StatusBarUsageFormat } from '../status-bar/status-bar-usage-format'
+import type { StatusBarUsageWindowOverrides } from '../status-bar/status-bar-usage-window-preference'
 import type { PersistedTrustedOrcaHooks } from '../workspace-setup/orca-yaml-hook-types'
 import type { CustomPet } from '../pets/pet-types'
 import type {
@@ -206,6 +207,8 @@ export type PersistedUIState = {
   usageMachine?: UsageMachine
   /** User template for footer usage text; empty template keeps the built-in rendering. */
   statusBarUsageFormat?: StatusBarUsageFormat
+  /** Per-provider status bar/roster quota window pins; absent providers follow built-in selection. */
+  statusBarUsageWindowOverrides?: StatusBarUsageWindowOverrides
   dismissedUpdateVersion: string | null
   /** Sign-out event id (or legacy app version) for which the sign-out notice was seen or dismissed. */
   dismissedUnexpectedSignoutVersion?: string | null

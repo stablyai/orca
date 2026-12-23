@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getStatusBarUsageSections } from './status-bar-usage-sections'
 
@@ -38,4 +38,62 @@ it('keeps the shared fixed-window label when a verbose reset timestamp is invali
   const frenchWeek = (_key: string, fallback: string): string =>
     fallback === 'wk' ? 'sem.' : fallback
   expect(getStatusBarUsageSections(usage, 'verbose', frenchWeek)[0]?.label).toBe('wk')
+})
+
+describe('getStatusBarUsageSections window pins', () => {
+  const claude: ProviderRateLimits = {
+    provider: 'claude',
+    status: 'ok',
+    session: { usedPercent: 20, windowMinutes: 300, resetsAt: null, resetDescription: null },
+    weekly: { usedPercent: 80, windowMinutes: 10_080, resetsAt: null, resetDescription: null },
+    fableWeekly: null,
+    monthly: null,
+    updatedAt: 1,
+    error: null
+  }
+
+  it('keeps auto output identical and pins a specific window in both modes', () => {
+    expect(
+      getStatusBarUsageSections(claude, 'verbose', undefined, undefined, true, 'auto')
+    ).toEqual(getStatusBarUsageSections(claude, 'verbose'))
+    const pinnedVerbose = getStatusBarUsageSections(
+      claude,
+      'verbose',
+      undefined,
+      undefined,
+      true,
+      'weekly'
+    )
+    expect(pinnedVerbose.map((s) => [s.window.usedPercent, s.label])).toEqual([[80, 'wk']])
+    const pinnedCompact = getStatusBarUsageSections(
+      claude,
+      'compact',
+      undefined,
+      undefined,
+      true,
+      'session'
+    )
+    expect(pinnedCompact.map((s) => [s.window.usedPercent, s.label])).toEqual([[20, '']])
+  })
+
+  it('falls back to built-in sections when the pinned window or pool is absent', () => {
+    const monthlyPinMissing = getStatusBarUsageSections(
+      claude,
+      'verbose',
+      undefined,
+      undefined,
+      true,
+      'monthly'
+    )
+    expect(monthlyPinMissing.map((s) => s.window.usedPercent)).toEqual([20, 80])
+    const bucketPinMissing = getStatusBarUsageSections(
+      claude,
+      'verbose',
+      undefined,
+      undefined,
+      true,
+      'bucket:no-such-model'
+    )
+    expect(bucketPinMissing.map((s) => s.window.usedPercent)).toEqual([20, 80])
+  })
 })

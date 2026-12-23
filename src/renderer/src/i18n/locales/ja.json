@@ -6958,6 +6958,12 @@
             "localActive": "ローカル · アクティブ",
             "localBadge": "ローカル",
             "noMachines": "一致するマシンがありません"
+          },
+          "UsageWindowSelector": {
+            "auto": "自動",
+            "menuLabel": "ステータスバーの期間",
+            "session": "5 時間枠",
+            "weekly": "週間枠"
           }
         }
       },
@@ -15819,6 +15825,9 @@
           "repoCustomArgs": "リポジトリのカスタム引数",
           "repoCustomPrompt": "リポジトリのカスタムプロンプト",
           "usingGlobalSettings": "グローバル設定を使用中"
+        },
+        "StatusBarWindowSelect": {
+          "ariaLabel": "{{agent}} のステータスバー期間"
         }
       },
       "right": {

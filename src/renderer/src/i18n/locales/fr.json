@@ -7761,6 +7761,12 @@
             "localActive": "Locale · Active",
             "localBadge": "Locale",
             "noMachines": "Aucune machine correspondante"
+          },
+          "UsageWindowSelector": {
+            "auto": "Auto",
+            "menuLabel": "Fenêtre de la barre d’état",
+            "session": "Fenêtre de 5 h",
+            "weekly": "Fenêtre hebdomadaire"
           }
         }
       },
@@ -16716,6 +16722,9 @@
           "repoCustomArgs": "Arguments personnalisés du dépôt",
           "repoCustomPrompt": "Prompt personnalisé du dépôt",
           "usingGlobalSettings": "Utilisation des paramètres globaux"
+        },
+        "StatusBarWindowSelect": {
+          "ariaLabel": "Fenêtre de la barre d’état de {{agent}}"
         }
       },
       "right": {

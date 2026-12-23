@@ -6958,6 +6958,12 @@
             "localActive": "로컬 · 활성",
             "localBadge": "로컬",
             "noMachines": "일치하는 컴퓨터 없음"
+          },
+          "UsageWindowSelector": {
+            "auto": "자동",
+            "menuLabel": "상태 표시줄 기간",
+            "session": "5시간 창",
+            "weekly": "주간 창"
           }
         }
       },
@@ -15819,6 +15825,9 @@
           "repoCustomArgs": "저장소 사용자 지정 인수",
           "repoCustomPrompt": "저장소 사용자 지정 프롬프트",
           "usingGlobalSettings": "전역 설정 사용 중"
+        },
+        "StatusBarWindowSelect": {
+          "ariaLabel": "{{agent}} 상태 표시줄 기간"
         }
       },
       "right": {

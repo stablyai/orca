@@ -8105,6 +8105,12 @@
             "localActive": "Local · Active",
             "localBadge": "Local",
             "noMachines": "No matching machines"
+          },
+          "UsageWindowSelector": {
+            "auto": "Auto",
+            "menuLabel": "Status bar window",
+            "session": "5h window",
+            "weekly": "Weekly window"
           }
         }
       },
@@ -16970,6 +16976,9 @@
           "noArgs": "No args",
           "repoCustomArgs": "Repository custom args",
           "globalCustomArgs": "Global custom args"
+        },
+        "StatusBarWindowSelect": {
+          "ariaLabel": "{{agent}} status bar window"
         }
       },
       "right": {

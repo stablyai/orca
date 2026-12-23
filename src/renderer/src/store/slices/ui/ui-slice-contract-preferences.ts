@@ -1,6 +1,7 @@
 import type { SidebarSection } from '../../../../../shared/sidebar-section-order'
 import type { RetainedUpdateTarget } from './retained-update-target'
 import type { StatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
+import type { StatusBarUsageWindowOverrides } from '../../../../../shared/status-bar/status-bar-usage-window-preference'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import type { BrowserDevToolsDockLayout } from '../../../../../shared/browser/devtools/browser-devtools-dock'
 import type {
@@ -172,6 +173,8 @@ export type UISlicePreferences = {
   setUsageMachine: (machine: UsageMachine) => void
   statusBarUsageFormat: StatusBarUsageFormat
   setStatusBarUsageFormat: (format: StatusBarUsageFormat) => void
+  statusBarUsageWindowOverrides: StatusBarUsageWindowOverrides
+  setStatusBarUsageWindowOverrides: (overrides: StatusBarUsageWindowOverrides) => void
 }
 
 export type UISliceSurfaces = {

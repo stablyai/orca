@@ -7105,6 +7105,12 @@
             "localActive": "Local · Activa",
             "localBadge": "Local",
             "noMachines": "No hay máquinas coincidentes"
+          },
+          "UsageWindowSelector": {
+            "auto": "Automático",
+            "menuLabel": "Ventana de la barra de estado",
+            "session": "Ventana de 5 h",
+            "weekly": "Ventana semanal"
           }
         }
       },
@@ -16060,6 +16066,9 @@
           "repoCustomArgs": "Argumentos personalizados del repositorio",
           "repoCustomPrompt": "Prompt personalizado del repositorio",
           "usingGlobalSettings": "Usando la configuración global"
+        },
+        "StatusBarWindowSelect": {
+          "ariaLabel": "Ventana de la barra de estado de {{agent}}"
         }
       },
       "right": {

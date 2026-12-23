@@ -8050,6 +8050,12 @@
             "localActive": "Lokal · Aktiv",
             "localBadge": "Lokal",
             "noMachines": "Keine passenden Rechner"
+          },
+          "UsageWindowSelector": {
+            "auto": "Auto",
+            "menuLabel": "Statusleisten-Fenster",
+            "session": "5-Std.-Fenster",
+            "weekly": "Wöchentliches Fenster"
           }
         }
       },
@@ -16911,6 +16917,9 @@
           "repoCustomArgs": "Benutzerdefinierte Repository-Argumente",
           "repoCustomPrompt": "Benutzerdefinierter Repository-Prompt",
           "usingGlobalSettings": "Globale Einstellungen werden verwendet"
+        },
+        "StatusBarWindowSelect": {
+          "ariaLabel": "Statusleisten-Fenster für {{agent}}"
         }
       },
       "right": {

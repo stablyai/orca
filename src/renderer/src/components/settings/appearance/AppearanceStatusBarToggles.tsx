@@ -2,7 +2,11 @@ import type React from 'react'
 import type { StatusBarItem } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
-import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import { Switch } from '../../ui/switch'
+import { useId } from 'react'
+import { isStatusBarUsageWindowProvider } from '../../../../../shared/status-bar/status-bar-usage-window-preference'
+import { StatusBarWindowSelect } from './StatusBarWindowSelect'
 
 type StatusBarToggleEntry = {
   id: StatusBarItem
@@ -54,25 +58,67 @@ export function AppearanceStatusBarToggles({
 }): React.JSX.Element {
   return (
     <>
-      {toggles.map((toggle) => (
-        <SearchableSetting
-          key={toggle.id}
-          title={toggle.title}
-          description={toggle.description}
-          keywords={toggle.keywords}
-        >
-          <SettingsSwitchRow
-            label={toggle.title}
-            description={toggle.toggleDescription}
-            checked={statusBarItems.includes(toggle.id)}
-            onChange={() => {
-              recordStatusBarToggleInteraction(toggle.id, recordFeatureInteraction)
-              toggleStatusBarItem(toggle.id)
-            }}
-            ariaLabel={toggle.title}
-          />
-        </SearchableSetting>
-      ))}
+      {toggles.map((toggle) => {
+        const onToggle = (): void => {
+          recordStatusBarToggleInteraction(toggle.id, recordFeatureInteraction)
+          toggleStatusBarItem(toggle.id)
+        }
+        return (
+          <SearchableSetting
+            key={toggle.id}
+            title={toggle.title}
+            description={toggle.description}
+            keywords={toggle.keywords}
+          >
+            {isStatusBarUsageWindowProvider(toggle.id) ? (
+              <UsageStatusBarToggleRow
+                title={toggle.title}
+                description={toggle.toggleDescription}
+                checked={statusBarItems.includes(toggle.id)}
+                onToggle={onToggle}
+                item={toggle.id}
+              />
+            ) : (
+              <SettingsSwitchRow
+                label={toggle.title}
+                description={toggle.toggleDescription}
+                checked={statusBarItems.includes(toggle.id)}
+                onChange={onToggle}
+                ariaLabel={toggle.title}
+              />
+            )}
+          </SearchableSetting>
+        )
+      })}
     </>
+  )
+}
+
+function UsageStatusBarToggleRow({
+  item,
+  title,
+  description,
+  checked,
+  onToggle
+}: {
+  item: StatusBarItem
+  title: string
+  description: string
+  checked: boolean
+  onToggle: () => void
+}): React.JSX.Element {
+  const switchId = useId()
+  return (
+    <SettingsRow
+      label={title}
+      htmlFor={switchId}
+      description={description}
+      control={
+        <div className="flex items-center gap-2">
+          <StatusBarWindowSelect item={item} />
+          <Switch id={switchId} checked={checked} onCheckedChange={onToggle} aria-label={title} />
+        </div>
+      }
+    />
   )
 }

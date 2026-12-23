@@ -4,6 +4,7 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { formatBalanceOnlyLabel } from './format-compact-extra-usage'
 import {
+  shortUsageLabel,
   getTopScopedSection,
   getUrgentScopedSection,
   getUsageHeadlineSection,
@@ -16,6 +17,9 @@ import {
 } from './usage-reset-caption'
 import { isSpendWithoutLimit } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { getStatusBarUsageWindowPreference } from '../../../../../shared/status-bar/status-bar-usage-window-preference'
+import { getPinnedUsageSection } from '../composition/status-bar-usage-sections'
 import { formatBareUsagePercentage, formatScopedUsageTitle } from './usage-percentage-label'
 import { getUsageHealthTone } from './usage-health-tone'
 import { UsageBar, UsageValue } from './usage-meter'
@@ -60,7 +64,16 @@ export function UsageRosterRowSummary({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const headline = getUsageHeadlineSection(p, t)
+  const windowPreference = useAppStoreKey('statusBarUsageWindowOverrides', (overrides) =>
+    getStatusBarUsageWindowPreference(overrides, p.provider)
+  )
+  const pinned = getPinnedUsageSection(p, windowPreference, t)
+  const headline = pinned
+    ? {
+        window: pinned.window,
+        label: pinned.label || shortUsageLabel(p, pinned, false, t)
+      }
+    : getUsageHeadlineSection(p, t)
   const showSpend = isSpendWithoutLimit(p.extraUsage)
   if (!headline && (p.prepaidBalance || showSpend)) {
     const scoped = showSpend ? getTopScopedSection(p, t) : null
@@ -101,11 +114,13 @@ export function UsageRosterRowSummary({
   const poolLabel = formatSummaryPoolGroupLabel(p, headline.window)
   const headlineUrgent = getUsageHealthTone(headline.window.usedPercent) === 'urgent'
   // Show Antigravity's secondary pool whenever either pool is urgent; other providers keep reset when primary is urgent.
-  const scoped = headlineUrgent
-    ? p.provider === 'antigravity'
-      ? getTopScopedSection(p, t)
-      : null
-    : getUrgentScopedSection(p, t)
+  const scoped = pinned
+    ? null
+    : headlineUrgent
+      ? p.provider === 'antigravity'
+        ? getTopScopedSection(p, t)
+        : null
+      : getUrgentScopedSection(p, t)
   // Why: a window blocked by a spent one frees nothing at its own reset; name the blocker's.
   const blocker = getBlockedUsageWindows(p).get(headline.window)
   const resetsAt = validResetAt((blocker ?? headline.window).resetsAt)
@@ -146,6 +161,8 @@ export function UsageRosterRowSummary({
         <span className="max-w-24 truncate text-2xs text-muted-foreground" title={poolLabel}>
           {poolLabel}
         </span>
+      ) : pinned && headline.label ? (
+        <span className="text-2xs text-muted-foreground">{headline.label}</span>
       ) : null}
       <UsageBar
         usedPercent={headline.window.usedPercent}

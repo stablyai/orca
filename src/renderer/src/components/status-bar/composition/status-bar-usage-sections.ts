@@ -11,7 +11,12 @@ import type { Translate } from '@/i18n/use-translate'
 import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import { formatWindowLabel } from '../../../../../shared/agent-usage/rate-limits/rate-limit-window-label'
 import { formatCompactResetDuration } from '../usage/rate-limit-window-localized-label'
-import { getUsageHeadlineSection, isScopedUsageWindow } from '../usage/usage-headline-sections'
+import {
+  getUsageHeadlineSection,
+  isScopedUsageWindow,
+  shortUsageLabel
+} from '../usage/usage-headline-sections'
+import { resolveStatusBarUsageWindow } from '../../../../../shared/status-bar/status-bar-usage-window-preference'
 import { isGroupedUsagePool } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { clampUsedPercent } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { USAGE_WARNING_PERCENT } from '../usage/usage-health-tone'
@@ -47,6 +52,36 @@ function getHeadlineSections(p: ProviderRateLimits, t: Translate): StatusBarUsag
       labelFirst: isNamedBucket
     }
   ]
+}
+
+/**
+ * Renders a user-pinned window as a single section. Returns null for `auto` or when the pinned
+ * window/pool is absent from this refresh, so callers fall back to built-in selection.
+ */
+export function getPinnedUsageSection(
+  p: ProviderRateLimits,
+  preference: string | null | undefined,
+  t: Translate = translate,
+  mode: StatusBarUsageMode = 'verbose'
+): StatusBarUsageSection | null {
+  const resolved = resolveStatusBarUsageWindow(p, preference)
+  if (!resolved) {
+    return null
+  }
+  const { window } = resolved
+  if (resolved.kind === 'fableWeekly') {
+    return {
+      key: 'pinned:fableWeekly',
+      window,
+      label: t('auto.components.status.bar.StatusBar.a79c64f87e', 'Fable')
+    }
+  }
+  if (resolved.kind === 'bucket') {
+    const label = shortUsageLabel(p, { label: resolved.bucketName ?? '', window }, false, t)
+    return { key: `pinned:${preference}`, window, label, labelFirst: true }
+  }
+  const label = mode === 'compact' ? '' : formatWindowLabel(window.windowMinutes)
+  return { key: `pinned:${preference}`, window, label, labelFirst: false }
 }
 
 function formatSectionWindowLabel(window: RateLimitWindow, t: Translate, now: number): string {
@@ -152,9 +187,17 @@ function getRenderedStatusBarBuckets(
 /** Resets this chip can count down inline in verbose mode, hidden-while-blocked ones included. */
 export function getStatusBarCountdownResetTimestamps(
   p: ProviderRateLimits | null,
-  mode: StatusBarUsageMode
+  mode: StatusBarUsageMode,
+  preference?: string
 ): (number | null | undefined)[] {
-  if (!p || mode !== 'verbose' || p.status === 'idle' || p.status === 'unavailable') {
+  if (!p || p.status === 'idle' || p.status === 'unavailable') {
+    return []
+  }
+  const pinned = getPinnedUsageSection(p, preference)
+  if (pinned) {
+    return [pinned.window.resetsAt]
+  }
+  if (mode !== 'verbose') {
     return []
   }
   if (p.buckets?.length) {
@@ -184,10 +227,15 @@ export function getStatusBarUsageSections(
   mode: StatusBarUsageMode,
   t: Translate = translate,
   now: number = Date.now(),
-  collapseBlocked = true
+  collapseBlocked = true,
+  preference?: string
 ): StatusBarUsageSection[] {
   if (!p || p.status === 'idle' || p.status === 'unavailable') {
     return []
+  }
+  const pinned = getPinnedUsageSection(p, preference, t, mode)
+  if (pinned) {
+    return [pinned]
   }
   if (mode === 'compact') {
     return getHeadlineSections(p, t)

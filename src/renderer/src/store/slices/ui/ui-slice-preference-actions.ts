@@ -2,6 +2,7 @@ import {
   DEFAULT_STATUS_BAR_USAGE_FORMAT,
   normalizeStatusBarUsageFormat
 } from '../../../../../shared/status-bar/status-bar-usage-format'
+import { normalizeStatusBarUsageWindowOverrides } from '../../../../../shared/status-bar/status-bar-usage-window-preference'
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import { normalizeUsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
 import { workspaceHostScopeForVisibleHosts } from '../../../../../shared/workspace-view/workspace-host-visibility'
@@ -292,6 +293,12 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
       const normalized = normalizeStatusBarUsageFormat(format)
       window.api.ui.set({ statusBarUsageFormat: normalized }).catch(console.error)
       set({ statusBarUsageFormat: normalized })
+    },
+    statusBarUsageWindowOverrides: {},
+    setStatusBarUsageWindowOverrides: (overrides) => {
+      const normalized = normalizeStatusBarUsageWindowOverrides(overrides)
+      window.api.ui.set({ statusBarUsageWindowOverrides: normalized }).catch(console.error)
+      set({ statusBarUsageWindowOverrides: normalized })
     },
     usageMachine: null,
     setUsageMachine: (machine) => {

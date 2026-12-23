@@ -8053,6 +8053,12 @@
             "localActive": "Yerel · Etkin",
             "localBadge": "Yerel",
             "noMachines": "Eşleşen makine yok"
+          },
+          "UsageWindowSelector": {
+            "auto": "Otomatik",
+            "menuLabel": "Durum çubuğu penceresi",
+            "session": "5 saatlik pencere",
+            "weekly": "Haftalık pencere"
           }
         }
       },
@@ -16914,6 +16920,9 @@
           "repoCustomArgs": "Depo özel argümanları",
           "repoCustomPrompt": "Depo özel istemi",
           "usingGlobalSettings": "Genel ayarlar kullanılıyor"
+        },
+        "StatusBarWindowSelect": {
+          "ariaLabel": "{{agent}} durum çubuğu penceresi"
         }
       },
       "right": {

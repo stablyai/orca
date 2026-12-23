@@ -8080,6 +8080,12 @@
             "localActive": "本機 · 目前",
             "localBadge": "本機",
             "noMachines": "無符合的電腦"
+          },
+          "UsageWindowSelector": {
+            "auto": "自動",
+            "menuLabel": "狀態列視窗",
+            "session": "5 小時視窗",
+            "weekly": "每週視窗"
           }
         }
       },
@@ -16943,6 +16949,9 @@
           "noArgs": "無參數",
           "repoCustomArgs": "存放庫自訂參數",
           "globalCustomArgs": "全域自訂參數"
+        },
+        "StatusBarWindowSelect": {
+          "ariaLabel": "{{agent}} 狀態列視窗"
         }
       },
       "right": {

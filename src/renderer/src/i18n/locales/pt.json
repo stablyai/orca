@@ -6923,6 +6923,12 @@
             "localActive": "Local · Ativa",
             "localBadge": "Local",
             "noMachines": "Nenhuma máquina correspondente"
+          },
+          "UsageWindowSelector": {
+            "auto": "Automático",
+            "menuLabel": "Janela da barra de status",
+            "session": "Janela de 5 h",
+            "weekly": "Janela semanal"
           }
         }
       },
@@ -13358,6 +13364,9 @@
           "repoCustomArgs": "Argumentos personalizados do repositório",
           "repoCustomPrompt": "Prompt personalizado do repositório",
           "usingGlobalSettings": "Usando configurações globais"
+        },
+        "StatusBarWindowSelect": {
+          "ariaLabel": "Janela da barra de status de {{agent}}"
         }
       },
       "right": {

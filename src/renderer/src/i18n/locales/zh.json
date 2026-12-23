@@ -6960,6 +6960,12 @@
             "localActive": "本机 · 当前",
             "localBadge": "本机",
             "noMachines": "无匹配计算机"
+          },
+          "UsageWindowSelector": {
+            "auto": "自动",
+            "menuLabel": "状态栏窗口",
+            "session": "5 小时窗口",
+            "weekly": "每周窗口"
           }
         }
       },
@@ -15821,6 +15827,9 @@
           "repoCustomArgs": "仓库自定义参数",
           "repoCustomPrompt": "仓库自定义提示词",
           "usingGlobalSettings": "使用全局设置"
+        },
+        "StatusBarWindowSelect": {
+          "ariaLabel": "{{agent}} 状态栏窗口"
         }
       },
       "right": {
