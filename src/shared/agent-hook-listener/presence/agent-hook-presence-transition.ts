@@ -1,8 +1,9 @@
 import type { AgentHookEventPayload } from '../listener-event'
 import {
   hasOwnedAgentSession,
+  isMainSessionPriorOwnerReturn,
   isSameAgentProcess,
-  withOwnedAgentSession
+  transitionProcesslessOwnerSession
 } from '../../agent-status/process/agent-process-presence'
 import { sameAgentStatusTerminalOwner } from '../../agent-status/identity/agent-status-terminal-owner'
 import { hasSeparateHookSessionAdmission, readHookSessionContext } from '../pane-provider-session'
@@ -178,12 +179,14 @@ export function previewHookPresence<T extends AgentHookEventPayload>(
       (incoming.agentPresence?.process &&
         isSameAgentProcess(owner.process, incoming.agentPresence.process)))
   )
-  // A verified process-less continuation or return to an owned session updates the owner for identity checks too.
+  // A verified process-less continuation or main-session return to an owned session updates the owner for identity checks too.
   const effectiveOwner =
     owner &&
     !owner.process &&
+    !owner.suspended &&
     (context.continuesOwnerSession ||
-      hasOwnedAgentSession(owner, context.event.providerSession?.id)) &&
+      (isMainSessionPriorOwnerReturn(context.event) &&
+        hasOwnedAgentSession(owner, context.event.providerSession?.id))) &&
     transitioned?.agentPresence &&
     !transitioned.agentPresence.ended &&
     transitioned.agentPresence.agent === owner.agent &&
@@ -260,27 +263,23 @@ function transitionHookPresence(
         agentPresence: { ...kept, ...incoming.agentPresence, ...(session ? { session } : {}) }
       }
     }
-    // Without a recorded process, only an explicit continuation (e.g. Claude /clear) replacing
-    // an owned session adds a new session; returning to a previously owned session rotates it
-    // back to current while keeping earlier owned sessions in lineage.
-    const replacedSession =
-      continuesFromSession ??
-      (previous?.payload.agentType === owner.agent ? previous.providerSession?.id : undefined)
-    if (
-      !owner.process &&
-      (!incoming.connectionId || !incoming.agentPresence?.process) &&
-      owner.agent === incoming.payload.agentType &&
-      !hasSeparateHookSessionAdmission(owner.agent) &&
-      owner.session !== undefined &&
-      incoming.providerSession?.id &&
-      incoming.providerSession.id !== owner.session &&
-      ((continuesOwnerSession && hasOwnedAgentSession(owner, replacedSession)) ||
-        owner.priorSessions?.includes(incoming.providerSession.id))
-    ) {
-      return {
-        ...incoming,
-        agentPresence: withOwnedAgentSession(owner, incoming.providerSession.id)
-      }
+    const nextOwner = !hasSeparateHookSessionAdmission(owner.agent)
+      ? transitionProcesslessOwnerSession({
+          owner,
+          incomingAgent: incoming.payload.agentType,
+          incomingSession: incoming.providerSession?.id,
+          continuesOwnerSession,
+          replacedSession:
+            continuesFromSession ??
+            (previous?.payload.agentType === owner.agent
+              ? previous.providerSession?.id
+              : undefined),
+          hasRelayedProcess: Boolean(incoming.connectionId && incoming.agentPresence?.process),
+          isMainSessionEvent: isMainSessionPriorOwnerReturn(incoming)
+        })
+      : undefined
+    if (nextOwner) {
+      return { ...incoming, agentPresence: nextOwner }
     }
     // Why: nested agents inherit ORCA_PANE_KEY; their hooks update status, never ownership.
     return incoming.agentPresence === owner ? incoming : { ...incoming, agentPresence: owner }
@@ -305,17 +304,15 @@ function transitionHookPresence(
       ? incoming.providerSession?.id
       : undefined
     : (incoming.agentPresence?.session ?? incoming.providerSession?.id)
-  const { priorSessions, ...basePresence } = incoming.agentPresence ?? {}
+  // Never trust priorSessions claimed on an initial owner row; only desktop transitions or local persistence mint them.
+  const { priorSessions: _priorSessions, ...basePresence } = incoming.agentPresence ?? {}
   return {
     ...incoming,
     agentPresence: {
       ...basePresence,
       agent,
       ...(sender ? { process: sender } : {}),
-      ...(session ? { session } : {}),
-      ...(!sender && !hasSeparateHookSessionAdmission(agent) && session && priorSessions?.length
-        ? { priorSessions }
-        : {})
+      ...(session ? { session } : {})
     }
   }
 }

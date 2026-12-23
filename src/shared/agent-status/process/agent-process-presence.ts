@@ -95,7 +95,10 @@ function readOwnerPriorSessions(
   return bounded.length > 0 ? bounded : undefined
 }
 
-export function readAgentProcessPresence(value: unknown): AgentProcessPresence | undefined {
+export function readAgentProcessPresence(
+  value: unknown,
+  options?: { allowPriorSessions?: boolean }
+): AgentProcessPresence | undefined {
   if (
     !value ||
     typeof value !== 'object' ||
@@ -117,7 +120,10 @@ export function readAgentProcessPresence(value: unknown): AgentProcessPresence |
         ? value.session
         : undefined
   const priorSessions =
-    !process && value.agent !== 'hermes' && value.agent !== 'antigravity'
+    options?.allowPriorSessions === true &&
+    !process &&
+    value.agent !== 'hermes' &&
+    value.agent !== 'antigravity'
       ? readOwnerPriorSessions('priorSessions' in value ? value.priorSessions : undefined, session)
       : undefined
   return {
@@ -152,6 +158,27 @@ export function hasOwnedAgentSession(
   return presence.session === sessionId || (presence.priorSessions?.includes(sessionId) ?? false)
 }
 
+const NON_MAIN_PRIOR_RETURN_EVENTS: ReadonlySet<string> = new Set([
+  'SubagentStart',
+  'SubagentStop',
+  'TeammateIdle',
+  'SessionEnd'
+])
+
+/** Only main-session hooks may rotate a process-less owner back to an earlier owned session. */
+export function isMainSessionPriorOwnerReturn(incoming: {
+  hookEventName?: string
+  toolAgentId?: string
+  teammateName?: string
+}): boolean {
+  return (
+    !incoming.toolAgentId &&
+    !incoming.teammateName &&
+    (incoming.hookEventName === undefined ||
+      !NON_MAIN_PRIOR_RETURN_EVENTS.has(incoming.hookEventName))
+  )
+}
+
 /** Moves a process-less owner to `nextSession` while keeping its earlier owned sessions bounded. */
 export function withOwnedAgentSession(
   owner: AgentProcessPresence,
@@ -170,6 +197,35 @@ export function withOwnedAgentSession(
     session: nextSession,
     ...(prior.length > 0 ? { priorSessions: prior } : {})
   }
+}
+
+/** Advances or rotates a process-less owner across /clear and main-session returns without adopting a process. */
+export function transitionProcesslessOwnerSession(args: {
+  owner: AgentProcessPresence
+  incomingAgent: string | undefined
+  incomingSession: string | undefined
+  continuesOwnerSession: boolean
+  replacedSession: string | undefined
+  hasRelayedProcess: boolean
+  isMainSessionEvent: boolean
+}): AgentProcessPresence | undefined {
+  const { owner, incomingSession } = args
+  if (
+    owner.process ||
+    owner.agent !== args.incomingAgent ||
+    !owner.session ||
+    !incomingSession ||
+    incomingSession === owner.session
+  ) {
+    return undefined
+  }
+  const canContinue =
+    args.continuesOwnerSession &&
+    !args.hasRelayedProcess &&
+    hasOwnedAgentSession(owner, args.replacedSession)
+  const canReturn =
+    args.isMainSessionEvent && (owner.priorSessions?.includes(incomingSession) ?? false)
+  return canContinue || canReturn ? withOwnedAgentSession(owner, incomingSession) : undefined
 }
 
 /** The binding a relay echoed on its proved owner, read only at the relay's ingest boundary. */

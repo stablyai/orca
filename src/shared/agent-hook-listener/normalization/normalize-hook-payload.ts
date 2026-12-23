@@ -160,6 +160,11 @@ export function normalizeHookPayload(
     sessionId: providerSession?.id,
     isReplay: options.isReplay === true
   })
+  const toolAgentId = readFirstString(hookPayloadRecord, ['agent_id', 'agentId'])
+  const teammateName =
+    source === 'claude' && eventName === 'TeammateIdle'
+      ? readString(hookPayloadRecord, 'teammate_name')
+      : undefined
   if (
     processAdmission.refused ||
     isInheritedHookStatus(
@@ -167,6 +172,9 @@ export function normalizeHookPayload(
         paneKey,
         worktreeId,
         connectionId: null,
+        hookEventName: typeof eventName === 'string' ? eventName : undefined,
+        toolAgentId,
+        teammateName,
         providerSession: providerSession ?? undefined,
         statusAdmissionSession,
         ...claudeClear.markers,
@@ -279,11 +287,8 @@ export function normalizeHookPayload(
     grokPromptBoundary: grokActiveTurn ? true : undefined,
     compactTrigger,
     toolUseId: readFirstString(turnOrder.hookPayload, ['tool_use_id', 'toolUseId']),
-    toolAgentId: readFirstString(hookPayloadRecord, ['agent_id', 'agentId']),
-    teammateName:
-      source === 'claude' && eventName === 'TeammateIdle'
-        ? readString(hookPayloadRecord, 'teammate_name')
-        : undefined,
+    toolAgentId,
+    teammateName,
     toolAgentType: readString(hookPayloadRecord, 'agent_type'),
     ...(source === 'claude'
       ? {

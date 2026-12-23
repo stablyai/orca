@@ -145,6 +145,81 @@ describe('previewHookPresence owner session updates', () => {
     expect(continued).not.toHaveProperty('continuesOwnerSession')
     expect(continued).not.toHaveProperty('continuesFromSession')
 
+    // A subagent or teammate event from a prior owned session must never rotate ownership back.
+    const subagentReturn = previewHookPresence(
+      {
+        ...processless({ sessionId: 'S1' }),
+        hookEventName: 'SubagentStop',
+        toolAgentId: 'sub-1'
+      },
+      continued
+    )
+    expect(subagentReturn.transitioned?.agentPresence).toEqual({
+      agent: 'claude',
+      session: 'S2',
+      priorSessions: ['S1']
+    })
+    expect(subagentReturn.owner).toEqual({
+      agent: 'claude',
+      session: 'S2',
+      priorSessions: ['S1']
+    })
+
+    // Returning with an unverified process (rootVerdict = 'unknown') rotates the process-less
+    // owner back to S1 without adopting the unproved process or fallback flag.
+    const unknownVerdictReturn = previewHookPresence(
+      {
+        ...processless({
+          sessionId: 'S1',
+          agentPresence: { agent: 'claude', process: OWNER_PROCESS, sessionOwner: true }
+        }),
+        hookEventName: 'PostToolUse'
+      },
+      continued,
+      true,
+      false,
+      'unknown'
+    )
+    expect(unknownVerdictReturn.transitioned?.agentPresence).toEqual({
+      agent: 'claude',
+      session: 'S1',
+      priorSessions: ['S2']
+    })
+    expect(unknownVerdictReturn.owner).toEqual({
+      agent: 'claude',
+      session: 'S1',
+      priorSessions: ['S2']
+    })
+
+    // A restarted relay forwarding a fallback process for prior owner S1 rotates desktop's
+    // process-less owner to S1 without adopting the unproved fallback process.
+    const restartedRelayFallbackReturn = previewHookPresence(
+      {
+        ...processless({
+          sessionId: 'S1',
+          connectionId: 'wsl:Ubuntu',
+          agentPresence: {
+            agent: 'claude',
+            process: OWNER_PROCESS,
+            session: 'S1',
+            fallback: true
+          }
+        }),
+        hookEventName: 'PostToolUse'
+      },
+      { ...continued, connectionId: 'wsl:Ubuntu' }
+    )
+    expect(restartedRelayFallbackReturn.transitioned?.agentPresence).toEqual({
+      agent: 'claude',
+      session: 'S1',
+      priorSessions: ['S2']
+    })
+    expect(restartedRelayFallbackReturn.owner).toEqual({
+      agent: 'claude',
+      session: 'S1',
+      priorSessions: ['S2']
+    })
+
     // Returning to an earlier owned session rotates it back to current while retaining S2.
     const returnedToS1 = previewHookPresence(processless({ sessionId: 'S1' }), continued)
     expect(returnedToS1.transitioned?.agentPresence).toEqual({
@@ -224,6 +299,17 @@ describe('previewHookPresence owner session updates', () => {
     expect(relayContinued).not.toHaveProperty('continuesOwnerSession')
     expect(relayContinued).not.toHaveProperty('continuesFromSession')
 
+    // Empty-pane initial owner creation never adopts claimed priorSessions from an envelope.
+    const emptyPaneClaim = previewHookPresence(
+      processless({
+        sessionId: 'S2',
+        connectionId: 'wsl:Ubuntu',
+        agentPresence: { agent: 'claude', session: 'S2', priorSessions: ['S-foreign'] }
+      }),
+      undefined
+    ).transitioned!
+    expect(emptyPaneClaim.agentPresence).toEqual({ agent: 'claude', session: 'S2' })
+
     // An owner without a recorded session never matches an unknown replacedSession via undefined === undefined.
     const unsessionedOwner = previewHookPresence(processless({}), undefined).transitioned!
     expect(unsessionedOwner.agentPresence).toEqual({ agent: 'claude' })
@@ -301,12 +387,27 @@ describe('previewHookPresence owner session updates', () => {
   })
 
   it('validates and bounds priorSessions in readAgentProcessPresence', () => {
+    // Default (untrusted remote wire) strips priorSessions unless explicitly opted in for local persistence.
     expect(
       readAgentProcessPresence({
         agent: 'claude',
         session: 'S2',
-        priorSessions: ['S1', 'S2', '', 42, 'S1', 'x'.repeat(257), 'S0']
+        priorSessions: ['S1']
       })
+    ).toEqual({
+      agent: 'claude',
+      session: 'S2'
+    })
+
+    expect(
+      readAgentProcessPresence(
+        {
+          agent: 'claude',
+          session: 'S2',
+          priorSessions: ['S1', 'S2', '', 42, 'S1', 'x'.repeat(257), 'S0']
+        },
+        { allowPriorSessions: true }
+      )
     ).toEqual({
       agent: 'claude',
       session: 'S2',
@@ -315,44 +416,56 @@ describe('previewHookPresence owner session updates', () => {
 
     // Process-bearing and scoped-session owners never retain priorSessions.
     expect(
-      readAgentProcessPresence({
-        agent: 'claude',
-        process: OWNER_PROCESS,
-        session: 'S2',
-        priorSessions: ['S1']
-      })
+      readAgentProcessPresence(
+        {
+          agent: 'claude',
+          process: OWNER_PROCESS,
+          session: 'S2',
+          priorSessions: ['S1']
+        },
+        { allowPriorSessions: true }
+      )
     ).toEqual({
       agent: 'claude',
       process: OWNER_PROCESS,
       session: 'S2'
     })
     expect(
-      readAgentProcessPresence({
-        agent: 'hermes',
-        session: 'S2',
-        priorSessions: ['S1']
-      })
+      readAgentProcessPresence(
+        {
+          agent: 'hermes',
+          session: 'S2',
+          priorSessions: ['S1']
+        },
+        { allowPriorSessions: true }
+      )
     ).toEqual({
       agent: 'hermes',
       session: 'S2'
     })
     expect(
-      readAgentProcessPresence({
-        agent: 'claude',
-        session: '',
-        priorSessions: ['S1']
-      })
+      readAgentProcessPresence(
+        {
+          agent: 'claude',
+          session: '',
+          priorSessions: ['S1']
+        },
+        { allowPriorSessions: true }
+      )
     ).toEqual({
       agent: 'claude'
     })
 
     const many = Array.from({ length: 20 }, (_, index) => `S-${index + 1}`)
     expect(
-      readAgentProcessPresence({
-        agent: 'claude',
-        session: 'S-current',
-        priorSessions: many
-      })?.priorSessions
+      readAgentProcessPresence(
+        {
+          agent: 'claude',
+          session: 'S-current',
+          priorSessions: many
+        },
+        { allowPriorSessions: true }
+      )?.priorSessions
     ).toEqual(many.slice(-16))
   })
 })

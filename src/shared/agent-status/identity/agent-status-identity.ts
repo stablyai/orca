@@ -5,7 +5,6 @@ import {
 import type { AgentStatusState, AgentType } from '../contracts/agent-status-types'
 import {
   hasOtherAgentProcessOwner,
-  hasOwnedAgentSession,
   type AgentProcessIdentity,
   type AgentProcessPresence
 } from '../process/agent-process-presence'
@@ -107,10 +106,10 @@ export function resolveAgentStatusIdentity(args: {
   }
   const owner = args.existing.agentPresence
   if (
-    owner &&
+    owner?.session &&
     !owner.ended &&
     owner.agent === incomingAgentType &&
-    hasOwnedAgentSession(owner, args.incomingSession) &&
+    owner.session === args.incomingSession &&
     !otherProcessOwner
   ) {
     // Why: a child that posted while the owner idled must not silence the owner's own session.

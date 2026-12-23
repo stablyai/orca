@@ -162,7 +162,9 @@ export function sanitizeHydratedEntry(
       ? { paneSleep: readPaneSleep(record.paneSleep) }
       : {}),
     agentPresence: withoutUncheckablePresenceProcess(
-      readAgentProcessPresence(fromSavedAgentPresence(record.agentPresence))
+      readAgentProcessPresence(fromSavedAgentPresence(record.agentPresence), {
+        allowPriorSessions: true
+      })
     ),
     source,
     tabId: typeof tabId === 'string' ? tabId : undefined,
