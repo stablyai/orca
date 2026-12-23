@@ -181,11 +181,13 @@ export async function acquireClaudeSession(
         {
           pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
           // Again after the waits: a team rule can arrive while the launch resolves.
-          prefixArgs: withoutBlockedFullAccessWords(
-            'claude',
-            launch.prefixArgs,
-            launch.configuredProgram
-          ),
+          prefixArgs:
+            launch.prefixArgs &&
+            withoutBlockedFullAccessWords(
+              'claude',
+              [...launch.prefixArgs],
+              launch.configuredProgram
+            ),
           options: launch.options,
           cwd: launch.cwd,
           env: withClaudeConfigDirEnv(launch.env, launch.claudeConfigDir),
