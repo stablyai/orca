@@ -112,3 +112,10 @@ Orca's desktop app converts HEIC/HEIF chat attachments to JPEG with
 the GNU Lesser General Public License v3.0 and ship unmodified in a separate,
 replaceable renderer chunk. The license texts and replacement notes are in
 `resources/licenses/heic-to/` in the source tree and the installed app.
+
+## orca-pet-orca
+
+The Orca pet sprite sheet `resources/orca.webp` is a scaled copy of the art in
+[orca-pet-orca](https://github.com/zdraveski/orca-pet-orca), Copyright (c) 2026
+zdraveski, distributed under the MIT License. The license text is in
+`resources/licenses/orca-pet-orca/LICENSE` in the source tree and the installed app.
