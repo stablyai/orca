@@ -51,7 +51,7 @@ export function botMcpAppUrl(app: Pick<BotMcpApp, 'url' | 'variable'>, value?: s
   return variable ? app.url.replace(`{${variable.key}}`, value || variable.default) : app.url
 }
 
-function parseWebUrl(text: string): URL | null {
+export function parseWebUrl(text: string): URL | null {
   try {
     const url = new URL(text)
     return url.protocol === 'https:' || url.protocol === 'http:' ? url : null
@@ -310,25 +310,6 @@ export const BOT_MCP_APPS: readonly BotMcpApp[] = [
     composio: ['intercom']
   }
 ]
-
-/**
- * Whether a saved URL is the app's own server: one of its sites, whatever the path, so an older or
- * scoped address still counts. An app at a host the user types is known by its path.
- */
-function isBotMcpAppUrl(app: BotMcpApp, saved: URL): boolean {
-  const { variable } = app
-  if (variable && !('choices' in variable)) {
-    return saved.pathname.replace(/\/$/, '').endsWith(new URL(botMcpAppUrl(app)).pathname)
-  }
-  const sites = variable ? variable.choices.map((choice) => choice.value) : [undefined]
-  return sites.some((site) => new URL(botMcpAppUrl(app, site)).origin === saved.origin)
-}
-
-/** The listed app a tool's saved address belongs to; its name on the bot proves nothing. */
-export function botMcpAppAt(url: string): BotMcpApp | null {
-  const saved = parseWebUrl(url)
-  return (saved && BOT_MCP_APPS.find((app) => isBotMcpAppUrl(app, saved))) ?? null
-}
 
 /** The bot's tool for a listed app: the one under the app's own name, else another at its address. */
 export function botToolOfApp<Tool extends { name: string }>(

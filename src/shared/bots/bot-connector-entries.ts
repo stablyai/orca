@@ -20,7 +20,7 @@ import type { BotOwnTool, BotToolProblem } from '../bot-tools'
 import { COMPOSIO_SESSION_MCP_URL, type ComposioConnection } from '../composio/composio-apps'
 import { composioAppName } from '../composio/composio-curated-apps'
 import type { ConnectorGitHubInstallation } from '../connector-bot-github-contract'
-import { botMcpAppAt, type BotMcpApp } from './bot-mcp-apps'
+import { botMcpAppAt } from './bot-mcp-app-match'
 import { botToolAppTitle, botToolSubtitle, isBotUrlTool } from './bot-tool-labels'
 import {
   botConnectorTitles,
@@ -43,7 +43,7 @@ type AppTool = Pick<BotOwnTool, 'name' | 'detail' | 'remote' | 'keyMissing'> & {
 /** One remote tool as an app: `app` when it is one Add to <bot> lists, else added by URL. */
 export type BotToolApp<Tool extends AppTool = BotOwnTool> = {
   tool: Tool
-  app: BotMcpApp | null
+  app: ReturnType<typeof botMcpAppAt>
   /** What the host's check says is wrong, for the bot's current agent; undefined: all is well. */
   problem: BotToolProblem | undefined
 }

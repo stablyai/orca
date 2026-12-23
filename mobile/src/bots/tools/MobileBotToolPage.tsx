@@ -2,7 +2,7 @@
 // sign-in from the phone, Edit, and Remove (asked first: on a phone it is one stray tap away).
 import { useState, type ReactNode } from 'react'
 import { Text } from 'react-native'
-import { botMcpAppAt } from '../../../../src/shared/bots/bot-mcp-apps'
+import { botMcpAppAt } from '../../../../src/shared/bots/bot-mcp-app-match'
 import {
   botToolProblemOwnWords,
   botToolProblemText,

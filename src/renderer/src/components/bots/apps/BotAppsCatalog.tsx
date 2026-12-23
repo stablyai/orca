@@ -134,8 +134,12 @@ export function BotAppsCatalog({
   )
   // Another tool can hold the app's name; the app is then added beside it, as name-2.
   const addMcp = (app: Extract<BotDirectApp, { route: 'mcp' }>): void => {
-    const own = tools.status === 'ready' && 'own' in tools.tools ? tools.tools.own : []
-    const name = freeBotToolName(app.id, new Set(own.map((tool) => tool.name)))
+    const held =
+      tools.status === 'ready' && 'own' in tools.tools
+        ? // The host refuses the owner's own server names too; a plugin's don't clash.
+          [...tools.tools.own, ...tools.tools.inherited.filter((tool) => !tool.plugin)]
+        : []
+    const name = freeBotToolName(app.id, new Set(held.map((tool) => tool.name)))
     setStep({ kind: 'mcp', app, name })
   }
   const webhooksAdded = webhooks !== undefined && state.added(webhooks)
