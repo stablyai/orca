@@ -6,7 +6,7 @@ import type {
   CreateMainWindowOptions,
   MainWindowLoadObserver
 } from '../main-window/main-window-contracts'
-import { quitAttemptCoordinator } from '../quit-attempt-coordinator'
+import { deferFailedLoad } from './defer-failed-load'
 import { mainWindowLoadErrorCode } from './main-window-load-error-code'
 
 // Field recoveries took up to 30.4s; allow 45s before retrying a load with no document.
@@ -15,8 +15,6 @@ export const RENDERER_RECOVERY_LOAD_TIMEOUT_MS = 45_000
 export const RENDERER_RECOVERY_DEV_LOAD_TIMEOUT_MS = 180_000
 // Retry once before handing recovery back to the user.
 const RENDERER_RECOVERY_LOAD_ATTEMPTS = 2
-// Electron can reject the load during teardown before posting render-process-gone.
-const PROCESS_GONE_GRACE_MS = 250
 // Milestones may extend the budget, but cannot postpone the prompt indefinitely.
 const RENDERER_RECOVERY_LOAD_CAP_FACTOR = 2
 
@@ -50,8 +48,8 @@ export type RendererRecoveryReloadWatchdog = {
     cause: RecoveryExhaustionCause,
     lowCommit?: LowCommitOomVerdict
   ) => void
-  /** Only superseded loads use global finish events; normal attempts settle through their own promises so stale events/error pages cannot fake success. */
-  notifyDocumentLoaded: () => void
+  /** False when a stale finish must not cancel renderer recovery. */
+  notifyDocumentLoaded: () => boolean
   /** Restarts the stall budget after a suspend froze the timer mid-load. */
   notifySystemResume: () => void
   clear: () => void
@@ -79,6 +77,7 @@ export type RecoveryPromptSubject = Pick<RecoveryReload, 'details' | 'recentReco
 export function createRendererRecoveryReloadWatchdog(args: {
   /** True when a renderer death has already queued its own recovery, which then owns the next load. */
   isRecoveryPending: () => boolean
+  cancelPendingRecovery: () => void
   isWindowClosing: () => boolean
   mainWindow: BrowserWindow
   opts?: CreateMainWindowOptions
@@ -102,10 +101,10 @@ export function createRendererRecoveryReloadWatchdog(args: {
   let prompt: RecoveryPromptSubject | null = null
   let documentLanded = false
   let timer: ReturnType<typeof setTimeout> | null = null
-  let unregisterQuit: (() => void) | undefined
+  let cancelDeferred: (() => void) | undefined
   const clearTimer = (): void => {
-    unregisterQuit?.()
-    unregisterQuit = undefined
+    cancelDeferred?.()
+    cancelDeferred = undefined
     if (timer) {
       clearTimeout(timer)
       timer = null
@@ -139,7 +138,9 @@ export function createRendererRecoveryReloadWatchdog(args: {
     fail(reload)
   }
 
-  const start = (seed: RecoveryReloadSeed, trigger: RecoveryReloadTrigger): void => {
+  type Trigger = RecoveryReloadTrigger | 'replacement'
+  const start = (seed: RecoveryReloadSeed, trigger: Trigger): void => {
+    clearTimer()
     const issuedAt = Date.now()
     const reload: RecoveryReload = {
       ...seed,
@@ -147,11 +148,15 @@ export function createRendererRecoveryReloadWatchdog(args: {
       capAt: issuedAt + timeoutMs() * RENDERER_RECOVERY_LOAD_CAP_FACTOR,
       milestone: 'none',
       progressedSinceArm: false,
-      superseded: false
+      superseded: trigger === 'replacement'
     }
     inFlight = reload
     latest = reload
     documentLanded = false
+    if (trigger === 'replacement') {
+      armTimer(reload)
+      return
+    }
     // Preserve live PTYs until renderer session restore (#5787).
     opts?.onBeforeRecoveryReload?.(mainWindow.webContents.id, trigger)
     // Only this load's promise distinguishes success from stale events and error pages.
@@ -219,6 +224,9 @@ export function createRendererRecoveryReloadWatchdog(args: {
     if (prompt) {
       return
     }
+    if (cancelDeferred) {
+      clearTimer()
+    }
     prompt = subject
     opts?.onRendererRecoveryExhausted?.({
       details: subject.details,
@@ -247,12 +255,8 @@ export function createRendererRecoveryReloadWatchdog(args: {
   }
 
   const fail = (reload: RecoveryReload, errorCode?: string): void => {
-    // Only the live attempt owns a failure verdict.
-    if (inFlight !== reload) {
-      return
-    }
     // Suppress shutdown verdicts; resume may re-arm the retained attempt.
-    if (stopping()) {
+    if (inFlight !== reload || stopping()) {
       return
     }
     inFlight = null
@@ -270,30 +274,24 @@ export function createRendererRecoveryReloadWatchdog(args: {
       return
     }
     if (errorCode === 'ERR_FAILED' && reload.milestone === 'none') {
-      const decide = (): void => {
-        if (latest !== reload) {
-          return
-        }
+      cancelDeferred = deferFailedLoad(isRecoveryPending, () => {
         clearTimer()
-        if (prompt || mainWindow.isDestroyed() || isSystemSessionEnding()) {
-          return
-        }
-        if (quitAttemptCoordinator.hasActiveAttempt()) {
-          // Let all windows finish clearing their quit flags before resuming this decision.
-          unregisterQuit = quitAttemptCoordinator.registerParticipant({
-            onQuitAttemptAborted: () => queueMicrotask(decide)
-          })
-        } else if (!isRecoveryPending() && !stopping()) {
+        if (!stopping()) {
           recoverFailedLoad(reload)
         }
-      }
-      timer = setTimeout(decide, PROCESS_GONE_GRACE_MS)
-      timer.unref?.()
+      })
       return
     }
     recoverFailedLoad(reload)
   }
 
+  // A rejected load has no pending promise to report ERR_ABORTED for a replacement.
+  const onNavigationStart = (event: Electron.WebContentsDidStartNavigationEventParams): void => {
+    if (cancelDeferred && latest && event.isMainFrame && !event.isSameDocument) {
+      args.cancelPendingRecovery()
+      start({ ...latest, attempt: RENDERER_RECOVERY_LOAD_ATTEMPTS }, 'replacement')
+    }
+  }
   // Commit and DOM-ready distinguish a blank load from a document still loading.
   const observeMilestone = (milestone: RecoveryReloadMilestone) => (): void => {
     if (!inFlight || MILESTONE_RANK[milestone] <= MILESTONE_RANK[inFlight.milestone]) {
@@ -319,6 +317,7 @@ export function createRendererRecoveryReloadWatchdog(args: {
     documentLanded = false
     fail(latest, mainWindowLoadErrorCode(new Error(errorDescription)))
   }
+  rendererWebContents.on('did-start-navigation', onNavigationStart)
   rendererWebContents.on('did-navigate', onDidNavigate)
   rendererWebContents.on('dom-ready', onDomReady)
   rendererWebContents.on('did-fail-load', onDidFailLoad)
@@ -332,6 +331,7 @@ export function createRendererRecoveryReloadWatchdog(args: {
       if (latest?.superseded) {
         settleLoaded(latest)
       }
+      return !cancelDeferred
     },
     // Restore the budget after sleep without rewriting the diagnostic issue time.
     notifySystemResume: () => {
@@ -346,6 +346,7 @@ export function createRendererRecoveryReloadWatchdog(args: {
       latest = null
       prompt = null
       clearTimer()
+      rendererWebContents.off?.('did-start-navigation', onNavigationStart)
       rendererWebContents.off?.('did-navigate', onDidNavigate)
       rendererWebContents.off?.('dom-ready', onDomReady)
       rendererWebContents.off?.('did-fail-load', onDidFailLoad)

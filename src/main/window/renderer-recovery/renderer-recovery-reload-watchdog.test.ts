@@ -10,7 +10,7 @@ vi.mock('electron', async () => {
     app: { isPackaged: true },
     ipcMain: new EventEmitter(),
     BrowserWindow: class extends EventEmitter {
-      webContents = Object.assign(new EventEmitter(), { id: 1 })
+      webContents = Object.assign(new EventEmitter(), { id: 1, getURL: () => 'file:///index.html' })
       isDestroyed() {
         return false
       }
@@ -44,16 +44,12 @@ async function recover(reason: 'launch-failed' | 'crashed') {
     quitAttemptCoordinator.resetForTests()
     vi.useRealTimers()
   })
-  const gone = () =>
-    webContents.emit(
-      'render-process-gone',
-      {},
-      { reason, exitCode: reason === 'launch-failed' ? 18 : 5 }
-    )
+  const details = { reason, exitCode: reason === 'launch-failed' ? 18 : 5 }
+  const gone = () => webContents.emit('render-process-gone', {}, details)
   gone()
   await vi.dynamicImportSettled()
   await vi.advanceTimersByTimeAsync(250)
-  return { loads, outcomes, prompts, gone, lifecycle, state }
+  return { loads, outcomes, prompts, gone, lifecycle, state, webContents }
 }
 
 it.each(['launch-failed', 'crashed'] as const)(
@@ -76,7 +72,6 @@ it('retains the bounded fallback across resume when no death follows', async () 
   loads[0]!.onError!(new Error('ERR_FAILED'))
   lifecycle.notifySystemResume()
   await vi.advanceTimersByTimeAsync(250)
-  loads[0]!.onLoaded!()
   loads[1]!.onError!(new Error('ERR_FAILED'))
   expect(prompts).toEqual([])
   await vi.advanceTimersByTimeAsync(250)
@@ -85,24 +80,19 @@ it('retains the bounded fallback across resume when no death follows', async () 
   expect(vi.getTimerCount()).toBe(0)
 })
 
-it.each(['closed', 'dispose', 'loaded'] as const)(
-  'cancels deferred recovery on %s',
-  async (stop) => {
-    const { loads, prompts, state, lifecycle } = await recover('launch-failed')
-    loads[0]!.onError!(new Error('ERR_FAILED'))
-    if (stop === 'dispose') {
-      lifecycle.dispose()
-    } else if (stop === 'loaded') {
-      loads[0]!.onLoaded!()
-    } else {
-      state[stop] = true
-    }
-    await vi.advanceTimersByTimeAsync(1000)
-    expect(loads).toHaveLength(1)
-    expect(prompts).toEqual([])
-    expect(vi.getTimerCount()).toBe(0)
+it.each(['closed', 'dispose'] as const)('cancels deferred recovery on %s', async (stop) => {
+  const { loads, prompts, state, lifecycle } = await recover('launch-failed')
+  loads[0]!.onError!(new Error('ERR_FAILED'))
+  if (stop === 'dispose') {
+    lifecycle.dispose()
+  } else {
+    state[stop] = true
   }
-)
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(loads).toHaveLength(1)
+  expect(prompts).toEqual([])
+  expect(vi.getTimerCount()).toBe(0)
+})
 
 it('allows only the launch prompt when the last backoff fails', async () => {
   const { loads, prompts, gone } = await recover('launch-failed')
@@ -163,4 +153,54 @@ it('drops deferred recovery when quit completes', async () => {
   expect(loads).toHaveLength(1)
   expect(outcomes).toEqual(['failed'])
   expect(prompts).toEqual([])
+})
+
+it('retains recovery when a quit veto follows the scheduled launch retry', async () => {
+  const { loads, outcomes, prompts, state, gone } = await recover('launch-failed')
+  loads[0]!.onError!(new Error('ERR_FAILED'))
+  await vi.advanceTimersByTimeAsync(20)
+  gone()
+  await vi.advanceTimersByTimeAsync(300)
+  quitAttemptCoordinator.beginAttempt()
+  state.quitting = true
+  await vi.advanceTimersByTimeAsync(1000)
+  state.quitting = false
+  quitAttemptCoordinator.abortAttempt()
+  await vi.advanceTimersByTimeAsync(180000)
+  expect(prompts).toEqual(['reload-stalled'])
+  expect(loads).toHaveLength(2)
+  expect(outcomes).toEqual(['failed', 'timeout'])
+})
+
+it.each([60, 600, 1500])(
+  'does not interrupt an independent navigation finishing at %i ms',
+  async (finish) => {
+    const { loads, prompts, webContents, gone } = await recover('launch-failed')
+    loads[0]!.onError!(new Error('ERR_FAILED'))
+    await vi.advanceTimersByTimeAsync(30)
+    if (finish === 1500) {
+      gone()
+    }
+    const navigation = { isMainFrame: true, isSameDocument: false }
+    webContents.emit('did-start-navigation', navigation, 'file:///index.html', false, true)
+    await vi.advanceTimersByTimeAsync(finish - 30)
+    webContents.emit('did-navigate')
+    webContents.emit('dom-ready')
+    webContents.emit('did-finish-load')
+    await vi.advanceTimersByTimeAsync(180000)
+    expect(loads).toHaveLength(1)
+    expect(prompts).toEqual([])
+    expect(vi.getTimerCount()).toBe(0)
+  }
+)
+
+it('ignores a stale finish after handing the failed load to backoff', async () => {
+  const { loads, gone, webContents } = await recover('launch-failed')
+  loads[0]!.onError!(new Error('ERR_FAILED'))
+  await vi.advanceTimersByTimeAsync(20)
+  gone()
+  await vi.advanceTimersByTimeAsync(300)
+  webContents.emit('did-finish-load')
+  await vi.advanceTimersByTimeAsync(700)
+  expect(loads).toHaveLength(2)
 })
