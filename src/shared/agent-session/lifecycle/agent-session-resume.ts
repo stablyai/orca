@@ -1,6 +1,5 @@
 import type { SleepingAgentLaunchConfig } from './resume/sleeping-agent-launch-config'
-import { readAgentEffortLevel } from '../../agent-launch/choices/agent-effort-level'
-import { readClaudePermissionMode } from './resume/provider-session-live-settings'
+import { normalizeProviderSessionLiveSettings } from './resume/provider-session-live-settings'
 import type { AgentHookSource } from '../../agent-hook-listener/transport/agent-hook-relay'
 import type {
   AgentStatusCacheIdentity,
@@ -17,6 +16,7 @@ export const RESUMABLE_TUI_AGENTS = [
   'qoder',
   'qoder-cn',
   'qwen-code',
+  'gemini',
   'antigravity',
   'opencode',
   'opencode2',
@@ -49,6 +49,8 @@ export type AgentProviderSessionMetadata = {
   transcriptPath?: string
   /** Folder the agent ran in; resume runs there, not the pane's start folder (#16960). */
   cwd?: string
+  /** Antigravity's live concrete model id (e.g. `gemini-helium-low`); `agy --conversation` does not restore it. */
+  model?: string
   /** Claude's live effort level; resume replays it because Claude restores only its saved per-model default. */
   effort?: string
   /** Claude's live permission mode; a resume with no recorded recipe takes its permission from it. */
@@ -184,15 +186,12 @@ export function normalizeAgentProviderSession(raw: unknown): AgentProviderSessio
   // Persisted/relay paths cross trust boundaries too; reject controls as for hook paths.
   const transcriptPath = readPathFromKeys(record, ['transcriptPath'])
   const cwd = readPathFromKeys(record, ['cwd'])
-  const effort = readAgentEffortLevel(record.effort)
-  const permissionMode = readClaudePermissionMode(record.permissionMode)
   return {
     key: record.key,
     id,
     ...(transcriptPath ? { transcriptPath } : {}),
     ...(cwd ? { cwd } : {}),
-    ...(effort ? { effort } : {}),
-    ...(permissionMode ? { permissionMode } : {})
+    ...normalizeProviderSessionLiveSettings(record)
   }
 }
 
@@ -211,6 +210,7 @@ export function extractAgentProviderSession(
       const id = readSessionId(payload, ['session_id'])
       return id ? withTranscriptPath({ key: 'session_id', id }, payload) : null
     }
+    case 'gemini':
     case 'droid':
     // Why: Kimi Code posts a Claude-shaped `session_id` (e.g. session_<uuid>).
     // falls through
@@ -296,6 +296,13 @@ export type SavedResumeDecision = {
   verdict: 'admitted' | 'chat-home' | 'chat-writing' | 'unverifiable'
 }
 
+/** Antigravity terminal opened on its current login because the selected account could not be restored. */
+export type AntigravityTerminalAccountNotice = {
+  selectedAccount?: string
+  actualAccount?: string
+  reason: string
+}
+
 /** Effective facts of a terminal launch; a refused shell carries no rejected agent metadata. */
 export type TerminalLaunchResult = {
   savedResumeDecision?: SavedResumeDecision
@@ -306,6 +313,7 @@ export type TerminalLaunchResult = {
   launchAgent?: TuiAgent
   launchToken?: string
   resumeProviderSession?: AgentProviderSessionMetadata
+  antigravityAccountNotice?: AntigravityTerminalAccountNotice
 }
 
 /** Runtime-only source shared by copies of one saved startup. Never persisted or sent to a host. */
@@ -327,6 +335,11 @@ export function terminalLaunchFacts(result: TerminalLaunchResult): TerminalLaunc
     ...(result.launchConfig ? { launchConfig: result.launchConfig } : {}),
     ...(result.launchAgent ? { launchAgent: result.launchAgent } : {}),
     ...(result.launchToken ? { launchToken: result.launchToken } : {}),
-    ...(result.resumeProviderSession ? { resumeProviderSession: result.resumeProviderSession } : {})
+    ...(result.resumeProviderSession
+      ? { resumeProviderSession: result.resumeProviderSession }
+      : {}),
+    ...(result.antigravityAccountNotice
+      ? { antigravityAccountNotice: result.antigravityAccountNotice }
+      : {})
   }
 }

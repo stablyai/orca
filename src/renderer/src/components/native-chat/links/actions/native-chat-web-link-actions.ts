@@ -13,14 +13,15 @@ import {
   type HttpLinkDestination
 } from '@/lib/browser/navigation/http-link-destinations'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
+import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
+import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
 
 export type NativeChatWebLinkDeps = {
   worktreeId: string
   sourceTabId?: string | null
   sourceOwner: HttpLinkSourceOwner
+  openWebInOwnerWindow?: NativeChatFileLinkContext['openWebInOwnerWindow']
   destinations: HttpLinkActionDestinations
-  /** Orca browser tabs open in the background, so a surface floating over the app stays put. */
-  background?: boolean
   /** Off: a plain click opens the routed destination outright, as it did before actions existed. */
   actionsEnabled: boolean
   plainClickBehavior?: TerminalLinkClickBehavior
@@ -40,18 +41,24 @@ type ChatLinkMouseEvent = Pick<
 
 export function openNativeChatWebLink(
   url: string,
-  deps: Pick<NativeChatWebLinkDeps, 'worktreeId' | 'sourceOwner' | 'sourceTabId' | 'background'>,
+  deps: Pick<
+    NativeChatWebLinkDeps,
+    'worktreeId' | 'sourceOwner' | 'sourceTabId' | 'openWebInOwnerWindow'
+  >,
   destination: HttpLinkDestination | undefined,
   openInSourceGroup = false
 ): void {
+  if (destination === 'orca' && !openInSourceGroup && deps.openWebInOwnerWindow?.(url)) {
+    beginLinkOpenRequest()
+    return
+  }
   openRoutedHttpLink(url, {
     worktreeId: deps.worktreeId,
     ...(deps.sourceTabId ? { sourceTabId: deps.sourceTabId } : {}),
     ...(openInSourceGroup ? { openInSourceGroup: true } : {}),
     sourceOwner: deps.sourceOwner,
     modifierHeld: false,
-    ...(destination ? { forceDestination: destination } : {}),
-    ...(deps.background ? { background: true } : {})
+    ...(destination ? { forceDestination: destination } : {})
   })
 }
 

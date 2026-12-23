@@ -49,7 +49,8 @@ export function nativeChatFileOpenDeps(
     runtimeEnvironmentId: context.runtimeEnvironmentId,
     hostFileOnly: true,
     sourceTabId: context.sourceTabId,
-    onOpenFailure: (failure) => showFileLinkOpenFailureToast(target.absolutePath, failure)
+    onOpenFailure: (failure) => showFileLinkOpenFailureToast(target.absolutePath, failure),
+    ...(context.openInOwnerWindow ? { openInOwnerWindow: context.openInOwnerWindow } : {})
   }
 }
 
@@ -85,27 +86,25 @@ export function nativeChatLinkActions(
   if (route.kind !== 'web' || !/^https?:/i.test(route.url)) {
     return null
   }
-  const routing = resolveNativeChatHttpLinkRouting(
-    useAppStore.getState(),
-    context.worktreeId,
+  const state = useAppStore.getState()
+  const { worktreeId, sourceTabId, openWebInOwnerWindow } =
+    context.resolveWebLinkSource?.(state) ?? context
+  const { sourceOwner, destinations } = resolveNativeChatHttpLinkRouting(
+    state,
+    worktreeId,
     route.url
   )
-  const deps = {
-    worktreeId: context.worktreeId,
-    sourceTabId: context.sourceTabId,
-    sourceOwner: routing.sourceOwner,
-    ...(context.openWebLinksInBackground ? { background: true } : {})
-  }
+  const source = { worktreeId, sourceTabId, sourceOwner, openWebInOwnerWindow }
   return {
     destination: route.url,
     kind: 'url',
     ...buildHttpLinkActions(
-      routing.destinations,
-      (destination) => openNativeChatWebLink(route.url, deps, destination),
+      destinations,
+      (destination) => openNativeChatWebLink(route.url, source, destination),
       {
-        ...deps,
+        ...source,
         url: route.url,
-        openInSourceGroup: () => openNativeChatWebLink(route.url, deps, 'orca', true)
+        openInSourceGroup: () => openNativeChatWebLink(route.url, source, 'orca', true)
       },
       t
     )

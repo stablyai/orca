@@ -66,6 +66,7 @@ function macTerminalHostPaths(appPath) {
     bundle,
     infoPlist: join(contents, 'Info.plist'),
     executable: join(contents, 'MacOS', MAC_TERMINAL_HOST_EXECUTABLE),
+    processQueryBin: join(contents, 'MacOS', 'orca-process-query'),
     icon: join(contents, 'Resources', 'icon.icns'),
     daemon,
     entry: join(daemon, 'out', 'main', 'daemon-entry.js'),
@@ -299,7 +300,15 @@ function assembleMacTerminalHost({ appPath, nodeExecutable, iconPath, info }) {
   const resourcesDir = join(appPath, 'Contents', 'Resources')
   const daemonOut = join(resourcesDir, 'app.asar.unpacked', 'out')
   const nodePty = join(resourcesDir, 'node_modules', 'node-pty')
-  for (const required of [join(daemonOut, 'main', 'daemon-entry.js'), nodePty, nodeExecutable]) {
+  const sourceTerminalHostBin = join(resourcesDir, 'bin', 'orca-terminal-host')
+  const sourceProcessQueryBin = join(appPath, 'Contents', 'MacOS', 'orca-process-query')
+  for (const required of [
+    join(daemonOut, 'main', 'daemon-entry.js'),
+    nodePty,
+    nodeExecutable,
+    sourceTerminalHostBin,
+    sourceProcessQueryBin
+  ]) {
     if (!existsSync(required)) {
       throw new Error(`[macos-terminal-host] missing ${required}`)
     }
@@ -338,12 +347,11 @@ function assembleMacTerminalHost({ appPath, nodeExecutable, iconPath, info }) {
     cpSync(join(nodePty, file), join(paths.nodePty, file), { recursive: true })
   }
   chmodSync(paths.spawnHelper, 0o755)
-  const sourceTerminalHostBin = join(resourcesDir, 'bin', 'orca-terminal-host')
-  if (existsSync(sourceTerminalHostBin)) {
-    mkdirSync(dirname(paths.terminalHostBin), { recursive: true })
-    cpSync(sourceTerminalHostBin, paths.terminalHostBin)
-    chmodSync(paths.terminalHostBin, 0o755)
-  }
+  mkdirSync(dirname(paths.terminalHostBin), { recursive: true })
+  cpSync(sourceTerminalHostBin, paths.terminalHostBin)
+  chmodSync(paths.terminalHostBin, 0o755)
+  cpSync(sourceProcessQueryBin, paths.processQueryBin)
+  chmodSync(paths.processQueryBin, 0o755)
   writePlist(paths.infoPlist, info)
   return paths
 }
@@ -389,9 +397,8 @@ async function buildMacTerminalHost({
   })
   await signCode(paths.ptyNode, {})
   await signCode(paths.spawnHelper, {})
-  if (existsSync(paths.terminalHostBin)) {
-    await signCode(paths.terminalHostBin, {})
-  }
+  await signCode(paths.terminalHostBin, {})
+  await signCode(paths.processQueryBin, {})
   await signCode(paths.bundle, { entitlements: entitlementsPath })
   return paths
 }
@@ -418,13 +425,28 @@ async function verifyMacTerminalHost({ appPath, arch, usageDescriptions, expecte
   const { NODE_RUNTIME_DARWIN_MINIMUM_OS: minimumOs } = await loadNodeRuntimePin()
   const paths = macTerminalHostPaths(appPath)
   const problems = []
-  for (const key of ['executable', 'icon', 'entry', 'outPackageJson', 'ptyNode', 'spawnHelper']) {
+  for (const key of [
+    'executable',
+    'icon',
+    'entry',
+    'outPackageJson',
+    'ptyNode',
+    'spawnHelper',
+    'terminalHostBin',
+    'processQueryBin'
+  ]) {
     if (!existsSync(paths[key])) {
       problems.push(`missing ${paths[key]}`)
     }
   }
   if (problems.length === 0 && (statSync(paths.spawnHelper).mode & 0o111) === 0) {
     problems.push('spawn-helper is not executable')
+  }
+  if (problems.length === 0 && (statSync(paths.terminalHostBin).mode & 0o111) === 0) {
+    problems.push('orca-terminal-host is not executable')
+  }
+  if (problems.length === 0 && (statSync(paths.processQueryBin).mode & 0o111) === 0) {
+    problems.push('orca-process-query is not executable')
   }
   if (problems.length > 0) {
     throw new Error(`[macos-terminal-host] ${problems.join('; ')}`)
@@ -456,11 +478,9 @@ async function verifyMacTerminalHost({ appPath, arch, usageDescriptions, expecte
     paths.executable,
     paths.ptyNode,
     paths.spawnHelper,
-    ...(existsSync(paths.terminalHostBin) ? [paths.terminalHostBin] : [])
+    paths.terminalHostBin,
+    paths.processQueryBin
   ]
-  if (existsSync(paths.terminalHostBin) && (statSync(paths.terminalHostBin).mode & 0o111) === 0) {
-    problems.push('orca-terminal-host is not executable')
-  }
   for (const binary of binariesToVerify) {
     const archs = lipoArchsToNodeArchs(spawnChecked('/usr/bin/lipo', ['-archs', binary]).stdout)
     if (archs.length !== 1 || archs[0] !== arch) {

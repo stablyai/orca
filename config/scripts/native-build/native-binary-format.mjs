@@ -193,12 +193,11 @@ export function verifyNativeBinaryFormat(bufferOrPath, platform, arch, options =
       throw new Error(`Truncated PE section header table for win32/${arch}`)
     }
     const characteristics = buffer.readUInt16LE(peOffset + 22)
-    if (
-      (characteristics & PE_IMAGE_FILE_EXECUTABLE_IMAGE) === 0 ||
-      (characteristics & PE_IMAGE_FILE_DLL) !== 0
-    ) {
+    const expectDll = options.peType === 'dll'
+    const isDll = (characteristics & PE_IMAGE_FILE_DLL) !== 0
+    if ((characteristics & PE_IMAGE_FILE_EXECUTABLE_IMAGE) === 0 || isDll !== expectDll) {
       throw new Error(
-        `Expected PE executable (not DLL) for win32/${arch}, got characteristics 0x${characteristics.toString(16)}`
+        `Expected PE ${expectDll ? 'DLL' : 'executable (not DLL)'} for win32/${arch}, got characteristics 0x${characteristics.toString(16)}`
       )
     }
     for (let i = 0; i < numberOfSections; i += 1) {

@@ -9,15 +9,17 @@ import type { Bot } from '../../shared/bot-types'
 import type { AutomationBotTarget } from '../../shared/automation-bot-target'
 import {
   automationHomeOf,
-  botHomeOfActsFor,
   botHomeOpenable,
   botHomePlaceholderAccount,
   type BotHomeOf
 } from '../../shared/bots/bot-home-of'
 import { createChatOrcaSessionIdResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
+import { chatWorkPerson } from './team-share/chat-work-person'
 
 export type BotConversationActsForSources = {
   getOrchestrationDb: () => OrchestrationDb
+  /** Readers use this: no database yet reads as one with no records, and never creates one. */
+  getExistingOrchestrationDb: () => OrchestrationDb | null
   listAutomationRuns: () => readonly AutomationRun[]
   /** Throws when the automation is gone. */
   showAutomation: (id: string) => Automation
@@ -28,17 +30,20 @@ const isUnknown = (asker: BotRequestAsker) => asker.kind === 'unknown'
 /** `root` is the conversation's /clear root, which its record is keyed by. */
 export function readBotConversationActsFor(
   sources: BotConversationActsForSources,
-  root: string
+  root: string,
+  db = sources.getExistingOrchestrationDb()
 ): BotConversationActsFor | undefined {
-  return readBotConversationActsForMany(sources, [root]).get(root)
+  return readBotConversationActsForMany(sources, [root], db).get(root)
 }
 
 /** Many roots' records in one database read; one without a record is absent. */
 export function readBotConversationActsForMany(
   sources: BotConversationActsForSources,
-  roots: readonly string[]
+  roots: readonly string[],
+  db = sources.getExistingOrchestrationDb()
 ): Map<string, BotConversationActsFor> {
-  const recorded = sources.getOrchestrationDb().listBotConversationActsFor(roots)
+  const recorded =
+    db?.listBotConversationActsFor(roots) ?? new Map<string, BotConversationActsFor>()
   for (const [root, record] of recorded) {
     recorded.set(root, withoutLegacyRunUnknown(sources, root, record))
   }
@@ -74,8 +79,9 @@ function legacyRunAutomationExists(sources: BotConversationActsForSources, root:
   }
 }
 
-/** Whose Home a chat's mail falls back to: the teammate it acts for alone, else the owner. Takes any
- *  session of the chat; the record is keyed by its /clear root. */
+/** Whose Home a chat's mail falls back to: the teammate whose chat it is (`chatWorkPerson`) while
+ *  their share is usable, else the owner. Takes any session of the chat; the record is keyed by its
+ *  /clear root. */
 export function botHomeOfChat(
   sources: BotConversationActsForSources,
   bot: Pick<Bot, 'shares'>,
@@ -86,8 +92,8 @@ export function botHomeOfChat(
 }
 
 /** Whose Home each chat (by /clear root) falls under, in one database read: a teammate's Home row not
- *  made yet is theirs while they may have one; any other chat is the teammate it acts for alone, else
- *  the owner's. */
+ *  made yet is theirs while they may have one; any other chat is the teammate whose chat it is
+ *  (`chatWorkPerson`) while they may have a Home, else the owner's. */
 export function botHomesOfChats(
   sources: BotConversationActsForSources,
   bot: Pick<Bot, 'shares'>,
@@ -97,12 +103,9 @@ export function botHomesOfChats(
   return new Map(
     roots.map((root): [string, BotHomeOf] => {
       const placeholder = botHomePlaceholderAccount(root)
-      if (placeholder !== null) {
-        const of = { accountId: placeholder }
-        return [root, botHomeOpenable(bot, of) ? of : 'owner']
-      }
-      const record = recorded.get(root)
-      return [root, record ? botHomeOfActsFor(bot, record.actsFor) : 'owner']
+      const person =
+        placeholder !== null ? { accountId: placeholder } : chatWorkPerson(recorded.get(root))
+      return [root, botHomeOpenable(bot, person) ? person : 'owner']
     })
   )
 }

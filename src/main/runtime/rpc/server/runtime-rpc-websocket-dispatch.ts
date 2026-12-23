@@ -1,39 +1,39 @@
 import type { WebSocket } from 'ws'
-import {
-  botShareCallerScopeOf,
-  botSharePrincipalOf,
-  callerScopeOf,
-  devicePrincipalOf
-} from './pairing/device-principal'
+import { callerScopeOf, devicePrincipalOf } from './pairing/device-principal'
 import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
 import type { RpcContext, RpcRequest } from '../core'
 import type { DeviceEntry } from './pairing/device-entry'
 import type { WebSocketTransport } from '../transports/websocket/ws-transport'
-import { RuntimeRpcDeviceDispatch } from './runtime-rpc-device-dispatch'
+import { RuntimeRpcShareDispatch } from './runtime-rpc-share-dispatch'
 import type { RpcBinarySender } from '../transports/rpc-binary-sender'
 import { readTerminalStreamFrameId } from '../../../../shared/terminal/stream/terminal-stream-protocol'
 import { MOBILE_RPC_METHOD_ALLOWLIST } from './runtime-rpc-mobile-method-allowlist'
 import { MOBILE_RPC_METHOD_ROUTES } from './runtime-rpc-mobile-method-routing'
 import { isUntaggedTrackerCall, withDefaultScopeServer } from './runtime-rpc-mobile-tracker-methods'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { WorktreeRemove } from '../../../../shared/rpc-contract/workspaces/worktree-params'
 import {
-  routeOwnerDeviceViewRequest,
-  routePeerViewRequest
-} from '../../../bots/team-share/teammate-peer-view-request'
+  relayRuntimeClientCall,
+  runtimeClientRelayCapabilities
+} from './runtime-client-relay-dispatch'
+import { WorktreeRemove } from '../../../../shared/rpc-contract/workspaces/worktree-params'
+import { routeOwnerDeviceViewRequest } from '../../../bots/team-share/teammate-peer-view-request'
 
-export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
+export class RuntimeRpcWebSocketDispatch extends RuntimeRpcShareDispatch {
   // Relay only to configured execution hosts; unreachable targets fail, never run locally. Return null after relay/reply.
   private relayMobileRequest(
     request: RpcRequest,
     rawMessage: string,
-    reply: (response: string) => void,
+    reply: (response: string, method?: string) => void,
     sendBinary: RpcBinarySender,
     socket: AuthenticatedMobileSocket | undefined
   ): RpcRequest | null {
     const { executionHost } = request
     if (executionHost === undefined) {
       return request
+    }
+    const refuse = (code: string, message: string): null => {
+      reply(JSON.stringify(this.buildError(request.id, code, message)))
+      return null
     }
     const target = parseExecutionHostId(typeof executionHost === 'string' ? executionHost : null)
     if (target?.kind === 'local' || target?.kind === 'ssh') {
@@ -50,16 +50,7 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
         }
       } catch (error) {
         // Ambiguous ownership must answer the phone instead of leaving it waiting.
-        reply(
-          JSON.stringify(
-            this.buildError(
-              request.id,
-              'invalid_argument',
-              error instanceof Error ? error.message : String(error)
-            )
-          )
-        )
-        return null
+        return refuse('invalid_argument', error instanceof Error ? error.message : String(error))
       }
     }
     // Phone workspace tags cannot choose routing; only this Mac's table does.
@@ -71,29 +62,11 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
       return local
     }
     if (!target) {
-      reply(
-        JSON.stringify(this.buildError(request.id, 'invalid_argument', 'Invalid executionHost'))
-      )
+      refuse('invalid_argument', 'Invalid executionHost')
     } else if (!socket) {
-      reply(
-        JSON.stringify(
-          this.buildError(
-            request.id,
-            'remote_runtime_unavailable',
-            'Servers are reachable only over an encrypted pairing'
-          )
-        )
-      )
+      refuse('remote_runtime_unavailable', 'Servers are reachable only over an encrypted pairing')
     } else if (!this.mobileDesktopRelay) {
-      reply(
-        JSON.stringify(
-          this.buildError(
-            request.id,
-            'remote_runtime_unavailable',
-            'This computer does not relay to servers'
-          )
-        )
-      )
+      refuse('remote_runtime_unavailable', 'This computer does not relay to servers')
     } else {
       this.mobileDesktopRelay.forward(
         {
@@ -101,9 +74,12 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
           deviceId: socket.device.deviceId,
           deviceToken: socket.device.clientId,
           clientCapabilities: () => socket.clientCapabilities,
-          reply,
+          reply: (response, method) => reply(response, method ?? 'other'),
           sendBinary: (bytes) => {
-            sendBinary(bytes, { compressible: readTerminalStreamFrameId(bytes) !== null })
+            sendBinary(bytes, {
+              compressible: readTerminalStreamFrameId(bytes) !== null,
+              method: 'other'
+            })
           }
         },
         target.environmentId,
@@ -117,7 +93,7 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
   // Why: WebSocket dispatch is streaming (multiple responses) and auths via per-device tokens, not the shared token.
   protected async handleWebSocketMessage(
     rawMessage: string,
-    reply: (response: string) => void,
+    reply: (response: string, method?: string) => void,
     sendBinary: RpcBinarySender,
     wsTransport?: WebSocketTransport,
     ws?: WebSocket,
@@ -155,52 +131,15 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
     }
     const share = authenticatedSocket?.device.botShare
     if (authenticatedSocket && share) {
-      // A share socket is checked against its own store only, and gets none of a pairing's powers.
-      const shareDevice = this.botShareDevices?.resolveAuthenticatedPrincipal(
-        authenticatedSocket.device.deviceId,
+      await this.dispatchForShare(
+        request,
+        rawMessage,
+        reply,
+        sendBinary,
+        ws,
+        authenticatedSocket,
         share
       )
-      if (!shareDevice) {
-        reply(JSON.stringify(this.buildError(request.id, 'unauthorized', 'Invalid device')))
-        return
-      }
-      const callerScope = botShareCallerScopeOf(shareDevice, authenticatedSocket.clientCapabilities)
-      const route = routePeerViewRequest(
-        request,
-        {
-          scope: callerScope,
-          deviceId: shareDevice.deviceId,
-          view: authenticatedSocket.device.teammateView
-        },
-        this.runtime.bots.list()
-      )
-      if (route.kind === 'refused') {
-        reply(JSON.stringify(this.buildError(request.id, 'forbidden', 'unknown_tab_list_person')))
-        return
-      }
-      if (route.kind === 'quiet') {
-        return
-      }
-      const viewed = route.kind === 'view' ? route : null
-      const deviceId = viewed?.deviceId ?? shareDevice.deviceId
-      const admitted = this.stagedReplies.admit(
-        viewed?.request ?? request,
-        rawMessage,
-        deviceId,
-        reply
-      )
-      if (!admitted) {
-        return
-      }
-      await this.dispatchForDevice(admitted.request, reply, sendBinary, ws, authenticatedSocket, {
-        deviceId,
-        parentDeviceId: shareDevice.parentDeviceId,
-        scope: shareDevice.scope,
-        principal: botSharePrincipalOf(shareDevice),
-        callerScope: viewed?.callerScope ?? callerScope,
-        stager: admitted.stager,
-        ...(viewed ? { view: viewed.view } : {})
-      })
       return
     }
     // E2EE already proves channel identity; request fields cannot substitute credentials.
@@ -216,6 +155,9 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
     if (!device) {
       reply(JSON.stringify(this.buildError(request.id, 'unauthorized', 'Invalid device token')))
       return
+    }
+    if (this.accountPhones.refuses(device.accountPhone, request.method)) {
+      return reply(JSON.stringify(this.buildError(request.id, 'phone_pass_required', 'No pass')))
     }
     const principal = devicePrincipalOf(device, token ?? authenticatedSocket?.device.deviceToken)
     // The owner's own device naming a teammate's workspace acts there as his window's view does.
@@ -284,6 +226,20 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
         return
       }
       request = localRequest
+    } else if (device.scope === 'runtime' && request.executionHost !== undefined) {
+      const runHere = await relayRuntimeClientCall(
+        {
+          relay: this.mobileDesktopRelay,
+          clients: this.relayedRuntimeClients,
+          methodPolicy: (method) => this.dispatcher.ensureMethodLoaded(method).catch(() => null),
+          buildError: (id, code, message) => this.buildError(id, code, message)
+        },
+        { request, raw, reply, sendBinary, device, callerScope, authenticatedSocket }
+      )
+      if (!runHere) {
+        return
+      }
+      request = runHere
     }
 
     // Why: bind the device to this socket so ws.on('close') knows which client disconnected.
@@ -302,7 +258,12 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
         scope: device.scope,
         principal,
         callerScope,
-        stager: admitted.stager
+        stager: admitted.stager,
+        connectionCapabilities: runtimeClientRelayCapabilities(
+          device,
+          authenticatedSocket,
+          this.mobileDesktopRelay
+        )
       },
       this.pairedDeviceContext(device, authenticatedSocket, ws)
     )

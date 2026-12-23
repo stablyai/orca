@@ -130,7 +130,10 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
       stream.desktopClaimTail = chainPassiveDesktopResize(
         stream.desktopClaimTail,
         stream.supportsDesktopViewportClaims,
-        () => applyStreamViewport(stream, stream.client!, viewport)
+        () =>
+          isMultiplexStreamAttached(state, stream)
+            ? applyStreamViewport(stream, stream.client!, viewport)
+            : Promise.resolve({ applied: false })
       )
       return
     }
@@ -140,8 +143,12 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         return
       }
       stream.registeredRemoteDesktopDriver = true
-      const claim = () =>
-        runtime.updateRemoteDesktopViewer(
+      const claim = () => {
+        // Unsubscribe can run while an earlier claim is settling. Never re-register a closed viewer.
+        if (!isMultiplexStreamAttached(state, stream)) {
+          return false
+        }
+        return runtime.updateRemoteDesktopViewer(
           stream.ptyId,
           stream.remoteDesktopSubscriptionKey,
           stream.client!.id,
@@ -149,6 +156,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
           viewport.rows,
           true
         )
+      }
       stream.desktopClaimTail = stream.desktopClaimTail.then(claim, claim).catch(() => false)
       return
     }

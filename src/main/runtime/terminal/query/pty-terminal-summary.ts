@@ -34,7 +34,6 @@ import type {
 import { readTerminalTail } from '../output/tail/terminal-tail-read'
 import { readTerminalTailPreview } from '../output/tail/terminal-tail-state'
 import { structuredWorkerTerminalRefusal } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-terminal-refusal'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isLaunchStarting } from '../launch/launch-evidence'
 import { unshownPtyTitle } from './unshown-pty-title'
@@ -267,7 +266,6 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
     context?: TerminalIdentityReadContext
   ): boolean {
     if (
-      !ORCA_LAYOUT_OWNER_IS_MAIN ||
       !record.ptyId ||
       !isTerminalLeafId(record.leafId) ||
       !isValidTerminalTabId(record.tabId) ||

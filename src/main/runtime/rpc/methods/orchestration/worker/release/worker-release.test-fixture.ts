@@ -3,7 +3,6 @@ import path from 'node:path'
 import { expect, vi } from 'vitest'
 import { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { OrcaRuntimeService } from '../../../../../orca-runtime'
-import { mockWorkerWorkspaceStore } from '../../../../../workspaces/lifecycle/worker-workspace-store.test-fixture'
 import { isStreamingMethod, eraseRpcMethods, type RpcContext } from '../../../../core'
 import { ORCHESTRATION_METHODS } from '../../orchestration'
 import { recordWorkerResumeSession } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
@@ -39,12 +38,9 @@ export function deferred<T>(): {
 }
 
 /** A runtime with one coordinator and a worker terminal `term_worker`, its pane and process stubbed. */
-export function createWorkerReleaseFixture(
-  settings?: Parameters<typeof mockWorkerWorkspaceStore>[1]
-) {
+export function createWorkerReleaseFixture() {
   const db = new OrchestrationDb(':memory:')
   const runtime = new OrcaRuntimeService()
-  mockWorkerWorkspaceStore(runtime, settings)
   runtime.setOrchestrationDb(db)
   vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) =>
     handle === 'term_coord' ? coordinatorPaneKey : handle === 'term_worker' ? workerPaneKey : null
@@ -183,6 +179,22 @@ export function createWorkerReleaseFixture(
     vi.mocked(runtime.getOrchestrationDispatchAuthority).mockImplementation(liveAuthority)
   }
 
+  /** The boot stamp the worker's PTY started in, as its terminal row records it. */
+  const workerBoot = (dispatchId: string) => ({
+    read: () =>
+      db.db
+        .prepare(
+          'SELECT process_boot_id FROM worker_terminal_resources WHERE owner_dispatch_id = ?'
+        )
+        .get(dispatchId)?.process_boot_id,
+    set: (stamp: string | null) =>
+      db.db
+        .prepare(
+          'UPDATE worker_terminal_resources SET process_boot_id = ? WHERE owner_dispatch_id = ?'
+        )
+        .run(stamp, dispatchId)
+  })
+
   function saveSession(resourceId: string, sessionId: string): string {
     const transcriptPath = path.join(os.tmpdir(), `${sessionId}.jsonl`)
     recordWorkerResumeSession(db, resourceId, {
@@ -206,6 +218,7 @@ export function createWorkerReleaseFixture(
     loseWorkerTerminal,
     goneAfterSettle,
     terminalBack,
+    workerBoot,
     saveSession
   }
 }

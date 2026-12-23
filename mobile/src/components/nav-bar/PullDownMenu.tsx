@@ -37,18 +37,46 @@ const { menuOpen, menuClose } = MOTION_ROLES
 
 type PullDownMenuGroups = readonly (readonly ActionSheetAction[])[]
 
+type ClosedPullDownMenuItem = Omit<ActionSheetAction, 'onPress' | 'renderIcon'> & {
+  renderedIcon?: ReactNode
+}
+
+type ClosedPullDownMenuSnapshot = {
+  footer: string | null
+  groups: readonly (readonly ClosedPullDownMenuItem[])[]
+}
+
+function freezeMenuGroups(
+  groups: PullDownMenuGroups
+): readonly (readonly ClosedPullDownMenuItem[])[] {
+  return groups.map((group) =>
+    group.map(({ onPress: _onPress, renderIcon, ...display }) =>
+      renderIcon ? { ...display, renderedIcon: renderIcon() } : display
+    )
+  )
+}
+
 type PullDownMenuProps = {
   visible: boolean
   /** The button the menu drops from. */
   anchorRef: RefObject<HostInstance | null>
   /** Groups are separated by a thicker divider, like an iOS menu's sections; a builder runs only while placed. */
   groups: PullDownMenuGroups | (() => PullDownMenuGroups)
+  /** Optional read-only caption below the last group; on a top-anchored menu, late updates never shift rows. */
+  footer?: string | null
   align?: 'end' | 'center'
   onClose: () => void
 }
 
 // The iOS pull-down: a small menu dropping from the button that opened it, instead of a sheet from the bottom.
-export function PullDownMenu({ visible, anchorRef, groups, align, onClose }: PullDownMenuProps) {
+export function PullDownMenu({
+  visible,
+  anchorRef,
+  groups,
+  footer,
+  align,
+  onClose
+}: PullDownMenuProps) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -62,6 +90,12 @@ export function PullDownMenu({ visible, anchorRef, groups, align, onClose }: Pul
     setPresented(true)
   }
   const pendingRef = useRef<(() => void) | null>(null)
+  // The rows the user pressed fade out as they were, without retaining action closures.
+  const [closedOn, setClosedOn] = useState<ClosedPullDownMenuSnapshot | null>(null)
+  if (visible && closedOn) {
+    setClosedOn(null)
+  }
+  const frozen = visible ? null : closedOn
 
   useLayoutEffect(() => {
     if (!visible) {
@@ -80,6 +114,7 @@ export function PullDownMenu({ visible, anchorRef, groups, align, onClose }: Pul
     const timer = setTimeout(() => {
       setPresented(false)
       setPlacement(null)
+      setClosedOn(null)
     }, menuClose.opacityMs)
     return () => clearTimeout(timer)
   }, [presented, visible])
@@ -95,16 +130,15 @@ export function PullDownMenu({ visible, anchorRef, groups, align, onClose }: Pul
     return () => cancelAnimationFrame(frame)
   }, [presented])
 
-  // The rows the user pressed fade out as they were, not rebuilt for what the press changed.
-  const [closedOn, setClosedOn] = useState<PullDownMenuGroups | null>(null)
-  if (visible && closedOn) {
-    setClosedOn(null)
-  }
-  const shown =
-    closedOn ??
-    (!placement ? [] : typeof groups === 'function' ? groups() : groups)
-      .map((group) => group.filter(Boolean))
-      .filter((group) => group.length > 0)
+  const shownFooter = frozen ? frozen.footer : placement ? (footer ?? null) : null
+  const liveGroups =
+    frozen || !placement
+      ? []
+      : (typeof groups === 'function' ? groups() : groups)
+          .map((group) => group.filter(Boolean))
+          .filter((group) => group.length > 0)
+  const shown: readonly (readonly (ActionSheetAction | ClosedPullDownMenuItem)[])[] =
+    frozen?.groups ?? liveGroups
 
   const press = (action: ActionSheetAction) => {
     if (action.closeBeforePress) {
@@ -114,7 +148,7 @@ export function PullDownMenu({ visible, anchorRef, groups, align, onClose }: Pul
     }
     action.onPress()
     if (!action.skipAutoClose) {
-      setClosedOn(shown)
+      setClosedOn({ groups: freezeMenuGroups(liveGroups), footer: shownFooter })
       onClose()
     }
   }
@@ -158,7 +192,7 @@ export function PullDownMenu({ visible, anchorRef, groups, align, onClose }: Pul
                       <Pressable
                         key={action.id ?? action.label}
                         disabled={!visible || action.disabled || action.loading}
-                        onPress={() => press(action)}
+                        onPress={'onPress' in action ? () => press(action) : undefined}
                         accessibilityRole="menuitem"
                         accessibilityLabel={
                           action.status ? `${action.label}, ${action.status}` : action.label
@@ -198,7 +232,9 @@ export function PullDownMenu({ visible, anchorRef, groups, align, onClose }: Pul
                             ) : null}
                             {action.checked ? (
                               <Check size={17} color={tint} strokeWidth={2.2} />
-                            ) : action.renderIcon ? (
+                            ) : 'renderedIcon' in action ? (
+                              action.renderedIcon
+                            ) : 'renderIcon' in action && action.renderIcon ? (
                               action.renderIcon()
                             ) : (
                               Icon && <Icon size={17} color={tint} strokeWidth={2} />
@@ -210,6 +246,13 @@ export function PullDownMenu({ visible, anchorRef, groups, align, onClose }: Pul
                   })}
                 </View>
               ))}
+              {shownFooter ? (
+                <View style={[styles.footer, shown.length > 0 && styles.footerDivider]}>
+                  <Text style={styles.footerText} numberOfLines={1} accessibilityRole="text">
+                    {shownFooter}
+                  </Text>
+                </View>
+              ) : null}
             </ScrollView>
           </View>
         </PullDownMenuPanel>
@@ -294,6 +337,18 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
   groupGap: {
     borderTopWidth: spacing.xsm,
     borderTopColor: colors.sheetSurface
+  },
+  footer: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm
+  },
+  footerDivider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.separator
+  },
+  footerText: {
+    ...type.sectionHeader,
+    color: colors.textSecondary
   },
   item: {
     minHeight: 44,

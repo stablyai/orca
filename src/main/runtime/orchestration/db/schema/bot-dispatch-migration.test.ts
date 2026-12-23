@@ -76,7 +76,7 @@ describe('v47-v48 bot dispatch migrations', () => {
   function expectCurrentSchema(path: string, seededTaskId?: string): void {
     const db = new OrchestrationDb(path)
     try {
-      expect(db.db.pragma('user_version', { simple: true })).toBe(55)
+      expect(db.db.pragma('user_version', { simple: true })).toBe(58)
       expect(db.hasColumn('dispatch_contexts', 'chat_lineage')).toBe(true)
       expect(db.hasColumn('dispatch_contexts', 'acts_for')).toBe(true)
       expect(db.hasColumn('dispatch_contexts', 'starter_person')).toBe(true)
@@ -149,11 +149,13 @@ describe('v47-v48 bot dispatch migrations', () => {
     expectCurrentSchema(path, taskId)
   })
 
-  it('reads a chat’s acts-for record written before list holders as it was written', () => {
+  it('reads a chat’s acts-for record written before list holders and automation links as it was written', () => {
     const path = dbPath()
     new OrchestrationDb(path).close()
     const raw = new Database(path)
+    raw.exec('DROP INDEX IF EXISTS idx_bot_conversation_acts_for_list_holder')
     raw.exec('ALTER TABLE bot_conversation_acts_for DROP COLUMN list_holder')
+    raw.exec('ALTER TABLE bot_conversation_acts_for DROP COLUMN automation_id')
     raw
       .prepare('INSERT INTO bot_conversation_acts_for (session_id, acts_for) VALUES (?, ?)')
       .run('chat-before', JSON.stringify([{ kind: 'owner' }]))
@@ -164,9 +166,14 @@ describe('v47-v48 bot dispatch migrations', () => {
       expect(db.getBotConversationActsFor('chat-before')).toEqual({ actsFor: [{ kind: 'owner' }] })
       db.recordBotConversationActsFor('chat-after', {
         actsFor: [{ kind: 'owner' }],
-        listHolder: 'teammate:a:b'
+        listHolder: 'teammate:a:b',
+        automationId: 'automation-1'
       })
-      expect(db.getBotConversationActsFor('chat-after')?.listHolder).toBe('teammate:a:b')
+      expect(db.getBotConversationActsFor('chat-after')).toEqual({
+        actsFor: [{ kind: 'owner' }],
+        listHolder: 'teammate:a:b',
+        automationId: 'automation-1'
+      })
     } finally {
       db.close()
     }

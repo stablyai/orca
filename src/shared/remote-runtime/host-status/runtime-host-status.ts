@@ -23,8 +23,27 @@ export type RuntimeHostStatusSnapshot = {
   transport: 'unknown' | 'connecting' | 'ready' | 'disconnected'
   remoteControl?: RemoteRuntimeSharedConnectionDiagnostics | null
   retired?: true
+  /** WSL hosts only: checks have gone unanswered long enough to say so. */
+  unanswered?: true
   /** A host shared with this account, reached over its share: it is in no paired-server catalog. */
   sharedHost?: true
+}
+
+/** A host's snapshot before its first check. */
+export function uncheckedRuntimeHostStatusSnapshot(
+  host: Pick<RuntimeHostStatusSnapshot, 'environmentId' | 'pairingRevision' | 'sharedHost'>,
+  sequence: number
+): RuntimeHostStatusSnapshot {
+  return {
+    environmentId: host.environmentId,
+    pairingRevision: host.pairingRevision,
+    sequence,
+    checkedAt: 0,
+    status: null,
+    verification: 'checking',
+    transport: 'unknown',
+    ...(host.sharedHost ? { sharedHost: true } : {})
+  }
 }
 
 /** Share projected status and its snapshot evidence; optional fields let structural copies silently miss new semantics. */
@@ -75,7 +94,46 @@ export function isRuntimeHostContactRevoked(
   return Boolean(snapshot && (snapshot.retired || snapshot.verification === 'blocked'))
 }
 
+/** The host answered and refused this pairing: only re-pairing or forgetting it helps, never a retry. */
+export function isRuntimeHostPairingRefused(
+  entry:
+    | {
+        snapshot?: Pick<
+          RuntimeHostStatusSnapshot,
+          'verification' | 'retired' | 'blockedReason'
+        > | null
+      }
+    | null
+    | undefined
+): boolean {
+  const snapshot = entry?.snapshot
+  return Boolean(
+    snapshot &&
+    !snapshot.retired &&
+    snapshot.verification === 'blocked' &&
+    (snapshot.blockedReason === 'access-revoked' || snapshot.blockedReason === 'server-replaced')
+  )
+}
+
+/** The dial failed or nothing answered: no evidence the server is there. */
+export const UNREACHED_RUNTIME_HOST_CODES: ReadonlySet<string> = new Set([
+  'remote_runtime_unavailable',
+  'runtime_timeout',
+  'runtime_unavailable'
+])
+
 export type RuntimeHostStatusResponse = RuntimeRpcResponse<RuntimeStatus>
+
+export function runtimeHostStatusTimeout(
+  transport: RuntimeHostStatusSnapshot['transport']
+): RuntimeRpcFailure {
+  return runtimeHostStatusFailure(
+    'runtime_unavailable',
+    transport === 'ready'
+      ? 'Status request timed out.'
+      : 'Timed out waiting for the remote Orca runtime.'
+  )
+}
 
 export function runtimeHostStatusFailure(code: string, message: string): RuntimeRpcFailure {
   return { id: 'status.get', ok: false, error: { code, message } }

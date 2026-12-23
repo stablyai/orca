@@ -1,7 +1,10 @@
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import type { NestedWorktreeRemovalApproval } from '../../../shared/worktree/removal/nested-removal'
 import { composeWorktreeId } from '../../../shared/worktree/id'
-import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
+import {
+  keptForCheckoutAtPath,
+  type RemoveWorktreeResult
+} from '../../../shared/worktree/create-types'
 import { assertWorktreeUnlockedForRemoval } from '../../../shared/worktree/removal/removal'
 import { StructuredSessionTeardownRefusedError } from '../../../shared/worktree/removal/structured-session-teardown-refusal'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
@@ -71,6 +74,7 @@ export type NestedPreservedBranches = NonNullable<RemoveWorktreeResult['nestedPr
 export type NestedWorktreeChildrenRemovalResult = {
   preserved: NestedPreservedBranches
   replacementCheckoutAtPath?: true
+  replacementCheckoutUnconfirmed?: true
 }
 
 /** Deletes a plan's nested children deepest-first, stopping at the first failure or replacement checkout. */
@@ -85,7 +89,7 @@ export async function removeNestedWorktreePlanChildren(
     try {
       const result = await removeChild(worktreeId, child)
       if (result.replacementCheckoutAtPath) {
-        return { preserved, replacementCheckoutAtPath: true }
+        return { preserved, ...keptForCheckoutAtPath(result) }
       }
       if (result.preservedBranch) {
         preserved.push({ worktreeId, ...result.preservedBranch })

@@ -1,4 +1,5 @@
 import { parentPort } from 'node:worker_threads'
+import { signalHostedUtilityWorkerLoaded } from '../../../worker-threads/worker-send-ledger'
 import { composeWorktreeId } from '../../../../shared/worktree/id'
 import { automaticWorktreeDisplayName } from '../../../../shared/worktree/metadata/display-name-provenance'
 import { resolveConfiguredWorktreeBasePaths } from '../../../../shared/worktree/paths/configured-worktree-base-path'
@@ -38,16 +39,12 @@ export function createWorktreeCatalogWorkerProcessor() {
     if (sync.kind === 'empty') {
       importedPathsCache.delete(sync.cacheKey)
     } else if (sync.kind === 'replace') {
-      setBoundedLruEntry(
-        importedPathsCache,
-        sync.cacheKey,
-        { revision: sync.revision, paths: sync.paths },
-        MAX_CACHED_IMPORTED_PATH_REPOS
-      )
+      const next = { revision: sync.revision, paths: sync.paths }
+      setBoundedLruEntry(importedPathsCache, sync.cacheKey, next, MAX_CACHED_IMPORTED_PATH_REPOS)
       importedPaths = sync.paths
     } else {
-      const existing = importedPathsCache.get(sync.cacheKey)
-      if (!existing || existing.revision !== sync.revision) {
+      const hit = importedPathsCache.get(sync.cacheKey)
+      if (!hit || hit.revision !== sync.revision) {
         return {
           type: 'listing:buildDetectedGitError',
           reqId: request.reqId,
@@ -55,13 +52,8 @@ export function createWorktreeCatalogWorkerProcessor() {
           code: 'IMPORTED_PATHS_CACHE_MISS'
         }
       }
-      setBoundedLruEntry(
-        importedPathsCache,
-        sync.cacheKey,
-        existing,
-        MAX_CACHED_IMPORTED_PATH_REPOS
-      )
-      importedPaths = existing.paths
+      setBoundedLruEntry(importedPathsCache, sync.cacheKey, hit, MAX_CACHED_IMPORTED_PATH_REPOS)
+      importedPaths = hit.paths
     }
     const { repo, settings, gitWorktrees, metaFlagsById } = request
     const nonPrunable = (await preserveFolderUpgradeWorktreePathAsync(repo, gitWorktrees)).filter(
@@ -79,9 +71,11 @@ export function createWorktreeCatalogWorkerProcessor() {
       resolveCustomWorktreeVisibilitySources(repo, settings.worktreeVisibilityDefaults),
       resolveConfiguredWorktreeBasePaths(repo)
     )
+    const { displayName: projectName } = repo
     const rows: ComputedDetectedGitWorktreeRow[] = liveWorktrees.map((gitWorktree) => {
-      const id = composeWorktreeId(repo.id, gitWorktree.path)
-      const visibilitySource = sourceMatcher(gitWorktree.path)
+      const { branch, path } = gitWorktree
+      const id = composeWorktreeId(repo.id, path)
+      const visibilitySource = sourceMatcher(path)
       const ownership = classifyWorktreeOwnership({
         repo,
         worktree: gitWorktree,
@@ -90,7 +84,7 @@ export function createWorktreeCatalogWorkerProcessor() {
         knownOrcaLayouts,
         visibilitySource
       })
-      const selectedCheckout = areRuntimePathsEqual(gitWorktree.path, repo.path)
+      const selectedCheckout = areRuntimePathsEqual(path, repo.path)
       return {
         id,
         gitWorktree,
@@ -107,12 +101,8 @@ export function createWorktreeCatalogWorkerProcessor() {
           visibilitySource
         }),
         ...(visibilitySource ? { visibilitySource } : {}),
-        branchShort: gitWorktree.branch.replace(/^refs\/heads\//, ''),
-        automaticDisplayName: automaticWorktreeDisplayName({
-          branch: gitWorktree.branch,
-          projectName: repo.displayName,
-          path: gitWorktree.path
-        })
+        branchShort: branch.replace(/^refs\/heads\//, ''),
+        automaticDisplayName: automaticWorktreeDisplayName({ branch, projectName, path })
       }
     })
     return {
@@ -122,27 +112,24 @@ export function createWorktreeCatalogWorkerProcessor() {
       collapsedDuplicates: liveWorktrees.length !== nonPrunable.length
     }
   }
-
   return { process }
 }
 
-const port = parentPort
-if (port) {
+if (parentPort) {
+  const port = parentPort
   const processor = createWorktreeCatalogWorkerProcessor()
   const send = (message: WorktreeCatalogWorkerResponse): void => port.postMessage(message)
   port.on('message', (request: BuildDetectedGitWorktreesRequest) => {
     if (request.type !== 'listing:buildDetectedGit') {
       return
     }
-    void processor
-      .process(request)
-      .then(send)
-      .catch((error: unknown) =>
-        send({
-          type: 'listing:buildDetectedGitError',
-          reqId: request.reqId,
-          message: error instanceof Error ? error.message : String(error)
-        })
-      )
+    const onError = (error: unknown) =>
+      send({
+        type: 'listing:buildDetectedGitError',
+        reqId: request.reqId,
+        message: error instanceof Error ? error.message : String(error)
+      })
+    void processor.process(request).then(send, onError)
   })
+  signalHostedUtilityWorkerLoaded()
 }

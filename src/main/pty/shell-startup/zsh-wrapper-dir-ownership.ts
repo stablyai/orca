@@ -5,10 +5,10 @@ import { ZSH_WRAPPER_DIR_MARKER_FILE } from './shell-templates'
 type EnvLike = Record<string, string | undefined>
 
 export function isOrcaOwnedZshWrapperDir(dir: string): boolean {
-  const normalized = dir.replace(/\/+$/, '')
-  if (!normalized) {
+  if (!dir) {
     return false
   }
+  const normalized = dir.replace(/\/+$/, '')
   return (
     existsSync(`${normalized}/${ZSH_WRAPPER_DIR_MARKER_FILE}`) ||
     normalized.endsWith('/shell-ready/zsh')
@@ -16,15 +16,11 @@ export function isOrcaOwnedZshWrapperDir(dir: string): boolean {
 }
 
 function usableInheritedZdotdir(value: string | undefined): string | null {
-  if (!value) {
-    return null
-  }
-  const normalized = value.replace(/\/+$/, '')
-  if (!normalized || isOrcaOwnedZshWrapperDir(normalized)) {
+  if (!value || isOrcaOwnedZshWrapperDir(value)) {
     return null
   }
   try {
-    return statSync(normalized).isDirectory() ? value : null
+    return statSync(value).isDirectory() ? value : null
   } catch {
     return null
   }

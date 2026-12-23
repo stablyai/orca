@@ -11,12 +11,29 @@ import type {
   WorkerRequestTransport,
   WorkerThreadFactory
 } from '../../../../worker-threads/worker-thread-transport'
+import {
+  readPeerWorkerReportPage,
+  readConsumedWorkerReports
+} from '../peer-runs/peer-worker-report-queries'
 import { readConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
 import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-list-page-read'
 import { readWorkerReportWaitRows } from '../worker-terminal/worker-report-wait-rows-read'
-import { readLiveWorkerWorktrees } from '../worker-dispatch/live-workers-by-worktree'
 import { listWorkerCreatedWorktrees } from '../worker-dispatch/worker-created-worktrees'
 import { queryBotOrchestrationRows } from '../../../../workspaces/cleanup/workspace-cleanup-bot-orchestration-queries'
+import { batchReadDispatchWorkerRows } from '../dispatch-context/batch-worker-lineage'
+import { listDispatchesCreatedByAny } from '../dispatch-context/dispatches-created-by-any-read'
+import {
+  readDispatchWorkerListing,
+  readWorkerLineageRows
+} from '../dispatch-context/dispatch-worker-reads'
+import { readWorkerAttentionInputs } from '../worker-terminal/worker-terminal-attention-query'
+import {
+  batchDispatchReports,
+  readPrints
+} from '../../../../bots/bot-items-linked-worker-print-reads'
+import { readServerOwnedWorkerRows } from '../../../../bots/bot-work-server-owned-worker-rows'
+import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
+import { readInboxReply } from '../messages/inbox-reply-read'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReadName,
@@ -45,15 +62,35 @@ const IN_PLACE: {
     args: OrchestrationReads[K]['args']
   ) => OrchestrationReads[K]['value']
 } = {
+  peerWorkerReportPage: readPeerWorkerReportPage,
+  consumedWorkerReports: readConsumedWorkerReports,
   connectorWorkerCandidates: (connection, args) =>
     readConnectorWorkerCandidates(connection, args.sessionIds, args.now),
   workerTerminalListPage: (connection, args) => readWorkerTerminalListPage(connection, args),
   workerReportWaitRows: (connection, args) => readWorkerReportWaitRows(connection, args.runId),
-  liveWorkerWorktrees: (connection) => readLiveWorkerWorktrees(connection),
   workerCreatedWorktrees: (connection, args) =>
     listWorkerCreatedWorktrees(connection, args.worktreeIds),
   botOrchestrationRows: (connection, args) =>
-    queryBotOrchestrationRows(connection, args.worktreeIds)
+    queryBotOrchestrationRows(connection, args.worktreeIds),
+  dispatchesCreatedByAny: (connection, args) =>
+    listDispatchesCreatedByAny.call(connection, args.creators, args.recentLimit),
+  dispatchWorkerListing: (connection, args) => readDispatchWorkerListing(connection, args),
+  dispatchWorkerRows: (connection, args) =>
+    batchReadDispatchWorkerRows(connection, args.dispatchIds, {
+      structuredHandlesToFetch: args.structuredHandles,
+      compactTasks: true
+    }),
+  workerLineageRows: (connection, args) => readWorkerLineageRows(connection, args.dispatchIds),
+  serverOwnedWorkerRows: (connection, args) =>
+    readServerOwnedWorkerRows(connection, args.dispatchIds),
+  workerAttentionInputs: (connection, args) =>
+    readWorkerAttentionInputs(connection, args.dispatchIds),
+  linkedWorkerPrints: (connection, args) => readPrints(connection, args.kept),
+  linkedWorkerReportsAndReasons: (connection, args) => ({
+    reports: batchDispatchReports(connection, args.reportDispatchIds),
+    reasons: readWorkerDockReasons(connection, args.reasonDispatchIds)
+  }),
+  inboxReply: readInboxReply
 }
 
 /** The file a connection reads; empty for an in-memory database. */
@@ -110,15 +147,6 @@ export class OrchestrationReaderClient {
     if (!path) {
       return IN_PLACE[read](connection, args)
     }
-    return this.readFile(path, read, args, signal)
-  }
-
-  async readFile<K extends OrchestrationReadName>(
-    path: string,
-    read: K,
-    args: OrchestrationReads[K]['args'],
-    signal?: AbortSignal
-  ): Promise<OrchestrationReads[K]['value']> {
     const response = await this.queue.dispatch(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `read` and `args` share K, which the union cannot correlate.
       (id) => ({ id, path, read, args }) as OrchestrationReaderRequest,

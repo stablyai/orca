@@ -13,15 +13,14 @@ import { notShared, defineMethod } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { buildManagedWorktreeCreateArgs, worktreeCreateRepoSelector } from './worktree-create-args'
 import { resolvePairedCallerHostId } from '../pairing/paired-caller-host-id'
-import { resolveRuntimeNavigationTarget } from '../../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import {
   WorktreeCreate,
   WorktreePrefetchCreateBase
 } from '../../../../../shared/rpc-contract/workspaces/worktree-create-params'
 import {
-  WorktreeActivate,
   WorktreeForceDeleteBranch,
+  WorktreeRemoveRequest,
   WorktreePreviewNestedRemoval,
   WorktreeResolveMrBase,
   WorktreeResolvePrBase,
@@ -30,11 +29,18 @@ import {
   WorktreeTeardownMissingTerminalsParams,
   WorktreeResolveCallerParent
 } from '../../../../../shared/rpc-contract/workspaces/worktree-params'
-import { WORKTREE_CATALOG_METHODS } from './worktree-catalog-methods'
+import { WORKTREE_CATALOG_METHODS, worktreeRemovalReply } from './worktree-catalog-methods'
 import { WORKTREE_PROVISIONED_ROOT_METHOD } from './worktree-provisioned-root-method'
-import { WORKTREE_REMOVE_METHOD } from './worktree-remove-method'
+import { waitsForWorktreeRemoval } from '../../workspace-client-views/worktree-removal-marker-projection'
+import { queueWorkspaceDelete } from '../../../workspaces/lifecycle/workspace-lifecycle-commands'
+import {
+  assertCanAnswerCallerFirst,
+  removeAnsweringCallerFirst,
+  type BeforeCallerStop
+} from '../../../workspaces/removal/reply-before-caller-stop'
 import { WORKTREE_SLEEP_METHOD } from './worktree-sleep-method'
 import { WORKTREE_SHOW_METHOD } from './worktree-show-method'
+import { WORKTREE_ACTIVATE_METHOD } from './worktree-activate-method'
 import { WORKTREE_SET_METHOD } from './worktree-set-method'
 import { runApprovedCreatedWorktreeSetup } from '../../../workspaces/creation/created-worktree-approved-setup'
 import { worktreeCreateDedupeOptions } from '../../../workspaces/creation/worktree-create-idempotency'
@@ -86,24 +92,7 @@ export const WORKTREE_METHODS = [
   }),
   WORKTREE_SHOW_METHOD,
   WORKTREE_SLEEP_METHOD,
-  defineMethod({
-    name: 'worktree.activate',
-    ...notShared('workspace'),
-    params: WorktreeActivate,
-    handler: async (params, { runtime, clientKind, callerScope }) =>
-      // Only mobile activation wakes host-renderer slept agents; preserve web/desktop behavior.
-      runtime.activateManagedWorktree(params.worktree, {
-        reader: callerScope,
-        notifyClients: params.notifyClients !== false,
-        clientKind,
-        navigation: resolveRuntimeNavigationTarget({
-          navigation: params.navigation,
-          notifyClients: params.notifyClients,
-          clientKind,
-          defaultTarget: 'host'
-        })
-      })
-  }),
+  WORKTREE_ACTIVATE_METHOD,
   defineLayoutWriteMethod({
     name: 'worktree.create',
     ...notShared('workspace'),
@@ -207,7 +196,54 @@ export const WORKTREE_METHODS = [
         wakeWslDistro: params.wakeWslDistro
       })
   }),
-  WORKTREE_REMOVE_METHOD,
+  defineMethod({
+    name: 'worktree.rm',
+    ...notShared('workspace'),
+    params: WorktreeRemoveRequest,
+    handler: async ({ worktree, ...request }, context) => {
+      const { runtime } = context
+      if (typeof worktree !== 'string' && worktree.runtimeId !== runtime.getRuntimeId()) {
+        throw new Error('The workspace host changed before removal. Refresh and try again.')
+      }
+      const selector = typeof worktree === 'string' ? worktree : worktree.selector
+      const params = { ...request, worktree: selector }
+      assertCanAnswerCallerFirst(params)
+      if (runtime.ownsRecipeWorkspaceRemoval?.(params)) {
+        return runtime.removeRecipeWorkspace(params)
+      }
+      // Translate a paired client's runtime-local host spelling before host-qualified reads.
+      const resolvedHostId = resolvePairedCallerHostId(
+        () => runtime.listRepos(),
+        params.worktree,
+        params.hostId
+      )
+      const remove = (beforeCallerStop?: BeforeCallerStop) =>
+        queueWorkspaceDelete(
+          runtime,
+          params.worktree,
+          resolvedHostId,
+          params,
+          () => runtime.resolveWorktreeRemovalTarget(params.worktree, resolvedHostId),
+          (target, removal) => {
+            const options = {
+              ...removal,
+              resolvedTarget: target,
+              waitForBackgroundRemoval: waitsForWorktreeRemoval(context, params),
+              ...(beforeCallerStop ? { beforeCallerStop } : {})
+            }
+            return params.approvedNestedWorktrees
+              ? runtime.removeManagedWorktreeWithNested(
+                  `id:${target.id}`,
+                  params.approvedNestedWorktrees,
+                  options
+                )
+              : runtime.removeManagedWorktree(`id:${target.id}`, options)
+          }
+        )
+      const outcome = removeAnsweringCallerFirst(params, selector, remove)
+      return worktreeRemovalReply(context, worktree, request.hostId, outcome)
+    }
+  }),
   defineMethod({
     name: 'worktree.previewNestedRemoval',
     ...notShared('workspace'),

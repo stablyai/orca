@@ -16,6 +16,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import type { ActivityInboxStatusFilter } from './activity-inbox-filters'
 import { BulkIconButton, PresetItem, StatusFilterItem } from './ActivityInboxToolbarParts'
 
@@ -90,6 +91,10 @@ export function ActivityInboxToolbar({
     failed: t('activityInbox.statusFailed', 'Failed')
   }
 
+  // A named status filter takes the room: Unreads goes icon-only, as in a narrow sidebar, so the status reads in full.
+  const statusLabelShown = onStatusFilterChange !== undefined && statusFilter !== 'all'
+  const unreadsLabel = t('activityInbox.unreads', 'Unreads')
+
   const handleSearchToggle = (nextOpen: boolean): void => {
     setSearchOpen(nextOpen)
     if (nextOpen) {
@@ -100,9 +105,9 @@ export function ActivityInboxToolbar({
   }
 
   return (
-    <div className="shrink-0 px-2 pt-0.5 pb-1.5">
+    <div className="@container shrink-0 px-2 pt-0.5 pb-1.5">
       {/* A container so a narrow sidebar drops the Unreads and Clear labels to icons instead of squeezing the row. */}
-      <div className="@container flex h-6 min-w-0 items-center gap-1">
+      <div className="flex h-6 min-w-0 items-center gap-1">
         <ButtonGroup className="h-6 shrink-0">
           <span className="inline-flex h-full items-center rounded-md border border-border bg-background px-1.5 shadow-xs dark:border-input dark:bg-input/30">
             <Checkbox
@@ -186,16 +191,30 @@ export function ActivityInboxToolbar({
           </>
         ) : (
           <>
-            <Toggle
-              ref={unreadsRef}
-              variant="chip-filter"
-              size="toolbar-compact"
-              pressed={unreadsOnly}
-              onPressedChange={onUnreadsOnlyChange}
-            >
-              <MessageSquareDot className="size-3" />
-              <span className="@max-[232px]:sr-only">{t('activityInbox.unreads', 'Unreads')}</span>
-            </Toggle>
+            <Tooltip>
+              {/* Why a span: a trigger passed as the Toggle would overwrite its data-state="on" pressed styling. */}
+              <TooltipTrigger asChild>
+                <span className="inline-flex shrink-0">
+                  <Toggle
+                    ref={unreadsRef}
+                    variant="chip-filter"
+                    size="toolbar-compact"
+                    pressed={unreadsOnly}
+                    onPressedChange={onUnreadsOnlyChange}
+                  >
+                    <MessageSquareDot className="size-3" />
+                    <span className={statusLabelShown ? 'sr-only' : '@max-[232px]:sr-only'}>
+                      {unreadsLabel}
+                    </span>
+                  </Toggle>
+                </span>
+              </TooltipTrigger>
+              {statusLabelShown ? (
+                <TooltipContent side="top" sideOffset={4}>
+                  {unreadsLabel}
+                </TooltipContent>
+              ) : null}
+            </Tooltip>
 
             {onStatusFilterChange ? (
               <DropdownMenu>
@@ -206,6 +225,8 @@ export function ActivityInboxToolbar({
                         type="button"
                         variant={statusFilter === 'all' ? 'outline' : 'default'}
                         size="xs"
+                        // Only a long translated label may truncate; Unreads going icon-only leaves room for the English ones.
+                        className={statusFilter === 'all' ? undefined : 'min-w-0 shrink'}
                         aria-label={
                           statusFilter === 'all'
                             ? t('activityInbox.filterByStatus', 'Filter by status')
@@ -215,6 +236,12 @@ export function ActivityInboxToolbar({
                         }
                       >
                         <ListFilter className="size-3" />
+                        {/* A filter restored from last time names itself; the narrow sidebar keeps the icon only. */}
+                        {statusFilter === 'all' ? null : (
+                          <span className="min-w-0 truncate @max-[232px]:sr-only">
+                            {statusLabels[statusFilter]}
+                          </span>
+                        )}
                         <ChevronDown className="size-3" />
                       </Button>
                     </DropdownMenuTrigger>
@@ -319,6 +346,20 @@ export function ActivityInboxToolbar({
               <X className="size-3" />
             </Button>
           ) : null}
+        </div>
+      ) : null}
+      {/* Names the status where its button can't: in a narrow sidebar, and while the bulk bar replaces the button. */}
+      {statusLabelShown ? (
+        <div
+          aria-hidden={pickedCount === 0}
+          className={cn(
+            'text-xs text-muted-foreground @max-[232px]:mt-1.5',
+            pickedCount > 0 ? 'sr-only @max-[232px]:not-sr-only' : 'hidden @max-[232px]:block'
+          )}
+        >
+          {t('activityInbox.filterByStatusActive', 'Filter: {{status}}', {
+            status: statusLabels[statusFilter]
+          })}
         </div>
       ) : null}
     </div>

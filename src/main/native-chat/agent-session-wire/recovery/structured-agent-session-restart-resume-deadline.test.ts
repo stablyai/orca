@@ -1,368 +1,28 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { MAX_TIMER_DELAY_MS } from '../../../../shared/concurrency/timer-delay'
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import type { AgentSessionResumeMarker } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
-import { AgentSessionRecoveryCapsule } from '../../../runtime/agent-session/records/agent-session-recovery-capsule'
-import {
-  closeTestAgentSessionRecordStores,
-  openTestAgentSessionDatabase,
-  openTestAgentSessionRecordStore
-} from '../../../runtime/agent-session/records/agent-session-record-store-test-harness'
+import { openTestAgentSessionDatabase } from '../../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
-import {
-  StructuredAgentSessionSendSettlement,
-  type SendSettlementJournal
-} from '../delivery/structured-agent-session-send-settlement'
+import type { SendSettlementJournal } from '../delivery/structured-agent-session-send-settlement'
 import { createStructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
-import { claudeAndCodexDeclared } from '../providers/testing/structured-agent-session-adapter-router.test-fixture'
-import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
+import { settledVerdict } from './structured-agent-session-continuation-verdict'
 import {
   continuationDeps,
   RESTART_CONTINUATION_UNANSWERED,
   startStructuredAgentSessionContinuation,
   type StructuredAgentSessionContinuationHost
 } from './structured-agent-session-restart-continuation'
-import type { StructuredAgentSessionRestartOfferSession } from './structured-agent-session-restart-offer-withdrawal'
-import { createStructuredAgentSessionRestartResume } from './structured-agent-session-restart-resume-host'
-import { structuredAgentSessionRestartResumeSurfaces } from './structured-agent-session-restart-resume-wiring'
-
-const BASE_TIME = 1_800_000_000_000
-const WORKSPACE_ID = 'workspace-restart-deadline'
-
-const roots: string[] = []
-const openJournals: SqlAgentSessionJournal[] = []
-const openSettlements: StructuredAgentSessionSendSettlement[] = []
-
-afterEach(async () => {
-  vi.restoreAllMocks()
-  for (const settlement of openSettlements.splice(0)) {
-    settlement.closeAll()
-  }
-  await Promise.allSettled(openJournals.splice(0).map((journal) => journal.close()))
-  await closeTestAgentSessionRecordStores()
-  for (const root of roots.splice(0)) {
-    await rm(root, { recursive: true, force: true })
-  }
-})
-
-type SessionBehavior = 'accept' | 'reject' | 'attempt-ended-unanswered' | 'hang' | 'slow-handover'
-
-type HarnessSession = {
-  sessionId: string
-  fence: number
-  journal: SqlAgentSessionJournal
-  entry: StructuredAgentSessionRestartOfferSession
-  marker: AgentSessionResumeMarker
-  clientMessageId?: string
-}
-
-async function createRestartHarness(input: {
-  sessions: readonly { sessionId: string; behavior: SessionBehavior; queuedPause?: true }[]
-  answerWaitMs: number
-  fastDispatchedTimeout?: true
-  onPublishStatus?: (sessionId: string, phase: string | undefined) => void
-}) {
-  const root = await mkdtemp(join(tmpdir(), 'orca-restart-deadline-'))
-  roots.push(root)
-  let clock = BASE_TIME
-  const now = () => {
-    clock += 10
-    return clock
-  }
-
-  const store = await openTestAgentSessionRecordStore(root)
-  const journalDatabase = await openTestAgentSessionDatabase(root)
-  const capsule = new AgentSessionRecoveryCapsule(root)
-  const sessionsMap = new Map<string, StructuredAgentSessionRestartOfferSession>()
-  const byId = new Map<string, HarnessSession>()
-  const behaviors = new Map<string, SessionBehavior>()
-  const endedSessions = new Set<string>()
-  const publishedPhases = new Map<string, string[]>()
-  const handedOverSessions = new Set<string>()
-
-  for (const [index, spec] of input.sessions.entries()) {
-    const providerSessionId = `prov-${spec.sessionId}`
-    const reserved = await store.reserveOwner({
-      sessionId: spec.sessionId,
-      location: {
-        executionHostId: 'local',
-        wslDistro: null,
-        workspaceId: WORKSPACE_ID,
-        workspaceKind: 'git-worktree'
-      },
-      provider: 'claude',
-      accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/home/dev/.claude' },
-      expectedFence: null,
-      spawnToken: `spawn-${index}`,
-      claimKeyId: 'key-1',
-      handoffOperationId: null,
-      probe: { outcome: 'reservation-unused' },
-      operation: {
-        callerKey: 'client-1',
-        operationId: `${BASE_TIME + index}-${'1'.repeat(32)}`,
-        fingerprint: `fp-${index}`
-      },
-      now: now()
-    })
-    const fence = reserved.record.lease.runtimeFence
-    await store.commitProcessIdentity({
-      sessionId: spec.sessionId,
-      fence,
-      process: {
-        hostId: 'local',
-        pid: 4100 + index,
-        processStartTimeMs: BASE_TIME,
-        spawnToken: `spawn-${index}`
-      },
-      now: now()
-    })
-    await store.proveOwner({
-      sessionId: spec.sessionId,
-      fence,
-      link: {
-        linkId: `link-${index}`,
-        handle: claudeProviderHandle(providerSessionId, null),
-        origin: 'created',
-        mintedAtFence: fence,
-        observedAt: now()
-      },
-      now: now()
-    })
-
-    const journal = await SqlAgentSessionJournal.open({
-      database: journalDatabase,
-      identity: {
-        sessionId: spec.sessionId,
-        workspaceId: WORKSPACE_ID,
-        hostId: 'local',
-        agent: 'claude',
-        providerHandle: claudeProviderHandle(providerSessionId, null)
-      },
-      now
-    })
-    openJournals.push(journal)
-
-    await journal.appendItem(
-      { provider: 'claude', sessionId: providerSessionId, uuid: `prompt-${spec.sessionId}` },
-      { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'finish the build' }] },
-      { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-    )
-    if (spec.queuedPause) {
-      await journal.queuedMessages.insert({
-        messageId: `queued-${spec.sessionId}`,
-        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'queued next' }] },
-        deliveryMode: 'queue'
-      })
-      await journal.markQueueReopen(fence)
-    }
-
-    const entry: StructuredAgentSessionRestartOfferSession = {
-      journal,
-      child: null
-    }
-    sessionsMap.set(spec.sessionId, entry)
-    behaviors.set(spec.sessionId, spec.behavior)
-    const marker: AgentSessionResumeMarker = {
-      sessionId: spec.sessionId,
-      work: { kind: 'turn', id: `turn-${spec.sessionId}` },
-      recordedAt: now(),
-      trigger: 'quit',
-      providerHandleRoot: `claude:${JSON.stringify(providerSessionId)}`,
-      teardownId: 'teardown-1',
-      latestUserItemId: null,
-      journalCursor: journal.cursor()
-    }
-    byId.set(spec.sessionId, { sessionId: spec.sessionId, fence, journal, entry, marker })
-  }
-
-  await capsule.record(
-    [...byId.values()].map((item) => item.marker),
-    now()
-  )
-
-  const settlementJournal = (sessionId: string): SendSettlementJournal => {
-    const item = byId.get(sessionId)!
-    return {
-      submission: (id) => item.journal.reads.submission(id),
-      attemptEnded: () => endedSessions.has(sessionId),
-      cursor: () => item.journal.reads.cursor(),
-      activeTurnId: () => null
-    }
-  }
-  const settlement = new StructuredAgentSessionSendSettlement(settlementJournal)
-  openSettlements.push(settlement)
-
-  let activeSettlementWaits = 0
-  let peakSettlementWaits = 0
-
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: candidate eligibility checks only provider support via supportsRecord/supports.
-  const adapter = {
-    supports: () => true,
-    supportsRecord: () => true
-  } as unknown as StructuredAgentSessionAdapter
-
-  const wiredSurfaces = structuredAgentSessionRestartResumeSurfaces(
-    {
-      revealSession: async () => ({ readable: true }),
-      send: async (_caller, params) => {
-        await params.beforeRun?.()
-        const {
-          sessionId,
-          clientOperationId: clientMessageId,
-          payloadFingerprint
-        } = params.envelope
-        const item = byId.get(sessionId)!
-        item.clientMessageId = clientMessageId
-        await item.journal.appendSubmission({
-          clientMessageId,
-          payloadFingerprint,
-          body: params.body,
-          fence: item.fence,
-          handoverRecorded: true,
-          origin: 'host'
-        })
-        const behavior = behaviors.get(sessionId)!
-        if (behavior === 'slow-handover') {
-          setTimeout(() => {
-            void item.journal
-              .resolveDispatch({
-                clientMessageId,
-                state: 'pending',
-                turnScope: AGENT_JOURNAL_THREAD_SCOPE,
-                fence: item.fence
-              })
-              .then(() => {
-                handedOverSessions.add(sessionId)
-                return item.journal.resolveDispatch({
-                  clientMessageId,
-                  state: 'accepted',
-                  providerIdentity: {
-                    provider: 'claude',
-                    sessionId: `prov-${sessionId}`,
-                    uuid: `msg-${sessionId}`
-                  },
-                  fence: item.fence
-                })
-              })
-              .then(() => settlement.publish(sessionId, settlementJournal(sessionId)))
-          }, 350)
-        } else {
-          await item.journal.resolveDispatch({
-            clientMessageId,
-            state: 'pending',
-            turnScope: AGENT_JOURNAL_THREAD_SCOPE,
-            fence: item.fence
-          })
-          handedOverSessions.add(sessionId)
-          settlement.publish(sessionId, settlementJournal(sessionId))
-        }
-        if (behavior === 'accept') {
-          setTimeout(() => {
-            void item.journal
-              .resolveDispatch({
-                clientMessageId,
-                state: 'accepted',
-                providerIdentity: {
-                  provider: 'claude',
-                  sessionId: `prov-${sessionId}`,
-                  uuid: `msg-${sessionId}`
-                },
-                fence: item.fence
-              })
-              .then(() => settlement.publish(sessionId, settlementJournal(sessionId)))
-          }, 10)
-        } else if (behavior === 'reject') {
-          setTimeout(() => {
-            void item.journal
-              .resolveDispatch({
-                clientMessageId,
-                state: 'rejected',
-                ...agentSessionFailureWords(agentSessionFailureFact('writeFailed'), {
-                  surface: 'rejection'
-                }),
-                fence: item.fence
-              })
-              .then(() => settlement.publish(sessionId, settlementJournal(sessionId)))
-          }, 10)
-        } else if (behavior === 'attempt-ended-unanswered') {
-          setTimeout(() => {
-            endedSessions.add(sessionId)
-            settlement.publish(sessionId, settlementJournal(sessionId))
-          }, 5)
-        }
-        const submission = await item.journal.reads.submission(clientMessageId)
-        return {
-          ok: true,
-          replayed: false,
-          fence: item.fence,
-          cursor: item.journal.cursor(),
-          value: { clientMessageId, submission: submission! }
-        }
-      },
-      waitForSendSettlement: (sessionId, clientMessageId, options) => {
-        activeSettlementWaits += 1
-        peakSettlementWaits = Math.max(peakSettlementWaits, activeSettlementWaits)
-        return settlement
-          .wait(
-            sessionId,
-            clientMessageId,
-            input.fastDispatchedTimeout && options.until === 'dispatched'
-              ? { ...options, budgetMs: 15 }
-              : options
-          )
-          .finally(() => {
-            activeSettlementWaits -= 1
-          })
-      }
-    },
-    now
-  )
-
-  const restartResume = createStructuredAgentSessionRestartResume(
-    {
-      store,
-      adapter,
-      recoveryCapsule: capsule,
-      logger: createStructuredAgentSessionLogger(),
-      agents: claudeAndCodexDeclared(),
-      journalDatabase
-    },
-    sessionsMap,
-    {
-      ...wiredSurfaces,
-      readChildWork: () => undefined,
-      childWorkOpen: () => false,
-      publishStatus: (sessionId) => {
-        const phase = sessionsMap.get(sessionId)?.restartResume?.phase
-        input.onPublishStatus?.(sessionId, phase)
-        if (phase) {
-          const list = publishedPhases.get(sessionId) ?? []
-          list.push(phase)
-          publishedPhases.set(sessionId, list)
-        }
-      },
-      answerWaitMs: input.answerWaitMs
-    }
-  )
-
-  return {
-    restartResume,
-    byId,
-    capsule,
-    settlement,
-    settlementJournal,
-    publishedPhases,
-    handedOverSessions,
-    activeSettlementWaits: () => activeSettlementWaits,
-    peakSettlementWaits: () => peakSettlementWaits
-  }
-}
+import {
+  BASE_TIME,
+  WORKSPACE_ID,
+  roots,
+  openJournals
+} from './structured-agent-session-restart-seed.test-fixture'
+import { createRestartHarness } from './structured-agent-session-restart-harness.test-fixture'
 
 describe('restart resume bounded post-handover deadline invariants', () => {
   it('settles fast, refused, attemptEnded synthetic-unknown, and stuck chats cleanly at the deadline', async () => {
@@ -602,7 +262,9 @@ describe('restart resume bounded post-handover deadline invariants', () => {
 
     await stuckHarness.restartResume.continueAfterRestart(undefined, 'owner-stuck')
 
-    expect(stuckHarness.peakSettlementWaits()).toBeGreaterThanOrEqual(2)
+    for (const sessionId of ['chat-stuck-a', 'chat-stuck-b']) {
+      expect(stuckHarness.answeredSettlementWaits.get(sessionId)).toBeGreaterThanOrEqual(1)
+    }
     expect(stuckHarness.activeSettlementWaits()).toBe(0)
     const probeReads = vi.fn()
     const probeJournal: SendSettlementJournal = {
@@ -689,5 +351,143 @@ describe('restart resume bounded post-handover deadline invariants', () => {
     expect(
       (await earlyItem.journal.reads.submission(earlyItem.clientMessageId!))?.dispatchState
     ).toBe('unknown')
+  })
+
+  it('keeps pending waits open until the answer budget when the shared settlement pool is full, while completing terminal verdicts immediately', async () => {
+    const prepareFullPool = async ({
+      byId,
+      settlement
+    }: Awaited<ReturnType<typeof createRestartHarness>>) => {
+      // A cold SQL reader for the second chat can outlast the first chat's answer budget.
+      await Promise.all([...byId.values()].map(({ journal }) => journal.reads.cursor()))
+      for (let s = 0; s < 16; s += 1) {
+        for (let w = 0; w < 64; w += 1) {
+          void settlement
+            .wait(`pool-filler-${s}`, `filler-msg-${w}`, { budgetMs: 60_000 })
+            .catch(() => undefined)
+        }
+      }
+    }
+
+    // Immediate completion for already-accepted and already-rejected verdicts even when the pool is full.
+    const terminalHarness = await createRestartHarness({
+      sessions: [
+        { sessionId: 'chat-pool-immediate-accept', behavior: 'accept', delayMs: 0 },
+        { sessionId: 'chat-pool-immediate-reject', behavior: 'reject', delayMs: 0 }
+      ],
+      answerWaitMs: 5_000
+    })
+    await prepareFullPool(terminalHarness)
+
+    const terminalStart = performance.now()
+    const terminalResult = await terminalHarness.restartResume.continueAfterRestart(
+      undefined,
+      'owner-pool-terminal'
+    )
+    const terminalBySession = new Map(terminalResult.continued.map((e) => [e.sessionId, e.outcome]))
+    expect(terminalBySession.get('chat-pool-immediate-accept')).toBe('continued')
+    expect(terminalBySession.get('chat-pool-immediate-reject')).toBe('refused')
+    expect(performance.now() - terminalStart).toBeLessThan(1_000)
+    expect(terminalHarness.activeSettlementWaits()).toBe(0)
+
+    const pendingIds = ['chat-pool-delayed-accept', 'chat-pool-hang'] as const
+    const pendingHarness = await createRestartHarness({
+      sessions: pendingIds.map((sessionId) => ({ sessionId, behavior: 'hang', queuedPause: true })),
+      answerWaitMs: 400
+    })
+    await prepareFullPool(pendingHarness)
+
+    const pendingStart = performance.now()
+    const runPromise = pendingHarness.restartResume.continueAfterRestart(
+      undefined,
+      'owner-pool-pending'
+    )
+    try {
+      await vi.waitFor(
+        () => {
+          for (const sessionId of pendingIds) {
+            expect(pendingHarness.handedOverSessions.has(sessionId)).toBe(true)
+            expect(
+              pendingHarness.answeredSettlementWaits.get(sessionId) ?? 0
+            ).toBeGreaterThanOrEqual(2)
+          }
+          expect(pendingHarness.activeSettlementWaits()).toBe(0)
+        },
+        { interval: 10 }
+      )
+      for (const sessionId of pendingIds) {
+        const item = pendingHarness.byId.get(sessionId)!
+        expect((await item.journal.reads.submission(item.clientMessageId!))?.dispatchState).toBe(
+          'pending'
+        )
+        expect(
+          (await item.journal.queuedMessages.pauses()).some((p) => p.reason === 'restarted')
+        ).toBe(true)
+      }
+
+      // Provider accepts one chat mid-budget while the shared settlement pool is still full.
+      const delayedItem = pendingHarness.byId.get('chat-pool-delayed-accept')!
+      await delayedItem.journal.resolveDispatch({
+        clientMessageId: delayedItem.clientMessageId!,
+        state: 'accepted',
+        providerIdentity: {
+          provider: 'claude',
+          sessionId: 'prov-chat-pool-delayed-accept',
+          uuid: 'msg-chat-pool-delayed-accept'
+        },
+        fence: delayedItem.fence
+      })
+      pendingHarness.settlement.publish(
+        'chat-pool-delayed-accept',
+        pendingHarness.settlementJournal('chat-pool-delayed-accept')
+      )
+
+      const pendingResult = await runPromise
+      const pendingBySession = new Map(pendingResult.continued.map((e) => [e.sessionId, e.outcome]))
+      expect(pendingBySession.get('chat-pool-delayed-accept')).toBe('continued')
+      expect(pendingBySession.get('chat-pool-hang')).toBe('unknown')
+      expect(performance.now() - pendingStart).toBeGreaterThanOrEqual(300)
+      expect(pendingHarness.activeSettlementWaits()).toBe(0)
+      expect(
+        (await delayedItem.journal.reads.submission(delayedItem.clientMessageId!))?.dispatchState
+      ).toBe('accepted')
+      const hangItem = pendingHarness.byId.get('chat-pool-hang')!
+      const hangSub = await hangItem.journal.reads.submission(hangItem.clientMessageId!)
+      expect(hangSub?.dispatchState).toBe('unknown')
+      expect(hangSub?.reason).toBe(RESTART_CONTINUATION_UNANSWERED)
+      for (const sessionId of pendingIds) {
+        expect(
+          (await pendingHarness.byId.get(sessionId)!.journal.queuedMessages.pauses()).some(
+            (p) => p.reason === 'restarted'
+          )
+        ).toBe(false)
+      }
+    } finally {
+      await runPromise.catch(() => undefined)
+    }
+  })
+
+  it('completes after one check without spinning retries when budgetMs is NaN or non-finite', async () => {
+    for (const budgetMs of [Number.NaN, 0, -50, Number.POSITIVE_INFINITY]) {
+      const awaitSettlement = vi.fn(async () => undefined)
+      const awaitDispatched = vi.fn(async () => undefined)
+      const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout')
+      try {
+        const outcome = await settledVerdict(
+          { awaitSettlement, awaitDispatched },
+          'chat-non-finite',
+          'msg-non-finite',
+          { dispatchState: 'pending' },
+          undefined,
+          budgetMs
+        )
+        expect(outcome).toEqual({ sessionId: 'chat-non-finite', outcome: 'pending' })
+        expect(awaitSettlement).toHaveBeenCalledTimes(1)
+        expect(awaitDispatched).not.toHaveBeenCalled()
+        expect(setTimeoutSpy).not.toHaveBeenCalled()
+      } finally {
+        setTimeoutSpy.mockRestore()
+      }
+    }
   })
 })

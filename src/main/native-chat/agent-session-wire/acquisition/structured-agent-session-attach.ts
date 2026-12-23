@@ -1,3 +1,4 @@
+import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { JournalSqlForkCopy } from '../../agent-session-journal/journal-sql-fork-copy'
 import type { NativeCopyOrigin } from '../../agent-session-journal/context-epochs/journal-history-origin'
 import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
@@ -59,6 +60,8 @@ export type AgentSessionAttachParams = {
     prepared: JournalSqlForkCopy
     withAdmission: <T>(run: () => Promise<T>) => Promise<T>
     historyOrigin?: NativeCopyOrigin
+    /** A portable fork's name; a native one names the chat through `adopt`. */
+    conversationName?: string
   }
   options?: Readonly<Record<string, string>>
   /** Exclude tab placement from conversation identity/fingerprints. */
@@ -102,6 +105,28 @@ export function attachFingerprintFields(params: AgentSessionAttachParams): Recor
     adoptedProviderHandle: params.adopt?.providerHandle,
     expectedRuntimeFence: params.envelope.expectedRuntimeFence
   }
+}
+
+export function attachParamsForRecord(
+  record: Pick<AgentSessionConversationView, 'sessionId' | 'location' | 'provider' | 'accountHome'>,
+  input: { clientOperationId: string; expectedRuntimeFence: number }
+): AgentSessionAttachParams {
+  const { sessionId, location, provider, accountHome } = record
+  const params: AgentSessionAttachParams = {
+    envelope: { ...input, sessionId, payloadFingerprint: '' },
+    location,
+    provider,
+    agent: provider,
+    accountHome,
+    runtimeKind: 'native'
+  }
+  const fields = attachFingerprintFields(params)
+  const payloadFingerprint = computeAgentSessionPayloadFingerprint({
+    method: 'agentSession.attach',
+    sessionId,
+    fields
+  })
+  return { ...params, envelope: { ...params.envelope, payloadFingerprint } }
 }
 
 export function admitAttachOrRefuse(
@@ -190,7 +215,8 @@ function adoptedProviderHandleLink(
   observedAt: number
 ): AgentSessionProviderHandleLink {
   return {
-    linkId: agentSessionProviderHandleLinkId(handle.agent, ADOPTED_HANDLE_FENCE, handle.nativeId),
+    // The first resume shares this fence and mints its own link id from the agent name.
+    linkId: agentSessionProviderHandleLinkId('adopted', ADOPTED_HANDLE_FENCE, handle.nativeId),
     handle,
     origin: 'adopted',
     mintedAtFence: ADOPTED_HANDLE_FENCE,
@@ -229,7 +255,7 @@ export function reserveRequestFor(input: {
         }
       : {}),
     ...(input.userConversationName === undefined
-      ? { conversationName: params.adopt?.conversationName }
+      ? { conversationName: params.adopt?.conversationName ?? params.fork?.conversationName }
       : { conversationName: input.userConversationName, conversationNameSource: 'user' }),
     expectedFence: params.envelope.expectedRuntimeFence,
     spawnToken: authority.spawnToken,

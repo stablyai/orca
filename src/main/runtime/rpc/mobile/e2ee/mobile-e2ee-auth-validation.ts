@@ -224,7 +224,7 @@ export function authenticateMobileE2EE<
 
 /** Who may name a teammate's workspace for the connection (teammate-view-auth.ts): a teammate's
  *  share device, by person alone (its share names the agent), or one of the owner's own paired
- *  devices, naming the agent too; never a phone paired through another computer. */
+ *  devices, naming the agent too; never a phone or client relayed through another computer. */
 function mayViewTeammates(
   device: { scope?: string; parentDeviceId?: string; botShare?: unknown },
   view: TeammateViewAuth
@@ -234,8 +234,8 @@ function mayViewTeammates(
   }
   return (
     view.botId !== undefined &&
-    (device.scope === 'runtime' ||
-      (device.scope === 'mobile' && device.parentDeviceId === undefined))
+    (device.scope === 'runtime' || device.scope === 'mobile') &&
+    device.parentDeviceId === undefined
   )
 }
 

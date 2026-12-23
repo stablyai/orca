@@ -1,6 +1,7 @@
 import type { AntigravityChatAuthConfig } from '../../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import {
   ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS,
+  type AntigravityAccountRenameResult,
   type AntigravityAccountSelectResult,
   type AntigravityAccountState,
   type AntigravityChatSignInIntent,
@@ -30,18 +31,30 @@ import {
   runtimeEnvironmentSupportsCapability
 } from '../../rpc/compatibility/runtime-capability-proof'
 import { callRuntimeRpc, callRuntimeRpcResponse } from '../../rpc/calls/runtime-rpc-call'
-import { invalidateWslAntigravityOwnerUsage } from '../observations/wsl-antigravity-owner-usage-store'
+import { renameUnsupportedOnOldHost } from '../observations/runtime-provider-accounts-client'
+import {
+  invalidateWslAntigravityOwnerUsage,
+  updateWslAntigravityAccountDisplayName
+} from '../observations/wsl-antigravity-owner-usage-store'
 import {
   subscribeRuntimeRpc,
   type RuntimeRpcSubscriptionHandlers
 } from '../../rpc/subscriptions/runtime-rpc-subscribe'
+
+export const ANTIGRAVITY_LIST_TIMEOUT_MS = 20_000
+
+export type CallAntigravityAccountsOptions = {
+  usageMenu?: boolean
+  timeoutMs?: number
+}
 
 export async function callAntigravityAccounts(
   owner: RuntimeClientTarget,
   target: AntigravityAccountTarget,
   /** `ReadCurrent` only where a List answered `currentAccount.unread`, so the host has it. */
   action: 'List' | 'ReadCurrent' | 'AddCurrent' | 'Select' | 'Remove',
-  accountId?: string
+  accountId?: string,
+  options?: CallAntigravityAccountsOptions
 ): Promise<AntigravityAccountState> {
   if (owner.kind === 'environment') {
     await assertRuntimeEnvironmentCapability(
@@ -50,12 +63,26 @@ export async function callAntigravityAccounts(
       'This execution host does not support native Antigravity Accounts yet. Update Orca on that host.'
     )
   }
+  const sendUsageMenu =
+    action === 'List' &&
+    options?.usageMenu === true &&
+    owner.kind === 'local' &&
+    target.runtime === 'host' &&
+    !isWebClientLocation()
+  const listTimeoutMs =
+    options?.timeoutMs !== undefined
+      ? Math.min(ANTIGRAVITY_LIST_TIMEOUT_MS, Math.max(1, options.timeoutMs))
+      : ANTIGRAVITY_LIST_TIMEOUT_MS
   const result = await callRuntimeRpc<AntigravityAccountState>(
     owner,
     `accounts.antigravity${action}`,
-    action === 'Select' || action === 'Remove' ? { target, accountId } : target,
+    action === 'Select' || action === 'Remove'
+      ? { target, accountId }
+      : sendUsageMenu
+        ? { ...target, usageMenu: true as const }
+        : target,
     // Every action but List may wait on the keychain dialog that reading agy's login can raise.
-    { timeoutMs: action === 'List' ? 20_000 : ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS }
+    { timeoutMs: action === 'List' ? listTimeoutMs : ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS }
   )
   if (
     owner.kind === 'local' &&
@@ -65,6 +92,33 @@ export async function callAntigravityAccounts(
     invalidateWslAntigravityOwnerUsage(target.wslDistro ?? result.resolvedWslDistro ?? null)
   }
   return result
+}
+
+export async function renameAntigravityAccount(
+  owner: RuntimeClientTarget,
+  target: AntigravityAccountTarget,
+  accountId: string,
+  displayName: string | null,
+  hostLabel: string | null
+): Promise<AntigravityAccountRenameResult> {
+  try {
+    const result = await callRuntimeRpc<AntigravityAccountRenameResult>(
+      owner,
+      'accounts.antigravityRename',
+      { target, accountId, displayName },
+      { timeoutMs: 20_000 }
+    )
+    if (owner.kind === 'local' && target.runtime === 'wsl') {
+      updateWslAntigravityAccountDisplayName(
+        target.wslDistro ?? result.resolvedWslDistro ?? null,
+        result.accountId,
+        result.displayName
+      )
+    }
+    return result
+  } catch (error) {
+    throw owner.kind === 'environment' ? renameUnsupportedOnOldHost(error, hostLabel) : error
+  }
 }
 
 export function reorderAntigravityAccounts(

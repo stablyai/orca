@@ -1,6 +1,3 @@
-import { admitWorkspaceWorker } from '../../../../../workspaces/lifecycle/workspace-worker-lifecycle'
-import type { ResolvedWorktree } from '../../../../../workspaces/catalog/runtime-worktree-path-identity'
-
 import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import {
@@ -16,9 +13,8 @@ import { qualifyLiveWorkerFollowUp } from './admission/worker-start-authority'
 import { prepareRetainedWorkerChat } from '../follow-up/worker-follow-up-placement'
 import { assertWorkerFollowUpUnclaimed } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import type { WorkerEffect } from './placement/worker-placement-topology'
-import type { WorkerWorktreeCreationTarget } from './placement/worker-worktree-creation'
 
-function createLocalWorkerStartDispatch(
+export function createLocalWorkerStartDispatch(
   {
     runtime,
     db,
@@ -39,7 +35,7 @@ function createLocalWorkerStartDispatch(
     createsWorktree,
     mode,
     resolvedWorktreeId,
-    creationTarget,
+    repoSelector,
     agent,
     launchReceipt
   }: {
@@ -48,7 +44,7 @@ function createLocalWorkerStartDispatch(
     createsWorktree: boolean
     mode: WorkerStartModeReceipt
     resolvedWorktreeId: string | undefined
-    creationTarget: WorkerWorktreeCreationTarget | undefined
+    repoSelector: string | undefined
     agent: TuiAgent | undefined
     launchReceipt: OrchestrationWorkerLaunchReceipt
   }
@@ -93,10 +89,8 @@ function createLocalWorkerStartDispatch(
     worktree: requestedWorktree,
     mode,
     resolvedWorktreeId: resolvedWorktreeId ?? null,
-    parentWorkspaceId: creationTarget?.parentWorktreeId ?? creationTarget?.parentFolderWorkspace,
-    parentHostId: creationTarget?.parentHostId,
     name: params.name ?? null,
-    repo: creationTarget?.repoSelector ?? params.repo ?? null,
+    repo: repoSelector ?? params.repo ?? null,
     baseBranch: params.baseBranch ?? null,
     terminal: params.terminal ?? null,
     agent: agent ?? null,
@@ -157,32 +151,4 @@ function createLocalWorkerStartDispatch(
     ...(chatLineage ? { chatLineage } : {})
   })
   return { run, started, retained, effects }
-}
-
-export async function admitLocalWorkspaceWorker(
-  args: Parameters<typeof createLocalWorkerStartDispatch>[0],
-  start: Parameters<typeof createLocalWorkerStartDispatch>[1] & {
-    resolvedWorktree?: Pick<ResolvedWorktree, 'id' | 'hostId' | 'instanceId'>
-  }
-) {
-  const { runtime } = args
-  const target = start.creationTarget
-  const recordedParent = target?.parentWorktreeId ?? target?.parentFolderWorkspace
-  const workspace = start.resolvedWorktree
-  if (args.callerSession?.kind === 'peer' || (!workspace && !recordedParent)) {
-    return createLocalWorkerStartDispatch(args, start)
-  }
-  const ref = workspace ?? {
-    id: recordedParent!,
-    hostId: target?.parentHostId,
-    instanceId: target?.parentInstanceId
-  }
-  return admitWorkspaceWorker(
-    runtime,
-    () => ref,
-    () => {
-      runtime.assertWorkerWorkspaceCurrent(ref)
-      return createLocalWorkerStartDispatch(args, start)
-    }
-  )
 }

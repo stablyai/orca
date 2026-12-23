@@ -1,22 +1,38 @@
-import { botSharePersonName } from '../../../../shared/bots/bot-home-of'
 import { teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
 import type { WebSocket } from 'ws'
 import type { TerminalStreamFrame } from '../../../../shared/terminal/stream/terminal-stream-protocol'
 import { DeviceRegistry } from './pairing/device-registry'
+import { isPairedRemoteClientDevice } from './pairing/device-entry'
+import { hasPersistedPairedRemoteClients } from './pairing/device-registry-file-read'
+import type { PairedDevicesChange } from './pairing/device-registry-store'
 import { BotShareDeviceStore } from './pairing/bot-share-device-store'
 import { botSharedWithAccount } from '../../../bots/team-share/bot-share-access'
 import { loadOrCreateE2EEKeypair, type E2EEKeypair } from './pairing/e2ee-keypair'
 import { ensureHostInstanceIdentity, type HostIdentityOutcome } from '../../host-instance-identity'
 import { RuntimeRpcState } from './runtime-rpc-state'
+import { isIdleExemptBinaryFrame } from '../mobile/mobile-socket-idle-passive'
+import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
 import { RuntimeBinaryChannels } from './runtime-binary-channels'
 import {
   DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE,
   E2EE_KEY_UNAVAILABLE_GUIDANCE,
   pairingUnavailable,
+  type OrcaRuntimeRpcServerOptions,
   type PairingIdentityInitialization
 } from './runtime-rpc-pairing-types'
 
 export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
+  constructor(options: OrcaRuntimeRpcServerOptions) {
+    super(options)
+    this.runtime.setHasPairedRemoteClients?.(() =>
+      this.deviceRegistry
+        ? this.deviceRegistry.listDevices({ fresh: true }).some(isPairedRemoteClientDevice)
+        : this.enableWebSocket && !this.pairingInitializationFailure
+          ? hasPersistedPairedRemoteClients(this.userDataPath)
+          : false
+    )
+  }
+
   /** A channel closes like its stream's own socket would: its stream cleanups, then its handlers. */
   protected readonly binaryChannels = new RuntimeBinaryChannels((connectionId) => {
     this.runtime.cleanupSubscriptionsForConnection(connectionId)
@@ -38,13 +54,24 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
     return this.binaryMessageRouter.registerRawMessage(connectionId, handler)
   }
 
-  /** Binary frames are client data (terminal input, uploads), so they are use on every socket. */
-  protected handleWebSocketBinaryMessage(bytes: Uint8Array<ArrayBufferLike>, ws: WebSocket): void {
+  /** Binary frames are client data (terminal input, uploads), so they are use on every socket;
+   *  a passive socket's channel Close ends a stream and is not. */
+  protected handleWebSocketBinaryMessage(
+    bytes: Uint8Array<ArrayBufferLike>,
+    ws: WebSocket,
+    socket?: Pick<AuthenticatedMobileSocket, 'clientCapabilities'>
+  ): void {
     if (this.idleStopFenced || this.candidateFenced) {
       return
     }
-    this.lastClientRequestAt = Date.now()
+    if (!isIdleExemptBinaryFrame(socket, bytes)) {
+      this.lastClientRequestAt = Date.now()
+    }
     const connectionId = this.mobileSocketWiring?.getConnectionId(ws)
+    // A paired client's relayed channel goes to its own host link, never to a stream here.
+    if (connectionId && this.mobileDesktopRelay?.binaryLanes.route(connectionId, bytes)) {
+      return
+    }
     const routed =
       connectionId !== undefined &&
       this.binaryChannels.route(connectionId, bytes, (channelConnectionId, payload) =>
@@ -117,16 +144,18 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
     this.botShareDevices = identity.ok ? identity.botShareDevices : null
     this.e2eeKeypair = identity.ok ? identity.e2eeKeypair : null
     this.pairingInitializationFailure = identity.ok ? null : identity.failure
-    this.deviceRegistry?.setOnPairedDevicesChanged(() => {
-      this.runtime.republishClientHostedBrowserRows()
-      this.announcePairedDevicesChanged()
+    this.deviceRegistry?.setOnPairedDevicesChanged((change) => {
+      if (!change.labelOnly) {
+        this.runtime.republishClientHostedBrowserRows()
+      }
+      this.announcePairedDevicesChanged(change)
     })
     this.runtime.republishClientHostedBrowserRows()
     return identity
   }
 
   /** A paired-device change; RuntimeRpcMobileDevices also tells relayed servers. */
-  protected announcePairedDevicesChanged(): void {
+  protected announcePairedDevicesChanged(_change?: PairedDevicesChange): void {
     this.onPairedDevicesChanged?.()
   }
 
@@ -171,12 +200,10 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
       botShareDevices: new BotShareDeviceStore(
         this.userDataPath,
         // Off, no teammate's device signs in or acts; its row stays stored.
-        (grant) => teamSharingOn() && botSharedWithAccount(this.runtime.bots.list(), grant),
-        (grant) =>
-          botSharePersonName(
-            this.runtime.bots.list().find((bot) => bot.id === grant.botId) ?? {},
-            grant.accountId
-          )
+        (device) =>
+          teamSharingOn() &&
+          botSharedWithAccount(this.runtime.bots.list(), device) &&
+          !this.runtime.phoneAccess?.teammates.hasEnded(device.accountPhone?.sessionId ?? '')
       ),
       e2eeKeypair
     }

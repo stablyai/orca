@@ -6,7 +6,7 @@ import { getStructuredAgentSessionPendingSends } from './structured-agent-sessio
 type MessageSenderFixtureMocks = {
   call: Mock
   compatible: Mock<() => Promise<void>>
-  handBack: Mock<() => boolean>
+  handBack: Mock<(...args: unknown[]) => boolean>
 }
 
 const mocks: MessageSenderFixtureMocks = vi.hoisted(() => ({

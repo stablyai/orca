@@ -38,7 +38,7 @@ import {
   useAgentMessageSenderBot,
   useAgentMessageSenderName
 } from '../agent-senders/native-chat-agent-message-sender-label'
-import { BotAvatar, CarriedBotAvatar } from '@/components/bots/BotAvatar'
+import { senderBotAvatar } from './NativeChatFoldedMailIcons'
 import { useNativeChatVisualOwner } from '../../media/visuals/native-chat-visual-owner'
 import { useNativeChatWorkers } from '../../native-chat-workers-context'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
@@ -140,7 +140,7 @@ function SingleAgentMessageCard({
   const dispatchId = message.agentStartDispatchId ?? worker?.dispatchId
   const { shown, more } = agentMessageSendersShown(from)
   // Mail from several senders resolves each by its own address, as the sender names do.
-  const senderDispatchId = shown.length > 1 ? undefined : dispatchId
+  const senderDispatchId = shown.length > 1 ? undefined : message.agentStartDispatchId
   const canCopy = agentMessageCanCopy(text)
   const unfoldedForFind = useContext(NativeChatBotFindUnfoldedContext)
   const merged = message.mergedEvents ?? []
@@ -163,8 +163,11 @@ function SingleAgentMessageCard({
   // Not taken by the agent yet: dimmed, with no time, until its delivered row replaces it in place.
   const waiting = message.queued === true
   const waitingId = agentMessageWaitingQueuedId(message)
+  // A message from before the worker failed doesn't carry the failure; its start stands for the whole run.
+  const sentBeforeFailure =
+    !message.agentStartDispatchId && (message.timestamp ?? Infinity) < (worker?.settledAt ?? 0)
   const badge = worker
-    ? worker.state === 'failed'
+    ? worker.state === 'failed' && !sentBeforeFailure
       ? 'failed'
       : sessionWorkerActivityBadge(worker)
     : sender?.party.address.startsWith('dispatch:')
@@ -181,7 +184,7 @@ function SingleAgentMessageCard({
         ) : (
           <AgentMessageAvatar
             sender={sender}
-            dispatchId={dispatchId}
+            dispatchId={senderDispatchId}
             agentType={worker?.agent ?? view.agentType}
             worktreeId={worktreeId}
             target={target}
@@ -294,6 +297,7 @@ function SingleAgentMessageCard({
             <NativeChatTextAttachments
               content={textAttachmentContent ?? text}
               structured={textAttachmentContent !== undefined}
+              hideTokens={false}
               runtimeContext={runtimeContext}
               renderText={() => (
                 <NativeChatMarkdown
@@ -378,7 +382,7 @@ export function NativeChatAgentMessageMark({
   return (
     <AgentMessageAvatar
       sender={sender}
-      dispatchId={dispatchId}
+      dispatchId={message.agentStartDispatchId}
       agentType={worker?.agent ?? view.agentType}
       worktreeId={worktreeId}
       target={owner?.target}
@@ -400,16 +404,11 @@ function AgentMessageAvatar({
   target?: RuntimeClientTarget
 }): React.JSX.Element {
   const bot = useAgentMessageSenderBot(sender, worktreeId, target, dispatchId)
-  return bot ? (
-    <BotAvatar bot={bot} className={BOT_TILE} />
-  ) : sender?.bot && sender.host ? (
-    // A paired computer's agent, which this computer's catalog doesn't hold.
-    <CarriedBotAvatar
-      name={sender.name ?? ''}
-      avatar={sender.botAvatar ?? null}
-      className={BOT_TILE}
-    />
-  ) : !agentType && agentMessageSenderIsSelfNamed(sender) ? (
+  const mark = senderBotAvatar(sender, bot, BOT_TILE)
+  if (mark) {
+    return mark
+  }
+  return !agentType && agentMessageSenderIsSelfNamed(sender) ? (
     <SquareTerminal className="size-3.5 text-muted-foreground" aria-hidden />
   ) : (
     <AgentTypeIcon agentType={agentType} size={14} />

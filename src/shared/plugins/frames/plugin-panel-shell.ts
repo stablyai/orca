@@ -16,7 +16,7 @@ import {
 
 // Residuals below apply only to the srcdoc iframe that browser clients (serve/web) still use;
 // desktop frames are isolated guests (buildPluginGuestShellHtml, plugin-isolated-frames.md).
-// Residual shared with doc preview: Electron 43 resolves `<link rel="dns-prefetch">` outside CSP
+// Residual DNS channel: Electron resolves `<link rel="dns-prefetch">` outside CSP
 // and session hooks, so DNS labels can still leak.
 // Residual WebRTC channel: the prelude removes RTCPeerConnection from the panel window only. A
 // child `<iframe srcdoc>` (or `javascript:` src) the panel adds is a fresh realm: srcdoc commits

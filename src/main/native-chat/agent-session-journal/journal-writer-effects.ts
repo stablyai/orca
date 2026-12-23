@@ -10,6 +10,11 @@ import {
   type PRWatchEffect,
   type PRWatchEffectValues
 } from '../../github/pr-watch/pr-watch-storage'
+import type {
+  RewindCheckpointEffect,
+  RewindCheckpointEffectValues
+} from '../checkpoints/rewind-checkpoint-schema'
+import { applyRewindCheckpointStorage } from '../checkpoints/rewind-checkpoint-sqlite'
 import type { AgentSessionStoreRowWrites } from './journal-writer-store-row-changes'
 import type { AgentSessionStoreMutation } from '../../runtime/agent-session/records/agent-session-store-mutation'
 import type { AgentSessionRuntimeFacts } from '../../runtime/agent-session/records/agent-session-runtime-attribution'
@@ -42,6 +47,7 @@ export type JournalWriterCoordinate = {
 
 export type JournalWriterEffect =
   | { kind: 'pr-watch'; operation: PRWatchEffect }
+  | { kind: 'rewind-checkpoints'; operation: RewindCheckpointEffect }
   | {
       kind: 'store'
       mutation: {
@@ -80,6 +86,7 @@ export type JournalReceiptRowBinding = {
 
 export type JournalWriterEffectResult =
   | { prWatch: PRWatchEffectValues[PRWatchEffect['kind']] }
+  | { rewindCheckpoints: RewindCheckpointEffectValues[RewindCheckpointEffect['kind']] }
   | { referenced: Set<string>; inserted: string[] }
   | { receipt: CommandReceipt; row: JournalRow['kind'] | null }
   | boolean
@@ -106,6 +113,8 @@ export function applyJournalWriterEffect(
   switch (effect.kind) {
     case 'pr-watch':
       return { prWatch: applyPRWatchStorage(db, effect.operation) }
+    case 'rewind-checkpoints':
+      return { rewindCheckpoints: applyRewindCheckpointStorage(db, effect.operation) }
     case 'store':
       return applyJournalWriterStoreEffect(db, effect, rows)
     case 'receipt': {
