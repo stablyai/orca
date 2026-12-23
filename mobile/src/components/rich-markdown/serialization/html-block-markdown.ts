@@ -3,14 +3,12 @@ import { headingMarkdown } from './markdown-headings'
 import { codeBlockMarkdown } from './html-code-block-markdown'
 import { alignedSeparator, escapeTableCell } from './markdown-table-rows'
 import { inlineChildren, inlineNodesMarkdown, trailingLineBreaks } from './html-inline-markdown'
-import { listMarkdown } from './html-list-markdown'
+import { BLOCK_WRAPPER, listMarkdown } from './html-list-markdown'
 import { LIST_RUN_ATTRIBUTE, SOURCE_BREAK_ATTRIBUTE } from './markdown-inline-render'
-import { isBareUrl, isWrapBreak } from './html-emphasis-delimiter'
+import { isWrapBreak } from './html-emphasis-delimiter'
 import { escapeParagraphLines } from './markdown-paragraph-escape'
 
 const BLOCK = /^(h[1-6]|blockquote|pre|ul|ol|table|hr)$/i
-const WRAPPER =
-  /^(p|div|section|article|header|footer|aside|address|center|form|fieldset|legend|dl|dt|dd|main|nav|li|details|summary|figure|figcaption)$/i
 
 // A line after a typed blank line opens a paragraph on reload, so its indent is spelled as an entity or it reads as code.
 function paragraphMarkdown(nodes: Iterable<Node>, escapeBlockStarts = true): string {
@@ -65,7 +63,7 @@ function* blockNodes(element: Element): Generator<Node | null> {
   pushChildren(element)
   while (pending.length) {
     const node = pending.pop() ?? null
-    if (node instanceof Element && WRAPPER.test(node.tagName)) {
+    if (node instanceof Element && BLOCK_WRAPPER.test(node.tagName)) {
       yield null
       pending.push(null)
       pushChildren(node)
@@ -84,7 +82,7 @@ function* blockNodes(element: Element): Generator<Node | null> {
 
 function hasBlockChild(element: Element): boolean {
   return Array.from(element.children).some(
-    (child) => BLOCK.test(child.tagName) || WRAPPER.test(child.tagName)
+    (child) => BLOCK.test(child.tagName) || BLOCK_WRAPPER.test(child.tagName)
   )
 }
 
@@ -102,25 +100,6 @@ function tightGap(node: Element | null, previous: Element | null): boolean {
     node.previousElementSibling === previous &&
     run === previous.getAttribute(LIST_RUN_ATTRIBUTE)
   )
-}
-
-// Joining a bare URL to the next inline element makes the reader swallow its Markdown as URL text.
-function endsInUrl(nodes: Node[]): boolean {
-  for (let i = nodes.length - 1; i >= 0; i--) {
-    const node = nodes[i]!
-    if (node instanceof Element) {
-      return isBareUrl(node)
-    }
-    const text = node.nodeValue ?? ''
-    const start = Math.max(text.lastIndexOf('https://'), text.lastIndexOf('http://'))
-    if (/[\s<>]/.test(text.slice(Math.max(start, 0)))) {
-      return false
-    }
-    if (start >= 0) {
-      return true
-    }
-  }
-  return false
 }
 
 export function blocksMarkdown(
@@ -167,9 +146,6 @@ export function blocksMarkdown(
       ) {
         flushInline()
         continue
-      }
-      if ((tag === 'img' || tag === 'a' || tag === 'code') && endsInUrl(inline)) {
-        flushInline()
       }
       if (BLOCK.test(tag)) {
         flushInline()
@@ -242,9 +218,10 @@ export function blockMarkdown(node: Element, legacyChildIndent = false): string 
     return listMarkdown(node, blockMarkdown, '', legacyChildIndent)
   }
   if (node instanceof HTMLTableElement) {
+    const caption = node.caption ? paragraphMarkdown(node.caption.childNodes) : ''
     const rows = Array.from(node.rows)
     if (rows.length === 0) {
-      return ''
+      return caption
     }
     const cellsFor = (row: Element) =>
       Array.from(row.children).map((cell) => escapeTableCell(tableCellMarkdown(cell)))
@@ -256,7 +233,8 @@ export function blockMarkdown(node: Element, legacyChildIndent = false): string 
     const body = bodyRows.length
       ? `\n${bodyRows.map((row) => `| ${row.join(' | ')} |`).join('\n')}`
       : ''
-    return `| ${headers.join(' | ')} |\n| ${separator} |${body}`
+    const table = `| ${headers.join(' | ')} |\n| ${separator} |${body}`
+    return caption ? `${caption}\n\n${table}` : table
   }
   if (tag === 'hr') {
     const rule = node.getAttribute('data-rule') ?? ''

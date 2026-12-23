@@ -17,7 +17,7 @@ const M_STRONG = 1
 const M_PRESERVED = 2
 const M_BLOCKED = 4
 
-// `flags`: bit 1 = emphasis, bit 2 = brackets/backticks, bit 4 = all unmatched plain backticks, bit 8 = inside link.
+// `flags`: bit 1 = emphasis, bit 2 = brackets/backticks, bit 4 = all unmatched plain backticks, bit 8 = inside link, bit 16 = code label.
 export function runInline(
   nodes: Iterable<Node>,
   breaks: InlineLineBreaks,
@@ -271,7 +271,8 @@ export function runInline(
         flushPending()
         const [md, resetBsAt] = inline.anchorMd(
           child,
-          (labelFlags, runs) => runInline(child.childNodes, breaks, labelFlags | 8, runs),
+          (labelFlags, runs) =>
+            runInline(child.childNodes, breaks, labelFlags | 8 | (inCode ? 16 : 0), runs),
           breaks !== 'newline',
           () => getProbe()(child),
           parts,
@@ -307,10 +308,10 @@ export function runInline(
     }
   }
 
-  visit(nodes)
+  visit(nodes, (flags & 16) !== 0)
   flushPending()
   pushChunk(prevBlock ? '' : ws, PART_PLAIN)
-  finalizeMarks(parts, kinds, marks, hasPreservedUnder)
+  finalizeMarks(parts, kinds, marks, hasPreservedUnder, (flags & 8) === 0)
   if (hasPlainBacktick && (checkPlain || marks !== null || hasBoundary)) {
     protectCodeBackticks(parts, kinds, extraRuns, flags, breaks !== 'newline')
   }

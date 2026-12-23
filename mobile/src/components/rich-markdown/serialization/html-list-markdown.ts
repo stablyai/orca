@@ -42,6 +42,8 @@ export function listItemText(item: Element, isTask = false): string {
   return itemInlineMarkdown(clone.childNodes, isTask, true)
 }
 
+export const BLOCK_WRAPPER =
+  /^(p|div|section|article|header|footer|aside|address|center|form|fieldset|legend|dl|dt|dd|main|nav|li|details|summary|figure|figcaption)$/i
 const ITEM_BLOCK = /^(h[1-6]|blockquote|table|hr|pre)$/
 
 function hasOwnedBlock(item: Element): boolean {
@@ -51,8 +53,10 @@ function hasOwnedBlock(item: Element): boolean {
     if (ITEM_BLOCK.test(tag)) {
       return true
     }
-    if (tag === 'p' || tag === 'div') {
-      pending.push(...Array.from(node.children))
+    if (BLOCK_WRAPPER.test(tag)) {
+      for (let child = node.firstElementChild; child; child = child.nextElementSibling) {
+        pending.push(child)
+      }
     }
   }
   return false
@@ -174,7 +178,7 @@ function listItemBlockMarkdown(
         push(markdown, tag, node.hasAttribute(BLANK_BEFORE_ATTRIBUTE) || Boolean(needsGap))
         continue
       }
-      if (tag === 'p' || tag === 'div') {
+      if (BLOCK_WRAPPER.test(tag)) {
         flush()
         paragraphBlank = node.hasAttribute(BLANK_BEFORE_ATTRIBUTE)
         pending.push(null)

@@ -1,7 +1,7 @@
 import { isPunctAt, isWordAt } from './markdown-emphasis-boundaries'
 import { edgeRun, encodeEdge, nonEmpty, oddBsAt, resolveUnder } from './html-emphasis-delimiter'
-import { readsAsLinkLabel } from './html-inline-elements'
-import { bareUrlLinkEnd } from './markdown-inline-scanners'
+import { explicitLink, protectUrl } from './html-inline-elements'
+import { computeUrlEnds } from './markdown-inline-url-ends'
 import { endsWithUrl } from './markdown-code-span-boundaries'
 
 // Local numeric constants allow esbuild to constant-fold offsets in the mobile web eager bundle.
@@ -17,25 +17,41 @@ const M_CLOSE = 1
 const M_FIRST = 3
 const M_LAST = 4
 
-function explicitLinkLabel(link: string): string {
-  return oddBsAt(link, link.length) ? `${link.slice(0, -1)}&#92;` : link
-}
-
-// A bare URL as `[url](url)`. Its trailing punctuation stays out of the address, and literal now that no URL holds it.
-function explicitLink(url: string): string {
-  const link = url.slice(0, bareUrlLinkEnd(url))
-  const tail = url.slice(link.length).replace(/[*_~]/g, (c) => `&#${c.charCodeAt(0)};`)
-  return `[${explicitLinkLabel(link)}](${link})${tail}`
-}
-
 // Single O(N) finalizer over emitted parts: resolves preserved `_` marks, coalesces touching identical
 // marks (preserving code/URL/link boundaries), protects literal delimiters, and encodes word/punct boundaries.
 export function finalizeMarks(
   parts: string[],
   partKinds: number[],
   marks: number[] | null,
-  hasPreservedUnder: boolean
+  hasPreservedUnder: boolean,
+  allowBareUrls: boolean
 ): void {
+  if (!marks && (!allowBareUrls || parts.length < 2)) {
+    return
+  }
+  const textUrls = new Map<number, number>()
+  if (allowBareUrls) {
+    if (parts.some((value, i) => partKinds[i] === PART_PLAIN && value.includes('://'))) {
+      // A rendered object ends the preceding URL. Ignore typed destinations and URLs inside code.
+      const text = parts.map((part, i) => (partKinds[i] === PART_PLAIN ? part : ' '))
+      const [urls, offsets] = computeUrlEnds(text, partKinds, false, true)
+      let i = 0
+      for (const [start, end] of urls) {
+        while (i + 1 < offsets.length && offsets[i + 1]! <= start) {
+          i++
+        }
+        if (offsets[i]! + text[i]!.length === end) {
+          textUrls.set(i, start - offsets[i]!)
+        }
+      }
+    }
+    for (let i = 1; i < parts.length; i++) {
+      const kind = partKinds[i]
+      if (kind === PART_CODE || kind === PART_OTHER || kind === PART_OPEN_DELIM) {
+        protectUrl(parts, partKinds, nonEmpty(parts, i, -1), textUrls)
+      }
+    }
+  }
   if (!marks) {
     return
   }
@@ -149,23 +165,6 @@ export function finalizeMarks(
     const nextIdx = nonEmpty(parts, ci, 1)
     const prev = prevIdx !== -1 ? parts[prevIdx]! : ''
     const next = nextIdx !== -1 ? parts[nextIdx]! : ''
-    // A mark opening right against a bare URL would be read as more of that URL, so the URL is written as a link
-    // when the reader takes it back as one. A `!` or an escaping backslash before it is spelled out, or `[` would not start a link.
-    if (partKinds[prevIdx] === PART_OTHER && /^https?:\/\/\S+$/i.test(prev)) {
-      const link = prev.slice(0, bareUrlLinkEnd(prev))
-      const beforeUrl = nonEmpty(parts, prevIdx, -1)
-      const before = beforeUrl === -1 ? '' : parts[beforeUrl]!
-      const literal = before.endsWith('!') || oddBsAt(before, before.length)
-      if (
-        (!literal || partKinds[beforeUrl] === PART_PLAIN) &&
-        readsAsLinkLabel(explicitLinkLabel(link), link)
-      ) {
-        if (literal) {
-          parts[beforeUrl] = `${before.slice(0, -1)}&#${before.charCodeAt(before.length - 1)};`
-        }
-        parts[prevIdx] = explicitLink(prev)
-      }
-    }
     const dChar = openDelim[0]!
     const dCode = dChar.charCodeAt(0)
     const prevRun =

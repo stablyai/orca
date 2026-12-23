@@ -173,6 +173,12 @@ export function createFollowingBacktickRuns(
           const raw = codeText(node)
           if (raw) {
             flushChunks(textChunks, false)
+            // Each link inside code now has its own fence, independent of longer runs outside it.
+            if (node.childElementCount) {
+              for (const link of node.querySelectorAll('a')) {
+                recordBacktickRuns(codeText(link), running, true)
+              }
+            }
             codeChunks.push(raw)
           }
         } else if (

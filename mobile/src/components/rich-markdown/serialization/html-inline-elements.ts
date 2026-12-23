@@ -2,11 +2,12 @@ import {
   createRawMarkdownCodeSpanScanner,
   type MarkdownCodeSpanScanner
 } from '../../../../../src/shared/markdown/markdown-code-span-runs'
-import { encodeStars, isBareUrl, oddBsAt } from './html-emphasis-delimiter'
-import { createParenCloseLookup, scanLink } from './markdown-inline-scanners'
+import { encodeStars, isBareUrl, nonEmpty, oddBsAt } from './html-emphasis-delimiter'
+import { bareUrlLinkEnd, createParenCloseLookup, scanLink } from './markdown-inline-scanners'
 import { recordBacktickRuns } from './markdown-code-span-boundaries'
 import { codeFenceFor } from './markdown-code-fence'
 import {
+  decodeMarkdownEntities,
   encodeImageAltText,
   encodeLiteralEntities,
   encodeLiteralEntitiesOutsideCode
@@ -98,6 +99,81 @@ export function readsAsLinkLabel(label: string, address = 'x'): boolean {
   return link?.[0] === label.length + 1 && link[1] === text.length - 1
 }
 
+const PART_PLAIN = 0
+const PART_OTHER = 1
+
+const numeric = (c: string) => `&#${c.charCodeAt(0)};`
+
+function linkAddress(target: string): string {
+  if (!/^https?:\/\//.test(target) || !/[()]/.test(target)) {
+    return target
+  }
+  let depth = 0
+  for (const char of target) {
+    if (char === '(') {
+      depth++
+    } else if (char === ')' && --depth < 0) {
+      break
+    }
+  }
+  return depth === 0 && readsAsLinkLabel('x', target) ? target : target.replace(/[()]/g, numeric)
+}
+
+// A bare URL as `[url](url)`. As on read, punctuation outside the address stays as literal text.
+export function explicitLink(url: string): string {
+  const text = decodeMarkdownEntities(url)
+  const end = bareUrlLinkEnd(text)
+  const link = text.slice(0, end)
+  const label = encodeLiteralEntities(link).replace(/[[\]`]/g, numeric)
+  const tail = encodeLiteralEntities(text.slice(end)).replace(/[*_~!]/g, numeric)
+  const visible = oddBsAt(label, label.length) ? `${label.slice(0, -1)}&#92;` : label
+  return `[${visible}](${linkAddress(encodeLiteralEntities(link))})${tail}`
+}
+
+// A URL touching Markdown syntax would consume it. Only the trailing address needs an explicit link.
+export function protectUrl(
+  parts: string[],
+  kinds: number[],
+  index: number,
+  textUrls: Map<number, number>
+): void {
+  // Extra punctuation typed after an auto-link can be a separate text node.
+  while (kinds[index] === PART_PLAIN && !/[\s<>]|:\/\//.test(parts[index]!)) {
+    index--
+  }
+  const value = parts[index]
+  if (!value?.includes('://')) {
+    return
+  }
+  const start =
+    kinds[index] === PART_OTHER && /^https?:\/\/[^\s<>]+$/.test(value) ? 0 : textUrls.get(index)
+  if (start === undefined) {
+    // Without a balanced target the reader could take a neighboring image's ')' as the link end.
+    const address = value.lastIndexOf('](') + 2
+    if (kinds[index] === PART_PLAIN && address > 1 && !value.includes('`')) {
+      const end = createParenCloseLookup(value)(address - 1)
+      if (end !== null) {
+        parts[index] =
+          `${value.slice(0, address)}${linkAddress(value.slice(address, end))}${value.slice(end)}`
+      }
+    }
+    return
+  }
+  const url = value.slice(start)
+  const beforeUrl = start ? index : nonEmpty(parts, index, -1)
+  const before = start ? value.slice(0, start) : (parts[beforeUrl] ?? '')
+  const literal = before.endsWith('!') || before.endsWith('](') || oddBsAt(before, before.length)
+  if (!literal || kinds[beforeUrl] === PART_PLAIN) {
+    const prefix = literal
+      ? `${before.slice(0, -1)}&#${before.charCodeAt(before.length - 1)};`
+      : before
+    if (!start && literal) {
+      parts[beforeUrl] = prefix
+    }
+    parts[index] = (start ? prefix : '') + explicitLink(url)
+  }
+}
+
 const EMPH_DELIM_ATTR = / data-emphasis-delimiter="__?"/g
 
 function stripDelimAttr(html: string): string {
@@ -122,7 +198,7 @@ export function anchorMd(
   let resetBsAt = -1
   if (canTouchPrev) {
     const prevIdx = parts.length - 1
-    const p = prevIdx >= 0 && kinds[prevIdx] === 0 ? parts[prevIdx]! : ''
+    const p = prevIdx >= 0 && kinds[prevIdx] === PART_PLAIN ? parts[prevIdx]! : ''
     if (p) {
       if (hasOddBs()) {
         parts[prevIdx] = `${p.slice(0, -1)}&#92;`
@@ -132,7 +208,7 @@ export function anchorMd(
       }
     }
   }
-  const target = `${encodeLiteralEntities(el.getAttribute('href') ?? '')}${titleMarkdown(el)}`
+  const target = `${linkAddress(encodeLiteralEntities(el.getAttribute('href') ?? ''))}${titleMarkdown(el)}`
   let mode = 0
   let runs: ReadonlySet<number> | null = null
   let text = label(0, null)
