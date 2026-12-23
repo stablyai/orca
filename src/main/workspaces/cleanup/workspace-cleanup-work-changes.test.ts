@@ -38,7 +38,7 @@ afterEach(() => {
 function scenario(names: readonly string[]) {
   vi.useFakeTimers({ toFake: ['Date'], now: NOW })
   const worktrees = names.map((name) => {
-    const entry = createRepoWithSquashedFeature(name)
+    const entry = createRepoWithSquashedFeature(name, true)
     git(entry.worktreePath, ['reset', '--hard', 'main'])
     git(entry.repo.path, ['update-ref', 'refs/remotes/origin/main', 'main'])
     return { ...entry, repo: { ...entry.repo, worktreeBaseRef: 'origin/main' }, name }
@@ -50,7 +50,7 @@ function scenario(names: readonly string[]) {
     () => items.dispose()
   )
   for (const entry of worktrees) {
-    seedSettledBotWorker(db, entry.name, entry.worktreeId)
+    seedSettledBotWorker(db, entry.name, entry.worktreeId, undefined)
   }
   db.db.exec(
     "UPDATE worker_terminal_resources SET ownership_state = 'owned', release_state = 'not_requested'"

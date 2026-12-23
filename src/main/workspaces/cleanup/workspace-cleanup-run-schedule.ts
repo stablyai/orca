@@ -134,7 +134,7 @@ export async function deferStartupRun(
     const lastRun =
       (await savedLastRun) ??
       (await readWorkspaceCleanupRunHistory(historyDirectory)).find(
-        (run) => run.error === undefined
+        (run) => run.error === undefined && run.trigger !== 'work-settled'
       )
     const delayMs = startupDelayAfterLastRun(lastRun, Date.now())
     if (delayMs > STARTUP_DELAY_MS) {

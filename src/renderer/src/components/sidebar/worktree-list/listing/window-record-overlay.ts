@@ -1,3 +1,12 @@
+import { useMemo } from 'react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  indexSidebarFeed,
+  type SidebarFeedIndex
+} from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
+import type { SidebarFeedDomains } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-domains'
+import { overlayPendingSidebarParents } from '@/store/slices/worktrees/metadata/pending-sidebar-parents'
+import { resolveSidebarLineageParentIdentities } from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
 import { getFolderWorkspaceHostId } from '../../../../../../shared/folder-workspaces/folder-workspace-host-id'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -88,4 +97,24 @@ export function overlayWindowSectionRows(
     }
   }
   return next ?? rows
+}
+
+export function useWindowSidebarFeedIndex(
+  domains: SidebarFeedDomains,
+  repos: SidebarListModelArgs['repos']
+): SidebarFeedIndex {
+  const pendingParents = useAppStoreKey('pendingSidebarParents')
+  return useMemo(() => {
+    const index = indexSidebarFeed(domains, repos)
+    if (!pendingParents.size) {
+      return index
+    }
+    const rows = indexWorktreesByIdentity(index.workspaces.map((entry) => entry.worktree))
+    const confirmed =
+      index.lineageParentIdentities ?? resolveSidebarLineageParentIdentities({}, rows, undefined)
+    return {
+      ...index,
+      lineageParentIdentities: overlayPendingSidebarParents(confirmed, rows, pendingParents)
+    }
+  }, [domains, repos, pendingParents])
 }

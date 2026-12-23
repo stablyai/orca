@@ -45,12 +45,7 @@ import {
   type WorkspaceCleanupRuleApplyInput,
   type WorkspaceCleanupScopedSelection
 } from './workspace-cleanup-run-gate'
-import {
-  deferStartupRun,
-  reportedWorkspaceCleanupNextRunAt,
-  SETTINGS_DEBOUNCE_MS,
-  STARTUP_DELAY_MS
-} from './workspace-cleanup-run-schedule'
+import * as schedule from './workspace-cleanup-run-schedule'
 
 const RUNNER_GIT_CAUSE = { family: 'cleanup', reason: 'cleanup-runner', cache: 'uncached' } as const
 export type WorkspaceCleanupRunnerDeps = {
@@ -108,9 +103,9 @@ export class WorkspaceCleanupRunner {
       { consumesTerminalSideEffects: false }
     )
     this.workChanges.start()
-    this.schedule(STARTUP_DELAY_MS, 'startup')
+    this.schedule(schedule.STARTUP_DELAY_MS, 'startup')
     // Only the untouched startup timer moves: a rules change or a run asked for meanwhile wins.
-    void deferStartupRun(this.deps.historyDirectory, this.progress.load(), (delayMs) => {
+    void schedule.deferStartupRun(this.deps.historyDirectory, this.progress.load(), (delayMs) => {
       if (this.timer && this.nextTrigger === 'startup') {
         this.schedule(delayMs, 'startup')
       }
@@ -171,7 +166,7 @@ export class WorkspaceCleanupRunner {
     return {
       runs,
       running,
-      nextRunAt: reportedWorkspaceCleanupNextRunAt({
+      nextRunAt: schedule.reportedWorkspaceCleanupNextRunAt({
         nextRunAt: this.nextRunAt,
         nextTrigger: this.nextTrigger,
         rulesOn: this.enabledRules.size > 0,
@@ -198,17 +193,14 @@ export class WorkspaceCleanupRunner {
   private async runScheduled(trigger: WorkspaceCleanupRunTrigger): Promise<void> {
     let ranMs = 0
     try {
-      // A run already going may have read the rules before the change that scheduled this one.
-      await this.runGate.waitUntilIdle()
-      // Off by default: with nothing due, a scheduled run costs nothing and leaves no record.
-      if (
-        this.unsubscribe &&
-        (this.enabledRules.size > 0 || this.chatHistory.isDue(trigger, Date.now()))
-      ) {
-        ranMs = await this.progress.measureRun(
-          () => this.runGate.current ?? this.runGate.track(this.execute(trigger), trigger)
-        )
-      }
+      ranMs = await this.runGate.whenIdle(() => {
+        const due = this.enabledRules.size > 0 || this.chatHistory.isDue(trigger, Date.now())
+        if (!this.unsubscribe || !due) {
+          return 0
+        }
+        const fullPass = this.runGate.track(this.execute(trigger), trigger)
+        return this.progress.measureRun(() => fullPass)
+      })
     } catch (error) {
       console.error('[workspace-cleanup] Scheduled run failed', error)
     } finally {
@@ -224,7 +216,7 @@ export class WorkspaceCleanupRunner {
     this.enabledRules = listEnabledWorkspaceCleanupRules(this.deps.store)
     const newChatHistoryParts = this.oldOrcaChats.hasNewEnabledParts()
     if (hasNewCleanupEntry(this.enabledRules, previous) || newChatHistoryParts) {
-      this.schedule(SETTINGS_DEBOUNCE_MS, 'settings')
+      this.schedule(schedule.SETTINGS_DEBOUNCE_MS, 'settings')
     }
   }
 

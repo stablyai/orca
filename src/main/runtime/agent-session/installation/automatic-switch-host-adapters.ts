@@ -56,7 +56,12 @@ export type HostAutomaticSwitchAdapterDeps = {
     provider: OrderedAccountProvider
   ) => ReturnType<RuntimeAccountController['hostAccountSelection']>
   usageRateLimits: () => RateLimitService | null
-  hasRecoveredAfter?: (provider: OrderedAccountProvider, key: string, since: number) => boolean
+  hasRecoveredAfter?: (
+    provider: OrderedAccountProvider,
+    key: string,
+    since: number,
+    now: number
+  ) => boolean
   structuredAgentLaunchEnv: (
     provider: OrderedAccountProvider,
     settings: AccountSwitchSettings
@@ -104,9 +109,10 @@ export function createHostAutomaticSwitchAdapters(
   })
   const rec = (p: OrderedAccountProvider) =>
     deps.hasRecoveredAfter
-      ? (k: string, s: number) => deps.hasRecoveredAfter!(p, k, s)
-      : (k: string, s: number) =>
-          roomReadingAt(deps.usageRateLimits()?.cachedAccountUsage(p, true), p, k, s) !== undefined
+      ? (k: string, s: number, now: number) => deps.hasRecoveredAfter!(p, k, s, now)
+      : (k: string, s: number, now: number) =>
+          roomReadingAt(deps.usageRateLimits()?.cachedAccountUsage(p, true), p, k, s, now) !==
+          undefined
   const claudeTerminal = createClaudeAutomaticTerminalAdapter(
     terminalRuntime,
     () => revision,
@@ -185,7 +191,8 @@ export function createHostAutomaticSwitchAdapters(
               },
               rateLimits: deps.usageRateLimits(),
               hasRecoveredAfter: deps.hasRecoveredAfter
-                ? (k: string, s: number) => deps.hasRecoveredAfter!(provider, k, s)
+                ? (k: string, s: number, now: number) =>
+                    deps.hasRecoveredAfter!(provider, k, s, now)
                 : undefined,
               markSignedOut: (id, signedOutAt) => selection.markAccountSignedOut(id, signedOutAt),
               now: Date.now,

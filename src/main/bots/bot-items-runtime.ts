@@ -49,8 +49,8 @@ export type BotItemsHostDeps = {
   chatRoot: (sessionId: string) => string
   /** Connector threads' chats, by the session each link names. */
   threadChats: () => readonly { sessionId: string; title: string | null }[]
-  /** Automation runs' chats. */
-  automationRunChats: () => readonly string[]
+  /** Whether an automation's run started the chat (by its /clear root). */
+  automationRunChat: (chatId: string) => boolean
   notify: (scope: BotChangeScope) => void
   /** Stores a write's mail for its items' chat; true once nothing is owed. */
   sendMail: (mail: BotItemMail) => Promise<boolean>
@@ -198,7 +198,7 @@ export class BotItemsHost {
     if (thread) {
       return { kind: 'thread', title: thread.title || title }
     }
-    if (this.deps.automationRunChats().some((sessionId) => root(sessionId) === chatId)) {
+    if (this.deps.automationRunChat(chatId)) {
       return { kind: 'automation', title }
     }
     return { kind: 'chat', title }

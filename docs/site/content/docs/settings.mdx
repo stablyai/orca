@@ -82,6 +82,7 @@ Choose whether agents open as chats under **Settings → Chat** or **Settings �
 - Installed agents — enable or disable detected CLIs so launch menus only show the ones you want to use.
 - **Default agent** — under **New agents**, choose Auto, Blank Terminal, or an installed agent for new sessions on the selected host.
 - **Check for agent CLI updates** — control periodic checks for agent CLI updates separately from Orca updates. This is on by default.
+- **Agent CLI auto-updates** — by default, Orca installs updates for native Claude Code installations on macOS and Linux while Claude is idle, and offers reminders for other agents and installations. Your saved choice and team policy take precedence; you can switch to reminders in Settings.
 - **Per-agent launch defaults** — override an agent's binary path or name, and edit its default **Command** and **Arguments** (and environment). Structured native chats use the same saved command and arguments. These launch settings are edited on the workspace's own host, so a remote or SSH workspace uses the settings from the machine that runs it.
 - **Agent permissions** — choose **Manual**, **Auto**, or **Yolo** for new terminal and structured-chat sessions. **Auto** lets supported agents (Claude, Claude Agent Teams, and Codex) approve routine actions themselves; when you choose it, use **Other agents** to set Manual or Yolo for agents that do not support Auto. Existing chats keep their current mode, and agents with custom launch arguments remain unchanged until you replace those arguments with a preset.
 - **Folder trust** — on by default so coding agents start in repositories you add without stopping at per-agent folder-trust prompts. Turn it off globally here, or choose **Let each agent ask** in a repository's settings before starting an agent in an untrusted repository. See [Codex in Orca](/docs/agents/codex) and [Supported agents](/docs/agents/supported).
@@ -186,6 +187,7 @@ Choose whether agents open as chats under **Settings → Chat** or **Settings �
 ## Shortcuts
 
 - Full keymap — every binding remappable.
+- **Terminal shortcuts** — choose **Orca first** (default) so Orca app shortcuts such as Toggle Sidebar (`Cmd+B` on macOS, `Ctrl+B` on Windows / Linux) stay active inside terminals, or **Terminal first** so shell and TUI chords such as tmux's `Ctrl+B` prefix take precedence. Some shortcuts, such as copy and pane navigation, stay active under either policy; remap any that a TUI needs.
 - Toggle Sleeping Workspaces ships unbound; assign it here if you want a direct shortcut for the sidebar sleeping-worktree filter.
 - **Toggle Child Workspaces** ships unbound; assign it here to show or hide a parent worktree's nested children, the same as clicking its **N children** chip. It targets the hovered worktree, or the active one when nothing is hovered.
 - **Toggle Workspace Board** ships unbound; assign it here to open or close the Workspace Board with one shortcut. Existing bindings for `workspace.openBoard` continue to work.

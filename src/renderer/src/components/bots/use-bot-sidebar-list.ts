@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useCallback, useMemo, useOptimistic } from 'react'
 import { usePublishedPendingBots } from './bot-needs-you-published'
 import { useShallow } from '@/store/shallow'
 import { botRefKey } from '@/lib/bot-hosts'
@@ -13,7 +13,11 @@ import {
 } from '../../../../shared/bots/bot-collapsed-preview'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { useBotHomeWorkers, useBotSidebarArrangement } from './use-bot-sidebar-arrangement'
+import {
+  useBotHomeWorkers,
+  useBotSidebarArrangement,
+  type BotHomeWorkerInput
+} from './use-bot-sidebar-arrangement'
 import { useBotPreviewFacts } from './BotCollapsedPreview'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 
@@ -28,11 +32,16 @@ export function useBotSidebarList(
   // Compute home & worker statuses once and share across sorting and folded preview.
   const ownershipIndex = useWindowOwnershipIndex()
   const poppedOutEntryKeys = poppedOutBotEntryKeys(savedEntries, ownershipIndex)
-  const savedHomeBots = savedEntries.map((entry) => ({
-    home: entry.home,
-    bot: entry.kind === 'bot' && !poppedOutEntryKeys.has(entry.id) ? entry.bot : null
-  }))
-  const homeWorkers = useBotHomeWorkers(savedHomeBots)
+  let botCount = 0
+  const savedHomeBots: BotHomeWorkerInput[] = []
+  for (const entry of savedEntries) {
+    const bot = entry.kind === 'bot' && !poppedOutEntryKeys.has(entry.id) ? entry.bot : null
+    if (bot) {
+      botCount++
+    }
+    savedHomeBots.push({ home: entry.home, bot })
+  }
+  const homeWorkers = useBotHomeWorkers(savedHomeBots, botCount)
   const homeWorkersByHostIdentity = new Map(
     savedEntries.map(({ home }, i) => [getFolderWorkspaceHostIdentity(home), homeWorkers[i]!])
   )
@@ -73,7 +82,7 @@ export function useBotSidebarList(
       asleepIds.add(key)
     }
   }
-  const arranged = useBotSidebarArrangement(
+  const sorted = useBotSidebarArrangement(
     savedEntries,
     homeWorkers,
     asleepIds,
@@ -81,9 +90,24 @@ export function useBotSidebarList(
     poppedOutEntryKeys,
     { ignoreFilters: tabScoped }
   )
+  const [preview, setPreview] = useOptimistic<{
+    ids: readonly string[]
+    sortBy: typeof sortBy
+  } | null>(null)
+  const showOrder = useCallback(
+    (ids: readonly string[]) => setPreview({ ids, sortBy }),
+    [setPreview, sortBy]
+  )
+  const arranged = useMemo(() => {
+    if (!preview || preview.sortBy !== sortBy) {
+      return sorted
+    }
+    const rank = new Map(preview.ids.map((id, index) => [id, index]))
+    return sorted.toSorted((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity))
+  }, [preview, sorted, sortBy])
   const grouped = useMemo(
     () =>
-      layout.folders.length || (manual && layout.loose.length)
+      layout.folders.length || layout.loose.length
         ? arrangeFolders(arranged, layout, manual)
         : null,
     [arranged, layout, manual]
@@ -99,6 +123,7 @@ export function useBotSidebarList(
   return {
     homeWorkers,
     arranged: all,
+    showOrder,
     layout,
     entries,
     rows,
