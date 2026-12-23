@@ -13,7 +13,7 @@ import {
   landingIn,
   moveSteps,
   noClaimChange,
-  ownSplitOf,
+  returnToOf,
   runCommit,
   type Committed,
   type GroupTransferContext,
@@ -35,7 +35,7 @@ export async function moveIntoTabWindow(
 ): Promise<Committed> {
   const { state, ports } = ctx
   const layout = ports.layout.readWorkspace?.(ws)
-  const target = layout && landingIn(state, ws, windowKey, layout, tabIds)?.toGroupId
+  const target = layout && landingIn(ctx, ws, windowKey, layout, tabIds)?.toGroupId
   const claim = claimedGroupsOf(state, windowKey)[0]
   if (!layout || !target || !claim) {
     return { ok: false, code: 'commit_failed' }
@@ -48,21 +48,9 @@ export async function moveIntoTabWindow(
       ownerOfGroup(ownershipLevelsOf(state), ws, group.id) !== windowKey
   )
   if (whole.length > 0) {
-    const claims = whole.map((group) => {
-      const holder = state.appliedGroups.get(ws)?.get(group.id)
-      const held = holder
-        ? claimedGroupsOf(state, holder).find((entry) => entry.groupId === group.id)
-        : undefined
-      return (
-        held ??
-        groupClaim(
-          claim.hostId,
-          claim.workspaceKey,
-          group.id,
-          ownSplitOf(state, ws, layout, group.id)
-        )
-      )
-    })
+    const claims = whole.map(({ id }) =>
+      groupClaim(claim.hostId, claim.workspaceKey, id, returnToOf(state, ws, layout, id))
+    )
     const moved = await runCommit(
       ctx,
       ws,

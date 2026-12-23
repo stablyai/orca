@@ -25,7 +25,7 @@ const HOST = LOCAL_EXECUTION_HOST_ID
 const WS_ID = workspaceIdentityOf(HOST, WS)
 const REPO = WS.split('::')[0]!
 
-function harness(options: { splitLastTab?: boolean } = {}) {
+function harness(options: { splitLastTab?: boolean; ownerGroup?: () => string } = {}) {
   const context = testContext()
   const built = build(context, [
     { type: 'createTerminalTab', workspace: WS },
@@ -121,6 +121,7 @@ function harness(options: { splitLastTab?: boolean } = {}) {
     },
     layout: {
       publishOwnerChange: () => {},
+      ...(options.ownerGroup ? { activeGroupOfOwner: options.ownerGroup } : {}),
       readWorkspace: (ws) => model.workspaces[ws.slice(ws.indexOf('|') + 1)],
       hasLayoutPartition: () => true,
       applyInCommit: async (_ws, command, commit, visibility) => {
@@ -384,6 +385,91 @@ describe('where a moved tab lands', () => {
       expect(h.fronted).toEqual([{ windowKey: MAIN_WINDOW_KEY, tabId: h.a }])
     }
   )
+
+  const orders = <T>(items: readonly T[]): T[][] =>
+    items.length < 2
+      ? [[...items]]
+      : items.flatMap((item) =>
+          orders(items.filter((other) => other !== item)).map((rest) => [item, ...rest])
+        )
+  const moveStripOut = async (h: ReturnType<typeof harness>, groupId: string) => {
+    const moved = await h.service.groups.claimGroup(
+      { kind: 'group', hostId: HOST, workspaceKey: WS, groupId },
+      'new-window',
+      { cause: 'user' }
+    )
+    if (!moved.ok) {
+      throw new Error(moved.code)
+    }
+    return moved.windowKey
+  }
+
+  it.each([2, 3])(
+    '%i strips come back as the splits they were, whatever order they left and return in',
+    async (count) => {
+      const indexes = Array.from({ length: count }, (_, index) => index)
+      for (const leaving of orders(indexes)) {
+        for (const returning of orders(indexes)) {
+          const h = harness({ splitLastTab: true })
+          if (count === 3) {
+            h.write({
+              type: 'splitGroup',
+              workspace: WS,
+              tabId: h.b,
+              besideGroupId: h.groupOf(h.a),
+              direction: 'right'
+            })
+          }
+          const before = structuredClone(h.layout())
+          const windows = new Map<number, string>()
+          for (const index of leaving) {
+            windows.set(index, await moveStripOut(h, before.groups[index]!.id))
+          }
+          for (const index of returning) {
+            await h.service.release(windows.get(index)!)
+          }
+          const order = `left ${leaving.join()}, returned ${returning.join()}`
+          expect(h.layout().groups, order).toEqual(before.groups)
+          expect(h.layout().groupLayout, order).toEqual(before.groupLayout)
+        }
+      }
+    }
+  )
+
+  it('a strip keeps its split when it goes from one window to another', async () => {
+    const h = harness({ splitLastTab: true })
+    const before = structuredClone(h.layout())
+    const strip = h.groupOf(h.c)
+    await moveStripOut(h, strip)
+    await h.service.release(await moveStripOut(h, strip))
+    expect(h.layout().groupLayout).toEqual(before.groupLayout)
+  })
+
+  it('a strip that only carries a tab joins the tab bar and makes no split of the strip beside it', async () => {
+    const h = harness()
+    const carried = await h.popOut(h.b)
+    // What is left was the only strip, so it is no split of its own either.
+    const rest = await moveStripOut(h, h.groupOf(h.a))
+    await h.service.release(carried)
+    await h.service.release(rest)
+    expect(strips(h)).toHaveLength(1)
+  })
+
+  it('a tab whose strip is gone joins the split the workspace’s owner shows', async () => {
+    let shown = ''
+    const h = harness({ ownerGroup: () => shown })
+    const tabWindow = await h.popOut(h.b)
+    const splitOff = (tabId: string, besideGroupId: string) =>
+      h.write({ type: 'splitGroup', workspace: WS, tabId, besideGroupId, direction: 'right' })
+    splitOff(h.c, h.groupOf(h.a))
+    h.write({ type: 'createTerminalTab', workspace: WS, groupId: h.groupOf(h.c) })
+    const last = h.layout().tabs.at(-1)!.id
+    splitOff(last, h.groupOf(h.c))
+    h.write({ type: 'closeTabs', workspace: WS, tabIds: [h.a] })
+    shown = h.groupOf(last)
+    await h.service.release(tabWindow)
+    expect(strips(h)).toEqual([[h.c], [last, h.b]])
+  })
 
   it('neither an agent’s move nor closing a tab window changes the tab in front', async () => {
     const h = harness()

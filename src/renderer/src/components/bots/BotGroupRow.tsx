@@ -1,5 +1,6 @@
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import React, { useState } from 'react'
+import { useBotHostOffline } from '@/lib/bot-host-views'
 import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
 import { Trash2, Users } from 'lucide-react'
 import { toast } from 'sonner'
@@ -66,6 +67,7 @@ export function BotGroupRow({
 }): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
+  const offline = useBotHostOffline(group.hostId)
   const workspaceId = folderWorkspaceKey(home.id)
   const ownershipIndex = useWindowOwnershipIndex()
   const windowMarkerKey = getSidebarWorkspaceMarkerWindowKey(
@@ -145,7 +147,7 @@ export function BotGroupRow({
           bot={group}
           home={home}
           windowKey={windowMarkerKey}
-          offline={false}
+          offline={offline}
         />
       }
       menuItems={

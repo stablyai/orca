@@ -50,6 +50,7 @@ export function splitWorkspaceLayoutPort(
   WindowOwnershipLayoutPort,
   | 'readWorkspace'
   | 'hasLayoutPartition'
+  | 'activeGroupOfOwner'
   | 'activeTabOfGroup'
   | 'tabLabel'
   | 'readWorkspaceTabOverview'
@@ -65,6 +66,8 @@ export function splitWorkspaceLayoutPort(
     // COMPAT(paired-legacy-mirror): servers without layout.remoteClient.v1 fall through to runtime:* partitions on disk.
     return remote && hostId && remote.isPureClientHost(hostId) ? remote : null
   }
+  const viewOf = (ws: WorkspaceIdentity) =>
+    pureRemoteOf(ws) ? undefined : partitionOf(ws)?.desktopView
   return {
     readWorkspace: (ws) => {
       const r = pureRemoteOf(ws)
@@ -76,11 +79,10 @@ export function splitWorkspaceLayoutPort(
       const r = pureRemoteOf(ws)
       return r ? r.hasLayoutPartition(ws) : partitionOf(ws) != null
     },
+    activeGroupOfOwner: (ws) =>
+      viewOf(ws)?.activeGroupIdByWorktree?.[getWorktreeIdFromHostIdentity(ws)],
     activeTabOfGroup: (ws, groupId) =>
-      pureRemoteOf(ws)
-        ? undefined
-        : partitionOf(ws)?.desktopView.groups[getWorktreeIdFromHostIdentity(ws)]?.[groupId]
-            ?.activeTabId,
+      viewOf(ws)?.groups[getWorktreeIdFromHostIdentity(ws)]?.[groupId]?.activeTabId,
     tabLabel: (ws, tabId) => {
       const r = pureRemoteOf(ws)
       if (r) {

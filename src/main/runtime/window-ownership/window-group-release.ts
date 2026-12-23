@@ -105,7 +105,7 @@ async function moveWholeGroupBack(
   const command =
     tabIds.length === 0 || staysSplit
       ? null
-      : landingIn(ctx.state, ws, ownerOfWorkspace(ctx.state, ws), layout, tabIds, claim.returnTo)
+      : landingIn(ctx, ws, ownerOfWorkspace(ctx.state, ws), layout, tabIds, claim.returnTo)
   // The emptied group leaves the layout, so the commit's prune drops its claim.
   const returned = command
     ? await runCommit(ctx, ws, command, noClaimChange, held, reason, extra)
@@ -140,7 +140,7 @@ async function splitTabsBack(
 ): Promise<Committed> {
   const { workspaceKey, groupId, returnTo } = claim
   const receiver = ownerOfWorkspace(ctx.state, ws)
-  const command = landingIn(ctx.state, ws, receiver, layout, moving, returnTo)
+  const command = landingIn(ctx, ws, receiver, layout, moving, returnTo)
   if (command) {
     return runCommit(ctx, ws, command, noClaimChange, held, reason)
   }

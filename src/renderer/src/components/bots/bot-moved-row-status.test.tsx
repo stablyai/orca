@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type {
   AgentSessionStatusEvent,
@@ -32,7 +32,10 @@ import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-own
 import { resetStructuredAgentSessionStatusFeedsForTests } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
-import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
+import {
+  workspaceIdentityOf,
+  type BotWindowClaim
+} from '../../../../shared/window-ownership/window-claims'
 import { BotGroupRow } from './BotGroupRow'
 import { useFolderAttention } from './bot-folder-attention'
 
@@ -60,6 +63,7 @@ function FolderCount(): React.JSX.Element {
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
+  vi.unstubAllGlobals()
   setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
   resetStructuredAgentSessionStatusFeedsForTests()
 })
@@ -105,3 +109,55 @@ it('a group chat open in another window, and the folder that holds it, say it ne
   expect(screen.getByText('Needs permission')).toBeTruthy()
   expect(screen.getByRole('status').textContent).toBe('1')
 })
+
+it.each([
+  ['main', []],
+  ['another window', ['Show Window', 'Move to Main Window']]
+])(
+  'an offline host’s group chat in %s cannot open in a new window, only come back',
+  (place, expected) => {
+    const hostId = 'runtime:away' as const
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog lists a paired server's groups under that server's host id, which the stored type has no room for.
+    const away = { ...group, hostId } as unknown as BotGroup
+    const claim: BotWindowClaim = {
+      kind: 'bot',
+      hostId,
+      homeWorkspaceKey: 'folder:fw-crew',
+      botId: 'crew'
+    }
+    const moved = place !== 'main'
+    vi.stubGlobal('api', {
+      ownership: { windowKey: 'main', windowKind: 'main' },
+      runtime: { call: () => new Promise(() => {}) }
+    })
+    setBotHostListing({ hosts: [{ hostId, state: 'offline' }], updateNeeded: [] })
+    setWindowOwnershipSnapshot(
+      {
+        claims: moved ? [{ windowKey: 'win-2', claims: [claim] }] : [],
+        ownerByWorkspace: moved ? { [workspaceIdentityOf(hostId, 'folder:fw-crew')]: 'win-2' } : {}
+      },
+      { hydrated: true }
+    )
+    render(
+      <ConfirmationDialogProvider>
+        <TooltipProvider>
+          <BotGroupRow
+            group={away}
+            home={home}
+            members={[]}
+            isActive={false}
+            onOpen={() => {}}
+            onManageMembers={() => {}}
+            onDelete={() => {}}
+          />
+        </TooltipProvider>
+      </ConfirmationDialogProvider>
+    )
+    fireEvent.contextMenu(screen.getByText('Launch Crew'))
+    const enabled = screen
+      .getAllByRole('menuitem')
+      .filter((item) => item.getAttribute('aria-disabled') !== 'true')
+      .map((item) => item.textContent ?? '')
+    expect(enabled.filter((item) => item.includes('Window'))).toEqual(expected)
+  }
+)
