@@ -56,6 +56,9 @@ export function getUpdateCardAriaLabel(status: UpdateStatus, t: Translate = tran
     case 'checking':
       return t('auto.components.UpdateCard.aria.statusChecking', 'Checking for updates')
     case 'not-available':
+      if (status.delayedUpdate) {
+        return t('auto.components.UpdateCard.aria.statusIdle', 'Update status')
+      }
       return t('auto.components.UpdateCard.aria.statusLatest', "You're on the latest version")
     case 'available':
       return t('auto.components.UpdateCard.aria.statusAvailable', 'Update available')
