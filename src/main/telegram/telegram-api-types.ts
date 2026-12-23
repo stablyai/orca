@@ -66,10 +66,14 @@ export type TelegramMessage = {
   date: number
   is_topic_message?: boolean
   reply_to_message?: TelegramMessage
+  quote?: { text: string }
   text?: string
   caption?: string
   entities?: TelegramMessageEntity[]
   caption_entities?: TelegramMessageEntity[]
+  media_group_id?: string
+  /** Set by Orca, not Telegram: every item of a folded album, this one included. */
+  album?: TelegramMessage[]
   photo?: TelegramPhotoSize[]
   document?: TelegramDocument
   voice?: TelegramMediaFile

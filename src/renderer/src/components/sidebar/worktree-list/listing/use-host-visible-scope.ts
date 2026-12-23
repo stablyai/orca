@@ -2,6 +2,11 @@ import { useMemo } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectVisibleSidebarFolderWorkspaces } from '../../../../../../shared/sidebar-list/hosts/visible-folder-workspaces'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
+import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import {
+  withoutRelayedWslCopies,
+  type RelayedWslCopies
+} from '../../../../../../shared/remote-runtime/relay/relayed-wsl-listed-copies'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { WorkspaceStatusDefinition } from '../../../../../../shared/worktree/types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
@@ -67,6 +72,7 @@ export function useSidebarHostVisibleScope(args: {
   pairedDeviceIdsByEnvironment: Parameters<typeof filterFolderWorkspacesFromOtherDevices>[1]
   /** Listed under their bot instead (compute-visible-worktrees.ts). */
   botListedWorktreeIdentities?: ReadonlySet<string>
+  relayedWslCopies?: RelayedWslCopies
 }) {
   const { filterState, defaultHostId, repos, projectGroups, folderWorkspaces } = args
   const {
@@ -112,8 +118,8 @@ export function useSidebarHostVisibleScope(args: {
     () => filterProjectGroupsForVisibleHosts(projectGroups, visibleHostIdSet, defaultHostId),
     [defaultHostId, projectGroups, visibleHostIdSet]
   )
-  const visibleFolderWorkspacesForRows = useMemo(
-    () =>
+  const visibleFolderWorkspacesForRows = useMemo(() => {
+    return withoutRelayedWslCopies(
       withoutPoppedOutFolderWorkspaces(
         visibleSidebarFolders(
           folderWorkspaces,
@@ -128,22 +134,25 @@ export function useSidebarHostVisibleScope(args: {
         ownershipIndex,
         thisWindowKey
       ),
-    [
-      args.botListedWorktreeIdentities,
-      args.pairedDeviceIdsByEnvironment,
-      defaultHostId,
-      folderWorkspaces,
-      hiddenWorkspaceStatusIds,
-      hideWorkspacesByStatus,
-      hidePoppedOutWorkspaces,
-      hideWorkspacesFromOtherDevices,
-      ownershipIndex,
-      projectGroups,
-      thisWindowKey,
-      visibleHostIdSet,
-      workspaceStatuses
-    ]
-  )
+      getFolderWorkspaceHostIdentity,
+      args.relayedWslCopies
+    )
+  }, [
+    args.botListedWorktreeIdentities,
+    args.pairedDeviceIdsByEnvironment,
+    args.relayedWslCopies,
+    defaultHostId,
+    folderWorkspaces,
+    hiddenWorkspaceStatusIds,
+    hideWorkspacesByStatus,
+    hidePoppedOutWorkspaces,
+    hideWorkspacesFromOtherDevices,
+    ownershipIndex,
+    projectGroups,
+    thisWindowKey,
+    visibleHostIdSet,
+    workspaceStatuses
+  ])
 
   return { visibleReposForRows, visibleProjectGroupsForRows, visibleFolderWorkspacesForRows }
 }

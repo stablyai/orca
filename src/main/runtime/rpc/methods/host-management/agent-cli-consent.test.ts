@@ -330,11 +330,12 @@ it('activates only after scheduler commitment and headless continuation, keeping
 })
 
 it('replays pre-window installer state when desktop IPC attaches', async () => {
-  const { runtime } = setup()
+  const { runtime, store } = setup()
   const service = runtime.agentCliAutoUpdate()
   const create = vi.spyOn(controller, 'createAgentCliAutoUpdate')
   const handlers = new Map<string, () => unknown>()
   vi.doMock('electron', () => ({
+    app: { getVersion: () => '1.0.0', once: vi.fn() },
     BrowserWindow: { getAllWindows: () => [] },
     ipcMain: { handle: (name: string, handler: () => unknown) => handlers.set(name, handler) }
   }))
@@ -345,7 +346,7 @@ it('replays pre-window installer state when desktop IPC attaches', async () => {
     publish({ ...update, status: 'running' })
     const { registerAgentCliAutoUpdate } =
       await import('../../../../ipc/settings/agent-cli-auto-update')
-    registerAgentCliAutoUpdate(runtime)
+    registerAgentCliAutoUpdate(runtime, store)
     const read = handlers.get('agentCliAutoUpdate:getState')
     expect(read?.()).toEqual({ ...update, status: 'running' })
     publish({ ...update, status: 'succeeded' })

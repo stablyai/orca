@@ -59,6 +59,11 @@ import {
   withoutPoppedOutFolderWorkspaces,
   withoutPoppedOutRepos
 } from '../../../../../../shared/sidebar-list/windows/popped-out-workspace-filter'
+import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import {
+  withoutRelayedWslCopies,
+  type RelayedWslCopies
+} from '../../../../../../shared/remote-runtime/relay/relayed-wsl-listed-copies'
 import type { WindowOwnershipLookup } from '../../../../../../shared/window-ownership/window-ownership-lookup'
 
 export function computeRenderedSidebarRows(
@@ -72,6 +77,7 @@ export function computeRenderedSidebarRows(
     readonly hideWorkspacesByStatus?: boolean
     readonly hiddenWorkspaceStatusIds?: readonly string[]
     readonly botListedWorktreeIdentities?: ReadonlySet<string>
+    readonly relayedWslCopies?: RelayedWslCopies
     readonly pairedDeviceIdsByEnvironment?: ReadonlyMap<string, string>
     readonly hidePoppedOutWorkspaces: boolean
     readonly windowOwnership: WindowOwnershipLookup
@@ -149,21 +155,25 @@ export function computeRenderedSidebarRows(
         pendingVmRepoIds: readHiddenVmCheckouts().repoIds
       })
   const importedWorktreesByRepo = buildImportedWorktreesCardCandidates(noticeInputs)
-  const folderWorkspaces = withoutPoppedOutFolderWorkspaces(
-    visibleSidebarFolders(
-      scopedFolderWorkspaces,
-      projectGroups,
-      visibleHostIdSet,
-      defaultHostId,
-      visibility?.botListedWorktreeIdentities,
-      visibility?.hideWorkspacesFromOtherDevices
-        ? visibility.pairedDeviceIdsByEnvironment
-        : undefined,
-      visibility && { ...visibility, workspaceStatuses: state.workspaceStatuses }
+  const folderWorkspaces = withoutRelayedWslCopies(
+    withoutPoppedOutFolderWorkspaces(
+      visibleSidebarFolders(
+        scopedFolderWorkspaces,
+        projectGroups,
+        visibleHostIdSet,
+        defaultHostId,
+        visibility?.botListedWorktreeIdentities,
+        visibility?.hideWorkspacesFromOtherDevices
+          ? visibility.pairedDeviceIdsByEnvironment
+          : undefined,
+        visibility && { ...visibility, workspaceStatuses: state.workspaceStatuses }
+      ),
+      visibility?.hidePoppedOutWorkspaces,
+      visibility?.windowOwnership,
+      visibility?.thisWindowKey
     ),
-    visibility?.hidePoppedOutWorkspaces,
-    visibility?.windowOwnership,
-    visibility?.thisWindowKey
+    getFolderWorkspaceHostIdentity,
+    visibility?.relayedWslCopies
   )
   if (
     shouldFiltersHideAllRows({

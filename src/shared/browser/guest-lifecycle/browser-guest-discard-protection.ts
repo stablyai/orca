@@ -72,6 +72,8 @@ export type BrowserGuestDiscardApi = {
     retry?: boolean
     /** An address entered while attaching takes precedence over the discarded page's history. */
     requested?: boolean
+    /** Single-use main-minted token binding an opener's HTTP referrer to this initial load. */
+    referrerToken?: string
   }) => Promise<string | { pendingRestore: string }>
   waitForPageRestore: (marker: string) => Promise<boolean>
   onPageAttachFailed: (callback: (event: BrowserPageAttachFailedEvent) => void) => () => void

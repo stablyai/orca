@@ -96,7 +96,7 @@ export function useNativeChatNavigation({
   const { sessionId, returnToLive, readPhase } = session
   const requestRailJump = useCallback(
     (item: Pick<NativeChatRailItem, 'id'>) => {
-      issue({ kind: 'rail', messageId: item.id, requestId: nextRequestId() })
+      issue({ kind: 'rail', messageId: item.id, requestId: nextRequestId(), highlight: true })
     },
     [issue, nextRequestId]
   )

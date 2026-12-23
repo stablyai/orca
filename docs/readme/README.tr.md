@@ -24,7 +24,7 @@
 <h3 align="center"><a href="https://orca.dev/download"><ins>Orca'yı indirin</ins></a> &nbsp;·&nbsp; <a href="https://orca.dev/bots"><ins>Botları keşfedin →</ins></a></h3>
 
 <p align="center">
-  <img src="../assets/readme-hero.jpg" alt="Paralel worktree'lerde ajan çalıştıran Orca masaüstü uygulaması, köşede Orca mobil yardımcı uygulaması" width="960" />
+  <img src="../assets/readme-hero.jpg" alt="Botları, bir ajan sohbetini, bir diff'i ve değişen dosyaları gösteren Orca masaüstü uygulaması; önde aynı düzeltmeyi bir bot sohbetinde gösteren Orca mobil uygulaması" width="960" />
 </p>
 
 ## Özellikler
@@ -259,13 +259,7 @@ Ajanlarınızı telefonunuzdan izlemek ve yönlendirmek için masaüstü uygulam
 
 - **Discord:** Topluluğa **[Discord](https://discord.gg/fzjDKHxv8Q)** üzerinden katılın.
 - **Twitter / X:** Güncellemeler ve duyurular için **[@orca_build](https://x.com/orca_build)** hesabını takip edin.
-- **WeChat:** Orca topluluğunun bir WeChat grubuna katılmak için karekodu okutun.
-
-  <img src="../assets/wechat-qr.png" alt="Orca topluluğunun WeChat grubu karekodu" width="160" />
-  <img src="../assets/wechat-qr-2.png" alt="Orca topluluğunun WeChat grubu karekodu" width="160" />
-
-  Bir grup doluysa diğerine katılın.
-
+- **WeChat:** [Orca topluluğunun WeChat grubuna katılın](https://orca.dev/wechat). Grup doluysa 24 saat sonra tekrar kontrol edin.
 - **Geri bildirim ve fikirler:** Hızlı sürüm çıkarıyoruz. Eksik bulduğunuz bir şey mi var? [Yeni bir özellik isteyin](https://github.com/stablyai/orca/issues).
 - **Gizlilik:** Orca'nın hangi anonim kullanım verisini topladığını ve bunu nasıl kapatacağınızı [gizlilik ve telemetri dokümanlarında](https://orca.dev/docs/telemetry) bulabilirsiniz.
 - **Destek olun:** Günlük sürümleri takip etmek için bu repoyu [yıldızlayın](https://github.com/stablyai/orca).

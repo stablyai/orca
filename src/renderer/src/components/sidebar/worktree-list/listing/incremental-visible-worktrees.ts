@@ -1,5 +1,4 @@
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
-import { areStringArraysEqual } from '@/store/slices/editor/file-ids/hydrated-editor-file-ids'
 import { withoutHiddenVmWorktrees } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
 import type { PendingVmCheckoutIndex } from '../../../../../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
 import type { SidebarLineageParentIdentities } from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
@@ -8,6 +7,7 @@ import type { WorktreeWithInlineLineage } from '../../../../../../shared/worktre
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { computeVisibleWorktrees, type VisibleWorktreeOptions } from './compute-visible-worktrees'
+import { haveSameVisibleOptions } from './visible-worktree-options-equality'
 import { countRepoStats } from './incremental-stamp-sort-delta'
 
 export type IncrementalVisibleWorktreesState = {
@@ -21,45 +21,6 @@ export type IncrementalVisibleWorktreesState = {
 }
 
 type WorktreeReplacement = { prev: Worktree; next: Worktree }
-
-function haveSameVisibleOptions(a: VisibleWorktreeOptions, b: VisibleWorktreeOptions): boolean {
-  return (
-    a.filterRepoIds === b.filterRepoIds &&
-    a.showSleepingWorkspaces === b.showSleepingWorkspaces &&
-    a.tabsByWorktree === b.tabsByWorktree &&
-    a.ptyIdsByTabId === b.ptyIdsByTabId &&
-    a.worktreeIdsWithLivePty === b.worktreeIdsWithLivePty &&
-    a.browserTabsByWorktree === b.browserTabsByWorktree &&
-    a.worktreeIdsWithLiveAgent === b.worktreeIdsWithLiveAgent &&
-    a.worktreeIdsWithStructuredChat === b.worktreeIdsWithStructuredChat &&
-    a.sleepingSweepExemptWorktreeIds === b.sleepingSweepExemptWorktreeIds &&
-    a.windowOwnership === b.windowOwnership &&
-    a.thisWindowKey === b.thisWindowKey &&
-    a.hidePoppedOutWorkspaces === b.hidePoppedOutWorkspaces &&
-    a.botListedWorktreeIdentities === b.botListedWorktreeIdentities &&
-    a.hideDefaultBranchWorkspace === b.hideDefaultBranchWorkspace &&
-    a.hideAutomationGeneratedWorkspaces === b.hideAutomationGeneratedWorkspaces &&
-    a.hideCliCreatedWorkspaces === b.hideCliCreatedWorkspaces &&
-    a.hideDetachedHeadWorkspaces === b.hideDetachedHeadWorkspaces &&
-    a.hideWorkspacesFromOtherDevices === b.hideWorkspacesFromOtherDevices &&
-    a.hideWorkspacesByStatus === b.hideWorkspacesByStatus &&
-    areStringArraysEqual(a.hiddenWorkspaceStatusIds, b.hiddenWorkspaceStatusIds) &&
-    a.statusColumns === b.statusColumns &&
-    a.pairedDeviceIdsByEnvironment === b.pairedDeviceIdsByEnvironment &&
-    a.alwaysShowDefaultBranchWorkspace === b.alwaysShowDefaultBranchWorkspace &&
-    a.repoMap === b.repoMap &&
-    a.hiddenProjects === b.hiddenProjects &&
-    a.workspaceHostScope === b.workspaceHostScope &&
-    a.visibleWorkspaceHostIds === b.visibleWorkspaceHostIds &&
-    a.defaultHostId === b.defaultHostId &&
-    a.worktreeLineageById === b.worktreeLineageById &&
-    a.lineageParentIdentities === b.lineageParentIdentities &&
-    a.injectLineageAncestors === b.injectLineageAncestors &&
-    a.preserveLineageParentOrder === b.preserveLineageParentOrder &&
-    a.sortedByHostIdentity === b.sortedByHostIdentity &&
-    areStringArraysEqual(a.forcedVisibleWorktreeIds, b.forcedVisibleWorktreeIds)
-  )
-}
 
 function haveSameVisibilityFields(a: Worktree, b: Worktree, checkBranchAndHead: boolean): boolean {
   return (

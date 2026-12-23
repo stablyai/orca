@@ -226,3 +226,29 @@ export function withHeldProjectRecency(
   })
   return changed ? { ...live, worktrees } : live
 }
+
+/** First-seen row per id, unarchived lineage ancestors by host identity, and rows per repo. */
+export function indexFeedWorktreeRows(worktrees: readonly Worktree[]): {
+  worktreeMap: Map<string, Worktree>
+  ancestorByIdentity: Map<string, Worktree>
+  worktreesByRepo: Record<string, Worktree[]>
+} {
+  const worktreeMap = new Map<string, Worktree>()
+  const ancestorByIdentity = new Map<string, Worktree>()
+  const worktreesByRepo: Record<string, Worktree[]> = {}
+  for (const worktree of worktrees) {
+    if (!worktreeMap.has(worktree.id)) {
+      worktreeMap.set(worktree.id, worktree)
+    }
+    if (!worktree.isArchived) {
+      ancestorByIdentity.set(getWorktreeHostIdentity(worktree), worktree)
+    }
+    const repoWorktrees = worktreesByRepo[worktree.repoId]
+    if (repoWorktrees) {
+      repoWorktrees.push(worktree)
+    } else {
+      worktreesByRepo[worktree.repoId] = [worktree]
+    }
+  }
+  return { worktreeMap, ancestorByIdentity, worktreesByRepo }
+}

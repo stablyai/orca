@@ -66,10 +66,15 @@ export function withoutRefusedCredential<Entry extends SharedHostLinkEntry>(
   return { ...entry, refusedInvite: credential.inviteToken }
 }
 
-/** The relay refused the dialed credential itself: it is spent, expired or revoked. */
+/**
+ * The relay refused the dialed credential itself: it is spent, expired or revoked. A bare 4401 close
+ * is also how the relay ends a socket whose first frame came too late, which proves nothing.
+ */
 export function relayRefusedCredential(error: Error): boolean {
   return (
-    error instanceof RelayOuterError && error.code === MOBILE_RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL
+    error instanceof RelayOuterError &&
+    error.rejectedByRelayHello &&
+    error.code === MOBILE_RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL
   )
 }
 
