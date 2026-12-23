@@ -13,6 +13,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { PromiseSettlementWaiters } from '../../../shared/concurrency/promise-settlement-waiters'
 import * as binary from './agy-isolation-binary'
 import { probeAgyIsolationCapability } from './agy-isolation-capability'
 
@@ -197,6 +198,18 @@ it('refuses a temporary root linked into the external Gemini directory before la
 })
 
 it('shares a cold probe and lets one waiter leave without cancelling the other', async () => {
+  const joined = Promise.withResolvers<void>()
+  const wait = PromiseSettlementWaiters.prototype.wait
+  using _join = vi.spyOn(PromiseSettlementWaiters.prototype, 'wait').mockImplementation(function (
+    this: PromiseSettlementWaiters<unknown>,
+    options
+  ) {
+    const pending = wait.call(this, options)
+    if (this.waiterCount === 2) {
+      joined.resolve()
+    }
+    return pending
+  })
   const controller = new AbortController()
   const homes = new Set<string>()
   runner.mockImplementation(async ({ args, cwd, signal }) => {
@@ -207,6 +220,7 @@ it('shares a cold probe and lets one waiter leave without cancelling the other',
     if (args?.includes('--help')) {
       return output('', help)
     }
+    await joined.promise
     controller.abort()
     signal?.throwIfAborted()
     await mkdir(join(args![2]!, 'probe-app-data', 'log'), { recursive: true })

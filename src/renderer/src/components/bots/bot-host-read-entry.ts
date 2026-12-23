@@ -58,15 +58,15 @@ export function isBotReadPending<T>(entry: BotReadEntry<T> | undefined): boolean
   return Boolean(entry && (entry.inFlight || entry.scheduled || entry.missed))
 }
 
-/** Runs `change`, telling `listeners` (a read's pending watchers, not its value's) when it flipped pending. */
+/** Tell this bot's pending listeners only when the change flips the flag. */
 export function tellBotReadPending<T>(
   entry: BotReadEntry<T>,
-  listeners: ReadonlySet<() => void>,
+  listeners: ReadonlySet<() => void> | undefined,
   change: () => void
 ): void {
   const before = isBotReadPending(entry)
   change()
-  if (isBotReadPending(entry) !== before) {
+  if (listeners && isBotReadPending(entry) !== before) {
     listeners.forEach((listener) => listener())
   }
 }
@@ -124,18 +124,25 @@ export function createBotHostKeptValues<T>(
 /** A read store's `pending`, `subscribePending` and `noteMissed` over its entries. */
 export function botReadPendingApi<T>(
   entries: ReadonlyMap<string, BotReadEntry<T>>,
-  pendingListeners: Set<() => void>
+  pendingListeners: Map<string, Set<() => void>>
 ) {
   return {
     pending: (key: string): boolean => isBotReadPending(entries.get(key)),
-    subscribePending: (listener: () => void): (() => void) => {
-      pendingListeners.add(listener)
-      return () => pendingListeners.delete(listener)
+    subscribePending: (key: string, listener: () => void): (() => void) => {
+      const listeners = pendingListeners.get(key) ?? new Set<() => void>()
+      pendingListeners.set(key, listeners)
+      listeners.add(listener)
+      return () => {
+        if (listeners.delete(listener) && listeners.size === 0) {
+          pendingListeners.delete(key)
+        }
+      }
     },
     noteMissed: (bot: BotRef): void => {
-      const entry = entries.get(botRefKey(bot))
+      const key = botRefKey(bot)
+      const entry = entries.get(key)
       if (entry) {
-        tellBotReadPending(entry, pendingListeners, () => (entry.missed = true))
+        tellBotReadPending(entry, pendingListeners.get(key), () => (entry.missed = true))
       }
     }
   }

@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useShallow } from '@/store/shallow'
 import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
-import { useTranslate } from '@/i18n/use-translate'
 import { useBotOthersWorkScope } from '@/lib/bot-own-work'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { botChatIsOthers } from '../../../../shared/bots/bot-others-work'
@@ -18,6 +17,7 @@ import {
   type BotSidebarChatView
 } from '../../../../shared/bots/bot-sidebar-tree'
 import type { Worktree } from '../../../../shared/worktree/types'
+import { useBotWorkerLines } from './use-bot-worker-lines'
 import { BotSidebarChat } from './BotSidebarChat'
 import type { BotChatTree } from './use-bot-chat-tree'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
@@ -75,7 +75,6 @@ export function BotSidebarChats({
   onOpen: () => void
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
 }): React.JSX.Element | null {
-  const t = useTranslate()
   const { chats, workspaceChats, workspaceChatsByHost: byHost } = tree
   const scope = useBotOthersWorkScope(bot)
   const isOwn = useCallback((chat: BotChatTreeChat) => !botChatIsOthers(chat, scope), [scope])
@@ -216,18 +215,7 @@ export function BotSidebarChats({
     lineageChildrenByParentIdentity
   )
 
-  const notes = useMemo(() => {
-    const labels = new Map<string, string>()
-    for (const [worktreeId, note] of view.notes) {
-      labels.set(
-        worktreeId,
-        note === 'handed-over'
-          ? t('bots.chats.handedOverInline', 'handed over')
-          : t('bots.chats.fromClosedChatInline', 'from closed chat')
-      )
-    }
-    return labels
-  }, [view.notes, t])
+  const workerLines = useBotWorkerLines(view.notes, tree.workspaceTasks, hostId)
 
   const chatRow = (chatView: BotSidebarChatView<Worktree>, folded: boolean): React.JSX.Element => (
     <BotSidebarChat
@@ -240,7 +228,7 @@ export function BotSidebarChats({
       // The list's one front-tab read marks the current row, so no row subscribes to the tabs itself.
       active={front?.entityId === chatView.chat.chatId}
       onOlderFocus={setOlderFocused}
-      notes={notes}
+      workerLines={workerLines}
       lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
       onStep={(next) => onStep(chatView.chat.chatId, next)}
       onOpen={onOpen}
@@ -279,7 +267,7 @@ export function BotSidebarChats({
           lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
           compactLine
           lineOwnerHostId={bot.hostId}
-          lineNotes={notes}
+          {...workerLines}
           onOpen={onOpen}
         />
       ) : null}

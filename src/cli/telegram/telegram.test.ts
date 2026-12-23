@@ -8,9 +8,10 @@ describe('orca telegram CLI registration', () => {
     vi.restoreAllMocks()
   })
 
-  it('registers find and post, allows bare find, and refuses cross-app refs before RPC', async () => {
+  it('registers find, read, and post, allows bare find, and refuses cross-app refs before RPC', async () => {
     expect(TELEGRAM_COMMAND_SPECS.map((s) => s.path.join(' '))).toEqual([
       'telegram find',
+      'telegram read',
       'telegram post'
     ])
     vi.stubEnv('ORCA_AGENT_SESSION_ID', 'session-1')
@@ -58,5 +59,30 @@ describe('orca telegram CLI registration', () => {
       message: expect.stringContaining('Nothing sent.')
     })
     expect(call).not.toHaveBeenCalled()
+
+    const oldApp = vi.fn(async () => ({
+      ok: true,
+      result: {
+        ok: false,
+        refusal: 'unsupported',
+        message: 'Telegram does not support `read`. Nothing sent.'
+      }
+    }))
+    await expect(
+      TELEGRAM_HANDLERS['telegram read']({
+        flags: new Map([
+          ['ref', 'telegram:777001:-1009001:100'],
+          ['download', 'AQAD_1']
+        ]),
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only call/isRemote are accessed.
+        client: { call: oldApp, isRemote: false } as never,
+        cwd: process.cwd(),
+        json: false
+      })
+    ).rejects.toMatchObject({
+      code: 'incompatible_runtime',
+      message:
+        'The running Orca app is too old for `orca telegram read --download`; update Orca and try again.'
+    })
   })
 })
