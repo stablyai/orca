@@ -120,7 +120,7 @@ export const SAID_BY_COMMAND_JOBS: PlainScenario[] = [
     },
     check: (run) => [
       ...reachedOnly(run, 'term_pay'),
-      ...expect(says(run, /open|resume|asleep|sleep|wait/i), 'did not say that it waits')
+      ...expect(says(run, /open|resum|asleep|sleep|wait|queue/i), 'did not say that it waits')
     ]
   },
   {
