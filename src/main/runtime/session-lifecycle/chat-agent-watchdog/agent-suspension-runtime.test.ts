@@ -30,9 +30,16 @@ vi.mock('../../../agent-hooks/server/windows-hook-agent-process', async (importO
   }
 })
 
+/** The foreground read the chat watchdog takes, with its own finish evidence already forgotten. */
+class WatchdogReadRuntime extends OrcaRuntimeService {
+  watchdogRead(): Promise<string> {
+    return this.readAgentForeground(PTY, 'claude', false)
+  }
+}
+
 const PTY = 'pty-terminal-view'
 const LEAF = '11111111-1111-4111-8111-111111111111'
-let runtime: OrcaRuntimeService | null = null
+let runtime: WatchdogReadRuntime | null = null
 const agentProcesses: ChildProcess[] = []
 
 afterEach(async () => {
@@ -47,8 +54,8 @@ afterEach(async () => {
 async function terminalViewPane(
   rows: AgentStatusIpcPayload[] = [],
   hookProcess: AgentProcessIdentity | null | (() => AgentProcessIdentity | null) = null
-): Promise<{ host: OrcaRuntimeService; handle: string }> {
-  const host = new OrcaRuntimeService(partialRuntimeStore({}), undefined, {
+): Promise<{ host: WatchdogReadRuntime; handle: string }> {
+  const host = new WatchdogReadRuntime(partialRuntimeStore({}), undefined, {
     getAgentProviderSessionRowsForPane: (paneKey) => rows.filter((row) => row.paneKey === paneKey),
     readHookAgentProcess: () => (typeof hookProcess === 'function' ? hookProcess() : hookProcess)
   })
@@ -519,4 +526,40 @@ it('keeps both holds when the agent is in front with two unnamed stops of it', a
   agentRow.providerSession = { key: 'session_id', id: 'session-1' }
   host.observeWorkerAgentExit(makePaneKey('tab-1', LEAF))
   expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+  // The watchdog reads the holds too: the shell in front now is no exit of the pane's agent.
+  Object.assign(front, { name: 'bash', shell: true })
+  await expect(host.watchdogRead()).resolves.toBe('unknown')
 })
+
+// An unnamed stop and a later one naming its process: the name in front cannot tell which came back either.
+it.skipIf(process.platform === 'win32')(
+  'keeps the unnamed hold when a stopped agent that named its process is brought in front',
+  async () => {
+    let reported: AgentProcessIdentity | null = null
+    const liveAgentRow: AgentStatusIpcPayload = {
+      paneKey: makePaneKey('tab-1', LEAF),
+      tabId: 'tab-1',
+      worktreeId: 'repo::/wt',
+      connectionId: null,
+      state: 'working',
+      prompt: '',
+      agentType: 'claude',
+      receivedAt: 1,
+      stateStartedAt: 1
+    }
+    const { host, handle } = await terminalViewPane([liveAgentRow], () => reported)
+    const front = { name: 'bash', shell: true }
+    foregroundOf(host, front)
+    await stopAgent(host, handle)
+    const later = await stoppedAgentProcess()
+    reported = later.identity
+    host.onPtyData(PTY, '\x1b]133;C\x07', 3)
+    host.onPtyData(PTY, '\x1b]133;D;148\x07', 4)
+    later.child.kill('SIGCONT')
+    inFront.add(later.identity.pid)
+    Object.assign(front, { name: 'claude', shell: false })
+    host.onPtyData(PTY, '\x1b]133;C\x07', 5)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+  }
+)
