@@ -111,9 +111,12 @@ export default function NewExternalWorktreesInboxLine({
             aria-hidden="true"
             className={cn(
               'size-3 shrink-0',
+              // Why: the chevron is a hover-only hint; at rest it keeps its width so the host label doesn't shift.
+              'can-hover:opacity-0',
               // Suppress replaces this indicator on hover.
-              onSuppress &&
-                'can-hover:group-hover:opacity-0 can-hover:group-focus-within:opacity-0 [@media(hover:none)]:opacity-0'
+              onSuppress
+                ? '[@media(hover:none)]:opacity-0'
+                : 'can-hover:group-hover:opacity-100 can-hover:group-focus-within:opacity-100'
             )}
           />
         </button>

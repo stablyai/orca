@@ -5,13 +5,15 @@ import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-sign
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import { STRUCTURED_CHILD_ENV_TO_DELETE } from '../../runtime/agent-session/environment/structured-session-child-env'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { rm } from 'node:fs/promises'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import type {
   RequestPermissionRequest,
   RequestPermissionResponse
 } from '../generated/acp-protocol.generated'
 
-const envelope = z.looseObject({ sessionId: z.string() })
+const envelope = lazyZodSchema(() => z.looseObject({ sessionId: z.string() }))
 
 export function denyAcpTextTaskPermission(
   request: RequestPermissionRequest
@@ -94,4 +96,44 @@ export function rejectAcpTextTaskWork(failed: AbortController): never {
   const error = new AcpRpcError(-32601, 'Tools and user input are unavailable during chat naming')
   failed.abort(error)
   throw error
+}
+
+export async function closeAcpTextTaskConnection(input: {
+  connection: AcpStructuredConnection | undefined
+  sessionId: string
+  completed: boolean
+  headless: boolean
+  agent: AcpLaunchSpec['agent']
+  cwd: string | undefined
+  logger: AcpStructuredSessionAdapterDeps['logger']
+}): Promise<void> {
+  const { connection, sessionId, completed, headless, agent, cwd, logger } = input
+  if (!connection) {
+    return
+  }
+  if (sessionId) {
+    if (!completed && !headless) {
+      await cleanupAcpTextTaskProtocol(() => connection.cancel(), logger)
+    }
+    if (agent === 'grok') {
+      await cleanupGrokTextTaskSession(connection, sessionId, cwd, logger)
+    }
+  }
+  if (!(await connection.close().catch(() => false))) {
+    logger?.warn('Naming helper exit is unproven; retained for cleanup', {
+      scope: 'acp-text-task'
+    })
+  }
+}
+
+export async function removeAcpTextTaskDir(
+  cwd: string | undefined,
+  logger: AcpStructuredSessionAdapterDeps['logger']
+): Promise<void> {
+  if (!cwd) {
+    return
+  }
+  await rm(cwd, { recursive: true, force: true }).catch((error) =>
+    logger?.warn('Naming helper files could not be removed', { scope: 'acp-text-task', error })
+  )
 }

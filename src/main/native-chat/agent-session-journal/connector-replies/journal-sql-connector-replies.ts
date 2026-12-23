@@ -1,9 +1,13 @@
 import type { ConnectorFailure } from '../../../../shared/connectors/connector-cloud-contract'
 import type {
+  JournalConnectorAcknowledgement,
+  JournalConnectorFilledReply,
   JournalConnectorReplyCut,
   JournalConnectorReplyCutRows,
   JournalConnectorReplyFill,
   JournalConnectorReplyKey,
+  JournalConnectorReplyReadOptions,
+  JournalConnectorReplyRetryRows,
   JournalConnectorReplyRow
 } from '../../../../shared/agent-session/journal/journal-connector-reply'
 import type { JournalSqlDatabase } from '../database/journal-sql-database'
@@ -18,16 +22,48 @@ export class JournalSqlConnectorReplies {
     private readonly db: Pick<JournalSqlDatabase, 'readers' | 'serialize' | 'readOnly'>
   ) {}
 
-  /** Rows not yet accepted: one chat's, or all of them. */
-  async read(sessionId?: string): Promise<JournalConnectorReplyRow[]> {
+  get readOnly(): boolean {
+    return this.db.readOnly
+  }
+
+  /** Rows not yet accepted: one chat's, specific keys, unfilled only, or all of them. */
+  async read(
+    sessionId?: string,
+    options?: JournalConnectorReplyReadOptions
+  ): Promise<JournalConnectorReplyRow[]> {
     const result = await this.db.readers.database({
       kind: 'connector-replies',
-      ...(sessionId === undefined ? {} : { sessionId })
+      ...(sessionId === undefined ? {} : { sessionId }),
+      ...(options?.keys === undefined ? {} : { keys: options.keys }),
+      ...(options?.unfilledOnly ? { unfilledOnly: true as const } : {})
     })
     if (result.kind !== 'connector-replies') {
       throw new Error('journal reader returned no connector replies')
     }
     return result.rows
+  }
+
+  /** Whether an answer to one conversation is still unsent (a leave's line or question card waits for it). */
+  async unsentAnswer(
+    sessionId: string,
+    conversation: { source: string; externalId: string },
+    turnStartedAt?: number,
+    options?: { account?: string; excludeDeliveryIds?: readonly string[] }
+  ): Promise<boolean> {
+    const result = await this.db.readers.database({
+      kind: 'connector-reply-unsent',
+      sessionId,
+      conversation,
+      ...(turnStartedAt === undefined ? {} : { turnStartedAt }),
+      ...(options?.account === undefined ? {} : { account: options.account }),
+      ...(options?.excludeDeliveryIds?.length
+        ? { excludeDeliveryIds: options.excludeDeliveryIds }
+        : {})
+    })
+    if (result.kind !== 'connector-reply-unsent') {
+      throw new Error('journal reader returned no unsent answer check')
+    }
+    return result.unsent
   }
 
   /** One page of an account's filled, unsent rows after a delivery id (null: from the start). */
@@ -59,6 +95,11 @@ export class JournalSqlConnectorReplies {
     return result === true
   }
 
+  /** Ensures a pre-filled outbox row exists (idempotent per account + deliveryId); false if read-only. */
+  async enqueueFilled(row: JournalConnectorFilledReply): Promise<boolean> {
+    return await this.maintain({ kind: 'connector-replies-enqueue-filled', row })
+  }
+
   /** Open rows a cut now owes a continuation; whether any changed. */
   async cut(rows: JournalConnectorReplyCutRows): Promise<boolean> {
     return await this.maintain({ kind: 'connector-replies-cut', rows }, rows.keys.length)
@@ -71,6 +112,31 @@ export class JournalSqlConnectorReplies {
     failure?: ConnectorFailure
   ): Promise<boolean> {
     return await this.maintain({ kind: 'connector-replies-recut', claimMessageId, cut, failure })
+  }
+
+  /** An empty turn's rows, held for its one retry to claim; whether any changed. */
+  async holdForRetry(rows: JournalConnectorReplyRetryRows): Promise<boolean> {
+    return await this.maintain(
+      { kind: 'connector-replies-retry-hold', rows },
+      rows.keys.length + rows.claims.length
+    )
+  }
+
+  async acknowledge(
+    acknowledgement: JournalConnectorAcknowledgement
+  ): Promise<JournalConnectorReplyKey[]> {
+    if (this.db.readOnly) {
+      return []
+    }
+    const result = await this.db.serialize(LANE, (writer) =>
+      writer.maintain({ kind: 'connector-replies-acknowledge', acknowledgement })
+    )
+    return typeof result === 'object' &&
+      result !== null &&
+      'kind' in result &&
+      result.kind === 'connector-reply-acknowledgements'
+      ? result.keys
+      : []
   }
 
   /** The claiming message never became the continuation: its rows are their cut's again. */
@@ -92,5 +158,10 @@ export class JournalSqlConnectorReplies {
         writer.maintain({ kind: 'connector-replies-sent', keys, now: Date.now() })
       )
     }
+  }
+
+  /** Drops every open and filled row for a disconnected connector account. */
+  async discardAccount(account: string): Promise<boolean> {
+    return await this.maintain({ kind: 'connector-replies-discard-account', account })
   }
 }

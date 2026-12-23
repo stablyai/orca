@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { normalizeRepoSourceControlAiOverrides } from '../../source-control/ai/settings/source-control-ai-repo-settings'
 import { normalizeRepoBadgeColor } from '../../repository/appearance/repo-badge-color'
 import { sanitizeRepoIcon } from '../../repository/appearance/repo-icon'
@@ -13,31 +14,37 @@ import { editorFormatterSchema } from '../../editor/formatting/editor-formatter'
 import { normalizeDictationTerms } from '../../speech/dictation/dictation-dictionary'
 import { RepoWorkspaceCleanupPolicyParam } from '../workspace-cleanup/workspace-cleanup-policy-params'
 
-export const RepoSourceControlAiOverrides = z
-  .unknown()
-  .optional()
-  .transform((value) =>
-    value === undefined
-      ? undefined
-      : value === null
-        ? null
-        : normalizeRepoSourceControlAiOverrides(value)
-  )
+export const RepoSourceControlAiOverrides = lazyZodSchema(() =>
+  z
+    .unknown()
+    .optional()
+    .transform((value) =>
+      value === undefined
+        ? undefined
+        : value === null
+          ? null
+          : normalizeRepoSourceControlAiOverrides(value)
+    )
+)
 
-export const RepoBadgeColor = z
-  .unknown()
-  .optional()
-  .transform((value) =>
-    value === undefined ? undefined : (normalizeRepoBadgeColor(value) ?? undefined)
-  )
+export const RepoBadgeColor = lazyZodSchema(() =>
+  z
+    .unknown()
+    .optional()
+    .transform((value) =>
+      value === undefined ? undefined : (normalizeRepoBadgeColor(value) ?? undefined)
+    )
+)
 
-export const RepoUpstream = z
-  .object({
-    owner: z.string().min(1),
-    repo: z.string().min(1)
-  })
-  .nullable()
-  .optional()
+export const RepoUpstream = lazyZodSchema(() =>
+  z
+    .object({
+      owner: z.string().min(1),
+      repo: z.string().min(1)
+    })
+    .nullable()
+    .optional()
+)
 
 // Infer the return type: an explicit ZodObject annotation erases named update fields into an open record.
 export function createRepoUpdateSchema<T extends Readonly<Record<string, z.ZodType>>>(
@@ -83,6 +90,8 @@ export function createRepoUpdateSchema<T extends Readonly<Record<string, z.ZodTy
       externalWorktreeVisibilityPromptDismissedAt: z.number().finite().optional(),
       externalWorktreeInboxBaselinePaths: z.array(z.string()).optional(),
       importedExternalWorktreePaths: z.array(z.string()).optional(),
+      importedExternalWorktreePathsBase: z.array(z.string()).optional(),
+      forgottenWorktreePathsRestore: z.array(z.string()).optional(),
       agentWorktreeVisibility: z.enum(['hide', 'show']).nullable().optional(),
       customWorktreeVisibilitySources: z
         .unknown()
@@ -101,4 +110,11 @@ export function createRepoUpdateSchema<T extends Readonly<Record<string, z.ZodTy
       workspaceCleanupPolicy: RepoWorkspaceCleanupPolicyParam.optional()
     })
   })
+}
+
+/** JSON drops undefined, so a host would read "Use global" (a cleared worktree location) as no change; send null. */
+export function repoUpdateForRuntimeRpc(updates: object): Record<string, unknown> {
+  return 'worktreeBasePath' in updates && updates.worktreeBasePath === undefined
+    ? { ...updates, worktreeBasePath: null }
+    : { ...updates }
 }

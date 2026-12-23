@@ -1,7 +1,6 @@
 // @protected-copy: drawn inside the security-surface setup dialog
 // The Connect Slack dialog's known failures: what happened, one way forward, and the codes under Details.
 import React, { useEffect, useRef, useState } from 'react'
-import { ExternalLink } from 'lucide-react'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
@@ -53,8 +52,11 @@ export function slackSetupProblem(
         : null
     case 'checking':
     case 'pick':
+    case 'prepare':
     case 'token':
     case 'setting-up':
+    case 'adding':
+    case 'orca':
     case 'ready':
     case 'waiting':
     case 'uncertain':
@@ -86,7 +88,7 @@ export function useResumeWhenHostReturns(
   }
   const failedBefore = hostDown && step === failedWhileUp
   useEffect(() => {
-    const pending = step.kind === 'checking' || step.kind === 'setting-up'
+    const pending = step.kind === 'checking' || step.kind === 'setting-up' || step.kind === 'adding'
     if (hostDown && (pending || (failedForHost(step) && !failedBefore))) {
       waited.current = true
     } else if (waited.current && step.kind === 'failed' && failedForHost(step)) {
@@ -114,7 +116,7 @@ function problemWords(
         }),
         next: t(
           'bots.slack.problem.reconnectingNext',
-          'Slack setup starts again by itself once {{host}} is back. You don’t need to start over or paste a token.',
+          'Orca will check Slack again once {{host}} is back.',
           { host: hostName }
         )
       }
@@ -123,7 +125,7 @@ function problemWords(
         headline: t('bots.slack.problem.offline', 'Orca can’t reach {{host}}.', { host: hostName }),
         next: t(
           'bots.slack.problem.offlineNext',
-          'Check that Orca is running on {{host}}, then reconnect. Slack setup starts again once {{host}} is back.',
+          'Check that Orca is running on {{host}}, then reconnect. Orca will check Slack again once {{host}} is back.',
           { host: hostName }
         )
       }
@@ -165,7 +167,6 @@ export function SlackSetupProblemStep({
   hostName,
   onClose,
   onNewLink,
-  onOpenNewLink,
   onReplaceToken
 }: {
   problem: SlackSetupProblem
@@ -173,8 +174,6 @@ export function SlackSetupProblemStep({
   hostName: string | null
   onClose: () => void
   onNewLink: (teamId: string) => void
-  /** A paired computer's bot: a new link, opened on that computer at once. */
-  onOpenNewLink?: (teamId: string) => void
   onReplaceToken: (teamId: string | undefined, mine: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -215,25 +214,6 @@ export function SlackSetupProblemStep({
           </Button>
         )
       case 'expired':
-        if (onOpenNewLink && hostName) {
-          return (
-            <>
-              <Button variant="outline" onClick={() => onNewLink(problem.teamId)}>
-                {t('bots.slack.setup.newLink', 'Get a new link')}
-              </Button>
-              <Button
-                autoFocus
-                className="min-w-0 shrink"
-                onClick={() => onOpenNewLink(problem.teamId)}
-              >
-                <ExternalLink />
-                <span className="truncate">
-                  {t('bots.slack.approve.openOn', 'Open Slack on {{host}}', { host: hostName })}
-                </span>
-              </Button>
-            </>
-          )
-        }
         return (
           <Button autoFocus onClick={() => onNewLink(problem.teamId)}>
             {t('bots.slack.setup.newLink', 'Get a new link')}

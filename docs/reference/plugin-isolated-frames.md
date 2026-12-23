@@ -16,7 +16,8 @@ Every plugin frame on desktop is an Electron `<webview>`:
 - **Partition**: `persist:orca-plugin-<key>`, `<key>` = first 16 hex chars of `sha256(publisher.id)`. One
   session, one renderer process and one storage area per plugin.
 - **Origin**: `orca-plugin-frame://<key>/<path>`, a privileged scheme (`standard`, `secure`,
-  `supportFetchAPI`, `stream`) handled on that partition's session. Paths resolve inside the plugin root with
+  `supportFetchAPI`, `stream`) handled on that partition's session. An all-digit `<key>` is written `n<key>`
+  in the host, which a standard scheme would otherwise parse as an invalid IPv4 address. Paths resolve inside the plugin root with
   the same containment and content-integrity checks as `readPanelEntry`; anything else is 404.
   `orca-plugin-frame://<key>/__orca/*` is reserved for files Orca ships.
 - **CSP** (response header on every HTML document):
@@ -34,7 +35,7 @@ Every plugin frame on desktop is an Electron `<webview>`:
     nowhere to go; preconnect hints go through it and are never resolved.
   - `<link rel="dns-prefetch">` resolves on the system resolver, outside webRequest and the proxy, so
     `will-attach-webview` pins the guest renderer's `--blink-settings=dnsPrefetchingEnabled=false`
-    (`PLUGIN_FRAME_GUEST_RENDERER_ARGUMENTS`), covering static, script-inserted and child-frame hints.
+    (`DNS_PREFETCH_DISABLED_ARGUMENT`), covering static, script-inserted and child-frame hints.
     `X-DNS-Prefetch-Control: off`, the matching `<meta>`
     and the app-wide `dns-prefetch-disable` switch were measured and do not stop it.
 - **Storage**: uninstalling a plugin clears its partition (`clearStorageData` and `clearCache`).
@@ -92,8 +93,11 @@ Every plugin frame on desktop is an Electron `<webview>`:
   files from the verified file list (the disk, for a dev tree); `orca` and URLs are left to the import
   map and CSP; any other bare import is served as a module that throws, naming the file and import.
   Results are cached in main by sha256 of the source, transpiler version and options. A transform
-  still running after 2 s is cut short: the worker is terminated and the next file starts a fresh
-  one. A file that fails or times out is served as a throwing module, and that result is cached too
+  still running 2 s after the worker is ready is cut short: the worker is terminated and the next
+  file starts a fresh one (a worker not ready within 10 s fails the same way). A file that fails or
+  times out is served as a throwing module. A transform error is cached too; a timeout or transpiler
+  crash is retried on a later load after 1 s, doubling while it repeats up to 60 s, and loads of the
+  same file at once share one transform
   (`plugin-frame-module-transform.ts`, `plugin-source-transpile-client.ts`). A declared `.ts`/`.tsx` frame entry is served as a generated
   page whose only script is that file with `?orca-module`, which gets the JavaScript.
 - **Diagnostics**: each guest's `console-message` errors and warnings (uncaught exceptions included) go to

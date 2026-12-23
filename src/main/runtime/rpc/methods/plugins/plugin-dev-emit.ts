@@ -5,16 +5,17 @@ import {
 } from '../../../../../shared/rpc-contract/plugins/plugins-params'
 import { firePluginDevHook } from '../../../../plugins/hooks/plugin-dev-hook-fire'
 import { emitPluginDevEvent } from '../../../../plugins/development/plugin-dev-event-emit'
-import { requirePluginService } from './plugins'
+import { requirePluginServiceReady } from './plugins'
 
 export const PLUGIN_DEV_EMIT_METHODS = [
   defineMethod({
     // Why host-admin: it runs plugin code on the host, like plugins.invokeCommand.
     name: 'plugins.devEmit',
     permission: 'host-admin',
+    share: 'not-shared',
     params: PluginDevEmitParams,
     handler: async (params) => {
-      const service = requirePluginService()
+      const service = await requirePluginServiceReady()
       await service.whenReady()
       return emitPluginDevEvent({
         service,
@@ -30,9 +31,10 @@ export const PLUGIN_DEV_EMIT_METHODS = [
   defineMethod({
     name: 'plugins.devHook',
     permission: 'host-admin',
+    share: 'not-shared',
     params: PluginDevHookParams,
     handler: async (params) => {
-      const service = requirePluginService()
+      const service = await requirePluginServiceReady()
       await service.whenReady()
       return firePluginDevHook({
         service,

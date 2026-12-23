@@ -18,7 +18,8 @@ import {
   type BotSidebarEntry as Entry
 } from '../../../../shared/bots/bot-sidebar-entries'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { BotSidebarDragFrame, BotSidebarEntry, type BotSidebarEntryDrag } from './BotSidebarEntry'
+import { BotSidebarEntry } from './BotSidebarEntry'
+import { BotSidebarDragFrame, type BotSidebarEntryDrag } from './BotSidebarDragFrame'
 import { BotGroupRow } from './BotGroupRow'
 import { BotSidebarVirtualRows } from './BotSidebarVirtualRows'
 import type { PinnedBotColumn } from './BotSidebarRow'
@@ -152,7 +153,6 @@ export function BotSidebarRows({
     <>
       <BotSidebarVirtualRows
         entries={rows}
-        listRef={listRef}
         draggingId={drag.state.draggingGroupId}
         revealId={revealId}
         getEntryIds={getEntryIds}

@@ -13,13 +13,12 @@ import {
 import { getPtyIdForPaneKey } from '../../ipc/pty/pane/key-state'
 import { getLocalPtyProvider } from '../../ipc/pty/provider/registry'
 import type { ManagedHookDetectionSettings } from '../installation/managed-hook-detection-commands'
-import { installRemoteManagedAgentHooks } from '../installation/remote-managed-hook-installers'
+import type { installRemoteManagedAgentHooks } from '../installation/remote-managed-hook-installers'
 import {
   getOpenCode2PluginSource,
   getOpenCodePluginSource
 } from '../../opencode/status-hooks/plugin-source/status-plugin-module-source'
 import { getPiAgentStatusExtensionSource } from '../../pi/managed-extensions/agent-status/agent-status-extension-source'
-import { codexHookService } from '../../codex/hooks/installation/hook-service'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { PluginSources } from '../../../wsl-guest/plugins/installation/plugin-sources'
 import {
@@ -34,11 +33,8 @@ import {
   isWslDistroRunning
 } from '../../wsl/discovery/wsl-background-distro-gate'
 import { isWslAgentHookRelayEnabled } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
-import { wslBridgePtyPresence, type WslBridgePtyPresence } from './wsl-bridge-pty-presence'
-import {
-  readDaemonBridgeSessions,
-  type DaemonBridgeSessionVerdict
-} from './wsl-bridge-daemon-sessions'
+import { wslLocalPtyPresence, type WslLocalPtyPresence } from './wsl-local-pty-presence'
+import { readDaemonWslSessions, type DaemonWslSessionVerdict } from './wsl-daemon-pane-sessions'
 import { blockedWslDistroForExec } from '../../wsl/discovery/wsl-background-exec-gate'
 
 // Concurrent wsl.exe spawns can trigger transient E_UNEXPECTED failures.
@@ -91,9 +87,9 @@ export type WslHookRelayManagerDeps = {
   warn: (message: string) => void
   transientRetryDelayMs: number
   /** Live bridge terminals per distro; a relay idles out only when its distro has none. */
-  bridgePtyPresence: Pick<WslBridgePtyPresence, 'count' | 'onChange'>
+  bridgePtyPresence: Pick<WslLocalPtyPresence, 'count' | 'onChange'>
   /** Whether the terminal daemon still runs a bridge session there, mounted or not. */
-  daemonBridgeSessions: (distro: string) => Promise<DaemonBridgeSessionVerdict>
+  daemonBridgeSessions: (distro: string) => Promise<DaemonWslSessionVerdict>
   idleStopMs?: number
 }
 
@@ -124,8 +120,8 @@ export const defaultWslHookRelayDeps: WslHookRelayManagerDeps = {
     const source = agentHookServer.endpointFilePath
     return source ? createHash('sha256').update(source).digest('hex').slice(0, 12) : null
   },
-  bridgePtyPresence: wslBridgePtyPresence,
-  daemonBridgeSessions: readDaemonBridgeSessions,
+  bridgePtyPresence: wslLocalPtyPresence,
+  daemonBridgeSessions: readDaemonWslSessions,
   resolveBundle: resolveWslHookRelayBundle,
   readBundle: (jsPath) => readFileSync(jsPath),
   // The exec gate's resolver: inside a user act it returns the act's own default.
@@ -154,12 +150,17 @@ export const defaultWslHookRelayDeps: WslHookRelayManagerDeps = {
     readBridgePaneRoot(agentHookServer.relayPaneRootIssuer(connectionId), distro, paneKey),
   bindInterruptReconciliation: (mux, connectionId, isCurrent) =>
     bindRemoteClaudeInterruptReconciliation(agentHookServer, mux, connectionId, isCurrent),
-  installHooks: installRemoteManagedAgentHooks,
-  installCodex: (runtimeHomePath, distro) =>
-    codexHookService.installForRuntimeHomeSerialized(runtimeHomePath, {
+  installHooks: (...args) =>
+    import('../installation/remote-managed-hook-installers').then(
+      ({ installRemoteManagedAgentHooks }) => installRemoteManagedAgentHooks(...args)
+    ),
+  installCodex: async (runtimeHomePath, distro) => {
+    const { codexHookService } = await import('../../codex/hooks/installation/hook-service')
+    return codexHookService.installForRuntimeHomeSerialized(runtimeHomePath, {
       runtime: 'wsl',
       wslDistro: distro
-    }),
+    })
+  },
   managedHookSettings: () => null,
   pluginSources: () => ({
     claudeAgentViewSource: CLAUDE_AGENT_VIEW_MOD_SOURCE,

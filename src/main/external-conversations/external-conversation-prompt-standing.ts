@@ -9,7 +9,11 @@ function chatPromptStanding(
   promptId: string,
   known?: AgentJournalCursor
 ): StructuredAgentSessionPromptStanding {
-  const read = currentChat(chats)?.publishedWork(link.sessionId)?.promptStandings
+  const chat = currentChat(chats)
+  if (chat?.readStatusSummary?.(link.sessionId)?.awaitsQuestion?.itemId === promptId) {
+    return 'pending'
+  }
+  const read = chat?.publishedWork(link.sessionId)?.promptStandings
   if (!read) {
     return 'unknown'
   }

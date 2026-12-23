@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type * as FsPromises from 'node:fs/promises'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getDiskBaselineSignature } from '../../../shared/file-write/disk-baseline-signature'
 import { STAGED_FILE_SAVE_LIMITS } from '../../../shared/file-write/staged-file-save'
 import { StagedFileSaves } from './staged-file-saves'
 
@@ -109,6 +110,21 @@ const same = async (path: string) => path
 const PID = 4242
 const ownDir = () => join(staging, String(PID))
 const temps = () => (existsSync(ownDir()) ? readdirSync(ownDir()) : [])
+
+// A large save from a remote host commits through the same guarded write as a one-request save.
+it('lets an explicit staged save recreate a file whose folder was deleted', async () => {
+  const target = join(root, 'src', 'lib', 'a.ts')
+  mkdirSync(join(root, 'src', 'lib'), { recursive: true })
+  writeFileSync(target, 'old\n')
+  const staged = saves()
+  const { saveId } = await staged.begin('conn-1', at(target), 5)
+  await staged.append('conn-1', saveId, 0, Buffer.from('mine\n'))
+  rmSync(join(root, 'src'), { recursive: true })
+
+  const precondition = { expectedSignature: getDiskBaselineSignature('old\n'), allowMissing: true }
+  await expect(staged.commit('conn-1', saveId, precondition, same)).resolves.toEqual({ ok: true })
+  expect(readFileSync(target, 'utf8')).toBe('mine\n')
+})
 
 // E7: a 5 MB lockfile opened from a remote host could be edited but not saved (720 KB cap).
 describe('a staged save', () => {
@@ -263,5 +279,57 @@ describe('a staged save', () => {
     )
     expect(readFileSync(target, 'utf8')).toBe('old')
     expect(temps()).toEqual([])
+  })
+})
+
+// #31892: a phone upload must never leave a file in the folder unless it commits, nor replace one.
+describe('a staged upload', () => {
+  it('creates the file whole, refuses a taken name, and never commits as a save', async () => {
+    const staged = saves()
+    const target = join(root, 'photo.bin')
+    const bytes = Buffer.from([0, 255, 1, 254, 10, 13])
+    const upload = await staged.begin('conn-1', at(target), bytes.length, 'upload')
+    await staged.append('conn-1', upload.saveId, 0, bytes)
+    expect(existsSync(target)).toBe(false)
+    await expect(staged.commit('conn-1', upload.saveId, undefined, same)).rejects.toThrow(
+      'staged_save_unknown'
+    )
+    await staged.commitUpload('conn-1', upload.saveId, same)
+    expect(readFileSync(target)).toEqual(bytes)
+
+    const taken = join(root, 'taken.txt')
+    const late = await staged.begin('conn-1', at(taken), 3, 'upload')
+    await staged.append('conn-1', late.saveId, 0, Buffer.from('new'))
+    writeFileSync(taken, 'mine')
+    await expect(staged.commitUpload('conn-1', late.saveId, same)).rejects.toThrow('already exists')
+    expect(readFileSync(taken, 'utf8')).toBe('mine')
+    expect(readdirSync(root).filter((name) => name.startsWith('.orca-upload-'))).toEqual([])
+
+    const save = await staged.begin('conn-1', at(taken), 3)
+    await staged.append('conn-1', save.saveId, 0, Buffer.from('new'))
+    await expect(staged.commitUpload('conn-1', save.saveId, same)).rejects.toThrow(
+      'staged_save_unknown'
+    )
+    await staged.abortConnection('conn-1')
+    expect(readFileSync(taken, 'utf8')).toBe('mine')
+    expect(temps()).toEqual([])
+  })
+
+  it('refuses a chunk sent before the last one landed instead of holding it', async () => {
+    const staged = saves()
+    let release = () => {}
+    appendGate.hold = new Promise((resolve) => {
+      release = resolve
+    })
+    const { saveId } = await staged.begin('conn-1', at(join(root, 'a.bin')), 6, 'upload')
+    const first = staged.append('conn-1', saveId, 0, Buffer.from('abc'))
+    await expect(staged.append('conn-1', saveId, 3, Buffer.from('def'))).rejects.toThrow(
+      'staged_save_out_of_order'
+    )
+    release()
+    await first
+    await staged.append('conn-1', saveId, 3, Buffer.from('def'))
+    await staged.commitUpload('conn-1', saveId, same)
+    expect(readFileSync(join(root, 'a.bin'), 'utf8')).toBe('abcdef')
   })
 })

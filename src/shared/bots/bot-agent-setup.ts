@@ -1,13 +1,14 @@
 // The agent and launch a bot automation's new conversations start on, and how a save compares them.
 import * as z from 'zod'
 import type { AutomationBotTarget } from '../automation-bot-target'
-import { BOT_AGENTS, type Bot } from '../bot-types'
-import { BotLaunchSchema } from './bot-launch'
+import { BOT_AGENTS, type Bot, type BotAgent } from '../bot-types'
+import { BotLaunchSchema, botLaunchFromChoices } from './bot-launch'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 /** An agent with the launch that belongs to it; a launch never rides into another agent. */
-export const BotAgentSetupSchema = z
-  .object({ agent: z.enum(BOT_AGENTS), launch: BotLaunchSchema.optional() })
-  .strict()
+export const BotAgentSetupSchema = lazyZodSchema(() =>
+  z.object({ agent: z.enum(BOT_AGENTS), launch: BotLaunchSchema.optional() }).strict()
+)
 
 export type BotAgentSetup = z.infer<typeof BotAgentSetupSchema>
 
@@ -51,4 +52,47 @@ export function botOnSetup<B extends Pick<Bot, 'agent' | 'launch'>>(
 
 export function chatRunAgentSetupRefusal(): string {
   return "A run in a chat continues on that chat's agent, so --agent, --model and --effort need --runs-in new."
+}
+
+export type BotSetupEditFields = { agent?: BotAgent; model?: string | null; effort?: string | null }
+type ReconcileOptions = (
+  agent: BotAgent,
+  modelId: string,
+  carried: Readonly<Record<string, string>>
+) => Record<string, string>
+
+/** Pure merge of a partial setup edit onto `base`. */
+export function mergeBotAgentSetup(
+  base: Partial<BotAgentSetup>,
+  edit: BotSetupEditFields,
+  opts?: { reconcileModelOptions?: ReconcileOptions }
+): { ok: true; setup: Partial<BotAgentSetup> } | { ok: false; reason: 'invalid_launch_choice' } {
+  const agent = edit.agent ?? base.agent
+  const kept = base.agent !== undefined && agent !== base.agent ? undefined : base.launch
+  const model = edit.model === null ? undefined : (edit.model ?? kept?.model)
+  const options =
+    edit.model === null
+      ? typeof edit.effort === 'string'
+        ? { effort: edit.effort }
+        : {}
+      : typeof edit.model === 'string' &&
+          kept?.model !== edit.model &&
+          kept?.options &&
+          Object.keys(kept.options).length > 0 &&
+          agent &&
+          opts?.reconcileModelOptions
+        ? opts.reconcileModelOptions(agent, edit.model, kept.options)
+        : { ...kept?.options }
+  if (edit.model !== null && edit.effort !== undefined) {
+    if (edit.effort === null) {
+      delete options.effort
+    } else {
+      options.effort = edit.effort
+    }
+  }
+  const launch = botLaunchFromChoices({ ...(model ? { model } : {}), options })
+  return (typeof edit.model === 'string' && launch?.model !== edit.model) ||
+    (typeof edit.effort === 'string' && launch?.options?.effort !== edit.effort)
+    ? { ok: false, reason: 'invalid_launch_choice' }
+    : { ok: true, setup: { ...(agent ? { agent } : {}), ...(launch ? { launch } : {}) } }
 }

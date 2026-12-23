@@ -159,6 +159,7 @@ export type AgentSessionTabVisibilityOptions = {
   capture?: (tabId: string | null) => void
   /** Hide the tab but keep the chat open (see `isSessionInBackground`). */
   background?: boolean
+  now?: number
 }
 
 /** Derive the complete legacy selection only at a real ownership/visibility boundary. */
@@ -304,6 +305,11 @@ export abstract class AgentSessionRecordTabs extends AgentSessionRecordPublicati
     (this.transactions.state.sessionTabs?.isInBackground(id) ?? false) &&
     hasAgentSessionConversation(this.transactions.state, id)
 
+  /** Proven explicitly closed only once both the tab table and background backfill have settled. */
+  isSessionExplicitlyClosed = (id: string): boolean =>
+    this.transactions.state.sessionTabs?.backgroundBackfilled === true &&
+    !(this.isSessionTabVisible(id) || this.isSessionInBackground(id))
+
   /** TEMPORARY (delete after the next release): adds once the tabless chats `select` names that
    *  predate the background list. Returns the ids added. */
   backfillBackgroundSessions(
@@ -326,7 +332,7 @@ export abstract class AgentSessionRecordTabs extends AgentSessionRecordPublicati
     sessionId: string,
     visible: boolean,
     tabId?: string,
-    { check, capture, background, writerFence }: AgentSessionTabVisibilityOptions = {}
+    options: AgentSessionTabVisibilityOptions = {}
   ): Promise<void> {
     return this.commitStoreCommand(
       {
@@ -335,13 +341,12 @@ export abstract class AgentSessionRecordTabs extends AgentSessionRecordPublicati
         visible,
         tabId,
         legacyTabIds: this.transactions.legacySessionTabIds,
-        ...(writerFence ? { writerFence } : {}),
-        ...(background ? { background: true } : {})
+        ...(options.writerFence ? { writerFence: options.writerFence } : {}),
+        ...(options.background ? { background: true } : {}),
+        ...(visible ? { now: options.now ?? Date.now() } : {})
       },
-      check
-    ).then((tab) => {
-      capture?.(tab)
-    })
+      options.check
+    ).then((tab) => options.capture?.(tab))
   }
 
   /** Publish the complete tab index in one write; a partial index would drop remaining chats on restart. */

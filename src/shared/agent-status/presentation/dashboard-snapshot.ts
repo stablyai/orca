@@ -58,6 +58,8 @@ export type DashboardCardSubagent = {
   id: string
   name: string
   dotState: DashboardCardDotState
+  /** dotState folds a failed child into `blocked`; additive so older windows ignore it and newer ones fall back to dotState. */
+  failed?: true
 }
 
 export type DashboardCardHostKind = 'local' | 'ssh' | 'wsl' | 'remote'
@@ -125,8 +127,10 @@ export type DashboardCard = {
   finishedAt: number | null
   /** Bucket-entry time sorts newest first; zero means unknown. */
   stateChangedAt: number
-  /** Optional on mixed-version snapshots; pop-out requests one refresh when live status becomes stale. */
+  /** Main's receivedAt for the card's status; pop-out patches apply only newer events. */
   statusUpdatedAt?: number
+  /** When the live dot decays on the evidence clock; pop-out requests one refresh then. Absent when it never decays. */
+  statusDecaysAt?: number
   /** Derive from the app-wide acknowledgment map so sidebar/tab visits and dashboard dialogs mute unseen state together. */
   unseen: boolean
   /** Short summary of the pending question when bucket === 'attention'. */

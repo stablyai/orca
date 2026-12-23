@@ -7,34 +7,27 @@
 import type { OrcadLaunchEnvEntry } from '../managed-server/install/orcad-host-transport'
 
 export const HOST_MALLOC_TUNABLES = 'glibc.malloc.mmap_threshold=16384'
-const GLIBC_TUNABLES = 'GLIBC_TUNABLES'
+export const GLIBC_TUNABLES_ENV = 'GLIBC_TUNABLES'
 /** Says the launch, not the user, set GLIBC_TUNABLES; nothing else may be removed. */
-const HOST_MALLOC_TUNABLES_ENV = 'ORCA_HOST_MALLOC_TUNABLES'
+export const HOST_MALLOC_TUNABLES_ENV = 'ORCA_HOST_MALLOC_TUNABLES'
 
 let claimed: string | null = null
 
 /** A GLIBC_TUNABLES the user already set (e.g. via WSLENV) wins; the claim then leaves it alone. */
 export function hostMallocTunablesLaunchEnv(): OrcadLaunchEnvEntry[] {
   return [
-    [GLIBC_TUNABLES, HOST_MALLOC_TUNABLES, 'keep-existing'],
+    [GLIBC_TUNABLES_ENV, HOST_MALLOC_TUNABLES, 'keep-existing'],
     [HOST_MALLOC_TUNABLES_ENV, HOST_MALLOC_TUNABLES]
   ]
 }
 
-/** Run before this process starts any child. */
-export function claimHostMallocTunables(env: NodeJS.ProcessEnv = process.env): void {
-  const value = env[HOST_MALLOC_TUNABLES_ENV]
-  if (value === undefined) {
-    return
-  }
-  delete env[HOST_MALLOC_TUNABLES_ENV]
-  if (env[GLIBC_TUNABLES] === value) {
-    delete env[GLIBC_TUNABLES]
-    claimed = value
-  }
+export function rememberDaemonMallocTunables(value: string): void {
+  claimed = value
 }
 
 /** Only the daemon, another host process, inherits what this one claimed. */
 export function hostMallocTunablesDaemonEnv(): Record<string, string> {
-  return claimed === null ? {} : { [GLIBC_TUNABLES]: claimed, [HOST_MALLOC_TUNABLES_ENV]: claimed }
+  return claimed === null
+    ? {}
+    : { [GLIBC_TUNABLES_ENV]: claimed, [HOST_MALLOC_TUNABLES_ENV]: claimed }
 }

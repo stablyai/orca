@@ -25,10 +25,11 @@ export function openBotChatTab(
     }
     return
   }
-  if (chat.chatId) {
+  const sessionId = chat.home ? (homeChatId ?? chat.chatId) : chat.chatId
+  if (sessionId) {
     void scope.openNativeSession({
       kind: 'history',
-      structuredSession: { sessionId: chat.chatId, workspaceId: scope.worktreeId }
+      structuredSession: { sessionId, workspaceId: scope.worktreeId }
     })
   }
 }

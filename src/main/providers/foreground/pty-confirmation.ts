@@ -14,7 +14,11 @@ import {
   type WindowsCachedAgentJobVerdict
 } from './windows/cached-agent-revalidation'
 import { readWindowsConsoleAttachedProcessIds } from './windows/console-attached-processes'
-import { isWindowsPtyJobReadable, readWindowsPtyJobProcessIds } from './windows/pty-job-membership'
+import { conptySpawnStartedAtMs } from '../../windows/conpty-spawn-time'
+import {
+  isWindowsPtyJobReadable,
+  readWindowsPtyJobProcessIdsAsync
+} from './windows/pty-job-membership'
 
 /** Execute fresh confirmation; owners retain cache publication and lifetime fences. */
 export async function confirmFreshPtyForeground(args: {
@@ -22,6 +26,7 @@ export async function confirmFreshPtyForeground(args: {
   fallbackProcess: string | null
   contextPaths: AgentForegroundResolutionOptions['contextPaths']
   decision: boolean
+  onCommandLines?: (lines: readonly string[] | undefined) => void
   anchor: { processName: string; pid: number | null } | null
   anchorAt?: number
 }): Promise<{ resolution: AgentForegroundProcessResolution; processName: string | null }> {
@@ -31,7 +36,7 @@ export async function confirmFreshPtyForeground(args: {
   if (args.decision) {
     try {
       verdict = judgeCachedAgentJobEvidence({
-        jobProcessIds: readWindowsPtyJobProcessIds(proc),
+        jobProcessIds: await readWindowsPtyJobProcessIdsAsync(proc),
         jobSupported: isWindowsPtyJobReadable(),
         shellPid,
         anchorProcessId: args.anchor?.pid ?? null,
@@ -55,22 +60,32 @@ export async function confirmFreshPtyForeground(args: {
       ...(process.platform === 'win32'
         ? {
             forceProcessScan: true,
-            readWindowsConsoleAttachedProcessIds: () =>
-              readWindowsConsoleAttachedProcessIds(proc.pid)
+            readWindowsConsoleAttachedProcessIds,
+            paneSpawnedAtMs: conptySpawnStartedAtMs(proc),
+            ...(args.onCommandLines ? { includeCommandLines: true } : {})
           }
         : {})
     })
   } catch {
     resolution = { available: false, processName: null }
   }
-  return {
-    resolution,
-    processName: args.decision
-      ? reconcileWindowsAgentDecision(resolution, verdict, args.anchor, shellPid)
-      : resolution.available
-        ? resolution.processName
-        : null
+  const processName = args.decision
+    ? reconcileWindowsAgentDecision(resolution, verdict, args.anchor, shellPid)
+    : resolution.available
+      ? resolution.processName
+      : null
+  if (
+    args.onCommandLines &&
+    args.decision &&
+    resolution.available &&
+    resolution.processName !== null &&
+    resolution.commandLines?.length &&
+    processName ===
+      (recognizeAgentProcess(resolution.processName)?.processName ?? resolution.processName)
+  ) {
+    args.onCommandLines(resolution.commandLines)
   }
+  return { resolution, processName }
 }
 
 /** Known direct agent names need no POSIX scan; Windows decisions still require fresh evidence. */

@@ -139,11 +139,14 @@ export type AgentLaunchModeReason =
    *  outside its workspace. A custom launch command no longer produces it. */
   | 'tui_launch_command'
   | 'structured_sessions_unavailable'
+  /** The host can run the chat, but the calling client did not advertise it can show this agent's. */
+  | 'client_cannot_render_chat'
   | 'structured_support_unknown'
   | 'wsl_execution_runtime'
   | 'codex_on_windows'
   | 'chat_unavailable_on_windows'
   | 'structured_unsupported_on_host'
+  | 'agent_cli_too_old'
   | 'chat_runtime_not_installed'
   | 'chat_cannot_run_orca_commands'
 

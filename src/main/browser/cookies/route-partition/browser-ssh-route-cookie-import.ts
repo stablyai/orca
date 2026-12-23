@@ -10,6 +10,8 @@ import {
   recordClientRouteCookieImportSource,
   sshCookieImportRoute
 } from '../client-route/client-route-cookie-import-source-store'
+import type { DetectedBrowser } from '../sources/browser-cookie-source-profiles'
+import type { CookieImportOptions } from '../imports/cookie-import-contracts'
 import {
   browserCookieImportSource,
   cookieFileImportSource,
@@ -26,7 +28,12 @@ export type SshRouteCookieImportTarget = {
 }
 
 export function importCookiesIntoSshRoutePartition(
-  request: SshRouteCookieImportTarget & { browserFamily: string; browserProfile?: string }
+  request: SshRouteCookieImportTarget & {
+    browserFamily: string
+    browserProfile?: string
+    detectedBrowser?: DetectedBrowser
+    cookieImportOptions?: CookieImportOptions
+  }
 ): Promise<BrowserCookieImportResult> {
   return importIntoSshRoutePartition(request, async () => browserCookieImportSource(request))
 }
@@ -50,8 +57,12 @@ async function importIntoSshRoutePartition(
     (target.targetRegistered
       ? bindLocalSshBrowserPartition(target.sshTargetId, target.browserProfileId)
       : null)
-  // Refuse before the file picker opens: an unknown host has no jar to fill.
-  if (resolvePartition() === null) {
+  // Refuse before the file picker opens: an unknown host has no jar to fill. Binding waits for a
+  // chosen source, since a new binding can evict another jar.
+  if (
+    !target.targetRegistered &&
+    preparedLocalSshBrowserPartition(target.sshTargetId, target.browserProfileId) === null
+  ) {
     return browserCookieImportFailure('sshHostDisconnected')
   }
   const imported = await importIntoRoutePartition(

@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useSyncExternalStore } from 'react'
-import { useAppStateView } from '@/store/retained-views/app-state-view'
+import { useCallback, useMemo } from 'react'
+import { useAppStateView, useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { readingAgentSenders } from '@/runtime/native-chat/agent-senders/agent-sender-index'
 import type { AppState } from '@/store/types'
@@ -65,7 +65,8 @@ function senderRowView(
   return location.activity === false ? { agentType: row?.agentType ?? location.agentType } : row
 }
 
-/** Saved identity leads the live presentation; candidate rows also invalidate a vetoed sender. */
+/** Saved identity leads the live presentation; candidate rows also invalidate a vetoed sender.
+ *  A card draws only the sender's kind and dot, so its progress never redraws the card. */
 export function useAgentMessageSenderSource(
   locate: LocateSender,
   savedAgent?: AgentMessageSenderView['agentType'],
@@ -75,7 +76,7 @@ export function useAgentMessageSenderSource(
     let previous = EMPTY_VIEW
     return (state: AppState) => {
       const location = locate(state)
-      const next = agentMessageSenderView(
+      const { progress: _progress, ...next } = agentMessageSenderView(
         location ? senderRowView(state, location) : undefined,
         savedAgent ?? location?.agentType
       )
@@ -136,7 +137,7 @@ export function useLeasedSenderSelector<T>(
     [store, locate, select]
   )
   const getSnapshot = useCallback(() => select(store.getState()), [store, select])
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+  return useAppViewExternalStore(subscribe, getSnapshot, getSnapshot)
 }
 
 /** The card's runtime target, stable across renders that rebuild an equal one. */

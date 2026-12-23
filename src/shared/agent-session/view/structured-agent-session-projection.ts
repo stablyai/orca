@@ -1,5 +1,15 @@
-import { memoizeStringResult } from '../../collections/string-result-cache'
-import { isAgentSessionSlotTabId } from './agent-session-slot-tab-id'
+import {
+  structuredAgentSessionBotRequestOf,
+  type StructuredAgentSessionBotRequest
+} from '../requests/structured-agent-session-bot-request'
+import {
+  CHAT_PANE_ADDRESS_PREFIX,
+  chatPaneAddressTabId,
+  chatPaneKey,
+  chatPaneKeySessionId,
+  structuredAgentSessionPaneLeaf,
+  structuredAgentSessionTabId
+} from './chat-pane-address'
 import {
   AGENT_STATUS_MAX_FIELD_LENGTH,
   normalizeOptionalField,
@@ -22,7 +32,10 @@ import { itemBlocks } from './structured-agent-session-item-blocks'
 import { agentJournalItemRowOrigin } from '../journal/agent-session-journal-position'
 import { AGENT_STATUS_TOOL_NAME_MAX_LENGTH } from '../../agent-status/contracts/agent-status-types'
 import { describeToolInput } from '../../native-chat/tools/native-chat-tool-summary'
-import { statusStructuredAgentSessionToolCall } from './structured-agent-session-live-turn'
+import {
+  statusStructuredAgentSessionToolCall,
+  activeStructuredAgentSessionTurn
+} from './structured-agent-session-live-turn'
 import {
   hasStructuredAgentSessionRequest,
   latestStructuredAgentSessionPrompt,
@@ -31,12 +44,15 @@ import {
 } from '../requests/structured-agent-session-latest-request'
 import { currentStructuredAgentSessionAnswer } from '../requests/structured-agent-session-current-answer'
 import type { NativeChatMessage } from '../../native-chat/native-chat-types'
-import { sha256 } from '../../hashing/sha256'
 import { nativeChatMessageSenderFields } from '../../native-chat-message-sender-fields'
 import { tookOverGoalBlocks } from '../../native-chat/took-over-notice'
 import { structuredAgentSessionStatusStartedAt } from './structured-agent-session-status-started-at'
 import { owesStructuredAgentSessionWork } from './structured-agent-session-owed-work'
-import type { StructuredAgentSessionWorkScope } from './structured-agent-session-main-agent-working'
+import {
+  isStructuredAgentSessionCommandOnlyWork,
+  isStructuredAgentSessionMainAgentWorking,
+  type StructuredAgentSessionWorkScope
+} from './structured-agent-session-main-agent-working'
 import {
   agentSessionCurrentContextBody,
   agentSessionCurrentContextRows
@@ -96,11 +112,12 @@ export function projectStructuredItemToNativeChat(
   if (cached !== undefined) {
     return cached
   }
+  const command = item.body.kind === 'message' ? item.body.command : undefined
+  // Nobody typed an idle compaction; its compaction row says what happened.
   // Reducer updates replace journal items, so unchanged rows keep their render caches.
-  const projected = itemBlocks(item)
+  const projected = command?.idle ? null : itemBlocks(item)
   const sentAs = item.body.kind === 'message' ? item.body.sentAs : undefined
   const lifecycle = item.body.kind === 'message' ? messageLifecycle(item.body) : {}
-  const command = item.body.kind === 'message' ? item.body.command : undefined
   const message: NativeChatMessage | null = projected
     ? {
         ...agentJournalItemRowOrigin(item),
@@ -115,7 +132,8 @@ export function projectStructuredItemToNativeChat(
         ...(projected.drawnMarkdown !== undefined
           ? { drawnMarkdown: projected.drawnMarkdown }
           : {}),
-        ...(item.shortened && item.body.kind === 'message' ? { shortened: true } : {})
+        ...(item.shortened && item.body.kind === 'message' ? { shortened: true } : {}),
+        journalRevision: item.revision
       }
     : null
   projectedItems.set(item, message)
@@ -124,9 +142,13 @@ export function projectStructuredItemToNativeChat(
 
 export type StructuredAgentSessionProjectedStatus = 'working' | 'attention' | 'idle'
 
-/** Legacy tab id of chats opened before slot ids were minted; still their pane/status address. */
-export function structuredAgentSessionTabId(sessionId: string): string {
-  return `structured-agent-session-${sessionId}`
+export {
+  CHAT_PANE_ADDRESS_PREFIX,
+  chatPaneAddressTabId,
+  chatPaneKey,
+  chatPaneKeySessionId,
+  structuredAgentSessionPaneLeaf,
+  structuredAgentSessionTabId
 }
 
 /** An approval or question still waiting on the user; with the host's scope, never one from an ended
@@ -158,7 +180,7 @@ export function projectStructuredAgentSessionStatus(
 /** Name sidebar activity fields like agent-status entries for direct row consumption. */
 export type StructuredAgentSessionStatusProjection = Pick<
   AgentSessionStatusSummary,
-  'awaitsApproval' | 'awaitsBlockingQuestion' | 'attentionAsksOnlyQuestions'
+  'awaitsApproval' | 'awaitsBlockingQuestion' | 'attentionAsksOnlyQuestions' | 'commandOnly'
 > & {
   status: StructuredAgentSessionProjectedStatus | null
   latestPrompt: string
@@ -167,6 +189,8 @@ export type StructuredAgentSessionStatusProjection = Pick<
   toolName?: string
   toolInput?: string
   lastAssistantMessage?: string
+  /** A bot's chat only: who sent its newest request, skipping Orca's own messages; null if none did. */
+  botLatestRequest?: StructuredAgentSessionBotRequest | null
   /** Idle-only latest-request verdict: turn outcome, host-observed end if absent, or refused-send failure. */
   turnOutcome?: AgentTurnOutcome
   statusStartedAt?: number
@@ -204,6 +228,7 @@ export function projectStructuredAgentSessionStatusState(
   pendingPromptIds: string[]
 } {
   const latestPrompt = latestStructuredAgentSessionPrompt(items)
+  const botLatestRequest = botSession ? structuredAgentSessionBotRequestOf(items) : undefined
   if (!hasStructuredAgentSessionRequest(items, submissions, currentFence)) {
     return {
       summary: { status: null, latestPrompt: '' },
@@ -240,16 +265,40 @@ export function projectStructuredAgentSessionStatusState(
     currentFence,
     request
   )
+  const activeTurn =
+    status === 'idle'
+      ? null
+      : activeStructuredAgentSessionTurn(
+          items,
+          scope && ((item) => scope.isCurrentItem(item.itemId))
+        )
+  const commandOnly =
+    status === 'working' &&
+    isStructuredAgentSessionCommandOnlyWork(
+      activeTurn,
+      submissions,
+      bodyOf ?? ((itemId) => items.findLast((item) => item.itemId === itemId)?.body),
+      currentFence,
+      scope
+    )
   const pending =
     status === 'attention' ? items.filter(pendingStructuredAgentSessionPrompt(scope)) : []
   return {
     latestRequest,
     owesWork:
-      status !== 'idle' && owesStructuredAgentSessionWork(items, submissions, currentFence, scope),
+      status !== 'idle' &&
+      isStructuredAgentSessionMainAgentWorking(
+        activeTurn?.turnId ?? null,
+        submissions,
+        currentFence,
+        scope
+      ),
     pendingPromptIds: pending.map((item) => item.itemId),
     summary: {
       status,
+      ...(commandOnly ? { commandOnly: true as const } : {}),
       latestPrompt: normalizePromptField(latestPrompt),
+      ...(botLatestRequest !== undefined ? { botLatestRequest } : {}),
       ...(toolName ? { toolName } : {}),
       ...(toolInput ? { toolInput } : {}),
       ...(lastAssistantMessage ? { lastAssistantMessage } : {}),
@@ -258,22 +307,4 @@ export function projectStructuredAgentSessionStatusState(
       ...structuredAgentSessionAwaitedPrompt(pending)
     }
   }
-}
-
-// Why: callers walk every live chat, and a FIFO smaller than that set misses on every pass.
-const MAX_MEMOIZED_PANE_LEAVES = 32_768
-const structuredAgentSessionPaneLeaf = memoizeStringResult((sessionId: string): string => {
-  const bytes = sha256(new TextEncoder().encode(sessionId))
-  const hex = Array.from(bytes.slice(0, 16), (byte) => byte.toString(16).padStart(2, '0')).join('')
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`
-}, MAX_MEMOIZED_PANE_LEAVES)
-
-/** The tab id a chat's pane key names: status, attention and orchestration rows still address a
- *  minted slot's chat by its session's legacy id. */
-export function structuredAgentSessionAddressTabId(tabId: string, sessionId: string): string {
-  return isAgentSessionSlotTabId(tabId) ? structuredAgentSessionTabId(sessionId) : tabId
-}
-
-export function structuredAgentSessionPaneKey(tabId: string, sessionId: string): string {
-  return `${structuredAgentSessionAddressTabId(tabId, sessionId)}:${structuredAgentSessionPaneLeaf(sessionId)}`
 }

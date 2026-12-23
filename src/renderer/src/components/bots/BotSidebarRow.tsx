@@ -1,21 +1,17 @@
 import React, { useState } from 'react'
-import { Bell, BellOff, Pencil, Pin, PinOff } from 'lucide-react'
-import { toast } from 'sonner'
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuTrigger
-} from '@/components/ui/context-menu'
+import { Pin } from 'lucide-react'
+import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { useTranslate } from '@/i18n/use-translate'
 import { HoverCardContent } from '@/components/ui/hover-card'
 import { ActivityThreadHoverCardRoot } from '@/components/activity/thread-preview/activity-thread-hover-card-root'
-import { WORKTREE_CARD_SURFACE_CLASS_NAME } from '@/components/sidebar/workspace-card/surface/worktree-card-surface'
+import { WORKTREE_CARD_SURFACE_CLASS_NAME } from '@/components/sidebar/workspace-card/surface/worktree-card-frame-geometry'
+import { WINDOW_MARKER_ROW_SURFACE_CLASS_NAME } from '@/components/window-ownership/WindowMarkerBadge'
+import { WorktreeCardNotificationsMutedBadge } from '@/components/sidebar/workspace-card/identity/WorktreeCardNotificationsMutedBadge'
 import { WorktreeTitleInlineRename } from '@/components/sidebar/workspace-card/identity/WorktreeTitleInlineRename'
 import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
-import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store'
-import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { selectDrawsWorktreeCardV2 } from '@/store/appearance/worktree-card-style'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
@@ -23,21 +19,43 @@ import {
   botAvatarBadgeCutout,
   useBotAvatarBadgeSleeping
 } from './bot-avatar-status-badge'
+import { BotBatchContextMenuContent } from './BotBatchContextMenu'
+import { BotSidebarRowMenuContent } from './BotRowContextMenu'
+import {
+  BOT_ROW_END_CLASS_NAME,
+  BotRowMarkGlyph,
+  BotRowText,
+  type BotRowFold,
+  type BotRowMark
+} from './BotRowText'
+import type { BotSidebarRowSelection, BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
+import type { UsageLimitStopBadgeTip } from './BotUsageLimitMark'
+
+export type { BotSidebarRowSelection }
 
 export type PinnedBotColumn = 1 | 2
 
 /** One row of the Bots section, a bot's or a group's: picture, name and time, then its newest line. */
 export type BotSidebarRowProps = {
+  entryKey: string
   /** The row's picture: a bot's avatar, or a group's member faces. */
   avatar: React.ReactNode
   name: string
+  /** A mark right before the time, such as a shared agent's people icon. */
+  nameMark?: React.ReactNode
+  /** A window ownership icon rendered in the timestamp slot on popped-out bot marker rows. */
+  windowBadge?: React.ReactNode
+  /** Set when this row is a marker for a bot owned by another window. */
+  windowMarkerKey?: string | null
+  /** What the row's end shows beside the window icon: its own work, or its folded workspaces' state. */
+  windowMarkerStatus?: BotRowMark | null
   /** Its home's key: the status and unread mark are the home's. */
   workspaceId: string
   hostId: ExecutionHostId
-  /** The avatar shows exceptions and the row's end shows working; healthy states stay unmarked. */
+  /** The avatar shows exceptions and the time spot shows working; healthy states stay unmarked. */
   status: WorktreeStatus | null
   /** Its chat, worker or run stopped on a usage limit while the row is quiet: the corner's tooltip. */
-  stopTip?: string | null
+  stopTip?: UsageLimitStopBadgeTip | null
   isUnread: boolean
   isPinned?: boolean
   pinnedColumn?: PinnedBotColumn
@@ -47,27 +65,75 @@ export type BotSidebarRowProps = {
   actionsDisabled?: boolean
   /** The Bots section's reorder: this row is where a drag starts. */
   dragHandle?: boolean
-  /** Set for a row that folds: whether it is unfolded. */
-  expanded?: boolean
   onOpen: (event: { detail: number; target: EventTarget; repeat?: boolean }) => void
   onRename: (name: string) => Promise<void>
+  beginRename?: boolean
+  onBeginRenameConsumed?: () => void
   /** How long ago its newest line happened. */
-  age: string | null
+  age: React.ReactNode
   /** The second line, under the name. */
   line: React.ReactNode
-  /** A column after both lines at the row's right edge, such as the fold toggle's strip. Given one,
-   *  it shows the row's working state; otherwise the row's end shows it. */
-  trailing?: React.ReactNode
+  /** At the end of the second line, such as new suggestions. */
+  lineEnd?: React.ReactNode
+  /** What stands in the time's place; left out, the row's own working state does. */
+  mark?: BotRowMark | null
+  /** Set for a row that folds. */
+  fold?: BotRowFold | null
   /** What the hover card shows, rendered only while it is open. */
   hoverDetails: (keyboardFocus: boolean) => React.ReactNode
-  /** Rename, Pin and Mark Read/Unread surround these items. */
+  /** Optional top-of-menu items (e.g. window actions) rendered before Rename. */
+  menuHeader?: React.ReactNode
+  /** Rename, Pin, and Mark Read/Unread surround these items. */
   menuItems: React.ReactNode
   menuFooter: React.ReactNode
+  /** Multi-selection state and handlers from the Bots sidebar list. */
+  selection?: BotSidebarRowSelection
+}
+
+/** Every Bots row's frame, so a row of any kind lines up with the rest. A two-line workspace card's
+ *  padding, so bots sit as tight as Projects' rows. */
+export const BOT_SIDEBAR_ROW_CLASS_NAME = cn(
+  WORKTREE_CARD_SURFACE_CLASS_NAME,
+  'flex items-center pt-1.25 pb-1.25 pl-1.25'
+)
+
+/** A Bots row's picture, with a mark on its corner that takes no room of its own. */
+export function BotSidebarRowPicture({
+  picture,
+  pictureClassName,
+  pictureStyle,
+  mark,
+  windowMarker = false
+}: {
+  picture: React.ReactNode
+  pictureClassName?: string
+  pictureStyle?: React.CSSProperties
+  mark: React.ReactNode
+  windowMarker?: boolean
+}): React.JSX.Element {
+  return (
+    <span className="relative mr-2 shrink-0">
+      {/* Only the picture greys out in another window's row; its mark keeps its colour. */}
+      <span
+        data-window-marker-avatar={windowMarker ? '' : undefined}
+        className={cn('flex', pictureClassName)}
+        style={pictureStyle}
+      >
+        {picture}
+      </span>
+      {mark}
+    </span>
+  )
 }
 
 export function BotSidebarRow({
   avatar,
   name,
+  nameMark = null,
+  windowBadge = null,
+  entryKey,
+  windowMarkerKey = null,
+  windowMarkerStatus = null,
   workspaceId,
   hostId,
   status,
@@ -76,68 +142,102 @@ export function BotSidebarRow({
   isPinned = false,
   pinnedColumn,
   isActive,
-  expanded,
   dimmed = false,
   actionsDisabled = false,
   dragHandle = false,
   onOpen,
   onRename,
+  beginRename = false,
+  onBeginRenameConsumed,
   age,
   line,
-  trailing = null,
+  lineEnd = null,
+  mark,
+  fold = null,
   hoverDetails,
+  menuHeader = null,
   menuItems,
-  menuFooter
+  menuFooter,
+  selection
 }: BotSidebarRowProps): React.JSX.Element {
   const t = useTranslate()
-  const setWorkspaceUnreadByUser = useAppStore((s) => s.setWorkspaceUnreadByUser)
-  const updateWorktreeMeta = useAppStore((s) => s.updateWorktreeMeta)
   const [renameRequested, setRenameRequested] = useState(false)
+  const [renaming, setRenaming] = useState(false)
   const [hoverOpen, setHoverOpen] = useState(false)
+  const v2ActivePaint = useAppStoreFields(
+    ['settings', 'worktreeCardsIntroChoice'],
+    selectDrawsWorktreeCardV2
+  )
   const [keyboardFocus, setKeyboardFocus] = useState(false)
-  const toggleUnread = (): void => setWorkspaceUnreadByUser(workspaceId, !isUnread, hostId)
-  const togglePin = (): void => {
-    void updateWorktreeMeta(workspaceId, { isPinned: !isPinned }, { executionHostId: hostId }).then(
-      (result) => {
-        if (!result.ok) {
-          toast.error(result.error)
-        }
-      }
-    )
-  }
-  // Working shows once, at the row's end, where every working row shows it.
+  const [batchMenuEntries, setBatchMenuEntries] = useState<
+    readonly BotSidebarSelectionEntry[] | null
+  >(null)
+  const isMultiSelected = selection?.isMultiSelected === true
+  const isWindowMarker = Boolean(windowMarkerKey)
+  const ownMark = status === 'working' && !isWindowMarker ? 'working' : null
+  // Working shows once, in the time's place, where every working row shows it.
   const badgeStatus = status === 'working' ? null : status
   const badge = {
     status: badgeStatus,
-    sleeping: useBotAvatarBadgeSleeping(workspaceId, badgeStatus),
+    sleeping: useBotAvatarBadgeSleeping(workspaceId, badgeStatus, hostId, windowMarkerKey),
     stopTip
   }
   return (
-    <ContextMenu>
+    <ContextMenu
+      onOpenChange={(open) => {
+        if (!open) {
+          setBatchMenuEntries(null)
+        }
+      }}
+    >
       <ContextMenuTrigger asChild>
         <div
           data-worktree-card-surface="true"
           data-bot-pinned-tile={pinnedColumn === undefined ? undefined : ''}
           data-worktree-card-active={isActive ? 'primary' : undefined}
-          aria-expanded={expanded}
-          data-project-group-header-drag-handle={dragHandle ? '' : undefined}
+          data-worktree-card-v2-active-paint={v2ActivePaint ? '' : undefined}
+          data-worktree-card-selected={(isMultiSelected && !isActive) || undefined}
+          data-bot-window-marker={windowMarkerKey ?? undefined}
+          aria-selected={isMultiSelected || undefined}
+          aria-expanded={fold?.open}
+          data-project-group-header-drag-handle={dragHandle && !renaming ? '' : undefined}
           className={cn(
-            WORKTREE_CARD_SURFACE_CLASS_NAME,
-            // A two-line workspace card's padding, so bots sit as tight as Projects' rows.
-            // A size container: the fold strip slims down in a narrow sidebar.
-            'group/bot-row @container/bot-row flex min-w-0',
             pinnedColumn === undefined
-              ? 'items-center pt-1.25 pb-1.25 pl-1.25'
-              : 'row-start-1 ml-0 min-h-20 flex-col items-start gap-1 p-2',
-            pinnedColumn === 1 && 'col-start-1',
-            pinnedColumn === 2 && 'col-start-2',
-            pinnedColumn !== undefined &&
-              !isActive &&
-              'border-worktree-sidebar-border bg-worktree-sidebar-accent/25',
-            !isActive && 'worktree-sidebar-card-hover',
-            dimmed && 'opacity-60'
+              ? cn(
+                  BOT_SIDEBAR_ROW_CLASS_NAME,
+                  BOT_ROW_END_CLASS_NAME.card,
+                  // Two lines' height, so a bot with no activity yet doesn't grow on its first.
+                  'min-h-12'
+                )
+              : cn(
+                  WORKTREE_CARD_SURFACE_CLASS_NAME,
+                  'group/bot-row @container/bot-row row-start-1 ml-0 flex min-h-20 min-w-0 flex-col items-start gap-1 p-2',
+                  pinnedColumn === 1 && 'col-start-1',
+                  pinnedColumn === 2 && 'col-start-2',
+                  !isActive && 'border-worktree-sidebar-border bg-worktree-sidebar-accent/25'
+                ),
+            isWindowMarker
+              ? WINDOW_MARKER_ROW_SURFACE_CLASS_NAME
+              : !isActive && 'worktree-sidebar-card-hover',
+            isActive &&
+              isMultiSelected &&
+              selection?.isBatchSelection &&
+              'ring-1 ring-worktree-sidebar-ring/35',
+            dimmed && !isWindowMarker && 'opacity-60'
           )}
-          onClick={onOpen}
+          onClick={(event) => {
+            if (!renaming && event.detail <= 1 && selection?.onSelectionGesture(event)) {
+              return
+            }
+            onOpen(event)
+          }}
+          onContextMenuCapture={() => {
+            if (!selection) {
+              return
+            }
+            const next = selection.onContextMenuSelect()
+            setBatchMenuEntries(next.length > 1 ? next : null)
+          }}
           onContextMenu={() => setHoverOpen(false)}
           // The title is the row's focus stop; its rename input keeps its own keys.
           onKeyDown={(event) => {
@@ -152,72 +252,105 @@ export function BotSidebarRow({
           }}
         >
           {/* Exceptions sit on the picture's corner, the same in both card styles. */}
-          <span className={cn('relative shrink-0', pinnedColumn === undefined && 'mr-2')}>
-            <span className="flex" style={botAvatarBadgeCutout(badge)}>
-              {avatar}
-            </span>
-            <BotAvatarStatusBadge {...badge} />
-          </span>
+          <BotSidebarRowPicture
+            picture={avatar}
+            pictureClassName={pinnedColumn === undefined ? undefined : 'mr-0'}
+            pictureStyle={botAvatarBadgeCutout(badge)}
+            mark={<BotAvatarStatusBadge {...badge} />}
+            windowMarker={isWindowMarker}
+          />
           {/* Opens on pointer rest like Activity's cards, so sweeping across rows doesn't flash them.
-              The trigger runs to the row's end, fold toggle included, so the card always opens past
-              the sidebar's edge as a workspace row's does. */}
+              The trigger runs to the row's end, so the card always opens past the sidebar's edge as a
+              workspace row's does. */}
           <ActivityThreadHoverCardRoot
-            open={hoverOpen}
+            open={hoverOpen && !renaming}
+            enabled={!renaming}
             onOpenChange={setHoverOpen}
             closeDelay={120}
             trigger={
               <div
-                className="flex min-w-0 flex-1 gap-1 self-stretch"
+                className={cn(
+                  'flex min-w-0 flex-1 self-stretch',
+                  actionsDisabled &&
+                    'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring'
+                )}
+                // The name takes focus only while it can be renamed; otherwise the row still can.
+                tabIndex={actionsDisabled ? 0 : undefined}
                 onFocus={(event) => setKeyboardFocus(event.target.matches(':focus-visible'))}
                 onBlur={() => setKeyboardFocus(false)}
               >
-                <div className="flex min-w-0 flex-1 flex-col justify-center">
-                  <div
+                <BotRowText
+                  secondLine={pinnedColumn === undefined ? line : null}
+                  secondLineEnd={pinnedColumn === undefined ? lineEnd : null}
+                  {...(renaming
+                    ? null
+                    : {
+                        beforeEnd: nameMark,
+                        // The icon's box is 3px wider than its ink.
+                        value:
+                          pinnedColumn !== undefined ? null : windowBadge ? (
+                            <span className="-mr-0.75 flex items-center gap-1.5">
+                              {windowMarkerStatus ? (
+                                <span
+                                  role="img"
+                                  aria-label={getWorktreeStatusLabel(windowMarkerStatus)}
+                                >
+                                  <BotRowMarkGlyph mark={windowMarkerStatus} />
+                                </span>
+                              ) : null}
+                              {windowBadge}
+                            </span>
+                          ) : (
+                            age
+                          ),
+                        mark: mark === undefined ? ownMark : mark,
+                        fold
+                      })}
+                >
+                  <WorktreeTitleInlineRename
+                    displayName={name}
+                    showUnreadEmphasis={isUnread}
+                    dimReadTitle={!isWindowMarker}
                     className={cn(
-                      'flex min-w-0 items-center gap-1.5',
-                      pinnedColumn && '[&>[data-worktree-title-inline-rename=""]]:line-clamp-2'
+                      'text-[13px]',
+                      pinnedColumn !== undefined ? 'line-clamp-2 leading-4' : 'leading-5'
                     )}
-                  >
-                    <WorktreeTitleInlineRename
-                      displayName={name}
-                      showUnreadEmphasis={isUnread}
-                      dimReadTitle
-                      className={cn('text-[13px]', pinnedColumn ? 'leading-4' : 'leading-5')}
-                      wrapTitle={pinnedColumn !== undefined}
-                      editingClassName="flex-1"
-                      onRename={onRename}
-                      // The hover card already shows the full name.
-                      titleWrapper={(title) => title}
-                      beginEditing={renameRequested}
-                      onBeginEditingConsumed={() => setRenameRequested(false)}
-                    />
-                    {isPinned ? (
-                      <span
-                        role="img"
-                        aria-label={t('bots.row.pinned', 'Pinned')}
-                        className={cn(
-                          'flex shrink-0 items-center text-muted-foreground',
-                          pinnedColumn !== undefined && 'absolute top-2 right-2'
-                        )}
-                      >
-                        <Pin className="size-3" aria-hidden="true" />
-                      </span>
-                    ) : null}
-                    {age && pinnedColumn === undefined ? (
-                      <span className="ml-auto shrink-0 text-3xs leading-none text-muted-foreground tabular-nums">
-                        {age}
-                      </span>
-                    ) : null}
-                  </div>
-                  {line}
-                </div>
-                {pinnedColumn === undefined ? (
-                  (trailing ?? (status === 'working' ? <BotRowWorkingMark /> : null))
-                ) : (
-                  <div className="absolute top-6 right-1">
-                    {trailing ?? (status === 'working' ? <BotRowWorkingMark compact /> : null)}
-                  </div>
-                )}
+                    wrapTitle={pinnedColumn !== undefined}
+                    editingClassName="flex-1"
+                    editingPresentation="field"
+                    inputClassName="h-5 focus-visible:ring-inset"
+                    onEditingChange={(editing) => {
+                      setRenaming(editing)
+                      if (editing) {
+                        setHoverOpen(false)
+                      }
+                    }}
+                    onRename={onRename}
+                    disabled={actionsDisabled}
+                    // The hover card already shows the full name.
+                    titleWrapper={(title) => title}
+                    beginEditing={renameRequested || beginRename}
+                    onBeginEditingConsumed={() => {
+                      setRenameRequested(false)
+                      onBeginRenameConsumed?.()
+                    }}
+                  />
+                  {isPinned ? (
+                    <span
+                      role="img"
+                      aria-label={t('bots.row.pinned', 'Pinned')}
+                      className={cn(
+                        'flex shrink-0 items-center text-muted-foreground',
+                        pinnedColumn !== undefined && 'absolute top-2 right-2'
+                      )}
+                    >
+                      <Pin className="size-3" aria-hidden="true" />
+                    </span>
+                  ) : null}
+                  {renaming ? null : (
+                    <WorktreeCardNotificationsMutedBadge worktreeId={workspaceId} />
+                  )}
+                </BotRowText>
               </div>
             }
           >
@@ -234,41 +367,26 @@ export function BotSidebarRow({
           </ActivityThreadHoverCardRoot>
         </div>
       </ContextMenuTrigger>
-      <ContextMenuContent className="w-52">
-        <ContextMenuItem disabled={actionsDisabled} onSelect={() => setRenameRequested(true)}>
-          <Pencil className="size-3.5" />
-          {t('bots.row.rename', 'Rename')}
-        </ContextMenuItem>
-        <ContextMenuItem disabled={actionsDisabled} onSelect={togglePin}>
-          {isPinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
-          {isPinned ? t('bots.row.unpin', 'Unpin') : t('bots.row.pin', 'Pin')}
-        </ContextMenuItem>
-        {menuItems}
-        <ContextMenuItem disabled={actionsDisabled} onSelect={toggleUnread}>
-          {isUnread ? <BellOff className="size-3.5" /> : <Bell className="size-3.5" />}
-          {isUnread ? t('bots.row.markRead', 'Mark Read') : t('bots.row.markUnread', 'Mark Unread')}
-        </ContextMenuItem>
-        {menuFooter}
-      </ContextMenuContent>
-    </ContextMenu>
-  )
-}
-
-function BotRowWorkingMark({ compact = false }: { compact?: boolean }): React.JSX.Element {
-  const label = getWorktreeStatusLabel('working')
-  return (
-    // A chevron-wide slot follows it, so it lines up with the marks on fold rows' strips; a narrow
-    // row's slimmer strip ends 2px nearer the edge, so the mark does too.
-    <span
-      role="img"
-      aria-label={label}
-      className={cn(
-        'flex shrink-0 items-center gap-0.5',
-        compact ? 'size-6 justify-center' : 'can-hover:pointer-fine:@max-[15rem]/bot-row:-mr-0.5'
+      {batchMenuEntries && batchMenuEntries.length > 1 ? (
+        <BotBatchContextMenuContent
+          entries={batchMenuEntries}
+          onClearSelection={selection?.onClearSelection}
+        />
+      ) : (
+        <BotSidebarRowMenuContent
+          entryKey={entryKey}
+          workspaceId={workspaceId}
+          hostId={hostId}
+          isUnread={isUnread}
+          isPinned={isPinned}
+          actionsDisabled={actionsDisabled}
+          onRename={() => setRenameRequested(true)}
+          menuHeader={menuHeader}
+          menuClassName={windowMarkerKey ? 'w-56' : 'w-52'}
+          menuItems={menuItems}
+          menuFooter={menuFooter}
+        />
       )}
-    >
-      <StatusIndicator status="working" showTooltip={false} aria-hidden />
-      {compact ? null : <span className="size-4" />}
-    </span>
+    </ContextMenu>
   )
 }

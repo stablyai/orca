@@ -1,5 +1,6 @@
 // The URL and header-key lines the card and the Webhooks row share: masked until Reveal, copied without showing.
 import React from 'react'
+import { CopyActionButton } from '@/components/clipboard/CopyActionButton'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -11,7 +12,10 @@ const MASK = '••••••••'
 // A literal HTTP header, the same in every language.
 const BEARER_HEADER = 'Authorization: Bearer'
 
-/** One labelled line: a fixed label column, the value, then its actions at the end. */
+/**
+ * One labelled line: a fixed label column, the value, then its actions at the end. In a narrow
+ * connectors panel the label sits above the value, and actions without room beside it wrap below.
+ */
 export function WebhookField(props: {
   label: string
   children: React.ReactNode
@@ -20,19 +24,23 @@ export function WebhookField(props: {
   mono?: boolean
 }): React.JSX.Element {
   return (
-    <div className="flex min-h-7.5 items-center gap-2">
-      <span className="w-24 shrink-0 text-xs text-muted-foreground">{props.label}</span>
+    <div className="flex min-h-7.5 items-center gap-2 @max-xs/connectors-panel:flex-wrap @max-xs/connectors-panel:gap-y-0 @max-xs/connectors-panel:pt-1">
+      <span className="w-24 shrink-0 text-xs text-muted-foreground @max-xs/connectors-panel:w-full">
+        {props.label}
+      </span>
       {/* Literal values truncate on one line; words wrap, so a narrow card never cuts them off. */}
       <span
         className={cn(
-          'min-w-0 flex-1 text-xs text-foreground',
+          'min-w-0 flex-1 text-xs text-foreground @max-xs/connectors-panel:basis-24',
           props.mono ? 'truncate font-mono' : '[overflow-wrap:anywhere]'
         )}
       >
         {props.children}
       </span>
       {props.actions ? (
-        <span className="-mr-1.5 flex shrink-0 items-center gap-0.5">{props.actions}</span>
+        <span className="-mr-1.5 flex shrink-0 items-center gap-0.5 @max-xs/connectors-panel:ml-auto">
+          {props.actions}
+        </span>
       ) : null}
     </div>
   )
@@ -81,15 +89,15 @@ export function WebhookKeyFields({
                   {revealed ? t('bots.webhooks.hide', 'Hide') : t('bots.webhooks.reveal', 'Reveal')}
                 </Button>
               ) : null}
-              <Button
+              <CopyActionButton
                 variant="ghost"
                 size="xs"
                 disabled={disabled || busy}
                 aria-label={t('bots.webhooks.copyUrl', 'Copy URL')}
-                onClick={() => void keyControls.copy('url')}
+                copy={() => keyControls.copy('url', { quiet: true })}
               >
                 {copyLabel}
-              </Button>
+              </CopyActionButton>
             </>
           }
         >
@@ -101,15 +109,15 @@ export function WebhookKeyFields({
           label={t('bots.webhooks.headerKey', 'Header key')}
           mono
           actions={
-            <Button
+            <CopyActionButton
               variant="ghost"
               size="xs"
               disabled={disabled || busy}
               aria-label={t('bots.webhooks.copyKey', 'Copy key')}
-              onClick={() => void keyControls.copy('key')}
+              copy={() => keyControls.copy('key', { quiet: true })}
             >
               {copyLabel}
-            </Button>
+            </CopyActionButton>
           }
         >
           {`${BEARER_HEADER} ${revealed ? revealed.key : MASK}`}

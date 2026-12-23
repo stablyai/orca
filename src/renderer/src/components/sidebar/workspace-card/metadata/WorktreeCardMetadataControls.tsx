@@ -1,6 +1,7 @@
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Plus } from 'lucide-react'
+import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 
@@ -70,17 +71,22 @@ export function MetadataActionIcon({
   href,
   workspaceId,
   onClick,
+  tooltip = true,
+  className,
   children
 }: {
   label: string
   href?: string
+  /** False when a details hover over the icon replaces the tooltip. */
+  tooltip?: boolean
   /** The card's workspace hosts the link, not whichever one is selected. */
   workspaceId?: string
   onClick?: (event: React.MouseEvent<HTMLButtonElement>) => void
+  className?: string
   children: React.ReactNode
 }): React.JSX.Element {
   const trigger = href ? (
-    <Button asChild variant="ghost" size="icon-xs" className="size-6">
+    <Button asChild variant="ghost" size="icon-xs" className={cn('size-6', className)}>
       <a
         href={href}
         target="_blank"
@@ -99,7 +105,7 @@ export function MetadataActionIcon({
       type="button"
       variant="ghost"
       size="icon-xs"
-      className="size-6"
+      className={cn('size-6', className)}
       aria-label={label}
       onClick={(event) => {
         event.stopPropagation()
@@ -110,6 +116,9 @@ export function MetadataActionIcon({
     </Button>
   )
 
+  if (!tooltip) {
+    return trigger
+  }
   return (
     <Tooltip>
       <TooltipTrigger asChild>{trigger}</TooltipTrigger>

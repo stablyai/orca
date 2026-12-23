@@ -171,7 +171,10 @@ it('closes the questions an answer skips, so the set is finished and its mail na
   expect(view().replyingTo).toBeNull()
   const mail = botItemChangeMail([{ event: lastComment(), item: store.get(uid)! }])
   expect(mail?.body).toContain(
-    `[Orca: they skipped the rest of that set, so these questions are closed unanswered: "${GO}", "${MERGE}". If one still matters, ask it again in a new set.]`
+    `[Orca: they skipped the rest of that set, so these questions are closed unanswered: "${GO}", "${MERGE}". If any still matter, re-ask only those with one short --comment line saying what you took from the answers — don't re-ask answered ones.]`
+  )
+  expect(mail?.body).toContain(
+    "A new set replaces earlier unanswered questions: if any still matter, re-ask only those with one short `--comment` line saying what you took from the answers — don't re-ask answered ones."
   )
   // A later comment answers none of them.
   comment('Yes')
@@ -188,13 +191,24 @@ it('never skips a line an earlier comment or the answer itself answered', () => 
   expect(lastComment().data.skipped).toEqual([MERGE])
   const mail = botItemChangeMail([{ event: lastComment(), item: store.get(uid)! }])
   expect(mail?.body).toContain(
-    `so this question is closed unanswered: "${MERGE}". If it still matters, ask it again in a new set.]`
+    `so this question is closed unanswered: "${MERGE}". If it still matters, re-ask only it with one short --comment line saying what you took from the answers — don't re-ask answered ones.]`
   )
   // Every line answered: nothing is skipped.
   const second = ask([HOSTS, GO])
   comment(`${HOSTS} → Yes`, second)
   comment(`${GO} → No`, second, [0, 1])
   expect(lastComment().data.skipped).toBeUndefined()
+})
+
+// Send anyway reads only the events from its ask on, plus earlier asks: their lines still decide it.
+it('skips the same lines when a comment answers an earlier set after a later one was asked', () => {
+  const { ask, comment, lastComment } = item()
+  ask([HOSTS])
+  const second = ask([GO, MERGE])
+  // Answers the earlier set's line, so it takes none of the later set's lines by order.
+  comment(`${HOSTS} → Yes`)
+  comment(`${MERGE} → Yes`, second, [0, 1])
+  expect(lastComment().data.skipped).toEqual([GO])
 })
 
 it('holds the latest set until every question in it is answered', () => {

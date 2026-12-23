@@ -8,6 +8,7 @@ import {
   headIdentityScopeForEntry,
   LISTING_HEAD_IDENTITY_SCOPE,
   mergeHeadIdentityScopes,
+  PACKED_REFS_HEAD_IDENTITY_SCOPE,
   PRIMARY_HEAD_IDENTITY_SCOPE,
   type WorktreeHeadIdentityScope
 } from './worktree-head-identity-scope'
@@ -30,7 +31,7 @@ export type WorktreeBaseChangeClass = {
   gitStatusScope: WorktreeHeadIdentityScope
 }
 
-export type WorktreeBaseWatchKind = 'base' | 'git-common'
+export type WorktreeBaseWatchKind = 'base' | 'git-common' | 'git-root-recovery'
 
 export type WorktreeBaseRepoWatchConfig = {
   repoId: string
@@ -38,6 +39,8 @@ export type WorktreeBaseRepoWatchConfig = {
   nestWorkspaces: boolean
   // WSL-mirrored gitdir paths need not match listed rows, so identity patches cannot replace a re-list.
   headMovesNeedListing?: boolean
+  // A separated gitdir's main row is this checkout (core.worktree), not the common dir's parent.
+  primaryCheckoutPath?: string
 }
 
 export type WorktreeBaseWatchTarget = {
@@ -106,10 +109,9 @@ function matchingBaseRepoIds(
   return repoIds
 }
 
-// Primary metadata affects checkout state; config.worktree changes only listing structure, while packed-refs can move any head.
+// Primary metadata affects checkout state; config.worktree changes only listing structure.
 const GIT_COMMON_PRIMARY_STRUCTURAL_SCOPES = new Map<string, WorktreeHeadIdentityScope>([
   ['HEAD', PRIMARY_HEAD_IDENTITY_SCOPE],
-  ['packed-refs', FULL_HEAD_IDENTITY_SCOPE],
   ['config.worktree', EMPTY_HEAD_IDENTITY_SCOPE]
 ])
 const GIT_COMMON_LINKED_STRUCTURAL_FILES = new Set(['gitdir', 'locked', 'config.worktree'])
@@ -212,6 +214,10 @@ function classifyGitCommonEvent(
     const primaryScope = GIT_COMMON_PRIMARY_STRUCTURAL_SCOPES.get(parts[0])
     if (primaryScope) {
       return structuralChange(repoIds, primaryScope)
+    }
+    if (parts[0] === 'packed-refs') {
+      // Packing refs moves branch OIDs without adding/removing worktrees; resolve cached branches in place.
+      return headIdentityChange(repoIds, PACKED_REFS_HEAD_IDENTITY_SCOPE, repoIds)
     }
     if (parts[0] === 'index') {
       return gitStatusChange(repoIds, PRIMARY_HEAD_IDENTITY_SCOPE)

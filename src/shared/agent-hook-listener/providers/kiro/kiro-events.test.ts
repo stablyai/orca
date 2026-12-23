@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { createHookListenerState } from '../../listener-state'
+import { reduceHostTurnEnd } from '../../state/agent-hook-turn-end-timing'
 import { normalizeKiroEvent } from './kiro-events'
 
 it('does not leave the last tool output on a Stop that carries no reply', () => {
@@ -24,4 +25,22 @@ it('does not leave the last tool output on a Stop that carries no reply', () => 
   })
   // A later bare Stop keeps the real reply.
   expect(send('Stop')).toMatchObject({ lastAssistantMessage: 'Here are the files.' })
+})
+
+it('ends a Kiro V3 turn on its PascalCase Stop', () => {
+  const state = createHookListenerState()
+  const event = (hookEventName: string) => ({
+    paneKey: 'pane',
+    connectionId: null,
+    source: 'kiro' as const,
+    hookEventName,
+    payload: normalizeKiroEvent(state, hookEventName, '', 'pane', {})!
+  })
+  const opened = event('UserPromptSubmit')
+  const { hostTurn } = reduceHostTurnEnd(undefined, opened, 1000, true)
+
+  expect(reduceHostTurnEnd({ ...opened, hostTurn }, event('Stop'), 2000, true)).toMatchObject({
+    turnEndedAt: 2000,
+    turnEndDisposition: 'identified'
+  })
 })

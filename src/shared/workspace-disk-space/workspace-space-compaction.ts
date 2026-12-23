@@ -2,6 +2,13 @@ import type { WorkspaceSpaceItem } from './workspace-space-types'
 
 export const WORKSPACE_SPACE_MAX_TOP_LEVEL_ITEMS = 48
 
+export function isSyntheticOtherWorkspaceSpaceItem(
+  item: WorkspaceSpaceItem,
+  omittedCount: number
+): boolean {
+  return omittedCount > 0 && item.kind === 'other' && item.path === '' && item.name === 'Other'
+}
+
 export function compactWorkspaceSpaceItems(items: WorkspaceSpaceItem[]): {
   topLevelItems: WorkspaceSpaceItem[]
   omittedTopLevelItemCount: number

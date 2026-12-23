@@ -1,4 +1,5 @@
 import type {
+  AiVaultScanPartialSessionsUpdate,
   AiVaultScanProgress,
   AiVaultScanProgressUpdate,
   AiVaultScanWork
@@ -6,6 +7,7 @@ import type {
 import type { AiVaultServiceScanListener } from '../scan-service/session-scanner-service-request-deadline'
 
 type Listener = (update: AiVaultScanProgressUpdate) => void
+type PartialSessionsListener = (update: AiVaultScanPartialSessionsUpdate) => void
 
 export type LocalAiVaultScanProgressHandle = AiVaultServiceScanListener & {
   finish: (work: AiVaultScanWork | null) => void
@@ -13,6 +15,9 @@ export type LocalAiVaultScanProgressHandle = AiVaultServiceScanListener & {
 }
 
 const MAX_PROGRESS_ENTRIES = 8
+// Rescans re-check every file even when cached, and live agents' transcripts grow between them.
+// Below this much reading the scan is quick, so windows keep the last finished strip.
+const SHOWN_AFTER_CONTENT_BYTES = 64 * 1024 * 1024
 const latest = new Map<string, AiVaultScanProgress>()
 // Failed replacements restore the last finished progress for their key.
 const currentScans = new Map<
@@ -20,6 +25,7 @@ const currentScans = new Map<
   { handle: LocalAiVaultScanProgressHandle; fallback: AiVaultScanProgress | null }
 >()
 const listeners = new Set<Listener>()
+const partialSessionListeners = new Set<PartialSessionsListener>()
 
 export function localAiVaultScanProgress(scanKey: string): AiVaultScanProgress | null {
   return latest.get(scanKey) ?? null
@@ -28,6 +34,11 @@ export function localAiVaultScanProgress(scanKey: string): AiVaultScanProgress |
 export function onLocalAiVaultScanProgress(listener: Listener): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
+}
+
+export function onLocalAiVaultScanPartialSessions(listener: PartialSessionsListener): () => void {
+  partialSessionListeners.add(listener)
+  return () => partialSessionListeners.delete(listener)
 }
 
 function publish(scanKey: string, next: AiVaultScanProgress | null): void {
@@ -64,14 +75,32 @@ export function startLocalAiVaultScanProgress(
     stage: 'finding',
     agents: [],
     read: { done: 0, total: 0 },
+    contentBytesRead: 0,
     startedAt: now(),
     settledAt: null
+  }
+  const visible = (): boolean => current.contentBytesRead >= SHOWN_AFTER_CONTENT_BYTES
+  let shown = latest.get(scanKey) ?? null
+  const publishShown = (): void => {
+    const next = visible() ? current : fallback
+    if (next !== shown) {
+      shown = next
+      publish(scanKey, next)
+    }
   }
   const handle: LocalAiVaultScanProgressHandle = {
     work: (work) => {
       if (currentScans.get(scanKey)?.handle === handle) {
         current = { ...current, ...work }
-        publish(scanKey, current)
+        publishShown()
+      }
+    },
+    partialSessions: (sessions) => {
+      if (sessions.length === 0 || currentScans.get(scanKey)?.handle !== handle) {
+        return
+      }
+      for (const listener of partialSessionListeners) {
+        listener({ scanKey, scanId, sessions })
       }
     },
     finish: (work) => {
@@ -83,12 +112,13 @@ export function startLocalAiVaultScanProgress(
     fail: () => {
       if (currentScans.get(scanKey)?.handle === handle) {
         currentScans.delete(scanKey)
-        publish(scanKey, fallback ?? { ...current, settledAt: now() })
+        // A scan that stayed quiet leaves no partial strip the user never saw.
+        publish(scanKey, fallback ?? (visible() ? { ...current, settledAt: now() } : null))
       }
     }
   }
   currentScans.set(scanKey, { handle, fallback })
-  publish(scanKey, current)
+  publishShown()
   return handle
 }
 

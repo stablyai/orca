@@ -1,14 +1,21 @@
-import type { UsageLimitAccountScope } from './structured-agent-session-usage-limit-account-scope'
-import { rateLimitShowsRoom } from '../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { isUnnamedAgyLogin } from '../../../antigravity/agy-login-key'
+import * as demandEval from '../../../../shared/agent-accounts/next-account-in-order'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import {
   agentSessionAccountHomesEqual,
   isLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome,
-  type AgentSessionLaunchedAccount
+  type AgentSessionLaunchedAccount,
+  type AgentSessionLaunchedAccountRoute
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
+import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
+import type { UsageLimitAccountScope } from './structured-agent-session-usage-limit-account-types'
+import { switchFreeIdentity, type SwitchReset } from './structured-agent-session-usage-limit-chain'
+import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 
 export function sameAccountHome(
   left: AgentSessionAccountHome,
@@ -21,26 +28,64 @@ export function sameAccountHome(
     : agentSessionAccountHomesEqual(left, right)
 }
 
-/** The account a cut hit, as the record names it: the record keeps only the latest launch, so a
- *  launch at a later fence than the cut's leaves that account unknown (`relaunched`, at
- *  `launchFence`). */
+/** The account a cut hit: prefers the root turn's immutable launch snapshot, falling back only to
+ *  an exact-fence launch on the record. A later fence leaves the record's launch unknown (`relaunched`). */
 export function usageLimitCutLaunch(
-  launched: AgentSessionLaunchedAccount | undefined,
-  fence: number | undefined
-): { home: AgentSessionAccountHome | null; relaunched: boolean; launchFence?: number } {
-  const relaunched = launched !== undefined && fence !== undefined && launched.fence > fence
+  record: Pick<AgentSessionRecord, 'provider' | 'launchedAccount'> | null | undefined,
+  fence: number | undefined,
+  turnLaunchAccount?: AgentSessionLaunchedAccount
+): {
+  home: AgentSessionAccountHome | null
+  relaunched: boolean
+  launchFence?: number
+  /** The saved account (or special auth token) the cut's launch ran on. */
+  accountId?: string
+  /** Explicit route classification when proven; undefined on legacy records. */
+  route?: AgentSessionLaunchedAccountRoute
+} {
+  const launched = record?.launchedAccount
+  const own = turnLaunchAccount ?? (launched && launched.fence === fence ? launched : undefined)
+  // Older root snapshots can classify agy's unnamed login as managed. Leave the stored row intact.
+  const route = isUnnamedAgyLogin(record?.provider, own?.accountId) ? 'unknown' : own?.route
+  const relaunched =
+    launched !== undefined &&
+    fence !== undefined &&
+    launched.fence > fence &&
+    (!own || route === 'unknown')
   return {
-    home: launched && launched.fence === fence ? launched.accountHome : null,
+    home: relaunched ? null : own ? own.accountHome : null,
     relaunched,
-    ...(relaunched ? { launchFence: launched.fence } : {})
+    ...(relaunched ? { launchFence: launched.fence } : {}),
+    ...(own?.accountId ? { accountId: own.accountId } : {}),
+    ...(route ? { route } : {})
   }
 }
 
-/** Only room ends a relaunched cut's wait early, and the poller may be idle: ask for it, a first
- *  reading too while the provider has none. */
-export function askForRoom(scope: UsageLimitAccountScope | undefined, notWithinMs: number): void {
-  const ask = scope?.account?.refresh ?? scope?.bootstrap
-  ask?.(notWithinMs)
+/** What a chat's attribution was computed under: the sources' witness and the launch the record
+ *  named. A send binds to both. */
+export type UsageLimitAttributionBinding = {
+  witness: string | undefined
+  launchFence: number | undefined
+  runtimeFence: number | undefined
+}
+
+type AttributionHost = Pick<StructuredAgentSessionHostDeps, 'usageLimitAutoContinue'> & {
+  store: Pick<AgentSessionRecordStore, 'getRecord'>
+}
+
+export function usageLimitAttributionBindingHolds(
+  id: string,
+  host: AttributionHost,
+  binding: UsageLimitAttributionBinding | undefined
+): boolean {
+  const record = host.store.getRecord(id)
+  return (
+    binding !== undefined &&
+    record !== null &&
+    host.usageLimitAutoContinue?.accountWitness?.(record.provider) === binding.witness &&
+    record.lease?.runtimeFence === binding.runtimeFence &&
+    record.launchedAccount?.fence === binding.launchFence
+  )
 }
 
 type Relaunch = {
@@ -48,6 +93,7 @@ type Relaunch = {
   to: AgentSessionAccountHome
   fence: number | undefined
   at: number
+  cutEndedAt: number
   /** The newest reading seen since the relaunch; an older one arriving later never speaks. */
   seenAt?: number
   /** The first room of the current unbroken run of room readings, and the account it read. */
@@ -60,6 +106,8 @@ type Relaunch = {
 export class UsageLimitRelaunchedCuts {
   private readonly relaunches = new Map<string, Relaunch>()
 
+  beginPass(_now: number): void {}
+
   /** `to` is where the chat would start now, after the launch at `fence`; null when the cut's launch
    *  still names its account. */
   note(
@@ -67,23 +115,57 @@ export class UsageLimitRelaunchedCuts {
     cut: string,
     to: AgentSessionAccountHome | null,
     fence: number | undefined,
-    now: number
-  ): void {
+    now: number,
+    cutEndedAt = Number.NEGATIVE_INFINITY
+  ): boolean {
     const current = this.relaunches.get(id)
     if (!to) {
       this.relaunches.delete(id)
+      return false
     } else if (
       current?.cut !== cut ||
       current.fence !== fence ||
       !sameAccountHome(current.to, to)
     ) {
       // As with a move: only a reading taken after this launch was first seen speaks for it.
-      this.relaunches.set(id, { cut, to, fence, at: now })
+      this.relaunches.set(id, { cut, to, fence, at: now, cutEndedAt })
+      return true
     }
+    return false
   }
 
-  waits(id: string, cut: string): boolean {
-    return this.relaunches.get(id)?.cut === cut
+  at(id: string, cut: string): number | undefined {
+    const relaunch = this.relaunches.get(id)
+    return relaunch?.cut === cut ? relaunch.at : undefined
+  }
+
+  askForRoom({
+    id,
+    cut,
+    provider,
+    scope,
+    now,
+    demand
+  }: {
+    id: string
+    cut: NativeChatUsageLimitCut & SwitchReset
+    provider: string | undefined
+    scope: UsageLimitAccountScope | undefined
+    now: number
+    demand?: demandEval.AccountQuotaDemand
+  }): void {
+    if (
+      cut.resetFromSwitch !== true ||
+      !provider ||
+      !scope ||
+      this.at(id, switchFreeIdentity(cut)) === undefined
+    ) {
+      return
+    }
+    const reading = scope.account?.read()
+    if (reading) {
+      this.roomAt(id, switchFreeIdentity(cut), scope.account?.key, reading, now, demand)
+    }
   }
 
   /** When room released the cut, while the live reading of `account` still shows it: the first
@@ -94,7 +176,8 @@ export class UsageLimitRelaunchedCuts {
     cut: string,
     account: string | undefined,
     reading: ProviderRateLimits | null | undefined,
-    now: number
+    now: number,
+    demand?: demandEval.AccountQuotaDemand
   ): number | undefined {
     const relaunch = this.relaunches.get(id)
     if (
@@ -102,15 +185,17 @@ export class UsageLimitRelaunchedCuts {
       account === undefined ||
       reading?.status !== 'ok' ||
       reading.usageMetadata?.source === 'live-session' ||
-      reading.updatedAt < Math.max(relaunch.at, relaunch.seenAt ?? Number.NEGATIVE_INFINITY)
+      reading.updatedAt < Math.max(relaunch.cutEndedAt, relaunch.seenAt ?? Number.NEGATIVE_INFINITY)
     ) {
       return undefined
     }
     relaunch.seenAt = reading.updatedAt
-    if (!rateLimitShowsRoom(reading)) {
+    if (!demandEval.demandReadingShowsRoom(reading, demand, now)) {
       relaunch.room = undefined
       return undefined
     }
+    const d = demand
+    account = d ? `${account}|${d.provider}:${d.scope}:${d.integration ?? ''}` : account
     if (
       relaunch.room?.account !== account ||
       reading.updatedAt - relaunch.room.at > NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS

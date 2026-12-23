@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import {
   isOrcaSessionId,
   type OrcaSessionId
@@ -9,88 +10,99 @@ import {
   DISPATCH_PANE_KEY_MATCH_SUFFIX_SQL
 } from '../db/pane-key-match'
 import { workerSeatGrabSql } from '../db/runs/run-coordinator-mail-routing'
+import { CURRENT_WORKER_TERMINAL_RESOURCE_ORDER_SQL } from '../db/worker-terminal/worker-terminal-resource-selection'
 import { formerlyOwnedResourceIdSql } from '../db/worker-terminal/worker-terminal-prior-owner-index'
 
-const nullable = z.string().nullable()
-const sessionId = z.custom<OrcaSessionId>(
-  (value) => typeof value === 'string' && isOrcaSessionId(value)
+const nullable = lazyZodSchema(() => z.string().nullable())
+const sessionId = lazyZodSchema(() =>
+  z.custom<OrcaSessionId>((value) => typeof value === 'string' && isOrcaSessionId(value))
 )
-const Run = z.object({
-  id: z.string(),
-  legacy: z.number(),
-  home_database: z.string(),
-  coordinator_pane_key: nullable,
-  coordinator_orca_session_id: sessionId.nullable(),
-  coordinator_orca_session_id_generation: z.number().nullable(),
-  consumer_generation: z.number()
-})
-const Resource = z.object({
-  terminal_handle: z.string(),
-  pane_key: nullable,
-  process_incarnation: nullable,
-  worktree_id: nullable,
-  host_scope: nullable,
-  owner_dispatch_id: z.string(),
-  ownership_state: z.enum(['owned', 'transferred', 'user_owned', 'external', 'released']),
-  release_state: z.enum([
-    'not_requested',
-    'retained',
-    'requested',
-    'releasing',
-    'released',
-    'unknown'
-  ])
-})
+const Run = lazyZodSchema(() =>
+  z.object({
+    id: z.string(),
+    legacy: z.number(),
+    home_database: z.string(),
+    coordinator_pane_key: nullable,
+    coordinator_orca_session_id: sessionId.nullable(),
+    coordinator_orca_session_id_generation: z.number().nullable(),
+    consumer_generation: z.number()
+  })
+)
+const Resource = lazyZodSchema(() =>
+  z.object({
+    terminal_handle: z.string(),
+    pane_key: nullable,
+    process_incarnation: nullable,
+    worktree_id: nullable,
+    host_scope: nullable,
+    owner_dispatch_id: z.string(),
+    ownership_state: z.enum(['owned', 'transferred', 'user_owned', 'external', 'released']),
+    release_state: z.enum([
+      'not_requested',
+      'retained',
+      'requested',
+      'releasing',
+      'released',
+      'unknown'
+    ])
+  })
+)
 const resource = (alias: string) => `CASE WHEN ${alias}.id IS NOT NULL THEN json_object(
   'terminal_handle', ${alias}.terminal_handle, 'pane_key', ${alias}.pane_key,
   'process_incarnation', ${alias}.process_incarnation, 'worktree_id', ${alias}.worktree_id,
   'host_scope', ${alias}.host_scope, 'owner_dispatch_id', ${alias}.owner_dispatch_id,
   'ownership_state', ${alias}.ownership_state, 'release_state', ${alias}.release_state) END`
-const resourceValue = nullable.transform((value) =>
-  value === null ? null : Resource.parse(JSON.parse(value))
+const resourceValue = lazyZodSchema(() =>
+  nullable.transform((value) => (value === null ? null : Resource.parse(JSON.parse(value))))
 )
-const Dispatch = z.object({
-  key: z.string(),
-  branch: z.enum(['handle', 'pane', 'suffix', 'explicit']),
-  id: z.string(),
-  run_id: z.string(),
-  contract_version: z.number(),
-  status: z.string(),
-  follow_up_of_dispatch_id: nullable,
-  next_dispatch_id: nullable,
-  creator_handle: nullable,
-  creator_pane_key: nullable,
-  assignee_handle: nullable,
-  assignee_pane_key: nullable,
-  assignee_orca_session_id: sessionId.nullable(),
-  process_incarnation: nullable,
-  protocol_version: z.number().nullable(),
-  worker_state: nullable,
-  sender_run_id: nullable,
-  sender_run_legacy: z.number().nullable(),
-  nested_resource: resourceValue
-})
+const Dispatch = lazyZodSchema(() =>
+  z.object({
+    key: z.string(),
+    branch: z.enum(['handle', 'pane', 'suffix', 'explicit']),
+    id: z.string(),
+    run_id: z.string(),
+    contract_version: z.number(),
+    status: z.string(),
+    follow_up_of_dispatch_id: nullable,
+    next_dispatch_id: nullable,
+    creator_handle: nullable,
+    creator_pane_key: nullable,
+    assignee_handle: nullable,
+    assignee_pane_key: nullable,
+    assignee_orca_session_id: sessionId.nullable(),
+    process_incarnation: nullable,
+    protocol_version: z.number().nullable(),
+    worker_state: nullable,
+    sender_run_id: nullable,
+    sender_run_legacy: z.number().nullable(),
+    nested_resource: resourceValue
+  })
+)
 export type DispatchInput = z.infer<typeof Dispatch>
 
-const workerState = z.enum([
-  'starting',
-  'ready',
-  'start_unknown',
-  'failed',
-  'succeeded',
-  'stopping',
-  'stop_unknown',
-  'stopped',
-  'abandoned',
-  'unsupervised'
-])
-const Identity = z.object({
-  root: sessionId,
-  recorded: z.number(),
-  identity_resource: resourceValue,
-  custody_resource: resourceValue,
-  owner_state: workerState
-})
+const workerState = lazyZodSchema(() =>
+  z.enum([
+    'starting',
+    'ready',
+    'start_unknown',
+    'failed',
+    'succeeded',
+    'stopping',
+    'stop_unknown',
+    'stopped',
+    'abandoned',
+    'unsupervised'
+  ])
+)
+const Identity = lazyZodSchema(() =>
+  z.object({
+    root: sessionId,
+    recorded: z.number(),
+    identity_resource: resourceValue,
+    custody_resource: resourceValue,
+    owner_state: workerState
+  })
+)
 
 export type CrewRecipientRun = z.infer<typeof Run>
 const runColumns = `r.id, r.legacy, r.home_database, r.coordinator_pane_key, r.coordinator_orca_session_id,
@@ -115,9 +127,9 @@ export function crewRecipientOwnerQueries(db: OrchestrationDb) {
       COALESCE(w.state, a.state, 'unsupervised') AS owner_state
     FROM requested
     LEFT JOIN worker_terminal_resources p ON p.id = (
-      SELECT id FROM worker_terminal_resources WHERE process_incarnation = requested.incarnation ORDER BY updated_at DESC LIMIT 1)
+      SELECT id FROM worker_terminal_resources WHERE process_incarnation = requested.incarnation ${CURRENT_WORKER_TERMINAL_RESOURCE_ORDER_SQL})
     LEFT JOIN worker_terminal_resources h ON h.id = (
-      SELECT id FROM worker_terminal_resources WHERE terminal_handle = COALESCE(requested.handle, p.terminal_handle) ORDER BY updated_at DESC LIMIT 1)
+      SELECT id FROM worker_terminal_resources WHERE terminal_handle = COALESCE(requested.handle, p.terminal_handle) ${CURRENT_WORKER_TERMINAL_RESOURCE_ORDER_SQL})
     LEFT JOIN worker_dispatches w ON w.dispatch_id = h.owner_dispatch_id
     LEFT JOIN remote_dispatch_attachments a ON a.dispatch_id = h.owner_dispatch_id`)
         .all(JSON.stringify(request))
@@ -177,7 +189,7 @@ export function crewRecipientOwnerQueries(db: OrchestrationDb) {
       LEFT JOIN federated_dispatches f ON f.dispatch_id = d.id
       LEFT JOIN worker_dispatches w ON w.dispatch_id = d.id
       LEFT JOIN worker_terminal_resources h ON h.id = (
-        SELECT id FROM worker_terminal_resources WHERE terminal_handle = d.assignee_handle ORDER BY updated_at DESC LIMIT 1)
+        SELECT id FROM worker_terminal_resources WHERE terminal_handle = d.assignee_handle ${CURRENT_WORKER_TERMINAL_RESOURCE_ORDER_SQL})
       ORDER BY d.ordinal DESC`)
         .all(JSON.stringify(request))
     )
@@ -233,7 +245,7 @@ export function crewRecipientOwnerQueries(db: OrchestrationDb) {
     LEFT JOIN federated_dispatches f ON f.dispatch_id = d.id
     LEFT JOIN worker_dispatches w ON w.dispatch_id = d.id
     LEFT JOIN worker_terminal_resources h ON h.id = (
-      SELECT id FROM worker_terminal_resources WHERE terminal_handle = d.assignee_handle ORDER BY updated_at DESC LIMIT 1)
+      SELECT id FROM worker_terminal_resources WHERE terminal_handle = d.assignee_handle ${CURRENT_WORKER_TERMINAL_RESOURCE_ORDER_SQL})
     LEFT JOIN worker_terminal_resources lineage ON lineage.id = ${resourceFor('d.id')}`)
           .all(JSON.stringify(ids))
       )

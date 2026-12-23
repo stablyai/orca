@@ -1,8 +1,10 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type {
   GitHubAssignableUser,
   GitHubPRFileViewedState
 } from '../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import {
@@ -25,6 +27,7 @@ function detailContextQuery(includeContext: boolean): string {
       participants(first: 100) {
         nodes { login avatarUrl(size: 48) ... on User { name } }
       }
+      latestOpinionatedReviews(first: 100) { nodes { state author { login } } }
     }`
     : ''
   return `query($owner: String!, $repo: String!, $number: Int!, $after: String) {
@@ -41,45 +44,60 @@ function detailContextQuery(includeContext: boolean): string {
 }`
 }
 
-const envelopeSchema = z.object({
-  data: z
-    .object({
-      repository: z
-        .object({
-          pullRequest: z.record(z.string(), z.unknown()).nullish(),
-          viewedPullRequest: z.record(z.string(), z.unknown()).nullish()
-        })
-        .nullish()
-    })
-    .nullish(),
-  errors: z
-    .array(z.object({ path: z.array(z.union([z.string(), z.number()])).optional() }))
-    .optional()
-})
-const participantsSchema = z.object({
-  nodes: z.array(
-    z.object({ login: z.string(), avatarUrl: z.string(), name: z.string().nullish() }).nullable()
-  )
-})
-const metadataSchema = z.object({
-  body: z.string(),
-  headRefOid: z.string().min(1),
-  baseRefOid: z.string().min(1)
-})
-const filesSchema = z.object({
-  id: z.string(),
-  files: z.object({
-    pageInfo: z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullish() }),
+const envelopeSchema = lazyZodSchema(() =>
+  z.object({
+    data: z
+      .object({
+        repository: z
+          .object({
+            pullRequest: z.record(z.string(), z.unknown()).nullish(),
+            viewedPullRequest: z.record(z.string(), z.unknown()).nullish()
+          })
+          .nullish()
+      })
+      .nullish(),
+    errors: z
+      .array(z.object({ path: z.array(z.union([z.string(), z.number()])).optional() }))
+      .optional()
+  })
+)
+const participantsSchema = lazyZodSchema(() =>
+  z.object({
     nodes: z.array(
-      z
-        .object({
-          path: z.string(),
-          viewerViewedState: z.enum(['VIEWED', 'UNVIEWED', 'DISMISSED']).nullable()
-        })
-        .nullable()
+      z.object({ login: z.string(), avatarUrl: z.string(), name: z.string().nullish() }).nullable()
     )
   })
-})
+)
+const opinionatedReviewsSchema = lazyZodSchema(() =>
+  z.object({
+    nodes: z.array(
+      z.object({ state: z.string(), author: z.object({ login: z.string() }).nullable() }).nullable()
+    )
+  })
+)
+const metadataSchema = lazyZodSchema(() =>
+  z.object({
+    body: z.string(),
+    headRefOid: z.string().min(1),
+    baseRefOid: z.string().min(1)
+  })
+)
+const filesSchema = lazyZodSchema(() =>
+  z.object({
+    id: z.string(),
+    files: z.object({
+      pageInfo: z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullish() }),
+      nodes: z.array(
+        z
+          .object({
+            path: z.string(),
+            viewerViewedState: z.enum(['VIEWED', 'UNVIEWED', 'DISMISSED']).nullable()
+          })
+          .nullable()
+      )
+    })
+  })
+)
 
 export type PRFileViewedStatesResult = {
   pullRequestId: string
@@ -88,7 +106,11 @@ export type PRFileViewedStatesResult = {
 type PRDetailContext = {
   participants: GitHubAssignableUser[]
   viewedStates: PRFileViewedStatesResult | null
+  /** Approvals and change requests GitHub still counts, by reviewer login. */
+  standingVerdicts?: Map<string, string>
   metadata?: PRDetailMetadata
+  /** The body has attachments, whose URLs only the REST read's rendered body carries. */
+  needsRenderedBody?: boolean
 }
 
 function sourceFailed(
@@ -166,15 +188,24 @@ async function readPRDetailContext(
             user?.login ? [{ ...user, name: user.name ?? null }] : []
           )
         }
+        const reviews = opinionatedReviewsSchema.safeParse(pr?.latestOpinionatedReviews)
+        if (reviews.success && !sourceFailed(envelope, 'pullRequest', 'latestOpinionatedReviews')) {
+          result.standingVerdicts = new Map(
+            reviews.data.nodes.flatMap((review) =>
+              review?.author && ['APPROVED', 'CHANGES_REQUESTED'].includes(review.state)
+                ? [[review.author.login, review.state] as const]
+                : []
+            )
+          )
+        }
         const metadata = metadataSchema.safeParse(pr)
-        // Attachment URLs still need the rendered body from the REST read.
         if (
           metadata.success &&
-          !sourceFailed(envelope, 'pullRequest', 'body', 'headRefOid', 'baseRefOid') &&
-          githubBodyImageCandidates(metadata.data.body).size === 0
+          !sourceFailed(envelope, 'pullRequest', 'body', 'headRefOid', 'baseRefOid')
         ) {
           const { body, headRefOid, baseRefOid } = metadata.data
           result.metadata = { body, headSha: headRefOid, baseSha: baseRefOid }
+          result.needsRenderedBody = githubBodyImageCandidates(body).size > 0
         }
       }
       const files = filesSchema.safeParse(envelope.data?.repository?.viewedPullRequest)
@@ -228,6 +259,26 @@ export async function getPRDetailContext(
   return {
     participants,
     viewedStates: context.viewedStates ?? null,
-    metadata: context.metadata
+    standingVerdicts: context.standingVerdicts,
+    metadata: context.metadata,
+    needsRenderedBody: context.needsRenderedBody
+  }
+}
+
+/** GitHub's latest review can be a comment left after a verdict that still counts. */
+export function withStandingReviewVerdicts<T extends Pick<GitHubWorkItem, 'latestReviews'>>(
+  item: T,
+  verdicts: Map<string, string> | undefined
+): T {
+  if (!verdicts?.size || !item.latestReviews) {
+    return item
+  }
+  return {
+    ...item,
+    latestReviews: item.latestReviews.map((review) =>
+      review.state === 'COMMENTED'
+        ? { ...review, state: verdicts.get(review.login) ?? review.state }
+        : review
+    )
   }
 }
