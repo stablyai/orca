@@ -156,11 +156,7 @@ export async function submitFolderWorkspaceCreate({
   // Creation retains its chosen route, but admission after materialization may fall back.
   const plan = launchRequest
     ? launchChoice
-      ? adoptAgentSessionLaunchVerdict({
-          ...launchRequest,
-          route: launchChoice.route,
-          executionHostId: launchChoice.executionHostId
-        })
+      ? adoptAgentSessionLaunchVerdict({ ...launchChoice, ...launchRequest })
       : planAgentSessionLaunch(useAppStore.getState(), launchRequest)
     : null
   const structuredLaunch = plan?.route === 'structured-native-chat'

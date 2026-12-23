@@ -87,6 +87,7 @@ function endedTurn(
     workLinks: async () => [],
     promptsAudience: () => true,
     turnOpener: () => (opener ? openerItem(opener) : null),
+    asyncQuestionOpener: () => null,
     keepAdoptedTurn: () => {},
     turnStartedAt: () => null
   })
@@ -325,6 +326,7 @@ it('keeps turnBusy across async settling, clear(), close, reset(), throws, idle 
     workLinks: async () => [],
     promptsAudience: yes,
     turnOpener: () => openerItem('report-1'),
+    asyncQuestionOpener: nil,
     keepAdoptedTurn: () => {
       if (throwKeep) {
         throw new Error('sync keep failure')

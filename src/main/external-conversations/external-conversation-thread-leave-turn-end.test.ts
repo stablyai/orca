@@ -70,6 +70,7 @@ async function endLeftTurn(
     workLinks: async () => [],
     promptsAudience: () => true,
     turnOpener: () => null,
+    asyncQuestionOpener: () => null,
     turnStartedAt: () => TURN,
     keepAdoptedTurn: () => {},
     leaveLines,

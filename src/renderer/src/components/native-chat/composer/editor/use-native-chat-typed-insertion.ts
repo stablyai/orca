@@ -30,12 +30,20 @@ export function useNativeChatTypedInsertion(args: {
   }, [textareaRef])
 
   const showDraft = useCallback(
-    (textarea: NativeChatComposerInput, next: string, nextCaret: number): void => {
+    (
+      textarea: NativeChatComposerInput,
+      next: string,
+      nextCaret: number,
+      revealCaret = false
+    ): void => {
       // Mark the draft dirty before the suppressed transaction saves its chip document.
       setDraft(next)
       // An IME composition owns the field; the draft reaches it once the composition settles.
       if (!isComposing()) {
         writeNativeChatComposerText(textarea, next, nextCaret)
+        if (revealCaret) {
+          textarea.scrollCaretIntoView?.()
+        }
       }
       setCaret(nextCaret)
       setActiveSuggestion(0)
@@ -73,7 +81,7 @@ export function useNativeChatTypedInsertion(args: {
       if (textarea) {
         // A quote the user adds lands after what they typed, as typing it would.
         const next = withQuoteAppended({ text: textarea.value }, text).text
-        showDraft(textarea, next, next.length)
+        showDraft(textarea, next, next.length, true)
       }
     },
     [showDraft, usableInput]
