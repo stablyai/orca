@@ -1,5 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { outsideWslUserAct } from '../../../wsl/discovery/wsl-user-act-scope'
+import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { readCheckoutRootState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { dropOrcaCreatedAgentTrustForRemovedWorktree } from '../removal/worktree-removal-agent-trust-cleanup'
 import {
@@ -115,10 +117,21 @@ export async function cleanupStoredWorktreeCompanions(
     }
   }).catch(async (error: unknown) => {
     // Companion cleanup can fail after the primary checkout is gone, before the metadata purge.
-    await dropOrcaCreatedAgentTrustForRemovedWorktree(worktreeId, async () => {
-      const absent = (await readCheckoutRootState(anchorCheckoutPath)).kind === 'absent'
+    const sameOwner = () => {
       const owner = store.getWorktreeMeta?.(worktreeId)?.hostId
-      return absent && (!owner || owner === hostId)
+      return !owner || owner === hostId
+    }
+    await dropOrcaCreatedAgentTrustForRemovedWorktree(worktreeId, async () => {
+      if (!sameOwner()) {
+        return false
+      }
+      const blocked = await outsideWslUserAct(() =>
+        blockedWslDistroForPath(anchorCheckoutPath, null, { leaseMs: 0 })
+      )
+      if (blocked || !sameOwner()) {
+        return false
+      }
+      return (await readCheckoutRootState(anchorCheckoutPath)).kind === 'absent' && sameOwner()
     })
     throw error
   })
