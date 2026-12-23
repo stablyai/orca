@@ -2009,7 +2009,10 @@
           "orcaUpdates": "Orca Updates",
           "aboutTitle": "About",
           "nest": "nest",
-          "nonOrca": "non-Orca"
+          "nonOrca": "non-Orca",
+          "dotfiles": "dotfiles",
+          "sync": "sync",
+          "backup": "backup"
         }
       },
       "cli": {
@@ -2092,6 +2095,19 @@
         "keywordRunOn": "run on",
         "keywordSsh": "ssh",
         "keywordServer": "server"
+      },
+      "settingsFile": {
+        "edit": "Edit file",
+        "unreadable": "Orca can’t read this file, so your last settings stay in use.",
+        "unwritable": "Orca can’t save to this file.",
+        "pending": "Changes you make here are kept on this computer.",
+        "invalid": "Not applied because the value isn’t valid: {{keys}}",
+        "ignored": "Can’t be set from this file: {{keys}}",
+        "openFailed": "Couldn’t open settings.json",
+        "title": "Settings file",
+        "description": "Your preferences, in a file you can sync or keep with your dotfiles. Accounts, folders and commands aren’t in it.",
+        "repeated": "{{key}} is listed again on line {{line}}.",
+        "mistake": "Check the JSON near line {{line}}."
       }
     },
     "openInApp": {
