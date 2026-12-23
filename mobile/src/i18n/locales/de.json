@@ -2829,6 +2829,7 @@
     "fileExplorerPanel": {
       "backToSession": "Zurück zur Sitzung",
       "closeFiles": "Dateien schließen",
+      "contentSearchIncomplete": "Einige Treffer in Dateiinhalten fehlen möglicherweise.",
       "emptyState": "Keine Dateien gefunden",
       "loading": "Dateien werden geladen…",
       "searching": "Suche läuft…",

@@ -2971,6 +2971,7 @@
     "fileExplorerPanel": {
       "backToSession": "Вернуться к сессии",
       "closeFiles": "Закрыть файлы",
+      "contentSearchIncomplete": "Могут отсутствовать совпадения внутри файлов.",
       "emptyState": "Файлы не найдены",
       "loadFailed": "Не удалось загрузить файлы",
       "title": "Файлы",

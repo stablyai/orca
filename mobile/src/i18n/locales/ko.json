@@ -2825,6 +2825,7 @@
     "fileExplorerPanel": {
       "backToSession": "세션으로 돌아가기",
       "closeFiles": "파일 닫기",
+      "contentSearchIncomplete": "파일 내용 검색 결과가 일부 누락되었을 수 있습니다.",
       "emptyState": "찾은 파일이 없습니다.",
       "loading": "파일 로드 중…",
       "searching": "검색 중…",
