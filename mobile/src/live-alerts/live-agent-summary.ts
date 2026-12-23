@@ -26,6 +26,7 @@ export function livePhaseForDot(dot: AgentDotState): LivePhase | null {
       return 'working'
     case 'blocked':
     case 'waiting':
+    case 'permission':
       return 'waiting'
     case 'done':
     case 'unconfirmed':

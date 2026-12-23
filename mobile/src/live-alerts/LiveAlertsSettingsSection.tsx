@@ -183,7 +183,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   section: {
     backgroundColor: colors.bgPanel,
-    borderRadius: radii.card,
+    borderRadius: radii.surface,
     overflow: 'hidden'
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md },
@@ -197,7 +197,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignSelf: 'flex-start',
     paddingVertical: spacing.xs,
     paddingHorizontal: spacing.sm,
-    borderRadius: radii.button,
+    borderRadius: radii.control,
     backgroundColor: colors.bgRaised
   },
   buttonPressed: { opacity: 0.6 },

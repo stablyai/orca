@@ -61,7 +61,8 @@ export function openHostLogicalClient(
     appState: AppState,
     isKeepAliveActive: isBackgroundKeepAliveActive,
     subscribeKeepAlive: subscribeBackgroundKeepAlive,
-    apply: (foreground, fromBackground) => endpointLifecycle.setForeground(foreground, fromBackground)
+    apply: (foreground, fromBackground) =>
+      endpointLifecycle.setForeground(foreground, fromBackground)
   })
   // A definite revocation (K6): cached screens go at once and stay gone until the desktop accepts this
   // phone again; drafts stay until the host is removed.
