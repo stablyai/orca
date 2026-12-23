@@ -9,8 +9,9 @@ import { cn } from '@/lib/class-names'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@/components/ui/tooltip'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
-import { DndContext, PointerSensor, useSensor, useSensors, closestCenter } from '@dnd-kit/core'
+import { DndContext, useSensor, useSensors, closestCenter } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { TabDragPointerSensor } from '../tab-group/drag/tab-drag-pointer-sensor'
 import { getTopActivityBarLayout } from './activity-bar/activity-bar-overflow'
 import { measureTabTitle } from './right-sidebar-tab-title-width'
 import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
@@ -53,7 +54,7 @@ import {
   RIGHT_SIDEBAR_TOP_ACTIVITY_STRIP_PADDING,
   RIGHT_SIDEBAR_WINDOWS_TOP_ACTIVITY_STRIP_PADDING
 } from './layout/right-sidebar-titlebar-drag-regions'
-import { useRightSidebarActivityItems } from './activity-bar/use-right-sidebar-activity-items'
+import { useRightSidebarBotActivityItems } from './activity-bar/use-right-sidebar-bot-activity-items'
 import { useRightSidebarTabRouting } from './activity-bar/use-right-sidebar-tab-routing'
 import { useRightSidebarPanelWidth } from './layout/use-right-sidebar-panel-width'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
@@ -98,8 +99,9 @@ function RightSidebarInner(): React.JSX.Element {
     pluginSystemEnabled,
     pluginFetchStatus,
     installedPluginTabKeys,
-    isBotPage
-  } = useRightSidebarActivityItems({ rightSidebarOpen })
+    isBotPage,
+    botBadgeSource
+  } = useRightSidebarBotActivityItems({ rightSidebarOpen })
   const { effectiveTab, selectActivityTab } = useRightSidebarTabRouting({
     visibleItems: availableItems,
     activeFolderWorkspaceKey,
@@ -133,7 +135,8 @@ function RightSidebarInner(): React.JSX.Element {
   const hiddenActiveItem = orderedItems.find(
     (item) => item.id === effectiveTab && hidden.includes(item.id) && item.pluginKey
   )
-  const sensors = useSensors(useSensor(PointerSensor, RIGHT_SIDEBAR_POINTER_SENSOR_OPTIONS))
+  // PointerSensor takes macOS full screen's one stray move after a press for a drag and eats the click (#49455).
+  const sensors = useSensors(useSensor(TabDragPointerSensor, RIGHT_SIDEBAR_POINTER_SENSOR_OPTIONS))
   useEffect(() => cancelActivityBarFocusHandoff, [])
 
   useEffect(() => {
@@ -413,6 +416,7 @@ function RightSidebarInner(): React.JSX.Element {
             />
           </ContextMenu>
         )}
+        {botBadgeSource}
       </div>
     </DndContext>
   )

@@ -101,7 +101,7 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
       )
     : session.shellOverride
   return {
-    getCellSize: () => measurePtyCellSize(session.pane.terminal),
+    getCellSize: (mode) => measurePtyCellSize(session.pane.terminal, mode),
     onDrivingInputAttempt: (ptyId) => session.noteTerminalInputForPty(ptyId),
     // Why mirrored only: the host owns those panes' resume, so it decides whether to use this.
     ...(isWebTerminalSurfaceTabId(session.deps.tabId)
@@ -152,7 +152,11 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
     ...(session.deps.onPreconnectInput
       ? { onPreconnectInput: session.deps.onPreconnectInput }
       : {}),
-    onTypingDiscardedBeforeBind: () => notifyTerminalTypingDiscardedBeforeBind(session.deps.tabId),
+    onTypingDiscardedBeforeBind: () => {
+      session.interruptedLine.onTerminalReplaced()
+      notifyTerminalTypingDiscardedBeforeBind(session.deps.tabId)
+    },
+    onTerminalReplaced: () => session.interruptedLine.onTerminalReplaced(),
     env: session.paneEnv,
     ...(session.paneStartup?.envToDelete ? { envToDelete: session.paneStartup.envToDelete } : {}),
     command: session.shouldDeliverStartupViaTerminalPaste

@@ -1,4 +1,3 @@
-import { isAbsolute } from 'node:path'
 import { defineMethod, defineStreamingMethod, type RpcContext, notShared } from '../../core'
 import { rpcCallerOperationKey } from '../../callers/rpc-caller-identity'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
@@ -6,10 +5,10 @@ import * as paramsSchema from '../../../../../shared/rpc-contract/accounts/antig
 import { AntigravityChatAuthConfigSchema } from '../../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { pruneRemovedAgyCooldownsOnStore } from '../../../../providers/accounts/automatic-switch-source-recording'
 import { getAntigravityAccountService } from '../../../../antigravity/native-account-host'
+import { antigravityLoginIsDead } from '../../../../antigravity/native-account-state'
 import * as chatBackend from './antigravity-chat-backend'
 import * as chatRoute from '../../../../antigravity/antigravity-chat-route'
 import { readyAntigravityHostAcpVersion } from '../../../../antigravity/antigravity-host-acp'
-import { reconcileAgyLoginWatchAfterInAppSignIn } from '../../../../antigravity/agy-login-change-watch'
 import { antigravityChatSignIn } from '../../../../antigravity/antigravity-chat-account'
 import { agentModelCatalogStore } from '../../../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import * as chatSignIn from '../../../../antigravity/antigravity-chat-sign-in'
@@ -23,15 +22,10 @@ import { resolveHostStructuredAgentLaunchEnvironment } from '../../../agent-sess
 import * as chatAuth from '../../../../antigravity/antigravity-chat-auth-settings'
 import * as chatApiKey from '../../../../antigravity/antigravity-chat-api-key'
 import { detectAntigravityChatAuth } from '../../../../antigravity/antigravity-chat-auth-detect'
-import { acpHostBackendInput } from '../../../../acp/launch/acp-launch-command'
-import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../../antigravity/antigravity-acp-launch-spec'
-import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storage-paths'
 import { ANTIGRAVITY_LOGIN_METHODS } from './antigravity-login-methods'
-import { agyGoogleSignInEnv } from '../../../../antigravity/antigravity-chat-credential'
-import { assertHostCredentialAuthority } from '../../../../antigravity/agy-launch-credential-authority'
 import { withStrictMacOSProbeRunner } from '../../../../antigravity/native-macos-credentials'
+import { createAgySignInHost } from './agy-sign-in-host'
 
-type SignInHost = chatSignIn.AntigravityChatSignInHost
 const releaseIdleAuthChats = () => chatBackend.releaseIdleAntigravityChats('auth settings')
 const restartIdleKeyChats = (runtime: OrcaRuntimeService): Promise<void> =>
   chatRoute.savedChatAuthUsesGeminiApiKey(runtime.requireStore().getSettings().antigravityChatAuth)
@@ -55,47 +49,18 @@ function detectChatAuth(runtime: OrcaRuntimeService) {
   })
 }
 
-/** Signs agy in where chats on agy's own home run it, with their environment. */
-const agySignInHost = (runtime: OrcaRuntimeService, intent?: string): SignInHost => ({
-  agy: async () => {
-    // A launch restore that began before this sign-in finishes writing before agy's login can.
-    await (await getAntigravityAccountService({ runtime: 'host' })).settled()
-    const settings = runtime.requireStore().getSettings()
-    const shell = await resolveHostStructuredAgentLaunchEnvironment('antigravity', settings)
-    const input = await acpHostBackendInput(
-      ANTIGRAVITY_LAUNCH_SPEC,
-      shell,
-      getProfileUserDataPath(),
-      settings
-    )
-    if (!input || !isAbsolute(input.command)) {
-      throw new Error('agy is not installed on this host. Install it, then sign in again.')
-    }
-    const env = agyGoogleSignInEnv(input.env, input.envToDelete)
-    // A login agy keeps elsewhere (another home, store or slot) would be saved as the host's own.
-    if (intent === 'changeAccount') {
-      await assertHostCredentialAuthority(env, { envToDelete: input.envToDelete })
-    }
-    // agy's sign-in rewrites the keychain item in place (keeping `cdat`), so unname the old login first.
-    await loginChange.forgetAgyLoginRead(true)
-    return { command: input.command, env }
-  },
-  beforeSignedIn: () => {
-    loginChange.forgetAgyLogin(runtime, { signedIn: true })
-    // A new login with no new selection: idle chats start again on it.
-    chatBackend.restartIdleAgyChats({ runtime: 'host' })
-  },
-  signedIn: async (intent) => {
-    const outgoing = intent === 'changeAccount' ? (selectionSignedInOver?.replacing ?? null) : null
-    await loginChange.forgetAgyLoginRead()
-    if (intent === 'changeAccount') {
-      await saveCurrentAgyLogin()
-    }
-    await reconcileAgyLoginWatchAfterInAppSignIn()
-    void loginChange.refreshAntigravityUsageAfterSignIn(runtime, outgoing)
-  },
-  afterFailedSignIn: () => loginChange.forgetAgyLoginRead()
-})
+const agySignInHost = (runtime: OrcaRuntimeService, intent?: string) =>
+  createAgySignInHost(
+    runtime,
+    {
+      readReplacing: () => selectionSignedInOver?.replacing ?? null,
+      clear: () => {
+        selectionSignedInOver = null
+      },
+      saveCurrent: saveCurrentAgyLogin
+    },
+    intent
+  )
 
 // The selected account the accepted sign-in replaces in agy's login, which the new login takes over
 // so launches don't restore the one signed in over.
@@ -232,9 +197,7 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
       const accounts = await getAntigravityAccountService({ runtime: 'host' })
       let held = await accounts.listAccounts()
       const cur = held.currentAccount
-      // One Google won't name that expired with nothing to renew it can't sign in again.
-      const dead = cur && !cur.identityKnown && cur.cannotRefresh && cur.expiredAt !== undefined
-      if (cur && !dead) {
+      if (cur && !antigravityLoginIsDead(cur)) {
         held = await accounts.addCurrentAccount({ keepUnidentified: true })
       }
       const replacing =

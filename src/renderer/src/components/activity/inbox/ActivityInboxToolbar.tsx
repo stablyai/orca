@@ -16,6 +16,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import type { ActivityInboxStatusFilter } from './activity-inbox-filters'
 import { BulkIconButton, PresetItem, StatusFilterItem } from './ActivityInboxToolbarParts'
 
@@ -104,9 +105,9 @@ export function ActivityInboxToolbar({
   }
 
   return (
-    <div className="shrink-0 px-2 pt-0.5 pb-1.5">
+    <div className="@container shrink-0 px-2 pt-0.5 pb-1.5">
       {/* A container so a narrow sidebar drops the Unreads and Clear labels to icons instead of squeezing the row. */}
-      <div className="@container flex h-6 min-w-0 items-center gap-1">
+      <div className="flex h-6 min-w-0 items-center gap-1">
         <ButtonGroup className="h-6 shrink-0">
           <span className="inline-flex h-full items-center rounded-md border border-border bg-background px-1.5 shadow-xs dark:border-input dark:bg-input/30">
             <Checkbox
@@ -345,6 +346,20 @@ export function ActivityInboxToolbar({
               <X className="size-3" />
             </Button>
           ) : null}
+        </div>
+      ) : null}
+      {/* Names the status where its button can't: in a narrow sidebar, and while the bulk bar replaces the button. */}
+      {statusLabelShown ? (
+        <div
+          aria-hidden={pickedCount === 0}
+          className={cn(
+            'text-xs text-muted-foreground @max-[232px]:mt-1.5',
+            pickedCount > 0 ? 'sr-only @max-[232px]:not-sr-only' : 'hidden @max-[232px]:block'
+          )}
+        >
+          {t('activityInbox.filterByStatusActive', 'Filter: {{status}}', {
+            status: statusLabels[statusFilter]
+          })}
         </div>
       ) : null}
     </div>

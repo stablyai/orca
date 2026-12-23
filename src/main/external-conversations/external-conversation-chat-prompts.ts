@@ -121,7 +121,7 @@ export function pendingChatPrompt(
     }
   }
   const summary = formatConnectorApprovalSummary(body, tool, {
-    markdown: link.source !== 'telegram'
+    markdown: link.source !== 'telegram' && link.source !== 'imessage'
   })
   return {
     kind: 'approval',
@@ -227,6 +227,8 @@ export function chatPromptFacts(chats: ConversationChatHost | undefined) {
       const item = currentChat(chats)?.publishedWork(sessionId)?.activeTurn?.item
       return item ? (readAgentJournalTurn(item.body)?.startedAt ?? item.observedAt) : null
     },
+    turnCommand: (sessionId: string) => currentChat(chats)?.publishedWork(sessionId)?.toolCommand,
+    planWrite: (sessionId: string) => currentChat(chats)?.publishedWork(sessionId)?.planWrite,
     turnPlan: async (sessionId: string) => {
       const reads = await currentChat(chats)?.journalReads(sessionId)
       return (await reads?.latestTaskList()) ?? null

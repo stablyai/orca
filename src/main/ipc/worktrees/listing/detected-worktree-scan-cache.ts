@@ -166,11 +166,14 @@ export function readDesktopWorktreeCatalog(
   repo: Repo,
   runtimeKey: string,
   gitOptions: { wslDistro?: string },
-  claimsHygiene: boolean
+  claimsHygiene: boolean,
+  verifyNow = false
 ): Promise<WorktreeCatalogRead> {
-  // WSL execution cannot be described by local admin reads; elsewhere unchanged repos skip `git worktree list`.
-  const verifier = gitOptions.wslDistro ? undefined : createLocalAdminFingerprintVerifier(repo)
   const known = peekWorktreeCatalog(repo, runtimeKey)
+  // WSL execution cannot be described by local admin reads; elsewhere unchanged repos skip `git worktree list`.
+  const verifier = gitOptions.wslDistro
+    ? undefined
+    : createLocalAdminFingerprintVerifier(repo, known?.current ? known.observation : undefined)
   // Preserve last known observation metrics across invalidations so giant repos keep their adaptive TTL.
   const maxAgeMs = adaptiveWorktreeScanTtlMs(
     DETECTED_WORKTREE_SCAN_CACHE_TTL_MS,
@@ -183,6 +186,7 @@ export function readDesktopWorktreeCatalog(
     {
       kind: 'desktop',
       maxAgeMs,
+      verifyNow,
       ...(verifier ? { verifier } : {}),
       ...(claimsHygiene ? { needsHygieneClaim: needsWorktreeCatalogHygieneClaim(repo) } : {})
     },
@@ -192,7 +196,7 @@ export function readDesktopWorktreeCatalog(
           repo.path,
           gitOptions,
           { family: 'catalog', reason: 'desktop-catalog', cache: 'refresh' },
-          () => listRepoWorktreesForDetectedScan(repo, gitOptions)
+          () => listRepoWorktreesForDetectedScan(repo, gitOptions, verifyNow)
         )
         return worktrees.length > 0 ? { kind: 'rows', worktrees } : { kind: 'true-empty' }
       },
