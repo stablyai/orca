@@ -43,6 +43,8 @@ export function withClaudeWorkspaceTrust(
     }
     const { location } = basis.record
     const beforeSpawn = async (cwd: string, env: Record<string, string>): Promise<void> => {
+      // A refused spawn must not persist trust or have its error swallowed by trust setup.
+      await resolved.launch.beforeSpawn?.(cwd, env)
       try {
         const ignoreTrust = readEnvironmentVariable(
           env,
