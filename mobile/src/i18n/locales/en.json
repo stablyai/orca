@@ -10583,7 +10583,27 @@
     },
     "text": {
       "finished": "Finished",
-      "disconnected": "Lost connection to your desktop"
+      "disconnected": "Lost connection to your desktop",
+      "allow": "Allow {{label}}: {{target}}",
+      "allowOnly": "Allow {{label}}",
+      "agent": "Agent",
+      "running": "Running {{target}}",
+      "runningCommand": "Running a command",
+      "editing": "Editing {{target}}",
+      "editingFiles": "Editing files",
+      "reading": "Reading {{target}}",
+      "readingFiles": "Reading files",
+      "searching": "Searching {{target}}",
+      "searchingFiles": "Searching files",
+      "searchingWeb": "Searching the web",
+      "subagent": "Running a subagent",
+      "usingTool": "Using {{tool}}",
+      "workingOn": "Working on: {{prompt}}",
+      "working": "Working",
+      "waitingForAnswer": "Waiting for your answer",
+      "failed": "Failed",
+      "stopped": "Stopped",
+      "finishedAgent": "Finished"
     },
     "chip": {
       "working": "Working",
@@ -10604,6 +10624,16 @@
       "minutes": "{{count}} min",
       "hours": "{{count}} h"
     },
-    "moreAgents": "+{{count}} more"
+    "moreAgents": "+{{count}} more",
+    "permission": {
+      "command": "command",
+      "edit": "edit",
+      "read": "read",
+      "outsideAccess": "outside access",
+      "webFetch": "web fetch",
+      "webSearch": "web search",
+      "repeatedCall": "repeated call",
+      "subagent": "subagent"
+    }
   }
 }

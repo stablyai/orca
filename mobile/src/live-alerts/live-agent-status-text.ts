@@ -1,4 +1,5 @@
 import { stripTerminalControl } from '../../../src/shared/terminal/protocol/escape/terminal-control-stripping'
+import { translate } from '../i18n/mobile-i18n'
 import type { LiveAgent } from './live-alert-types'
 
 /** The expanded notification shows about this much; the chip and pill show far less. */
@@ -6,16 +7,16 @@ export const STATUS_TEXT_MAX = 120
 export const SUB_TEXT_MAX = 60
 const ELLIPSIS = '…'
 
-const PERMISSION_LABELS: Record<string, string> = {
-  bash: 'command',
-  edit: 'edit',
-  write: 'edit',
-  read: 'read',
-  external_directory: 'outside access',
-  webfetch: 'web fetch',
-  websearch: 'web search',
-  doom_loop: 'repeated call',
-  task: 'subagent'
+const PERMISSION_LABELS: Record<string, [key: string, english: string]> = {
+  bash: ['liveAlerts.permission.command', 'command'],
+  edit: ['liveAlerts.permission.edit', 'edit'],
+  write: ['liveAlerts.permission.edit', 'edit'],
+  read: ['liveAlerts.permission.read', 'read'],
+  external_directory: ['liveAlerts.permission.outsideAccess', 'outside access'],
+  webfetch: ['liveAlerts.permission.webFetch', 'web fetch'],
+  websearch: ['liveAlerts.permission.webSearch', 'web search'],
+  doom_loop: ['liveAlerts.permission.repeatedCall', 'repeated call'],
+  task: ['liveAlerts.permission.subagent', 'subagent']
 }
 const PATH_PERMISSIONS = new Set(['edit', 'write', 'read', 'external_directory'])
 
@@ -89,7 +90,8 @@ export function pathBasename(value: string): string {
 
 export function permissionLabel(toolName: string): string {
   const name = toolName.trim()
-  return PERMISSION_LABELS[name.toLowerCase()] ?? name.replace(/_/g, ' ')
+  const known = PERMISSION_LABELS[name.toLowerCase()]
+  return known ? translate(known[0], known[1]) : name.replace(/_/g, ' ')
 }
 
 /** "Allow outside access: note.txt" for a permission prompt. */
@@ -99,38 +101,49 @@ export function approvalLine(toolName: string, toolInput: string | null): string
   const isPath = PATH_PERMISSIONS.has(toolName.trim().toLowerCase())
   const target = isPath ? pathBasename(input.split(', ')[0]) : input
   const label = permissionLabel(toolName)
-  return target ? `Allow ${label}: ${target}` : `Allow ${label}`
+  return target
+    ? translate('liveAlerts.text.allow', 'Allow {{label}}: {{target}}', { label, target })
+    : translate('liveAlerts.text.allowOnly', 'Allow {{label}}', { label })
 }
 
 export function agentLabel(agentType: string | null): string {
   const name = agentType?.trim()
   if (!name) {
-    return 'Agent'
+    return translate('liveAlerts.text.agent', 'Agent')
   }
   return AGENT_LABELS[name.toLowerCase()] ?? `${name.charAt(0).toUpperCase()}${name.slice(1)}`
 }
 
 function toolLine(toolName: string, input: string): string {
   const tool = toolName.toLowerCase()
+  // The target is the agent's own text (a command, a file name) and stays untranslated.
   if (COMMAND_TOOLS.has(tool)) {
-    return input ? `Running ${input}` : 'Running a command'
+    return input
+      ? translate('liveAlerts.text.running', 'Running {{target}}', { target: input })
+      : translate('liveAlerts.text.runningCommand', 'Running a command')
   }
   if (EDIT_TOOLS.has(tool)) {
-    return input ? `Editing ${pathBasename(input)}` : 'Editing files'
+    return input
+      ? translate('liveAlerts.text.editing', 'Editing {{target}}', { target: pathBasename(input) })
+      : translate('liveAlerts.text.editingFiles', 'Editing files')
   }
   if (READ_TOOLS.has(tool)) {
-    return input ? `Reading ${pathBasename(input)}` : 'Reading files'
+    return input
+      ? translate('liveAlerts.text.reading', 'Reading {{target}}', { target: pathBasename(input) })
+      : translate('liveAlerts.text.readingFiles', 'Reading files')
   }
   if (SEARCH_TOOLS.has(tool)) {
-    return input ? `Searching ${input}` : 'Searching files'
+    return input
+      ? translate('liveAlerts.text.searching', 'Searching {{target}}', { target: input })
+      : translate('liveAlerts.text.searchingFiles', 'Searching files')
   }
   if (WEB_TOOLS.has(tool)) {
-    return 'Searching the web'
+    return translate('liveAlerts.text.searchingWeb', 'Searching the web')
   }
   if (tool === 'task') {
-    return 'Running a subagent'
+    return translate('liveAlerts.text.subagent', 'Running a subagent')
   }
-  return `Using ${toolName}`
+  return translate('liveAlerts.text.usingTool', 'Using {{tool}}', { tool: toolName })
 }
 
 /** What a working agent is doing, from its own fields. */
@@ -144,7 +157,9 @@ export function rawWorkingLine(agent: LiveAgent): string {
     return sentence
   }
   const prompt = firstLine(agent.prompt)
-  return prompt ? `Working on: ${prompt}` : 'Working'
+  return prompt
+    ? translate('liveAlerts.text.workingOn', 'Working on: {{prompt}}', { prompt })
+    : translate('liveAlerts.text.working', 'Working')
 }
 
 /** The precise ask of a waiting agent. */
@@ -152,7 +167,7 @@ export function waitingLine(agent: LiveAgent): string {
   if (agent.need === 'approval' && agent.toolName) {
     return approvalLine(agent.toolName, agent.toolInput)
   }
-  return 'Waiting for your answer'
+  return translate('liveAlerts.text.waitingForAnswer', 'Waiting for your answer')
 }
 
 /** How a finished agent ended, from the first line of its last reply. */
@@ -162,7 +177,9 @@ export function finishedLine(agent: LiveAgent): string {
     return line
   }
   if (agent.phase === 'failed') {
-    return 'Failed'
+    return translate('liveAlerts.text.failed', 'Failed')
   }
-  return agent.phase === 'stopped' ? 'Stopped' : 'Finished'
+  return agent.phase === 'stopped'
+    ? translate('liveAlerts.text.stopped', 'Stopped')
+    : translate('liveAlerts.text.finishedAgent', 'Finished')
 }

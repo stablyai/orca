@@ -1054,6 +1054,16 @@
     },
     "moreAgents_one": "+{{count}} more",
     "moreAgents_other": "+{{count}} more",
+    "permission": {
+      "command": "command",
+      "edit": "edit",
+      "outsideAccess": "outside access",
+      "read": "read",
+      "repeatedCall": "repeated call",
+      "subagent": "subagent",
+      "webFetch": "web fetch",
+      "webSearch": "web search"
+    },
     "settings": {
       "oemHintOnePlus": "OxygenOS and ColorOS keep their own “Show Live Updates on Live Alerts” switch, off by default. Turn it on so the floating Live Alert shows.",
       "oemHintSamsung": "One UI has its own Live notifications switch, off by default. Turn it on so the Live notification shows in the Now bar."
