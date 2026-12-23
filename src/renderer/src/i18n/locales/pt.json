@@ -3373,6 +3373,10 @@
           "memory": "memória"
         }
       },
+      "activeWorkerComplete": {
+        "label": "Conclusão do turno do worker selecionado",
+        "description": "Mostre uma notificação na área de trabalho quando o worker do chat ou terminal selecionado concluir um turno, mesmo com o Orca minimizado."
+      },
       "dockUnreadBadge": {
         "label": "Contagem de não lidos no ícone do Dock",
         "description": "Conte espaços de trabalho com atividade não lida. Desativado por padrão.",

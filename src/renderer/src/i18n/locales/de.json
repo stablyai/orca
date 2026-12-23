@@ -2322,6 +2322,10 @@
           "memory": "Arbeitsspeicher"
         }
       },
+      "activeWorkerComplete": {
+        "label": "Abschluss des ausgewählten Workers",
+        "description": "Zeige eine Desktop-Benachrichtigung, wenn der Worker im ausgewählten Chat oder Terminal einen Durchlauf beendet, auch wenn Orca minimiert ist."
+      },
       "dockUnreadBadge": {
         "label": "Zähler für Ungelesenes auf dem Dock-Symbol",
         "description": "Arbeitsbereiche mit ungelesenen Aktivitäten zählen. Standardmäßig deaktiviert.",

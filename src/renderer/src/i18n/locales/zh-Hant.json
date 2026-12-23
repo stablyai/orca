@@ -2535,6 +2535,10 @@
           "memory": "記憶體"
         }
       },
+      "activeWorkerComplete": {
+        "label": "所選工作者完成一輪任務時通知",
+        "description": "目前選取的聊天或終端機中的工作者完成一輪任務時，即使 Orca 已最小化，也會顯示桌面通知。"
+      },
       "dockUnreadBadge": {
         "label": "Dock 圖示上的未讀數量",
         "description": "計算有未讀活動的工作區數量。預設關閉。",

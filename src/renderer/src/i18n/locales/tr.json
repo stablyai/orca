@@ -2119,6 +2119,10 @@
           "memory": "bellek"
         }
       },
+      "activeWorkerComplete": {
+        "label": "Seçili çalışanın turu tamamlandı",
+        "description": "Orca simge durumuna küçültülmüş olsa bile seçili sohbet veya terminaldeki çalışan bir turu tamamladığında masaüstü bildirimi göster."
+      },
       "dockUnreadBadge": {
         "label": "Dock simgesinde okunmamış sayısı",
         "description": "Okunmamış etkinliği olan çalışma alanlarını sayın. Varsayılan olarak kapalıdır.",

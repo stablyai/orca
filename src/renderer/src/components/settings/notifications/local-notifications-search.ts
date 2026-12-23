@@ -8,6 +8,31 @@ import { createHiddenWorkspacesSearchEntry } from './hidden-workspaces-search'
 
 const getLocalNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
+    title: translate(
+      'settings.notifications.activeWorkerComplete.label',
+      'Selected worker completion'
+    ),
+    description: translate(
+      'settings.notifications.activeWorkerComplete.description',
+      'Show a desktop alert when the worker in the selected chat or terminal finishes a turn, even if Orca is minimized.'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'auto.components.settings.orchestration.search.741dfc03fa',
+        'worker'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.notifications.search.ca8faa40d7',
+        'notifications'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.notifications.search.5f7472d3fb',
+        'complete'
+      ),
+      ...translateSearchKeyword('auto.components.settings.notifications.search.dc7d7c07cd', 'sound')
+    ]
+  },
+  {
     title: translate('auto.components.settings.notifications.search.machines', 'Machines'),
     description: translate(
       'auto.components.settings.notifications.search.machinesDescription',

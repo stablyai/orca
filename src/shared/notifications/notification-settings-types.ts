@@ -39,6 +39,7 @@ export type NotificationSettings = {
   mutedNotificationSourceIds: NotificationSourceId[]
   /** Off silences every notification from a workspace the sidebar's Filters switches hide. Local only. */
   notifyHiddenWorkspaces: boolean
+  notifyActiveWorkerComplete: boolean
   /** macOS Dock unread-workspace count. Local only. */
   dockUnreadBadge: boolean
 }
@@ -136,6 +137,8 @@ export type NotificationDispatchRequest = {
   structuredOrigin?: StructuredAttentionOrigin
   /** The execution host already pushed this to its paired phones, so main must not fan it out again. */
   mobileDeliveredByHost?: boolean
+  /** Only a desktop alert and sound, without phone push or tray attention. */
+  desktopOnly?: boolean
   /** A prompt the user has on screen: with suppressWhenFocused off it still alerts until answered. */
   viewedPrompt?: true
 }

@@ -2679,6 +2679,10 @@
       "planChanged": "The uninstall plan changed. Review it and confirm again."
     },
     "notifications": {
+      "activeWorkerComplete": {
+        "label": "Selected worker completion",
+        "description": "Show a desktop alert when the worker in the selected chat or terminal finishes a turn, even if Orca is minimized."
+      },
       "dockUnreadBadge": {
         "label": "Unread count on Dock icon",
         "description": "Count workspaces with unread activity. Off by default.",

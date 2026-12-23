@@ -5,7 +5,11 @@ import {
   notificationSourceForOwner
 } from '../../../../../../shared/notifications/notification-source'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { resolveNotificationTabOwner } from '@/attention/notification-subject-owner'
+import {
+  resolveNotificationTabOwner,
+  selectActiveWorkerTab
+} from '@/attention/notification-subject-owner'
+import { executionHostIdForStructuredTarget } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import type {
   AgentSessionPromptAttention,
   AgentSessionTurnCompletion
@@ -160,6 +164,20 @@ function dispatchStructuredAttention(
       hasFreshActivityEvidence: true,
       coordinatorOnlyNews: () =>
         isCoordinatorOnlyChatNews(edge, news.agentState, readOrchestration),
+      activeWorkerCompletion: () => {
+        if (options?.standIn) {
+          return false
+        }
+        const front = selectActiveWorkerTab(state, tab.worktreeId, () =>
+          subscriptionTarget ? executionHostIdForStructuredTarget(subscriptionTarget) : botHostId
+        )
+        return (
+          front?.contentType === 'agent-session' &&
+          front.id === tab.id &&
+          front.entityId === sessionId &&
+          front.executionHostId === tab.executionHostId
+        )
+      },
       // A bot group member is a bot itself, whatever room it talks in.
       botSpawnedNews: () =>
         botHome === null &&
@@ -176,15 +194,16 @@ function dispatchStructuredAttention(
     },
     surface
   )
+  // A worker's finish raises no unread and a chat has no PTY, so stamp Recent here (#50660).
+  if (
+    subscriptionTarget?.kind === 'local' &&
+    (decision.admitted
+      ? decision.delivery.desktopOnly
+      : decision.cause === 'coordinator-only-news' || decision.cause === 'bot-spawned-news')
+  ) {
+    noteWorktreeAgentActivity(state, tab.worktreeId)
+  }
   if (!decision.admitted) {
-    // A worker's finish raises no unread and a chat has no PTY, so stamp Recent here (#50660).
-    // A remote or environment-owned worker is left to its owning host, as the PTY path skips remote mirrors.
-    if (
-      (decision.cause === 'coordinator-only-news' || decision.cause === 'bot-spawned-news') &&
-      subscriptionTarget?.kind === 'local'
-    ) {
-      noteWorktreeAgentActivity(state, tab.worktreeId)
-    }
     return
   }
   // The viewer's own Home is "Home"; every other chat, a teammate's Home too, by the host's name.
@@ -225,6 +244,7 @@ function dispatchStructuredAttention(
         {
           source: 'agent-task-complete',
           surface: 'agent-session',
+          ...(request.desktopOnly ? { desktopOnly: true } : {}),
           // Shared phone/desktop ids let subject-based acknowledgment retire both notifications.
           notificationId: attentionKey,
           attentionKey,

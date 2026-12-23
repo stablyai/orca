@@ -1261,6 +1261,10 @@
           "memory": "メモリ"
         }
       },
+      "activeWorkerComplete": {
+        "label": "選択中のワーカーのターン完了",
+        "description": "選択中のチャットまたはターミナルでワーカーのターンが完了したときに、Orca が最小化されていてもデスクトップ通知を表示します。"
+      },
       "dockUnreadBadge": {
         "label": "Dock アイコンの未読数",
         "description": "未読のアクティビティがあるワークスペースを数えます。デフォルトではオフです。",
