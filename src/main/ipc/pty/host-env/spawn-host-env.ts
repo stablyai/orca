@@ -260,17 +260,16 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       launchAgent: args.launchAgent,
       launchCommand
     })
-    const { enabled: agentStatusHooksEnabled, claudeEnabled } = hooks
     const [agentsOnPath, wslHookRelay, claudeSideloadRefused, hasPairedRemoteClients] =
       await Promise.all([
-        agentStatusHooksEnabled
+        hooks.enabled
           ? detectBareShellPluginAgentsOnPath(
               ptySettings,
               args.launchAgent || launchCommand?.trim() ? undefined : hooks.pluginFiles
             )
           : Promise.resolve(undefined),
-        isWsl && agentStatusHooksEnabled ? loadWslHookRelayManager() : Promise.resolve(null),
-        agentStatusHooksEnabled && claudeEnabled
+        isWsl && hooks.enabled ? loadWslHookRelayManager() : Promise.resolve(null),
+        hooks.enabled && hooks.claudeEnabled
           ? isClaudeSideloadingRefused({
               configDir: readEnvironmentVariable(env, 'CLAUDE_CONFIG_DIR', process.platform),
               env: { ...process.env, ...env },
@@ -299,6 +298,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       claudeSubagentNavigationEnabled: ptySettings?.claudeSubagentNavigationEnabled,
       claudeSideloadRefused,
       networkProxySettings: ptySettings,
+      explicitEnv: baseEnv,
       routeBrowserOpensToClient: deps.runtime?.shouldRelayTerminalBrowserOpens?.(),
       hasPairedRemoteClients,
       hostAllowsOsc52Clipboard: ptySettings?.terminalAllowOsc52Clipboard !== false,

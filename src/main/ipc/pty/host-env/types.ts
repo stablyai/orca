@@ -36,6 +36,8 @@ export type BuildPtyHostEnvOptions = {
   /** Per-agent opt-out; disabled agents must not receive managed extensions. */
   disabledTuiAgents?: Iterable<unknown> | null
   networkProxySettings?: NetworkProxySettings
+  /** Explicit launch env before inherited shell vars are merged, so global proxy skips explicit overrides while still beating inherited shell proxies. */
+  explicitEnv?: Readonly<Record<string, string>>
   /** Headless paired runtimes hand browser launches to the client-hosted Orca browser. */
   routeBrowserOpensToClient?: boolean
   /** True when this host has authenticated paired remote clients that may later attach to local terminals (#74772). */

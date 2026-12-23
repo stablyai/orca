@@ -13,6 +13,7 @@ import {
   getInheritedAgentSessionStampEnvKeysToDelete
 } from '../host-env/pi-agent'
 import { deleteRequestedEnvKeys } from '../host-env/path'
+import { oppositeCaseProxyEnvKeysToDelete } from '../host-env/proxy-env'
 import {
   canonicalAgentSessionStampEnvKey,
   stripInheritedAgentSessionEnv
@@ -37,15 +38,19 @@ export function assemblePtySpawnEnvDeletions(input: {
   if (env) {
     stripInheritedAgentSessionEnv(env, { launchEnv: isolated })
   }
+  const callerDeletions =
+    input.callerEnvToDelete?.map((key) =>
+      canonicalAgentSessionStampEnvKey(key, process.platform)
+    ) ?? []
   let envToDelete =
     mergePtyEnvDeletions(
-      input.callerEnvToDelete?.map((key) =>
-        canonicalAgentSessionStampEnvKey(key, process.platform)
-      ) ?? [],
+      callerDeletions,
       // Persistent daemons and older SSH hosts must not resurrect a parent Pi's ownership.
       PI_PROCESS_OWNER_ENV_KEYS,
       FIGTERM_SESSION_ENV_KEYS.filter((key) => env?.[key] === undefined),
       input.agentTeamsEnvToDelete,
+      // Drop opposite-case inherited proxy aliases (e.g. daemon shell `https_proxy` under explicit `HTTPS_PROXY`).
+      oppositeCaseProxyEnvKeysToDelete(env, callerDeletions),
       // Disable legacy hooks on old hosts while preserving ORCA_REAL pointers needed by Windows shims.
       input.isDaemonHostSpawn || input.connectionId ? LEGACY_TERMINAL_SHIM_REMOTE_ENV_KEYS : [],
       input.isDaemonHostSpawn ? getInheritedAgentHookEnvKeysToDelete(env) : [],

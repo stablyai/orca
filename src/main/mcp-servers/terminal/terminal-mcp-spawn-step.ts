@@ -42,6 +42,17 @@ export async function withSpawnTerminalMcpServers(
     ...(spawn.codexRuntime === 'wsl' ? { wsl: { distro: spawn.expectedWslDistro } } : {}),
     codexHome: spawn.selectedCodexHomePath
   })
+  // Drop opposite-case NO_PROXY deletions once the MCP relay explicitly sets both spellings for loopback bypass.
+  for (const key of ['NO_PROXY', 'no_proxy'] as const) {
+    if (!Object.hasOwn(launch.env, key)) {
+      continue
+    }
+    for (let index = spawn.envToDelete.length - 1; index >= 0; index -= 1) {
+      if (spawn.envToDelete[index] === key) {
+        spawn.envToDelete.splice(index, 1)
+      }
+    }
+  }
   if (sequenced === undefined) {
     return result
   }
