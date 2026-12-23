@@ -1,4 +1,4 @@
-// What a full host's 8 slots are doing: how long each side of a splice has said nothing, and which
+// What a full host's slots are doing: how long each side of a splice has said nothing, and which
 // slot a device may take back from itself (host-relay-phones.ts).
 //
 // The edge cannot ask a phone whether it is alive: a splice carries only end-to-end encrypted frames,
