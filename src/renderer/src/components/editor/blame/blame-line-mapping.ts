@@ -6,6 +6,24 @@ const DIFF_TIMEOUT_MS = 50
 
 export const UNCOMMITTED_LINE = -1
 
+export function commitIndexForHeadLine(ranges: number[], headLine: number): number {
+  const line = headLine + 1
+  let low = 0
+  let high = ranges.length / 3 - 1
+  while (low <= high) {
+    const mid = (low + high) >> 1
+    const start = ranges[mid * 3]
+    if (line < start) {
+      high = mid - 1
+    } else if (line >= start + ranges[mid * 3 + 1]) {
+      low = mid + 1
+    } else {
+      return ranges[mid * 3 + 2]
+    }
+  }
+  return -1
+}
+
 /** Split like Monaco does: its lines hold no BOM, and `\r` is ignored so CRLF checkouts don't read as edits. */
 export function splitBlameLines(text: string): string[] {
   return withoutByteOrderMark(text)
