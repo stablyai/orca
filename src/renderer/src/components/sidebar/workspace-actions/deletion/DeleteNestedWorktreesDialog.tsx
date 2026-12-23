@@ -23,7 +23,7 @@ import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktre
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
 import { isPathInsideOrEqual } from '../../../../../../shared/file-access/cross-platform-path'
 import { RemovalUnsavedFilesNotice } from './RemovalUnsavedFilesNotice'
-import { getDeleteStateForWorktreeHost } from './worktree-delete-state-host-match'
+import { isSupersededRemovalSuppressed } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { useAppStore } from '@/store'
 import { previewNestedWorktreeRemoval } from '@/store/slices/worktrees/teardown/preview-nested-worktree-removal'
@@ -160,12 +160,14 @@ export function DeleteNestedWorktreesDialog({
           const result = await removal
           if (!result.ok) {
             setPlan(null)
-            const currentState = getDeleteStateForWorktreeHost(
-              { id: target.id, hostId: target.executionHostId ?? undefined },
-              useAppStore.getState().deleteStateByWorktreeId
-            )
             // A superseded refusal belongs to an earlier attempt; a newer attempt owns the row's status.
-            if (result.superseded && currentState) {
+            if (
+              isSupersededRemovalSuppressed(
+                result,
+                { id: target.id, hostId: target.executionHostId ?? undefined },
+                useAppStore.getState().deleteStateByWorktreeId
+              )
+            ) {
               return
             }
             failed(result.error)
