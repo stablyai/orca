@@ -22,7 +22,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useBots } from '@/lib/bot-catalog'
-import { refreshBotGroups } from '@/lib/bot-group-list'
+import { refreshBotHostGroups } from '@/lib/bot-group-list'
 import { openCreatedBotGroup } from './bot-create-open'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
@@ -197,7 +197,7 @@ export function BotGroupMembersDialog({
         group ? 'bots.groups.update' : 'bots.groups.create',
         group ? { groupId: group.id, revision: group.revision, ...roster } : roster
       )
-      await refreshBotGroups()
+      await refreshBotHostGroups(host.hostId).catch(console.error)
       onClose()
       if (!group) {
         openCreatedBotGroup(saved)
