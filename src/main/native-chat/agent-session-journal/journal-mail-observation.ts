@@ -10,8 +10,8 @@ export type StructuredSendAnswer =
   | { kind: 'accepted' }
   /** Sent at once and proven never delivered. `cancelled`: someone stopped it on purpose.
    *  `recovered`: a different turn was handed over and accepted, or the context cleared, after it settled.
-   *  `retryable`: failed before handover due to a transient start/transport failure. */
-  | { kind: 'rejected'; cancelled: boolean; recovered: boolean; retryable?: true }
+   *  `retryable`: true after a transient start/transport failure, false when the agent cannot start. */
+  | { kind: 'rejected'; cancelled: boolean; recovered: boolean; retryable?: boolean }
   /** It may have reached the agent: admitted, with nothing left to say whether it did. */
   | { kind: 'unknown' }
   /** Refused before admission; its id would replay that refusal. */

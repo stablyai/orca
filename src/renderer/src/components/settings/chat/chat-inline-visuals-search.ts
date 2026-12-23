@@ -7,6 +7,6 @@ export const getChatInlineVisualsSearchEntry = createLocalizedCatalog((): Settin
   title: translate('components.settings.nativeChat.inlineVisualsTitle', 'Inline visuals'),
   description: translate(
     'components.settings.nativeChat.inlineVisualsCopy',
-    'Let the agent show charts, diagrams and mockups inside its replies. Applies to newly started chats.'
+    'Let agents include charts, diagrams and mockups in new chats.'
   )
 }))

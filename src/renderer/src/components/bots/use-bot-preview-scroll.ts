@@ -182,8 +182,6 @@ export function useBotPreviewScroll(
     after: overflow ? Math.max(0, count - range.endFull) : 0,
     firstVisible: overflow ? Math.min(count, range.first) : 0,
     endVisible: overflow ? Math.min(count, range.end) : width > 0 ? count : 0,
-    firstFull: overflow ? range.firstFull : 0,
-    endFull: overflow ? range.endFull : count,
     syncWindow,
     revealAvatar,
     pageBots

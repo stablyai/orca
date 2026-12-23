@@ -81,6 +81,10 @@ export type AgentHookRelayEnvelope = {
   grokPromptBoundary?: true
   /** A new Claude prompt_id opened a turn on this event, ahead of the turn's prompt event. */
   opensTurn?: true
+  /** Live Claude /clear SessionStart continuing the pane's owning session in place; never replayed. */
+  continuesOwnerSession?: true
+  /** Session id replaced by a live Claude /clear SessionStart; never replayed. */
+  continuesFromSession?: string
   /** Active Claude compact generation, keyed by provider prompt identity. */
   compactTrigger?: 'manual' | 'auto'
   /** Claude tool execution id, when the source hook provides one. */
@@ -113,6 +117,8 @@ export type AgentHookRelayEnvelope = {
   version?: string
   /** Pre-normalized by the relay; ingestRemote validates again at the SSH trust boundary. */
   evidenceAgeMs?: number
+  /** Guest-clock age of a spooled event handed over on attach; absent on live and cached-row envelopes. */
+  spooledAgeMs?: number
   payload: ParsedAgentStatusPayload
 }
 

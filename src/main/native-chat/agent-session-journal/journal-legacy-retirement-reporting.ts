@@ -6,7 +6,10 @@ import { setLegacyJournalRetirementHost } from './journal-legacy-retirement-outc
 export function installLegacyJournalRetirementReporting(): void {
   setLegacyJournalRetirementHost({
     report: async (event) =>
-      track('legacy_journal_retirement', legacyJournalRetirementSchema.parse(event)),
+      track('legacy_journal_retirement', {
+        ...legacyJournalRetirementSchema.parse(event),
+        runtime: 'local'
+      }),
     accepting: isTelemetryEnabled
   })
 }

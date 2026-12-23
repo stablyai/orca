@@ -1,4 +1,4 @@
-import type { Hono, MiddlewareHandler } from 'hono'
+import type { Env, Hono, MiddlewareHandler } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import {
   CELL_DEMOTE_PATH,
@@ -20,8 +20,8 @@ export const CELL_RESERVE_ROUTE_PATHS: ReadonlySet<string> = new Set([
 ])
 
 // Reuse director rehome credentials for writes; directors can already place any host via DB, so these grant no new authority.
-export function registerCellReserveRoutes(
-  app: Hono,
+export function registerCellReserveRoutes<E extends Env>(
+  app: Hono<E>,
   config: RelayConfig,
   input: {
     verifyRegionalRehomeToken: (token: string) => Promise<boolean>

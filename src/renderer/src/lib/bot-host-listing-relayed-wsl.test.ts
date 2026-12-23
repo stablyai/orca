@@ -18,7 +18,8 @@ import {
   installBotHostListing,
   type BotHostListingInput
 } from './bot-host-listing'
-import { readBotHostState, setBotHostListing } from './bot-catalog-snapshot'
+import { readBotHostState, setBotHostListing, type BotHostListing } from './bot-catalog-snapshot'
+import { listRelayedWslBotHosts } from './bot-host-listing-relayed'
 
 const MACHINE = 'win-desktop'
 const RELAYED = toRelayedWslHostEnvironmentId({
@@ -235,5 +236,105 @@ describe('a WSL host’s kept bots across restarts', () => {
       await install([...envs])
       expectDropped()
     }
+  })
+})
+
+describe('a relayed WSL host this client also pairs directly', () => {
+  const INSTALLATION = '11111111-2222-4333-8444-555555555555'
+  const DIRECT = 'env-wsl-direct'
+  const withIdentity = (
+    environmentId: string,
+    installationId: string,
+    transport: 'ready' | 'disconnected' = 'ready'
+  ) =>
+    runtimeEnvironmentStatusFromSnapshot({
+      environmentId,
+      pairingRevision: 0,
+      sequence: 1,
+      checkedAt: 1,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: listing reads only these fields.
+      status: {
+        runtimeId: 'rt-wsl',
+        capabilities: [BOTS_MOBILE_RUNTIME_CAPABILITY],
+        hostDescriptor: { installationId }
+      } as RuntimeStatus,
+      verification: 'verified',
+      transport
+    })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: listing reads only id, key and pairing.
+  const direct = {
+    id: DIRECT,
+    name: 'Ubuntu (direct)',
+    hostKeyFingerprint: 'fp2',
+    pairingRevision: 1
+  } as unknown as AppState['runtimeEnvironments'][number]
+
+  it('lists its agents once, under the direct pairing', () => {
+    const both = new Map([
+      ...statuses([BOTS_MOBILE_RUNTIME_CAPABILITY]),
+      [DIRECT, withIdentity(DIRECT, INSTALLATION)]
+    ])
+    const relayed = view({ installationId: INSTALLATION, runtimeId: 'rt-wsl' })
+    expect(listing(relayed, both, false, [machine, direct]).state).toBeNull()
+    const result = computeBotHostListing(
+      {
+        runtimeEnvironments: [machine, direct],
+        runtimeEnvironmentCatalogHydrated: true,
+        folderWorkspaces: [],
+        runtimeStatusByEnvironmentId: both,
+        relayedWslHosts: [relayed]
+      },
+      { state: () => null, updateNeeded: [] },
+      { webClient: false }
+    )
+    const listed = result.hosts.map((entry) => entry.hostId)
+    expect(listed).toContain(toRuntimeExecutionHostId(DIRECT))
+    expect(listed).not.toContain(HOST)
+  })
+
+  it('keeps an idle relayed host listed, for its Wake, while the direct link is live', () => {
+    const both = new Map([...statuses(null), [DIRECT, withIdentity(DIRECT, INSTALLATION)]])
+    const asleep = view({ installationId: INSTALLATION, runtimeId: 'rt-wsl', idle: true })
+    expect(listing(asleep, both, false, [machine, direct]).state).toBe('offline')
+  })
+
+  it('never restores a folded host’s kept bots as an offline row of its own', () => {
+    const both = new Map([
+      ...statuses([BOTS_MOBILE_RUNTIME_CAPABILITY]),
+      [DIRECT, withIdentity(DIRECT, INSTALLATION)]
+    ])
+    const hosts: BotHostListing['hosts'][number][] = []
+    listRelayedWslBotHosts(
+      {
+        runtimeEnvironmentCatalogHydrated: true,
+        runtimeEnvironments: [machine, direct],
+        runtimeStatusByEnvironmentId: both,
+        relayedWslHosts: [view({ installationId: INSTALLATION, runtimeId: 'rt-wsl' })]
+      },
+      new Set([MACHINE, DIRECT]),
+      { state: () => 'live', keptHostIds: [HOST] },
+      hosts,
+      []
+    )
+    expect(hosts.map((entry) => entry.hostId)).not.toContain(HOST)
+  })
+
+  it('lists the relayed host’s agents live while only the relay reaches it', () => {
+    // The direct pairing's last verified status is kept across restarts; its link is down.
+    const both = new Map([
+      ...statuses([BOTS_MOBILE_RUNTIME_CAPABILITY]),
+      [DIRECT, withIdentity(DIRECT, INSTALLATION, 'disconnected')]
+    ])
+    const relayed = view({ installationId: INSTALLATION, runtimeId: 'rt-wsl' })
+    expect(listing(relayed, both, false, [machine, direct]).state).toBe('live')
+  })
+
+  it('still lists the relayed host when the direct pairing is another server', () => {
+    const both = new Map([
+      ...statuses([BOTS_MOBILE_RUNTIME_CAPABILITY]),
+      [DIRECT, withIdentity(DIRECT, '22222222-2222-4333-8444-555555555555')]
+    ])
+    const relayed = view({ installationId: INSTALLATION, runtimeId: 'rt-wsl' })
+    expect(listing(relayed, both, false, [machine, direct]).state).toBe('live')
   })
 })
