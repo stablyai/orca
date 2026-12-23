@@ -27,11 +27,11 @@ const LIMIT_METERS = new Map([
 // A failed 429 repeats the quota line behind the CLI's rejection prefix, and gateways prepend
 // their own labels and append an error trailer; the sentence inside is the line this file parses.
 const CLI_REJECTED_PREFIX = /^API Error: Request rejected \(429\) · ?/
-const LABELS_BEFORE_LINE = /^(?:[^:\n]{1,64}: ){1,3}(?=You(?:'|\u2019)ve hit your )/
+// Gateway labels before either quota sentence: one strip spends the three-label budget once,
+// so a run longer than three labels still fails the remainder check.
+const LABELS_BEFORE_LINE =
+  /^(?:[^:\n]{1,64}: ){1,3}(?=You(?:'|\u2019)ve hit your |Claude AI usage limit reached\|)/
 const GATEWAY_TRAILER = / \(HTTP \d{3}(?:, [^()]+)?\)$/
-// Gateway labels before a legacy quota line: the label colon run sits where the
-// "You've hit your" lookahead of LABELS_BEFORE_LINE sits for that sentence.
-const LABELS_BEFORE_LEGACY = /^(?:[^:\n]{1,64}: ){1,3}(?=Claude AI usage limit reached\|)/
 type ClaudeScope = Extract<AgentSessionUsageLimitBlocker, { provider: 'claude' }>['scope']
 export const CLAUDE_LIMIT_SCOPES = new Map<string, ClaudeScope>([
   ['five_hour', '5h'],
@@ -81,17 +81,13 @@ function unwrappedLimitLine(text: string): string {
     !(
       CLI_REJECTED_PREFIX.test(trimmed) ||
       LABELS_BEFORE_LINE.test(trimmed) ||
-      LABELS_BEFORE_LEGACY.test(trimmed) ||
       GATEWAY_TRAILER.test(trimmed)
     )
   ) {
     return trimmed
   }
   const stripped = GATEWAY_TRAILER[Symbol.replace](
-    trimmed
-      .replace(CLI_REJECTED_PREFIX, '')
-      .replace(LABELS_BEFORE_LINE, '')
-      .replace(LABELS_BEFORE_LEGACY, ''),
+    trimmed.replace(CLI_REJECTED_PREFIX, '').replace(LABELS_BEFORE_LINE, ''),
     ''
   )
   return LEGACY_LIMIT.test(stripped) || hitLimitMeter(stripped) !== null ? stripped.trim() : trimmed

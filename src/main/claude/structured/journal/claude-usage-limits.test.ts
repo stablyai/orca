@@ -284,6 +284,31 @@ it("reads an older gateway-labelled CLI's limit line with its reset epoch", () =
   })
 })
 
+it('counts gateway labels once, so a split four-label run stays rejected', () => {
+  // Three labels for the HIT sentence plus one more before the legacy line must not pass by
+  // spending the three-label budget twice.
+  const row = new ClaudeUsageLimits().assistant(
+    limitAssistant(
+      "API Error: Request rejected (429) · A: B: C: You've hit your gateway: Claude AI usage limit reached|1768483800 (HTTP 429, rate_limit_error)"
+    ),
+    Date.parse('2026-01-15T12:00:00.000Z')
+  )
+  expect(row).toBeNull()
+})
+
+it('still reads a legacy line behind three gateway labels', () => {
+  const row = new ClaudeUsageLimits().assistant(
+    limitAssistant(
+      'Example Gateway: Claude Code: Relay: Claude AI usage limit reached|1768483800 (HTTP 429, rate_limit_error)'
+    ),
+    Date.parse('2026-01-15T12:00:00.000Z')
+  )
+  expect(readAgentSessionFailureFact(row?.failure)).toMatchObject({
+    kind: 'usageLimitReached',
+    usageLimit: { resetsAt: 1768483800 * 1000 }
+  })
+})
+
 it("reads an older CLI's limit line with its reset epoch", () => {
   const row = new ClaudeUsageLimits().assistant(
     limitAssistant(`Claude AI usage limit reached|${NOW / 1000 + 7200}`),
