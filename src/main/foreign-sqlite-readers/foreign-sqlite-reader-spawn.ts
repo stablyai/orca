@@ -10,6 +10,13 @@ import type {
 } from './browser-history-result'
 import type { CursorDesktopProfileReadResult } from './cursor-profile-result'
 import { ForeignSqliteReaderClient } from './foreign-sqlite-reader-client'
+import { ForeignSqliteReaderLane, whenAbsent } from './foreign-sqlite-reader-lane'
+import * as presence from './foreign-sqlite-presence'
+import {
+  parseOpenCodeChildFacts,
+  type OpenCodeChildFacts,
+  type OpenCodeChildFactsQuery
+} from './opencode-child-facts-result'
 import { FOREIGN_SQLITE_READER_ENTRY_FILENAME } from './foreign-sqlite-reader-entry-path'
 import type { BinderSessionRow, OpenCodeSessionCursor } from './opencode-binder-sessions-result'
 import type { OpenCodeGoStoredCredentialRead } from './opencode-go-credential-result'
@@ -37,6 +44,15 @@ const sharedClient = new ForeignSqliteReaderClient({
   workerFactory: defaultWorkerFactory
 })
 
+const childFactsLane = new ForeignSqliteReaderLane<OpenCodeChildFacts[]>(
+  'openCodeChildFacts',
+  parseOpenCodeChildFacts,
+  () => [],
+  ForeignSqliteReaderLane.settingsFactory({ workerFactory: defaultWorkerFactory })(
+    'openCodeChildFacts'
+  )
+)
+
 export function readCursorDesktopProfile(dbPath: string): Promise<CursorDesktopProfileReadResult> {
   return sharedClient.readCursorProfile(dbPath)
 }
@@ -50,6 +66,21 @@ export function readOpenCodePromptFailure(
 ): Promise<OpenCodePromptFailureResult> {
   // Prompt recovery holds the prompt lock. All disk access must fit the reader's deadline.
   return sharedClient.readOpenCodePromptFailure(query)
+}
+
+/** Rejects when the store was not read, unlike an absent database, which holds nothing. */
+export async function readOpenCodeChildFactsFromWorker(
+  query: OpenCodeChildFactsQuery
+): Promise<OpenCodeChildFacts[]> {
+  const { ok, value } = await childFactsLane.readWithStatus(
+    JSON.stringify([query.dbPath, query.sessionIds]),
+    (id) => ({ id, kind: 'openCodeChildFacts', ...query }),
+    whenAbsent<OpenCodeChildFacts[]>(() => presence.sqliteDatabaseAbsent(query.dbPath), [])
+  )
+  if (!ok) {
+    throw new Error('OpenCode subagent facts were not read')
+  }
+  return value
 }
 
 export function readCodexStateThreadInfoFromWorker(

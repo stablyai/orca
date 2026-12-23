@@ -67,6 +67,16 @@ export type AgentChildWorkResultModelEvidence = {
   model: string
 }
 
+/** Descriptive facts read about a recorded child, live or settled; never creates or moves one. */
+export type AgentChildWorkFactsEvidence = {
+  type: 'facts'
+  observedAt: number
+  handleId: string
+  model?: string
+  effort?: string
+  totalTokens?: number
+}
+
 /** The child's own terminal frame. `unknown` is an ending whose status the provider did not say. */
 export type AgentChildWorkEndedEvidence = {
   type: 'ended'
@@ -106,6 +116,7 @@ export type AgentChildWorkEvidence =
   | AgentChildWorkLiveEvidence
   | AgentChildWorkOperationEvidence
   | AgentChildWorkResultModelEvidence
+  | AgentChildWorkFactsEvidence
   | AgentChildWorkEndedEvidence
   | AgentChildWorkRemovedEvidence
   | AgentChildWorkStopAcknowledgedEvidence

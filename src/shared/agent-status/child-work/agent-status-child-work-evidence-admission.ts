@@ -5,13 +5,15 @@ import type {
   AgentChildWorkAdmissionResult,
   AgentChildWorkObservationFields
 } from './agent-status-child-work-admission'
-import type {
-  AgentChildWorkOperation,
-  AgentChildWorkOutcome,
-  AgentChildWorkOutcomeBasis,
-  AgentChildWorkRecord
+import {
+  AGENT_CHILD_WORK_LABEL_MAX_LENGTH,
+  type AgentChildWorkOperation,
+  type AgentChildWorkOutcome,
+  type AgentChildWorkOutcomeBasis,
+  type AgentChildWorkRecord
 } from './agent-status-child-work'
 import type {
+  AgentChildWorkFactsEvidence,
   AgentChildWorkLiveObservation,
   AgentChildWorkResultModelEvidence
 } from './agent-status-child-work-evidence'
@@ -24,6 +26,10 @@ import {
   STRUCTURED_CHILD_WORK_PROVENANCE,
   type AgentChildWorkEvidenceScope
 } from './agent-status-child-work-evidence-resolution'
+import {
+  isChildWorkTokenCount,
+  normalizeChildWorkText
+} from './agent-status-child-work-value-guards'
 
 /** A child's first run, matching the provider roster's first attempt. */
 const FIRST_GENERATION = 1
@@ -235,6 +241,40 @@ export function applyResultModel(
     lifetime: 'current'
   })
   counted(ctx, edge.taskId, result, 'admitted')
+}
+
+export function applyAgentChildWorkFacts(
+  ctx: AgentChildWorkEvidenceContext,
+  edge: AgentChildWorkFactsEvidence
+): void {
+  const resolution = resolveAgentChildWorkHandle(ctx, ['task_id', 'thread_id'], edge.handleId)
+  const record = resolution?.ambiguous ? undefined : resolution?.child
+  if (record?.kind !== 'agent') {
+    return
+  }
+  // Compare what admission would store: a repeated read must not commit and publish again.
+  const model =
+    normalizeChildWorkText(edge.model, AGENT_CHILD_WORK_LABEL_MAX_LENGTH) ?? record.model
+  const effort =
+    normalizeChildWorkText(edge.effort, AGENT_CHILD_WORK_LABEL_MAX_LENGTH) ?? record.effort
+  const totalTokens = isChildWorkTokenCount(edge.totalTokens) ? edge.totalTokens : 0
+  if (
+    model === record.model &&
+    effort === record.effort &&
+    totalTokens <= (record.totalTokens ?? 0)
+  ) {
+    return
+  }
+  const result = ctx.admission.announce({
+    ...record,
+    model,
+    effort,
+    totalTokens: totalTokens || undefined,
+    aliases: currentAgentChildWorkAliases(ctx, record).aliases,
+    fence: record.invocation,
+    lifetime: 'current'
+  })
+  counted(ctx, edge.handleId, result, 'admitted')
 }
 
 export function settleAgentChildWork(

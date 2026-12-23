@@ -14,6 +14,7 @@ import type {
   ProviderTimelineJoin,
   ProviderTimelineEvent
 } from '../../native-chat/agent-session-timeline/provider-timeline-event'
+import type { AcpChildSessionReport } from '../acp-dialects/acp-child-session-report'
 import type { AcpSubagentUpdate } from '../acp-dialects/acp-dialect'
 
 type KnownSubagent = {
@@ -86,6 +87,17 @@ export class AcpSubagents {
 
   drainEvidence(): AgentChildWorkEvidence[] {
     return this.pending.splice(0)
+  }
+
+  describe(id: string, facts: NonNullable<AcpChildSessionReport['facts']>, at: number): void {
+    if (this.known.has(id)) {
+      this.pending.push({
+        type: 'facts',
+        observedAt: at,
+        handleId: subagentHandle(id).id,
+        ...facts
+      })
+    }
   }
 
   reconcile(

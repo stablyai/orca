@@ -6,6 +6,7 @@ import { readBrowserHistorySqlite } from './readers/browser-history'
 import { readCursorProfile } from './readers/cursor-profile'
 import { readOpenCodeBinderSessions } from './readers/opencode-binder-sessions'
 import { readOpenCodePromptFailure } from './readers/opencode-prompt-failure'
+import { readOpenCodeChildFacts } from './readers/opencode-child-facts'
 import { readOpenCodeGoStoredCredential } from './readers/opencode-go-credential'
 import { readCodexStateThreadInfo } from './readers/codex-state-thread-info'
 import { readCodexGoneRunRollout } from './readers/codex-gone-run-rollout'
@@ -31,6 +32,8 @@ export function handleForeignSqliteReaderRequest(
         }
       case 'openCodePromptFailure':
         return { id, ok: true, value: readOpenCodePromptFailure(request) }
+      case 'openCodeChildFacts':
+        return { id, ok: true, value: readOpenCodeChildFacts(request) }
       case 'openCodeGoCredential':
         return {
           id,

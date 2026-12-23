@@ -18,6 +18,7 @@ import type {
   NativeChatSubagentState
 } from '../../../shared/native-chat/native-chat-types'
 import type { ProviderTimelineRequestBody } from '../../native-chat/agent-session-timeline/provider-timeline-event'
+import type { AcpChildSessionReport } from './acp-child-session-report'
 import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpProtocolDialect } from '../protocol/acp-session-runtime-options'
 import type { AcpHiddenCommands } from './acp-context-report-dialect'
@@ -34,7 +35,6 @@ import type {
   InitializeResponse,
   ModelInfo,
   SessionConfigOption,
-  SessionNotification,
   SessionUpdate,
   ToolCallUpdate
 } from '../generated/acp-protocol.generated'
@@ -128,24 +128,6 @@ export type AcpSubagentUpdate = {
   restart?: true
   /** The subagent that spawned this one; absent for the main agent's. */
   ownerId?: string
-}
-
-/** A subagent's own report, relayed on its root session; it never opens or ends the root's turns. */
-export type AcpChildSessionReport = {
-  rootSessionId: string
-  agentId: string
-  /** Set for a child of another child. */
-  parentAgentId?: string
-  label?: string
-  state?: NativeChatSubagentState
-  tokens?: number
-  /** The child began an execution. */
-  started?: true
-  /** Why a failed child failed. */
-  error?: string
-  /** Tool-only child update from the root stream; attribute rows without opening live child-work state. */
-  updateOnly?: true
-  update?: SessionNotification
 }
 
 /** The agent's own goal as it reported it; null means cleared. */
