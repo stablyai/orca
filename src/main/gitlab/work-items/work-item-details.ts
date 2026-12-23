@@ -36,6 +36,7 @@ type GitLabRawIssue = Parameters<typeof mapIssueToWorkItem>[0] & {
 
 type GitLabRawPipeline = {
   id?: number
+  project_id?: number
   status?: string
   web_url?: string | null
   sha?: string | null
@@ -186,17 +187,35 @@ async function fetchMRDetails(
   })()
   const rawPipeline = mrRaw.head_pipeline ?? mrRaw.pipeline
   const pipelineId = rawPipeline?.id
+  // Why: fork MR pipelines run in the fork, so their jobs are not readable through the target project.
+  const pipelineProjectId = rawPipeline?.project_id
+  const targetProjectId = mrRaw.target_project_id
+  const pipelineProjectRef =
+    typeof pipelineProjectId === 'number' &&
+    Number.isSafeInteger(pipelineProjectId) &&
+    pipelineProjectId > 0 &&
+    typeof targetProjectId === 'number' &&
+    Number.isSafeInteger(targetProjectId) &&
+    targetProjectId > 0 &&
+    pipelineProjectId !== targetProjectId
+      ? { ...projectRef, path: String(pipelineProjectId) }
+      : projectRef
   const pipelineJobsRead =
     typeof pipelineId === 'number'
-      ? fetchPipelineJobs(repoPath, projectRef, pipelineId, connectionId, localGitOptions).catch(
-          (error: unknown) => {
-            // A partial job list must fail the read so Checks and the dialog keep what they showed.
-            if (error instanceof GitLabIncompletePaginationError) {
-              throw error
-            }
-            return []
+      ? fetchPipelineJobs(
+          repoPath,
+          projectRef,
+          pipelineId,
+          connectionId,
+          localGitOptions,
+          pipelineProjectRef
+        ).catch((error: unknown) => {
+          // A partial job list must fail the read so Checks and the dialog keep what they showed.
+          if (error instanceof GitLabIncompletePaginationError) {
+            throw error
           }
-        )
+          return []
+        })
       : undefined
   // Checks needs pipeline/discussion data without the dialog's optional review enrichment.
   const includeReviewDetails = options.includeReviewDetails !== false
