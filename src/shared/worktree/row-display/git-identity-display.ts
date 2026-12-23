@@ -15,6 +15,10 @@ function shortGitHead(head: string | null | undefined): string {
   return (head ?? '').trim().slice(0, 7)
 }
 
+function getDetachedHeadTooltip(shortHead: string): string {
+  return `Detached HEAD at ${shortHead}`
+}
+
 export function getWorktreeGitIdentityDisplay(input: {
   branch?: string | null
   head?: string | null
@@ -34,6 +38,6 @@ export function getWorktreeGitIdentityDisplay(input: {
     shortHead,
     sidebarLabel: `Detached HEAD @ ${shortHead}`,
     sourceControlLabel: `Detached HEAD · ${shortHead}`,
-    tooltip: `Detached HEAD at ${shortHead}`
+    tooltip: getDetachedHeadTooltip(shortHead)
   }
 }
